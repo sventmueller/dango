@@ -1,9 +1,8 @@
-## Verktøylinje
-- Ny rekkefølge fra høyre: «Ny terminal», «Ny KI-tråd» og «Ny nettleserfane» i én gruppe, til venstre for dem «Del til høyre», «Del nedover» og bryteren for inndatafeltet, deretter «Åpne raskt» og «Aktivitet».
-- Bryteren for inndatafeltet slår feltet i terminalen foran på eller av og vises i uthevingsfargen så lenge feltet er på; uten en terminal foran er den nedtonet.
-- Er bare én agent installert, åpner «Ny KI-tråd» den med ett klikk; ellers viser klikket agentene i en meny. Holder du knappen nede, vises alltid menyen.
-- Knappen for innstillinger sitter lenger ned nederst i sidepanelet.
-
 ## Terminal
-- Uten inndatafeltet får kommandoen du skriver de samme fargene som i feltet: kommando, underkommandoer, alternativer, variabler og operatorer, og en rød stiplet understreking under en kommando skallet ikke kan kjøre. Farger skallet setter selv, beholdes.
-- Uten inndatafeltet åpner forslagslisten seg selv mens du skriver et ord. Retur kjører linjen, og Tab eller → tar det grå forslaget; etter ↑ eller ↓ tar de det markerte elementet. Esc lukker listen for det ordet, og «Innstillinger › Terminal» slår den av.
+- Programmer kan vise bilder: kittys grafikkprotokoll med animasjoner og Unicode-plassholdere, Sixel og innebygde bilder fra iTerm2. Verktøy som `kitten icat`, `timg`, `chafa` og `img2sixel` fungerer uten oppsett. Bildefiler dekodes i den isolerte dekoderen.
+- Programmer kan registrere egne ikoner via Glyph Protocol og plassere 3D-modeller (OBJ, STL, glTF) i terminalen via Ratty Graphics Protocol.
+- Varsler som programmer sender med OSC 99, slik `kitten notify` gjør, kan ha knapper og komme lydløst. Et klikk, knappen som ble valgt, og lukkingen sendes tilbake til programmet, så `kitten notify -w` avsluttes.
+- Utdata med mange farger er mye raskere, en lang historikk beholder alle fargene, visningen gjentar mindre arbeid, og skriving har forrang når det kommer mye utdata.
+
+## KI-fane
+- Å installere en agent fra ACP-registeret gjør ikke lenger KI-fanen treg mens nedlastingen pågår: Fremdriften oppdateres nå fem ganger i sekundet i stedet for ved hver bit som leses.

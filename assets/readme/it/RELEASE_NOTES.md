@@ -1,9 +1,8 @@
-## Barra degli strumenti
-- Nuovo ordine da destra: «Nuovo terminale», «Nuovo thread AI» e «Nuovo pannello del browser» in un unico gruppo, alla loro sinistra «Dividi a destra», «Dividi in basso» e l’interruttore del campo di input, poi «Apertura rapida» e «Attività».
-- L’interruttore del campo di input attiva o disattiva il campo del terminale in primo piano e appare nel colore di evidenziazione finché il campo è attivo; senza un terminale in primo piano è in grigio.
-- Con un solo agente installato, «Nuovo thread AI» lo apre con un clic; altrimenti il clic mostra gli agenti in un menu. Tenendo premuto il pulsante appare sempre il menu.
-- Il pulsante delle impostazioni si trova più in basso, in fondo alla barra laterale.
-
 ## Terminale
-- Senza il campo di input, il comando che scrivi riceve gli stessi colori del campo: comando, sottocomandi, opzioni, variabili e operatori, e una sottolineatura rossa tratteggiata sotto un comando che la shell non può eseguire. I colori impostati dalla shell stessa restano.
-- Senza il campo di input, l'elenco dei suggerimenti si apre da solo mentre scrivi una parola. A capo esegue la riga, Tab o → accettano il suggerimento grigio; dopo ↑ o ↓ accettano l'elemento selezionato. Esc chiude l'elenco per quella parola e «Impostazioni › Terminale» lo disattiva.
+- I programmi possono mostrare immagini: il protocollo grafico di kitty con animazioni e segnaposto Unicode, Sixel e le immagini in linea di iTerm2. Strumenti come `kitten icat`, `timg`, `chafa` e `img2sixel` funzionano senza configurazione. I file immagine vengono decodificati nel decodificatore isolato.
+- I programmi possono registrare icone proprie con il Glyph Protocol e posizionare modelli 3D (OBJ, STL, glTF) nel terminale con il Ratty Graphics Protocol.
+- Le notifiche che i programmi inviano con OSC 99, come fa `kitten notify`, possono avere pulsanti e arrivare in silenzio. Un clic, il pulsante scelto e la chiusura tornano al programma, così `kitten notify -w` termina.
+- L’output con molti colori è molto più veloce, una cronologia lunga conserva tutti i colori, il rendering ripete meno lavoro e la digitazione ha la precedenza quando l’output è abbondante.
+
+## Pannello AI
+- Installare un agente dal Registro ACP non rallenta più il pannello AI durante il download: ora l’avanzamento si aggiorna cinque volte al secondo invece che a ogni frammento letto.

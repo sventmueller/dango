@@ -1,9 +1,8 @@
-## Panel s nástrojmi
-- Nové poradie sprava: „Nový terminál“, „Nové AI vlákno“ a „Nový tab prehliadača“ v jednej skupine, vľavo od nich „Rozdeliť doprava“, „Rozdeliť nadol“ a prepínač vstupného poľa, potom „Rýchlo otvoriť“ a „Aktivita“.
-- Prepínač vstupného poľa zapína a vypína pole terminálu vpredu a kým je pole zapnuté, má farbu zvýraznenia; bez terminálu vpredu je sivý.
-- Ak je nainštalovaný len jeden agent, „Nové AI vlákno“ ho otvorí jedným kliknutím; inak kliknutie ukáže agentov v ponuke. Podržanie tlačidla ukáže ponuku vždy.
-- Tlačidlo nastavení je nižšie, pri spodnom okraji postranného panela.
-
 ## Terminál
-- Bez vstupného poľa dostane písaný príkaz rovnaké farby ako v poli: príkaz, podpríkazy, voľby, premenné a operátory a červené prerušované podčiarknutie pod príkazom, ktorý shell nemôže spustiť. Farby, ktoré nastaví sám shell, zostanú.
-- Bez vstupného poľa sa zoznam návrhov pri písaní slova otvorí sám. Return spustí riadok, Tab alebo → prevezmú sivý návrh; po ↑ alebo ↓ prevezmú označenú položku. Esc zoznam pre toto slovo zatvorí a „Nastavenia › Terminál“ ho vypne.
+- Programy môžu zobrazovať obrázky: grafický protokol kitty s animáciami a zástupnými znakmi Unicode, Sixel a vložené obrázky iTerm2. Nástroje ako `kitten icat`, `timg`, `chafa` a `img2sixel` fungujú bez nastavenia. Obrazové súbory sa dekódujú v izolovanom dekodéri.
+- Programy môžu cez Glyph Protocol registrovať vlastné ikony a cez Ratty Graphics Protocol umiestňovať do terminálu 3D modely (OBJ, STL, glTF).
+- Upozornenia, ktoré programy posielajú cez OSC 99 ako `kitten notify`, môžu mať tlačidlá a prichádzať potichu. Kliknutie, zvolené tlačidlo aj zatvorenie sa vracajú programu, takže `kitten notify -w` skončí.
+- Výstup s mnohými farbami je oveľa rýchlejší, dlhá história si zachová všetky farby, vykresľovanie obmedzuje opakovanú prácu a pri veľkom množstve výstupu má písanie prednosť.
+
+## AI tab
+- Inštalácia agenta z registra ACP už počas sťahovania nespomaľuje AI tab: priebeh sa teraz aktualizuje päťkrát za sekundu namiesto pri každom prečítanom kúsku.

@@ -1,9 +1,8 @@
-## Bara de instrumente
-- Ordine nouă de la dreapta: „Terminal nou”, „Conversație IA nouă” și „Filă de browser nouă” într-un grup, în stânga lor „Împărțiți la dreapta”, „Împărțiți în jos” și comutatorul câmpului de introducere, apoi „Deschidere rapidă” și „Activitate”.
-- Comutatorul câmpului de introducere pornește sau oprește câmpul terminalului din față și apare în culoarea de accent cât timp câmpul e pornit; fără un terminal în față, este estompat.
-- Dacă este instalat un singur agent, „Conversație IA nouă” îl deschide cu un clic; altfel, clicul afișează agenții într-un meniu. Ținerea apăsată a butonului afișează întotdeauna meniul.
-- Butonul de configurări stă mai jos, în partea de jos a barei laterale.
-
 ## Terminal
-- Fără câmpul de introducere, comanda tastată primește aceleași culori ca în câmp: comandă, subcomenzi, opțiuni, variabile și operatori, plus o subliniere roșie întreruptă sub o comandă pe care shell-ul nu o poate rula. Culorile setate chiar de shell rămân.
-- Fără câmpul de introducere, lista de sugestii se deschide singură când tastați un cuvânt. Return rulează linia, iar Tab sau → acceptă sugestia gri; după ↑ sau ↓, acceptă elementul selectat. Esc închide lista pentru acel cuvânt, iar „Configurări › Terminal” o dezactivează.
+- Programele pot afișa imagini: protocolul grafic kitty cu animații și substituenți Unicode, Sixel și imaginile încorporate iTerm2. Instrumente precum `kitten icat`, `timg`, `chafa` și `img2sixel` funcționează fără configurare. Fișierele imagine sunt decodate în decodorul izolat.
+- Programele pot înregistra pictograme proprii prin Glyph Protocol și pot plasa modele 3D (OBJ, STL, glTF) în terminal prin Ratty Graphics Protocol.
+- Notificările pe care programele le trimit prin OSC 99, așa cum face `kitten notify`, pot avea butoane și pot sosi fără sunet. Un clic, butonul ales și închiderea ajung înapoi la program, astfel încât `kitten notify -w` se încheie.
+- Ieșirea cu multe culori este mult mai rapidă, un istoric lung își păstrează toate culorile, randarea repetă mai puține operații, iar tastarea are prioritate când volumul ieșirii este mare.
+
+## Filă IA
+- Instalarea unui agent din Registrul ACP nu mai încetinește fila IA cât durează descărcarea: progresul se actualizează acum de cinci ori pe secundă în loc de la fiecare fragment citit.

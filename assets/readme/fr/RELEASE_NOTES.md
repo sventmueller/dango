@@ -1,9 +1,8 @@
-## Barre d’outils
-- Nouvel ordre en partant de la droite : « Nouveau terminal », « Nouveau fil IA » et « Nouvel onglet navigateur » dans un même groupe, à leur gauche « Diviser à droite », « Diviser vers le bas » et l’interrupteur du champ de saisie, puis « Ouverture rapide » et « Activité ».
-- L’interrupteur du champ de saisie active ou désactive le champ du terminal au premier plan et s’affiche dans la couleur d’accentuation tant que le champ est activé ; sans terminal au premier plan, il est grisé.
-- Avec un seul agent installé, « Nouveau fil IA » l’ouvre en un clic ; sinon, le clic affiche les agents dans un menu. Un appui prolongé sur le bouton affiche toujours le menu.
-- Le bouton des réglages se trouve plus bas, en bas de la barre latérale.
-
 ## Terminal
-- Sans le champ de saisie, la commande que vous tapez prend les mêmes couleurs que dans le champ : commande, sous-commandes, options, variables et opérateurs, et un soulignement rouge en pointillés sous une commande que le shell ne peut pas exécuter. Les couleurs que le shell définit lui-même sont conservées.
-- Sans le champ de saisie, la liste des suggestions s'ouvre d'elle-même pendant la saisie d'un mot. Retour exécute la ligne, Tab ou → acceptent la suggestion grise ; après ↑ ou ↓, ils acceptent l'élément sélectionné. Échap ferme la liste pour ce mot, et « Réglages › Terminal » la désactive.
+- Les programmes peuvent afficher des images : le protocole graphique de kitty avec animations et caractères de substitution Unicode, Sixel et les images intégrées d’iTerm2. Des outils comme `kitten icat`, `timg`, `chafa` et `img2sixel` fonctionnent sans configuration. Les fichiers image sont décodés dans le décodeur isolé.
+- Les programmes peuvent enregistrer leurs propres icônes avec le Glyph Protocol et placer des modèles 3D (OBJ, STL, glTF) dans le terminal avec le Ratty Graphics Protocol.
+- Les notifications que les programmes envoient avec OSC 99, comme `kitten notify`, peuvent avoir des boutons et arriver en silence. Un clic, le bouton choisi et la fermeture sont renvoyés au programme, si bien que `kitten notify -w` se termine.
+- La sortie avec de nombreuses couleurs est bien plus rapide, un long historique conserve toutes ses couleurs, le rendu répète moins de travail et la saisie passe en priorité quand la sortie est abondante.
+
+## Onglet IA
+- Installer un agent depuis le Registre ACP ne ralentit plus l’onglet IA pendant le téléchargement : la progression se met désormais à jour cinq fois par seconde au lieu de le faire à chaque fragment lu.

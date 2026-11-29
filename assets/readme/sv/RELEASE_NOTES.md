@@ -1,9 +1,8 @@
-## Verktygsfält
-- Ny ordning från höger: ”Ny terminal”, ”Ny AI-tråd” och ”Ny webbläsarflik” i en grupp, till vänster om dem ”Dela åt höger”, ”Dela nedåt” och reglaget för inmatningsfältet, sedan ”Öppna snabbt” och ”Aktivitet”.
-- Reglaget för inmatningsfältet slår på eller av fältet i terminalen längst fram och visas i accentfärgen så länge fältet är på; utan en terminal längst fram är det nedtonat.
-- Om bara en agent är installerad öppnar ”Ny AI-tråd” den med ett klick; annars visar klicket agenterna i en meny. Håller du ned knappen visas alltid menyn.
-- Knappen för inställningar sitter längre ned, längst ned i sidofältet.
-
 ## Terminal
-- Utan inmatningsfältet får kommandot du skriver samma färger som i fältet: kommando, underkommandon, alternativ, variabler och operatorer, och en streckad röd understrykning under ett kommando som skalet inte kan köra. Färger som skalet självt sätter behålls.
-- Utan inmatningsfältet öppnas förslagslistan av sig själv medan du skriver ett ord. Retur kör raden och Tabb eller → tar det grå förslaget; efter ↑ eller ↓ tar de den markerade posten. Esc stänger listan för det ordet, och ”Inställningar › Terminal” stänger av den.
+- Program kan visa bilder: kittys grafikprotokoll med animationer och Unicode-platshållare, Sixel och infogade bilder från iTerm2. Verktyg som `kitten icat`, `timg`, `chafa` och `img2sixel` fungerar utan inställningar. Bildfiler avkodas i den isolerade avkodaren.
+- Program kan registrera egna symboler via Glyph Protocol och placera 3D-modeller (OBJ, STL, glTF) i terminalen via Ratty Graphics Protocol.
+- Notiser som program skickar med OSC 99, som `kitten notify` gör, kan ha knappar och komma tyst. Ett klick, den valda knappen och stängningen skickas tillbaka till programmet, så `kitten notify -w` avslutas.
+- Utdata med många färger går mycket snabbare, en lång historik behåller alla sina färger, renderingen upprepar färre moment och skrivandet prioriteras när utmatningen är omfattande.
+
+## AI-flik
+- Att installera en agent från ACP-registret gör inte längre AI-fliken långsam under hämtningen: förloppet uppdateras nu fem gånger per sekund i stället för vid varje läst bit.

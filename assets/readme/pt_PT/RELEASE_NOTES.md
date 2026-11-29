@@ -1,9 +1,8 @@
-## Barra de ferramentas
-- Nova ordem a partir da direita: “Novo terminal”, “Nova thread de IA” e “Novo separador do navegador” num grupo, à esquerda deles “Dividir à direita”, “Dividir para baixo” e o interruptor do campo de entrada, depois “Abrir rapidamente” e “Atividade”.
-- O interruptor do campo de entrada ativa ou desativa o campo do terminal em primeiro plano e aparece na cor de destaque enquanto o campo está ativado; sem um terminal em primeiro plano, fica esbatido.
-- Com apenas um agente instalado, “Nova thread de IA” abre-o com um clique; caso contrário, o clique mostra os agentes num menu. Manter o botão premido mostra sempre o menu.
-- O botão das definições fica mais abaixo, na parte inferior da barra lateral.
-
 ## Terminal
-- Sem o campo de entrada, o comando que escreve recebe as mesmas cores do campo: comando, subcomandos, opções, variáveis e operadores, e um sublinhado vermelho tracejado sob um comando que a shell não consegue executar. As cores que a própria shell define mantêm-se.
-- Sem o campo de entrada, a lista de sugestões abre sozinha enquanto escreve uma palavra. Return executa a linha e Tab ou → aceitam a sugestão cinzenta; depois de ↑ ou ↓, aceitam o item selecionado. Esc fecha a lista para essa palavra, e "Definições › Terminal" desativa-a.
+- Os programas podem mostrar imagens: o protocolo gráfico do kitty com animações e marcadores Unicode, Sixel e imagens em linha do iTerm2. Ferramentas como `kitten icat`, `timg`, `chafa` e `img2sixel` funcionam sem configuração. Os ficheiros de imagem são descodificados no descodificador isolado.
+- Os programas podem registar os seus próprios ícones com o Glyph Protocol e colocar modelos 3D (OBJ, STL, glTF) no terminal com o Ratty Graphics Protocol.
+- As notificações que os programas enviam com OSC 99, como faz o `kitten notify`, podem ter botões e chegar em silêncio. Um clique, o botão escolhido e o fecho voltam ao programa, pelo que o `kitten notify -w` termina.
+- A saída com muitas cores é muito mais rápida, um histórico longo mantém todas as cores, a apresentação evita trabalho repetido e a escrita tem prioridade quando há muita saída.
+
+## Separador de IA
+- Instalar um agente a partir do Registo ACP já não torna o separador de IA lento durante a descarga: o progresso é agora atualizado cinco vezes por segundo em vez de a cada fragmento lido.

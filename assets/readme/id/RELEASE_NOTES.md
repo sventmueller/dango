@@ -1,9 +1,8 @@
-## Bar Alat
-- Urutan baru dari kanan: "Terminal Baru", "Thread AI Baru", dan "Tab Browser Baru" dalam satu grup, di kirinya "Pisah ke Kanan", "Pisah ke Bawah", dan sakelar bidang input, lalu "Buka Cepat" dan "Aktivitas".
-- Sakelar bidang input menyalakan atau mematikan bidang terminal yang ada di depan dan tampil dalam warna aksen selama bidang menyala; tanpa terminal di depan, sakelar diredupkan.
-- Jika hanya satu agen yang terpasang, "Thread AI Baru" membukanya dengan satu klik; jika tidak, klik menampilkan para agen dalam menu. Menahan tombol selalu menampilkan menu.
-- Tombol pengaturan kini berada lebih rendah, di bagian bawah bar samping.
-
 ## Terminal
-- Tanpa kolom input, perintah yang Anda ketik mendapat warna yang sama seperti di kolom: perintah, subperintah, opsi, variabel, dan operator, serta garis bawah merah putus-putus di bawah perintah yang tidak dapat dijalankan shell. Warna yang diatur shell sendiri tetap dipertahankan.
-- Tanpa kolom input, daftar saran terbuka sendiri saat Anda mengetik sebuah kata. Return menjalankan baris, Tab atau → menerima saran abu-abu; setelah ↑ atau ↓, keduanya menerima entri yang dipilih. Esc menutup daftar untuk kata itu, dan "Pengaturan › Terminal" mematikannya.
+- Program dapat menampilkan gambar: protokol grafis kitty dengan animasi dan placeholder Unicode, Sixel, serta gambar inline iTerm2. Alat seperti `kitten icat`, `timg`, `chafa`, dan `img2sixel` langsung berfungsi tanpa pengaturan. Berkas gambar didekode di dekoder yang terisolasi.
+- Program dapat mendaftarkan ikonnya sendiri lewat Glyph Protocol dan menempatkan model 3D (OBJ, STL, glTF) di terminal lewat Ratty Graphics Protocol.
+- Notifikasi yang dikirim program lewat OSC 99, seperti yang dilakukan `kitten notify`, dapat memiliki tombol dan datang tanpa suara. Klik, tombol yang dipilih, dan penutupan dikirim kembali ke program, sehingga `kitten notify -w` selesai.
+- Keluaran dengan banyak warna jauh lebih cepat, riwayat panjang mempertahankan semua warnanya, perenderan mengurangi pekerjaan berulang, dan ketikan diprioritaskan saat keluaran sedang banyak.
+
+## Tab AI
+- Memasang agen dari Registri ACP tidak lagi memperlambat tab AI selama unduhan berjalan: kemajuan kini diperbarui lima kali per detik, bukan pada setiap potongan yang dibaca.
