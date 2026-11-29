@@ -2074,6 +2074,7 @@ dependencies = [
  "base64 0.23.1",
  "bitflags 2.13.2",
  "bstr",
+ "bytemuck",
  "crc32fast",
  "crossbeam-utils",
  "derive_more",
@@ -4575,7 +4576,7 @@ dependencies = [
 
 [[package]]
 name = "term-base"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "block2",
  "dispatch2",
@@ -4592,7 +4593,7 @@ dependencies = [
 
 [[package]]
 name = "term-config"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "serde",
  "term-base",
@@ -4603,7 +4604,7 @@ dependencies = [
 
 [[package]]
 name = "term-process"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "libc",
  "term-base",
@@ -4612,7 +4613,7 @@ dependencies = [
 
 [[package]]
 name = "term-remote"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "serde",
  "serde_json",
@@ -4623,7 +4624,7 @@ dependencies = [
 
 [[package]]
 name = "term-render"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "block2",
  "objc2",
@@ -4642,7 +4643,7 @@ dependencies = [
 
 [[package]]
 name = "term-session"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "libc",
  "memchr",
@@ -4654,7 +4655,7 @@ dependencies = [
 
 [[package]]
 name = "term-suggest"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "rusqlite",
  "serde",
@@ -4666,10 +4667,11 @@ dependencies = [
 
 [[package]]
 name = "term-ui"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "block2",
  "dispatch2",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -4692,7 +4694,7 @@ dependencies = [
 
 [[package]]
 name = "term-vim"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "modalkit",
  "regex",
@@ -4702,18 +4704,21 @@ dependencies = [
 
 [[package]]
 name = "term-vt"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "libc",
  "memchr",
+ "miniz_oxide 0.9.1",
+ "read-fonts",
  "regex",
+ "serde_json",
  "term-workspace-hack",
  "unicode-width",
 ]
 
 [[package]]
 name = "term-workspace-hack"
-version = "1.0.7"
+version = "1.0.11"
 dependencies = [
  "aho-corasick",
  "base64 0.23.1",
@@ -4752,6 +4757,7 @@ dependencies = [
  "phf_shared 0.14.0",
  "proc-macro2",
  "quote",
+ "read-fonts",
  "regex",
  "regex-automata",
  "regex-syntax",

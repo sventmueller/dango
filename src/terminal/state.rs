@@ -18,6 +18,7 @@ use term_config::theme::Themes;
 use term_session::event::Progress;
 use term_suggest::{Context, Entry, History};
 
+use super::asked::Asks;
 use super::dev_server::DevServerBanner;
 use super::dock::DockProgress;
 use super::progress::Ring;
@@ -39,6 +40,7 @@ pub(crate) struct Terminals {
     dock: OnceCell<Retained<DockProgress>>,
     /// What hears of clicks on the terminals' notifications, once the first was posted; none outside a bundle.
     clicks: OnceCell<Option<Retained<Clicks>>>,
+    asks: Asks,
     #[cfg(feature = "selftest")]
     heard: RefCell<Vec<Heard>>,
 }
@@ -197,6 +199,11 @@ impl Terminals {
     /// Keeps what `make` makes to hear of clicks on notifications, unless one was made already.
     pub(super) fn keep_clicks(&self, make: impl FnOnce() -> Option<Retained<Clicks>>) {
         self.clicks.get_or_init(make);
+    }
+
+    /// What the programs asked of their notifications of OSC 99 that still show.
+    pub(super) fn asks(&self) -> &Asks {
+        &self.asks
     }
 
     pub(super) fn banner_of(&self, view: u64) -> Option<Retained<DevServerBanner>> {

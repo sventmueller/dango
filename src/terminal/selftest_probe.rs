@@ -49,6 +49,11 @@ pub(crate) fn heard_notifications() -> Vec<Heard> {
     crate::context::app().terminals().heard()
 }
 
+/// What the app answered the program of the terminal view `id` about its notifications of OSC 99, in order.
+pub(crate) fn notification_answers(cx: &crate::context::AppContext, id: u64) -> Vec<String> {
+    cx.terminals().asks().answers_of(id)
+}
+
 /// How many notifications the app posted since it started, or would have where posting is not allowed (R12).
 pub(crate) fn notifications_posted() -> usize {
     ide_ui_common::notify::posted()
