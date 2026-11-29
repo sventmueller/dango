@@ -146,16 +146,21 @@ impl Own {
             };
             let mut cells = Vec::with_capacity(size.columns);
             for (column, cell) in row.cells.iter().enumerate() {
-                let style = terminal.style(cell.style);
+                let style = terminal.cell_style(&row, cell.style);
                 let mut fg = self.foreground(palette, style.fg, style.attrs);
                 let mut bg = self.background(palette, style.bg);
                 if style.attrs.contains(Attrs::INVERSE) {
                     std::mem::swap(&mut fg, &mut bg);
                 }
+                // kitty's image placeholder shows its image, not a glyph, and its diacritics number its part (E27).
+                let placeholder = cell.c == term_vt::term::PLACEHOLDER;
                 let extra = cell.flags.contains(VtFlags::EXTRA).then(|| row.extra(column)).flatten();
                 cells.push(Cell {
-                    ch: cell.c,
-                    zero_width: extra.map(|e| e.zero_width.chars().collect()).unwrap_or_default(),
+                    ch: if placeholder { ' ' } else { cell.c },
+                    zero_width: extra
+                        .filter(|_| !placeholder)
+                        .map(|e| e.zero_width.chars().collect())
+                        .unwrap_or_default(),
                     fg,
                     bg,
                     underline_color: style.underline.map(|c| self.background(palette, c)),
@@ -201,6 +206,10 @@ impl Own {
             damage: Damage::Full,
             background: self.colour(palette, term_vt::term::colors::BACKGROUND),
             modes: self.input_modes(),
+            images: crate::snapshot::Images(terminal.visible_images()),
+            glyphs: crate::snapshot::Glyphs(terminal.glossary().clone()),
+            objects: crate::snapshot::Objects(terminal.visible_objects()),
+            camera: crate::snapshot::Viewpoint(terminal.camera()),
         }
     }
 
@@ -457,4 +466,22 @@ fn flags(cell: VtFlags, attrs: Attrs) -> CellFlags {
         }
     }
     bits
+}
+
+#[cfg(test)]
+mod tests {
+    use term_vt::{Size, Terminal};
+
+    use super::Own;
+    use crate::snapshot::Palette;
+
+    #[test]
+    fn an_image_placeholder_draws_neither_its_glyph_nor_its_diacritics() {
+        let mut terminal = Terminal::new(Size { columns: 10, lines: 2 }, 0);
+        terminal.advance("\u{10EEEE}\u{305}\u{30d}e\u{301}".as_bytes());
+        let snapshot = Own::new(terminal).snapshot(&Palette::default());
+        let cells = &snapshot.rows[0];
+        assert_eq!((cells[0].ch, cells[0].zero_width.len()), (' ', 0));
+        assert_eq!((cells[1].ch, cells[1].zero_width.clone()), ('e', vec!['\u{301}']));
+    }
 }

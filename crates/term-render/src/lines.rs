@@ -16,6 +16,8 @@ struct Key {
     theme: Theme,
     width: u64,
     height: u64,
+    /// The registered glyphs, by address: a registration redraws every line (F221).
+    glyphs: usize,
 }
 
 #[derive(Debug)]
@@ -54,6 +56,11 @@ impl Lines {
                 theme: theme.clone(),
                 width: bounds.size.width.to_bits(),
                 height: bounds.size.height.to_bits(),
+                glyphs: if screen.glyphs.0.is_empty() {
+                    0
+                } else {
+                    std::sync::Arc::as_ptr(&screen.glyphs.0).addr()
+                },
             };
             if self.key.as_ref() != Some(&key) {
                 self.key = Some(key);
@@ -157,6 +164,10 @@ mod tests {
             damage: Damage::Full,
             background: theme.palette.background,
             modes: InputModes::default(),
+            images: Default::default(),
+            glyphs: Default::default(),
+            objects: Default::default(),
+            camera: Default::default(),
         }
     }
 

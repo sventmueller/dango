@@ -12,6 +12,7 @@ mod field;
 mod find;
 mod frame;
 pub mod git;
+mod graphics;
 mod host;
 mod input;
 #[cfg(feature = "selftest")]
@@ -31,6 +32,7 @@ mod session;
 mod size_hint;
 mod smart;
 mod view;
+mod view3d;
 pub mod workspace_host;
 
 pub use field::toggle::Look as FieldLook;

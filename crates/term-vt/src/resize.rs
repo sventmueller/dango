@@ -4,7 +4,8 @@
 
 use crate::cell::{Cell, CellFlags, Row};
 use crate::grid::Grid;
-use crate::style::StyleId;
+use crate::history::History;
+use crate::style::{StyleId, Styles};
 
 /// A cursor's place, as resizing moves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,24 +22,25 @@ pub struct Place {
 pub type Empty<'a> = &'a dyn Fn(&Row, usize) -> bool;
 
 impl Grid {
-    /// Resizes to `lines` × `columns`, rewrapping when `reflow`; `cursor` and `saved` follow their characters.
+    /// Resizes to `lines` × `columns`, rewrapping when `reflow`; `cursor` and `saved` follow their characters. The
+    /// rows should carry palettes (`Row::detach`) while rows of the history, which have them, can join theirs; rows
+    /// that come back from the history keep theirs until the terminal attaches them to its table again.
     pub fn resize(
         &mut self,
         reflow: bool,
-        lines: usize,
-        columns: usize,
-        cursor: &mut Place,
-        saved: &mut Place,
+        (lines, columns): (usize, usize),
+        (cursor, saved): (&mut Place, &mut Place),
         empty: Empty<'_>,
+        styles: &Styles,
     ) {
         match self.lines().cmp(&lines) {
             std::cmp::Ordering::Less => self.grow_lines(lines, cursor, saved),
-            std::cmp::Ordering::Greater => self.shrink_lines(lines, cursor, saved),
+            std::cmp::Ordering::Greater => self.shrink_lines(lines, cursor, saved, styles),
             std::cmp::Ordering::Equal => {}
         }
         match self.columns().cmp(&columns) {
-            std::cmp::Ordering::Less => self.grow_columns(reflow, columns, cursor, empty),
-            std::cmp::Ordering::Greater => self.shrink_columns(reflow, columns, cursor, saved, empty),
+            std::cmp::Ordering::Less => self.grow_columns(reflow, columns, cursor, empty, styles),
+            std::cmp::Ordering::Greater => self.shrink_columns(reflow, (columns, cursor, saved), empty, styles),
             std::cmp::Ordering::Equal => {}
         }
         self.rows.each_mut().for_each(Row::touch_all);
@@ -62,11 +64,11 @@ impl Grid {
         saved.line += from_history;
     }
 
-    fn shrink_lines(&mut self, target: usize, cursor: &mut Place, saved: &mut Place) {
+    fn shrink_lines(&mut self, target: usize, cursor: &mut Place, saved: &mut Place, styles: &Styles) {
         let required = (cursor.line + 1).saturating_sub(target);
         if required > 0 {
             let lines = self.lines();
-            self.scroll_up(0..lines, required, StyleId(0));
+            self.scroll_up(0..lines, required, StyleId(0), styles);
             cursor.line = cursor.line.min(target - 1);
         }
         saved.line = saved.line.min(target - 1);
@@ -81,7 +83,7 @@ impl Grid {
     }
 
     /// Puts `raw`, bottom first, back as screen and history of `lines` rows.
-    fn put_raw(&mut self, mut raw: Vec<Row>, lines: usize) {
+    fn put_raw(&mut self, mut raw: Vec<Row>, lines: usize, styles: &Styles) {
         raw.reverse();
         for row in &mut raw {
             if row.serial == 0 {
@@ -90,7 +92,7 @@ impl Grid {
             row.touch_all();
         }
         let history = raw.len().saturating_sub(lines);
-        self.history = raw.drain(..history).collect();
+        self.history = History::from_rows(raw.drain(..history), styles);
         self.rows = raw.into();
         while self.history.len() > self.max_history {
             self.history.pop_front();
@@ -99,7 +101,7 @@ impl Grid {
         self.display_offset = self.display_offset.min(self.history.len());
     }
 
-    fn grow_columns(&mut self, reflow: bool, columns: usize, cursor: &mut Place, empty: Empty<'_>) {
+    fn grow_columns(&mut self, reflow: bool, columns: usize, cursor: &mut Place, empty: Empty<'_>, styles: &Styles) {
         let lines = self.lines();
         self.set_columns(columns);
         let wraps = |row: &Row| {
@@ -139,7 +141,7 @@ impl Grid {
             } else {
                 front_split_off(&mut row, len)
             };
-            append(last, &mut moved);
+            last.append(&mut moved);
             let cursor_buffer_line = lines - cursor.line - 1;
             if i == cursor_buffer_line && reflow {
                 let line = isize::try_from(cursor.line).unwrap_or(0);
@@ -183,16 +185,15 @@ impl Grid {
                 row.cells.resize(columns, Cell::default());
             }
         }
-        self.put_raw(raw, lines);
+        self.put_raw(raw, lines, styles);
     }
 
     fn shrink_columns(
         &mut self,
         reflow: bool,
-        columns: usize,
-        cursor: &mut Place,
-        saved: &mut Place,
+        (columns, cursor, saved): (usize, &mut Place, &mut Place),
         empty: Empty<'_>,
+        styles: &Styles,
     ) {
         let lines = self.lines();
         self.set_columns(columns);
@@ -208,7 +209,7 @@ impl Grid {
                 if i == lines.wrapping_sub(cursor.line + 1) {
                     cursor.column += front.cells.len();
                 }
-                append(&mut front, &mut row);
+                front.append(&mut row);
                 row = front;
             }
             loop {
@@ -217,7 +218,7 @@ impl Grid {
                     Some(wrapped) if reflow => wrapped,
                     _ => {
                         if reflow && i == cursor_buffer_line && cursor.column > columns {
-                            Row::from_parts(Vec::new(), Vec::new(), 0)
+                            Row::split_from(&row, Vec::new(), Vec::new(), 0)
                         } else {
                             new_raw.push(row);
                             break;
@@ -276,7 +277,7 @@ impl Grid {
         }
         let mut raw: Vec<Row> = new_raw.into_iter().rev().collect();
         raw.truncate(self.max_history + lines);
-        self.put_raw(raw, lines);
+        self.put_raw(raw, lines, styles);
         self.settle_cursor(reflow, columns, lines, cursor);
         saved.column = saved.column.min(columns - 1);
     }
@@ -334,15 +335,8 @@ fn front_split_off(row: &mut Row, at: usize) -> Row {
     for (column, _) in &mut row.extras {
         *column -= u16::try_from(at).unwrap_or(0);
     }
-    Row::from_parts(front, front_extras, std::mem::take(&mut row.serial))
-}
-
-/// Appends `tail`'s cells and extras to `row`.
-fn append(row: &mut Row, tail: &mut Row) {
-    let offset = u16::try_from(row.cells.len()).unwrap_or(u16::MAX);
-    row.cells.append(&mut tail.cells);
-    row.extras
-        .extend(tail.extras.drain(..).map(|(column, extra)| (column + offset, extra)));
+    let serial = std::mem::take(&mut row.serial);
+    Row::split_from(row, front, front_extras, serial)
 }
 
 /// Cuts `row` to `columns`; the cells beyond, up to the last one not empty, if any.

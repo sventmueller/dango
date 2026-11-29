@@ -7,11 +7,17 @@
 
 #![deny(unsafe_code)]
 
+mod assets;
 pub mod event;
 mod fair;
 pub mod foreground;
 pub mod frames;
+pub use term_vt::glyph;
+/// The images and loaders of the graphics protocols (E27).
+pub use term_vt::graphics;
+pub use term_vt::model;
 pub use term_vt::search::Options as FindOptions;
+pub use term_vt::term::ratty;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;

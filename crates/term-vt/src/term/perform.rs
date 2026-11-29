@@ -114,6 +114,7 @@ impl Perform for Terminal {
                 self.set_scrolling_region(top, bottom);
             }
             (b'S', None, []) => self.scroll_up(count(1)),
+            (b'S', Some(b'?'), []) => self.graphics_attributes(params.or(0, 0), params.or(1, 0)),
             (b's', None, []) => self.save_cursor(),
             (b'T', None, []) => self.scroll_down(count(1)),
             (b't', None, []) => match params.or(0, 0) {
@@ -232,6 +233,12 @@ impl Perform for Terminal {
                     self.events.push(Event::ClipboardLoad(clipboard, terminator));
                 }
             }
+            b"7501" if params.len() >= 2 => self.program_status(&text(&params[1..]), bell),
+            b"1337" if params.len() >= 2 => self.iterm(&params[1..]),
+            b"99" if params.len() >= 2 => {
+                let metadata = String::from_utf8_lossy(params[1]);
+                self.kitty_notification(&metadata, &text(&params[2..]));
+            }
             b"52" if params.len() >= 3 => {
                 let clipboard = params[1].first().copied().unwrap_or(b'c');
                 if let Some(text) = base64(params[2]).and_then(|bytes| String::from_utf8(bytes).ok()) {
@@ -242,11 +249,25 @@ impl Perform for Terminal {
         }
     }
 
-    fn dcs(&mut self, _params: &Params, _intermediates: &[u8], _private: Option<u8>, _action: u8, _data: &[u8]) {}
+    fn dcs(&mut self, params: &Params, intermediates: &[u8], private: Option<u8>, action: u8, data: &[u8]) {
+        if action == b'q' && intermediates.is_empty() && private.is_none() {
+            self.sixel(params, data);
+        }
+    }
+
+    fn apc(&mut self, data: &[u8]) {
+        if let Some(command) = data.strip_prefix(b"G") {
+            self.graphics_command(command);
+        } else if let Some(body) = data.strip_prefix(b"25a1;") {
+            self.glyph_command(body);
+        } else if let Some(body) = data.strip_prefix(b"ratty;g;") {
+            self.ratty_command(body);
+        }
+    }
 }
 
 impl Terminal {
-    fn reply(&mut self, text: String) {
+    pub(super) fn reply(&mut self, text: String) {
         self.events.push(Event::Reply(text.into_bytes()));
     }
 
@@ -255,7 +276,7 @@ impl Terminal {
         if secondary {
             self.reply("\x1b[>0;1;1c".into());
         } else {
-            self.reply("\x1b[?6c".into());
+            self.reply("\x1b[?62;4;22c".into());
         }
     }
 
@@ -342,8 +363,10 @@ impl Terminal {
                 }
                 return;
             }
+            80 => Modes::SIXEL_DISPLAY,
             2004 => Modes::BRACKETED_PASTE,
             2026 => Modes::SYNC,
+            8452 => Modes::SIXEL_RIGHT,
             _ => return,
         };
         if on {
@@ -393,7 +416,7 @@ impl Terminal {
 }
 
 /// The bytes of standard base64 `text`, as OSC 52 carries them.
-fn base64(text: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn base64(text: &[u8]) -> Option<Vec<u8>> {
     let value = |c: u8| match c {
         b'A'..=b'Z' => Some(c - b'A'),
         b'a'..=b'z' => Some(c - b'a' + 26),

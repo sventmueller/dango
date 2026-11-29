@@ -69,6 +69,9 @@ impl Terminal {
                 .filter_map(|part| std::str::from_utf8(part).ok())
                 .find_map(|part| part.strip_prefix(name).map(str::to_string))
         };
+        if *kind == b'A' {
+            self.program_status_at_prompt();
+        }
         let kind = match kind {
             b'A' => MarkKind::Prompt,
             b'B' => MarkKind::Input,

@@ -103,15 +103,15 @@ pub(crate) fn styled(font: CFRetained<CTFont>, typography: &Typography, bold: bo
     unsafe { font.copy_with_attributes(0.0, std::ptr::null(), Some(&descriptor)) }
 }
 
-/// One glyph of a shaped run.
+/// One glyph of a shaped run, eight bytes, as the renderer keeps thousands of runs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shaped {
     /// The glyph in the font the run was shaped with.
     pub glyph: CGGlyph,
-    /// The character it stands for, counted from the start of the run.
-    pub index: usize,
-    /// How far right of where its character's cell starts the glyph sits.
-    pub offset: f64,
+    /// The character it stands for, counted from the start of the run; a row has at most `u16::MAX` cells.
+    pub index: u16,
+    /// How far right of where its character's cell starts the glyph sits, in points.
+    pub offset: f32,
 }
 
 /// `text`, one character per cell `advance` wide, shaped in `font`; none where Core Text needs another font for any
@@ -169,10 +169,12 @@ pub(crate) fn shape(font: &CTFont, text: &str, advance: f64) -> Option<Vec<Shape
             if glyph == 0 {
                 return None;
             }
+            #[expect(clippy::cast_possible_truncation, reason = "a fraction of a cell in points")]
+            let offset = (position.x - index as f64 * advance) as f32;
             shaped.push(Shaped {
                 glyph,
-                index,
-                offset: position.x - index as f64 * advance,
+                index: u16::try_from(index).ok()?,
+                offset,
             });
         }
     }
@@ -209,7 +211,7 @@ impl Run {
         let shaped = fonts.shaped(&text, face)?;
         let m = fonts.metrics;
         for glyph in shaped.iter() {
-            let column = start + glyph.index;
+            let column = start + usize::from(glyph.index);
             let cell = &row[column];
             let fg = self.color.unwrap_or_else(|| theme.readable(cell.fg, cell.bg));
             let x =
@@ -221,7 +223,7 @@ impl Run {
                     1,
                 )
                 .origin
-                .x + glyph.offset;
+                .x + f64::from(glyph.offset);
             let drawn = Glyph {
                 font: face.index(),
                 glyph: glyph.glyph,
@@ -257,7 +259,7 @@ mod tests {
 
     fn advance(font: &CTFont) -> f64 {
         let shaped = shape(font, "MM", 0.0).unwrap();
-        shaped[1].offset
+        f64::from(shaped[1].offset)
     }
 
     #[test]

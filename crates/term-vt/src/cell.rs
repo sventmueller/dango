@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::style::StyleId;
+use crate::style::{Style, StyleId, Styles};
 
 /// What a cell is besides its text and style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -79,9 +79,92 @@ impl Cell {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Extra {
     /// Characters of no width drawn over the cell's: combining marks, variation selectors, joiners.
-    pub zero_width: String,
+    pub zero_width: ZeroWidth,
     /// The link the program put over the cell (OSC 8).
     pub link: Option<Arc<Link>>,
+    /// The part of an image written into the cell (iTerm2 images, sixel).
+    pub image: Option<ImagePart>,
+}
+
+/// Which cell of an image written into cells a cell shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImagePart {
+    /// The image's key in the terminal's graphics.
+    pub key: u64,
+    /// The cell's row within the image's cells.
+    pub row: u16,
+    /// The cell's column within the image's cells.
+    pub column: u16,
+}
+
+/// Characters of no width over a cell, kept in place while they fit: a combining accent or a variation selector
+/// takes two or three bytes, and a string on the heap for each cost the parser more than the character itself.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ZeroWidth(Repr);
+
+#[derive(Clone, PartialEq, Eq)]
+enum Repr {
+    Inline { len: u8, bytes: [u8; INLINE] },
+    Heap(String),
+}
+
+/// The bytes kept in place, which makes the type as large as a `String`.
+const INLINE: usize = 22;
+
+impl Default for ZeroWidth {
+    fn default() -> ZeroWidth {
+        ZeroWidth(Repr::Inline {
+            len: 0,
+            bytes: [0; INLINE],
+        })
+    }
+}
+
+impl ZeroWidth {
+    /// Appends `c`.
+    pub fn push(&mut self, c: char) {
+        let mut buffer = [0u8; 4];
+        let encoded = c.encode_utf8(&mut buffer).as_bytes();
+        match &mut self.0 {
+            Repr::Inline { len, bytes } if usize::from(*len) + encoded.len() <= INLINE => {
+                let at = usize::from(*len);
+                bytes[at..at + encoded.len()].copy_from_slice(encoded);
+                *len = u8::try_from(at + encoded.len()).unwrap_or(u8::MAX);
+            }
+            Repr::Inline { .. } => {
+                let mut text = self.to_string();
+                text.push(c);
+                self.0 = Repr::Heap(text);
+            }
+            Repr::Heap(text) => text.push(c),
+        }
+    }
+}
+
+impl std::ops::Deref for ZeroWidth {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match &self.0 {
+            // `push` writes whole characters only, so the check never fails.
+            Repr::Inline { len, bytes } => std::str::from_utf8(&bytes[..usize::from(*len)]).unwrap_or_default(),
+            Repr::Heap(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Debug for ZeroWidth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl From<&str> for ZeroWidth {
+    fn from(text: &str) -> ZeroWidth {
+        let mut zero_width = ZeroWidth::default();
+        text.chars().for_each(|c| zero_width.push(c));
+        zero_width
+    }
 }
 
 /// A link of OSC 8.
@@ -107,6 +190,9 @@ pub struct Row {
     /// (scrolling a mostly empty line in costs what it holds, not its width). Writers outside this type call `touch`.
     used: usize,
     tail: StyleId,
+    /// The styles the cells are numbered in when the row came from the history, whose pages keep their own tables;
+    /// none for a row of the screen, whose numbers are the terminal's. The default style is always number 0.
+    palette: Option<Arc<Vec<Style>>>,
 }
 
 impl PartialEq for Row {
@@ -126,6 +212,7 @@ impl Row {
             serial: 0,
             used: 0,
             tail: style,
+            palette: None,
         }
     }
 
@@ -138,6 +225,7 @@ impl Row {
             serial,
             used,
             tail: StyleId(0),
+            palette: None,
         }
     }
 
@@ -146,8 +234,8 @@ impl Row {
         cells: Vec<Cell>,
         extras: Vec<(u16, Extra)>,
         serial: u64,
-        used: usize,
-        tail: StyleId,
+        (used, tail): (usize, StyleId),
+        palette: Option<Arc<Vec<Style>>>,
     ) -> Row {
         Row {
             cells,
@@ -155,7 +243,106 @@ impl Row {
             serial,
             used,
             tail,
+            palette,
         }
+    }
+
+    /// How many numbers the row's palette has, if it has one.
+    pub(crate) fn palette_len(&self) -> Option<usize> {
+        self.palette.as_ref().map(|palette| palette.len())
+    }
+
+    /// The style that number `id` of this row's cells stands for: from the row's palette if it came from the
+    /// history, else from `styles`, the terminal's table.
+    pub fn style(&self, id: StyleId, styles: &Styles) -> Style {
+        match &self.palette {
+            Some(palette) => palette.get(usize::from(id.0)).copied().unwrap_or_default(),
+            None => styles.get(id),
+        }
+    }
+
+    /// Whether the row's cells are numbered in a palette of its own rather than in the terminal's table.
+    pub fn has_palette(&self) -> bool {
+        self.palette.is_some()
+    }
+
+    /// Gives the row a palette of its own holding the styles of `styles` its cells use, numbered anew, so that it
+    /// no longer depends on the terminal's table; a row that has one keeps it.
+    pub(crate) fn detach(&mut self, styles: &Styles) {
+        if self.palette.is_some() {
+            return;
+        }
+        let mut palette = vec![Style::default()];
+        let mut ids: std::collections::HashMap<StyleId, StyleId> = std::collections::HashMap::new();
+        ids.insert(StyleId(0), StyleId(0));
+        let mut local = |id: StyleId| {
+            *ids.entry(id).or_insert_with(|| {
+                palette.push(styles.get(id));
+                StyleId(u16::try_from(palette.len() - 1).unwrap_or(0))
+            })
+        };
+        for cell in &mut self.cells {
+            cell.style = local(cell.style);
+        }
+        self.tail = local(self.tail);
+        self.palette = Some(Arc::new(palette));
+    }
+
+    /// Numbers the row's styles in `styles` again and drops its palette, as when it comes back to the screen; a
+    /// style that no longer fits a full table becomes the default.
+    pub(crate) fn attach(&mut self, styles: &mut Styles) {
+        let Some(palette) = self.palette.take() else { return };
+        let mut ids: Vec<Option<StyleId>> = vec![None; palette.len()];
+        let mut global = |id: StyleId| {
+            let index = usize::from(id.0);
+            let Some(slot) = ids.get_mut(index) else {
+                return StyleId(0);
+            };
+            *slot.get_or_insert_with(|| styles.intern(palette[index]).unwrap_or_default())
+        };
+        for cell in &mut self.cells {
+            cell.style = global(cell.style);
+        }
+        self.tail = global(self.tail);
+    }
+
+    /// Appends `tail`'s cells and extras, renumbering their styles into this row's palette when the two rows came
+    /// from different pages of the history.
+    pub(crate) fn append(&mut self, tail: &mut Row) {
+        if self.cells.is_empty() && self.palette.is_none() {
+            self.palette = tail.palette.clone();
+        }
+        let same = match (&self.palette, &tail.palette) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same && let (Some(theirs), Some(ours)) = (tail.palette.clone(), self.palette.as_mut()) {
+            let ours = Arc::make_mut(ours);
+            let mut known: crate::style::StyleMap<StyleId> = ours
+                .iter()
+                .enumerate()
+                .map(|(index, style)| (*style, StyleId(u16::try_from(index).unwrap_or(0))))
+                .collect();
+            for cell in &mut tail.cells {
+                let style = theirs.get(usize::from(cell.style.0)).copied().unwrap_or_default();
+                cell.style = *known.entry(style).or_insert_with(|| {
+                    ours.push(style);
+                    StyleId(u16::try_from(ours.len() - 1).unwrap_or(0))
+                });
+            }
+        }
+        let offset = u16::try_from(self.cells.len()).unwrap_or(u16::MAX);
+        self.cells.append(&mut tail.cells);
+        self.extras
+            .extend(tail.extras.drain(..).map(|(column, extra)| (column + offset, extra)));
+    }
+
+    /// A row of these cells, extras and serial in the palette of `like`, as when a row is split.
+    pub(crate) fn split_from(like: &Row, cells: Vec<Cell>, extras: Vec<(u16, Extra)>, serial: u64) -> Row {
+        let mut row = Row::from_parts(cells, extras, serial);
+        row.palette = like.palette.clone();
+        row
     }
 
     /// How far the row may be written, and the style the cells after that are blank in.

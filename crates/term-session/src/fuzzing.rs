@@ -1,6 +1,6 @@
 //! Entry points for the fuzz targets in `fuzz/`.
 
-pub use term_vt::fuzzing::{scan, terminal};
+pub use term_vt::fuzzing::{graphics, scan, terminal};
 
 /// Reads `bytes` as a `KERN_PROCARGS2` buffer, and checks that arguments written into one read back as they were:
 /// those the buffer held, and those the bytes make when split at NUL.

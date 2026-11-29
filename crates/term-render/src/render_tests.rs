@@ -55,6 +55,10 @@ fn blank(theme: &Theme, shape: CursorShape) -> Snapshot {
         damage: Damage::Full,
         background: theme.palette.background,
         modes: InputModes::default(),
+        images: Default::default(),
+        glyphs: Default::default(),
+        objects: Default::default(),
+        camera: Default::default(),
     }
 }
 
@@ -213,4 +217,15 @@ fn counts_from_points_stay_in_range() {
     assert_eq!(clamp_to(4.7, 10), 4);
     assert_eq!(clamp_to(99.0, 10), 10);
     assert_eq!(clamp_to(f64::NAN, 10), 0);
+}
+
+#[test]
+fn coverage_counts_the_font_and_its_fallbacks_but_not_last_resort() {
+    let name = Fonts::new(13.0, 2.0).regular_name();
+    assert!(super::covers(&name, 'A'));
+    assert!(super::covers(&name, '漢'), "from a fallback font");
+    assert!(
+        !super::covers(&name, '\u{100000}'),
+        "no font has the registration block"
+    );
 }

@@ -246,11 +246,6 @@ impl TerminalView {
         differing
     }
 
-    /// Columns and lines of the grid.
-    pub fn grid(&self) -> Option<(u16, u16)> {
-        self.ivars().state.size.get().map(|size| (size.columns, size.lines))
-    }
-
     /// How many lines the view is scrolled back into the history.
     pub fn scrolled_back(&self) -> usize {
         self.ivars()

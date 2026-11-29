@@ -85,6 +85,13 @@ enum Key {
         cells: usize,
         phase: u32,
     },
+    /// A registered glyph by its number, the pixels of its span and baseline, and the foreground where it has
+    /// colours of its own.
+    Registered {
+        id: u64,
+        size: (u32, u32, u32),
+        fg: Option<Rgb>,
+    },
 }
 
 /// A picture in the atlas.
@@ -711,6 +718,37 @@ impl Canvas for QuadCanvas<'_> {
             self.show(sprite, x.round(), y.round(), color);
         }
         true
+    }
+
+    fn registered(&mut self, glyph: &term_session::glyph::Glyph, span: CGRect, baseline: f64, color: Rgb) {
+        let scale = self.scale();
+        let pixels = |v: f64| u32::try_from(render::clamp_to((v * scale).round(), LAST_SIDE)).unwrap_or(0);
+        use term_session::glyph::Foreground;
+        let coloured = glyph.foreground != Foreground::Only;
+        let (width, height) = (pixels(span.size.width), pixels(span.size.height));
+        let fg = (glyph.foreground == Foreground::Mixed).then_some(color);
+        let key = Key::Registered {
+            id: glyph.id,
+            size: (width, height, pixels(baseline - span.origin.y)),
+            fg,
+        };
+        let made = self.sprites.get(key, || {
+            let size = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
+            let ink = if coloured { color } else { WHITE };
+            let pixels = crate::glyph_art::pixels(glyph, size, scale, baseline - span.origin.y, ink)?;
+            Some(Picture {
+                width: size.0,
+                height: size.1,
+                left: 0,
+                top: 0,
+                pixels,
+                coloured,
+            })
+        });
+        let at = (span.origin.x * scale, span.origin.y * scale);
+        if let Some(sprite) = made {
+            self.show(sprite, at.0.round(), at.1.round(), color);
+        }
     }
 
     fn measure(&mut self, text: &str, face: Face) -> f64 {

@@ -10,7 +10,7 @@ use crate::devserver;
 
 mod osc9;
 
-pub use osc9::{Notification, Progress, ProgressState};
+pub use osc9::{Notification, Occasion, Progress, ProgressState, Urgency};
 
 /// Longer OSC strings are cut; the ones read here are short.
 const OSC_LIMIT: usize = 4096;
@@ -550,10 +550,14 @@ mod tests {
                 Mark::Notification(Notification {
                     title: None,
                     body: "Build done".into(),
+                    focus: true,
+                    ..Notification::default()
                 }),
                 Mark::Notification(Notification {
                     title: Some("cargo".into()),
                     body: "3 tests failed".into(),
+                    focus: true,
+                    ..Notification::default()
                 }),
             ]
         );

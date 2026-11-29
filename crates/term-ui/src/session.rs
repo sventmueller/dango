@@ -61,6 +61,7 @@ impl TerminalView {
         match Session::spawn(&super::host().spawner(), env, options, super::listener(self.id())) {
             Ok(session) => {
                 session.focus(self.ivars().state.focused.get());
+                session.set_graphics_loader(self.graphics_loader());
                 *self.ivars().session.borrow_mut() = Some(session);
                 self.layout_grid();
                 if self.has_renderer() {
@@ -140,6 +141,9 @@ impl TerminalView {
             Event::Notification(notification) => {
                 super::host().changed(self.id(), Change::Notification(notification));
             }
+            Event::NotificationClose(id) => super::host().changed(self.id(), Change::NotificationClose(id)),
+            Event::NotificationsAlive(id) => super::host().changed(self.id(), Change::NotificationsAlive(id)),
+            Event::ProgramStatus(records) => super::host().changed(self.id(), Change::ProgramStatus(records)),
             Event::Shell(report) => {
                 self.ivars().shell.borrow_mut().report(report);
                 self.raw_suggest();

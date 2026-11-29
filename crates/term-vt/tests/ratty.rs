@@ -1,0 +1,157 @@
+//! The Ratty Graphics Protocol in the terminal (E27, F223): support, models sent in chunks or named beneath an
+//! `assets` folder, placements around a cell that replace what they overlap and scroll with their row, updates,
+//! deletion and camera presets.
+
+#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+
+use std::sync::Arc;
+
+use term_vt::graphics::{Loader, Medium, Pixels};
+use term_vt::term::ratty::CameraKind;
+use term_vt::{Event, Size, Terminal};
+
+const TETRAHEDRON: &[u8] = b"v 0 0 0\nv 2 0 0\nv 0 2 0\nv 0 0 2\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n";
+
+/// A loader that reads the asset `assets/rat.obj` as the tetrahedron and nothing else.
+struct StandIn;
+
+impl Loader for StandIn {
+    fn read(&self, medium: Medium, name: &str, _offset: u64, _size: u64) -> Option<Vec<u8>> {
+        (medium == Medium::Asset && name == "assets/rat.obj").then(|| TETRAHEDRON.to_vec())
+    }
+
+    fn decode(&self, _bytes: &[u8]) -> Option<Pixels> {
+        None
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap()]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+fn terminal() -> Terminal {
+    let mut terminal = Terminal::new(Size { columns: 20, lines: 6 }, 100);
+    terminal.set_cell_pixels(10, 20);
+    terminal.set_graphics_loader(Arc::new(StandIn));
+    terminal
+}
+
+fn send(terminal: &mut Terminal, body: &str) {
+    terminal.advance(format!("\x1b_ratty;g;{body}\x1b\\").as_bytes());
+}
+
+#[test]
+fn support_says_what_is_taken() {
+    let mut terminal = terminal();
+    send(&mut terminal, "s");
+    let replies: Vec<Vec<u8>> = terminal
+        .take_events()
+        .into_iter()
+        .filter_map(|e| if let Event::Reply(b) = e { Some(b) } else { None })
+        .collect();
+    let reply = String::from_utf8(replies[0].clone()).unwrap();
+    assert!(
+        reply.starts_with("\x1b_ratty;g;s;v=1;fmt=obj|glb|stl;") && reply.contains("camera=1"),
+        "{reply:?}"
+    );
+}
+
+#[test]
+fn a_model_in_chunks_is_placed_around_its_cell_and_replaces_what_it_overlaps() {
+    let mut terminal = terminal();
+    let encoded = base64(TETRAHEDRON);
+    let (first, rest) = encoded.split_at(16);
+    send(
+        &mut terminal,
+        &format!("r;id=1;fmt=obj;source=payload;more=1;name=t.obj;{first}"),
+    );
+    send(&mut terminal, &format!("r;id=1;fmt=obj;source=payload;more=1;{rest}"));
+    send(
+        &mut terminal,
+        "r;id=1;fmt=obj;source=payload;more=0;name=t.obj;normalize=1;",
+    );
+    send(&mut terminal, "p;id=1;row=2;col=5;w=3;h=2;animate=1;color=ff8844;ry=45");
+    let objects = terminal.visible_objects();
+    assert_eq!(objects.len(), 1);
+    assert_eq!(
+        objects[0].cells,
+        [40.0, 20.0, 30.0, 40.0],
+        "row 2 is the centre of rows 1 and 2"
+    );
+    assert_eq!(objects[0].style.color, Some([0xff, 0x88, 0x44]));
+    assert!(objects[0].style.animate);
+    assert!(
+        terminal.next_animation().is_some(),
+        "an animated object asks for frames"
+    );
+    send(
+        &mut terminal,
+        "r;id=2;fmt=obj;source=payload;more=0;normalize=1;".to_string().as_str(),
+    );
+    send(
+        &mut terminal,
+        &format!("r;id=2;fmt=obj;source=payload;more=0;{encoded}"),
+    );
+    send(&mut terminal, "p;id=2;row=2;col=6;w=2;h=1");
+    let objects = terminal.visible_objects();
+    assert_eq!(objects.len(), 1, "the new object took the place of the one it overlaps");
+    send(&mut terminal, "u;id=2;ry=120;brightness=0.5");
+    assert_eq!(terminal.visible_objects()[0].style.rotation[1], 120.0);
+    send(&mut terminal, "d;id=2");
+    assert!(terminal.visible_objects().is_empty());
+}
+
+#[test]
+fn paths_beneath_assets_load_and_others_do_not() {
+    let mut terminal = terminal();
+    send(&mut terminal, "r;id=3;fmt=obj;path=../assets/rat.obj");
+    send(&mut terminal, "r;id=4;fmt=obj;path=rat.obj");
+    send(&mut terminal, "r;id=5;fmt=obj;path=assets/rat.obj");
+    for id in 3..=5 {
+        send(&mut terminal, &format!("p;id={id};row={};col=1;w=1;h=1", id - 3));
+    }
+    let objects = terminal.visible_objects();
+    assert_eq!(objects.len(), 1, "only the file beneath assets");
+    assert_eq!(objects[0].cells[1], 40.0);
+}
+
+#[test]
+fn objects_scroll_with_their_row_and_cameras_keep_their_presets() {
+    let mut terminal = terminal();
+    send(
+        &mut terminal,
+        &format!("r;id=1;fmt=obj;source=payload;more=0;{}", base64(TETRAHEDRON)),
+    );
+    send(&mut terminal, "p;id=1;row=3;col=1;w=1;h=1");
+    terminal.advance(b"\x1b[6;1H\n\n");
+    assert_eq!(terminal.visible_objects()[0].cells[1], 20.0);
+    send(&mut terminal, "c;id=2;type=Persp;fov=60;rx=10");
+    assert_eq!(terminal.camera().kind, CameraKind::Flat, "set=0 leaves the active slot");
+    send(&mut terminal, "c;id=2;set=1;fov=500");
+    assert_eq!(terminal.camera().kind, CameraKind::Persp);
+    assert_eq!(terminal.camera().fov, 60.0, "an out-of-range value keeps the old one");
+    send(&mut terminal, "c;id=2;type=Cube;set=0");
+    assert_eq!(
+        terminal.camera().kind,
+        CameraKind::Persp,
+        "an unknown type ignores the command"
+    );
+    terminal.advance(b"\x1bc");
+    assert!(terminal.visible_objects().is_empty());
+    assert_eq!(terminal.camera().kind, CameraKind::Flat);
+}

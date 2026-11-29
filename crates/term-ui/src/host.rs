@@ -55,8 +55,14 @@ pub enum Change {
     Bell,
     /// A program reported its progress (OSC 9;4), or `None` that it is done.
     Progress(Option<term_session::event::Progress>),
-    /// A program asked for a notification (OSC 9, OSC 777).
+    /// A program asked for a notification (OSC 9, OSC 777, OSC 99).
     Notification(term_session::event::Notification),
+    /// A program closed its notification with this identifier (OSC 99).
+    NotificationClose(String),
+    /// A program asked which of its notifications still show (OSC 99), the answer to carry this identifier.
+    NotificationsAlive(String),
+    /// The programs' status records changed (OSC 7501).
+    ProgramStatus(Vec<term_session::event::Record>),
     /// A development server the program started listens at this address, for the app's browser.
     DevServer(String),
     /// The program in the view ended.

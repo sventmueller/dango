@@ -33,8 +33,12 @@ vertex Fragment quad_vertex(uint corner [[vertex_id]],
 
 fragment float4 quad_fragment(Fragment in [[stage_in]], texture2d<float> atlas [[texture(0)]]) {
     constexpr sampler pixels(coord::pixel, filter::nearest);
+    constexpr sampler smooth(coord::pixel, filter::linear, address::clamp_to_edge);
     if (in.mode == 0) {
         return float4(in.color.rgb * in.color.a, in.color.a);
+    }
+    if (in.mode == 3) {
+        return atlas.sample(smooth, in.uv);
     }
     float4 sprite = atlas.sample(pixels, in.uv);
     if (in.mode == 1) {

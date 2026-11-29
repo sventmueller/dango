@@ -1,7 +1,8 @@
 //! What a terminal session reports to its owner.
 
 use term_base::Ending;
-pub use term_vt::scan::{Notification, Progress, ProgressState};
+pub use term_vt::scan::{Notification, Occasion, Progress, ProgressState, Urgency};
+pub use term_vt::term::status::{Kind as StatusKind, Record, State as ProgramState, app_of};
 pub use term_vt::{ShellReport, WorkingDirectory};
 
 /// A change in a terminal session, delivered on the session's reader thread.
@@ -44,8 +45,14 @@ pub enum Event {
     DevServer(String),
     /// A program reported its progress (OSC 9;4), or `None` that it is done.
     Progress(Option<Progress>),
-    /// A program asked for a notification (OSC 9, OSC 777).
+    /// A program asked for a notification (OSC 9, OSC 777, OSC 99).
     Notification(Notification),
+    /// A program closed its notification with this identifier (OSC 99).
+    NotificationClose(String),
+    /// A program asked which of its notifications still show (OSC 99), its answer to carry this identifier.
+    NotificationsAlive(String),
+    /// The programs' status records changed (OSC 7501); all of them, the one updated last at the end.
+    ProgramStatus(Vec<Record>),
     /// The shell integration told something about the shell itself.
     Shell(ShellReport),
     /// The program in the terminal ended.

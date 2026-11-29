@@ -274,7 +274,7 @@ impl Terminal {
 
     /// Writes `c` with the cursor's style and `flags` into the cell at the cursor, clearing what a double-width
     /// character there leaves.
-    fn write_at_cursor(&mut self, c: char, flags: CellFlags) {
+    pub(super) fn write_at_cursor(&mut self, c: char, flags: CellFlags) {
         let c = self.cursor.charsets[self.active_charset].map(c);
         let style = self.cursor_style();
         let link = self.cursor.link.clone();
@@ -482,7 +482,11 @@ impl Terminal {
         let lines = lines.min(self.region.len());
         let blank = self.blank_row_style();
         let end = self.region.end;
-        self.grid.scroll_up(origin..end, lines, blank);
+        let moves = self.images_scrolling(origin..end, isize::try_from(lines).unwrap_or(0));
+        self.grid.scroll_up(origin..end, lines, blank, &self.styles);
+        if !moves.is_empty() {
+            self.images_scrolled(&moves);
+        }
     }
 
     /// Text from `origin` to the region's bottom moves down by `lines`.
@@ -490,7 +494,11 @@ impl Terminal {
         let lines = lines.min(self.region.len()).min(self.region.end - origin);
         let blank = self.blank_row_style();
         let end = self.region.end;
+        let moves = self.images_scrolling(origin..end, -isize::try_from(lines).unwrap_or(0));
         self.grid.scroll_down(origin..end, lines, blank);
+        if !moves.is_empty() {
+            self.images_scrolled(&moves);
+        }
     }
 
     /// The style of rows that scrolling brings in: blank in the cursor's background.
@@ -597,6 +605,7 @@ impl Terminal {
                 self.grid.rows[line].mend_wide(&[end], blank);
             }
             2 => {
+                self.clear_screen_images();
                 if self.modes.contains(Modes::ALT_SCREEN) {
                     let lines = self.size.lines;
                     self.grid.reset_rows(0..lines, blank);
@@ -614,7 +623,7 @@ impl Terminal {
                     } else {
                         used
                     };
-                    self.grid.clear_viewport(used, blank);
+                    self.grid.clear_viewport(used, blank, &self.styles);
                 }
             }
             3 => self.grid.clear_history(),
@@ -676,6 +685,7 @@ impl Terminal {
     pub(super) fn swap_alt(&mut self) {
         let leaving = self.modes.contains(Modes::ALT_SCREEN);
         if !leaving {
+            self.clear_alternate_images();
             self.inactive_cursor = self.cursor.clone();
             self.inactive_cursor.origin = self.modes.contains(Modes::ORIGIN);
             self.saved = self.inactive_cursor.clone();
@@ -720,6 +730,12 @@ impl Terminal {
         self.cursor_style_id = None;
         self.cursor_shape = None;
         self.colors.fill(None);
+        self.pending.clear();
+        self.program_status_reset();
+        self.graphics.reset();
+        self.iterm_parts = None;
+        self.glossary = super::glyphs::Glossary::default();
+        self.reset_ratty();
     }
 
     /// DECCOLM: a terminal has no 132-column font, but the region resets and the screen clears as the mode says.
@@ -736,7 +752,12 @@ impl Terminal {
 pub(crate) fn char_width(c: char) -> Option<usize> {
     match c {
         '\u{a0}'..='\u{ac}' | '\u{ae}'..='\u{2ff}' => Some(1),
-        '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}' => Some(2),
+        '\u{300}'..='\u{36f}' => Some(0),
+        '\u{4e00}'..='\u{9fff}'
+        | '\u{ac00}'..='\u{d7a3}'
+        | '\u{3041}'..='\u{3096}'
+        | '\u{309b}'..='\u{30ff}'
+        | '\u{1f600}'..='\u{1f64f}' => Some(2),
         _ => table_width(c),
     }
 }
@@ -752,7 +773,13 @@ mod width_tests {
 
     #[test]
     fn the_short_ways_answer_as_the_tables_do() {
-        let ranges = ['\u{a0}'..='\u{2ff}', '\u{4e00}'..='\u{9fff}', '\u{ac00}'..='\u{d7a3}'];
+        let ranges = [
+            '\u{a0}'..='\u{36f}',
+            '\u{3041}'..='\u{30ff}',
+            '\u{4e00}'..='\u{9fff}',
+            '\u{ac00}'..='\u{d7a3}',
+            '\u{1f600}'..='\u{1f64f}',
+        ];
         for c in ranges.into_iter().flatten() {
             assert_eq!(super::char_width(c), c.width(), "{:x}", c as u32);
         }

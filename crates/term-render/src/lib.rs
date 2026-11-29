@@ -14,14 +14,21 @@
 
 pub mod boxdraw;
 pub mod ghost;
+mod glyph_art;
 pub mod gpu;
+mod images;
 mod lines;
+mod objects;
 pub mod palette;
 pub mod render;
 pub mod shape;
+mod shape_cache;
 pub mod sprites;
+mod surface;
+mod surface_draw;
 pub mod thread;
 pub mod tint;
+mod underline;
 
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
@@ -39,4 +46,12 @@ macro_rules! constant {
 /// The `NSString` with the text of `s`.
 pub fn ns(s: &str) -> Retained<NSString> {
     NSString::from_str(s)
+}
+
+/// The point of the terminal (points from the view's top left as it shows flat) under `at` in a view of `view` points
+/// showing it through `camera`; none where the surface does not cover `at` (F224).
+pub fn surface_point(camera: &term_session::ratty::Camera, view: (f64, f64), at: (f64, f64)) -> Option<(f64, f64)> {
+    #[expect(clippy::cast_possible_truncation, reason = "points of a view, far within f32")]
+    let (view, at) = ((view.0 as f32, view.1 as f32), [at.0 as f32, at.1 as f32]);
+    surface::unproject(camera, view, view, at).map(|[x, y]| (f64::from(x), f64::from(y)))
 }

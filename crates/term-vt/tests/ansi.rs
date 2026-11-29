@@ -30,7 +30,9 @@ fn text_of(terminal: &Terminal, line: usize) -> String {
 fn identified(bytes: &[u8]) -> bool {
     let mut terminal = terminal();
     terminal.advance(bytes);
-    terminal.take_events().contains(&Event::Reply(b"\x1b[?6c".to_vec()))
+    terminal
+        .take_events()
+        .contains(&Event::Reply(b"\x1b[?62;4;22c".to_vec()))
 }
 
 /// The colour `spec` sets entry 1 of the table to, through OSC 4.

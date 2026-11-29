@@ -1,7 +1,8 @@
 //! The gather stage, as Ghostty's `termio/Exec.zig` runs it: a thread of its own drains the PTY into a ring of
 //! buffers while the reader thread parses the full ones, so the program writing never waits for the parser. A
 //! stream that keeps the kernel queue full leaves short gaps while the program refills it; a few immediate retries
-//! bridge those instead of handing over a tiny batch.
+//! bridge those instead of handing over a tiny batch. The stage also runs each batch through the `Scanner` before
+//! handing it over, which it can afford as it mostly waits for the PTY, while the parser is the stream's bottleneck.
 
 use std::fs::File;
 use std::io::{ErrorKind, Read};
@@ -39,8 +40,13 @@ const WAIT_MS: i32 = 100;
 
 /// What the gather stage hands over.
 pub(crate) enum Batch {
-    /// Output, to parse and give back; `settled` when the program paused after it rather than writing on.
-    Bytes { bytes: Vec<u8>, settled: bool },
+    /// Output, to parse and give back; `settled` when the program paused after it rather than writing on; `marks`
+    /// what the scanner found in it, to report once it is parsed.
+    Bytes {
+        bytes: Vec<u8>,
+        settled: bool,
+        marks: Vec<term_vt::Mark>,
+    },
     /// The PTY is closed: the program and everything it started are gone.
     Closed,
 }
@@ -186,6 +192,7 @@ fn drain(
     shared: &Shared,
 ) {
     let out = &shared.out;
+    let mut scanner = term_vt::Scanner::new();
     let mut held: Option<Vec<u8>> = None;
     // The last batch filled the kernel queue, so the stream is likely still running and worth asking at once.
     let mut hot = false;
@@ -257,9 +264,11 @@ fn drain(
             held = Some(buffer);
         } else {
             out.fetch_add(1, Ordering::AcqRel);
+            scanner.feed(&buffer);
             let batch = Batch::Bytes {
                 bytes: buffer,
                 settled: settled || closed,
+                marks: scanner.take_events(),
             };
             if !shared.send(batches, batch, poller) {
                 return;

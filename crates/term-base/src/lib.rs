@@ -10,6 +10,7 @@ mod identity;
 pub mod lane;
 pub mod main_guard;
 pub mod main_thread;
+pub mod memory;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 pub mod priority;
@@ -17,6 +18,7 @@ pub mod redact;
 pub mod shell_env;
 pub mod signpost;
 pub mod spawner;
+pub mod startup;
 mod sync;
 pub mod system;
 #[cfg(any(test, feature = "testing"))]

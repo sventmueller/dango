@@ -62,7 +62,7 @@ pub fn dump(terminal: &Terminal, history: usize) -> String {
     {
         let _ = writeln!(out, "line {index} {}", row.text().trim_end());
         for (column, cell) in row.cells.iter().enumerate() {
-            let style = terminal.style(cell.style);
+            let style = terminal.cell_style(&row, cell.style);
             let mut attributes = Vec::new();
             if style.fg != Color::FOREGROUND {
                 attributes.push(format!("fg={}", style.fg.reference()));

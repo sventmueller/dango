@@ -26,6 +26,9 @@ use crate::palette::Theme;
 use crate::shape::{self, Shaped, Typography};
 use crate::{constant, ns};
 
+use crate::underline::decorations;
+pub use crate::underline::{Stroke, draw_underline};
+
 /// The space between the cells and the left and right edges of the view.
 pub const INSET_X: f64 = 8.0;
 /// The space between the cells and the top and bottom edges of the view.
@@ -75,13 +78,13 @@ pub struct Metrics {
     /// The width of underlines, strike lines and light frame lines.
     pub stroke: f64,
     /// The middle of a strike line above the baseline.
-    strike: f64,
+    pub(crate) strike: f64,
     /// Device pixels per point.
     pub scale: f64,
 }
 
 impl Metrics {
-    fn snap(&self, value: f64) -> f64 {
+    pub(crate) fn snap(&self, value: f64) -> f64 {
         (value * self.scale).round() / self.scale
     }
 
@@ -128,7 +131,7 @@ impl Metrics {
 }
 
 /// A run as shaping left it, none where it needs another font.
-type ShapedRun = Option<Rc<[Shaped]>>;
+pub(crate) type ShapedRun = Option<Rc<[Shaped]>>;
 
 /// One of the four faces of the terminal font.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -178,7 +181,7 @@ pub struct Fonts {
     fallback_names: RefCell<Vec<String>>,
     glyphs: RefCell<HashMap<(char, Face), Option<Glyph>>>,
     typography: Typography,
-    shaped: RefCell<HashMap<(Face, String), ShapedRun>>,
+    shaped: RefCell<crate::shape_cache::ShapeCache>,
     /// The size of a cell and where the text sits in it.
     pub metrics: Metrics,
 }
@@ -223,7 +226,7 @@ impl Fonts {
             fallback_names: RefCell::new(vec![]),
             glyphs: RefCell::new(HashMap::new()),
             typography: typography.clone(),
-            shaped: RefCell::new(HashMap::new()),
+            shaped: RefCell::new(crate::shape_cache::ShapeCache::default()),
             metrics,
         }
     }
@@ -235,16 +238,13 @@ impl Fonts {
 
     /// `text` shaped in `face`, one character per cell; none where shaping needs another font.
     pub(crate) fn shaped(&self, text: &str, face: Face) -> Option<Rc<[Shaped]>> {
-        if let Some(found) = self.shaped.borrow().get(&(face, text.to_string())) {
-            return found.clone();
+        let key = crate::shape_cache::ShapeCache::key(face, text);
+        if let Some(found) = self.shaped.borrow_mut().find(key, face, text) {
+            return found;
         }
         let advance = self.glyph('M', face).map_or(self.metrics.cell_width, |m| m.advance);
         let found: Option<Rc<[Shaped]>> = shape::shape(&self.font(face.index()), text, advance).map(Into::into);
-        let mut shaped = self.shaped.borrow_mut();
-        if shaped.len() >= 4096 {
-            shaped.clear();
-        }
-        shaped.insert((face, text.to_string()), found.clone());
+        self.shaped.borrow_mut().keep(key, face, text, found.clone());
         found
     }
 
@@ -289,6 +289,12 @@ impl Fonts {
         })
     }
 
+    /// The PostScript name of the regular face, for `covers` on another thread.
+    pub fn regular_name(&self) -> String {
+        // SAFETY: A font always has a PostScript name.
+        unsafe { self.font(0).post_script_name() }.to_string()
+    }
+
     fn add_fallback(&self, font: CFRetained<CTFont>) -> usize {
         // SAFETY: A font always has a PostScript name.
         let name = unsafe { font.post_script_name() }.to_string();
@@ -300,6 +306,28 @@ impl Fonts {
         self.fonts.borrow_mut().push(font);
         FACES + names.len() - 1
     }
+}
+
+/// Whether the font named `name` (a PostScript name) or a font Core Text falls back to from it draws `c`, as the
+/// Glyph Protocol's query asks; LastResort's placeholders do not count. Core Text may be used from any thread.
+pub fn covers(name: &str, c: char) -> bool {
+    let mut units = [0u16; 2];
+    let units = &*c.encode_utf16(&mut units);
+    // SAFETY: A null matrix keeps the font's own.
+    let font = unsafe { CTFont::with_name(&CFString::from_str(name), 12.0, std::ptr::null()) };
+    if glyph_in(&font, units).is_some() {
+        return true;
+    }
+    let text = CFString::from_str(c.encode_utf8(&mut [0; 4]));
+    let range = CFRange {
+        location: 0,
+        length: CFIndex::try_from(units.len()).unwrap_or(1),
+    };
+    // SAFETY: The range covers the string, which holds the one character.
+    let fallback = unsafe { font.for_string(&text, range) };
+    // SAFETY: A font always has a PostScript name.
+    let fallback_name = unsafe { fallback.post_script_name() }.to_string();
+    fallback_name != "LastResort" && glyph_in(&fallback, units).is_some()
 }
 
 fn system_mono(size: f64, weight: f64) -> CFRetained<CTFont> {
@@ -436,6 +464,8 @@ pub trait Canvas {
     fn glyph(&mut self, glyph: Glyph, x: f64, baseline: f64, color: Rgb);
     /// Draws `c` into `pen`'s cells if it is a line or block character drawn by hand; whether it is one.
     fn boxdraw(&mut self, c: char, pen: &Pen, color: Rgb) -> bool;
+    /// Draws a glyph the program registered into `span`, the text's baseline at `baseline`.
+    fn registered(&mut self, glyph: &term_session::glyph::Glyph, span: CGRect, baseline: f64, color: Rgb);
     /// How wide `text` is in `face`.
     fn measure(&mut self, text: &str, face: Face) -> f64;
     /// `text` shaped by Core Text in `face`, starting at `x` on `baseline`.
@@ -512,6 +542,11 @@ impl Canvas for CgCanvas<'_> {
         boxdraw::draw(self.ctx, c, pen)
     }
 
+    fn registered(&mut self, glyph: &term_session::glyph::Glyph, span: CGRect, baseline: f64, color: Rgb) {
+        self.flush();
+        crate::glyph_art::draw(self.ctx, glyph, span, baseline, color);
+    }
+
     fn measure(&mut self, text: &str, face: Face) -> f64 {
         line_width(&line_of(self.fonts, text, face))
     }
@@ -530,12 +565,23 @@ impl Canvas for CgCanvas<'_> {
 
 /// Draws the lines of `screen` that meet `dirty` with Core Graphics, and over them what `overlay` adds.
 pub fn draw(ctx: &CGContext, fonts: &Fonts, theme: &Theme, screen: &Snapshot, overlay: &Overlay, dirty: CGRect) {
+    if screen.camera.0.kind != term_session::ratty::CameraKind::Flat {
+        return crate::surface_draw::draw_3d(ctx, (fonts, theme), screen, overlay, dirty);
+    }
     let mut canvas = CgCanvas {
         ctx,
         fonts,
         batch: None,
     };
-    paint(&mut canvas, fonts, theme, screen, overlay, dirty);
+    if screen.images.0.is_empty() && screen.objects.0.is_empty() {
+        return paint(&mut canvas, fonts, theme, screen, overlay, dirty);
+    }
+    canvas.fill(screen.background, 1.0, dirty);
+    crate::images::draw_with_core_graphics(ctx, &fonts.metrics, screen, true);
+    paint_over(&mut canvas, fonts, theme, screen, overlay, dirty);
+    crate::images::draw_with_core_graphics(ctx, &fonts.metrics, screen, false);
+    drop(canvas);
+    crate::objects::draw_with_core_graphics(ctx, &fonts.metrics, screen);
 }
 
 /// Paints the lines of `screen` that meet `dirty` onto `canvas`, and over them what `overlay` adds.
@@ -547,8 +593,20 @@ pub fn paint(
     overlay: &Overlay,
     dirty: CGRect,
 ) {
-    let m = fonts.metrics;
     canvas.fill(screen.background, 1.0, dirty);
+    paint_over(canvas, fonts, theme, screen, overlay, dirty);
+}
+
+/// The lines of `screen` that meet `dirty` and the overlay, over a background already filled.
+fn paint_over(
+    canvas: &mut impl Canvas,
+    fonts: &Fonts,
+    theme: &Theme,
+    screen: &Snapshot,
+    overlay: &Overlay,
+    dirty: CGRect,
+) {
+    let m = fonts.metrics;
     let width = dirty.origin.x + dirty.size.width;
     let (_, top) = m.position(0.0, dirty.origin.y);
     let (_, bottom) = m.position(0.0, dirty.origin.y + dirty.size.height);
@@ -570,7 +628,7 @@ pub fn paint_line(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, screen
             let area = m.cell_rect(Point { line, column: from }, to + 1 - from);
             canvas.fill(theme.selection, 1.0, area);
         }
-        text(canvas, fonts, theme, line, row, 0..row.len(), None);
+        text(canvas, (fonts, theme, &screen.glyphs.0), line, row, 0..row.len(), None);
         decorations(canvas, &m, line, row);
     }
 }
@@ -652,8 +710,7 @@ fn backgrounds(canvas: &mut impl Canvas, m: &Metrics, default: Rgb, line: usize,
 /// The text of `columns` of `row`, in `color` if given, else each cell's own kept readable on its background.
 fn text(
     canvas: &mut impl Canvas,
-    fonts: &Fonts,
-    theme: &Theme,
+    (fonts, theme, glyphs): (&Fonts, &Theme, &term_session::glyph::Glossary),
     line: usize,
     row: &[Cell],
     columns: std::ops::Range<usize>,
@@ -684,6 +741,19 @@ fn text(
         let cells = if cell.flags.contains(CellFlags::WIDE) { 2 } else { 1 };
         let area = m.cell_rect(Point { line, column }, cells);
         let face = Face::of(cell.flags);
+        if let Some(glyph) = glyphs.get(&cell.ch) {
+            // Two cells where it asks for them and the next is blank and on the line (§8.5.2).
+            let next_blank = row
+                .get(column + 1)
+                .is_some_and(|next| next.ch == ' ' && next.zero_width.is_empty());
+            let span = if glyph.width == 2 && cells == 1 && next_blank {
+                m.cell_rect(Point { line, column }, 2)
+            } else {
+                area
+            };
+            canvas.registered(glyph, span, baseline, fg);
+            continue;
+        }
         if cell.zero_width.is_empty() {
             let pen = Pen {
                 rect: area,
@@ -789,119 +859,6 @@ pub fn draw_line(ctx: &CGContext, line: &CTLine, x: f64, baseline: f64, color: R
     CGContext::restore_g_state(c);
 }
 
-/// The kinds of underline a cell can carry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Stroke {
-    /// One line.
-    Single,
-    /// Two lines.
-    Double,
-    /// A wave.
-    Curly,
-    /// Dots.
-    Dotted,
-    /// Dashes.
-    Dashed,
-}
-
-impl Stroke {
-    /// The length after which a dotted or dashed line repeats, for a line `width` thick.
-    pub fn period(self, width: f64) -> Option<f64> {
-        match self {
-            Stroke::Dotted => Some(2.0 * width),
-            Stroke::Dashed => Some(5.0 * width),
-            Stroke::Single | Stroke::Double | Stroke::Curly => None,
-        }
-    }
-}
-
-fn underline_of(flags: CellFlags) -> Option<Stroke> {
-    [
-        (CellFlags::UNDERCURL, Stroke::Curly),
-        (CellFlags::DOUBLE_UNDERLINE, Stroke::Double),
-        (CellFlags::DOTTED_UNDERLINE, Stroke::Dotted),
-        (CellFlags::DASHED_UNDERLINE, Stroke::Dashed),
-        (CellFlags::UNDERLINE, Stroke::Single),
-    ]
-    .into_iter()
-    .find(|(flag, _)| flags.contains(*flag))
-    .map(|(_, stroke)| stroke)
-}
-
-/// Underlines and strike lines, each run of cells that share one drawn at once.
-fn decorations(canvas: &mut impl Canvas, m: &Metrics, line: usize, row: &[Cell]) {
-    let top = INSET_Y + line as f64 * m.cell_height;
-    let baseline = top + m.baseline;
-    let mut column = 0;
-    while column < row.len() {
-        let cell = &row[column];
-        let underline = underline_of(cell.flags).map(|kind| (kind, cell.underline_color.unwrap_or(cell.fg)));
-        let strike = cell.flags.contains(CellFlags::STRIKETHROUGH).then_some(cell.fg);
-        let same = |other: &Cell| {
-            underline_of(other.flags).map(|kind| (kind, other.underline_color.unwrap_or(other.fg))) == underline
-                && other.flags.contains(CellFlags::STRIKETHROUGH).then_some(other.fg) == strike
-        };
-        let end = (column + 1..row.len()).find(|&i| !same(&row[i])).unwrap_or(row.len());
-        let area = m.cell_rect(Point { line, column }, end - column);
-        if let Some(color) = strike {
-            let y = m.snap(baseline - m.strike - m.stroke / 2.0);
-            canvas.fill(color, 1.0, rect(area.origin.x, y, area.size.width, m.stroke));
-        }
-        if let Some((kind, color)) = underline {
-            canvas.underline(kind, area, baseline + m.underline, color);
-        }
-        column = end;
-    }
-}
-
-/// Strokes an underline of `kind` across `area` with its top at `y` in the context's colour; dotted and dashed lines
-/// start `phase` into their pattern.
-pub fn draw_underline(ctx: &CGContext, m: &Metrics, kind: Stroke, area: CGRect, y: f64, phase: f64) {
-    let (x, width, t) = (area.origin.x, area.size.width, m.stroke);
-    let c = Some(ctx);
-    match kind {
-        Stroke::Single => CGContext::fill_rect(c, rect(x, y, width, t)),
-        Stroke::Double => {
-            let below = (y + 2.0 * t).min(area.origin.y + area.size.height - t);
-            CGContext::fill_rect(c, rect(x, below - 2.0 * t, width, t));
-            CGContext::fill_rect(c, rect(x, below, width, t));
-        }
-        Stroke::Dotted | Stroke::Dashed => {
-            let pattern = if kind == Stroke::Dotted {
-                [t, t]
-            } else {
-                [3.0 * t, 2.0 * t]
-            };
-            CGContext::save_g_state(c);
-            CGContext::set_line_width(c, t);
-            // SAFETY: The pattern holds the two lengths passed.
-            unsafe { CGContext::set_line_dash(c, phase, pattern.as_ptr(), 2) };
-            CGContext::begin_path(c);
-            CGContext::move_to_point(c, x, y + t / 2.0);
-            CGContext::add_line_to_point(c, x + width, y + t / 2.0);
-            CGContext::stroke_path(c);
-            CGContext::restore_g_state(c);
-        }
-        Stroke::Curly => {
-            let wave = (m.cell_width / 2.0).max(2.0);
-            let height = (2.0 * t).max(1.5);
-            CGContext::set_line_width(c, t);
-            CGContext::begin_path(c);
-            CGContext::move_to_point(c, x, y + height / 2.0);
-            let mut from = x;
-            let mut up = true;
-            while from < x + width {
-                let to = (from + wave).min(x + width);
-                let peak = if up { y - height / 2.0 } else { y + height * 1.5 };
-                CGContext::add_quad_curve_to_point(c, (from + to) / 2.0, peak, to, y + height / 2.0);
-                from = to;
-                up = !up;
-            }
-            CGContext::stroke_path(c);
-        }
-    }
-}
-
 fn cursor(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, screen: &Snapshot, overlay: &Overlay) {
     let at = screen.cursor;
     if !at.visible || overlay.hide_cursor || (overlay.focused && !overlay.cursor_on) {
@@ -931,8 +888,7 @@ fn cursor(canvas: &mut impl Canvas, fonts: &Fonts, theme: &Theme, screen: &Snaps
                 let column = at.point.column;
                 text(
                     canvas,
-                    fonts,
-                    theme,
+                    (fonts, theme, &screen.glyphs.0),
                     at.point.line,
                     row,
                     column..column + 1,

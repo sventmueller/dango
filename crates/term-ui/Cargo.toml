@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 term-base.workspace = true
+libc.workspace = true
 term-config.workspace = true
 term-render.workspace = true
 term-session.workspace = true

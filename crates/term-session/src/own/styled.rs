@@ -22,7 +22,7 @@ impl Own {
             };
             for &column in &piece.columns {
                 let cell = &row.cells[column];
-                let style = self.terminal.style(cell.style);
+                let style = self.terminal.cell_style(&row, cell.style);
                 let mut fg = self.foreground(palette, style.fg, style.attrs);
                 let mut bg = self.background(palette, style.bg);
                 if style.attrs.contains(Attrs::INVERSE) {

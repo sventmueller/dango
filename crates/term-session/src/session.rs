@@ -226,6 +226,8 @@ impl Shared {
     pub(crate) fn resize(&self, size: Size, master: &File) {
         let mut own = self.own.lock();
         own.terminal.resize(size.grid());
+        own.terminal
+            .set_cell_pixels(u32::from(size.cell_width), u32::from(size.cell_height));
         *self.size.lock_ignoring_poison() = size;
         self.full_redraw.store(true, Ordering::Release);
         drop(own);
@@ -348,6 +350,7 @@ impl Session {
         terminal.set_identity(&product.name, &product.version);
         terminal.allow_clipboard_read(options.allow_clipboard_read);
         terminal.set_base_colors(&options.palette.base_colors());
+        terminal.set_cell_pixels(u32::from(options.size.cell_width), u32::from(options.size.cell_height));
         let shared = Arc::new(Shared {
             own: FairMutex::new(crate::own::Own::new(terminal)),
             palette: Mutex::new(options.palette.clone()),
@@ -705,6 +708,15 @@ impl Session {
     pub fn paste_paths(&self, paths: &[PathBuf]) {
         let style = QuoteStyle::for_foreground(&self.foreground());
         self.paste(&paste::quote_paths(paths, style));
+    }
+
+    /// Hands the graphics protocols what reads the files a program names and decodes image formats (E27).
+    pub fn set_graphics_loader(&self, loader: std::sync::Arc<dyn term_vt::graphics::Loader>) {
+        let loader: std::sync::Arc<dyn term_vt::graphics::Loader> = match self.master.try_clone() {
+            Ok(master) => std::sync::Arc::new(crate::assets::ProgramFiles { inner: loader, master }),
+            Err(_) => loader,
+        };
+        self.shared.own.lock().terminal.set_graphics_loader(loader);
     }
 
     /// Answers the program's last request to read the clipboard (`Event::ClipboardLoad`) with `text`.

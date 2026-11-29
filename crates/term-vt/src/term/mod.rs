@@ -3,18 +3,28 @@
 //! and to its owner. Its behaviour follows `alacritty_terminal`, which the reference tests hold it to (E11).
 
 mod blocks;
+mod cells;
 pub mod colors;
+mod glyphs;
+mod images;
+mod iterm;
+pub(crate) mod kitty;
 mod marks;
 mod modes;
+mod notify;
 mod ops;
 mod perform;
+pub mod ratty;
 mod reports;
 mod sgr;
+mod sixel;
+pub mod status;
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
 pub use blocks::{Block, BlockState};
+pub use glyphs::Glossary;
+pub use images::PLACEHOLDER;
 pub use marks::{Mark, MarkKind, TypedLine};
 pub use modes::Modes;
 
@@ -141,6 +151,15 @@ pub enum Event {
     ClipboardLoad(u8, &'static str),
     /// The program asked for the text area's size in pixels (CSI 14 t), which only the owner knows.
     TextAreaSizeRequest,
+    /// The program asked for a notification (OSC 99).
+    Notification(crate::scan::Notification),
+    /// The program closed its notification with this identifier (OSC 99 `p=close`).
+    NotificationClose(String),
+    /// The program asked which of its notifications still show (OSC 99 `p=alive`); the answer carries this
+    /// identifier: `ESC ] 99 ; i=<id> : p=alive ; <ids> ESC \`.
+    NotificationsAlive(String),
+    /// The program status records changed (OSC 7501, or a prompt that ended some); all of them, oldest first.
+    ProgramStatus(Vec<status::Record>),
 }
 
 /// One terminal: parser, screens, cursor and modes.
@@ -191,6 +210,42 @@ pub struct Terminal {
     clipboard_read: bool,
     /// Titles pushed with CSI 22 t, which CSI 23 t brings back.
     title_stack: Vec<Option<String>>,
+    /// Notifications of OSC 99 whose chunks are still coming.
+    pending: notify::Pending,
+    /// The program status records of OSC 7501.
+    records: status::Records,
+    /// The images and their placements (E27).
+    graphics: crate::graphics::Graphics,
+    /// How many rows the history had dropped when placements were last checked for rows that went.
+    pruned_at: u64,
+    /// What reads files and decodes image formats for the graphics protocols; none refuses both.
+    graphics_loader: GraphicsLoader,
+    /// An iTerm2 file whose parts are still coming.
+    iterm_parts: Option<iterm::Parts>,
+    /// The glyphs registered through the Glyph Protocol.
+    glossary: glyphs::Glossary,
+    /// The number the last registered glyph got.
+    glyph_serial: u64,
+    /// The models, placements and cameras of the Ratty Graphics Protocol.
+    ratty: ratty::Ratty,
+}
+
+/// The owner's loader, which `Debug` shows only as there or not.
+#[derive(Default)]
+struct GraphicsLoader(Option<Arc<dyn crate::graphics::Loader>>);
+
+impl std::fmt::Debug for GraphicsLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Some(loader)" } else { "None" })
+    }
+}
+
+impl std::ops::Deref for GraphicsLoader {
+    type Target = Option<Arc<dyn crate::graphics::Loader>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
 /// The cursor's shape as a program asks for it.
@@ -243,6 +298,15 @@ impl Terminal {
             cursor_shape: None,
             clipboard_read: false,
             title_stack: Vec::new(),
+            pending: notify::Pending::default(),
+            records: status::Records::default(),
+            graphics: crate::graphics::Graphics::new(),
+            pruned_at: 0,
+            graphics_loader: GraphicsLoader::default(),
+            iterm_parts: None,
+            glossary: glyphs::Glossary::default(),
+            glyph_serial: 0,
+            ratty: ratty::Ratty::default(),
         }
     }
 
@@ -251,6 +315,11 @@ impl Terminal {
         let mut parser = std::mem::take(&mut self.parser);
         parser.advance(self, bytes);
         self.parser = parser;
+        if self.grid.dropped != self.pruned_at {
+            self.pruned_at = self.grid.dropped;
+            self.prune_placements();
+            self.prune_objects();
+        }
     }
 
     /// Resizes to `size`, rewrapping the main screen's lines; the scrolling region resets to the whole screen.
@@ -268,7 +337,13 @@ impl Terminal {
             column: cursor.column,
             wrap_pending: cursor.wrap_pending,
         };
-        let styles = self.styles.clone();
+        // Every row gets a palette for the resize, so that rows of the screen and of the history can join when lines
+        // rewrap; afterwards the screens' rows are numbered in a table started anew, which drops what they left.
+        let styles = std::mem::take(&mut self.styles);
+        for grid in [&mut self.grid, &mut self.inactive] {
+            grid.history.freeze(&styles);
+            grid.rows.each_mut().for_each(|row| row.detach(&styles));
+        }
         let empty = |row: &Row, column: usize| is_empty_with(&styles, row, column);
         for (grid, cursor, saved, reflow) in [
             (&mut self.grid, &mut self.cursor, &mut self.saved, !alt),
@@ -281,12 +356,24 @@ impl Terminal {
         ] {
             let mut at = place(cursor);
             let mut saved_at = place(saved);
-            grid.resize(reflow, size.lines, size.columns, &mut at, &mut saved_at, &empty);
+            grid.resize(
+                reflow,
+                (size.lines, size.columns),
+                (&mut at, &mut saved_at),
+                &empty,
+                &styles,
+            );
             cursor.line = at.line;
             cursor.column = at.column;
             cursor.wrap_pending = at.wrap_pending;
             saved.line = saved_at.line;
             saved.column = saved_at.column;
+        }
+        self.styles = Styles::default();
+        self.cursor_style_id = None;
+        self.compact_after = 0;
+        for grid in [&mut self.grid, &mut self.inactive] {
+            grid.rows.each_mut().for_each(|row| row.attach(&mut self.styles));
         }
         let old = self.tabs.len();
         self.tabs.resize(size.columns, false);
@@ -364,9 +451,25 @@ impl Terminal {
         self.title.as_deref()
     }
 
-    /// The style numbered `id`.
+    /// Hands the graphics protocols what reads files and decodes image formats (E27).
+    pub fn set_graphics_loader(&mut self, loader: Arc<dyn crate::graphics::Loader>) {
+        self.graphics_loader = GraphicsLoader(Some(loader));
+    }
+
+    /// Tells the graphics protocols how large a cell is drawn, in pixels.
+    pub fn set_cell_pixels(&mut self, width: u32, height: u32) {
+        self.graphics.cell = (width.max(1), height.max(1));
+    }
+
+    /// The style numbered `id` in the screens' table; a row of the history numbers its cells in its own palette,
+    /// which `cell_style` reads.
     pub fn style(&self, id: StyleId) -> Style {
         self.styles.get(id)
+    }
+
+    /// The style of a cell of `row` numbered `id`, wherever the row came from: screen or history.
+    pub fn cell_style(&self, row: &Row, id: StyleId) -> Style {
+        row.style(id, &self.styles)
     }
 
     /// The number of `style`, compacting the table when it is full; the default style while a table that is still
@@ -387,26 +490,31 @@ impl Terminal {
         self.styles.intern(style).unwrap_or_default()
     }
 
-    /// Keeps only the styles a cell still uses, and renumbers the cells.
+    /// Keeps only the styles a cell of the screens still uses, and renumbers those cells; the history's pages get
+    /// tables of their own first, so this costs a pass over the screens and the pages written since the last time,
+    /// however long the history is.
     fn compact_styles(&mut self) {
         self.cursor_style_id = None;
+        self.grid.history.freeze(&self.styles);
+        self.inactive.history.freeze(&self.styles);
         let mut used = vec![false; self.styles.len()];
-        let rows = self
-            .grid
-            .rows
-            .iter()
-            .chain(self.inactive.rows.iter())
-            .map(Cow::Borrowed)
-            .chain(self.grid.history.iter());
-        for row in rows {
+        for row in self.grid.rows.iter().chain(self.inactive.rows.iter()) {
+            if row.has_palette() {
+                continue;
+            }
             for cell in &row.cells {
                 used[usize::from(cell.style.0)] = true;
             }
+            let (_, tail) = row.stored();
+            used[usize::from(tail.0)] = true;
         }
         let (styles, map) = self.styles.compact(&used);
-        let renumber = |row: &mut Row| row.renumber_styles(&map);
+        let renumber = |row: &mut Row| {
+            if !row.has_palette() {
+                row.renumber_styles(&map);
+            }
+        };
         self.grid.rows.each_mut().for_each(renumber);
-        self.grid.history.renumber_styles(&map);
         self.inactive.rows.each_mut().for_each(renumber);
         self.styles = styles;
     }
@@ -439,7 +547,7 @@ fn is_empty_with(styles: &Styles, row: &Row, column: usize) -> bool {
     use crate::style::Attrs;
     {
         let cell = &row.cells[column];
-        let style = styles.get(cell.style);
+        let style = row.style(cell.style, styles);
         (cell.c == ' ' || cell.c == '\t')
             && style.bg == Color::BACKGROUND
             && style.fg == Color::FOREGROUND
@@ -448,7 +556,9 @@ fn is_empty_with(styles: &Styles, row: &Row, column: usize) -> bool {
             && !cell.flags.intersects(CellFlags(
                 CellFlags::WRAPPED.0 | CellFlags::WIDE_SPACER.0 | CellFlags::LEADING_WIDE_SPACER.0,
             ))
-            && row.extra(column).is_none_or(|extra| extra.zero_width.is_empty())
+            && row
+                .extra(column)
+                .is_none_or(|extra| extra.zero_width.is_empty() && extra.image.is_none())
     }
 }
 

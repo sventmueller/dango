@@ -24,7 +24,7 @@ fn batches(gather: &Gather, total: usize) -> Vec<(usize, bool)> {
     let mut got = 0;
     while got < total {
         match gather.next_within(Duration::from_secs(5)) {
-            Some(Batch::Bytes { bytes, settled }) => {
+            Some(Batch::Bytes { bytes, settled, .. }) => {
                 got += bytes.len();
                 seen.push((bytes.len(), settled));
                 gather.give_back(bytes);

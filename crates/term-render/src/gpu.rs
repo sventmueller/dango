@@ -121,6 +121,12 @@ impl Gpu {
         &self.device
     }
 
+    /// A command buffer of the shared queue, for tests that draw offscreen.
+    #[cfg(test)]
+    pub(crate) fn command_buffer(&self) -> Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        self.queue.commandBuffer()
+    }
+
     /// A command buffer that copies the new sprites in and draws `quads` over them into `target`, `size` pixels large,
     /// cleared to `clear`.
     pub(crate) fn encode(
@@ -129,7 +135,7 @@ impl Gpu {
         size: CGSize,
         quads: &[Quad],
         sprites: &Sprites,
-        clear: Rgb,
+        (clear, images): (Rgb, &crate::images::Layers),
         ring: &mut Ring,
     ) -> Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         let atlas = sprites.texture();
@@ -151,6 +157,21 @@ impl Gpu {
             return None;
         }
         let encoder = buffer.renderCommandEncoderWithDescriptor(&pass)?;
+        // A frame's first quad fills its background, which lies below even the images below the text.
+        let ground = usize::from(!images.below.is_empty() && !quads.is_empty());
+        let all: Vec<Quad>;
+        let quads = if images.below.is_empty() && images.above.is_empty() {
+            quads
+        } else {
+            all = quads[..ground]
+                .iter()
+                .copied()
+                .chain(images.below.iter().map(|(quad, _)| *quad))
+                .chain(quads[ground..].iter().copied())
+                .chain(images.above.iter().map(|(quad, _)| *quad))
+                .collect();
+            &all
+        };
         if !quads.is_empty() {
             let vertices = ring.fill(&self.device, quads, &buffer)?;
             #[expect(
@@ -164,13 +185,51 @@ impl Gpu {
             unsafe {
                 encoder.setVertexBuffer_offset_atIndex(Some(&vertices), 0, 0);
                 encoder.setVertexBytes_length_atIndex(NonNull::from(&viewport).cast(), size_of_val(&viewport), 1);
+                let text = quads.len() - images.below.len() - images.above.len() - ground;
                 encoder.setFragmentTexture_atIndex(Some(atlas), 0);
-                encoder.drawPrimitives_vertexStart_vertexCount_instanceCount(
-                    MTLPrimitiveType::TriangleStrip,
-                    0,
-                    4,
-                    quads.len(),
-                );
+                if ground > 0 {
+                    encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                        MTLPrimitiveType::TriangleStrip,
+                        0,
+                        4,
+                        1,
+                        0,
+                    );
+                }
+                let mut first = ground;
+                for (_, texture) in &images.below {
+                    encoder.setFragmentTexture_atIndex(Some(texture), 0);
+                    encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                        MTLPrimitiveType::TriangleStrip,
+                        0,
+                        4,
+                        1,
+                        first,
+                    );
+                    first += 1;
+                }
+                encoder.setFragmentTexture_atIndex(Some(atlas), 0);
+                if text > 0 {
+                    encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                        MTLPrimitiveType::TriangleStrip,
+                        0,
+                        4,
+                        text,
+                        first,
+                    );
+                }
+                first += text;
+                for (_, texture) in &images.above {
+                    encoder.setFragmentTexture_atIndex(Some(texture), 0);
+                    encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                        MTLPrimitiveType::TriangleStrip,
+                        0,
+                        4,
+                        1,
+                        first,
+                    );
+                    first += 1;
+                }
             }
         }
         encoder.endEncoding();
@@ -329,10 +388,14 @@ impl Surface {
             return;
         };
         let target = drawable.texture();
-        let Some(buffer) = self
-            .gpu
-            .encode(&target, pixels, &quads, &self.sprites, clear, &mut self.ring)
-        else {
+        let Some(buffer) = self.gpu.encode(
+            &target,
+            pixels,
+            &quads,
+            &self.sprites,
+            (clear, &crate::images::Layers::default()),
+            &mut self.ring,
+        ) else {
             return;
         };
         if resized {
@@ -347,15 +410,16 @@ impl Surface {
         self.sprites.uploaded();
     }
 
-    /// The BGRA pixels of the frame `paint` makes, `width` × `height` pixels large; none on a GPU whose memory the
-    /// processor cannot read directly.
+    /// The BGRA pixels of the frame `paint` makes with `images`, `width` × `height` pixels large; none on a GPU whose
+    /// memory the processor cannot read directly.
     #[cfg(test)]
-    pub fn picture(
+    pub(crate) fn picture(
         &mut self,
         fonts: &Fonts,
         (width, height): (usize, usize),
         clear: Rgb,
         paint: &dyn Fn(&mut QuadCanvas),
+        images: &crate::images::Layers,
     ) -> Option<Vec<u8>> {
         use objc2_metal::{MTLOrigin, MTLRegion, MTLSize, MTLStorageMode, MTLTextureDescriptor, MTLTextureUsage};
         if !self.gpu.device.hasUnifiedMemory() {
@@ -377,7 +441,7 @@ impl Surface {
         let size = CGSize::new(width as f64, height as f64);
         let buffer = self
             .gpu
-            .encode(&target, size, &quads, &self.sprites, clear, &mut self.ring)?;
+            .encode(&target, size, &quads, &self.sprites, (clear, images), &mut self.ring)?;
         buffer.commit();
         self.sprites.uploaded();
         buffer.waitUntilCompleted();
@@ -408,6 +472,7 @@ mod tests {
     use term_session::{Cell, CellFlags, Cursor, CursorShape, Damage, Highlight, InputModes, Point, Snapshot};
 
     use super::*;
+    use crate::images::{ImageTextures, Layers};
     use crate::palette;
     use crate::render::{self, Overlay, rect};
     use crate::sprites;
@@ -506,6 +571,10 @@ mod tests {
             damage: Damage::Full,
             background: bg,
             modes: InputModes::default(),
+            images: Default::default(),
+            glyphs: Default::default(),
+            objects: Default::default(),
+            camera: Default::default(),
         }
     }
 
@@ -585,14 +654,14 @@ mod tests {
             render::clamp_to(height * 2.0, 4096),
         );
         let paint = |canvas: &mut QuadCanvas| render::paint(canvas, &fonts, &theme, &snapshot, &overlay, bounds);
-        let Some(before) = surface.picture(&fonts, pixels, theme.palette.background, &paint) else {
+        let Some(before) = surface.picture(&fonts, pixels, theme.palette.background, &paint, &Layers::default()) else {
             return;
         };
         let side = surface.sprites.texture().width();
         assert!(surface.sprites.grow());
         assert!(surface.sprites.grow(), "twice before the next frame");
         let after = surface
-            .picture(&fonts, pixels, theme.palette.background, &paint)
+            .picture(&fonts, pixels, theme.palette.background, &paint, &Layers::default())
             .unwrap();
         assert_eq!(surface.sprites.texture().width(), side * 4);
         assert!(before == after, "the frame over the grown atlas shows the same pixels");
@@ -628,7 +697,8 @@ mod tests {
                 render::clamp_to(height * 2.0, 4096),
             );
             let paint = |canvas: &mut QuadCanvas| render::paint(canvas, &fonts, &theme, &snapshot, &overlay, bounds);
-            let Some(gpu) = surface.picture(&fonts, pixels, theme.palette.background, &paint) else {
+            let Some(gpu) = surface.picture(&fonts, pixels, theme.palette.background, &paint, &Layers::default())
+            else {
                 return;
             };
             let cpu = sprites::bitmap(pixels.0, pixels.1, 2.0, (0.0, 0.0), &|ctx| {
@@ -669,6 +739,202 @@ mod tests {
                  in {}/gpu-parity-{name}-*.png",
                 target.display()
             );
+        }
+    }
+
+    #[test]
+    fn images_lie_below_or_above_the_text_on_the_gpu_as_with_core_graphics() {
+        use term_session::graphics::{Drawn, Pixels};
+        let Some(mut surface) = Surface::new() else {
+            return;
+        };
+        let fonts = Fonts::new(13.0, 2.0);
+        let m = fonts.metrics;
+        let theme = palette::theme(true, false);
+        let (fg, bg) = (theme.palette.foreground, theme.palette.background);
+        let mut snapshot = screen(fg, bg, 12);
+        let mut blank = vec![cell(' ', fg, bg, CellFlags::default()); 12];
+        for row in &mut snapshot.rows {
+            row.clone_from(&blank);
+        }
+        blank[2] = cell('█', fg, bg, CellFlags::default());
+        snapshot.rows[1] = blank;
+        snapshot.rows[0][8] = cell('█', fg, bg, CellFlags::default());
+        snapshot.cursor.visible = false;
+        snapshot.selection = None;
+        let measured = (f64::from(m.pixels(m.cell_width)), f64::from(m.pixels(m.cell_height)));
+        let four = vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+        snapshot.images.0 = vec![
+            Drawn {
+                key: 1,
+                pixels: Arc::new(Pixels::new(2, 2, four).unwrap()),
+                dest: [0.0, 0.0, 4.0 * measured.0, 2.0 * measured.1],
+                source: [0.0, 0.0, 2.0, 2.0],
+                z: -1,
+            },
+            Drawn {
+                key: 2,
+                pixels: Arc::new(Pixels::new(1, 1, vec![255, 0, 255, 255]).unwrap()),
+                dest: [8.0 * measured.0, 0.0, measured.0, measured.1],
+                source: [0.0, 0.0, 1.0, 1.0],
+                z: 0,
+            },
+        ];
+        let overlay = Overlay {
+            focused: true,
+            cursor_on: false,
+            hide_cursor: true,
+            marked: "",
+            ghost: None,
+            tint: None,
+            final_line: None,
+            flash: false,
+        };
+        let (width, height) = (
+            2.0 * render::INSET_X + 12.0 * m.cell_width,
+            2.0 * render::INSET_Y + LINES.len() as f64 * m.cell_height,
+        );
+        let bounds = rect(0.0, 0.0, width, height);
+        let pixels = (
+            render::clamp_to(width * 2.0, 4096),
+            render::clamp_to(height * 2.0, 4096),
+        );
+        let layers = ImageTextures::default().layers(
+            &surface.gpu.device,
+            &snapshot.images.0,
+            crate::images::placing(&m, 2.0, &snapshot),
+        );
+        assert_eq!((layers.below.len(), layers.above.len()), (1, 1));
+        let paint = |canvas: &mut QuadCanvas| render::paint(canvas, &fonts, &theme, &snapshot, &overlay, bounds);
+        let Some(gpu) = surface.picture(&fonts, pixels, bg, &paint, &layers) else {
+            return;
+        };
+        let cpu = sprites::bitmap(pixels.0, pixels.1, 2.0, (0.0, 0.0), &|ctx| {
+            render::draw(ctx, &fonts, &theme, &snapshot, &overlay, bounds);
+        })
+        .unwrap();
+        let at = |bgra: &[u8], column: f64, line: f64| {
+            let x = render::clamp_to((render::INSET_X + column * m.cell_width) * 2.0, pixels.0 - 1);
+            let y = render::clamp_to((render::INSET_Y + line * m.cell_height) * 2.0, pixels.1 - 1);
+            let i = (y * pixels.0 + x) * 4;
+            [bgra[i + 2], bgra[i + 1], bgra[i]]
+        };
+        let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 12);
+        let ink = [fg.r, fg.g, fg.b];
+        let expected = [
+            ((1.0, 0.5), [255, 0, 0], "the image's top left"),
+            ((3.0, 0.5), [0, 255, 0], "its top right"),
+            ((1.0, 1.5), [0, 0, 255], "its bottom left"),
+            ((3.25, 1.5), [255, 255, 255], "its bottom right"),
+            ((2.5, 1.5), ink, "the text over the image below it"),
+            ((8.5, 0.5), [255, 0, 255], "the image above the text"),
+            ((10.5, 0.5), [bg.r, bg.g, bg.b], "the background beside them"),
+        ];
+        for ((column, line), colour, what) in expected {
+            for (picture, by) in [(&gpu, "the GPU"), (&cpu, "Core Graphics")] {
+                let seen = at(picture, column, line);
+                assert!(near(seen, colour), "{by} shows {seen:?} for {what}, not {colour:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn registered_glyphs_draw_on_the_gpu_as_with_core_graphics() {
+        use term_session::glyph::{Align, Color, Foreground, Frame, Glyph, IDENTITY, Kind, Layer, Op, Paint, Size};
+        let Some(mut surface) = Surface::new() else {
+            return;
+        };
+        let fonts = Fonts::new(13.0, 2.0);
+        let m = fonts.metrics;
+        let theme = palette::theme(true, false);
+        let (fg, bg) = (theme.palette.foreground, theme.palette.background);
+        let square = |id: u64, colour: Color, foreground: Foreground| Glyph {
+            id,
+            width: 1,
+            frame: Frame::View {
+                view: [0.0, 0.0, 24.0, 24.0],
+                size: Size::Contain,
+                align: (Align::Center, Align::Center),
+            },
+            layers: vec![Layer {
+                kind: Kind::Fill { even_odd: false },
+                path: Arc::from(vec![
+                    Op::Move([0.0, 0.0]),
+                    Op::Line([24.0, 0.0]),
+                    Op::Line([24.0, 24.0]),
+                    Op::Line([0.0, 24.0]),
+                    Op::Close,
+                ]),
+                matrix: IDENTITY,
+                paint: Paint::Solid(colour),
+            }],
+            foreground,
+        };
+        let (mono, red) = ('\u{100000}', '\u{100001}');
+        let glossary = std::collections::HashMap::from([
+            (mono, Arc::new(square(1, Color::Foreground(1.0), Foreground::Only))),
+            (
+                red,
+                Arc::new(square(2, Color::Rgba([255, 0, 0, 255]), Foreground::None)),
+            ),
+        ]);
+        let mut snapshot = screen(fg, bg, 8);
+        let mut row = vec![cell(' ', fg, bg, CellFlags::default()); 8];
+        row[1] = cell(mono, fg, bg, CellFlags::default());
+        row[3] = cell(red, fg, bg, CellFlags::default());
+        for (index, line) in snapshot.rows.iter_mut().enumerate() {
+            *line = if index == 0 {
+                row.clone()
+            } else {
+                vec![cell(' ', fg, bg, CellFlags::default()); 8]
+            };
+        }
+        snapshot.cursor.visible = false;
+        snapshot.selection = None;
+        snapshot.glyphs = term_session::snapshot::Glyphs(Arc::new(glossary));
+        let overlay = Overlay {
+            focused: true,
+            cursor_on: false,
+            hide_cursor: true,
+            marked: "",
+            ghost: None,
+            tint: None,
+            final_line: None,
+            flash: false,
+        };
+        let (width, height) = (
+            2.0 * render::INSET_X + 8.0 * m.cell_width,
+            2.0 * render::INSET_Y + LINES.len() as f64 * m.cell_height,
+        );
+        let bounds = rect(0.0, 0.0, width, height);
+        let pixels = (
+            render::clamp_to(width * 2.0, 4096),
+            render::clamp_to(height * 2.0, 4096),
+        );
+        let paint = |canvas: &mut QuadCanvas| render::paint(canvas, &fonts, &theme, &snapshot, &overlay, bounds);
+        let Some(gpu) = surface.picture(&fonts, pixels, bg, &paint, &Layers::default()) else {
+            return;
+        };
+        let cpu = sprites::bitmap(pixels.0, pixels.1, 2.0, (0.0, 0.0), &|ctx| {
+            render::draw(ctx, &fonts, &theme, &snapshot, &overlay, bounds);
+        })
+        .unwrap();
+        let at = |bgra: &[u8], column: f64| {
+            let x = render::clamp_to((render::INSET_X + column * m.cell_width) * 2.0, pixels.0 - 1);
+            let y = render::clamp_to((render::INSET_Y + 0.5 * m.cell_height) * 2.0, pixels.1 - 1);
+            let i = (y * pixels.0 + x) * 4;
+            [bgra[i + 2], bgra[i + 1], bgra[i]]
+        };
+        let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) <= 12);
+        for (column, colour, what) in [
+            (1.5, [fg.r, fg.g, fg.b], "the glyph drawn like text"),
+            (3.5, [255, 0, 0], "the glyph with a colour of its own"),
+            (5.5, [bg.r, bg.g, bg.b], "an empty cell"),
+        ] {
+            for (picture, by) in [(&gpu, "the GPU"), (&cpu, "Core Graphics")] {
+                let seen = at(picture, column);
+                assert!(near(seen, colour), "{by} shows {seen:?} for {what}, not {colour:?}");
+            }
         }
     }
 }

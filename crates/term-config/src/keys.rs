@@ -226,6 +226,7 @@ actions! {
     FontSmaller => "font_smaller", "Makes the text smaller.";
     FontReset => "font_reset", "Sets the text to its size in the settings.";
     ToggleInputField => "toggle_input_field", "Turns the input field of the session on or off (F209).";
+    Toggle3d => "toggle_3d", "Shows the terminal flat, orthographic, in perspective or on a Möbius band, in turn (F224).";
     ToggleSidebar => "toggle_sidebar", "Shows or hides the sidebar of workspaces.";
     ToggleFiles => "toggle_files", "Opens or closes the workspace's file list in its sidebar entry (E22).";
     ToggleGit => "toggle_git", "Opens or closes the workspace's Git panel in its sidebar entry (E22).";

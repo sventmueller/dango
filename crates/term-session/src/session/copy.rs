@@ -78,7 +78,7 @@ fn grid_row_text(row: &Row) -> (String, Option<Vec<usize>>) {
             .intersects(VtFlags(VtFlags::WIDE_SPACER.0 | VtFlags::LEADING_WIDE_SPACER.0));
         let extra = row
             .extra(column)
-            .map(|extra| extra.zero_width.clone())
+            .map(|extra| extra.zero_width.to_string())
             .unwrap_or_default();
         (column, cell.c, spacer, extra)
     }))

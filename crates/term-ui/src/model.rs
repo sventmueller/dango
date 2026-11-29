@@ -47,6 +47,8 @@ pub(crate) struct State {
     pub(crate) unpresented: Cell<bool>,
     /// The view is drawing a picture of itself, which only Core Graphics can.
     pub(crate) picturing: Cell<bool>,
+    /// The window shows this view in 3D, whatever the program's camera says (F224).
+    pub(crate) view3d: Cell<Option<term_session::ratty::CameraKind>>,
 }
 
 /// Spaces out a change that costs: at once when the last one is `gap` ago, else once after the rest of the gap.
@@ -301,6 +303,10 @@ mod tests {
             damage: term_session::Damage::Full,
             background: term_session::Rgb::new(255, 255, 255),
             modes: term_session::InputModes::default(),
+            images: term_session::snapshot::Images::default(),
+            glyphs: term_session::snapshot::Glyphs::default(),
+            objects: term_session::snapshot::Objects::default(),
+            camera: Default::default(),
         };
         assert_eq!(final_line(&screen(vec![cell(' '), cell('\0')])), 1);
         assert_eq!(final_line(&screen(vec![cell('o'), cell('k')])), 2);

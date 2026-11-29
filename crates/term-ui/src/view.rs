@@ -48,6 +48,9 @@ pub struct Ivars {
     pub(super) rearm_pending: Cell<bool>,
     /// What runs instead of the login shell, as a profile or `open -a` with a command asks.
     pub(super) program: RefCell<Option<Program>>,
+    /// The session runs elsewhere, as in a remote workspace, so a program in it may not name files of this Mac
+    /// for the graphics protocols (R31).
+    pub(super) remote: Cell<bool>,
     pub(super) session: RefCell<Option<Session>>,
     fonts: RefCell<Option<Rc<Fonts>>>,
     pub(super) theme: RefCell<Theme>,
@@ -532,6 +535,7 @@ impl TerminalView {
             font_size: Cell::new(config.face().size),
             rearm_pending: Cell::new(false),
             program: RefCell::new(None),
+            remote: Cell::new(false),
             session: RefCell::new(None),
             fonts: RefCell::new(None),
             theme: RefCell::new(palette::theme(false, false)),
@@ -804,6 +808,11 @@ impl TerminalView {
         self.ivars().fonts.borrow_mut().take();
         self.layout_grid();
         self.refresh(true);
+    }
+
+    /// Columns and lines of the grid, once the view has its size.
+    pub fn grid(&self) -> Option<(u16, u16)> {
+        self.ivars().state.size.get().map(|size| (size.columns, size.lines))
     }
 
     /// The cell metrics, for turning positions into cells.

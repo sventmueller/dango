@@ -37,3 +37,130 @@ pub fn terminal(bytes: &[u8]) {
     terminal.advance(&rest[cut..]);
     let _ = terminal.take_events();
 }
+
+/// Reads `bytes` as kitty graphics commands and the text between them, so that only a panic, a hang or a runaway
+/// allocation fails (E27): the first two bytes pick the cell's pixels, then pieces end at `0xff`; a piece starting
+/// with `0xfe` is written as it is, any other is a command whose payload after its first `;` is sent in base64. The
+/// loader reads any file and decodes any picture to one of a size the picture's first bytes pick. A piece starting
+/// with `0xfd` is an iTerm2 `OSC 1337` whose file after its first `:` is sent in base64, one with `0xfc` the
+/// parameters and data of a sixel image, one with `0xfb` a Glyph Protocol message after `25a1;`, and one with `0xfa`
+/// a registration in `glyf`, `colrv0` or `colrv1`, as its next byte picks, of the rest in base64, and one with
+/// `0xf9` a Ratty model in OBJ, STL or GLB, as its next byte picks, sent in base64 and placed.
+pub fn graphics(bytes: &[u8]) {
+    let [width, height, rest @ ..] = bytes else {
+        return;
+    };
+    let mut terminal = crate::Terminal::new(crate::Size { columns: 40, lines: 12 }, 50);
+    terminal.set_cell_pixels(u32::from(*width % 40) + 1, u32::from(*height % 60) + 1);
+    terminal.set_graphics_loader(std::sync::Arc::new(AnyFile));
+    for (index, piece) in rest.split(|&b| b == 0xff).enumerate() {
+        match piece.split_first() {
+            Some((0xfe, text)) => terminal.advance(text),
+            Some((0xfb, message)) => {
+                let mut command = b"\x1b_25a1;".to_vec();
+                command.extend_from_slice(message);
+                command.extend_from_slice(b"\x1b\\");
+                terminal.advance(&command);
+            }
+            Some((0xf9, rest)) => {
+                let (format, payload) = rest.split_first().map_or((0, &[][..]), |(&f, p)| (f, p));
+                let format = ["obj", "stl", "glb"][usize::from(format % 3)];
+                let register = format!(
+                    "\x1b_ratty;g;r;id=1;fmt={format};source=payload;more=0;{}\x1b\\",
+                    encode(payload)
+                );
+                terminal.advance(register.as_bytes());
+                terminal.advance(b"\x1b_ratty;g;p;id=1;row=2;col=3;w=4;h=2;animate=1\x1b\\");
+                let _ = terminal.visible_objects();
+            }
+            Some((0xfa, rest)) => {
+                let (format, payload) = rest.split_first().map_or((0, &[][..]), |(&f, p)| (f, p));
+                let format = ["glyf", "colrv0", "colrv1"][usize::from(format % 3)];
+                let command = format!("\x1b_25a1;r;cp=100000;fmt={format};{}\x1b\\", encode(payload));
+                terminal.advance(command.as_bytes());
+                let _ = terminal.glossary();
+            }
+            Some((0xfc, sixel)) => {
+                let mut command = b"\x1bP".to_vec();
+                command.extend_from_slice(sixel);
+                command.extend_from_slice(b"\x1b\\");
+                terminal.advance(&command);
+            }
+            Some((0xfd, rest)) => {
+                let (arguments, file) = match rest.iter().position(|&b| b == b':') {
+                    Some(at) => (&rest[..at], Some(&rest[at + 1..])),
+                    None => (rest, None),
+                };
+                let mut command = b"\x1b]1337;".to_vec();
+                command.extend_from_slice(arguments);
+                if let Some(file) = file {
+                    command.push(b':');
+                    command.extend_from_slice(encode(file).as_bytes());
+                }
+                command.push(0x07);
+                terminal.advance(&command);
+            }
+            _ => {
+                let (control, payload) = match piece.iter().position(|&b| b == b';') {
+                    Some(at) => (&piece[..at], Some(&piece[at + 1..])),
+                    None => (piece, None),
+                };
+                let mut command = b"\x1b_G".to_vec();
+                command.extend_from_slice(control);
+                if let Some(payload) = payload {
+                    command.push(b';');
+                    command.extend_from_slice(encode(payload).as_bytes());
+                }
+                command.extend_from_slice(b"\x1b\\");
+                terminal.advance(&command);
+            }
+        }
+        for image in terminal.visible_images() {
+            assert!(
+                image.dest.iter().chain(&image.source).all(|v| v.is_finite()),
+                "{image:?}"
+            );
+            assert!(image.dest[2] >= 0.0 && image.dest[3] >= 0.0, "{image:?}");
+        }
+        if index == 3 {
+            terminal.resize(crate::Size { columns: 23, lines: 7 });
+        }
+    }
+    let _ = terminal.take_events();
+}
+
+/// A loader that reads every file as some bytes and decodes every picture.
+struct AnyFile;
+
+impl crate::graphics::Loader for AnyFile {
+    fn read(&self, _medium: crate::graphics::Medium, name: &str, offset: u64, size: u64) -> Option<Vec<u8>> {
+        let length = usize::try_from(size.min(1 << 16)).ok()?;
+        let seed = u8::try_from(offset % 251).ok()?;
+        (!name.is_empty()).then(|| {
+            (0..length)
+                .map(|i| seed.wrapping_add(u8::try_from(i % 256).unwrap_or(0)))
+                .collect()
+        })
+    }
+
+    fn decode(&self, bytes: &[u8]) -> Option<crate::graphics::Pixels> {
+        let (&w, &h) = (bytes.first()?, bytes.get(1)?);
+        let (w, h) = (u32::from(w % 64) + 1, u32::from(h % 64) + 1);
+        crate::graphics::Pixels::new(w, h, vec![200; usize::try_from(w * h * 4).ok()?])
+    }
+}
+
+fn encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
+        for i in 0..=chunk.len() {
+            out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap_or(0)]));
+        }
+    }
+    out
+}

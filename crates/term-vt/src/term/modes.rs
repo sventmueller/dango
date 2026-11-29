@@ -24,6 +24,10 @@ impl Modes {
     pub const ALT_SCREEN: Modes = Modes(1 << 15);
     pub const URGENCY: Modes = Modes(1 << 16);
     pub const SYNC: Modes = Modes(1 << 17);
+    /// DECSDM: sixel images go to the top left without scrolling.
+    pub const SIXEL_DISPLAY: Modes = Modes(1 << 18);
+    /// xterm's 8452: the cursor stays right of a sixel image rather than going below it.
+    pub const SIXEL_RIGHT: Modes = Modes(1 << 19);
     /// Every mouse reporting mode, of which one is on at most.
     pub const MOUSE: Modes = Modes((1 << 3) | (1 << 4) | (1 << 5));
 }

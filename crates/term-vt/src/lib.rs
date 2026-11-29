@@ -8,9 +8,12 @@ mod devserver;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
+pub mod glyph;
+pub mod graphics;
 pub mod grid;
 pub mod history;
 mod host;
+pub mod model;
 pub mod parser;
 pub mod reference;
 pub mod resize;

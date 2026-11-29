@@ -7,7 +7,7 @@
 //! tests live in `selection.rs` and `search.rs`.
 
 use term_vt::grid::Grid;
-use term_vt::style::StyleId;
+use term_vt::style::{StyleId, Styles};
 use term_vt::{Size, Terminal};
 
 fn terminal(columns: usize, lines: usize, history: usize) -> Terminal {
@@ -92,7 +92,7 @@ fn clearing_scrollback_resets_display_offset() {
 #[test]
 fn clear_saved_lines() {
     let mut term = terminal(17, 7, 10_000);
-    term.grid_mut().scroll_up(0..1, 1, StyleId(0));
+    term.grid_mut().scroll_up(0..1, 1, StyleId(0), &Styles::default());
     assert_eq!(term.grid().history.len(), 1);
     term.advance(b"\x1b[3J");
     assert!(term.grid().history.is_empty());
@@ -186,7 +186,7 @@ fn grid_scroll_up() {
         grid.rows[line].cells[0].c = c;
         grid.rows[line].touch(1);
     }
-    grid.scroll_up(0..10, 2, StyleId(0));
+    grid.scroll_up(0..10, 2, StyleId(0), &Styles::default());
     let column: String = grid.rows.iter().map(|row| row.cells[0].c).collect();
     assert_eq!(column, "23456789  ");
 }
@@ -210,7 +210,7 @@ fn grid_scroll_down_keeps_history() {
         grid.rows[line].cells[0].c = c;
         grid.rows[line].touch(1);
     }
-    grid.scroll_up(0..10, 1, StyleId(0));
+    grid.scroll_up(0..10, 1, StyleId(0), &Styles::default());
     grid.scroll_down(0..10, 2, StyleId(0));
     let column: String = grid.rows.iter().map(|row| row.cells[0].c).collect();
     assert_eq!(column, "  12345678");

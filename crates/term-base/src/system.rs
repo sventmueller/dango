@@ -106,6 +106,28 @@ pub fn name(pid: i32) -> Option<String> {
     Some(String::from_utf8_lossy(&buffer[..length.min(buffer.len())]).into_owned())
 }
 
+/// The working directory of `pid`, where the system tells (not for another user's process).
+pub fn working_directory(pid: i32) -> Option<std::path::PathBuf> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
+    let size = i32::try_from(size_of::<libc::proc_vnodepathinfo>()).ok()?;
+    // SAFETY: The buffer holds one `proc_vnodepathinfo` of `size` bytes, which the call fills at most.
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, info.as_mut_ptr().cast(), size) };
+    if read != size {
+        return None;
+    }
+    // SAFETY: The whole structure was written by proc_pidinfo, and a zeroed one is valid as well.
+    let info = unsafe { info.assume_init() };
+    let path = &info.pvi_cdir.vip_path;
+    let bytes: Vec<u8> = path
+        .as_flattened()
+        .iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c.cast_unsigned())
+        .collect();
+    (!bytes.is_empty())
+        .then(|| std::path::PathBuf::from(<std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(bytes)))
+}
+
 /// Sends `signal` to every process in group `group`; a group that is gone already is no error.
 pub fn signal_group(group: i32, signal: i32) {
     if group <= 0 {

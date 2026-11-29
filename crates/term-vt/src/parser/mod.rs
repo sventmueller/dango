@@ -14,8 +14,18 @@ pub const MAX_PARAMS: usize = 32;
 /// The most bytes of an OSC string the parser keeps.
 const MAX_OSC: usize = 64 * 1024;
 
+/// The most bytes of an iTerm2 file (`OSC 1337 ; File=` and its parts), which `imgcat` sends in one string.
+const MAX_OSC_FILE: usize = MAX_APC;
+
 /// The most bytes of a DCS string's data the parser keeps.
 const MAX_DCS: usize = 1024 * 1024;
+
+/// The most bytes of a sixel image (`DCS … q`), which the parser keeps as long as an APC string.
+const MAX_SIXEL: usize = MAX_APC;
+
+/// The most bytes of an APC string the parser hands over; a longer one is dropped whole. kitty's graphics protocol
+/// sends an image in chunks of 4 KiB, but a client may send a whole image in one.
+const MAX_APC: usize = 16 * 1024 * 1024;
 
 /// What a parsed stream does; the terminal implements it.
 pub trait Perform {
@@ -44,6 +54,8 @@ pub trait Perform {
     fn osc(&mut self, params: &[&[u8]], bell: bool);
     /// A device control string with its `data`, once it ended.
     fn dcs(&mut self, params: &Params, intermediates: &[u8], private: Option<u8>, action: u8, data: &[u8]);
+    /// An application program command (`ESC _ … ESC \`) with its `data`, once it ended, such as kitty's graphics.
+    fn apc(&mut self, _data: &[u8]) {}
 }
 
 /// The parameters of a sequence, each with its subparameters as `38:2::255:0:0` writes them.
@@ -122,8 +134,10 @@ enum State {
     DcsPassthrough,
     DcsIgnore,
     OscString,
-    /// SOS, PM and APC strings, which nothing reads.
+    /// SOS and PM strings, which nothing reads.
     SosPmApc,
+    /// An APC string, kept until it ends.
+    Apc,
 }
 
 /// The parser's state between two reads.
@@ -141,6 +155,9 @@ pub struct Parser {
     private: Option<u8>,
     osc: Vec<u8>,
     dcs: Vec<u8>,
+    apc: Vec<u8>,
+    /// The APC string grew past `MAX_APC` and is dropped.
+    apc_dropped: bool,
     dcs_action: u8,
     /// An ESC inside a string, which ends it if `\` follows.
     string_escape: bool,
@@ -166,6 +183,8 @@ impl Parser {
             private: None,
             osc: Vec::new(),
             dcs: Vec::new(),
+            apc: Vec::new(),
+            apc_dropped: false,
             dcs_action: 0,
             string_escape: false,
             utf8: utf8::Decoder::default(),
@@ -191,15 +210,27 @@ impl Parser {
                     }
                 }
             }
+            if self.state == State::DcsPassthrough && !self.string_escape {
+                // A sixel image comes as long runs too.
+                let run = memchr::memchr2(0x1b, 0x9c, &bytes[at..]).unwrap_or(bytes.len() - at);
+                if run > 0 {
+                    self.dcs_extend(&bytes[at..at + run]);
+                    at += run;
+                    continue;
+                }
+            }
+            if self.state == State::Apc && !self.string_escape {
+                // An image's payload comes as long runs; take everything up to the string's end at once.
+                let run = memchr::memchr2(0x1b, 0x9c, &bytes[at..]).unwrap_or(bytes.len() - at);
+                if run > 0 {
+                    self.apc_extend(&bytes[at..at + run]);
+                    at += run;
+                    continue;
+                }
+            }
             if matches!(self.state, State::CsiEntry | State::CsiParam) {
-                let digits = bytes[at..]
-                    .iter()
-                    .take_while(|&&byte| byte.is_ascii_digit() || byte == b';' || byte == b':')
-                    .count();
+                let digits = self.param_run(&bytes[at..]);
                 if digits > 0 {
-                    for &byte in &bytes[at..at + digits] {
-                        self.param(byte);
-                    }
                     self.state = State::CsiParam;
                     at += digits;
                     continue;
@@ -232,13 +263,14 @@ impl Parser {
             State::DcsPassthrough | State::DcsIgnore => self.dcs_data(performer, byte),
             State::OscString => self.osc_byte(performer, byte),
             State::SosPmApc => self.ignored_string(performer, byte),
+            State::Apc => self.apc_byte(performer, byte),
         }
     }
 
     fn in_string(&self) -> bool {
         matches!(
             self.state,
-            State::OscString | State::DcsPassthrough | State::DcsIgnore | State::SosPmApc
+            State::OscString | State::DcsPassthrough | State::DcsIgnore | State::SosPmApc | State::Apc
         )
     }
 
@@ -300,9 +332,15 @@ impl Parser {
                 self.string_escape = false;
                 self.state = State::DcsEntry;
             }
-            b'X' | b'^' | b'_' => {
+            b'X' | b'^' => {
                 self.string_escape = false;
                 self.state = State::SosPmApc;
+            }
+            b'_' => {
+                self.string_escape = false;
+                self.apc.clear();
+                self.apc_dropped = false;
+                self.state = State::Apc;
             }
             0x20..=0x2f => {
                 self.intermediates.push(byte);
@@ -331,6 +369,36 @@ impl Parser {
             }
             _ => self.state = State::Ground,
         }
+    }
+
+    /// Takes the digits and separators at the start of `bytes` in one pass, with the parameter being read kept in
+    /// registers, as most of a colourful program's output is the numbers of its SGR sequences; how many it took.
+    fn param_run(&mut self, bytes: &[u8]) -> usize {
+        let mut current = self.current;
+        let mut sub = self.sub;
+        let mut taken = 0;
+        for &byte in bytes {
+            match byte {
+                b'0'..=b'9' => current = current.saturating_mul(10).saturating_add(u16::from(byte - b'0')),
+                b';' | b':' => {
+                    if sub {
+                        self.params.extend(current);
+                    } else {
+                        self.params.push(current);
+                    }
+                    current = 0;
+                    sub = byte == b':';
+                }
+                _ => break,
+            }
+            taken += 1;
+        }
+        if taken > 0 {
+            self.current = current;
+            self.sub = sub;
+            self.any_param = true;
+        }
+        taken
     }
 
     /// Takes a digit or separator of the parameters; whether `byte` was one.
@@ -451,14 +519,19 @@ impl Parser {
                 self.dispatch_dcs(performer);
                 self.state = State::Ground;
             }
-            _ if self.state == State::DcsPassthrough => {
-                if self.dcs.len() < MAX_DCS {
-                    self.dcs.push(byte);
-                } else {
-                    self.state = State::DcsIgnore;
-                }
-            }
+            _ if self.state == State::DcsPassthrough => self.dcs_extend(&[byte]),
             _ => {}
+        }
+    }
+
+    /// Adds `bytes` to the DCS string's data, which past its limit is dropped whole.
+    fn dcs_extend(&mut self, bytes: &[u8]) {
+        let most = if self.dcs_action == b'q' { MAX_SIXEL } else { MAX_DCS };
+        if self.dcs.len() + bytes.len() <= most {
+            self.dcs.extend_from_slice(bytes);
+        } else {
+            self.dcs = Vec::new();
+            self.state = State::DcsIgnore;
         }
     }
 
@@ -471,6 +544,9 @@ impl Parser {
                 self.dcs_action,
                 &self.dcs,
             );
+        }
+        if self.dcs.capacity() > MAX_DCS {
+            self.dcs = Vec::new();
         }
     }
 
@@ -501,7 +577,7 @@ impl Parser {
             }
             0x00..=0x06 | 0x08..=0x1a | 0x1c..=0x1f => {}
             _ => {
-                if self.osc.len() < MAX_OSC {
+                if self.osc.len() < MAX_OSC || (self.osc.len() < MAX_OSC_FILE && self.osc.starts_with(b"1337;File")) {
                     self.osc.push(byte);
                 }
             }
@@ -515,6 +591,38 @@ impl Parser {
         // parts its command knows, which the terminal joins again where it needs to.
         parts.extend(osc.split(|&b| b == b';'));
         performer.osc(&parts, bell);
+        if self.osc.capacity() > MAX_OSC {
+            self.osc = Vec::new();
+        }
+    }
+
+    fn apc_extend(&mut self, bytes: &[u8]) {
+        if self.apc.len() + bytes.len() > MAX_APC {
+            self.apc_dropped = true;
+            self.apc = Vec::new();
+        } else if !self.apc_dropped {
+            self.apc.extend_from_slice(bytes);
+        }
+    }
+
+    fn apc_byte<P: Perform>(&mut self, performer: &mut P, byte: u8) {
+        if self.string_escape {
+            return self.after_string_escape(performer, byte);
+        }
+        match byte {
+            0x1b | 0x9c => {
+                if !self.apc_dropped {
+                    performer.apc(&self.apc);
+                }
+                self.apc = Vec::new();
+                if byte == 0x1b {
+                    self.string_escape = true;
+                } else {
+                    self.state = State::Ground;
+                }
+            }
+            _ => self.apc_extend(&[byte]),
+        }
     }
 
     fn ignored_string<P: Perform>(&mut self, performer: &mut P, byte: u8) {

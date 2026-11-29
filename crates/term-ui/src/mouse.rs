@@ -108,6 +108,7 @@ impl TerminalView {
     }
 
     fn spot_at(&self, location: NSPoint) -> Option<Spot> {
+        let location = self.flat_location(location)?;
         let size = self.ivars().state.size.get()?;
         let (columns, lines) = (usize::from(size.columns), usize::from(size.lines));
         let m = self.metrics();

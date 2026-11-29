@@ -72,8 +72,10 @@ impl Terminal {
             1007 => Some(Modes::ALTERNATE_SCROLL),
             1042 => Some(Modes::URGENCY),
             1049 => Some(Modes::ALT_SCREEN),
+            80 => Some(Modes::SIXEL_DISPLAY),
             2004 => Some(Modes::BRACKETED_PASTE),
             2026 => Some(Modes::SYNC),
+            8452 => Some(Modes::SIXEL_RIGHT),
             _ => None,
         };
         let state = match (mode, flag) {

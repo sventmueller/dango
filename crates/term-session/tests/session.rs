@@ -191,10 +191,14 @@ fn progress_reports_and_notifications_become_events() {
         Event::Notification(Notification {
             title: None,
             body: "Build done".into(),
+            focus: true,
+            ..Notification::default()
         }),
         Event::Notification(Notification {
             title: Some("cargo".into()),
             body: "3 failed".into(),
+            focus: true,
+            ..Notification::default()
         }),
     ];
     for event in &wanted {

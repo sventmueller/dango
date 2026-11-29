@@ -7,7 +7,7 @@ use std::ops::Range;
 use crate::cell::{CellFlags, Row};
 use crate::history::History;
 use crate::rows::Rows;
-use crate::style::StyleId;
+use crate::style::{StyleId, Styles};
 
 /// The rows of one screen and its history.
 #[derive(Debug, Clone)]
@@ -74,9 +74,9 @@ impl Grid {
         self.rows.len()
     }
 
-    /// Text moves up within `region`; at the top of the screen the rows that leave go into the history, else they
-    /// go; new rows at the region's bottom are blank in `blank`.
-    pub fn scroll_up(&mut self, region: Range<usize>, count: usize, blank: StyleId) {
+    /// Text moves up within `region`; at the top of the screen the rows that leave go into the history, their styles
+    /// looked up in `styles`, else they go; new rows at the region's bottom are blank in `blank`.
+    pub fn scroll_up(&mut self, region: Range<usize>, count: usize, blank: StyleId, styles: &Styles) {
         let count = count.min(region.len());
         if count == 0 {
             return;
@@ -88,7 +88,7 @@ impl Grid {
                     self.dropped += 1;
                     self.history.drop_front();
                 }
-                self.history.push_back(&self.rows[line]);
+                self.history.push_back(&self.rows[line], styles);
             }
             if self.display_offset != 0 {
                 self.display_offset = (self.display_offset + count).min(self.history.len());
@@ -170,9 +170,9 @@ impl Grid {
 
     /// Scrolls the screen's first `used` rows, those down to the last one that is not empty, into the history and
     /// blanks the screen, as clearing the whole screen does on the main screen.
-    pub fn clear_viewport(&mut self, used: usize, blank: StyleId) {
+    pub fn clear_viewport(&mut self, used: usize, blank: StyleId, styles: &Styles) {
         let lines = self.lines();
-        self.scroll_up(0..lines, used, blank);
+        self.scroll_up(0..lines, used, blank, styles);
         self.reset_rows(0..lines - used, blank);
     }
 
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn scrolling_up_from_the_top_keeps_history_and_rows_below_the_region() {
         let mut grid = grid_of(&['a', 'b', 'c', 'd'], 10);
-        grid.scroll_up(0..3, 1, StyleId(0));
+        grid.scroll_up(0..3, 1, StyleId(0), &Styles::default());
         assert_eq!(firsts(&grid), "bc d");
         assert_eq!(grid.history.len(), 1);
         assert_eq!(grid.history.get(0).unwrap().cells[0].c, 'a');
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn scrolling_inside_a_region_keeps_no_history() {
         let mut grid = grid_of(&['a', 'b', 'c', 'd'], 10);
-        grid.scroll_up(1..3, 1, StyleId(0));
+        grid.scroll_up(1..3, 1, StyleId(0), &Styles::default());
         assert_eq!(firsts(&grid), "ac d");
         grid.scroll_down(1..4, 2, StyleId(0));
         assert_eq!(firsts(&grid), "a  c");
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn the_history_drops_its_oldest_row_when_full() {
         let mut grid = grid_of(&['a', 'b'], 1);
-        grid.scroll_up(0..2, 2, StyleId(0));
+        grid.scroll_up(0..2, 2, StyleId(0), &Styles::default());
         assert_eq!(grid.history.len(), 1);
         assert_eq!(grid.history.get(0).unwrap().cells[0].c, 'b');
     }

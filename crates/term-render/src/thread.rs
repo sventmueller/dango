@@ -19,7 +19,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{AnyThread, DefinedClass, Message, define_class, msg_send};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CGRect, CGSize};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop};
-use objc2_metal::{MTLCommandBuffer, MTLDrawable};
+use objc2_metal::{MTLCommandBuffer, MTLDrawable, MTLTexture};
 use objc2_quartz_core::{CADisplayLink, CAMetalDrawable, CAMetalLayer};
 use term_base::LockIgnoringPoison;
 use term_session::{FrameSink, FrameSource, Snapshot};
@@ -68,6 +68,8 @@ pub struct OverlayState {
     pub final_line: Option<(usize, String)>,
     /// The bell's flash.
     pub flash: bool,
+    /// How the window shows the terminal where it overrides the program's camera (F224).
+    pub view: Option<term_session::snapshot::Viewpoint>,
 }
 
 /// The face the frames are drawn in.
@@ -334,6 +336,9 @@ struct Surface {
     last_beat: Option<Instant>,
     lines: crate::lines::Lines,
     ring: crate::gpu::Ring,
+    images: crate::images::ImageTextures,
+    objects: crate::objects::ObjectLayer,
+    surface: crate::surface_draw::SurfaceLayer,
 }
 
 thread_local! {
@@ -373,6 +378,9 @@ fn serve_wakes() {
                     last_beat: None,
                     lines: crate::lines::Lines::default(),
                     ring: crate::gpu::Ring::default(),
+                    images: crate::images::ImageTextures::default(),
+                    objects: crate::objects::ObjectLayer::default(),
+                    surface: crate::surface_draw::SurfaceLayer::default(),
                 },
             );
         });
@@ -489,6 +497,8 @@ impl Surface {
         if let Some(drawable) = next()
             && self.draw(&drawable)
         {
+            static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            term_base::startup::mark_once(&FIRST, "first frame");
             self.needs_draw = false;
             if new_frame {
                 self.note_latency();
@@ -559,16 +569,50 @@ impl Surface {
             (geometry.frame.size.width * geometry.scale).round(),
             (geometry.frame.size.height * geometry.scale).round(),
         );
+        let layers = match self.frame.as_deref() {
+            Some(screen) if !screen.images.0.is_empty() => {
+                let placing = crate::images::placing(&fonts.metrics, geometry.scale, screen);
+                self.images.layers(gpu.device(), &screen.images.0, placing)
+            }
+            _ => crate::images::Layers::default(),
+        };
+        // In 3D the frame is drawn into a picture first, which then lies on the surface the camera looks at (F224).
+        let camera = self
+            .overlay
+            .view
+            .map(|view| view.0)
+            .or_else(|| self.frame.as_deref().map(|screen| screen.camera.0))
+            .filter(|camera| camera.kind != term_session::ratty::CameraKind::Flat);
+        let picture = camera.and_then(|_| self.surface.picture(gpu.device(), target.width(), target.height()));
+        let drawn: &ProtocolObject<dyn MTLTexture> = picture.as_deref().unwrap_or(&target);
         let Some(buffer) = gpu.encode(
-            &target,
+            drawn,
             pixels,
             &quads,
             sprites,
-            theme.palette.background,
+            (theme.palette.background, &layers),
             &mut self.ring,
         ) else {
             return false;
         };
+        if let Some(screen) = self.frame.as_deref().filter(|screen| !screen.objects.0.is_empty()) {
+            let ((origin, cell, measured), grid) = crate::images::placing(&fonts.metrics, geometry.scale, screen);
+            let place = |[x, y, w, h]: [f64; 4]| {
+                let (sx, sy) = (cell.0 / measured.0.max(1.0), cell.1 / measured.1.max(1.0));
+                [origin.0 + x * sx, origin.1 + y * sy, w * sx, h * sy]
+            };
+            self.objects
+                .encode(gpu.device(), &buffer, drawn, screen, (&place, grid));
+        }
+        if let (Some(camera), Some(picture)) = (camera, &picture) {
+            self.surface.encode(
+                gpu.device(),
+                &buffer,
+                (&target, picture),
+                &camera,
+                theme.palette.background,
+            );
+        }
         let drawable: &ProtocolObject<dyn MTLDrawable> = ProtocolObject::from_ref(drawable);
         buffer.presentDrawable(drawable);
         buffer.commit();

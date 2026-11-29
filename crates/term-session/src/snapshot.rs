@@ -266,7 +266,85 @@ pub struct Snapshot {
     pub background: Rgb,
     /// The input modes, such as whether the program takes the mouse.
     pub modes: InputModes,
+    /// The images that show, bottom first in their stacking order (E27).
+    pub images: Images,
+    /// The glyphs the program registered for codepoints of the Glyph Protocol's block (F221).
+    pub glyphs: Glyphs,
+    /// The 3D objects of the Ratty Graphics Protocol that show (F223).
+    pub objects: Objects,
+    /// How the terminal is looked at (F224).
+    pub camera: Viewpoint,
 }
+
+/// The camera of a snapshot, equal where every number is the same.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Viewpoint(pub term_vt::term::ratty::Camera);
+
+impl PartialEq for Viewpoint {
+    fn eq(&self, other: &Viewpoint) -> bool {
+        let bits = |c: &term_vt::term::ratty::Camera| {
+            (
+                c.kind,
+                c.scale.to_bits(),
+                c.fov.to_bits(),
+                c.pan.map(f32::to_bits),
+                c.rotation.map(f32::to_bits),
+            )
+        };
+        bits(&self.0) == bits(&other.0)
+    }
+}
+
+impl Eq for Viewpoint {}
+
+/// The 3D objects of a snapshot, equal where the same models show the same way at the same time.
+#[derive(Debug, Clone, Default)]
+pub struct Objects(pub Vec<term_vt::term::ratty::Drawn3d>);
+
+impl PartialEq for Objects {
+    fn eq(&self, other: &Objects) -> bool {
+        self.0.len() == other.0.len()
+            && self.0.iter().zip(&other.0).all(|(a, b)| {
+                std::sync::Arc::ptr_eq(&a.model, &b.model)
+                    && a.cells.map(f64::to_bits) == b.cells.map(f64::to_bits)
+                    && a.style == b.style
+                    && a.seconds.to_bits() == b.seconds.to_bits()
+            })
+    }
+}
+
+impl Eq for Objects {}
+
+/// The registered glyphs of a snapshot, equal where they are the same registrations.
+#[derive(Debug, Clone, Default)]
+pub struct Glyphs(pub term_vt::term::Glossary);
+
+impl PartialEq for Glyphs {
+    fn eq(&self, other: &Glyphs) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0) || (self.0.is_empty() && other.0.is_empty())
+    }
+}
+
+impl Eq for Glyphs {}
+
+/// The images of a snapshot, equal where they show the same pixels at the same places.
+#[derive(Debug, Clone, Default)]
+pub struct Images(pub Vec<term_vt::graphics::Drawn>);
+
+impl PartialEq for Images {
+    fn eq(&self, other: &Images) -> bool {
+        self.0.len() == other.0.len()
+            && self.0.iter().zip(&other.0).all(|(a, b)| {
+                a.key == b.key
+                    && std::sync::Arc::ptr_eq(&a.pixels, &b.pixels)
+                    && a.z == b.z
+                    && a.dest.map(f64::to_bits) == b.dest.map(f64::to_bits)
+                    && a.source.map(f64::to_bits) == b.source.map(f64::to_bits)
+            })
+    }
+}
+
+impl Eq for Images {}
 
 #[cfg(test)]
 mod tests {

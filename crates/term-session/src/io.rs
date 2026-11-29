@@ -1,9 +1,10 @@
 //! The reader thread: the gather stage's batches of PTY output into the emulator and the scanner, typed input and the
 //! emulator's replies out.
 //!
-//! Every batch also goes through `Scanner`, which needs the raw bytes for OSC 7, OSC 133 and server addresses. The
-//! thread reserves the screen for a batch and parses at most `MAX_LOCKED_READ` bytes at a time under the lock. Reading
-//! the PTY is the gather stage's (`gather.rs`), so the program writes on while a batch is parsed.
+//! Every batch also went through `Scanner` in the gather stage, which needs the raw bytes for OSC 7, OSC 133 and server
+//! addresses; its marks are reported once the batch is parsed. The thread reserves the screen for a batch and parses at
+//! most `MAX_LOCKED_READ` bytes at a time under the lock. Reading the PTY is the gather stage's (`gather.rs`), so the
+//! program writes on while a batch is parsed.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Write};
@@ -24,7 +25,6 @@ use crate::fair::FairMutex;
 use crate::gather::{Batch, Gather};
 use crate::pty::Pty;
 use crate::session::{Shared, ViewUpdate};
-use term_vt::Scanner;
 
 /// The keys the poller reports the PTY and the program's end under.
 const PTY_KEY: usize = 0;
@@ -64,7 +64,10 @@ pub(crate) struct Reader {
     shared: Arc<Shared>,
     inbox: Receiver<Vec<u8>>,
     poller: Arc<Poller>,
-    scanner: Scanner,
+    /// What the scanner found in the batches parsed since the last dispatch.
+    marks: Vec<term_vt::Mark>,
+    /// Packing the history since the program went quiet freed memory, which goes back to macOS once it is done.
+    packed: bool,
     pending: VecDeque<Vec<u8>>,
     written: usize,
     /// Since when the program has been quiet, while there may be history left to pack.
@@ -83,7 +86,8 @@ impl Reader {
             shared,
             inbox,
             poller,
-            scanner: Scanner::new(),
+            marks: Vec::new(),
+            packed: false,
             pending: VecDeque::new(),
             written: 0,
             quiet_since: None,
@@ -123,7 +127,8 @@ impl Reader {
         let status = loop {
             let deadline = self.sync_deadline();
             let packing = self.quiet_since.map(|since| since + IDLE);
-            let wake_at = [deadline, packing, self.show_by].into_iter().flatten().min();
+            let frame = self.shared.own.lock().terminal.next_animation();
+            let wake_at = [deadline, packing, self.show_by, frame].into_iter().flatten().min();
             let mut timeout = wake_at.map(|at| at.saturating_duration_since(Instant::now()));
             if self.gather.as_ref().is_some_and(|gather| !gather.may_sleep()) {
                 timeout = Some(std::time::Duration::ZERO);
@@ -159,6 +164,9 @@ impl Reader {
             }
             if packing.is_some_and(|at| Instant::now() >= at) {
                 self.pack_history();
+            }
+            if frame.is_some_and(|at| Instant::now() >= at) && self.shared.own.lock().terminal.animate(Instant::now()) {
+                self.shared.wake();
             }
             if self.shared.publisher.take_wanted() {
                 self.shared.publisher.publish(&self.shared);
@@ -204,7 +212,8 @@ impl Reader {
                 return;
             };
             match batch {
-                Batch::Bytes { bytes, settled } => {
+                Batch::Bytes { bytes, settled, marks } => {
+                    self.marks.extend(marks);
                     self.consume(&bytes, settled);
                     if let Some(gather) = &self.gather {
                         gather.give_back(bytes);
@@ -231,7 +240,8 @@ impl Reader {
                 return;
             };
             match batch {
-                Some(Batch::Bytes { bytes, settled }) => {
+                Some(Batch::Bytes { bytes, settled, marks }) => {
+                    self.marks.extend(marks);
                     self.consume(&bytes, settled);
                     if let Some(gather) = &self.gather {
                         gather.give_back(bytes);
@@ -273,11 +283,10 @@ impl Reader {
         spawner.forget(process);
     }
 
-    /// Parses a batch of output into the screen and the scanner, and shows it once the program paused or
-    /// `UNSETTLED` passed.
+    /// Parses a batch of output into the screen, and shows it once the program paused or `UNSETTLED` passed.
     fn consume(&mut self, bytes: &[u8], settled: bool) {
         let shared = Arc::clone(&self.shared);
-        parse_locked(&shared.own, bytes, &mut self.scanner);
+        parse_locked(&shared.own, bytes);
         if !bytes.is_empty() {
             self.quiet_since = Some(Instant::now());
             let show = {
@@ -306,7 +315,11 @@ impl Reader {
     /// Packs a step of the history; once nothing is left, waits for the program's next output.
     fn pack_history(&mut self) {
         if self.shared.own.lock().terminal.pack_history(PACK_STEP) > 0 {
+            self.packed = true;
             return;
+        }
+        if std::mem::take(&mut self.packed) {
+            term_base::memory::give_back_soon();
         }
         self.quiet_since = None;
     }
@@ -328,7 +341,7 @@ impl Reader {
         for event in coalesce(reported) {
             self.on_own_event(event);
         }
-        for mark in self.scanner.take_events() {
+        for mark in std::mem::take(&mut self.marks) {
             self.shared.emit(mark.into());
         }
     }
@@ -349,6 +362,10 @@ impl Reader {
                 *self.shared.clipboard_reply.lock_ignoring_poison() = Some(reply);
                 self.shared.emit(Event::ClipboardLoad(clipboard(target)));
             }
+            term_vt::Event::Notification(notification) => self.shared.emit(Event::Notification(notification)),
+            term_vt::Event::NotificationClose(id) => self.shared.emit(Event::NotificationClose(id)),
+            term_vt::Event::NotificationsAlive(id) => self.shared.emit(Event::NotificationsAlive(id)),
+            term_vt::Event::ProgramStatus(records) => self.shared.emit(Event::ProgramStatus(records)),
             term_vt::Event::TextAreaSizeRequest => {
                 let (width, height) = self.shared.size.lock_ignoring_poison().pixels();
                 self.answer(format!("\x1b[4;{height};{width}t").into_bytes());
@@ -404,11 +421,13 @@ fn coalesce(reported: Vec<term_vt::Event>) -> Vec<term_vt::Event> {
         .iter()
         .any(|event| matches!(event, TermEvent::ClipboardLoad(..)));
     let mut later_title = false;
+    let mut later_status = false;
     let mut later_stores: Vec<Clipboard> = Vec::new();
     let mut kept = Vec::with_capacity(reported.len());
     for event in reported.into_iter().rev() {
         let moot = match &event {
             TermEvent::Title(_) => std::mem::replace(&mut later_title, true),
+            TermEvent::ProgramStatus(_) => std::mem::replace(&mut later_status, true),
             TermEvent::ClipboardStore(target, _) if !reads => {
                 let target = clipboard(*target);
                 let seen = later_stores.contains(&target);
@@ -448,9 +467,9 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
-/// Parses `bytes` into the screen with it locked and feeds them to `scanner`: the lease first, so the view waits for
-/// the batch rather than the other way round.
-fn parse_locked(screen: &FairMutex<crate::own::Own>, bytes: &[u8], scanner: &mut Scanner) {
+/// Parses `bytes` into the screen with it locked: the lease first, so the view waits for the batch rather than the
+/// other way round.
+fn parse_locked(screen: &FairMutex<crate::own::Own>, bytes: &[u8]) {
     let lease = screen.lease();
     let mut own = screen.lock_unfair();
     for chunk in bytes.chunks(MAX_LOCKED_READ) {
@@ -458,7 +477,6 @@ fn parse_locked(screen: &FairMutex<crate::own::Own>, bytes: &[u8], scanner: &mut
     }
     drop(own);
     drop(lease);
-    scanner.feed(bytes);
 }
 
 #[cfg(test)]

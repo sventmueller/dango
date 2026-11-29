@@ -235,6 +235,7 @@ impl TerminalView {
                 tint: overlay.tint.cloned(),
                 final_line: overlay.final_line.map(|(line, text)| (line, text.to_string())),
                 flash: overlay.flash,
+                view: self.view_override().map(term_session::snapshot::Viewpoint),
             };
         });
         state
@@ -314,8 +315,14 @@ impl TerminalView {
     /// Runs `f` with what a frame shows: the colours, the screen once the session has started, and what lies over it.
     fn with_frame(&self, f: impl FnOnce(&Theme, Option<&Snapshot>, &Overlay)) {
         let theme = self.ivars().theme.borrow();
-        let screen = self.ivars().screen.borrow();
-        let screen = screen.as_deref();
+        let kept = self.ivars().screen.borrow();
+        // Core Graphics reads the camera from the snapshot, so the window's goes into a copy of it.
+        let shown = self.view_override().zip(kept.as_deref()).map(|(camera, screen)| {
+            let mut shown = screen.clone();
+            shown.camera = term_session::snapshot::Viewpoint(camera);
+            shown
+        });
+        let screen = shown.as_ref().or(kept.as_deref());
         let state = &self.ivars().state;
         let marked = self.ivars().keys.marked.borrow();
         let ghost = self.ivars().ghost.borrow();
