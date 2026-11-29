@@ -1,8 +1,10 @@
 //! Installing an ACP agent on the user's word (E5): what the question before it says, what an installation that
 //! fails or is refused says, and the progress the tab shows meanwhile.
 
+use std::cell::Cell;
+use std::mem::{Discriminant, discriminant};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_acp::install::{InstallError, Progress, Refusal, Source as InstallSource};
 use ide_acp::{Installer, Installs, Plan};
@@ -14,6 +16,26 @@ use splat_i18n::{t, tf};
 use super::source::Problem;
 use super::tab::AgentTab;
 use ide_ui_common::util::main_soon;
+
+/// The least time between two reports of the same stage; a download reports every read, thousands for one archive.
+const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+
+/// The last stage reported and when.
+type Reported = Cell<Option<(Instant, Discriminant<Progress>)>>;
+
+/// Whether `step` at `now` is worth reporting after `last`, which it then becomes: a new stage always, the same one
+/// once `PROGRESS_EVERY` passed.
+fn due(last: &Reported, step: Progress, now: Instant) -> bool {
+    let stage = discriminant(&step);
+    if let Some((at, was)) = last.get()
+        && was == stage
+        && now.duration_since(at) < PROGRESS_EVERY
+    {
+        return false;
+    }
+    last.set(Some((now, stage)));
+    true
+}
 
 /// Why the register's entry is not installed.
 pub(super) fn refusal_text(refusal: &Refusal) -> String {
@@ -103,7 +125,11 @@ impl AgentTab {
                 Arc::new(Http::new("agent register")),
             );
             let shown = name.clone();
+            let last = Cell::new(None);
             let progress = move |step: Progress| {
+                if !due(&last, step, Instant::now()) {
+                    return;
+                }
                 let text = progress_text(&shown, step);
                 main_soon(move || {
                     if let Some(tab) = super::get(key)
@@ -141,6 +167,20 @@ mod tests {
             checksum,
             runtime: ide_acp::install::Runtime::None,
         }
+    }
+
+    #[test]
+    fn a_download_reports_a_few_times_a_second_and_each_new_stage_at_once() {
+        let last = Cell::new(None);
+        let start = Instant::now();
+        let reported = (0..10_000u64)
+            .filter(|read| due(&last, Progress::Downloading(read * 16_384), start))
+            .count();
+        assert_eq!(reported, 1);
+        assert!(due(&last, Progress::Unpacking, start));
+        assert!(!due(&last, Progress::Unpacking, start + PROGRESS_EVERY / 2));
+        assert!(due(&last, Progress::Unpacking, start + PROGRESS_EVERY));
+        assert!(due(&last, Progress::Installing, start + PROGRESS_EVERY));
     }
 
     #[test]

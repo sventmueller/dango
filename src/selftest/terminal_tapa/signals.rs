@@ -9,10 +9,11 @@ use super::{Run, bring_back, controller_of, inspect, stop, wait};
 use crate::terminal::{Signals, Tone};
 use crate::window::TabId;
 
-/// A notification by OSC 9, one with a title by OSC 777 and progress at 40 % by OSC 9;4, then a program that waits
-/// for a line, during which the progress lasts.
-const SIGNALS: &str = "printf '\\033]9;tapa-osc9\\007\\033]777;notify;tapa-title;tapa-osc777\\007\\033]9;4;1;40\\007'; \
-                       head -n 1 >/dev/null\r";
+/// A notification by OSC 9, one with a title by OSC 777, one by OSC 99 that wants to hear of its closing, the query
+/// of OSC 99 for the notifications still shown and progress at 40 % by OSC 9;4, then a program that waits for a line,
+/// during which the progress lasts.
+const SIGNALS: &str = "printf '\\033]9;tapa-osc9\\007\\033]777;notify;tapa-title;tapa-osc777\\007\\033]99;i=t1:c=1;tapa-osc99\\033\\\\\
+                       \\033]99;i=q1:p=alive;\\033\\\\\\033]9;4;1;40\\007'; head -n 1 >/dev/null\r";
 
 fn signals(run: &Run) -> Option<Signals> {
     crate::terminal::signals_of_view(run.id)
@@ -43,10 +44,13 @@ pub(super) fn behind(run: Run, other: TabId) {
     view.with_session(|session| session.write(SIGNALS.as_bytes().to_vec()));
     let asked = run.clone();
     let reported = move || {
-        heard_since(&asked, before.0).len() >= 2 && signals(&asked).is_some_and(|shown| shown.progress.is_some())
+        heard_since(&asked, before.0).len() >= 3
+            && answers(&asked).len() >= 2
+            && signals(&asked).is_some_and(|shown| shown.progress.is_some())
     };
     helpers::wait_within(std::time::Duration::from_secs(10), reported, move |_| {
         notified(&run, hidden, before);
+        answered(&run);
         progressed(&run);
         if let Some(view) = inspect::view(run.id) {
             view.with_session(|session| session.write(b"\r".to_vec()));
@@ -73,6 +77,23 @@ fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
             && posted >= 2
             && shown.as_ref().is_some_and(|shown| shown.waits && shown.red_dot),
         format!("behind {hidden}, {posted} posted, {heard:?}, tab {shown:?}"),
+    );
+}
+
+/// What the app answered the terminal of `run` about its notifications of OSC 99.
+fn answers(run: &Run) -> Vec<String> {
+    crate::terminal::notification_answers(&crate::context::app(), run.id)
+}
+
+/// The notification of OSC 99, which macOS does not show in the self-test, closes at once and says so to the program
+/// that asked to hear of it, and the query finds none still shown, as `kitten notify -w` needs to end.
+fn answered(run: &Run) {
+    let answers = answers(run);
+    check(
+        "OSC 99 hears that a notification macOS does not show closed, and which are still shown",
+        answers.contains(&"\x1b]99;i=t1:p=close;\x1b\\".to_string())
+            && answers.contains(&"\x1b]99;i=q1:p=alive;\x1b\\".to_string()),
+        format!("{answers:?}"),
     );
 }
 

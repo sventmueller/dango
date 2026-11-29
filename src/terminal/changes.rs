@@ -33,11 +33,13 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
         }
         Change::Bell => signals::rang(cx, view),
         Change::Notification(notification) => signals::asked(cx, view, &notification),
+        Change::NotificationClose(id) => signals::close(cx, view, &id),
+        Change::NotificationsAlive(query) => signals::alive(cx, view, query),
         Change::Progress(progress) => signals::reported(cx, view, progress),
         Change::Exited(_) => signals::reported(cx, view, None),
         Change::Focused => signals::seen(cx, view),
         Change::Field => show_field(cx, view),
-        Change::Elsewhere(_) | Change::Input => {}
+        Change::Elsewhere(_) | Change::Input | Change::ProgramStatus(_) => {}
     }
 }
 
