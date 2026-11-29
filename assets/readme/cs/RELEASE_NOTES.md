@@ -1,9 +1,8 @@
-## Panel nástrojů
-- Nové pořadí zprava: „Nový terminál“, „Nové vlákno AI“ a „Nový panel prohlížeče“ v jedné skupině, vlevo od nich „Rozdělit doprava“, „Rozdělit dolů“ a přepínač vstupního pole, pak „Rychle otevřít“ a „Aktivita“.
-- Přepínač vstupního pole zapíná a vypíná pole terminálu vpředu a dokud je pole zapnuté, má barvu zvýraznění; bez terminálu vpředu je šedý.
-- Je-li nainstalován jen jeden agent, „Nové vlákno AI“ ho otevře jedním kliknutím; jinak kliknutí ukáže agenty v nabídce. Podržení tlačítka ukáže nabídku vždy.
-- Tlačítko nastavení je níž, u dolního okraje bočního panelu.
-
 ## Terminál
-- Bez vstupního pole dostane psaný příkaz stejné barvy jako v poli: příkaz, podpříkazy, volby, proměnné a operátory a červené přerušované podtržení pod příkazem, který shell nemůže spustit. Barvy, které nastaví sám shell, zůstanou.
-- Bez vstupního pole se seznam návrhů při psaní slova otevře sám. Return spustí řádek, Tab nebo → převezmou šedý návrh; po ↑ nebo ↓ převezmou označenou položku. Esc seznam pro toto slovo zavře a „Nastavení › Terminál“ ho vypne.
+- Programy mohou zobrazovat obrázky: grafický protokol kitty s animacemi a zástupnými znaky Unicode, Sixel a vložené obrázky iTerm2. Nástroje jako `kitten icat`, `timg`, `chafa` a `img2sixel` fungují bez nastavení. Obrazové soubory se dekódují v izolovaném dekodéru.
+- Programy mohou pomocí Glyph Protocol registrovat vlastní ikony a pomocí Ratty Graphics Protocol umisťovat do terminálu 3D modely (OBJ, STL, glTF).
+- Oznámení, která programy posílají přes OSC 99 jako `kitten notify`, mohou mít tlačítka a přicházet potichu. Kliknutí, zvolené tlačítko i zavření se vrací programu, takže `kitten notify -w` skončí.
+- Výstup s mnoha barvami je mnohem rychlejší, dlouhá historie si zachová všechny barvy, vykreslování omezuje opakovanou práci a při velkém množství výstupu má psaní přednost.
+
+## Panel AI
+- Instalace agenta z registru ACP už během stahování nezpomaluje panel AI: průběh se nyní aktualizuje pětkrát za sekundu místo s každým přečteným kouskem.

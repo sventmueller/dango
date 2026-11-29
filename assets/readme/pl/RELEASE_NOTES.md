@@ -1,9 +1,8 @@
-## Pasek narzędzi
-- Nowa kolejność od prawej: „Nowy terminal”, „Nowy wątek AI” i „Nowa karta przeglądarki” w jednej grupie, na lewo od nich „Podziel w prawo”, „Podziel w dół” i przełącznik pola wprowadzania, a dalej „Szybko otwórz” i „Aktywność”.
-- Przełącznik pola wprowadzania włącza lub wyłącza pole terminala z przodu i ma kolor akcentu, dopóki pole jest włączone; gdy z przodu nie ma terminala, jest wyszarzony.
-- Gdy zainstalowany jest tylko jeden agent, „Nowy wątek AI” otwiera go jednym kliknięciem; w przeciwnym razie kliknięcie pokazuje agentów w menu. Przytrzymanie przycisku zawsze pokazuje menu.
-- Przycisk ustawień znajduje się niżej, na dole paska bocznego.
-
 ## Terminal
-- Bez pola wprowadzania wpisywane polecenie dostaje te same kolory co w polu: polecenie, podpolecenia, opcje, zmienne i operatory, a pod poleceniem, którego powłoka nie może uruchomić, pojawia się czerwone przerywane podkreślenie. Kolory ustawione przez samą powłokę pozostają.
-- Bez pola wprowadzania lista podpowiedzi otwiera się sama podczas pisania słowa. Return uruchamia wiersz, a Tab lub → przyjmują szarą podpowiedź; po ↑ lub ↓ przyjmują zaznaczoną pozycję. Esc zamyka listę dla tego słowa, a „Ustawienia › Terminal” ją wyłącza.
+- Programy mogą wyświetlać obrazy: protokół graficzny kitty z animacjami i symbolami zastępczymi Unicode, Sixel oraz obrazy osadzone iTerm2. Narzędzia takie jak `kitten icat`, `timg`, `chafa` i `img2sixel` działają bez konfiguracji. Pliki obrazów są dekodowane w odizolowanym dekoderze.
+- Programy mogą rejestrować własne ikony za pomocą Glyph Protocol i umieszczać modele 3D (OBJ, STL, glTF) w terminalu za pomocą Ratty Graphics Protocol.
+- Powiadomienia, które programy wysyłają przez OSC 99, tak jak `kitten notify`, mogą mieć przyciski i przychodzić bez dźwięku. Kliknięcie, wybrany przycisk i zamknięcie wracają do programu, więc `kitten notify -w` się kończy.
+- Wyjście z wieloma kolorami jest znacznie szybsze, długa historia zachowuje wszystkie kolory, renderowanie ogranicza powtórną pracę, a przy dużej ilości danych wyjściowych pierwszeństwo ma pisanie.
+
+## Karta AI
+- Instalowanie agenta z Rejestru ACP nie spowalnia już karty AI podczas pobierania: postęp odświeża się teraz pięć razy na sekundę zamiast przy każdym odczytanym fragmencie.

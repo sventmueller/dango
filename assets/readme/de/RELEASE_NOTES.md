@@ -1,9 +1,8 @@
-## Toolbar
-- Neue Reihenfolge von rechts: „Neues Terminal“, „Neuer AI-Thread“ und „Neuer Browser-Tab“ in einer Gruppe, links davon „Rechts teilen“, „Unten teilen“ und der Schalter des Eingabefelds, dann „Schnell öffnen“ und „Aktivität“.
-- Der Schalter des Eingabefelds schaltet das Feld des Terminals vorn ein oder aus und steht in der Akzentfarbe, solange das Feld an ist; ohne Terminal vorn ist er ausgegraut.
-- Ist nur ein Agent installiert, öffnet „Neuer AI-Thread“ ihn mit einem Klick; sonst zeigt der Klick die Agenten als Menü. Gedrückt halten zeigt immer das Menü.
-- Die Schaltfläche für die Einstellungen sitzt tiefer am unteren Rand der Seitenleiste.
-
 ## Terminal
-- Ohne Eingabefeld bekommt der getippte Befehl dieselben Farben wie im Feld: Befehl, Unterbefehle, Optionen, Variablen und Operatoren, dazu eine rot gestrichelte Unterstreichung unter einem Befehl, den die Shell nicht ausführen kann. Farben, die die Shell selbst setzt, bleiben.
-- Ohne Eingabefeld öffnet sich die Vorschlagsliste beim Tippen eines Wortes von selbst. Return führt die Zeile aus, Tab oder → übernehmen den grauen Vorschlag; nach ↑ oder ↓ übernehmen sie den markierten Eintrag. Esc schließt die Liste für dieses Wort, „Einstellungen › Terminal“ schaltet sie ab.
+- Programme können Bilder zeigen: das Grafikprotokoll von kitty mit Animationen und Unicode-Platzhaltern, Sixel und die eingebetteten Bilder von iTerm2. Werkzeuge wie `kitten icat`, `timg`, `chafa` und `img2sixel` funktionieren ohne Einrichtung. Bilddateien werden im abgeschotteten Decoder dekodiert.
+- Programme können über das Glyph Protocol eigene Symbole registrieren und über das Ratty Graphics Protocol 3D-Modelle (OBJ, STL, glTF) ins Terminal setzen.
+- Mitteilungen, die Programme per OSC 99 schicken wie `kitten notify`, können Schaltflächen haben und leise kommen. Ein Klick, die gewählte Schaltfläche und das Schließen gehen an das Programm zurück, sodass `kitten notify -w` endet.
+- Ausgabe mit vielen Farben ist deutlich schneller, ein langer Verlauf behält alle Farben, das Zeichnen wiederholt weniger Arbeit, und Tippen hat bei viel Ausgabe Vorrang.
+
+## AI-Tab
+- Einen Agenten aus dem ACP-Register zu installieren, bremst den AI-Tab während des Downloads nicht mehr aus: Der Fortschritt wird jetzt fünfmal pro Sekunde aktualisiert statt bei jedem gelesenen Stück.

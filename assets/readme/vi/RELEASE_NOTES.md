@@ -1,9 +1,8 @@
-## Thanh công cụ
-- Thứ tự mới từ bên phải: “Terminal mới”, “Luồng AI mới” và “Tab trình duyệt mới” trong một nhóm, bên trái là “Chia sang Phải”, “Chia xuống Dưới” và công tắc của trường nhập, sau đó là “Mở nhanh” và “Hoạt động”.
-- Công tắc của trường nhập bật hoặc tắt trường của terminal ở phía trước và hiện màu nhấn khi trường đang bật; khi không có terminal ở phía trước, công tắc bị làm mờ.
-- Nếu chỉ cài một tác nhân, “Luồng AI mới” mở tác nhân đó bằng một cú nhấp; nếu không, cú nhấp hiện các tác nhân trong một menu. Nhấn giữ nút luôn hiện menu.
-- Nút cài đặt nằm thấp hơn, ở cuối thanh bên.
-
 ## Terminal
-- Không có trường nhập, lệnh bạn gõ vẫn có cùng màu như trong trường: lệnh, lệnh con, tùy chọn, biến và toán tử, cùng gạch chân đứt nét màu đỏ dưới lệnh mà shell không chạy được. Màu do shell tự đặt được giữ nguyên.
-- Không có trường nhập, danh sách gợi ý tự mở khi bạn gõ một từ. Return chạy dòng, Tab hoặc → nhận gợi ý màu xám; sau khi dùng ↑ hoặc ↓, chúng nhận mục đã chọn. Esc đóng danh sách cho từ đó, và "Cài đặt › Terminal" tắt nó.
+- Chương trình có thể hiển thị hình ảnh: giao thức đồ họa của kitty với ảnh động và ký tự giữ chỗ Unicode, Sixel và ảnh nội tuyến của iTerm2. Các công cụ như `kitten icat`, `timg`, `chafa` và `img2sixel` hoạt động mà không cần thiết lập. Tệp hình ảnh được giải mã trong bộ giải mã cách ly.
+- Chương trình có thể đăng ký biểu tượng riêng qua Glyph Protocol và đặt mô hình 3D (OBJ, STL, glTF) vào terminal qua Ratty Graphics Protocol.
+- Thông báo mà chương trình gửi qua OSC 99, như `kitten notify`, có thể có nút và đến mà không phát âm thanh. Cú nhấp, nút được chọn và việc đóng thông báo được gửi lại cho chương trình, nên `kitten notify -w` kết thúc.
+- Đầu ra nhiều màu nhanh hơn đáng kể, lịch sử dài giữ nguyên mọi màu, kết xuất giảm thao tác lặp và việc gõ phím được ưu tiên khi có nhiều đầu ra.
+
+## Tab AI
+- Cài đặt tác nhân từ Sổ đăng ký ACP không còn làm chậm tab AI trong lúc tải về: tiến độ giờ cập nhật năm lần mỗi giây thay vì mỗi khi đọc được một phần.

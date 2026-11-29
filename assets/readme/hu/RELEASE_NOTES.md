@@ -1,9 +1,8 @@
-## Eszközsor
-- Új sorrend jobbról: „Új terminál”, „Új AI-szál” és „Új böngészőlap” egy csoportban, tőlük balra „Felosztás jobbra”, „Felosztás lefelé” és a beviteli mező kapcsolója, majd „Gyors megnyitás” és „Tevékenység”.
-- A beviteli mező kapcsolója be- vagy kikapcsolja az elöl lévő terminál mezőjét, és amíg a mező be van kapcsolva, kiemelőszínnel látszik; ha nincs elöl terminál, halvány.
-- Ha csak egy ügynök van telepítve, az „Új AI-szál” egy kattintással megnyitja; különben a kattintás menüben mutatja az ügynököket. A gomb nyomva tartása mindig a menüt mutatja.
-- A beállítások gombja lejjebb, az oldalsáv alján van.
-
 ## Terminál
-- Beviteli mező nélkül a begépelt parancs ugyanazokat a színeket kapja, mint a mezőben: parancs, alparancsok, opciók, változók és operátorok, a shell által nem futtatható parancs alatt pedig piros szaggatott aláhúzás jelenik meg. A shell saját színei megmaradnak.
-- Beviteli mező nélkül a javaslatlista magától megnyílik egy szó gépelése közben. A Return futtatja a sort, a Tab vagy a → elfogadja a szürke javaslatot; ↑ vagy ↓ után a kijelölt elemet fogadják el. Az Esc bezárja a listát erre a szóra, a „Beállítások › Terminál” kikapcsolja.
+- A programok képeket jeleníthetnek meg: a kitty grafikus protokollját animációkkal és Unicode-helyőrzőkkel, a Sixelt és az iTerm2 beágyazott képeit. Az olyan eszközök, mint a `kitten icat`, a `timg`, a `chafa` és az `img2sixel`, beállítás nélkül működnek. A képfájlokat az elkülönített dekódoló dekódolja.
+- A programok a Glyph Protocollal saját ikonokat regisztrálhatnak, a Ratty Graphics Protocollal pedig 3D-modelleket (OBJ, STL, glTF) helyezhetnek el a terminálban.
+- A programok által OSC 99-cel küldött értesítéseknek – ahogy a `kitten notify` is küldi őket – lehetnek gombjaik, és hang nélkül is érkezhetnek. A kattintás, a választott gomb és a bezárás visszajut a programhoz, így a `kitten notify -w` véget ér.
+- A sok színt használó kimenet jóval gyorsabb, a hosszú előzmények megőrzik az összes színt, a megjelenítés kevesebb munkát ismétel meg, nagy kimenetnél pedig a gépelés élvez elsőbbséget.
+
+## AI-lap
+- Egy ügynök telepítése az ACP-jegyzékből már nem lassítja le az AI-lapot a letöltés alatt: az előrehaladás most másodpercenként ötször frissül, nem minden beolvasott darabnál.

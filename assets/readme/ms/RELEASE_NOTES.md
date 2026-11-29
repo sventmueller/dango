@@ -1,9 +1,8 @@
-## Bar Alat
-- Susunan baharu dari kanan: "Terminal Baharu", "Thread AI Baharu" dan "Tab Pelayar Baharu" dalam satu kumpulan, di sebelah kirinya "Pisah ke Kanan", "Pisah ke Bawah" dan suis medan input, kemudian "Buka Dengan Pantas" dan "Aktiviti".
-- Suis medan input menghidupkan atau mematikan medan terminal di hadapan dan dipaparkan dalam warna aksen selagi medan hidup; tanpa terminal di hadapan, suis itu dikelabukan.
-- Jika hanya satu ejen dipasang, "Thread AI Baharu" membukanya dengan satu klik; jika tidak, klik memaparkan ejen dalam menu. Menahan butang sentiasa memaparkan menu.
-- Butang seting kini terletak lebih rendah di bahagian bawah bar sisi.
-
 ## Terminal
-- Tanpa medan input, arahan yang anda taip mendapat warna yang sama seperti dalam medan: arahan, subarahan, pilihan, pemboleh ubah dan operator, serta garis bawah merah putus-putus di bawah arahan yang tidak dapat dijalankan oleh shell. Warna yang ditetapkan oleh shell sendiri kekal.
-- Tanpa medan input, senarai cadangan terbuka sendiri semasa anda menaip sesuatu perkataan. Return menjalankan baris, Tab atau → menerima cadangan kelabu; selepas ↑ atau ↓, kedua-duanya menerima entri yang dipilih. Esc menutup senarai untuk perkataan itu, dan "Seting › Terminal" mematikannya.
+- Program boleh memaparkan imej: protokol grafik kitty dengan animasi dan pemegang tempat Unicode, Sixel, serta imej sebaris iTerm2. Alat seperti `kitten icat`, `timg`, `chafa` dan `img2sixel` berfungsi tanpa persediaan. Fail imej dinyahkod dalam penyahkod yang terasing.
+- Program boleh mendaftarkan ikon sendiri melalui Glyph Protocol dan meletakkan model 3D (OBJ, STL, glTF) dalam terminal melalui Ratty Graphics Protocol.
+- Pemberitahuan yang dihantar oleh program melalui OSC 99, seperti `kitten notify`, boleh mempunyai butang dan tiba tanpa bunyi. Klik, butang yang dipilih dan penutupan dihantar semula kepada program, jadi `kitten notify -w` tamat.
+- Output dengan banyak warna jauh lebih pantas, sejarah yang panjang mengekalkan semua warnanya, kerja pemaparan berulang dikurangkan dan taipan diutamakan semasa output banyak.
+
+## Tab AI
+- Memasang ejen daripada Registry ACP tidak lagi memperlahankan tab AI semasa muat turun: kemajuan kini dikemas kini lima kali sesaat dan bukan pada setiap cebisan yang dibaca.
