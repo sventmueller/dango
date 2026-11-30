@@ -2,14 +2,14 @@
 //! watched through the poller.
 
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, OsStr};
+use std::ffi::CString;
 use std::fs::File;
 use std::io;
 use std::num::NonZeroI32;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 
@@ -41,11 +41,6 @@ struct Child {
     status: Option<ExitStatus>,
 }
 
-/// `POSIX_SPAWN_SETSID` from `<spawn.h>`, which the libc crate lacks.
-const POSIX_SPAWN_SETSID: libc::c_int = 0x0400;
-/// `TIOCPTYGNAME` from `<sys/ttycom.h>`, which writes the terminal side's path into 128 bytes.
-const TIOCPTYGNAME: libc::c_ulong = 0x4080_7453;
-
 /// The signals the program starts with at their default, whatever the app does with them.
 const DEFAULT_SIGNALS: [libc::c_int; 7] = [
     libc::SIGCHLD,
@@ -60,8 +55,7 @@ const DEFAULT_SIGNALS: [libc::c_int; 7] = [
 /// Starts `launch` in a new PTY of `size`.
 pub(crate) fn spawn(launch: &Launch, size: &libc::winsize) -> io::Result<Pty> {
     let (master, slave) = open(size)?;
-    let terminal = terminal_path(&master)?;
-    let pid = start(launch, &terminal).map_err(|error| {
+    let pid = start(launch, &slave).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("could not start {}: {error}", launch.program.display()),
@@ -76,218 +70,71 @@ pub(crate) fn spawn(launch: &Launch, size: &libc::winsize) -> io::Result<Pty> {
     Ok(pty)
 }
 
-/// The path of the terminal side of the PTY whose master is `master`.
-fn terminal_path(master: &OwnedFd) -> io::Result<CString> {
-    let mut name = [0u8; 128];
-    // SAFETY: TIOCPTYGNAME writes at most 128 bytes, a NUL-terminated path, into the live buffer.
-    if unsafe { libc::ioctl(master.as_raw_fd(), TIOCPTYGNAME, name.as_mut_ptr()) } == -1 {
-        return Err(io::Error::last_os_error());
-    }
-    CStr::from_bytes_until_nul(&name)
-        .map(CStr::to_owned)
-        .map_err(|_| io::Error::other("the terminal's path has no end"))
-}
-
-/// Starts the program with `posix_spawn`, which unlike `fork` copies nothing of the app's memory map on the calling
-/// thread; in the new session, opening `terminal` makes it the controlling terminal.
-fn start(launch: &Launch, terminal: &CStr) -> io::Result<libc::pid_t> {
-    let env = environment(&launch.env)?;
-    let path = env
-        .iter()
-        .find_map(|entry| entry.to_bytes().strip_prefix(b"PATH="))
-        .map(OsStr::from_bytes);
-    let program = c_string(resolve(&launch.program, path).as_os_str().as_bytes())?;
-    let mut argv = vec![c_string(launch.program.as_os_str().as_bytes())?];
-    for arg in &launch.args {
-        argv.push(c_string(arg.as_bytes())?);
-    }
+/// Starts the program on the terminal side `slave`, leading a new session whose controlling terminal it is. macOS
+/// gives a session its controlling terminal only through `TIOCSCTTY` in the program's own process, which
+/// `posix_spawn` cannot ask for, and without one ⌃C, ⌃Z and job control reach nothing; so this forks.
+fn start(launch: &Launch, slave: &OwnedFd) -> io::Result<libc::pid_t> {
+    let inherited = open_descriptors();
+    let mut command = std::process::Command::new(&launch.program);
+    command
+        .args(&launch.args)
+        .envs(&launch.env)
+        .stdin(slave.try_clone()?)
+        .stdout(slave.try_clone()?)
+        .stderr(slave.try_clone()?);
+    // A folder that went away leaves the program in the app's instead of failing the start, as `chdir` here allows.
     let cwd = CString::new(launch.cwd.as_os_str().as_bytes()).ok();
-    let attributes = Attributes::new()?;
-    // A folder that went away leaves the program in the app's instead of failing the start.
-    let in_folder = |program: &CStr, argv: &[CString]| {
-        let attempt = |cwd| spawn_with(program, argv, &env, &attributes, &actions(terminal, cwd)?);
-        match cwd.as_deref() {
-            Some(cwd) => attempt(Some(cwd)).or_else(|_| attempt(None)),
-            None => attempt(None),
-        }
-    };
-    match in_folder(&program, &argv) {
-        Err(error) if error.raw_os_error() == Some(libc::ENOEXEC) => {
-            // As execvp does, a file without an interpreter line runs in sh.
-            let mut script = vec![c"sh".to_owned(), program];
-            script.extend(argv.into_iter().skip(1));
-            in_folder(c"/bin/sh", &script)
-        }
-        started => started,
-    }
-}
-
-fn c_string(bytes: &[u8]) -> io::Result<CString> {
-    CString::new(bytes).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL byte in the program's start"))
-}
-
-/// The app's environment with `extra` set on top, as `NAME=value`.
-fn environment(extra: &HashMap<String, String>) -> io::Result<Vec<CString>> {
-    let mut entries = Vec::new();
-    for (name, value) in std::env::vars_os() {
-        if name.to_str().is_none_or(|name| !extra.contains_key(name)) {
-            entries.push(c_string(&[name.as_bytes(), b"=", value.as_bytes()].concat())?);
-        }
-    }
-    for (name, value) in extra {
-        entries.push(c_string(format!("{name}={value}").as_bytes())?);
-    }
-    Ok(entries)
-}
-
-/// Where `program` is: as it is with a slash in it, else the first executable file of that name on `path`, the
-/// program's own PATH, as execvp looks.
-fn resolve(program: &Path, path: Option<&OsStr>) -> PathBuf {
-    if program.as_os_str().as_bytes().contains(&b'/') {
-        return program.to_path_buf();
-    }
-    let path = path.unwrap_or(OsStr::new("/usr/bin:/bin"));
-    path.as_bytes()
-        .split(|byte| *byte == b':')
-        .map(|dir| {
-            if dir.is_empty() {
-                Path::new(".")
-            } else {
-                Path::new(OsStr::from_bytes(dir))
-            }
-        })
-        .map(|dir| dir.join(program))
-        .find(|candidate| {
-            let executable = CString::new(candidate.as_os_str().as_bytes())
-                // SAFETY: access only reads the NUL-terminated path.
-                .is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::X_OK) } == 0);
-            executable && candidate.is_file()
-        })
-        .unwrap_or_else(|| program.to_path_buf())
-}
-
-/// The file actions: into `cwd` where given, then the terminal opened as standard input, output and error.
-fn actions(terminal: &CStr, cwd: Option<&CStr>) -> io::Result<Actions> {
-    let mut actions = Actions::new()?;
-    let raw = &raw mut actions.0;
-    // SAFETY: Each call adds an action to the initialized list `actions` owns and copies the strings it is given.
+    // SAFETY: The closure runs between fork and exec and calls only async-signal-safe functions on values made
+    // before the fork.
     unsafe {
-        if let Some(cwd) = cwd {
-            check(libc::posix_spawn_file_actions_addchdir_np(raw, cwd.as_ptr()))?;
-        }
-        check(libc::posix_spawn_file_actions_addopen(
-            raw,
-            0,
-            terminal.as_ptr(),
-            libc::O_RDWR,
-            0,
-        ))?;
-        check(libc::posix_spawn_file_actions_adddup2(raw, 0, 1))?;
-        check(libc::posix_spawn_file_actions_adddup2(raw, 0, 2))?;
-    }
-    Ok(actions)
-}
-
-fn spawn_with(
-    program: &CStr,
-    argv: &[CString],
-    env: &[CString],
-    attributes: &Attributes,
-    actions: &Actions,
-) -> io::Result<libc::pid_t> {
-    let pointers = |strings: &[CString]| -> Vec<*mut libc::c_char> {
-        strings
-            .iter()
-            .map(|string| string.as_ptr().cast_mut())
-            .chain([std::ptr::null_mut()])
-            .collect()
-    };
-    let (argv, envp) = (pointers(argv), pointers(env));
-    let mut pid: libc::pid_t = 0;
-    // SAFETY: The path, both NULL-terminated lists and their strings, the file actions and the attributes live
-    // through the call, which only reads them and writes the pid.
-    check(unsafe {
-        libc::posix_spawn(
-            &raw mut pid,
-            program.as_ptr(),
-            &raw const actions.0,
-            &raw const attributes.0,
-            argv.as_ptr(),
-            envp.as_ptr(),
-        )
-    })?;
-    Ok(pid)
-}
-
-/// A `posix_spawn` result as a `Result`: the functions return the error instead of setting errno.
-fn check(status: libc::c_int) -> io::Result<()> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::from_raw_os_error(status))
-    }
-}
-
-/// Spawn attributes: a new session, the signals of `DEFAULT_SIGNALS` at their default, none blocked, and only the
-/// descriptors the file actions make.
-struct Attributes(libc::posix_spawnattr_t);
-
-impl Attributes {
-    fn new() -> io::Result<Attributes> {
-        let mut raw: libc::posix_spawnattr_t = std::ptr::null_mut();
-        // SAFETY: init writes a new attribute object into the live local.
-        check(unsafe { libc::posix_spawnattr_init(&raw mut raw) })?;
-        let mut attributes = Attributes(raw);
-        let flags = POSIX_SPAWN_SETSID
-            | libc::POSIX_SPAWN_SETSIGDEF
-            | libc::POSIX_SPAWN_SETSIGMASK
-            | libc::POSIX_SPAWN_CLOEXEC_DEFAULT;
-        // SAFETY: An all-zero sigset_t is a valid value for sigemptyset to overwrite.
-        let (mut defaults, mut none): (libc::sigset_t, libc::sigset_t) = unsafe { std::mem::zeroed() };
-        // SAFETY: The calls fill two live signal sets and copy them and the flags into the attributes `attributes`
-        // owns.
-        unsafe {
-            libc::sigemptyset(&raw mut defaults);
-            libc::sigemptyset(&raw mut none);
-            for signal in DEFAULT_SIGNALS {
-                libc::sigaddset(&raw mut defaults, signal);
+        command.pre_exec(move || {
+            if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY.into(), 0) == -1 {
+                return Err(io::Error::last_os_error());
             }
-            let raw = &raw mut attributes.0;
-            check(libc::posix_spawnattr_setsigdefault(raw, &raw const defaults))?;
-            check(libc::posix_spawnattr_setsigmask(raw, &raw const none))?;
-            check(libc::posix_spawnattr_setflags(
-                raw,
-                libc::c_short::try_from(flags).unwrap_or_default(),
-            ))?;
-        }
-        Ok(attributes)
+            if let Some(cwd) = &cwd {
+                libc::chdir(cwd.as_ptr());
+            }
+            for signal in DEFAULT_SIGNALS {
+                libc::signal(signal, libc::SIG_DFL);
+            }
+            let mut none: libc::sigset_t = 0;
+            libc::sigemptyset(&raw mut none);
+            libc::sigprocmask(libc::SIG_SETMASK, &raw const none, std::ptr::null_mut());
+            for &fd in &inherited {
+                if fd > 2 && libc::fcntl(fd, libc::F_GETFD) & libc::FD_CLOEXEC == 0 {
+                    libc::close(fd);
+                }
+            }
+            Ok(())
+        });
     }
+    let child = command.spawn()?;
+    libc::pid_t::try_from(child.id()).map_err(|_| io::Error::other("a pid beyond pid_t"))
 }
 
-impl Drop for Attributes {
-    fn drop(&mut self) {
-        // SAFETY: Destroys the attributes `new` initialized, once.
-        unsafe { libc::posix_spawnattr_destroy(&raw mut self.0) };
-    }
-}
-
-/// A list of spawn file actions.
-struct Actions(libc::posix_spawn_file_actions_t);
-
-impl Actions {
-    fn new() -> io::Result<Actions> {
-        let mut raw: libc::posix_spawn_file_actions_t = std::ptr::null_mut();
-        // SAFETY: init writes a new, empty list into the live local.
-        check(unsafe { libc::posix_spawn_file_actions_init(&raw mut raw) })?;
-        Ok(Actions(raw))
-    }
-}
-
-impl Drop for Actions {
-    fn drop(&mut self) {
-        // SAFETY: Destroys the list `new` initialized, once.
-        unsafe { libc::posix_spawn_file_actions_destroy(&raw mut self.0) };
-    }
+/// The descriptors this process has open; libraries that open files without close-on-exec would hand theirs to the
+/// program.
+fn open_descriptors() -> Vec<RawFd> {
+    let size = std::mem::size_of::<libc::proc_fdinfo>();
+    // SAFETY: getpid has no preconditions; with a null buffer proc_pidinfo only says how many bytes the list takes.
+    let (pid, bytes) = unsafe {
+        let pid = libc::getpid();
+        (
+            pid,
+            libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0),
+        )
+    };
+    let Ok(bytes) = usize::try_from(bytes) else {
+        return Vec::new();
+    };
+    let mut list: Vec<libc::proc_fdinfo> = Vec::with_capacity(bytes / size + 16);
+    let room = libc::c_int::try_from(list.capacity() * size).unwrap_or(libc::c_int::MAX);
+    // SAFETY: proc_pidinfo writes whole records, at most `room` bytes, into the vector's spare capacity.
+    let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, list.as_mut_ptr().cast(), room) };
+    let count = usize::try_from(written).unwrap_or(0) / size;
+    // SAFETY: proc_pidinfo initialized the first `count` records, which fit the capacity it was given.
+    unsafe { list.set_len(count.min(list.capacity())) };
+    list.iter().map(|info| info.proc_fd).collect()
 }
 
 impl Child {

@@ -485,6 +485,8 @@ mod tests {
             "the same once the delayed stage listed the folder"
         );
         assert!(instant.needs_listing.is_some(), "the folder may have changed since");
+        // Whether a word takes paths shows only once git's spec is read, which another test may have done already.
+        complete("git comm", &dir, &dir, true);
         assert_eq!(
             complete("git comm", &dir, &dir, false).needs_listing,
             None,

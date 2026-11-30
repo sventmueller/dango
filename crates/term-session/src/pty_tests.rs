@@ -1,4 +1,3 @@
-use std::cell::Cell;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
@@ -7,15 +6,6 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use term_base::testing::scratch;
-
-thread_local! {
-    /// How often this thread forked, as `pthread_atfork` hears it; `posix_spawn` does not run those handlers.
-    static FORKS: Cell<u32> = const { Cell::new(0) };
-}
-
-extern "C" fn count_fork() {
-    FORKS.with(|forks| forks.set(forks.get() + 1));
-}
 
 fn launch(program: &str, args: &[&str], cwd: &Path) -> Launch {
     Launch {
@@ -65,20 +55,6 @@ fn run(launch: &Launch) -> (String, ExitStatus) {
 }
 
 #[test]
-fn starting_a_program_does_not_fork_the_app() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    // SAFETY: The handler only counts on the forking thread, which is all an atfork handler may do.
-    ONCE.call_once(|| unsafe {
-        libc::pthread_atfork(Some(count_fork), None, None);
-    });
-    let before = FORKS.with(Cell::get);
-    let (out, status) = run(&launch("/bin/echo", &["started"], Path::new("/")));
-    assert!(out.contains("started"), "{out:?}");
-    assert!(status.success());
-    assert_eq!(FORKS.with(Cell::get), before, "the app forked to start the program");
-}
-
-#[test]
 fn the_program_leads_a_session_of_its_own_with_the_terminal_as_its_controlling_one() {
     let script = "exec 3</dev/tty && echo controlling; read answer; echo got-$answer";
     let mut pty = spawn(&launch("/bin/sh", &["-c", script], Path::new("/")), &SIZE).expect("sh starts");
@@ -96,6 +72,35 @@ fn the_program_leads_a_session_of_its_own_with_the_terminal_as_its_controlling_o
     let mut file = pty.file();
     std::io::Write::write_all(&mut file, b"yes\n").expect("the answer goes in");
     assert!(read_until(&mut pty, |out| out.contains("got-yes")).contains("got-yes"));
+}
+
+/// Runs in a copy of the test binary that leads a session of its own, as an app launchd starts does: the ⌃C typed
+/// into the terminal must reach the program started there as SIGINT.
+#[test]
+fn an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_leads_a_session() {
+    const AS_LEADER: &str = "TERM_SESSION_PTY_AS_LEADER";
+    if std::env::var_os(AS_LEADER).is_some() {
+        // SAFETY: setsid only changes this process, which the test started for nothing else.
+        assert_ne!(unsafe { libc::setsid() }, -1, "{}", io::Error::last_os_error());
+        let script = "trap 'exit 7' INT; echo ready; i=0; while [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done";
+        let mut pty = spawn(&launch("/bin/sh", &["-c", script], Path::new("/")), &SIZE).expect("sh starts");
+        assert!(read_until(&mut pty, |out| out.contains("ready")).contains("ready"));
+        // The shell may still be between its trap and its loop the moment it said so.
+        std::thread::sleep(Duration::from_millis(200));
+        let mut file = pty.file();
+        std::io::Write::write_all(&mut file, b"\x03").expect("⌃C goes in");
+        read_until(&mut pty, |_| false);
+        let status = pty.exit_status();
+        std::process::exit(i32::from(status.and_then(|status| status.code()) != Some(7)));
+    }
+    let name = "pty::tests::an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_leads_a_session";
+    let status = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", name, "--test-threads=1"])
+        .env(AS_LEADER, "1")
+        .stdin(std::process::Stdio::null())
+        .status()
+        .expect("the copy runs");
+    assert!(status.success(), "⌃C did not end the program: {status:?}");
 }
 
 #[test]
@@ -198,40 +203,4 @@ fn only_the_terminal_reaches_the_program_of_the_apps_descriptors() {
     let (out, _) = run(&launch("/bin/sh", &["-c", &check], &dir));
     drop((leaked, file));
     assert!(out.contains("closed"), "{out:?}");
-}
-
-#[test]
-#[ignore = "a timing budget (O68), run by make perf on an idle Mac"]
-fn budget_starting_a_program_costs_the_app_no_copy_of_its_memory() {
-    // Touched memory in as many regions as an AppKit app has, each of which fork copies into the child's map.
-    let ballast: Vec<Vec<u8>> = (0..4000)
-        .map(|at| vec![u8::try_from(at % 251).unwrap_or(1); 1 << 17])
-        .collect();
-    let mut spawned = Vec::new();
-    let mut forked = Vec::new();
-    for _ in 0..10 {
-        let started = Instant::now();
-        let pty = spawn(&launch("/usr/bin/true", &[], Path::new("/")), &SIZE).expect("true starts");
-        spawned.push(started.elapsed());
-        drop(pty);
-        let mut command = std::process::Command::new("/usr/bin/true");
-        // SAFETY: An empty closure between fork and exec, which only makes std fork instead of posix_spawn.
-        unsafe { std::os::unix::process::CommandExt::pre_exec(&mut command, || Ok(())) };
-        let started = Instant::now();
-        let mut child = command.spawn().expect("true starts");
-        forked.push(started.elapsed());
-        let _ = child.wait();
-    }
-    std::hint::black_box(&ballast);
-    term_base::perf::durations("term-session: starting a program in a PTY", &spawned);
-    term_base::perf::durations("term-session: fork and exec, for comparison", &forked);
-    spawned.sort();
-    forked.sort();
-    eprintln!("median: posix_spawn {:?}, fork {:?}", spawned[5], forked[5]);
-    assert!(
-        spawned[5] < forked[5],
-        "posix_spawn {:?} against fork {:?}",
-        spawned[5],
-        forked[5]
-    );
 }
