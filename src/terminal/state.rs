@@ -18,6 +18,7 @@ use term_config::theme::Themes;
 use term_session::event::Progress;
 use term_suggest::{Context, Entry, History};
 
+use super::allowance::Allowances;
 use super::asked::Asks;
 use super::dev_server::DevServerBanner;
 use super::dock::DockProgress;
@@ -41,6 +42,7 @@ pub(crate) struct Terminals {
     /// What hears of clicks on the terminals' notifications, once the first was posted; none outside a bundle.
     clicks: OnceCell<Option<Retained<Clicks>>>,
     asks: Asks,
+    allowances: Allowances,
     #[cfg(feature = "selftest")]
     heard: RefCell<Vec<Heard>>,
 }
@@ -204,6 +206,11 @@ impl Terminals {
     /// What the programs asked of their notifications of OSC 99 that still show.
     pub(super) fn asks(&self) -> &Asks {
         &self.asks
+    }
+
+    /// How many notifications each terminal may still send to macOS.
+    pub(super) fn allowances(&self) -> &Allowances {
+        &self.allowances
     }
 
     pub(super) fn banner_of(&self, view: u64) -> Option<Retained<DevServerBanner>> {
