@@ -1,8 +1,9 @@
 ## Terminal
-- Programmer kan vise bilder: kittys grafikkprotokoll med animasjoner og Unicode-plassholdere, Sixel og innebygde bilder fra iTerm2. Verktøy som `kitten icat`, `timg`, `chafa` og `img2sixel` fungerer uten oppsett. Bildefiler dekodes i den isolerte dekoderen.
-- Programmer kan registrere egne ikoner via Glyph Protocol og plassere 3D-modeller (OBJ, STL, glTF) i terminalen via Ratty Graphics Protocol.
-- Varsler som programmer sender med OSC 99, slik `kitten notify` gjør, kan ha knapper og komme lydløst. Et klikk, knappen som ble valgt, og lukkingen sendes tilbake til programmet, så `kitten notify -w` avsluttes.
-- Utdata med mange farger er mye raskere, en lang historikk beholder alle fargene, visningen gjentar mindre arbeid, og skriving har forrang når det kommer mye utdata.
+- Skriving ved ledeteksten venter ikke lenger på disken: fullføringer, kommandohistorikken og fargene på kommandoer forberedes i bakgrunnen, og hvert tegn vises i neste bilde sammen med fargene sine. Taster når frem til et program selv mens det oversvømmer terminalen med utdata.
+- Programmer kan ikke lenger fryse terminalen med bilder, registrerte glyfer eller 3D-modeller: filer og bilder lastes i bakgrunnen med en tidsgrense, og animasjoner, glyfer og modeller holder seg innenfor minnegrenser.
+- Skjulte terminaler gir tilbake grafikkminnet sitt, alle terminaler deler én glyfbuffer på en firedel av den tidligere størrelsen, og ren tekstutdata er igjen like rask som før 1.0.5.
+- Kommandohistorikken maskerer hemmeligheter som tokener og passord, også i kommandoer som er lagret tidligere.
+- Sender et program mange varsler etter hverandre, vises tre med en gang og deretter ett hvert femte sekund; den røde prikken på fanen står for resten.
 
 ## KI-fane
-- Å installere en agent fra ACP-registeret gjør ikke lenger KI-fanen treg mens nedlastingen pågår: Fremdriften oppdateres nå fem ganger i sekundet i stedet for ved hver bit som leses.
+- Et klikk på en lenke til en fil i et svar åpner den i editoren i stedet for at Finder melder en feil, for stier fra øktens mappe, absolutte stier og filadresser, også med et linjenummer etter. En mappe vises i Finder, og nettadresser åpnes som før.

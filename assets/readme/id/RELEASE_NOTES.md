@@ -1,8 +1,9 @@
 ## Terminal
-- Program dapat menampilkan gambar: protokol grafis kitty dengan animasi dan placeholder Unicode, Sixel, serta gambar inline iTerm2. Alat seperti `kitten icat`, `timg`, `chafa`, dan `img2sixel` langsung berfungsi tanpa pengaturan. Berkas gambar didekode di dekoder yang terisolasi.
-- Program dapat mendaftarkan ikonnya sendiri lewat Glyph Protocol dan menempatkan model 3D (OBJ, STL, glTF) di terminal lewat Ratty Graphics Protocol.
-- Notifikasi yang dikirim program lewat OSC 99, seperti yang dilakukan `kitten notify`, dapat memiliki tombol dan datang tanpa suara. Klik, tombol yang dipilih, dan penutupan dikirim kembali ke program, sehingga `kitten notify -w` selesai.
-- Keluaran dengan banyak warna jauh lebih cepat, riwayat panjang mempertahankan semua warnanya, perenderan mengurangi pekerjaan berulang, dan ketikan diprioritaskan saat keluaran sedang banyak.
+- Mengetik di prompt tidak lagi menunggu disk: penyelesaian, riwayat perintah, dan warna perintah disiapkan di latar belakang, dan setiap karakter muncul di bingkai berikutnya bersama warnanya. Tombol tetap sampai ke program meskipun program itu membanjiri terminal dengan keluaran.
+- Program tidak bisa lagi membekukan terminal dengan gambar, glif terdaftar, atau model 3D: berkas dan gambar dimuat di latar belakang dengan batas waktu, dan animasi, glif, serta model tetap dalam batas memori.
+- Terminal tersembunyi mengembalikan memori grafisnya, semua terminal berbagi satu cache glif berukuran seperempat dari sebelumnya, dan keluaran teks biasa kembali secepat sebelum 1.0.5.
+- Riwayat perintah menyamarkan rahasia seperti token dan kata sandi, juga pada perintah yang disimpan sebelumnya.
+- Jika program mengirim banyak notifikasi berturut-turut, tiga ditampilkan sekaligus lalu satu setiap lima detik; titik merah pada tabnya mewakili sisanya.
 
 ## Tab AI
-- Memasang agen dari Registri ACP tidak lagi memperlambat tab AI selama unduhan berjalan: kemajuan kini diperbarui lima kali per detik, bukan pada setiap potongan yang dibaca.
+- Mengeklik tautan ke berkas dalam jawaban kini membukanya di editor, bukan Finder yang melaporkan galat, untuk jalur dari folder sesi, jalur absolut, dan alamat berkas, juga dengan nomor baris di belakangnya. Folder ditampilkan di Finder, dan alamat web terbuka seperti sebelumnya.

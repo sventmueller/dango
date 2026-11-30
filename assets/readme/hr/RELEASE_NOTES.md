@@ -1,8 +1,9 @@
 ## Terminal
-- Programi mogu prikazivati slike: grafički protokol kittyja s animacijama i Unicode rezerviranim znakovima, Sixel i ugrađene slike iz iTerm2. Alati poput `kitten icat`, `timg`, `chafa` i `img2sixel` rade bez postavljanja. Slikovne datoteke dekodiraju se u izoliranom dekoderu.
-- Programi mogu putem Glyph Protocola registrirati vlastite ikone i putem Ratty Graphics Protocola postaviti 3D modele (OBJ, STL, glTF) u terminal.
-- Obavijesti koje programi šalju putem OSC 99, kao `kitten notify`, mogu imati gumbe i stizati tiho. Klik, odabrani gumb i zatvaranje vraćaju se programu, pa `kitten notify -w` završava.
-- Ispis s mnogo boja znatno je brži, duga povijest zadržava sve boje, iscrtavanje manje ponavlja posao, a tipkanje ima prednost kad ima puno izlaza.
+- Tipkanje u retku naredbi više ne čeka disk: dovršavanja, povijest naredbi i boje naredbi pripremaju se u pozadini, a svaki znak pojavljuje se u sljedećem kadru zajedno sa svojim bojama. Tipke dopiru do programa čak i dok preplavljuje terminal izlazom.
+- Programi više ne mogu zamrznuti terminal slikama, registriranim glifovima ili 3D modelima: datoteke i slike učitavaju se u pozadini s vremenskim ograničenjem, a animacije, glifovi i modeli ostaju u granicama memorije.
+- Skriveni terminali vraćaju svoju grafičku memoriju, svi terminali dijele jednu predmemoriju glifova veličine četvrtine dosadašnje, a izlaz običnog teksta opet je brz kao prije verzije 1.0.5.
+- Povijest naredbi maskira tajne poput tokena i lozinki, i u ranije spremljenim naredbama.
+- Kad program pošalje mnogo obavijesti zaredom, tri se prikažu odmah, a zatim jedna svakih pet sekundi; za ostale stoji crvena točka na njegovoj kartici.
 
 ## AI kartica
-- Instaliranje agenta iz ACP registra više ne usporava AI karticu tijekom preuzimanja: napredak se sada osvježava pet puta u sekundi umjesto pri svakom pročitanom dijelu.
+- Klik na poveznicu na datoteku u odgovoru otvara je u uređivaču umjesto da Finder javi pogrešku, za putanje iz mape sesije, apsolutne putanje i adrese datoteka, i s brojem retka iza njih. Mapa se prikazuje u Finderu, a web adrese otvaraju se kao i prije.

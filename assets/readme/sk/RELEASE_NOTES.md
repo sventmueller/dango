@@ -1,8 +1,9 @@
 ## Terminál
-- Programy môžu zobrazovať obrázky: grafický protokol kitty s animáciami a zástupnými znakmi Unicode, Sixel a vložené obrázky iTerm2. Nástroje ako `kitten icat`, `timg`, `chafa` a `img2sixel` fungujú bez nastavenia. Obrazové súbory sa dekódujú v izolovanom dekodéri.
-- Programy môžu cez Glyph Protocol registrovať vlastné ikony a cez Ratty Graphics Protocol umiestňovať do terminálu 3D modely (OBJ, STL, glTF).
-- Upozornenia, ktoré programy posielajú cez OSC 99 ako `kitten notify`, môžu mať tlačidlá a prichádzať potichu. Kliknutie, zvolené tlačidlo aj zatvorenie sa vracajú programu, takže `kitten notify -w` skončí.
-- Výstup s mnohými farbami je oveľa rýchlejší, dlhá história si zachová všetky farby, vykresľovanie obmedzuje opakovanú prácu a pri veľkom množstve výstupu má písanie prednosť.
+- Písanie v príkazovom riadku už nečaká na disk: dopĺňanie, história príkazov a farby príkazov sa pripravujú na pozadí a každý znak sa zobrazí v ďalšom snímku aj so svojimi farbami. Klávesy sa dostanú k programu, aj keď zahlcuje terminál výstupom.
+- Programy už nemôžu zmraziť terminál obrázkami, registrovanými glyfmi ani 3D modelmi: súbory a obrázky sa načítavajú na pozadí s časovým limitom a animácie, glyfy a modely zostávajú v medziach pamäte.
+- Skryté terminály vracajú svoju grafickú pamäť, všetky terminály zdieľajú jednu vyrovnávaciu pamäť glyfov so štvrtinovou veľkosťou a čistý textový výstup je opäť taký rýchly ako pred verziou 1.0.5.
+- História príkazov maskuje tajné údaje, ako sú tokeny a heslá, aj v skôr uložených príkazoch.
+- Keď program pošle veľa upozornení za sebou, tri sa zobrazia hneď a potom jedno každých päť sekúnd; za ostatné stojí červená bodka na jeho karte.
 
 ## AI tab
-- Inštalácia agenta z registra ACP už počas sťahovania nespomaľuje AI tab: priebeh sa teraz aktualizuje päťkrát za sekundu namiesto pri každom prečítanom kúsku.
+- Kliknutie na odkaz na súbor v odpovedi ho otvorí v editore namiesto toho, aby Finder hlásil chybu, pre cesty z priečinka relácie, absolútne cesty aj adresy súborov, aj s číslom riadka za nimi. Priečinok sa zobrazí vo Finderi a webové adresy sa otvárajú ako doteraz.

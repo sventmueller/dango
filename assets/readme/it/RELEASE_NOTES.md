@@ -1,8 +1,9 @@
 ## Terminale
-- I programmi possono mostrare immagini: il protocollo grafico di kitty con animazioni e segnaposto Unicode, Sixel e le immagini in linea di iTerm2. Strumenti come `kitten icat`, `timg`, `chafa` e `img2sixel` funzionano senza configurazione. I file immagine vengono decodificati nel decodificatore isolato.
-- I programmi possono registrare icone proprie con il Glyph Protocol e posizionare modelli 3D (OBJ, STL, glTF) nel terminale con il Ratty Graphics Protocol.
-- Le notifiche che i programmi inviano con OSC 99, come fa `kitten notify`, possono avere pulsanti e arrivare in silenzio. Un clic, il pulsante scelto e la chiusura tornano al programma, così `kitten notify -w` termina.
-- L’output con molti colori è molto più veloce, una cronologia lunga conserva tutti i colori, il rendering ripete meno lavoro e la digitazione ha la precedenza quando l’output è abbondante.
+- Digitare al prompt non attende più il disco: completamenti, cronologia dei comandi e colori dei comandi vengono preparati in background, e ogni carattere appare nel fotogramma successivo insieme ai suoi colori. I tasti raggiungono un programma anche mentre inonda il terminale di output.
+- I programmi non possono più bloccare il terminale con immagini, glifi registrati o modelli 3D: file e immagini vengono caricati in background con un limite di tempo, e animazioni, glifi e modelli restano entro limiti di memoria.
+- I terminali nascosti restituiscono la loro memoria grafica, tutti i terminali condividono un’unica cache dei glifi grande un quarto di prima, e l’output di testo semplice è di nuovo veloce come prima della 1.0.5.
+- La cronologia dei comandi maschera i segreti come token e password, anche nei comandi salvati in precedenza.
+- Se un programma invia molte notifiche di seguito, ne mostra tre subito e poi una ogni cinque secondi; per le altre resta il punto rosso sulla sua scheda.
 
 ## Pannello AI
-- Installare un agente dal Registro ACP non rallenta più il pannello AI durante il download: ora l’avanzamento si aggiorna cinque volte al secondo invece che a ogni frammento letto.
+- Un clic su un link a un file in una risposta lo apre nell’editor invece di far segnalare un errore al Finder, per percorsi dalla cartella della sessione, percorsi assoluti e indirizzi di file, anche seguiti da un numero di riga. Una cartella viene mostrata nel Finder e gli indirizzi web si aprono come prima.
