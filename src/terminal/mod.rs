@@ -4,6 +4,7 @@
 //! rest of the app asks of them.
 
 mod agent;
+mod allowance;
 mod asked;
 mod changes;
 mod commands;

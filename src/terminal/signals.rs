@@ -3,9 +3,10 @@
 //! is not in front (E71), the notification of OSC 9, OSC 777 or OSC 99 posted as an AI tab posts its own while another
 //! app is in front (I9), and the progress of OSC 9;4 as a ring on its tab and a bar on the Dock icon. For OSC 99 a
 //! click, a button and the closing go back to the program where it asked for that; a notification that only the red
-//! dot shows closes once the user looks.
+//! dot shows closes once the user looks. A terminal sends a few to macOS at once and then one every few seconds; the
+//! red dot alone shows the rest.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ide_ui_common::notify::{self, Look, Response};
 use objc2::rc::Retained;
@@ -41,7 +42,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
     }
     show_dot(cx, view, true);
     let (title, body) = parts(notification, &heading(&found));
-    let posted = notify::app_in_background();
+    let posted = notify::app_in_background() && cx.terminals().allowances().admitted(view, Instant::now());
     let identifier = cx.terminals().asks().identifier(view, notification);
     if answers {
         let asked = Asked {
