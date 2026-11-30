@@ -38,6 +38,7 @@ pub(super) const BOTTOM: f64 = 10.0;
 
 pub(crate) struct TableIvars {
     key: AgentKey,
+    tab: RefCell<std::rc::Weak<super::tab::AgentTab>>,
 }
 
 define_class!(
@@ -125,6 +126,17 @@ impl TimelineTable {
         // SAFETY: The superclass's implementation, which takes nothing and returns a view or nil.
         unsafe { msg_send![super(self), nextValidKeyView] }
     }
+
+    /// Hands the table its tab, once the tab is made.
+    pub(crate) fn set_tab(&self, tab: std::rc::Weak<super::tab::AgentTab>) {
+        *self.ivars().tab.borrow_mut() = tab;
+    }
+
+    /// Opens the file or folder a clicked link of an answer names; `false` for an address AppKit opens.
+    pub(crate) fn open_link(&self, address: &str) -> bool {
+        let tab = self.ivars().tab.borrow().upgrade();
+        tab.is_some_and(|tab| tab.open_link(address))
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -196,7 +208,10 @@ impl Timeline {
         cwd: PathBuf,
     ) -> Timeline {
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
-        let this = TimelineTable::alloc(mtm).set_ivars(TableIvars { key });
+        let this = TimelineTable::alloc(mtm).set_ivars(TableIvars {
+            key,
+            tab: RefCell::new(std::rc::Weak::new()),
+        });
         // SAFETY: NSTableView's initializer, called once on the newly allocated object.
         let table: Retained<TimelineTable> = unsafe { msg_send![super(this), initWithFrame: frame] };
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns("entry"));

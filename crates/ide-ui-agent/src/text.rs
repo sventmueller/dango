@@ -10,7 +10,7 @@ use objc2_app_kit::{
     NSLayoutManager, NSTextContainer, NSTextStorage, NSTextView, NSUserInterfaceLayoutDirection, NSView,
     NSViewNoIntrinsicMetric,
 };
-use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize};
+use objc2_foundation::{NSAttributedString, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString, NSURL};
 
 use super::timeline::TimelineTable;
 use ide_ui_common::util::{guarded, with_editing};
@@ -84,6 +84,15 @@ define_class!(
                     self.invalidateIntrinsicContentSize();
                 }
             });
+        }
+
+        #[unsafe(method(clickedOnLink:atIndex:))]
+        fn clicked_on_link(&self, link: &AnyObject, index: usize) {
+            if guarded(false, || self.open_link(link)) {
+                return;
+            }
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            let _: () = unsafe { msg_send![super(self), clickedOnLink: link, atIndex: index] };
         }
 
         #[unsafe(method(scrollRectToVisible:))]
@@ -175,6 +184,16 @@ impl CardText {
         self.measure();
         self.invalidateIntrinsicContentSize();
         true
+    }
+
+    /// Opens a link of the text as its tab does; `false` for one AppKit opens.
+    fn open_link(&self, link: &AnyObject) -> bool {
+        let address = match link.downcast_ref::<NSURL>() {
+            Some(url) => url.absoluteString().map(|address| address.to_string()),
+            None => link.downcast_ref::<NSString>().map(ToString::to_string),
+        };
+        let Some(address) = address else { return false };
+        self.timeline().is_some_and(|table| table.open_link(&address))
     }
 
     /// The timeline the card is in.

@@ -30,6 +30,7 @@ ide-ui-dictation = { workspace = true, optional = true }
 splat-file-state.workspace = true
 splat-i18n.workspace = true
 splat-decoder.workspace = true
+splat-editor-state.workspace = true
 splat-markdown.workspace = true
 splat-preview.workspace = true
 splat-render.workspace = true

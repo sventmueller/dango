@@ -3,7 +3,7 @@
 //! comes back with its reason; permission cards store a rule, take an edited input, refuse invalid JSON and deny;
 //! questions and a plan are answered; a background command and a subagent are shown, moved and stopped; the turn is
 //! stopped and the queued prompt goes out; then Remote Control, renaming, bookmarks, pasting, rewinding and the
-//! sandbox restart the session, and the AI panel's context menu acts on it. Each answer is checked in what the app
+//! sandbox restart the session, a file the answer links opens, and the AI panel's context menu acts on it. Each answer is checked in what the app
 //! wrote to the stand-in.
 
 use std::path::PathBuf;
@@ -964,7 +964,7 @@ fn refused(root: PathBuf, key: AgentKey) {
                     && !args.iter().any(|a| a.starts_with("--resume-session-at")),
                 args.join(" "),
             );
-            sandbox(root, key);
+            super::agent_links::link(root, key, sandbox);
         },
     );
 }
