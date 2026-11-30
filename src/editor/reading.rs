@@ -168,3 +168,39 @@ fn follow(view: &EditorTextView, check: Option<DiskCheck>, then: impl FnOnce(&Ed
     }
     then(view);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn then() -> Then {
+        Box::new(|_| {})
+    }
+
+    #[test]
+    fn what_waits_for_a_running_read_comes_with_its_end_and_nothing_waits_for_one_that_does_not_run() {
+        let reads = Reads::default();
+        let (one, two) = (WindowId::new(1), WindowId::new(2));
+        let path = Path::new("/tmp/notes.md");
+        assert!(!reads.is_running(one, path));
+        assert!(
+            reads.wait(one, path, then()).is_err(),
+            "no read runs, so the caller runs it now"
+        );
+        reads.start(one, path.to_path_buf());
+        assert!(reads.is_running(one, path));
+        assert!(!reads.is_running(two, path), "the read is the window's own");
+        assert!(reads.wait(one, path, then()).is_ok());
+        assert!(reads.wait(one, path, then()).is_ok());
+        assert!(reads.wait(two, path, then()).is_err());
+        assert_eq!(reads.finish(one, path).len(), 2);
+        assert!(!reads.is_running(one, path));
+        assert!(reads.finish(one, path).is_empty());
+    }
+
+    #[test]
+    fn a_read_that_never_answered_ends_as_interrupted() {
+        let ended = finished(None).err().map(|error| error.kind());
+        assert_eq!(ended, Some(std::io::ErrorKind::Interrupted));
+    }
+}

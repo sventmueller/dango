@@ -104,30 +104,52 @@ impl ProgressRing {
     fn draw(&self) {
         let Some(ring) = self.ivars().shown.get() else { return };
         let Some(filled) = ring.filled else { return };
-        let bounds = self.bounds();
-        let side = bounds.size.width.min(bounds.size.height);
-        let line = side * LINE;
-        let radius = (side - line) / 2.0;
-        let center = NSPoint::new(
-            bounds.origin.x + bounds.size.width / 2.0,
-            bounds.origin.y + bounds.size.height / 2.0,
-        );
+        let Arc {
+            center,
+            radius,
+            line,
+            end,
+        } = arc(self.bounds(), filled);
         let track = NSBezierPath::bezierPath();
         track.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(center, radius, 0.0, 360.0, false);
         track.setLineWidth(line);
         NSColor::tertiaryLabelColor().setStroke();
         track.stroke();
-        if filled <= 0.0 {
-            return;
-        }
-        // AppKit counts angles counterclockwise from the right; the work fills from the top clockwise.
+        let Some(end) = end else { return };
         let arc = NSBezierPath::bezierPath();
-        let end = 90.0 - 360.0 * filled.min(1.0);
-        arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(center, radius, 90.0, end, true);
+        arc.appendBezierPathWithArcWithCenter_radius_startAngle_endAngle_clockwise(center, radius, START, end, true);
         arc.setLineWidth(line);
         arc.setLineCapStyle(NSLineCapStyle::Round);
         tone_color(ring.tone).setStroke();
         arc.stroke();
+    }
+}
+
+/// Where the filled part of a ring begins, at the top.
+const START: f64 = 90.0;
+
+/// Where a ring lies, and the angle its filled part ends at, none while nothing is done.
+#[derive(Debug, PartialEq)]
+struct Arc {
+    center: NSPoint,
+    radius: f64,
+    line: f64,
+    end: Option<f64>,
+}
+
+/// The ring in `bounds` for `filled` of the work done.
+fn arc(bounds: NSRect, filled: f64) -> Arc {
+    let side = bounds.size.width.min(bounds.size.height);
+    let line = side * LINE;
+    Arc {
+        center: NSPoint::new(
+            bounds.origin.x + bounds.size.width / 2.0,
+            bounds.origin.y + bounds.size.height / 2.0,
+        ),
+        radius: (side - line) / 2.0,
+        line,
+        // AppKit counts angles counterclockwise from the right; the work fills from the top clockwise.
+        end: (filled > 0.0).then(|| START - 360.0 * filled.min(1.0)),
     }
 }
 
@@ -137,5 +159,31 @@ pub(crate) fn tone_color(tone: Tone) -> Retained<NSColor> {
         Tone::Normal => NSColor::controlAccentColor(),
         Tone::Error => NSColor::systemRedColor(),
         Tone::Paused => NSColor::systemYellowColor(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_foundation::NSSize;
+
+    use super::*;
+
+    #[test]
+    fn the_ring_sits_in_the_middle_of_the_shorter_side_and_fills_clockwise_from_the_top() {
+        let ring = arc(NSRect::new(NSPoint::new(2.0, 4.0), NSSize::new(20.0, 10.0)), 0.25);
+        assert_eq!(ring.center, NSPoint::new(12.0, 9.0));
+        assert!((ring.line - 1.8).abs() < 1e-9);
+        assert!((ring.radius - 4.1).abs() < 1e-9);
+        assert_eq!(ring.end, Some(0.0), "a quarter ends at the right");
+        let square = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(12.0, 12.0));
+        assert_eq!(arc(square, 0.0).end, None, "nothing done draws only the track");
+        assert_eq!(arc(square, 3.0).end, Some(-270.0), "more than all fills the ring once");
+    }
+
+    #[test]
+    fn each_tone_has_its_colour() {
+        assert_eq!(tone_color(Tone::Normal), NSColor::controlAccentColor());
+        assert_eq!(tone_color(Tone::Error), NSColor::systemRedColor());
+        assert_eq!(tone_color(Tone::Paused), NSColor::systemYellowColor());
     }
 }

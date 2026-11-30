@@ -25,6 +25,8 @@ const WAIT: Duration = Duration::from_secs(150);
 const DRAWN: Duration = Duration::from_secs(5);
 /// The whole scenario's time, below its limit in `src/selftest/scenarios.rs`.
 const BUDGET: Duration = Duration::from_secs(560);
+/// How many lines from a line jumped to count as near it.
+const NEAR: usize = 30;
 
 static END: helpers::Deadline = helpers::Deadline::new();
 
@@ -407,9 +409,7 @@ fn scroll_and_budget() {
         check("the big file opens", false, "");
         return go();
     };
-    let middle = big.line_start(5000).unwrap_or(0);
-    let byte = big.document().text().utf16_to_byte(middle).unwrap_or(0);
-    editor::scroll_to_byte(&big, byte);
+    reveal_lines(&big, 5000);
     poll(
         Duration::from_secs(90),
         None,
@@ -435,8 +435,7 @@ fn scroll_away() {
     let Some(big) = view(&root, "src/big.rs") else {
         return budget();
     };
-    let at = big.line_start(7000).unwrap_or(0);
-    editor::scroll_to_byte(&big, big.document().text().utf16_to_byte(at).unwrap_or(0));
+    reveal_lines(&big, 7000);
     poll(
         Duration::from_secs(60),
         None,
@@ -453,7 +452,7 @@ fn scroll_away() {
             );
             let y = |line: usize| {
                 let at = big.line_start(line).unwrap_or(0);
-                editor::byte_y(&big, big.document().text().utf16_to_byte(at).unwrap_or(0)).unwrap_or(0.0)
+                editor::byte_y_near(&big, big.document().text().utf16_to_byte(at).unwrap_or(0)).unwrap_or(0.0)
             };
             let (top, bottom) = (y(5000), y(5030));
             let off_screen = objc2_foundation::NSRect::new(
@@ -471,10 +470,18 @@ fn scroll_away() {
     );
 }
 
+/// Brings lines `line` to `line + NEAR` into view as the editor's own jumps do, leaving their place to TextKit, which
+/// estimates the heights of lines it has not laid out again after a jump.
+fn reveal_lines(view: &EditorTextView, line: usize) {
+    if let (Some(from), Some(to)) = (view.line_start(line), view.line_start(line + NEAR)) {
+        view.scrollRangeToVisible(NSRange::new(from, to - from));
+    }
+}
+
 fn view_hints_near(line: usize) -> bool {
     let root = rust_root();
     view(&root, "src/big.rs").is_some_and(|v| {
-        let (Some(from), Some(to)) = (v.line_start(line), v.line_start(line + 30)) else {
+        let (Some(from), Some(to)) = (v.line_start(line), v.line_start(line + NEAR)) else {
             return false;
         };
         hints(&v).iter().any(|(at, _, _)| (from..to).contains(at))

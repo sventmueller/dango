@@ -26,6 +26,15 @@ impl Panels {
         self.header.stringValue().to_string()
     }
 
+    /// The page of `panel`, in the panel or left out of it.
+    pub(crate) fn page_of(&self, panel: Panel) -> Option<Retained<NSView>> {
+        self.pages
+            .borrow()
+            .iter()
+            .find(|(candidate, _)| *candidate == panel)
+            .map(|(_, page)| page.clone())
+    }
+
     /// Whether the title row shows, and the texts and buttons of the shown page.
     pub(crate) fn seen(&self) -> (bool, Vec<String>) {
         fn texts(view: &NSView, out: &mut Vec<String>) {

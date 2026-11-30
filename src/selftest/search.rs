@@ -173,18 +173,22 @@ fn found(root: PathBuf, ok: bool) {
     poll(root, settled, case_sensitive);
 }
 
-/// A closed folder's chevron in the folder tree begins where the search panel's closed chevron does.
+/// A closed folder's chevron in the folder tree begins where the search panel's closed chevron does, each measured on
+/// its panel's page, as the files page is left out of the sidebar while the search panel shows.
 fn chevrons_line_up(root: &Path) {
     let controller = window_of(root);
+    let page = |panel| controller.as_ref().and_then(|c| c.panel_page(panel));
     let search = controller
         .as_ref()
         .and_then(|c| c.search_panel())
         .and_then(|p| search::replace_chevron(&p))
-        .and_then(|button| ink_start(&button));
+        .zip(page(Panel::Search))
+        .and_then(|(button, page)| ink_start(&button, &page));
     let tree = controller
         .as_ref()
         .and_then(|c| c.file_tree_outline())
-        .and_then(|outline| closed_folder_chevron(&outline));
+        .zip(page(Panel::Files))
+        .and_then(|(outline, page)| closed_folder_chevron(&outline, &page));
     let pitches = (
         controller
             .as_ref()
@@ -210,7 +214,7 @@ fn chevrons_line_up(root: &Path) {
     );
 }
 
-fn closed_folder_chevron(outline: &objc2_app_kit::NSOutlineView) -> Option<f64> {
+fn closed_folder_chevron(outline: &objc2_app_kit::NSOutlineView, page: &objc2_app_kit::NSView) -> Option<f64> {
     (0..outline.numberOfRows()).find_map(|row| {
         let item = outline.itemAtRow(row)?;
         // SAFETY: The item belongs to the outline, which asks its own data source.
@@ -224,12 +228,12 @@ fn closed_folder_chevron(outline: &objc2_app_kit::NSOutlineView) -> Option<f64> 
             .ok()?;
         // SAFETY: The cell is one of the folder tree's, which set an image view on it.
         let image = unsafe { cell.imageView() }?;
-        ink_start(&image)
+        ink_start(&image, page)
     })
 }
 
-/// Where the first drawn column of `view` lies, in window coordinates.
-fn ink_start(view: &objc2_app_kit::NSView) -> Option<f64> {
+/// Where the first drawn column of `view` lies, in the coordinates of `page`, one of its ancestors.
+fn ink_start(view: &objc2_app_kit::NSView, page: &objc2_app_kit::NSView) -> Option<f64> {
     let bounds = view.bounds();
     let bitmap = view.bitmapImageRepForCachingDisplayInRect(bounds)?;
     view.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
@@ -246,7 +250,7 @@ fn ink_start(view: &objc2_app_kit::NSView) -> Option<f64> {
         objc2_foundation::NSPoint::new(bounds.origin.x + column as f64 / scale, bounds.origin.y),
         objc2_foundation::NSSize::new(1.0, 1.0),
     );
-    Some(view.convertRect_toView(start, None).origin.x)
+    Some(view.convertRect_toView(start, Some(page)).origin.x)
 }
 
 fn case_sensitive(root: PathBuf, ok: bool) {

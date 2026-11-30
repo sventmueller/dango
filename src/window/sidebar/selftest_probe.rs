@@ -66,6 +66,11 @@ impl WindowController {
         }
     }
 
+    /// The page of `panel`, in the sidebar or left out of it while another panel shows.
+    pub(crate) fn panel_page(&self, panel: Panel) -> Option<Retained<NSView>> {
+        self.ivars().sidebar.panels.borrow().as_ref()?.page_of(panel)
+    }
+
     /// Whether the shown panel's title row shows, and the texts and buttons of its page.
     pub(crate) fn panel_seen(&self) -> Option<(bool, Vec<String>)> {
         self.ivars().sidebar.panels.borrow().as_ref().map(Panels::seen)

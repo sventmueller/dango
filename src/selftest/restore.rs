@@ -17,8 +17,9 @@ const SCENARIO: &str = "restore";
 /// The session of the AI tab, which comes back by its id.
 const SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000cc";
 /// The frame the first launch gives the window, from the bottom left corner of the screen's visible part, which on
-/// a virtual display of the runner lies far from the origin.
-const FRAME: NSRect = NSRect::new(NSPoint::new(120.0, 140.0), NSSize::new(1100.0, 720.0));
+/// a virtual display of the runner lies far from the origin. Wide enough for the toolbar's items beside the sidebar,
+/// which the restore holds at its width a moment; a narrower window grows by a few points then.
+const FRAME: NSRect = NSRect::new(NSPoint::new(120.0, 140.0), NSSize::new(1180.0, 720.0));
 const SIDEBAR: f64 = 380.0;
 /// The model, effort and mode picked in the AI thread before the quit.
 const PICKS: (&str, &str, &str) = ("opus", "high", "acceptEdits");
