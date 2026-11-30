@@ -76,14 +76,7 @@ impl FieldToggle {
 impl TerminalView {
     /// What the input field's switch shows for this session.
     pub fn field_look(&self) -> Look {
-        let Ok(field) = self.ivars().field.try_borrow() else {
-            return Look::NoIntegration;
-        };
-        field
-            .as_ref()
-            .and_then(|field| field.toggle.get())
-            .and_then(|toggle| toggle.shown.get())
-            .unwrap_or(Look::NoIntegration)
+        self.ivars().field_toggle.shown.get().unwrap_or(Look::NoIntegration)
     }
 }
 

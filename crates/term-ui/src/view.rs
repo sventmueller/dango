@@ -12,10 +12,9 @@ use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, 
 use objc2_app_kit::{
     NSAppearanceCustomization, NSAppearanceNameAccessibilityHighContrastAqua,
     NSAppearanceNameAccessibilityHighContrastDarkAqua, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSBitmapImageRep, NSColor, NSDragOperation, NSDraggingInfo, NSEvent, NSLayoutConstraintOrientation, NSMenu,
-    NSMenuItem, NSMenuItemValidation, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypeString, NSStackView,
-    NSStackViewDistribution, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutDirection,
-    NSUserInterfaceLayoutOrientation, NSView, NSViewLayerContentsRedrawPolicy,
+    NSBitmapImageRep, NSDragOperation, NSDraggingInfo, NSEvent, NSMenu, NSMenuItem, NSMenuItemValidation, NSPasteboard,
+    NSPasteboardTypeFileURL, NSPasteboardTypeString, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions,
+    NSUserInterfaceLayoutDirection, NSView, NSViewLayerContentsRedrawPolicy,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSObjectProtocol, NSPoint, NSRange, NSRangePointer, NSRect, NSSize, NSString, NSTimer,
@@ -24,12 +23,10 @@ use objc2_foundation::{
 use objc2_quartz_core::CADisplayLink;
 use term_session::{Program, Session, Size, Snapshot};
 
-use super::banner::Banner;
 use super::input::KeyState;
 use super::mouse::MouseState;
 use crate::kit::{
-    FlagGuard, Observation, guarded, item, live, main_after, ns, observe_window_visibility, pin_sides, separator,
-    set_target,
+    FlagGuard, Observation, guarded, item, live, main_after, ns, observe_window_visibility, separator, set_target,
 };
 use crate::model::{self, Command, State};
 use term_render::constant;
@@ -61,7 +58,7 @@ pub struct Ivars {
     pub(super) state: State,
     pub(super) keys: KeyState,
     pub(super) mouse: MouseState,
-    banners: RefCell<Option<Banners>>,
+    pub(super) parts: crate::parts::Parts,
     pub(super) metal: crate::metal::Metal,
     pub(super) blink: RefCell<Option<Retained<NSTimer>>>,
     /// Takes the snapshots of output that came within a frame of the last, paused while none waits.
@@ -70,9 +67,10 @@ pub struct Ivars {
     /// The grid's size in the middle of the view while the window is resized (F218), and which showing it is.
     pub(super) size_label: RefCell<Option<Retained<objc2_app_kit::NSTextField>>>,
     pub(super) size_shown: Cell<u64>,
-    /// The input field at the bottom (E7) and its state.
+    /// The input field at the bottom (E7), built when it first shows, its state and what its switch shows.
     pub(super) field: RefCell<Option<crate::field::InputField>>,
     pub(super) field_state: RefCell<crate::field::model::Field>,
+    pub(super) field_toggle: crate::field::toggle::FieldToggle,
     /// What the history suggests for the field's text now.
     pub(super) suggestion: RefCell<Option<String>>,
     /// The suggestion is the one line meant, from the history, the next command or the only candidate, so Tab takes
@@ -105,11 +103,6 @@ impl Drop for Ivars {
         self.mouse.stop_autoscroll();
         super::forget(self.id);
     }
-}
-
-pub(super) struct Banners {
-    pub(super) notice: Banner,
-    pub(super) find: crate::find::FindBar,
 }
 
 define_class!(
@@ -430,7 +423,11 @@ define_class!(
 
         #[unsafe(method(termDismissNotice:))]
         fn dismiss_notice_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_banners(|banners| banners.notice.hide()));
+            guarded((), || {
+                if let Some(notice) = self.notice_built() {
+                    notice.hide();
+                }
+            });
         }
 
         #[unsafe(method(draggingEntered:))]
@@ -529,8 +526,9 @@ impl TerminalView {
     /// A session view in window `window` that starts in `cwd`, and what its pane shows: the view under its notices.
     pub fn new(mtm: MainThreadMarker, window: WindowId, cwd: PathBuf) -> (Retained<TerminalView>, Retained<NSView>) {
         let config = super::host().config();
+        let id = super::next_id();
         let ivars = Ivars {
-            id: super::next_id(),
+            id,
             window,
             font_size: Cell::new(config.face().size),
             rearm_pending: Cell::new(false),
@@ -545,7 +543,7 @@ impl TerminalView {
             state: State::default(),
             keys: KeyState::default(),
             mouse: MouseState::default(),
-            banners: RefCell::new(None),
+            parts: crate::parts::Parts::default(),
             metal: crate::metal::Metal::new(),
             blink: RefCell::new(None),
             frames: RefCell::new(None),
@@ -554,6 +552,7 @@ impl TerminalView {
             size_shown: Cell::new(0),
             field: RefCell::new(None),
             field_state: RefCell::new(crate::field::model::Field::new(config.input.field)),
+            field_toggle: crate::field::toggle::FieldToggle::new(id),
             suggestion: RefCell::new(None),
             suggestion_sure: Cell::new(false),
             menu: RefCell::new(None),
@@ -625,30 +624,29 @@ impl TerminalView {
 
     /// Opens the find bar (F104), or puts the keyboard back into it.
     pub fn open_find(&self) {
-        self.with_banners(|banners| banners.find.open());
+        self.find_bar().open();
     }
 
     /// Searches for what the find bar holds: `None` anew as its text or options changed, `Some(true)` the next match,
     /// `Some(false)` the previous one.
     pub(crate) fn find_step(&self, step: Option<bool>) {
-        let mut query = None;
-        self.with_banners(|banners| {
-            if banners.find.is_open() {
-                query = Some((banners.find.pattern(), banners.find.options()));
-            }
-        });
-        let Some((pattern, options)) = query else { return };
+        let Some(find) = self.find_built().filter(|find| find.is_open()) else {
+            return;
+        };
+        let (pattern, options) = (find.pattern(), find.options());
         let forward = step.unwrap_or(false);
         let result = self
             .with_session(|session| session.find(&pattern, options, forward))
             .unwrap_or_else(|| Err(String::new()));
-        self.with_banners(|banners| banners.find.show(&result));
+        find.show(&result);
         self.refresh(true);
     }
 
     /// Closes the find bar, ends the search and gives the keyboard back to the terminal.
     pub fn end_find(&self) {
-        self.with_banners(|banners| banners.find.close());
+        if let Some(find) = self.find_built() {
+            find.close();
+        }
         self.with_session(term_session::Session::end_find);
         if let Some(window) = self.window() {
             window.makeFirstResponder(Some(self));
@@ -658,10 +656,9 @@ impl TerminalView {
 
     /// Opens the find bar with `text` and shows its first match, as typing it would.
     pub fn search_for(&self, text: &str) {
-        self.with_banners(|banners| {
-            banners.find.open();
-            banners.find.set_pattern(text);
-        });
+        let find = self.find_bar();
+        find.open();
+        find.set_pattern(text);
         self.find_step(None);
     }
 
@@ -689,41 +686,6 @@ impl TerminalView {
     /// The working directory the shell last reported, else the one it started in.
     pub fn cwd(&self) -> PathBuf {
         self.ivars().cwd.borrow().clone()
-    }
-
-    /// The banners above the view and the view in a column, the view taking the height they leave.
-    fn assemble(&self, mtm: MainThreadMarker) -> Retained<NSView> {
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setDistribution(NSStackViewDistribution::Fill);
-        stack.setSpacing(crate::kit::space::NONE);
-        let target: &AnyObject = self;
-        let notice = Banner::new(
-            mtm,
-            "exclamationmark.triangle",
-            &NSColor::systemOrangeColor().colorWithAlphaComponent(0.16),
-            target,
-            None,
-            sel!(termDismissNotice:),
-        );
-        let find = crate::find::FindBar::new(mtm, self.id());
-        let field = crate::field::InputField::new(mtm, self.id());
-        for view in [find.view(), notice.view(), self, field.view()] {
-            stack.addArrangedSubview(view);
-            pin_sides(view, &stack, 0.0);
-        }
-        *self.ivars().field.borrow_mut() = Some(field);
-        self.attach_field_icon();
-        self.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
-        self.setContentCompressionResistancePriority_forOrientation(1.0, NSLayoutConstraintOrientation::Vertical);
-        *self.ivars().banners.borrow_mut() = Some(Banners { notice, find });
-        stack.into_super()
-    }
-
-    pub(super) fn with_banners(&self, f: impl FnOnce(&Banners)) {
-        if let Some(banners) = self.ivars().banners.borrow().as_ref() {
-            f(banners);
-        }
     }
 
     fn context_menu(&self) -> Retained<NSMenu> {

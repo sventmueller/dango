@@ -41,6 +41,8 @@ pub struct Gpu {
     /// The pipelines of the objects' pass (F223) and of the 3D view (F224), compiled once a surface first needs them.
     objects: OnceLock<Option<DepthPipeline>>,
     surface: OnceLock<Option<DepthPipeline>>,
+    /// The compiled shaders and pipelines of earlier starts.
+    archive: Option<crate::archive::Archive>,
 }
 
 static PIPELINES: AtomicU64 = AtomicU64::new(0);
@@ -66,7 +68,7 @@ pub fn shared() -> Option<&'static Gpu> {
         .as_ref()
 }
 
-/// Compiles the Metal pipeline while the main thread sets up the app.
+/// Sets up the Metal pipeline while the main thread sets up the app, from an earlier start's archive where it can.
 pub fn warm_up() {
     if std::env::var_os(CPU_ONLY).is_none() {
         let _ = term_base::thread::detach("terminal Metal setup", || {
@@ -103,8 +105,9 @@ impl Gpu {
     fn new() -> Result<Gpu, GpuError> {
         let device = MTLCreateSystemDefaultDevice().ok_or(GpuError::NoDevice)?;
         let queue = device.newCommandQueue().ok_or(GpuError::NoQueue)?;
-        let library = device
-            .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
+        let folder = term_base::cache_dir().join("metal");
+        let archive = crate::archive::Archive::open(&device, &folder, &[SHADER, crate::objects::SHADER]);
+        let library = crate::archive::library(&device, archive.as_ref(), SHADER, &["quad_vertex", "quad_fragment"])
             .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
         let function = |name: &'static str| {
             library
@@ -122,8 +125,7 @@ impl Gpu {
         attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
         attachment.setSourceAlphaBlendFactor(MTLBlendFactor::One);
         attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-        let pipeline = device
-            .newRenderPipelineStateWithDescriptor_error(&descriptor)
+        let pipeline = crate::archive::pipeline(&device, archive.as_ref(), &descriptor)
             .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
         PIPELINES.fetch_add(1, Ordering::Relaxed);
         Ok(Gpu {
@@ -132,6 +134,7 @@ impl Gpu {
             pipeline,
             objects: OnceLock::new(),
             surface: OnceLock::new(),
+            archive,
         })
     }
 
@@ -140,7 +143,7 @@ impl Gpu {
         self.objects
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
-                crate::objects::pipeline(&self.device)
+                crate::objects::pipeline(&self.device, self.archive.as_ref())
             })
             .as_ref()
     }
@@ -150,7 +153,7 @@ impl Gpu {
         self.surface
             .get_or_init(|| {
                 PIPELINES.fetch_add(1, Ordering::Relaxed);
-                crate::surface_draw::pipeline(&self.device)
+                crate::surface_draw::pipeline(&self.device, self.archive.as_ref())
             })
             .as_ref()
     }

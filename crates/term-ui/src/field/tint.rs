@@ -47,7 +47,9 @@ impl TerminalView {
         }
         let (typed, cursor) = self.with_session(|session| session.typed_line()).flatten()?;
         let text = typed.text;
-        if text.trim().is_empty() || text.contains('\n') {
+        // An empty line keeps a tint without parts too, so the render thread holds the echo of its first character
+        // until the colours made for it arrive.
+        if text.contains('\n') {
             return None;
         }
         let start = Point {

@@ -12,6 +12,7 @@
 //! assert_ne!(theme(true, false).palette.background, Rgb::new(0, 0, 0));
 //! ```
 
+mod archive;
 mod atlas;
 mod atlases;
 pub mod boxdraw;

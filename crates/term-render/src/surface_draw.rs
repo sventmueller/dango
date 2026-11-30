@@ -169,10 +169,12 @@ impl SurfaceLayer {
 }
 
 /// The pipeline that lays a frame's picture on the surface, on `device`; none where Metal refused it.
-pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::gpu::DepthPipeline> {
-    let library = device
-        .newLibraryWithSource_options_error(&NSString::from_str(include_str!("objects.metal")), None)
-        .ok()?;
+pub(crate) fn pipeline(
+    device: &ProtocolObject<dyn MTLDevice>,
+    archive: Option<&crate::archive::Archive>,
+) -> Option<crate::gpu::DepthPipeline> {
+    let names = ["surface_vertex", "surface_fragment"];
+    let library = crate::archive::library(device, archive, crate::objects::SHADER, &names).ok()?;
     let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
     let descriptor = MTLRenderPipelineDescriptor::new();
     descriptor.setVertexFunction(Some(&*function("surface_vertex")?));
@@ -181,7 +183,7 @@ pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::
     // SAFETY: Every pipeline descriptor has colour attachment 0.
     let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
     attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-    let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
+    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
     let depth = MTLDepthStencilDescriptor::new();
     depth.setDepthCompareFunction(MTLCompareFunction::Less);
     depth.setDepthWriteEnabled(true);

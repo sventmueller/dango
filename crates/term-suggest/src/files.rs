@@ -4,8 +4,25 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use term_base::small_file::{self, Links};
+
 /// The most names a source gives.
-const MOST: usize = 500;
+pub(crate) const MOST: usize = 500;
+
+/// The longest of git's pointer files read, a worktree's `.git` or its `commondir`.
+const MAX_POINTER: u64 = 4096;
+
+/// The longest `packed-refs` or `config` read from a git folder.
+const MAX_GIT_FILE: u64 = 64 << 20;
+
+/// The longest manifest, Makefile, justfile or ssh file read.
+const MAX_FILE: u64 = 16 << 20;
+
+/// The text of a project's or the user's file, through a link as these often are; a pipe, a device or a file above
+/// `MAX_FILE` gives none.
+fn text(path: &Path) -> Option<String> {
+    small_file::read_to_string(path, MAX_FILE, Links::Follow).ok()
+}
 
 /// `name` in `folder` or the nearest folder above it.
 pub(crate) fn upwards(folder: &Path, names: &[&str]) -> Option<PathBuf> {
@@ -21,11 +38,11 @@ fn git_dir(folder: &Path) -> Option<PathBuf> {
     let dir = if dot.is_dir() {
         dot
     } else {
-        let text = std::fs::read_to_string(&dot).ok()?;
+        let text = small_file::read_to_string(&dot, MAX_POINTER, Links::Refuse).ok()?;
         let target = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
         dot.parent()?.join(target)
     };
-    match std::fs::read_to_string(dir.join("commondir")) {
+    match small_file::read_to_string(&dir.join("commondir"), MAX_POINTER, Links::Refuse) {
         Ok(common) => Some(dir.join(common.trim())),
         Err(_) => Some(dir),
     }
@@ -40,33 +57,55 @@ pub(crate) fn git_branches(folder: &Path) -> Vec<String> {
     refs_under(&dir.join("refs/heads"), "", &mut local);
     let mut remote: Vec<(SystemTime, String)> = Vec::new();
     refs_under(&dir.join("refs/remotes"), "", &mut remote);
-    if let Ok(packed) = std::fs::read_to_string(dir.join("packed-refs")) {
-        for line in packed.lines() {
-            let Some((_, name)) = line.split_once(' ') else {
-                continue;
-            };
-            if let Some(branch) = name.strip_prefix("refs/heads/") {
-                local.push((SystemTime::UNIX_EPOCH, branch.to_string()));
-            } else if let Some(branch) = name.strip_prefix("refs/remotes/") {
-                remote.push((SystemTime::UNIX_EPOCH, branch.to_string()));
-            }
+    if let Ok(packed) = small_file::read_to_string(&dir.join("packed-refs"), MAX_GIT_FILE, Links::Refuse) {
+        packed_branches(&packed, &mut local, &mut remote);
+    }
+    offered(local, remote)
+}
+
+/// The branches `packed` lists as `packed-refs` keeps them, the local ones into `local` and the remote-tracking ones
+/// into `remote`.
+pub(crate) fn packed_branches(
+    packed: &str,
+    local: &mut Vec<(SystemTime, String)>,
+    remote: &mut Vec<(SystemTime, String)>,
+) {
+    for line in packed.lines() {
+        let Some((_, name)) = line.split_once(' ') else {
+            continue;
+        };
+        if let Some(branch) = name.strip_prefix("refs/heads/") {
+            local.push((SystemTime::UNIX_EPOCH, branch.to_string()));
+        } else if let Some(branch) = name.strip_prefix("refs/remotes/") {
+            remote.push((SystemTime::UNIX_EPOCH, branch.to_string()));
         }
     }
+}
+
+/// The branches to offer of `local` and `remote` ones with the time each last changed: the local ones most lately
+/// changed first, then the remote ones without a local namesake.
+pub(crate) fn offered(mut local: Vec<(SystemTime, String)>, mut remote: Vec<(SystemTime, String)>) -> Vec<String> {
     local.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     remote.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     let mut names: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (_, name) in local {
-        if !names.contains(&name) {
+        if names.len() == MOST {
+            return names;
+        }
+        if seen.insert(name.clone()) {
             names.push(name);
         }
     }
     for (_, name) in remote {
+        if names.len() == MOST {
+            break;
+        }
         let short = name.split_once('/').map_or(name.as_str(), |(_, rest)| rest);
-        if short != "HEAD" && !names.iter().any(|n| n == short || *n == name) {
+        if short != "HEAD" && !seen.contains(short) && seen.insert(name.clone()) {
             names.push(name);
         }
     }
-    names.truncate(MOST);
     names
 }
 
@@ -85,9 +124,16 @@ fn refs_under(dir: &Path, prefix: &str, out: &mut Vec<(SystemTime, String)>) {
 
 /// The remotes named in the repository's config.
 pub(crate) fn git_remotes(folder: &Path) -> Vec<String> {
-    let Some(config) = git_dir(folder).and_then(|dir| std::fs::read_to_string(dir.join("config")).ok()) else {
+    let config = git_dir(folder)
+        .and_then(|dir| small_file::read_to_string(&dir.join("config"), MAX_GIT_FILE, Links::Follow).ok());
+    let Some(config) = config else {
         return Vec::new();
     };
+    remotes_in(&config)
+}
+
+/// The remotes a repository's `config` names.
+pub(crate) fn remotes_in(config: &str) -> Vec<String> {
     config
         .lines()
         .filter_map(|line| {
@@ -101,7 +147,7 @@ pub(crate) fn git_remotes(folder: &Path) -> Vec<String> {
 
 /// The scripts of the nearest `package.json`, each with its command as the description.
 pub(crate) fn package_scripts(folder: &Path) -> Vec<(String, Option<String>)> {
-    let Some(text) = upwards(folder, &["package.json"]).and_then(|path| std::fs::read_to_string(path).ok()) else {
+    let Some(text) = upwards(folder, &["package.json"]).and_then(|path| text(&path)) else {
         return Vec::new();
     };
     let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
@@ -122,7 +168,7 @@ pub(crate) fn package_scripts(folder: &Path) -> Vec<(String, Option<String>)> {
 pub(crate) fn make_targets(folder: &Path) -> Vec<String> {
     let Some(text) = ["GNUmakefile", "makefile", "Makefile"]
         .iter()
-        .find_map(|name| std::fs::read_to_string(folder.join(name)).ok())
+        .find_map(|name| text(&folder.join(name)))
     else {
         return Vec::new();
     };
@@ -149,9 +195,7 @@ pub(crate) fn make_targets(folder: &Path) -> Vec<String> {
 
 /// The recipes of the nearest justfile, each with the comment above it as the description.
 pub(crate) fn just_recipes(folder: &Path) -> Vec<(String, Option<String>)> {
-    let Some(text) =
-        upwards(folder, &["justfile", "Justfile", ".justfile"]).and_then(|path| std::fs::read_to_string(path).ok())
-    else {
+    let Some(text) = upwards(folder, &["justfile", "Justfile", ".justfile"]).and_then(|path| text(&path)) else {
         return Vec::new();
     };
     let mut recipes = Vec::new();
@@ -183,8 +227,7 @@ pub(crate) fn just_recipes(folder: &Path) -> Vec<(String, Option<String>)> {
 pub(crate) fn cargo_packages(folder: &Path) -> Vec<String> {
     let mut names = Vec::new();
     for manifest in workspace_manifests(folder) {
-        if let Some(name) = std::fs::read_to_string(&manifest)
-            .ok()
+        if let Some(name) = text(&manifest)
             .and_then(|text| text.parse::<toml::Table>().ok())
             .and_then(|table| table.get("package")?.get("name")?.as_str().map(str::to_string))
         {
@@ -199,8 +242,7 @@ pub(crate) fn cargo_targets(folder: &Path, kind: &str) -> Vec<String> {
     let mut names = Vec::new();
     for manifest in workspace_manifests(folder) {
         let Some(dir) = manifest.parent() else { continue };
-        let table = std::fs::read_to_string(&manifest)
-            .ok()
+        let table = text(&manifest)
             .and_then(|text| text.parse::<toml::Table>().ok())
             .unwrap_or_default();
         if let Some(targets) = table.get(kind).and_then(toml::Value::as_array) {
@@ -246,13 +288,12 @@ fn workspace_manifests(folder: &Path) -> Vec<PathBuf> {
     let root = manifests
         .iter()
         .rev()
-        .find(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains("[workspace]")))
+        .find(|path| text(path).is_some_and(|text| text.contains("[workspace]")))
         .or(manifests.first());
     let Some(root) = root.cloned() else {
         return Vec::new();
     };
-    let table = std::fs::read_to_string(&root)
-        .ok()
+    let table = text(&root)
         .and_then(|text| text.parse::<toml::Table>().ok())
         .unwrap_or_default();
     let mut out = vec![root.clone()];
@@ -287,7 +328,7 @@ fn workspace_manifests(folder: &Path) -> Vec<PathBuf> {
 /// The hosts of `~/.ssh/config` without wildcards, then those of `known_hosts` that are not hashed.
 pub fn ssh_hosts(home: &Path) -> Vec<String> {
     let mut hosts: Vec<String> = Vec::new();
-    if let Ok(config) = std::fs::read_to_string(home.join(".ssh/config")) {
+    if let Some(config) = text(&home.join(".ssh/config")) {
         for line in config.lines() {
             let line = line.trim();
             let Some(rest) = line.strip_prefix("Host ").or_else(|| line.strip_prefix("host ")) else {
@@ -300,7 +341,7 @@ pub fn ssh_hosts(home: &Path) -> Vec<String> {
             );
         }
     }
-    if let Ok(known) = std::fs::read_to_string(home.join(".ssh/known_hosts")) {
+    if let Some(known) = text(&home.join(".ssh/known_hosts")) {
         for line in known.lines() {
             let Some(field) = line.split_whitespace().next() else {
                 continue;
@@ -325,6 +366,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn many_branches_are_offered_without_comparing_each_with_every_other() {
+        let local: Vec<(SystemTime, String)> = (0..100_000)
+            .map(|n| (SystemTime::UNIX_EPOCH, format!("b{n}")))
+            .collect();
+        let remote: Vec<(SystemTime, String)> = (0..100_000)
+            .map(|n| (SystemTime::UNIX_EPOCH, format!("origin/r{n}")))
+            .collect();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(offered(local, remote).len()));
+        let names = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("offering the branches took too long");
+        assert_eq!(names, MOST);
+    }
+
+    #[test]
     fn git_branches_and_remotes_come_from_the_refs_and_the_config() {
         let repo = term_base::testing::scratch("suggest-files-git");
         std::fs::create_dir_all(repo.join(".git/refs/heads/feature")).unwrap();
@@ -343,6 +400,26 @@ mod tests {
         branches.sort();
         assert_eq!(branches, ["feature/a", "main", "old", "origin/gone"]);
         assert_eq!(git_remotes(&repo), ["origin"]);
+    }
+
+    #[test]
+    fn named_pipes_in_the_git_folder_give_no_names_without_waiting() {
+        let repo = term_base::testing::scratch("suggest-files-git-fifo");
+        std::fs::create_dir_all(repo.join(".git/refs/heads")).unwrap();
+        std::fs::write(repo.join(".git/refs/heads/main"), "x").unwrap();
+        term_base::testing::named_pipe(&repo.join(".git/packed-refs"));
+        term_base::testing::named_pipe(&repo.join(".git/config"));
+        let linked = repo.join("linked");
+        std::fs::create_dir_all(linked.join(".git")).unwrap();
+        term_base::testing::named_pipe(&linked.join(".git/commondir"));
+        let folder = repo.to_path_buf();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send((git_branches(&folder), git_remotes(&folder), git_branches(&linked))));
+        let (branches, remotes, in_linked) = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read waited for a writer to a named pipe");
+        assert_eq!(branches, ["main"]);
+        assert!(remotes.is_empty() && in_linked.is_empty());
     }
 
     #[test]
@@ -381,6 +458,58 @@ mod tests {
             ]
         );
         assert_eq!(ssh_hosts(&dir), ["evo-1", "evo-2", "nas", "10.0.0.2", "h"]);
+    }
+
+    /// Every file source's names for `dir` as its folder and home, from a thread of its own so that a read waiting
+    /// on a named pipe fails the test.
+    fn all_in_time(dir: &Path) -> Vec<String> {
+        let dir = dir.to_path_buf();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut names: Vec<String> = package_scripts(&dir).into_iter().map(|(name, _)| name).collect();
+            names.extend(make_targets(&dir));
+            names.extend(just_recipes(&dir).into_iter().map(|(name, _)| name));
+            names.extend(cargo_packages(&dir));
+            names.extend(cargo_targets(&dir, "bin"));
+            names.extend(ssh_hosts(&dir));
+            sender.send(names)
+        });
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read waited for a writer to a named pipe")
+    }
+
+    #[test]
+    fn named_pipes_for_the_project_and_ssh_files_give_no_names_without_waiting() {
+        let dir = term_base::testing::scratch("suggest-files-fifo");
+        std::fs::create_dir_all(dir.join(".ssh")).unwrap();
+        for name in [
+            "package.json",
+            "GNUmakefile",
+            "justfile",
+            ".ssh/config",
+            ".ssh/known_hosts",
+        ] {
+            term_base::testing::named_pipe(&dir.join(name));
+        }
+        assert!(all_in_time(&dir).is_empty());
+    }
+
+    #[test]
+    fn project_and_ssh_files_that_link_to_a_device_are_refused() {
+        let dir = term_base::testing::scratch("suggest-files-zero");
+        std::fs::create_dir_all(dir.join(".ssh")).unwrap();
+        for name in [
+            "package.json",
+            "Makefile",
+            "justfile",
+            "Cargo.toml",
+            ".ssh/config",
+            ".ssh/known_hosts",
+        ] {
+            std::os::unix::fs::symlink("/dev/zero", dir.join(name)).unwrap();
+        }
+        assert!(all_in_time(&dir).is_empty());
     }
 
     #[test]

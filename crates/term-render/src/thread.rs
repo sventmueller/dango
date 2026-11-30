@@ -41,6 +41,15 @@ const LINK_SILENT: std::time::Duration = std::time::Duration::from_millis(100);
 /// How many latencies a surface keeps for the bench.
 const KEPT_LATENCIES: usize = 4096;
 
+/// How long a frame that moved the cursor away from the overlay's colours and suggestion waits for the main thread's
+/// overlay for it; a busy main thread delays the echo no longer than this.
+const HOLD_MAX: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Pictures committed so far.
+static PRESENTED: AtomicU64 = AtomicU64::new(0);
+/// Pictures committed with colours or a suggestion made for another cursor, which they then lack.
+static STALE: AtomicU64 = AtomicU64::new(0);
+
 /// An object both threads hold, of a class Apple documents as safe to use from any thread: a run loop, or a Metal
 /// layer, whose drawables any thread may take.
 struct Shareable<T>(T);
@@ -261,6 +270,11 @@ pub struct Counters {
     pub pipelines: u64,
     /// Bytes of the textures and buffers the app's Metal device holds.
     pub gpu_bytes: usize,
+    /// Pictures committed so far.
+    pub presented: u64,
+    /// Pictures of those whose line typed at the prompt lacked its colours or suggestion, as they were made for
+    /// another cursor.
+    pub stale: u64,
 }
 
 /// What the render thread made and keeps now.
@@ -270,6 +284,8 @@ pub fn counters() -> Counters {
         atlases: crate::atlases::counts(),
         pipelines: crate::gpu::pipelines_made(),
         gpu_bytes: crate::gpu::shared().map_or(0, |gpu| gpu.device().currentAllocatedSize()),
+        presented: PRESENTED.load(Ordering::Relaxed),
+        stale: STALE.load(Ordering::Relaxed),
     }
 }
 
@@ -358,6 +374,8 @@ struct Surface {
     idle: u32,
     /// When the display link last fired.
     last_beat: Option<Instant>,
+    /// The new frame's wait for the main thread's overlay for it.
+    held: Hold,
     lines: crate::lines::Lines,
     ring: crate::gpu::Ring,
     images: crate::images::ImageTextures,
@@ -399,6 +417,7 @@ fn serve_wakes() {
                     needs_draw: false,
                     idle: 0,
                     last_beat: None,
+                    held: Hold::default(),
                     lines: crate::lines::Lines::default(),
                     ring: crate::gpu::Ring::default(),
                     images: crate::images::ImageTextures::default(),
@@ -442,7 +461,7 @@ impl Surface {
             }
         }
         let silent = self.last_beat.is_none_or(|at| at.elapsed() > LINK_SILENT);
-        let resting = self.link.isPaused() || self.idle > 0 || silent;
+        let resting = self.link.isPaused() || self.idle > 0 || silent || self.held.waiting();
         if self.link.isPaused() {
             self.link.setPaused(false);
         }
@@ -517,12 +536,30 @@ impl Surface {
             return true;
         }
         self.idle = 0;
+        let id = self.shared.id;
+        if new_frame
+            && self
+                .held
+                .waits(&self.overlay, self.frame.as_deref(), Instant::now(), || {
+                    hold_over_later(id)
+                })
+        {
+            return true;
+        }
         if let Some(drawable) = next()
             && self.draw(&drawable)
         {
             static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             term_base::startup::mark_once(&FIRST, "first frame");
             self.needs_draw = false;
+            PRESENTED.fetch_add(1, Ordering::Relaxed);
+            if self
+                .frame
+                .as_deref()
+                .is_some_and(|frame| overlay_behind(&self.overlay, frame))
+            {
+                STALE.fetch_add(1, Ordering::Relaxed);
+            }
             if new_frame {
                 self.note_latency();
             }
@@ -647,6 +684,67 @@ impl Surface {
     }
 }
 
+/// A new frame's wait for the main thread, which hands over the colours and suggestion for its cursor right after it
+/// heard of the frame, so the frame shows with them rather than without them for a display frame.
+#[derive(Debug, Default, Clone, Copy)]
+struct Hold {
+    since: Option<Instant>,
+}
+
+impl Hold {
+    /// Whether `frame` waits at `now`: while `overlay` was made for another cursor, at most `HOLD_MAX`; `arm` runs when
+    /// a wait begins, to draw the frame once that passed.
+    fn waits(&mut self, overlay: &OverlayState, frame: Option<&Snapshot>, now: Instant, arm: impl FnOnce()) -> bool {
+        let since = match (frame.is_some_and(|frame| overlay_behind(overlay, frame)), self.since) {
+            (false, _) => None,
+            (true, Some(since)) => Some(since),
+            (true, None) => {
+                arm();
+                Some(now)
+            }
+        };
+        self.since = since.filter(|since| now.duration_since(*since) < HOLD_MAX);
+        self.waiting()
+    }
+
+    fn waiting(&self) -> bool {
+        self.since.is_some()
+    }
+}
+
+/// Whether `overlay` colours or completes the line typed at the prompt for another cursor than `frame`'s; those parts
+/// paint only at the cursor they were made for, so drawing `frame` with them shows the line without them.
+fn overlay_behind(overlay: &OverlayState, frame: &Snapshot) -> bool {
+    let cursor = frame.cursor.point;
+    frame.display_offset == 0
+        && (overlay.tint.as_ref().is_some_and(|tint| tint.cursor != cursor)
+            || overlay.ghost.as_ref().is_some_and(|(point, _)| *point != cursor))
+}
+
+/// Draws surface `id`'s held frame once `HOLD_MAX` passed, should the main thread not have answered by then; on the
+/// render thread.
+fn hold_over_later(id: u64) {
+    let block = RcBlock::new(move |_: NonNull<NSTimer>| {
+        term_base::guarded((), || {
+            let keep = SURFACES.with(|surfaces| {
+                let mut surfaces = surfaces.borrow_mut();
+                let surface = surfaces.get_mut(&id)?;
+                surface.held.waiting().then(|| surface.tick())
+            });
+            if keep == Some(false) {
+                SURFACES.with(|surfaces| {
+                    if let Some(surface) = surfaces.borrow_mut().remove(&id) {
+                        surface.link.invalidate();
+                    }
+                });
+            }
+        });
+    });
+    // SAFETY: The timer goes into the run loop of the render thread, which runs the block; the block touches only that
+    // thread's surfaces, which no caller of the run loop holds borrowed.
+    unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(HOLD_MAX.as_secs_f64(), false, &block) };
+}
+
 /// The overlay of `state` as the painter takes it.
 fn overlay_of(state: &OverlayState) -> Overlay<'_> {
     Overlay {
@@ -721,3 +819,7 @@ impl LinkTarget {
         unsafe { msg_send![super(this), init] }
     }
 }
+
+#[cfg(test)]
+#[path = "thread_tests.rs"]
+mod tests;

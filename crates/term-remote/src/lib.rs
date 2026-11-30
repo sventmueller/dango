@@ -10,7 +10,7 @@ pub mod stand_in;
 mod target;
 mod transcript;
 
-pub use connection::{Connection, Probe, State};
+pub use connection::{Connection, Probe, State, control_path, end_stale};
 pub use script::{agent_script, through_any_shell};
 pub use stand_in::Forward;
 pub use target::Target;

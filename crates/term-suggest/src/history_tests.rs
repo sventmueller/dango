@@ -229,7 +229,9 @@ fn the_index_ranks_as_weighing_every_run_did() {
             let Some(previous) = previous else { continue };
             let followers: Vec<Entry> = kept
                 .iter()
-                .filter(|entry| entry.follows() == Some(previous))
+                .filter(|entry| {
+                    entry.previous.as_deref() == Some(previous) && entry.exit_code.is_none_or(|code| code == 0)
+                })
                 .cloned()
                 .collect();
             let expected = weighed_one_by_one(&followers, &context, now, |line| line != previous);
@@ -243,4 +245,117 @@ fn the_index_ranks_as_weighing_every_run_did() {
             assert_eq!(index.best_except(previous, &context), best_of(&expected));
         }
     }
+}
+
+const TOKEN: &str = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+const BEARER: &str = "Zm9vYmFyYmF6cXV4MTIz";
+
+/// Whether any file in `dir`, the database, its journal and its log, holds `secret`.
+fn on_disk(dir: &Path, secret: &str) -> bool {
+    std::fs::read_dir(dir).unwrap().flatten().any(|file| {
+        std::fs::read(file.path()).is_ok_and(|bytes| bytes.windows(secret.len()).any(|part| part == secret.as_bytes()))
+    })
+}
+
+/// E17, F180: a command's secrets reach neither the file nor the memory, and a suggestion ends before a masked one,
+/// so that taking it never types the mask.
+#[test]
+fn secrets_are_masked_before_they_are_kept_and_a_suggestion_stops_at_one() {
+    let dir = term_base::testing::scratch("suggest-history-secrets");
+    let path = dir.join("history.sqlite");
+    let export = format!("export GITHUB_TOKEN={TOKEN}");
+    let curl = format!("curl -H \"Authorization: Bearer {BEARER}\" https://example.com/api");
+    let mut history = History::open(&path);
+    history.record(entry(&export, "/p", None, now()));
+    history.record(entry(&curl, "/p", Some(&export), now()));
+    assert!(history.settle(SETTLED));
+    assert!(history.search(TOKEN, 5).is_empty() && history.search(BEARER, 5).is_empty());
+    drop(history);
+    assert!(!on_disk(&dir, TOKEN), "the token is in the file");
+    assert!(!on_disk(&dir, BEARER), "the bearer token is in the file");
+    let history = History::open(&path);
+    assert!(history.settle(SETTLED));
+    let masked = term_base::redact::MASK;
+    assert_eq!(history.search("export", 5), [format!("export GITHUB_TOKEN={masked}")]);
+    let here = Context {
+        folder: "/p".into(),
+        branch: Some("main".into()),
+        previous: Some(export),
+        exit_code: Some(0),
+    };
+    assert_eq!(
+        history.suggest("export G", &here).as_deref(),
+        Some("export GITHUB_TOKEN=")
+    );
+    assert_eq!(
+        history.suggest("export GITHUB_TOKEN=", &here),
+        None,
+        "nothing to add before the secret"
+    );
+    assert_eq!(
+        history.next_command(&here).as_deref(),
+        Some("curl -H \"Authorization: Bearer "),
+        "what follows is learnt from the masked command"
+    );
+}
+
+/// A file an older version wrote holds its commands as they ran; the first start that reads it masks their secrets in
+/// it, with nothing of them left in the file's free pages or its log.
+#[test]
+fn commands_an_older_version_stored_unmasked_are_masked_in_the_file() {
+    let dir = term_base::testing::scratch("suggest-history-older");
+    let path = dir.join("history.sqlite");
+    {
+        let mut connection = connect(&path).unwrap();
+        let older = [
+            entry(&format!("export GITHUB_TOKEN={TOKEN}"), "/p", None, now()),
+            entry("ls", "/p", Some(&format!("export GITHUB_TOKEN={TOKEN}")), now()),
+            entry("make", "/p", Some("ls"), now()),
+        ];
+        write(&mut connection, &older).unwrap();
+        connection.pragma_update(None, "user_version", 0).unwrap();
+    }
+    assert!(on_disk(&dir, TOKEN));
+    let history = History::open(&path);
+    assert!(history.settle(SETTLED));
+    assert_eq!(history.len(), 3);
+    assert!(history.search(TOKEN, 5).is_empty());
+    drop(history);
+    assert!(!on_disk(&dir, TOKEN), "the older rows still hold the token");
+}
+
+/// O68: the memory holds each line, folder and branch once however many runs have it, the line a run followed being
+/// the same string as that line's own runs, and lets go of it with the last run kept that has it.
+#[test]
+fn each_distinct_string_is_held_once_and_goes_with_its_last_run() {
+    let mut history = History::in_memory();
+    let now = now();
+    for n in 0..1000u64 {
+        history.record(entry("make", "/p", Some("make"), now - 200_000 + n));
+    }
+    {
+        let memory = history.memory.lock_ignoring_poison();
+        assert_eq!(memory.texts.len(), 2, "the line and the branch");
+        assert_eq!(memory.folders.len(), 1);
+        let (first, last) = (&memory.entries[0], &memory.entries[999]);
+        assert!(Arc::ptr_eq(&first.folder, &last.folder));
+        assert!(Arc::ptr_eq(&first.line, &last.line));
+        assert!(Arc::ptr_eq(&first.line, first.previous.as_ref().unwrap()));
+    }
+    for n in 0..IN_MEMORY as u64 {
+        history.record(entry(
+            &format!("echo {n}"),
+            &format!("/q/{n}"),
+            Some("ls"),
+            now - 100_000 + n,
+        ));
+    }
+    let memory = history.memory.lock_ignoring_poison();
+    assert_eq!(memory.entries.len(), IN_MEMORY);
+    assert_eq!(memory.folders.len(), IN_MEMORY, "`/p` went with its runs");
+    assert_eq!(
+        memory.texts.len(),
+        IN_MEMORY + 2,
+        "the lines, `main` and `ls`; `make` went"
+    );
 }

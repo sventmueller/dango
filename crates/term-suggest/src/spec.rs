@@ -200,22 +200,10 @@ fn line(name: &str) -> Option<&'static str> {
 
 /// `line` in `specs`.
 fn line_in<'a>(specs: &'a [u8], name: &str) -> Option<&'a str> {
-    let (mut low, mut high) = (0, specs.len());
-    while low < high {
-        let middle = start_of_line(specs, low + (high - low) / 2);
-        let (key, json, end) = entry_at(specs, middle)?;
-        match key.cmp(name.as_bytes()) {
-            std::cmp::Ordering::Equal => return std::str::from_utf8(json).ok(),
-            std::cmp::Ordering::Less => low = end,
-            std::cmp::Ordering::Greater => {
-                if middle == low {
-                    return None;
-                }
-                high = middle;
-            }
-        }
-    }
-    None
+    let (key, json, _) = entry_at(specs, first_not_below(specs, name.as_bytes()))?;
+    (key == name.as_bytes())
+        .then(|| std::str::from_utf8(json).ok())
+        .flatten()
 }
 
 /// The names of the specs starting with `prefix`, at most `limit`, sorted; sub-specs such as `aws/s3` left out.
@@ -226,22 +214,8 @@ pub(crate) fn names_starting(prefix: &str, limit: usize) -> Vec<&'static str> {
 /// `names_starting` in `specs`.
 fn names_in<'a>(specs: &'a [u8], prefix: &str, limit: usize) -> Vec<&'a str> {
     let prefix = prefix.as_bytes();
-    let (mut low, mut high) = (0, specs.len());
-    while low < high {
-        let middle = start_of_line(specs, low + (high - low) / 2);
-        let Some((key, _, end)) = entry_at(specs, middle) else {
-            break;
-        };
-        if key < prefix {
-            low = end;
-        } else if middle == low {
-            break;
-        } else {
-            high = middle;
-        }
-    }
     let mut names = Vec::new();
-    let mut at = low;
+    let mut at = first_not_below(specs, prefix);
     while names.len() < limit
         && let Some((key, _, end)) = entry_at(specs, at)
         && key.starts_with(prefix)
@@ -256,22 +230,49 @@ fn names_in<'a>(specs: &'a [u8], prefix: &str, limit: usize) -> Vec<&'a str> {
     names
 }
 
-fn start_of_line(specs: &[u8], at: usize) -> usize {
-    specs[..at]
-        .iter()
-        .rposition(|&byte| byte == b'\n')
-        .map_or(0, |newline| newline + 1)
+/// Where the first line whose name is not below `name` starts, else the end. Each step of the bisection reads only up
+/// to the next line's start and its name, since a spec's line runs to hundreds of kilobytes and a lookup runs on the
+/// main thread with each key.
+fn first_not_below(specs: &[u8], name: &[u8]) -> usize {
+    // Every line starting before `low` sorts below `name`, and the one sought starts at or before the first line
+    // start from `high` on.
+    let (mut low, mut high) = (0, specs.len());
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let start = next_line(specs, middle);
+        if start < high && name_at(specs, start).is_some_and(|key| key < name) {
+            low = start + 1;
+        } else {
+            high = middle;
+        }
+    }
+    next_line(specs, low)
+}
+
+/// The start of the first line from `at` on.
+fn next_line(specs: &[u8], at: usize) -> usize {
+    if at == 0 || specs.get(at - 1) == Some(&b'\n') {
+        return at.min(specs.len());
+    }
+    specs
+        .get(at..)
+        .and_then(|rest| memchr::memchr(b'\n', rest))
+        .map_or(specs.len(), |newline| at + newline + 1)
+}
+
+/// The name of the line starting at `at`.
+fn name_at(specs: &[u8], at: usize) -> Option<&[u8]> {
+    let rest = specs.get(at..)?;
+    let tab = memchr::memchr2(b'\t', b'\n', rest)?;
+    (rest[tab] == b'\t').then(|| &rest[..tab])
 }
 
 /// The name and JSON of the line starting at `at`, and where the next begins.
 fn entry_at(specs: &[u8], at: usize) -> Option<(&[u8], &[u8], usize)> {
     let rest = specs.get(at..)?;
-    let end = rest
-        .iter()
-        .position(|&byte| byte == b'\n')
-        .map_or(specs.len(), |newline| at + newline + 1);
+    let end = memchr::memchr(b'\n', rest).map_or(specs.len(), |newline| at + newline + 1);
     let line = specs[at..end].strip_suffix(b"\n").unwrap_or(&specs[at..end]);
-    let tab = line.iter().position(|&byte| byte == b'\t')?;
+    let tab = memchr::memchr(b'\t', line)?;
     Some((&line[..tab], &line[tab + 1..], end))
 }
 
@@ -291,6 +292,39 @@ mod tests {
         assert!(
             exists(std::str::from_utf8(first).unwrap()),
             "the first line is found too"
+        );
+    }
+
+    #[test]
+    fn the_bisection_finds_what_reading_every_line_finds() {
+        let specs = specs();
+        let names: Vec<&str> = std::str::from_utf8(specs)
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.split_once('\t').map(|(name, _)| name))
+            .collect();
+        for (at, name) in names.iter().enumerate() {
+            assert!(line_in(specs, name).is_some(), "{name} is found");
+            let between = format!("{name}\u{1}");
+            assert_eq!(line_in(specs, &between), None, "{between:?} is no spec");
+            let after = names.get(at + 1).copied();
+            let start = first_not_below(specs, between.as_bytes());
+            assert_eq!(entry_at(specs, start).map(|(key, _, _)| key), after.map(str::as_bytes));
+        }
+        for prefix in ["", "a", "aw", "aws", "gi", "x", "zz", "~"] {
+            let scanned: Vec<&str> = names
+                .iter()
+                .copied()
+                .filter(|name| name.starts_with(prefix) && !name.contains('/'))
+                .take(50)
+                .collect();
+            assert_eq!(names_in(specs, prefix, 50), scanned, "names starting {prefix:?}");
+        }
+        assert_eq!(line_in(b"", "git"), None);
+        assert_eq!(
+            line_in(b"a\t1\nb\t2", "b"),
+            Some("2"),
+            "a last line without its newline"
         );
     }
 

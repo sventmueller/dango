@@ -210,12 +210,11 @@ pub(crate) struct InputField {
     placeholder: Retained<objc2_app_kit::NSTextField>,
     /// The folder and the branch above the text.
     chips: chips::Chips,
-    /// The switch in the window's toolbar that turns the field on and off.
-    toggle: std::cell::OnceCell<toggle::FieldToggle>,
 }
 
 impl InputField {
-    /// A hidden field for the view `view`.
+    /// A hidden field for the view `view`, with the first TextKit 2 stack of the app; a session builds it only once
+    /// it is to show.
     pub(crate) fn new(mtm: MainThreadMarker, view: u64) -> InputField {
         let this = FieldText::alloc(mtm).set_ivars(Ivars { view });
         // SAFETY: TextKit 2's initializer of a text view, called once on the newly allocated object.
@@ -270,7 +269,6 @@ impl InputField {
             colours: RefCell::new(colour::Colours::of(&term_render::palette::theme(false, false))),
             placeholder,
             chips,
-            toggle: std::cell::OnceCell::new(),
         }
     }
 

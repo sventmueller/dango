@@ -5,6 +5,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use term_base::small_file::{self, Links};
+
+/// The longest of git's pointer files read, such as `HEAD`, `commondir` or a worktree's `.git`.
+const MAX_POINTER: u64 = 4096;
+
 thread_local! {
     /// The branches the main thread read in this turn of its run loop, by folder.
     static THIS_TURN: RefCell<Option<HashMap<PathBuf, Option<String>>>> = const { RefCell::new(None) };
@@ -19,14 +24,8 @@ fn git_dir(folder: &Path) -> Option<PathBuf> {
             return Some(candidate);
         }
         if candidate.is_file() {
-            let text = std::fs::read_to_string(&candidate).ok()?;
-            let pointed = text.trim().strip_prefix("gitdir:")?.trim();
-            let pointed = Path::new(pointed);
-            return Some(if pointed.is_absolute() {
-                pointed.to_path_buf()
-            } else {
-                dir.join(pointed)
-            });
+            let text = pointer(&candidate)?;
+            return Some(relative_to(dir, gitdir_of(&text)?));
         }
         at = dir.parent();
     }
@@ -69,9 +68,7 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
     let Some(dir) = git_dir(folder) else {
         return Vec::new();
     };
-    let common = std::fs::read_to_string(dir.join("commondir"))
-        .ok()
-        .map_or_else(|| dir.clone(), |text| relative_to(&dir, text.trim()));
+    let common = pointer(&dir.join("commondir")).map_or_else(|| dir.clone(), |text| relative_to(&dir, text.trim()));
     let common = common.canonicalize().unwrap_or(common);
     let mut found = Vec::new();
     if common.file_name().is_some_and(|name| name == ".git")
@@ -87,7 +84,7 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
         .unwrap_or_default();
     linked.sort();
     for entry in linked {
-        let Ok(gitdir) = std::fs::read_to_string(entry.join("gitdir")) else {
+        let Some(gitdir) = pointer(&entry.join("gitdir")) else {
             continue;
         };
         let file = relative_to(&entry, gitdir.trim());
@@ -101,7 +98,12 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
     found
 }
 
-fn relative_to(dir: &Path, path: &str) -> PathBuf {
+/// The folder a worktree's or submodule's `.git` file `text` points to, as written there.
+pub(crate) fn gitdir_of(text: &str) -> Option<&str> {
+    Some(text.trim().strip_prefix("gitdir:")?.trim())
+}
+
+pub(crate) fn relative_to(dir: &Path, path: &str) -> PathBuf {
     let path = Path::new(path);
     if path.is_absolute() {
         path.to_path_buf()
@@ -110,9 +112,18 @@ fn relative_to(dir: &Path, path: &str) -> PathBuf {
     }
 }
 
+/// The text of one of git's small files in `.git`, which in a folder from elsewhere may be a pipe, a device or huge.
+fn pointer(path: &Path) -> Option<String> {
+    small_file::read_to_string(path, MAX_POINTER, Links::Refuse).ok()
+}
+
 fn head_branch(git_dir: &Path) -> Option<String> {
-    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
-    let head = head.trim();
+    branch_of_head(&pointer(&git_dir.join("HEAD"))?)
+}
+
+/// The branch a `HEAD` file's `text` names; the first seven digits of the commit when it names none.
+pub(crate) fn branch_of_head(text: &str) -> Option<String> {
+    let head = text.trim();
     match head.strip_prefix("ref: ") {
         Some(reference) => Some(reference.strip_prefix("refs/heads/").unwrap_or(reference).to_string()),
         None if head.len() >= 7 && head.bytes().all(|b| b.is_ascii_hexdigit()) => Some(head[..7].to_string()),
@@ -169,6 +180,32 @@ mod tests {
         ];
         assert_eq!(worktrees(&repo), expected);
         assert_eq!(worktrees(&worktree), expected, "the same list from inside the worktree");
+    }
+
+    #[test]
+    fn named_pipes_in_the_git_folder_are_refused_without_waiting() {
+        let repo = term_base::testing::scratch("ui-git-fifo");
+        std::fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
+        term_base::testing::named_pipe(&repo.join(".git/HEAD"));
+        term_base::testing::named_pipe(&repo.join(".git/worktrees/wt/HEAD"));
+        term_base::testing::named_pipe(&repo.join(".git/worktrees/wt/gitdir"));
+        let folder = repo.to_path_buf();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send((branch(&folder), worktrees(&folder))));
+        let (head, listed) = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read waited for a writer to a named pipe");
+        assert_eq!(head, None);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].branch, None);
+    }
+
+    #[test]
+    fn a_head_that_links_to_a_device_is_refused() {
+        let repo = term_base::testing::scratch("ui-git-zero");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::os::unix::fs::symlink("/dev/zero", repo.join(".git/HEAD")).unwrap();
+        assert_eq!(branch(&repo), None);
     }
 
     #[test]

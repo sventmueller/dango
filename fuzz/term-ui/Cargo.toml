@@ -1,0 +1,20 @@
+[package]
+name = "term-ui-fuzz"
+version = "0.0.0"
+description = "Fuzz targets of term-ui; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+term-ui = { path = "../../crates/term-ui", features = ["fuzzing"] }
+
+[[bin]]
+name = "git_files"
+path = "fuzz_targets/git_files.rs"
+test = false
+doc = false
+bench = false

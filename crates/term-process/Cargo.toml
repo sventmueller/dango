@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
+
 [dependencies]
 term-base.workspace = true
 libc.workspace = true

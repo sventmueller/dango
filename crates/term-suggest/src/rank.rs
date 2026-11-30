@@ -3,9 +3,10 @@
 //! every run in the history.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use crate::history::Entry;
+use crate::history::Run;
 
 /// Where the user is typing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -26,9 +27,9 @@ const HALF_LIFE: f64 = 7.0 * 24.0 * 3600.0;
 /// The runs of one line in one context.
 #[derive(Debug)]
 struct Group {
-    folder: PathBuf,
-    branch: Option<String>,
-    previous: Option<String>,
+    folder: Arc<Path>,
+    branch: Option<Arc<str>>,
+    previous: Option<Arc<str>>,
     failed: bool,
     /// The runs' weights at the index's reference time, summed.
     weight: f64,
@@ -36,23 +37,23 @@ struct Group {
 }
 
 impl Group {
-    fn holds(&self, entry: &Entry) -> bool {
-        self.failed == failed(entry)
-            && self.folder == entry.folder
-            && self.branch == entry.branch
-            && self.previous == entry.previous
+    fn holds(&self, run: &Run) -> bool {
+        self.failed == failed(run)
+            && self.folder == run.folder
+            && self.branch == run.branch
+            && self.previous == run.previous
     }
 
     /// The runs' weight in `context`.
     fn weight_in(&self, context: &Context) -> f64 {
         let mut weight = self.weight;
-        if self.folder == context.folder {
+        if *self.folder == *context.folder {
             weight *= 3.0;
         }
-        if self.branch.is_some() && self.branch == context.branch {
+        if self.branch.is_some() && self.branch.as_deref() == context.branch.as_deref() {
             weight *= 1.5;
         }
-        if self.previous.is_some() && self.previous == context.previous {
+        if self.previous.is_some() && self.previous.as_deref() == context.previous.as_deref() {
             weight *= 2.0;
         }
         if self.failed {
@@ -62,8 +63,8 @@ impl Group {
     }
 }
 
-fn failed(entry: &Entry) -> bool {
-    entry.exit_code.is_some_and(|code| code != 0)
+fn failed(run: &Run) -> bool {
+    run.exit_code.is_some_and(|code| code != 0)
 }
 
 /// Runs by line, each weighing half as much every `HALF_LIFE` it lies back.
@@ -72,7 +73,7 @@ pub(crate) struct Index {
     /// When a run weighs 1: every run loses the same share of its weight as time goes on, so the weights are kept as
     /// they are at this time, which leaves their order as it is at any other.
     reference: u64,
-    lines: BTreeMap<String, Vec<Group>>,
+    lines: BTreeMap<Arc<str>, Vec<Group>>,
 }
 
 impl Index {
@@ -83,24 +84,24 @@ impl Index {
         }
     }
 
-    fn weight_of(&self, entry: &Entry) -> f64 {
-        let lies_back = self.reference as f64 - entry.started as f64;
+    fn weight_of(&self, run: &Run) -> f64 {
+        let lies_back = self.reference as f64 - run.started as f64;
         0.5f64.powf(lies_back / HALF_LIFE)
     }
 
-    pub(crate) fn add(&mut self, entry: &Entry) {
-        let weight = self.weight_of(entry);
-        let groups = self.lines.entry(entry.line.clone()).or_default();
-        match groups.iter_mut().find(|group| group.holds(entry)) {
+    pub(crate) fn add(&mut self, run: &Run) {
+        let weight = self.weight_of(run);
+        let groups = self.lines.entry(Arc::clone(&run.line)).or_default();
+        match groups.iter_mut().find(|group| group.holds(run)) {
             Some(group) => {
                 group.weight += weight;
                 group.runs += 1;
             }
             None => groups.push(Group {
-                folder: entry.folder.clone(),
-                branch: entry.branch.clone(),
-                previous: entry.previous.clone(),
-                failed: failed(entry),
+                folder: Arc::clone(&run.folder),
+                branch: run.branch.clone(),
+                previous: run.previous.clone(),
+                failed: failed(run),
                 weight,
                 runs: 1,
             }),
@@ -108,12 +109,12 @@ impl Index {
     }
 
     /// Takes out a run `add` put in.
-    pub(crate) fn remove(&mut self, entry: &Entry) {
-        let weight = self.weight_of(entry);
-        let Some(groups) = self.lines.get_mut(&entry.line) else {
+    pub(crate) fn remove(&mut self, run: &Run) {
+        let weight = self.weight_of(run);
+        let Some(groups) = self.lines.get_mut(&*run.line) else {
             return;
         };
-        if let Some(at) = groups.iter().position(|group| group.holds(entry)) {
+        if let Some(at) = groups.iter().position(|group| group.holds(run)) {
             let group = &mut groups[at];
             group.runs -= 1;
             group.weight -= weight;
@@ -122,16 +123,16 @@ impl Index {
             }
         }
         if groups.is_empty() {
-            self.lines.remove(&entry.line);
+            self.lines.remove(&*run.line);
         }
     }
 
     /// The lines starting with `prefix`, other than `prefix` itself.
-    fn starting<'i>(&'i self, prefix: &'i str) -> impl Iterator<Item = (&'i String, &'i Vec<Group>)> {
+    fn starting<'i>(&'i self, prefix: &'i str) -> impl Iterator<Item = (&'i Arc<str>, &'i Vec<Group>)> {
         self.lines
             .range::<str, _>((std::ops::Bound::Included(prefix), std::ops::Bound::Unbounded))
             .take_while(move |(line, _)| line.starts_with(prefix))
-            .filter(move |(line, _)| line.as_str() != prefix)
+            .filter(move |(line, _)| &***line != prefix)
     }
 
     /// The line starting with `prefix`, other than `prefix` itself, with the highest score in `context`.
@@ -141,14 +142,14 @@ impl Index {
 
     /// The line other than `except` with the highest score in `context`.
     pub(crate) fn best_except(&self, except: &str, context: &Context) -> Option<String> {
-        best(self.lines.iter().filter(|(line, _)| line.as_str() != except), context)
+        best(self.lines.iter().filter(|(line, _)| &***line != except), context)
     }
 
     /// Every line starting with `prefix` with its score in `context`, for tests.
     #[cfg(test)]
     pub(crate) fn scores_starting(&self, prefix: &str, context: &Context) -> Vec<(String, f64)> {
         scored(self.starting(prefix), context)
-            .map(|(line, score)| (line.clone(), score))
+            .map(|(line, score)| (line.to_string(), score))
             .collect()
     }
 
@@ -159,15 +160,15 @@ impl Index {
 
 /// Each of `lines` with what its runs weigh in `context`.
 fn scored<'i>(
-    lines: impl Iterator<Item = (&'i String, &'i Vec<Group>)>,
+    lines: impl Iterator<Item = (&'i Arc<str>, &'i Vec<Group>)>,
     context: &Context,
-) -> impl Iterator<Item = (&'i String, f64)> {
+) -> impl Iterator<Item = (&'i Arc<str>, f64)> {
     lines.map(|(line, groups)| (line, groups.iter().map(|group| group.weight_in(context)).sum::<f64>()))
 }
 
 /// The line among `lines` whose runs weigh most in `context`, the shorter of two that weigh the same.
-fn best<'i>(lines: impl Iterator<Item = (&'i String, &'i Vec<Group>)>, context: &Context) -> Option<String> {
+fn best<'i>(lines: impl Iterator<Item = (&'i Arc<str>, &'i Vec<Group>)>, context: &Context) -> Option<String> {
     scored(lines, context)
         .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.0.len().cmp(&a.0.len())))
-        .map(|(line, _)| line.clone())
+        .map(|(line, _)| line.to_string())
 }

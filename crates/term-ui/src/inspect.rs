@@ -140,9 +140,7 @@ impl TerminalView {
 
     /// The notice's text while it shows.
     pub fn notice_banner(&self) -> Option<String> {
-        let mut shown = None;
-        self.with_banners(|banners| shown = banners.notice.shown());
-        shown
+        self.notice_built().and_then(crate::banner::Banner::shown)
     }
 
     /// Has the view take the focus as in a key window, which a self-test app that never activates does not get.

@@ -11,6 +11,9 @@ mod copy;
 mod field;
 mod find;
 mod frame;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 pub mod git;
 mod graphics;
 mod host;
@@ -25,6 +28,7 @@ mod metal;
 pub mod model;
 mod mouse;
 pub mod palette;
+mod parts;
 mod paste_guard;
 mod scrollbar;
 pub mod secure;

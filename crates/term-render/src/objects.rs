@@ -21,7 +21,7 @@ use term_session::Snapshot;
 use term_session::model::Model;
 use term_session::ratty::Drawn3d;
 
-const SHADER: &str = include_str!("objects.metal");
+pub(crate) const SHADER: &str = include_str!("objects.metal");
 /// How fast an animated object spins, in radians a second, and bobs, as Ratty's defaults.
 const SPIN: f32 = 1.4;
 const BOB_SPEED: f32 = 2.2;
@@ -360,10 +360,11 @@ impl ObjectLayer {
 }
 
 /// The pipeline of the objects' pass on `device`; none where Metal refused it.
-pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::gpu::DepthPipeline> {
-    let library = device
-        .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
-        .ok()?;
+pub(crate) fn pipeline(
+    device: &ProtocolObject<dyn MTLDevice>,
+    archive: Option<&crate::archive::Archive>,
+) -> Option<crate::gpu::DepthPipeline> {
+    let library = crate::archive::library(device, archive, SHADER, &["object_vertex", "object_fragment"]).ok()?;
     let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
     let descriptor = MTLRenderPipelineDescriptor::new();
     descriptor.setVertexFunction(Some(&*function("object_vertex")?));
@@ -377,7 +378,7 @@ pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::
     attachment.setDestinationRGBBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
     attachment.setSourceAlphaBlendFactor(objc2_metal::MTLBlendFactor::One);
     attachment.setDestinationAlphaBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-    let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
+    let pipeline = crate::archive::pipeline(device, archive, &descriptor).ok()?;
     let depth = MTLDepthStencilDescriptor::new();
     depth.setDepthCompareFunction(MTLCompareFunction::Less);
     depth.setDepthWriteEnabled(true);

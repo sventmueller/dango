@@ -257,13 +257,14 @@ impl TerminalView {
     /// Shows `text` above the terminal for a few seconds.
     pub fn notify(&self, text: &str) {
         let shown = self.ivars().state.next_notice();
-        self.with_banners(|banners| banners.notice.show(text));
+        self.notice().show(text);
         let id = self.id();
         main_after(NOTICE_TIME, move || {
             if let Some(view) = super::find(id)
                 && view.ivars().state.is_last_notice(shown)
+                && let Some(notice) = view.notice_built()
             {
-                view.with_banners(|banners| banners.notice.hide());
+                notice.hide();
             }
         });
     }

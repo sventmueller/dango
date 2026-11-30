@@ -1,6 +1,7 @@
 //! What every terminal crate shares and nothing of it knows a window: the product's identity and its folders (E3), the
 //! `Spawner` that keeps child processes, threads, lanes and timers, cancelling, signposts, the login shell's
-//! environment, atomic writes, and the main-thread hops of AppKit callbacks.
+//! environment, atomic writes, the app's own logs, bounded reads of untrusted files, and the main-thread hops of
+//! AppKit callbacks.
 
 pub mod atomic_write;
 mod cancel;
@@ -8,6 +9,7 @@ pub mod diag;
 pub mod explain;
 mod identity;
 pub mod lane;
+pub mod log_file;
 pub mod main_guard;
 pub mod main_thread;
 pub mod memory;
@@ -18,6 +20,7 @@ pub mod priority;
 pub mod redact;
 pub mod shell_env;
 pub mod signpost;
+pub mod small_file;
 pub mod spawner;
 pub mod startup;
 mod sync;

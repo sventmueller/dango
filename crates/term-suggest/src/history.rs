@@ -1,7 +1,10 @@
 //! The command history: rows in SQLite for the next start, and the newest of them in memory for the answers. The file
-//! is read and written on the disk lane, never on the main thread, which asks the memory only.
+//! is read and written on the disk lane, never on the main thread, which asks the memory only. A command's secrets are
+//! masked before it is kept (F180, E17), and the memory holds each distinct line, folder and branch once.
 
-use std::collections::{HashMap, VecDeque};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, params};
 use term_base::LockIgnoringPoison;
 use term_base::lane::DISK;
+use term_base::redact::{MASK, redact};
 
 use crate::rank::{Context, Index};
 
@@ -37,11 +41,89 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Whether it ended well after a command, as what comes next is learnt from.
-    fn follows(&self) -> Option<&str> {
+    /// The entry with the secrets of its line and of the command before it masked.
+    fn masked(mut self) -> Entry {
+        if let Some(line) = masked(&self.line) {
+            self.line = line;
+        }
+        if let Some(previous) = self.previous.as_deref().and_then(masked) {
+            self.previous = Some(previous);
+        }
+        self
+    }
+}
+
+/// `text` with its secrets masked, if it holds any.
+fn masked(text: &str) -> Option<String> {
+    match redact(text) {
+        Cow::Owned(masked) => Some(masked),
+        Cow::Borrowed(_) => None,
+    }
+}
+
+/// One command as the memory keeps it, its strings shared with every other run that has the same.
+#[derive(Debug, Clone)]
+pub(crate) struct Run {
+    pub(crate) line: Arc<str>,
+    pub(crate) folder: Arc<Path>,
+    pub(crate) branch: Option<Arc<str>>,
+    pub(crate) previous: Option<Arc<str>>,
+    pub(crate) exit_code: Option<i32>,
+    pub(crate) started: u64,
+}
+
+impl Run {
+    /// The command it followed, if it ended well, as what comes next is learnt from.
+    fn follows(&self) -> Option<&Arc<str>> {
         self.previous
-            .as_deref()
+            .as_ref()
             .filter(|_| self.exit_code.is_none_or(|code| code == 0))
+    }
+
+    fn entry(&self) -> Entry {
+        Entry {
+            line: self.line.to_string(),
+            folder: self.folder.to_path_buf(),
+            branch: self.branch.as_deref().map(str::to_string),
+            previous: self.previous.as_deref().map(str::to_string),
+            exit_code: self.exit_code,
+            started: self.started,
+        }
+    }
+}
+
+/// Each distinct value the memory holds, once, shared by every run that has it.
+#[derive(Debug)]
+struct Pool<T: ?Sized>(HashSet<Arc<T>>);
+
+impl<T: ?Sized + Eq + Hash> Pool<T>
+where
+    for<'a> Arc<T>: From<&'a T>,
+{
+    fn new() -> Pool<T> {
+        Pool(HashSet::new())
+    }
+
+    fn share(&mut self, value: &T) -> Arc<T> {
+        if let Some(kept) = self.0.get(value) {
+            return Arc::clone(kept);
+        }
+        let kept = Arc::from(value);
+        self.0.insert(Arc::clone(&kept));
+        kept
+    }
+
+    /// Lets go of `value`, and of the pool's own share once nothing else holds it.
+    fn release(&mut self, value: Arc<T>) {
+        // The pool's share and `value` itself.
+        if Arc::strong_count(&value) == 2 {
+            self.0.remove(&*value);
+        }
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.len()
     }
 }
 
@@ -71,8 +153,8 @@ impl History {
                 let loaded = Memory::of(store.load());
                 let mut memory = memory.lock_ignoring_poison();
                 let recorded = std::mem::replace(&mut *memory, loaded);
-                for entry in recorded.entries {
-                    memory.push(entry);
+                for run in &recorded.entries {
+                    memory.push(run.entry());
                 }
             });
         }
@@ -87,31 +169,42 @@ impl History {
         }
     }
 
-    /// Keeps `entry`, in memory at once and in the file soon after.
+    /// Keeps `entry` with its secrets masked, in memory at once and in the file soon after. It stays rather than
+    /// going, since the rest of the line still ranks, suggests and tells what comes next.
     pub fn record(&mut self, entry: Entry) {
         if entry.line.trim().is_empty() {
             return;
         }
+        let entry = entry.masked();
         if let Some(store) = &self.store {
             store.write_soon(entry.clone());
         }
         self.memory.lock_ignoring_poison().push(entry);
     }
 
-    /// The best command starting with `prefix` in `context`, to show after what was typed.
+    /// The best command starting with `prefix` in `context`, to show after what was typed, up to its first masked
+    /// secret.
     pub fn suggest(&self, prefix: &str, context: &Context) -> Option<String> {
         if prefix.trim().is_empty() {
             return None;
         }
-        self.memory.lock_ignoring_poison().recent.best_starting(prefix, context)
+        let context = as_kept(context);
+        let line = self
+            .memory
+            .lock_ignoring_poison()
+            .recent
+            .best_starting(prefix, &context)?;
+        typable(line, prefix)
     }
 
     /// The command most likely to come next in `context` without any input (F210): what followed the previous
-    /// command most often, in the same folder before anywhere.
+    /// command most often, in the same folder before anywhere, up to its first masked secret.
     pub fn next_command(&self, context: &Context) -> Option<String> {
+        let context = as_kept(context);
         let previous = context.previous.as_deref()?;
         let memory = self.memory.lock_ignoring_poison();
-        memory.followers.get(previous)?.index.best_except(previous, context)
+        let line = memory.followers.get(previous)?.index.best_except(previous, &context)?;
+        typable(line, "")
     }
 
     /// The commands containing `needle`, newest first, at most `limit`, as ⌃R lists them.
@@ -122,10 +215,10 @@ impl History {
             .entries
             .iter()
             .rev()
-            .filter(|entry| entry.line.contains(needle))
-            .filter(|entry| seen.insert(entry.line.clone()))
+            .filter(|run| run.line.contains(needle))
+            .filter(|run| seen.insert(Arc::clone(&run.line)))
             .take(limit)
-            .map(|entry| entry.line.clone())
+            .map(|run| run.line.to_string())
             .collect()
     }
 
@@ -154,10 +247,29 @@ impl History {
     }
 }
 
+/// `context` with the command before it masked, as the history keeps that command.
+fn as_kept(context: &Context) -> Cow<'_, Context> {
+    match context.previous.as_deref().and_then(masked) {
+        Some(previous) => Cow::Owned(Context {
+            previous: Some(previous),
+            ..context.clone()
+        }),
+        None => Cow::Borrowed(context),
+    }
+}
+
+/// `line` up to its first masked secret, which the user types anew, if that still adds to `typed`.
+fn typable(mut line: String, typed: &str) -> Option<String> {
+    if let Some(at) = line.find(MASK) {
+        line.truncate(at);
+    }
+    (line.len() > typed.len()).then_some(line)
+}
+
 /// The commands in memory, oldest first, with what ranks them.
 #[derive(Debug)]
 struct Memory {
-    entries: VecDeque<Entry>,
+    entries: VecDeque<Run>,
     /// The number of the first entry; each one gets the next.
     first: u64,
     /// When a run weighs 1 in the indices.
@@ -165,7 +277,10 @@ struct Memory {
     /// The newest `WEIGHED` entries.
     recent: Index,
     /// Per command, the newest `WEIGHED` of those that ended well after it.
-    followers: HashMap<String, Followers>,
+    followers: HashMap<Arc<str>, Followers>,
+    /// The lines and branches of the runs, and the commands they followed.
+    texts: Pool<str>,
+    folders: Pool<Path>,
 }
 
 #[derive(Debug)]
@@ -184,6 +299,8 @@ impl Memory {
             reference,
             recent: Index::new(reference),
             followers: HashMap::new(),
+            texts: Pool::new(),
+            folders: Pool::new(),
         }
     }
 
@@ -196,14 +313,25 @@ impl Memory {
         memory
     }
 
-    fn push(&mut self, mut entry: Entry) {
-        // A run dated ahead, as after the clock was set back, counts as now, so that its weight stays finite.
-        entry.started = entry.started.min(now());
+    fn shared(&mut self, entry: Entry) -> Run {
+        Run {
+            line: self.texts.share(&entry.line),
+            folder: self.folders.share(&entry.folder),
+            branch: entry.branch.as_deref().map(|branch| self.texts.share(branch)),
+            previous: entry.previous.as_deref().map(|previous| self.texts.share(previous)),
+            exit_code: entry.exit_code,
+            // A run dated ahead, as after the clock was set back, counts as now, so that its weight stays finite.
+            started: entry.started.min(now()),
+        }
+    }
+
+    fn push(&mut self, entry: Entry) {
+        let entry = self.shared(entry);
         let number = self.first + self.entries.len() as u64;
         self.recent.add(&entry);
         if let Some(previous) = entry.follows() {
             let reference = self.reference;
-            let followers = self.followers.entry(previous.to_string()).or_insert_with(|| Followers {
+            let followers = self.followers.entry(Arc::clone(previous)).or_insert_with(|| Followers {
                 index: Index::new(reference),
                 numbers: VecDeque::new(),
             });
@@ -236,17 +364,31 @@ impl Memory {
             return;
         };
         self.first += 1;
-        let Some(previous) = oldest.follows() else {
-            return;
-        };
-        if let Some(followers) = self.followers.get_mut(previous)
+        if let Some(previous) = oldest.follows()
+            && let Some(followers) = self.followers.get_mut(&**previous)
             && followers.numbers.front() == Some(&number)
         {
             followers.numbers.pop_front();
             followers.index.remove(&oldest);
             if followers.index.is_empty() {
-                self.followers.remove(previous);
+                self.followers.remove(&**previous);
             }
+        }
+        self.release(oldest);
+    }
+
+    /// Lets go of the strings of a run no longer kept.
+    fn release(&mut self, run: Run) {
+        let Run {
+            line,
+            folder,
+            branch,
+            previous,
+            ..
+        } = run;
+        self.folders.release(folder);
+        for text in [Some(line), branch, previous].into_iter().flatten() {
+            self.texts.release(text);
         }
     }
 }
@@ -353,6 +495,9 @@ impl Store {
         if let Err(error) = prune(connection, IN_MEMORY) {
             term_base::diag::report("pruning the command history", error);
         }
+        if let Err(error) = mask_stored(connection) {
+            term_base::diag::report("masking the secrets of the command history", error);
+        }
         read(connection, IN_MEMORY).unwrap_or_else(|error| {
             term_base::diag::report("reading the command history", error);
             Vec::new()
@@ -374,9 +519,11 @@ fn connect(path: &Path) -> Result<Connection, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
     let connection = Connection::open(path).map_err(|error| error.to_string())?;
+    // `secure_delete` overwrites what a change or a prune leaves of a row, which would otherwise stay in free space.
     connection
         .execute_batch(
             "PRAGMA journal_mode = WAL;
+             PRAGMA secure_delete = ON;
              CREATE TABLE IF NOT EXISTS commands (
                 id INTEGER PRIMARY KEY,
                 line TEXT NOT NULL,
@@ -409,6 +556,48 @@ fn write(connection: &mut Connection, batch: &[Entry]) -> rusqlite::Result<()> {
         }
     }
     transaction.commit()
+}
+
+/// The file's `user_version` once every command in it has its secrets masked.
+const MASKED: i64 = 1;
+
+/// Masks the secrets of the commands an older version stored as they ran, once per file; how many changed.
+fn mask_stored(connection: &mut Connection) -> rusqlite::Result<usize> {
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version >= MASKED {
+        return Ok(0);
+    }
+    let changed: Vec<(i64, String, Option<String>)> = {
+        let mut select = connection.prepare("SELECT id, line, previous FROM commands")?;
+        let rows = select.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?;
+        rows.flatten()
+            .filter_map(|(id, line, previous)| {
+                let (new_line, new_previous) = (masked(&line), previous.as_deref().and_then(masked));
+                (new_line.is_some() || new_previous.is_some())
+                    .then(|| (id, new_line.unwrap_or(line), new_previous.or(previous)))
+            })
+            .collect()
+    };
+    let transaction = connection.transaction()?;
+    {
+        let mut update = transaction.prepare("UPDATE commands SET line = ?2, previous = ?3 WHERE id = ?1")?;
+        for (id, line, previous) in &changed {
+            update.execute(params![id, line, previous])?;
+        }
+    }
+    transaction.pragma_update(None, "user_version", MASKED)?;
+    transaction.commit()?;
+    if !changed.is_empty() {
+        // The rows as they were stay in the write-ahead log until it is copied into the file and emptied.
+        connection.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+    }
+    Ok(changed.len())
 }
 
 /// Drops all but the newest `keep` commands from the file.

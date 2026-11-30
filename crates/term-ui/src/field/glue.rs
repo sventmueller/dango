@@ -20,6 +20,21 @@ impl TerminalView {
         Some(f(field, &mut state))
     }
 
+    fn with_field_state<R>(&self, f: impl FnOnce(&mut super::model::Field) -> R) -> R {
+        f(&mut self.ivars().field_state.borrow_mut())
+    }
+
+    /// Builds the field and puts it below the view, once.
+    fn build_field(&self) {
+        if self.ivars().field.borrow().is_some() {
+            return;
+        }
+        let field = super::InputField::new(self.mtm(), self.id());
+        self.add_part(field.view(), crate::parts::Place::Bottom);
+        *self.ivars().field.borrow_mut() = Some(field);
+        self.style_field();
+    }
+
     /// The field, borrowed to read and drive it only, which works while its state is borrowed too.
     pub(super) fn field_view(&self) -> Option<std::cell::Ref<'_, super::InputField>> {
         let field = self.ivars().field.try_borrow().ok()?;
@@ -28,7 +43,7 @@ impl TerminalView {
 
     /// The shell's marks move the field's phase, which `update_field_soon` then shows: `mark` is `'A'`, `'B'` or `'C'`.
     pub(crate) fn field_phase(&self, mark: char) {
-        self.with_field(|_, state| match mark {
+        self.with_field_state(|state| match mark {
             'A' => state.prompt(),
             'B' => state.input(),
             _ => state.command_started(),
@@ -61,14 +76,20 @@ impl TerminalView {
             let own: &objc2::runtime::AnyObject = self;
             std::ptr::eq(responder, own)
         });
-        let mut give_back = false;
-        self.with_field(|field, state| {
+        let (look, visible) = self.with_field_state(|state| {
             state.full_screen = full_screen;
-            if let Some(toggle) = field.toggle.get() {
-                let integration = state.phase != super::model::Phase::Unknown;
-                toggle.show(super::toggle::Look::of(state.enabled, integration, full_screen));
-            }
-            let visible = state.visible();
+            let integration = state.phase != super::model::Phase::Unknown;
+            (
+                super::toggle::Look::of(state.enabled, integration, full_screen),
+                state.visible(),
+            )
+        });
+        self.ivars().field_toggle.show(look);
+        if visible {
+            self.build_field();
+        }
+        let mut give_back = false;
+        self.with_field(|field, _| {
             if visible != field.is_visible() {
                 if !visible && field.has_focus() {
                     give_back = true;
@@ -94,7 +115,7 @@ impl TerminalView {
     /// Has the own core leave the live prompt out of the view while the field stands in for it; copy mode moves over
     /// the rows as the shell printed them, so it shows them all.
     pub(crate) fn field_hide_prompt(&self) {
-        let hide = self.with_field(|_, state| state.enabled && !state.raw).unwrap_or(false) && !self.in_copy_mode();
+        let hide = self.with_field_state(|state| state.enabled && !state.raw) && !self.in_copy_mode();
         if self.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
             let id = self.id();
             crate::kit::main_soon(move || {
@@ -117,16 +138,6 @@ impl TerminalView {
         self.with_field(|field, _| field.context()).unwrap_or_default()
     }
 
-    /// Gives the field its switch in the window's toolbar (E7) and the terminal's face.
-    pub(crate) fn attach_field_icon(&self) {
-        let id = self.id();
-        self.with_field(|field, _| {
-            field.toggle.get_or_init(|| super::toggle::FieldToggle::new(id));
-        });
-        self.style_field();
-        self.update_field();
-    }
-
     /// A program entered or left the alternate screen since the field last looked: the field and its icon step aside
     /// or come back; the marks of OSC 133 do not tell.
     pub(crate) fn field_follow_screen(&self) {
@@ -145,13 +156,13 @@ impl TerminalView {
 
     /// Turns the field of this session on or off (F209).
     pub fn toggle_field(&self) {
-        self.with_field(|_, state| state.enabled = !state.enabled);
+        self.with_field_state(|state| state.enabled = !state.enabled);
         self.update_field();
     }
 
     /// Turns the field of this session on or off, as a session stored with it on or off comes back.
     pub fn set_field_enabled(&self, on: bool) {
-        self.with_field(|_, state| state.enabled = on);
+        self.with_field_state(|state| state.enabled = on);
         self.update_field();
     }
 
@@ -176,7 +187,7 @@ impl TerminalView {
 
     /// Whether the field is on for this session.
     pub fn field_enabled(&self) -> bool {
-        self.with_field(|_, state| state.enabled).unwrap_or(false)
+        self.with_field_state(|state| state.enabled)
     }
 
     /// The field's text changed; only the field is touched, as this runs while its state may be borrowed. The
@@ -247,7 +258,7 @@ impl TerminalView {
         let id = self.id();
         crate::kit::main_after(CONTINUATION_WAIT, move || {
             if let Some(view) = crate::find(id) {
-                view.with_field(|_, state| state.continuation_timed_out());
+                view.with_field_state(super::model::Field::continuation_timed_out);
                 view.update_field();
             }
         });
@@ -315,7 +326,7 @@ impl TerminalView {
 
     /// Escape: the keyboard goes to the terminal for raw typing until the next prompt (F99).
     pub(crate) fn field_leave(&self) {
-        self.with_field(|_, state| state.raw = true);
+        self.with_field_state(|state| state.raw = true);
         self.update_field();
         if let Some(window) = self.window() {
             window.makeFirstResponder(Some(self));

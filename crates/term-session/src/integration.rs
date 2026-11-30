@@ -3,6 +3,9 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use term_base::LockIgnoringPoison;
 
 const ZSHENV: &str = include_str!("shell/zshenv.zsh");
 const ZSH: &str = include_str!("shell/integration.zsh");
@@ -39,8 +42,7 @@ pub(crate) fn default_dir() -> PathBuf {
 /// Writes the scripts into `dir`, leaving files alone that are already current so running shells never read a
 /// half-written one.
 pub(crate) fn install(dir: &Path) -> io::Result<()> {
-    let product = term_base::identity();
-    let remote = remote::command(&product.name, &product.version);
+    let remote = remote_script();
     for (name, content) in FILES.iter().copied().chain([(REMOTE, remote.as_str())]) {
         let path = dir.join(name);
         if std::fs::read(&path).is_ok_and(|current| current == content.as_bytes()) {
@@ -49,6 +51,39 @@ pub(crate) fn install(dir: &Path) -> io::Result<()> {
         term_base::atomic_write::write(&path, content.as_bytes())?;
     }
     Ok(())
+}
+
+/// `install` the first time a shell needs the scripts in `dir` while the app runs; later only where one went away or
+/// changed its size, as when the cache folder was emptied. Whether they are there.
+pub(crate) fn prepare(dir: &Path) -> bool {
+    static PREPARED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    let mut prepared = PREPARED.lock_ignoring_poison();
+    let known = prepared.iter().any(|known| known == dir);
+    if known && intact(dir) {
+        return true;
+    }
+    let installed = install(dir).is_ok();
+    if installed && !known {
+        prepared.push(dir.to_path_buf());
+    }
+    installed
+}
+
+/// Whether every script is in `dir` with the size it should have.
+fn intact(dir: &Path) -> bool {
+    let remote = remote_script();
+    FILES
+        .iter()
+        .copied()
+        .chain([(REMOTE, remote.as_str())])
+        .all(|(name, content)| {
+            std::fs::symlink_metadata(dir.join(name)).is_ok_and(|file| file.len() == content.len() as u64)
+        })
+}
+
+fn remote_script() -> String {
+    let product = term_base::identity();
+    remote::command(&product.name, &product.version)
 }
 
 /// How to start `ssh` with `args`: through the wrapper in `scripts` that takes the integration along when given, else
@@ -251,5 +286,27 @@ mod tests {
         assert!(remote.starts_with("exec /bin/sh -c '"));
         let leftovers = std::fs::read_dir(dir.join("zsh")).unwrap().count();
         assert_eq!(leftovers, 2, "no temporary files stay behind");
+    }
+
+    #[test]
+    fn preparing_reads_the_scripts_once_and_writes_them_again_only_where_one_went_away() {
+        let dir = temporary("prepare");
+        assert!(prepare(&dir));
+        let zshenv = dir.join("zsh/.zshenv");
+        let same_size = "#".repeat(ZSHENV.len());
+        std::fs::write(&zshenv, &same_size).unwrap();
+        assert!(prepare(&dir));
+        assert_eq!(
+            std::fs::read_to_string(&zshenv).unwrap(),
+            same_size,
+            "the next shell neither reads nor writes the scripts"
+        );
+        std::fs::remove_file(&zshenv).unwrap();
+        assert!(prepare(&dir));
+        assert_eq!(
+            std::fs::read_to_string(&zshenv).unwrap(),
+            ZSHENV,
+            "a script that went away comes back"
+        );
     }
 }

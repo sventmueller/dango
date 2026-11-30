@@ -1,0 +1,20 @@
+[package]
+name = "term-suggest-fuzz"
+version = "0.0.0"
+description = "Fuzz targets of term-suggest; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+term-suggest = { path = "../../crates/term-suggest", features = ["fuzzing"] }
+
+[[bin]]
+name = "git_refs"
+path = "fuzz_targets/git_refs.rs"
+test = false
+doc = false
+bench = false

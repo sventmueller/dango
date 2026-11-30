@@ -5,6 +5,9 @@
 
 mod agent_tree;
 pub mod framing;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 pub mod pipes;
 mod priority;
 pub mod reaper;

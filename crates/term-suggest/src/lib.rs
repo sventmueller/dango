@@ -11,6 +11,9 @@ mod delayed;
 mod disk;
 mod files;
 mod folders;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod highlight;
 mod history;
 mod installed;

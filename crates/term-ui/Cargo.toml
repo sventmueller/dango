@@ -38,5 +38,12 @@ term-base = { workspace = true, features = ["testing"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
 # What the self-test drives and reads in a terminal view.
 selftest = []
+
+# AppKit makes views on the main thread alone, which the test harness never runs a test on.
+[[test]]
+name = "parts"
+harness = false

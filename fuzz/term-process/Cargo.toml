@@ -1,0 +1,20 @@
+[package]
+name = "term-process-fuzz"
+version = "0.0.0"
+description = "Fuzz targets of term-process; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+term-process = { path = "../../crates/term-process", features = ["fuzzing"] }
+
+[[bin]]
+name = "framing"
+path = "fuzz_targets/framing.rs"
+test = false
+doc = false
+bench = false

@@ -784,7 +784,7 @@ fn launch(options: &Options, env: &[(String, String)]) -> pty::Launch {
             let scripts = options
                 .shell_integration
                 .as_deref()
-                .filter(|dir| integration::install(dir).is_ok());
+                .filter(|dir| integration::prepare(dir));
             let launch = integration::launch(shell, scripts, options.ssh_integration, env);
             (shell.clone(), launch.args, launch.env)
         }
@@ -793,7 +793,7 @@ fn launch(options: &Options, env: &[(String, String)]) -> pty::Launch {
             let scripts = options
                 .shell_integration
                 .as_deref()
-                .filter(|dir| options.ssh_integration && integration::install(dir).is_ok());
+                .filter(|dir| options.ssh_integration && integration::prepare(dir));
             let (program, args) = integration::ssh(scripts, args);
             (program, args, Vec::new())
         }

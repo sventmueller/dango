@@ -26,4 +26,5 @@ objc2-quartz-core.workspace = true
 term-workspace-hack.workspace = true
 
 [dev-dependencies]
+term-base = { workspace = true, features = ["testing"] }
 image = { version = "0.25", default-features = false, features = ["png"] }

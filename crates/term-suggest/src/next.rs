@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
+use term_base::small_file::{self, Links};
 
 use crate::rank::Context;
 use crate::sources::{in_path, path_folders};
@@ -130,9 +131,16 @@ fn executables() -> &'static [(String, Vec<String>)] {
         let cache = std::env::var_os("HOMEBREW_CACHE")
             .map(PathBuf::from)
             .unwrap_or_else(|| term_base::home().join("Library/Caches/Homebrew"));
-        let text = std::fs::read_to_string(cache.join("api/internal/executables.txt")).unwrap_or_default();
-        parse_executables(&text)
+        executables_in(&cache)
     })
+}
+
+/// The list in Homebrew's cache folder `cache`; none where it is no regular file or larger than any Homebrew writes.
+fn executables_in(cache: &Path) -> Vec<(String, Vec<String>)> {
+    const MOST: u64 = 16 << 20;
+    let path = cache.join("api/internal/executables.txt");
+    let text = small_file::read_to_string(&path, MOST, Links::Follow).unwrap_or_default();
+    parse_executables(&text)
 }
 
 fn parse_executables(text: &str) -> Vec<(String, Vec<String>)> {
@@ -206,6 +214,20 @@ mod tests {
             previous: Some(line.to_string()),
             exit_code: Some(NOT_FOUND),
         }
+    }
+
+    #[test]
+    fn a_named_pipe_in_place_of_homebrews_list_gives_no_programs_without_waiting() {
+        let cache = term_base::testing::scratch("suggest-next-brew-fifo");
+        std::fs::create_dir_all(cache.join("api/internal")).unwrap();
+        term_base::testing::named_pipe(&cache.join("api/internal/executables.txt"));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let folder = cache.to_path_buf();
+        std::thread::spawn(move || sender.send(executables_in(&folder)));
+        let table = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("a read waited for a writer to a named pipe");
+        assert!(table.is_empty());
     }
 
     #[test]
