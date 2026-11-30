@@ -1,8 +1,9 @@
 ## Terminal
-- Os programas podem mostrar imagens: o protocolo gráfico do kitty com animações e marcadores Unicode, Sixel e imagens em linha do iTerm2. Ferramentas como `kitten icat`, `timg`, `chafa` e `img2sixel` funcionam sem configuração. Os arquivos de imagem são decodificados no decodificador isolado.
-- Os programas podem registrar seus próprios ícones com o Glyph Protocol e posicionar modelos 3D (OBJ, STL, glTF) no terminal com o Ratty Graphics Protocol.
-- As notificações que os programas enviam com OSC 99, como faz o `kitten notify`, podem ter botões e chegar em silêncio. Um clique, o botão escolhido e o fechamento voltam para o programa, então o `kitten notify -w` termina.
-- A saída com muitas cores ficou bem mais rápida, um histórico longo mantém todas as cores, a renderização evita trabalho repetido e a digitação tem prioridade quando há muita saída.
+- Digitar no prompt não espera mais pelo disco: as conclusões, o histórico de comandos e as cores dos comandos são preparados em segundo plano, e cada caractere aparece no quadro seguinte junto com suas cores. As teclas chegam a um programa mesmo enquanto ele inunda o terminal de saída.
+- Os programas não podem mais travar o terminal com imagens, glifos registrados ou modelos 3D: arquivos e imagens carregam em segundo plano com limite de tempo, e animações, glifos e modelos ficam dentro de limites de memória.
+- Terminais ocultos devolvem sua memória gráfica, todos os terminais compartilham um único cache de glifos com um quarto do tamanho anterior, e a saída de texto simples voltou a ser tão rápida quanto antes da 1.0.5.
+- O histórico de comandos oculta segredos como tokens e senhas, também em comandos salvos antes.
+- Quando um programa envia muitas notificações seguidas, três aparecem de imediato e depois uma a cada cinco segundos; o ponto vermelho na aba dele representa o resto.
 
 ## Aba de IA
-- Instalar um agente pelo Registro ACP não deixa mais a aba de IA lenta durante o download: o progresso agora é atualizado cinco vezes por segundo em vez de a cada trecho lido.
+- Um clique em um link para um arquivo em uma resposta o abre no editor em vez de o Finder relatar um erro, para caminhos a partir da pasta da sessão, caminhos absolutos e endereços de arquivo, também com um número de linha depois. Uma pasta aparece no Finder, e endereços da web abrem como antes.

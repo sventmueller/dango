@@ -1,8 +1,9 @@
 ## Pääte
-- Ohjelmat voivat näyttää kuvia: kittyn grafiikkaprotokolla animaatioineen ja Unicode-paikkamerkkeineen, Sixel sekä iTerm2:n upotetut kuvat. Työkalut kuten `kitten icat`, `timg`, `chafa` ja `img2sixel` toimivat ilman asetuksia. Kuvatiedostot puretaan eristetyssä purkajassa.
-- Ohjelmat voivat rekisteröidä omia kuvakkeitaan Glyph Protocolilla ja sijoittaa 3D-malleja (OBJ, STL, glTF) päätteeseen Ratty Graphics Protocolilla.
-- Ilmoitukset, joita ohjelmat lähettävät OSC 99:llä kuten `kitten notify`, voivat sisältää painikkeita ja saapua hiljaa. Napsautus, valittu painike ja sulkeminen välitetään takaisin ohjelmalle, joten `kitten notify -w` päättyy.
-- Monivärinen tuloste on paljon nopeampi, pitkä historia säilyttää kaikki värinsä, piirtäminen tekee vähemmän toistuvaa työtä ja kirjoittaminen asetetaan etusijalle runsaan tulosteen aikana.
+- Kirjoittaminen kehotteessa ei enää odota levyä: täydennykset, komentohistoria ja komentojen värit valmistellaan taustalla, ja jokainen merkki näkyy seuraavassa kuvassa väreineen. Näppäimet tavoittavat ohjelman, vaikka se tulvisi päätteeseen tulostetta.
+- Ohjelmat eivät enää voi jäädyttää päätettä kuvilla, rekisteröidyillä glyyfeillä tai 3D-malleilla: tiedostot ja kuvat ladataan taustalla aikarajan kanssa, ja animaatiot, glyyfit ja mallit pysyvät muistirajoissa.
+- Piilotetut päätteet palauttavat grafiikkamuistinsa, kaikki päätteet jakavat yhden glyyfivälimuistin, joka on neljännes aiemmasta koosta, ja pelkkä tekstituloste on taas yhtä nopea kuin ennen versiota 1.0.5.
+- Komentohistoria peittää salaisuudet, kuten tunnukset ja salasanat, myös aiemmin tallennetuista komennoista.
+- Jos ohjelma lähettää monta ilmoitusta peräkkäin, kolme näkyy heti ja sen jälkeen yksi viiden sekunnin välein; loppuja edustaa sen välilehden punainen piste.
 
 ## AI-välilehti
-- Agentin asentaminen ACP-rekisteristä ei enää hidasta AI-välilehteä latauksen aikana: edistyminen päivittyy nyt viisi kertaa sekunnissa jokaisen luetun palan sijaan.
+- Vastauksen tiedostolinkin napsauttaminen avaa tiedoston editorissa sen sijaan, että Finder ilmoittaisi virheestä. Tämä toimii istunnon kansiosta lähtevillä poluilla, absoluuttisilla poluilla ja tiedosto-osoitteilla, myös rivinumeron kanssa. Kansio näytetään Finderissa, ja verkko-osoitteet avautuvat kuten ennenkin.

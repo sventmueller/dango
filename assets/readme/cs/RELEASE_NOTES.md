@@ -1,8 +1,9 @@
 ## Terminál
-- Programy mohou zobrazovat obrázky: grafický protokol kitty s animacemi a zástupnými znaky Unicode, Sixel a vložené obrázky iTerm2. Nástroje jako `kitten icat`, `timg`, `chafa` a `img2sixel` fungují bez nastavení. Obrazové soubory se dekódují v izolovaném dekodéru.
-- Programy mohou pomocí Glyph Protocol registrovat vlastní ikony a pomocí Ratty Graphics Protocol umisťovat do terminálu 3D modely (OBJ, STL, glTF).
-- Oznámení, která programy posílají přes OSC 99 jako `kitten notify`, mohou mít tlačítka a přicházet potichu. Kliknutí, zvolené tlačítko i zavření se vrací programu, takže `kitten notify -w` skončí.
-- Výstup s mnoha barvami je mnohem rychlejší, dlouhá historie si zachová všechny barvy, vykreslování omezuje opakovanou práci a při velkém množství výstupu má psaní přednost.
+- Psaní na příkazovém řádku už nečeká na disk: doplňování, historie příkazů a barvy příkazů se připravují na pozadí a každý znak se objeví v dalším snímku i se svými barvami. Klávesy se k programu dostanou, i když zahlcuje terminál výstupem.
+- Programy už nemohou zamrazit terminál obrázky, registrovanými glyfy ani 3D modely: soubory a obrázky se načítají na pozadí s časovým limitem a animace, glyfy a modely zůstávají v mezích paměti.
+- Skryté terminály vracejí svou grafickou paměť, všechny terminály sdílejí jednu mezipaměť glyfů o čtvrtinové velikosti a čistý textový výstup je zase tak rychlý jako před verzí 1.0.5.
+- Historie příkazů maskuje tajné údaje, jako jsou tokeny a hesla, i v dříve uložených příkazech.
+- Když program pošle mnoho oznámení za sebou, ukážou se tři hned a pak jedno každých pět sekund; za zbytek stojí červená tečka na jeho panelu.
 
 ## Panel AI
-- Instalace agenta z registru ACP už během stahování nezpomaluje panel AI: průběh se nyní aktualizuje pětkrát za sekundu místo s každým přečteným kouskem.
+- Kliknutí na odkaz na soubor v odpovědi ho otevře v editoru, místo aby Finder hlásil chybu, a to pro cesty ze složky relace, absolutní cesty i adresy souborů, také s číslem řádku za nimi. Složka se ukáže ve Finderu a webové adresy se otevírají jako dřív.

@@ -1,8 +1,9 @@
 ## Terminal
-- Los programas pueden mostrar imágenes: el protocolo gráfico de kitty con animaciones y marcadores Unicode, Sixel e imágenes en línea de iTerm2. Herramientas como `kitten icat`, `timg`, `chafa` e `img2sixel` funcionan sin configuración. Los archivos de imagen se decodifican en el decodificador aislado.
-- Los programas pueden registrar sus propios iconos con el Glyph Protocol y colocar modelos 3D (OBJ, STL, glTF) en el terminal con el Ratty Graphics Protocol.
-- Las notificaciones que los programas envían con OSC 99, como hace `kitten notify`, pueden tener botones y llegar en silencio. Un clic, el botón elegido y el cierre vuelven al programa, así que `kitten notify -w` termina.
-- La salida con muchos colores es mucho más rápida, un historial largo conserva todos sus colores, el dibujado repite menos trabajo y la escritura tiene prioridad cuando hay mucha salida.
+- Escribir en el prompt ya no espera al disco: las compleciones, el historial de comandos y los colores de los comandos se preparan en segundo plano, y cada carácter aparece en el siguiente fotograma junto con sus colores. Las teclas llegan a un programa incluso mientras inunda el terminal de salida.
+- Los programas ya no pueden congelar el terminal con imágenes, glifos registrados o modelos 3D: los archivos y las imágenes se cargan en segundo plano con un límite de tiempo, y las animaciones, los glifos y los modelos se mantienen dentro de límites de memoria.
+- Los terminales ocultos devuelven su memoria gráfica, todos los terminales comparten una sola caché de glifos de un cuarto de su tamaño anterior y la salida de texto plano vuelve a ser tan rápida como antes de la 1.0.5.
+- El historial de comandos enmascara secretos como tokens y contraseñas, también en comandos guardados antes.
+- Si un programa envía muchas notificaciones seguidas, se muestran tres de inmediato y después una cada cinco segundos; el punto rojo de su pestaña representa el resto.
 
 ## Pestaña de IA
-- Instalar un agente desde el Registro ACP ya no ralentiza la pestaña de IA mientras dura la descarga: el progreso se actualiza ahora cinco veces por segundo en lugar de con cada fragmento leído.
+- Un clic en un enlace a un archivo en una respuesta lo abre en el editor en lugar de que el Finder informe de un error, para rutas desde la carpeta de la sesión, rutas absolutas y direcciones de archivo, también con un número de línea detrás. Una carpeta se muestra en el Finder y las direcciones web se abren como antes.

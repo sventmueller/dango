@@ -1,8 +1,9 @@
 ## Terminal
-- Programi lahko prikazujejo slike: grafični protokol kitty z animacijami in nadomestnimi znaki Unicode, Sixel ter vdelane slike iTerm2. Orodja, kot so `kitten icat`, `timg`, `chafa` in `img2sixel`, delujejo brez nastavljanja. Slikovne datoteke se dekodirajo v izoliranem dekodirniku.
-- Programi lahko prek Glyph Protocol registrirajo lastne ikone in prek Ratty Graphics Protocol v terminal postavijo 3D-modele (OBJ, STL, glTF).
-- Obvestila, ki jih programi pošiljajo prek OSC 99 kot `kitten notify`, imajo lahko gumbe in prispejo tiho. Klik, izbrani gumb in zaprtje se vrnejo programu, zato se `kitten notify -w` konča.
-- Izpis z veliko barvami je precej hitrejši, dolga zgodovina ohrani vse barve, izrisovanje ponavlja manj dela, pri obilnem izpisu pa ima prednost tipkanje.
+- Tipkanje v ukazni vrstici ne čaka več na disk: dopolnjevanja, zgodovina ukazov in barve ukazov se pripravijo v ozadju, vsak znak pa se prikaže v naslednji sliki skupaj s svojimi barvami. Tipke dosežejo program tudi, ko ta zasipa terminal z izpisom.
+- Programi ne morejo več zamrzniti terminala s slikami, registriranimi glifi ali 3D-modeli: datoteke in slike se nalagajo v ozadju s časovno omejitvijo, animacije, glifi in modeli pa ostanejo v mejah pomnilnika.
+- Skriti terminali vrnejo svoj grafični pomnilnik, vsi terminali si delijo en predpomnilnik glifov s četrtino prejšnje velikosti, izpis navadnega besedila pa je spet tako hiter kot pred različico 1.0.5.
+- Zgodovina ukazov zakrije skrivnosti, kot so žetoni in gesla, tudi v prej shranjenih ukazih.
+- Ko program pošlje veliko obvestil zapored, se tri prikažejo takoj, nato pa po eno vsakih pet sekund; za preostala stoji rdeča pika na njegovem zavihku.
 
 ## Zavihek AI
-- Nameščanje agenta iz registra ACP med prenosom ne upočasnjuje več zavihka AI: napredek se zdaj posodobi petkrat na sekundo namesto ob vsakem prebranem kosu.
+- Klik na povezavo do datoteke v odgovoru jo odpre v urejevalniku, namesto da bi Finder javil napako, za poti iz mape seje, absolutne poti in naslove datotek, tudi s številko vrstice za njimi. Mapa se prikaže v Finderju, spletni naslovi pa se odpirajo kot prej.
