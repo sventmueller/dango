@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -30,6 +30,8 @@ mod copy;
 mod format;
 mod marks;
 mod restored;
+#[cfg(test)]
+mod waits;
 pub use blocks::{Block, BlockPart, BlockState, BlocksView, ShownBlock, TypedLine};
 pub use copy::{RowsText, RowsView};
 pub use format::{Look, StyledRun, StyledText};
@@ -204,6 +206,14 @@ pub(crate) type ClipboardReply = Arc<dyn Fn(&str) -> String + Send + Sync>;
 pub(crate) struct ViewUpdate {
     pub(crate) resize: Option<Size>,
     pub(crate) frame: bool,
+    /// Lines to scroll the view through the history, towards older output where positive.
+    pub(crate) scroll: i32,
+}
+
+/// Bytes for the program; `typed` by the user, which brings the view back to the live screen.
+pub(crate) struct Input {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) typed: bool,
 }
 
 /// What the session and its reader thread share.
@@ -216,6 +226,8 @@ pub(crate) struct Shared {
     pub(crate) clipboard_reply: Mutex<Option<ClipboardReply>>,
     redraw_pending: AtomicBool,
     full_redraw: AtomicBool,
+    /// The input modes as of the last change to the screen, which keys and the mouse read without its lock.
+    modes: AtomicU32,
     pub(crate) running: AtomicBool,
     closed: AtomicBool,
     listener: Listener,
@@ -232,6 +244,36 @@ impl Shared {
         self.full_redraw.store(true, Ordering::Release);
         drop(own);
         let _ = sys::set_window_size(master, &size.winsize());
+    }
+
+    /// Makes the input modes of `own`, the locked screen, those keys and the mouse read.
+    pub(crate) fn publish_modes(&self, own: &crate::own::Own) {
+        self.modes.store(own.input_modes().to_bits(), Ordering::Release);
+    }
+
+    fn input_modes(&self) -> InputModes {
+        InputModes::from_bits(self.modes.load(Ordering::Acquire))
+    }
+
+    /// Scrolls through the history; whether the view moved.
+    pub(crate) fn scroll(&self, scroll: Scroll) -> bool {
+        let mut own = self.own.lock();
+        let before = own.terminal.grid().display_offset;
+        own.scroll(scroll);
+        let moved = before != own.terminal.grid().display_offset;
+        if moved {
+            self.full_redraw.store(true, Ordering::Release);
+        }
+        moved
+    }
+
+    /// Brings the view of the locked screen `own` back to the live screen; whether it was scrolled back.
+    pub(crate) fn show_live_screen(&self, own: &mut crate::own::Own) -> bool {
+        let scrolled = std::mem::replace(&mut own.terminal.grid_mut().display_offset, 0) != 0;
+        if scrolled {
+            self.full_redraw.store(true, Ordering::Release);
+        }
+        scrolled
     }
 
     /// A snapshot of the screen as it is now, with the colours in force.
@@ -270,7 +312,7 @@ impl Shared {
 /// A program running in a terminal. Dropping the session closes it.
 pub struct Session {
     shared: Arc<Shared>,
-    input: Sender<Vec<u8>>,
+    input: Sender<Input>,
     poller: Arc<Poller>,
     master: File,
     pid: u32,
@@ -351,6 +393,7 @@ impl Session {
         terminal.allow_clipboard_read(options.allow_clipboard_read);
         terminal.set_base_colors(&options.palette.base_colors());
         terminal.set_cell_pixels(u32::from(options.size.cell_width), u32::from(options.size.cell_height));
+        terminal.defer_loads(true);
         let shared = Arc::new(Shared {
             own: FairMutex::new(crate::own::Own::new(terminal)),
             palette: Mutex::new(options.palette.clone()),
@@ -359,6 +402,7 @@ impl Session {
             clipboard_reply: Mutex::new(None),
             redraw_pending: AtomicBool::new(false),
             full_redraw: AtomicBool::new(true),
+            modes: AtomicU32::new(0),
             running: AtomicBool::new(true),
             closed: AtomicBool::new(false),
             listener: Box::new(listener),
@@ -371,6 +415,7 @@ impl Session {
         let (input, inbox) = channel();
         let reader = reader::Reader::new(pty, Arc::clone(&shared), inbox, Arc::clone(&poller));
         restored::replay(&shared.own, &options.restored);
+        shared.publish_modes(&shared.own.lock());
         let thread = reader.start(Arc::clone(spawner), process);
         if let Err(error) = thread {
             spawner.stop(process, grace);
@@ -400,13 +445,22 @@ impl Session {
         self.shared.running.load(Ordering::Acquire)
     }
 
-    /// Sends `bytes` to the program as typed input.
+    /// Sends `bytes` to the program's input, leaving the view where it is.
     pub fn write(&self, bytes: impl Into<Vec<u8>>) {
-        let bytes = bytes.into();
+        self.send(bytes.into(), false);
+    }
+
+    /// Sends `bytes` to the program as the user typed them, which brings the view back to the live screen once the
+    /// reader thread takes them.
+    pub fn type_bytes(&self, bytes: impl Into<Vec<u8>>) {
+        self.send(bytes.into(), true);
+    }
+
+    fn send(&self, bytes: Vec<u8>, typed: bool) {
         if bytes.is_empty() {
             return;
         }
-        if self.input.send(bytes).is_ok() {
+        if self.input.send(Input { bytes, typed }).is_ok() {
             let _ = self.poller.notify();
         }
     }
@@ -417,16 +471,13 @@ impl Session {
         if bytes.is_empty() {
             return false;
         }
-        self.scroll_to_bottom();
-        self.write(bytes);
+        self.type_bytes(bytes);
         true
     }
 
     /// Pastes `text`, in bracketed-paste markers when the program asked for them.
     pub fn paste(&self, text: &str) {
-        let bytes = encode_paste(text, &self.input_modes());
-        self.scroll_to_bottom();
-        self.write(bytes);
+        self.type_bytes(encode_paste(text, &self.input_modes()));
     }
 
     /// Reports a mouse event if the program asked for it; `false` means the view handles it, such as for a selection.
@@ -440,17 +491,21 @@ impl Session {
         }
     }
 
-    /// Turns the wheel by `lines` (positive away from the user) over `point`.
+    /// Turns the wheel by `lines` (positive away from the user) over `point`; the history scrolls once the reader
+    /// thread builds the next frame.
     pub fn wheel(&self, lines: i32, point: Point, modifiers: Modifiers) {
         match encode_wheel(lines, point.line, point.column, modifiers, &self.input_modes()) {
             Wheel::Send(bytes) => self.write(bytes),
-            Wheel::Scroll(lines) => self.scroll(Scroll::Lines(lines)),
+            Wheel::Scroll(lines) => {
+                if !self.request_view_update(|pending| pending.scroll = pending.scroll.saturating_add(lines)) {
+                    self.scroll(Scroll::Lines(lines));
+                }
+            }
         }
     }
 
     /// Tells the session whether its view has the keyboard focus.
     pub fn focus(&self, focused: bool) {
-        self.shared.own.lock().focused = focused;
         self.shared.full_redraw.store(true, Ordering::Release);
         if let Some(report) = encode_focus(focused, &self.input_modes()) {
             self.write(report);
@@ -465,24 +520,22 @@ impl Session {
     /// Asks the reader to use the latest requested grid size, so a live resize need not wait for reflow.
     /// Returns false once the reader has stopped.
     pub fn request_resize(&self, size: Size) -> bool {
-        self.request_view_update(Some(size))
+        self.request_view_update(|pending| pending.resize = Some(size))
     }
 
     /// Asks the reader to publish the changed viewport, coalescing requests until the reader wakes.
     /// Returns false once the reader has stopped.
     pub fn request_frame(&self) -> bool {
-        self.request_view_update(None)
+        self.request_view_update(|_| {})
     }
 
-    fn request_view_update(&self, size: Option<Size>) -> bool {
+    fn request_view_update(&self, change: impl FnOnce(&mut ViewUpdate)) -> bool {
         let mut pending = self.shared.view_update.lock_ignoring_poison();
         if !self.is_running() {
             return false;
         }
         let wake = !pending.frame;
-        if size.is_some() {
-            pending.resize = size;
-        }
+        change(&mut pending);
         pending.frame = true;
         drop(pending);
         if wake {
@@ -576,27 +629,7 @@ impl Session {
 
     /// Scrolls through the history and returns whether the viewport moved.
     pub fn scroll_changed(&self, scroll: Scroll) -> bool {
-        let mut own = self.shared.own.lock();
-        let before = own.terminal.grid().display_offset;
-        own.scroll(scroll);
-        let changed = before != own.terminal.grid().display_offset;
-        if changed {
-            self.shared.full_redraw.store(true, Ordering::Release);
-        }
-        changed
-    }
-
-    fn scroll_to_bottom(&self) {
-        let scrolled = {
-            let mut own = self.shared.own.lock();
-            let grid = own.terminal.grid_mut();
-            let scrolled = grid.display_offset != 0;
-            grid.display_offset = 0;
-            scrolled
-        };
-        if scrolled {
-            self.shared.full_redraw.store(true, Ordering::Release);
-        }
+        self.shared.scroll(scroll)
     }
 
     /// Clears the history and, with `above_cursor`, the lines above the cursor's, which moves that line to the top as a
@@ -656,9 +689,9 @@ impl Session {
         self.shared.own.lock().selected_text()
     }
 
-    /// The input modes the program has switched on.
+    /// The input modes the program has switched on, as of the output parsed last; without waiting for the screen.
     pub fn input_modes(&self) -> InputModes {
-        self.shared.own.lock().input_modes()
+        self.shared.input_modes()
     }
 
     /// Changes the colours.

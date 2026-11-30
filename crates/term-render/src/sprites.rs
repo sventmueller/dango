@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use objc2::Message;
@@ -15,21 +16,13 @@ use objc2_core_graphics::{
     CGImageAlphaInfo, CGImageByteOrderInfo, kCGColorSpaceSRGB,
 };
 use objc2_core_text::{CTFontOrientation, CTLineBoundsOptions};
-use objc2_metal::{
-    MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandEncoder, MTLDevice, MTLOrigin, MTLPixelFormat,
-    MTLResourceOptions, MTLSize, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
-};
+use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLOrigin, MTLSize, MTLTexture};
 use term_session::Rgb;
 
+use crate::atlas::{Kind, LAST_SIDE, Page, Upload};
 use crate::boxdraw::{self, Pen};
 use crate::render::{self, Canvas, Face, Fonts, Glyph, Stroke, rect};
 
-/// The side of a view's first atlas in pixels; it doubles when a single frame does not fit, up to `LAST_SIDE`.
-const FIRST_SIDE: usize = 1024;
-const LAST_SIDE: usize = 8192;
-/// An atlas emptied again within this many frames is smaller than what the output cycles through, so it doubles
-/// instead; Ghostty's only ever doubles (`font/SharedGrid.zig`, `error.AtlasFull`).
-const CHURN_FRAMES: u64 = 120;
 /// How often an atlas that doubled for churn is checked for sprites no frame asked for since the last check.
 const CALM: Duration = Duration::from_secs(30);
 /// Glyphs are drawn at this many positions within a pixel.
@@ -38,6 +31,13 @@ const SUBPIXEL: f64 = 4.0;
 const UNDERLINE_CELLS: usize = 32;
 const WHITE: Rgb = Rgb::new(255, 255, 255);
 const BLACK: Rgb = Rgb::new(0, 0, 0);
+
+static RASTERIZED: AtomicU64 = AtomicU64::new(0);
+
+/// How many pictures of glyphs, line characters, text and underlines every atlas drew so far, for the bench.
+pub(crate) fn rasterized() -> u64 {
+    RASTERIZED.load(Ordering::Relaxed)
+}
 
 /// A rectangle of the frame filled with its colour.
 pub const SOLID: u32 = 0;
@@ -52,7 +52,7 @@ pub const PICTURE: u32 = 2;
 pub struct Quad {
     /// Where the quad goes, x, y, width and height in pixels.
     pub rect: [f32; 4],
-    /// The sprite's rectangle in the atlas, in pixels.
+    /// The sprite's rectangle in its texture, in pixels.
     pub uv: [f32; 4],
     /// Straight, not premultiplied.
     pub color: [f32; 4],
@@ -104,17 +104,11 @@ struct Sprite {
     /// Its top left relative to the pixel it is drawn at.
     left: i32,
     top: i32,
-    /// Its pixels carry their own colours, as emoji do; otherwise they are coverage for the text colour.
+    /// Its pixels carry their own colours, as emoji do, and lie in the texture of colours; otherwise they are
+    /// coverage for the text colour.
     coloured: bool,
     /// The last frame that asked for it.
     seen: u64,
-}
-
-/// A sprite's pixels on their way into the texture.
-struct Upload {
-    origin: MTLOrigin,
-    size: MTLSize,
-    pixels: Vec<u8>,
 }
 
 /// A picture before it goes into the atlas: BGRA rows, premultiplied.
@@ -127,83 +121,30 @@ struct Picture {
     coloured: bool,
 }
 
-/// Rows of sprites of about one height, filled left to right.
-#[derive(Debug, Default)]
-struct Shelves {
-    side: usize,
-    rows: Vec<Shelf>,
-    bottom: usize,
-}
+/// The texture of coverage and the one of colours, where there is one.
+pub type Textures<'a> = (
+    Option<&'a ProtocolObject<dyn MTLTexture>>,
+    Option<&'a ProtocolObject<dyn MTLTexture>>,
+);
 
-#[derive(Debug)]
-struct Shelf {
-    y: usize,
-    height: usize,
-    used: usize,
-}
-
-impl Shelves {
-    fn new(side: usize) -> Shelves {
-        Shelves {
-            side,
-            ..Shelves::default()
-        }
-    }
-
-    /// Where a `width` × `height` sprite goes, leaving a pixel free to the right and below; none when it is full.
-    fn place(&mut self, width: usize, height: usize) -> Option<(usize, usize)> {
-        let side = self.side;
-        if width >= side || height >= side {
-            return None;
-        }
-        let fits = |shelf: &&mut Shelf| {
-            shelf.height >= height && shelf.height <= height + height / 4 + 2 && shelf.used + width < side
-        };
-        if let Some(shelf) = self.rows.iter_mut().find(fits) {
-            let at = (shelf.used, shelf.y);
-            shelf.used += width + 1;
-            return Some(at);
-        }
-        if self.bottom + height >= side {
-            return None;
-        }
-        let y = self.bottom;
-        self.bottom += height + 1;
-        self.rows.push(Shelf {
-            y,
-            height,
-            used: width + 1,
-        });
-        Some((0, y))
-    }
-}
-
-/// A view's sprites in one texture, drawn with one set of fonts.
+/// The sprites of one set of fonts, in a texture of coverage and one of colours.
 pub struct Sprites {
-    /// Counts how often the atlas was emptied, so quads kept from earlier frames know when their sprites are gone.
+    /// Counts how often a texture was emptied, so quads kept from earlier frames know when their sprites are gone.
     generation: u64,
     device: Retained<ProtocolObject<dyn MTLDevice>>,
-    texture: Retained<ProtocolObject<dyn MTLTexture>>,
-    /// Sprites placed but not yet in the texture: the next frame copies them in on the GPU, after the frames before
-    /// it read the texture, so the processor never waits for one.
-    uploads: Vec<Upload>,
-    /// The texture the atlas grew out of, whose pixels the next frame copies over first.
-    outgrown: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
-    shelves: Shelves,
+    /// By `Kind`.
+    pages: [Page; 2],
     entries: HashMap<Key, Option<Sprite>>,
     widths: HashMap<(String, Face), f64>,
     fonts: Option<u64>,
-    /// A sprite did not fit since the last `prepare`.
-    full: bool,
-    /// The atlas held sprites of earlier frames when the last `prepare` ran.
-    inherited: bool,
-    /// Frames started so far, and the one in which earlier frames' sprites last had to make room.
+    /// Frames started so far.
     frames: u64,
-    made_room: Option<u64>,
-    /// The side a single frame was seen to need.
-    floor: usize,
-    /// When and in which frame a grown atlas was last checked for unused sprites.
+    /// When and in which frame the textures were last checked for unused sprites.
     checked: (Instant, u64),
+    /// The last frame that showed a sprite with colours of its own, drawn anew or kept from an earlier frame.
+    pictures: u64,
+    /// How many pictures this atlas drew.
+    rasterized: u64,
 }
 
 impl Sprites {
@@ -212,114 +153,64 @@ impl Sprites {
         Some(Sprites {
             generation: 0,
             device: device.retain(),
-            texture: atlas(device, FIRST_SIDE)?,
-            uploads: Vec::new(),
-            outgrown: None,
-            shelves: Shelves::new(FIRST_SIDE),
+            pages: [Page::new(Kind::Mask, device)?, Page::new(Kind::Colour, device)?],
             entries: HashMap::new(),
             widths: HashMap::new(),
             fonts: None,
-            full: false,
-            inherited: false,
             frames: 0,
-            made_room: None,
-            floor: FIRST_SIDE,
             checked: (Instant::now(), 0),
+            pictures: 0,
+            rasterized: 0,
         })
     }
 
-    /// The texture the quads sample.
-    pub fn texture(&self) -> &ProtocolObject<dyn MTLTexture> {
-        &self.texture
+    /// The textures the quads sample: the coverage of `MASK` quads, and the colours of `PICTURE` quads where any
+    /// showed.
+    pub fn textures(&self) -> Textures<'_> {
+        (self.page(Kind::Mask).texture(), self.page(Kind::Colour).texture())
     }
 
-    /// Copies the sprites placed since the last committed frame into the texture, as the first pass of `frame`;
+    /// How many pictures this atlas drew.
+    pub fn rasterized(&self) -> u64 {
+        self.rasterized
+    }
+
+    /// The frame shows sprites with colours of their own that quads kept from an earlier frame point at, which keeps
+    /// their texture.
+    pub(crate) fn showed_pictures(&mut self) {
+        self.pictures = self.frames;
+    }
+
+    fn page(&self, kind: Kind) -> &Page {
+        &self.pages[kind as usize]
+    }
+
+    fn page_mut(&mut self, kind: Kind) -> &mut Page {
+        &mut self.pages[kind as usize]
+    }
+
+    /// Copies the sprites placed since the last committed frame into the textures, as the first pass of `frame`;
     /// whether it could. They stay pending until [`Sprites::uploaded`].
     pub fn upload(&self, frame: &ProtocolObject<dyn MTLCommandBuffer>) -> bool {
-        if self.uploads.is_empty() && self.outgrown.is_none() {
-            return true;
-        }
-        let Some(blit) = frame.blitCommandEncoder() else {
-            return false;
-        };
-        if let Some(outgrown) = &self.outgrown {
-            let origin = MTLOrigin { x: 0, y: 0, z: 0 };
-            let size = MTLSize {
-                width: outgrown.width(),
-                height: outgrown.height(),
-                depth: 1,
-            };
-            // SAFETY: The whole of the smaller texture goes into the corner of the larger one of the same format;
-            // the command buffer retains both.
-            unsafe {
-                blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                    outgrown,
-                    0,
-                    0,
-                    origin,
-                    size,
-                    &self.texture,
-                    0,
-                    0,
-                    origin,
-                );
-            }
-        }
-        if self.uploads.is_empty() {
-            blit.endEncoding();
-            return true;
-        }
-        let pixels: Vec<u8> = self.uploads.iter().flat_map(|u| u.pixels.iter().copied()).collect();
-        let bytes = NonNull::from(pixels.as_slice()).cast();
-        // SAFETY: The pointer covers the pixels' bytes, which Metal copies into the new buffer.
-        let staging = unsafe {
-            self.device
-                .newBufferWithBytes_length_options(bytes, pixels.len(), MTLResourceOptions::StorageModeShared)
-        };
-        let Some(staging) = staging else {
-            blit.endEncoding();
-            return false;
-        };
-        let mut offset = 0;
-        for upload in &self.uploads {
-            let row = upload.size.width * 4;
-            // SAFETY: Each copy reads one sprite's rows of 4 bytes per pixel from where they lie in the staging
-            // buffer, which the command buffer retains, into a region inside the texture.
-            unsafe {
-                blit.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                    &staging,
-                    offset,
-                    row,
-                    row * upload.size.height,
-                    upload.size,
-                    &self.texture,
-                    0,
-                    0,
-                    upload.origin,
-                );
-            }
-            offset += upload.pixels.len();
-        }
-        blit.endEncoding();
-        true
+        crate::atlas::upload(&self.device, frame, &self.pages)
     }
 
     /// The frame that copied the pending sprites in was committed.
     pub fn uploaded(&mut self) {
-        self.uploads.clear();
-        self.outgrown = None;
+        for page in &mut self.pages {
+            page.uploaded();
+        }
     }
 
     /// Readies the sprites for a frame drawn with `fonts`, forgetting those of other fonts.
     pub fn prepare(&mut self, fonts: &Fonts) {
         if self.fonts != Some(fonts.id) {
             self.fonts = Some(fonts.id);
-            self.generation += 1;
-            self.entries.clear();
-            self.widths.clear();
-            self.uploads.clear();
-            self.outgrown = None;
-            self.shelves = Shelves::new(self.shelves.side);
+            for kind in Kind::ALL {
+                let side = self.page(kind).shelves.side;
+                self.page_mut(kind).empty(side);
+                self.forget(kind);
+            }
         }
         self.start_frame(Instant::now());
     }
@@ -330,84 +221,82 @@ impl Sprites {
             self.checked = (now, self.frames);
         }
         self.frames += 1;
-        self.full = false;
-        self.inherited = !self.shelves.rows.is_empty();
+        for page in &mut self.pages {
+            page.start_frame();
+        }
     }
 
-    /// How often the atlas was emptied; quads made before a change point at sprites that are gone.
+    /// How often a texture was emptied; quads made before a change point at sprites that are gone.
     pub fn generation(&self) -> u64 {
         self.generation
     }
 
     /// A sprite did not fit since `prepare`.
     pub fn full(&self) -> bool {
-        self.full
+        self.pages.iter().any(|page| page.full)
     }
 
-    /// Makes room after a frame did not fit, for drawing it again: an atlas that still holds sprites of earlier
-    /// frames is emptied at its size, or doubles and keeps them when that keeps happening; one the frame alone
-    /// filled doubles. False when it is as large as it gets.
+    /// Makes room in each texture a sprite did not fit into, for drawing the frame again: one that still holds
+    /// sprites of earlier frames is emptied at its size, or doubles and keeps them when that keeps happening; one the
+    /// frame alone filled doubles. False when none could, being as large as they get.
     pub fn make_room(&mut self) -> bool {
-        if self.inherited {
-            let churning = self.made_room.is_some_and(|at| self.frames - at <= CHURN_FRAMES);
-            if !(churning && self.grow()) {
-                self.empty(self.shelves.side);
+        let mut made = false;
+        for kind in Kind::ALL {
+            if !self.page(kind).full {
+                continue;
             }
-            self.made_room = Some(self.frames);
-            return true;
+            let (device, frame) = (self.device.clone(), self.frames);
+            let room = self.page_mut(kind).make_room(&device, frame);
+            if room.emptied {
+                self.forget(kind);
+            }
+            made |= room.made;
         }
-        let grown = self.grow();
-        self.floor = self.shelves.side;
-        grown
+        made
     }
 
-    /// Starts over in the smallest atlas, down to what one frame needs, that the sprites asked for since the last
-    /// check fill at most by half.
+    /// Starts over in smaller textures, down to what one frame needs, that the sprites asked for since the last check
+    /// fill at most by half; the texture of colours goes when none of them was asked for.
     fn shrink(&mut self) {
-        let used: usize = self
-            .entries
-            .values()
-            .flatten()
-            .filter(|sprite| sprite.seen > self.checked.1)
-            .map(|sprite| (sprite.width as usize + 1) * (sprite.height as usize + 1))
-            .sum();
-        let mut side = self.shelves.side;
-        while side / 2 >= self.floor && used * 8 <= side * side {
-            side /= 2;
-        }
-        if side < self.shelves.side
-            && let Some(texture) = atlas(&self.device, side)
-        {
-            self.texture = texture;
-            self.empty(side);
+        for kind in Kind::ALL {
+            let used: usize = self
+                .entries
+                .values()
+                .flatten()
+                .filter(|sprite| sprite.seen > self.checked.1 && Kind::of(sprite.coloured) == kind)
+                .map(|sprite| (sprite.width as usize + 1) * (sprite.height as usize + 1))
+                .sum();
+            let shown = kind == Kind::Colour && self.pictures > self.checked.1;
+            let used = if shown { used.max(1) } else { used };
+            let device = self.device.clone();
+            if self.page_mut(kind).shrink(&device, used) {
+                self.forget(kind);
+            }
         }
     }
 
-    /// Moves the sprites into an atlas twice the size, where they keep their places; false when it is as large as
+    /// Moves the sprites into textures twice the size, where they keep their places; false when one is as large as
     /// it gets.
+    #[cfg(test)]
     pub(crate) fn grow(&mut self) -> bool {
-        let side = self.shelves.side * 2;
-        if side > LAST_SIDE {
-            return false;
+        let mut all = true;
+        for page in &mut self.pages {
+            all &= page.grow(&self.device);
         }
-        let Some(texture) = atlas(&self.device, side) else {
-            return false;
-        };
-        let outgrown = std::mem::replace(&mut self.texture, texture);
-        // One that grew twice before a frame was committed never got the pixels of the one before it.
-        self.outgrown.get_or_insert(outgrown);
-        self.shelves.side = side;
-        true
+        all
     }
 
-    /// Forgets every sprite and width; frames still on the GPU keep reading the old pixels, as Metal runs the next
-    /// frame's copies over them only after those frames.
-    fn empty(&mut self, side: usize) {
+    /// The side of the coverage texture.
+    #[cfg(test)]
+    pub(crate) fn side(&self) -> usize {
+        self.page(Kind::Mask).texture().map_or(0, |texture| texture.width())
+    }
+
+    /// Forgets the sprites in the texture of `kind`, which was emptied, and every width.
+    fn forget(&mut self, kind: Kind) {
         self.generation += 1;
-        self.uploads.clear();
-        self.outgrown = None;
-        self.shelves = Shelves::new(side);
-        self.entries.clear();
+        self.entries
+            .retain(|_, sprite| sprite.is_some_and(|sprite| Kind::of(sprite.coloured) != kind));
         self.widths.clear();
     }
 
@@ -418,22 +307,27 @@ impl Sprites {
             }
             return *found;
         }
+        self.rasterized += 1;
+        RASTERIZED.fetch_add(1, Ordering::Relaxed);
         let Some(picture) = make() else {
             self.entries.insert(key, None);
             return None;
         };
-        let Some((x, y)) = self.shelves.place(picture.width, picture.height) else {
-            self.full = true;
-            return None;
+        let kind = Kind::of(picture.coloured);
+        let page = &mut self.pages[kind as usize];
+        let (x, y) = page.place(&self.device, picture.width, picture.height)?;
+        let pixels = match kind {
+            Kind::Mask => picture.pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect(),
+            Kind::Colour => picture.pixels,
         };
-        self.uploads.push(Upload {
+        page.uploads.push(Upload {
             origin: MTLOrigin { x, y, z: 0 },
             size: MTLSize {
                 width: picture.width,
                 height: picture.height,
                 depth: 1,
             },
-            pixels: picture.pixels,
+            pixels,
         });
         let narrow = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
         let sprite = Sprite {
@@ -449,20 +343,6 @@ impl Sprites {
         self.entries.insert(key, Some(sprite));
         Some(sprite)
     }
-}
-
-fn atlas(device: &ProtocolObject<dyn MTLDevice>, side: usize) -> Option<Retained<ProtocolObject<dyn MTLTexture>>> {
-    // SAFETY: A plain two-dimensional texture without mipmaps.
-    let descriptor = unsafe {
-        MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
-            MTLPixelFormat::BGRA8Unorm,
-            side,
-            side,
-            false,
-        )
-    };
-    descriptor.setUsage(MTLTextureUsage::ShaderRead);
-    device.newTextureWithDescriptor(&descriptor)
 }
 
 /// `value` in whole pixels and the quarter pixels left over.
@@ -553,7 +433,7 @@ pub fn bitmap(
     Some(pixels)
 }
 
-/// A transparent sRGB bitmap of `width` × `height` pixels, BGRA in memory like the atlas.
+/// A transparent sRGB bitmap of `width` × `height` pixels, BGRA in memory like the texture of coloured sprites.
 fn context(width: usize, height: usize) -> Option<CFRetained<CGContext>> {
     // SAFETY: The name is one of Core Graphics' own colour spaces.
     let space = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))?;
@@ -645,6 +525,9 @@ impl<'a> QuadCanvas<'a> {
             color: rgba(color, 1.0),
             mode: [if sprite.coloured { PICTURE } else { MASK }, 0, 0, 0],
         });
+        if sprite.coloured {
+            self.sprites.showed_pictures();
+        }
     }
 }
 
@@ -824,24 +707,7 @@ impl Canvas for QuadCanvas<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shelves_keep_sprites_apart_and_say_when_they_are_full() {
-        let mut shelves = Shelves::new(64);
-        let a = shelves.place(20, 10).unwrap();
-        let b = shelves.place(20, 10).unwrap();
-        let c = shelves.place(20, 30).unwrap();
-        assert_eq!(a, (0, 0));
-        assert_eq!(b, (21, 0));
-        assert_eq!(c, (0, 11));
-        assert!(shelves.place(64, 1).is_none(), "wider than the atlas");
-        assert!(shelves.place(10, 40).is_none(), "no room below");
-        assert_eq!(
-            shelves.place(20, 9),
-            Some((42, 0)),
-            "a slightly lower sprite shares a shelf"
-        );
-    }
+    use crate::atlas::FIRST_SIDE;
 
     #[test]
     fn a_full_atlas_doubles_until_it_is_as_large_as_it_gets_and_remembers_pictures_that_are_none() {
@@ -866,14 +732,14 @@ mod tests {
         assert!(sprites.get(key(1), || Some(tall(FIRST_SIDE + 1))).is_none());
         assert!(sprites.full(), "the picture did not fit");
         assert!(sprites.grow());
-        assert_eq!(sprites.texture().width(), FIRST_SIDE * 2);
+        assert_eq!(sprites.side(), FIRST_SIDE * 2);
         let placed = sprites.get(key(1), || Some(tall(FIRST_SIDE + 1))).unwrap();
         assert_eq!(
             (placed.x, placed.y, placed.height),
             (0, 0, u32::try_from(FIRST_SIDE + 1).unwrap())
         );
         while sprites.grow() {}
-        assert_eq!(sprites.texture().width(), LAST_SIDE);
+        assert_eq!(sprites.side(), LAST_SIDE);
         let mut made = 0;
         for _ in 0..2 {
             assert!(
@@ -921,15 +787,15 @@ mod tests {
         assert!(sprites.get(key(2), tall(FIRST_SIDE / 2)).is_none());
         assert!(sprites.full(), "the earlier frame's sprite leaves no room");
         assert!(sprites.make_room());
-        assert_eq!(sprites.texture().width(), FIRST_SIDE, "emptied at its size");
-        assert!(sprites.entries.is_empty() && sprites.uploads.is_empty());
+        assert_eq!(sprites.side(), FIRST_SIDE, "emptied at its size");
+        assert!(sprites.entries.is_empty() && sprites.page(Kind::Mask).uploads.is_empty());
 
         sprites.start_frame(Instant::now());
         assert!(sprites.get(key(2), tall(FIRST_SIDE / 2)).is_some());
         assert!(sprites.get(key(1), tall(three_quarters)).is_none());
         assert!(sprites.full(), "this frame alone does not fit");
         assert!(sprites.make_room());
-        assert_eq!(sprites.texture().width(), FIRST_SIDE * 2, "only now the atlas grows");
+        assert_eq!(sprites.side(), FIRST_SIDE * 2, "only now the atlas grows");
 
         sprites.start_frame(Instant::now());
         assert!(sprites.get(key(2), tall(FIRST_SIDE / 2)).is_some());
@@ -971,21 +837,101 @@ mod tests {
         };
         frame(&mut sprites, 1);
         frame(&mut sprites, 2);
-        assert_eq!(sprites.texture().width(), FIRST_SIDE, "emptied the first time");
+        assert_eq!(sprites.side(), FIRST_SIDE, "emptied the first time");
         frame(&mut sprites, 3);
-        assert_eq!(sprites.texture().width(), FIRST_SIDE * 2, "doubled the second time");
+        assert_eq!(sprites.side(), FIRST_SIDE * 2, "doubled the second time");
         assert!(sprites.entries.contains_key(&key(3)) && sprites.entries.contains_key(&key(2)));
 
         sprites.start_frame(now + CALM * 2);
         assert!(sprites.get(key(3), tall).is_some());
-        assert_eq!(sprites.texture().width(), FIRST_SIDE * 2, "its sprites were in use");
+        assert_eq!(sprites.side(), FIRST_SIDE * 2, "its sprites were in use");
         sprites.start_frame(now + CALM * 4);
         assert!(sprites.get(key(3), tall).is_some());
-        assert_eq!(sprites.texture().width(), FIRST_SIDE * 2, "and still are");
+        assert_eq!(sprites.side(), FIRST_SIDE * 2, "and still are");
         sprites.start_frame(now + CALM * 6);
         sprites.start_frame(now + CALM * 8);
-        assert_eq!(sprites.texture().width(), FIRST_SIDE, "unused since the last check");
+        assert_eq!(sprites.side(), FIRST_SIDE, "unused since the last check");
         assert!(sprites.entries.is_empty());
+    }
+
+    #[test]
+    fn coverage_goes_in_as_a_byte_a_pixel_and_colours_as_they_are_into_a_texture_of_their_own() {
+        let Some(device) = objc2_metal::MTLCreateSystemDefaultDevice() else {
+            return;
+        };
+        let mut sprites = Sprites::new(&device).unwrap();
+        let picture = |coloured| {
+            move || {
+                Some(Picture {
+                    width: 2,
+                    height: 1,
+                    left: 0,
+                    top: 0,
+                    pixels: vec![10, 20, 30, 40, 50, 60, 70, 80],
+                    coloured,
+                })
+            }
+        };
+        let key = |glyph| Key::Glyph {
+            font: 0,
+            glyph,
+            shift: 0,
+            ink: WHITE,
+        };
+        sprites.start_frame(Instant::now());
+        assert!(!sprites.get(key(1), picture(false)).unwrap().coloured);
+        assert!(sprites.get(key(2), picture(true)).unwrap().coloured);
+        let pixels = |kind| {
+            sprites
+                .page(kind)
+                .uploads
+                .iter()
+                .map(|u| u.pixels.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pixels(Kind::Mask), [vec![40, 80]], "only the alpha the shader reads");
+        assert_eq!(pixels(Kind::Colour), [vec![10, 20, 30, 40, 50, 60, 70, 80]]);
+        let (mask, colour) = sprites.textures();
+        assert_eq!(mask.unwrap().pixelFormat(), objc2_metal::MTLPixelFormat::R8Unorm);
+        assert_eq!(colour.unwrap().pixelFormat(), objc2_metal::MTLPixelFormat::BGRA8Unorm);
+        assert_eq!(sprites.rasterized(), 2);
+        sprites.get(key(1), picture(false));
+        assert_eq!(sprites.rasterized(), 2, "a sprite is drawn once");
+    }
+
+    #[test]
+    fn the_texture_of_colours_stays_while_kept_quads_show_its_sprites_and_goes_after() {
+        let Some(device) = objc2_metal::MTLCreateSystemDefaultDevice() else {
+            return;
+        };
+        let mut sprites = Sprites::new(&device).unwrap();
+        let emoji = || {
+            Some(Picture {
+                width: 4,
+                height: 4,
+                left: 0,
+                top: 0,
+                pixels: vec![200; 4 * 4 * 4],
+                coloured: true,
+            })
+        };
+        let key = Key::Glyph {
+            font: 0,
+            glyph: 1,
+            shift: 0,
+            ink: WHITE,
+        };
+        let now = Instant::now();
+        sprites.start_frame(now);
+        assert!(sprites.get(key.clone(), emoji).is_some());
+        sprites.start_frame(now + CALM);
+        sprites.showed_pictures();
+        sprites.start_frame(now + CALM * 2);
+        assert!(sprites.textures().1.is_some(), "a kept line still shows the emoji");
+        assert!(sprites.entries.contains_key(&key));
+        sprites.start_frame(now + CALM * 3);
+        assert!(sprites.textures().1.is_none(), "no frame showed one since");
+        assert!(!sprites.entries.contains_key(&key));
     }
 
     #[test]

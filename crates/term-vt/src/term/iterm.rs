@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 
 use super::Terminal;
+use super::loads::Then;
+use crate::graphics::load::{Failure, Outcome, Work};
 
 /// The most bytes of base64 a file sent in parts may take, as many as one string may.
 const MOST_ENCODED: usize = 16 << 20;
@@ -14,6 +16,14 @@ const MOST_ENCODED: usize = 16 << 20;
 pub(super) struct Parts {
     arguments: String,
     data: Vec<u8>,
+}
+
+/// How a file asked to be shown: its `width`, `height` and `preserveAspectRatio`.
+#[derive(Debug)]
+pub(super) struct Shown {
+    width: Option<String>,
+    height: Option<String>,
+    keep: bool,
 }
 
 impl Terminal {
@@ -52,18 +62,29 @@ impl Terminal {
         if arguments.get("inline").copied() != Some("1") {
             return;
         }
-        let Some(pixels) = super::perform::base64(data)
-            .and_then(|bytes| self.graphics_loader.as_ref().and_then(|loader| loader.decode(&bytes)))
-        else {
+        let Some(bytes) = super::perform::base64(data) else {
+            return;
+        };
+        let shown = Shown {
+            width: arguments.get("width").map(ToString::to_string),
+            height: arguments.get("height").map(ToString::to_string),
+            keep: arguments.get("preserveAspectRatio").copied() != Some("0"),
+        };
+        self.start_load(Work::Picture(bytes), Then::Iterm(shown));
+    }
+
+    /// Writes the decoded file into cells at the cursor, sized as `shown` asks.
+    pub(super) fn iterm_loaded(&mut self, shown: &Shown, outcome: Result<Outcome, Failure>) {
+        let Ok(Outcome::Pixels(pixels)) = outcome else {
             return;
         };
         let cell = (
             f64::from(self.graphics.cell.0.max(1)),
             f64::from(self.graphics.cell.1.max(1)),
         );
-        let width = length(arguments.get("width").copied(), self.size.columns, cell.0);
-        let height = length(arguments.get("height").copied(), self.size.lines, cell.1);
-        let keep = arguments.get("preserveAspectRatio").copied() != Some("0");
+        let width = length(shown.width.as_deref(), self.size.columns, cell.0);
+        let height = length(shown.height.as_deref(), self.size.lines, cell.1);
+        let keep = shown.keep;
         let natural = (f64::from(pixels.width), f64::from(pixels.height));
         let room = self.size.columns as f64 * cell.0;
         let (shown, cells) = match (width, height) {

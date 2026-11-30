@@ -626,3 +626,19 @@ fn every_tracking_mode_and_encoding_is_read_from_the_terminal() {
     assert!(clicks.kitty.is_empty());
     assert!(!any.kitty.with(KittyFlags::ALL_KEYS).is_empty());
 }
+
+#[test]
+fn modes_read_back_from_their_word_as_they_were() {
+    let outputs: [&[u8]; 5] = [
+        b"",
+        b"\x1b[?1h\x1b=\x1b[20h\x1b[?2004h\x1b[?1004h\x1b[?1049h\x1b[?1007h",
+        b"\x1b[?1000h\x1b[?1006h\x1b[>31u",
+        b"\x1b[?1002h\x1b[?1005h\x1b[>5u",
+        b"\x1b[?1003h",
+    ];
+    for output in outputs {
+        let modes = modes_after(output);
+        assert_eq!(InputModes::from_bits(modes.to_bits()), modes, "{output:?}");
+    }
+    assert_ne!(modes_after(outputs[1]), InputModes::default(), "the modes were set");
+}

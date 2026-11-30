@@ -25,6 +25,7 @@ mod gather;
 pub mod input;
 pub mod integration;
 mod io;
+mod loads;
 mod own;
 pub mod paste;
 #[allow(unsafe_code, reason = "opening the PTY and starting the program in it")]
@@ -34,7 +35,7 @@ pub mod snapshot;
 #[allow(unsafe_code, reason = "libc calls and the poller registration on the PTY")]
 mod sys;
 
-pub use event::{Clipboard, Event, ShellReport, WorkingDirectory};
+pub use event::{Clipboard, Event, Mark, ShellReport, WorkingDirectory};
 pub use foreground::{Agent, Foreground};
 pub use frames::{FrameSink, FrameSource};
 pub use input::{InputModes, Key, KeyAction, KeyCode, Modifiers, MouseAction, MouseButton, MouseEvent, NamedKey};

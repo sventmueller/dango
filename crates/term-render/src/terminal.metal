@@ -31,19 +31,22 @@ vertex Fragment quad_vertex(uint corner [[vertex_id]],
     return out;
 }
 
-fragment float4 quad_fragment(Fragment in [[stage_in]], texture2d<float> atlas [[texture(0)]]) {
+// Coverage sprites lie in a texture of one byte a pixel and are filled with the quad's colour; sprites with colours
+// of their own, and images, are sampled from texture 0.
+fragment float4 quad_fragment(Fragment in [[stage_in]],
+                              texture2d<float> pictures [[texture(0)]],
+                              texture2d<float> masks [[texture(1)]]) {
     constexpr sampler pixels(coord::pixel, filter::nearest);
     constexpr sampler smooth(coord::pixel, filter::linear, address::clamp_to_edge);
     if (in.mode == 0) {
         return float4(in.color.rgb * in.color.a, in.color.a);
     }
     if (in.mode == 3) {
-        return atlas.sample(smooth, in.uv);
+        return pictures.sample(smooth, in.uv);
     }
-    float4 sprite = atlas.sample(pixels, in.uv);
     if (in.mode == 1) {
-        float cover = sprite.a * in.color.a;
+        float cover = masks.sample(pixels, in.uv).r * in.color.a;
         return float4(in.color.rgb * cover, cover);
     }
-    return sprite;
+    return pictures.sample(pixels, in.uv);
 }

@@ -22,7 +22,7 @@ const CACHE_TIME: Duration = Duration::from_secs(5);
 /// The threads of the pool: a slow program on one leaves the other for files and specs.
 const THREADS: usize = 2;
 
-type Job = Box<dyn FnOnce() + Send>;
+pub(crate) type Job = Box<dyn FnOnce() + Send>;
 
 /// What each source found per folder, and when.
 type Found = HashMap<(Source, PathBuf), (Instant, Vec<Candidate>)>;
@@ -84,7 +84,7 @@ pub fn cancel(asker: u64) {
     begin(asker);
 }
 
-fn submit(job: Job) {
+pub(crate) fn submit(job: Job) {
     if let Ok(jobs) = pool().jobs.lock() {
         let _ = jobs.send(job);
     }

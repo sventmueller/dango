@@ -19,23 +19,100 @@ pub fn scan(bytes: &[u8]) {
     assert_eq!(found, whole.take_events(), "pieces of {}", usize::from(first % 32) + 1);
 }
 
-/// Feeds `bytes` to a terminal whose size the first two bytes pick, cut where the third says and resized midway, so
-/// that only a panic, a hang or a runaway allocation fails (F183).
+/// The rows of history of the terminal target: several of the history's pages.
+const HISTORY: usize = 6000;
+
+/// Feeds `bytes` to a terminal whose size the first two bytes pick and whose history holds several pages: the output
+/// up to where the third byte cuts it is written as often as the fourth says, so that a short case fills the history,
+/// then the terminal is resized and the rest written. Each case ends as the owner treats a terminal, in ways the last
+/// byte picks: snapshots of the view scrolled back, a selection and a search over the history before and after it is
+/// packed, and a resize that rewraps the packed history. Only a panic, a hang, a runaway allocation or a packed history that reads differently
+/// fails (F183).
 pub fn terminal(bytes: &[u8]) {
-    let [columns, lines, cut, rest @ ..] = bytes else {
+    let [columns, lines, cut, times, rest @ ..] = bytes else {
         return;
     };
     let size = |c: u8, l: u8| crate::Size {
         columns: usize::from(c % 200) + 1,
         lines: usize::from(l % 60) + 1,
     };
-    let mut terminal = crate::Terminal::new(size(*columns, *lines), 200);
+    let mut terminal = crate::Terminal::new(size(*columns, *lines), HISTORY);
     terminal.allow_clipboard_read(true);
     let cut = usize::from(*cut).min(rest.len());
-    terminal.advance(&rest[..cut]);
+    for _ in 0..=*times {
+        terminal.advance(&rest[..cut]);
+    }
     terminal.resize(size(*lines, *columns));
     terminal.advance(&rest[cut..]);
     let _ = terminal.take_events();
+    look_through(&mut terminal, rest.last().copied().unwrap_or(0));
+}
+
+/// Scrolls back as far as `pick` says, reads the view, selects and searches before and after packing the history,
+/// and resizes as `pick` says.
+fn look_through(terminal: &mut crate::Terminal, pick: u8) {
+    use crate::search::{self, Options};
+    use crate::selection::{Anchor, Kind, Selection, Side};
+    let history = terminal.grid().history.len();
+    let back = usize::from(pick) * 37 % (history + 1);
+    terminal.grid_mut().scroll_view(isize::try_from(back).unwrap_or(0));
+    snapshot(terminal);
+    let grid = terminal.grid();
+    let last = grid.global_of_view(grid.lines() - 1);
+    let first = last.saturating_sub(u64::from(pick) * 8).max(grid.dropped);
+    let selection = Selection {
+        kind: [Kind::Simple, Kind::Block, Kind::Word, Kind::Line][usize::from(pick % 4)],
+        start: (
+            Anchor {
+                line: first,
+                column: usize::from(pick) % grid.columns(),
+            },
+            Side::Left,
+        ),
+        end: (
+            Anchor {
+                line: last,
+                column: grid.columns() - 1,
+            },
+            Side::Right,
+        ),
+    };
+    let options = Options {
+        regex: true,
+        case_sensitive: pick & 1 == 0,
+        whole_word: pick & 2 == 0,
+    };
+    let Ok(expression) = search::compile([r"e", r"\w+\s", r"[^ ]{3}$"][usize::from(pick % 3)], options) else {
+        return;
+    };
+    let read = |terminal: &crate::Terminal| {
+        let grid = terminal.grid();
+        (selection.text(grid), search::find_all(grid, &expression, 256))
+    };
+    let open = read(terminal);
+    terminal.pack_history(usize::MAX);
+    assert_eq!(open, read(terminal), "the packed history reads differently");
+    snapshot(terminal);
+    terminal.resize(crate::Size {
+        columns: usize::from(pick % 97) + 2,
+        lines: usize::from(pick % 41) + 1,
+    });
+    snapshot(terminal);
+}
+
+/// Reads the view as a snapshot does: each cell's style, the images, the 3D objects and the marks.
+fn snapshot(terminal: &crate::Terminal) {
+    let grid = terminal.grid();
+    for line in 0..grid.lines() {
+        if let Some(row) = grid.view_row(line) {
+            for cell in &row.cells {
+                let _ = terminal.cell_style(&row, cell.style);
+            }
+        }
+    }
+    let _ = terminal.visible_images();
+    let _ = terminal.visible_objects();
+    let _ = terminal.marks();
 }
 
 /// Reads `bytes` as kitty graphics commands and the text between them, so that only a panic, a hang or a runaway

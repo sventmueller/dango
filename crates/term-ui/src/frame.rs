@@ -64,6 +64,9 @@ impl TerminalView {
     /// sight.
     pub(super) fn redraw_requested(&self) {
         if self.has_renderer() {
+            if self.warm_out_of_view() {
+                return self.miss_frame();
+            }
             return self.frame_published();
         }
         if self.ivars().metal.supported {
@@ -161,7 +164,9 @@ impl TerminalView {
 
     /// The reader thread published a frame, which the render thread draws on its own (E5): the view keeps it for
     /// what it reads of the screen, such as links and VoiceOver, and follows the cursor's blinking.
-    fn frame_published(&self) {
+    pub(super) fn frame_published(&self) {
+        #[cfg(feature = "selftest")]
+        self.ivars().metal.taken.set(self.ivars().metal.taken.get() + 1);
         if self.take_latest_frame() && self.ivars().state.exited.get() {
             self.repaint();
         }
@@ -176,7 +181,7 @@ impl TerminalView {
                     view.ivars().rearm_pending.set(false);
                     view.with_session(Session::rearm);
                     if view.take_latest_frame() {
-                        view.raw_suggest();
+                        view.raw_suggest_if_moved();
                         if view.ivars().state.exited.get() {
                             view.repaint();
                         }

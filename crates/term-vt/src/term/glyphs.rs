@@ -14,6 +14,9 @@ const FORMATS: &str = "vg,glyf,colrv0,colrv1";
 const MOST_PAYLOAD: usize = 32 << 10;
 /// The most base64 that decodes within `MOST_PAYLOAD`.
 const MOST_ENCODED: usize = MOST_PAYLOAD.div_ceil(3) * 4;
+/// The most bytes the glyphs of a session take together, as `Glyph::bytes` counts them: the 64 MiB of decoded points
+/// §9 gives as a session's worst case.
+const MOST_GLOSSARY: usize = 64 << 20;
 
 /// The glyphs a session registered, by codepoint.
 pub type Glossary = Arc<HashMap<char, Arc<Glyph>>>;
@@ -94,8 +97,15 @@ impl Terminal {
             return;
         };
         let reply = params.get("reply").copied().unwrap_or("1");
-        let result = self.glyph_of(params, payload, c).map(|glyph| {
+        let result = self.glyph_of(params, payload, c).and_then(|glyph| {
+            let replaced = self.glossary.get(&c).map_or(0, |old| old.bytes());
+            let bytes = self.glyph_bytes - replaced + glyph.bytes();
+            if bytes > MOST_GLOSSARY {
+                return Err(Refusal::NoSpace);
+            }
+            self.glyph_bytes = bytes;
             Arc::make_mut(&mut self.glossary).insert(c, Arc::new(glyph));
+            Ok(())
         });
         let cp = u32::from(c);
         match result {
@@ -180,7 +190,8 @@ impl Terminal {
                     }
                     return;
                 }
-                if self.glossary.contains_key(&c) {
+                if let Some(old) = self.glossary.get(&c) {
+                    self.glyph_bytes -= old.bytes();
                     Arc::make_mut(&mut self.glossary).remove(&c);
                 }
                 if !matches!(reply, "0" | "2") {
@@ -191,6 +202,7 @@ impl Terminal {
                 if !self.glossary.is_empty() {
                     self.glossary = Glossary::default();
                 }
+                self.glyph_bytes = 0;
                 if !matches!(reply, "0" | "2") {
                     self.glyph_reply("c;status=0".into());
                 }

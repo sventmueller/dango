@@ -16,21 +16,46 @@ const DEFAULT_GAP: u32 = 40;
 const MOST_FRAMES: usize = 4096;
 
 impl Terminal {
-    /// When the next frame of a running animation is due.
+    /// When the next frame of a running animation that shows is due; one that shows nowhere waits where it is.
     pub fn next_animation(&self) -> Option<Instant> {
-        self.graphics
+        let mut running = self
+            .graphics
             .images
             .iter()
-            .filter_map(|image| image.animation.as_ref()?.due)
+            .filter_map(|image| Some((image.key, image.animation.as_ref()?.due?)))
+            .peekable();
+        let shown = if running.peek().is_some() {
+            self.shown_images()
+        } else {
+            Vec::new()
+        };
+        running
+            .filter(|(key, _)| shown.binary_search(key).is_ok())
+            .map(|(_, due)| due)
             .chain(self.ratty_next_frame())
             .min()
     }
 
-    /// Moves the animations whose next frame is due by `now` on; whether an image that shows changed.
+    /// Moves the animations that show and whose next frame is due by `now` on; whether one of them changed.
     pub fn animate(&mut self, now: Instant) -> bool {
         let objects = self.ratty_animates();
-        let mut changed = Vec::new();
+        let due = |image: &Image| {
+            image
+                .animation
+                .as_ref()
+                .and_then(|animation| animation.due)
+                .is_some_and(|due| due <= now)
+        };
+        let shown = if self.graphics.images.iter().any(due) {
+            self.shown_images()
+        } else {
+            Vec::new()
+        };
+        let mut changed = false;
         for image in &mut self.graphics.images {
+            if shown.binary_search(&image.key).is_err() {
+                continue;
+            }
             let Some(animation) = image.animation.as_mut() else {
                 continue;
             };
@@ -39,26 +64,39 @@ impl Terminal {
             }
             if animation.step(now) {
                 image.pixels = Some(Arc::clone(&animation.frames[animation.current].0));
-                changed.push(image.key);
+                changed = true;
             }
         }
-        objects
-            || changed.iter().any(|&key| {
-                self.graphics.placements.iter().any(|placement| placement.image == key)
-                    || self.graphics.cell_images.iter().any(|image| image.key == key)
-            })
+        objects || changed
     }
 
     /// `a=f`: `data` as a frame of the image the command names, or onto the frame it edits.
     pub(super) fn graphics_frame(&mut self, command: &Command, data: &Pixels) -> Result<(), Failure> {
+        let room = self.graphics.quota.saturating_sub(self.graphics.bytes());
         let image = self.animated(command)?;
-        let key = image.key;
         let animation = image.animation.as_deref_mut().ok_or("ENOENT:no such image")?;
         let (width, height) = {
             let root = &animation.frames[0].0;
             (root.width, root.height)
         };
         let (edit, base) = (command.rows, command.columns);
+        if edit == 0 {
+            if animation.frames.len() >= MOST_FRAMES {
+                return Err("ENOSPC:too many frames");
+            }
+            // Other images are not dropped for a frame: kitty keeps frames apart from images and refuses them once
+            // their storage is full.
+            let size = usize::try_from(u64::from(width) * u64::from(height) * 4).unwrap_or(usize::MAX);
+            if size > room {
+                return Err("ENOSPC:no room for the frame in the quota");
+            }
+        }
+        let at = (command.source[0], command.source[1]);
+        if u64::from(at.0) + u64::from(data.width) > u64::from(width)
+            || u64::from(at.1) + u64::from(data.height) > u64::from(height)
+        {
+            return Err("EINVAL:the frame reaches past the image");
+        }
         let mut canvas = if edit > 0 {
             frame(animation, edit)?.as_ref().clone()
         } else if base > 0 {
@@ -68,15 +106,6 @@ impl Terminal {
             let fill = [r, g, b, a].repeat(usize::try_from(width * height).unwrap_or(0));
             Pixels::new(width, height, fill).ok_or("EINVAL:bad image size")?
         };
-        if edit == 0 && animation.frames.len() >= MOST_FRAMES {
-            return Err("ENOSPC:too many frames");
-        }
-        let at = (command.source[0], command.source[1]);
-        if u64::from(at.0) + u64::from(data.width) > u64::from(width)
-            || u64::from(at.1) + u64::from(data.height) > u64::from(height)
-        {
-            return Err("EINVAL:the frame reaches past the image");
-        }
         compose(
             &mut canvas,
             data,
@@ -101,7 +130,6 @@ impl Terminal {
                 animation.due = Some(Instant::now());
             }
         }
-        self.graphics.fit_quota(key);
         Ok(())
     }
 
@@ -315,9 +343,53 @@ fn blend(top: [u8; 4], under: [u8; 4]) -> [u8; 4] {
 
 #[cfg(test)]
 mod tests {
+    use crate::{Event, Size, Terminal};
+
     #[test]
     fn half_covering_red_over_opaque_blue_mixes_and_stays_opaque() {
         assert_eq!(super::blend([255, 0, 0, 128], [0, 0, 255, 255]), [128, 0, 127, 255]);
         assert_eq!(super::blend([9, 9, 9, 0], [0; 4]), [0; 4]);
+    }
+
+    fn replies(terminal: &mut Terminal) -> Vec<String> {
+        terminal
+            .take_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::Reply(bytes) => String::from_utf8(bytes).ok(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn frames(terminal: &Terminal) -> usize {
+        terminal.graphics.images[0]
+            .animation
+            .as_ref()
+            .map_or(1, |animation| animation.frames.len())
+    }
+
+    #[test]
+    fn a_frame_past_the_quota_is_refused_and_editing_one_still_works() {
+        let mut terminal = Terminal::new(Size { columns: 20, lines: 5 }, 10);
+        // Room for the 2 × 2 root and two more frames of its size, 16 bytes each.
+        terminal.graphics.quota = 48;
+        let one = "AAAAAA==";
+        terminal.advance(b"\x1b_Ga=t,f=32,s=2,v=2,i=1,q=1;AAAAAAAAAAAAAAAAAAAAAA==\x1b\\");
+        for base in ["", ",c=1"] {
+            terminal.advance(format!("\x1b_Ga=f,i=1,s=1,v=1,q=1{base};{one}\x1b\\").as_bytes());
+        }
+        assert_eq!(frames(&terminal), 3);
+        assert!(replies(&mut terminal).is_empty(), "both frames fit");
+        for base in ["", ",c=1", ",c=2"] {
+            terminal.advance(format!("\x1b_Ga=f,i=1,s=1,v=1{base};{one}\x1b\\").as_bytes());
+            assert_eq!(
+                replies(&mut terminal),
+                ["\x1b_Gi=1;ENOSPC:no room for the frame in the quota\x1b\\"]
+            );
+        }
+        assert_eq!(frames(&terminal), 3, "no frame was added past the quota");
+        terminal.advance(format!("\x1b_Ga=f,i=1,r=2,s=1,v=1;{one}\x1b\\").as_bytes());
+        assert_eq!(replies(&mut terminal), ["\x1b_Gi=1;OK\x1b\\"], "an edit adds nothing");
     }
 }

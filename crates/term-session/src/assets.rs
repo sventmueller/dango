@@ -31,4 +31,8 @@ impl Loader for ProgramFiles {
     fn covers(&self, c: char) -> Option<bool> {
         self.inner.covers(c)
     }
+
+    fn deadline(&self) -> std::time::Duration {
+        self.inner.deadline()
+    }
 }

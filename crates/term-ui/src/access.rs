@@ -84,8 +84,16 @@ impl ScreenText {
 }
 
 impl TerminalView {
+    /// The text of the frame the view shows, which VoiceOver asks for many times a change, so it takes no lock; the
+    /// session's screen only while there is no frame yet.
     pub(super) fn screen_text(&self) -> ScreenText {
-        ScreenText::new(&self.with_session(Session::visible_text).unwrap_or_default())
+        let shown = self
+            .ivars()
+            .screen
+            .borrow()
+            .as_ref()
+            .map(|screen| screen.visible_text());
+        ScreenText::new(&shown.unwrap_or_else(|| self.with_session(Session::visible_text).unwrap_or_default()))
     }
 
     /// The cursor as an offset into `screen_text`.

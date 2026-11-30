@@ -26,6 +26,8 @@ struct Line {
     selection: Option<(usize, usize)>,
     background: Rgb,
     quads: Vec<Quad>,
+    /// Some quad shows a sprite with colours of its own.
+    pictures: bool,
 }
 
 /// The kept quads of a surface's lines.
@@ -100,6 +102,9 @@ impl Lines {
                 && kept.cells == *cells
             {
                 quads.extend_from_slice(&kept.quads);
+                if kept.pictures {
+                    sprites.showed_pictures();
+                }
                 continue;
             }
             let mut canvas = QuadCanvas::new(sprites, fonts);
@@ -109,6 +114,7 @@ impl Lines {
                 cells: cells.clone(),
                 selection,
                 background: screen.background,
+                pictures: canvas.quads.iter().any(|quad| quad.mode[0] == crate::sprites::PICTURE),
                 quads: std::mem::take(&mut canvas.quads),
             });
             self.painted += 1;

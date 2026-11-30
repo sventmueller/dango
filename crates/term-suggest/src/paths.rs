@@ -1,10 +1,14 @@
-//! Folder and file names for the word being typed, relative to the session's folder or the home folder.
+//! Folder and file names for the word being typed, relative to the session's folder or the home folder: listed by the
+//! delayed stage, which keeps them for the instant stage until the folder changes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// The names that complete `word` in `folder`, sorted; a folder's name ends in `/`. Hidden files only when the word
-/// asks for them with a leading dot.
-pub fn complete_path(word: &str, folder: &Path, home: &Path) -> Vec<String> {
+use crate::folders::{self, Folders, Listing};
+
+static NAMES: Folders = Folders::new(|entry| Some(folders::leads_to_folder(entry)));
+
+/// Where the names for `word` are: the folder, the start of the name typed, and what of the word goes before each.
+fn place<'w>(word: &'w str, folder: &Path, home: &Path) -> (PathBuf, String, &'w str) {
     let expanded = match word.strip_prefix('~') {
         Some(rest) => format!("{}{rest}", home.display()),
         None => word.to_string(),
@@ -18,23 +22,39 @@ pub fn complete_path(word: &str, folder: &Path, home: &Path) -> Vec<String> {
     } else {
         folder.join(dir_part)
     };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Vec::new();
-    };
     let typed_prefix = &word[..word.len() - name_part.len().min(word.len())];
-    let mut names: Vec<String> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.starts_with(name_part) || (name.starts_with('.') && !name_part.starts_with('.')) {
-                return None;
-            }
-            let slash = if entry.path().is_dir() { "/" } else { "" };
-            Some(format!("{typed_prefix}{name}{slash}"))
-        })
+    (dir, name_part.to_string(), typed_prefix)
+}
+
+/// The names of `listing` that complete `name_part`, after `typed_prefix`, sorted.
+fn matching(listing: &Listing, name_part: &str, typed_prefix: &str) -> Vec<String> {
+    let mut names: Vec<String> = listing
+        .starting(name_part)
+        .iter()
+        .filter(|(name, _)| !name.starts_with('.') || name_part.starts_with('.'))
+        .map(|(name, folder)| format!("{typed_prefix}{name}{}", if *folder { "/" } else { "" }))
         .collect();
     names.sort();
     names
+}
+
+/// The names that complete `word` in `folder`, sorted; a folder's name ends in `/`. Hidden files only when the word
+/// asks for them with a leading dot. The folder is listed unless what was kept of it is still the same, so this is
+/// for the delayed stage.
+pub fn complete_path(word: &str, folder: &Path, home: &Path) -> Vec<String> {
+    let (dir, name_part, typed_prefix) = place(word, folder, home);
+    matching(&NAMES.list(&dir), &name_part, typed_prefix)
+}
+
+/// `complete_path` from what was kept of the folder, nothing before it was listed, without touching the disk; with
+/// the folder, which the delayed stage lists again in case it changed.
+pub(crate) fn complete_path_kept(word: &str, folder: &Path, home: &Path) -> (Vec<String>, PathBuf) {
+    let (dir, name_part, typed_prefix) = place(word, folder, home);
+    let names = NAMES
+        .kept(&dir)
+        .map(|(_, listing)| matching(&listing, &name_part, typed_prefix))
+        .unwrap_or_default();
+    (names, dir)
 }
 
 #[cfg(test)]
@@ -52,5 +72,20 @@ mod tests {
         assert_eq!(complete_path("", &dir, &dir), ["src/"]);
         assert_eq!(complete_path(".h", &dir, &dir), [".hidden"]);
         assert_eq!(complete_path("~/sr", &dir, &dir), ["~/src/"]);
+    }
+
+    #[test]
+    fn the_instant_stage_has_only_what_the_delayed_one_listed() {
+        let dir = term_base::testing::scratch("suggest-paths-kept");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let (none, folder) = complete_path_kept("sr", &dir, &dir);
+        assert!(none.is_empty(), "not listed yet");
+        assert_eq!(folder, dir.to_path_buf());
+        complete_path("sr", &dir, &dir);
+        assert_eq!(complete_path_kept("sr", &dir, &dir).0, ["src/"]);
+        std::fs::write(dir.join("src.txt"), "").unwrap();
+        assert_eq!(complete_path_kept("sr", &dir, &dir).0, ["src/"], "until listed again");
+        assert_eq!(complete_path("sr", &dir, &dir), ["src.txt", "src/"]);
+        assert_eq!(complete_path_kept("sr", &dir, &dir).0, ["src.txt", "src/"]);
     }
 }

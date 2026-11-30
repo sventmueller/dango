@@ -2,19 +2,14 @@
 //! spec knows, options, other arguments and variables, and what joins or redirects commands. A command the shell
 //! cannot run is marked, as Warp underlines it.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use crate::complete::State;
 use crate::spec::{self, Spec};
 use crate::words::Word;
-
-/// How long the answer for a program in the `PATH` holds, so one installed meanwhile counts soon.
-const PROGRAM_CHECKED_FOR: Duration = Duration::from_secs(5);
 
 /// What a stretch of the command line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,54 +330,93 @@ fn word_end(char_at: &dyn Fn(usize) -> Option<char>, mut i: usize, text: &mut St
     i
 }
 
+/// The most names a shell's report keeps: more than any shell defines, few enough that a program printing the report
+/// in a loop cannot fill the memory.
+pub const MOST_NAMES: usize = 65_536;
+
+/// The most bytes those names may take together.
+pub const MOST_NAME_BYTES: usize = 1 << 20;
+
 /// What a shell runs by name, as its integration reported: aliases, functions, builtins and reserved words, and the
 /// programs in its `PATH`. A program is only looked for, never started (E16).
 #[derive(Debug, Default)]
 pub struct Runnable {
     names: HashSet<String>,
+    bytes: usize,
     path: Vec<PathBuf>,
-    programs: RefCell<HashMap<String, (bool, Instant)>>,
 }
 
 impl Runnable {
     /// The shell's `names`, separated by white space, and its `PATH`.
     pub fn new(names: &str, path: &str) -> Runnable {
-        Runnable {
-            names: names.split_whitespace().map(str::to_string).collect(),
-            path: path.split(':').map(PathBuf::from).collect(),
-            programs: RefCell::new(HashMap::new()),
+        let mut runnable = Runnable::default();
+        runnable.add_names(names);
+        runnable.set_path(path);
+        runnable
+    }
+
+    /// Takes in more of the shell's names, separated by white space, up to `MOST_NAMES` and `MOST_NAME_BYTES`; how
+    /// many it left out.
+    pub fn add_names(&mut self, names: &str) -> usize {
+        let mut refused = 0;
+        for name in names.split_whitespace() {
+            if self.names.contains(name) {
+                continue;
+            }
+            if self.names.len() >= MOST_NAMES || self.bytes + name.len() > MOST_NAME_BYTES {
+                refused += 1;
+                continue;
+            }
+            self.bytes += name.len();
+            self.names.insert(name.to_string());
         }
+        refused
+    }
+
+    /// Forgets the names, for a new list.
+    pub fn clear_names(&mut self) {
+        self.names.clear();
+        self.bytes = 0;
+    }
+
+    /// The shell's `PATH`, its folders separated by `:`.
+    pub fn set_path(&mut self, path: &str) {
+        self.path = path.split(':').map(PathBuf::from).collect();
+    }
+
+    /// How many names are kept.
+    pub fn names(&self) -> usize {
+        self.names.len()
     }
 
     /// Whether the shell runs `word` as a command in `folder`: a name it reported, a program in its `PATH`, or a path
-    /// to a program or a folder, which zsh's `AUTO_CD` enters.
-    pub fn knows(&self, word: &str, folder: &Path, home: &Path) -> bool {
+    /// to a program or a folder, which zsh's `AUTO_CD` enters. From memory only, so none while a folder or path is
+    /// still being looked at; a later call has the answer.
+    pub fn knows(&self, word: &str, folder: &Path, home: &Path) -> Option<bool> {
         if self.names.contains(word) {
-            return true;
+            return Some(true);
         }
         if word.contains('/') {
             let path = match word.strip_prefix("~/") {
                 Some(rest) => home.join(rest),
                 None => folder.join(word),
             };
-            return path.is_dir() || crate::sources::is_executable(&path);
+            return crate::installed::runs(&path);
         }
-        let now = Instant::now();
-        if let Some((found, checked)) = self.programs.borrow().get(word)
-            && now.duration_since(*checked) < PROGRAM_CHECKED_FOR
-        {
-            return *found;
-        }
-        let found = self.path.iter().any(|dir| {
+        let mut unsure = false;
+        for dir in &self.path {
             let dir = if dir.as_os_str().is_empty() {
                 folder.to_path_buf()
             } else {
                 folder.join(dir)
             };
-            crate::sources::is_executable(&dir.join(word))
-        });
-        self.programs.borrow_mut().insert(word.to_string(), (found, now));
-        found
+            match crate::installed::in_folder(&dir, word) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => unsure = true,
+            }
+        }
+        (!unsure).then_some(false)
     }
 }
 
@@ -459,11 +493,38 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         let runnable = Runnable::new("ll gst", &bin.to_string_lossy());
-        assert!(runnable.knows("ll", &dir, &dir));
-        assert!(runnable.knows("tool", &dir, &dir));
-        assert!(!runnable.knows("nosuchtool", &dir, &dir));
-        assert!(runnable.knows("./bin/tool", &dir, &dir));
-        assert!(runnable.knows("bin/", &dir, &dir), "a folder");
-        assert!(!runnable.knows("./missing", &dir, &dir));
+        let knows = |word: &str| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                match runnable.knows(word, &dir, &dir) {
+                    Some(known) => return known,
+                    None if std::time::Instant::now() < until => {
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                    None => panic!("{word} is never looked at"),
+                }
+            }
+        };
+        assert!(knows("ll"));
+        assert!(knows("tool"));
+        assert!(!knows("nosuchtool"));
+        assert!(knows("./bin/tool"));
+        assert!(knows("bin/"), "a folder");
+        assert!(!knows("./missing"));
+    }
+
+    #[test]
+    fn names_past_the_most_are_left_out() {
+        let mut runnable = Runnable::new("a b", "");
+        assert_eq!(runnable.add_names("b c"), 0, "one already kept is no more");
+        assert_eq!(runnable.names(), 3);
+        let long = "x".repeat(MOST_NAME_BYTES);
+        assert_eq!(runnable.add_names(&long), 1, "too many bytes");
+        let many: Vec<String> = (0..MOST_NAMES).map(|n| format!("n{n}")).collect();
+        assert_eq!(runnable.add_names(&many.join(" ")), 3);
+        assert_eq!(runnable.names(), MOST_NAMES);
+        runnable.clear_names();
+        assert_eq!(runnable.add_names("d"), 0);
+        assert_eq!(runnable.names(), 1);
     }
 }

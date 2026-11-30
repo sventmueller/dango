@@ -2,7 +2,7 @@
 //! file and folder names where the argument is a path, and what the dynamic sources should look up for it.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::spec::{self, Arg, Opt, Spec};
@@ -61,6 +61,9 @@ pub struct Completion {
     pub wanted: Option<Wanted>,
     /// The spec the instant stage needed but has not parsed yet; the delayed stage parses it.
     pub missing_spec: Option<String>,
+    /// The folder whose names the instant stage took from what the delayed stage listed before, if anything; the
+    /// delayed stage lists it again, as it may have changed since.
+    pub needs_listing: Option<PathBuf>,
 }
 
 impl Completion {
@@ -85,8 +88,8 @@ fn escape(word: &str) -> String {
     out
 }
 
-/// The candidates for the last word of `line` in `folder`; with `may_parse` a spec not parsed yet is parsed, which
-/// only the delayed stage may afford.
+/// The candidates for the last word of `line` in `folder`; with `may_parse` a spec not parsed yet is parsed and a folder
+/// listed, which only the delayed stage may afford. Without it, as on the main thread, nothing touches the disk.
 pub fn complete(line: &str, folder: &Path, home: &Path, may_parse: bool) -> Completion {
     let words = words::last_command(line);
     let Some(last) = words.last().cloned() else {
@@ -110,39 +113,51 @@ pub fn complete(line: &str, folder: &Path, home: &Path, may_parse: bool) -> Comp
             None => None,
         }
     };
-    walk(&words, folder, home, &mut completion, &lookup);
+    let place = Place {
+        folder,
+        home,
+        may_list: may_parse,
+    };
+    walk(&words, &place, &mut completion, &lookup);
     completion.candidates.truncate(MOST);
     completion
+}
+
+/// Where the line is typed, and whether its folders may be listed now.
+struct Place<'p> {
+    folder: &'p Path,
+    home: &'p Path,
+    may_list: bool,
 }
 
 pub(crate) type Lookup<'l> = dyn Fn(&str, &mut Option<String>) -> Option<Arc<Spec>> + 'l;
 
 /// Fills `out` for the command whose words are `words`, the last one being typed.
-fn walk(words: &[Word], folder: &Path, home: &Path, out: &mut Completion, lookup: &Lookup<'_>) {
+fn walk(words: &[Word], place: &Place<'_>, out: &mut Completion, lookup: &Lookup<'_>) {
     let Some((last, before)) = words.split_last() else {
         return;
     };
     if before.is_empty() {
-        commands(&last.text, folder, home, out);
+        commands(&last.text, place, out);
         return;
     }
     let Some(root) = lookup(&before[0].text, &mut out.missing_spec) else {
-        paths(&last.text, false, folder, home, out);
+        paths(&last.text, false, place, out);
         return;
     };
     let mut state = State::new(&root);
     for (at, word) in before.iter().enumerate().skip(1) {
         if let Some(rest) = state.take(word, lookup, &mut out.missing_spec) {
             if rest {
-                return walk(&words[at..], folder, home, out, lookup);
+                return walk(&words[at..], place, out, lookup);
             }
             continue;
         }
     }
     if state.positional_is_command() {
-        return walk(&words[before.len()..], folder, home, out, lookup);
+        return walk(&words[before.len()..], place, out, lookup);
     }
-    state.candidates(last, before, folder, home, out);
+    state.candidates(last, before, place, out);
 }
 
 /// Where the walk through a spec is.
@@ -269,7 +284,7 @@ impl State {
                 .is_some_and(|arg| arg.is_command)
     }
 
-    fn candidates(&self, last: &Word, before: &[Word], folder: &Path, home: &Path, out: &mut Completion) {
+    fn candidates(&self, last: &Word, before: &[Word], place: &Place<'_>, out: &mut Completion) {
         let word = last.text.as_str();
         let mut wanted = |arg: &Arg| {
             if !arg.dynamic.is_empty() || crate::sources::has_rule(&texts_of(before)) {
@@ -283,7 +298,7 @@ impl State {
             && !(arg.is_optional && word.starts_with('-'))
         {
             wanted(arg);
-            values(arg, word, folder, home, out);
+            values(arg, word, place, out);
             return;
         }
         if word.starts_with('-') && !self.after_dashes {
@@ -309,7 +324,7 @@ impl State {
         match arg {
             Some(arg) => {
                 wanted(&arg);
-                values(&arg, word, folder, home, out);
+                values(&arg, word, place, out);
             }
             None if crate::sources::has_rule(&texts_of(before)) => wanted(&Arg::default()),
             None => {}
@@ -349,7 +364,7 @@ fn empty_spec() -> &'static Spec {
 }
 
 /// The values the spec lists for `arg`, and paths where it takes them.
-fn values(arg: &Arg, word: &str, folder: &Path, home: &Path, out: &mut Completion) {
+fn values(arg: &Arg, word: &str, place: &Place<'_>, out: &mut Completion) {
     for suggestion in &arg.suggestions {
         if let Some(name) = suggestion.name.iter().find(|n| n.starts_with(word)) {
             out.candidates.push(Candidate {
@@ -362,12 +377,19 @@ fn values(arg: &Arg, word: &str, folder: &Path, home: &Path, out: &mut Completio
     let files = arg.template.iter().any(|t| t == "filepaths");
     let folders = arg.template.iter().any(|t| t == "folders");
     if files || folders {
-        paths(word, !files, folder, home, out);
+        paths(word, !files, place, out);
     }
 }
 
-fn paths(word: &str, only_folders: bool, folder: &Path, home: &Path, out: &mut Completion) {
-    for name in crate::paths::complete_path(word, folder, home) {
+fn paths(word: &str, only_folders: bool, place: &Place<'_>, out: &mut Completion) {
+    let names = if place.may_list {
+        crate::paths::complete_path(word, place.folder, place.home)
+    } else {
+        let (names, dir) = crate::paths::complete_path_kept(word, place.folder, place.home);
+        out.needs_listing = Some(dir);
+        names
+    };
+    for name in names {
         if only_folders && !name.ends_with('/') {
             continue;
         }
@@ -380,9 +402,9 @@ fn paths(word: &str, only_folders: bool, folder: &Path, home: &Path, out: &mut C
 }
 
 /// The first word: commands with a spec, or paths when it looks like one.
-fn commands(word: &str, folder: &Path, home: &Path, out: &mut Completion) {
+fn commands(word: &str, place: &Place<'_>, out: &mut Completion) {
     if word.contains('/') || word.starts_with('.') || word.starts_with('~') {
-        paths(word, false, folder, home, out);
+        paths(word, false, place, out);
         return;
     }
     if word.is_empty() {
@@ -445,6 +467,29 @@ mod tests {
         spec::load("rustup");
         let then = complete("rustup to", &dir, &dir, false);
         assert!(texts(&then).contains(&"toolchain"), "{:?}", texts(&then));
+    }
+
+    #[test]
+    fn the_instant_stage_takes_names_from_the_last_listing_and_asks_for_another() {
+        let dir = term_base::testing::scratch("suggest-complete-listing");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        let unlisted = complete("cat s", &dir, &dir, false);
+        assert!(unlisted.candidates.is_empty(), "not listed yet");
+        assert_eq!(unlisted.needs_listing.as_deref(), Some(dir.path()));
+        let listed = complete("cat s", &dir, &dir, true);
+        assert_eq!(texts(&listed), ["src/"]);
+        assert_eq!(listed.needs_listing, None);
+        let instant = complete("cat s", &dir, &dir, false);
+        assert_eq!(
+            instant.candidates, listed.candidates,
+            "the same once the delayed stage listed the folder"
+        );
+        assert!(instant.needs_listing.is_some(), "the folder may have changed since");
+        assert_eq!(
+            complete("git comm", &dir, &dir, false).needs_listing,
+            None,
+            "no paths, no listing"
+        );
     }
 
     #[test]

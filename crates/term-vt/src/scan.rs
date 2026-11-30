@@ -115,6 +115,9 @@ pub struct Scanner {
     /// Line ends to let pass before whole lines are looked for again, and how many it was the last time.
     wait: u8,
     patience: u8,
+    /// The same for whole lines with escapes.
+    escaped_wait: u8,
+    escaped_patience: u8,
     marks_seen: bool,
     command_running: bool,
     servers: HashSet<String>,
@@ -137,6 +140,8 @@ impl Scanner {
             line_cut: false,
             wait: 0,
             patience: 0,
+            escaped_wait: 0,
+            escaped_patience: 0,
             marks_seen: false,
             command_running: false,
             servers: HashSet::new(),
@@ -147,7 +152,12 @@ impl Scanner {
     /// Reads `bytes`, which may end in the middle of a sequence.
     pub fn feed(&mut self, bytes: &[u8]) {
         let mut at = 0;
+        if self.state == State::Ground && self.line.is_empty() && !self.line_cut {
+            at = self.skip_escaped_lines(bytes);
+        }
         while at < bytes.len() {
+            #[cfg(test)]
+            tests::PIECES.with(|pieces| pieces.set(pieces.get() + 1));
             if self.state == State::Ground {
                 let rest = &bytes[at..];
                 if self.line_cut {
@@ -176,6 +186,7 @@ impl Scanner {
                             self.end_line();
                             at += 1;
                             at += self.skip_lines(&bytes[at..]);
+                            at += self.skip_escaped_lines(&bytes[at..]);
                         }
                     }
                 }
@@ -246,6 +257,31 @@ impl Scanner {
             (self.patience * 2 + 1).min(MAX_WAIT)
         };
         self.wait = self.patience;
+        skipped
+    }
+
+    /// At the start of a line: how many bytes of `rest` are whole lines whose escapes start no string, end before the
+    /// line does and leave nothing a server address needs in the line, which report nothing either. Colour output
+    /// is mostly such lines, which the loop above would take one sequence at a time.
+    fn skip_escaped_lines(&mut self, rest: &[u8]) -> usize {
+        if self.escaped_wait > 0 {
+            self.escaped_wait -= 1;
+            return 0;
+        }
+        #[cfg(test)]
+        if tests::SLOW_ONLY.with(std::cell::Cell::get) {
+            return 0;
+        }
+        let window = &rest[..rest.len().min(WINDOW)];
+        let skipped = memchr::memrchr2(b'\n', b'\r', window)
+            .filter(|&last| passes_over(&window[..last]))
+            .map_or(0, |last| last + 1);
+        self.escaped_patience = if skipped > 0 {
+            0
+        } else {
+            (self.escaped_patience * 2 + 1).min(MAX_WAIT)
+        };
+        self.escaped_wait = self.escaped_patience;
         skipped
     }
 
@@ -431,6 +467,37 @@ fn shell_report(rest: &[u8]) -> Option<ShellReport> {
 
 /// The length of the control sequence at the start of `bytes`, where it is whole and made of parameter and
 /// intermediate bytes only: the common case, which holds nothing to find.
+/// Whether `lines` start no string, end their last sequence and hold nothing a server address needs. An address
+/// whose `://`, ` on ` or ` at ` an escape splits is missed here, which no server's announcement does.
+fn passes_over(lines: &[u8]) -> bool {
+    let mut last = None;
+    for escape in memchr::memchr_iter(0x1b, lines) {
+        if matches!(lines.get(escape + 1), None | Some(b']' | b'P' | b'X' | b'^' | b'_')) {
+            return false;
+        }
+        last = Some(escape);
+    }
+    !devserver::may_announce(lines) && last.is_none_or(|escape| settles(&lines[escape + 1..]))
+}
+
+/// Whether the escape sequence that `rest` follows has ended by the end of `rest`, as `Scanner::step` reads it.
+fn settles(rest: &[u8]) -> bool {
+    let mut state = State::Escape;
+    for &byte in rest {
+        state = match (state, byte) {
+            (_, 0x18 | 0x1a) => State::Ground,
+            (State::Escape, b'[') => State::Csi,
+            (State::Escape | State::EscapeIntermediate, 0x20..=0x2f) => State::EscapeIntermediate,
+            (State::Csi, 0x40..=0x7e) | (State::Escape | State::EscapeIntermediate, _) => State::Ground,
+            (state, _) => state,
+        };
+        if state == State::Ground {
+            return true;
+        }
+    }
+    false
+}
+
 fn control_sequence(bytes: &[u8]) -> Option<usize> {
     if bytes.get(1) != Some(&b'[') {
         return None;
@@ -484,6 +551,27 @@ mod property_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// Turns the passing over of whole lines off, so a test can compare with the loop alone.
+        pub(super) static SLOW_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        /// How often `feed` went round its loop.
+        pub(super) static PIECES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    #[test]
+    fn colour_lines_without_strings_or_addresses_are_passed_over_whole() {
+        let line: &[u8] = b"\x1b[38;2;10;20;30mred\x1b[0m \x1b[1;48;5;200mbold\x1b[22m plain words\r\n";
+        let output = line.repeat(1000);
+        PIECES.with(|pieces| pieces.set(0));
+        let mut scanner = Scanner::new();
+        for chunk in output.chunks(64 * 1024) {
+            scanner.feed(chunk);
+        }
+        assert!(scanner.take_events().is_empty());
+        let pieces = PIECES.with(std::cell::Cell::get);
+        assert!(pieces < 200, "{pieces} turns of the loop for 1000 colour lines");
+    }
 
     fn events(chunks: &[&[u8]]) -> Vec<Mark> {
         let mut scanner = Scanner::new();

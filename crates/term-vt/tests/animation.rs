@@ -135,3 +135,26 @@ fn composing_copies_a_rectangle_and_refuses_bad_ones() {
     );
     assert!(answers[1].contains("s=3"), "{answers:?}");
 }
+
+#[test]
+fn an_animation_asks_for_frames_only_while_a_placement_of_it_shows() {
+    let mut terminal = animated();
+    terminal.advance(b"\x1b_Ga=a,i=1,s=3,q=2\x1b\\");
+    assert!(terminal.next_animation().is_some(), "it loops while it shows");
+    terminal.advance(b"\x1b_Ga=d,d=i,i=1\x1b\\");
+    assert!(
+        terminal.next_animation().is_none(),
+        "without a placement nothing shows its frames"
+    );
+    assert!(!terminal.animate(Instant::now() + Duration::from_secs(1)));
+    terminal.advance(b"\x1b_Ga=p,i=1,q=2\x1b\\");
+    assert!(terminal.next_animation().is_some());
+    terminal.advance(b"\r\n\r\n\r\n\r\n\r\n\r\n\r\n");
+    assert!(terminal.visible_images().is_empty());
+    assert!(
+        terminal.next_animation().is_none(),
+        "nor while its row is above the view"
+    );
+    terminal.grid_mut().scroll_view(100);
+    assert!(terminal.next_animation().is_some(), "scrolled back to, it goes on");
+}

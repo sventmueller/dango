@@ -2,7 +2,7 @@
 //! `CAMetalLayer`, shown on its own or, while the view resizes, with the window's Core Animation transaction.
 
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use objc2::rc::Retained;
@@ -11,8 +11,8 @@ use objc2_core_foundation::{CGRect, CGSize};
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBlendFactor, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue,
-    MTLCreateSystemDefaultDevice, MTLDevice, MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
+    MTLBlendFactor, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandQueue, MTLCreateSystemDefaultDevice,
+    MTLDepthStencilState, MTLDevice, MTLDrawable, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
     MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
     MTLResourceOptions, MTLStoreAction, MTLTexture,
 };
@@ -27,11 +27,27 @@ const SHADER: &str = include_str!("terminal.metal");
 /// Set to anything, terminals draw with Core Graphics instead.
 const CPU_ONLY: &str = "IDE_TERMINAL_CPU";
 
-/// The Metal device, queue and pipeline all terminal views share.
+/// A pipeline that draws with a depth buffer, and its depth test.
+pub(crate) type DepthPipeline = (
+    Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    Retained<ProtocolObject<dyn MTLDepthStencilState>>,
+);
+
+/// The Metal device, queue and pipelines all terminal views share.
 pub struct Gpu {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// The pipelines of the objects' pass (F223) and of the 3D view (F224), compiled once a surface first needs them.
+    objects: OnceLock<Option<DepthPipeline>>,
+    surface: OnceLock<Option<DepthPipeline>>,
+}
+
+static PIPELINES: AtomicU64 = AtomicU64::new(0);
+
+/// How many render pipelines were compiled so far.
+pub(crate) fn pipelines_made() -> u64 {
+    PIPELINES.load(Ordering::Relaxed)
 }
 
 /// The GPU the terminal views draw with, set up on first use; none without Metal, when the shader does not build, or
@@ -109,11 +125,34 @@ impl Gpu {
         let pipeline = device
             .newRenderPipelineStateWithDescriptor_error(&descriptor)
             .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;
+        PIPELINES.fetch_add(1, Ordering::Relaxed);
         Ok(Gpu {
             device,
             queue,
             pipeline,
+            objects: OnceLock::new(),
+            surface: OnceLock::new(),
         })
+    }
+
+    /// The pipeline of the objects' pass; none where Metal refused it.
+    pub(crate) fn objects_pipeline(&self) -> Option<&DepthPipeline> {
+        self.objects
+            .get_or_init(|| {
+                PIPELINES.fetch_add(1, Ordering::Relaxed);
+                crate::objects::pipeline(&self.device)
+            })
+            .as_ref()
+    }
+
+    /// The pipeline that lays the picture of a frame on the 3D view's surface; none where Metal refused it.
+    pub(crate) fn surface_pipeline(&self) -> Option<&DepthPipeline> {
+        self.surface
+            .get_or_init(|| {
+                PIPELINES.fetch_add(1, Ordering::Relaxed);
+                crate::surface_draw::pipeline(&self.device)
+            })
+            .as_ref()
     }
 
     /// The device, for the sprites of a surface.
@@ -138,7 +177,10 @@ impl Gpu {
         (clear, images): (Rgb, &crate::images::Layers),
         ring: &mut Ring,
     ) -> Option<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
-        let atlas = sprites.texture();
+        // A frame without sprites of colours binds the coverage in their place, as the shader names both.
+        let (masks, pictures) = sprites.textures();
+        let masks = masks.or(pictures);
+        let pictures = pictures.or(masks);
         let pass = MTLRenderPassDescriptor::new();
         // SAFETY: Every render pass descriptor has colour attachment 0.
         let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
@@ -156,7 +198,7 @@ impl Gpu {
         if !sprites.upload(&buffer) {
             return None;
         }
-        let encoder = buffer.renderCommandEncoderWithDescriptor(&pass)?;
+        let encoder = crate::encoding::Encoding::begin(&buffer, &pass)?;
         // A frame's first quad fills its background, which lies below even the images below the text.
         let ground = usize::from(!images.below.is_empty() && !quads.is_empty());
         let all: Vec<Quad>;
@@ -181,12 +223,14 @@ impl Gpu {
             let viewport = [size.width as f32, size.height as f32];
             encoder.setRenderPipelineState(&self.pipeline);
             // SAFETY: The vertex function reads the quads from buffer 0 and the viewport's two floats from index 1, the
-            // fragment function the atlas from texture 0; each instance draws its quad as a strip of four corners.
+            // fragment function the sprites with colours or an image from texture 0 and the coverage from texture 1;
+            // each instance draws its quad as a strip of four corners.
             unsafe {
                 encoder.setVertexBuffer_offset_atIndex(Some(&vertices), 0, 0);
                 encoder.setVertexBytes_length_atIndex(NonNull::from(&viewport).cast(), size_of_val(&viewport), 1);
                 let text = quads.len() - images.below.len() - images.above.len() - ground;
-                encoder.setFragmentTexture_atIndex(Some(atlas), 0);
+                encoder.setFragmentTexture_atIndex(masks, 1);
+                encoder.setFragmentTexture_atIndex(pictures, 0);
                 if ground > 0 {
                     encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
                         MTLPrimitiveType::TriangleStrip,
@@ -208,7 +252,7 @@ impl Gpu {
                     );
                     first += 1;
                 }
-                encoder.setFragmentTexture_atIndex(Some(atlas), 0);
+                encoder.setFragmentTexture_atIndex(pictures, 0);
                 if text > 0 {
                     encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
                         MTLPrimitiveType::TriangleStrip,
@@ -232,7 +276,7 @@ impl Gpu {
                 }
             }
         }
-        encoder.endEncoding();
+        drop(encoder);
         Some(buffer)
     }
 }
@@ -657,13 +701,13 @@ mod tests {
         let Some(before) = surface.picture(&fonts, pixels, theme.palette.background, &paint, &Layers::default()) else {
             return;
         };
-        let side = surface.sprites.texture().width();
+        let side = surface.sprites.side();
         assert!(surface.sprites.grow());
         assert!(surface.sprites.grow(), "twice before the next frame");
         let after = surface
             .picture(&fonts, pixels, theme.palette.background, &paint, &Layers::default())
             .unwrap();
-        assert_eq!(surface.sprites.texture().width(), side * 4);
+        assert_eq!(surface.sprites.side(), side * 4);
         assert!(before == after, "the frame over the grown atlas shows the same pixels");
     }
 

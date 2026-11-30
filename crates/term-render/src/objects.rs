@@ -12,11 +12,10 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGContext;
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLDepthStencilDescriptor,
-    MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLScissorRect, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
-    MTLTextureUsage,
+    MTLBuffer, MTLCommandBuffer, MTLCompareFunction, MTLDepthStencilDescriptor, MTLDevice, MTLIndexType, MTLLibrary,
+    MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLResourceOptions, MTLScissorRect, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureUsage,
 };
 use term_session::Snapshot;
 use term_session::model::Model;
@@ -144,10 +143,6 @@ fn tint_of(object: &Drawn3d) -> [f32; 4] {
 
 type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
 type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
-type Pipeline = (
-    Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    Retained<ProtocolObject<dyn MTLDepthStencilState>>,
-);
 
 /// A mesh on the GPU: its vertices, its indices and how many, its texture.
 struct UploadedMesh {
@@ -163,12 +158,12 @@ struct Uploaded {
     meshes: Vec<UploadedMesh>,
 }
 
-/// What a surface keeps for drawing objects: the pipeline, the depth buffer and the models' buffers.
+/// What a surface keeps for drawing objects while its frames show some: the depth buffer and the models' buffers.
 #[derive(Default)]
 pub(crate) struct ObjectLayer {
-    pipeline: Option<Pipeline>,
     depth: Option<Texture>,
     models: HashMap<u64, Uploaded>,
+    unused: crate::release::Unused,
 }
 
 impl std::fmt::Debug for ObjectLayer {
@@ -180,16 +175,21 @@ impl std::fmt::Debug for ObjectLayer {
 }
 
 impl ObjectLayer {
-    /// Draws `screen`'s objects over `target` in a pass of their own, clipped to `grid`, all in drawable pixels;
-    /// `place` maps the core's cell pixels to the drawable's.
+    /// Draws `screen`'s objects over `target` in a pass of their own, placed as `placing` says and clipped to its
+    /// grid, all in drawable pixels.
     pub(crate) fn encode(
         &mut self,
-        device: &ProtocolObject<dyn MTLDevice>,
+        gpu: &crate::gpu::Gpu,
         buffer: &ProtocolObject<dyn MTLCommandBuffer>,
         target: &ProtocolObject<dyn MTLTexture>,
         screen: &Snapshot,
-        (place, grid): (&dyn Fn([f64; 4]) -> [f64; 4], [f64; 4]),
+        ((origin, cell, measured), grid): crate::images::Placing,
     ) {
+        let device = gpu.device();
+        let place = |[x, y, w, h]: [f64; 4]| {
+            let (sx, sy) = (cell.0 / measured.0.max(1.0), cell.1 / measured.1.max(1.0));
+            [origin.0 + x * sx, origin.1 + y * sy, w * sx, h * sy]
+        };
         let objects = &screen.objects.0;
         self.models.retain(|key, known| {
             objects
@@ -199,7 +199,7 @@ impl ObjectLayer {
         if objects.is_empty() {
             return;
         }
-        let Some((pipeline, depth_state)) = self.pipeline(device) else {
+        let Some((pipeline, depth_state)) = gpu.objects_pipeline() else {
             return;
         };
         let (width, height) = (target.width(), target.height());
@@ -217,11 +217,14 @@ impl ObjectLayer {
         attachment.setLoadAction(MTLLoadAction::Clear);
         attachment.setStoreAction(MTLStoreAction::DontCare);
         attachment.setClearDepth(1.0);
-        let Some(encoder) = buffer.renderCommandEncoderWithDescriptor(&pass) else {
+        for object in objects {
+            self.upload(device, &object.model);
+        }
+        let Some(encoder) = crate::encoding::Encoding::begin(buffer, &pass) else {
             return;
         };
-        encoder.setRenderPipelineState(&pipeline);
-        encoder.setDepthStencilState(Some(&depth_state));
+        encoder.setRenderPipelineState(pipeline);
+        encoder.setDepthStencilState(Some(depth_state));
         let clamp = |v: f64, most: usize| crate::render::clamp_to(v.max(0.0), most);
         let (x, y) = (clamp(grid[0], width), clamp(grid[1], height));
         encoder.setScissorRect(MTLScissorRect {
@@ -235,7 +238,7 @@ impl ObjectLayer {
         for object in objects {
             let (matrix, rotation) = transform(object, place);
             let tint = tint_of(object);
-            let Some(uploaded) = self.upload(device, &object.model) else {
+            let Some(uploaded) = self.models.get(&object.model.key) else {
                 continue;
             };
             for UploadedMesh {
@@ -271,36 +274,19 @@ impl ObjectLayer {
                 }
             }
         }
-        encoder.endEncoding();
     }
 
-    fn pipeline(&mut self, device: &ProtocolObject<dyn MTLDevice>) -> Option<Pipeline> {
-        if let Some(made) = &self.pipeline {
-            return Some(made.clone());
+    /// A frame drawn at `now` showed objects or not; whether what the layer keeps for them waits to go.
+    pub(crate) fn shown(&mut self, any: bool, now: std::time::Instant) -> bool {
+        self.unused.frame(any, now) && (self.depth.is_some() || !self.models.is_empty())
+    }
+
+    /// Lets go of the depth buffer and the models once frames went without objects for a while.
+    pub(crate) fn sweep(&mut self, now: std::time::Instant) {
+        if self.unused.expired(now) {
+            self.depth = None;
+            self.models.clear();
         }
-        let library = device
-            .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
-            .ok()?;
-        let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
-        let descriptor = MTLRenderPipelineDescriptor::new();
-        descriptor.setVertexFunction(Some(&*function("object_vertex")?));
-        descriptor.setFragmentFunction(Some(&*function("object_fragment")?));
-        descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
-        // SAFETY: Every pipeline descriptor has colour attachment 0.
-        let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-        attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-        attachment.setBlendingEnabled(true);
-        attachment.setSourceRGBBlendFactor(objc2_metal::MTLBlendFactor::One);
-        attachment.setDestinationRGBBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-        attachment.setSourceAlphaBlendFactor(objc2_metal::MTLBlendFactor::One);
-        attachment.setDestinationAlphaBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
-        let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
-        let depth = MTLDepthStencilDescriptor::new();
-        depth.setDepthCompareFunction(MTLCompareFunction::Less);
-        depth.setDepthWriteEnabled(true);
-        let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-        self.pipeline = Some((pipeline, state));
-        self.pipeline.clone()
     }
 
     fn depth(&mut self, device: &ProtocolObject<dyn MTLDevice>, width: usize, height: usize) -> Option<Texture> {
@@ -371,6 +357,32 @@ impl ObjectLayer {
         }
         self.models.get(&model.key)
     }
+}
+
+/// The pipeline of the objects' pass on `device`; none where Metal refused it.
+pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::gpu::DepthPipeline> {
+    let library = device
+        .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
+        .ok()?;
+    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setVertexFunction(Some(&*function("object_vertex")?));
+    descriptor.setFragmentFunction(Some(&*function("object_fragment")?));
+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
+    // SAFETY: Every pipeline descriptor has colour attachment 0.
+    let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    attachment.setBlendingEnabled(true);
+    attachment.setSourceRGBBlendFactor(objc2_metal::MTLBlendFactor::One);
+    attachment.setDestinationRGBBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
+    attachment.setSourceAlphaBlendFactor(objc2_metal::MTLBlendFactor::One);
+    attachment.setDestinationAlphaBlendFactor(objc2_metal::MTLBlendFactor::OneMinusSourceAlpha);
+    let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
+    let depth = MTLDepthStencilDescriptor::new();
+    depth.setDepthCompareFunction(MTLCompareFunction::Less);
+    depth.setDepthWriteEnabled(true);
+    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
+    Some((pipeline, state))
 }
 
 /// Draws `screen`'s objects into `ctx`, a flipped context in points with cells of `m`, as flat-shaded triangles
@@ -555,12 +567,8 @@ f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n";
         descriptor.setStorageMode(MTLStorageMode::Shared);
         let target = device.newTextureWithDescriptor(&descriptor).unwrap();
         let buffer = gpu.command_buffer().unwrap();
-        let ((origin, cell, measured), grid) = crate::images::placing(&m, 2.0, &screen);
-        let place = |[x, y, w, h]: [f64; 4]| {
-            let (sx, sy) = (cell.0 / measured.0.max(1.0), cell.1 / measured.1.max(1.0));
-            [origin.0 + x * sx, origin.1 + y * sy, w * sx, h * sy]
-        };
-        ObjectLayer::default().encode(device, &buffer, &target, &screen, (&place, grid));
+        let mut layer = ObjectLayer::default();
+        layer.encode(gpu, &buffer, &target, &screen, crate::images::placing(&m, 2.0, &screen));
         buffer.commit();
         buffer.waitUntilCompleted();
         let mut gpu_pixels = vec![0u8; width * height * 4];
@@ -600,5 +608,45 @@ f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 5 1 4 8\n";
             let away = at(pixels, 0.2, 3.8);
             assert_eq!(away, [0, 0, 0], "{by} draws nothing far from the cells");
         }
+    }
+
+    #[test]
+    fn the_depth_buffer_and_models_go_once_frames_went_without_objects_for_a_while() {
+        let Some(gpu) = crate::gpu::shared() else { return };
+        let model = Arc::new(term_session::model::read(term_session::model::Format::Obj, CUBE, true, None, 1).unwrap());
+        let m = crate::render::Fonts::new(13.0, 2.0).metrics;
+        let mut screen = blank(4, 2);
+        screen.objects = term_session::snapshot::Objects(vec![Drawn3d {
+            model,
+            cells: [0.0, 0.0, 20.0, 20.0],
+            screen: [40.0, 40.0],
+            cell_height: 20.0,
+            style: term_session::ratty::Style::default(),
+            seconds: 0.0,
+        }]);
+        // SAFETY: A plain two-dimensional texture without mipmaps.
+        let descriptor = unsafe {
+            MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
+                MTLPixelFormat::BGRA8Unorm,
+                64,
+                64,
+                false,
+            )
+        };
+        descriptor.setUsage(MTLTextureUsage::RenderTarget);
+        let target = gpu.device().newTextureWithDescriptor(&descriptor).unwrap();
+        let buffer = gpu.command_buffer().unwrap();
+        let mut layer = ObjectLayer::default();
+        layer.encode(gpu, &buffer, &target, &screen, crate::images::placing(&m, 2.0, &screen));
+        buffer.commit();
+        let start = std::time::Instant::now();
+        assert!(!layer.shown(true, start));
+        assert!(layer.depth.is_some() && layer.models.len() == 1);
+        assert!(layer.shown(false, start), "the first frame without objects");
+        layer.sweep(start + crate::release::GRACE / 2);
+        assert!(layer.depth.is_some(), "kept for a quick way back");
+        layer.sweep(start + crate::release::GRACE);
+        assert!(layer.depth.is_none() && layer.models.is_empty());
+        buffer.waitUntilCompleted();
     }
 }

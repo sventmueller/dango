@@ -258,6 +258,30 @@ impl History {
             .flat_map(|page| page.lines.iter().map(|line| Cow::Owned(page.row(line))))
     }
 
+    /// The serial of row `index` from the oldest, without copying the row.
+    pub fn serial(&self, index: usize) -> Option<u64> {
+        let mut index = index;
+        for page in &self.pages {
+            match page.lines.get(index) {
+                Some(line) => return Some(line.serial),
+                None => index -= page.lines.len(),
+            }
+        }
+        None
+    }
+
+    /// The extras of row `index` from the oldest, without copying the row.
+    pub fn extras_of(&self, index: usize) -> Option<&[(u16, Extra)]> {
+        let mut index = index;
+        for page in &self.pages {
+            match page.lines.get(index) {
+                Some(line) => return Some(&line.extras),
+                None => index -= page.lines.len(),
+            }
+        }
+        None
+    }
+
     /// The serials of the rows, oldest first.
     pub fn serials(&self) -> impl Iterator<Item = u64> + '_ {
         self.pages
@@ -368,8 +392,16 @@ fn page_local(styles: &mut Arc<Vec<Style>>, style: Style) -> StyleId {
     StyleId(number)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many rows were copied out of a history.
+    pub(crate) static COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Page {
     fn row(&self, line: &Line) -> Row {
+        #[cfg(test)]
+        COPIES.set(COPIES.get() + 1);
         let columns = usize::from(line.columns);
         let mut cells = Vec::with_capacity(columns);
         if self.packed {

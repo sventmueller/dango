@@ -681,11 +681,14 @@ impl Terminal {
     }
 
     /// Switches between the main and the alternate screen; entering the alternate one blanks it and saves the
-    /// cursor.
+    /// cursor. Either way the alternate screen's placements and 3D objects go: entering it blanks it, so once it is
+    /// left nothing could show them again.
     pub(super) fn swap_alt(&mut self) {
         let leaving = self.modes.contains(Modes::ALT_SCREEN);
+        self.clear_alternate_images();
+        self.clear_alternate_objects();
+        self.anchored_from = 0;
         if !leaving {
-            self.clear_alternate_images();
             self.inactive_cursor = self.cursor.clone();
             self.inactive_cursor.origin = self.modes.contains(Modes::ORIGIN);
             self.saved = self.inactive_cursor.clone();
@@ -735,6 +738,7 @@ impl Terminal {
         self.graphics.reset();
         self.iterm_parts = None;
         self.glossary = super::glyphs::Glossary::default();
+        self.glyph_bytes = 0;
         self.reset_ratty();
     }
 

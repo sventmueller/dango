@@ -236,6 +236,29 @@ impl Refusal {
 }
 
 impl Glyph {
+    /// About the bytes the glyph takes: its layers, their paths, a path several layers share once, and their stops.
+    pub(crate) fn bytes(&self) -> usize {
+        let mut paths: Vec<(usize, usize)> = self
+            .layers
+            .iter()
+            .map(|layer| (Arc::as_ptr(&layer.path).cast::<Op>().addr(), layer.path.len()))
+            .collect();
+        paths.sort_unstable();
+        paths.dedup();
+        let stops: usize = self
+            .layers
+            .iter()
+            .map(|layer| match &layer.paint {
+                Paint::Solid(_) => 0,
+                Paint::Linear { gradient, .. } | Paint::Radial { gradient, .. } => gradient.stops.len(),
+            })
+            .sum();
+        std::mem::size_of::<Glyph>()
+            + self.layers.len() * std::mem::size_of::<Layer>()
+            + paths.iter().map(|(_, ops)| ops).sum::<usize>() * std::mem::size_of::<Op>()
+            + stops * std::mem::size_of::<(f32, Color)>()
+    }
+
     /// How the layers use the foreground.
     pub(crate) fn foreground_of(layers: &[Layer]) -> Foreground {
         let painted: Vec<Color> = layers

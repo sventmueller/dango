@@ -8,7 +8,7 @@ use term_suggest::Part;
 
 use crate::TerminalView;
 
-/// How long a spec the colours need has to be parsed before they are looked for again.
+/// How long a spec or a `PATH` folder the colours need has to be read before they are looked for again.
 const SPEC_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The colour of `part`, where it has one.
@@ -54,9 +54,11 @@ impl TerminalView {
             line: cursor.line.checked_sub(typed.rows_up)?,
             column: typed.start_column,
         };
-        let highlight = self.command_parts(&text);
-        if let Some(missing) = &highlight.missing_spec {
-            term_suggest::warm_spec(missing);
+        let (highlight, waiting) = self.command_parts(&text);
+        if highlight.missing_spec.is_some() || waiting {
+            if let Some(missing) = &highlight.missing_spec {
+                term_suggest::warm_spec(missing);
+            }
             let id = self.id();
             crate::kit::main_after(SPEC_WAIT, move || {
                 if let Some(view) = crate::find(id) {

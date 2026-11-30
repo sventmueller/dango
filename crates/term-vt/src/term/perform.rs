@@ -264,6 +264,10 @@ impl Perform for Terminal {
             self.ratty_command(body);
         }
     }
+
+    fn halted(&self) -> bool {
+        self.loads.waiting()
+    }
 }
 
 impl Terminal {

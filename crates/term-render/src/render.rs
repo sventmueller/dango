@@ -741,7 +741,7 @@ fn text(
         let cells = if cell.flags.contains(CellFlags::WIDE) { 2 } else { 1 };
         let area = m.cell_rect(Point { line, column }, cells);
         let face = Face::of(cell.flags);
-        if let Some(glyph) = glyphs.get(&cell.ch) {
+        if let Some(glyph) = registration(glyphs, cell.ch) {
             // Two cells where it asks for them and the next is blank and on the line (§8.5.2).
             let next_blank = row
                 .get(column + 1)
@@ -780,6 +780,14 @@ fn text(
         let offset = ((area.size.width - width) / 2.0).max(0.0);
         canvas.line(&cluster, face, area.origin.x + offset, baseline, fg);
     }
+}
+
+/// The glyph a program registered for `c`; only the registration block is looked up, so other text costs no hashing.
+fn registration(glyphs: &term_session::glyph::Glossary, c: char) -> Option<&term_session::glyph::Glyph> {
+    if !term_session::glyph::registrable(c) {
+        return None;
+    }
+    glyphs.get(&c).map(AsRef::as_ref)
 }
 
 /// Draws `glyphs` of `font` at `positions` along `baseline`, in a space turned upright for them.

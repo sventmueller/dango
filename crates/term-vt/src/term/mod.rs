@@ -9,6 +9,7 @@ mod glyphs;
 mod images;
 mod iterm;
 pub(crate) mod kitty;
+mod loads;
 mod marks;
 mod modes;
 mod notify;
@@ -218,6 +219,9 @@ pub struct Terminal {
     graphics: crate::graphics::Graphics,
     /// How many rows the history had dropped when placements were last checked for rows that went.
     pruned_at: u64,
+    /// The global line before which no row of the screen in use carries a placement or a 3D object, so that nothing
+    /// anchored has gone until the history drops past it; 0 where not known.
+    anchored_from: u64,
     /// What reads files and decodes image formats for the graphics protocols; none refuses both.
     graphics_loader: GraphicsLoader,
     /// An iTerm2 file whose parts are still coming.
@@ -226,8 +230,12 @@ pub struct Terminal {
     glossary: glyphs::Glossary,
     /// The number the last registered glyph got.
     glyph_serial: u64,
+    /// About the bytes the glossary's glyphs take.
+    glyph_bytes: usize,
     /// The models, placements and cameras of the Ratty Graphics Protocol.
     ratty: ratty::Ratty,
+    /// The read or decode the output waits for, where the owner defers them.
+    loads: loads::Loads,
 }
 
 /// The owner's loader, which `Debug` shows only as there or not.
@@ -302,23 +310,34 @@ impl Terminal {
             records: status::Records::default(),
             graphics: crate::graphics::Graphics::new(),
             pruned_at: 0,
+            anchored_from: 0,
             graphics_loader: GraphicsLoader::default(),
             iterm_parts: None,
             glossary: glyphs::Glossary::default(),
             glyph_serial: 0,
+            glyph_bytes: 0,
             ratty: ratty::Ratty::default(),
+            loads: loads::Loads::default(),
         }
     }
 
-    /// Parses `bytes` of the program's output.
+    /// Parses `bytes` of the program's output; while a load handed to the owner is outstanding, they wait with the
+    /// rest of the output after it (`defer_loads`).
     pub fn advance(&mut self, bytes: &[u8]) {
+        if self.loads.waiting() {
+            return self.loads.hold(bytes);
+        }
         let mut parser = std::mem::take(&mut self.parser);
-        parser.advance(self, bytes);
+        let taken = parser.advance(self, bytes);
         self.parser = parser;
+        if taken < bytes.len() {
+            self.loads.hold(&bytes[taken..]);
+        }
         if self.grid.dropped != self.pruned_at {
             self.pruned_at = self.grid.dropped;
-            self.prune_placements();
-            self.prune_objects();
+            if self.grid.dropped > self.anchored_from {
+                self.anchored_from = self.prune_anchored();
+            }
         }
     }
 
@@ -382,6 +401,7 @@ impl Terminal {
         }
         self.size = size;
         self.region = 0..size.lines;
+        self.anchored_from = 0;
     }
 
     /// Has XTVERSION answer with `name` and `version` (E15).

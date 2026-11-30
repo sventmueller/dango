@@ -14,7 +14,7 @@ use objc2::{DefinedClass, Message, sel};
 use objc2_app_kit::{NSCursor, NSEvent, NSEventModifierFlags};
 use objc2_foundation::{NSArray, NSAttributedString, NSRange, NSRect, NSString, NSUInteger};
 use term_session::input::ModifierKey;
-use term_session::{Key, KeyAction, KeyCode, Modifiers, NamedKey, Scroll};
+use term_session::{Key, KeyAction, KeyCode, Modifiers, NamedKey};
 
 use super::view::TerminalView;
 use crate::keys;
@@ -199,10 +199,7 @@ impl TerminalView {
             && action != KeyAction::Release
             && let Some(bytes) = self.text_navigation(event)
         {
-            self.with_session(|session| {
-                session.scroll(Scroll::Bottom);
-                session.write(bytes.to_vec());
-            });
+            self.with_session(|session| session.type_bytes(bytes));
             return true;
         }
         if !self.has_marked() {
@@ -304,18 +301,7 @@ impl TerminalView {
             self.send(&key);
             return;
         }
-        let scrolled = self
-            .ivars()
-            .screen
-            .borrow()
-            .as_ref()
-            .is_some_and(|s| s.display_offset > 0);
-        self.with_session(|session| {
-            if scrolled {
-                session.scroll(Scroll::Bottom);
-            }
-            session.write(text.into_bytes());
-        });
+        self.with_session(|session| session.type_bytes(text));
     }
 
     /// A command the text system made of a key, such as `insertNewline:` for Return.

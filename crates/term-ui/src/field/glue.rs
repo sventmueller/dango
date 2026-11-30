@@ -7,6 +7,11 @@ use objc2_app_kit::NSFont;
 use super::model::CONTINUATION_WAIT;
 use crate::TerminalView;
 
+thread_local! {
+    /// The views whose field `update_field_soon` updates on the main thread's next turn.
+    static FIELD_QUEUED: std::cell::RefCell<std::collections::HashSet<u64>> = std::cell::RefCell::default();
+}
+
 impl TerminalView {
     pub(super) fn with_field<R>(&self, f: impl FnOnce(&super::InputField, &mut super::model::Field) -> R) -> Option<R> {
         let field = self.ivars().field.borrow();
@@ -21,14 +26,28 @@ impl TerminalView {
         std::cell::Ref::filter_map(field, Option::as_ref).ok()
     }
 
-    /// The shell's marks and the screen move the field: `mark` is `'A'`, `'B'` or `'C'`.
-    pub(crate) fn field_mark(&self, mark: char) {
+    /// The shell's marks move the field's phase, which `update_field_soon` then shows: `mark` is `'A'`, `'B'` or `'C'`.
+    pub(crate) fn field_phase(&self, mark: char) {
         self.with_field(|_, state| match mark {
             'A' => state.prompt(),
             'B' => state.input(),
             _ => state.command_started(),
         });
-        self.update_field();
+    }
+
+    /// `update_field` once for all marks that come before the main thread's next turn, as each would hand the keyboard
+    /// over and look the branch up.
+    pub(crate) fn update_field_soon(&self) {
+        let id = self.id();
+        if !FIELD_QUEUED.with(|queued| queued.borrow_mut().insert(id)) {
+            return;
+        }
+        crate::kit::main_soon(move || {
+            FIELD_QUEUED.with(|queued| queued.borrow_mut().remove(&id));
+            if let Some(view) = crate::find(id) {
+                view.update_field();
+            }
+        });
     }
 
     /// Shows or hides the field as the shell and the screen now are; a field that shows takes the keyboard from the
@@ -224,10 +243,7 @@ impl TerminalView {
         }) else {
             return;
         };
-        self.with_session(|session| {
-            session.scroll(term_session::Scroll::Bottom);
-            session.write(bytes);
-        });
+        self.with_session(|session| session.type_bytes(bytes));
         let id = self.id();
         crate::kit::main_after(CONTINUATION_WAIT, move || {
             if let Some(view) = crate::find(id) {

@@ -276,6 +276,25 @@ pub struct Snapshot {
     pub camera: Viewpoint,
 }
 
+impl Snapshot {
+    /// The visible lines as plain text without their trailing blanks, as `Session::visible_text` gives them, for
+    /// VoiceOver without the screen's lock.
+    pub fn visible_text(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .map(|row| {
+                let mut text: String = row
+                    .iter()
+                    .filter(|cell| !cell.flags.contains(CellFlags::WIDE_SPACER))
+                    .flat_map(|cell| std::iter::once(cell.ch).chain(cell.zero_width.iter().copied()))
+                    .collect();
+                text.truncate(text.trim_end().len());
+                text
+            })
+            .collect()
+    }
+}
+
 /// The camera of a snapshot, equal where every number is the same.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Viewpoint(pub term_vt::term::ratty::Camera);

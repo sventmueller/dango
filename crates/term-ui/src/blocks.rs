@@ -2,6 +2,7 @@
 //! block actions, the bookmarks and a click into the line typed at a prompt do. They need the own core's shell marks;
 //! without them the view shows no blocks and the actions find none.
 
+mod gutter;
 pub(crate) mod model;
 mod overlay;
 
@@ -12,13 +13,13 @@ use std::time::{Duration, Instant, SystemTime};
 use block2::RcBlock;
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::{NSBeep, NSColor, NSFont, NSModalResponseOK, NSSavePanel};
+use objc2_app_kit::{NSBeep, NSColor, NSModalResponseOK, NSSavePanel};
 use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle};
 use splat_i18n::tf;
 use term_session::session::BlockPart;
 use term_session::{Point, Rgb};
 
-use self::overlay::BlockOverlay;
+use self::overlay::{BlockOverlay, Look};
 use super::view::TerminalView;
 use crate::kit::{main_after, ns};
 
@@ -133,17 +134,17 @@ impl TerminalView {
             }
         };
         let metrics = self.metrics();
-        let palette = self.ivars().theme.borrow().palette.clone();
-        let face = crate::host().config().face();
-        let size = self.font_size();
-        let font = NSFont::fontWithName_size(&ns(&face.family), size)
-            .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(size, 0.0));
-        overlay.show(
-            view,
-            metrics.cell_height,
-            &font,
-            (&colour(palette.foreground), &colour(palette.background)),
-        );
+        let (foreground, background) = {
+            let theme = self.ivars().theme.borrow();
+            (theme.palette.foreground, theme.palette.background)
+        };
+        let look = Look {
+            family: crate::host().config().face().family,
+            size: self.font_size(),
+            foreground,
+            background,
+        };
+        overlay.show(view, metrics.cell_height, &look);
     }
 
     /// Block `id`, else the one the block actions act on.

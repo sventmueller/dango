@@ -1,9 +1,9 @@
 //! `colrv0` and `colrv1` (§8.6, §8.7): a container of simple-glyph outlines with an OpenType `COLR` table and a
 //! `CPAL` table, read with `read-fonts`, which is fuzzed, as the protocol asks. Version 0's layers become filled
-//! layers; version 1's paint graph is walked, with its depth bounded and cycles refused, into the same layers: solid
-//! colours, linear and radial gradients and every kind of transform, composed `src-over`. Any other paint, such as a
-//! sweep gradient, a variable paint or another blend mode, refuses the registration rather than drawing something
-//! else (§8.7).
+//! layers; version 1's paint graph is walked, with its depth and visits bounded and cycles refused, into the same
+//! layers: solid colours, linear and radial gradients and every kind of transform, composed `src-over`. Any other
+//! paint, such as a sweep gradient, a variable paint or another blend mode, refuses the registration rather than
+//! drawing something else (§8.7).
 
 use std::sync::Arc;
 
@@ -24,6 +24,11 @@ const MOST_GLYPHS: usize = 1024;
 const MOST_DEPTH: usize = 32;
 /// The most layers a paint graph may make.
 const MOST_LAYERS: usize = 1024;
+/// The most paints a walk of a paint graph visits; a child that several paints share is walked once for each of them.
+const MOST_VISITS: usize = 8 * MOST_LAYERS;
+/// The most colour stops a paint graph's gradients take together, twice `vg`'s 128 layers of 16; gradients that share
+/// a colour line each keep a copy of it.
+const MOST_STOPS: usize = 2 * 128 * 16;
 /// The palette index that stands for the foreground.
 const FOREGROUND: u16 = 0xffff;
 
@@ -74,6 +79,8 @@ pub(crate) fn container(bytes: &[u8], v1: bool) -> Result<(Vec<Layer>, Option<[f
         palette: &palette,
         active: Vec::new(),
         layers: Vec::new(),
+        visits: 0,
+        stops: std::cell::Cell::new(0),
     };
     let base = base_glyph(&colr, v1).ok_or(Refusal::MalformedPayload)?;
     match colr.v1_base_glyph(base) {
@@ -229,6 +236,10 @@ struct Walk<'a> {
     /// The paints of `PaintColrLayers` and `PaintColrGlyph` being walked, to refuse cycles.
     active: Vec<usize>,
     layers: Vec<Layer>,
+    /// The paints walked so far.
+    visits: usize,
+    /// The colour stops the gradients so far took.
+    stops: std::cell::Cell<usize>,
 }
 
 impl Walk<'_> {
@@ -263,7 +274,9 @@ impl Walk<'_> {
 
     /// Walks `paint` under `matrix`, from glyph units to the glyph's.
     fn paint(&mut self, paint: &ColrPaint, matrix: [f64; 6], depth: usize) -> Result<(), Refusal> {
-        if depth > MOST_DEPTH {
+        self.visits += 1;
+        // §8.7 refuses a paint graph the terminal cannot render with `malformed_payload`, as for depth and cycles.
+        if depth > MOST_DEPTH || self.visits > MOST_VISITS {
             return Err(Refusal::MalformedPayload);
         }
         let bad = |_| Refusal::MalformedPayload;
@@ -407,6 +420,11 @@ impl Walk<'_> {
             Extend::Reflect => Spread::Reflect,
             _ => return Err(Refusal::MalformedPayload),
         };
+        let taken = self.stops.get() + stops.len();
+        if taken > MOST_STOPS {
+            return Err(Refusal::OutlineTooLarge);
+        }
+        self.stops.set(taken);
         let mut stops = stops
             .iter()
             .map(|stop| {
@@ -613,6 +631,57 @@ mod tests {
             Refusal::MalformedPayload
         );
         assert_eq!(container(&[0, 0], false).unwrap_err(), Refusal::MalformedPayload);
+    }
+
+    /// A COLR v1 table whose base glyph 0 is a `PaintColrLayers` of `width` layers that all paint one child of the
+    /// same kind, nested `depth` deep down to an empty one: a few hundred bytes whose walk visits `width` to the
+    /// power of `depth` paints, none of which makes a layer.
+    fn colr_v1_shared(width: u8, depth: u32) -> Vec<u8> {
+        let mut t = vec![0, 1, 0, 0];
+        t.extend([0; 10]);
+        t.extend(34u32.to_be_bytes());
+        t.extend(50u32.to_be_bytes());
+        t.extend([0; 12]);
+        // The base glyph list: glyph 0's paint right after its record.
+        t.extend(1u32.to_be_bytes());
+        t.extend([0, 0]);
+        t.extend(10u32.to_be_bytes());
+        t.extend([1, width, 0, 0, 0, 0]);
+        // The layer list: `width` entries per level, each the offset of the next level's paint.
+        let layers = u32::from(width) * depth;
+        let paints = 4 + 4 * layers;
+        t.extend(layers.to_be_bytes());
+        for index in 0..layers {
+            t.extend((paints + 6 * (index / u32::from(width))).to_be_bytes());
+        }
+        for level in 1..=depth {
+            let (count, first) = if level < depth {
+                (width, level * u32::from(width))
+            } else {
+                (0, 0)
+            };
+            t.extend([1, count]);
+            t.extend(first.to_be_bytes());
+        }
+        t
+    }
+
+    #[test]
+    fn a_paint_graph_whose_shared_children_multiply_the_walk_is_refused() {
+        let container = |colr: &[u8]| {
+            let mut c = vec![0, 1, 0, 0];
+            c.extend(u16::try_from(colr.len()).unwrap().to_be_bytes());
+            c.extend(colr);
+            c.extend([0, 0]);
+            c
+        };
+        let (layers, _) = super::container(&container(&colr_v1_shared(4, 6)), true).unwrap();
+        assert!(layers.is_empty(), "5461 visits are within the budget");
+        assert_eq!(
+            super::container(&container(&colr_v1_shared(2, 20)), true).unwrap_err(),
+            Refusal::MalformedPayload,
+            "two million visits are not"
+        );
     }
 
     #[test]

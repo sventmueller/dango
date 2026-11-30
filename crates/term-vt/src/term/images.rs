@@ -87,21 +87,43 @@ impl Terminal {
         drawn
     }
 
-    /// The view line of each row in view and of those up to `MOST_ABOVE` above it, by serial; negative above.
+    /// The view line of each row in view, and of the rows up to `MOST_ABOVE` above it that placements of the screen in
+    /// use are anchored to, by serial; negative above.
     fn view_lines(&self) -> HashMap<u64, isize> {
         let grid = &self.grid;
         let top = grid.history.len() - grid.display_offset;
         let mut lines = HashMap::new();
         for line in 0..self.size.lines {
-            if let Some(row) = grid.row_in_all(top + line) {
-                lines.insert(row.serial, isize::try_from(line).unwrap_or(0));
+            if let Some(serial) = grid.serial_in_all(top + line) {
+                lines.insert(serial, isize::try_from(line).unwrap_or(0));
             }
         }
-        let tallest = self.graphics.placements.iter().map(|p| p.rows).max().unwrap_or(0);
-        let above = usize::try_from(tallest).unwrap_or(0).min(MOST_ABOVE).min(top);
-        for back in 1..=above {
-            if let Some(row) = grid.row_in_all(top - back) {
-                lines.insert(row.serial, -isize::try_from(back).unwrap_or(0));
+        let screen = self.screen();
+        let (mut above, mut reach) = (Vec::new(), 0);
+        for placement in &self.graphics.placements {
+            if let Anchor::Cell { screen: on, serial, .. } = placement.anchor
+                && on == screen
+                && !lines.contains_key(&serial)
+            {
+                above.push(serial);
+                reach = reach.max(placement.rows);
+            }
+        }
+        above.sort_unstable();
+        above.dedup();
+        let mut missing = above.len();
+        let reach = usize::try_from(reach).unwrap_or(0).min(MOST_ABOVE).min(top);
+        for back in 1..=reach {
+            if missing == 0 {
+                break;
+            }
+            #[cfg(test)]
+            count(&ABOVE);
+            if let Some(serial) = grid.serial_in_all(top - back)
+                && above.binary_search(&serial).is_ok()
+            {
+                lines.insert(serial, -isize::try_from(back).unwrap_or(0));
+                missing -= 1;
             }
         }
         lines
@@ -298,30 +320,53 @@ impl Terminal {
         });
     }
 
-    /// Forgets placements anchored to rows the grid no longer has, once the history dropped rows.
-    pub(super) fn prune_placements(&mut self) {
-        if !self
+    /// Forgets the placements and 3D objects of the screen in use whose rows the grid no longer has, once the history
+    /// dropped rows; the global line of the oldest row the others are anchored to, or of the screen's top where none
+    /// is, before which no row carries one.
+    pub(super) fn prune_anchored(&mut self) -> u64 {
+        let screen = self.screen();
+        let grid = &self.grid;
+        let top = grid.dropped + grid.history.len() as u64;
+        let mut anchors: Vec<u64> = self
             .graphics
             .placements
             .iter()
-            .any(|p| matches!(p.anchor, Anchor::Cell { .. }))
-        {
-            return;
-        }
-        let screen = self.screen();
-        let alive: std::collections::HashSet<u64> = self
-            .grid
-            .history
-            .serials()
-            .chain(self.grid.rows.iter().map(|row| row.serial))
+            .filter_map(|placement| match placement.anchor {
+                Anchor::Cell { screen: on, serial, .. } if on == screen => Some(serial),
+                _ => None,
+            })
+            .chain(self.ratty_anchors(screen))
             .collect();
+        if anchors.is_empty() {
+            return top;
+        }
+        #[cfg(test)]
+        count(&SCANS);
+        anchors.sort_unstable();
+        anchors.dedup();
+        let mut alive = vec![false; anchors.len()];
+        for row in grid.rows.iter() {
+            if let Ok(at) = anchors.binary_search(&row.serial) {
+                alive[at] = true;
+            }
+        }
+        let mut oldest = top;
+        for (index, serial) in grid.history.serials().enumerate() {
+            if let Ok(at) = anchors.binary_search(&serial) {
+                alive[at] = true;
+                oldest = oldest.min(grid.global(index));
+            }
+        }
+        let lives = |serial: u64| anchors.binary_search(&serial).is_ok_and(|at| alive[at]);
         self.graphics.remove_placements(
             |placement| match placement.anchor {
-                Anchor::Cell { screen: on, serial, .. } => on == screen && !alive.contains(&serial),
+                Anchor::Cell { screen: on, serial, .. } => on == screen && !lives(serial),
                 _ => false,
             },
             false,
         );
+        self.prune_objects(screen, &lives);
+        oldest
     }
 
     /// Where scrolling `region` of the screen in use by `lines`, up where positive, takes its placements, by index:
@@ -407,7 +452,15 @@ impl Terminal {
         self.graphics.clear_screen(self.screen(), &serials);
     }
 
-    /// Forgets the placements on the alternate screen, as entering it blanks it.
+    /// The keys of the images that show in the view.
+    pub(super) fn shown_images(&self) -> Vec<u64> {
+        let mut keys: Vec<u64> = self.visible_images().iter().map(|image| image.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
+    /// Forgets the placements on the alternate screen, as switching screens does.
     pub(super) fn clear_alternate_images(&mut self) {
         self.graphics.remove_placements(
             |placement| {
@@ -431,5 +484,85 @@ fn colour_number(colour: Color) -> Option<u32> {
         Color::Rgb(r, g, b) => Some(u32::from_be_bytes([0, r, g, b])),
         Color::Named(index) if index < 16 => Some(u32::from(index)),
         Color::Named(_) => None,
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often the rows of the whole grid were looked through for anchors whose rows went.
+    static SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many rows above the view snapshots looked at.
+    static ABOVE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn count(counter: &'static std::thread::LocalKey<std::cell::Cell<usize>>) {
+    counter.set(counter.get() + 1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ABOVE, SCANS};
+    use crate::{Size, Terminal};
+
+    /// One opaque black pixel.
+    const PIXEL: &str = "AAAA/w==";
+
+    fn terminal(history: usize) -> Terminal {
+        let mut terminal = Terminal::new(Size { columns: 20, lines: 4 }, history);
+        terminal.set_cell_pixels(10, 20);
+        terminal
+    }
+
+    #[test]
+    fn leaving_the_alternate_screen_forgets_its_placements() {
+        let mut terminal = terminal(100);
+        terminal.advance(format!("\x1b[?1049h\x1b_Ga=T,f=32,s=1,v=1,q=2;{PIXEL}\x1b\\").as_bytes());
+        assert_eq!(terminal.graphics.placements.len(), 1);
+        terminal.advance(b"\x1b[?1049l");
+        assert!(
+            terminal.graphics.placements.is_empty(),
+            "entering the screen again blanks it, so nothing could show them"
+        );
+    }
+
+    #[test]
+    fn output_into_a_full_history_looks_for_gone_anchors_only_once_the_oldest_may_have_gone() {
+        let mut terminal = terminal(50);
+        terminal.advance(&b"\n".repeat(60));
+        terminal.advance(format!("\x1b_Ga=T,f=32,s=1,v=1,q=2;{PIXEL}\x1b\\").as_bytes());
+        SCANS.set(0);
+        for _ in 0..40 {
+            terminal.advance(b"text\r\n");
+        }
+        assert_eq!(
+            SCANS.get(),
+            0,
+            "the placement's row is still far from the top of the history"
+        );
+        assert_eq!(terminal.graphics.placements.len(), 1);
+        for _ in 0..20 {
+            terminal.advance(b"text\r\n");
+        }
+        assert!(terminal.graphics.placements.is_empty(), "the history dropped its row");
+        assert!(SCANS.get() <= 2, "{}", SCANS.get());
+    }
+
+    #[test]
+    fn a_snapshot_looks_above_the_view_only_as_far_as_a_placement_there_may_reach() {
+        let mut terminal = terminal(1000);
+        terminal.advance(&b"\n".repeat(600));
+        // A virtual placement 500 rows tall, which only placeholders show, and at the cursor a picture of 1 × 800
+        // transparent pixels, 40 rows.
+        terminal.advance(format!("\x1b_Ga=T,U=1,i=1,c=1,r=500,f=32,s=1,v=1,q=2;{PIXEL}\x1b\\").as_bytes());
+        let tall = format!("{}AAA=", "A".repeat(4264));
+        terminal.advance(format!("\x1b_Ga=T,C=1,f=32,s=1,v=800,q=2;{tall}\x1b\\").as_bytes());
+        ABOVE.set(0);
+        assert_eq!(terminal.visible_images().len(), 1);
+        assert_eq!(ABOVE.get(), 0, "the placement in view needs no row above it");
+        terminal.advance(b"\r\n\r\n\r\n\r\n\r\n\r\n");
+        ABOVE.set(0);
+        assert_eq!(terminal.visible_images().len(), 1);
+        assert_eq!(ABOVE.get(), 3, "up to its row three above the view and no further");
     }
 }

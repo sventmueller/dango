@@ -11,6 +11,7 @@ pub mod lane;
 pub mod main_guard;
 pub mod main_thread;
 pub mod memory;
+pub mod panic;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 pub mod priority;

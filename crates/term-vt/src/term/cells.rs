@@ -75,12 +75,14 @@ impl Terminal {
         let top = self.grid.history.len() - self.grid.display_offset;
         let mut runs: Vec<Run> = Vec::new();
         for line in 0..self.size.lines {
-            let Some(row) = self.grid.row_in_all(top + line) else {
+            let Some(extras) = self.grid.extras_in_all(top + line) else {
                 continue;
             };
+            if !extras.iter().any(|(_, extra)| extra.image.is_some()) {
+                continue;
+            }
             let line = isize::try_from(line).unwrap_or(0);
-            let mut parts: Vec<(usize, ImagePart)> = row
-                .extras
+            let mut parts: Vec<(usize, ImagePart)> = extras
                 .iter()
                 .filter_map(|(column, extra)| Some((usize::from(*column), extra.image?)))
                 .collect();
@@ -186,6 +188,7 @@ struct Run {
 #[cfg(test)]
 mod tests {
     use crate::graphics::Pixels;
+    use crate::history::COPIES;
     use crate::term::{Size, Terminal};
 
     #[test]
@@ -205,5 +208,21 @@ mod tests {
             2,
             "the main screen still shows the first"
         );
+    }
+
+    #[test]
+    fn finding_the_images_in_cells_of_the_view_copies_no_row_of_the_history() {
+        let mut terminal = Terminal::new(Size { columns: 10, lines: 4 }, 100);
+        terminal.set_cell_pixels(10, 20);
+        terminal.image_into_cells(Pixels::new(10, 20, vec![0; 800]).unwrap(), (1, 1), [10.0, 20.0]);
+        terminal.advance(&b"\r\n".repeat(20));
+        terminal.grid_mut().scroll_view(10);
+        COPIES.set(0);
+        assert!(terminal.visible_images().is_empty());
+        assert_eq!(COPIES.get(), 0, "with no image in view");
+        terminal.grid_mut().scroll_view(100);
+        COPIES.set(0);
+        assert_eq!(terminal.visible_images().len(), 1);
+        assert_eq!(COPIES.get(), 0, "with one in view");
     }
 }

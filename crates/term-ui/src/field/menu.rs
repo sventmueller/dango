@@ -4,7 +4,8 @@
 //! and ⇧Tab move, Return, → or a click take the selected one, Escape closes it. The selected one shows faint after the
 //! text, as a suggestion does.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -15,9 +16,17 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use term_suggest::{Candidate, Completion};
 
-use super::suggest::LATER;
+use super::suggest::{complete_enough, place_line};
 use crate::TerminalView;
 use crate::kit::{guarded, ns};
+
+thread_local! {
+    /// The line a view's Tab waits for the delayed stage on, and whether it is the one at the shell's prompt.
+    static WAITING_TAB: RefCell<HashMap<u64, (String, bool)>> = RefCell::new(HashMap::new());
+}
+
+/// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
+const TAB_WAITS: std::time::Duration = term_suggest::TIME_LIMIT;
 
 /// How many candidates show at once.
 const SHOWN: usize = 8;
@@ -231,27 +240,68 @@ fn shared_start(names: &[&str]) -> String {
 }
 
 impl TerminalView {
-    /// The candidates for the word being typed in `text`: the delayed stage's where it answered for this text, which
-    /// has the dynamic sources, else the spec's and the paths.
-    fn completion_for(&self, text: &str) -> Completion {
-        let id = self.id();
-        let later = LATER.with(|later| {
-            later
-                .borrow()
-                .get(&id)
-                .filter(|(line, _)| *line == text)
-                .map(|(_, completion)| completion.clone())
-        });
-        later.unwrap_or_else(|| term_suggest::complete(text, &self.cwd(), &term_base::home(), true))
+    /// Every candidate at the place of the word being typed in `text`, which scattered letters choose from: what the
+    /// delayed stage found where it answered for this line, else what the instant stage has.
+    fn every_for(&self, text: &str, completion: &Completion) -> Vec<Candidate> {
+        match self.later_for(text) {
+            Some(later) => later.every,
+            None => self.instant_completion(&place_line(text, completion)).candidates,
+        }
     }
 
-    /// Every candidate at the place of the word being typed in `text`, which scattered letters choose from.
-    fn every_for(&self, text: &str, completion: &Completion) -> Vec<Candidate> {
-        let mut head = text.get(..completion.start).unwrap_or_default().to_string();
-        if completion.word.starts_with('-') {
-            head.push('-');
+    /// The completion of `text` and every candidate at its word's place, as Tab takes them: the delayed stage's, or
+    /// the instant stage's where it lacks no spec and no folder, or with `now` whatever it has.
+    fn completion_now(&self, text: &str, now: bool) -> Option<(Completion, Vec<Candidate>)> {
+        if let Some(later) = self.later_for(text) {
+            return Some((later.completion, later.every));
         }
-        self.completion_for(&head).candidates
+        let completion = self.instant_completion(text);
+        let every = self.instant_completion(&place_line(text, &completion));
+        (now || complete_enough(&completion) && complete_enough(&every)).then_some((completion, every.candidates))
+    }
+
+    /// Tab came before the delayed stage answered for `text`, which it asks for: Tab completes once it answers, or
+    /// with what the instant stage has after `TAB_WAITS`, as long as the line is still the same.
+    fn tab_after_later(&self, raw: bool, text: &str) {
+        let id = self.id();
+        WAITING_TAB.with(|waiting| waiting.borrow_mut().insert(id, (text.to_string(), raw)));
+        self.ask_later(raw, text, true);
+        let line = text.to_string();
+        crate::kit::main_after(TAB_WAITS, move || {
+            if let Some(view) = crate::find(id) {
+                view.run_waiting_tab(&line, true);
+            }
+        });
+    }
+
+    /// Runs the Tab that waits for `line` once the delayed stage answered for it, or with `now` without it; one typed
+    /// at the shell's prompt goes to the shell's own completion where Tapa finds nothing. A Tab is dropped once the
+    /// line changed.
+    pub(super) fn run_waiting_tab(&self, line: &str, now: bool) {
+        let id = self.id();
+        let Some((waited, raw)) = WAITING_TAB.with(|waiting| waiting.borrow().get(&id).cloned()) else {
+            return;
+        };
+        if waited != line {
+            return;
+        }
+        if self.menu_line(raw).as_deref() != Some(line) {
+            WAITING_TAB.with(|waiting| waiting.borrow_mut().remove(&id));
+            return;
+        }
+        let Some((completion, every)) = self.completion_now(line, now) else {
+            return;
+        };
+        WAITING_TAB.with(|waiting| waiting.borrow_mut().remove(&id));
+        if self.complete_with(raw, line, &completion, &every) {
+            if raw {
+                self.raw_suggest();
+            }
+        } else if raw {
+            self.with_session(|session| session.type_bytes(b"\t".to_vec()));
+        } else {
+            objc2_app_kit::NSBeep();
+        }
     }
 
     /// The line the menu completes: the field's text, or with `raw` the line typed at the shell's prompt.
@@ -280,22 +330,31 @@ impl TerminalView {
             Some(rest) => rest.to_string(),
             None => format!("{}{new_word}", "\x7f".repeat(old_word.chars().count())),
         };
-        self.with_session(|session| {
-            session.scroll(term_session::Scroll::Bottom);
-            session.write(keys.into_bytes());
-        });
+        self.with_session(|session| session.type_bytes(keys));
     }
 
     /// ⌃Space, or Tab while no suggestion shows: one candidate takes the word's place; several complete it as far as
     /// those starting with it agree and open the menu, which also lists those the word matches by scattered letters.
     /// With `raw` it completes the line typed at the shell's prompt; whether it found anything, as the shell's own
-    /// completion takes Tab otherwise.
+    /// completion takes Tab otherwise. Before the delayed stage has the spec or the folder it needs, Tab waits for it
+    /// and counts as found.
     pub(crate) fn complete_word(&self, raw: bool) -> bool {
         let Some(text) = self.menu_line(raw) else {
             return false;
         };
-        let completion = self.completion_for(&text);
-        let found = merge(&completion, &self.every_for(&text, &completion));
+        match self.completion_now(&text, false) {
+            Some((completion, every)) => self.complete_with(raw, &text, &completion, &every),
+            None => {
+                self.tab_after_later(raw, &text);
+                true
+            }
+        }
+    }
+
+    /// `complete_word` with the candidates of `completion` and `every` for `text`.
+    fn complete_with(&self, raw: bool, text: &str, completion: &Completion, every: &[Candidate]) -> bool {
+        let text = text.to_string();
+        let found = merge(completion, every);
         match found.as_slice() {
             [] => return false,
             [only] => {
@@ -334,7 +393,7 @@ impl TerminalView {
         let Some(font) = self.field_view().map(|field| field.font()) else {
             return;
         };
-        let completion = self.completion_for(text);
+        let completion = self.completion_for(text, raw);
         let every = self.every_for(text, &completion);
         let found = merge(&completion, &every);
         if found.len() < 2 {
@@ -442,14 +501,22 @@ impl TerminalView {
     /// The line changed while the menu is open: it lists what still fits, or closes once nothing does or another word
     /// is being typed.
     pub(crate) fn menu_follow(&self, text: &str) {
-        if !self.menu_is_open() {
+        let open = self
+            .ivars()
+            .menu
+            .try_borrow()
+            .ok()
+            .and_then(|menu| menu.as_ref().map(|menu| menu.raw));
+        let Some(raw) = open else {
             return;
-        }
-        let completion = self.completion_for(text);
+        };
+        let completion = self.completion_for(text, raw);
+        let every = self.every_for(text, &completion);
         let keep = self.ivars().menu.borrow_mut().as_mut().is_some_and(|menu| {
             if completion.start != menu.start {
                 return false;
             }
+            menu.every = every;
             menu.found = merge(&completion, &menu.every);
             menu.completion = completion;
             menu.selected = 0;

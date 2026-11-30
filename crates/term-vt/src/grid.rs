@@ -185,6 +185,29 @@ impl Grid {
         }
     }
 
+    /// The serial of row `line` counted from the top of the history, the screen's rows after it, without copying the
+    /// row.
+    pub fn serial_in_all(&self, line: usize) -> Option<u64> {
+        match line.checked_sub(self.history.len()) {
+            None => self.history.serial(line),
+            Some(screen) => self.rows.get(screen).map(|row| row.serial),
+        }
+    }
+
+    /// The extras of row `line` counted from the top of the history, the screen's rows after it, without copying the
+    /// row.
+    pub fn extras_in_all(&self, line: usize) -> Option<&[(u16, crate::cell::Extra)]> {
+        match line.checked_sub(self.history.len()) {
+            None => self.history.extras_of(line),
+            Some(screen) => self.rows.get(screen).map(|row| row.extras.as_slice()),
+        }
+    }
+
+    /// The serial of the row the view shows at `line`.
+    pub fn view_serial(&self, line: usize) -> Option<u64> {
+        self.serial_in_all(self.history.len() - self.display_offset + line)
+    }
+
     /// Clears the flag that row `line` wraps into the next.
     pub fn unwrap(&mut self, line: usize) {
         if let Some(row) = self.rows.get_mut(line)

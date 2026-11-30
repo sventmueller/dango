@@ -205,4 +205,13 @@ mod tests {
         assert!(!file.exists(), "the temporary file is gone");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn the_output_waits_for_an_image_longer_than_one_try_of_the_decoder_may_take() {
+        let loader = ViewLoader {
+            local: true,
+            font: String::new(),
+        };
+        assert!(loader.deadline() > splat_decoder::protocol::TIMEOUT);
+    }
 }

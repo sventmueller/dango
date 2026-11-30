@@ -10,7 +10,7 @@ use common::{Harness, command, gone_within, temporary};
 use term_base::Ending;
 use term_session::event::{Notification, Progress, ProgressState};
 use term_session::{
-    Agent, CellFlags, CellSide, Clipboard, Event, Foreground, Key, NamedKey, Options, PasteAction, Point,
+    Agent, CellFlags, CellSide, Clipboard, Event, Foreground, Key, Mark, NamedKey, Options, PasteAction, Point,
     SelectionKind, Size, WorkingDirectory,
 };
 
@@ -154,14 +154,19 @@ fn osc_sequences_and_server_announcements_become_events() {
             clipboard: Clipboard::Clipboard,
             text: "hi".into(),
         },
-        Event::WorkingDirectory(WorkingDirectory {
-            host: String::new(),
-            path: "/tmp/a b".into(),
-        }),
-        Event::DevServer("http://localhost:5173/".into()),
     ];
     for event in &wanted {
         assert!(harness.saw(event), "missing {event:?} in {:?}", harness.events);
+    }
+    let marks = [
+        Mark::WorkingDirectory(WorkingDirectory {
+            host: String::new(),
+            path: "/tmp/a b".into(),
+        }),
+        Mark::DevServer("http://localhost:5173/".into()),
+    ];
+    for mark in &marks {
+        assert!(harness.saw_mark(mark), "missing {mark:?} in {:?}", harness.events);
     }
     assert!(
         !harness
@@ -175,7 +180,8 @@ fn osc_sequences_and_server_announcements_become_events() {
 #[test]
 fn progress_reports_and_notifications_become_events() {
     let dir = temporary("progress");
-    let script = r"printf '\033]9;4;1;40\007\033]9;4;0\033\\\033]9;Build done\007\033]777;notify;cargo;3 failed\007'";
+    // Of two progress reports in one read only the last would come, so the first goes out on its own.
+    let script = r"printf '\033]9;4;1;40\007'; sleep 0.3; printf '\033]9;4;0\033\\\033]9;Build done\007\033]777;notify;cargo;3 failed\007'";
     let mut harness = Harness::start(command("/bin/sh", &["-c", script], &dir), &dir);
     assert!(
         harness.wait_until(|h| h.saw(&Event::Exited(Ending::Code(0)))),
@@ -183,26 +189,26 @@ fn progress_reports_and_notifications_become_events() {
         harness.events
     );
     let wanted = [
-        Event::Progress(Some(Progress {
+        Mark::Progress(Some(Progress {
             state: ProgressState::Normal,
             percent: Some(40),
         })),
-        Event::Progress(None),
-        Event::Notification(Notification {
+        Mark::Progress(None),
+        Mark::Notification(Notification {
             title: None,
             body: "Build done".into(),
             focus: true,
             ..Notification::default()
         }),
-        Event::Notification(Notification {
+        Mark::Notification(Notification {
             title: Some("cargo".into()),
             body: "3 failed".into(),
             focus: true,
             ..Notification::default()
         }),
     ];
-    for event in &wanted {
-        assert!(harness.saw(event), "missing {event:?} in {:?}", harness.events);
+    for mark in &wanted {
+        assert!(harness.saw_mark(mark), "missing {mark:?} in {:?}", harness.events);
     }
 }
 
@@ -338,7 +344,7 @@ fn zsh_integration_marks_commands_and_still_reads_the_users_startup_files() {
     };
     let mut harness = Harness::start(options, &home);
     assert!(
-        harness.wait_until(|h| h.saw(&Event::Prompt)),
+        harness.wait_until(|h| h.saw_mark(&Mark::Prompt)),
         "{:?}",
         harness.session.visible_text()
     );
@@ -346,7 +352,7 @@ fn zsh_integration_marks_commands_and_still_reads_the_users_startup_files() {
         .session
         .write("echo \"marks:$MARK_ENV$MARK_PROFILE$MARK_RC$USER_PRECMD:${ZDOTDIR-unset}\"; (exit 3)\n");
     assert!(
-        harness.wait_until(|h| h.saw(&Event::CommandFinished { exit_code: Some(3) })),
+        harness.wait_until(|h| h.saw_mark(&Mark::CommandFinished { exit_code: Some(3) })),
         "{:?}",
         harness.events
     );
@@ -357,14 +363,14 @@ fn zsh_integration_marks_commands_and_still_reads_the_users_startup_files() {
     );
     let zsh_line = "echo \"marks:$MARK_ENV$MARK_PROFILE$MARK_RC$USER_PRECMD:${ZDOTDIR-unset}\"; (exit 3)";
     assert!(
-        harness.saw(&Event::CommandStarted {
+        harness.saw_mark(&Mark::CommandStarted {
             command: Some(zsh_line.into())
         }),
         "{:?}",
         harness.events
     );
-    let cwd = harness.events.iter().find_map(|event| match event {
-        Event::WorkingDirectory(directory) => Some(directory.clone()),
+    let cwd = harness.marks.iter().find_map(|mark| match mark {
+        Mark::WorkingDirectory(directory) => Some(directory.clone()),
         _ => None,
     });
     let cwd = cwd.expect("zsh reports its directory");
@@ -385,7 +391,7 @@ fn bash_integration(bash: &str) {
     };
     let mut harness = Harness::start(options, &home);
     assert!(
-        harness.wait_until(|h| h.saw(&Event::Prompt)),
+        harness.wait_until(|h| h.saw_mark(&Mark::Prompt)),
         "{:?}",
         harness.session.visible_text()
     );
@@ -394,7 +400,7 @@ fn bash_integration(bash: &str) {
         "echo \"marks:$MARK_PROFILE$MARK_RC:$((USER_TRAP > trap_before)):$((USER_PC > pc_before))\"; (exit 4)\n",
     );
     assert!(
-        harness.wait_until(|h| h.saw(&Event::CommandFinished { exit_code: Some(4) })),
+        harness.wait_until(|h| h.saw_mark(&Mark::CommandFinished { exit_code: Some(4) })),
         "{:?}",
         harness.events
     );
@@ -405,28 +411,29 @@ fn bash_integration(bash: &str) {
     );
     assert!(
         harness
-            .events
+            .marks
             .iter()
-            .any(|event| matches!(event, Event::CommandStarted { command: Some(line) } if line.contains("marks:"))),
+            .any(|mark| matches!(mark, Mark::CommandStarted { command: Some(line) } if line.contains("marks:"))),
         "{:?}",
         harness.events
     );
     harness.events.clear();
+    harness.marks.clear();
     harness.session.write("\n");
-    assert!(harness.wait_until(|h| h.saw(&Event::Prompt)));
+    assert!(harness.wait_until(|h| h.saw_mark(&Mark::Prompt)));
     assert!(
         !harness
-            .events
+            .marks
             .iter()
-            .any(|event| matches!(event, Event::CommandFinished { .. })),
+            .any(|mark| matches!(mark, Mark::CommandFinished { .. })),
         "an empty line is no command: {:?}",
         harness.events
     );
     assert!(
         harness
-            .events
+            .marks
             .iter()
-            .any(|event| matches!(event, Event::WorkingDirectory(d) if d.path == *home))
+            .any(|mark| matches!(mark, Mark::WorkingDirectory(d) if d.path == *home))
     );
 }
 
@@ -526,10 +533,9 @@ fn the_history_scrolls_and_typing_returns_to_the_live_screen() {
     assert_eq!(harness.session.snapshot().display_offset, 0);
     harness.session.scroll(term_session::Scroll::Lines(5));
     assert!(harness.session.key(&Key::text('x')));
-    assert_eq!(
-        harness.session.snapshot().display_offset,
-        0,
-        "typing shows the live screen"
+    assert!(
+        harness.wait_until(|h| h.session.snapshot().display_offset == 0),
+        "typing shows the live screen once the reader thread takes the key"
     );
     assert!(!harness.session.key(&Key::named(NamedKey::Modifier(
         term_session::input::ModifierKey::Shift,
@@ -539,9 +545,8 @@ fn the_history_scrolls_and_typing_returns_to_the_live_screen() {
     harness
         .session
         .wheel(-5, Point { line: 0, column: 0 }, term_session::Modifiers::default());
-    assert_eq!(
-        harness.session.snapshot().display_offset,
-        0,
+    assert!(
+        harness.wait_until(|h| h.session.snapshot().display_offset == 0),
         "without mouse reports the wheel scrolls"
     );
 }
@@ -725,4 +730,53 @@ fn restore_reads_the_bounded_tail_before_the_cursor() {
     assert_eq!(harness.session.restore_rows(2, 1024), ["two", "three"]);
     assert_eq!(harness.session.restore_rows(100, 6), ["three"]);
     assert!(harness.session.restore_rows(100, 5).is_empty());
+}
+
+/// A renderer whose sink panics on the reader thread, which calls it.
+struct Panicking;
+
+impl term_session::FrameSink for Panicking {
+    fn frame_ready(&self) {
+        panic!("a renderer's sink panicked");
+    }
+}
+
+#[test]
+fn a_panic_on_the_reader_thread_ends_the_session_as_any_end_does() {
+    let dir = temporary("reader-panic");
+    let mut harness = Harness::start(command("/bin/sh", &["-c", "sleep 30"], &dir), &dir);
+    let pid = i32::try_from(harness.session.pid()).unwrap();
+    let _source = harness.session.render_to_when_ready(std::sync::Arc::new(Panicking));
+    assert!(
+        harness.wait_until(|h| h.saw(&Event::Exited(Ending::Unknown))),
+        "{:?}",
+        harness.events
+    );
+    assert!(!harness.session.is_running());
+    assert!(
+        harness.wait_until(|h| h.supervisor.is_empty()),
+        "the supervisor forgot the program"
+    );
+    assert!(gone_within(pid, Duration::from_secs(10)), "the program was hung up");
+}
+
+#[test]
+fn a_flood_of_prompts_reaches_the_owner_once_a_read_with_only_the_last_of_each() {
+    let dir = temporary("mark-flood");
+    let flood = dir.join("flood");
+    std::fs::write(&flood, "\x1b]133;A\x07\x1b]133;B\x07".repeat(4096)).unwrap();
+    let mut harness = Harness::start(command("/bin/cat", &[&flood.to_string_lossy()], &dir), &dir);
+    assert!(harness.wait_until(|h| h.saw(&Event::Exited(Ending::Code(0)))));
+    let hops = harness
+        .events
+        .iter()
+        .filter(|event| matches!(event, Event::Marks(_)))
+        .count();
+    assert!((1..=128).contains(&hops), "{hops} events for 8192 marks");
+    assert!(
+        harness.marks.len() <= 2 * hops,
+        "{} marks in {hops} events",
+        harness.marks.len()
+    );
+    assert_eq!(&harness.marks[harness.marks.len() - 2..], &[Mark::Prompt, Mark::Input]);
 }

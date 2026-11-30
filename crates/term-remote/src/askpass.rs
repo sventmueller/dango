@@ -4,10 +4,11 @@
 //! keychain or a sheet at the workspace's window.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,49 @@ pub const TOKEN_VAR: &str = "TAPA_ASKPASS_TOKEN";
 
 /// The longest question or answer taken, far beyond any ssh asks.
 const MOST: u64 = 16 * 1024;
+
+/// How long a helper that connected may take to write its question, which it does at once; until then the next
+/// question waits.
+const READ_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// The name of a process's socket, before its process number.
+const SOCKET_PREFIX: &str = "askpass-";
+
+/// The longest path of a Unix socket on macOS, without the final NUL (R25).
+const MAX_SOCKET_PATH: usize = 103;
+
+/// Where this process listens: a socket of its own in `dir`, so that another instance of the app, as `open -n` starts
+/// one, leaves it alone; in a folder of the user's temporary folder when that path is too long for a socket (R25).
+pub fn socket_path(dir: &Path) -> PathBuf {
+    let name = format!("{SOCKET_PREFIX}{}", std::process::id());
+    let path = dir.join(&name);
+    if path.as_os_str().len() <= MAX_SOCKET_PATH {
+        return path;
+    }
+    std::env::temp_dir().join(&term_base::identity().bundle_id).join(name)
+}
+
+/// Removes the sockets in `dir` whose process is gone, as a quit or a crash leaves them behind; those of instances
+/// that still run stay.
+pub fn remove_stale(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let pid = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_prefix(SOCKET_PREFIX)?.parse::<u32>().ok());
+        let socket = entry.file_type().is_ok_and(|kind| kind.is_socket());
+        if let Some(pid) = pid
+            && socket
+            && pid != std::process::id()
+            && !term_base::system::exists(pid)
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Request {
@@ -143,8 +187,8 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// Listens at `path`, replacing a socket an earlier run left, and hands each question to `asked` on a thread of
-    /// its own.
+    /// Listens at `path`, replacing a socket an earlier process of the same number left, and hands each question to
+    /// `asked` on a thread of its own.
     pub fn start(path: PathBuf, asked: impl Fn(Question) + Send + 'static) -> io::Result<Listener> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -178,6 +222,7 @@ impl Drop for Listener {
 }
 
 fn read(stream: UnixStream) -> Option<Question> {
+    stream.set_read_timeout(Some(READ_TIMEOUT)).ok()?;
     let mut line = String::new();
     BufReader::new(stream.try_clone().ok()?.take(MOST))
         .read_line(&mut line)
@@ -228,5 +273,45 @@ mod tests {
         assert_eq!(ask(silent.path(), "t1", "x").unwrap(), None, "dropped means no answer");
         drop(listener);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn each_instance_has_a_socket_of_its_own_that_fits_a_socket_path() {
+        let own = format!("askpass-{}", std::process::id());
+        assert_eq!(socket_path(Path::new("/c")), Path::new("/c").join(&own));
+        let deep = Path::new("/Users").join("a".repeat(120));
+        let short = socket_path(&deep);
+        assert!(short.as_os_str().len() <= MAX_SOCKET_PATH, "{}", short.display());
+        assert!(short.ends_with(&own));
+    }
+
+    #[test]
+    fn only_the_sockets_of_processes_that_are_gone_are_removed() {
+        let dir = term_base::testing::scratch("askpass-stale");
+        let own = Listener::start(socket_path(&dir), |question| question.answer(Some("own".into()))).unwrap();
+        let gone = dir.join(format!("{SOCKET_PREFIX}{}", i32::MAX));
+        drop(UnixListener::bind(&gone).unwrap());
+        let running = dir.join(format!("{SOCKET_PREFIX}1"));
+        drop(UnixListener::bind(&running).unwrap());
+        let not_a_socket = dir.join(format!("{SOCKET_PREFIX}{}", i32::MAX - 1));
+        std::fs::write(&not_a_socket, "").unwrap();
+        remove_stale(&dir);
+        assert!(!gone.exists());
+        assert!(running.exists() && not_a_socket.exists());
+        assert_eq!(ask(own.path(), "t", "x").unwrap().as_deref(), Some("own"));
+    }
+
+    #[test]
+    fn a_client_that_says_nothing_does_not_hold_up_the_next_question() {
+        let dir = term_base::testing::scratch("remote-askpass-silent");
+        let listener = Listener::start(dir.join("s.sock"), |question| question.answer(Some("yes".into()))).unwrap();
+        let _silent = UnixStream::connect(listener.path()).unwrap();
+        let path = listener.path().to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(ask(&path, "t", "password?").ok().flatten()));
+        let answer = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the next question is answered");
+        assert_eq!(answer.as_deref(), Some("yes"));
     }
 }

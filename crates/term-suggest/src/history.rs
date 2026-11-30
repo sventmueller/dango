@@ -1,14 +1,23 @@
-//! The command history: rows in SQLite for the next start, and all of them in memory for the answers.
+//! The command history: rows in SQLite for the next start, and the newest of them in memory for the answers. The file
+//! is read and written on the disk lane, never on the main thread, which asks the memory only.
 
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, params};
+use term_base::LockIgnoringPoison;
+use term_base::lane::DISK;
 
-use crate::rank::{self, Context};
+use crate::rank::{Context, Index};
 
-/// The most commands kept in memory; older ones stay in the file.
+/// The most commands kept in memory, and in the file from one start to the next.
 const IN_MEMORY: usize = 50_000;
+
+/// How many of the newest commands the ranking weighs, and of those that followed one command.
+const WEIGHED: usize = 20_000;
 
 /// One command as the shell ran it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,11 +36,20 @@ pub struct Entry {
     pub started: u64,
 }
 
+impl Entry {
+    /// Whether it ended well after a command, as what comes next is learnt from.
+    fn follows(&self) -> Option<&str> {
+        self.previous
+            .as_deref()
+            .filter(|_| self.exit_code.is_none_or(|code| code == 0))
+    }
+}
+
 /// The history of every session.
 #[derive(Debug)]
 pub struct History {
-    connection: Option<Connection>,
-    entries: Vec<Entry>,
+    memory: Arc<Mutex<Memory>>,
+    store: Option<Arc<Store>>,
 }
 
 /// Now in seconds since 1970.
@@ -40,64 +58,44 @@ pub(crate) fn now() -> u64 {
 }
 
 impl History {
-    /// The history in the SQLite file at `path`, made if it does not exist; an unreadable file gives an empty history
-    /// that is only kept in memory.
+    /// The history in the SQLite file at `path`, made if it does not exist: empty at first, with the file's commands
+    /// once the disk lane has read them. An unreadable file leaves a history that is only kept in memory.
     pub fn open(path: &Path) -> History {
-        let connection = path
-            .parent()
-            .and_then(|dir| std::fs::create_dir_all(dir).ok())
-            .and_then(|()| {
-                let connection = Connection::open(path).ok()?;
-                connection
-                    .execute_batch(
-                        "PRAGMA journal_mode = WAL;
-                     CREATE TABLE IF NOT EXISTS commands (
-                        id INTEGER PRIMARY KEY,
-                        line TEXT NOT NULL,
-                        folder TEXT NOT NULL,
-                        branch TEXT,
-                        previous TEXT,
-                        exit_code INTEGER,
-                        started INTEGER NOT NULL
-                     );",
-                    )
-                    .ok()?;
-                Some(connection)
+        let history = History {
+            memory: Arc::new(Mutex::new(Memory::new())),
+            store: Some(Arc::new(Store::new(path))),
+        };
+        let memory = history.memory.clone();
+        if let Some(store) = &history.store {
+            store.queue(move |store| {
+                let loaded = Memory::of(store.load());
+                let mut memory = memory.lock_ignoring_poison();
+                let recorded = std::mem::replace(&mut *memory, loaded);
+                for entry in recorded.entries {
+                    memory.push(entry);
+                }
             });
-        let entries = connection.as_ref().map(load).unwrap_or_default();
-        History { connection, entries }
+        }
+        history
     }
 
     /// An empty history in memory only, for tests.
     pub fn in_memory() -> History {
         History {
-            connection: None,
-            entries: Vec::new(),
+            memory: Arc::new(Mutex::new(Memory::new())),
+            store: None,
         }
     }
 
-    /// Keeps `entry`, in memory at once and in the file.
+    /// Keeps `entry`, in memory at once and in the file soon after.
     pub fn record(&mut self, entry: Entry) {
         if entry.line.trim().is_empty() {
             return;
         }
-        if let Some(connection) = &self.connection {
-            let _ = connection.execute(
-                "INSERT INTO commands (line, folder, branch, previous, exit_code, started) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    entry.line,
-                    entry.folder.to_string_lossy(),
-                    entry.branch,
-                    entry.previous,
-                    entry.exit_code,
-                    i64::try_from(entry.started).unwrap_or(i64::MAX)
-                ],
-            );
+        if let Some(store) = &self.store {
+            store.write_soon(entry.clone());
         }
-        if self.entries.len() >= IN_MEMORY {
-            self.entries.remove(0);
-        }
-        self.entries.push(entry);
+        self.memory.lock_ignoring_poison().push(entry);
     }
 
     /// The best command starting with `prefix` in `context`, to show after what was typed.
@@ -105,28 +103,23 @@ impl History {
         if prefix.trim().is_empty() {
             return None;
         }
-        rank::best(&self.entries, context, now(), |line| {
-            line.starts_with(prefix) && line != prefix
-        })
+        self.memory.lock_ignoring_poison().recent.best_starting(prefix, context)
     }
 
     /// The command most likely to come next in `context` without any input (F210): what followed the previous
     /// command most often, in the same folder before anywhere.
     pub fn next_command(&self, context: &Context) -> Option<String> {
         let previous = context.previous.as_deref()?;
-        let followers: Vec<Entry> = self
-            .entries
-            .iter()
-            .filter(|entry| entry.previous.as_deref() == Some(previous) && entry.exit_code.is_none_or(|c| c == 0))
-            .cloned()
-            .collect();
-        rank::best(&followers, context, now(), |line| line != previous)
+        let memory = self.memory.lock_ignoring_poison();
+        memory.followers.get(previous)?.index.best_except(previous, context)
     }
 
     /// The commands containing `needle`, newest first, at most `limit`, as ⌃R lists them.
     pub fn search(&self, needle: &str, limit: usize) -> Vec<String> {
         let mut seen = std::collections::HashSet::new();
-        self.entries
+        self.memory
+            .lock_ignoring_poison()
+            .entries
             .iter()
             .rev()
             .filter(|entry| entry.line.contains(needle))
@@ -138,22 +131,299 @@ impl History {
 
     /// How many commands are in memory.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.memory.lock_ignoring_poison().entries.len()
     }
 
     /// Whether no command is in memory.
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
+    }
+
+    /// Waits at most `limit` until the file's commands are read and every command recorded is written, as quitting
+    /// does; whether they are.
+    pub fn settle(&self, limit: Duration) -> bool {
+        let Some(store) = &self.store else { return true };
+        let until = Instant::now() + limit;
+        while store.busy.load(Ordering::SeqCst) > 0 {
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        true
     }
 }
 
-fn load(connection: &Connection) -> Vec<Entry> {
-    let Ok(mut statement) = connection
-        .prepare("SELECT line, folder, branch, previous, exit_code, started FROM commands ORDER BY id DESC LIMIT ?1")
-    else {
-        return Vec::new();
-    };
-    let rows = statement.query_map(params![i64::try_from(IN_MEMORY).unwrap_or(i64::MAX)], |row| {
+/// The commands in memory, oldest first, with what ranks them.
+#[derive(Debug)]
+struct Memory {
+    entries: VecDeque<Entry>,
+    /// The number of the first entry; each one gets the next.
+    first: u64,
+    /// When a run weighs 1 in the indices.
+    reference: u64,
+    /// The newest `WEIGHED` entries.
+    recent: Index,
+    /// Per command, the newest `WEIGHED` of those that ended well after it.
+    followers: HashMap<String, Followers>,
+}
+
+#[derive(Debug)]
+struct Followers {
+    index: Index,
+    /// The numbers of the entries in `index`, oldest first.
+    numbers: VecDeque<u64>,
+}
+
+impl Memory {
+    fn new() -> Memory {
+        let reference = now();
+        Memory {
+            entries: VecDeque::new(),
+            first: 0,
+            reference,
+            recent: Index::new(reference),
+            followers: HashMap::new(),
+        }
+    }
+
+    /// The memory of `entries`, oldest first.
+    fn of(entries: Vec<Entry>) -> Memory {
+        let mut memory = Memory::new();
+        for entry in entries {
+            memory.push(entry);
+        }
+        memory
+    }
+
+    fn push(&mut self, mut entry: Entry) {
+        // A run dated ahead, as after the clock was set back, counts as now, so that its weight stays finite.
+        entry.started = entry.started.min(now());
+        let number = self.first + self.entries.len() as u64;
+        self.recent.add(&entry);
+        if let Some(previous) = entry.follows() {
+            let reference = self.reference;
+            let followers = self.followers.entry(previous.to_string()).or_insert_with(|| Followers {
+                index: Index::new(reference),
+                numbers: VecDeque::new(),
+            });
+            followers.index.add(&entry);
+            followers.numbers.push_back(number);
+            if followers.numbers.len() > WEIGHED
+                && let Some(oldest) = followers.numbers.pop_front()
+                && let Some(old) = oldest
+                    .checked_sub(self.first)
+                    .and_then(|at| usize::try_from(at).ok())
+                    .and_then(|at| self.entries.get(at))
+            {
+                followers.index.remove(old);
+            }
+        }
+        self.entries.push_back(entry);
+        if self.entries.len() > WEIGHED
+            && let Some(leaving) = self.entries.get(self.entries.len() - WEIGHED - 1)
+        {
+            self.recent.remove(leaving);
+        }
+        if self.entries.len() > IN_MEMORY {
+            self.forget_oldest();
+        }
+    }
+
+    fn forget_oldest(&mut self) {
+        let number = self.first;
+        let Some(oldest) = self.entries.pop_front() else {
+            return;
+        };
+        self.first += 1;
+        let Some(previous) = oldest.follows() else {
+            return;
+        };
+        if let Some(followers) = self.followers.get_mut(previous)
+            && followers.numbers.front() == Some(&number)
+        {
+            followers.numbers.pop_front();
+            followers.index.remove(&oldest);
+            if followers.index.is_empty() {
+                self.followers.remove(previous);
+            }
+        }
+    }
+}
+
+/// The SQLite file and the commands waiting to go into it.
+#[derive(Debug)]
+struct Store {
+    path: PathBuf,
+    link: Mutex<Link>,
+    waiting: Mutex<Vec<Entry>>,
+    /// A job that writes `waiting` is queued.
+    writing: AtomicBool,
+    /// Jobs queued on the disk lane and not done yet.
+    busy: AtomicUsize,
+}
+
+#[derive(Debug)]
+enum Link {
+    Closed,
+    Open(Connection),
+    /// The file could not be opened; the history stays in memory.
+    Broken,
+}
+
+impl Store {
+    fn new(path: &Path) -> Store {
+        Store {
+            path: path.to_path_buf(),
+            link: Mutex::new(Link::Closed),
+            waiting: Mutex::new(Vec::new()),
+            writing: AtomicBool::new(false),
+            busy: AtomicUsize::new(0),
+        }
+    }
+
+    /// Runs `job` on the disk lane; whether the lane took it.
+    fn queue(self: &Arc<Self>, job: impl FnOnce(&Store) + Send + 'static) -> bool {
+        self.busy.fetch_add(1, Ordering::SeqCst);
+        let store = self.clone();
+        let queued = DISK.try_run(move || {
+            let done = DoneOnDrop(store.clone());
+            job(&store);
+            drop(done);
+        });
+        if let Err(refused) = queued {
+            self.busy.fetch_sub(1, Ordering::SeqCst);
+            term_base::diag::report(
+                "keeping the command history",
+                format!("the disk lane refused: {refused:?}"),
+            );
+        }
+        queued.is_ok()
+    }
+
+    fn write_soon(self: &Arc<Self>, entry: Entry) {
+        self.waiting.lock_ignoring_poison().push(entry);
+        if self.writing.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let queued = self.queue(|store| {
+            store.writing.store(false, Ordering::SeqCst);
+            let batch = std::mem::take(&mut *store.waiting.lock_ignoring_poison());
+            if batch.is_empty() {
+                return;
+            }
+            let mut link = store.link.lock_ignoring_poison();
+            if let Some(connection) = store.connection(&mut link)
+                && let Err(error) = write(connection, &batch)
+            {
+                term_base::diag::report("writing the command history", error);
+            }
+        });
+        if !queued {
+            self.writing.store(false, Ordering::SeqCst);
+        }
+    }
+
+    /// The open file, opened now if it was not; none if it cannot be.
+    fn connection<'l>(&self, link: &'l mut Link) -> Option<&'l mut Connection> {
+        if matches!(link, Link::Closed) {
+            *link = match connect(&self.path) {
+                Ok(connection) => Link::Open(connection),
+                Err(error) => {
+                    term_base::diag::report(
+                        "opening the command history",
+                        format!("{}: {error}", self.path.display()),
+                    );
+                    Link::Broken
+                }
+            };
+        }
+        match link {
+            Link::Open(connection) => Some(connection),
+            Link::Closed | Link::Broken => None,
+        }
+    }
+
+    /// The file's newest commands, oldest first, after the older ones are dropped from it.
+    fn load(&self) -> Vec<Entry> {
+        let mut link = self.link.lock_ignoring_poison();
+        let Some(connection) = self.connection(&mut link) else {
+            return Vec::new();
+        };
+        if let Err(error) = prune(connection, IN_MEMORY) {
+            term_base::diag::report("pruning the command history", error);
+        }
+        read(connection, IN_MEMORY).unwrap_or_else(|error| {
+            term_base::diag::report("reading the command history", error);
+            Vec::new()
+        })
+    }
+}
+
+/// Counts a job of the disk lane done, even one that panicked.
+struct DoneOnDrop(Arc<Store>);
+
+impl Drop for DoneOnDrop {
+    fn drop(&mut self) {
+        self.0.busy.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+fn connect(path: &Path) -> Result<Connection, String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    }
+    let connection = Connection::open(path).map_err(|error| error.to_string())?;
+    connection
+        .execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE TABLE IF NOT EXISTS commands (
+                id INTEGER PRIMARY KEY,
+                line TEXT NOT NULL,
+                folder TEXT NOT NULL,
+                branch TEXT,
+                previous TEXT,
+                exit_code INTEGER,
+                started INTEGER NOT NULL
+             );",
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(connection)
+}
+
+fn write(connection: &mut Connection, batch: &[Entry]) -> rusqlite::Result<()> {
+    let transaction = connection.transaction()?;
+    {
+        let mut insert = transaction.prepare_cached(
+            "INSERT INTO commands (line, folder, branch, previous, exit_code, started) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for entry in batch {
+            insert.execute(params![
+                entry.line,
+                entry.folder.to_string_lossy(),
+                entry.branch,
+                entry.previous,
+                entry.exit_code,
+                i64::try_from(entry.started).unwrap_or(i64::MAX)
+            ])?;
+        }
+    }
+    transaction.commit()
+}
+
+/// Drops all but the newest `keep` commands from the file.
+fn prune(connection: &Connection, keep: usize) -> rusqlite::Result<usize> {
+    connection.execute(
+        "DELETE FROM commands WHERE id < (SELECT MIN(id) FROM (SELECT id FROM commands ORDER BY id DESC LIMIT ?1))",
+        params![i64::try_from(keep).unwrap_or(i64::MAX)],
+    )
+}
+
+/// The newest `most` commands of the file, oldest first.
+fn read(connection: &Connection, most: usize) -> rusqlite::Result<Vec<Entry>> {
+    let mut statement = connection
+        .prepare("SELECT line, folder, branch, previous, exit_code, started FROM commands ORDER BY id DESC LIMIT ?1")?;
+    let rows = statement.query_map(params![i64::try_from(most).unwrap_or(i64::MAX)], |row| {
         Ok(Entry {
             line: row.get(0)?,
             folder: PathBuf::from(row.get::<_, String>(1)?),
@@ -162,57 +432,12 @@ fn load(connection: &Connection) -> Vec<Entry> {
             exit_code: row.get(4)?,
             started: u64::try_from(row.get::<_, i64>(5)?).unwrap_or(0),
         })
-    });
-    let mut entries: Vec<Entry> = rows.map(|rows| rows.flatten().collect()).unwrap_or_default();
+    })?;
+    let mut entries: Vec<Entry> = rows.flatten().collect();
     entries.reverse();
-    entries
+    Ok(entries)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(line: &str, folder: &str, previous: Option<&str>, started: u64) -> Entry {
-        Entry {
-            line: line.into(),
-            folder: folder.into(),
-            branch: Some("main".into()),
-            previous: previous.map(Into::into),
-            exit_code: Some(0),
-            started,
-        }
-    }
-
-    #[test]
-    fn the_history_survives_a_restart() {
-        let dir = term_base::testing::scratch("suggest-history");
-        let path = dir.join("history.sqlite");
-        let mut history = History::open(&path);
-        history.record(entry("cargo test", "/p", None, now()));
-        drop(history);
-        let history = History::open(&path);
-        assert_eq!(history.len(), 1);
-        assert_eq!(history.search("cargo", 5), ["cargo test"]);
-    }
-
-    #[test]
-    fn suggestions_prefer_this_folder_and_the_next_command_follows_the_previous() {
-        let mut history = History::in_memory();
-        let now = now();
-        history.record(entry("git status", "/a", None, now - 100));
-        history.record(entry("git stash", "/b", None, now - 50));
-        history.record(entry("git add -A", "/a", Some("git status"), now - 40));
-        history.record(entry("git commit", "/a", Some("git add -A"), now - 30));
-        history.record(entry("git commit", "/a", Some("git add -A"), now - 20));
-        let here = Context {
-            folder: "/a".into(),
-            branch: Some("main".into()),
-            previous: Some("git add -A".into()),
-            exit_code: Some(0),
-        };
-        assert_eq!(history.suggest("git st", &here).as_deref(), Some("git status"));
-        assert_eq!(history.next_command(&here).as_deref(), Some("git commit"));
-        assert_eq!(history.suggest("", &here), None);
-        assert_eq!(history.suggest("git status", &here), None, "nothing to add");
-    }
-}
+#[path = "history_tests.rs"]
+mod tests;

@@ -24,7 +24,6 @@ mod styled;
 pub(crate) struct Own {
     pub(crate) terminal: Terminal,
     pub(crate) selection: Option<Selection>,
-    pub(crate) focused: bool,
     /// When the program began a synchronized update (mode 2026) that has not ended.
     pub(crate) sync_since: Option<std::time::Instant>,
     /// The search the user runs, with its matches.
@@ -52,7 +51,6 @@ impl Own {
         Own {
             terminal,
             selection: None,
-            focused: true,
             sync_since: None,
             search: None,
             blocks: blocks::Blocks::default(),
@@ -483,5 +481,15 @@ mod tests {
         let cells = &snapshot.rows[0];
         assert_eq!((cells[0].ch, cells[0].zero_width.len()), (' ', 0));
         assert_eq!((cells[1].ch, cells[1].zero_width.clone()), ('e', vec!['\u{301}']));
+    }
+
+    #[test]
+    fn a_frame_reads_as_the_same_text_as_the_screen() {
+        let mut terminal = Terminal::new(Size { columns: 10, lines: 3 }, 0);
+        terminal.advance("日本x  \r\ne\u{301}\x1b[31m red\x1b[m\r\n\x1b[5C12345".as_bytes());
+        let own = Own::new(terminal);
+        let text = own.visible_text();
+        assert_eq!(text, ["日本x", "e\u{301} red", "     12345"]);
+        assert_eq!(own.snapshot(&Palette::default()).visible_text(), text);
     }
 }

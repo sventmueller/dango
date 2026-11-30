@@ -1,7 +1,14 @@
 //! The branch of a folder's repository, read from the files in `.git` (E16): no `git` runs, so nothing a project
 //! configures, such as an fsmonitor hook, runs for the sidebar or the input field's chips.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+thread_local! {
+    /// The branches the main thread read in this turn of its run loop, by folder.
+    static THIS_TURN: RefCell<Option<HashMap<PathBuf, Option<String>>>> = const { RefCell::new(None) };
+}
 
 /// The `.git` folder of the repository `folder` is in, following a worktree's or submodule's `gitdir:` file.
 fn git_dir(folder: &Path) -> Option<PathBuf> {
@@ -26,9 +33,25 @@ fn git_dir(folder: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The branch checked out in the repository `folder` is in; the first seven digits of the commit when none is.
+/// The branch checked out in the repository `folder` is in; the first seven digits of the commit when none is. The main
+/// thread reads a folder's once per turn of its run loop, as every prompt and directory a shell reports asks for it.
 pub fn branch(folder: &Path) -> Option<String> {
-    head_branch(&git_dir(folder)?)
+    if objc2::MainThreadMarker::new().is_none() {
+        return head_branch(&git_dir(folder)?);
+    }
+    if let Some(known) = THIS_TURN.with(|turn| turn.borrow().as_ref().and_then(|turn| turn.get(folder).cloned())) {
+        return known;
+    }
+    let found = git_dir(folder).and_then(|dir| head_branch(&dir));
+    THIS_TURN.with(|turn| {
+        let mut turn = turn.borrow_mut();
+        if turn.is_none() {
+            crate::kit::main_soon(|| THIS_TURN.with(|turn| drop(turn.borrow_mut().take())));
+        }
+        turn.get_or_insert_with(HashMap::new)
+            .insert(folder.to_path_buf(), found.clone());
+    });
+    found
 }
 
 /// A working tree of a repository: its folder and the branch checked out there.

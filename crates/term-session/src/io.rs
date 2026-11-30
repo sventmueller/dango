@@ -1,10 +1,12 @@
 //! The reader thread: the gather stage's batches of PTY output into the emulator and the scanner, typed input and the
 //! emulator's replies out.
 //!
-//! Every batch also went through `Scanner` in the gather stage, which needs the raw bytes for OSC 7, OSC 133 and server
-//! addresses; its marks are reported once the batch is parsed. The thread reserves the screen for a batch and parses at
-//! most `MAX_LOCKED_READ` bytes at a time under the lock. Reading the PTY is the gather stage's (`gather.rs`), so the
-//! program writes on while a batch is parsed.
+//! The thread reserves the screen for a batch and parses at most `MAX_LOCKED_READ` bytes at a time under the lock, then
+//! runs the batch through `Scanner`, which needs the raw bytes for OSC 7, OSC 133 and server addresses, without it; the
+//! batch's marks go to the owner together once it is parsed. Reading the PTY is the gather stage's (`gather.rs`), so
+//! the program writes on while a batch is parsed and scanned. A read or decode the graphics protocols wait for runs on
+//! a lane (`loads.rs`); until it is done, the output after it stays with the gather stage and, beyond its ring, in the
+//! PTY.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Write};
@@ -19,12 +21,14 @@ use term_base::LockIgnoringPoison;
 
 use polling::{Event as Interest, Events, Poller};
 use term_base::{Ending, ProcessId, Spawner};
+use term_vt::Scanner;
 
 use crate::event::{Clipboard, Event};
 use crate::fair::FairMutex;
 use crate::gather::{Batch, Gather};
+use crate::loads::Loads;
 use crate::pty::Pty;
-use crate::session::{Shared, ViewUpdate};
+use crate::session::{Input, Shared, ViewUpdate};
 
 /// The keys the poller reports the PTY and the program's end under.
 const PTY_KEY: usize = 0;
@@ -62,10 +66,9 @@ const MAX_QUEUED_WRITES: usize = 4096;
 pub(crate) struct Reader {
     pty: Pty,
     shared: Arc<Shared>,
-    inbox: Receiver<Vec<u8>>,
+    inbox: Receiver<Input>,
     poller: Arc<Poller>,
-    /// What the scanner found in the batches parsed since the last dispatch.
-    marks: Vec<term_vt::Mark>,
+    scanner: Scanner,
     /// Packing the history since the program went quiet freed memory, which goes back to macOS once it is done.
     packed: bool,
     pending: VecDeque<Vec<u8>>,
@@ -77,16 +80,46 @@ pub(crate) struct Reader {
     gather: Option<Gather>,
     /// The gather stage reported the PTY closed, so no output follows.
     closed: bool,
+    loads: Loads,
+}
+
+/// What ending a session does even where its threads panicked: the owner hears once that it ended, and the supervisor
+/// forgets the program, as it would otherwise try to end it again when the app quits.
+struct Farewell {
+    shared: Arc<Shared>,
+    spawner: Arc<dyn Spawner>,
+    process: ProcessId,
+    said: bool,
+}
+
+impl Farewell {
+    fn say(&mut self, ending: Ending) {
+        if std::mem::replace(&mut self.said, true) {
+            return;
+        }
+        self.shared.running.store(false, std::sync::atomic::Ordering::Release);
+        // A renderer's sink runs here, which must not keep the owner from hearing of the end.
+        let _ = term_base::lane::contained(|| self.shared.wake());
+        self.shared.emit(Event::Exited(ending));
+    }
+}
+
+impl Drop for Farewell {
+    fn drop(&mut self) {
+        self.say(Ending::Unknown);
+        self.spawner.forget(self.process);
+    }
 }
 
 impl Reader {
-    pub(crate) fn new(pty: Pty, shared: Arc<Shared>, inbox: Receiver<Vec<u8>>, poller: Arc<Poller>) -> Reader {
+    pub(crate) fn new(pty: Pty, shared: Arc<Shared>, inbox: Receiver<Input>, poller: Arc<Poller>) -> Reader {
         Reader {
             pty,
             shared,
             inbox,
+            loads: Loads::new(Arc::clone(&poller)),
             poller,
-            marks: Vec::new(),
+            scanner: Scanner::new(),
             packed: false,
             pending: VecDeque::new(),
             written: 0,
@@ -97,15 +130,27 @@ impl Reader {
         }
     }
 
-    /// Runs the reader on a thread of its own until the program ends, then reports that and forgets it.
+    /// Runs the reader on a thread of its own until the program ends, then reports that and forgets it; also where
+    /// the reader or the gather stage panicked.
     pub(crate) fn start(self, spawner: Arc<dyn Spawner>, process: ProcessId) -> std::io::Result<()> {
         std::thread::Builder::new()
             .name("terminal-reader".into())
             .spawn(move || {
                 term_base::priority::set_qos(term_base::priority::Qos::UserInitiated);
+                let mut farewell = Farewell {
+                    shared: Arc::clone(&self.shared),
+                    spawner,
+                    process,
+                    said: false,
+                };
                 let mut reader = self;
-                let status = reader.serve();
-                reader.finish(status, spawner.as_ref(), process);
+                let status = term_base::lane::contained(|| reader.serve()).unwrap_or_else(|| {
+                    term_base::diag::report("a terminal's reader thread", "it panicked, so the session ends");
+                    None
+                });
+                if term_base::lane::contained(|| reader.finish(status, &mut farewell)).is_none() {
+                    term_base::diag::report("ending a terminal session", "it panicked");
+                }
             })
             .map(drop)
     }
@@ -125,17 +170,7 @@ impl Reader {
         let mut registered = (interest.readable, interest.writable);
         let mut ended = false;
         let status = loop {
-            let deadline = self.sync_deadline();
-            let packing = self.quiet_since.map(|since| since + IDLE);
-            let frame = self.shared.own.lock().terminal.next_animation();
-            let wake_at = [deadline, packing, self.show_by, frame].into_iter().flatten().min();
-            let mut timeout = wake_at.map(|at| at.saturating_duration_since(Instant::now()));
-            if self.gather.as_ref().is_some_and(|gather| !gather.may_sleep()) {
-                timeout = Some(std::time::Duration::ZERO);
-            }
-            if ended {
-                timeout = Some(timeout.map_or(REAP_AGAIN, |timeout| timeout.min(REAP_AGAIN)));
-            }
+            let timeout = self.timeout(ended);
             events.clear();
             let waited = self.poller.wait(&mut events, timeout);
             if let Some(gather) = &self.gather {
@@ -147,31 +182,9 @@ impl Reader {
                 }
                 break None;
             }
-            let update = std::mem::take(&mut *self.shared.view_update.lock_ignoring_poison());
-            self.apply_view_update(update);
-            if let Ok(bytes) = self.inbox.try_recv() {
-                self.pending.push_back(bytes);
-                self.pending.extend(self.inbox.try_iter());
-                // Give fresh input to the program before parsing a backlog or packing scrollback.
-                self.flush();
-            }
-            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                self.end_synchronized_update();
-            }
-            if self.show_by.is_some_and(|at| Instant::now() >= at) {
-                self.show_by = None;
-                self.shared.wake();
-            }
-            if packing.is_some_and(|at| Instant::now() >= at) {
-                self.pack_history();
-            }
-            if frame.is_some_and(|at| Instant::now() >= at) && self.shared.own.lock().terminal.animate(Instant::now()) {
-                self.shared.wake();
-            }
-            if self.shared.publisher.take_wanted() {
-                self.shared.publisher.publish(&self.shared);
-                self.shared.redraw();
-            }
+            self.serve_owner();
+            self.settle_loads();
+            self.serve_timers();
             let mut exited = None;
             ended |= std::mem::take(&mut ended_early) || events.iter().any(|event| event.key == CHILD_KEY);
             if ended {
@@ -182,6 +195,9 @@ impl Reader {
                 // The program's last words may still be in the PTY: the stage hands them over until it is closed.
                 self.take_last_words();
                 break status;
+            }
+            if self.gather.as_ref().is_some_and(Gather::broken) {
+                break None;
             }
             self.flush();
             interest.writable = !self.pending.is_empty();
@@ -196,9 +212,90 @@ impl Reader {
         status
     }
 
+    /// How long the poller may wait: until the next deadline, at once while a batch waits to be parsed.
+    fn timeout(&mut self, ended: bool) -> Option<std::time::Duration> {
+        let (sync, frame) = {
+            let own = self.shared.own.lock();
+            (
+                own.sync_since.map(|since| since + SYNC_TIMEOUT),
+                own.terminal.next_animation(),
+            )
+        };
+        let packing = self.quiet_since.map(|since| since + IDLE);
+        let wake_at = [sync, packing, self.show_by, frame, self.loads.deadline()]
+            .into_iter()
+            .flatten()
+            .min();
+        let mut timeout = wake_at.map(|at| at.saturating_duration_since(Instant::now()));
+        // While a load is waited for, batches stay with the gather stage, which then need not wake the reader.
+        if !self.loads.waiting() && self.gather.as_ref().is_some_and(|gather| !gather.may_sleep()) {
+            timeout = Some(std::time::Duration::ZERO);
+        }
+        if ended {
+            timeout = Some(timeout.map_or(REAP_AGAIN, |timeout| timeout.min(REAP_AGAIN)));
+        }
+        timeout
+    }
+
+    /// What the owner asked for meanwhile: a size, a frame, and input.
+    fn serve_owner(&mut self) {
+        let update = std::mem::take(&mut *self.shared.view_update.lock_ignoring_poison());
+        self.apply_view_update(update);
+        self.serve_input();
+    }
+
+    /// Hands what the owner sent to the program, and brings the view back to the live screen after what the user
+    /// typed.
+    fn serve_input(&mut self) {
+        let Ok(input) = self.inbox.try_recv() else {
+            return;
+        };
+        let mut typed = false;
+        for input in std::iter::once(input).chain(self.inbox.try_iter()) {
+            typed |= input.typed;
+            self.pending.push_back(input.bytes);
+        }
+        // Give fresh input to the program before parsing a backlog or packing scrollback.
+        self.flush();
+        if typed && self.shared.show_live_screen(&mut self.shared.own.lock()) {
+            self.shared.wake();
+        }
+    }
+
+    /// The synchronized update's end, a frame of output that came amid a burst, packing and animation, where due.
+    fn serve_timers(&mut self) {
+        let now = Instant::now();
+        let (sync_over, animated) = {
+            let mut own = self.shared.own.lock();
+            let sync_over = own.sync_since.is_some_and(|since| now >= since + SYNC_TIMEOUT);
+            let due = own.terminal.next_animation().is_some_and(|at| now >= at);
+            (sync_over, due && own.terminal.animate(now))
+        };
+        if sync_over {
+            self.end_synchronized_update();
+        }
+        if self.show_by.is_some_and(|at| now >= at) {
+            self.show_by = None;
+            self.shared.wake();
+        }
+        if self.quiet_since.is_some_and(|since| now >= since + IDLE) {
+            self.pack_history();
+        }
+        if animated {
+            self.shared.wake();
+        }
+        if self.shared.publisher.take_wanted() {
+            self.shared.publisher.publish(&self.shared);
+            self.shared.redraw();
+        }
+    }
+
     fn apply_view_update(&self, update: ViewUpdate) {
         if let Some(size) = update.resize {
             self.shared.resize(size, self.pty.file());
+        }
+        if update.scroll != 0 {
+            self.shared.scroll(crate::session::Scroll::Lines(update.scroll));
         }
         if update.frame {
             self.shared.wake();
@@ -208,12 +305,14 @@ impl Reader {
     /// Parses a burst before servicing the next owner update, even while the PTY keeps refilling the ring.
     fn take_batches(&mut self) {
         for _ in 0..crate::gather::BUFFERS {
+            if self.loads.waiting() {
+                return;
+            }
             let Some(batch) = self.gather.as_ref().and_then(Gather::try_next) else {
                 return;
             };
             match batch {
-                Batch::Bytes { bytes, settled, marks } => {
-                    self.marks.extend(marks);
+                Batch::Bytes { bytes, settled } => {
                     self.consume(&bytes, settled);
                     if let Some(gather) = &self.gather {
                         gather.give_back(bytes);
@@ -224,13 +323,23 @@ impl Reader {
                     return;
                 }
             }
+            // A key typed meanwhile goes out before the next batch, not after the burst.
+            self.serve_input();
         }
     }
 
     /// Parses what the gather stage still drains after the program ended, until the PTY closes or stays quiet.
     fn take_last_words(&mut self) {
         let started = Instant::now();
-        while !self.closed {
+        loop {
+            if self.loads.waiting() {
+                self.loads.wait();
+                self.settle_loads();
+                continue;
+            }
+            if self.closed {
+                return;
+            }
             // The terminal's side closes once the stage has read what lies in the PTY, so nothing is dropped and the
             // stage sees the end unless a program the ended one left behind still holds it.
             if !crate::sys::wait_readable(self.pty.file(), 0) || started.elapsed() >= LAST_WORDS_AT_MOST {
@@ -240,8 +349,7 @@ impl Reader {
                 return;
             };
             match batch {
-                Some(Batch::Bytes { bytes, settled, marks }) => {
-                    self.marks.extend(marks);
+                Some(Batch::Bytes { bytes, settled }) => {
                     self.consume(&bytes, settled);
                     if let Some(gather) = &self.gather {
                         gather.give_back(bytes);
@@ -254,7 +362,7 @@ impl Reader {
         }
     }
 
-    fn finish(mut self, status: Option<ExitStatus>, spawner: &dyn Spawner, process: ProcessId) {
+    fn finish(mut self, status: Option<ExitStatus>, farewell: &mut Farewell) {
         let ending = match status {
             Some(status) => match (status.code(), status.signal()) {
                 (Some(code), _) => Ending::Code(code),
@@ -276,39 +384,62 @@ impl Reader {
             drop(pending);
             self.apply_view_update(update);
         }
-        self.shared.wake();
-        self.shared.emit(Event::Exited(ending));
+        farewell.say(ending);
         // Dropping the PTY hangs up and waits for the program, which has ended already unless reading failed.
         drop(self.pty);
-        spawner.forget(process);
     }
 
-    /// Parses a batch of output into the screen, and shows it once the program paused or `UNSETTLED` passed.
+    /// Parses a batch of output into the screen, shows it once the program paused or `UNSETTLED` passed, then scans it
+    /// for the marks, which the frame need not wait for.
     fn consume(&mut self, bytes: &[u8], settled: bool) {
         let shared = Arc::clone(&self.shared);
         parse_locked(&shared.own, bytes);
         if !bytes.is_empty() {
             self.quiet_since = Some(Instant::now());
-            let show = {
-                let mut own = shared.own.lock();
-                if let Some(gather) = &self.gather {
-                    gather.set_full_screen(own.terminal.modes().contains(term_vt::term::Modes::ALT_SCREEN));
-                }
-                if own.terminal.modes().contains(term_vt::term::Modes::SYNC) {
-                    let since = *own.sync_since.get_or_insert_with(Instant::now);
-                    since.elapsed() >= SYNC_TIMEOUT
-                } else {
-                    own.sync_since = None;
-                    true
-                }
-            };
-            if show && settled {
-                self.show_by = None;
-                self.shared.wake();
-            } else if show {
-                self.show_by.get_or_insert_with(|| Instant::now() + UNSETTLED);
+            self.parsed(settled);
+        }
+        self.scanner.feed(bytes);
+        self.report_marks();
+    }
+
+    /// What follows output parsed into the screen: the loads it asked for started, its modes published, and the screen
+    /// shown unless a synchronized update or the burst it came in holds it back.
+    fn parsed(&mut self, settled: bool) {
+        let show = {
+            let mut own = self.shared.own.lock();
+            self.loads.start(&mut own.terminal);
+            self.shared.publish_modes(&own);
+            if let Some(gather) = &self.gather {
+                gather.set_full_screen(own.terminal.modes().contains(term_vt::term::Modes::ALT_SCREEN));
             }
-            self.dispatch();
+            if own.terminal.modes().contains(term_vt::term::Modes::SYNC) {
+                let since = *own.sync_since.get_or_insert_with(Instant::now);
+                since.elapsed() >= SYNC_TIMEOUT
+            } else {
+                own.sync_since = None;
+                true
+            }
+        };
+        if show && settled {
+            self.show_by = None;
+            self.shared.wake();
+        } else if show {
+            self.show_by.get_or_insert_with(|| Instant::now() + UNSETTLED);
+        }
+        self.dispatch();
+    }
+
+    /// Hands the screen what came back for the load its output waits for, or gives that load up, and goes on with the
+    /// output held after it.
+    fn settle_loads(&mut self) {
+        if !self.loads.waiting() {
+            return;
+        }
+        let moved = self.loads.settle(&mut self.shared.own.lock().terminal);
+        if moved {
+            self.quiet_since = Some(Instant::now());
+            self.parsed(true);
+            self.report_marks();
         }
     }
 
@@ -324,25 +455,28 @@ impl Reader {
         self.quiet_since = None;
     }
 
-    /// When a synchronized update must show even though the program has not ended it.
-    fn sync_deadline(&self) -> Option<Instant> {
-        self.shared.own.lock().sync_since.map(|since| since + SYNC_TIMEOUT)
-    }
-
     fn end_synchronized_update(&mut self) {
         self.shared.own.lock().sync_since = None;
         self.shared.wake();
         self.dispatch();
     }
 
-    /// Acts on what the emulator and the scanner reported while the screen was locked.
+    /// Acts on what the emulator reported while the screen was locked.
     fn dispatch(&mut self) {
         let reported = self.shared.own.lock().terminal.take_events();
         for event in coalesce(reported) {
             self.on_own_event(event);
         }
-        for mark in std::mem::take(&mut self.marks) {
-            self.shared.emit(mark.into());
+    }
+
+    /// Hands the owner the scanner's marks in one event, once no load holds back the output they came with.
+    fn report_marks(&mut self) {
+        if self.loads.waiting() {
+            return;
+        }
+        let marks = crate::event::net(self.scanner.take_events());
+        if !marks.is_empty() {
+            self.shared.emit(Event::Marks(marks));
         }
     }
 

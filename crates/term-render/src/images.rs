@@ -32,6 +32,7 @@ struct Known {
 #[derive(Default)]
 pub(crate) struct ImageTextures {
     known: HashMap<u64, Known>,
+    unused: crate::release::Unused,
 }
 
 impl std::fmt::Debug for ImageTextures {
@@ -109,6 +110,18 @@ impl ImageTextures {
             }
         }
         layers
+    }
+
+    /// A frame drawn at `now` showed images or not; whether textures wait to go.
+    pub(crate) fn shown(&mut self, any: bool, now: std::time::Instant) -> bool {
+        self.unused.frame(any, now) && !self.known.is_empty()
+    }
+
+    /// Lets go of the textures once frames went without images for a while.
+    pub(crate) fn sweep(&mut self, now: std::time::Instant) {
+        if self.unused.expired(now) {
+            self.known.clear();
+        }
     }
 
     /// The texture of `image`, made where it is new or its pixels changed.
@@ -277,13 +290,34 @@ fn clip(dest: [f64; 4], source: [f64; 4], grid: [f64; 4]) -> Option<([f64; 4], [
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn textures_go_once_frames_went_without_images_for_a_while() {
+        let Some(gpu) = crate::gpu::shared() else { return };
+        let image = Drawn {
+            key: 1,
+            pixels: Arc::new(Pixels::new(1, 1, vec![255, 0, 0, 255]).unwrap()),
+            dest: [0.0, 0.0, 10.0, 10.0],
+            source: [0.0, 0.0, 1.0, 1.0],
+            z: 0,
+        };
+        let mut textures = ImageTextures::default();
+        let placing = (((0.0, 0.0), (10.0, 20.0), (10.0, 20.0)), [0.0, 0.0, 100.0, 100.0]);
+        assert_eq!(textures.layers(gpu.device(), &[image], placing).above.len(), 1);
+        let start = std::time::Instant::now();
+        assert!(!textures.shown(true, start));
+        assert!(textures.shown(false, start), "the first frame without images");
+        textures.sweep(start + crate::release::GRACE / 2);
+        assert_eq!(textures.known.len(), 1, "kept for a quick way back");
+        textures.sweep(start + crate::release::GRACE);
+        assert!(textures.known.is_empty());
+    }
+
     #[test]
     fn an_image_reaching_past_the_grid_is_cut_with_its_source() {
-        let cut = super::clip([-10.0, 0.0, 40.0, 20.0], [0.0, 0.0, 4.0, 2.0], [0.0, 0.0, 20.0, 100.0]);
+        let cut = clip([-10.0, 0.0, 40.0, 20.0], [0.0, 0.0, 4.0, 2.0], [0.0, 0.0, 20.0, 100.0]);
         assert_eq!(cut, Some(([0.0, 0.0, 20.0, 20.0], [1.0, 0.0, 2.0, 2.0])));
-        assert_eq!(
-            super::clip([30.0, 0.0, 10.0, 10.0], [0.0; 4], [0.0, 0.0, 20.0, 20.0]),
-            None
-        );
+        assert_eq!(clip([30.0, 0.0, 10.0, 10.0], [0.0; 4], [0.0, 0.0, 20.0, 20.0]), None);
     }
 }

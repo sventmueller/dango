@@ -2,27 +2,28 @@
 //! `G` commands to transmit images in chunks, directly or from a file, a temporary file or shared memory, as RGB,
 //! RGBA, palette indices or PNG, optionally deflated; to place them at the cursor, relative to another placement or
 //! virtually for Unicode placeholders; to delete them; and to query what the terminal supports. Files and decoding are
-//! the owner's (`Loader`), so a remote session can be refused them and no file format is decoded in this process.
+//! the owner's (`Loader`), so a remote session can be refused them and no file format is decoded in this process; the
+//! owner may do them away from the screen (`term/loads.rs`).
 
 mod animation;
 
 use std::sync::Arc;
 
+use super::loads::Then;
 use super::{Modes, Terminal};
+use crate::graphics::load::{MOST_DATA, Outcome, Source, UNREADABLE, Work};
 use crate::graphics::{Anchor, Graphics, Image, Medium, Pixels, Placement, Screen};
 
-/// The most bytes a transmission may carry before or after inflating.
-const MOST_DATA: usize = 400 << 20;
 /// The deepest chain of relative placements, as the protocol asks for at least 8.
 const MOST_DEPTH: usize = 8;
 
 /// A command's control data.
 #[derive(Debug, Clone, Default)]
-struct Command {
+pub(crate) struct Command {
     action: u8,
     quiet: u32,
     format: u32,
-    medium: u8,
+    pub(super) medium: u8,
     width: u32,
     height: u32,
     size: u32,
@@ -30,7 +31,7 @@ struct Command {
     id: u32,
     number: u32,
     placement: u32,
-    compressed: bool,
+    pub(super) compressed: bool,
     more: bool,
     source: [u32; 4],
     cell_offset: (u32, u32),
@@ -114,7 +115,7 @@ fn parse(control: &[u8]) -> Option<Command> {
 }
 
 /// Why a command failed, as the protocol names it.
-type Failure = &'static str;
+pub(super) type Failure = crate::graphics::load::Failure;
 
 impl Terminal {
     /// An APC string that starts with `G`: a command of kitty's graphics protocol.
@@ -183,16 +184,47 @@ impl Terminal {
         }
     }
 
-    /// A transmission whose last chunk arrived, or a query.
+    /// A transmission whose last chunk arrived, or a query: its data read where it names a file, inflated and decoded,
+    /// at once or by the owner (`start_load`).
     fn graphics_complete(&mut self, loading: Loading) {
         let command = loading.command;
         if command.action == b'q' && command.feature.is_some() {
             return self.graphics_feature_reply(&command);
         }
-        let result = loading
-            .failed
-            .map_or_else(|| self.graphics_load(&command, loading.data), Err);
-        let pixels = match result {
+        if let Some(failure) = loading.failed {
+            return self.graphics_reply(&command, Err(failure));
+        }
+        let medium = match command.medium {
+            b'd' => None,
+            b'f' => Some(Medium::File),
+            b't' => Some(Medium::TemporaryFile),
+            b's' => Some(Medium::SharedMemory),
+            _ => return self.graphics_reply(&command, Err("EINVAL:unknown transmission medium")),
+        };
+        let source = match medium {
+            None => Source::Sent(loading.data),
+            Some(medium) => match String::from_utf8(loading.data) {
+                Ok(name) => Source::Named {
+                    medium,
+                    name,
+                    offset: command.offset.into(),
+                    size: command.size.into(),
+                },
+                Err(_) => return self.graphics_reply(&command, Err(UNREADABLE)),
+            },
+        };
+        let work = Work::Image {
+            source,
+            inflate: command.compressed,
+            decode: command.format == 100,
+        };
+        self.start_load(work, Then::Kitty(Box::new(command)));
+    }
+
+    /// The rest of a transmission once its data was read and decoded: the image stored and placed, a frame added, or
+    /// the query answered.
+    pub(super) fn graphics_loaded(&mut self, command: Command, outcome: Result<Outcome, Failure>) {
+        let pixels = match outcome.and_then(|outcome| self.graphics_pixels(&command, outcome)) {
             Ok(pixels) => pixels,
             Err(failure) => return self.graphics_reply(&command, Err(failure)),
         };
@@ -223,29 +255,12 @@ impl Terminal {
         self.graphics_reply(&command, result);
     }
 
-    /// The pixels of a transmission: read where it names a file, inflated, then as its format says.
-    fn graphics_load(&self, command: &Command, data: Vec<u8>) -> Result<Pixels, Failure> {
-        let data = match command.medium {
-            b'd' => data,
-            b'f' | b't' | b's' => {
-                let medium = match command.medium {
-                    b'f' => Medium::File,
-                    b't' => Medium::TemporaryFile,
-                    _ => Medium::SharedMemory,
-                };
-                let name = String::from_utf8(data).map_err(|_| "EBADF:Failed to read image file")?;
-                self.graphics_loader
-                    .as_ref()
-                    .and_then(|loader| loader.read(medium, &name, command.offset.into(), command.size.into()))
-                    .ok_or("EBADF:Failed to read image file")?
-            }
-            _ => return Err("EINVAL:unknown transmission medium"),
-        };
-        let data = if command.compressed {
-            miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, MOST_DATA)
-                .map_err(|_| "EINVAL:the compressed data does not inflate")?
-        } else {
-            data
+    /// The pixels of a transmission's data, as its format says.
+    fn graphics_pixels(&self, command: &Command, outcome: Outcome) -> Result<Pixels, Failure> {
+        let mut data = match outcome {
+            Outcome::Pixels(pixels) => return Ok(pixels),
+            Outcome::Bytes(data) => data,
+            Outcome::Model(_) => return Err("EINVAL:unknown format"),
         };
         let (width, height) = (command.width, command.height);
         let depth = match command.format {
@@ -254,12 +269,9 @@ impl Terminal {
             16 => 2,
             _ => 1,
         };
-        let mut data = data;
-        if command.format != 100 {
-            // More data than the pixels need is cut, less fails below, as in kitty.
-            let needed = usize::try_from(u64::from(width) * u64::from(height) * depth).unwrap_or(usize::MAX);
-            data.truncate(needed);
-        }
+        // More data than the pixels need is cut, less fails below, as in kitty.
+        let needed = usize::try_from(u64::from(width) * u64::from(height) * depth).unwrap_or(usize::MAX);
+        data.truncate(needed);
         let indexed = |index: u8| {
             let (r, g, b) = self.color_rgb(index);
             [r, g, b]
@@ -288,13 +300,6 @@ impl Terminal {
                     [r, g, b, alpha]
                 })
                 .collect(),
-            100 => {
-                let loader = self
-                    .graphics_loader
-                    .as_ref()
-                    .ok_or("EINVAL:PNG is not supported here")?;
-                return loader.decode(&data).ok_or("EINVAL:the PNG does not decode");
-            }
             _ => return Err("EINVAL:unknown format"),
         };
         Pixels::new(width, height, rgba).ok_or("ENODATA:the data does not match the size")

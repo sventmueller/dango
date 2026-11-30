@@ -229,3 +229,25 @@ fn coverage_counts_the_font_and_its_fallbacks_but_not_last_resort() {
         "no font has the registration block"
     );
 }
+
+#[test]
+fn only_codepoints_of_the_registration_block_look_up_a_registered_glyph() {
+    use term_session::glyph::{Align, Foreground, Frame, Glyph, Size};
+    let glyph = |id| {
+        std::sync::Arc::new(Glyph {
+            id,
+            width: 1,
+            frame: Frame::View {
+                view: [0.0, 0.0, 24.0, 24.0],
+                size: Size::Contain,
+                align: (Align::Center, Align::Center),
+            },
+            layers: Vec::new(),
+            foreground: Foreground::Only,
+        })
+    };
+    // The protocol registers only the block, so 'a' stands for whatever text would cost a lookup.
+    let glossary = std::sync::Arc::new(HashMap::from([('a', glyph(1)), ('\u{100000}', glyph(2))]));
+    assert_eq!(registration(&glossary, '\u{100000}').map(|glyph| glyph.id), Some(2));
+    assert!(registration(&glossary, 'a').is_none());
+}

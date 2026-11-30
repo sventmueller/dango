@@ -1,14 +1,78 @@
-//! The Fig completion specs (MIT, E8): their static part, converted once by `xtask/specs` into `specs/fig.tsv` and
-//! bundled. One line per spec, sorted by name, so a spec is found by bisecting the lines without reading the rest; a
-//! spec is parsed the first time it is asked for and kept.
+//! The Fig completion specs (MIT, E8): their static part, converted once by `xtask/specs` into `specs/fig.tsv`, which
+//! the app ships among its resources. One line per spec, sorted by name; the file is mapped into memory on first use,
+//! so a spec is found by bisecting the lines without reading the rest, and a spec is parsed the first time it is asked
+//! for and kept.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Deserialize;
 
-/// The specs, `name\tjson\n` per line, sorted by name.
-static SPECS: &str = include_str!("../specs/fig.tsv");
+/// The name of the specs file, among the app's resources and in the crate's `specs` folder.
+pub const SPECS_FILE: &str = "fig.tsv";
+
+/// Where `use_specs` said the specs are.
+static GIVEN: OnceLock<PathBuf> = OnceLock::new();
+
+/// Has the specs read from `path`, the app's copy among its resources, instead of the crate's own `specs` folder,
+/// which tests and a program outside the bundle read. Only the first call counts, and only before the first lookup.
+/// The file is mapped on the disk lane, so that the first key does not open it on the main thread.
+pub fn use_specs(path: PathBuf) {
+    let _ = GIVEN.set(path);
+    let _ = term_base::lane::DISK.try_run(|| {
+        specs();
+    });
+}
+
+/// The file the specs are read from: the one given, else the crate's own.
+fn source(given: Option<&Path>) -> PathBuf {
+    given.map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("specs").join(SPECS_FILE),
+        Path::to_path_buf,
+    )
+}
+
+/// The specs, `name\tjson\n` per line, sorted by name; none when their file cannot be read.
+fn specs() -> &'static [u8] {
+    static SPECS: OnceLock<&'static [u8]> = OnceLock::new();
+    SPECS.get_or_init(|| {
+        let path = source(GIVEN.get().map(PathBuf::as_path));
+        map(&path).unwrap_or_else(|error| {
+            term_base::diag::report("reading the command specs", format!("{}: {error}", path.display()));
+            &[]
+        })
+    })
+}
+
+/// The file at `path` mapped read-only for the rest of the process, so only the pages a lookup touches are read and
+/// the kernel may drop them again, as it does with the program's own.
+fn map(path: &Path) -> std::io::Result<&'static [u8]> {
+    use std::os::fd::AsRawFd;
+    let file = crate::disk::open(path)?;
+    let length = usize::try_from(file.metadata()?.len()).map_err(std::io::Error::other)?;
+    if length == 0 {
+        return Ok(&[]);
+    }
+    // SAFETY: A private, read-only mapping of the whole of an open file; the mapping outlives the descriptor, which
+    // closes when `file` is dropped.
+    let mapped = unsafe {
+        libc::mmap(
+            std::ptr::null_mut(),
+            length,
+            libc::PROT_READ,
+            libc::MAP_PRIVATE,
+            file.as_raw_fd(),
+            0,
+        )
+    };
+    if mapped == libc::MAP_FAILED {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: The mapping holds `length` readable bytes and is never unmapped, so the slice may live as long as the
+    // process; its file, the resource of the signed bundle or the crate's own, is not written while a program runs.
+    Ok(unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), length) })
+}
 
 /// A command, or a subcommand of one.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -131,12 +195,17 @@ pub(crate) fn exists(name: &str) -> bool {
 
 /// The JSON of the spec `name`, found by bisecting the sorted lines.
 fn line(name: &str) -> Option<&'static str> {
-    let (mut low, mut high) = (0, SPECS.len());
+    line_in(specs(), name)
+}
+
+/// `line` in `specs`.
+fn line_in<'a>(specs: &'a [u8], name: &str) -> Option<&'a str> {
+    let (mut low, mut high) = (0, specs.len());
     while low < high {
-        let middle = start_of_line(low + (high - low) / 2);
-        let (key, json, end) = entry_at(middle)?;
-        match key.cmp(name) {
-            std::cmp::Ordering::Equal => return Some(json),
+        let middle = start_of_line(specs, low + (high - low) / 2);
+        let (key, json, end) = entry_at(specs, middle)?;
+        match key.cmp(name.as_bytes()) {
+            std::cmp::Ordering::Equal => return std::str::from_utf8(json).ok(),
             std::cmp::Ordering::Less => low = end,
             std::cmp::Ordering::Greater => {
                 if middle == low {
@@ -151,10 +220,18 @@ fn line(name: &str) -> Option<&'static str> {
 
 /// The names of the specs starting with `prefix`, at most `limit`, sorted; sub-specs such as `aws/s3` left out.
 pub(crate) fn names_starting(prefix: &str, limit: usize) -> Vec<&'static str> {
-    let (mut low, mut high) = (0, SPECS.len());
+    names_in(specs(), prefix, limit)
+}
+
+/// `names_starting` in `specs`.
+fn names_in<'a>(specs: &'a [u8], prefix: &str, limit: usize) -> Vec<&'a str> {
+    let prefix = prefix.as_bytes();
+    let (mut low, mut high) = (0, specs.len());
     while low < high {
-        let middle = start_of_line(low + (high - low) / 2);
-        let Some((key, _, end)) = entry_at(middle) else { break };
+        let middle = start_of_line(specs, low + (high - low) / 2);
+        let Some((key, _, end)) = entry_at(specs, middle) else {
+            break;
+        };
         if key < prefix {
             low = end;
         } else if middle == low {
@@ -166,10 +243,12 @@ pub(crate) fn names_starting(prefix: &str, limit: usize) -> Vec<&'static str> {
     let mut names = Vec::new();
     let mut at = low;
     while names.len() < limit
-        && let Some((key, _, end)) = entry_at(at)
+        && let Some((key, _, end)) = entry_at(specs, at)
         && key.starts_with(prefix)
     {
-        if !key.contains('/') {
+        if !key.contains(&b'/')
+            && let Ok(key) = std::str::from_utf8(key)
+        {
             names.push(key);
         }
         at = end;
@@ -177,16 +256,23 @@ pub(crate) fn names_starting(prefix: &str, limit: usize) -> Vec<&'static str> {
     names
 }
 
-fn start_of_line(at: usize) -> usize {
-    SPECS[..at].rfind('\n').map_or(0, |newline| newline + 1)
+fn start_of_line(specs: &[u8], at: usize) -> usize {
+    specs[..at]
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |newline| newline + 1)
 }
 
 /// The name and JSON of the line starting at `at`, and where the next begins.
-fn entry_at(at: usize) -> Option<(&'static str, &'static str, usize)> {
-    let rest = SPECS.get(at..)?;
-    let end = rest.find('\n').map_or(SPECS.len(), |newline| at + newline + 1);
-    let (key, json) = SPECS[at..end].trim_end_matches('\n').split_once('\t')?;
-    Some((key, json, end))
+fn entry_at(specs: &[u8], at: usize) -> Option<(&[u8], &[u8], usize)> {
+    let rest = specs.get(at..)?;
+    let end = rest
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(specs.len(), |newline| at + newline + 1);
+    let line = specs[at..end].strip_suffix(b"\n").unwrap_or(&specs[at..end]);
+    let tab = line.iter().position(|&byte| byte == b'\t')?;
+    Some((&line[..tab], &line[tab + 1..], end))
 }
 
 #[cfg(test)]
@@ -201,18 +287,44 @@ mod tests {
         assert!(exists("cargo") && exists("act") && !exists("zzzz-none"));
         assert!(names_starting("gi", 50).contains(&"git"));
         assert!(names_starting("aws", 50).iter().all(|name| !name.contains('/')));
-        let first = SPECS.split_once('\t').map(|(name, _)| name).unwrap_or_default();
-        assert!(exists(first), "the first line is found too");
+        let first = entry_at(specs(), 0).map(|(name, _, _)| name).unwrap_or_default();
+        assert!(
+            exists(std::str::from_utf8(first).unwrap()),
+            "the first line is found too"
+        );
     }
 
     #[test]
     fn every_line_is_a_spec_in_order() {
         let mut previous = "";
-        for line in SPECS.lines() {
+        for line in std::str::from_utf8(specs()).unwrap().lines() {
             let (name, json) = line.split_once('\t').expect("name and JSON");
             assert!(name > previous, "{name} after {previous}");
             assert!(serde_json::from_str::<Spec>(json).is_ok(), "{name} parses");
             previous = name;
         }
+    }
+
+    /// The app hands over its resources' copy, which the bundle step puts there under `SPECS_FILE`; without it the
+    /// crate's own is read.
+    #[test]
+    fn the_specs_are_read_from_the_path_given_else_from_the_crate() {
+        let own = source(None);
+        assert_eq!(own.file_name().and_then(|name| name.to_str()), Some(SPECS_FILE));
+        assert!(own.is_file(), "{}", own.display());
+        let resources = std::env::temp_dir().join(format!("term-suggest-resources-{}", std::process::id()));
+        std::fs::create_dir_all(&resources).unwrap();
+        let bundled = resources.join(SPECS_FILE);
+        std::fs::copy(&own, &bundled).unwrap();
+        assert_eq!(source(Some(&bundled)), bundled);
+        let mapped = map(&bundled).unwrap();
+        std::fs::remove_dir_all(&resources).unwrap();
+        let git = line_in(mapped, "git").expect("the bundled copy has git");
+        assert!(serde_json::from_str::<Spec>(git).is_ok());
+        assert_eq!(names_in(mapped, "gi", 50), names_starting("gi", 50));
+        assert!(
+            map(&resources.join(SPECS_FILE)).is_err(),
+            "a missing file reads as an error"
+        );
     }
 }

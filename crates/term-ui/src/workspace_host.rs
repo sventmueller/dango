@@ -101,6 +101,11 @@ pub trait TabsHost {
     fn tab_with_key(&self, workspace: WorkspaceId, key: &str) -> Option<TabId>;
     /// Knows `tab` by `key` from now on, as after its file was saved under another name.
     fn rekey_tab(&self, _workspace: WorkspaceId, _tab: TabId, _key: Option<String>) {}
+    /// Whether `tab` is still open, also while its view is out of every window as the window of a workspace off
+    /// screen went.
+    fn holds_tab(&self, _workspace: WorkspaceId, _tab: TabId) -> bool {
+        false
+    }
 }
 
 /// How a tab shows the state and the colour of what it holds.
@@ -316,6 +321,11 @@ pub trait Tabs: AsWorkspace {
     /// Knows `tab` by `key` from now on, as after its file was saved under another name.
     fn rekey_tab(&self, tab: TabId, key: Option<String>) {
         host().rekey_tab(self.as_workspace().0, tab, key);
+    }
+
+    /// Whether `tab` is still open, also while its view is out of every window.
+    fn holds_tab(&self, tab: TabId) -> bool {
+        host().holds_tab(self.as_workspace().0, tab)
     }
 }
 

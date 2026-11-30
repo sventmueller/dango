@@ -3,12 +3,13 @@
 //! the last display frame draws a new frame at once, so an echo is committed within a millisecond and shows with the
 //! next display frame (B1); while frames keep coming, the link paces them. With nothing new for a few display frames it
 //! pauses its link, and a new frame wakes it. `CAMetalDisplayLink`, which E5 names, refuses `nextDrawable` and so
-//! cannot draw between its beats. Atlas, fonts and GPU buffers belong to this thread; the main thread only hands over the layer's
-//! geometry, the colours and the overlay, and the session's reader thread only says that a frame waits.
+//! cannot draw between its beats. Atlases, fonts and GPU buffers belong to this thread, an atlas shared by every
+//! surface with the same face and scale; the main thread only hands over the layer's geometry, the colours and the
+//! overlay, and the session's reader thread only says that a frame waits.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
@@ -18,16 +19,17 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{AnyThread, DefinedClass, Message, define_class, msg_send};
 use objc2_core_foundation::{CFRetained, CFRunLoop, CGRect, CGSize};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop};
-use objc2_metal::{MTLCommandBuffer, MTLDrawable, MTLTexture};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop, NSTimer};
+use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLDrawable, MTLTexture};
 use objc2_quartz_core::{CADisplayLink, CAMetalDrawable, CAMetalLayer};
 use term_base::LockIgnoringPoison;
 use term_session::{FrameSink, FrameSource, Snapshot};
 
+use crate::atlases::Atlas;
 use crate::palette::Theme;
-use crate::render::{Fonts, Overlay};
+use crate::render::Overlay;
 use crate::shape::Typography;
-use crate::sprites::{QuadCanvas, Sprites};
+use crate::sprites::QuadCanvas;
 
 /// How many display frames a surface waits with nothing new before it pauses its link.
 const IDLE_FRAMES: u32 = 3;
@@ -248,6 +250,29 @@ impl Drop for Renderer {
     }
 }
 
+/// What the render thread made and keeps, for the bench and the self-test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counters {
+    /// Pictures of glyphs, line characters, text and underlines drawn into atlases so far.
+    pub rasterized: u64,
+    /// Atlases made so far, and those some surface still draws with.
+    pub atlases: (u64, u64),
+    /// Render pipelines compiled so far.
+    pub pipelines: u64,
+    /// Bytes of the textures and buffers the app's Metal device holds.
+    pub gpu_bytes: usize,
+}
+
+/// What the render thread made and keeps now.
+pub fn counters() -> Counters {
+    Counters {
+        rasterized: crate::sprites::rasterized(),
+        atlases: crate::atlases::counts(),
+        pipelines: crate::gpu::pipelines_made(),
+        gpu_bytes: crate::gpu::shared().map_or(0, |gpu| gpu.device().currentAllocatedSize()),
+    }
+}
+
 fn epoch() -> Instant {
     static EPOCH: OnceLock<Instant> = OnceLock::new();
     *EPOCH.get_or_init(Instant::now)
@@ -320,8 +345,7 @@ fn wake(id: u64) {
 struct Surface {
     shared: Arc<Shared>,
     link: Retained<CADisplayLink>,
-    sprites: Option<Sprites>,
-    fonts: Option<Rc<Fonts>>,
+    atlas: Option<crate::atlases::Shared>,
     face: Option<Face>,
     theme: Option<Theme>,
     geometry: Option<Geometry>,
@@ -364,8 +388,7 @@ fn serve_wakes() {
                 Surface {
                     shared,
                     link,
-                    sprites: None,
-                    fonts: None,
+                    atlas: None,
                     face: None,
                     theme: None,
                     geometry: None,
@@ -455,14 +478,14 @@ impl Surface {
             }
             if let Some(face) = inputs.face.take() {
                 self.face = Some(face);
-                self.fonts = None;
+                self.atlas = None;
             }
             if let Some(geometry) = inputs.geometry.take() {
                 if self
                     .geometry
                     .is_none_or(|old| (old.scale - geometry.scale).abs() > f64::EPSILON)
                 {
-                    self.fonts = None;
+                    self.atlas = None;
                 }
                 self.geometry = Some(geometry);
             }
@@ -520,48 +543,44 @@ impl Surface {
         }
     }
 
+    /// The atlas of the surface's face and scale, shared with every other surface drawing with the same.
+    fn atlas(&mut self, device: &ProtocolObject<dyn MTLDevice>, scale: f64) -> Option<crate::atlases::Shared> {
+        if let Some(atlas) = &self.atlas {
+            return Some(atlas.clone());
+        }
+        let face = self.face.clone().unwrap_or(Face {
+            family: String::new(),
+            size: 13.0,
+            typography: Typography::default(),
+        });
+        let atlas = crate::atlases::shared(device, &face, scale)?;
+        self.atlas = Some(atlas.clone());
+        Some(atlas)
+    }
+
     fn draw(&mut self, drawable: &ProtocolObject<dyn CAMetalDrawable>) -> bool {
         let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal frame"));
         let (Some(theme), Some(geometry)) = (self.theme.clone(), self.geometry) else {
             return false;
         };
         let Some(gpu) = crate::gpu::shared() else { return false };
-        let face = self.face.clone().unwrap_or(Face {
-            family: String::new(),
-            size: 13.0,
-            typography: Typography::default(),
-        });
-        let fonts = self
-            .fonts
-            .get_or_insert_with(|| Rc::new(Fonts::styled(&face.family, face.size, geometry.scale, &face.typography)))
-            .clone();
-        let sprites = match &mut self.sprites {
-            Some(sprites) => sprites,
-            None => match Sprites::new(gpu.device()) {
-                Some(sprites) => self.sprites.insert(sprites),
-                None => return false,
-            },
+        let now = Instant::now();
+        let Some(atlas) = self.atlas(gpu.device(), geometry.scale) else {
+            return false;
         };
+        let mut atlas = atlas.borrow_mut();
+        let Atlas { fonts, sprites } = &mut *atlas;
         let bounds = CGRect::new(objc2_core_foundation::CGPoint::ZERO, geometry.frame.size);
-        let overlay = &self.overlay;
-        let final_line = overlay.final_line.as_ref().map(|(line, text)| (*line, text.as_str()));
-        let drawn = Overlay {
-            focused: overlay.focused,
-            cursor_on: overlay.cursor_on,
-            hide_cursor: overlay.hide_cursor,
-            marked: &overlay.marked,
-            ghost: overlay.ghost.as_ref().map(|(point, text)| (*point, text.as_str())),
-            tint: overlay.tint.as_ref(),
-            final_line,
-            flash: overlay.flash,
-        };
         let quads = match self.frame.as_deref() {
-            Some(screen) => self.lines.quads(sprites, &fonts, &theme, screen, &drawn, bounds),
+            Some(screen) => {
+                let drawn = overlay_of(&self.overlay);
+                self.lines.quads(sprites, fonts, &theme, screen, &drawn, bounds)
+            }
             None => {
                 let paint = |canvas: &mut QuadCanvas| {
                     crate::render::Canvas::fill(canvas, theme.palette.background, 1.0, bounds);
                 };
-                crate::gpu::quads(sprites, &fonts, &paint)
+                crate::gpu::quads(sprites, fonts, &paint)
             }
         };
         let target = drawable.texture();
@@ -569,19 +588,21 @@ impl Surface {
             (geometry.frame.size.width * geometry.scale).round(),
             (geometry.frame.size.height * geometry.scale).round(),
         );
-        let layers = match self.frame.as_deref() {
-            Some(screen) if !screen.images.0.is_empty() => {
+        let screen = self.frame.clone();
+        let images = screen.as_deref().filter(|screen| !screen.images.0.is_empty());
+        let layers = match images {
+            Some(screen) => {
                 let placing = crate::images::placing(&fonts.metrics, geometry.scale, screen);
                 self.images.layers(gpu.device(), &screen.images.0, placing)
             }
-            _ => crate::images::Layers::default(),
+            None => crate::images::Layers::default(),
         };
         // In 3D the frame is drawn into a picture first, which then lies on the surface the camera looks at (F224).
         let camera = self
             .overlay
             .view
             .map(|view| view.0)
-            .or_else(|| self.frame.as_deref().map(|screen| screen.camera.0))
+            .or_else(|| screen.as_deref().map(|screen| screen.camera.0))
             .filter(|camera| camera.kind != term_session::ratty::CameraKind::Flat);
         let picture = camera.and_then(|_| self.surface.picture(gpu.device(), target.width(), target.height()));
         let drawn: &ProtocolObject<dyn MTLTexture> = picture.as_deref().unwrap_or(&target);
@@ -595,31 +616,67 @@ impl Surface {
         ) else {
             return false;
         };
-        if let Some(screen) = self.frame.as_deref().filter(|screen| !screen.objects.0.is_empty()) {
-            let ((origin, cell, measured), grid) = crate::images::placing(&fonts.metrics, geometry.scale, screen);
-            let place = |[x, y, w, h]: [f64; 4]| {
-                let (sx, sy) = (cell.0 / measured.0.max(1.0), cell.1 / measured.1.max(1.0));
-                [origin.0 + x * sx, origin.1 + y * sy, w * sx, h * sy]
-            };
-            self.objects
-                .encode(gpu.device(), &buffer, drawn, screen, (&place, grid));
+        let objects = screen.as_deref().filter(|screen| !screen.objects.0.is_empty());
+        if let Some(screen) = objects {
+            let placing = crate::images::placing(&fonts.metrics, geometry.scale, screen);
+            self.objects.encode(gpu, &buffer, drawn, screen, placing);
         }
         if let (Some(camera), Some(picture)) = (camera, &picture) {
-            self.surface.encode(
-                gpu.device(),
-                &buffer,
-                (&target, picture),
-                &camera,
-                theme.palette.background,
-            );
+            self.surface
+                .encode(gpu, &buffer, (&target, picture), &camera, theme.palette.background);
         }
         let drawable: &ProtocolObject<dyn MTLDrawable> = ProtocolObject::from_ref(drawable);
         buffer.presentDrawable(drawable);
         buffer.commit();
         sprites.uploaded();
         self.shown.clone_from(&self.frame);
+        let images_due = self.images.shown(images.is_some(), now);
+        let objects_due = self.objects.shown(objects.is_some(), now);
+        if self.surface.shown(camera.is_some(), now) || images_due || objects_due {
+            release_later(self.shared.id);
+        }
+        self.sweep(now);
         true
     }
+
+    /// Lets go of the textures and buffers of images, objects and the 3D view that frames went without for a while.
+    fn sweep(&mut self, now: Instant) {
+        self.images.sweep(now);
+        self.objects.sweep(now);
+        self.surface.sweep(now);
+    }
+}
+
+/// The overlay of `state` as the painter takes it.
+fn overlay_of(state: &OverlayState) -> Overlay<'_> {
+    Overlay {
+        focused: state.focused,
+        cursor_on: state.cursor_on,
+        hide_cursor: state.hide_cursor,
+        marked: &state.marked,
+        ghost: state.ghost.as_ref().map(|(point, text)| (*point, text.as_str())),
+        tint: state.tint.as_ref(),
+        final_line: state.final_line.as_ref().map(|(line, text)| (*line, text.as_str())),
+        flash: state.flash,
+    }
+}
+
+/// Has surface `id` let go of what its frames stopped using once that went unused long enough, even when it draws
+/// nothing until then; on the render thread.
+fn release_later(id: u64) {
+    let block = RcBlock::new(move |_: NonNull<NSTimer>| {
+        term_base::guarded((), || {
+            SURFACES.with(|surfaces| {
+                if let Some(surface) = surfaces.borrow_mut().get_mut(&id) {
+                    surface.sweep(Instant::now());
+                }
+            });
+        });
+    });
+    let after = crate::release::GRACE + std::time::Duration::from_millis(100);
+    // SAFETY: The timer goes into the run loop of the render thread, which runs the block; the block touches only that
+    // thread's surfaces, which no caller of the run loop holds borrowed.
+    unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(after.as_secs_f64(), false, &block) };
 }
 
 /// Called on the render thread at each beat of the display link of surface `id`.

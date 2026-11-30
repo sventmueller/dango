@@ -5,13 +5,18 @@
 
 use objc2::DefinedClass;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags};
-use term_session::{Point, Scroll};
+use term_session::{Point, TypedLine};
 
 use super::model::Phase;
 use crate::TerminalView;
 
-/// How long a spec the suggestion needs has to be parsed before the suggestion is looked for again.
-const SPEC_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+/// What a pass over the prompt's line saw: whether the terminal suggests there, and the line with the cursor.
+type Seen = (bool, Option<(TypedLine, Point)>);
+
+thread_local! {
+    /// What the last pass over each view's prompt line saw.
+    static SEEN: std::cell::RefCell<std::collections::HashMap<u64, Seen>> = std::cell::RefCell::default();
+}
 
 /// The suggestion drawn from the cursor on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +44,8 @@ impl TerminalView {
     /// Looks for the suggestion anew after the screen, the shell or the field changed, and draws it; an open menu
     /// follows the line instead, or closes once the prompt is gone.
     pub(crate) fn raw_suggest(&self) {
+        let (id, seen) = (self.id(), self.raw_seen_now());
+        SEEN.with(|kept| kept.borrow_mut().insert(id, seen));
         if self.raw_menu_is_open() {
             match self.raw_line() {
                 Some(text) => self.menu_follow(&text),
@@ -54,6 +61,22 @@ impl TerminalView {
             self.repaint();
         }
         self.raw_menu_as_you_type();
+    }
+
+    /// `raw_suggest` unless the line typed at the prompt and the cursor are as the last pass saw them, as on the
+    /// rearmed frame after a key's echo; whatever else changes the suggestion asks for it itself.
+    pub(crate) fn raw_suggest_if_moved(&self) {
+        let (id, seen) = (self.id(), self.raw_seen_now());
+        if SEEN.with(|kept| kept.borrow().get(&id) != Some(&seen)) {
+            self.raw_suggest();
+        }
+    }
+
+    fn raw_seen_now(&self) -> Seen {
+        (
+            self.raw_mode_suggests(),
+            self.with_session(|session| session.typed_line()).flatten(),
+        )
     }
 
     /// Opens the menu by itself while a word is typed at the prompt, as the settings ask, unless the user closed it
@@ -134,7 +157,7 @@ impl TerminalView {
     }
 
     /// The line typed at the prompt while the terminal suggests there.
-    fn raw_line(&self) -> Option<String> {
+    pub(super) fn raw_line(&self) -> Option<String> {
         if !self.raw_mode_suggests() {
             return None;
         }
@@ -160,19 +183,7 @@ impl TerminalView {
         if room == 0 {
             return None;
         }
-        let (line, missing_spec) = self.instant_line(&text);
-        let Some((line, sure)) = line else {
-            if let Some(missing) = missing_spec {
-                term_suggest::warm_spec(&missing);
-                let id = self.id();
-                crate::kit::main_after(SPEC_WAIT, move || {
-                    if let Some(view) = crate::find(id) {
-                        view.raw_suggest();
-                    }
-                });
-            }
-            return None;
-        };
+        let (line, sure) = self.instant_line(&text)?;
         let rest = line.strip_prefix(text.as_str())?.lines().next()?.to_string();
         if rest.is_empty() {
             return None;
@@ -247,10 +258,7 @@ impl TerminalView {
         };
         *self.ivars().ghost.borrow_mut() = None;
         self.repaint();
-        self.with_session(|session| {
-            session.scroll(Scroll::Bottom);
-            session.write(typed.into_bytes());
-        });
+        self.with_session(|session| session.type_bytes(typed));
         true
     }
 

@@ -146,18 +146,20 @@ impl InputField {
 
 impl TerminalView {
     /// Colours the field's `text` as the settings ask; a command still being typed at the end of the text is not marked
-    /// unknown yet. A spec the subcommands need but that is not parsed yet is parsed on the side and the text coloured
-    /// again once it is.
+    /// unknown yet. A spec the subcommands need but that is not parsed yet is parsed on the side, and the text
+    /// coloured again once it is or once the folders of the `PATH` are listed.
     pub(super) fn field_colour(&self, field: &InputField, text: &str) {
         let input = crate::host().config().input.clone();
         if !input.highlighting && !input.underline_errors {
             field.paint(text, None, false, false);
             return;
         }
-        let highlight = self.command_parts(text);
+        let (highlight, waiting) = self.command_parts(text);
         field.paint(text, Some(&highlight), input.highlighting, input.underline_errors);
-        if let Some(missing) = highlight.missing_spec {
-            term_suggest::warm_spec(&missing);
+        if highlight.missing_spec.is_some() || waiting {
+            if let Some(missing) = &highlight.missing_spec {
+                term_suggest::warm_spec(missing);
+            }
             let (id, line) = (self.id(), text.to_string());
             crate::kit::main_after(std::time::Duration::from_millis(250), move || {
                 if let Some(view) = crate::find(id)
@@ -173,9 +175,9 @@ impl TerminalView {
 }
 
 impl TerminalView {
-    /// The parts of the command `text` with what each is; a command still being typed at the end of the text is not
-    /// marked unknown yet.
-    pub(super) fn command_parts(&self, text: &str) -> Highlight {
+    /// The parts of the command `text` with what each is, and whether a command could not be looked up yet but soon
+    /// can; a command still being typed at the end of the text is not marked unknown yet.
+    pub(super) fn command_parts(&self, text: &str) -> (Highlight, bool) {
         let folder = self.cwd();
         let home = term_base::home();
         let shell = &self.ivars().shell;
@@ -186,7 +188,7 @@ impl TerminalView {
                 span.part = Part::Argument;
             }
         }
-        highlight
+        (highlight, shell.borrow_mut().take_waiting())
     }
 
     /// The words of the field's command with the parts its colours show, as `word:Part`, for the self-test.

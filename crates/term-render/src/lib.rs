@@ -12,7 +12,10 @@
 //! assert_ne!(theme(true, false).palette.background, Rgb::new(0, 0, 0));
 //! ```
 
+mod atlas;
+mod atlases;
 pub mod boxdraw;
+mod encoding;
 pub mod ghost;
 mod glyph_art;
 pub mod gpu;
@@ -20,6 +23,7 @@ mod images;
 mod lines;
 mod objects;
 pub mod palette;
+mod release;
 pub mod render;
 pub mod shape;
 mod shape_cache;

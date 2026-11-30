@@ -25,6 +25,63 @@ pub struct InputModes {
     pub(crate) kitty: KittyFlags,
 }
 
+impl InputModes {
+    /// The modes in one word, for threads that read them without the screen's lock.
+    pub(crate) fn to_bits(self) -> u32 {
+        let flags = [
+            self.app_cursor,
+            self.app_keypad,
+            self.newline,
+            self.bracketed_paste,
+            self.focus_reporting,
+            self.alternate_screen,
+            self.alternate_scroll,
+        ];
+        let mut bits = flags
+            .into_iter()
+            .enumerate()
+            .fold(0, |bits, (at, on)| bits | (u32::from(on) << at));
+        bits |= match self.mouse {
+            MouseTracking::Off => 0,
+            MouseTracking::Clicks => 1,
+            MouseTracking::ButtonMotion => 2,
+            MouseTracking::AnyMotion => 3,
+        } << 7;
+        bits |= match self.mouse_encoding {
+            MouseEncoding::Default => 0,
+            MouseEncoding::Utf8 => 1,
+            MouseEncoding::Sgr => 2,
+        } << 9;
+        bits | (u32::from(self.kitty.0) << 11)
+    }
+
+    /// The modes `to_bits` made `bits` of.
+    pub(crate) fn from_bits(bits: u32) -> InputModes {
+        let flag = |at: u32| bits & (1 << at) != 0;
+        InputModes {
+            app_cursor: flag(0),
+            app_keypad: flag(1),
+            newline: flag(2),
+            bracketed_paste: flag(3),
+            focus_reporting: flag(4),
+            alternate_screen: flag(5),
+            alternate_scroll: flag(6),
+            mouse: match (bits >> 7) & 3 {
+                1 => MouseTracking::Clicks,
+                2 => MouseTracking::ButtonMotion,
+                3 => MouseTracking::AnyMotion,
+                _ => MouseTracking::Off,
+            },
+            mouse_encoding: match (bits >> 9) & 3 {
+                1 => MouseEncoding::Utf8,
+                2 => MouseEncoding::Sgr,
+                _ => MouseEncoding::Default,
+            },
+            kitty: KittyFlags(u8::try_from((bits >> 11) & 0xff).unwrap_or(0)),
+        }
+    }
+}
+
 /// The kitty keyboard protocol's progressive enhancements, as the program pushed them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub(crate) struct KittyFlags(pub(crate) u8);

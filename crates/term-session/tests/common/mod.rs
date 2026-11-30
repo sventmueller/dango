@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use std::sync::Arc;
 
 use term_base::{Processes, Spawner};
-use term_session::{Event, Options, Program, Session};
+use term_session::{Event, Mark, Options, Program, Session};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -14,6 +14,8 @@ pub(crate) struct Harness {
     pub session: Session,
     pub supervisor: Arc<Processes>,
     pub events: Vec<Event>,
+    /// The marks of every `Event::Marks` in `events`, in order.
+    pub marks: Vec<Mark>,
     receiver: Receiver<Event>,
 }
 
@@ -30,6 +32,7 @@ impl Harness {
             session,
             supervisor,
             events: Vec::new(),
+            marks: Vec::new(),
             receiver,
         }
     }
@@ -39,7 +42,7 @@ impl Harness {
         let deadline = Instant::now() + PATIENCE;
         loop {
             while let Ok(event) = self.receiver.try_recv() {
-                self.events.push(event);
+                self.take(event);
             }
             if done(self) {
                 return true;
@@ -48,9 +51,16 @@ impl Harness {
                 return false;
             };
             if let Ok(event) = self.receiver.recv_timeout(left.min(Duration::from_millis(50))) {
-                self.events.push(event);
+                self.take(event);
             }
         }
+    }
+
+    fn take(&mut self, event: Event) {
+        if let Event::Marks(marks) = &event {
+            self.marks.extend(marks.iter().cloned());
+        }
+        self.events.push(event);
     }
 
     pub(crate) fn screen_has(&self, text: &str) -> bool {
@@ -63,6 +73,10 @@ impl Harness {
 
     pub(crate) fn saw(&self, wanted: &Event) -> bool {
         self.events.contains(wanted)
+    }
+
+    pub(crate) fn saw_mark(&self, wanted: &Mark) -> bool {
+        self.marks.contains(wanted)
     }
 
     /// The number after `prefix` on the screen, as printed by `echo prefix$$`.

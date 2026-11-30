@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::Terminal;
+use super::loads::Then;
+use crate::graphics::load::{Failure, Outcome, Source, Work};
 use crate::graphics::{Medium, Screen};
 use crate::model::{self, Format, Model};
 
@@ -18,6 +20,10 @@ const MOST_MODELS: usize = 64;
 const MOST_OBJECTS: usize = 256;
 /// The most base64 a model sent in chunks may take.
 const MOST_ENCODED: usize = model::MOST_BYTES / 3 * 4 + 4;
+/// The most models whose chunks may be coming at once.
+const MOST_LOADS: usize = 4;
+/// The most base64 the models whose chunks are coming may take together: one model's worth.
+const MOST_IN_FLIGHT: usize = MOST_ENCODED;
 /// How often a frame of an animated object is drawn.
 const FRAME: Duration = Duration::from_millis(16);
 
@@ -29,7 +35,8 @@ update=1;normalize=1;camera=1";
 #[derive(Debug)]
 pub(crate) struct Ratty {
     models: HashMap<u32, Arc<Model>>,
-    loading: HashMap<u32, Loading>,
+    /// The models whose chunks are still coming, by id, the oldest first.
+    loading: Vec<(u32, Loading)>,
     objects: HashMap<u32, Object>,
     cameras: [Camera; 10],
     active: usize,
@@ -42,7 +49,7 @@ impl Default for Ratty {
     fn default() -> Ratty {
         Ratty {
             models: HashMap::new(),
-            loading: HashMap::new(),
+            loading: Vec::new(),
             objects: HashMap::new(),
             cameras: [Camera::default(); 10],
             active: 0,
@@ -209,23 +216,7 @@ impl Terminal {
                 .filter(|field| !is_key(field))
                 .copied()
                 .unwrap_or_default();
-            let entry = self.ratty.loading.entry(id).or_insert_with(|| Loading {
-                format: all
-                    .get("fmt")
-                    .and_then(|name| Format::named(name))
-                    .unwrap_or(Format::Obj),
-                normalize: all.get("normalize").copied() != Some("0"),
-                data: Vec::new(),
-            });
-            if entry.data.len() + payload.len() > MOST_ENCODED {
-                self.ratty.loading.remove(&id);
-                return;
-            }
-            entry.data.extend_from_slice(payload);
-            if all.get("more").copied() == Some("1") {
-                return;
-            }
-            let Some(loading) = self.ratty.loading.remove(&id) else {
+            let Some(loading) = self.ratty_chunk(id, &all, payload) else {
                 return;
             };
             if let Some(bytes) = super::perform::base64(&loading.data) {
@@ -239,22 +230,85 @@ impl Terminal {
         if !asset_path(path) {
             return;
         }
-        let bytes = self
-            .graphics_loader
-            .as_ref()
-            .and_then(|loader| loader.read(Medium::Asset, path, 0, u64::try_from(model::MOST_BYTES).unwrap_or(0)));
-        if let Some(bytes) = bytes {
-            self.ratty_keep(id, format, &bytes, all.get("normalize").copied() != Some("0"));
+        let source = Source::Named {
+            medium: Medium::Asset,
+            name: (*path).to_string(),
+            offset: 0,
+            size: u64::try_from(model::MOST_BYTES).unwrap_or(0),
+        };
+        self.ratty_load(id, format, source, all.get("normalize").copied() != Some("0"));
+    }
+
+    /// Adds `payload` to the load of model `id`; the load once its last chunk came. Past the most loads or bytes in
+    /// flight the oldest other loads go, and a load past its own limit goes itself, without a word, as the protocol
+    /// has no answer for a refused load.
+    fn ratty_chunk(&mut self, id: u32, all: &HashMap<&str, &str>, payload: &[u8]) -> Option<Loading> {
+        let loading = &mut self.ratty.loading;
+        let mut at = match loading.iter().position(|(known, _)| *known == id) {
+            Some(at) => at,
+            None => {
+                if loading.len() >= MOST_LOADS {
+                    loading.remove(0);
+                }
+                loading.push((
+                    id,
+                    Loading {
+                        format: all
+                            .get("fmt")
+                            .and_then(|name| Format::named(name))
+                            .unwrap_or(Format::Obj),
+                        normalize: all.get("normalize").copied() != Some("0"),
+                        data: Vec::new(),
+                    },
+                ));
+                loading.len() - 1
+            }
+        };
+        if loading[at].1.data.len() + payload.len() > MOST_ENCODED {
+            loading.remove(at);
+            return None;
         }
+        while loading.iter().map(|(_, load)| load.data.len()).sum::<usize>() + payload.len() > MOST_IN_FLIGHT {
+            let Some(oldest) = (0..loading.len()).find(|&index| index != at) else {
+                break;
+            };
+            loading.remove(oldest);
+            if oldest < at {
+                at -= 1;
+            }
+        }
+        loading[at].1.data.extend_from_slice(payload);
+        if all.get("more").copied() == Some("1") {
+            return None;
+        }
+        Some(loading.remove(at).1)
     }
 
     fn ratty_keep(&mut self, id: u32, format: Format, bytes: &[u8], normalize: bool) {
+        self.ratty_load(id, format, Source::Sent(bytes.to_vec()), normalize);
+    }
+
+    /// Reads the model `source` holds, at once or by the owner (`start_load`), to register it as `id`.
+    fn ratty_load(&mut self, id: u32, format: Format, source: Source, normalize: bool) {
         if self.ratty.models.len() >= MOST_MODELS && !self.ratty.models.contains_key(&id) {
             return;
         }
         self.ratty.next_key += 1;
-        let loader = self.graphics_loader.as_deref();
-        if let Ok(model) = model::read(format, bytes, normalize, loader, self.ratty.next_key) {
+        let work = Work::Model {
+            source,
+            format,
+            normalize,
+            key: self.ratty.next_key,
+        };
+        self.start_load(work, Then::Model(id));
+    }
+
+    /// Registers the model a load read as `id`.
+    pub(super) fn ratty_loaded(&mut self, id: u32, outcome: Result<Outcome, Failure>) {
+        let Ok(Outcome::Model(model)) = outcome else {
+            return;
+        };
+        if self.ratty.models.len() < MOST_MODELS || self.ratty.models.contains_key(&id) {
             self.ratty.models.insert(id, Arc::new(model));
         }
     }
@@ -389,11 +443,10 @@ impl Terminal {
         if self.ratty.objects.is_empty() {
             return Vec::new();
         }
-        let top = self.grid.history.len() - self.grid.display_offset;
         let mut lines: HashMap<u64, usize> = HashMap::new();
         for line in 0..self.size.lines {
-            if let Some(row) = self.grid.row_in_all(top + line) {
-                lines.insert(row.serial, line);
+            if let Some(serial) = self.grid.view_serial(line) {
+                lines.insert(serial, line);
             }
         }
         let (cell_width, cell_height) = (f64::from(self.graphics.cell.0), f64::from(self.graphics.cell.1));
@@ -433,33 +486,48 @@ impl Terminal {
 
     /// When an animated object next needs a frame.
     pub(super) fn ratty_next_frame(&self) -> Option<Instant> {
-        self.ratty
-            .objects
-            .values()
-            .any(|object| object.style.animate)
-            .then(|| Instant::now() + FRAME)
+        self.ratty_animates().then(|| Instant::now() + FRAME)
     }
 
     /// Whether an animated object shows, so a new frame is due.
     pub(super) fn ratty_animates(&self) -> bool {
-        self.ratty.objects.values().any(|object| object.style.animate)
+        let screen = self.screen();
+        let animated: Vec<u64> = self
+            .ratty
+            .objects
+            .values()
+            .filter(|object| object.style.animate && object.screen == screen)
+            .map(|object| object.serial)
+            .collect();
+        !animated.is_empty()
+            && (0..self.size.lines).any(|line| {
+                self.grid
+                    .view_serial(line)
+                    .is_some_and(|serial| animated.contains(&serial))
+            })
     }
 
-    /// Forgets placements whose rows went.
-    pub(super) fn prune_objects(&mut self) {
-        if self.ratty.objects.is_empty() {
-            return;
-        }
-        let alive: std::collections::HashSet<u64> = self
-            .grid
-            .history
-            .serials()
-            .chain(self.grid.rows.iter().map(|row| row.serial))
-            .collect();
-        let screen = self.screen();
+    /// The serials of the rows the objects on `screen` are anchored to.
+    pub(super) fn ratty_anchors(&self, screen: Screen) -> impl Iterator<Item = u64> + '_ {
         self.ratty
             .objects
-            .retain(|_, object| object.screen != screen || alive.contains(&object.serial));
+            .values()
+            .filter(move |object| object.screen == screen)
+            .map(|object| object.serial)
+    }
+
+    /// Forgets the objects on `screen` whose rows went, as `alive` tells by their serials.
+    pub(super) fn prune_objects(&mut self, screen: Screen, alive: &dyn Fn(u64) -> bool) {
+        self.ratty
+            .objects
+            .retain(|_, object| object.screen != screen || alive(object.serial));
+    }
+
+    /// Forgets the objects on the alternate screen, as switching screens does.
+    pub(super) fn clear_alternate_objects(&mut self) {
+        self.ratty
+            .objects
+            .retain(|_, object| object.screen != Screen::Alternate);
     }
 
     /// Forgets everything, as a full reset does.

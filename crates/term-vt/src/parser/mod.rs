@@ -56,6 +56,11 @@ pub trait Perform {
     fn dcs(&mut self, params: &Params, intermediates: &[u8], private: Option<u8>, action: u8, data: &[u8]);
     /// An application program command (`ESC _ … ESC \`) with its `data`, once it ended, such as kitty's graphics.
     fn apc(&mut self, _data: &[u8]) {}
+    /// Whether the performer waits for something its owner was asked for, so the parser stops after the string that
+    /// asked and leaves the rest of the output to the caller.
+    fn halted(&self) -> bool {
+        false
+    }
 }
 
 /// The parameters of a sequence, each with its subparameters as `38:2::255:0:0` writes them.
@@ -191,8 +196,9 @@ impl Parser {
         }
     }
 
-    /// Parses `bytes`, which may end inside a sequence or a character, into `performer`.
-    pub fn advance<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) {
+    /// Parses `bytes`, which may end inside a sequence or a character, into `performer`; how many it took, all of them
+    /// unless the performer halted after a string.
+    pub fn advance<P: Perform>(&mut self, performer: &mut P, bytes: &[u8]) -> usize {
         let mut at = 0;
         while at < bytes.len() {
             if self.state == State::Ground && !self.utf8.pending() {
@@ -238,7 +244,12 @@ impl Parser {
             }
             self.byte(performer, bytes[at]);
             at += 1;
+            // Only a string's end hands over what could make the performer wait.
+            if matches!(bytes[at - 1], 0x07 | 0x1b | 0x9c) && performer.halted() {
+                return at;
+            }
         }
+        bytes.len()
     }
 
     fn byte<P: Perform>(&mut self, performer: &mut P, byte: u8) {

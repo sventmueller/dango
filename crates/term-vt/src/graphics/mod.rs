@@ -5,7 +5,10 @@
 //! placeholder, or relative to another one. kitty's protocol is in `term/kitty.rs`.
 
 pub(crate) mod diacritics;
+pub(crate) mod load;
 pub(crate) mod sixel;
+
+pub use load::{LoadRequest, Loaded};
 
 use std::sync::Arc;
 
@@ -35,7 +38,15 @@ pub trait Loader: Send + Sync {
     fn covers(&self, _c: char) -> Option<bool> {
         None
     }
+    /// How long the output may wait for one of its reads or decodes before the image is given up.
+    fn deadline(&self) -> std::time::Duration {
+        LOAD_DEADLINE
+    }
 }
+
+/// A sandboxed decoder may take its own ten seconds for one try, so a shorter wait would give up images it still
+/// delivers on a busy Mac.
+const LOAD_DEADLINE: std::time::Duration = std::time::Duration::from_secs(12);
 
 /// The most bytes of pixels a terminal keeps, as kitty's default quota; images without placements go first.
 const QUOTA: usize = 320 << 20;
@@ -185,7 +196,7 @@ pub(crate) struct Graphics {
     /// A transmission in chunks that is not complete yet.
     pub(crate) loading: Option<crate::term::kitty::Loading>,
     /// The most bytes of pixels kept.
-    quota: usize,
+    pub(crate) quota: usize,
 }
 
 impl Graphics {
@@ -300,8 +311,8 @@ impl Graphics {
         }
     }
 
-    /// The bytes of pixels kept.
-    fn bytes(&self) -> usize {
+    /// The bytes of pixels kept, every frame of an animation counted.
+    pub(crate) fn bytes(&self) -> usize {
         self.images
             .iter()
             .map(|image| match &image.animation {
@@ -309,11 +320,6 @@ impl Graphics {
                 None => image.pixels.as_ref().map_or(0, |pixels| pixels.rgba.len()),
             })
             .sum()
-    }
-
-    /// Keeps within the quota by dropping images other than `kept`, which just grew.
-    pub(crate) fn fit_quota(&mut self, kept: u64) {
-        self.keep_quota(kept);
     }
 
     /// Drops images other than `new`, those without placements first and the oldest first, until the pixels fit the

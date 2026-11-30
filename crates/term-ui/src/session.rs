@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use objc2::DefinedClass;
 use objc2_app_kit::{NSBeep, NSPasteboard, NSWorkspace};
 use splat_i18n::{t, tf};
-use term_session::{Clipboard, Event, Foreground, Options, Session};
+use term_session::{Clipboard, Event, Foreground, Mark, Options, Session, WorkingDirectory};
 
 use super::view::TerminalView;
 use crate::Change;
@@ -107,51 +107,79 @@ impl TerminalView {
                 let text = super::clip::text(&NSPasteboard::generalPasteboard()).unwrap_or_default();
                 self.with_session(|session| session.answer_clipboard(&text));
             }
-            Event::WorkingDirectory(dir) => {
-                let local = dir.is_local();
-                self.ivars().shell.borrow_mut().remote = !local;
-                if local {
-                    *self.ivars().cwd.borrow_mut() = dir.path.clone();
-                    super::host().changed(self.id(), Change::Directory(dir.path));
-                } else {
-                    super::host().changed(self.id(), Change::Elsewhere(dir.path));
-                }
-            }
-            Event::Prompt => {
-                let prompts = &self.ivars().state.prompts;
-                prompts.set(prompts.get() + 1);
-                self.field_mark('A');
-                self.scroll_marks_changed();
-                super::host().changed(self.id(), Change::Prompt);
-            }
-            Event::InputStarted => {
-                self.field_mark('B');
-                super::host().changed(self.id(), Change::Input);
-            }
-            Event::CommandStarted { command } => {
-                self.field_mark('C');
-                super::host().changed(self.id(), Change::CommandStarted(command));
-            }
-            Event::CommandFinished { exit_code } => {
-                self.scroll_marks_changed();
-                super::host().changed(self.id(), Change::CommandFinished(exit_code));
-            }
-            Event::DevServer(url) => super::host().changed(self.id(), Change::DevServer(url)),
-            Event::Progress(progress) => super::host().changed(self.id(), Change::Progress(progress)),
+            Event::Marks(marks) => self.marks(marks),
             Event::Notification(notification) => {
                 super::host().changed(self.id(), Change::Notification(notification));
             }
             Event::NotificationClose(id) => super::host().changed(self.id(), Change::NotificationClose(id)),
             Event::NotificationsAlive(id) => super::host().changed(self.id(), Change::NotificationsAlive(id)),
             Event::ProgramStatus(records) => super::host().changed(self.id(), Change::ProgramStatus(records)),
-            Event::Shell(report) => {
-                self.ivars().shell.borrow_mut().report(report);
-                self.raw_suggest();
-            }
             Event::Exited(ending) => {
                 self.exited();
                 super::host().changed(self.id(), Change::Exited(ending));
             }
+        }
+    }
+
+    /// What one read of the output marked, in order: the field's phases follow each mark, the app hears of each, and
+    /// the field, the scrollbar's marks and the suggestion follow once for all of them.
+    fn marks(&self, marks: Vec<Mark>) {
+        let (mut field, mut scroll_marks, mut suggest) = (false, false, false);
+        for mark in marks {
+            let change = match mark {
+                Mark::Prompt => {
+                    let prompts = &self.ivars().state.prompts;
+                    prompts.set(prompts.get() + 1);
+                    self.field_phase('A');
+                    (field, scroll_marks) = (true, true);
+                    Change::Prompt
+                }
+                Mark::Input => {
+                    self.field_phase('B');
+                    field = true;
+                    Change::Input
+                }
+                Mark::CommandStarted { command } => {
+                    self.field_phase('C');
+                    field = true;
+                    Change::CommandStarted(command)
+                }
+                Mark::CommandFinished { exit_code } => {
+                    scroll_marks = true;
+                    Change::CommandFinished(exit_code)
+                }
+                Mark::WorkingDirectory(directory) => self.working_directory(directory),
+                Mark::DevServer(url) => Change::DevServer(url),
+                Mark::Progress(progress) => Change::Progress(progress),
+                Mark::Notification(notification) => Change::Notification(notification),
+                Mark::Shell(report) => {
+                    self.ivars().shell.borrow_mut().report(report);
+                    suggest = true;
+                    continue;
+                }
+            };
+            super::host().changed(self.id(), change);
+        }
+        if field {
+            self.update_field_soon();
+        }
+        if scroll_marks {
+            self.scroll_marks_changed();
+        }
+        if suggest {
+            self.raw_suggest();
+        }
+    }
+
+    /// The shell's working directory, here or on another host, as the app hears of it.
+    fn working_directory(&self, directory: WorkingDirectory) -> Change {
+        let local = directory.is_local();
+        self.ivars().shell.borrow_mut().remote = !local;
+        if local {
+            *self.ivars().cwd.borrow_mut() = directory.path.clone();
+            Change::Directory(directory.path)
+        } else {
+            Change::Elsewhere(directory.path)
         }
     }
 

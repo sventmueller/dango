@@ -1,7 +1,8 @@
 //! What lies over a session's screen for its command blocks: the gutter that marks each command, red for a failed one
 //! (F82), bookmarks (F87), the line of a collapsed block's hidden output (F78), the header of the command whose
 //! prompt scrolled away (F84) and, over the block under the pointer, its status with buttons to copy, save and
-//! collapse its output (F79, F81). Clicks pass through to the terminal except on these.
+//! collapse its output (F79, F81). Clicks pass through to the terminal except on these. The overlay itself draws
+//! nothing, so it has no backing store of the terminal's size; what it paints lies in `gutter`.
 
 use std::cell::{Cell, RefCell};
 
@@ -9,34 +10,54 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSBezierPath, NSButton, NSColor, NSEvent, NSFont, NSStackView, NSTextField,
-    NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView,
+    NSAutoresizingMaskOptions, NSButton, NSColor, NSEvent, NSFont, NSStackView, NSTextField, NSTrackingArea,
+    NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 use term_render::render::{INSET_X, INSET_Y};
+use term_session::Rgb;
 use term_session::session::{BlocksView, ShownBlock};
 
+use super::gutter::{self, Fill, FillView, GutterView};
 use super::model::{self, Gutter};
 use crate::kit::{guarded, label, ns, set_action, symbol_button};
 
-/// The width of the bar in the gutter.
-const BAR: f64 = 3.0;
-
 /// Room kept free at the right edge for the scrollbar.
 const RIGHT: f64 = 18.0;
+
+/// How the header is set: in the terminal's face and size, its foreground on its background.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Look {
+    pub(crate) family: String,
+    pub(crate) size: f64,
+    pub(crate) foreground: Rgb,
+    pub(crate) background: Rgb,
+}
 
 /// What the overlay of one terminal view keeps.
 pub(crate) struct Ivars {
     view: u64,
     shown: RefCell<BlocksView>,
     cell_height: Cell<f64>,
+    /// The overlay's size when its parts were last placed.
+    size: Cell<NSSize>,
+    gutter: Retained<GutterView>,
+    tints: RefCell<Vec<Retained<FillView>>>,
+    rule: Retained<FillView>,
     header: Retained<NSTextField>,
+    /// What the header shows and how it is set, as last applied.
+    heading: RefCell<String>,
+    look: RefCell<Option<Look>>,
+    /// The header's font by family and size.
+    font: RefCell<Option<(String, u64, Retained<NSFont>)>>,
     bar: Retained<NSStackView>,
     status: Retained<NSTextField>,
     copy: Retained<NSButton>,
     save: Retained<NSButton>,
     fold: Retained<NSButton>,
+    /// Whether the fold button offers to show the output again, as last applied.
+    folded: Cell<Option<bool>>,
     chips: RefCell<Vec<Retained<NSTextField>>>,
     /// The block under the pointer, whose bar shows.
     hover: Cell<Option<u64>>,
@@ -57,11 +78,6 @@ define_class!(
         #[unsafe(method(isFlipped))]
         fn is_flipped(&self) -> bool {
             true
-        }
-
-        #[unsafe(method(drawRect:))]
-        fn draw_rect(&self, _dirty: NSRect) {
-            guarded((), || self.draw());
         }
 
         #[unsafe(method_id(hitTest:))]
@@ -158,6 +174,7 @@ impl BlockOverlay {
         let header = label(mtm, "");
         header.setDrawsBackground(true);
         header.setHidden(true);
+        header.setToolTip(Some(&ns(t("Zum Befehl springen"))));
         let status = small_label(mtm);
         let placeholder = sel!(termBlockCopy:);
         let copy = symbol_button(mtm, "doc.on.doc", t("Ausgabe kopieren"), 12.0, None, placeholder);
@@ -194,12 +211,20 @@ impl BlockOverlay {
             view,
             shown: RefCell::new(BlocksView::default()),
             cell_height: Cell::new(16.0),
+            size: Cell::new(NSSize::new(0.0, 0.0)),
+            gutter: GutterView::new(mtm, frame.size.height),
+            tints: RefCell::new(Vec::new()),
+            rule: FillView::new(mtm, Fill::Rule),
             header,
+            heading: RefCell::new(String::new()),
+            look: RefCell::new(None),
+            font: RefCell::new(None),
             bar,
             status,
             copy,
             save,
             fold,
+            folded: Cell::new(None),
             chips: RefCell::new(Vec::new()),
             hover: Cell::new(None),
         };
@@ -213,6 +238,8 @@ impl BlockOverlay {
         set_action(&ivars.copy, &this, sel!(termBlockCopy:));
         set_action(&ivars.save, &this, sel!(termBlockSave:));
         set_action(&ivars.fold, &this, sel!(termBlockFold:));
+        this.addSubview(&ivars.gutter);
+        this.addSubview(&ivars.rule);
         this.addSubview(&ivars.header);
         this.addSubview(&ivars.bar);
         let options = NSTrackingAreaOptions::MouseMoved
@@ -233,19 +260,67 @@ impl BlockOverlay {
         this
     }
 
-    /// Shows `view` with lines `cell_height` high; the header in `font`, `foreground` on `background`.
-    pub(crate) fn show(&self, view: BlocksView, cell_height: f64, font: &NSFont, colours: (&NSColor, &NSColor)) {
+    /// Shows `view` with lines `cell_height` high, the header set as `look` says; changes only what differs from
+    /// what shows, and with the same blocks at the same size only the header's text, whose running time goes on.
+    pub(crate) fn show(&self, view: BlocksView, cell_height: f64, look: &Look) {
         let ivars = self.ivars();
-        ivars.cell_height.set(cell_height);
-        *ivars.shown.borrow_mut() = view;
-        self.place_header(font, colours);
+        let size = self.bounds().size;
+        let same = ivars.cell_height.get().to_bits() == cell_height.to_bits()
+            && ivars.size.get() == size
+            && *ivars.shown.borrow() == view;
+        if !same {
+            ivars.cell_height.set(cell_height);
+            ivars.size.set(size);
+            *ivars.shown.borrow_mut() = view;
+        }
+        self.place_header(look);
+        if same {
+            return;
+        }
+        self.place_tints();
+        self.place_marks();
         self.place_chips();
         self.place_bar();
-        self.setNeedsDisplay(true);
     }
 
     fn line_top(&self, line: usize) -> f64 {
-        INSET_Y + line as f64 * self.ivars().cell_height.get()
+        gutter::line_top(line, self.ivars().cell_height.get())
+    }
+
+    /// The header's font for `look`, looked up only when its family or size changed.
+    fn font(&self, look: &Look) -> Retained<NSFont> {
+        let mut cached = self.ivars().font.borrow_mut();
+        if let Some((family, size, font)) = cached.as_ref()
+            && *family == look.family
+            && *size == look.size.to_bits()
+        {
+            return font.clone();
+        }
+        let font = NSFont::fontWithName_size(&ns(&look.family), look.size)
+            .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(look.size, 0.0));
+        *cached = Some((look.family.clone(), look.size.to_bits(), font.clone()));
+        font
+    }
+
+    fn place_marks(&self) {
+        let ivars = self.ivars();
+        let marks = gutter::marks(&ivars.shown.borrow(), ivars.cell_height.get(), ivars.hover.get());
+        ivars.gutter.show(marks);
+    }
+
+    /// A tint behind each failed block, under the gutter and the header.
+    fn place_tints(&self) {
+        let ivars = self.ivars();
+        let rects = gutter::tints(&ivars.shown.borrow(), ivars.cell_height.get(), self.bounds().size.width);
+        let mut tints = ivars.tints.borrow_mut();
+        while tints.len() < rects.len() {
+            let tint = FillView::new(self.mtm(), Fill::Failed);
+            self.addSubview_positioned_relativeTo(&tint, NSWindowOrderingMode::Below, Some(&ivars.gutter));
+            tints.push(tint);
+        }
+        for (at, tint) in tints.iter().enumerate() {
+            tint.place(rects.get(at).copied());
+        }
     }
 
     fn line_at(&self, y: f64) -> Option<usize> {
@@ -253,12 +328,15 @@ impl BlockOverlay {
         (line >= 0.0).then(|| term_render::render::clamp_to(line.floor(), usize::MAX))
     }
 
-    fn place_header(&self, font: &NSFont, (foreground, background): (&NSColor, &NSColor)) {
+    fn place_header(&self, look: &Look) {
         let ivars = self.ivars();
         let shown = ivars.shown.borrow();
         let header = &ivars.header;
         let Some(sticky) = shown.sticky.as_ref() else {
-            header.setHidden(true);
+            if !header.isHidden() {
+                header.setHidden(true);
+            }
+            ivars.rule.place(None);
             return;
         };
         let parts = model::status_parts(&sticky.block, std::time::SystemTime::now(), &term_base::home());
@@ -266,18 +344,29 @@ impl BlockOverlay {
         if !parts.is_empty() {
             text = format!("{text}   {}", parts.join(" · "));
         }
-        header.setStringValue(&ns(&text));
-        header.setFont(Some(font));
-        header.setTextColor(Some(foreground));
-        header.setBackgroundColor(Some(&background.colorWithAlphaComponent(0.96)));
-        header.setToolTip(Some(&ns(t("Zum Befehl springen"))));
+        if *ivars.heading.borrow() != text {
+            header.setStringValue(&ns(&text));
+            *ivars.heading.borrow_mut() = text;
+        }
+        if ivars.look.borrow().as_ref() != Some(look) {
+            header.setFont(Some(&self.font(look)));
+            header.setTextColor(Some(&super::colour(look.foreground)));
+            header.setBackgroundColor(Some(&super::colour(look.background).colorWithAlphaComponent(0.96)));
+            *ivars.look.borrow_mut() = Some(look.clone());
+        }
         let width = self.bounds().size.width;
         let height = INSET_Y + ivars.cell_height.get();
-        header.setFrame(NSRect::new(
-            NSPoint::new(0.0, 0.0),
-            NSSize::new((width - RIGHT).max(0.0), height),
-        ));
-        header.setHidden(false);
+        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new((width - RIGHT).max(0.0), height));
+        if header.frame() != frame {
+            header.setFrame(frame);
+        }
+        if header.isHidden() {
+            header.setHidden(false);
+        }
+        ivars.rule.place(Some(NSRect::new(
+            NSPoint::new(0.0, height),
+            NSSize::new(frame.size.width, 1.0),
+        )));
     }
 
     /// The line `n Zeilen ausgeblendet` at the end of each collapsed block's prompt.
@@ -295,19 +384,29 @@ impl BlockOverlay {
         let width = self.bounds().size.width;
         for (at, chip) in chips.iter().enumerate() {
             let Some(block) = folded.get(at) else {
-                chip.setHidden(true);
+                if !chip.isHidden() {
+                    chip.setHidden(true);
+                }
                 continue;
             };
-            chip.setStringValue(&ns(&format!(
+            let text = format!(
                 " {} ",
                 tf("⋯ {} Zeilen ausgeblendet", &[&block.output_lines.to_string()])
-            )));
-            chip.sizeToFit();
+            );
+            if chip.stringValue().to_string() != text {
+                chip.setStringValue(&ns(&text));
+                chip.sizeToFit();
+            }
             let size = chip.frame().size;
             let line = block.prompt_line.unwrap_or(block.lines.0);
             let y = self.line_top(line) + (ivars.cell_height.get() - size.height) / 2.0;
-            chip.setFrameOrigin(NSPoint::new((width - RIGHT - size.width - 4.0).max(0.0), y));
-            chip.setHidden(false);
+            let origin = NSPoint::new((width - RIGHT - size.width - 4.0).max(0.0), y);
+            if chip.frame().origin != origin {
+                chip.setFrameOrigin(origin);
+            }
+            if chip.isHidden() {
+                chip.setHidden(false);
+            }
         }
     }
 
@@ -320,26 +419,33 @@ impl BlockOverlay {
             .and_then(|id| shown.blocks.iter().find(|block| block.block.id == id))
             .filter(|block| model::gutter(&block.block).is_some());
         let Some(block) = block else {
-            ivars.bar.setHidden(true);
+            if !ivars.bar.isHidden() {
+                ivars.bar.setHidden(true);
+            }
             return;
         };
         let mut parts = model::status_parts(&block.block, std::time::SystemTime::now(), &term_base::home());
         if let Some(started) = block.block.started {
             parts.insert(parts.len().min(2), super::clock(started));
         }
-        ivars.status.setStringValue(&ns(&parts.join(" · ")));
+        let status = parts.join(" · ");
+        if ivars.status.stringValue().to_string() != status {
+            ivars.status.setStringValue(&ns(&status));
+        }
         let has_output = block.output_lines > 0;
         ivars.copy.setEnabled(has_output);
         ivars.save.setEnabled(has_output);
-        let (symbol, tip) = if block.folded {
-            ("chevron.down", t("Ausgabe ausklappen"))
-        } else {
-            ("chevron.up", t("Ausgabe einklappen"))
-        };
-        if let Some(image) = crate::kit::symbol(symbol, tip) {
-            ivars.fold.setImage(Some(&image));
+        if ivars.folded.replace(Some(block.folded)) != Some(block.folded) {
+            let (symbol, tip) = if block.folded {
+                ("chevron.down", t("Ausgabe ausklappen"))
+            } else {
+                ("chevron.up", t("Ausgabe einklappen"))
+            };
+            if let Some(image) = crate::kit::symbol(symbol, tip) {
+                ivars.fold.setImage(Some(&image));
+            }
+            ivars.fold.setToolTip(Some(&ns(tip)));
         }
-        ivars.fold.setToolTip(Some(&ns(tip)));
         ivars
             .fold
             .setEnabled(has_output && model::gutter(&block.block) != Some(Gutter::Running));
@@ -352,59 +458,12 @@ impl BlockOverlay {
         };
         let line = block.prompt_line.unwrap_or(block.lines.0);
         let y = self.line_top(line).max(header + 2.0);
-        ivars.bar.setFrame(NSRect::new(
-            NSPoint::new((width - RIGHT - size.width).max(0.0), y),
-            size,
-        ));
-        ivars.bar.setHidden(false);
-    }
-
-    fn draw(&self) {
-        let ivars = self.ivars();
-        let shown = ivars.shown.borrow();
-        let width = self.bounds().size.width;
-        let height = ivars.cell_height.get();
-        for block in &shown.blocks {
-            let Some(gutter) = model::gutter(&block.block) else {
-                continue;
-            };
-            let top = self.line_top(block.lines.0);
-            let bottom = self.line_top(block.lines.1) + height;
-            let current = shown.current == Some(block.block.id) || ivars.hover.get() == Some(block.block.id);
-            let colour = match gutter {
-                Gutter::Failed => NSColor::systemRedColor(),
-                Gutter::Running => NSColor::controlAccentColor(),
-                Gutter::Done if current => NSColor::secondaryLabelColor(),
-                Gutter::Done => NSColor::tertiaryLabelColor(),
-            };
-            if gutter == Gutter::Failed {
-                NSColor::systemRedColor().colorWithAlphaComponent(0.07).setFill();
-                NSBezierPath::fillRect(NSRect::new(NSPoint::new(0.0, top), NSSize::new(width, bottom - top)));
-            }
-            colour.setFill();
-            let bar = if current { BAR + 1.0 } else { BAR };
-            NSBezierPath::fillRect(NSRect::new(
-                NSPoint::new((INSET_X - bar) / 2.0, top + 1.0),
-                NSSize::new(bar, (bottom - top - 2.0).max(1.0)),
-            ));
+        let frame = NSRect::new(NSPoint::new((width - RIGHT - size.width).max(0.0), y), size);
+        if ivars.bar.frame() != frame {
+            ivars.bar.setFrame(frame);
         }
-        if !ivars.header.isHidden() {
-            let below = ivars.header.frame();
-            NSColor::separatorColor().setFill();
-            NSBezierPath::fillRect(NSRect::new(
-                NSPoint::new(0.0, below.origin.y + below.size.height),
-                NSSize::new(below.size.width, 1.0),
-            ));
-        }
-        NSColor::systemOrangeColor().setFill();
-        for &line in &shown.bookmarks {
-            let middle = self.line_top(line) + height / 2.0;
-            let path = NSBezierPath::bezierPath();
-            path.moveToPoint(NSPoint::new(0.0, middle - 4.0));
-            path.lineToPoint(NSPoint::new(INSET_X - 1.0, middle));
-            path.lineToPoint(NSPoint::new(0.0, middle + 4.0));
-            path.closePath();
-            path.fill();
+        if ivars.bar.isHidden() {
+            ivars.bar.setHidden(false);
         }
     }
 
@@ -458,7 +517,7 @@ impl BlockOverlay {
         });
         if ivars.hover.replace(id) != id {
             self.place_bar();
-            self.setNeedsDisplay(true);
+            self.place_marks();
         }
     }
 

@@ -13,27 +13,38 @@ pub(crate) fn foreground_group(master: &File) -> Option<i32> {
     (group > 0).then_some(group)
 }
 
+thread_local! {
+    /// The room `arguments` has the system write into, kept for the thread's next call: a megabyte made and touched
+    /// anew for each process would cost more than the call.
+    static ARGUMENTS: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// The arguments `pid` was started with, `None` when the system does not tell (another user's process, a zombie).
 pub(crate) fn arguments(pid: i32) -> Option<Vec<String>> {
-    let mut buffer = vec![0u8; argument_space()?];
-    let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
-    let mut size = buffer.len();
-    // SAFETY: mib names three integers, the buffer holds `size` bytes and sysctl writes no more than that into it.
-    let status = unsafe {
-        libc::sysctl(
-            mib.as_mut_ptr(),
-            3,
-            buffer.as_mut_ptr().cast(),
-            &raw mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if status != 0 {
-        return None;
-    }
-    buffer.truncate(size);
-    crate::foreground::parse_procargs(&buffer)
+    let space = argument_space()?;
+    ARGUMENTS.with(|buffer| {
+        let mut buffer = buffer.try_borrow_mut().ok()?;
+        if buffer.len() < space {
+            buffer.resize(space, 0);
+        }
+        let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
+        let mut size = space;
+        // SAFETY: mib names three integers, the buffer holds `size` bytes and sysctl writes no more than that into it.
+        let status = unsafe {
+            libc::sysctl(
+                mib.as_mut_ptr(),
+                3,
+                buffer.as_mut_ptr().cast(),
+                &raw mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        crate::foreground::parse_procargs(&buffer[..size.min(space)])
+    })
 }
 
 /// The most bytes a process's arguments and environment take, which is what `KERN_PROCARGS2` needs room for.
@@ -98,4 +109,45 @@ pub(crate) fn reads_hidden_line(master: &File) -> bool {
     // SAFETY: tcgetattr writes one termios into a live value and reads only a descriptor `master` keeps open.
     let status = unsafe { libc::tcgetattr(master.as_raw_fd(), &raw mut settings) };
     status == 0 && settings.c_lflag & libc::ICANON != 0 && settings.c_lflag & libc::ECHO == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kept_room_holds_only_what_the_process_asked_about_started_with() {
+        let mut long = std::process::Command::new("/bin/sh")
+            .args(["-c", "sleep 30; :", &"x".repeat(4096)])
+            .spawn()
+            .expect("sh starts");
+        let mut short = std::process::Command::new("/bin/sleep")
+            .arg("31")
+            .spawn()
+            .expect("sleep starts");
+        let id = |child: &std::process::Child| i32::try_from(child.id()).expect("a pid");
+        // The system may take a moment to show a new process's arguments.
+        let wait = |pid: i32, expected: usize| {
+            (0..200)
+                .find_map(|_| {
+                    let found = arguments(pid).filter(|args| args.len() == expected);
+                    if found.is_none() {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    found
+                })
+                .expect("the arguments")
+        };
+        let first = wait(id(&long), 4);
+        assert_eq!(first[3].len(), 4096);
+        assert_eq!(
+            wait(id(&short), 2),
+            ["/bin/sleep", "31"],
+            "nothing left of the longer arguments before"
+        );
+        let _ = long.kill();
+        let _ = short.kill();
+        let _ = long.wait();
+        let _ = short.wait();
+    }
 }

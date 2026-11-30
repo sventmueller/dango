@@ -1,7 +1,7 @@
 //! What a terminal session reports to its owner.
 
 use term_base::Ending;
-pub use term_vt::scan::{Notification, Occasion, Progress, ProgressState, Urgency};
+pub use term_vt::scan::{Mark, Notification, Occasion, Progress, ProgressState, Urgency};
 pub use term_vt::term::status::{Kind as StatusKind, Record, State as ProgramState, app_of};
 pub use term_vt::{ShellReport, WorkingDirectory};
 
@@ -25,27 +25,12 @@ pub enum Event {
     /// The program asked to read a clipboard (OSC 52); only sent when the session allows it. The answer goes to
     /// `Session::answer_clipboard`.
     ClipboardLoad(Clipboard),
-    /// The shell reported its working directory (OSC 7).
-    WorkingDirectory(WorkingDirectory),
-    /// The shell shows its prompt (OSC 133 A).
-    Prompt,
-    /// The prompt ended and the user's input begins (OSC 133 B).
-    InputStarted,
-    /// The shell started a command line (OSC 133 C), with its text where the integration sent it.
-    CommandStarted {
-        /// The command line.
-        command: Option<String>,
-    },
-    /// The command line ended (OSC 133 D), with its exit code when the shell reported one.
-    CommandFinished {
-        /// The exit code.
-        exit_code: Option<i32>,
-    },
-    /// The output announced a local web server, such as `http://localhost:5173/`; each address once per session.
-    DevServer(String),
-    /// A program reported its progress (OSC 9;4), or `None` that it is done.
-    Progress(Option<Progress>),
-    /// A program asked for a notification (OSC 9, OSC 777, OSC 99).
+    /// What the shell integration and the scanner found in one read of the output, in order: prompts, input and
+    /// commands (OSC 133), the working directory (OSC 7), server addresses, progress (OSC 9;4), notifications (OSC 9,
+    /// OSC 777) and the shell's reports. Of prompts, inputs, directories and progress reports that follow each other
+    /// with no command starting or ending between them, only the last of each comes.
+    Marks(Vec<Mark>),
+    /// A program asked for a notification (OSC 99).
     Notification(Notification),
     /// A program closed its notification with this identifier (OSC 99).
     NotificationClose(String),
@@ -53,8 +38,6 @@ pub enum Event {
     NotificationsAlive(String),
     /// The programs' status records changed (OSC 7501); all of them, the one updated last at the end.
     ProgramStatus(Vec<Record>),
-    /// The shell integration told something about the shell itself.
-    Shell(ShellReport),
     /// The program in the terminal ended.
     Exited(Ending),
 }
@@ -68,18 +51,86 @@ pub enum Clipboard {
     Selection,
 }
 
-impl From<term_vt::Mark> for Event {
-    fn from(mark: term_vt::Mark) -> Event {
-        match mark {
-            term_vt::Mark::Prompt => Event::Prompt,
-            term_vt::Mark::Input => Event::InputStarted,
-            term_vt::Mark::CommandStarted { command } => Event::CommandStarted { command },
-            term_vt::Mark::CommandFinished { exit_code } => Event::CommandFinished { exit_code },
-            term_vt::Mark::WorkingDirectory(directory) => Event::WorkingDirectory(directory),
-            term_vt::Mark::DevServer(url) => Event::DevServer(url),
-            term_vt::Mark::Progress(progress) => Event::Progress(progress),
-            term_vt::Mark::Notification(notification) => Event::Notification(notification),
-            term_vt::Mark::Shell(report) => Event::Shell(report),
+/// `marks` without those a later one of the same kind makes moot: prompts, inputs, directories and progress reports
+/// followed by another of their kind before a command starts or ends. What needs every mark, such as a command's exit
+/// code, keeps them; output that repeats the others would otherwise reach the main thread whole.
+pub(crate) fn net(marks: Vec<Mark>) -> Vec<Mark> {
+    let mut later = [false; 4];
+    let mut kept = Vec::with_capacity(marks.len());
+    for mark in marks.into_iter().rev() {
+        let kind = match &mark {
+            Mark::Prompt => Some(0),
+            Mark::Input => Some(1),
+            Mark::WorkingDirectory(_) => Some(2),
+            Mark::Progress(_) => Some(3),
+            Mark::CommandStarted { .. } | Mark::CommandFinished { .. } => {
+                later = [false; 4];
+                None
+            }
+            Mark::DevServer(_) | Mark::Notification(_) | Mark::Shell(_) => None,
+        };
+        if kind.is_some_and(|kind| std::mem::replace(&mut later[kind], true)) {
+            continue;
         }
+        kept.push(mark);
+    }
+    kept.reverse();
+    kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn directory(path: &str) -> Mark {
+        Mark::WorkingDirectory(WorkingDirectory {
+            host: String::new(),
+            path: path.into(),
+        })
+    }
+
+    #[test]
+    fn repeated_prompts_and_directories_come_once_and_every_command_with_its_end_stays() {
+        let mut flood = Vec::new();
+        for _ in 0..4096 {
+            flood.extend([Mark::Prompt, Mark::Input]);
+        }
+        assert_eq!(net(flood), [Mark::Prompt, Mark::Input]);
+        let started = |command: &str| Mark::CommandStarted {
+            command: Some(command.into()),
+        };
+        let finished = |code: i32| Mark::CommandFinished { exit_code: Some(code) };
+        let marks = vec![
+            directory("/a"),
+            Mark::Prompt,
+            Mark::Input,
+            directory("/b"),
+            Mark::Prompt,
+            Mark::Input,
+            started("make"),
+            Mark::Progress(None),
+            Mark::Progress(None),
+            finished(2),
+            Mark::Prompt,
+            Mark::DevServer("http://localhost:1/".into()),
+            Mark::Prompt,
+            started("ls"),
+            finished(0),
+        ];
+        assert_eq!(
+            net(marks),
+            [
+                directory("/b"),
+                Mark::Prompt,
+                Mark::Input,
+                started("make"),
+                Mark::Progress(None),
+                finished(2),
+                Mark::DevServer("http://localhost:1/".into()),
+                Mark::Prompt,
+                started("ls"),
+                finished(0),
+            ]
+        );
     }
 }

@@ -1,5 +1,6 @@
 //! Replacing a file as a whole, so that after a crash or a power loss it holds the old content or the new one, never
 //! a part or an empty file: the settings, the trusted folders, the thread index and the shell scripts are written so.
+//! Small JSON stores read their file here too, so that one that does not parse is kept rather than reset.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -50,6 +51,43 @@ pub fn is_torn(bytes: &[u8]) -> bool {
     bytes.iter().all(|b| b.is_ascii_whitespace() || *b == 0)
 }
 
+/// The value a small JSON store keeps in the file at `path`: `None` when there is no file yet or a power loss left it
+/// empty, an error when it holds something else, after a copy was kept beside it as `<name>.bad`. A store must not
+/// write over a file it could not read: a newer version may have written it, and what it holds is the user's.
+pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if is_torn(&bytes) {
+        return Ok(None);
+    }
+    serde_json::from_slice(&bytes).map(Some).map_err(|error| {
+        let bad = bad_copy(path);
+        let kept = if fs::read(&bad).is_ok_and(|kept| kept == bytes) {
+            Ok(())
+        } else {
+            write(&bad, &bytes)
+        };
+        let copy = match kept {
+            Ok(()) => format!("a copy is in {}", bad.display()),
+            Err(why) => format!("no copy could be kept: {why}"),
+        };
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is unreadable ({error}) and stays as it is; {copy}", path.display()),
+        )
+    })
+}
+
+/// Where [`read_json`] keeps a copy of the file at `path` it could not read.
+pub fn bad_copy(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".bad");
+    path.with_file_name(name)
+}
+
 /// A new, empty file beside the one called `name` in `dir`, named after it, the process and a counter.
 fn create_beside(dir: &Path, name: &str) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -87,6 +125,25 @@ mod tests {
         assert!(write(&path, b"new").is_err());
         assert!(path.join("blocker").is_dir());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_store_that_does_not_parse_is_kept_and_copied_once() {
+        let dir = scratch("atomic-read-json");
+        let path = dir.join("agents.json");
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), None, "no file yet");
+        fs::write(&path, b"\0\0\n").unwrap();
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), None, "torn by a power loss");
+        fs::write(&path, b"[1, 2]").unwrap();
+        assert_eq!(read_json::<Vec<u32>>(&path).unwrap(), Some(vec![1, 2]));
+
+        fs::write(&path, br#"{"from": "a newer version"}"#).unwrap();
+        let error = read_json::<Vec<u32>>(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(fs::read(&path).unwrap(), br#"{"from": "a newer version"}"#);
+        assert_eq!(fs::read(bad_copy(&path)).unwrap(), br#"{"from": "a newer version"}"#);
+        assert!(read_json::<Vec<u32>>(&path).is_err(), "it stays unreadable");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "the file and one copy");
     }
 
     #[test]

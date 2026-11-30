@@ -13,10 +13,10 @@ use objc2_core_graphics::{
 };
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLDepthStencilDescriptor,
-    MTLDepthStencilState, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor, MTLRenderPipelineState,
-    MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
+    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCompareFunction, MTLDepthStencilDescriptor, MTLDevice, MTLIndexType,
+    MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLResourceOptions, MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor,
+    MTLTextureUsage,
 };
 use term_session::Rgb;
 use term_session::ratty::{Camera, CameraKind};
@@ -25,10 +25,6 @@ use crate::surface;
 
 type Texture = Retained<ProtocolObject<dyn MTLTexture>>;
 type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
-type Pipeline = (
-    Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    Retained<ProtocolObject<dyn MTLDepthStencilState>>,
-);
 
 /// The surface's mesh on the GPU, for one kind and picture size.
 struct Mesh {
@@ -39,13 +35,13 @@ struct Mesh {
     count: usize,
 }
 
-/// What a view keeps for showing its terminal in 3D.
+/// What a view keeps for showing its terminal in 3D while it does.
 #[derive(Default)]
 pub(crate) struct SurfaceLayer {
-    pipeline: Option<Pipeline>,
     picture: Option<Texture>,
     depth: Option<Texture>,
     mesh: Option<Mesh>,
+    unused: crate::release::Unused,
 }
 
 impl std::fmt::Debug for SurfaceLayer {
@@ -83,14 +79,15 @@ impl SurfaceLayer {
     /// Draws `picture` on the surface `camera` names into `target`, cleared to `clear`.
     pub(crate) fn encode(
         &mut self,
-        device: &ProtocolObject<dyn MTLDevice>,
+        gpu: &crate::gpu::Gpu,
         buffer: &ProtocolObject<dyn MTLCommandBuffer>,
         (target, picture): (&ProtocolObject<dyn MTLTexture>, &ProtocolObject<dyn MTLTexture>),
         camera: &Camera,
         clear: Rgb,
     ) {
+        let device = gpu.device();
         let (width, height) = (target.width(), target.height());
-        let Some((pipeline, depth_state)) = self.pipeline(device) else {
+        let Some((pipeline, depth_state)) = gpu.surface_pipeline() else {
             return;
         };
         if self
@@ -133,11 +130,11 @@ impl SurfaceLayer {
         attachment.setLoadAction(MTLLoadAction::Clear);
         attachment.setStoreAction(MTLStoreAction::DontCare);
         attachment.setClearDepth(1.0);
-        let Some(encoder) = buffer.renderCommandEncoderWithDescriptor(&pass) else {
+        let Some(encoder) = crate::encoding::Encoding::begin(buffer, &pass) else {
             return;
         };
-        encoder.setRenderPipelineState(&pipeline);
-        encoder.setDepthStencilState(Some(&depth_state));
+        encoder.setRenderPipelineState(pipeline);
+        encoder.setDepthStencilState(Some(depth_state));
         #[expect(clippy::cast_precision_loss, reason = "a drawable's size")]
         let matrix = surface::camera_matrix(camera, (size.0 as f32, size.1 as f32), (width as f32, height as f32));
         // SAFETY: Buffer 0 holds the mesh's vertices, the matrix is copied by Metal before the call returns, and the
@@ -154,32 +151,42 @@ impl SurfaceLayer {
                 0,
             );
         }
-        encoder.endEncoding();
     }
 
-    fn pipeline(&mut self, device: &ProtocolObject<dyn MTLDevice>) -> Option<Pipeline> {
-        if let Some(made) = &self.pipeline {
-            return Some(made.clone());
-        }
-        let library = device
-            .newLibraryWithSource_options_error(&NSString::from_str(include_str!("objects.metal")), None)
-            .ok()?;
-        let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
-        let descriptor = MTLRenderPipelineDescriptor::new();
-        descriptor.setVertexFunction(Some(&*function("surface_vertex")?));
-        descriptor.setFragmentFunction(Some(&*function("surface_fragment")?));
-        descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
-        // SAFETY: Every pipeline descriptor has colour attachment 0.
-        let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
-        attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
-        let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
-        let depth = MTLDepthStencilDescriptor::new();
-        depth.setDepthCompareFunction(MTLCompareFunction::Less);
-        depth.setDepthWriteEnabled(true);
-        let state = device.newDepthStencilStateWithDescriptor(&depth)?;
-        self.pipeline = Some((pipeline, state));
-        self.pipeline.clone()
+    /// A frame drawn at `now` showed the terminal in 3D or flat; whether what the layer keeps for 3D waits to go.
+    pub(crate) fn shown(&mut self, in_3d: bool, now: std::time::Instant) -> bool {
+        self.unused.frame(in_3d, now) && (self.picture.is_some() || self.depth.is_some() || self.mesh.is_some())
     }
+
+    /// Lets go of the picture, the depth buffer and the mesh once frames showed the terminal flat for a while.
+    pub(crate) fn sweep(&mut self, now: std::time::Instant) {
+        if self.unused.expired(now) {
+            self.picture = None;
+            self.depth = None;
+            self.mesh = None;
+        }
+    }
+}
+
+/// The pipeline that lays a frame's picture on the surface, on `device`; none where Metal refused it.
+pub(crate) fn pipeline(device: &ProtocolObject<dyn MTLDevice>) -> Option<crate::gpu::DepthPipeline> {
+    let library = device
+        .newLibraryWithSource_options_error(&NSString::from_str(include_str!("objects.metal")), None)
+        .ok()?;
+    let function = |name: &str| library.newFunctionWithName(&NSString::from_str(name));
+    let descriptor = MTLRenderPipelineDescriptor::new();
+    descriptor.setVertexFunction(Some(&*function("surface_vertex")?));
+    descriptor.setFragmentFunction(Some(&*function("surface_fragment")?));
+    descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
+    // SAFETY: Every pipeline descriptor has colour attachment 0.
+    let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
+    attachment.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
+    let pipeline = device.newRenderPipelineStateWithDescriptor_error(&descriptor).ok()?;
+    let depth = MTLDepthStencilDescriptor::new();
+    depth.setDepthCompareFunction(MTLCompareFunction::Less);
+    depth.setDepthWriteEnabled(true);
+    let state = device.newDepthStencilStateWithDescriptor(&depth)?;
+    Some((pipeline, state))
 }
 
 fn texture(
@@ -407,7 +414,7 @@ mod tests {
             blue: 0.0,
             alpha: 1.0,
         });
-        buffer.renderCommandEncoderWithDescriptor(&pass).unwrap().endEncoding();
+        drop(crate::encoding::Encoding::begin(&buffer, &pass).unwrap());
         // SAFETY: A plain two-dimensional texture without mipmaps.
         let descriptor = unsafe {
             MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
@@ -424,9 +431,22 @@ mod tests {
             kind: CameraKind::Persp,
             ..Camera::default()
         };
-        layer.encode(device, &buffer, (&target, &picture), &camera, Rgb::new(0, 0, 255));
+        layer.encode(gpu, &buffer, (&target, &picture), &camera, Rgb::new(0, 0, 255));
         buffer.commit();
         buffer.waitUntilCompleted();
+        let start = std::time::Instant::now();
+        assert!(!layer.shown(true, start));
+        assert!(layer.shown(false, start), "the first flat frame");
+        layer.sweep(start + crate::release::GRACE / 2);
+        assert!(
+            layer.picture.is_some() && layer.depth.is_some(),
+            "kept for a quick way back"
+        );
+        layer.sweep(start + crate::release::GRACE);
+        assert!(
+            layer.picture.is_none() && layer.depth.is_none() && layer.mesh.is_none(),
+            "gone once the view stayed flat for a while"
+        );
         let mut pixels = vec![0u8; width * height * 4];
         let region = MTLRegion {
             origin: MTLOrigin { x: 0, y: 0, z: 0 },

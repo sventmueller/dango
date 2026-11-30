@@ -155,3 +155,61 @@ fn objects_scroll_with_their_row_and_cameras_keep_their_presets() {
     assert!(terminal.visible_objects().is_empty());
     assert_eq!(terminal.camera().kind, CameraKind::Flat);
 }
+
+#[test]
+fn past_the_most_loads_in_flight_the_oldest_goes() {
+    let mut terminal = terminal();
+    let encoded = base64(TETRAHEDRON);
+    for id in 1..=5 {
+        send(
+            &mut terminal,
+            &format!("r;id={id};fmt=obj;source=payload;more=1;{encoded}"),
+        );
+    }
+    for id in [1, 5] {
+        send(&mut terminal, &format!("r;id={id};fmt=obj;source=payload;more=0;"));
+        send(&mut terminal, &format!("p;id={id};row={id};col=1;w=1;h=1"));
+    }
+    let objects = terminal.visible_objects();
+    assert_eq!(objects.len(), 1, "the fifth load took the first one's place");
+    assert_eq!(objects[0].cells[1], 100.0);
+}
+
+#[test]
+fn past_the_most_bytes_in_flight_the_oldest_load_goes() {
+    let mut terminal = terminal();
+    send(
+        &mut terminal,
+        &format!("r;id=1;fmt=obj;source=payload;more=1;{}", base64(TETRAHEDRON)),
+    );
+    // Three chunks for a second model that just fits a model's limit, but not beside the first one.
+    let chunk = "A".repeat(15 << 20);
+    let last = "A".repeat(44_739_244 - 2 * chunk.len() - 4);
+    for part in [&chunk, &chunk, &last] {
+        send(&mut terminal, &format!("r;id=2;fmt=obj;source=payload;more=1;{part}"));
+    }
+    send(&mut terminal, "r;id=1;fmt=obj;source=payload;more=0;");
+    send(&mut terminal, "p;id=1;row=1;col=1;w=1;h=1");
+    assert!(terminal.visible_objects().is_empty(), "the first load went");
+}
+
+#[test]
+fn an_animated_object_out_of_view_asks_for_no_frames() {
+    let mut terminal = terminal();
+    send(
+        &mut terminal,
+        &format!("r;id=1;fmt=obj;source=payload;more=0;{}", base64(TETRAHEDRON)),
+    );
+    send(&mut terminal, "p;id=1;row=0;col=1;w=1;h=1;animate=1");
+    assert!(terminal.next_animation().is_some());
+    terminal.advance(b"\x1b[6;1H\n\n\n\n\n\n\n\n\n\n");
+    assert!(terminal.visible_objects().is_empty(), "its row is above the view");
+    assert!(terminal.next_animation().is_none(), "so no frame is due");
+    assert!(
+        !terminal.animate(std::time::Instant::now()),
+        "nor does a tick change what shows"
+    );
+    terminal.grid_mut().scroll_view(100);
+    assert_eq!(terminal.visible_objects().len(), 1);
+    assert!(terminal.next_animation().is_some(), "scrolled back to, it moves again");
+}
