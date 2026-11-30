@@ -404,7 +404,7 @@ pub(crate) fn rewind_rejected() -> Value {
 
 /// A short answer that ends the turn.
 pub(crate) fn short_answer() -> Vec<Value> {
-    vec![text(31, "Erledigt."), result(32)]
+    vec![text(31, "Erledigt: [README.md](README.md)."), result(32)]
 }
 
 /// The prompt that waited in the queue.

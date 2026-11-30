@@ -27,6 +27,7 @@ mod figures;
 mod format;
 mod header;
 mod host;
+mod links;
 mod markdown;
 mod mention;
 mod model;

@@ -1,7 +1,10 @@
 //! What the self-test reads from a timeline: the rows built, their heights, the cards' texts and buttons.
 
+use objc2::msg_send;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSAccessibility, NSView};
+use objc2_foundation::NSRange;
 
 use super::timeline::{BOTTOM, TOP, Timeline};
 
@@ -245,4 +248,61 @@ impl Timeline {
             })
             .collect()
     }
+
+    /// Clicks the first link in view whose text is `shown`, as the mouse does; the address it holds.
+    pub fn click_link(&self, shown: &str) -> Option<String> {
+        let range = self.table.rowsInRect(self.table.visibleRect());
+        for row in range.location..range.location + range.length {
+            let Some(view) = self
+                .table
+                .viewAtColumn_row_makeIfNecessary(0, isize::try_from(row).ok()?, false)
+            else {
+                continue;
+            };
+            for text in card_texts(&view) {
+                if let Some((link, at)) = link_in(&text, shown) {
+                    let address = match link.downcast_ref::<objc2_foundation::NSURL>() {
+                        Some(url) => url.absoluteString().map(|address| address.to_string()),
+                        None => Some(format!("{link:?}")),
+                    }?;
+                    // SAFETY: NSTextView's own method, given the value of a link attribute and an index inside it.
+                    let _: () = unsafe { msg_send![&*text, clickedOnLink: &*link, atIndex: at] };
+                    return Some(address);
+                }
+            }
+        }
+        None
+    }
+}
+
+fn card_texts(view: &NSView) -> Vec<Retained<super::text::CardText>> {
+    let mut found = Vec::new();
+    for child in view.subviews() {
+        match child.downcast::<super::text::CardText>() {
+            Ok(text) => found.push(text),
+            Err(child) => found.extend(card_texts(&child)),
+        }
+    }
+    found
+}
+
+/// The value and the first index of the link whose text is `shown`.
+fn link_in(text: &super::text::CardText, shown: &str) -> Option<(Retained<AnyObject>, usize)> {
+    // SAFETY: A text view made with its storage keeps it.
+    let storage = unsafe { text.textStorage() }?;
+    let string = storage.string();
+    let key = ide_ui_common::constant!(objc2_app_kit::NSLinkAttributeName);
+    let mut at = 0;
+    while at < storage.length() {
+        let mut range = NSRange::new(at, 1);
+        // SAFETY: An index inside the storage, AppKit's link key and a range the call writes.
+        let link = unsafe { storage.attribute_atIndex_effectiveRange(key, at, &raw mut range) };
+        if let Some(link) = link
+            && string.substringWithRange(range).to_string() == shown
+        {
+            return Some((link, at));
+        }
+        at = (range.location + range.length).max(at + 1);
+    }
+    None
 }

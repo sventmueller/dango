@@ -827,6 +827,24 @@ impl AgentTab {
             controller.open_file(&path);
         }
     }
+
+    /// Opens the file or folder a clicked link of an answer names; `false` for an address AppKit opens.
+    pub(crate) fn open_link(&self, address: &str) -> bool {
+        match super::links::click(address, &self.cwd) {
+            super::links::Click::AppKit => return false,
+            // A folder's bundle would start as an app, so it is only shown.
+            super::links::Click::Path(path) if path.is_dir() => {
+                let url = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));
+                NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+            }
+            super::links::Click::Path(path) => match self.controller() {
+                Some(controller) => controller.open_file(&path),
+                None => objc2_app_kit::NSBeep(),
+            },
+            super::links::Click::Nothing => objc2_app_kit::NSBeep(),
+        }
+        true
+    }
 }
 
 /// Puts `text` on the general pasteboard.

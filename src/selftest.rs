@@ -11,6 +11,7 @@ mod agent_actions;
 mod agent_background;
 mod agent_context;
 mod agent_dialogs;
+mod agent_links;
 mod agent_live;
 mod agent_outside;
 mod agent_park;
