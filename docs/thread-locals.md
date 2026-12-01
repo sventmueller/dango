@@ -15,6 +15,27 @@ A thread-local may stay only for one of these reasons:
 | File | Static | Holds | Lives | Target |
 |---|---|---|---|---|
 | `crates/ide-claude/src/session.rs` | `LATER` | events of a Claude session that wait until the state lock is released | until the session's reader thread empties it | into the session: `Shared::later` (a mutex); the crate knows no app context |
+| `crates/ide-ui-agent/src/actions.rs` | `ALERTS` | the self-test's answers to the rewind's questions and the questions seen | self-test run | AppContext: `agent.rewind_alerts` (nur mit `selftest`) |
+| `crates/ide-ui-agent/src/agent_panel/agents.rs` | `OFFERED` | the agents the "new session" menu offers, by tag | until the menu is filled again | AppContext: `agent_panels.offered_agents` |
+| `crates/ide-ui-agent/src/agent_panel/mod.rs` | `PANELS` | the agent panels of every window | from creation until replaced | AppContext: `agent_panels`; callbacks now carry an id instead of the address |
+| `crates/ide-ui-agent/src/context.rs` | `NEXT` | the next id for them | app | AppContext: `agent.page_selections` |
+| `crates/ide-ui-agent/src/context.rs` | `WAITING` | callbacks waiting for a page to say what is selected, by id | until the page answers | AppContext: `agent.page_selections` |
+| `crates/ide-ui-agent/src/context_view.rs` | `GAUGES` | the context gauge of each AI tab by tab key | while the tab is open | AppContext: `agent.context_gauges` |
+| `crates/ide-ui-agent/src/context_view.rs` | `OPENER` | action target of the context gauges, without state | app (buttons hold their target weakly) | stays: cache (stateless object that aims at no window) |
+| `crates/ide-ui-agent/src/context_view.rs` | `SHOWN` | the breakdown popover on view | while it shows | AppContext: `agent.context_gauges` |
+| `crates/ide-ui-agent/src/enlarge.rs` | `OPENER` | action target of the enlarge buttons, without state | app (buttons hold their target weakly) | stays: cache (stateless object that aims at no window) |
+| `crates/ide-ui-agent/src/enlarge.rs` | `SHOWN` | the picture shown large | while it shows | AppContext: `agent.enlarged_picture` |
+| `crates/ide-ui-agent/src/figures.rs` | `ASKED` | the formulas and diagrams asked of the renderer, with their receiver | until the answers came | AppContext: `agent.figures` |
+| `crates/ide-ui-agent/src/figures.rs` | `ASKING` | whether a request is out | until the answer | AppContext: `agent.figures` |
+| `crates/ide-ui-agent/src/figures.rs` | `COLLECT` | the figures a card uses while it is built | one call of `collect` | AppContext: `agent.figures` |
+| `crates/ide-ui-agent/src/format.rs` | `COMPONENTS` | the formatter of ages without "ago", like `7 Min.` | app | stays: cache |
+| `crates/ide-ui-agent/src/format.rs` | `RELATIVE` | the formatter of ages like `vor 5 Min.` | app | stays: cache |
+| `crates/ide-ui-agent/src/mod.rs` | `TABS` | every open AI tab | from opening to closing | AppContext: `agent.agent_tabs` |
+| `crates/ide-ui-agent/src/plan/ask.rs` | `ASK` | the question about a plan on view | while it shows | AppContext: `agent.plan.ask` |
+| `crates/ide-ui-agent/src/plan/doc.rs` | `DOCS` | the open plan documents | from opening to closing | AppContext: `agent.plan.docs` |
+| `crates/ide-ui-agent/src/plan/mod.rs` | `LAST_NOTE` | the id the last plan comment got | app | AppContext: `agent.plan.notes` |
+| `crates/ide-ui-agent/src/text_size.rs` | `SIZE` | the AI tabs' text size as last read from the settings | app | stays: cache (a setting as last read) |
+| `crates/ide-ui-agent/src/usage.rs` | `REPORT` | the last answer to `get_usage` with its time | until it is stale (2 min) | AppContext: `agent.usage`; the `ASKING` flag (a static `AtomicBool`) moves along |
 | `crates/ide-ui-browser/src/dialogs.rs` | `ASKING` | a page's open panel with text fields, for the self-test | while it shows | AppContext: `browser` (`ide_ui_browser::State`, reached through its `Host`, only with `selftest`) |
 | `crates/ide-ui-browser/src/downloads.rs` | `DOWNLOADS` | the download delegate with its list of running downloads | app | AppContext: `browser` (`ide_ui_browser::State`, reached through its `Host`) |
 | `crates/ide-ui-browser/src/tabs.rs` | `SERIAL` | counter for the keys of tabs without an address | app | AppContext: `browser` (`ide_ui_browser::State`, reached through its `Host`) |
@@ -24,55 +45,22 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-browser/src/web.rs` | `STORE` | the browser tabs' `WKWebsiteDataStore` | app | stays: once per process |
 | `crates/ide-ui-common/src/file_outline.rs` | `CHEVRONS` | the folder tree's chevrons by state and size | app | stays: cache |
 | `crates/ide-ui-common/src/panel/chevron.rs` | `IMAGES` | the chevrons the panels' outline views draw, by symbol, emphasis, appearance and size | app | stays: cache |
-| `crates/ide-ui-common/src/style.rs` | `ACCENT` | the terracotta as a dynamic colour | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
+| `crates/ide-ui-common/src/style.rs` | `ACCENT` | the terracotta as a dynamic colour | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `TOKEN_COLORS` | colours by token kind | app, until the appearance changes | stays: cache |
 | `crates/ide-ui-common/src/ui_size.rs` | `SIZE` | the interface's text size as last read from the settings | app | stays: cache (a setting as last read) |
-| `crates/ide-ui-dictation/src/hub/fn_key.rs` | `FN` | what fn does: hotkey, gesture, running recording, observers | app | AppContext: `dictation` (`ide_ui_dictation::State`, reached through its `Host`; nur mit `dictation`) |
 | `crates/ide-ui-dictation/src/hub.rs` | `HUB` | the dictations: fields, running recognition, keys, questions | app | AppContext: `dictation` (`ide_ui_dictation::State`, reached through its `Host`; nur mit `dictation`) |
 | `crates/ide-ui-dictation/src/hub.rs` | `TARGET` | action target of the dictation buttons and menu item, without state | app (menu items hold their target weakly) | stays: cache (stateless object that aims at no window) |
+| `crates/ide-ui-dictation/src/hub/fn_key.rs` | `FN` | what fn does: hotkey, gesture, running recording, observers | app | AppContext: `dictation` (`ide_ui_dictation::State`, reached through its `Host`; nur mit `dictation`) |
 | `crates/ide-ui-export/src/lib.rs` | `FAILED` | the sheets of failed exports | until the user closes them | AppContext: `exports` (`ide_ui_export::State`, reached through its `Host`) |
 | `crates/ide-ui-export/src/lib.rs` | `NEXT` | the next export number | app | AppContext: `exports` (`ide_ui_export::State`, reached through its `Host`) |
 | `crates/ide-ui-export/src/lib.rs` | `RUNS` | the running exports | until they end | AppContext: `exports` (`ide_ui_export::State`, reached through its `Host`) |
-| `crates/ide-ui-icons/src/lib.rs` | `TEMPLATES` | file icons by shape and interface scale | app | stays: cache |
-| `crates/ide-ui-icons/src/logo.rs` | `IMAGES` | drawn logos by name | app | stays: cache |
-| `src/activity/mod.rs` | `ACTIVITIES` | the activity items of every window's toolbar | from a window's first toolbar on | AppContext: `activities` |
-| `crates/ide-ui-agent/src/actions.rs` | `ALERTS` | the self-test's answers to the rewind's questions and the questions seen | self-test run | AppContext: `agent.rewind_alerts` (nur mit `selftest`) |
-| `crates/ide-ui-agent/src/context.rs` | `NEXT` | the next id for them | app | AppContext: `agent.page_selections` |
-| `crates/ide-ui-agent/src/context.rs` | `WAITING` | callbacks waiting for a page to say what is selected, by id | until the page answers | AppContext: `agent.page_selections` |
-| `crates/ide-ui-agent/src/context_view.rs` | `GAUGES` | the context gauge of each AI tab by tab key | while the tab is open | AppContext: `agent.context_gauges` |
-| `crates/ide-ui-agent/src/context_view.rs` | `OPENER` | action target of the context gauges, without state | app (buttons hold their target weakly) | stays: cache (stateless object that aims at no window) |
-| `crates/ide-ui-agent/src/context_view.rs` | `SHOWN` | the breakdown popover on view | while it shows | AppContext: `agent.context_gauges` |
-| `crates/ide-ui-agent/src/format.rs` | `RELATIVE` | the formatter of ages like `vor 5 Min.` | app | stays: cache |
-| `crates/ide-ui-agent/src/format.rs` | `COMPONENTS` | the formatter of ages without "ago", like `7 Min.` | app | stays: cache |
-| `crates/ide-ui-agent/src/text_size.rs` | `SIZE` | the AI tabs' text size as last read from the settings | app | stays: cache (a setting as last read) |
-| `crates/ide-ui-agent/src/enlarge.rs` | `OPENER` | action target of the enlarge buttons, without state | app (buttons hold their target weakly) | stays: cache (stateless object that aims at no window) |
-| `crates/ide-ui-agent/src/enlarge.rs` | `SHOWN` | the picture shown large | while it shows | AppContext: `agent.enlarged_picture` |
-| `crates/ide-ui-agent/src/figures.rs` | `ASKED` | the formulas and diagrams asked of the renderer, with their receiver | until the answers came | AppContext: `agent.figures` |
-| `crates/ide-ui-agent/src/figures.rs` | `ASKING` | whether a request is out | until the answer | AppContext: `agent.figures` |
-| `crates/ide-ui-agent/src/figures.rs` | `COLLECT` | the figures a card uses while it is built | one call of `collect` | AppContext: `agent.figures` |
-| `crates/ide-ui-agent/src/mod.rs` | `TABS` | every open AI tab | from opening to closing | AppContext: `agent.agent_tabs` |
-| `crates/ide-ui-agent/src/plan/ask.rs` | `ASK` | the question about a plan on view | while it shows | AppContext: `agent.plan.ask` |
-| `crates/ide-ui-agent/src/plan/doc.rs` | `DOCS` | the open plan documents | from opening to closing | AppContext: `agent.plan.docs` |
-| `crates/ide-ui-agent/src/plan/mod.rs` | `LAST_NOTE` | the id the last plan comment got | app | AppContext: `agent.plan.notes` |
-| `crates/ide-ui-agent/src/usage.rs` | `REPORT` | the last answer to `get_usage` with its time | until it is stale (2 min) | AppContext: `agent.usage`; the `ASKING` flag (a static `AtomicBool`) moves along |
-| `crates/ide-ui-agent/src/agent_panel/agents.rs` | `OFFERED` | the agents the "new session" menu offers, by tag | until the menu is filled again | AppContext: `agent_panels.offered_agents` |
-| `crates/ide-ui-agent/src/agent_panel/mod.rs` | `PANELS` | the agent panels of every window | from creation until replaced | AppContext: `agent_panels`; callbacks now carry an id instead of the address |
-| `src/ci_panel/log_tab.rs` | `TABS` | the CI log tabs of every window by id | from opening to closing | AppContext: `ci_log_tabs` |
-| `src/ci_panel/panel.rs` | `PANELS` | the CI panels of every window | from creation until replaced | AppContext: `ci_panels` |
-| `src/editor/blame.rs` | `AT_LINE_END` | the setting "blame at the line end" as last chosen | app | stays: cache (of the setting) |
-| `src/editor/blame.rs` | `CACHE` | blame results by file and commit | app, the oldest drop out | stays: cache |
-| `src/editor/compare.rs` | `SHOWN` | the text views of open comparison tabs | while the tab is open | AppContext: `editor.comparisons` |
-| `src/editor/insets.rs` | `FORCED_CONTRAST` | whether editors draw as with increased contrast, for the self-test | self-test run | AppContext: `editor.forced_contrast` (nur mit `selftest`) |
-| `src/editor/mod.rs` | `OPEN` | the open editors of every window | from opening to closing | AppContext: `editors` |
-| `src/editor/recovery.rs` | `DUE` | which copies of unsaved text are due | until they are written | AppContext: `editor.recovery_copies` |
-| `src/editor/recovery.rs` | `TIMER` | when the timer for the due copies fires | until it fires | AppContext: `editor.recovery_copies` |
-| `src/editor/style.rs` | `STYLED_FONTS` | fonts by size and style | app | stays: cache |
-| `src/editor/whitespace.rs` | `SHOWN` | the setting "show whitespace" as last chosen | app | stays: cache (of the setting) |
 | `crates/ide-ui-git/src/commands.rs` | `COMMANDS` | action target of the Git menu, without state; acts on the window in front | app (menu items hold their target weakly) | stays: cache (stateless object that aims at no particular window) |
 | `crates/ide-ui-git/src/diff.rs` | `TABS` | the diff tabs of every window by id | from opening to closing | AppContext: `git.diff_tabs` |
 | `crates/ide-ui-git/src/panel.rs` | `PANELS` | the Git panels of every window | from creation until replaced | AppContext: `git.panels` |
 | `crates/ide-ui-git/src/toolbar.rs` | `SHOWN` | the toolbars' branch items with their window | while the toolbar exists | AppContext: `git.toolbar_items` |
+| `crates/ide-ui-icons/src/lib.rs` | `TEMPLATES` | file icons by shape and interface scale | app | stays: cache |
+| `crates/ide-ui-icons/src/logo.rs` | `IMAGES` | drawn logos by name | app | stays: cache |
 | `crates/ide-ui-lsp/src/actions.rs` | `CHOOSER` | the menu that offers them | while it is open | AppContext: `code_actions` |
 | `crates/ide-ui-lsp/src/actions.rs` | `SHOWN` | the code actions on view | while the menu is open | AppContext: `code_actions` |
 | `crates/ide-ui-lsp/src/complete.rs` | `LIST` | the completion list on view | while it shows | AppContext: `completion` |
@@ -87,6 +75,40 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-lsp/src/project_symbols.rs` | `LEASES` | the servers lent to the project symbol search, by folder | until the lease runs out (5 min) | AppContext: `server_leases` |
 | `crates/ide-ui-lsp/src/rename.rs` | `FORMATTING` | running format-on-save requests by editor | until the answer | AppContext: `formatting` |
 | `crates/ide-ui-lsp/src/signature.rs` | `HELP` | the signature help on view | while it shows | AppContext: `signature_help` |
+| `crates/term-render/src/atlases.rs` | `ATLASES` | the glyph and image atlases of the render thread | render thread | stays: cache (rebuilt from the fonts and pictures; per thread because only the render thread draws) |
+| `crates/term-render/src/thread.rs` | `SURFACES` | the Metal surfaces of the terminal views, by view id | render thread, while each view lives | stays until phase 15 stage 2f: state of the render thread, which owns no app context; to be checked there |
+| `crates/term-session/src/sys.rs` | `ARGUMENTS` | a reused buffer for a process's arguments as the system writes them | the calling thread | stays: cache (a buffer, no state) |
+| `crates/term-suggest/src/disk.rs` | `TOUCHES` | how often the suggestions touched the disk, for the tests | the calling thread | stays: self-test (a count the tests read) |
+| `crates/term-ui/src/git.rs` | `THIS_TURN` | the branches the main thread read in this turn of its run loop, by folder | one turn of the run loop | stays: cache |
+| `crates/term-ui/src/kit/colour.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
+| `crates/term-ui/src/kit/file_outline.rs` | `CHEVRONS` | the folder tree's chevrons by state and size | app | stays: cache |
+| `crates/term-ui/src/kit/panel/chevron.rs` | `IMAGES` | the chevrons the panels' outline views draw, by symbol, emphasis, appearance and size | app | stays: cache |
+| `crates/term-ui/src/kit/style.rs` | `TERRACOTTA_COLOR` | the terracotta as a dynamic colour | app | stays: cache |
+| `crates/term-ui/src/kit/ui_size.rs` | `SIZE` | the interface's text size as last read from the settings | app | stays: cache (a setting as last read) |
+| `crates/term-ui/src/metal.rs` | `HIDDEN` | the warm-up of Metal kept for hidden terminal views | app | stays until phase 15 stage 2f: once per process; to be checked there |
+| `crates/term-ui/src/palette.rs` | `OPEN` | the command palette while it shows | while it shows | stays until phase 15 stage 2f: into the host's state there |
+| `crates/term-ui/src/secure.rs` | `MANUAL` | the user's choice of Secure Keyboard Entry as last read | app | stays: cache (a setting as last read) |
+| `crates/term-ui/src/secure.rs` | `ON` | whether Secure Keyboard Entry is on | app | stays: once per process (macOS keeps one such state for the app) |
+| `crates/term-ui/tests/parts.rs` | `CONFIG` | the default settings of the test's host | test | stays: self-test (test host) |
+| `crates/term-ui/tests/parts.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/term-ui/tests/parts.rs` | `THEMES` | the test host's themes | test | stays: self-test (test host) |
+| `crates/term-vt/src/history.rs` | `COPIES` | how many rows were copied out of a history, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/term-vt/src/scan.rs` | `PIECES` | how often the scanner went round its loop, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/term-vt/src/scan.rs` | `SLOW_ONLY` | turns the fast path off so a test compares with the loop alone | test | stays: self-test (a switch the tests set) |
+| `crates/term-vt/src/term/images.rs` | `ABOVE` | how many rows above the view snapshots looked at, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/term-vt/src/term/images.rs` | `SCANS` | how often the grid was looked through for anchors, only in tests | test | stays: self-test (a count the tests read) |
+| `src/activity/mod.rs` | `ACTIVITIES` | the activity items of every window's toolbar | from a window's first toolbar on | AppContext: `activities` |
+| `src/ci_panel/log_tab.rs` | `TABS` | the CI log tabs of every window by id | from opening to closing | AppContext: `ci_log_tabs` |
+| `src/ci_panel/panel.rs` | `PANELS` | the CI panels of every window | from creation until replaced | AppContext: `ci_panels` |
+| `src/editor/blame.rs` | `AT_LINE_END` | the setting "blame at the line end" as last chosen | app | stays: cache (of the setting) |
+| `src/editor/blame.rs` | `CACHE` | blame results by file and commit | app, the oldest drop out | stays: cache |
+| `src/editor/compare.rs` | `SHOWN` | the text views of open comparison tabs | while the tab is open | AppContext: `editor.comparisons` |
+| `src/editor/insets.rs` | `FORCED_CONTRAST` | whether editors draw as with increased contrast, for the self-test | self-test run | AppContext: `editor.forced_contrast` (nur mit `selftest`) |
+| `src/editor/mod.rs` | `OPEN` | the open editors of every window | from opening to closing | AppContext: `editors` |
+| `src/editor/recovery.rs` | `DUE` | which copies of unsaved text are due | until they are written | AppContext: `editor.recovery_copies` |
+| `src/editor/recovery.rs` | `TIMER` | when the timer for the due copies fires | until it fires | AppContext: `editor.recovery_copies` |
+| `src/editor/style.rs` | `STYLED_FONTS` | fonts by size and style | app | stays: cache |
+| `src/editor/whitespace.rs` | `SHOWN` | the setting "show whitespace" as last chosen | app | stays: cache (of the setting) |
 | `src/markdown/splat_app.rs` | `TARGET` | action target of the "open in splat" menu items, without state | app (menu items hold their target weakly) | stays: cache (stateless object that aims at no window) |
 | `src/navigation.rs` | `GROUPS` | the toolbars' arrow groups with their window | while the toolbar exists | AppContext: `navigation` |
 | `src/navigation.rs` | `HISTORIES` | the back and forward history of each window | while the window is open | AppContext: `navigation` |

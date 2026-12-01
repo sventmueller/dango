@@ -1,0 +1,14 @@
+#@
+node warning printed to stdout
+Content-Length: 52
+
+{"jsonrpc":"2.0","method":"initialized","params":{}}Content-Length: 61
+
+{"jsonrpc":"2.0","id":1,"result":{"text":"Grüße 😀 ∑"}}warning: something odd
+
+note: twice
+
+content-length: 2
+Content-Type: application/vscode-jsonrpc; charset=utf-8
+
+{}

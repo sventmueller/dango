@@ -2,4 +2,4 @@
 # the app's because only the nightly that cargo-fuzz needs builds it.
 [workspace]
 resolver = "3"
-members = ["ide-*"]
+members = ["ide-*", "term-*"]
