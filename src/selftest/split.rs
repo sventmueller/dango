@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use objc2_foundation::{NSRect, NSSize};
-use splat_i18n::tf;
+use splat_i18n::{t, tf};
 
 use super::helpers::{tab, window_of};
 use super::{check, snapshot};
@@ -81,6 +81,15 @@ pub(super) fn run(root: &Path) {
         "the format bar stays while the preview is in front",
         from_preview.as_deref() == Some("lang.md"),
         format!("{from_preview:?}"),
+    );
+    let export = controller.format_bar_export(id);
+    let wanted = [t("PDF …"), t("HTML …"), t("Word …")].map(str::to_string).to_vec();
+    check(
+        "the format bar offers the export as PDF, HTML and Word",
+        export
+            .as_ref()
+            .is_some_and(|(entries, enabled)| *entries == wanted && *enabled),
+        format!("{export:?}"),
     );
     if let Some(button) = controller.format_bar_button(id, Command::Preview) {
         // SAFETY: A click with no sender, which the bar's action takes.

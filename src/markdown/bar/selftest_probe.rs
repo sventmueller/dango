@@ -21,4 +21,25 @@ impl FormatBar {
             .find(|button| button.tag() == command as isize && !button.isKindOfClass(NSPopUpButton::class()))
             .map(objc2::rc::Retained::from)
     }
+
+    /// The entries of the export menu, by title, and whether the menu can be opened.
+    pub(crate) fn export_entries(&self) -> (Vec<String>, bool) {
+        let title = Menu::Export.title();
+        let mut views = vec![self.view.clone()];
+        while let Some(view) = views.pop() {
+            if let Some(popup) = view.downcast_ref::<NSPopUpButton>()
+                && popup.toolTip().is_some_and(|tip| tip.to_string() == title)
+            {
+                let entries = popup
+                    .itemArray()
+                    .iter()
+                    .skip(1)
+                    .map(|item| item.title().to_string())
+                    .collect();
+                return (entries, popup.isEnabled());
+            }
+            views.extend(view.subviews().iter());
+        }
+        (Vec::new(), false)
+    }
 }

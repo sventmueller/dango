@@ -373,6 +373,11 @@ impl WindowController {
         self.tab_of_document(id)?.format_bar().button_of(command)
     }
 
+    /// The entries of the export menu in the format bar over the tab of the document `id`, and whether it opens.
+    pub(crate) fn format_bar_export(&self, id: TabId) -> Option<(Vec<String>, bool)> {
+        Some(self.tab_of_document(id)?.format_bar().export_entries())
+    }
+
     /// How far the toolbar's window slid down from the window's top, which the sidebar follows in full screen.
     pub(crate) fn toolbar_slide(&self) -> f64 {
         self.window()

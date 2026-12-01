@@ -1,6 +1,6 @@
 //! The format bar over a Markdown document and its preview (E195): the document's name, then splat's format buttons in
-//! its three groups, and the preview's switch. It spans every pane of the window tab and acts on the Markdown editor in
-//! front, or on the one the preview in front follows.
+//! its three groups, the export menu and the preview's switch. It spans every pane of the window tab and acts on the
+//! Markdown editor in front, or on the one the preview in front follows.
 
 use std::cell::RefCell;
 
@@ -49,6 +49,7 @@ enum Menu {
     Alert,
     Diagram,
     More,
+    Export,
 }
 
 impl Menu {
@@ -61,6 +62,7 @@ impl Menu {
             Menu::Alert => t("Hinweisbox"),
             Menu::Diagram => t("Diagramm"),
             Menu::More => t("Weitere Elemente"),
+            Menu::Export => t("Exportieren"),
         }
     }
 
@@ -102,6 +104,7 @@ impl Menu {
                 .map(|diagram| Some((diagram.title().to_string(), Choice::Diagram(*diagram).tag())))
                 .collect(),
             Menu::More => commands(&[Toc, Footnote, Rule]),
+            Menu::Export => commands(&[ExportPdf, ExportHtml, ExportWord]),
         }
     }
 }
@@ -143,6 +146,8 @@ const GROUPS: [&[Item]; 3] = [
     ],
 ];
 
+/// The symbol of the export menu, splat's export button's.
+const EXPORT: &str = "arrow.down.document";
 /// The symbol of the preview's switch.
 const PREVIEW: &str = "rectangle.split.2x1";
 
@@ -229,6 +234,8 @@ impl FormatBar {
             );
             controls.push(control);
         }
+        let export = menu_button(mtm, Menu::Export, EXPORT, &target);
+        row.addView_inGravity(&export, NSStackViewGravity::Trailing);
         let preview = button(mtm, Command::Preview, PREVIEW, &target);
         row.addView_inGravity(&preview, NSStackViewGravity::Trailing);
         let view = NSView::new(mtm);
