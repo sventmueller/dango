@@ -1,0 +1,7 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Raonament";
+"Diese Version von OpenCode ist älter als {}." = "Aquesta versió d’OpenCode és anterior a {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode encara no té cap model. Connecta un proveïdor amb “opencode auth login” al Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Per omissió";

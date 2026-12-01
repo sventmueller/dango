@@ -1,0 +1,7 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Глибина міркувань";
+"Diese Version von OpenCode ist älter als {}." = "Ця версія OpenCode старіша за {}.";
+"Modell" = "Модель";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode ще не має моделі. Підключіть провайдера командою «opencode auth login» у Терміналі.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Типове";

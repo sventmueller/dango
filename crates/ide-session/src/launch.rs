@@ -226,8 +226,9 @@ pub struct Launch {
     pub git: Option<ide_git::Git>,
     /// Whom the session works for.
     pub contract: Contract,
-    /// Whether the folder is trusted (E22); Claude starts in an untrusted one without the project's settings and MCP
-    /// servers.
+    /// Whether the folder is trusted (E22); in an untrusted one Claude starts without the project's settings and MCP
+    /// servers, Codex marks the folder untrusted and never joins the shared server, and OpenCode reads no project
+    /// configuration.
     pub trusted: bool,
 }
 

@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "ติดตั้งแล้ว แอปเหล่านี้ยังต้องลงชื่อเข้า: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} จะเริ่มทำงานในพื้นที่ทำงานที่เชื่อถือได้เท่านั้น";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "อ่าน {} ไม่ได้ จึงคงไว้ตามเดิมเพื่อไม่ให้เวอร์ชันที่ติดตั้งไว้สูญหาย";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "แอป ChatGPT หรือไคลเอนต์ Codex อื่นใช้ Remote Control บน Mac เครื่องนี้อยู่แล้ว";

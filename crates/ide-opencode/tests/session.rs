@@ -6,18 +6,21 @@
 
 mod support;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_opencode::test_server::{COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION};
 use ide_opencode::{
-    Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError, SessionQuery, TESTED,
+    AgentSession, Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError,
+    SessionQuery, TESTED,
 };
+use ide_process::Supervisor;
 use ide_thread::{
-    Answer, Decision, EntryKind, ErrorKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, TodoStatus,
-    ToolOutput, ToolStatus, ToolView,
+    Answer, Decision, EntryKind, ErrorKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, ThreadId,
+    TodoStatus, ToolOutput, ToolStatus, ToolView,
 };
 use serde_json::json;
-use support::run::{Run, folder, idle, kinds, launch, message, ready, start, wait};
+use support::run::{Events, Run, folder, idle, kinds, launch, message, ready, start, wait};
 
 fn pending_request(session: &Session) -> Option<String> {
     session.with_thread(|t| {
@@ -528,4 +531,30 @@ fn a_version_read_before_the_start_is_not_read_again() {
         run.events
             .has(|e| matches!(e, Event::Failed(SessionError::Unsupported { .. })))
     });
+}
+
+#[test]
+fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
+    let (launch, _log) = launch("basic", "events-panic");
+    let supervisor = Supervisor::new();
+    let events = Arc::new(Events::default());
+    let heard = events.clone();
+    let panicked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let once = panicked.clone();
+    let thread = Thread::new(ThreadId::from("t"), ide_opencode::AGENT, launch.cwd.clone());
+    let session = Session::start(&supervisor, launch, thread, move |e| {
+        let reading = std::thread::current().name() == Some("opencode-events");
+        if reading && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            panic!("in what the event stream hands on");
+        }
+        heard.0.lock().unwrap().push(e);
+    })
+    .unwrap();
+    wait("an open session", || session.is_ready());
+    session.send(message("list the files")).unwrap();
+    assert_eq!(await_request(&session), PERMISSION);
+    assert!(panicked.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(!session.is_ended());
+    session.stop(Duration::from_millis(100));
+    wait("the end", || events.has(|e| matches!(e, Event::Ended { .. })));
 }

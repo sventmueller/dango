@@ -1,0 +1,7 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tankedjup";
+"Diese Version von OpenCode ist älter als {}." = "Den här versionen av OpenCode är äldre än {}.";
+"Modell" = "Modell";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode har ingen modell än. Anslut en leverantör med ”opencode auth login” i Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Förval";

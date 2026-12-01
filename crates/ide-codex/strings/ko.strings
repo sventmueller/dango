@@ -1,0 +1,9 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Aufwand" = "사고 깊이";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex에 로그인이 필요합니다. 터미널에서 ‘codex login’으로 로그인하십시오.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "이 버전의 Codex는 {}보다 오래되었습니다.";
+"Im Projekt arbeiten" = "프로젝트에서 작업";
+"Modell" = "모델";
+"Nur lesen" = "읽기 전용";
+"Voller Zugriff" = "전체 접근";

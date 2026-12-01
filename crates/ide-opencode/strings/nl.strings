@@ -1,0 +1,7 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Denkdiepte";
+"Diese Version von OpenCode ist älter als {}." = "Deze versie van OpenCode is ouder dan {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode heeft nog geen model. Verbind een aanbieder met 'opencode auth login' in Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Standaard";

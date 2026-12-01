@@ -1,0 +1,7 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Dubina razmišljanja";
+"Diese Version von OpenCode ist älter als {}." = "Ova verzija aplikacije OpenCode starija je od {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode još nema model. Povežite pružatelja naredbom “opencode auth login” u Terminalu.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Standardno";

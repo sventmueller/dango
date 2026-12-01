@@ -125,7 +125,7 @@ impl Shared {
             return false;
         };
         let ending = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             if method == "turn/completed" && state.thread_id.as_deref() == Some(thread) {
                 let turn = params.get("turn").unwrap_or(&Value::Null);
                 if text(turn, "status") == Some("completed") {
@@ -186,7 +186,7 @@ impl Shared {
         let Some(thread) = text(params, "threadId") else {
             return false;
         };
-        if !self.state().asides.owns(thread) {
+        if !self.core.state().asides.owns(thread) {
             return false;
         }
         let message = match decline(method) {
@@ -203,7 +203,7 @@ impl Shared {
     /// Starts the next waiting question unless one is being answered.
     fn begin_aside(self: &Arc<Self>) {
         let (id, request, params) = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             if state.asides.active.is_some() {
                 return;
             }
@@ -242,16 +242,16 @@ impl Shared {
 
     /// The side thread of question `id` is open: its id is known before its turn starts, so none of its
     /// notifications pass unrecognised.
-    fn side_opened(self: &Arc<Self>, id: i64, result: &Result<Value, RpcError>) {
+    fn side_opened(self: &Arc<Self>, id: i64, result: &Answer) {
         let thread = match result {
             Ok(value) => value.get("thread").and_then(|t| text(t, "id")).map(str::to_string),
-            Err(error) => return self.end_aside(id, Err(SessionError::Server(error.clone()))),
+            Err(error) => return self.end_aside(id, Err(error.clone())),
         };
         let Some(thread) = thread else {
             return self.end_aside(id, Err(SessionError::Malformed("the side thread has no id".into())));
         };
         let question = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             match state.asides.active.as_mut() {
                 Some(side) if side.question.id == id => {
                     side.thread = Some(thread.clone());
@@ -278,15 +278,15 @@ impl Shared {
         drop(self.call(method::TURN_START, params, Some(after), reply::unit));
     }
 
-    fn side_turn(self: &Arc<Self>, id: i64, thread: &str, result: &Result<Value, RpcError>) {
+    fn side_turn(self: &Arc<Self>, id: i64, thread: &str, result: &Answer) {
         let value = match result {
             Ok(value) => value,
-            Err(error) => return self.end_aside(id, Err(SessionError::Server(error.clone()))),
+            Err(error) => return self.end_aside(id, Err(error.clone())),
         };
         let Some(turn) = value.get("turn").and_then(|t| text(t, "id")) else {
             return;
         };
-        let current = match self.state().asides.active.as_mut() {
+        let current = match self.core.state().asides.active.as_mut() {
             Some(side) if side.question.id == id => {
                 side.turn.get_or_insert_with(|| turn.to_string());
                 true
@@ -302,7 +302,7 @@ impl Shared {
     /// Ends question `id` with `result`, leaves its side thread and starts the next question.
     fn end_aside(self: &Arc<Self>, id: i64, result: Result<String, SessionError>) {
         let side = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             if state.asides.active.as_ref().is_none_or(|s| s.question.id != id) {
                 return;
             }
@@ -328,7 +328,7 @@ impl Shared {
     /// Gives up question `id`, waiting or being answered; a running side turn is interrupted.
     pub(super) fn abandon_aside(self: &Arc<Self>, id: i64, error: SessionError) {
         let interrupt = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             if let Some(at) = state.asides.queue.iter().position(|q| q.id == id) {
                 if let Some(question) = state.asides.queue.remove(at) {
                     let _ = question.tx.send(Err(error));
@@ -366,7 +366,7 @@ impl Session {
     /// asks for nothing; the thread itself stays as it is. A question asked while another is answered waits for it.
     pub fn ask_aside(&self, question: &str) -> Reply<String> {
         let ahead = {
-            let state = self.shared.state();
+            let state = self.shared.core.state();
             u32::try_from(state.asides.queue.len()).unwrap_or(u32::MAX) + u32::from(state.asides.active.is_some())
         };
         let timeout = ASIDE_TIMEOUT.saturating_mul(ahead.saturating_add(1));
@@ -375,7 +375,7 @@ impl Session {
             let _ = tx.send(Err(SessionError::Closed));
             return reply;
         }
-        self.shared.state().asides.queue.push_back(Question {
+        self.shared.core.state().asides.queue.push_back(Question {
             id: reply.id(),
             text: question.to_string(),
             tx,
@@ -398,7 +398,7 @@ impl Session {
     /// them.
     pub fn cancel_aside(&self) {
         let ids: Vec<i64> = {
-            let state = self.shared.state();
+            let state = self.shared.core.state();
             let asides = &state.asides;
             asides
                 .active
@@ -414,7 +414,7 @@ impl Session {
 
     /// Whether a side question is being answered or waits.
     pub fn is_asking_aside(&self) -> bool {
-        let state = self.shared.state();
+        let state = self.shared.core.state();
         state.asides.active.is_some() || !state.asides.queue.is_empty()
     }
 }

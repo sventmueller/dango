@@ -1,0 +1,7 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Effort";
+"Diese Version von OpenCode ist älter als {}." = "This version of OpenCode is older than {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode has no model yet. Connect a provider with “opencode auth login” in the terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Default";

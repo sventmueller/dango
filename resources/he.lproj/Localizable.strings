@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "הותקן. האפליקציות האלה עדיין דורשות התחברות: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} מופעל רק בסביבת עבודה מהימנה.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "לא ניתן לקרוא את {} והוא נשאר כפי שהוא, כדי שאף גרסה מותקנת לא תאבד.";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "אפליקציית ChatGPT או לקוח Codex אחר כבר משתמשים ב‑Remote Control ב‑Mac הזה";

@@ -1,0 +1,7 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Aufwand" = "사고 깊이";
+"Diese Version von OpenCode ist älter als {}." = "이 버전의 OpenCode는 {}보다 오래되었습니다.";
+"Modell" = "모델";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode에 아직 모델이 없습니다. 터미널에서 ‘opencode auth login’으로 제공자를 연결하십시오.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "기본값";

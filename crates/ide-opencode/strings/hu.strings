@@ -1,0 +1,7 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Gondolkodási mélység";
+"Diese Version von OpenCode ist älter als {}." = "Az OpenCode ezen verziója régebbi, mint {}.";
+"Modell" = "Modell";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "Az OpenCode-nak még nincs modellje. Csatlakoztasson egy szolgáltatót az „opencode auth login” paranccsal a Terminal alkalmazásban.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Alapértelmezett";

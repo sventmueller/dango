@@ -1,14 +1,15 @@
 //! Background terminals are an experimental management API, with no change notification. One worker per user
 //! session polls complete, paginated snapshots. Errors keep the last known set; ending the session ends the worker.
 
+use ide_agent_core::AgentSession;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
+use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-use super::{After, Session, SessionError, Shared, now, reply};
+use super::{After, Session, SessionError, Shared, reply};
 use crate::mapping::Stop;
 use crate::protocol::{method, text};
 use crate::wire::Id;
@@ -38,7 +39,7 @@ impl Shared {
         let Some(thread) = text(params, "threadId") else {
             return false;
         };
-        let mut state = self.state();
+        let mut state = self.core.state();
         if state.mapper.knows_task_thread(thread) || state.early_requests.len() >= 64 {
             return false;
         }
@@ -52,7 +53,7 @@ impl Shared {
 
     pub(super) fn replay_task_requests(self: &Arc<Self>) {
         let ready = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             let (ready, waiting): (Vec<_>, Vec<_>) =
                 std::mem::take(&mut state.early_requests)
                     .into_iter()
@@ -73,10 +74,10 @@ pub(super) fn watch(shared: &Arc<Shared>) {
     let spawned = std::thread::Builder::new().name("codex-tasks".into()).spawn(move || {
         loop {
             let Some(shared) = weak.upgrade() else { return };
-            if shared.ended.load(Ordering::SeqCst) || shared.stopping.load(Ordering::SeqCst) {
+            if shared.core.is_ended() || shared.core.is_stopping() {
                 return;
             }
-            let threads = shared.state().mapper.task_threads();
+            let threads = shared.core.state().mapper.task_threads();
             for thread in threads {
                 if !terminals(&shared, &thread) {
                     return;
@@ -87,7 +88,7 @@ pub(super) fn watch(shared: &Arc<Shared>) {
         }
     });
     if let Err(error) = spawned {
-        shared.fail(SessionError::Start(error.to_string()));
+        shared.core.fail(SessionError::Start(error.to_string()));
     }
 }
 
@@ -113,8 +114,12 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
                 }) {
                     return;
                 }
-                let updates = shared.state().mapper.background_terminals(&parent, &collected, now());
-                shared.apply(updates);
+                let updates = shared
+                    .core
+                    .state()
+                    .mapper
+                    .background_terminals(&parent, &collected, SystemTime::now());
+                shared.core.apply(updates);
             }
         });
         let answer = shared
@@ -147,23 +152,23 @@ impl Session {
     /// How many notifications of threads not yet known as subagents wait for their parent, for tests.
     #[doc(hidden)]
     pub fn buffered_notifications(&self) -> usize {
-        self.shared.state().mapper.buffered()
+        self.shared.core.state().mapper.buffered()
     }
 
     /// Stops one subagent turn or background terminal. Returns false if the task has already ended or is unknown.
     /// The main turn is left running, and a failed request keeps the task's last known state.
     pub fn stop_task(&self, task: &str) -> bool {
-        if self.is_ended() || self.shared.launch.confinement.is_some() {
+        if self.is_ended() {
             return false;
         }
-        let Some(stop) = self.shared.state().mapper.task_stop(task) else {
+        let Some(stop) = self.shared.core.state().mapper.task_stop(task) else {
             return false;
         };
         match stop {
             Stop::Agent { thread, turn } => {
                 let after: After = Box::new(|result, shared| {
                     if let Err(error) = result {
-                        shared.fail(SessionError::Server(error.clone()));
+                        shared.core.fail(error.clone());
                     }
                 });
                 drop(self.shared.call(
@@ -177,10 +182,10 @@ impl Session {
                 let task = task.to_string();
                 let after: After = Box::new(move |result, shared| match result {
                     Ok(result) if result["terminated"].as_bool() == Some(true) => {
-                        let updates = shared.state().mapper.process_stopped(&task, now());
-                        shared.apply(updates);
+                        let updates = shared.core.state().mapper.process_stopped(&task, SystemTime::now());
+                        shared.core.apply(updates);
                     }
-                    Err(error) => shared.fail(SessionError::Server(error.clone())),
+                    Err(error) => shared.core.fail(error.clone()),
                     _ => {}
                 });
                 drop(self.shared.call(

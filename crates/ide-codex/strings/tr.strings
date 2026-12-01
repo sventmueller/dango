@@ -1,0 +1,9 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Düşünme Derinliği";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex’in giriş yapması gerekiyor. Terminalde “codex login” ile giriş yapın.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Codex’in bu sürümü {} sürümünden eski.";
+"Im Projekt arbeiten" = "Projede Çalış";
+"Modell" = "Model";
+"Nur lesen" = "Salt Okunur";
+"Voller Zugriff" = "Tam Erişim";

@@ -35,6 +35,8 @@ pub enum Event<E> {
         /// Why not.
         error: Option<String>,
     },
+    /// The thread's goal was set, changed or cleared (Codex).
+    Goal,
     /// The OAuth sign-in to an MCP server has ended (Codex).
     McpLogin {
         /// The server.

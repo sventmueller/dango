@@ -6,7 +6,7 @@
 use std::rc::Weak;
 
 use dispatch2::MainThreadBound;
-use ide_codex::RemoteControl;
+use ide_codex::{AgentSession, RemoteControl};
 use ide_core::explain::Explained;
 use ide_process::Supervisor;
 use ide_ui_common::alert::Alert;
@@ -65,7 +65,13 @@ impl AgentTab {
                 RemoteControl::Off => Remote::Off,
                 RemoteControl::Connecting => Remote::Connecting,
                 RemoteControl::Connected(_) => Remote::Connected,
-                RemoteControl::Failed => Remote::Failed(t("Codex hat keine Verbindung zu OpenAI").to_string()),
+                RemoteControl::Failed(ide_codex::remote::Failure::Taken) => Remote::Failed(
+                    t("Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon")
+                        .to_string(),
+                ),
+                RemoteControl::Failed(ide_codex::remote::Failure::Unknown) => {
+                    Remote::Failed(t("Codex hat keine Verbindung zu OpenAI").to_string())
+                }
             },
         }
     }

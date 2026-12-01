@@ -1,0 +1,7 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Aufwand" = "सोच का स्तर";
+"Diese Version von OpenCode ist älter als {}." = "OpenCode का यह संस्करण {} से पुराना है।";
+"Modell" = "मॉडल";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode के पास अभी कोई मॉडल नहीं है। टर्मिनल में “opencode auth login” से कोई प्रदाता कनेक्ट करें।";
+"OpenCode: {}" = "OpenCode : {}";
+"Standard" = "डिफ़ॉल्ट";

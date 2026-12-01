@@ -65,11 +65,7 @@ pub(crate) fn outcome(thread: &Thread, after: Option<EntryId>) -> Outcome {
                 ..
             }) => {}
             EntryKind::Notice(Notice::Error { message, .. }) => return Outcome::Failed(message.clone()),
-            EntryKind::Notice(Notice::Info { text, .. })
-                if text.starts_with(ide_opencode::mapping::OTHER_INTERRUPTION) =>
-            {
-                return Outcome::ConnectionLost;
-            }
+            EntryKind::Notice(Notice::Stopped { .. }) => return Outcome::ConnectionLost,
             EntryKind::Notice(_) => {}
             _ => return Outcome::Succeeded,
         }

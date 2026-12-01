@@ -1,0 +1,7 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Aufwand" = "עומק חשיבה";
+"Diese Version von OpenCode ist älter als {}." = "הגירסה הזו של OpenCode ישנה מ-{}.";
+"Modell" = "מודל";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "ל-OpenCode עדיין אין מודל. יש לחבר ספק עם ״opencode auth login״ במסוף.";
+"OpenCode: {}" = "‏OpenCode: {}";
+"Standard" = "ברירת המחדל";

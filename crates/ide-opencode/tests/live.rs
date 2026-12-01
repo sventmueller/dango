@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ide_opencode::{Launch, Session};
+use ide_opencode::{AgentSession, Launch, Session};
 use ide_process::Supervisor;
 use ide_thread::{Thread, ThreadId};
 

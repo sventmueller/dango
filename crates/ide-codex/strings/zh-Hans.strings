@@ -1,0 +1,9 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "思考深度";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex 需要登录。请在终端中使用“codex login”登录。";
+"Codex: {}" = "Codex：{}";
+"Diese Version von Codex ist älter als {}." = "此版本的 Codex 早于 {}。";
+"Im Projekt arbeiten" = "在项目中工作";
+"Modell" = "模型";
+"Nur lesen" = "只读";
+"Voller Zugriff" = "完全访问";

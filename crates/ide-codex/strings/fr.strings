@@ -1,0 +1,9 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Niveau de réflexion";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex nécessite une connexion. Connectez-vous dans le terminal avec « codex login ».";
+"Codex: {}" = "Codex : {}";
+"Diese Version von Codex ist älter als {}." = "Cette version de Codex est antérieure à {}.";
+"Im Projekt arbeiten" = "Travailler dans le projet";
+"Modell" = "Modèle";
+"Nur lesen" = "Lecture seule";
+"Voller Zugriff" = "Accès complet";

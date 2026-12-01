@@ -15,6 +15,13 @@ pub const PASSWORD_VARIABLE: &str = "OPENCODE_SERVER_PASSWORD";
 /// The variable OpenCode prefers over `PASSWORD_VARIABLE`, which the login shell must not hand it.
 const PREFERRED_VARIABLE: &str = "OPENCODE_PASSWORD";
 
+/// What an untrusted workspace sets (E22): OpenCode 2.4 then reads neither the project's `opencode.json`,
+/// `.opencode/` and `AGENTS.md` nor its `.claude/` folder, so no project agent, plugin or MCP server loads.
+pub const UNTRUSTED_VARIABLES: [(&str, &str); 2] = [
+    ("OPENCODE_DISABLE_PROJECT_CONFIG", "true"),
+    ("OPENCODE_DISABLE_CLAUDE_CODE", "true"),
+];
+
 /// The random password of one server; it never appears in a log, a label or `Debug` output.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Secret(String);
@@ -57,6 +64,8 @@ pub struct Launch {
     pub resume: Option<String>,
     /// The release `version::probe` already read for this program; the handshake reads it itself when `None`.
     pub version: Option<crate::version::Version>,
+    /// Whether the workspace is trusted (E22); an untrusted one starts the server with `UNTRUSTED_VARIABLES`.
+    pub trusted: bool,
 }
 
 impl Launch {
@@ -71,6 +80,7 @@ impl Launch {
             model: None,
             resume: None,
             version: None,
+            trusted: false,
         }
     }
 
@@ -89,8 +99,9 @@ impl Launch {
                 self.env
                     .iter()
                     .filter(|(k, _)| k != PASSWORD_VARIABLE && k != PREFERRED_VARIABLE)
-                    .map(|(k, v)| (k, v)),
+                    .map(|(k, v)| (k.as_str(), v.as_str())),
             )
+            .envs(UNTRUSTED_VARIABLES.iter().copied().filter(|_| !self.trusted))
             .env(PASSWORD_VARIABLE, password.expose())
             .current_dir(&self.cwd)
             .stdin(Stdio::piped())
@@ -142,6 +153,31 @@ mod tests {
         assert!(!envs.iter().any(|(k, _)| k == PREFERRED_VARIABLE));
         assert!(!envs.iter().any(|(_, v)| v.as_deref() == Some("also-from-shell")));
         assert_eq!(launch.args(), ["serve", "--stdio", "--port", "0"]);
+    }
+
+    #[test]
+    fn an_untrusted_workspace_starts_the_server_without_the_projects_configuration() {
+        let mut launch = Launch::new("/bin/opencode", Vec::new(), "/work");
+        let secret = Secret::generate().unwrap();
+        let envs = |command: &Command| -> Vec<(String, String)> {
+            command
+                .get_envs()
+                .filter_map(|(k, v)| Some((k.to_string_lossy().into_owned(), v?.to_string_lossy().into_owned())))
+                .collect()
+        };
+        let untrusted = envs(&launch.command(&secret));
+        for (name, value) in UNTRUSTED_VARIABLES {
+            assert!(
+                untrusted.contains(&(name.into(), value.into())),
+                "{name} is missing from {untrusted:?}"
+            );
+        }
+        launch.trusted = true;
+        let trusted = envs(&launch.command(&secret));
+        assert!(
+            !trusted.iter().any(|(k, _)| k.starts_with("OPENCODE_DISABLE")),
+            "{trusted:?}"
+        );
     }
 
     #[test]

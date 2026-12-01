@@ -1,0 +1,7 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Βάθος σκέψης";
+"Diese Version von OpenCode ist älter als {}." = "Αυτή η έκδοση του OpenCode είναι παλαιότερη από {}.";
+"Modell" = "Μοντέλο";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "Το OpenCode δεν έχει ακόμη μοντέλο. Συνδέστε έναν πάροχο με «opencode auth login» στο Τερματικό.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Προεπιλογή";

@@ -1,6 +1,6 @@
 //! Sessions against the stand-in server of this crate: the handshake in order, a whole turn with every kind of
 //! notification, approvals, questions, cancelling, a crash, a failed turn, resuming, signing in, the version gate,
-//! the settings the next turn carries, the management calls, and the shared server Remote Control reaches.
+//! the settings the next turn carries, the management calls, and the trust of the folder.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ide_codex::test_server::{COMMAND_OUTPUT, CRASH, PAIRING_CODE, PHONE_ASK, SERVER_NAME, THREAD};
-use ide_codex::{Choice, Event, Launch, LoginStarted, RemoteControl, Session, SessionError, TESTED};
+use ide_codex::test_server::{COMMAND_OUTPUT, CRASH, THREAD};
+use ide_codex::{AgentSession, Choice, Event, Launch, LoginStarted, Session, SessionError, TESTED};
 use ide_process::Supervisor;
 use ide_thread::{
     Answer, Decision, EntryKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, ThreadId, TodoStatus,
@@ -106,6 +106,91 @@ fn ready(scenario: &str, name: &str) -> Run {
     run
 }
 
+#[test]
+fn the_shared_daemon_resumes_the_thread_and_ignores_other_clients_approvals() {
+    use ide_codex::{RemoteControl, remote};
+
+    let (mut launch, log) = launch("basic", "remote");
+    let home = launch.cwd.join("codex-home");
+    launch
+        .env
+        .push(("CODEX_HOME".into(), home.to_string_lossy().into_owned()));
+    let supervisor = Supervisor::new();
+    assert_eq!(
+        remote::start(&supervisor, &launch.program, &launch.env).unwrap(),
+        RemoteControl::Connected("test-mac".into())
+    );
+    assert_eq!(
+        remote::pair(&supervisor, &launch.program, &launch.env).unwrap().code,
+        "TEST-1234"
+    );
+    launch.shared = true;
+    assert_ne!(
+        launch.args(),
+        ["app-server", "proxy"],
+        "an untrusted launch keeps its private server"
+    );
+    launch.trusted = true;
+    launch.resume = Some(THREAD.into());
+    let run = start(launch, log);
+    wait("the shared thread and its Remote Control status", || {
+        run.session.is_ready() && matches!(run.session.remote_control(), RemoteControl::Connected(_))
+    });
+    assert_eq!(run.last("thread/resume")["params"]["threadId"], THREAD);
+    wait("the WebSocket pong", || {
+        run.sent().iter().any(|message| message["pong"] == "stand-in")
+    });
+    run.session
+        .request("test/foreign", serde_json::json!({}))
+        .wait()
+        .unwrap();
+    assert_eq!(run.session.snapshot().status(), Status::Idle);
+    assert!(run.sent().iter().all(|message| message["id"] != 994));
+    assert_eq!(
+        run.session.disable_remote_control().unwrap().wait().unwrap(),
+        RemoteControl::Off
+    );
+    assert!(!remote::wanted(&run.session.launch().env));
+    run.session.stop(Duration::from_millis(100));
+}
+
+#[test]
+fn a_remote_control_another_app_holds_is_told_apart_from_no_connection() {
+    use ide_codex::remote::Failure;
+    use ide_codex::test_server::CodexLog;
+    use ide_codex::{Event, RemoteControl};
+
+    const DAEMON: u32 = 4242;
+    const STARTED: i64 = 1_795_000_000;
+    let (mut launch, log) = launch("taken", "remote-taken");
+    let home = launch.cwd.join("codex-home");
+    let _ = std::fs::remove_dir_all(&home);
+    let codex_log = CodexLog::new(&home, DAEMON, STARTED);
+    codex_log.connected(DAEMON, STARTED + 1);
+    codex_log.status(DAEMON, STARTED + 2, "Connecting", "Errored");
+    codex_log.refused(DAEMON, STARTED + 2);
+    launch
+        .env
+        .push(("CODEX_HOME".into(), home.to_string_lossy().into_owned()));
+    launch.shared = true;
+    launch.trusted = true;
+    launch.resume = Some(THREAD.into());
+    let run = start(launch, log);
+    wait("the reason the daemon's log names", || {
+        run.session.remote_control() == RemoteControl::Failed(Failure::Taken)
+    });
+    let told = run
+        .events
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| **e == Event::RemoteControl)
+        .count();
+    assert!(told >= 2, "the status, then its reason: {told}");
+    run.session.stop(Duration::from_millis(100));
+}
+
 fn message(text: &str) -> UserMessage {
     UserMessage {
         text: text.into(),
@@ -154,10 +239,7 @@ fn the_handshake_runs_in_order_and_opens_the_thread() {
     );
     let sent = run.sent();
     assert!(sent.iter().all(|m| m.get("jsonrpc").is_none()), "{sent:?}");
-    assert_eq!(
-        sent[0]["params"]["clientInfo"]["name"],
-        ide_core::identity::identity().name
-    );
+    assert_eq!(sent[0]["params"]["clientInfo"]["name"], ide_core::identity().name);
     assert_eq!(
         sent[3]["params"]["cwd"],
         run.session.capabilities().cwd.unwrap().to_string_lossy().as_ref()
@@ -514,6 +596,20 @@ fn management_calls_answer_in_their_types() {
 }
 
 #[test]
+fn pending_requests_are_bounded_and_shutdown_releases_waiters() {
+    let run = ready("basic", "request-limit");
+    let first = run.session.request("test/no-reply", Value::Null);
+    for _ in 0..256 {
+        drop(run.session.request("test/no-reply", Value::Null));
+    }
+    let refused = run.session.request("test/no-reply", Value::Null);
+    assert!(matches!(refused.wait(), Err(SessionError::Congested)));
+    run.session.stop(Duration::from_millis(100));
+    wait("the session closes", || run.session.is_ended());
+    assert!(matches!(first.wait(), Err(SessionError::Closed)));
+}
+
+#[test]
 fn stopping_ends_the_session_quietly() {
     let run = ready("basic", "stop");
     run.session.stop(Duration::from_millis(200));
@@ -550,85 +646,26 @@ fn a_version_read_before_the_start_is_not_read_again() {
     });
 }
 
-/// A launch of the shared server whose Remote Control the user turned on, with Codex's files in the test's folder.
-fn shared(name: &str) -> (Launch, PathBuf) {
-    let (mut launch, log) = launch("basic", name);
-    let home = launch.cwd.join("codex-home");
-    let _ = std::fs::remove_dir_all(&home);
+#[test]
+fn an_untrusted_workspace_starts_the_server_with_its_folder_untrusted() {
+    let (mut launch, log) = launch("basic", "untrusted");
+    let args = launch.cwd.join("args.ndjson");
+    let _ = std::fs::remove_file(&args);
     launch
         .env
-        .push(("CODEX_HOME".into(), home.to_string_lossy().into_owned()));
-    (launch, log)
-}
-
-#[test]
-fn remote_control_starts_through_the_cli_and_pairs_a_phone() {
-    let (launch, _) = shared("remote-cli");
-    let supervisor = Supervisor::new();
-    assert!(!ide_codex::remote::wanted(&launch.env));
-    let started = ide_codex::remote::start(&supervisor, &launch.program, &launch.env).unwrap();
-    assert_eq!(started, RemoteControl::Connected(SERVER_NAME.into()));
-    assert!(
-        ide_codex::remote::wanted(&launch.env),
-        "the choice is kept for the daemon's next start"
-    );
-    ide_codex::remote::ensure_daemon(&supervisor, &launch.program, &launch.env).unwrap();
-    let pairing = ide_codex::remote::pair(&supervisor, &launch.program, &launch.env).unwrap();
-    assert_eq!(pairing.code, PAIRING_CODE);
-    let missing = ide_codex::remote::start(&supervisor, &launch.cwd.join("codex"), &launch.env);
-    assert!(matches!(missing, Err(SessionError::NotFound(_))));
-}
-
-#[test]
-fn a_shared_session_shows_remote_control_leaves_other_threads_alone_and_turns_it_off() {
-    let (mut launch, log) = shared("remote-session");
-    let supervisor = Supervisor::new();
-    ide_codex::remote::start(&supervisor, &launch.program, &launch.env).unwrap();
-    launch.shared = true;
-    assert_eq!(launch.args(), ["app-server", "proxy"]);
-    let env = launch.env.clone();
+        .push(("CODEX_TEST_ARGS".into(), args.to_string_lossy().into_owned()));
+    let folder = launch.cwd.to_string_lossy().into_owned();
     let run = start(launch, log);
     wait("an open thread", || run.session.is_ready());
-    assert_eq!(
-        run.last("initialize")["params"]["capabilities"]["experimentalApi"],
-        true
-    );
-    assert!(
-        run.sent().iter().any(|m| m["pong"] == "stand-in"),
-        "the shared server's WebSocket ping is answered"
-    );
-    wait("Remote Control", || {
-        run.session.remote_control() == RemoteControl::Connected(SERVER_NAME.into())
-    });
-    assert!(run.events.has(|e| matches!(e, Event::RemoteControl)));
-    run.session.send(message("foreign: list the files")).unwrap();
-    let command = await_request(&run.session);
-    let asks = kinds(&run.session)
-        .into_iter()
-        .filter(|k| matches!(k, EntryKind::PermissionRequest(_)))
-        .count();
-    assert_eq!(asks, 1, "the phone's request stays out of the thread");
-    run.session.answer(&command, Choice::Option(0)).unwrap();
-    wait("the file change request", || {
-        pending_request(&run.session).is_some_and(|r| r != command)
-    });
-    assert!(
-        run.sent().iter().all(|m| m["id"] != PHONE_ASK),
-        "the phone answers its own request"
-    );
-    let off = run.session.disable_remote_control().unwrap().wait().unwrap();
-    assert_eq!(off, RemoteControl::Off);
-    assert_eq!(run.session.remote_control(), RemoteControl::Off);
-    assert!(!ide_codex::remote::wanted(&env));
-}
-
-#[test]
-fn a_session_of_its_own_has_no_remote_control() {
-    let run = ready("basic", "remote-own");
     assert_eq!(run.sent()[0]["params"]["capabilities"]["experimentalApi"], true);
-    assert_eq!(run.session.remote_control(), RemoteControl::Off);
-    assert!(run.session.disable_remote_control().is_err());
-    assert!(!run.events.has(|e| matches!(e, Event::RemoteControl)));
+    let lines = std::fs::read_to_string(&args).unwrap();
+    let server: Vec<String> = lines
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Vec<String>>(l).ok())
+        .find(|a| a.first().map(String::as_str) == Some("app-server"))
+        .unwrap();
+    let trust = format!("projects={{ \"{folder}\" = {{ trust_level = \"untrusted\" }} }}");
+    assert_eq!(server, ["app-server", "-c", trust.as_str()], "{lines}");
 }
 
 #[test]
@@ -810,4 +847,32 @@ fn a_child_thread_and_background_terminals_reach_the_thread_and_stop_one_by_one(
         "{methods:?}"
     );
     assert!(methods.iter().any(|m| m == "turn/interrupt"), "{methods:?}");
+}
+
+#[test]
+fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
+    let (launch, _log) = launch("basic", "reader-panic");
+    let supervisor = Supervisor::new();
+    let events = Arc::new(Events::default());
+    let heard = events.clone();
+    let panicked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let once = panicked.clone();
+    let thread = Thread::new(ThreadId::from("t"), ide_codex::AGENT, launch.cwd.clone());
+    let session = Session::start(&supervisor, launch, thread, move |e| {
+        let reading = std::thread::current().name() == Some("codex-reader");
+        if reading && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            panic!("in what the reader hands on");
+        }
+        heard.0.lock().unwrap().push(e);
+    })
+    .unwrap();
+    wait("an open thread", || session.is_ready());
+    session.send(message("list the files")).unwrap();
+    wait("the turn asks for its command", || {
+        session.with_thread(|t| !t.pending_requests().is_empty())
+    });
+    assert!(panicked.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(!session.is_ended());
+    session.stop(Duration::from_millis(100));
+    wait("the end", || events.has(|e| matches!(e, Event::Ended { .. })));
 }

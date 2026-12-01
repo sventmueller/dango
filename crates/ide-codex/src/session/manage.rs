@@ -6,18 +6,18 @@ mod lists;
 mod plugins;
 
 use std::path::Path;
+use std::time::SystemTime;
 
 use ide_thread::{RateLimit, Update};
 use serde_json::{Value, json};
 
-use super::{After, Event, Reply, Session, SessionError, now, reply};
+use super::{After, Event, Reply, Session, SessionError, reply};
 use crate::capabilities::Model;
 use crate::manage::{
     self, AccountState, ConfigEdit, ConfigWritten, Feedback, FeedbackSent, Forked, Login, LoginStarted, McpLogin,
     McpServer, MergeStrategy, Skills, ThreadPage, ThreadQuery, ThreadSummary,
 };
 use crate::protocol::method;
-use crate::remote::RemoteControl;
 
 fn models(result: Value) -> Result<Vec<Model>, SessionError> {
     reply::typed(result.get("data").cloned().unwrap_or(Value::Null))
@@ -27,13 +27,9 @@ fn forked(result: Value) -> Result<ThreadSummary, SessionError> {
     reply::typed::<Forked>(result).map(|f| f.thread)
 }
 
-fn remote(result: Value) -> Result<RemoteControl, SessionError> {
-    Ok(RemoteControl::read(&result))
-}
-
 fn limits(result: Value) -> Result<Vec<RateLimit>, SessionError> {
     let snapshot = result.get("rateLimits").unwrap_or(&Value::Null);
-    Ok(crate::mapping::rate_limits(snapshot, now())
+    Ok(crate::mapping::rate_limits(snapshot, SystemTime::now())
         .into_iter()
         .filter_map(|u| match u {
             Update::RateLimit(limit) => Some(limit),
@@ -77,8 +73,8 @@ impl Session {
     pub fn models(&self, include_hidden: bool) -> Reply<Vec<Model>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                shared.state().caps.learn_models(result);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_models(result);
+                shared.core.emit(Event::Capabilities);
             }
         });
         let params = json!({"includeHidden": include_hidden});
@@ -143,12 +139,12 @@ impl Session {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
                 let subscription = {
-                    let mut state = shared.state();
+                    let mut state = shared.core.state();
                     state.caps.learn_account(result);
                     crate::mapping::usage_subscription(&state.caps)
                 };
-                shared.apply(vec![subscription]);
-                shared.emit(Event::Capabilities);
+                shared.core.apply(vec![subscription]);
+                shared.core.emit(Event::Capabilities);
             }
         });
         self.shared.call(
@@ -163,8 +159,8 @@ impl Session {
     pub fn logout(&self) -> Reply<()> {
         let after: After = Box::new(|result, shared| {
             if result.is_ok() {
-                shared.state().caps.account = None;
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.account = None;
+                shared.core.emit(Event::Capabilities);
             }
         });
         self.shared
@@ -192,7 +188,9 @@ impl Session {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
                 let snapshot = result.get("rateLimits").unwrap_or(&Value::Null);
-                shared.apply(crate::mapping::rate_limits(snapshot, now()));
+                shared
+                    .core
+                    .apply(crate::mapping::rate_limits(snapshot, SystemTime::now()));
             }
         });
         self.shared
@@ -209,22 +207,5 @@ impl Session {
             params["threadId"] = json!(thread);
         }
         self.shared.call(method::FEEDBACK_UPLOAD, params, None, reply::typed)
-    }
-
-    /// Turns Remote Control off for the shared server, for every client of it, and keeps that choice for its next
-    /// starts; the answer is where it stands then. A server of its own has nothing to turn off.
-    pub fn disable_remote_control(&self) -> Result<Reply<RemoteControl>, SessionError> {
-        if !self.shared.launch.shared {
-            return Err(SessionError::Closed);
-        }
-        let after: After = Box::new(|result, shared| {
-            if let Ok(result) = result {
-                shared.state().remote = RemoteControl::read(result);
-                shared.emit(Event::RemoteControl);
-            }
-        });
-        Ok(self
-            .shared
-            .call(method::REMOTE_CONTROL_DISABLE, json!({}), Some(after), remote))
     }
 }

@@ -1,4 +1,5 @@
-//! A command is background work only once Codex lists its PTY process. Output is bounded just like tool output.
+//! A command is background work only once Codex lists its PTY process. Its output streams into the thread, which
+//! keeps its end; the mapper keeps none of it, so a delta costs only its own bytes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
@@ -10,7 +11,7 @@ use serde_json::Value;
 
 use super::{Process, Tasks, agent_key, prefix};
 use crate::Mapper;
-use crate::mapping::{OUTPUT_LIMIT, item_key};
+use crate::mapping::item_key;
 use crate::protocol::{Item, text};
 
 impl Tasks {
@@ -42,19 +43,12 @@ impl Tasks {
             id.to_string()
         };
         self.processes
-            .values_mut()
+            .values()
             .filter(|p| p.thread == thread && p.item.tool_call.as_deref() == Some(&call))
             .map(|p| {
-                let tail = &mut p.item.output;
-                tail.total_bytes = Some(tail.total_bytes.unwrap_or_default().saturating_add(delta.len() as u64));
-                let output = tail.text.get_or_insert_with(ide_thread::Text::new);
-                output.push(delta);
-                if output.keep_last(OUTPUT_LIMIT) {
-                    tail.truncated = true;
-                }
                 Update::BackgroundItem(BackgroundPatch {
                     id: p.item.id.clone(),
-                    output: Some(tail.clone()),
+                    appended: Some(delta.to_string()),
                     ..BackgroundPatch::default()
                 })
             })
@@ -120,7 +114,7 @@ impl Tasks {
         &mut self,
         thread: &str,
         terminals: &[Value],
-        outputs: &BTreeMap<String, String>,
+        outputs: &BTreeMap<String, ide_thread::Text>,
         at: SystemTime,
     ) -> Vec<Update> {
         let mut seen = BTreeSet::new();
@@ -149,7 +143,7 @@ impl Tasks {
                     tool_call: Some(if child { prefix(thread, id) } else { id.to_string() }),
                     parent: child.then(|| agent_key(thread)),
                     output: outputs.get(id).map_or_else(OutputTail::default, |output| OutputTail {
-                        text: Some(output.into()),
+                        text: Some(output.clone()),
                         total_bytes: Some(output.len() as u64),
                         ..OutputTail::default()
                     }),
@@ -183,6 +177,10 @@ impl Tasks {
             out.extend(self.process_end(&key, TaskStatus::Completed, at));
         }
         out.push(self.process_set());
+        // The output a new process started with goes out once; the thread keeps it and what streams after it.
+        for process in self.processes.values_mut() {
+            process.item.output = OutputTail::default();
+        }
         out
     }
 }

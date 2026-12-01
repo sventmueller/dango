@@ -1,0 +1,9 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tankedjup";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex kräver inloggning. Logga in i terminalen med ”codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Den här versionen av Codex är äldre än {}.";
+"Im Projekt arbeiten" = "Arbeta i projektet";
+"Modell" = "Modell";
+"Nur lesen" = "Endast läsning";
+"Voller Zugriff" = "Full åtkomst";

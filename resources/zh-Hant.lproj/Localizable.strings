@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "已安裝。這些 App 仍需登入：{}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} 僅在受信任的工作區中啟動。";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "無法讀取 {}，它會保持原樣，以免遺失任何已安裝的版本。";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT App 或另一個 Codex 用戶端已在此 Mac 上使用 Remote Control";

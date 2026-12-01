@@ -20,10 +20,6 @@ use crate::capabilities::{Capabilities, ModelRef};
 
 pub(crate) use usage::rate_limits;
 
-/// How the notice of a turn the server stopped for another reason than the user, such as its shutdown, begins; the
-/// reason follows.
-pub const OTHER_INTERRUPTION: &str = "interrupted: ";
-
 /// The most command output a card keeps while it streams; older output is dropped from the front.
 const OUTPUT_LIMIT: usize = 512 * 1024;
 
@@ -95,7 +91,8 @@ pub(crate) fn millis(value: &Value, name: &str, fallback: SystemTime) -> SystemT
         .get(name)
         .and_then(duration_ms)
         .filter(|d| !d.is_zero())
-        .map_or(fallback, |d| UNIX_EPOCH + d)
+        .and_then(|d| UNIX_EPOCH.checked_add(d))
+        .unwrap_or(fallback)
 }
 
 /// The kind of error notice a `Session.StructuredError` stands for.
@@ -175,7 +172,7 @@ fn streaming(key: String, at: SystemTime, thought: bool) -> Update {
         })
     } else {
         EntryKind::AgentMessage(AgentMessage {
-            markdown: ide_thread::Text::new(),
+            markdown: Default::default(),
             streaming: true,
         })
     };
@@ -285,11 +282,6 @@ impl Mapper {
         out
     }
 
-    fn notice(&mut self, level: InfoLevel, text: String, at: SystemTime) -> Update {
-        let key = self.key("notice");
-        put(key, at, EntryKind::Notice(Notice::Info { level, text }))
-    }
-
     /// Maps one event of the stream, a `V2Event` with its `type` and `data`; `caps` learns what changed about the
     /// session, and the flag says whether it did.
     pub fn event(&mut self, event: &Value, caps: &mut Capabilities, at: SystemTime) -> (Vec<Update>, bool) {
@@ -388,7 +380,13 @@ impl Mapper {
                 let key = self.key("notice");
                 out.push(put(key, at, EntryKind::Notice(Notice::Interrupted)));
             }
-            Some(reason) => out.push(self.notice(InfoLevel::Notice, format!("{OTHER_INTERRUPTION}{reason}"), at)),
+            Some(reason) => {
+                let key = self.key("notice");
+                let stopped = Notice::Stopped {
+                    reason: reason.to_string(),
+                };
+                out.push(put(key, at, EntryKind::Notice(stopped)));
+            }
             None => {}
         }
         if self.running {

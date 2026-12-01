@@ -21,7 +21,7 @@ required-features = ["selftest"]
 [features]
 # The scripted session (F61), for the self-test and the tests, and the ACP test agent of the stand-in; not in the
 # shipped app.
-selftest = ["ide-acp/testing"]
+selftest = ["ide-acp/testing", "ide-codex/testing", "ide-opencode/testing"]
 
 [dependencies]
 ide-acp = { workspace = true }
@@ -29,7 +29,8 @@ ide-agent = { workspace = true }
 ide-agent-core = { workspace = true }
 # Work orders (E173) bound their Claude sessions.
 ide-claude = { workspace = true, features = ["orders"] }
-ide-codex = { workspace = true }
+# Work orders bound their Codex sessions (E193, phase 15 G5).
+ide-codex = { workspace = true, features = ["orders"] }
 ide-core = { workspace = true }
 ide-git = { workspace = true }
 ide-opencode = { workspace = true }

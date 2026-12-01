@@ -1,0 +1,9 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Aufwand" = "ระดับการคิด";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex ต้องลงชื่อเข้า ลงชื่อเข้าในเทอร์มินัลด้วย “codex login”";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Codex เวอร์ชันนี้เก่ากว่า {}";
+"Im Projekt arbeiten" = "ทำงานในโปรเจ็กต์";
+"Modell" = "โมเดล";
+"Nur lesen" = "อ่านอย่างเดียว";
+"Voller Zugriff" = "สิทธิ์เข้าถึงเต็มรูปแบบ";

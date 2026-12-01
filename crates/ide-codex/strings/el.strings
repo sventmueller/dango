@@ -1,0 +1,9 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Βάθος σκέψης";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Το Codex χρειάζεται σύνδεση. Συνδεθείτε στο τερματικό με «codex login».";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Αυτή η έκδοση του Codex είναι παλαιότερη από {}.";
+"Im Projekt arbeiten" = "Εργασία στο έργο";
+"Modell" = "Μοντέλο";
+"Nur lesen" = "Μόνο ανάγνωση";
+"Voller Zugriff" = "Πλήρης πρόσβαση";

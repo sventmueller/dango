@@ -1,0 +1,131 @@
+//! Why the shared server has no connection to OpenAI, from the log every app-server of the Mac writes into Codex's
+//! folder; the daemon's Remote Control status says only `errored`.
+
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, OpenFlags, params};
+use serde_json::Value;
+
+use super::Failure;
+
+/// Codex's log database, as Codex 0.172 names it.
+const DATABASE: &str = "logs_2.sqlite";
+
+/// The file in which the daemon names its process, beside its settings.
+const PID_FILE: &str = "app-server-daemon/daemon.pid";
+
+/// The largest pid file read; Codex writes a few hundred bytes.
+const PID_FILE_LIMIT: u64 = 64 * 1024;
+
+/// How long a read waits for a lock that a writer of the log holds.
+const BUSY: Duration = Duration::from_millis(500);
+
+/// The text of the daemon's latest attempt to reach OpenAI, connected or failed.
+const LAST_ATTEMPT: &str = "SELECT feedback_log_body FROM logs \
+     WHERE process_uuid LIKE ?1 AND ts >= ?2 AND target LIKE '%remote_control%' \
+     AND (feedback_log_body LIKE 'connected to %' OR feedback_log_body LIKE 'failed to connect%') \
+     ORDER BY id DESC LIMIT 1";
+
+/// Why the daemon in `home` failed the last time it tried to reach OpenAI; `None` when it connected since, its log
+/// holds no attempt of it yet, or the log or the pid file cannot be read as Codex writes them. This waits for the
+/// database, so it runs off the main thread.
+pub(crate) fn failure(home: &Path) -> Option<Failure> {
+    let (pid, started) = daemon(home)?;
+    let path = home.join(DATABASE);
+    if !std::fs::metadata(&path).is_ok_and(|meta| meta.is_file()) {
+        return None;
+    }
+    let db =
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    db.busy_timeout(BUSY).ok()?;
+    let line: String = db
+        .query_row(LAST_ATTEMPT, params![format!("pid:{pid}:%"), started], |row| row.get(0))
+        .ok()?;
+    line.starts_with("failed").then(|| failure_of(&line))
+}
+
+/// The daemon's process id and when it started, in Unix seconds, since another process may have had the id before.
+fn daemon(home: &Path) -> Option<(u32, i64)> {
+    let path = home.join(PID_FILE);
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > PID_FILE_LIMIT {
+        return None;
+    }
+    let file: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let pid = u32::try_from(file.get("pid")?.as_u64()?).ok()?;
+    let started = file
+        .pointer("/processIdentity/startSeconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    Some((pid, started))
+}
+
+/// What a failed attempt's line says. OpenAI answers `409 Conflict` with "Remote app server already online" while
+/// another app-server enrolled for the same Mac holds the connection.
+fn failure_of(line: &str) -> Failure {
+    if line.contains("409 Conflict") || line.contains("Remote app server already online") {
+        Failure::Taken
+    } else {
+        Failure::Unknown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::test_server::CodexLog;
+
+    use super::*;
+
+    const DAEMON: u32 = 4242;
+    const APP: u32 = 777;
+    const STARTED: i64 = 1_795_000_000;
+
+    #[test]
+    fn the_daemons_last_attempt_tells_a_taken_remote_control_apart() {
+        let home = ide_core::testing::scratch("codex-daemon-log");
+        assert_eq!(failure(&home), None, "no pid file and no log");
+        let log = CodexLog::new(&home, DAEMON, STARTED);
+        assert_eq!(failure(&home), None, "no attempt yet");
+        log.refused(DAEMON, STARTED - 60);
+        assert_eq!(failure(&home), None, "an earlier process with the daemon's id");
+        log.connected(DAEMON, STARTED + 1);
+        assert_eq!(failure(&home), None);
+        log.status(DAEMON, STARTED + 2, "Connecting", "Errored");
+        log.refused(DAEMON, STARTED + 2);
+        assert_eq!(failure(&home), Some(Failure::Taken));
+        log.connected(APP, STARTED + 3);
+        assert_eq!(
+            failure(&home),
+            Some(Failure::Taken),
+            "the ChatGPT app's server, which holds the connection, does not count"
+        );
+        log.connected(DAEMON, STARTED + 4);
+        assert_eq!(failure(&home), None);
+        log.failed(DAEMON, STARTED + 5, "IO error: Connection reset by peer (os error 54)");
+        assert_eq!(failure(&home), Some(Failure::Unknown));
+    }
+
+    #[test]
+    fn a_log_or_pid_file_of_another_shape_names_no_reason() {
+        let home = ide_core::testing::scratch("codex-daemon-log-shape");
+        std::fs::create_dir_all(home.join("app-server-daemon")).unwrap();
+        std::fs::write(home.join(PID_FILE), br#"{"pid": 4242}"#).unwrap();
+        let db = Connection::open(home.join(DATABASE)).unwrap();
+        db.execute_batch("CREATE TABLE logs (id INTEGER PRIMARY KEY, ts INTEGER, message TEXT);")
+            .unwrap();
+        assert_eq!(failure(&home), None, "a table without the columns read");
+        drop(db);
+        std::fs::write(home.join(PID_FILE), b"4242").unwrap();
+        assert_eq!(daemon(&home), None, "a pid file that is not JSON");
+        std::fs::write(home.join(PID_FILE), br#"{"pid": 4242}"#).unwrap();
+        assert_eq!(
+            daemon(&home),
+            Some((4242, 0)),
+            "no start time keeps every row of the id"
+        );
+        std::fs::remove_file(home.join(PID_FILE)).unwrap();
+        std::fs::create_dir(home.join(PID_FILE)).unwrap();
+        assert_eq!(daemon(&home), None, "a folder in the pid file's place");
+    }
+}

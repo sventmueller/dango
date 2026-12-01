@@ -141,7 +141,7 @@ pub(crate) fn rate_limits(snapshot: &Value, at: SystemTime) -> Vec<Update> {
             window: window_name(number(window, "windowDurationMins"), slot),
             status,
             utilization: used,
-            resets_at: number(window, "resetsAt").map(|s| UNIX_EPOCH + Duration::from_secs(s)),
+            resets_at: number(window, "resetsAt").and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s))),
         };
         out.push(Update::RateLimit(limit.clone()));
         if status != LimitStatus::Allowed {
@@ -210,5 +210,14 @@ mod tests {
             at,
         );
         assert!(matches!(&full[0], Update::RateLimit(l) if l.status == LimitStatus::Rejected && l.window == "primary"));
+    }
+
+    #[test]
+    fn a_reset_past_what_the_clock_holds_is_left_out() {
+        let updates = rate_limits(
+            &json!({"primary": {"usedPercent": 85, "resetsAt": u64::MAX}}),
+            UNIX_EPOCH,
+        );
+        assert!(matches!(&updates[0], Update::RateLimit(l) if l.resets_at.is_none()));
     }
 }

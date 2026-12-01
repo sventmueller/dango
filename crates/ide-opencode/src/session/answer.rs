@@ -1,11 +1,12 @@
 //! The user's answers to the server's requests, and switching the session's agent, model and variant.
 
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use ide_thread::{Answer, Decision, ErrorKind, Update};
 use serde_json::{Value, json};
 
-use super::{After, Choice, Event, Session, SessionError, Shared, now, unit};
+use super::{After, Choice, Event, Session, SessionError, Shared, unit};
 use crate::capabilities::ModelRef;
 use crate::http::encode;
 use crate::requests::{self, AskKind, Offer};
@@ -15,20 +16,24 @@ fn undo(restore: impl FnOnce(&mut super::State) -> Vec<Update> + Send + 'static)
     Box::new(move |result, shared: &Arc<Shared>| {
         if let Err(error) = result {
             let updates = {
-                let mut state = shared.state();
+                let mut state = shared.core.state();
                 let mut updates = restore(&mut state);
-                updates.extend(state.mapper.error(ErrorKind::Other, error.to_string(), now()));
+                updates.extend(
+                    state
+                        .mapper
+                        .error(ErrorKind::Other, error.to_string(), SystemTime::now()),
+                );
                 updates
             };
-            shared.apply(updates);
-            shared.emit(Event::Capabilities);
+            shared.core.apply(updates);
+            shared.core.emit(Event::Capabilities);
         }
     })
 }
 
 impl Session {
     fn take_ask(&self, request: &str, fits: impl Fn(&Offer) -> bool) -> Result<Offer, SessionError> {
-        let mut state = self.shared.state();
+        let mut state = self.shared.core.state();
         if !state.asks.get(request).is_some_and(fits) {
             return Err(SessionError::UnknownRequest(request.to_string()));
         }
@@ -45,12 +50,16 @@ impl Session {
         decision: Decision,
     ) -> Result<(), SessionError> {
         let path = self.shared.session_path(&rest)?;
-        let still_asking = !self.shared.state().asks.is_empty();
-        self.shared.apply(requests::decided(offer, decision, still_asking));
+        let still_asking = !self.shared.core.state().asks.is_empty();
+        self.shared.core.apply(requests::decided(offer, decision, still_asking));
         let after: After = Box::new(|result, shared| {
             if let Err(error) = result {
-                let updates = shared.state().mapper.error(ErrorKind::Other, error.to_string(), now());
-                shared.apply(updates);
+                let updates = shared
+                    .core
+                    .state()
+                    .mapper
+                    .error(ErrorKind::Other, error.to_string(), SystemTime::now());
+                shared.core.apply(updates);
             }
         });
         drop(self.shared.call(method, path, body, Some(after), unit));
@@ -77,7 +86,7 @@ impl Session {
             Choice::Option(n) => match offer.picks.get(n) {
                 Some(pick) => *pick,
                 None => {
-                    self.shared.state().asks.insert(request.to_string(), offer);
+                    self.shared.core.state().asks.insert(request.to_string(), offer);
                     return Err(SessionError::UnknownOption(n.to_string()));
                 }
             },
@@ -118,7 +127,7 @@ impl Session {
     /// Switches the session to the agent `id`, which the UI shows as a mode.
     pub fn set_mode(&self, id: &str) -> Result<(), SessionError> {
         let known = {
-            let state = self.shared.state();
+            let state = self.shared.core.state();
             state.caps.agents.is_empty() || state.caps.modes().iter().any(|a| a.id == id)
         };
         if !known {
@@ -126,11 +135,11 @@ impl Session {
         }
         let path = self.shared.session_path("/agent")?;
         let previous = {
-            let mut state = self.shared.state();
+            let mut state = self.shared.core.state();
             state.caps.agent.replace(id.to_string())
         };
-        self.shared.apply(vec![Update::Mode(id.to_string())]);
-        self.shared.emit(Event::Capabilities);
+        self.shared.core.apply(vec![Update::Mode(id.to_string())]);
+        self.shared.core.emit(Event::Capabilities);
         let after = undo(move |state| {
             state.caps.agent.clone_from(&previous);
             previous.into_iter().map(Update::Mode).collect()
@@ -157,10 +166,11 @@ impl Session {
 
     fn switch_model(&self, model: ModelRef) -> Result<(), SessionError> {
         let path = self.shared.session_path("/model")?;
-        let previous = self.shared.state().caps.model.replace(model.clone());
+        let previous = self.shared.core.state().caps.model.replace(model.clone());
         self.shared
+            .core
             .apply(vec![Update::Model(model.id()), Update::Effort(model.variant.clone())]);
-        self.shared.emit(Event::Capabilities);
+        self.shared.core.emit(Event::Capabilities);
         let after = undo(move |state| {
             state.caps.model.clone_from(&previous);
             previous
@@ -176,7 +186,7 @@ impl Session {
     pub fn set_model(&self, model: &str) -> Result<(), SessionError> {
         let mut chosen = ModelRef::parse(model).ok_or_else(|| SessionError::UnknownOption(model.to_string()))?;
         {
-            let state = self.shared.state();
+            let state = self.shared.core.state();
             let offered = state
                 .caps
                 .models
@@ -197,7 +207,7 @@ impl Session {
     /// Uses the variant `variant` of the session's model, or the model's default with `None`, from now on.
     pub fn set_effort(&self, variant: Option<&str>) -> Result<(), SessionError> {
         let model = {
-            let state = self.shared.state();
+            let state = self.shared.core.state();
             let Some(mut model) = state.caps.effective_model().cloned() else {
                 return Err(SessionError::UnknownOption("model".into()));
             };

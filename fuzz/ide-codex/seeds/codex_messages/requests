@@ -1,0 +1,22 @@
+?{"id":0,"result":{"userAgent":"codex_cli_rs/0.167.0","codexHome":"/Users/me/.codex"}}
+{"id":2,"result":{"data":[{"id":"gpt-5.5","model":"gpt-5.5","displayName":"GPT-5.5","description":"","isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low","description":""},{"reasoningEffort":"medium","description":""}]}]}}
+{"id":3,"result":{"account":{"type":"chatgpt","email":"me@example.test","planType":"plus"},"requiresOpenaiAuth":true}}
+{"id":1,"result":{"thread":{"id":"thr_1","turns":[]},"model":"gpt-5.5","modelProvider":"openai","reasoningEffort":"medium","cwd":"/work","approvalPolicy":"on-request","sandbox":{"type":"workspaceWrite","writableRoots":[],"networkAccess":false}}}
+>> List the folder
+{"id":4,"result":{"turn":{"id":"turn-a","items":[],"status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"thr_1","turn":{"id":"turn-a","items":[],"status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn-a","item":{"type":"commandExecution","id":"c1","command":"ls -la","cwd":"/work","status":"inProgress","commandActions":[],"aggregatedOutput":null,"exitCode":null},"startedAtMs":1300}}
+{"id":900,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn-a","itemId":"c1","command":"ls -la","cwd":"/work","reason":"list the folder","proposedExecpolicyAmendment":["ls"],"startedAtMs":1300}}
+>> !0
+{"method":"item/commandExecution/outputDelta","params":{"threadId":"thr_1","turnId":"turn-a","itemId":"c1","delta":"a.txt\n"}}
+{"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn-a","item":{"type":"commandExecution","id":"c1","command":"ls -la","cwd":"/work","status":"completed","commandActions":[],"aggregatedOutput":"a.txt\nb.txt","exitCode":0},"completedAtMs":1400}}
+{"method":"item/started","params":{"threadId":"thr_1","turnId":"turn-a","item":{"type":"fileChange","id":"f1","status":"inProgress","changes":[{"path":"/work/a.txt","kind":{"type":"update","move_path":null},"diff":"@@ -1,2 +1,2 @@\n one\n-two\n+2\n"}]},"startedAtMs":1500}}
+{"id":901,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn-a","itemId":"f1","reason":"fix it","startedAtMs":1500}}
+{"method":"serverRequest/resolved","params":{"threadId":"thr_1","requestId":901}}
+{"id":902,"method":"item/tool/requestUserInput","params":{"threadId":"thr_1","turnId":"turn-a","itemId":"q1","isBlocking":true,"questions":[{"id":"color","header":"Colour","question":"Which colour?","options":[{"label":"Red","description":"warm"},{"label":"Blue","description":"cold"}]}]}}
+>> !
+{"id":903,"method":"mcpServer/elicitation/request","params":{"threadId":"thr_1","serverName":"docs","message":"Sign in?","requestedSchema":{"type":"object","properties":{}}}}
+{"method":"turn/diff/updated","params":{"threadId":"thr_1","turnId":"turn-a","diff":"--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+2\n"}}
+{"method":"error","params":{"threadId":"thr_1","turnId":"turn-a","error":{"message":"You've hit your usage limit.","codexErrorInfo":"usageLimitExceeded"},"willRetry":false}}
+{"id":5,"error":{"code":-32600,"message":"turn/start failed"}}
+{"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn-a","items":[],"status":"completed"}}}

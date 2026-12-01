@@ -1,0 +1,7 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Kedalaman berpikir";
+"Diese Version von OpenCode ist älter als {}." = "Versi OpenCode ini lebih lama dari {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode belum memiliki model. Hubungkan penyedia dengan “opencode auth login” di Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Default";

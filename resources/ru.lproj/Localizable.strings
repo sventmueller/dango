@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Установлено. Этим приложениям еще нужен вход: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} запускается только в доверенной рабочей области.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Не удаётся прочитать {}; файл остаётся без изменений, чтобы не потерять ни одной установленной версии.";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "приложение ChatGPT или другой клиент Codex уже использует Remote Control на этом Mac";

@@ -68,7 +68,15 @@ fn lists(key: AgentKey) {
             .entries(&Lane::Subagent(sub.key.clone()))
             .iter()
             .any(|e| matches!(&e.kind, ide_thread::EntryKind::AgentMessage(m) if m.markdown == "Reviewing")),
-        "",
+        format!(
+            "{:?} {:?}",
+            sub,
+            thread
+                .entries(&Lane::Subagent(sub.key.clone()))
+                .iter()
+                .map(|e| format!("{:?}", e.kind))
+                .collect::<Vec<_>>()
+        ),
     );
     if let Some(task) = &sub.task_id {
         tab.stop_task(task);

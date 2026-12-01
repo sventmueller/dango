@@ -1,0 +1,7 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Głębokość myślenia";
+"Diese Version von OpenCode ist älter als {}." = "Ta wersja OpenCode jest starsza niż {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode nie ma jeszcze modelu. Połącz dostawcę poleceniem „opencode auth login” w Terminalu.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Domyślne";

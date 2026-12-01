@@ -1,0 +1,9 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Denkdiepte";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vereist een inlog. Log in de terminal in met 'codex login'.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Deze versie van Codex is ouder dan {}.";
+"Im Projekt arbeiten" = "Werk in het project";
+"Modell" = "Model";
+"Nur lesen" = "Alleen lezen";
+"Voller Zugriff" = "Volledige toegang";

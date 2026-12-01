@@ -1,0 +1,7 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tænkedybde";
+"Diese Version von OpenCode ist älter als {}." = "Denne version af OpenCode er ældre end {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode har endnu ingen model. Forbind en udbyder med “opencode auth login” i Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Standard";

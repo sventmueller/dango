@@ -61,7 +61,7 @@ impl Mapper {
             match text(part, "type") {
                 Some("text") => {
                     let entry = EntryKind::AgentMessage(AgentMessage {
-                        markdown: body.into(),
+                        markdown: body.as_str().into(),
                         streaming: false,
                     });
                     out.push(put(format!("text:{id}:h{n}"), created, entry));
@@ -70,7 +70,7 @@ impl Mapper {
                     let time = part.get("time").unwrap_or(&Value::Null);
                     let key = format!("reasoning:{id}:h{n}");
                     let thought = Thought {
-                        text: (&body).into(),
+                        text: body.as_str().into(),
                         streaming: true,
                         ..Thought::default()
                     };

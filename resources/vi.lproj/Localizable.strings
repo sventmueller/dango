@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Đã cài đặt. Các ứng dụng này vẫn cần đăng nhập: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} chỉ khởi động trong không gian làm việc đáng tin cậy.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Không thể đọc {} nên tệp được giữ nguyên để không phiên bản đã cài nào bị mất.";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ứng dụng ChatGPT hoặc một máy khách Codex khác đã dùng Remote Control trên máy Mac này";

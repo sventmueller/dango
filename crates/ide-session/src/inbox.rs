@@ -188,6 +188,7 @@ impl Inbox {
             | ide_claude::Event::StreamResumed
             | ide_claude::Event::McpChanged(_)
             | ide_claude::Event::Login { .. }
+            | ide_claude::Event::Goal
             | ide_claude::Event::McpLogin { .. } => inbox.push(Inbound::Other),
         }
     }
@@ -198,7 +199,7 @@ impl Inbox {
             ide_codex::Event::Changed(changes) => inbox.changed(changes),
             ide_codex::Event::Capabilities => inbox.push(Inbound::Capabilities),
             ide_codex::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.to_string()));
+                inbox.push(Inbound::Failed(error.explain()));
                 inbox.push(Inbound::CodexFailed(error));
             }
             ide_codex::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
@@ -212,6 +213,9 @@ impl Inbox {
                 server: Some(server),
                 outcome: if success { Ok(()) } else { Err(error) },
             }),
+            ide_codex::Event::StreamGap | ide_codex::Event::StreamResumed | ide_codex::Event::McpChanged(_) => {
+                inbox.push(Inbound::Other)
+            }
         }
     }
 
@@ -221,13 +225,17 @@ impl Inbox {
             ide_opencode::Event::Changed(changes) => inbox.changed(changes),
             ide_opencode::Event::Capabilities => inbox.push(Inbound::Capabilities),
             ide_opencode::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.to_string()));
+                inbox.push(Inbound::Failed(error.explain()));
                 inbox.push(Inbound::OpenCodeFailed(error));
             }
             ide_opencode::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
             ide_opencode::Event::StreamGap => inbox.push(Inbound::Gap),
             ide_opencode::Event::StreamResumed => inbox.push(Inbound::Resumed),
-            ide_opencode::Event::McpChanged(_) => inbox.push(Inbound::Other),
+            ide_opencode::Event::McpChanged(_)
+            | ide_opencode::Event::RemoteControl
+            | ide_opencode::Event::Goal
+            | ide_opencode::Event::Login { .. }
+            | ide_opencode::Event::McpLogin { .. } => inbox.push(Inbound::Other),
         }
     }
 
@@ -246,6 +254,7 @@ impl Inbox {
             | ide_acp::Event::StreamResumed
             | ide_acp::Event::McpChanged(_)
             | ide_acp::Event::Login { .. }
+            | ide_acp::Event::Goal
             | ide_acp::Event::McpLogin { .. } => inbox.push(Inbound::Other),
         }
     }

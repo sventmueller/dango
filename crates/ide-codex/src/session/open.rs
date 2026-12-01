@@ -2,12 +2,12 @@
 //! account, the thread (`thread/start` or `thread/resume`), the models and the collaboration modes.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::SystemTime;
 
 use ide_thread::{Status, Update};
 use serde_json::{Value, json};
 
-use super::{After, Event, SessionError, Shared, now, reply};
+use super::{After, Event, SessionError, Shared, reply};
 use crate::mapping::{self, Mapper};
 use crate::protocol::{method, text};
 
@@ -15,19 +15,18 @@ use crate::protocol::{method, text};
 pub(super) fn open(shared: &Arc<Shared>) {
     match handshake(shared) {
         Ok(()) => {
-            if shared.launch.confinement.is_none() {
+            if !shared.launch.confined() {
                 super::tasks::watch(shared);
             }
         }
         Err(error @ SessionError::Unsupported { .. }) => {
-            shared.fail(error);
-            shared.stopping.store(true, std::sync::atomic::Ordering::SeqCst);
-            shared.supervisor.stop(shared.process, Duration::from_millis(500));
+            shared.core.fail(error);
+            shared.core.stop(ide_agent_core::END_GRACE);
             // The end of the server's output can come late: a process started meanwhile may hold its pipe open.
             shared.finish();
         }
-        Err(SessionError::Closed) if shared.ended.load(std::sync::atomic::Ordering::SeqCst) => {}
-        Err(error) => shared.fail(error),
+        Err(SessionError::Closed) if shared.core.is_ended() => {}
+        Err(error) => shared.core.fail(error),
     }
 }
 
@@ -38,7 +37,7 @@ pub(crate) fn initialize_params() -> Value {
 
 /// The parameters of `initialize`; confined work orders do not use the experimental API.
 fn initialize_with(experimental: bool) -> Value {
-    let product = ide_core::identity::identity();
+    let product = ide_core::identity();
     json!({
         "clientInfo": {"name": product.name, "title": product.name, "version": product.version},
         "capabilities": {"experimentalApi": experimental}
@@ -49,46 +48,46 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let launch = &shared.launch;
     let version = match launch.version {
         Some(known) => crate::version::check(Some(known))?,
-        None => crate::version::probe(&shared.supervisor, &launch.program, &launch.env)?,
+        None => crate::version::probe(shared.core.supervisor(), &launch.program, &launch.env)?,
     };
-    shared.state().caps.version = Some(version);
+    shared.core.state().caps.version = Some(version);
     let result = shared
         .call(
             method::INITIALIZE,
-            initialize_with(launch.confinement.is_none()),
+            initialize_with(!launch.confined()),
             None,
             reply::raw,
         )
         .wait()?;
-    shared.state().caps.learn_initialize(&result);
-    shared.emit(Event::Capabilities);
+    shared.core.state().caps.learn_initialize(&result);
+    shared.core.emit(Event::Capabilities);
     shared.notify(method::INITIALIZED, Value::Null)?;
     let account = shared
         .call(method::ACCOUNT_READ, json!({"refreshToken": false}), None, reply::raw)
         .wait()?;
     let signed_in = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         state.caps.learn_account(&account);
         state.caps.signed_in()
     };
-    let subscription = mapping::usage_subscription(&shared.state().caps);
-    shared.apply(vec![subscription]);
+    let subscription = mapping::usage_subscription(&shared.core.state().caps);
+    shared.core.apply(vec![subscription]);
     if !signed_in {
-        shared.fail(SessionError::SignIn);
+        shared.core.fail(SessionError::SignIn);
     }
     open_thread(shared)?;
     let after: After = Box::new(|result, shared| {
         if let Ok(models) = result {
-            shared.state().caps.learn_models(models);
-            shared.emit(Event::Capabilities);
+            shared.core.state().caps.learn_models(models);
+            shared.core.emit(Event::Capabilities);
         }
     });
     drop(shared.call(method::MODEL_LIST, json!({}), Some(after), reply::unit));
-    if launch.confinement.is_none() {
+    if !launch.confined() {
         let after: After = Box::new(|result, shared| {
             if let Ok(modes) = result {
-                shared.state().caps.learn_collaboration_modes(modes);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_collaboration_modes(modes);
+                shared.core.emit(Event::Capabilities);
             }
         });
         drop(shared.call(method::COLLABORATION_MODE_LIST, json!({}), Some(after), reply::unit));
@@ -110,27 +109,27 @@ fn open_thread(shared: &Arc<Shared>) -> Result<(), SessionError> {
         .ok_or_else(|| SessionError::Malformed(format!("{request} named no thread")))?
         .to_string();
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let state = &mut *state;
         state.caps.learn_thread(&result);
         state.mapper.set_thread(&id);
         let mut updates = Vec::new();
         if resuming {
-            updates.extend(state.mapper.history(thread, now()));
+            updates.extend(state.mapper.history(thread, SystemTime::now()));
             state.asides.learn_history(thread);
         }
         updates.extend(header(&mut state.mapper, &state.caps, &id));
         state.thread_id = Some(id);
         updates
     };
-    shared.apply(updates);
-    shared.emit(Event::Capabilities);
+    shared.core.apply(updates);
+    shared.core.emit(Event::Capabilities);
     Ok(())
 }
 
 /// The thread's head as the opened thread sets it.
 fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Update> {
-    let mut updates = mapper.settle(now());
+    let mut updates = mapper.settle(SystemTime::now());
     updates.push(Update::Session(id.to_string()));
     if let Some(model) = &caps.model {
         updates.push(Update::Model(model.clone()));

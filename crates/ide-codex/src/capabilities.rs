@@ -151,6 +151,16 @@ pub struct Capabilities {
     pub collaboration: Option<String>,
 }
 
+/// The name of the preset `id` the user reads.
+fn mode_name(id: &str) -> &'static str {
+    use splat_i18n::t;
+    match id {
+        "read-only" => t("Nur lesen"),
+        "auto" => t("Im Projekt arbeiten"),
+        _ => t("Voller Zugriff"),
+    }
+}
+
 impl Capabilities {
     /// The preset the thread's approval policy and sandbox match.
     pub fn mode(&self) -> Option<&'static str> {
@@ -182,6 +192,69 @@ impl Capabilities {
     /// Whether a turn can run: signed in, or with a provider that needs no OpenAI sign-in.
     pub fn signed_in(&self) -> bool {
         self.account.is_some() || !self.requires_openai_auth
+    }
+
+    /// Codex's settings as an ACP agent's: its approval presets as modes, the model and the model's efforts as options.
+    pub fn settings(&self) -> ide_thread::Capabilities {
+        use ide_thread::{Category, ConfigOption, Mode as Choice, OptionChoice, OptionValue};
+        use splat_i18n::t;
+        let modes = (MODES.iter())
+            .map(|mode| Choice {
+                id: mode.id.to_string(),
+                name: mode_name(mode.id).to_string(),
+                description: None,
+            })
+            .collect();
+        let models: Vec<OptionChoice> = (self.models.iter())
+            .filter(|m| !m.hidden)
+            .map(|m| OptionChoice {
+                value: m.model.clone(),
+                name: if m.display_name.is_empty() {
+                    m.model.clone()
+                } else {
+                    m.display_name.clone()
+                },
+                description: (!m.description.is_empty()).then(|| m.description.clone()),
+                group: None,
+            })
+            .collect();
+        let efforts: Vec<OptionChoice> = (self.efforts().iter())
+            .map(|e| OptionChoice {
+                value: e.reasoning_effort.clone(),
+                name: e.reasoning_effort.clone(),
+                description: (!e.description.is_empty()).then(|| e.description.clone()),
+                group: None,
+            })
+            .collect();
+        let select = |id: &str, name: &str, category, current: &Option<String>, choices: Vec<OptionChoice>| {
+            (!choices.is_empty()).then(|| ConfigOption {
+                id: id.into(),
+                name: name.into(),
+                description: None,
+                category,
+                value: OptionValue::Select {
+                    current: current.clone().unwrap_or_default(),
+                    choices,
+                },
+            })
+        };
+        let options = [
+            select("model", t("Modell"), Category::Model, &self.model, models),
+            select("effort", t("Aufwand"), Category::ThoughtLevel, &self.effort, efforts),
+        ];
+        ide_thread::Capabilities {
+            agent: Some((
+                crate::AGENT.to_string(),
+                Some("Codex".to_string()),
+                self.version.map(|v| v.to_string()).unwrap_or_default(),
+            )),
+            load_session: true,
+            images: self.images(),
+            modes,
+            mode: self.mode().map(str::to_string),
+            options: options.into_iter().flatten().collect(),
+            ..ide_thread::Capabilities::default()
+        }
     }
 
     pub(crate) fn learn_initialize(&mut self, result: &Value) {

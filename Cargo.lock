@@ -1598,12 +1598,16 @@ name = "ide-codex"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-agent-core",
+ "ide-codex",
  "ide-core",
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
+ "rusqlite",
  "serde",
  "serde_json",
+ "splat-i18n",
 ]
 
 [[package]]
@@ -1736,11 +1740,14 @@ name = "ide-opencode"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-agent-core",
+ "ide-core",
+ "ide-opencode",
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
- "serde",
  "serde_json",
+ "splat-i18n",
 ]
 
 [[package]]

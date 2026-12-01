@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ide_opencode::{Event, Launch, Session};
+use ide_opencode::{AgentSession, Event, Launch, Session};
 use ide_process::Supervisor;
 use ide_thread::{EntryKind, Lane, Status, Thread, ThreadId, UserMessage};
 use serde_json::Value;

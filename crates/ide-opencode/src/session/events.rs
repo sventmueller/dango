@@ -7,13 +7,13 @@
 //! catches up on what the gap swallowed.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
+use std::time::SystemTime;
 
 use ide_thread::{Decision, RequestState, Status, Update};
 use serde_json::Value;
 
-use super::{Event, ServerError, SessionError, Shared, lock, now};
+use super::{Event, ServerError, SessionError, Shared, lock};
 use crate::http::Events;
 use crate::mapping::text;
 use crate::requests::{self, Pick};
@@ -42,7 +42,15 @@ pub(super) fn subscribe(shared: &Arc<Shared>) -> Result<(), SessionError> {
     let reader = shared.clone();
     std::thread::Builder::new()
         .name("opencode-events".into())
-        .spawn(move || read(&reader, events))
+        .spawn(move || {
+            let ended = || {
+                // Once the session ended, the thread that called `finish` tells the end.
+                if !reader.core.is_ended() {
+                    reader.end_after_panic();
+                }
+            };
+            ide_core::panic::contain("opencode: reading the event stream", || read(&reader, events), ended);
+        })
         .map(drop)
         .map_err(|e| SessionError::Start(e.to_string()))
 }
@@ -56,10 +64,10 @@ fn read(shared: &Arc<Shared>, mut events: Events) {
                 on_event(shared, &value);
             }
         }
-        if shared.is_ended() || shared.stopping.load(Ordering::SeqCst) {
+        if shared.core.is_ended() || shared.core.is_stopping() {
             return;
         }
-        shared.emit(Event::StreamGap);
+        shared.core.emit(Event::StreamGap);
         let mut error = SessionError::Closed;
         let reopened = loop {
             if left == 0 {
@@ -67,7 +75,7 @@ fn read(shared: &Arc<Shared>, mut events: Events) {
             }
             left -= 1;
             std::thread::sleep(RECONNECT_PAUSE);
-            if shared.is_ended() || shared.stopping.load(Ordering::SeqCst) {
+            if shared.core.is_ended() || shared.core.is_stopping() {
                 return;
             }
             match connect(shared) {
@@ -78,13 +86,13 @@ fn read(shared: &Arc<Shared>, mut events: Events) {
         match reopened {
             Some(reopened) => {
                 events = reopened;
-                shared.emit(Event::StreamResumed);
+                shared.core.emit(Event::StreamResumed);
             }
             None => {
-                shared.fail(error);
-                shared.stopping.store(true, Ordering::SeqCst);
+                shared.core.fail(error);
+                shared.core.set_stopping();
                 shared.close();
-                shared.supervisor.stop(shared.process, Duration::from_millis(500));
+                shared.core.stop(ide_agent_core::END_GRACE);
                 return;
             }
         }
@@ -92,7 +100,7 @@ fn read(shared: &Arc<Shared>, mut events: Events) {
 }
 
 fn ours(shared: &Shared, session: Option<&str>) -> bool {
-    let own = shared.state().session_id.clone();
+    let own = shared.core.state().session_id.clone();
     session.is_some() && own.as_deref() == session
 }
 
@@ -121,7 +129,7 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         "form.cancelled" => return settled(shared, text(data, "id"), RequestState::Withdrawn),
         "mcp.status.changed" => {
             if let Some(server) = text(data, "server") {
-                shared.emit(Event::McpChanged(server.to_string()));
+                shared.core.emit(Event::McpChanged(server.to_string()));
             }
             return;
         }
@@ -140,18 +148,18 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         && kind != "session.execution.started"
         && ours(shared, text(data, "sessionID"))
     {
-        shared.state().command = None;
+        shared.core.state().command = None;
     }
     let (updates, learned) = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let super::State { mapper, caps, .. } = &mut *state;
-        mapper.event(event, caps, now())
+        mapper.event(event, caps, SystemTime::now())
     };
-    shared.apply(updates);
+    shared.core.apply(updates);
     if learned {
-        shared.emit(Event::Capabilities);
+        shared.core.emit(Event::Capabilities);
     }
-    if kind == "session.execution.started" && std::mem::take(&mut shared.state().interrupt) {
+    if kind == "session.execution.started" && std::mem::take(&mut shared.core.state().interrupt) {
         shared.interrupt();
     }
 }
@@ -162,11 +170,11 @@ fn asked(shared: &Shared, data: &Value, form: bool) {
         return;
     }
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let made = if form {
-            state.mapper.form(data, now())
+            state.mapper.form(data, SystemTime::now())
         } else {
-            state.mapper.permission(data, now())
+            state.mapper.permission(data, SystemTime::now())
         };
         let Some((id, offer, updates)) = made else {
             return;
@@ -177,7 +185,7 @@ fn asked(shared: &Shared, data: &Value, form: bool) {
         state.asks.insert(id, offer);
         updates
     };
-    shared.apply(updates);
+    shared.core.apply(updates);
 }
 
 /// A message entered the session's inbox: the first user message after a command is the one the command sent, whose
@@ -187,16 +195,16 @@ fn enqueued(shared: &Shared, data: &Value) {
         return;
     }
     let Some(id) = text(data, "inboxID") else { return };
-    let Some(key) = shared.state().command.take() else {
+    let Some(key) = shared.core.state().command.take() else {
         return;
     };
-    shared.apply(vec![crate::mapping::chain(key, id)]);
+    shared.core.apply(vec![crate::mapping::chain(key, id)]);
 }
 
 /// A request that was answered or withdrawn elsewhere, such as by OpenCode when its turn ended.
 fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let Some(offer) = id.and_then(|id| state.asks.remove(id)) else {
             return;
         };
@@ -212,7 +220,7 @@ fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
         }
         updates
     };
-    shared.apply(updates);
+    shared.core.apply(updates);
 }
 
 /// Reads the agents, models and providers anew after the server said they changed.
@@ -222,10 +230,10 @@ fn refresh(shared: &Arc<Shared>) {
         .name("opencode-refresh".into())
         .spawn(move || {
             if super::open::learn_offers(&again).is_ok() {
-                again.emit(Event::Capabilities);
+                again.core.emit(Event::Capabilities);
             }
         });
     if let Err(error) = spawned {
-        shared.fail(SessionError::Start(error.to_string()));
+        shared.core.fail(SessionError::Start(error.to_string()));
     }
 }

@@ -1,10 +1,12 @@
 //! The management calls of a session: the server, its agents, models and providers, MCP servers, stored sessions,
 //! forking, exporting, reverting, the credentials and the usage limits. Each answers through a `Reply`.
 
+use ide_agent_core::AgentSession;
 use ide_thread::{RateLimit, Update};
 use serde_json::{Value, json};
+use std::time::SystemTime;
 
-use super::{After, Event, Reply, Session, SessionError, now, raw, unit};
+use super::{After, Event, Reply, Session, SessionError, raw, unit};
 use crate::capabilities::{self, Agent, Model, Provider};
 use crate::http::encode;
 use crate::manage::{
@@ -25,7 +27,7 @@ fn providers(result: Value) -> Result<Vec<Provider>, SessionError> {
 
 fn limits(result: Value) -> Result<Vec<RateLimit>, SessionError> {
     let info = result.get("data").unwrap_or(&Value::Null);
-    Ok(crate::mapping::rate_limits(info, now())
+    Ok(crate::mapping::rate_limits(info, SystemTime::now())
         .into_iter()
         .filter_map(|u| match u {
             Update::RateLimit(limit) => Some(limit),
@@ -64,8 +66,8 @@ impl Session {
     pub fn models(&self) -> Reply<Vec<Model>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                shared.state().caps.learn_models(result);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_models(result);
+                shared.core.emit(Event::Capabilities);
             }
         });
         let target = format!("/api/model?{}", self.shared.location());
@@ -76,8 +78,8 @@ impl Session {
     pub fn agents(&self) -> Reply<Vec<Agent>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                shared.state().caps.learn_agents(result);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_agents(result);
+                shared.core.emit(Event::Capabilities);
             }
         });
         let target = format!("/api/agent?{}", self.shared.location());
@@ -88,8 +90,8 @@ impl Session {
     pub fn providers(&self) -> Reply<Vec<Provider>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                shared.state().caps.learn_providers(result);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_providers(result);
+                shared.core.emit(Event::Capabilities);
             }
         });
         let target = format!("/api/provider?{}", self.shared.location());
@@ -184,14 +186,14 @@ impl Session {
             if let Ok(result) = result
                 && let Some(info) = result.get("data").filter(|d| d.is_object())
             {
-                let mut updates = crate::mapping::rate_limits(info, now());
+                let mut updates = crate::mapping::rate_limits(info, SystemTime::now());
                 if info.get("go").is_some_and(Value::is_object) {
                     updates.push(Update::Usage(ide_thread::UsagePatch {
                         subscription: Some(true),
                         ..ide_thread::UsagePatch::default()
                     }));
                 }
-                shared.apply(updates);
+                shared.core.apply(updates);
             }
         });
         let target = format!("/api/experimental/usage/limits?{}", self.shared.location());

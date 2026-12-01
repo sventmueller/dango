@@ -1,12 +1,14 @@
-//! Catching up with the server after a gap in the event stream (docs/phase-13.md, C62): the session's messages, the
-//! requests that wait and its totals are read again, and the thread is rebuilt from them as a resumed one is.
+//! Catching up with the server after a gap in the event stream (`docs/phase-13.md`, C62): the session's
+//! messages, the requests that wait and its totals are read again, and the thread is rebuilt from them as a resumed one
+//! is.
 
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use ide_thread::Update;
 use serde_json::Value;
 
-use super::{Reply, Session, SessionError, Shared, now, open, unit};
+use super::{Reply, Session, SessionError, Shared, open, unit};
 use crate::http::encode;
 
 impl Session {
@@ -27,14 +29,14 @@ impl Session {
 }
 
 fn resync(shared: &Arc<Shared>) -> Result<(), SessionError> {
-    let id = shared.state().session_id.clone().ok_or(SessionError::Closed)?;
+    let id = shared.core.state().session_id.clone().ok_or(SessionError::Closed)?;
     let info = open::data(
         shared.request_now("GET", &format!("/api/session/{}", encode(&id)), None)?,
         "session.get",
     )?;
     let messages = open::messages(shared, &id)?;
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let state = &mut *state;
         let title = info
             .get("title")
@@ -42,14 +44,14 @@ fn resync(shared: &Arc<Shared>) -> Result<(), SessionError> {
             .filter(|t| !t.is_empty())
             .map_or_else(|| state.thread.title().to_string(), str::to_string);
         state.asks.clear();
-        let mut updates = state.mapper.history(&messages, now());
+        let mut updates = state.mapper.history(&messages, SystemTime::now());
         if !title.is_empty() {
             updates.push(Update::Title(title));
         }
         updates.push(Update::Session(id));
-        updates.extend(state.mapper.resynced(&info, now()));
+        updates.extend(state.mapper.resynced(&info, SystemTime::now()));
         updates
     };
-    shared.apply(updates);
+    shared.core.apply(updates);
     open::waiting_requests(shared)
 }

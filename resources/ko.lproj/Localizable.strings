@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "설치되었습니다. 다음 앱은 아직 로그인이 필요합니다: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{}은(는) 신뢰할 수 있는 작업 공간에서만 시작됩니다.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{}을(를) 읽을 수 없어 그대로 둡니다. 설치된 버전이 사라지지 않게 하기 위해서입니다.";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT 앱 또는 다른 Codex 클라이언트가 이 Mac에서 이미 Remote Control을 사용 중입니다";

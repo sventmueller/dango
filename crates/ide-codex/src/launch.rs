@@ -90,107 +90,6 @@ impl SandboxMode {
     }
 }
 
-/// The features of Codex 0.167 (`codex features list`) that bring tools with sign-ins of their own or reach past the
-/// sandbox's network block, or subagents that show only as tool cards (E189, E191); off in an order session.
-const ORDER_FEATURES_OFF: [&str; 9] = [
-    "apps",
-    "plugins",
-    "remote_plugin",
-    "browser_use",
-    "browser_use_external",
-    "computer_use",
-    "in_app_browser",
-    "image_generation",
-    "multi_agent",
-];
-
-/// The bounds of a work order's session (docs/phase-13.md, E173, E193): a server of its own, never the shared one;
-/// no approvals, so what the sandbox refuses fails; writes only in the project folder and the write roots; no
-/// network; web search, apps, plugins, MCP servers and subagents off.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Confinement {
-    /// Whether commands and edits may write: in the project folder and `write_roots` (`workspace-write`); a reader
-    /// gets `read-only`.
-    pub writes: bool,
-    /// Folders writable besides the project folder, such as the build folder.
-    pub write_roots: Vec<PathBuf>,
-    /// The project's `AGENTS.md` as frozen from the user's working copy (E172), given as the thread's developer
-    /// instructions; the worktree's own copies are not read.
-    pub instructions: Option<String>,
-    /// Folders marked untrusted for this server, so no `.codex/` configuration or hooks load from them: the worktree,
-    /// and the working copy whose trust a linked worktree would share (C57).
-    pub untrusted: Vec<PathBuf>,
-    /// The MCP servers of the user's configuration, each switched off by name: an empty `mcp_servers` table leaves
-    /// them running, since Codex merges overrides into its configuration.
-    pub mcp_servers: Vec<String>,
-}
-
-impl Confinement {
-    /// The `sandboxPolicy` every `turn/start` of the session carries, which unlike `thread/start` names write roots
-    /// and the network.
-    pub fn sandbox_policy(&self) -> Value {
-        if self.writes {
-            let roots: Vec<String> = self
-                .write_roots
-                .iter()
-                .map(|root| root.to_string_lossy().into_owned())
-                .collect();
-            json!({
-                "type": "workspaceWrite",
-                "writableRoots": roots,
-                "networkAccess": false,
-                "excludeTmpdirEnvVar": true,
-                "excludeSlashTmp": true
-            })
-        } else {
-            json!({"type": "readOnly", "networkAccess": false})
-        }
-    }
-
-    fn mode(&self) -> SandboxMode {
-        if self.writes {
-            SandboxMode::WorkspaceWrite
-        } else {
-            SandboxMode::ReadOnly
-        }
-    }
-
-    /// The `-c` overrides: the features off, web search off, no MCP server, no `AGENTS.md` read from the project, and
-    /// the untrusted folders, each a key of an inline table since a dotted `-c` path is split at every dot.
-    fn overrides(&self) -> Vec<(String, String)> {
-        let mut overrides: Vec<(String, String)> = ORDER_FEATURES_OFF
-            .iter()
-            .map(|feature| (format!("features.{feature}"), "false".to_string()))
-            .collect();
-        overrides.push(("web_search".into(), "\"disabled\"".into()));
-        overrides.push(("mcp_servers".into(), "{}".into()));
-        for name in &self.mcp_servers {
-            overrides.push((format!("mcp_servers.{name}.enabled"), "false".into()));
-        }
-        overrides.push(("project_doc_max_bytes".into(), "0".into()));
-        if !self.untrusted.is_empty() {
-            let projects: Vec<String> = self
-                .untrusted
-                .iter()
-                .map(|folder| {
-                    format!(
-                        "{} = {{ trust_level = \"untrusted\" }}",
-                        toml_string(&folder.to_string_lossy())
-                    )
-                })
-                .collect();
-            overrides.push(("projects".into(), format!("{{ {} }}", projects.join(", "))));
-        }
-        overrides
-    }
-
-    /// Puts the bounds into the parameters of a `turn/start`, over any mode the session switched to.
-    pub(crate) fn bound_turn(&self, params: &mut Value) {
-        params["approvalPolicy"] = json!(ApprovalPolicy::Never.wire());
-        params["sandboxPolicy"] = self.sandbox_policy();
-    }
-}
-
 /// Everything needed to start Codex and open its thread.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Launch {
@@ -214,15 +113,19 @@ pub struct Launch {
     pub resume: Option<String>,
     /// The release `version::probe` already read for this program; the handshake reads it itself when `None`.
     pub version: Option<crate::version::Version>,
-    /// `-c key=value` overrides of `config.toml`, the value in TOML; a server of its own takes them, the shared one
-    /// keeps its own configuration.
+    /// `-c key=value` overrides of `config.toml`, the value in TOML.
     pub config: Vec<(String, String)>,
+    /// Whether the workspace is trusted (E22); the project folder's trust level is passed either way, so only a
+    /// trusted one loads its `.codex/` configuration, hooks and MCP servers.
+    pub trusted: bool,
     /// Whether the session joins Codex's shared app-server, the daemon Remote Control reaches (E148), through
-    /// `codex app-server proxy` instead of starting a server of its own.
+    /// `codex app-server proxy` instead of starting a server of its own; only a trusted workspace does, since the
+    /// daemon keeps its own configuration.
     pub shared: bool,
     /// The bounds of a work order's session; with them the session never joins the shared server (E193), the
     /// approval policy and the sandbox give way to them, and their overrides come after `config`.
-    pub confinement: Option<Confinement>,
+    #[cfg(feature = "orders")]
+    pub confinement: Option<crate::order::Confinement>,
 }
 
 impl Launch {
@@ -240,29 +143,65 @@ impl Launch {
             resume: None,
             version: None,
             config: Vec::new(),
+            trusted: false,
             shared: false,
+            #[cfg(feature = "orders")]
             confinement: None,
         }
     }
 
-    /// Whether the session goes through `codex app-server proxy` to the shared server; never with bounds.
-    pub fn joins_shared(&self) -> bool {
-        self.shared && self.confinement.is_none()
+    /// Whether a work order's bounds confine the session.
+    #[cfg(feature = "orders")]
+    pub(crate) fn confined(&self) -> bool {
+        self.confinement.is_some()
     }
 
-    /// The arguments: the app-server on stdio, which is its default transport, and the overrides; or the proxy that
-    /// connects stdio to the shared server.
+    /// Whether a work order's bounds confine the session.
+    #[cfg(not(feature = "orders"))]
+    pub(crate) fn confined(&self) -> bool {
+        false
+    }
+
+    /// The overrides after `config`: the bounds of a work order with its untrusted folders, else the trust level.
+    #[cfg(feature = "orders")]
+    fn last_overrides(&self) -> Vec<(String, String)> {
+        match &self.confinement {
+            Some(bounds) => bounds.overrides(&self.cwd),
+            None => vec![self.trust()],
+        }
+    }
+
+    /// The overrides after `config`: the trust level.
+    #[cfg(not(feature = "orders"))]
+    fn last_overrides(&self) -> Vec<(String, String)> {
+        vec![self.trust()]
+    }
+
+    /// Whether the session goes through `codex app-server proxy` to the shared server: the shared daemon uses its own
+    /// configuration, so it cannot enforce this launch's trust override or a work order's bounds.
+    pub fn joins_shared(&self) -> bool {
+        self.shared && self.trusted && !self.confined()
+    }
+
+    /// The `-c` override of the project folder's trust level, an inline table since a dotted `-c` path is split at
+    /// every dot.
+    fn trust(&self) -> (String, String) {
+        let level = if self.trusted { "trusted" } else { "untrusted" };
+        let folder = toml_string(&self.cwd.to_string_lossy());
+        (
+            "projects".into(),
+            format!("{{ {folder} = {{ trust_level = \"{level}\" }} }}"),
+        )
+    }
+
+    /// The arguments: the app-server on stdio, which is its default transport, and the overrides, the trust level
+    /// last so that `config` cannot change it.
     pub fn args(&self) -> Vec<String> {
         if self.joins_shared() {
-            return vec!["app-server".to_string(), "proxy".to_string()];
+            return vec!["app-server".into(), "proxy".into()];
         }
         let mut args = vec!["app-server".to_string()];
-        let bounds = self
-            .confinement
-            .as_ref()
-            .map(Confinement::overrides)
-            .unwrap_or_default();
-        for (key, value) in self.config.iter().chain(&bounds) {
+        for (key, value) in self.config.iter().chain(&self.last_overrides()) {
             args.push("-c".into());
             args.push(format!("{key}={value}"));
         }
@@ -292,28 +231,25 @@ impl Launch {
         if let Some(model) = &self.model {
             params["model"] = json!(model);
         }
-        let (approval, sandbox) = match &self.confinement {
-            Some(bounds) => (Some(ApprovalPolicy::Never), Some(bounds.mode())),
-            None => (self.approval, self.sandbox),
-        };
-        if let Some(approval) = approval {
+        if let Some(approval) = self.approval {
             params["approvalPolicy"] = json!(approval.wire());
         }
-        if let Some(sandbox) = sandbox {
+        if let Some(sandbox) = self.sandbox {
             params["sandbox"] = json!(sandbox.wire());
         }
         if let Some(effort) = &self.effort {
             params["config"] = json!({"model_reasoning_effort": effort});
         }
-        if let Some(instructions) = self.confinement.as_ref().and_then(|c| c.instructions.as_ref()) {
-            params["developerInstructions"] = json!(instructions);
+        #[cfg(feature = "orders")]
+        if let Some(bounds) = &self.confinement {
+            bounds.bound_open(&mut params);
         }
         params
     }
 }
 
 /// `text` as a TOML basic string.
-fn toml_string(text: &str) -> String {
+pub(crate) fn toml_string(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {
@@ -335,10 +271,7 @@ mod tests {
     fn the_settings_go_where_each_request_takes_them() {
         let mut launch = Launch::new("/bin/codex", vec![("PATH".into(), "/bin".into())], "/work");
         launch.config.push(("model_verbosity".into(), "\"low\"".into()));
-        assert_eq!(launch.args(), ["app-server", "-c", "model_verbosity=\"low\""]);
-        launch.shared = true;
-        assert_eq!(launch.args(), ["app-server", "proxy"]);
-        launch.shared = false;
+        assert_eq!(launch.args()[..3], ["app-server", "-c", "model_verbosity=\"low\""]);
         assert_eq!(launch.open_params(), json!({"cwd": "/work"}));
         launch.model = Some("gpt-5.5".into());
         launch.effort = Some("high".into());
@@ -360,86 +293,19 @@ mod tests {
     }
 
     #[test]
-    fn an_order_session_has_a_server_of_its_own_with_no_approvals_tools_or_network() {
-        let mut launch = Launch::new("/bin/codex", vec![("PATH".into(), "/bin".into())], "/work");
-        launch.shared = true;
-        launch.approval = Some(ApprovalPolicy::OnRequest);
-        launch.sandbox = Some(SandboxMode::DangerFullAccess);
-        launch.confinement = Some(Confinement {
-            writes: true,
-            write_roots: vec!["/builds/o1".into()],
-            instructions: None,
-            untrusted: Vec::new(),
-            mcp_servers: Vec::new(),
-        });
-        assert!(!launch.joins_shared());
+    fn an_untrusted_workspace_marks_its_folder_untrusted_after_every_other_override() {
+        let mut launch = Launch::new("/bin/codex", Vec::new(), "/work/sh\"op.v2");
+        launch.config.push(("projects".into(), "{}".into()));
         let args = launch.args();
-        assert_eq!(args[0], "app-server");
-        assert!(!args.contains(&"proxy".to_string()));
-        for wanted in [
-            "features.apps=false",
-            "features.plugins=false",
-            "features.multi_agent=false",
-            "features.browser_use=false",
-            "web_search=\"disabled\"",
-            "mcp_servers={}",
-        ] {
-            assert!(args.iter().any(|a| a == wanted), "{wanted} is missing from {args:?}");
-        }
-        let params = launch.open_params();
-        assert_eq!(params["approvalPolicy"], "never");
-        assert_eq!(params["sandbox"], "workspace-write");
-        let mut turn = json!({"threadId": "thr_1"});
-        launch.confinement.as_ref().unwrap().bound_turn(&mut turn);
         assert_eq!(
-            turn,
-            json!({"threadId": "thr_1", "approvalPolicy": "never", "sandboxPolicy": {"type": "workspaceWrite",
-                   "writableRoots": ["/builds/o1"], "networkAccess": false, "excludeTmpdirEnvVar": true,
-                   "excludeSlashTmp": true}})
+            args.last().map(String::as_str),
+            Some(r#"projects={ "/work/sh\"op.v2" = { trust_level = "untrusted" } }"#),
+            "{args:?}"
         );
-    }
-
-    #[test]
-    fn a_reader_of_an_order_reads_only() {
-        let mut launch = Launch::new("/bin/codex", Vec::new(), "/work");
-        let reader = Confinement {
-            writes: false,
-            write_roots: vec!["/builds/o1".into()],
-            instructions: None,
-            untrusted: Vec::new(),
-            mcp_servers: Vec::new(),
-        };
+        launch.trusted = true;
         assert_eq!(
-            reader.sandbox_policy(),
-            json!({"type": "readOnly", "networkAccess": false})
+            launch.args().last().map(String::as_str),
+            Some(r#"projects={ "/work/sh\"op.v2" = { trust_level = "trusted" } }"#)
         );
-        launch.confinement = Some(reader);
-        assert_eq!(launch.open_params()["sandbox"], "read-only");
-    }
-
-    #[test]
-    fn an_order_reads_its_frozen_agents_md_and_no_project_configuration() {
-        let mut launch = Launch::new("/bin/codex", Vec::new(), "/data/worktrees/o1");
-        launch.confinement = Some(Confinement {
-            writes: true,
-            write_roots: Vec::new(),
-            instructions: Some("Run make check.".into()),
-            untrusted: vec!["/data/worktrees/o1".into(), "/work/sh\"op.v2".into()],
-            mcp_servers: Vec::new(),
-        });
-        let args = launch.args();
-        assert!(args.iter().any(|a| a == "project_doc_max_bytes=0"), "{args:?}");
-        let projects = args
-            .iter()
-            .find(|a| a.starts_with("projects="))
-            .expect("the untrusted folders");
-        assert_eq!(
-            projects,
-            r#"projects={ "/data/worktrees/o1" = { trust_level = "untrusted" }, "/work/sh\"op.v2" = { trust_level = "untrusted" } }"#
-        );
-        assert_eq!(launch.open_params()["developerInstructions"], "Run make check.");
-        launch.confinement = None;
-        assert!(launch.open_params().get("developerInstructions").is_none());
-        assert!(!launch.args().iter().any(|a| a.starts_with("project_doc")));
     }
 }

@@ -11,22 +11,28 @@
 #![forbid(unsafe_code)]
 
 pub mod capabilities;
-mod diff;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 pub mod launch;
 pub mod manage;
 pub mod mapping;
+#[cfg(feature = "orders")]
+pub mod order;
 mod prompt;
 pub mod protocol;
 pub mod remote;
 mod requests;
 pub mod session;
+#[cfg(any(test, feature = "testing"))]
 pub mod test_server;
 pub mod version;
 pub mod wire;
 mod ws;
 
 pub use capabilities::{Account, Capabilities, Effort, MODES, Mode, Model};
-pub use launch::{ApprovalPolicy, Confinement, Launch, SandboxMode};
+pub use ide_agent_core::AgentSession;
+pub use launch::{ApprovalPolicy, Launch, SandboxMode};
 pub use manage::{
     AccountState, App, AppSummary, CollaborationMode, ConfigEdit, ConfigWritten, DailyUsage, ExperimentalFeature,
     Feedback, FeedbackSent, Goal, GoalStatus, GoalUpdate, Hook, HookError, HookHandler, Hooks, Login, LoginStarted,
@@ -36,7 +42,9 @@ pub use manage::{
     ThreadPage, ThreadQuery, ThreadSummary, Usage, UsageSummary,
 };
 pub use mapping::Mapper;
-pub use remote::{Pairing, RemoteControl};
+#[cfg(feature = "orders")]
+pub use order::Confinement;
+pub use remote::RemoteControl;
 pub use session::{Choice, Event, Reply, Session, SessionError};
 pub use version::{TESTED, Version};
 

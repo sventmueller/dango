@@ -1,0 +1,7 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Hloubka uvažování";
+"Diese Version von OpenCode ist älter als {}." = "Tato verze OpenCode je starší než {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode zatím nemá žádný model. Připojte poskytovatele příkazem „opencode auth login“ v Terminálu.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Výchozí";

@@ -1,0 +1,9 @@
+/* Vietnamese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Mức độ suy nghĩ";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex cần đăng nhập. Hãy đăng nhập trong terminal bằng “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Phiên bản Codex này cũ hơn {}.";
+"Im Projekt arbeiten" = "Làm việc trong dự án";
+"Modell" = "Mô hình";
+"Nur lesen" = "Chỉ đọc";
+"Voller Zugriff" = "Toàn quyền truy cập";

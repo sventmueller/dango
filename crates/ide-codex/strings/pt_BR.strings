@@ -1,0 +1,9 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profundidade de raciocínio";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "O Codex precisa de um início de sessão. Inicie sessão no terminal com “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Esta versão do Codex é anterior à {}.";
+"Im Projekt arbeiten" = "Trabalhar no Projeto";
+"Modell" = "Modelo";
+"Nur lesen" = "Somente Leitura";
+"Voller Zugriff" = "Acesso Total";

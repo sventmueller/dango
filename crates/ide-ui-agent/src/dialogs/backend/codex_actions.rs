@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::rc::Weak;
 
-use ide_codex::{CollaborationMode, Session, SessionError, ThreadSummary};
+use ide_codex::{AgentSession, CollaborationMode, Session, SessionError, ThreadSummary};
 use ide_core::explain::Explained;
 use ide_thread::{ThreadId, UserMessage};
 use ide_ui_common::util::main_soon;

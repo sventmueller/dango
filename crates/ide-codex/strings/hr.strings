@@ -1,0 +1,9 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Dubina razmišljanja";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex zahtijeva prijavu. Prijavite se u terminalu naredbom “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ova verzija Codexa starija je od {}.";
+"Im Projekt arbeiten" = "Rad u projektu";
+"Modell" = "Model";
+"Nur lesen" = "Samo čitanje";
+"Voller Zugriff" = "Potpuni pristup";

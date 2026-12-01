@@ -1,0 +1,7 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Aufwand" = "عمق التفكير";
+"Diese Version von OpenCode ist älter als {}." = "هذا الإصدار من OpenCode أقدم من {}.";
+"Modell" = "النموذج";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "لا يملك OpenCode نموذجًا بعد. اربط مزوّدًا باستخدام “opencode auth login” في الوحدة الطرفية.";
+"OpenCode: {}" = "‏OpenCode: {}";
+"Standard" = "افتراضي";
