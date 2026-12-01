@@ -13,6 +13,7 @@ mod claude_latest;
 mod compare;
 mod coverage;
 mod deploy;
+mod deps;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
 mod displays;
@@ -27,6 +28,8 @@ mod rules;
 mod seal;
 mod seed;
 mod selftest;
+mod shape;
+mod shared;
 mod shell;
 mod source;
 mod structure;
@@ -110,7 +113,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    lock them at it, no other manifest or crate names one of its own and its tag exists
   toolchain                        fail when rustc is not the version rust-toolchain.toml pins or a package's
                                    rust-version is not its minor version
-  structure                        fail for a Rust file over 1000 lines or a model.rs that uses objc2 (E98)
+  structure                        fail for a Rust file over 1000 lines or a model.rs that uses objc2 (E98), a type
+                                   over 100 methods or 30 fields or a dependency no code uses past their ratchets,
+                                   and a shared crate that reaches ide-product, an app's name or an unshared crate
   sweep [--dry-run]                remove from the build folders cargo's build-dir shares between all workspaces what no
                                    build read lately: every unit of a worktree that is gone, a unit its workspace's
                                    builds have not read for 7 days, every unit of a workspace unread for 30 days, then

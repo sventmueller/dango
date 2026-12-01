@@ -7,6 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.shared]
+
 [lints]
 workspace = true
 
@@ -19,7 +21,6 @@ selftest = []
 [dependencies]
 ide-core = { path = "../ide-core" }
 ide-process = { path = "../ide-process" }
-ide-product = { path = "../ide-product" }
 splat-i18n.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

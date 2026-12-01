@@ -20,7 +20,7 @@ pub(super) fn ask(question: Question, keys: &Keys) {
 
 fn offer_takeover(provider: ApiProvider, keys: &Keys) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let name = ide_product::NAME;
+    let name = ide_core::identity::identity().name.as_str();
     let message = tf(
         "Lowspeak hat einen Schlüssel für {}. Für {} übernehmen?",
         &[provider.display_name(), name],
@@ -61,7 +61,7 @@ pub(super) fn enter(provider: ApiProvider, keys: &Keys, problem: Option<&str>) {
     let explanation = tf(
         "Lowspeak transkribiert online mit {}. {} braucht dafür einen eigenen Schlüssel und legt ihn im \
          Schlüsselbund ab.",
-        &[provider.display_name(), ide_product::NAME],
+        &[provider.display_name(), &ide_core::identity::identity().name],
     );
     let informative = match problem {
         Some(problem) => format!("{problem}\n\n{explanation}"),

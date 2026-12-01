@@ -657,7 +657,7 @@ fn describe(failure: &Failure) -> String {
         Failure::Microphone(StartError::PermissionDenied) => tf(
             "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & \
              Sicherheit > Mikrofon.",
-            &[ide_product::NAME],
+            &[&ide_core::identity::identity().name],
         ),
         Failure::Transcription(TranscriptionError::NoApiKey(provider)) => tf(
             "Kein API-Schlüssel für {}. Trage ihn in den Einstellungen unter Diktat ein.",

@@ -23,6 +23,21 @@ use crate::thread_locals::{INVENTORY, Inventory, STATICS_HEADING, Static, invent
 /// The self-test's own harness, which is not app state and may block, leak and wait as a test does.
 const SELFTEST: &str = "src/selftest";
 
+/// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
+/// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
+const APP_UI_CRATES: [&str; 10] = [
+    "ide-ui-agent",
+    "ide-ui-browser",
+    "ide-ui-common",
+    "ide-ui-debug",
+    "ide-ui-dictation",
+    "ide-ui-export",
+    "ide-ui-factory",
+    "ide-ui-git",
+    "ide-ui-icons",
+    "ide-ui-lsp",
+];
+
 /// The folders the rule about discarded threads covers.
 const WORKSPACE: [&str; 3] = ["src", "crates", "xtask"];
 
@@ -151,7 +166,17 @@ fn in_app(relative: &str) -> bool {
     let app = relative.starts_with("src/")
         && !relative.starts_with(&format!("{SELFTEST}/"))
         && relative != format!("{SELFTEST}.rs");
-    app || relative.starts_with("crates/ide-ui-")
+    app || in_app_ui_crate(relative)
+}
+
+/// Whether the file at `relative` lies in one of `APP_UI_CRATES`.
+fn in_app_ui_crate(relative: &str) -> bool {
+    let Some(rest) = relative.strip_prefix("crates/") else {
+        return false;
+    };
+    APP_UI_CRATES
+        .iter()
+        .any(|name| rest.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')))
 }
 
 /// What is wrong between the statics `allowed` to keep state and those `found`.
@@ -195,7 +220,7 @@ mod tests {
                  RcBlock::new(|| go());\n    let _ = Builder::new().spawn(g);\n    std::thread::spawn(h);\n    \
                  let c = crate::context::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n",
             ),
-            ("crates/ide-ui-x/src/lib.rs", ""),
+            ("crates/ide-ui-export/src/lib.rs", ""),
         ]);
         let problems = review(&ws, &Inventory::default()).unwrap_err();
         for expected in [
@@ -218,6 +243,19 @@ mod tests {
     fn the_harness_of_the_self_test_is_left_to_itself() {
         assert!(in_app("src/editor/mod.rs") && in_app("crates/ide-ui-git/src/panel.rs"));
         assert!(!in_app("src/selftest.rs") && !in_app("src/selftest/probe.rs") && !in_app("crates/ide-git/src/lib.rs"));
+    }
+
+    #[test]
+    fn only_the_listed_ui_crates_count_as_app_code() {
+        assert!(in_app("crates/ide-ui-common/src/style.rs") && in_app("crates/ide-ui-lsp/src/lib.rs"));
+        assert!(!in_app("crates/ide-ui-terminal/src/lib.rs"));
+        assert!(!in_app("crates/ide-ui-gitx/src/lib.rs"));
+        for name in APP_UI_CRATES {
+            assert!(
+                root().join("crates").join(name).join("Cargo.toml").is_file(),
+                "{name} is gone"
+            );
+        }
     }
 
     #[test]

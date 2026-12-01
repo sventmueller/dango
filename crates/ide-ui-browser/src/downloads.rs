@@ -182,8 +182,10 @@ fn mark_as_downloaded(download: &WKDownload, file: &NSURL) {
     // SAFETY: The download is valid during the delegate call that passed it.
     let source = unsafe { download.originalRequest() }.and_then(|request| request.URL());
     let mut keys: Vec<Retained<NSString>> = vec![ns("LSQuarantineAgentName"), ns("LSQuarantineType")];
-    let mut values: Vec<Retained<AnyObject>> =
-        vec![object(ns(ide_product::NAME)), object(ns("LSQuarantineTypeWebDownload"))];
+    let mut values: Vec<Retained<AnyObject>> = vec![
+        object(ns(&ide_core::identity::identity().name)),
+        object(ns("LSQuarantineTypeWebDownload")),
+    ];
     if let Some(source) = source {
         keys.push(ns("LSQuarantineDataURL"));
         values.push(object(source));

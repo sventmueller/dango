@@ -221,9 +221,10 @@ impl Default for Secrets {
         if cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some() {
             return Secrets(Arc::new(Memory::default()));
         }
-        let service = objc2_foundation::NSBundle::mainBundle()
-            .bundleIdentifier()
-            .map_or_else(|| ide_core::paths::identity().to_string(), |id| id.to_string());
+        let service = objc2_foundation::NSBundle::mainBundle().bundleIdentifier().map_or_else(
+            || ide_core::identity::identity().keychain_service().to_string(),
+            |id| id.to_string(),
+        );
         Secrets(Arc::new(Remembered::new(Keychain::new(&service))))
     }
 }

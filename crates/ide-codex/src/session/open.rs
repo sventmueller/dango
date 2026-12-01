@@ -38,8 +38,9 @@ pub(crate) fn initialize_params() -> Value {
 
 /// The parameters of `initialize`; confined work orders do not use the experimental API.
 fn initialize_with(experimental: bool) -> Value {
+    let product = ide_core::identity::identity();
     json!({
-        "clientInfo": {"name": ide_product::NAME, "title": ide_product::NAME, "version": ide_product::VERSION},
+        "clientInfo": {"name": product.name, "title": product.name, "version": product.version},
         "capabilities": {"experimentalApi": experimental}
     })
 }

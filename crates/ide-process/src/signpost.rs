@@ -33,7 +33,7 @@ unsafe extern "C" {
 fn log() -> *mut c_void {
     static LOG: OnceLock<usize> = OnceLock::new();
     let address = *LOG.get_or_init(|| {
-        let subsystem = CString::new(ide_product::BUNDLE_ID).unwrap_or_default();
+        let subsystem = CString::new(ide_core::identity::identity().bundle_id.as_str()).unwrap_or_default();
         // SAFETY: Both strings are valid and end in a zero; the log copies them and lives as long as the process.
         unsafe { os_log_create(subsystem.as_ptr(), c"PointsOfInterest".as_ptr()) as usize }
     });

@@ -176,7 +176,7 @@ impl Site {
         let id = random()[..10].to_string();
         let base = home
             .join("Library/Caches")
-            .join(ide_core::paths::identity())
+            .join(&ide_core::identity::identity().bundle_id)
             .join(format!("live-orders-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         ide_core::paths::set_home(base.join("data"));

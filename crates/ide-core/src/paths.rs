@@ -3,18 +3,9 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-static IDENTITY: OnceLock<String> = OnceLock::new();
+use crate::identity::identity;
+
 static HOME: OnceLock<PathBuf> = OnceLock::new();
-
-/// Names the data folders after `bundle_id`, so a debug build keeps apart from the release; only the first call counts.
-pub fn set_identity(bundle_id: &str) {
-    let _ = IDENTITY.set(bundle_id.to_string());
-}
-
-/// The bundle identifier the data folders are named after.
-pub fn identity() -> &'static str {
-    IDENTITY.get().map_or(ide_product::BUNDLE_ID, String::as_str)
-}
 
 /// Puts the data folders under `home` instead of the user's home folder, for self-tests; only the first call counts.
 pub fn set_home(home: PathBuf) {
@@ -29,9 +20,9 @@ pub fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
 }
 
-/// Settings, sessions and anything else that must survive: `~/Library/Application Support/<identity>`.
+/// Settings, sessions and anything else that must survive: `~/Library/Application Support/<bundle id>`.
 pub fn data_dir() -> PathBuf {
-    home().join("Library/Application Support").join(identity())
+    identity().data_dir(&home())
 }
 
 /// Where the app installs language servers and debug adapters: `tools` in the data folder.
@@ -39,27 +30,19 @@ pub fn tools_dir() -> PathBuf {
     data_dir().join("tools")
 }
 
-/// What can be rebuilt, such as pasted images and downloaded tools' archives: `~/Library/Caches/<identity>`.
+/// What can be rebuilt, such as pasted images and downloaded tools' archives: `~/Library/Caches/<bundle id>`.
 pub fn cache_dir() -> PathBuf {
-    home().join("Library/Caches").join(identity())
+    identity().cache_dir(&home())
 }
 
-/// Logs that stay on this Mac: `~/Library/Logs/<identity>`.
+/// Logs that stay on this Mac: `~/Library/Logs/<bundle id>`.
 pub fn logs_dir() -> PathBuf {
-    home().join("Library/Logs").join(identity())
+    identity().logs_dir(&home())
 }
 
 /// The folder of a project's own settings, at its current name or, if only that exists, an earlier one.
 pub(crate) fn project_dir(root: &std::path::Path) -> PathBuf {
-    let current = root.join(ide_product::PROJECT_DIR);
-    if current.exists() {
-        return current;
-    }
-    ide_product::PREVIOUS_PROJECT_DIRS
-        .iter()
-        .map(|name| root.join(name))
-        .find(|dir| dir.exists())
-        .unwrap_or(current)
+    identity().project_dir(root)
 }
 
 /// A name for the project at `root` in the app's folders: its folder's name, for a person looking, and a hash of the
@@ -104,7 +87,7 @@ mod tests {
     #[test]
     fn data_lives_under_the_identity_in_the_library() {
         let dir = data_dir();
-        assert!(dir.ends_with(identity()));
+        assert!(dir.ends_with(&identity().bundle_id));
         assert!(dir.parent().unwrap().ends_with("Library/Application Support"));
         assert_ne!(data_dir(), cache_dir());
     }
@@ -112,6 +95,6 @@ mod tests {
     #[test]
     fn a_project_without_its_folder_gets_the_current_name() {
         let root = std::env::temp_dir().join("ide-core-no-project-folder");
-        assert_eq!(project_dir(&root), root.join(ide_product::PROJECT_DIR));
+        assert_eq!(project_dir(&root), root.join(&identity().project_dir));
     }
 }

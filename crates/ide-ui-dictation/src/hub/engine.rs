@@ -26,8 +26,8 @@ pub(super) fn dictation(keys: Arc<Keys>, events: impl Fn(Event) + Send + Sync + 
     }
     lowspeak::util::paths::use_log_dir(ide_core::paths::logs_dir().join("dictation"));
     let app = ActiveApp {
-        bundle_id: Some(ide_core::paths::identity().to_string()),
-        name: Some(ide_product::NAME.to_string()),
+        bundle_id: Some(ide_core::identity::identity().bundle_id.clone()),
+        name: Some(ide_core::identity::identity().name.clone()),
         process_id: i32::try_from(std::process::id()).ok(),
     };
     let parts = Parts {
@@ -221,7 +221,7 @@ pub(super) mod fake {
                 id: "selftest:headset".into(),
                 name: "Headset".into(),
             }),
-            vocabulary: vec![ide_product::NAME.into(), "lowspeak".into()],
+            vocabulary: vec![ide_core::identity::identity().name.clone(), "lowspeak".into()],
         }
     }
 

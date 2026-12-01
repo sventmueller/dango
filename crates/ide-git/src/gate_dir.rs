@@ -188,7 +188,10 @@ fn configuration(settings: &[(String, String)]) -> String {
 
 /// The global configuration of a gate's git: a neutral identity for commits a gate makes.
 fn identity() -> String {
-    format!("[user]\n\tname = {} gate\n\temail = gate@invalid\n", ide_product::NAME)
+    format!(
+        "[user]\n\tname = {} gate\n\temail = gate@invalid\n",
+        ide_core::identity::identity().name
+    )
 }
 
 /// The settings of sections without a subsection in the git configuration `text`, as `section.key` in lower case

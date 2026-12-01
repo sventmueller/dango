@@ -213,15 +213,16 @@ impl Space {
         message: &str,
         created: Option<i64>,
     ) -> Result<String> {
-        let email = format!("checkpoints@{}", ide_product::BUNDLE_ID);
+        let product = ide_core::identity::identity();
+        let email = format!("checkpoints@{}", product.bundle_id);
         let mut call = self.call(["commit-tree", "--no-gpg-sign", tree]);
         if let Some(parent) = parent {
             call = call.args(["-p", parent]);
         }
         call = call
-            .env("GIT_AUTHOR_NAME", ide_product::NAME)
+            .env("GIT_AUTHOR_NAME", &product.name)
             .env("GIT_AUTHOR_EMAIL", &email)
-            .env("GIT_COMMITTER_NAME", ide_product::NAME)
+            .env("GIT_COMMITTER_NAME", &product.name)
             .env("GIT_COMMITTER_EMAIL", &email);
         if let Some(created) = created {
             call = call.env("GIT_AUTHOR_DATE", format!("@{created} +0000"));

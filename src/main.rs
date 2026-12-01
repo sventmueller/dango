@@ -15,6 +15,7 @@ mod editor;
 mod environment;
 mod feedback;
 mod host;
+mod identity;
 mod leitstand;
 mod leitstand_ui;
 mod markdown;
@@ -46,6 +47,8 @@ use splat_i18n as i18n;
 pub(crate) use ide_ui_icons as file_icon;
 
 fn main() {
+    let bundle_id = NSBundle::mainBundle().bundleIdentifier().map(|id| id.to_string());
+    ide_core::identity::set_identity(identity::of_app(bundle_id));
     // The self-test's ACP agent is this program, started by the self-test with this variable instead of a window.
     #[cfg(feature = "selftest")]
     if let Ok(scenario) = std::env::var("IDE_ACP_TEST_AGENT") {
@@ -80,13 +83,11 @@ fn main() {
     ide_ui_lsp::install(&host::AppHost);
     #[cfg(feature = "dictation")]
     ide_ui_dictation::install(&host::AppHost);
-    if let Some(id) = NSBundle::mainBundle().bundleIdentifier() {
-        ide_core::paths::set_identity(&id.to_string());
-    }
+    let product = ide_core::identity::identity();
     term_base::set_identity(term_base::Identity {
-        name: ide_product::NAME.into(),
-        version: ide_product::VERSION.into(),
-        bundle_id: ide_core::paths::identity().into(),
+        name: product.name.clone(),
+        version: product.version.clone(),
+        bundle_id: product.bundle_id.clone(),
     });
     ide_core::diag::install(Box::new(|what, detail| diag::report(what, detail)));
     term_base::diag::install(Box::new(|what, detail| diag::report(what, detail)));

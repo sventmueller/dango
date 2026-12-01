@@ -17,7 +17,7 @@ icon: ## Compile the app icon after a change in Icon Composer (assets/AppIcon.ic
 sweep: ## Remove what no build read lately from the build folders shared by all workspaces; DRY=1 only reports
 	cargo --locked xtask sweep $(if $(DRY),--dry-run)
 
-lint: ## The compiler against its pin, one version everywhere, formatting, the workspace-hack (E194), the dependencies' licenses, sources and duplicates, clippy, also with the selftest feature, the allowed thread-locals and statics, the files' shape (E98) and the AppKit rules; warnings fail
+lint: ## The compiler against its pin, one version everywhere, formatting, the workspace-hack (E194), the dependencies' licenses, sources and duplicates, clippy, also with the selftest feature, the allowed thread-locals and statics, the files' and types' shape (E98), unused dependencies, the shared crates (G8) and the AppKit rules; warnings fail
 	cargo --locked xtask toolchain
 	cargo --locked xtask versions
 	cargo fmt --all --check

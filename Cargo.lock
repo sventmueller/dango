@@ -1445,7 +1445,6 @@ dependencies = [
  "ide-core",
  "ide-net",
  "ide-process",
- "ide-product",
  "ide-thread",
  "ide-workspace-hack",
  "serde",
@@ -1464,7 +1463,6 @@ dependencies = [
  "ide-core",
  "ide-net",
  "ide-process",
- "ide-product",
  "ide-project",
  "ide-secrets",
  "ide-thread",
@@ -1587,8 +1585,8 @@ name = "ide-codex"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-core",
  "ide-process",
- "ide-product",
  "ide-thread",
  "ide-workspace-hack",
  "serde",
@@ -1599,7 +1597,6 @@ dependencies = [
 name = "ide-core"
 version = "1.0.7"
 dependencies = [
- "ide-product",
  "ide-workspace-hack",
  "rustix",
  "serde",
@@ -1673,7 +1670,6 @@ version = "1.0.7"
 dependencies = [
  "ide-core",
  "ide-process",
- "ide-product",
  "ide-workspace-hack",
  "proptest",
  "serde",
@@ -1708,7 +1704,6 @@ version = "1.0.7"
 dependencies = [
  "ide-core",
  "ide-process",
- "ide-product",
  "ide-workspace-hack",
  "serde",
  "serde_json",
@@ -1749,7 +1744,6 @@ name = "ide-process"
 version = "1.0.7"
 dependencies = [
  "ide-core",
- "ide-product",
  "ide-workspace-hack",
  "libc",
 ]
@@ -1853,7 +1847,6 @@ dependencies = [
  "ide-net",
  "ide-opencode",
  "ide-process",
- "ide-product",
  "ide-project",
  "ide-session",
  "ide-thread",
@@ -1884,7 +1877,6 @@ version = "1.0.7"
 dependencies = [
  "block2",
  "ide-core",
- "ide-product",
  "ide-ui-common",
  "ide-workspace-hack",
  "objc2",
@@ -1903,7 +1895,6 @@ dependencies = [
  "block2",
  "dispatch2",
  "ide-core",
- "ide-product",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
@@ -1939,7 +1930,6 @@ version = "1.0.7"
 dependencies = [
  "block2",
  "ide-core",
- "ide-product",
  "ide-secrets",
  "ide-ui-common",
  "ide-workspace-hack",

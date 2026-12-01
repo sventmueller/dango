@@ -364,7 +364,7 @@ impl<W: Write> Server<W> {
             self.experimental = params["capabilities"]["experimentalApi"].as_bool() == Some(true);
             self.reply(
                 id,
-                json!({"userAgent": "dango/0.167.0", "codexHome": "/home/.codex", "platformFamily": "unix",
+                json!({"userAgent": "ide/0.167.0", "codexHome": "/home/.codex", "platformFamily": "unix",
                        "platformOs": "macos"}),
             );
             let status = self.remote_status();
