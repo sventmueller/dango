@@ -1,6 +1,6 @@
 //! The app as the Git panel reaches it: its editors, threads and agent settings (E99).
 
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WorkspaceId;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -21,7 +21,7 @@ pub struct State {
 }
 
 /// What the Git panel needs of the app's editors, threads and agent settings; the rest of a window it reaches
-/// through `ide_ui_common::window`.
+/// through `ide_ui_common::workspace_host`.
 pub trait Host {
     /// The Git panel's state in the running app.
     fn state(&self) -> Rc<State>;
@@ -35,11 +35,11 @@ pub trait Host {
     /// Brings the open thread that works in `folder` to the front; whether there was one.
     fn select_thread_in(&self, folder: &Path) -> bool;
     /// Whether a thread, or the session of a work order of `window`'s app, works in `folder`.
-    fn thread_works_in(&self, window: WindowId, folder: &Path) -> bool;
+    fn thread_works_in(&self, window: WorkspaceId, folder: &Path) -> bool;
     /// Opens a thread of the worktree's agent in `tree` in `window` (I1).
-    fn open_thread(&self, window: WindowId, tree: &ThreadTree);
+    fn open_thread(&self, window: WorkspaceId, tree: &ThreadTree);
     /// Shows the work order `order` in the Leitstand of `window` (F50); nothing until the app has a Leitstand.
-    fn show_order(&self, window: WindowId, order: &str) {
+    fn show_order(&self, window: WorkspaceId, order: &str) {
         let _ = (window, order);
     }
     /// The `claude` program on the login shell's PATH.

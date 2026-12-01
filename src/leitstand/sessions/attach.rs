@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ide_factory::{InputKind, OrderId, RequestId, SessionEvent};
 use ide_session::{Driver, Launch, LaunchError, PathKind, SessionId};
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use splat_i18n::tf;
 
 use super::Sessions;

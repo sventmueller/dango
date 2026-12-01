@@ -151,7 +151,7 @@ fn sent(root: PathBuf, key: AgentKey, shot: Option<Vec<u8>>, then: fn(PathBuf)) 
         return give_up(NAME, "the AI tab is open");
     };
     enlarge(&controller, &tab);
-    let idle = tab.tab_mark();
+    let idle = crate::host::status_colour(tab.agent_status());
     if let Some(png) = &shot {
         let frame = serde_json::json!({"type": "user", "uuid": "picture-sent", "message": {"role": "user", "content": [
             {"type": "text", "text": "Was fehlt hier?"},
@@ -159,7 +159,7 @@ fn sent(root: PathBuf, key: AgentKey, shot: Option<Vec<u8>>, then: fn(PathBuf)) 
         ]}});
         tab.feed(&format!("{}{frame}", ide_claude::replay::SENT));
     }
-    let working = tab.tab_mark();
+    let working = crate::host::status_colour(tab.agent_status());
     check(
         "an idle AI tab has no dot, one that works a green one",
         idle.is_none() && working.as_deref() == Some(&*objc2_app_kit::NSColor::systemGreenColor()),

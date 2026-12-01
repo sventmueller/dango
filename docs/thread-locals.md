@@ -45,7 +45,7 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-browser/src/web.rs` | `STORE` | the browser tabs' `WKWebsiteDataStore` | app | stays: once per process |
 | `crates/ide-ui-common/src/file_outline.rs` | `CHEVRONS` | the folder tree's chevrons by state and size | app | stays: cache |
 | `crates/ide-ui-common/src/panel/chevron.rs` | `IMAGES` | the chevrons the panels' outline views draw, by symbol, emphasis, appearance and size | app | stays: cache |
-| `crates/ide-ui-common/src/style.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
+| `crates/ide-ui-common/src/colour.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `ACCENT` | the terracotta as a dynamic colour | app | stays: cache |
 | `crates/ide-ui-common/src/style.rs` | `TOKEN_COLORS` | colours by token kind | app, until the appearance changes | stays: cache |
 | `crates/ide-ui-common/src/ui_size.rs` | `SIZE` | the interface's text size as last read from the settings | app | stays: cache (a setting as last read) |
@@ -80,11 +80,6 @@ A thread-local may stay only for one of these reasons:
 | `crates/term-session/src/sys.rs` | `ARGUMENTS` | a reused buffer for a process's arguments as the system writes them | the calling thread | stays: cache (a buffer, no state) |
 | `crates/term-suggest/src/disk.rs` | `TOUCHES` | how often the suggestions touched the disk, for the tests | the calling thread | stays: self-test (a count the tests read) |
 | `crates/term-ui/src/git.rs` | `THIS_TURN` | the branches the main thread read in this turn of its run loop, by folder | one turn of the run loop | stays: cache |
-| `crates/term-ui/src/kit/colour.rs` | `ACCENTS` | accent colours by base colour | app | stays: cache |
-| `crates/term-ui/src/kit/file_outline.rs` | `CHEVRONS` | the folder tree's chevrons by state and size | app | stays: cache |
-| `crates/term-ui/src/kit/panel/chevron.rs` | `IMAGES` | the chevrons the panels' outline views draw, by symbol, emphasis, appearance and size | app | stays: cache |
-| `crates/term-ui/src/kit/style.rs` | `TERRACOTTA_COLOR` | the terracotta as a dynamic colour | app | stays: cache |
-| `crates/term-ui/src/kit/ui_size.rs` | `SIZE` | the interface's text size as last read from the settings | app | stays: cache (a setting as last read) |
 | `crates/term-ui/src/metal.rs` | `HIDDEN` | the warm-up of Metal kept for hidden terminal views | app | stays until phase 15 stage 2f: once per process; to be checked there |
 | `crates/term-ui/src/palette.rs` | `OPEN` | the command palette while it shows | while it shows | stays until phase 15 stage 2f: into the host's state there |
 | `crates/term-ui/src/secure.rs` | `MANUAL` | the user's choice of Secure Keyboard Entry as last read | app | stays: cache (a setting as last read) |
@@ -165,7 +160,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-common/src/util/stall.rs` | `OBSERVER` | the run loop observer that times the main thread | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `START` | the moment the stall times count from | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `WORST` | the longest main-thread step since the self-test last asked | serial |
-| `crates/ide-ui-common/src/window.rs` | `HOST` | the `WindowHost` the feature crates reach windows through | install-once hook |
+| `crates/ide-ui-common/src/workbench.rs` | `HOST` | the `WorkbenchHost` Dango's own crates reach a folder window's panels, inspector and preview tabs through | install-once hook |
+| `crates/ide-ui-common/src/workspace_host.rs` | `HOST` | the `WorkspaceHost` the UI crates of both apps reach workspaces through | install-once hook |
 | `crates/ide-ui-debug/src/host.rs` | `HOST` | the debugger's `Host` | install-once hook |
 | `crates/ide-ui-lsp/src/host.rs` | `HOST` | the language servers' `Host` | install-once hook |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |

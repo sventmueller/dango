@@ -13,7 +13,7 @@ use ide_factory::workflow::rules::Loosening;
 use ide_factory::workflow::{UserDefaults, WorkflowError};
 use ide_factory::{InputKind, OrderId, Refusal, RequestId, RestoreProblem};
 use ide_ui_common::registry::Registry;
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
 
 use crate::model::detail::Detail;
@@ -56,7 +56,7 @@ pub enum SpecAction {
 }
 
 /// What the Leitstand needs of the app's orchestrator and settings; the rest of a window it reaches through
-/// `ide_ui_common::window`. Every folder is a window's project root.
+/// `ide_ui_common::workspace_host`. Every folder is a window's project root.
 pub trait Host {
     /// The orders of `root` as the panel lists them; empty while the folder has none.
     fn panel(&self, root: &Path) -> Panel;
@@ -80,23 +80,23 @@ pub trait Host {
     /// refused, empty when it took the command.
     fn send(&self, root: &Path, command: InputKind) -> Vec<Refusal>;
     /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree (C55).
-    fn open_diff(&self, window: WindowId, root: &Path, order: &OrderId);
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId);
     /// Opens the forge's page for a new merge request of `branch` in `window`'s browser tab, as the CI panel does
     /// (E77); this writes nothing to GitHub or GitLab.
-    fn open_merge_request(&self, window: WindowId, root: &Path, branch: &str);
+    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str);
     /// Opens the page `url` of a merge request an order's publishing opened or found in `window`'s browser tab (E77,
     /// E177).
-    fn open_change(&self, window: WindowId, url: &str);
+    fn open_change(&self, window: WorkspaceId, url: &str);
     /// Opens the session of `order`'s current role in `window` as an AI tab that writes into it visibly (E184), or,
     /// where the AI tab does not follow the session's path yet, the order's worktree (E175).
-    fn open_session(&self, window: WindowId, root: &Path, order: &OrderId);
+    fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId);
     /// Opens a terminal tab in `window` whose shell starts in `cwd`.
-    fn open_terminal(&self, window: WindowId, cwd: &Path);
+    fn open_terminal(&self, window: WorkspaceId, cwd: &Path);
     /// The specification of `order` as a document with inline comments for `window`, while it waits for G1 (E178,
     /// F63); `then` hears what the user does with it. `None` while there is none to show.
     fn spec_view(
         &self,
-        window: WindowId,
+        window: WorkspaceId,
         root: &Path,
         order: &OrderId,
         then: std::rc::Rc<dyn Fn(SpecAction)>,

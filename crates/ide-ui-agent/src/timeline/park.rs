@@ -58,7 +58,7 @@ impl Timeline {
         self.live.borrow_mut().clear();
         self.kept.clear();
         self.corrections.borrow_mut().clear();
-        ide_ui_common::util::give_back_memory_soon();
+        ide_core::memory::give_back_soon();
     }
 
     /// In view again: builds the cards in view, at the end if it followed it, else where it was.

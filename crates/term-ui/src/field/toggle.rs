@@ -68,7 +68,7 @@ impl FieldToggle {
     pub(crate) fn show(&self, look: Look) {
         if self.shown.replace(Some(look)) != Some(look) {
             let view = self.view;
-            crate::kit::main_soon(move || crate::host().changed(view, crate::Change::Field));
+            ide_ui_common::util::main_soon(move || crate::host().changed(view, crate::Change::Field));
         }
     }
 

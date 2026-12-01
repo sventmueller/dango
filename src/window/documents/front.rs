@@ -299,13 +299,14 @@ impl WindowController {
             .filter_map(|tab| tab.named_after().map(|doc| (tab, doc)))
             .collect();
         let titles: Vec<String> = shown.iter().map(|(_, doc)| doc.title()).collect();
+        let keys: Vec<Option<String>> = shown.iter().map(|(_, doc)| doc.key()).collect();
         let named: Vec<Named> = shown
             .iter()
-            .zip(&titles)
-            .map(|((_, doc), title)| Named {
+            .zip(titles.iter().zip(&keys))
+            .map(|((_, doc), (title, key))| Named {
                 title,
                 kind: doc.kind,
-                key: doc.key.as_deref(),
+                key: key.as_deref(),
             })
             .collect();
         for ((tab, _), title) in shown.iter().zip(tab_titles::distinct(&named)) {

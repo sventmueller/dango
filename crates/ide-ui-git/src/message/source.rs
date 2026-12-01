@@ -128,7 +128,7 @@ impl Source {
                 }
             }
             Source::Claude(program) => {
-                let environment = ide_ui_common::window::environment(std::time::Duration::ZERO);
+                let environment = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
                 super::claude::run(program, &environment, text, cancel, on)
             }
         }
@@ -149,7 +149,7 @@ pub(crate) fn unavailable() -> Option<&'static str> {
 
 /// `claude` on the login shell's PATH, once that is known.
 fn claude() -> Option<PathBuf> {
-    let environment = ide_ui_common::window::environment(std::time::Duration::ZERO);
+    let environment = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
     if environment.is_empty() {
         return None;
     }

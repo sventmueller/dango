@@ -21,7 +21,7 @@ use super::attrs::{Attribute, add_attribute};
 pub use super::cards::request::{PLAN_IN_CARD, PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE};
 use super::tab::AgentTab;
 use super::{style, ui};
-use ide_ui_common::window::{AsWindow, Window};
+use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 
 /// The longest passage a comment quotes back to the agent, in characters.
 const MAX_QUOTE: usize = 400;
@@ -417,12 +417,12 @@ impl AgentTab {
 
 /// The plan a comment from the keyboard goes to, and where: the plan whose text has the keyboard focus, in its card
 /// or its document, else the latest plan that waits in the AI tab with the focus.
-pub fn keyboard_target(controller: &(impl AsWindow + ?Sized)) -> Option<(Rc<AgentTab>, u64, u8)> {
-    keyboard_target_in(&crate::host::state(), &controller.as_window())
+pub fn keyboard_target(controller: &(impl AsWorkspace + ?Sized)) -> Option<(Rc<AgentTab>, u64, u8)> {
+    keyboard_target_in(&crate::host::state(), &controller.as_workspace())
 }
 
 /// `keyboard_target` among the AI tabs and plan documents `state` holds.
-fn keyboard_target_in(state: &crate::State, controller: &Window) -> Option<(Rc<AgentTab>, u64, u8)> {
+fn keyboard_target_in(state: &crate::State, controller: &Workspace) -> Option<(Rc<AgentTab>, u64, u8)> {
     let focus = controller.window()?.firstResponder()?.downcast::<NSView>().ok()?;
     let is_focus = |text: &NSTextView| {
         let view: &NSView = text;
@@ -462,9 +462,9 @@ fn keyboard_target_in(state: &crate::State, controller: &Window) -> Option<(Rc<A
 }
 
 /// Asks for a comment on what is marked in the plan the keyboard is at, as the plan's "Kommentieren" does.
-pub fn comment_from_keyboard(controller: &(impl AsWindow + ?Sized)) {
+pub fn comment_from_keyboard(controller: &(impl AsWorkspace + ?Sized)) {
     let state = crate::host::state();
-    if let Some((tab, id, place)) = keyboard_target_in(&state, &controller.as_window()) {
+    if let Some((tab, id, place)) = keyboard_target_in(&state, &controller.as_workspace()) {
         tab.plan_comment_in(&state, id, place);
     }
 }

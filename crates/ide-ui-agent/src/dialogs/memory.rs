@@ -109,7 +109,7 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
     let Some(controller) = tab.controller() else { return };
     let path: PathBuf = path.to_path_buf();
     if exists {
-        ide_ui_common::window::Files::open_file(&controller, &path);
+        ide_ui_common::workspace_host::Files::open_file(&controller, &path);
         tab.close_dialog();
         return;
     }
@@ -127,7 +127,9 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
         },
         move |made| {
             if matches!(made, Some(Ok(()))) {
-                ide_ui_common::util::main_soon(move || ide_ui_common::window::Files::open_file(&controller, &opened));
+                ide_ui_common::util::main_soon(move || {
+                    ide_ui_common::workspace_host::Files::open_file(&controller, &opened)
+                });
             }
         },
     );

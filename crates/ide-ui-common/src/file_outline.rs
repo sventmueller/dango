@@ -50,26 +50,33 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            let indent = self.ivars().leading.get() + self.levelForRow(row).max(0) as f64 * self.indentationPerLevel();
-            let (left, right) = if self.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft {
-                let left = self.ivars().trailing.unwrap_or(frame.origin.x);
-                (left, self.bounds().size.width - indent)
-            } else {
-                let right = self
-                    .ivars()
-                    .trailing
-                    .map_or(frame.origin.x + frame.size.width, |trailing| self.bounds().size.width - trailing);
-                (indent, right)
-            };
-            NSRect::new(
-                objc2_foundation::NSPoint::new(left, frame.origin.y),
-                NSSize::new((right - left).max(0.0), frame.size.height),
-            )
+            crate::util::guarded(frame, || self.placed_cell(frame, row))
         }
     }
 );
 
 impl FileOutline {
+    /// The first column's cell `frame` of `row`, beginning at the row's indentation.
+    fn placed_cell(&self, frame: NSRect, row: isize) -> NSRect {
+        let indent = self.ivars().leading.get() + self.levelForRow(row).max(0) as f64 * self.indentationPerLevel();
+        let (left, right) = if self.userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft {
+            let left = self.ivars().trailing.unwrap_or(frame.origin.x);
+            (left, self.bounds().size.width - indent)
+        } else {
+            let right = self
+                .ivars()
+                .trailing
+                .map_or(frame.origin.x + frame.size.width, |trailing| {
+                    self.bounds().size.width - trailing
+                });
+            (indent, right)
+        };
+        NSRect::new(
+            objc2_foundation::NSPoint::new(left, frame.origin.y),
+            NSSize::new((right - left).max(0.0), frame.size.height),
+        )
+    }
+
     /// The folder tree's.
     pub fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<FileOutline> {
         FileOutline::with_insets(mtm, frame, LEADING, None)

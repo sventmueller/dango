@@ -4678,8 +4678,8 @@ name = "term-ui"
 version = "1.0.7"
 dependencies = [
  "block2",
- "dispatch2",
  "ide-core",
+ "ide-ui-common",
  "ide-vim",
  "ide-workspace-hack",
  "image",

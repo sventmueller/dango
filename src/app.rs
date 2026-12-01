@@ -66,7 +66,7 @@ define_class!(
                             back.with(|cx| crate::window::workspaces::symbols_changed(cx));
                         }
                         crate::editor::settings_changed(&names);
-                        ide_ui_common::ui_size::settings_changed(&names);
+                        interface_size_changed(&names);
                         ide_ui_agent::settings_changed(&names);
                         if let Some(mtm) = MainThreadMarker::new() {
                             crate::settings_sync::request(mtm);
@@ -263,6 +263,14 @@ impl AppDelegate {
 
 /// The windows of the last run with their tabs, if the user wants them back, and what a crash left unsaved; else one
 /// empty window.
+/// Takes the interface size from the settings when the settings `names` that changed include it.
+pub(crate) fn interface_size_changed(names: &[String]) {
+    let key = &ide_core::settings::keys::INTERFACE_FONT_SIZE;
+    if names.iter().any(|name| name == key.declared().name) {
+        ide_ui_common::ui_size::set(ide_core::settings::Settings::load_user().get(key));
+    }
+}
+
 fn open_initial_windows(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     if crate::session::restore(cx, mtm) == 0 {
         WindowController::open(cx, mtm, None);

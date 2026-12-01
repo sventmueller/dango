@@ -24,7 +24,7 @@ pub fn git() -> Option<Git> {
     if let Some(git) = GIT.get() {
         return Some(git.clone());
     }
-    let environment = ide_ui_common::window::environment(ENVIRONMENT_WAIT);
+    let environment = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
     if environment.is_empty() {
         return None;
     }

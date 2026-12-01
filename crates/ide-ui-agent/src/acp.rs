@@ -269,7 +269,7 @@ impl AgentTab {
         let key = self.key;
         let cwd = self.cwd.clone();
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
-            let env = ide_ui_common::window::environment(Duration::from_secs(15));
+            let env = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
             let codex = crate::codex::launch_for(&agent.id, &env, &cwd);
             let opencode = crate::opencode::launch_for(&agent, &env, &cwd);
             let sdk = codex.is_some() || opencode.is_some();
@@ -410,7 +410,7 @@ impl AgentTab {
 
     fn launch_program(&self) -> Option<String> {
         let agent = self.acp_agent()?;
-        let env = &ide_ui_common::window::environment(std::time::Duration::ZERO)[..];
+        let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
         launch_of(&agent, env, &self.cwd).map(|l| l.program.display().to_string())
     }
 

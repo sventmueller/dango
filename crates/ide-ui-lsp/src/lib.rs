@@ -408,7 +408,7 @@ pub fn scrolled(view: &dyn Editor) {
 fn registry() -> Arc<Registry> {
     REGISTRY
         .get_or_init(|| {
-            let environment = ide_ui_common::window::environment(Duration::from_secs(20));
+            let environment = ide_ui_common::workspace_host::environment(Duration::from_secs(20));
             Arc::new(Registry::new(Supervisor::global(), environment))
         })
         .clone()

@@ -54,7 +54,7 @@ pub(crate) fn save(controller: &WindowController) {
             }
         }
         let reopen = |document: &super::tabs::Document| {
-            reopenable(controller, document.id, document.kind, document.key.as_deref())
+            reopenable(controller, document.id, document.kind, document.key().as_deref())
         };
         let Some(root) = tab.panes.layout(&reopen) else {
             continue;
@@ -109,7 +109,7 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
                 order: order.to_string(),
             })
         }),
-        TabKind::Diff | TabKind::Log | TabKind::Plan | TabKind::Preview => None,
+        TabKind::Diff | TabKind::Log | TabKind::Plan | TabKind::Preview | TabKind::File => None,
     }
 }
 

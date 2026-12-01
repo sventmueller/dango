@@ -10,7 +10,10 @@ use objc2_foundation::NSIndexSet;
 use super::model::{RowKey, Section};
 use super::panel::{self, GitPanel, with_panel};
 use ide_ui_common::util::main_after;
-use ide_ui_common::window::{AsWindow, Panel, Panels};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::AsWorkspace,
+};
 
 /// How many further pages a reveal reads before it gives up on a commit.
 const MAX_PAGES: usize = 20;
@@ -19,8 +22,8 @@ const PAGE_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(150);
 
 /// Opens the Git panel of `controller` with the commit `hash` selected in its history.
-pub fn reveal_commit(controller: &(impl AsWindow + ?Sized), hash: &CommitId) {
-    let controller = &controller.as_window();
+pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) {
+    let controller = &controller.as_workspace();
     controller.activate_panel(Panel::Git);
     if let Some(panel) = panel::of(controller) {
         reveal(&panel, hash.clone(), 0);
@@ -28,8 +31,8 @@ pub fn reveal_commit(controller: &(impl AsWindow + ?Sized), hash: &CommitId) {
 }
 
 /// Shows what the commit `hash` changed in `path`, relative to the repository's root `repo_root`, in a diff tab.
-pub fn show_commit_diff(controller: &(impl AsWindow + ?Sized), repo_root: &Path, hash: &CommitId, path: &Path) {
-    let controller = &controller.as_window();
+pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), repo_root: &Path, hash: &CommitId, path: &Path) {
+    let controller = &controller.as_workspace();
     super::diff::show_commit(controller, repo_root, hash, path, false);
 }
 

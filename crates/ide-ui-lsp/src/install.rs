@@ -188,7 +188,7 @@ fn install(state: &LspState, folder: &Path, slot: &Slot) {
     let failed = folder.clone();
     if let Err(why) = ide_ui_common::util::spawn("lsp-install", move || {
         let registry = registry();
-        let environment = ide_ui_common::window::environment(std::time::Duration::ZERO);
+        let environment = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
         let installer = ide_lsp::Installer::new(
             Supervisor::global(),
             environment,

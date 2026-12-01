@@ -2,7 +2,7 @@
 //! the spawner for shells, the window a view belongs to, which it names by the window's id and asks to show what it
 //! opened, and what a session reports, which the app shows in its tabs and sidebar.
 
-use crate::kit::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use term_config::theme::Themes;
 use term_session::Event;
 
 use super::view::TerminalView;
-use crate::kit::main_soon;
+use ide_ui_common::util::main_soon;
 
 /// Something the user opened from a terminal, which the app shows where it belongs .
 #[derive(Clone, Debug, PartialEq, Eq)]

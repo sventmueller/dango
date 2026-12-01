@@ -34,7 +34,7 @@ pub fn branch(folder: &Path) -> Option<String> {
     THIS_TURN.with(|turn| {
         let mut turn = turn.borrow_mut();
         if turn.is_none() {
-            crate::kit::main_soon(|| THIS_TURN.with(|turn| drop(turn.borrow_mut().take())));
+            ide_ui_common::util::main_soon(|| THIS_TURN.with(|turn| drop(turn.borrow_mut().take())));
         }
         turn.get_or_insert_with(HashMap::new)
             .insert(folder.to_path_buf(), found.clone());

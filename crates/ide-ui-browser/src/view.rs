@@ -31,7 +31,7 @@ use super::notice::Notice;
 use super::{autofill, dialogs, downloads, host, tabs, trust, web};
 use ide_ui_common::constant;
 use ide_ui_common::util::{activate, guarded, item, ns, pin_sides, set_target};
-use ide_ui_common::window::{TabId, Tabs, Window, WindowId};
+use ide_ui_common::workspace_host::{TabId, Tabs, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -69,7 +69,7 @@ pub(crate) enum Wake {
 
 pub(crate) struct Ivars {
     /// The id of the window the tab lives in.
-    window: WindowId,
+    window: WorkspaceId,
     key: String,
     tab: Cell<Option<TabId>>,
     /// Built when the tab first shows, or when it is asked to do something.
@@ -411,7 +411,7 @@ impl BrowserView {
     /// WebKit hands over; other tabs get a new one.
     pub(crate) fn new(
         mtm: MainThreadMarker,
-        window: WindowId,
+        window: WorkspaceId,
         configuration: Option<&WKWebViewConfiguration>,
         key: String,
     ) -> Retained<BrowserView> {
@@ -431,7 +431,7 @@ impl BrowserView {
     /// A tab's view in `window` that shows `asked` and builds its page only once it first shows, then does `wake`.
     pub(crate) fn waiting(
         mtm: MainThreadMarker,
-        window: WindowId,
+        window: WorkspaceId,
         key: String,
         asked: Address,
         wake: Wake,
@@ -447,7 +447,12 @@ impl BrowserView {
         this
     }
 
-    fn unbuilt(mtm: MainThreadMarker, window: WindowId, key: String, asked: Option<Address>) -> Retained<BrowserView> {
+    fn unbuilt(
+        mtm: MainThreadMarker,
+        window: WorkspaceId,
+        key: String,
+        asked: Option<Address>,
+    ) -> Retained<BrowserView> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
             window,
             key,
@@ -583,7 +588,7 @@ impl BrowserView {
         self.ivars().tab.set(Some(id));
     }
 
-    pub(crate) fn window_id(&self) -> WindowId {
+    pub(crate) fn window_id(&self) -> WorkspaceId {
         self.ivars().window
     }
 
@@ -600,7 +605,7 @@ impl BrowserView {
     }
 
     fn project_root(&self) -> Option<PathBuf> {
-        Window::new(self.window_id()).project_root()
+        Workspace::new(self.window_id()).project_root()
     }
 
     /// The address of the page, or of what was asked for while there is none or it failed.
@@ -893,7 +898,7 @@ impl BrowserView {
         if self.window().is_none() {
             return;
         }
-        let window = Window::new(self.window_id());
+        let window = Workspace::new(self.window_id());
         if window.is_open() {
             window.set_tab_title(tab, &title);
             *self.ivars().title.borrow_mut() = title;

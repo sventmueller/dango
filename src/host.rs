@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_ui_common::window::{self, Panel, TabId, TabKind, WindowId};
+use ide_ui_common::workbench::{self, Panel, window_of, workspace_of};
+use ide_ui_common::workspace_host::{self, AgentStatus, TabId, TabKind, WindowId, WorkspaceId};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSColor, NSView, NSWindow};
@@ -40,7 +41,7 @@ impl term_ui::Host for TerminalHost {
         self.0.with(|cx| cx.terminals().views().clone())
     }
 
-    fn opened(&self, window: term_ui::kit::WindowId, what: term_ui::Opened) {
+    fn opened(&self, window: ide_ui_common::workspace_host::WindowId, what: term_ui::Opened) {
         self.0.with(|cx| crate::terminal::opened(cx, window, what));
     }
 
@@ -100,79 +101,64 @@ pub(crate) fn window(id: WindowId) -> Option<Retained<WindowController>> {
     try_context()?.windows().get(id.get())
 }
 
-impl window::IdentityHost for AppHost {
-    fn is_open(&self, window: WindowId) -> bool {
-        self::window(window).is_some()
-    }
-
-    fn frontmost(&self) -> Option<WindowId> {
-        crate::window::frontmost(MainThreadMarker::new()?).map(|c| c.id())
-    }
-
-    fn for_project(&self, root: &Path) -> Option<WindowId> {
-        crate::window::for_project(root).map(|c| c.id())
-    }
-
-    fn ns_window(&self, window: WindowId) -> Option<Retained<NSWindow>> {
-        self::window(window)?.window()
-    }
-
-    fn project_root(&self, window: WindowId) -> Option<PathBuf> {
-        self::window(window)?.project_root()
-    }
-
-    fn project(&self, window: WindowId) -> Option<PathBuf> {
-        self::window(window)?.project()
-    }
-
-    fn tab_windows(&self, window: WindowId) -> Vec<Retained<NSWindow>> {
-        self::window(window).map(|c| c.tab_windows()).unwrap_or_default()
+/// The colour of the dot a tab shows for `status`: green while it runs, red while it waits for the user or failed;
+/// Dango tells of a turn that ended elsewhere with a notification, not a dot.
+pub(crate) fn status_colour(status: AgentStatus) -> Option<Retained<NSColor>> {
+    match status {
+        AgentStatus::Running => Some(NSColor::systemGreenColor()),
+        AgentStatus::Waiting | AgentStatus::Failed => Some(NSColor::systemRedColor()),
+        AgentStatus::Idle | AgentStatus::Attention => None,
     }
 }
 
-impl window::TrustHost for AppHost {
-    fn is_trusted(&self, window: WindowId) -> bool {
-        self::window(window).is_some_and(|c| c.is_trusted())
+impl workspace_host::IdentityHost for AppHost {
+    fn is_open(&self, window: WorkspaceId) -> bool {
+        self::window(window_of(window)).is_some()
     }
 
-    fn ask_trust_again(&self, window: WindowId) {
-        if let Some(c) = self::window(window) {
+    fn frontmost(&self) -> Option<WorkspaceId> {
+        crate::window::frontmost(MainThreadMarker::new()?).map(|c| workspace_of(c.id()))
+    }
+
+    fn ns_window(&self, window: WorkspaceId) -> Option<Retained<NSWindow>> {
+        self::window(window_of(window))?.window()
+    }
+
+    fn project_root(&self, window: WorkspaceId) -> Option<PathBuf> {
+        self::window(window_of(window))?.project_root()
+    }
+
+    fn project(&self, window: WorkspaceId) -> Option<PathBuf> {
+        self::window(window_of(window))?.project()
+    }
+}
+
+impl workspace_host::TrustHost for AppHost {
+    fn is_trusted(&self, window: WorkspaceId) -> bool {
+        self::window(window_of(window)).is_some_and(|c| c.is_trusted())
+    }
+
+    fn ask_trust_again(&self, window: WorkspaceId) {
+        if let Some(c) = self::window(window_of(window)) {
             c.ask_trust_again();
         }
     }
 }
 
-impl window::TabsHost for AppHost {
+impl workspace_host::TabsHost for AppHost {
     fn add_tab(
         &self,
-        window: WindowId,
+        window: WorkspaceId,
         kind: TabKind,
         key: Option<String>,
         title: &str,
         view: Retained<NSView>,
     ) -> Option<TabId> {
-        Some(self::window(window)?.add_tab(kind, key, title, view))
+        Some(self::window(window_of(window))?.add_tab(kind, key, title, view))
     }
 
-    fn add_preview_tab(
-        &self,
-        window: WindowId,
-        kind: TabKind,
-        key: Option<String>,
-        title: &str,
-        view: Retained<NSView>,
-    ) -> Option<TabId> {
-        Some(self::window(window)?.add_preview_tab(kind, key, title, view))
-    }
-
-    fn keep_tab(&self, window: WindowId, tab: TabId) {
-        if let Some(c) = self::window(window) {
-            c.keep_tab(tab);
-        }
-    }
-
-    fn select_tab_with_key(&self, window: WindowId, key: &str) -> bool {
-        self::window(window).is_some_and(|c| {
+    fn select_tab_with_key(&self, window: WorkspaceId, key: &str) -> bool {
+        self::window(window_of(window)).is_some_and(|c| {
             let found = c.select_tab(key);
             // A tab of a workspace off screen comes forward with its workspace (E202).
             if found && c.is_away() {
@@ -182,14 +168,14 @@ impl window::TabsHost for AppHost {
         })
     }
 
-    fn set_tab_title(&self, window: WindowId, tab: TabId, title: &str) {
-        if let Some(c) = self::window(window) {
+    fn set_tab_title(&self, window: WorkspaceId, tab: TabId, title: &str) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_tab_title(tab, title);
         }
     }
 
-    fn select_tab(&self, window: WindowId, tab: TabId) {
-        if let Some(c) = self::window(window) {
+    fn select_tab(&self, window: WorkspaceId, tab: TabId) {
+        if let Some(c) = self::window(window_of(window)) {
             c.select_tab_by_id(tab);
             if c.is_away() {
                 c.bring_to_front();
@@ -197,116 +183,159 @@ impl window::TabsHost for AppHost {
         }
     }
 
-    fn close_tab(&self, window: WindowId, tab: TabId) {
-        if let Some(c) = self::window(window) {
+    fn close_tab(&self, window: WorkspaceId, tab: TabId) {
+        if let Some(c) = self::window(window_of(window)) {
             c.close_tab(tab);
         }
     }
 
-    fn selected_tab(&self, window: WindowId) -> Option<TabId> {
-        self::window(window)?.selected_tab()
+    fn selected_tab(&self, window: WorkspaceId) -> Option<TabId> {
+        self::window(window_of(window))?.selected_tab()
     }
 
-    fn tab_with_key(&self, window: WindowId, key: &str) -> Option<TabId> {
-        self::window(window)?.tab_with_key(key)
+    fn tab_with_key(&self, window: WorkspaceId, key: &str) -> Option<TabId> {
+        self::window(window_of(window))?.tab_with_key(key)
     }
-}
 
-impl window::TabDecorHost for AppHost {
-    fn set_tab_status(&self, window: WindowId, tab: TabId, color: Option<&NSColor>) {
-        if let Some(c) = self::window(window) {
-            c.set_tab_status(tab, color);
+    fn rekey_tab(&self, window: WorkspaceId, tab: TabId, key: Option<String>) {
+        if let Some(c) = self::window(window_of(window)) {
+            crate::window::rekey_tab(&c, tab, key);
         }
     }
 
-    fn set_tab_tint(&self, window: WindowId, tab: TabId, color: &NSColor) {
-        if let Some(c) = self::window(window) {
+    fn holds_tab(&self, window: WorkspaceId, tab: TabId) -> bool {
+        self::window(window_of(window)).is_some_and(|c| crate::window::holds_tab(&c, tab))
+    }
+}
+
+impl workspace_host::TabDecorHost for AppHost {
+    fn set_tab_status(&self, window: WorkspaceId, tab: TabId, status: AgentStatus) {
+        if let Some(c) = self::window(window_of(window)) {
+            c.set_tab_status(tab, status_colour(status).as_deref());
+        }
+    }
+
+    fn set_tab_tint(&self, window: WorkspaceId, tab: TabId, color: &NSColor) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_tab_tint(tab, color);
         }
     }
 
-    fn set_tab_four_colours(&self, window: WindowId, tab: TabId, colors: [Retained<NSColor>; 4]) {
-        if let Some(c) = self::window(window) {
+    fn set_tab_four_colours(&self, window: WorkspaceId, tab: TabId, colors: [Retained<NSColor>; 4]) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_tab_four_colours(tab, colors);
         }
     }
 }
 
-impl window::PanelsHost for AppHost {
-    fn activate_panel(&self, window: WindowId, panel: Panel) {
-        if let Some(c) = self::window(window) {
+impl workbench::PanelsHost for AppHost {
+    fn activate_panel(&self, window: WorkspaceId, panel: Panel) {
+        if let Some(c) = self::window(window_of(window)) {
             c.activate_panel(panel);
         }
     }
 
-    fn parts_ready(&self, window: WindowId) {
-        if let Some(c) = self::window(window) {
+    fn parts_ready(&self, window: WorkspaceId) {
+        if let Some(c) = self::window(window_of(window)) {
             c.attach_waiting_parts();
         }
     }
 
-    fn set_panel_page(&self, window: WindowId, panel: Panel, page: &NSView) {
-        if let Some(c) = self::window(window) {
+    fn set_panel_page(&self, window: WorkspaceId, panel: Panel, page: &NSView) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_panel_page(panel, page);
         }
     }
 
-    fn set_symbol_count(&self, window: WindowId, panel: Panel, count: usize) {
-        if let Some(c) = self::window(window) {
+    fn set_symbol_count(&self, window: WorkspaceId, panel: Panel, count: usize) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_symbol_count(panel, count);
         }
     }
 
-    fn set_symbol_status(&self, window: WindowId, panel: Panel, words: Option<&str>) {
-        if let Some(c) = self::window(window) {
+    fn set_symbol_status(&self, window: WorkspaceId, panel: Panel, words: Option<&str>) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_symbol_status(panel, words);
         }
     }
 
-    fn set_panel_accessory(&self, window: WindowId, panel: Panel, view: &NSView) {
-        if let Some(c) = self::window(window) {
+    fn set_panel_accessory(&self, window: WorkspaceId, panel: Panel, view: &NSView) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_panel_accessory(panel, view);
         }
     }
 }
 
-impl window::InspectorHost for AppHost {
-    fn set_inspector_content(&self, window: WindowId, view: &NSView) {
-        if let Some(c) = self::window(window) {
+impl workbench::InspectorHost for AppHost {
+    fn set_inspector_content(&self, window: WorkspaceId, view: &NSView) {
+        if let Some(c) = self::window(window_of(window)) {
             c.set_inspector_content(view);
         }
     }
 
-    fn show_inspector(&self, window: WindowId, shown: bool) {
-        if let Some(c) = self::window(window) {
+    fn show_inspector(&self, window: WorkspaceId, shown: bool) {
+        if let Some(c) = self::window(window_of(window)) {
             c.show_inspector(shown);
         }
     }
 }
 
-impl window::NoticesHost for AppHost {
-    fn show_notice(&self, window: WindowId, text: &str) {
-        if let Some(c) = self::window(window) {
+impl workspace_host::NoticesHost for AppHost {
+    fn show_notice(&self, window: WorkspaceId, text: &str) {
+        if let Some(c) = self::window(window_of(window)) {
             c.show_notice(text);
         }
     }
 
-    fn refresh_activity(&self, window: WindowId) {
-        if let Some(c) = self::window(window) {
+    fn refresh_activity(&self, window: WorkspaceId) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::activity::refresh(&c);
         }
     }
 }
 
-impl window::FilesHost for AppHost {
-    fn open_file(&self, window: WindowId, path: &Path) {
-        if let Some(c) = self::window(window) {
+impl workspace_host::FilesHost for AppHost {
+    fn open_file(&self, window: WorkspaceId, path: &Path) {
+        if let Some(c) = self::window(window_of(window)) {
             c.open_file(path);
         }
     }
 }
 
-impl window::AppEnvHost for AppHost {
+impl workspace_host::AppEnvHost for AppHost {
+    fn environment(&self, wait: Duration) -> Option<Vec<(String, String)>> {
+        crate::environment::wait(wait).map(<[_]>::to_vec)
+    }
+}
+
+impl workbench::WorkbenchHost for AppHost {
+    fn for_project(&self, root: &Path) -> Option<WorkspaceId> {
+        crate::window::for_project(root).map(|c| workspace_of(c.id()))
+    }
+
+    fn tab_windows(&self, window: WorkspaceId) -> Vec<Retained<NSWindow>> {
+        self::window(window_of(window))
+            .map(|c| c.tab_windows())
+            .unwrap_or_default()
+    }
+
+    fn add_preview_tab(
+        &self,
+        window: WorkspaceId,
+        kind: TabKind,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        Some(self::window(window_of(window))?.add_preview_tab(kind, key, title, view))
+    }
+
+    fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
+        if let Some(c) = self::window(window_of(window)) {
+            c.keep_tab(tab);
+        }
+    }
+
     fn keymap(&self) -> ide_core::keymap::Keymap {
         try_context().map(|cx| cx.keymap().borrow().clone()).unwrap_or_default()
     }
@@ -314,14 +343,10 @@ impl window::AppEnvHost for AppHost {
     fn is_quitting(&self) -> bool {
         crate::session::is_quitting()
     }
-
-    fn environment(&self, wait: Duration) -> Option<Vec<(String, String)>> {
-        crate::environment::wait(wait).map(<[_]>::to_vec)
-    }
 }
 
-impl ide_ui_common::window::AsWindow for WindowController {
-    fn as_window(&self) -> ide_ui_common::window::Window {
+impl workspace_host::AsWorkspace for WindowController {
+    fn as_workspace(&self) -> workspace_host::Workspace {
         self.handle()
     }
 }
@@ -331,20 +356,20 @@ impl ide_ui_debug::Host for AppHost {
         context().debug().clone()
     }
 
-    fn refresh_editors(&self, window: WindowId) {
-        if let Some(c) = self::window(window) {
+    fn refresh_editors(&self, window: WorkspaceId) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::debug::refresh_editors(&c);
         }
     }
 
-    fn forget_values(&self, window: WindowId) {
-        if let Some(c) = self::window(window) {
+    fn forget_values(&self, window: WorkspaceId) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::debug::forget_values(&c);
         }
     }
 
-    fn front_editor(&self, window: WindowId) -> Option<(Option<PathBuf>, Option<String>)> {
-        let c = self::window(window)?;
+    fn front_editor(&self, window: WorkspaceId) -> Option<(Option<PathBuf>, Option<String>)> {
+        let c = self::window(window_of(window))?;
         let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
         let document = editor.document();
         Some((
@@ -353,8 +378,8 @@ impl ide_ui_debug::Host for AppHost {
         ))
     }
 
-    fn caret_line(&self, window: WindowId) -> Option<(PathBuf, usize)> {
-        let c = self::window(window)?;
+    fn caret_line(&self, window: WorkspaceId) -> Option<(PathBuf, usize)> {
+        let c = self::window(window_of(window))?;
         let editor = crate::editor::editor_of_tab(&c, c.selected_tab()?)?;
         let at = editor.selectedRange().location;
         let document = editor.document();
@@ -363,8 +388,10 @@ impl ide_ui_debug::Host for AppHost {
         Some((document.path()?.to_path_buf(), line))
     }
 
-    fn reveal_line(&self, window: WindowId, path: &Path, line: usize) {
-        let Some(c) = self::window(window) else { return };
+    fn reveal_line(&self, window: WorkspaceId, path: &Path, line: usize) {
+        let Some(c) = self::window(window_of(window)) else {
+            return;
+        };
         c.open_file(path);
         // The keyboard focus stays where it is, such as in the list of frames the user goes through.
         crate::editor::with_opened(&c, path, move |editor| {
@@ -381,8 +408,8 @@ impl ide_ui_debug::Host for AppHost {
         });
     }
 
-    fn open_running(&self, window: WindowId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>) {
-        match self::window(window) {
+    fn open_running(&self, window: WorkspaceId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>) {
+        match self::window(window_of(window)) {
             Some(c) => crate::terminal::open_running(&c, cwd, line, then),
             None => then(None),
         }
@@ -414,13 +441,13 @@ impl ide_ui_git::Host for AppHost {
         true
     }
 
-    fn thread_works_in(&self, window: WindowId, folder: &Path) -> bool {
+    fn thread_works_in(&self, window: WorkspaceId, folder: &Path) -> bool {
         ide_ui_agent::working_in(folder)
-            || self::window(window).is_some_and(|c| c.context().leitstand().working_in(folder))
+            || self::window(window_of(window)).is_some_and(|c| c.context().leitstand().working_in(folder))
     }
 
-    fn open_thread(&self, window: WindowId, tree: &ide_git::ThreadTree) {
-        if let Some(c) = self::window(window) {
+    fn open_thread(&self, window: WorkspaceId, tree: &ide_git::ThreadTree) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::worktrees::open_thread(&c, tree);
         }
     }
@@ -447,12 +474,12 @@ impl ide_ui_agent::Host for AppHost {
         context().agent().clone()
     }
 
-    fn recent_output(&self, window: WindowId) -> Option<(String, String)> {
-        crate::terminal::recent_output(&*self::window(window)?)
+    fn recent_output(&self, window: WorkspaceId) -> Option<(String, String)> {
+        crate::terminal::recent_output(&*self::window(window_of(window))?)
     }
 
-    fn editor_selection(&self, window: WindowId) -> Option<(PathBuf, (u32, u32), String)> {
-        let controller = self::window(window)?;
+    fn editor_selection(&self, window: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
+        let controller = self::window(window_of(window))?;
         let mut editors: Vec<_> = crate::editor::all_editors()
             .into_iter()
             .filter(|e| e.controller().is_some_and(|c| std::ptr::eq(&*c, &*controller)))
@@ -479,12 +506,12 @@ impl ide_ui_agent::Host for AppHost {
 
     fn query_files(
         &self,
-        window: WindowId,
+        window: WorkspaceId,
         query: &str,
         limit: usize,
         answer: Box<dyn FnOnce(Vec<ide_project::Hit>) + Send>,
     ) {
-        if let Some(c) = self::window(window) {
+        if let Some(c) = self::window(window_of(window)) {
             c.query_files(query, limit, answer);
         }
     }
@@ -500,14 +527,14 @@ impl ide_ui_agent::Host for AppHost {
             .collect()
     }
 
-    fn take_back_buffers(&self, window: WindowId, buffers: Vec<(PathBuf, Vec<u8>)>) {
-        if let Some(c) = self::window(window) {
+    fn take_back_buffers(&self, window: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::editor::take_back_buffers(&c, buffers);
         }
     }
 
-    fn open_terminal(&self, window: WindowId, cwd: &Path) {
-        if let Some(c) = self::window(window) {
+    fn open_terminal(&self, window: WorkspaceId, cwd: &Path) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::terminal::open_tab(&c, Some(cwd));
         }
     }
@@ -524,8 +551,8 @@ impl ide_ui_agent::Host for AppHost {
         crate::settings::remember_claude_rules(cwd);
     }
 
-    fn turn_ended(&self, window: WindowId, cwd: &Path) {
-        if let Some(c) = self::window(window) {
+    fn turn_ended(&self, window: WorkspaceId, cwd: &Path) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::worktrees::turn_ended(&c, cwd);
         }
     }
@@ -536,12 +563,12 @@ impl ide_ui_agent::Host for AppHost {
 
     fn show_work(
         &self,
-        window: WindowId,
+        window: WorkspaceId,
         key: ide_ui_agent::AgentKey,
         part: ide_ui_agent::work::Part,
         anchor: &NSView,
     ) {
-        if let Some(c) = self::window(window) {
+        if let Some(c) = self::window(window_of(window)) {
             crate::activity::show_tab(&c, key, part, anchor);
         }
     }
@@ -567,21 +594,21 @@ impl ide_ui_lsp::Host for AppHost {
             .collect()
     }
 
-    fn editor_in(&self, window: WindowId, path: &Path) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
-        let controller = self::window(window)?;
+    fn editor_in(&self, window: WorkspaceId, path: &Path) -> Option<Box<dyn ide_ui_lsp::editor::Editor>> {
+        let controller = self::window(window_of(window))?;
         crate::editor::editor_for(&controller, path).map(crate::editor::lsp_editor)
     }
 
-    fn when_editor_ready(&self, window: WindowId, path: &Path, ready: ide_ui_lsp::editor::Ready) -> bool {
-        self::window(window).is_some_and(|controller| {
+    fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: ide_ui_lsp::editor::Ready) -> bool {
+        self::window(window_of(window)).is_some_and(|controller| {
             controller
                 .when_restored_editor(path, move |editor| ready(crate::editor::lsp_editor(editor.retain())))
                 .is_ok()
         })
     }
 
-    fn show_hierarchy(&self, window: WindowId, hierarchy: ide_ui_lsp::Hierarchy) {
-        if let Some(controller) = self::window(window) {
+    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: ide_ui_lsp::Hierarchy) {
+        if let Some(controller) = self::window(window_of(window)) {
             controller.show_hierarchy(hierarchy);
         }
     }

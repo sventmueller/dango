@@ -51,7 +51,7 @@ pub(super) fn find(view: &TerminalView) -> Option<Tint> {
             term_suggest::warm_spec(missing);
         }
         let id = view.id();
-        crate::kit::main_after(SPEC_WAIT, move || {
+        ide_ui_common::util::main_after(SPEC_WAIT, move || {
             if let Some(view) = crate::find(id) {
                 view.ivars().raw.suggest(&view);
             }

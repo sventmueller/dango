@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use ide_ui_common::ui_size;
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{

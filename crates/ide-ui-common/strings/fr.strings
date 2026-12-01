@@ -1,0 +1,13 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuler";
+"Agenten" = "Agents";
+"Arbeitsbereiche" = "Espaces de travail";
+"CI" = "CI";
+"Container" = "Conteneurs";
+"Dateien" = "Fichiers";
+"Debuggen" = "Déboguer";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Impossible de démarrer un fil d’exécution : {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Recherche";
+"Tests" = "Tests";

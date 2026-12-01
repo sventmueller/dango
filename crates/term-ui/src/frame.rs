@@ -18,7 +18,7 @@ use splat_i18n::t;
 use term_session::{Damage, Session, Snapshot};
 
 use super::view::TerminalView;
-use crate::kit::guarded;
+use ide_ui_common::util::guarded;
 
 /// How long after a redraw event the session may send the next: a frame at 120 Hz.
 const REARM_AFTER: std::time::Duration = std::time::Duration::from_millis(8);

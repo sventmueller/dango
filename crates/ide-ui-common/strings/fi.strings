@@ -1,0 +1,13 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Kumoa";
+"Agenten" = "Agentit";
+"Arbeitsbereiche" = "Työtilat";
+"CI" = "CI";
+"Container" = "Kontit";
+"Dateien" = "Tiedostot";
+"Debuggen" = "Virheenjäljitys";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Säiettä ei voitu käynnistää: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Haku";
+"Tests" = "Testit";

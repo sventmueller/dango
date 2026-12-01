@@ -5,7 +5,7 @@ use super::*;
     unused_imports,
     reason = "the parts moved here use only some of their module's names"
 )]
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WorkspaceId;
 
 /// What the self-test reads from a browser tab.
 pub struct Seen {
@@ -26,7 +26,7 @@ pub struct Seen {
 }
 
 /// Presses "Trotzdem öffnen" on the first tab of `window` that offers it; whether one did.
-pub fn proceed(window: WindowId) -> bool {
+pub fn proceed(window: WorkspaceId) -> bool {
     let Some(view) = tabs_of(&state().tabs, window)
         .into_iter()
         .find(|view| view.seen().proceed)
@@ -38,23 +38,23 @@ pub fn proceed(window: WindowId) -> bool {
 }
 
 /// Presses the key button of the browser tab in front of `window`, as the self-test's user.
-pub fn fill_login(window: WindowId) {
+pub fn fill_login(window: WorkspaceId) {
     if let Some(view) = front(&state().tabs, window) {
         view.fill_login();
     }
 }
 
 /// The browser tab in front of `window`, which takes the actions of its buttons.
-pub fn front_view(window: WindowId) -> Option<Retained<objc2_app_kit::NSView>> {
+pub fn front_view(window: WorkspaceId) -> Option<Retained<objc2_app_kit::NSView>> {
     front(&state().tabs, window).map(Retained::into_super)
 }
 
 /// The address field of the browser tab in front of `window`.
-pub fn address_field(window: WindowId) -> Option<Retained<objc2_app_kit::NSTextField>> {
+pub fn address_field(window: WorkspaceId) -> Option<Retained<objc2_app_kit::NSTextField>> {
     front(&state().tabs, window).map(|view| view.address_field())
 }
 
 /// What the self-test reads from each browser tab of `window`.
-pub fn inspect(window: WindowId) -> Vec<Seen> {
+pub fn inspect(window: WorkspaceId) -> Vec<Seen> {
     tabs_of(&state().tabs, window).iter().map(|view| view.seen()).collect()
 }

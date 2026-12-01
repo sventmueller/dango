@@ -28,9 +28,9 @@ impl ide_core::layout::Kind for KeptPage {
 pub(crate) fn open_tab(controller: &WindowController, url: Option<&str>) {
     match url {
         Some(url) if controller.restoring_editor_tabs() => {
-            ide_ui_browser::open_restored_tab(controller.mtm(), controller.id(), url);
+            ide_ui_browser::open_restored_tab(controller.mtm(), controller.handle().id(), url);
         }
-        _ => ide_ui_browser::open_tab(controller.mtm(), controller.id(), url),
+        _ => ide_ui_browser::open_tab(controller.mtm(), controller.handle().id(), url),
     }
 }
 
@@ -41,22 +41,22 @@ pub(crate) fn open_tab(controller: &WindowController, url: Option<&str>) {
     reason = "the editor calls it after saving, once it knows the project's dev servers"
 )]
 pub(crate) fn reload_matching(controller: &WindowController, origin: &str) {
-    ide_ui_browser::reload_matching(controller.id(), origin);
+    ide_ui_browser::reload_matching(controller.handle().id(), origin);
 }
 
 /// The address the browser tab `tab` of `controller`'s window shows, for opening it again.
 pub(crate) fn url_of_tab(controller: &WindowController, tab: TabId) -> Option<String> {
-    ide_ui_browser::url_of_tab(controller.id(), tab)
+    ide_ui_browser::url_of_tab(controller.handle().id(), tab)
 }
 
 /// Runs a browser command of the menu bar on the browser tab in front, wherever the focus is.
 pub(crate) fn perform(controller: &WindowController, action: objc2::runtime::Sel) {
-    ide_ui_browser::perform(controller.id(), action);
+    ide_ui_browser::perform(controller.handle().id(), action);
 }
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front.
 pub(crate) fn validate(controller: &WindowController, action: objc2::runtime::Sel) -> bool {
-    ide_ui_browser::validate(controller.id(), action)
+    ide_ui_browser::validate(controller.handle().id(), action)
 }
 
 impl Host for crate::host::AppHost {

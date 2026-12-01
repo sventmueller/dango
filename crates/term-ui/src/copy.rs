@@ -17,7 +17,7 @@ use term_session::{NamedKey, Point, Scroll, SelectionKind, Session};
 pub(crate) use model::{CopyKey, CopyMode, Step};
 
 use super::view::TerminalView;
-use crate::kit::ns;
+use ide_ui_common::util::ns;
 
 /// Copy mode (F111) of a terminal view, while it is on.
 #[derive(Default)]
@@ -85,7 +85,7 @@ fn cursor_view(mtm: MainThreadMarker) -> Retained<NSView> {
 
 /// The status in a capsule of the system's material, as macOS shows a mode it is in.
 fn status_badge(mtm: MainThreadMarker) -> (Retained<NSView>, Retained<NSTextField>) {
-    let label = crate::kit::label(mtm, "");
+    let label = ide_ui_common::util::label(mtm, "");
     label.setFont(Some(&objc2_app_kit::NSFont::systemFontOfSize_weight(
         objc2_app_kit::NSFont::smallSystemFontSize(),
         term_render::constant!(objc2_app_kit::NSFontWeightMedium),

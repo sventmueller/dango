@@ -17,7 +17,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint};
 
 use super::model::{Key, State, Tab};
 use super::ui::Ui;
-use crate::context::{Registry, WindowPart};
+use crate::context::{Registry, WorkspacePart};
 use crate::util::{guarded, ns};
 use crate::window::WindowController;
 
@@ -270,8 +270,8 @@ pub(crate) fn of(controller: &WindowController) -> Option<Retained<CiPanel>> {
     controller.context().ci_panels().panels.of(controller.handle())
 }
 
-impl WindowPart for CiPanel {
-    fn window(&self) -> Option<ide_ui_common::window::Window> {
+impl WorkspacePart for CiPanel {
+    fn workspace(&self) -> Option<ide_ui_common::workspace_host::Workspace> {
         self.controller().map(|c| c.handle())
     }
 

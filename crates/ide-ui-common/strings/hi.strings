@@ -1,0 +1,13 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "रद्द करें";
+"Agenten" = "एजेंट";
+"Arbeitsbereiche" = "वर्कस्पेस";
+"CI" = "CI";
+"Container" = "कंटेनर";
+"Dateien" = "फ़ाइलें";
+"Debuggen" = "डीबग करें";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "थ्रेड शुरू नहीं हो सका: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "खोज";
+"Tests" = "टेस्ट";

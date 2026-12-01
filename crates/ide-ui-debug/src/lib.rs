@@ -29,7 +29,10 @@ mod ui;
 use std::path::Path;
 
 use ide_dap::kept::ConsoleLine;
-use ide_ui_common::window::{Panel, Panels, TabId, Window};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::{TabId, Workspace},
+};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
@@ -38,14 +41,14 @@ pub use host::{Host, State, install};
 pub use panel::DebugPanel;
 
 /// Puts the debugger of `window`'s folder in place, with the breakpoints and watches the project kept.
-pub fn attach(window: Window) {
+pub fn attach(window: Workspace) {
     if let Some(root) = window.project_root() {
         DebugPanel::attach(&window, root);
     }
 }
 
 /// The debugger of `window`.
-pub fn of(window: Window) -> Option<Retained<DebugPanel>> {
+pub fn of(window: Workspace) -> Option<Retained<DebugPanel>> {
     panel::of(&window)
 }
 
@@ -58,7 +61,7 @@ pub fn trust_changed(root: &Path) {
 }
 
 /// `window` closes: its sessions stop, a launched program with them, an attached one let go.
-pub fn window_closed(window: Window) {
+pub fn window_closed(window: Workspace) {
     if let Some(panel) = panel::of(&window) {
         panel.end_all();
     }
@@ -72,7 +75,7 @@ pub fn menu(mtm: MainThreadMarker, key: &dyn Fn(&str) -> String) -> Retained<NSM
 }
 
 /// Debugs one test of the Tests panel in `window`, named `name`, and shows the Debug panel.
-pub fn debug_test(window: Window, name: String, program: ide_dap::TestProgram) {
+pub fn debug_test(window: Workspace, name: String, program: ide_dap::TestProgram) {
     window.parts_ready();
     if let Some(panel) = panel::of(&window) {
         window.activate_panel(Panel::Debug);
@@ -81,26 +84,26 @@ pub fn debug_test(window: Window, name: String, program: ide_dap::TestProgram) {
 }
 
 /// The document `tab` of `window` closes; a console among them is forgotten.
-pub fn closing(window: Window, tab: TabId) {
+pub fn closing(window: Workspace, tab: TabId) {
     if let Some(panel) = panel::of(&window) {
         panel.console_closed(tab);
     }
 }
 
 /// The name and history of the console in tab `tab`, for the layout (Review C18).
-pub fn console_of_tab(window: Window, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
+pub fn console_of_tab(window: Workspace, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
     let console = panel::of(&window)?.console_of_tab(tab)?;
     let title = console.title.borrow().clone();
     Some((title, console.lines()))
 }
 
 /// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
-pub fn reopen_console(window: Window, title: &str, history: Vec<ConsoleLine>) -> bool {
+pub fn reopen_console(window: Workspace, title: &str, history: Vec<ConsoleLine>) -> bool {
     panel::of(&window).is_some_and(|panel| panel.reopen_console(title, history))
 }
 
 /// The debug sessions of `window` for the activity view: id, name and how it stands.
-pub fn activity(window: Window) -> Vec<(u64, String, String)> {
+pub fn activity(window: Workspace) -> Vec<(u64, String, String)> {
     let Some(panel) = panel::of(&window) else {
         return Vec::new();
     };
@@ -114,12 +117,12 @@ pub fn activity(window: Window) -> Vec<(u64, String, String)> {
 }
 
 /// Shows the debug panel of `window`, as the activity view's "Zeigen" does.
-pub fn show(window: Window) {
+pub fn show(window: Workspace) {
     window.activate_panel(Panel::Debug);
 }
 
 /// Stops the session `id` of `window`, as the activity view's "Stopp" does.
-pub fn stop(window: Window, id: u64) {
+pub fn stop(window: Workspace, id: u64) {
     if let Some(session) = panel::of(&window).and_then(|p| p.session(id)) {
         session.stop();
     }

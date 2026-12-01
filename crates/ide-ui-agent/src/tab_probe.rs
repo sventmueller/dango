@@ -10,7 +10,7 @@ use objc2_app_kit::{NSStackView, NSView};
 use super::acp::Agent;
 use super::source;
 use super::tab::AgentTab;
-use ide_ui_common::window::Window;
+use ide_ui_common::workspace_host::Workspace;
 
 /// A menu of the composer or the head, as a click on its button shows it.
 pub enum TabMenu {
@@ -43,13 +43,13 @@ pub struct Inspection {
 
 impl AgentTab {
     /// A tab that plays recordings, with no process behind it; `state` holds the AI tabs.
-    pub(crate) fn open_replay(controller: &Window, state: &crate::State) -> Option<Rc<AgentTab>> {
+    pub(crate) fn open_replay(controller: &Workspace, state: &crate::State) -> Option<Rc<AgentTab>> {
         let cwd = controller.project_root().or_else(|| controller.project())?;
         Some(AgentTab::open_replay_in(controller, state, cwd))
     }
 
     /// A tab that plays recordings in `cwd`, for the self-test, in the app's session registry.
-    pub(crate) fn open_replay_in(controller: &Window, state: &crate::State, cwd: PathBuf) -> Rc<AgentTab> {
+    pub(crate) fn open_replay_in(controller: &Workspace, state: &crate::State, cwd: PathBuf) -> Rc<AgentTab> {
         let thread = Thread::new(ThreadId::new(), ide_claude::AGENT, &cwd);
         let tab = AgentTab::shared(AgentTab::build(
             controller,
@@ -355,7 +355,7 @@ impl AgentTab {
     /// Starts the session with `program` standing in for `claude`, as `start` does once it looked for the CLI; with
     /// `None` as when it found none.
     pub fn launch_with(&self, program: Option<PathBuf>) {
-        let env = ide_ui_common::window::environment(std::time::Duration::ZERO);
+        let env = ide_ui_common::workspace_host::environment(std::time::Duration::ZERO);
         let thread = self.snapshot();
         self.launch(program, env, thread, None);
     }

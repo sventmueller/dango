@@ -1,0 +1,13 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Avbryt";
+"Agenten" = "Agenter";
+"Arbeitsbereiche" = "Arbetsytor";
+"CI" = "CI";
+"Container" = "Containrar";
+"Dateien" = "Filer";
+"Debuggen" = "Felsök";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Kunde inte starta en tråd: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Sök";
+"Tests" = "Tester";

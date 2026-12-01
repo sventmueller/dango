@@ -20,7 +20,7 @@ use term_session::{Point, Rgb};
 
 use self::overlay::{BlockOverlay, Look};
 use super::view::TerminalView;
-use crate::kit::{main_after, ns};
+use ide_ui_common::util::{main_after, ns};
 
 /// The overlay follows the screen at most this often while output streams, as each look takes the session's lock.
 const GAP: Duration = Duration::from_millis(40);
@@ -189,7 +189,7 @@ impl TerminalView {
         let chosen = panel.clone();
         let view = self.id();
         let handler = RcBlock::new(move |response| {
-            crate::kit::guarded((), || {
+            ide_ui_common::util::guarded((), || {
                 if response != NSModalResponseOK {
                     return;
                 }

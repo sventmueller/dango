@@ -54,15 +54,15 @@ pub use super::cards::notice_text;
 pub use super::cards::request::ALLOW_ONCE;
 
 /// Whether `@terminal` finds a terminal's output in `controller`'s window.
-pub fn terminal_context(controller: &(impl AsWindow + ?Sized)) -> bool {
-    let controller = &controller.as_window();
+pub fn terminal_context(controller: &(impl AsWorkspace + ?Sized)) -> bool {
+    let controller = &controller.as_workspace();
     context::terminal(controller)
         .is_some_and(|a| matches!(a, ide_thread::Attachment::External { text, .. } if !text.is_empty()))
 }
 
 /// What `@browser` hands over from `controller`'s window, as outside text, given to `done`.
-pub fn browser_context(controller: &(impl AsWindow + ?Sized), done: impl FnOnce(Option<String>) + 'static) {
-    let controller = &controller.as_window();
+pub fn browser_context(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnce(Option<String>) + 'static) {
+    let controller = &controller.as_workspace();
     context::browser(controller, move |page| {
         done(page.and_then(|a| match a {
             ide_thread::Attachment::External { text, .. } => Some(text),
@@ -82,8 +82,8 @@ pub fn finished_notice_delay() -> std::time::Duration {
 }
 
 /// Opens an AI tab in `cwd` titled `title` that plays recordings instead of running `claude`, for the self-test.
-pub fn open_replay_in(controller: &(impl AsWindow + ?Sized), cwd: std::path::PathBuf, title: &str) -> Rc<AgentTab> {
-    let controller = &controller.as_window();
+pub fn open_replay_in(controller: &(impl AsWorkspace + ?Sized), cwd: std::path::PathBuf, title: &str) -> Rc<AgentTab> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let tab = AgentTab::open_replay_in(controller, &state, cwd);
     tab.set_custom_title(&state, title);
@@ -93,8 +93,8 @@ pub fn open_replay_in(controller: &(impl AsWindow + ?Sized), cwd: std::path::Pat
 }
 
 /// Opens an AI tab that plays recordings instead of running `claude`, for the self-test.
-pub fn open_replay(controller: &(impl AsWindow + ?Sized)) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+pub fn open_replay(controller: &(impl AsWorkspace + ?Sized)) -> Option<Rc<AgentTab>> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let tab = AgentTab::open_replay(controller, &state)?;
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());

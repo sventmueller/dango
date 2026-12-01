@@ -1,7 +1,7 @@
 [package]
 name = "term-ui"
 version.workspace = true
-description = "A terminal session's view: keys, mouse, pasteboard, notices, links, VoiceOver, and the AppKit shorthands"
+description = "A terminal session's view: keys, mouse, pasteboard, notices, links, VoiceOver"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 ide-core.workspace = true
+ide-ui-common.workspace = true
 libc.workspace = true
 term-config.workspace = true
 term-render.workspace = true
@@ -22,7 +23,6 @@ ide-vim.workspace = true
 splat-decoder.workspace = true
 splat-i18n.workspace = true
 block2.workspace = true
-dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-core-graphics.workspace = true

@@ -1,0 +1,13 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Anuluj";
+"Agenten" = "Agenty";
+"Arbeitsbereiche" = "Obszary robocze";
+"CI" = "CI";
+"Container" = "Kontenery";
+"Dateien" = "Pliki";
+"Debuggen" = "Debugowanie";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nie można uruchomić wątku: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Wyszukiwanie";
+"Tests" = "Testy";

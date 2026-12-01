@@ -1,0 +1,13 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annulla";
+"Agenten" = "Agenti";
+"Arbeitsbereiche" = "Spazi di lavoro";
+"CI" = "CI";
+"Container" = "Container";
+"Dateien" = "File";
+"Debuggen" = "Debug";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Impossibile avviare un thread: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Ricerca";
+"Tests" = "Test";

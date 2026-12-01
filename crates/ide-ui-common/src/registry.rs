@@ -6,10 +6,10 @@ use std::path::Path;
 use objc2::Message;
 use objc2::rc::{Retained, Weak};
 
-use crate::window::Window;
+use crate::workspace_host::Workspace;
 
 /// Numbers that are never handed out twice, from 1 on.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Serial(Cell<u64>);
 
 impl Serial {
@@ -84,29 +84,29 @@ impl<T: Clone> Registry<T> {
     }
 }
 
-/// A panel or tab that belongs to one window and shows its folder.
-pub trait WindowPart {
-    /// The window, unless it closed.
-    fn window(&self) -> Option<Window>;
-    /// The folder of the window.
+/// A panel or tab that belongs to one workspace and shows its base path.
+pub trait WorkspacePart {
+    /// The workspace, unless it closed.
+    fn workspace(&self) -> Option<Workspace>;
+    /// The base path of the workspace.
     fn root(&self) -> &Path;
 }
 
-impl<T: WindowPart + Message> Registry<Retained<T>> {
-    /// Runs `f` with the part `id`, if its window is still open.
+impl<T: WorkspacePart + Message> Registry<Retained<T>> {
+    /// Runs `f` with the part `id`, if its workspace is still open.
     pub fn with(&self, id: u64, f: impl FnOnce(&T)) {
         if let Some(part) = self.get(id) {
             f(&part);
         }
     }
 
-    /// The parts of open windows; those of closed windows are let go.
+    /// The parts of open workspaces; those of closed workspaces are let go.
     pub fn live(&self) -> Vec<Retained<T>> {
-        self.retain(|part| part.window().is_some());
+        self.retain(|part| part.workspace().is_some());
         self.all()
     }
 
-    /// The parts of windows that show `root`, as given or with its links resolved.
+    /// The parts of workspaces whose base path is `root`, as given or with its links resolved.
     pub fn for_root(&self, root: &Path) -> Vec<Retained<T>> {
         let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
         self.live()
@@ -115,20 +115,20 @@ impl<T: WindowPart + Message> Registry<Retained<T>> {
             .collect()
     }
 
-    /// The part of `window`.
-    pub fn of(&self, window: Window) -> Option<Retained<T>> {
-        self.find(|part| part.window() == Some(window))
+    /// The part of `workspace`.
+    pub fn of(&self, workspace: Workspace) -> Option<Retained<T>> {
+        self.find(|part| part.workspace() == Some(workspace))
     }
 
-    /// Lets go of the parts of `window` and of closed windows.
-    pub fn detach(&self, window: Window) {
-        self.retain(|part| part.window().is_some_and(|w| w != window));
+    /// Lets go of the parts of `workspace` and of closed workspaces.
+    pub fn detach(&self, workspace: Workspace) {
+        self.retain(|part| part.workspace().is_some_and(|w| w != workspace));
     }
 }
 
 impl<T: Message> Registry<Weak<T>> {
     /// The object `id`, unless it was closed and let go.
-    pub(crate) fn load(&self, id: u64) -> Option<Retained<T>> {
+    pub fn load(&self, id: u64) -> Option<Retained<T>> {
         self.get(id)?.load()
     }
 
@@ -155,6 +155,12 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    #[test]
+    fn numbers_start_at_one_and_are_not_given_twice() {
+        let serial = Serial::default();
+        assert_eq!([serial.next(), serial.next(), serial.next()], [1, 2, 3]);
+    }
 
     #[test]
     fn an_answer_for_an_object_that_closed_finds_nothing() {

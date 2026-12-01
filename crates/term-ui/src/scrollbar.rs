@@ -20,7 +20,7 @@ use term_session::Scroll;
 use term_session::session::{ScrollMark, ScrollMarks};
 
 use super::view::TerminalView;
-use crate::kit::{guarded, main_after};
+use ide_ui_common::util::{guarded, main_after};
 
 /// How long the scrollbar stays after the view moved while it is back at the live screen.
 const LINGER: Duration = Duration::from_millis(1500);

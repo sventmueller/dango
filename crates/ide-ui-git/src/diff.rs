@@ -21,7 +21,8 @@ use super::text::{Problem, problem};
 use super::{sheets, work};
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{AsWindow, Files, TabKind, Tabs, Window};
+use ide_ui_common::workbench::WorkbenchTabs;
+use ide_ui_common::workspace_host::{AsWorkspace, Files, TabKind, Tabs, Workspace};
 
 /// What a hunk button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +53,7 @@ pub(crate) struct State {
 
 pub(crate) struct DiffIvars {
     id: u64,
-    controller: Window,
+    controller: Workspace,
     /// The window's folder, whose Git panel learns of changes made here.
     window_root: PathBuf,
     repo_root: PathBuf,
@@ -159,7 +160,7 @@ define_class!(
         fn open_file_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 let full = self.ivars().repo_root.join(&self.ivars().path);
-                if let Some(controller) = Window::open(self.ivars().controller.id())
+                if let Some(controller) = Workspace::open(self.ivars().controller.id())
                     && full.is_file()
                 {
                     controller.open_file(&full);
@@ -183,10 +184,10 @@ fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
 /// against where the branch and the base meet now.
 pub(crate) fn follow_trees(
     state: &crate::host::State,
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     trees: &[crate::worktrees::TreeState],
 ) {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let mut gone = Vec::new();
     for tab in state.diff_tabs.live() {
         let ivars = tab.ivars();
@@ -223,8 +224,14 @@ pub(crate) fn key(path: &Path, staged: bool) -> String {
 
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
 /// in the window's preview tab and leaves an open tab as it is, else an open preview tab is kept.
-pub(crate) fn show(controller: &(impl AsWindow + ?Sized), repo_root: &Path, path: &Path, staged: bool, preview: bool) {
-    let controller = &controller.as_window();
+pub(crate) fn show(
+    controller: &(impl AsWorkspace + ?Sized),
+    repo_root: &Path,
+    path: &Path,
+    staged: bool,
+    preview: bool,
+) {
+    let controller = &controller.as_workspace();
     let key = key(path, staged);
     if let Some(id) = controller.tab_with_key(&key) {
         if !preview {
@@ -264,14 +271,14 @@ pub(crate) fn since_key(tree: &Path, path: &Path) -> String {
 
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
 pub(crate) fn show_since(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     tree: &Path,
     path: &Path,
     base: &CommitId,
     title: &str,
     preview: bool,
 ) {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let key = since_key(tree, path);
     if let Some(id) = controller.tab_with_key(&key) {
         if !preview {
@@ -307,13 +314,13 @@ pub(crate) fn commit_key(hash: &CommitId, path: &Path) -> String {
 
 /// Shows what the commit `hash` changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_commit(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
     path: &Path,
     preview: bool,
 ) {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let key = commit_key(hash, path);
     if let Some(id) = controller.tab_with_key(&key) {
         if !preview {
@@ -349,14 +356,14 @@ pub(crate) fn stash_key(hash: &CommitId, path: &Path) -> String {
 
 /// Shows what the stash entry `hash`, called `name`, changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_stash(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
     name: &str,
     path: &Path,
     preview: bool,
 ) {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let key = stash_key(hash, path);
     if let Some(id) = controller.tab_with_key(&key) {
         if !preview {
@@ -384,7 +391,7 @@ pub(crate) fn show_stash(
     place(controller, tab, key, &tf("{} ({})", &[&file, name]), preview);
 }
 
-fn place(controller: &Window, tab: Retained<DiffTab>, key: String, title: &str, preview: bool) {
+fn place(controller: &Workspace, tab: Retained<DiffTab>, key: String, title: &str, preview: bool) {
     tab.reload();
     if preview {
         let _ = controller.add_preview_tab(TabKind::Diff, Some(key), title, tab.into_super());
@@ -396,7 +403,7 @@ fn place(controller: &Window, tab: Retained<DiffTab>, key: String, title: &str, 
 impl DiffTab {
     /// A diff tab of `controller`'s window with its views built, among the open ones from now on.
     fn new(
-        controller: &Window,
+        controller: &Workspace,
         window_root: PathBuf,
         repo_root: PathBuf,
         path: PathBuf,

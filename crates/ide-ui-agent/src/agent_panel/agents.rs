@@ -14,7 +14,7 @@ use splat_i18n::t;
 
 use crate::{AcpAgent, Agent, Availability};
 use ide_ui_common::util::{guarded, item, set_action};
-use ide_ui_common::window::Window;
+use ide_ui_common::workspace_host::Workspace;
 
 /// Agents installed from the registry that the "new session" menu offers, by its tags.
 #[derive(Default)]
@@ -27,7 +27,7 @@ fn with_offered<R>(f: impl FnOnce(&RefCell<Vec<String>>) -> R) -> R {
 }
 
 pub(crate) struct TargetIvars {
-    controller: Window,
+    controller: Workspace,
 }
 
 define_class!(
@@ -81,7 +81,7 @@ pub(super) struct Agents {
 }
 
 impl Agents {
-    pub(super) fn new(controller: &Window) -> Agents {
+    pub(super) fn new(controller: &Workspace) -> Agents {
         let mtm = controller.mtm();
         let this = Target::alloc(mtm).set_ivars(TargetIvars {
             controller: *controller,
@@ -104,7 +104,7 @@ impl Agents {
 
 /// Whether Claude's own program is there; while the login shell's environment is still read, it counts as there.
 fn claude_usable() -> bool {
-    ide_ui_common::window::try_environment(std::time::Duration::ZERO)
+    ide_ui_common::workspace_host::try_environment(std::time::Duration::ZERO)
         .is_none_or(|env| crate::claude_program(&env).is_some())
 }
 
@@ -119,7 +119,7 @@ fn session_menu(target: &Target) -> Retained<NSMenu> {
     if crate::own_agent::default_choice().is_some() {
         menu.addItem(&item(mtm, t("Eigener Agent"), Some(sel!(ideNewOwnThread:)), ""));
     }
-    let env = &ide_ui_common::window::environment(std::time::Duration::ZERO)[..];
+    let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
     for (n, agent) in AcpAgent::presets().into_iter().enumerate() {
         if agent.offered()
             && matches!(

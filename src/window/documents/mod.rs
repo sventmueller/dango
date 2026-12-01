@@ -42,7 +42,7 @@ pub(super) struct State {
     /// The window tab in front, which has the sidebar.
     current: RefCell<Option<Rc<TabWindow>>>,
     /// The number of the next document.
-    next_id: Cell<isize>,
+    next_id: Cell<u64>,
     /// Where a document about to open goes instead of where it would by default (E145).
     target: RefCell<Option<Target>>,
     /// Whether a window tab about to open goes to the end of the tab bar instead of after the one in front.
@@ -139,7 +139,7 @@ impl WindowController {
     pub(crate) fn tab_with_key(&self, key: &str) -> Option<TabId> {
         self.documents()
             .into_iter()
-            .find(|doc| doc.key.as_deref() == Some(key))
+            .find(|doc| doc.key().as_deref() == Some(key))
             .map(|doc| doc.id)
     }
 
@@ -523,4 +523,17 @@ impl WindowController {
             .unwrap_or(&current.window)
             .addTabbedWindow_ordered(&tab.window, NSWindowOrderingMode::Above);
     }
+}
+
+/// Knows the document `id` of `controller` by `key` from now on, as after its file was saved under another name.
+pub(crate) fn rekey_tab(controller: &WindowController, id: TabId, key: Option<String>) {
+    if let Some((tab, document)) = controller.find_document(id) {
+        document.set_key(key);
+        tab.refresh();
+    }
+}
+
+/// Whether the document `id` of `controller` is still open, also in a window of a workspace off screen.
+pub(crate) fn holds_tab(controller: &WindowController, id: TabId) -> bool {
+    controller.find_document(id).is_some()
 }

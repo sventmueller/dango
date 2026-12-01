@@ -13,9 +13,9 @@ use ide_core::explain::Explain;
 use ide_docker::board::{Board, Look, Node, Row, Section};
 use ide_docker::{Action, Compose};
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
-use ide_ui_common::registry::WindowPart;
+use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::window::{Window, WindowId};
+use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -641,9 +641,9 @@ impl ContainersPanel {
     }
 }
 
-impl WindowPart for ContainersPanel {
-    fn window(&self) -> Option<Window> {
-        Window::open(self.ivars().window)
+impl WorkspacePart for ContainersPanel {
+    fn workspace(&self) -> Option<Workspace> {
+        Workspace::open(ide_ui_common::workbench::workspace_of(self.ivars().window))
     }
 
     fn root(&self) -> &Path {
@@ -688,7 +688,7 @@ impl Tree {
 
 /// The login shell's environment, waiting up to `wait` for it, with `path` as its PATH if given.
 fn environment(path: Option<String>, wait: Duration) -> Vec<(String, String)> {
-    let mut env = ide_ui_common::window::environment(wait);
+    let mut env = ide_ui_common::workspace_host::environment(wait);
     if let Some(path) = path {
         env.retain(|(k, _)| k != "PATH");
         env.push(("PATH".into(), path));

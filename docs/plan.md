@@ -72,17 +72,18 @@ vibeedit/
     ide-acp            ACP-Anschluss, Register, Installation
     ide-agent          eigener Agent: Anbieter-Clients, Werkzeuge, Regeln, Sandbox-Profil
     ide-predict, ide-dap  Vorhersage-Anbieter (B4), Debug Adapter Protocol (B1)
-    ide-ui-common      AppKit-Helfer, Diagnose, Farbregeln (E66), Fenster-Handle und Register; Grundlage der UI-Crates (E99)
+    ide-ui-common      AppKit-Helfer, Diagnose, Farbregeln (E66), Arbeitsbereich-Handle und Register; Grundlage der UI-Crates (E99), mit Tapa geteilt (E204)
     ide-ui-icons, ide-ui-export, ide-ui-browser, ide-ui-dictation, ide-ui-debug, ide-ui-git, ide-ui-agent,
     ide-ui-lsp         vom App-Crate abgetrennte Oberflächenteile (E99); Zustand nur über ihren `Host`, Fenster
-                       nur über `ide_ui_common::window` (Handle nach Id, `WindowHost`); `ide-ui-lsp` erreicht den
+                       nur über `ide_ui_common::workspace_host` (Handle nach Id, `WorkspaceHost`; Dangos Mehr über
+                       `workbench`, phase-15 G6); `ide-ui-lsp` erreicht den
                        Editor nur über seine Schnittstelle `Editor` (E144)
   ../tapa/crates/       das Terminal seit E199 (ersetzt `ide-terminal` und `ide-ui-terminal`): `term-ui` (Ansicht,
                        Eingabefeld, Suche, Blöcke, `Host`), `term-session` (PTY, Shell-Integration, Paste-Regeln,
                        Prozessbaum), `term-config`, `term-suggest` (Verlauf, Specs), `term-base` (Identität,
                        `Spawner`) und was sie mitbringen; Dangos Prüfungen sehen sie nicht (R73)
   src/                  AppKit: main, app, menu, settings/, window/, sidebar/, editor/, preview/, activity/, diff/;
-                        `host.rs` setzt `WindowHost`, die `Host`s der UI-Crates und den von `term-ui` um;
+                        `host.rs` setzt `WorkspaceHost`, `WorkbenchHost`, die `Host`s der UI-Crates und den von `term-ui` um;
                         worktrees/, debug/ (mit den Teilen im Editor), browser.rs und util/ halten die App-Seite ihrer
                         UI-Crates, terminal/ die von Tapas Terminal (E199), alle übrigen erreicht der Code über ihren
                         eigenen Pfad

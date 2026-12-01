@@ -14,7 +14,7 @@ use super::snappy_input::steps;
 use super::{check, finish, give_up, helpers};
 use crate::editor::{self, selftest as edit};
 use crate::window::{self, Panel, TickReading, WindowController};
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 
 const NAME: &str = "snappy-scroll";
 const PROJECT: &str = "snappy-scroll-project";

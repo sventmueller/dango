@@ -96,7 +96,7 @@ impl Backend for Acp {
         let cwd = self.cwd.clone();
         super::on_work(
             move || {
-                let env = ide_ui_common::window::environment(std::time::Duration::from_secs(10));
+                let env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(10));
                 Ok(acp_mcp::servers(&cwd, &env, true).iter().map(listed).collect())
             },
             done,

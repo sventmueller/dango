@@ -9,7 +9,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{NSBezierPath, NSColor, NSView};
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
-use crate::kit::guarded;
+use ide_ui_common::util::guarded;
 
 /// The room between the pane's edges and the chips and text.
 pub(super) const MARGIN_X: f64 = 10.0;

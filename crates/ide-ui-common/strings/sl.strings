@@ -1,0 +1,13 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Prekliči";
+"Agenten" = "Agenti";
+"Arbeitsbereiche" = "Delovni prostori";
+"CI" = "CI";
+"Container" = "Vsebniki";
+"Dateien" = "Datoteke";
+"Debuggen" = "Odpravljanje napak";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Niti ni bilo mogoče zagnati: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Iskanje";
+"Tests" = "Testi";

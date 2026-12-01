@@ -36,7 +36,7 @@ pub const SETTINGS: &[ide_core::settings::Declared] =
 
 use std::path::Path;
 
-use ide_ui_common::window::AsWindow;
+use ide_ui_common::workspace_host::AsWorkspace;
 
 pub use commands::menu;
 pub use host::{Host, State, install};
@@ -51,15 +51,15 @@ pub use ui::empty_state;
 pub use work::git;
 
 /// Puts the Git panel of the window's folder in place.
-pub fn attach(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     panel::GitPanel::attach(controller);
 }
 
 /// Opens the row of the worktree at `tree` in the window's Git panel, so its changed files and their diffs are at
 /// hand, as the Leitstand's "Diff zeigen" asks (E175).
-pub fn reveal_tree(state: &State, controller: &(impl AsWindow + ?Sized), tree: &Path) {
-    let controller = &controller.as_window();
+pub fn reveal_tree(state: &State, controller: &(impl AsWorkspace + ?Sized), tree: &Path) {
+    let controller = &controller.as_workspace();
     let Some(panel) = state.panels.of(*controller) else {
         return;
     };
@@ -82,8 +82,8 @@ pub fn changed(root: &Path) {
 }
 
 /// Whether the window's folder is a repository with a commit, as its Git panel read it last.
-pub fn has_commit(controller: &(impl AsWindow + ?Sized)) -> bool {
-    let controller = &controller.as_window();
+pub fn has_commit(controller: &(impl AsWorkspace + ?Sized)) -> bool {
+    let controller = &controller.as_workspace();
     panel::of(controller).is_some_and(|panel| {
         let state = panel.read();
         state.phase == model::Phase::Ready && state.branch.commit.is_some()
@@ -92,16 +92,16 @@ pub fn has_commit(controller: &(impl AsWindow + ?Sized)) -> bool {
 
 /// Makes a worktree for a thread of the agent `agent` titled `title` in the window's repository and opens the thread
 /// there (I1).
-pub fn create_tree(controller: &(impl AsWindow + ?Sized), title: String, agent: String) {
-    let controller = &controller.as_window();
+pub fn create_tree(controller: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.create_tree(title, agent);
     }
 }
 
 /// Reads git again for the window's Git panel, as after a change it made.
-pub fn refresh(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn refresh(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.start_refresh();
     }

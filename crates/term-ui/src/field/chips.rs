@@ -11,7 +11,7 @@ use objc2_app_kit::{
 };
 use splat_i18n::t;
 
-use crate::kit::{label, ns, symbol_at};
+use ide_ui_common::util::{label, ns, symbol_at};
 
 /// The height of a chip.
 pub(super) const HEIGHT: f64 = 18.0;
@@ -33,7 +33,7 @@ impl Chip {
         let root = NSStackView::new(mtm);
         root.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         root.setAlignment(NSLayoutAttribute::CenterY);
-        root.setSpacing(crate::kit::space::XS);
+        root.setSpacing(ide_ui_common::style::space::XS);
         let font = NSFont::systemFontOfSize(NSFont::smallSystemFontSize());
         if let Some(image) = symbol_at(symbol, description, NSFont::smallSystemFontSize() - 1.0) {
             let icon = NSImageView::imageViewWithImage(&image, mtm);
@@ -72,7 +72,7 @@ impl Chips {
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(crate::kit::space::XL);
+        row.setSpacing(ide_ui_common::style::space::XL);
         row.setDetachesHiddenViews(true);
         let folder = Chip::new(mtm, "folder", t("Ordner"));
         let branch = Chip::new(mtm, "arrow.triangle.branch", t("Git-Branch"));

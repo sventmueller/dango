@@ -5,12 +5,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use ide_core::{Processes, Spawner};
+use ide_ui_common::workspace_host::WindowId;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSStackView, NSView};
 use term_config::Config;
 use term_config::theme::Themes;
-use term_ui::kit::WindowId;
 use term_ui::{Change, Host, Opened, State, TerminalView};
 
 /// The app as far as a terminal view needs one: the default settings and nothing that reacts.

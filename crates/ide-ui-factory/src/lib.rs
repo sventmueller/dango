@@ -3,7 +3,7 @@
 //! with timeline, request cards, evidence and its buttons G1 and G2, the sheet "Neuer Auftrag", the dialog "Software
 //! Factory für <Ordner>" and the items of "Ablage ▸ Auftrag". What they show is decided in [`model`] without AppKit (E98) from
 //! `ide_factory`'s models; the orchestrator itself is the app's, which the crate reaches through its [`Host`] and
-//! windows through `ide_ui_common::window` (E99). The app hands the crate its [`State`] where it attaches a panel or
+//! windows through `ide_ui_common::workspace_host` (E99). The app hands the crate its [`State`] where it attaches a panel or
 //! builds the menus, and calls [`changed`] whenever a folder's factory took a step.
 //!
 //! An order's tab finds itself again by its key, which the layout keeps (E64):
@@ -34,7 +34,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use ide_factory::OrderId;
-use ide_ui_common::window::Window;
+use ide_ui_common::workspace_host::Workspace;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
@@ -62,14 +62,14 @@ impl ide_core::layout::Kind for KeptOrder {
 }
 
 /// Puts the Leitstand panel of `window`'s folder in place.
-pub fn attach(window: Window, state: &Rc<State>) {
+pub fn attach(window: Workspace, state: &Rc<State>) {
     if let Some(root) = window.project_root() {
         panel::FactoryPanel::attach(window, root, state);
     }
 }
 
 /// `window`'s folder closes: its panel goes; its tabs close with the window.
-pub fn window_closed(window: Window, state: &State) {
+pub fn window_closed(window: Workspace, state: &State) {
     state.panels.detach(window);
 }
 
@@ -105,7 +105,7 @@ pub fn changed(state: &State, root: &Path) {
 
 /// A tab of `window` may have come to the front: the Leitstand and order tabs that missed a change out of view and
 /// show now catch up on it.
-pub fn came_to_front(window: Window, state: &State) {
+pub fn came_to_front(window: Workspace, state: &State) {
     for tab in state.boards.live().into_iter().filter(|tab| tab.window() == window) {
         tab.catch_up();
     }
@@ -115,7 +115,7 @@ pub fn came_to_front(window: Window, state: &State) {
 }
 
 /// Opens the Leitstand tab of `window`, or brings it to the front; whether it shows.
-pub fn show_leitstand(window: Window, state: &Rc<State>) -> bool {
+pub fn show_leitstand(window: Workspace, state: &Rc<State>) -> bool {
     state
         .panels
         .of(window)
@@ -123,7 +123,7 @@ pub fn show_leitstand(window: Window, state: &Rc<State>) -> bool {
 }
 
 /// Opens the tab of the order `order` in `window`, or brings it to the front; whether it shows.
-pub fn open_order(window: Window, state: &Rc<State>, order: &OrderId) -> bool {
+pub fn open_order(window: Workspace, state: &Rc<State>, order: &OrderId) -> bool {
     state
         .panels
         .of(window)
@@ -131,14 +131,14 @@ pub fn open_order(window: Window, state: &Rc<State>, order: &OrderId) -> bool {
 }
 
 /// Shows the sheet "Neuer Auftrag" on `window`.
-pub fn new_order(window: Window, state: &Rc<State>) {
+pub fn new_order(window: Workspace, state: &Rc<State>) {
     if let Some(panel) = state.panels.of(window) {
         sheet::show(&panel.target());
     }
 }
 
 /// Shows the sheet "Neuer Auftrag" on `window` filled in from an issue (E176); whether the folder has a Leitstand.
-pub fn new_order_from_issue(window: Window, state: &Rc<State>, prefill: model::sheet::Prefill) -> bool {
+pub fn new_order_from_issue(window: Workspace, state: &Rc<State>, prefill: model::sheet::Prefill) -> bool {
     let Some(panel) = state.panels.of(window) else {
         return false;
     };
@@ -147,7 +147,7 @@ pub fn new_order_from_issue(window: Window, state: &Rc<State>, prefill: model::s
 }
 
 /// Shows "Software Factory für <Ordner>" on `window`.
-pub fn project_settings(window: Window, state: &Rc<State>) {
+pub fn project_settings(window: Workspace, state: &Rc<State>) {
     if let Some(panel) = state.panels.of(window) {
         project::show(&panel.target());
     }

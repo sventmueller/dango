@@ -8,7 +8,7 @@ use objc2_foundation::NSURL;
 use splat_i18n::tf;
 
 use super::view::TerminalView;
-use crate::kit::ns;
+use ide_ui_common::util::ns;
 
 /// Where a clicked link goes.
 #[derive(Debug, Clone, PartialEq, Eq)]

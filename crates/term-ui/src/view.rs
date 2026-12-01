@@ -1,6 +1,6 @@
 //! The terminal view: a layer-backed view that draws a session's screen and hands it keys, mouse, pastes and drops.
 
-use crate::kit::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -28,11 +28,13 @@ use crate::field::raw::RawPrompt;
 use crate::field::{Completer, FieldPart};
 use crate::frame::Screen;
 use crate::grid::Grid;
-use crate::kit::{FlagGuard, Observation, guarded, item, ns, observe_window_visibility, separator, set_target};
 use crate::model::{self, Command, State};
 use crate::scrollbar::Scroller;
 use crate::session::Process;
 use crate::view3d::View3d;
+use ide_ui_common::util::{
+    FlagGuard, Observation, guarded, item, ns, observe_window_visibility, separator, set_target,
+};
 use term_render::constant;
 use term_render::render;
 use term_render::thread::Renderer;

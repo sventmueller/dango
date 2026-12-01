@@ -117,7 +117,7 @@ impl AgentTab {
         let name = agent.name.clone();
         self.set_problem(Some(Problem::Installing(progress_text(&name, Progress::Checking))));
         if let Err(why) = ide_ui_common::util::spawn("acp-install", move || {
-            let env = ide_ui_common::window::environment(Duration::from_secs(15));
+            let env = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
             let installer = Installer::new(
                 Supervisor::global(),
                 env,

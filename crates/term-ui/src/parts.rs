@@ -13,8 +13,8 @@ use objc2_app_kit::{
 
 use crate::banner::Banner;
 use crate::find::FindBar;
-use crate::kit::pin_sides;
 use crate::view::TerminalView;
+use ide_ui_common::util::pin_sides;
 
 /// Where a part goes in the pane's column.
 pub(crate) enum Place {
@@ -42,7 +42,7 @@ impl Parts {
         let column = NSStackView::new(mtm);
         column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
         column.setDistribution(NSStackViewDistribution::Fill);
-        column.setSpacing(crate::kit::space::NONE);
+        column.setSpacing(ide_ui_common::style::space::NONE);
         column.addArrangedSubview(view);
         pin_sides(view, &column, 0.0);
         let _ = self.column.set(Weak::from(&*column));

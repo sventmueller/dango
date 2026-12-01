@@ -118,7 +118,7 @@ fn switch_plan(tab: &AgentTab, session: &Session, on: bool, text: String) -> Res
         } else {
             t("Codex plant nicht mehr zuerst.")
         };
-        ide_ui_common::window::Notices::show_notice(&controller, said);
+        ide_ui_common::workspace_host::Notices::show_notice(&controller, said);
     }
     if !text.is_empty() {
         tab.dispatch(UserMessage {

@@ -10,9 +10,9 @@ use ide_process::Ending;
 use ide_test::board::{Board, Node, Row};
 use ide_test::{Scope, State, Tool};
 use ide_ui_common::panel::{KeptCells, Nesting, PanelOutline, RowItem, RowItems};
-use ide_ui_common::registry::WindowPart;
+use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::window::{Window, WindowId};
+use ide_ui_common::workspace_host::{WindowId, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -657,9 +657,9 @@ impl TestsPanel {
     }
 }
 
-impl WindowPart for TestsPanel {
-    fn window(&self) -> Option<Window> {
-        Window::open(self.ivars().window)
+impl WorkspacePart for TestsPanel {
+    fn workspace(&self) -> Option<Workspace> {
+        Workspace::open(ide_ui_common::workbench::workspace_of(self.ivars().window))
     }
 
     fn root(&self) -> &Path {

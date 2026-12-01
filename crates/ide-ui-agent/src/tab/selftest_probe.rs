@@ -56,7 +56,7 @@ impl AgentTab {
     pub fn is_selected(&self) -> bool {
         !self.root.isHiddenOrHasHiddenAncestor()
             && self.controller().is_some_and(|c| {
-                use ide_ui_common::window::Tabs;
+                use ide_ui_common::workspace_host::Tabs;
                 c.selected_tab() == self.tab_id.get()
             })
     }

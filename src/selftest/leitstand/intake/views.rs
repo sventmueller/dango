@@ -108,7 +108,7 @@ fn window_parts(flow: Flow, id: OrderId, second: Option<OrderId>) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let host = host();
-    let window = controller.id();
+    let window = controller.handle().id();
     let terminal = opened_tab(&controller, || host.open_terminal(window, &flow.root));
     if let Some(tab) = terminal {
         controller.close_tab(tab);
@@ -171,7 +171,7 @@ fn restored_tabs(flow: Flow, id: OrderId, second: Option<OrderId>) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let host = host();
-    let window = controller.id();
+    let window = controller.handle().id();
     let issue = host.spec_view(window, &flow.root, &id, Rc::new(|_| {}));
     let manual = second
         .as_ref()

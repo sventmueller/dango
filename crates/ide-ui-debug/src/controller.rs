@@ -116,7 +116,7 @@ impl DebugPanel {
 
     /// Keeps what the project keeps of debugging, unless the app is quitting (E64: nothing is written from then on).
     fn save(&self) {
-        if ide_ui_common::window::is_quitting() {
+        if ide_ui_common::workbench::is_quitting() {
             return;
         }
         let kept = self.read().kept();

@@ -1,0 +1,13 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Скасувати";
+"Agenten" = "Агенти";
+"Arbeitsbereiche" = "Робочі простори";
+"CI" = "CI";
+"Container" = "Контейнери";
+"Dateien" = "Файли";
+"Debuggen" = "Налагодження";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Не вдалося запустити потік: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Пошук";
+"Tests" = "Тести";

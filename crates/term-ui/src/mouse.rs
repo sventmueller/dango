@@ -19,8 +19,8 @@ use term_session::input::MouseTracking;
 use term_session::{CellSide, Modifiers, MouseAction, MouseButton, MouseEvent, Point, Scroll, SelectionKind};
 
 use super::view::TerminalView;
-use crate::kit::{guarded, main_soon};
 use crate::links;
+use ide_ui_common::util::{guarded, main_soon};
 use term_render::render::clamp_to;
 
 /// How often a selection dragged beyond the top or bottom scrolls on.

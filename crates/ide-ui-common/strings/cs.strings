@@ -1,0 +1,13 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Zrušit";
+"Agenten" = "Agenti";
+"Arbeitsbereiche" = "Pracovní prostory";
+"CI" = "CI";
+"Container" = "Kontejnery";
+"Dateien" = "Soubory";
+"Debuggen" = "Ladit";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nepodařilo se spustit vlákno: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Hledání";
+"Tests" = "Testy";

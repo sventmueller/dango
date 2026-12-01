@@ -129,7 +129,7 @@ mod tests {
     use ide_core::explain::{Explain, Explained};
     use ide_git::{CommitOptions, Git};
     use ide_process::Supervisor;
-    use ide_ui_common::window::WindowId;
+    use ide_ui_common::workspace_host::WorkspaceId;
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSView;
 
@@ -146,16 +146,16 @@ mod tests {
         fn state(&self) -> std::rc::Rc<crate::State> {
             unreachable!()
         }
-        fn recent_output(&self, _: WindowId) -> Option<(String, String)> {
+        fn recent_output(&self, _: WorkspaceId) -> Option<(String, String)> {
             unreachable!()
         }
-        fn editor_selection(&self, _: WindowId) -> Option<(PathBuf, (u32, u32), String)> {
+        fn editor_selection(&self, _: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
             unreachable!()
         }
         fn agent_diagnostics(&self, _: &Path) -> Arc<dyn ide_agent::Diagnostics> {
             unreachable!()
         }
-        fn query_files(&self, _: WindowId, _: &str, _: usize, _: Box<dyn FnOnce(Vec<ide_project::Hit>) + Send>) {
+        fn query_files(&self, _: WorkspaceId, _: &str, _: usize, _: Box<dyn FnOnce(Vec<ide_project::Hit>) + Send>) {
             unreachable!()
         }
         fn git(&self) -> Option<Git> {
@@ -164,10 +164,10 @@ mod tests {
         fn unsaved_buffers(&self, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             unreachable!()
         }
-        fn take_back_buffers(&self, _: WindowId, _: Vec<(PathBuf, Vec<u8>)>) {
+        fn take_back_buffers(&self, _: WorkspaceId, _: Vec<(PathBuf, Vec<u8>)>) {
             unreachable!()
         }
-        fn open_terminal(&self, _: WindowId, _: &Path) {
+        fn open_terminal(&self, _: WorkspaceId, _: &Path) {
             unreachable!()
         }
         fn show_agent_settings(&self, _: MainThreadMarker) {
@@ -179,13 +179,13 @@ mod tests {
         fn remember_claude_rules(&self, _: &Path) {
             unreachable!()
         }
-        fn turn_ended(&self, _: WindowId, _: &Path) {
+        fn turn_ended(&self, _: WorkspaceId, _: &Path) {
             unreachable!()
         }
         fn trust(&self, _: &Path) {
             unreachable!()
         }
-        fn show_work(&self, _: WindowId, _: AgentKey, _: Part, _: &NSView) {
+        fn show_work(&self, _: WorkspaceId, _: AgentKey, _: Part, _: &NSView) {
             unreachable!()
         }
         fn reread_file(&self, _: &Path) {

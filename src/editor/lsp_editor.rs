@@ -54,8 +54,8 @@ impl Editor for EditorTextView {
         self.controller().and_then(|c| c.project_root())
     }
 
-    fn window_id(&self) -> Option<ide_ui_common::window::WindowId> {
-        self.controller().map(|c| c.id())
+    fn workspace_id(&self) -> Option<ide_ui_common::workspace_host::WorkspaceId> {
+        self.controller().map(|c| c.handle().id())
     }
 
     fn later(&self, selector: Sel, delay: f64) {
@@ -161,7 +161,7 @@ fn inset(hint: Hint) -> Inset {
     inset.pad_right = hint.pad_right;
     if let Some((path, range)) = hint.target {
         inset.action = Some(Rc::new(move |view: &EditorTextView| {
-            if let Some(window) = Editor::window_id(view) {
+            if let Some(window) = Editor::workspace_id(view) {
                 ide_ui_lsp::open_at(window, &path, range);
             }
         }));
@@ -190,8 +190,8 @@ impl Editor for Held {
         Editor::project_root(&*self.0)
     }
 
-    fn window_id(&self) -> Option<ide_ui_common::window::WindowId> {
-        Editor::window_id(&*self.0)
+    fn workspace_id(&self) -> Option<ide_ui_common::workspace_host::WorkspaceId> {
+        Editor::workspace_id(&*self.0)
     }
 
     fn later(&self, selector: Sel, delay: f64) {

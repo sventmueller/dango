@@ -1,7 +1,7 @@
 //! The open windows as the rest of the app reaches them: by id for answers from other threads, by folder, the one in
 //! front, and what all of them are told when files, settings or the session change.
 
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use std::path::{Path, PathBuf};
 
 use objc2::rc::Retained;

@@ -50,7 +50,7 @@ define_class!(
         fn outline_cell_frame(&self, row: isize) -> NSRect {
             // SAFETY: The superclass's implementation, with this method's signature.
             let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            self.toward_title(frame, row, false)
+            crate::util::guarded(frame, || self.toward_title(frame, row, false))
         }
 
         #[unsafe(method(frameOfCellAtColumn:row:))]
@@ -60,7 +60,7 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            self.toward_title(frame, row, true)
+            crate::util::guarded(frame, || self.toward_title(frame, row, true))
         }
     }
 );

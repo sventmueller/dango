@@ -4,8 +4,8 @@
 
 use std::rc::Rc;
 
+use ide_ui_common::workspace_host::WindowId;
 use splat_i18n::t;
-use term_ui::kit::WindowId;
 use term_ui::{Change, Opened};
 
 use super::signals;

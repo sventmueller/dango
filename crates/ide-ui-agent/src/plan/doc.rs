@@ -18,7 +18,7 @@ use super::super::{style, ui};
 use super::{PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE, PlanNote, locate};
 use crate::AgentKey;
 use ide_ui_common::util::{activate, guarded, main_soon, ns, pin_inset};
-use ide_ui_common::window::{TabDecor, TabKind, Tabs, Window};
+use ide_ui_common::workspace_host::{TabDecor, TabKind, Tabs, Workspace};
 
 /// The width of the comments' column.
 const COLUMN: f64 = 320.0;
@@ -351,7 +351,7 @@ fn tab_key(agent: AgentKey, id: u64) -> String {
 
 /// Closes the document tabs of the AI tab `agent` among those `state` holds, which closed, as their answers would go
 /// nowhere.
-pub(crate) fn close_all(state: &crate::State, controller: &Window, agent: AgentKey) {
+pub(crate) fn close_all(state: &crate::State, controller: &Workspace, agent: AgentKey) {
     for id in open_entries(&state.plan.docs, agent) {
         if let Some(tab) = controller.tab_with_key(&tab_key(agent, id)) {
             controller.close_tab(tab);
@@ -384,7 +384,7 @@ pub(super) fn open(docs: &PlanDocs, tab: &AgentTab, id: u64) {
 }
 
 /// Puts the keyboard focus on the plan among the open `docs`, where the keyboard marks passages to comment on.
-fn focus(docs: &PlanDocs, controller: &Window, agent: AgentKey, id: u64) {
+fn focus(docs: &PlanDocs, controller: &Workspace, agent: AgentKey, id: u64) {
     if let (Some(window), Some(text)) = (controller.window(), text_in(docs, agent, id)) {
         window.makeFirstResponder(Some(&text));
     }

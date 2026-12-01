@@ -12,7 +12,7 @@ impl TestsPanel {
             self.say(t("Tests nur in vertrauten Ordnern"));
             return;
         }
-        let env = ide_ui_common::window::try_environment(Duration::ZERO).unwrap_or_default();
+        let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
         let path = ide_process::tool::var(&env, "PATH").map(str::to_string);
         let root = self.root().to_path_buf();
         let id = self.id();
@@ -42,7 +42,7 @@ impl TestsPanel {
 
     /// Starts `command` of `tool` on the disk lane, a listing without `scope`, and reads it until it ends.
     pub(super) fn launch(&self, tool: Tool, command: ide_test::Command, scope: Option<Scope>) {
-        let env = ide_ui_common::window::try_environment(Duration::ZERO).unwrap_or_default();
+        let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
         let listing = scope.is_none();
         let label = run_label(tool, listing);
         let key = self.ivars().next_run.get();

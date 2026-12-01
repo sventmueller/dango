@@ -11,14 +11,14 @@ use objc2_foundation::NSRange;
 use super::model::RowKey;
 use super::panel;
 use ide_ui_common::util::ns;
-use ide_ui_common::window::AsWindow;
+use ide_ui_common::workspace_host::AsWorkspace;
 
 /// A stash entry as its row shows it: commit, message.
 pub(crate) type StashSeen = (ide_git::CommitId, String);
 
 /// The stash entries the panel lists, newest first.
-pub fn stashes(controller: &(impl AsWindow + ?Sized)) -> Vec<StashSeen> {
-    let controller = &controller.as_window();
+pub fn stashes(controller: &(impl AsWorkspace + ?Sized)) -> Vec<StashSeen> {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else {
         return Vec::new();
     };
@@ -32,8 +32,8 @@ pub fn stashes(controller: &(impl AsWindow + ?Sized)) -> Vec<StashSeen> {
 }
 
 /// The count the section's pill shows, if the section shows.
-pub fn stash_pill(controller: &(impl AsWindow + ?Sized)) -> Option<String> {
-    let controller = &controller.as_window();
+pub fn stash_pill(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
+    let controller = &controller.as_workspace();
     let panel = panel::of(controller)?;
     let item = panel.item_for(&RowKey::Section(super::model::Section::Stashes));
     let outline = &panel.ui().outline;
@@ -44,14 +44,14 @@ pub fn stash_pill(controller: &(impl AsWindow + ?Sized)) -> Option<String> {
 }
 
 /// Whether a stash apply waits at its conflicts, and whether it was a pop.
-pub fn stash_conflict(controller: &(impl AsWindow + ?Sized)) -> Option<bool> {
-    let controller = &controller.as_window();
+pub fn stash_conflict(controller: &(impl AsWorkspace + ?Sized)) -> Option<bool> {
+    let controller = &controller.as_workspace();
     panel::of(controller)?.read().stash_apply.as_ref().map(|s| s.pop)
 }
 
 /// The banner's title, text and buttons, while it shows.
-pub fn banner(controller: &(impl AsWindow + ?Sized)) -> Option<[String; 4]> {
-    let controller = &controller.as_window();
+pub fn banner(controller: &(impl AsWorkspace + ?Sized)) -> Option<[String; 4]> {
+    let controller = &controller.as_workspace();
     let panel = panel::of(controller)?;
     let banner = &panel.ui().banner;
     (!banner.view.isHidden()).then(|| {
@@ -65,16 +65,16 @@ pub fn banner(controller: &(impl AsWindow + ?Sized)) -> Option<[String; 4]> {
 }
 
 /// "Stash …" from the menu beside "Commit".
-pub fn stash(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn stash(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.ask_stash();
     }
 }
 
 /// "Nur Vorgemerktes stashen".
-pub fn stash_staged(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn stash_staged(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.stash_staged();
     }
@@ -90,8 +90,8 @@ pub enum StashAction {
 }
 
 /// Runs `action` on the stash entry `hash`, as its button does.
-pub fn stash_action(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitId, action: StashAction) {
-    let controller = &controller.as_window();
+pub fn stash_action(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId, action: StashAction) {
+    let controller = &controller.as_workspace();
     let selector = match action {
         StashAction::Apply => sel!(ideGitApplyStash:),
         StashAction::Pop => sel!(ideGitPopStash:),
@@ -103,8 +103,8 @@ pub fn stash_action(controller: &(impl AsWindow + ?Sized), hash: &ide_git::Commi
 }
 
 /// "Fertig" or "Abbrechen …" in the banner of a stash conflict.
-pub fn end_conflict(controller: &(impl AsWindow + ?Sized), finish: bool) {
-    let controller = &controller.as_window();
+pub fn end_conflict(controller: &(impl AsWorkspace + ?Sized), finish: bool) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         if finish {
             panel.finish_stash_conflict();
@@ -115,8 +115,8 @@ pub fn end_conflict(controller: &(impl AsWindow + ?Sized), finish: bool) {
 }
 
 /// Opens the row of the stash entry `hash`, as a click on it does.
-pub fn open_stash(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitId) {
-    let controller = &controller.as_window();
+pub fn open_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };
     let item = panel.item_for(&RowKey::Stash(hash.clone()));
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
@@ -125,8 +125,8 @@ pub fn open_stash(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitI
 }
 
 /// Selects the row of the stash entry `hash`, and only it.
-pub fn select_stash(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitId) {
-    let controller = &controller.as_window();
+pub fn select_stash(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };
     let outline = &panel.ui().outline;
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
@@ -137,8 +137,8 @@ pub fn select_stash(controller: &(impl AsWindow + ?Sized), hash: &ide_git::Commi
 }
 
 /// The files the list shows below the stash entry `hash`.
-pub fn stash_rows(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitId) -> Vec<PathBuf> {
-    let controller = &controller.as_window();
+pub fn stash_rows(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId) -> Vec<PathBuf> {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else {
         return Vec::new();
     };
@@ -153,8 +153,8 @@ pub fn stash_rows(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitI
 }
 
 /// Shows what the stash entry `hash` changed in `file`, as a double click on the file's row does.
-pub fn show_stash_diff(controller: &(impl AsWindow + ?Sized), hash: &ide_git::CommitId, file: &Path) {
-    let controller = &controller.as_window();
+pub fn show_stash_diff(controller: &(impl AsWorkspace + ?Sized), hash: &ide_git::CommitId, file: &Path) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.show_diff(&RowKey::StashFile(hash.clone(), file.to_path_buf()), false);
     }
@@ -162,17 +162,17 @@ pub fn show_stash_diff(controller: &(impl AsWindow + ?Sized), hash: &ide_git::Co
 
 /// Rows and hunks of the diff tab of what the stash entry `hash` changed in `file`.
 pub fn stash_diff_counts(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     hash: &ide_git::CommitId,
     file: &Path,
 ) -> Option<(usize, usize)> {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     super::diff::find(controller, &super::diff::stash_key(hash, file)).map(|tab| tab.counts())
 }
 
 /// Whether the menu bar's Git command `action` can run now, on the selected rows.
-pub fn can(controller: &(impl AsWindow + ?Sized), action: Sel) -> bool {
-    let controller = &controller.as_window();
+pub fn can(controller: &(impl AsWorkspace + ?Sized), action: Sel) -> bool {
+    let controller = &controller.as_workspace();
     panel::of(controller).is_some_and(|panel| panel.can(action, &panel.selected_keys()))
 }
 
@@ -198,8 +198,8 @@ pub struct MessageSeen {
 }
 
 /// What the commit message and its controls of `controller`'s window show.
-pub fn message(controller: &(impl AsWindow + ?Sized)) -> MessageSeen {
-    let controller = &controller.as_window();
+pub fn message(controller: &(impl AsWorkspace + ?Sized)) -> MessageSeen {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else {
         return MessageSeen::default();
     };
@@ -218,16 +218,16 @@ pub fn message(controller: &(impl AsWindow + ?Sized)) -> MessageSeen {
 }
 
 /// Clicks the button in the commit field.
-pub fn generate(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn generate(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.generate_message();
     }
 }
 
 /// Sets the message the user is writing, as typing it would leave it, without an AI note.
-pub fn set_draft(controller: &(impl AsWindow + ?Sized), text: &str) {
-    let controller = &controller.as_window();
+pub fn set_draft(controller: &(impl AsWorkspace + ?Sized), text: &str) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.ui().message.setString(&ns(text));
         panel.update_placeholder();
@@ -235,8 +235,8 @@ pub fn set_draft(controller: &(impl AsWindow + ?Sized), text: &str) {
 }
 
 /// Types `text` at the end of the message, as the keyboard does.
-pub fn type_text(controller: &(impl AsWindow + ?Sized), text: &str) {
-    let controller = &controller.as_window();
+pub fn type_text(controller: &(impl AsWorkspace + ?Sized), text: &str) {
+    let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };
     let view = &panel.ui().message;
     let end = view.string().length();
@@ -245,24 +245,24 @@ pub fn type_text(controller: &(impl AsWindow + ?Sized), text: &str) {
 }
 
 /// "Widerrufen" under a message the model wrote, as ⌘Z in the field does.
-pub fn undo(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn undo(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.undo_message();
     }
 }
 
 /// "Gesendeten Inhalt zeigen".
-pub fn show_sent(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn show_sent(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.show_sent();
     }
 }
 
 /// The progress row's cancel button.
-pub fn cancel(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn cancel(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
         panel.cancel_message();
     }

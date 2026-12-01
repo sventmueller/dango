@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use ide_ui_common::window::TabKind;
+use ide_ui_common::workspace_host::TabKind;
 use splat_i18n::t;
 
 /// What a tab is named after: its document in front.

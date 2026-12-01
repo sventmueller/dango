@@ -1,6 +1,6 @@
 # ide-ui-common
 
-What the app's AppKit parts share (E99): helpers that build controls, menu items, alerts and Auto Layout constraints, the panels' outline view and the objects that stand for its rows, notifications (I9), hops to the main thread, callbacks that contain a panic, reports to the system log, one undoable step in a text view, and the AI tab's sizes, fonts and colours with the contrast rules of agent accents (E66). It holds no state of its own beyond the colour caches and the count of notifications; the other `ide-ui-*` crates and the app build on it.
+What the AppKit parts of Dango and Tapa share (E99, E204): helpers that build controls, menu items, alerts and Auto Layout constraints, the panels' outline views and the objects that stand for their rows, notifications (I9), hops to the main thread, callbacks that contain a panic, reports to the system log, one undoable step in a text view, the interface's text size, sizes, fonts and colours with the contrast rules of agent accents (E66, `style`, `colour`), ids for open objects (`registry`), and the workspace as the UI crates reach it (`workspace_host`): a handle by `WorkspaceId` whose calls go to the `WorkspaceHost` the app installs, with the tabs, their `AgentStatus`, trust, notices and the login shell's environment. In Dango a workspace is one folder window (E202) and carries the window's number; what only Dango's windows add, the panels beside the activity bar, the inspector, preview tabs, the shortcuts and whether the app quits, is `workbench` with its own `WorkbenchHost`, which Tapa never installs (phase 15, G6). Tapa's copy in `term_ui::kit` and `term_ui::workspace_host` went back into this crate in phase 15 stage 2 (d); Tapa builds it from `../dango/crates` and takes its texts from `strings/`. It holds no state of its own beyond the colour caches, the two install-once hooks and the count of notifications; the other UI crates of both apps and the terminal's `term-ui` build on it.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,10 @@ flowchart LR
     code -->|"undo_step"| undo["NSUndoManager group"]
     code -->|"style::accent(base)"| accent{"contrast with the ground"}
     accent -->|"3:1, with Increase Contrast 4.5:1"| color["dynamic NSColor per appearance"]
+    ui["UI crate"] -->|"Workspace: Tabs, TabDecor, Trust, Notices, Files"| seam["WorkspaceHost"]
+    seam -->|"installed by"| apps["Dango's src/host.rs, Tapa's src/agent/workspace_host.rs"]
+    dangoui["Dango-only UI crate"] -->|"Panels, Inspector, WorkbenchTabs"| workbench["WorkbenchHost"]
+    workbench -->|"installed by"| dango["Dango's src/host.rs: workspace_of(window), window_of(workspace)"]
 ```
 
 The API is documented in [`src/lib.rs`](src/lib.rs).

@@ -13,8 +13,8 @@ use term_session::{Clipboard, Event, Foreground, Mark, Options, Program, Session
 use super::view::TerminalView;
 use crate::Change;
 use crate::grid::Grid;
-use crate::kit::main_after;
 use crate::model::{self, BELL_FLASH, Bell, Frame};
+use ide_ui_common::util::main_after;
 
 /// How long a notice shows above the terminal.
 const NOTICE_TIME: Duration = Duration::from_secs(8);

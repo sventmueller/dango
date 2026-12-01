@@ -1,7 +1,7 @@
 //! The way back from worker threads (E97, Review C11): an answer carries the id of its window, and one for a window
 //! that closed before it arrived is dropped.
 
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

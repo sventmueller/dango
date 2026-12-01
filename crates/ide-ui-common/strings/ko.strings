@@ -1,0 +1,13 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "취소";
+"Agenten" = "에이전트";
+"Arbeitsbereiche" = "작업 공간";
+"CI" = "CI";
+"Container" = "컨테이너";
+"Dateien" = "파일";
+"Debuggen" = "디버그";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "스레드를 시작할 수 없습니다: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "검색";
+"Tests" = "테스트";

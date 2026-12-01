@@ -1,0 +1,13 @@
+/* Norwegian Bokmål interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Avbryt";
+"Agenten" = "Agenter";
+"Arbeitsbereiche" = "Arbeidsområder";
+"CI" = "CI";
+"Container" = "Containere";
+"Dateien" = "Filer";
+"Debuggen" = "Feilsøk";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Kunne ikke starte en tråd: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Søk";
+"Tests" = "Tester";

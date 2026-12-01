@@ -2,7 +2,7 @@
 //! the editor's font and colours, trust, and the state this crate keeps in the running app.
 
 use crate::EditorSerial;
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WorkspaceId;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -36,11 +36,11 @@ pub trait Host {
     /// Every open editor, in every window.
     fn all_editors(&self) -> Vec<Box<dyn Editor>>;
     /// The editor of `path` in the window `window`.
-    fn editor_in(&self, window: WindowId, path: &Path) -> Option<Box<dyn Editor>>;
+    fn editor_in(&self, window: WorkspaceId, path: &Path) -> Option<Box<dyn Editor>>;
     /// Queues a callback to a restored editor still loading, if there is one.
-    fn when_editor_ready(&self, window: WindowId, path: &Path, ready: Ready) -> bool;
+    fn when_editor_ready(&self, window: WorkspaceId, path: &Path, ready: Ready) -> bool;
     /// Shows `hierarchy` in the window `window`.
-    fn show_hierarchy(&self, window: WindowId, hierarchy: Hierarchy);
+    fn show_hierarchy(&self, window: WorkspaceId, hierarchy: Hierarchy);
     /// The editor's font of code at `size` points.
     fn code_font(&self, size: f64) -> Retained<NSFont>;
     /// The colour of tokens of kind `token`.
@@ -74,15 +74,15 @@ pub(crate) fn all_editors() -> Vec<Box<dyn Editor>> {
     host().all_editors()
 }
 
-pub(crate) fn editor_in(window: WindowId, path: &Path) -> Option<Box<dyn Editor>> {
+pub(crate) fn editor_in(window: WorkspaceId, path: &Path) -> Option<Box<dyn Editor>> {
     host().editor_in(window, path)
 }
 
-pub(crate) fn when_editor_ready(window: WindowId, path: &Path, ready: Ready) -> bool {
+pub(crate) fn when_editor_ready(window: WorkspaceId, path: &Path, ready: Ready) -> bool {
     host().when_editor_ready(window, path, ready)
 }
 
-pub(crate) fn show_hierarchy(window: WindowId, hierarchy: Hierarchy) {
+pub(crate) fn show_hierarchy(window: WorkspaceId, hierarchy: Hierarchy) {
     host().show_hierarchy(window, hierarchy);
 }
 

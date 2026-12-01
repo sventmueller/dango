@@ -9,8 +9,11 @@ use term_render::constant;
 use term_session::Size;
 
 use crate::TerminalView;
-use crate::kit::{live, main_after, ns};
 use crate::model;
+use ide_ui_common::{
+    util::live,
+    util::{main_after, ns},
+};
 
 /// The label that shows the grid's size, and which showing of it is the last.
 #[derive(Default)]
@@ -51,7 +54,7 @@ impl Grid {
         if state.size.get().is_some()
             && view
                 .window()
-                .is_some_and(|window| !crate::kit::window_in_front(&window))
+                .is_some_and(|window| !ide_ui_common::util::window_in_front(&window))
         {
             state.size_waits.set(true);
             return;
@@ -120,7 +123,7 @@ impl Grid {
 }
 
 fn size_label(view: &TerminalView) -> Retained<NSTextField> {
-    let label = crate::kit::label(view.mtm(), "");
+    let label = ide_ui_common::util::label(view.mtm(), "");
     label.setFont(Some(&objc2_app_kit::NSFont::monospacedDigitSystemFontOfSize_weight(
         15.0,
         constant!(objc2_app_kit::NSFontWeightMedium),
@@ -129,6 +132,6 @@ fn size_label(view: &TerminalView) -> Retained<NSTextField> {
     label.setBackgroundColor(Some(&NSColor::windowBackgroundColor().colorWithAlphaComponent(0.85)));
     label.setBezeled(false);
     label.setAlignment(objc2_app_kit::NSTextAlignment::Center);
-    crate::kit::hide_from_voiceover(&label);
+    ide_ui_common::util::hide_from_voiceover(&label);
     label
 }

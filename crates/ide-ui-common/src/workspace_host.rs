@@ -1,5 +1,7 @@
-//! A workspace as the UI crates reach it (E3, E20): a handle by the workspace's id, whose calls the app answers through
-//! the `WorkspaceHost` it installs, so that no UI crate holds a window or a workspace.
+//! A workspace as the UI crates reach it (E99, G6 of phase 15): a handle by the workspace's id, whose calls the app
+//! answers through the `WorkspaceHost` it installs, so that no UI crate holds a window, a workspace or the app's state.
+//! A workspace is a folder with its own tab group; in Dango one folder window (E202), in Tapa one entry of a window's
+//! sidebar. What only Dango's windows have, its panels, inspector and preview tabs, is in [`crate::workbench`].
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -17,10 +19,26 @@ pub enum TabKind {
     Agent,
     /// A web page.
     Browser,
-    /// A file of the workspace.
+    /// A file of the workspace in a tab that asks before it closes unsaved, whatever shows it.
     File,
-    /// The output of an agent's background task.
+    /// The output of an agent's background task, or a log.
     Log,
+    /// The page a window without a tab shows.
+    Welcome,
+    /// A file in the editor.
+    Editor,
+    /// Two versions of a file side by side.
+    Diff,
+    /// A plan an agent asks to approve, as a document to comment on.
+    Plan,
+    /// A document as it reads, beside its editor: Markdown rendered, or a PDF file.
+    Preview,
+    /// A debug console (E94).
+    Console,
+    /// The Software Factory: every work order of the folder (E175).
+    Leitstand,
+    /// One work order with its timeline and evidence (E175).
+    Order,
 }
 
 impl TabKind {
@@ -30,8 +48,15 @@ impl TabKind {
             TabKind::Terminal => "terminal",
             TabKind::Agent => "sparkle",
             TabKind::Browser => "globe",
-            TabKind::File => "doc.text",
+            TabKind::File | TabKind::Editor => "doc.text",
             TabKind::Log => "doc.plaintext",
+            TabKind::Welcome => "house",
+            TabKind::Diff => "plusminus",
+            TabKind::Plan => "list.bullet.clipboard",
+            TabKind::Preview => "eye",
+            TabKind::Console => "ladybug",
+            TabKind::Leitstand => crate::util::FACTORY_SYMBOL,
+            TabKind::Order => "wrench.and.screwdriver",
         }
     }
 }
@@ -68,7 +93,7 @@ pub trait IdentityHost {
     }
 }
 
-/// The user's trust in a workspace, which the app keeps in its state (E21).
+/// The user's trust in a workspace: in Dango in the folder on disk (E22), in Tapa in the app's state (Tapa's E21).
 pub trait TrustHost {
     /// Whether the user trusts the workspace.
     fn is_trusted(&self, workspace: WorkspaceId) -> bool;
@@ -100,12 +125,10 @@ pub trait TabsHost {
     /// The tab whose key is `key`.
     fn tab_with_key(&self, workspace: WorkspaceId, key: &str) -> Option<TabId>;
     /// Knows `tab` by `key` from now on, as after its file was saved under another name.
-    fn rekey_tab(&self, _workspace: WorkspaceId, _tab: TabId, _key: Option<String>) {}
+    fn rekey_tab(&self, workspace: WorkspaceId, tab: TabId, key: Option<String>);
     /// Whether `tab` is still open, also while its view is out of every window as the window of a workspace off
     /// screen went.
-    fn holds_tab(&self, _workspace: WorkspaceId, _tab: TabId) -> bool {
-        false
-    }
+    fn holds_tab(&self, workspace: WorkspaceId, tab: TabId) -> bool;
 }
 
 /// How a tab shows the state and the colour of what it holds.
@@ -167,15 +190,25 @@ pub fn environment(wait: std::time::Duration) -> Vec<(String, String)> {
     host().environment(wait).unwrap_or_default()
 }
 
-/// The login shell's environment for an agent working in `folder`, waiting up to `wait` for it: in a remote workspace
-/// with the stand-ins of the programs there as its `PATH` (E25).
-pub fn environment_for(folder: &std::path::Path, wait: std::time::Duration) -> Vec<(String, String)> {
-    term_remote::registry::environment(folder, environment(wait))
-}
-
 /// The login shell's environment, waiting up to `wait` for it; `None` while it is not known.
 pub fn try_environment(wait: std::time::Duration) -> Option<Vec<(String, String)>> {
     host().environment(wait)
+}
+
+/// The number the app gives a window; never reused while the app runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct WindowId(u64);
+
+impl WindowId {
+    /// The id the app's registry of windows handed out as `number`.
+    pub const fn new(number: u64) -> WindowId {
+        WindowId(number)
+    }
+
+    /// The number under which the app keeps the window.
+    pub const fn get(self) -> u64 {
+        self.0
+    }
 }
 
 /// The number the app gives a workspace; never reused while the app runs.
@@ -207,6 +240,16 @@ impl TabId {
     /// The number under which the workspace keeps the tab.
     pub const fn get(self) -> u64 {
         self.0
+    }
+
+    /// The tab whose number a view or menu item carries as its tag; none for a tag no tab has.
+    pub fn from_tag(tag: isize) -> Option<TabId> {
+        u64::try_from(tag).ok().map(TabId)
+    }
+
+    /// The tab's number as the tag of a view or menu item.
+    pub fn tag(self) -> isize {
+        isize::try_from(self.0).unwrap_or(isize::MAX)
     }
 }
 
@@ -462,6 +505,12 @@ mod tests {
         fn tab_with_key(&self, _: WorkspaceId, _: &str) -> Option<TabId> {
             None
         }
+        fn rekey_tab(&self, workspace: WorkspaceId, tab: TabId, key: Option<String>) {
+            self.heard(format!("rekey {} {} {key:?}", workspace.get(), tab.get()));
+        }
+        fn holds_tab(&self, _: WorkspaceId, tab: TabId) -> bool {
+            tab.get() == 4
+        }
     }
 
     impl TabDecorHost for Fake {
@@ -518,13 +567,28 @@ mod tests {
         open.set_tab_title(TabId::new(4), "Fix it");
         open.set_tab_status(TabId::new(4), AgentStatus::Waiting);
         open.ask_trust_again();
+        open.rekey_tab(TabId::new(4), Some("/work/b.rs".into()));
+        assert!(open.holds_tab(TabId::new(4)) && !open.holds_tab(TabId::new(5)));
         let calls = fake.calls.lock().unwrap().clone();
-        for call in ["select 1 agent:3", "title 1 4 Fix it", "status 1 4 Waiting", "ask 1"] {
+        for call in [
+            "select 1 agent:3",
+            "title 1 4 Fix it",
+            "status 1 4 Waiting",
+            "ask 1",
+            "rekey 1 4 Some(\"/work/b.rs\")",
+        ] {
             assert!(calls.iter().any(|c| c == call), "{call} in {calls:?}");
         }
         assert!(
             environment(std::time::Duration::ZERO).is_empty(),
             "no environment yet reads as none"
         );
+    }
+
+    #[test]
+    fn a_tab_keeps_its_number_through_a_tag() {
+        let tab = TabId::new(17);
+        assert_eq!(TabId::from_tag(tab.tag()), Some(tab));
+        assert_eq!(TabId::from_tag(-1), None);
     }
 }

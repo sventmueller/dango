@@ -17,7 +17,8 @@ use objc2_foundation::{NSError, NSString};
 use objc2_web_kit::WKWebView;
 
 use ide_ui_common::util::{main_after, ns};
-use ide_ui_common::window::AsWindow;
+use ide_ui_common::workbench::WorkbenchTabs;
+use ide_ui_common::workspace_host::AsWorkspace;
 
 /// How many lines of terminal output go along at most, the latest.
 const TERMINAL_LINES: usize = 200;
@@ -25,8 +26,8 @@ const TERMINAL_LINES: usize = 200;
 const BROWSER_WAIT: Duration = Duration::from_millis(1500);
 
 /// The output of the terminal in view, else of the one opened last.
-pub(crate) fn terminal(controller: &(impl AsWindow + ?Sized)) -> Option<Attachment> {
-    let controller = &controller.as_window();
+pub(crate) fn terminal(controller: &(impl AsWorkspace + ?Sized)) -> Option<Attachment> {
+    let controller = &controller.as_workspace();
     let (label, text) = crate::host::host().recent_output(controller.id())?;
     let lines: Vec<&str> = text.lines().collect();
     let shown = &lines[lines.len().saturating_sub(TERMINAL_LINES)..];
@@ -34,8 +35,8 @@ pub(crate) fn terminal(controller: &(impl AsWindow + ?Sized)) -> Option<Attachme
 }
 
 /// The selection of the editor in view in `controller`'s window, else of any of its editors that has one.
-pub(crate) fn editor_selection(controller: &(impl AsWindow + ?Sized)) -> Option<Attachment> {
-    let controller = &controller.as_window();
+pub(crate) fn editor_selection(controller: &(impl AsWorkspace + ?Sized)) -> Option<Attachment> {
+    let controller = &controller.as_workspace();
     let (path, lines, text) = crate::host::host().editor_selection(controller.id())?;
     Some(Attachment::Selection { path, lines, text })
 }
@@ -79,8 +80,8 @@ fn settle(key: u64, selection: Option<String>) {
 
 /// The page of the browser tab in view in `controller`'s window, else of any: its address, title and selected text,
 /// handed to `done` once the page answered or did not in time.
-pub(crate) fn browser(controller: &(impl AsWindow + ?Sized), done: impl FnOnce(Option<Attachment>) + 'static) {
-    let controller = &controller.as_window();
+pub(crate) fn browser(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnce(Option<Attachment>) + 'static) {
+    let controller = &controller.as_workspace();
     let mut found = Vec::new();
     for window in controller.tab_windows() {
         if let Some(content) = window.contentView() {

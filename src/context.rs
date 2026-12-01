@@ -245,4 +245,4 @@ pub(crate) fn try_app() -> Option<Rc<AppContext>> {
     AppContext::of_delegate(MainThreadMarker::new()?)
 }
 
-pub(crate) use ide_ui_common::registry::{Registry, Serial, WindowPart};
+pub(crate) use ide_ui_common::registry::{Registry, Serial, WorkspacePart};

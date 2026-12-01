@@ -69,7 +69,7 @@ fn save_as(tab: &AgentTab, exported: &Exported) {
             if !matches!(written, Some(Ok(()))) {
                 ide_ui_common::util::main_soon(move || {
                     if let Some(controller) = controller {
-                        ide_ui_common::window::Notices::show_notice(
+                        ide_ui_common::workspace_host::Notices::show_notice(
                             &controller,
                             t("Die Unterhaltung ließ sich nicht sichern."),
                         );

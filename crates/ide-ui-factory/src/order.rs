@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use ide_factory::{HunkId, InputKind, OrderId};
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{TabDecor, TabId, TabKind, Tabs};
+use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -278,7 +278,7 @@ impl OrderTab {
     }
 
     /// Its window.
-    pub(crate) fn window(&self) -> ide_ui_common::window::Window {
+    pub(crate) fn window(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }
 
@@ -353,9 +353,8 @@ impl OrderTab {
         };
         let window = self.ivars().target.window();
         window.set_tab_title(tab, detail.title());
-        let red = NSColor::systemRedColor();
         let waits = detail.tone() == crate::model::words::Tone::Waiting;
-        window.set_tab_status(tab, waits.then_some(&*red));
+        window.set_tab_status(tab, if waits { AgentStatus::Waiting } else { AgentStatus::Idle });
     }
 
     fn show(&self, detail: Option<&Detail>) {
