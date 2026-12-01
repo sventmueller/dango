@@ -50,7 +50,7 @@ pub(crate) use api::{Command, ListenerId};
 pub(crate) const DEFAULTS: Key<UserDefaults> = Key::user("factoryDefaults", Sharing::PerMac, UserDefaults::default);
 
 /// The orchestrator's git, one call after the other, so a ref snapshot never sees half of another order's change.
-static GIT: Lane = Lane::with_start("ide-orders", 1, 256, ide_process::priority::utility);
+static GIT: Lane = Lane::with_start("ide-orders", 1, 256, ide_core::priority::utility);
 
 /// How often running orders are looked at for their limits (E168).
 const TICK: Duration = Duration::from_secs(1);

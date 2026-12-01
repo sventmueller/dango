@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "متوقف مؤقتًا عند {} %";
 "angehalten" = "متوقف مؤقتًا";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "مطابقة حالة الأحرف";
 "Im Verlauf suchen" = "البحث في السجل";
 "Nur ganze Wörter" = "كلمات كاملة فقط";

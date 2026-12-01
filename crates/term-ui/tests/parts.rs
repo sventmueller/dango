@@ -4,10 +4,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use ide_core::{Processes, Spawner};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSStackView, NSView};
-use term_base::{Processes, Spawner};
 use term_config::Config;
 use term_config::theme::Themes;
 use term_ui::kit::WindowId;

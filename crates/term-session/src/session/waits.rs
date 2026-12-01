@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use term_base::{Processes, Spawner};
+use ide_core::{Processes, Spawner};
 
 use crate::input::{Key, Modifiers, MouseAction, MouseButton, MouseEvent};
 use crate::session::{Options, Program, Session};

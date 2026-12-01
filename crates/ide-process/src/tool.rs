@@ -266,12 +266,41 @@ impl Lines {
     }
 }
 
-/// The first executable called `name` in the folders of `path`, a PATH-style list such as [`var`] gives for `PATH`.
+/// The first executable called `name` in the absolute folders of `path`, a PATH-style list such as [`var`] gives for
+/// `PATH`.
 pub fn which(name: &str, path: Option<&str>) -> Option<PathBuf> {
+    found(name, path, |_| true)
+}
+
+/// The first executable called `name` in the absolute folders of `path` that do not lie in `base`, such as a
+/// project's `node_modules/.bin`, since nothing from a project folder runs (E16).
+pub fn which_outside(name: &str, path: Option<&str>, base: &Path) -> Option<PathBuf> {
+    found(name, path, |dir| !lies_in(dir, base))
+}
+
+/// Whether `path` lies in the workspace folder `base`, from which nothing runs (E16); never when `base` is the home
+/// folder, which holds the user's own programs and is no project.
+pub fn lies_in(path: &Path, base: &Path) -> bool {
+    let home = ide_core::home();
+    let resolved = std::fs::canonicalize(base).ok();
+    if base == home
+        || resolved
+            .as_deref()
+            .is_some_and(|b| std::fs::canonicalize(&home).is_ok_and(|h| b == h))
+    {
+        return false;
+    }
+    let inside = |base: &Path| path.starts_with(base) || std::fs::canonicalize(path).is_ok_and(|p| p.starts_with(base));
+    inside(base) || resolved.as_deref().is_some_and(inside)
+}
+
+/// A relative entry, such as `.` or `bin`, would find programs in whatever folder the app is in.
+fn found(name: &str, path: Option<&str>, allowed: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     path?
         .split(':')
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(dir).join(name))
+        .map(Path::new)
+        .filter(|dir| dir.is_absolute() && allowed(dir))
+        .map(|dir| dir.join(name))
         .find(|candidate| is_executable(candidate))
 }
 
@@ -460,9 +489,35 @@ mod tests {
         assert_eq!(which("sh", Some("/nonexistent:/bin")), Some(PathBuf::from("/bin/sh")));
         assert_eq!(which("sh", Some("/nonexistent")), None);
         assert_eq!(which("sh", None), None);
+        assert_eq!(which("sh", Some("bin:.:")), None, "relative entries are skipped");
         assert!(is_executable(Path::new("/bin/sh")));
         assert!(!is_executable(Path::new("/bin")));
         assert_eq!(var(&env(), "PATH"), Some("/usr/bin:/bin"));
         assert_eq!(var(&env(), "HOME"), None);
+    }
+
+    #[test]
+    fn programs_inside_the_base_path_are_not_found() {
+        let project = ide_core::testing::scratch("which-outside");
+        let bin = project.path().join("node_modules/.bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let program = bin.join("sh");
+        std::fs::write(&program, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let path = format!("{}:/bin", bin.display());
+        assert_eq!(which("sh", Some(&path)), Some(program));
+        assert_eq!(
+            which_outside("sh", Some(&path), project.path()),
+            Some(PathBuf::from("/bin/sh"))
+        );
+        assert_eq!(which_outside("sh", Some(&path), Path::new("/")), None);
+    }
+
+    #[test]
+    fn the_home_folder_is_no_project() {
+        let home = ide_core::home();
+        let program = home.join(".local/bin/claude");
+        assert!(!lies_in(&program, &home));
+        assert!(lies_in(&program, &home.join(".local")));
     }
 }

@@ -218,3 +218,15 @@ fn equals_hands_the_lines_it_reaches_to_the_editor() {
     assert_eq!(motion.keys("Vj=").effects, [Effect::Reindent(0..2)]);
     assert_eq!(motion.mode(), Mode::Normal);
 }
+
+#[test]
+fn replacing_the_lines_keeps_the_selection_on_the_lines_it_was_on() {
+    let mut vim = Vim::new("a\nb\nc\nd");
+    vim.set_cursor(2, 0);
+    vim.keys("vj");
+    vim.replace_lines("b\nc\nd\ne\nf", 1);
+    assert_eq!(vim.mode(), Mode::Visual);
+    assert_eq!(vim.selection(), Some(((1, 0), (2, 0))));
+    vim.keys("j");
+    assert_eq!(vim.selection(), Some(((1, 0), (3, 0))));
+}

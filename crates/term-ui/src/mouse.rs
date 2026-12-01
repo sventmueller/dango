@@ -100,8 +100,8 @@ fn whole_lines(lines: f64) -> i32 {
     if lines < 0.0 { -count } else { count }
 }
 
-static LINK_OPEN: term_base::lane::Lane =
-    term_base::lane::Lane::with_start("term-link-open", 2, 32, term_base::priority::user_initiated);
+static LINK_OPEN: ide_core::lane::Lane =
+    ide_core::lane::Lane::with_start("term-link-open", 2, 32, ide_core::priority::user_initiated);
 
 fn spot(view: &TerminalView, event: &NSEvent) -> Option<Spot> {
     spot_at(view, view.convertPoint_fromView(event.locationInWindow(), None))
@@ -171,7 +171,7 @@ fn report(view: &TerminalView, action: MouseAction, point: Point, event: &NSEven
 
 impl MouseState {
     pub(crate) fn mouse_down(&self, view: &TerminalView, event: &NSEvent) {
-        let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal mouse down"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("terminal mouse down"));
         if let Some(window) = view.window() {
             window.makeFirstResponder(Some(view));
         }
@@ -228,7 +228,7 @@ impl MouseState {
     }
 
     pub(crate) fn mouse_dragged(&self, view: &TerminalView, event: &NSEvent) {
-        let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal selection drag"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("terminal selection drag"));
         let Some(spot) = spot(view, event) else { return };
         if let Some(button) = self.reported.get() {
             if self.last_cell.replace(Some(spot.point)) != Some(spot.point) {
@@ -371,7 +371,7 @@ impl MouseState {
 
     /// The wheel and trackpad: the history, or the program when it takes the mouse or shows the alternate screen.
     pub(crate) fn scroll_wheel(&self, view: &TerminalView, event: &NSEvent) {
-        let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal scroll wheel"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("terminal scroll wheel"));
         let delta = event.scrollingDeltaY();
         let lines = if event.hasPreciseScrollingDeltas() {
             delta / view.metrics().cell_height
@@ -461,7 +461,7 @@ impl MouseState {
         let id = view.id();
         let path = named.clone();
         let result_path = named.clone();
-        let queued = term_base::lane::DISK.ask(
+        let queued = ide_core::lane::DISK.ask(
             move || existing_file(&path),
             move |result| {
                 let Some(found) = result else { return };
@@ -482,7 +482,7 @@ impl MouseState {
         );
         if queued.is_err() {
             self.files.borrow_mut().remove(&named);
-            term_base::diag::report("looking for a file under the pointer", "the disk lane is full");
+            ide_core::diag::report("looking for a file under the pointer", "the disk lane is full");
         }
     }
 

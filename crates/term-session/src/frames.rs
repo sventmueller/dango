@@ -7,8 +7,8 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use ide_core::LockIgnoringPoison;
 use polling::Poller;
-use term_base::LockIgnoringPoison;
 
 use crate::session::Shared;
 use crate::snapshot::Snapshot;

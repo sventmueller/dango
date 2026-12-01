@@ -11,12 +11,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-term-base.workspace = true
+ide-core.workspace = true
 base64.workspace = true
-term-process.workspace = true
+ide-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-term-base = { workspace = true, features = ["testing"] }
+ide-core = { workspace = true, features = ["testing"] }

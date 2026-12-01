@@ -4,7 +4,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use ide_process::{Supervisor, system::physical_footprint};
+use ide_core::system::physical_footprint;
+use ide_process::Supervisor;
 use ide_ui_agent::{Agent, AgentKey};
 
 use super::agent::tab_of;

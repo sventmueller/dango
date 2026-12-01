@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn subcommands_options_and_arguments_come_from_the_spec() {
-        let dir = term_base::testing::scratch("suggest-complete");
+        let dir = ide_core::testing::scratch("suggest-complete");
         let git = complete("git comm", &dir, &dir, true);
         assert_eq!(git.start, 4);
         assert!(texts(&git).contains(&"commit"), "{:?}", texts(&git));
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn a_command_after_sudo_completes_as_its_own_and_paths_where_the_spec_says() {
-        let dir = term_base::testing::scratch("suggest-complete-paths");
+        let dir = ide_core::testing::scratch("suggest-complete-paths");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("setup.sh"), "").unwrap();
         let sudo = complete("sudo git sta", &dir, &dir, true);
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_instant_stage_never_parses_and_names_the_spec_it_lacks() {
-        let dir = term_base::testing::scratch("suggest-complete-instant");
+        let dir = ide_core::testing::scratch("suggest-complete-instant");
         let first = complete("rustup to", &dir, &dir, false);
         if spec::cached("rustup").is_none() {
             assert_eq!(first.missing_spec.as_deref(), Some("rustup"));
@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn the_instant_stage_takes_names_from_the_last_listing_and_asks_for_another() {
-        let dir = term_base::testing::scratch("suggest-complete-listing");
+        let dir = ide_core::testing::scratch("suggest-complete-listing");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         let unlisted = complete("cat s", &dir, &dir, false);
         assert!(unlisted.candidates.is_empty(), "not listed yet");

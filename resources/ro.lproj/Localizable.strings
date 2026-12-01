@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "întrerupt la {} %";
 "angehalten" = "întrerupt";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Potrivire majuscule/minuscule";
 "Im Verlauf suchen" = "Căutați în istoric";
 "Nur ganze Wörter" = "Doar cuvinte întregi";

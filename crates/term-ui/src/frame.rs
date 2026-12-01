@@ -205,7 +205,7 @@ impl Screen {
         // often while output streams; the frame is taken again then, so the last one is never missed.
         if !self.rearm_pending.replace(true) {
             let id = view.id();
-            term_base::main_after(REARM_AFTER, move || {
+            ide_core::main_after(REARM_AFTER, move || {
                 if let Some(view) = crate::host::find(id) {
                     view.ivars().screen.rearm(&view);
                 }
@@ -332,7 +332,7 @@ impl Screen {
 
     /// Draws with Core Graphics, where there is no GPU and for pictures of the view.
     pub(crate) fn draw(&self, view: &TerminalView, dirty: NSRect) {
-        let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal frame"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("terminal frame"));
         let Some(context) = NSGraphicsContext::currentContext() else {
             return;
         };

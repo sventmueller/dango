@@ -35,9 +35,9 @@ pub(crate) struct KeyState {
     /// An input method or the text system answered the key being interpreted.
     answered: Cell<bool>,
     /// The interval from the first key since the last snapshot of the screen until the frame that draws the next one.
-    typed: RefCell<Option<term_base::signpost::Interval>>,
+    typed: RefCell<Option<ide_core::signpost::Interval>>,
     /// That interval once the snapshot is taken, until its frame is drawn.
-    typed_shown: RefCell<Option<term_base::signpost::Interval>>,
+    typed_shown: RefCell<Option<ide_core::signpost::Interval>>,
 }
 
 fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
@@ -211,7 +211,7 @@ impl KeyState {
         view.mark_key();
         let mut typed = self.typed.borrow_mut();
         if typed.is_none() {
-            *typed = term_base::signpost::begin(term_base::signpost::name!("term-key"));
+            *typed = ide_core::signpost::begin(ide_core::signpost::name!("term-key"));
         }
         drop(typed);
         ivars.screen.wake_cursor(view);

@@ -226,7 +226,7 @@ pub(in crate::editor) fn forget(view: &EditorTextView) {
 /// TextKit laid out the lines on screen: their fragments are read once for everyone, and what is drawn from them is
 /// drawn again where they moved.
 pub(in crate::editor) fn laid_out(view: &EditorTextView) {
-    let _interval = ide_process::signpost::begin(ide_process::signpost::name!("viewport"));
+    let _interval = ide_core::signpost::begin(ide_core::signpost::name!("viewport"));
     // The callback comes once the viewport is laid out; asking for layout from inside it would lay it out again.
     // Scrolling moves the screen, not the fragments: while it stays within what was read, nothing is read again.
     if fresh(view).is_some() {
@@ -452,7 +452,7 @@ pub(in crate::editor) fn follow(scroll: &NSScrollView, view: &EditorTextView) {
 }
 
 fn scrolled(view: &EditorTextView) {
-    let _interval = ide_process::signpost::begin(ide_process::signpost::name!("scroll"));
+    let _interval = ide_core::signpost::begin(ide_core::signpost::name!("scroll"));
     if let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
         gutter.follow(view);
     }

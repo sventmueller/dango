@@ -182,7 +182,7 @@ impl TerminalView {
         let Some(text) = self.ivars().field.input().map(InputField::text) else {
             return Vec::new();
         };
-        let (folder, home) = (self.cwd(), term_base::home());
+        let (folder, home) = (self.cwd(), ide_core::home());
         let completer = &self.ivars().completer;
         let known = |word: &str| completer.knows(word, &folder, &home);
         term_suggest::highlight(&text, &known)

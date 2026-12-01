@@ -108,7 +108,7 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
 /// The server of slot `source` of the window of `folder` published `diagnostics` for `uri`: the own agent keeps them in
 /// `state`, and the editors of the file show them.
 fn diagnostics_arrived(state: &LspState, folder: &Path, source: u64, uri: &Uri, diagnostics: &[Diagnostic]) {
-    let _interval = ide_process::signpost::begin(ide_process::signpost::name!("diagnostics"));
+    let _interval = ide_core::signpost::begin(ide_core::signpost::name!("diagnostics"));
     let Some(path) = uri::to_path(uri) else { return };
     state.lsp_diagnostics.publish(&path, diagnostics);
     for view in super::host::all_editors() {

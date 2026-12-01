@@ -201,7 +201,7 @@ impl TerminalView {
                 {
                     view.notify(&tf(
                         "Die Ausgabe ließ sich nicht sichern: {}",
-                        &[&term_base::explain::Explain::explain(&error)],
+                        &[&ide_core::explain::Explain::explain(&error)],
                     ));
                 }
             });

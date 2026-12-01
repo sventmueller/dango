@@ -163,7 +163,7 @@ impl Copilot {
         std::thread::Builder::new()
             .name("copilot-predict".into())
             .spawn(move || {
-                ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+                ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
                 queue.into_iter().for_each(|job| job());
             })?;
         let starting = (server.clone(), shared.clone());

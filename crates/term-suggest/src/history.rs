@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ide_core::LockIgnoringPoison;
+use ide_core::lane::DISK;
+use ide_core::redact::{MASK, redact};
 use rusqlite::{Connection, params};
-use term_base::LockIgnoringPoison;
-use term_base::lane::DISK;
-use term_base::redact::{MASK, redact};
 
 use crate::rank::{Context, Index};
 
@@ -435,7 +435,7 @@ impl Store {
         });
         if let Err(refused) = queued {
             self.busy.fetch_sub(1, Ordering::SeqCst);
-            term_base::diag::report(
+            ide_core::diag::report(
                 "keeping the command history",
                 format!("the disk lane refused: {refused:?}"),
             );
@@ -458,7 +458,7 @@ impl Store {
             if let Some(connection) = store.connection(&mut link)
                 && let Err(error) = write(connection, &batch)
             {
-                term_base::diag::report("writing the command history", error);
+                ide_core::diag::report("writing the command history", error);
             }
         });
         if !queued {
@@ -472,7 +472,7 @@ impl Store {
             *link = match connect(&self.path) {
                 Ok(connection) => Link::Open(connection),
                 Err(error) => {
-                    term_base::diag::report(
+                    ide_core::diag::report(
                         "opening the command history",
                         format!("{}: {error}", self.path.display()),
                     );
@@ -493,13 +493,13 @@ impl Store {
             return Vec::new();
         };
         if let Err(error) = prune(connection, IN_MEMORY) {
-            term_base::diag::report("pruning the command history", error);
+            ide_core::diag::report("pruning the command history", error);
         }
         if let Err(error) = mask_stored(connection) {
-            term_base::diag::report("masking the secrets of the command history", error);
+            ide_core::diag::report("masking the secrets of the command history", error);
         }
         read(connection, IN_MEMORY).unwrap_or_else(|error| {
-            term_base::diag::report("reading the command history", error);
+            ide_core::diag::report("reading the command history", error);
             Vec::new()
         })
     }

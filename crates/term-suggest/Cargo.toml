@@ -15,7 +15,7 @@ workspace = true
 fuzzing = []
 
 [dependencies]
-term-base.workspace = true
+ide-core.workspace = true
 libc.workspace = true
 memchr.workspace = true
 rusqlite = { version = "0.43", features = ["bundled"] }
@@ -25,4 +25,4 @@ toml.workspace = true
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-term-base = { workspace = true, features = ["testing"] }
+ide-core = { workspace = true, features = ["testing"] }

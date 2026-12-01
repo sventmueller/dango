@@ -108,7 +108,7 @@ pub(crate) fn watch(
     let stdout = spawned.stdout.take();
     let mut stderr = spawned.stderr.take();
     crate::util::spawn("docker-events", move || {
-        ide_process::priority::set_qos(ide_process::priority::Qos::Utility);
+        ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
         if let Some(stdout) = stdout {
             for read in BufReader::new(stdout).lines() {
                 match read {

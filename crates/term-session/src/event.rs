@@ -1,6 +1,6 @@
 //! What a terminal session reports to its owner.
 
-use term_base::Ending;
+use ide_core::Ending;
 pub use term_vt::scan::{Mark, Notification, Occasion, Progress, ProgressState, Urgency};
 pub use term_vt::term::status::{Kind as StatusKind, Record, State as ProgramState, app_of};
 pub use term_vt::{ShellReport, WorkingDirectory};

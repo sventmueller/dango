@@ -1,10 +1,10 @@
-//! Vim keys in the input field (F95, setting `input.vim`) without AppKit, carried out by `term-vim` as in copy mode.
+//! Vim keys in the input field (F95, setting `input.vim`) without AppKit, carried out by `ide-vim` as in copy mode.
 //! The field starts each command in Insert mode, where the text view types as always; Escape enters Normal mode on a
 //! copy of the field's text, and the keys of Normal and Visual mode move, change and select on that copy until one
 //! of them enters Insert mode again. Return sends from any mode, and `k` and `j` on the first and last line step
 //! through the history as in zsh's vi mode.
 
-use term_vim::{Effect, Mode, Vim};
+use ide_vim::{Effect, Mode, Vim};
 
 /// A key as the field's Vim mode reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl FieldVim {
 
     /// The field after `outcome` changed the copy of `before`: undo and redo go to the field's own history, and a key
     /// that entered Insert mode hands typing back to the text view.
-    fn after(&mut self, outcome: term_vim::Outcome, before: &str) -> Answer {
+    fn after(&mut self, outcome: ide_vim::Outcome, before: &str) -> Answer {
         let mut copy = None;
         let mut restored = None;
         for effect in outcome.effects {

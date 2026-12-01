@@ -1,6 +1,6 @@
 //! The selection with its colours and type styles (F114), for a copy that keeps the formatting.
 
-use term_base::LockIgnoringPoison;
+use ide_core::LockIgnoringPoison;
 
 use super::Session;
 use crate::snapshot::Rgb;

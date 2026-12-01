@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use term_base::LockIgnoringPoison;
+use ide_core::LockIgnoringPoison;
 
 use crate::disk;
 use crate::folders::Folders;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use term_base::LockIgnoringPoison;
+use ide_core::LockIgnoringPoison;
 
 use crate::disk;
 
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_folder_is_listed_again_once_it_changed() {
-        let dir = term_base::testing::scratch("suggest-folders");
+        let dir = ide_core::testing::scratch("suggest-folders");
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.txt"), "").unwrap();
         std::os::unix::fs::symlink(dir.join("sub"), dir.join("link")).unwrap();

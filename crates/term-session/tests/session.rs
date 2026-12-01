@@ -7,7 +7,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{Harness, command, gone_within, temporary};
-use term_base::Ending;
+use ide_core::Ending;
 use term_session::event::{Notification, Progress, ProgressState};
 use term_session::{
     Agent, CellFlags, CellSide, Clipboard, Event, Foreground, Key, Mark, NamedKey, Options, PasteAction, Point,
@@ -79,7 +79,7 @@ fn budget_closing_a_session_returns_at_once() {
     let started = Instant::now();
     harness.session.close();
     let took = started.elapsed();
-    term_base::perf::durations("term-session: closing a session", &[took]);
+    ide_core::perf::durations("term-session: closing a session", &[took]);
     assert!(gone_within(sleeper, Duration::from_secs(5)), "the job survived");
     assert!(took < Duration::from_millis(50), "close took {took:?}");
 }

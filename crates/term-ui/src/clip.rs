@@ -103,7 +103,7 @@ impl Process {
             )),
             Err(error) => view.notify(&tf(
                 "Das Bild ließ sich nicht einfügen: {}",
-                &[&term_base::explain::Explain::explain(error)],
+                &[&ide_core::explain::Explain::explain(error)],
             )),
             Ok(_) => {}
         }

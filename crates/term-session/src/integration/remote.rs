@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn the_shell_starts_in_the_folder_asked_for() {
-        let dir = term_base::testing::scratch("remote-command-folder");
+        let dir = ide_core::testing::scratch("remote-command-folder");
         let home = dir.join("home");
         std::fs::create_dir_all(home.join("my project")).unwrap();
         let fake = dir.join("zsh");
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn the_command_starts_each_shell_with_its_script_and_others_plain() {
-        let dir = term_base::testing::scratch("remote-command");
+        let dir = ide_core::testing::scratch("remote-command");
         let home = dir.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let tmp = dir.join("tmp");
@@ -185,7 +185,7 @@ mod tests {
     /// What `ssh` was called with by the integration's `ssh` for `args`, one call per line, its arguments separated
     /// by `|`; `config` is what `ssh -G` prints, and `tty` runs it in a terminal as a shell would.
     fn wrapped(args: &[&str], config: &str, tty: bool) -> Vec<String> {
-        let dir = term_base::testing::scratch("ssh-wrapper");
+        let dir = ide_core::testing::scratch("ssh-wrapper");
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let fake = bin.join("ssh");

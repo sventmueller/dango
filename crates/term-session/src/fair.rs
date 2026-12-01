@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use term_base::LockIgnoringPoison;
+use ide_core::LockIgnoringPoison;
 
 /// A mutex whose waiting thread gets the screen before the holder can take it again: the reader thread takes a
 /// lease while it parses a batch, so a snapshot waits for that batch at most rather than for a stream of them.

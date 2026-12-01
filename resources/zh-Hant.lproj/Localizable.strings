@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "已在 {} % 暫停";
 "angehalten" = "已暫停";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "符合大小寫";
 "Im Verlauf suchen" = "搜尋歷史記錄";
 "Nur ganze Wörter" = "僅限全字相符";

@@ -38,7 +38,7 @@ fn history() -> History {
 
 #[test]
 fn every_key_of_the_instant_stage_stays_within_two_milliseconds() {
-    let dir = term_base::testing::scratch("suggest-latency");
+    let dir = ide_core::testing::scratch("suggest-latency");
     std::fs::create_dir_all(dir.join("src/bin")).unwrap();
     let history = history();
     let context = Context {

@@ -6,15 +6,15 @@
 #[allow(dead_code, reason = "each test binary uses its own part of the shared helpers")]
 mod common;
 
+use ide_core::LockIgnoringPoison;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use term_base::LockIgnoringPoison;
 
 use common::{command, temporary};
-use term_base::{Ending, Processes, Spawner};
+use ide_core::{Ending, Processes, Spawner};
 use term_session::{Event, Session};
 
 /// Megabytes per run; a debug build of the emulator parses an order of magnitude slower than a release build.
@@ -102,7 +102,7 @@ fn run(draw_at_60_hz: bool) -> Run {
     } else {
         "while nobody draws"
     };
-    term_base::perf::value(
+    ide_core::perf::value(
         &format!("term-session: reading a large cat {name}"),
         "MB/s",
         false,

@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "σε παύση στο {} %";
 "angehalten" = "σε παύση";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Διάκριση πεζών-κεφαλαίων";
 "Im Verlauf suchen" = "Αναζήτηση στο ιστορικό κύλισης";
 "Nur ganze Wörter" = "Μόνο ολόκληρες λέξεις";

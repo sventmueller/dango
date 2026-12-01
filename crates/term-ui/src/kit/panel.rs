@@ -92,7 +92,7 @@ pub fn in_front(window: &objc2_app_kit::NSWindow) -> bool {
 
 /// `path` with the home folder written as `~`.
 pub fn display_path(path: &std::path::Path) -> String {
-    let home = term_base::home();
+    let home = ide_core::home();
     match path.strip_prefix(&home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
         Ok(rest) => format!("~/{}", rest.display()),
@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn paths_in_the_home_folder_start_with_a_tilde() {
-        let home = term_base::home();
+        let home = ide_core::home();
         assert_eq!(display_path(&home.join("Repos/x")), "~/Repos/x");
         assert_eq!(display_path(&home), "~");
         assert_eq!(display_path(std::path::Path::new("/opt/x")), "/opt/x");

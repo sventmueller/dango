@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "szüneteltetve {} %-nál";
 "angehalten" = "szüneteltetve";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Kis- és nagybetűk megkülönböztetése";
 "Im Verlauf suchen" = "Keresés az előzményekben";
 "Nur ganze Wörter" = "Csak teljes szavak";

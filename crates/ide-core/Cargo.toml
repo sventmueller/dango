@@ -1,7 +1,7 @@
 [package]
 name = "ide-core"
 version.workspace = true
-description = "Settings, folders, shortcuts and worker threads, without a window"
+description = "Identity, folders, settings, shortcuts, worker threads, main-thread hops, the login shell's environment and the process table, without a window"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -21,4 +21,10 @@ serde.workspace = true
 serde_json.workspace = true
 rustix = { version = "1.1.6", features = ["fs"] }
 splat-i18n.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+libc.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 ide-workspace-hack.workspace = true

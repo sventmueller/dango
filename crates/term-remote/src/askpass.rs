@@ -38,7 +38,7 @@ pub fn socket_path(dir: &Path) -> PathBuf {
     if path.as_os_str().len() <= MAX_SOCKET_PATH {
         return path;
     }
-    std::env::temp_dir().join(&term_base::identity().bundle_id).join(name)
+    std::env::temp_dir().join(&ide_core::identity().bundle_id).join(name)
 }
 
 /// Removes the sockets in `dir` whose process is gone, as a quit or a crash leaves them behind; those of instances
@@ -56,7 +56,7 @@ pub fn remove_stale(dir: &Path) {
         if let Some(pid) = pid
             && socket
             && pid != std::process::id()
-            && !term_base::system::exists(pid)
+            && !ide_core::system::exists(pid)
         {
             let _ = std::fs::remove_file(entry.path());
         }
@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_question_reaches_the_app_and_its_answer_the_helper() {
-        let dir = term_base::testing::scratch("remote-askpass");
+        let dir = ide_core::testing::scratch("remote-askpass");
         let path = dir.join("a.sock");
         let listener = Listener::start(path.clone(), |question| {
             let answer = (question.token == "t1").then(|| format!("answer to {}", question.prompt));
@@ -287,7 +287,7 @@ mod tests {
 
     #[test]
     fn only_the_sockets_of_processes_that_are_gone_are_removed() {
-        let dir = term_base::testing::scratch("askpass-stale");
+        let dir = ide_core::testing::scratch("askpass-stale");
         let own = Listener::start(socket_path(&dir), |question| question.answer(Some("own".into()))).unwrap();
         let gone = dir.join(format!("{SOCKET_PREFIX}{}", i32::MAX));
         drop(UnixListener::bind(&gone).unwrap());
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn a_client_that_says_nothing_does_not_hold_up_the_next_question() {
-        let dir = term_base::testing::scratch("remote-askpass-silent");
+        let dir = ide_core::testing::scratch("remote-askpass-silent");
         let listener = Listener::start(dir.join("s.sock"), |question| question.answer(Some("yes".into()))).unwrap();
         let _silent = UnixStream::connect(listener.path()).unwrap();
         let path = listener.path().to_path_buf();

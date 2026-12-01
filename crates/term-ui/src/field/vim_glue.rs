@@ -62,7 +62,7 @@ impl FieldText {
         }
         let key = key_of(event)?;
         let field = &view.ivars().field;
-        let normal = field.with_state(|state| state.vim.mode()) != term_vim::Mode::Insert;
+        let normal = field.with_state(|state| state.vim.mode()) != ide_vim::Mode::Insert;
         if normal && key == VimKey::Ctrl('c') {
             field.with_state(|state| state.vim.reset());
             self.set_text("");

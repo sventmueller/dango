@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn the_shell_runs_its_names_its_programs_and_paths() {
-        let dir = term_base::testing::scratch("suggest-runnable");
+        let dir = ide_core::testing::scratch("suggest-runnable");
         let bin = dir.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         let tool = bin.join("tool");

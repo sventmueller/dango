@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "pozastavené pri {} %";
 "angehalten" = "pozastavené";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Rozlišovať veľké a malé písmená";
 "Im Verlauf suchen" = "Hľadať v histórii";
 "Nur ganze Wörter" = "Iba celé slová";

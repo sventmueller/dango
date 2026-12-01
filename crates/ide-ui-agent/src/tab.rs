@@ -493,7 +493,7 @@ impl AgentTab {
 
     /// Shows the thread as `snapshot` has it and reacts to how its status moved.
     pub(super) fn absorb(&self, snapshot: impl Into<Arc<Thread>>, changes: &[Change]) {
-        let _interval = ide_process::signpost::begin(ide_process::signpost::name!("agent update"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("agent update"));
         let cx = crate::host::state();
         let snapshot: Arc<Thread> = snapshot.into();
         let refresh = super::refresh::Refresh::of(&snapshot, changes);

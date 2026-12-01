@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use ide_core::LockIgnoringPoison;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSArray, NSError, NSProcessInfo, NSString, NSURL};
@@ -15,7 +16,6 @@ use objc2_metal::{
     MTLBinaryArchive, MTLBinaryArchiveDescriptor, MTLDevice, MTLLibrary, MTLPipelineOption,
     MTLRenderPipelineDescriptor, MTLRenderPipelineState,
 };
-use term_base::LockIgnoringPoison;
 
 /// What the names of the archives begin with.
 const PREFIX: &str = "pipelines-";
@@ -104,7 +104,7 @@ impl Archive {
             .map_err(|error| io::Error::other(error.localizedDescription().to_string()))
             .and_then(|()| self.write(&held.0));
         if let Err(error) = kept {
-            term_base::diag::report("keeping a compiled pipeline for the next start", error);
+            ide_core::diag::report("keeping a compiled pipeline for the next start", error);
         }
         Ok(pipeline)
     }

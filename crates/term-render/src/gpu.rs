@@ -62,7 +62,7 @@ pub fn shared() -> Option<&'static Gpu> {
                 return None;
             }
             Gpu::new()
-                .map_err(|error| term_base::diag::report("drawing terminals with Metal", error))
+                .map_err(|error| ide_core::diag::report("drawing terminals with Metal", error))
                 .ok()
         })
         .as_ref()
@@ -71,8 +71,8 @@ pub fn shared() -> Option<&'static Gpu> {
 /// Sets up the Metal pipeline while the main thread sets up the app, from an earlier start's archive where it can.
 pub fn warm_up() {
     if std::env::var_os(CPU_ONLY).is_none() {
-        let _ = term_base::thread::detach("terminal Metal setup", || {
-            term_base::priority::user_initiated();
+        let _ = ide_core::thread::detach("terminal Metal setup", || {
+            ide_core::priority::user_initiated();
             objc2::rc::autoreleasepool(|_| {
                 let _ = shared();
             });
@@ -105,7 +105,7 @@ impl Gpu {
     fn new() -> Result<Gpu, GpuError> {
         let device = MTLCreateSystemDefaultDevice().ok_or(GpuError::NoDevice)?;
         let queue = device.newCommandQueue().ok_or(GpuError::NoQueue)?;
-        let folder = term_base::cache_dir().join("metal");
+        let folder = ide_core::cache_dir().join("metal");
         let archive = crate::archive::Archive::open(&device, &folder, &[SHADER, crate::objects::SHADER]);
         let library = crate::archive::library(&device, archive.as_ref(), SHADER, &["quad_vertex", "quad_fragment"])
             .map_err(|error| GpuError::Refused(error.localizedDescription().to_string()))?;

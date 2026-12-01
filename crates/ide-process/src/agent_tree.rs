@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::mem::{MaybeUninit, size_of};
 
-use crate::system;
+use ide_core::system;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Birth(u64, u64);

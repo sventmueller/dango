@@ -58,7 +58,7 @@ impl EditorTextView {
 }
 
 /// Runs `f` as the interval `name` on Instruments' Points of Interest track (SN-M1).
-pub(in crate::editor) fn step(name: ide_process::signpost::Name, f: impl FnOnce()) {
-    let _interval = ide_process::signpost::begin(name);
+pub(in crate::editor) fn step(name: ide_core::signpost::Name, f: impl FnOnce()) {
+    let _interval = ide_core::signpost::begin(name);
     f();
 }

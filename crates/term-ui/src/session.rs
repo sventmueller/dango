@@ -80,7 +80,7 @@ impl Process {
     /// The path `word` names, relative to the shell's working directory.
     pub(crate) fn named(&self, word: &str) -> PathBuf {
         match word.strip_prefix("~/") {
-            Some(rest) => term_base::home().join(rest),
+            Some(rest) => ide_core::home().join(rest),
             None => self.cwd.borrow().join(word),
         }
     }
@@ -132,10 +132,10 @@ impl Process {
                 }
             }
             Err(error) => {
-                term_base::diag::report("starting a terminal", &error);
+                ide_core::diag::report("starting a terminal", &error);
                 view.notify(&tf(
                     "Das Terminal konnte nicht starten: {}",
-                    &[&term_base::explain::Explain::explain(&error)],
+                    &[&ide_core::explain::Explain::explain(&error)],
                 ));
             }
         }

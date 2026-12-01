@@ -298,7 +298,7 @@ impl WindowController {
         if panel == Panel::Workspaces && !super::workspaces::enabled() {
             return;
         }
-        let _interval = ide_process::signpost::begin(ide_process::signpost::name!("panel"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("panel"));
         self.mark_action();
         if !self.panel_open() {
             self.set_panel_open(true);

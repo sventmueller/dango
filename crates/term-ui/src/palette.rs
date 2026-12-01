@@ -8,6 +8,7 @@ mod quick_open;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use ide_core::Cancel;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -20,7 +21,6 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSEdgeInsets, NSNotification, NSObject, NSObjectProtocol, NSRect};
 use splat_i18n::t;
-use term_base::Cancel;
 
 pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
@@ -500,7 +500,7 @@ fn choose(index: usize) {
     };
     close();
     // The handler is local to AppKit and may own the results it will open.
-    term_base::main_thread::after_frame(move || chosen(tag));
+    ide_core::main_thread::after_frame(move || chosen(tag));
 }
 
 /// Runs the entry in row `row` of the list.

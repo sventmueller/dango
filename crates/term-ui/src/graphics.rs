@@ -61,7 +61,7 @@ impl Loader for ViewLoader {
             Medium::Asset => None,
         };
         if read.is_none() {
-            term_base::diag::report("a program's image file", "could not or may not be read");
+            ide_core::diag::report("a program's image file", "could not or may not be read");
         }
         read
     }

@@ -1,55 +1,17 @@
-//! How hard the app's threads and the processes it starts compete for the processor: the terminal, agents' streams
-//! and language servers' replies before indexing and git, the agents themselves in the middle, and everything an agent
-//! starts, in whatever language, last, so the app stays quick while agents build. Nice values alone set that order:
-//! macOS's background state would also keep a process off the performance cores and throttle its disk access on an
-//! otherwise idle machine.
+//! The nice values of the processes the supervisor starts: agents in the middle and everything an agent starts, in
+//! whatever language, last, so the app stays quick while agents build. Nice values alone set that order: macOS's
+//! background state would also keep a process off the performance cores and throttle its disk access on an otherwise
+//! idle machine.
 
 use std::collections::HashSet;
 
+use ide_core::system::children;
+
 use crate::Kind;
-use crate::system::children;
 
 /// The short name of process `pid`.
 fn name(pid: u32) -> Option<String> {
-    crate::system::name(libc::c_int::try_from(pid).ok()?)
-}
-
-/// How much a thread's work matters to the user right now; a thread nobody sets one for runs at macOS's `default`,
-/// the same as every build tool an agent starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Qos {
-    /// Answers the user waits for: the terminal's output, an agent's stream, a language server's reply.
-    UserInitiated,
-    /// Work whose result shows later: indexing, git, watching files, waiting for processes.
-    Utility,
-    /// Upkeep nobody waits for, such as recovery copies.
-    Background,
-}
-
-/// Gives the calling thread `qos`.
-pub fn set_qos(qos: Qos) {
-    let class = match qos {
-        Qos::UserInitiated => libc::qos_class_t::QOS_CLASS_USER_INITIATED,
-        Qos::Utility => libc::qos_class_t::QOS_CLASS_UTILITY,
-        Qos::Background => libc::qos_class_t::QOS_CLASS_BACKGROUND,
-    };
-    // SAFETY: Changes only the calling thread's class; a refusal leaves it as it was.
-    unsafe { libc::pthread_set_qos_class_self_np(class, 0) };
-}
-
-/// `set_qos(Qos::UserInitiated)`, as a lane's start.
-pub fn user_initiated() {
-    set_qos(Qos::UserInitiated);
-}
-
-/// `set_qos(Qos::Utility)`, as a lane's start.
-pub fn utility() {
-    set_qos(Qos::Utility);
-}
-
-/// `set_qos(Qos::Background)`, as a lane's start.
-pub fn background() {
-    set_qos(Qos::Background);
+    ide_core::system::name(libc::c_int::try_from(pid).ok()?)
 }
 
 /// The nice value of the commands agents run: the lowest there is.
@@ -157,20 +119,6 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_gets_the_class_it_asks_for() {
-        let class = std::thread::spawn(|| {
-            set_qos(Qos::Utility);
-            let mut class = libc::qos_class_t::QOS_CLASS_UNSPECIFIED;
-            // SAFETY: Reads the calling thread's class into a local.
-            unsafe { libc::pthread_get_qos_class_np(libc::pthread_self(), &raw mut class, std::ptr::null_mut()) };
-            class as u32
-        })
-        .join()
-        .unwrap();
-        assert_eq!(class, libc::qos_class_t::QOS_CLASS_UTILITY as u32);
-    }
-
-    #[test]
     fn everything_an_agent_starts_yields_the_most() {
         // A stand-in agent: a helper, and a shell whose `sleep` started before the shell was lowered.
         let mut agent = Command::new("/bin/sh")
@@ -184,7 +132,9 @@ mod tests {
         while started.elapsed() < std::time::Duration::from_secs(5) {
             let below = children(pid);
             let shell = below.iter().copied().find(|&c| name(c).as_deref() == Some("zsh"));
-            if below.len() >= 2 && shell.is_some_and(|shell| !children(shell).is_empty()) {
+            // A child forked but not yet exec'd still carries its parent's name.
+            let sleeps = |pids: &[u32]| pids.iter().any(|&c| name(c).as_deref() == Some("sleep"));
+            if sleeps(&below) && shell.is_some_and(|shell| sleeps(&children(shell))) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));

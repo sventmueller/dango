@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn programs_come_from_the_path_outside_the_project_and_are_given_up_late() {
-        let dir = term_base::testing::scratch("suggest-sources");
+        let dir = ide_core::testing::scratch("suggest-sources");
         assert!(in_path("ls", &dir).is_some());
         assert!(path_folders(Path::new("/usr")).iter().all(|d| !d.starts_with("/usr")));
         let started = Instant::now();

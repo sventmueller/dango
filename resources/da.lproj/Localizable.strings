@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "sat på pause ved {} %";
 "angehalten" = "sat på pause";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Skeln mellem store og små bogstaver";
 "Im Verlauf suchen" = "Søg i historikken";
 "Nur ganze Wörter" = "Kun hele ord";

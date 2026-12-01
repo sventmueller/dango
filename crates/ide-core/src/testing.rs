@@ -128,6 +128,12 @@ impl io::Write for FailingWriter {
     }
 }
 
+/// Makes a named pipe at `path`, as a hostile folder may hold one where a file is expected.
+pub fn named_pipe(path: &Path) {
+    let made = std::process::Command::new("/usr/bin/mkfifo").arg(path).status();
+    assert!(made.is_ok_and(|status| status.success()), "mkfifo {}", path.display());
+}
+
 /// The CPU time of the calling thread, so other processes competing for the cores do not count against a budget.
 pub fn thread_time() -> std::time::Duration {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);

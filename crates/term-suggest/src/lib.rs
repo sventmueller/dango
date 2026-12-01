@@ -64,6 +64,6 @@ pub fn warm_spec(command: &str) {
         if let Ok(mut loading) = LOADING.lock() {
             loading.retain(|name| *name != command);
         }
-        term_base::diag::report("loading a completion spec", error);
+        ide_core::diag::report("loading a completion spec", error);
     }
 }

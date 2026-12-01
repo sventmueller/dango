@@ -244,7 +244,7 @@ fn ring(bells: Vec<Arc<Bell>>) {
 
 /// The reaper's thread: waits on the queue for as long as the app runs.
 fn serve(queue: libc::c_int) {
-    crate::priority::set_qos(crate::priority::Qos::Utility);
+    ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
     let mut events = [change(0, 0); BATCH];
     let sweep = libc::timespec {
         tv_sec: libc::time_t::try_from(SWEEP.as_secs()).unwrap_or(10),
@@ -337,7 +337,7 @@ fn wait_on_thread(mut child: Child, on_end: OnEnd) -> io::Result<()> {
     std::thread::Builder::new()
         .name(name)
         .spawn(move || {
-            crate::priority::set_qos(crate::priority::Qos::Utility);
+            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             let ending = child.wait().map_or(Ending::Unknown, ending);
             on_end(ending);
         })
@@ -429,8 +429,8 @@ pub(crate) fn wait_until(
 pub fn group_ends_within(group: i32, timeout: Duration) -> bool {
     wait_until(
         timeout,
-        || crate::system::group_members(group),
-        || !crate::system::group_exists(group),
+        || ide_core::system::group_members(group),
+        || !ide_core::system::group_exists(group),
     )
 }
 

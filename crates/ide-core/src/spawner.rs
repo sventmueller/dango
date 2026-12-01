@@ -1,5 +1,5 @@
-//! What a session needs of whoever keeps the app's child processes (E3). Tapa and Dango hand their supervisor over
-//! (`term_process::Supervisor`, Dango's own); [`Processes`] is the lean register for tests and examples without one.
+//! What a terminal session needs of whoever keeps the app's child processes: the app hands over its
+//! `ide_process::Supervisor`; [`Processes`] is the lean register for tests and examples without one.
 
 use std::collections::HashMap;
 use std::sync::Mutex;

@@ -206,7 +206,7 @@ impl SearchPanel {
         };
         self.model().spawned(cancel.clone(), progressive);
         let spawned = crate::util::spawn("ide-search", move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
             run(job, cancel);
         });
         if let Err(error) = spawned {

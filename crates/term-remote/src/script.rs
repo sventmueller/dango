@@ -82,7 +82,7 @@ mod tests {
 
     #[test]
     fn the_agent_starts_in_its_folder_with_its_arguments_and_variables() {
-        let dir = term_base::testing::scratch("remote-agent-script");
+        let dir = ide_core::testing::scratch("remote-agent-script");
         let folder = dir.join("my project");
         std::fs::create_dir_all(&folder).unwrap();
         let script = agent_script(

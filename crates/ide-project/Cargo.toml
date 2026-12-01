@@ -14,7 +14,6 @@ workspace = true
 
 [dependencies]
 ide-core = { path = "../ide-core" }
-ide-process.workspace = true
 grep-matcher = "0.1.10"
 grep-regex = "0.1.15"
 grep-searcher = "0.1.18"

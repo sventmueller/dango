@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use term_base::LockIgnoringPoison;
-use term_process::tail::{self, Tail};
-use term_process::{Ending, Kind, ProcessId, Supervisor};
+use ide_core::LockIgnoringPoison;
+use ide_process::tail::{self, Tail};
+use ide_process::{Ending, Kind, ProcessId, Supervisor};
 
 use crate::script::agent_script;
 use crate::{SSH, Target};
@@ -81,7 +81,7 @@ fn left_behind(name: &str, alone: bool) -> bool {
         .strip_prefix(SOCKET_PREFIX)
         .and_then(|rest| rest.split('-').next())
         .and_then(|pid| pid.parse::<u32>().ok());
-    owner.is_some_and(|pid| pid != std::process::id() && !term_base::system::exists(pid))
+    owner.is_some_and(|pid| pid != std::process::id() && !ide_core::system::exists(pid))
 }
 
 /// Runs `command` and says whether it succeeded within `limit`; one that takes longer ends with its process group.
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn opening_runs_no_ssh_on_the_calling_thread() {
-        let dir = term_base::testing::scratch("remote-open");
+        let dir = ide_core::testing::scratch("remote-open");
         let connection = held(&dir);
         std::fs::write(dir.join("c"), "").unwrap();
         let started = std::time::Instant::now();
@@ -561,7 +561,7 @@ mod tests {
 
     #[test]
     fn a_question_to_the_master_gives_up_at_its_limit() {
-        let dir = term_base::testing::scratch("remote-check");
+        let dir = ide_core::testing::scratch("remote-check");
         let connection = Connection {
             limit: Duration::from_millis(300),
             ..Arc::into_inner(held(&dir)).unwrap()
@@ -576,7 +576,7 @@ mod tests {
     #[test]
     fn sockets_of_instances_that_are_gone_are_ended_and_removed() {
         use std::os::unix::net::UnixListener;
-        let remote = term_base::testing::scratch("remote-stale");
+        let remote = ide_core::testing::scratch("remote-stale");
         let dir = remote.join("w");
         std::fs::create_dir_all(&dir).unwrap();
         let mut gone = Command::new("/usr/bin/true").spawn().unwrap();

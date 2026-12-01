@@ -9,11 +9,11 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Marks the start and end of the environment in the shell's output, which may also hold what its startup files print.
-const MARK: &str = "__IDE_ENV_7f3a__";
+pub const MARK: &str = "__IDE_ENV_7f3a__";
 
 /// The most the shell may print, startup files included, before it is given up on; the system caps a process's
 /// arguments and environment together far below this.
-const MOST_PRINTED: usize = 64 * 1024 * 1024;
+pub const MOST_PRINTED: usize = 64 * 1024 * 1024;
 
 /// Variables that describe the capturing shell itself, not the user's environment.
 const SESSION_ONLY: [&str; 4] = ["SHLVL", "PWD", "OLDPWD", "_"];
@@ -61,8 +61,9 @@ fn login_shell() -> Option<String> {
     }
 }
 
-/// The environment `shell` has as an interactive login shell in `dir`.
-pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(String, String)>, CaptureError> {
+/// The command that prints the environment `shell` has as an interactive login shell in `dir` between two marks,
+/// for [`parse`]; [`capture`] runs it on its own, `ide_process::shell_env` through the supervisor.
+pub fn command(shell: &Path, dir: &Path) -> Command {
     let script = format!(
         "cd {} 2>/dev/null; printf '%s' '{MARK}'; /usr/bin/env -0; printf '%s' '{MARK}'",
         quoted(dir)
@@ -72,8 +73,14 @@ pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(Strin
         .args(["-l", "-i", "-c", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0);
+        .stderr(Stdio::null());
+    command
+}
+
+/// The environment `shell` has as an interactive login shell in `dir`.
+pub fn capture(shell: &Path, dir: &Path, timeout: Duration) -> Result<Vec<(String, String)>, CaptureError> {
+    let mut command = command(shell, dir);
+    command.process_group(0);
     let mut child = command.spawn().map_err(CaptureError::Start)?;
     let group = i32::try_from(child.id()).unwrap_or(0);
     let stop = |child: &mut std::process::Child| {
@@ -129,8 +136,8 @@ fn quoted(path: &Path) -> String {
     format!("'{}'", path.to_string_lossy().replace('\'', r"'\''"))
 }
 
-/// The variables between the marks, without those of the shell session itself.
-fn parse(output: &[u8]) -> Option<Vec<(String, String)>> {
+/// The variables between the marks in what [`command`] printed, without those of the shell session itself.
+pub fn parse(output: &[u8]) -> Option<Vec<(String, String)>> {
     let text = String::from_utf8_lossy(output);
     let start = text.find(MARK)? + MARK.len();
     let end = text.rfind(MARK)?;

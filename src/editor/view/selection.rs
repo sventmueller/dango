@@ -1,7 +1,7 @@
 //! What follows a move of the selection (SN-T6): what shows at the caret at once, what only reads where it is once per
 //! frame, however often it moved in between.
 
-use ide_process::signpost::name;
+use ide_core::signpost::name;
 use objc2::DefinedClass;
 
 use super::EditorTextView;

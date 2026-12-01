@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
+use ide_core::testing::scratch;
 use objc2_metal::{MTLCreateSystemDefaultDevice, MTLPixelFormat};
-use term_base::testing::scratch;
 
 use super::*;
 
@@ -219,9 +219,9 @@ fn budget_a_cold_metal_cache_takes_the_shaders_from_the_archive() {
             .map(|sample| Duration::from_secs_f64(total(*sample) / 1000.0))
             .collect::<Vec<_>>()
     };
-    term_base::perf::durations("term-render: shaders from the archive", &durations(&archived));
-    term_base::perf::durations("term-render: shaders from Metal's cache", &durations(&cached));
-    term_base::perf::durations("term-render: shaders compiled cold", &durations(&[cold]));
+    ide_core::perf::durations("term-render: shaders from the archive", &durations(&archived));
+    ide_core::perf::durations("term-render: shaders from Metal's cache", &durations(&cached));
+    ide_core::perf::durations("term-render: shaders compiled cold", &durations(&[cold]));
     let median = |samples: &mut Vec<(f64, f64)>| {
         samples.sort_by(|a, b| total(*a).total_cmp(&total(*b)));
         samples[samples.len() / 2]

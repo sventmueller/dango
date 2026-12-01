@@ -44,8 +44,8 @@ impl term_ui::Host for TerminalHost {
         self.0.with(|cx| crate::terminal::opened(cx, window, what));
     }
 
-    fn spawner(&self) -> std::sync::Arc<dyn term_base::Spawner> {
-        std::sync::Arc::new(crate::terminal::Spawner::default())
+    fn spawner(&self) -> std::sync::Arc<dyn ide_core::Spawner> {
+        std::sync::Arc::new(ide_process::Supervisor::global().clone())
     }
 
     fn config(&self) -> Rc<term_config::Config> {

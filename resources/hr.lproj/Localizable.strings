@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "pauzirano na {} %";
 "angehalten" = "pauzirano";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Razlikuj velika i mala slova";
 "Im Verlauf suchen" = "Pretraži povijest";
 "Nur ganze Wörter" = "Samo cijele riječi";

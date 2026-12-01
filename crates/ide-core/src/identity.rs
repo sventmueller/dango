@@ -7,9 +7,9 @@ use std::sync::OnceLock;
 /// The product the crates serve.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Identity {
-    /// What users read, in messages, client names sent to agents and servers, and git authors.
+    /// What users read, in messages, client names sent to agents and servers, git authors and `TERM_PROGRAM`.
     pub name: String,
-    /// The product's version.
+    /// The product's version, also the value of `TERM_PROGRAM_VERSION`.
     pub version: String,
     /// The bundle identifier: the defaults domain, the keychain service and the name of the data folders.
     pub bundle_id: String,
