@@ -171,7 +171,7 @@ impl Own {
             rows.push(cells);
         }
         let cursor = terminal.cursor();
-        let offset = grid.display_offset;
+        let offset = grid.display_offset();
         let line = self.cursor_view_line(shown.as_deref(), cursor.line + offset);
         let (shape, blinking) = match terminal.cursor_shape() {
             Some((VtShape::Block, blink)) => (CursorShape::Block, blink),
@@ -180,7 +180,7 @@ impl Own {
             None => (CursorShape::Block, false),
         };
         let wide = grid
-            .rows
+            .rows()
             .get(cursor.line)
             .and_then(|row| row.cells.get(cursor.column))
             .is_some_and(|cell| cell.flags.contains(VtFlags::WIDE));
@@ -200,7 +200,7 @@ impl Own {
             },
             selection: self.highlight(),
             display_offset: offset,
-            history: grid.history.len(),
+            history: grid.history().len(),
             damage: Damage::Full,
             background: self.colour(palette, term_vt::term::colors::BACKGROUND),
             modes: self.input_modes(),
@@ -305,7 +305,7 @@ impl Own {
             Scroll::PageUp => grid.scroll_view(lines),
             Scroll::PageDown => grid.scroll_view(-lines),
             Scroll::Top => grid.scroll_view(isize::MAX / 2),
-            Scroll::Bottom => grid.display_offset = 0,
+            Scroll::Bottom => grid.set_display_offset(0),
         }
     }
 
@@ -396,13 +396,8 @@ impl Own {
         self.unfold_line(hit.start.line);
         let grid = self.terminal.grid_mut();
         if grid.view_of_global(hit.start.line).is_none() {
-            let index = usize::try_from(hit.start.line.saturating_sub(grid.dropped)).unwrap_or(0);
-            let middle = grid.lines() / 2;
-            grid.display_offset = grid
-                .history
-                .len()
-                .saturating_sub(index.saturating_sub(middle))
-                .min(grid.history.len());
+            let middle = grid.lines() as u64 / 2;
+            grid.scroll_view_to(hit.start.line.saturating_sub(middle));
         }
         Ok(crate::session::Found {
             count,

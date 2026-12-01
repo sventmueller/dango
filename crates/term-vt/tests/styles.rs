@@ -32,7 +32,7 @@ fn write(terminal: &mut Terminal, first: u32, lines: u32, width: u32) {
 fn logical_lines(terminal: &Terminal) -> Vec<Vec<(char, Color)>> {
     let grid = terminal.grid();
     let mut lines = vec![Vec::new()];
-    for index in 0..grid.history.len() + grid.lines() {
+    for index in 0..grid.history().len() + grid.lines() {
         let row = grid.row_in_all(index).unwrap();
         for cell in &row.cells {
             lines

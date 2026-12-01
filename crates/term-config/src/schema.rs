@@ -185,8 +185,8 @@ pub struct ThemeChoice {
 impl Default for ThemeChoice {
     fn default() -> ThemeChoice {
         ThemeChoice {
-            light: "Tapa Light".into(),
-            dark: "Tapa Dark".into(),
+            light: crate::theme::builtin_name(false),
+            dark: crate::theme::builtin_name(true),
             minimum_contrast: 1.0,
         }
     }

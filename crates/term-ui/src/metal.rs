@@ -20,15 +20,16 @@ thread_local! {
     static HIDDEN: RefCell<warm::Hidden> = RefCell::new(warm::Hidden::default());
 }
 
-pub(super) struct Metal {
-    pub(super) supported: bool,
+/// The GPU surface of a terminal view, while it has one.
+pub(crate) struct Metal {
+    supported: bool,
     surface: RefCell<Option<Surface>>,
     hidden_since: Cell<Option<Instant>>,
     /// Output came while the surface was out of view, which the view takes up once it shows.
     missed: Cell<bool>,
     /// How many frames of output the view took up on the main thread, for the self-test.
     #[cfg(feature = "selftest")]
-    pub(super) taken: Cell<u64>,
+    taken: Cell<u64>,
 }
 
 struct Surface {
@@ -37,7 +38,7 @@ struct Surface {
 }
 
 impl Metal {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             supported: term_render::gpu::shared().is_some(),
             surface: RefCell::new(None),
@@ -47,50 +48,47 @@ impl Metal {
             taken: Cell::new(0),
         }
     }
-}
 
-impl TerminalView {
-    pub(super) fn with_renderer<R>(&self, f: impl FnOnce(&Renderer) -> R) -> Option<R> {
-        self.ivars()
-            .metal
-            .surface
-            .borrow()
-            .as_ref()
-            .map(|surface| f(&surface.renderer))
+    /// Whether the Mac has a GPU the view draws with.
+    pub(crate) fn supported(&self) -> bool {
+        self.supported
     }
 
-    pub(super) fn has_renderer(&self) -> bool {
-        self.ivars().metal.surface.borrow().is_some()
+    pub(crate) fn with_renderer<R>(&self, f: impl FnOnce(&Renderer) -> R) -> Option<R> {
+        self.surface.borrow().as_ref().map(|surface| f(&surface.renderer))
+    }
+
+    pub(crate) fn has_renderer(&self) -> bool {
+        self.surface.borrow().is_some()
     }
 
     /// Whether the terminal shows: in the selected tab of a window that is on screen and not covered entirely.
-    pub(super) fn in_front(&self) -> bool {
-        !self.isHiddenOrHasHiddenAncestor()
-            && self.window().is_some_and(|window| {
+    fn in_front(view: &TerminalView) -> bool {
+        !view.isHiddenOrHasHiddenAncestor()
+            && view.window().is_some_and(|window| {
                 crate::kit::window_in_front(&window)
                     && window.occlusionState().contains(NSWindowOcclusionState::Visible)
             })
     }
 
-    pub(super) fn update_surface_visibility(&self) {
-        let metal = &self.ivars().metal;
-        if !metal.supported {
+    pub(crate) fn update_surface_visibility(&self, view: &TerminalView) {
+        if !self.supported {
             return;
         }
-        if self.in_front() {
-            if metal.hidden_since.take().is_some() {
-                HIDDEN.with(|hidden| hidden.borrow_mut().forget(self.id()));
+        if Self::in_front(view) {
+            if self.hidden_since.take().is_some() {
+                HIDDEN.with(|hidden| hidden.borrow_mut().forget(view.id()));
                 self.with_renderer(|renderer| renderer.set_visible(true));
-                self.take_missed();
+                self.take_missed(view);
             } else if !self.has_renderer() {
-                self.start_surface();
+                self.start_surface(view);
             }
-        } else if self.has_renderer() && metal.hidden_since.get().is_none() {
-            let id = self.id();
+        } else if self.has_renderer() && self.hidden_since.get().is_none() {
+            let id = view.id();
             let since = Instant::now();
-            metal.hidden_since.set(Some(since));
+            self.hidden_since.set(Some(since));
             self.with_renderer(|renderer| renderer.set_visible(false));
-            let cooled = HIDDEN.with(|hidden| hidden.borrow_mut().hide(id, self.place(), since));
+            let cooled = HIDDEN.with(|hidden| hidden.borrow_mut().hide(id, place(view), since));
             term_base::main_after(warm::PARK_AFTER, move || check_parking(id, since));
             for view in cooled {
                 if let Some(since) = crate::find(view).and_then(|view| view.ivars().metal.hidden_since.get()) {
@@ -102,74 +100,83 @@ impl TerminalView {
 
     /// Whether the terminal keeps its surface out of view, where the render thread takes the frames on its own and the
     /// view does nothing on the main thread per frame of output until it shows again.
-    pub(super) fn warm_out_of_view(&self) -> bool {
-        self.ivars().metal.hidden_since.get().is_some()
+    pub(crate) fn warm_out_of_view(&self) -> bool {
+        self.hidden_since.get().is_some()
     }
 
     /// Output came while the terminal was out of view; its frame waits until it shows.
-    pub(super) fn miss_frame(&self) {
-        self.ivars().metal.missed.set(true);
+    pub(crate) fn miss_frame(&self) {
+        self.missed.set(true);
     }
 
     /// The terminal shows again: it takes up the frame that waited, which also re-arms the session's redraw event.
-    fn take_missed(&self) {
-        if self.ivars().metal.missed.replace(false) {
-            self.frame_published();
+    fn take_missed(&self, view: &TerminalView) {
+        if self.missed.replace(false) {
+            view.ivars().screen.frame_published(view);
         }
     }
 
-    /// How many frames of output the view took up on the main thread, for the self-test.
     #[cfg(feature = "selftest")]
-    pub fn frames_taken(&self) -> u64 {
-        self.ivars().metal.taken.get()
+    pub(crate) fn count_taken(&self) {
+        self.taken.set(self.taken.get() + 1);
     }
 
-    /// The tab group and window the terminal is in, for which surfaces stay warm.
-    fn place(&self) -> Option<warm::Place> {
-        let window = self.window()?;
-        let address = Retained::as_ptr(&window).addr();
-        let group = window
-            .tabGroup()
-            .map_or(address, |group| Retained::as_ptr(&group).addr());
-        Some(warm::Place { group, window: address })
-    }
-
-    fn start_surface(&self) {
-        let (Some(layer), Some(parent)) = (term_render::gpu::layer(), self.layer()) else {
+    fn start_surface(&self, view: &TerminalView) {
+        let (Some(layer), Some(parent)) = (term_render::gpu::layer(), view.layer()) else {
             return;
         };
         let renderer = Renderer::new(&layer);
-        let _ = self.fonts();
-        renderer.set_face(self.render_face());
-        renderer.set_theme(self.ivars().theme.borrow().clone());
+        let appearance = &view.ivars().appearance;
+        let _ = appearance.fonts(view);
+        renderer.set_face(appearance.face());
+        renderer.set_theme(appearance.theme().clone());
         layer.setContentsGravity(constant!(objc2_quartz_core::kCAGravityTopLeft));
         parent.addSublayer(&layer);
-        self.ivars().metal.surface.replace(Some(Surface { renderer, layer }));
-        self.redraw_layer();
-        self.connect_renderer();
-        self.repaint();
-        self.with_renderer(|renderer| renderer.attach(self));
+        self.surface.replace(Some(Surface { renderer, layer }));
+        let screen = &view.ivars().screen;
+        screen.redraw_layer(view);
+        self.connect_renderer(view);
+        screen.repaint(view);
+        self.with_renderer(|renderer| renderer.attach(view));
     }
 
-    pub(super) fn connect_renderer(&self) {
+    pub(crate) fn connect_renderer(&self, view: &TerminalView) {
         self.with_renderer(|renderer| {
-            if let Some(source) = self.with_session(|session| session.render_to_when_ready(renderer.sink())) {
+            if let Some(source) = view.with_session(|session| session.render_to_when_ready(renderer.sink())) {
                 renderer.set_source(source);
             }
         });
     }
 
-    fn park_surface(&self) {
-        let surface = self.ivars().metal.surface.borrow_mut().take();
+    fn park_surface(&self, view: &TerminalView) {
+        let surface = self.surface.borrow_mut().take();
         // The surface that comes back takes the screen anew and re-arms the redraw event.
-        self.ivars().metal.missed.set(false);
+        self.missed.set(false);
         if let Some(surface) = surface {
-            self.with_session(Session::detach_renderer);
+            view.with_session(Session::detach_renderer);
             surface.layer.removeFromSuperlayer();
-            self.ivars().screen.borrow_mut().take();
-            self.ivars().state.stale.set(true);
+            view.ivars().screen.forget();
+            view.ivars().state.stale.set(true);
         }
     }
+}
+
+impl TerminalView {
+    /// How many frames of output the view took up on the main thread, for the self-test.
+    #[cfg(feature = "selftest")]
+    pub fn frames_taken(&self) -> u64 {
+        self.ivars().metal.taken.get()
+    }
+}
+
+/// The tab group and window the terminal is in, for which surfaces stay warm.
+fn place(view: &TerminalView) -> Option<warm::Place> {
+    let window = view.window()?;
+    let address = Retained::as_ptr(&window).addr();
+    let group = window
+        .tabGroup()
+        .map_or(address, |group| Retained::as_ptr(&group).addr());
+    Some(warm::Place { group, window: address })
 }
 
 /// Parks the surface of terminal `id`, out of view since `since`, once its time came, or looks again then.
@@ -182,11 +189,11 @@ fn check_parking(id: u64, since: Instant) {
     if metal.hidden_since.get() != Some(since) {
         return;
     }
-    if view.in_front() {
+    if Metal::in_front(&view) {
         metal.hidden_since.set(None);
         HIDDEN.with(|hidden| hidden.borrow_mut().forget(id));
-        view.with_renderer(|renderer| renderer.set_visible(true));
-        view.take_missed();
+        metal.with_renderer(|renderer| renderer.set_visible(true));
+        metal.take_missed(&view);
         return;
     }
     let park_at = HIDDEN
@@ -199,5 +206,5 @@ fn check_parking(id: u64, since: Instant) {
     }
     metal.hidden_since.set(None);
     HIDDEN.with(|hidden| hidden.borrow_mut().forget(id));
-    view.park_surface();
+    metal.park_surface(&view);
 }

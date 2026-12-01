@@ -1,6 +1,7 @@
 //! Entry points for the fuzz targets in `fuzz/`.
 
 use crate::scan::Scanner;
+use base64::Engine as _;
 
 /// Feeds `bytes` to the scanner in pieces of the size the first byte picks, and checks that the pieces find exactly
 /// the marks the whole output finds at once.
@@ -53,13 +54,13 @@ pub fn terminal(bytes: &[u8]) {
 fn look_through(terminal: &mut crate::Terminal, pick: u8) {
     use crate::search::{self, Options};
     use crate::selection::{Anchor, Kind, Selection, Side};
-    let history = terminal.grid().history.len();
+    let history = terminal.grid().history().len();
     let back = usize::from(pick) * 37 % (history + 1);
     terminal.grid_mut().scroll_view(isize::try_from(back).unwrap_or(0));
     snapshot(terminal);
     let grid = terminal.grid();
     let last = grid.global_of_view(grid.lines() - 1);
-    let first = last.saturating_sub(u64::from(pick) * 8).max(grid.dropped);
+    let first = last.saturating_sub(u64::from(pick) * 8).max(grid.dropped());
     let selection = Selection {
         kind: [Kind::Simple, Kind::Block, Kind::Word, Kind::Line][usize::from(pick % 4)],
         start: (
@@ -112,7 +113,7 @@ fn snapshot(terminal: &crate::Terminal) {
     }
     let _ = terminal.visible_images();
     let _ = terminal.visible_objects();
-    let _ = terminal.marks();
+    let _ = terminal.shell().marks();
 }
 
 /// Reads `bytes` as kitty graphics commands and the text between them, so that only a panic, a hang or a runaway
@@ -144,7 +145,7 @@ pub fn graphics(bytes: &[u8]) {
                 let format = ["obj", "stl", "glb"][usize::from(format % 3)];
                 let register = format!(
                     "\x1b_ratty;g;r;id=1;fmt={format};source=payload;more=0;{}\x1b\\",
-                    encode(payload)
+                    base64::engine::general_purpose::STANDARD.encode(payload)
                 );
                 terminal.advance(register.as_bytes());
                 terminal.advance(b"\x1b_ratty;g;p;id=1;row=2;col=3;w=4;h=2;animate=1\x1b\\");
@@ -153,7 +154,10 @@ pub fn graphics(bytes: &[u8]) {
             Some((0xfa, rest)) => {
                 let (format, payload) = rest.split_first().map_or((0, &[][..]), |(&f, p)| (f, p));
                 let format = ["glyf", "colrv0", "colrv1"][usize::from(format % 3)];
-                let command = format!("\x1b_25a1;r;cp=100000;fmt={format};{}\x1b\\", encode(payload));
+                let command = format!(
+                    "\x1b_25a1;r;cp=100000;fmt={format};{}\x1b\\",
+                    base64::engine::general_purpose::STANDARD.encode(payload)
+                );
                 terminal.advance(command.as_bytes());
                 let _ = terminal.glossary();
             }
@@ -172,7 +176,7 @@ pub fn graphics(bytes: &[u8]) {
                 command.extend_from_slice(arguments);
                 if let Some(file) = file {
                     command.push(b':');
-                    command.extend_from_slice(encode(file).as_bytes());
+                    command.extend_from_slice(base64::engine::general_purpose::STANDARD.encode(file).as_bytes());
                 }
                 command.push(0x07);
                 terminal.advance(&command);
@@ -186,7 +190,7 @@ pub fn graphics(bytes: &[u8]) {
                 command.extend_from_slice(control);
                 if let Some(payload) = payload {
                     command.push(b';');
-                    command.extend_from_slice(encode(payload).as_bytes());
+                    command.extend_from_slice(base64::engine::general_purpose::STANDARD.encode(payload).as_bytes());
                 }
                 command.extend_from_slice(b"\x1b\\");
                 terminal.advance(&command);
@@ -225,19 +229,4 @@ impl crate::graphics::Loader for AnyFile {
         let (w, h) = (u32::from(w % 64) + 1, u32::from(h % 64) + 1);
         crate::graphics::Pixels::new(w, h, vec![200; usize::try_from(w * h * 4).ok()?])
     }
-}
-
-fn encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..=chunk.len() {
-            out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap_or(0)]));
-        }
-    }
-    out
 }

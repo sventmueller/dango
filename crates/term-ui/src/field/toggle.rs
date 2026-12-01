@@ -71,12 +71,16 @@ impl FieldToggle {
             crate::kit::main_soon(move || crate::host().changed(view, crate::Change::Field));
         }
     }
+
+    pub(crate) fn shown(&self) -> Option<Look> {
+        self.shown.get()
+    }
 }
 
 impl TerminalView {
     /// What the input field's switch shows for this session.
     pub fn field_look(&self) -> Look {
-        self.ivars().field_toggle.shown.get().unwrap_or(Look::NoIntegration)
+        self.ivars().field.look()
     }
 }
 

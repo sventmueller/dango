@@ -5,31 +5,20 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use term_base::small_file::{self, Links};
-
-/// The longest of git's pointer files read, such as `HEAD`, `commondir` or a worktree's `.git`.
-const MAX_POINTER: u64 = 4096;
+use term_base::git_files::{self, Found};
 
 thread_local! {
     /// The branches the main thread read in this turn of its run loop, by folder.
     static THIS_TURN: RefCell<Option<HashMap<PathBuf, Option<String>>>> = const { RefCell::new(None) };
 }
 
-/// The `.git` folder of the repository `folder` is in, following a worktree's or submodule's `gitdir:` file.
+/// The repository `folder` is in, following a worktree's or submodule's `gitdir:` file.
+fn found(folder: &Path) -> Option<Found> {
+    git_files::find(folder).ok().flatten()
+}
+
 fn git_dir(folder: &Path) -> Option<PathBuf> {
-    let mut at = Some(folder);
-    while let Some(dir) = at {
-        let candidate = dir.join(".git");
-        if candidate.is_dir() {
-            return Some(candidate);
-        }
-        if candidate.is_file() {
-            let text = pointer(&candidate)?;
-            return Some(relative_to(dir, gitdir_of(&text)?));
-        }
-        at = dir.parent();
-    }
-    None
+    found(folder).map(|found| found.git_dir)
 }
 
 /// The branch checked out in the repository `folder` is in; the first seven digits of the commit when none is. The main
@@ -65,11 +54,10 @@ pub struct Worktree {
 /// The working trees of the repository `folder` is in, the main one first, from `.git/worktrees` as `git worktree`
 /// keeps them.
 pub fn worktrees(folder: &Path) -> Vec<Worktree> {
-    let Some(dir) = git_dir(folder) else {
+    let Some(found) = found(folder) else {
         return Vec::new();
     };
-    let common = pointer(&dir.join("commondir")).map_or_else(|| dir.clone(), |text| relative_to(&dir, text.trim()));
-    let common = common.canonicalize().unwrap_or(common);
+    let common = found.common.canonicalize().unwrap_or(found.common);
     let mut found = Vec::new();
     if common.file_name().is_some_and(|name| name == ".git")
         && let Some(main) = common.parent()
@@ -87,7 +75,7 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
         let Some(gitdir) = pointer(&entry.join("gitdir")) else {
             continue;
         };
-        let file = relative_to(&entry, gitdir.trim());
+        let file = git_files::relative_to(&entry, git_files::git_path(&gitdir));
         if let Some(folder) = file.parent() {
             found.push(Worktree {
                 folder: folder.to_path_buf(),
@@ -98,23 +86,9 @@ pub fn worktrees(folder: &Path) -> Vec<Worktree> {
     found
 }
 
-/// The folder a worktree's or submodule's `.git` file `text` points to, as written there.
-pub(crate) fn gitdir_of(text: &str) -> Option<&str> {
-    Some(text.trim().strip_prefix("gitdir:")?.trim())
-}
-
-pub(crate) fn relative_to(dir: &Path, path: &str) -> PathBuf {
-    let path = Path::new(path);
-    if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        dir.join(path)
-    }
-}
-
 /// The text of one of git's small files in `.git`, which in a folder from elsewhere may be a pipe, a device or huge.
 fn pointer(path: &Path) -> Option<String> {
-    small_file::read_to_string(path, MAX_POINTER, Links::Refuse).ok()
+    git_files::pointer(path).ok().flatten()
 }
 
 fn head_branch(git_dir: &Path) -> Option<String> {

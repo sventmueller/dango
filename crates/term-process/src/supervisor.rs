@@ -28,13 +28,14 @@ pub enum Kind {
     Git,
     /// A debug adapter, such as lldb-dap.
     DebugAdapter,
-    /// A test run of the Tests panel (E110).
+    /// A test run of the Tests panel (Dango E110).
     Test,
     /// Anything else, such as an installer.
     Tool,
     /// A command an agent runs through the app, such as the own agent's shell tool.
     AgentCommand,
-    /// A check a work order must pass, such as its `make check`, run by the orchestrator in the gate sandbox (E187).
+    /// A check a work order must pass, such as its `make check`, run by the orchestrator in the gate sandbox (Dango
+    /// E187).
     Gate,
 }
 

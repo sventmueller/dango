@@ -37,8 +37,8 @@ impl Own {
             return None;
         }
         let grid = self.terminal.grid();
-        let last = grid.global(grid.history.len() + grid.lines() - 1);
-        live_prompt(&self.block_list(), self.terminal.main_cursor_line(), last)
+        let last = grid.global(grid.history().len() + grid.lines() - 1);
+        live_prompt(&self.block_list(), self.terminal.shell().main_cursor_line(), last)
     }
 }
 
@@ -88,14 +88,24 @@ mod tests {
     #[test]
     fn only_a_prompt_that_waits_for_input_is_left_out() {
         let mut terminal = Terminal::new(Size { columns: 20, lines: 4 }, 100);
-        assert_eq!(live_prompt(&terminal.blocks(), 0, 3), None, "no marks");
+        assert_eq!(live_prompt(&terminal.shell().blocks(), 0, 3), None, "no marks");
         terminal.advance(b"\x1b]133;A\x07$ ");
-        assert_eq!(live_prompt(&terminal.blocks(), 0, 3), None, "the prompt is still drawn");
+        assert_eq!(
+            live_prompt(&terminal.shell().blocks(), 0, 3),
+            None,
+            "the prompt is still drawn"
+        );
         terminal.advance(b"\x1b]133;B\x07");
-        assert_eq!(live_prompt(&terminal.blocks(), 0, 3), Some(LivePrompt::Drop(0, 0)));
-        assert_eq!(live_prompt(&terminal.blocks(), 3, 3), Some(LivePrompt::Pull(0, 3)));
+        assert_eq!(
+            live_prompt(&terminal.shell().blocks(), 0, 3),
+            Some(LivePrompt::Drop(0, 0))
+        );
+        assert_eq!(
+            live_prompt(&terminal.shell().blocks(), 3, 3),
+            Some(LivePrompt::Pull(0, 3))
+        );
         terminal.advance(b"ls\r\n\x1b]133;C\x07");
-        assert_eq!(live_prompt(&terminal.blocks(), 1, 3), None, "the command runs");
+        assert_eq!(live_prompt(&terminal.shell().blocks(), 1, 3), None, "the command runs");
     }
 
     #[test]
@@ -110,7 +120,7 @@ mod tests {
         assert_eq!(rows(&own), ["c0.0", "c0.1", "$ c1", "c1.0"]);
         own.scroll(Scroll::Lines(-1));
         assert_eq!(rows(&own), ["c0.1", "$ c1", "c1.0", "c1.1"]);
-        assert_eq!(own.terminal.grid().display_offset, 0);
+        assert_eq!(own.terminal.grid().display_offset(), 0);
         own.hide_prompt = false;
         assert_eq!(rows(&own), ["$ c1", "c1.0", "c1.1", "$"]);
     }

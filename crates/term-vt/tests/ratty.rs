@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+use base64::Engine as _;
 use std::sync::Arc;
 
 use term_vt::graphics::{Loader, Medium, Pixels};
@@ -23,25 +24,6 @@ impl Loader for StandIn {
     fn decode(&self, _bytes: &[u8]) -> Option<Pixels> {
         None
     }
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap()]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
 }
 
 fn terminal() -> Terminal {
@@ -74,7 +56,7 @@ fn support_says_what_is_taken() {
 #[test]
 fn a_model_in_chunks_is_placed_around_its_cell_and_replaces_what_it_overlaps() {
     let mut terminal = terminal();
-    let encoded = base64(TETRAHEDRON);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON);
     let (first, rest) = encoded.split_at(16);
     send(
         &mut terminal,
@@ -135,7 +117,10 @@ fn objects_scroll_with_their_row_and_cameras_keep_their_presets() {
     let mut terminal = terminal();
     send(
         &mut terminal,
-        &format!("r;id=1;fmt=obj;source=payload;more=0;{}", base64(TETRAHEDRON)),
+        &format!(
+            "r;id=1;fmt=obj;source=payload;more=0;{}",
+            base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON)
+        ),
     );
     send(&mut terminal, "p;id=1;row=3;col=1;w=1;h=1");
     terminal.advance(b"\x1b[6;1H\n\n");
@@ -159,7 +144,7 @@ fn objects_scroll_with_their_row_and_cameras_keep_their_presets() {
 #[test]
 fn past_the_most_loads_in_flight_the_oldest_goes() {
     let mut terminal = terminal();
-    let encoded = base64(TETRAHEDRON);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON);
     for id in 1..=5 {
         send(
             &mut terminal,
@@ -180,7 +165,10 @@ fn past_the_most_bytes_in_flight_the_oldest_load_goes() {
     let mut terminal = terminal();
     send(
         &mut terminal,
-        &format!("r;id=1;fmt=obj;source=payload;more=1;{}", base64(TETRAHEDRON)),
+        &format!(
+            "r;id=1;fmt=obj;source=payload;more=1;{}",
+            base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON)
+        ),
     );
     // Three chunks for a second model that just fits a model's limit, but not beside the first one.
     let chunk = "A".repeat(15 << 20);
@@ -198,7 +186,10 @@ fn an_animated_object_out_of_view_asks_for_no_frames() {
     let mut terminal = terminal();
     send(
         &mut terminal,
-        &format!("r;id=1;fmt=obj;source=payload;more=0;{}", base64(TETRAHEDRON)),
+        &format!(
+            "r;id=1;fmt=obj;source=payload;more=0;{}",
+            base64::engine::general_purpose::STANDARD.encode(TETRAHEDRON)
+        ),
     );
     send(&mut terminal, "p;id=1;row=0;col=1;w=1;h=1;animate=1");
     assert!(terminal.next_animation().is_some());

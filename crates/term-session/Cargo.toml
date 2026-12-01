@@ -16,14 +16,12 @@ fuzzing = ["term-vt/fuzzing"]
 
 [dependencies]
 term-base.workspace = true
+base64.workspace = true
 term-vt.workspace = true
 libc.workspace = true
-memchr.workspace = true
 polling.workspace = true
 term-workspace-hack.workspace = true
 
 [dev-dependencies]
 term-base = { workspace = true, features = ["testing"] }
 term-vt.workspace = true
-term-fuzz.workspace = true
-proptest = "1.12.0"

@@ -37,20 +37,20 @@ impl Own {
     fn cached<R>(&self, f: impl FnOnce(&Cached) -> R) -> R {
         let terminal = &self.terminal;
         let size = terminal.size();
-        let key = (terminal.marks_version(), size.columns, size.lines);
+        let key = (terminal.shell().marks_version(), size.columns, size.lines);
         let mut cache = self.blocks.cache.borrow_mut();
         let cached = match cache.take() {
             Some(cached) if cached.key == key => cached,
             _ => Cached {
                 key,
-                blocks: Arc::new(terminal.blocks()),
-                bookmarks: Arc::new(terminal.bookmark_lines()),
+                blocks: Arc::new(terminal.shell().blocks()),
+                bookmarks: Arc::new(terminal.shell().bookmark_lines()),
                 hidden: None,
             },
         };
         let cached = cache.insert(cached);
         if cached.hidden.is_none() && !self.blocks.folded.is_empty() {
-            let newest = terminal.main_cursor_line();
+            let newest = terminal.shell().main_cursor_line();
             let ranges = cached
                 .blocks
                 .iter()
@@ -107,8 +107,8 @@ impl Own {
         let grid = self.terminal.grid();
         let mut lines = match hidden {
             Some(hidden) => {
-                let first = grid.dropped;
-                let last = grid.global(grid.history.len() + grid.lines() - 1);
+                let first = grid.dropped();
+                let last = grid.global(grid.history().len() + grid.lines() - 1);
                 hidden.view(grid.global_of_view(0), first, last, grid.lines())
             }
             None => (0..grid.lines()).map(|line| grid.global_of_view(line)).collect(),
@@ -137,7 +137,7 @@ impl Own {
     pub(crate) fn cursor_view_line(&self, shown: Option<&[u64]>, line: usize) -> usize {
         let Some(shown) = shown else { return line };
         let grid = self.terminal.grid();
-        let global = grid.global(grid.history.len() + self.terminal.cursor().line);
+        let global = grid.global(grid.history().len() + self.terminal.cursor().line);
         shown.binary_search(&global).unwrap_or(grid.lines())
     }
 
@@ -187,16 +187,15 @@ impl Own {
             Scroll::Top | Scroll::Bottom => return false,
         };
         let grid = self.terminal.grid_mut();
-        let first = grid.dropped;
-        let last = grid.global(grid.history.len() + grid.lines() - 1);
+        let first = grid.dropped();
+        let last = grid.global(grid.history().len() + grid.lines() - 1);
         let top = hidden.step(shown.first().copied().unwrap_or(first), steps, first, last);
         let at_end = hidden.view(top, first, last, grid.lines()).last().copied() == hidden.shown_until(last, first);
-        let index = usize::try_from(top - first).unwrap_or(usize::MAX);
-        grid.display_offset = if at_end {
-            0
+        if at_end {
+            grid.set_display_offset(0);
         } else {
-            grid.history.len().saturating_sub(index)
-        };
+            grid.scroll_view_to(top);
+        }
         true
     }
 
@@ -206,7 +205,7 @@ impl Own {
         if hidden.range_of(line).is_none() {
             return;
         }
-        let newest = self.terminal.main_cursor_line();
+        let newest = self.terminal.shell().main_cursor_line();
         let blocks = self.block_list();
         let hiding = blocks.iter().find(|block| {
             block
@@ -236,7 +235,7 @@ impl Own {
             self.set_folded(id, false);
             return Some(false);
         }
-        let newest = self.terminal.main_cursor_line();
+        let newest = self.terminal.shell().main_cursor_line();
         if block.state != BlockState::Finished || block.output_lines(newest).is_none() {
             return None;
         }
@@ -261,10 +260,10 @@ impl Own {
         if self.terminal.modes().contains(Modes::ALT_SCREEN) {
             return None;
         }
-        if grid.display_offset > 0 {
+        if grid.display_offset() > 0 {
             let shown = self.shown_lines();
             let top = self.global_of_view(shown.as_deref(), 0);
-            let newest = self.terminal.main_cursor_line();
+            let newest = self.terminal.shell().main_cursor_line();
             let at = blocks.partition_point(|block| block.last_line(newest) < top);
             return blocks.get(at).map(|block| block.id);
         }
@@ -277,14 +276,14 @@ impl Own {
 
     pub(crate) fn block_text(&self, id: u64, part: BlockPart) -> Option<String> {
         let block = self.block(id)?;
-        let newest = self.terminal.main_cursor_line();
+        let newest = self.terminal.shell().main_cursor_line();
         match part {
             BlockPart::Command => block.command,
             BlockPart::Output => {
                 let (first, last) = block.output_lines(newest)?;
-                self.terminal.lines_text(first, last)
+                self.terminal.shell().lines_text(first, last)
             }
-            BlockPart::Whole => self.terminal.lines_text(block.prompt, block.last_line(newest)),
+            BlockPart::Whole => self.terminal.shell().lines_text(block.prompt, block.last_line(newest)),
         }
     }
 
@@ -292,7 +291,7 @@ impl Own {
         let Some(block) = self.block(id) else {
             return false;
         };
-        let newest = self.terminal.main_cursor_line();
+        let newest = self.terminal.shell().main_cursor_line();
         let columns = self.terminal.size().columns;
         self.selection = Some(Selection {
             kind: Kind::Line,
@@ -318,27 +317,20 @@ impl Own {
             |shown| shown.binary_search(&block.prompt).is_ok(),
         );
         if !in_view {
-            self.scroll_to_top(block.prompt);
+            self.terminal.grid_mut().scroll_view_to(block.prompt);
         }
         true
-    }
-
-    /// Scrolls the view so that global line `line` is at its top.
-    fn scroll_to_top(&mut self, line: u64) {
-        let grid = self.terminal.grid_mut();
-        let index = usize::try_from(line.saturating_sub(grid.dropped)).unwrap_or(usize::MAX);
-        grid.display_offset = grid.history.len().saturating_sub(index);
     }
 
     pub(crate) fn toggle_bookmark_here(&mut self) -> bool {
         let grid = self.terminal.grid();
         let line = match self.selection.as_ref().and_then(|selection| selection.range(grid)) {
             Some((first, _)) => first.line,
-            None if grid.display_offset > 0 => {
+            None if grid.display_offset() > 0 => {
                 let shown = self.shown_lines();
                 self.global_of_view(shown.as_deref(), 0)
             }
-            None => self.terminal.main_cursor_line(),
+            None => self.terminal.shell().main_cursor_line(),
         };
         self.terminal.toggle_bookmark(line)
     }
@@ -355,12 +347,12 @@ impl Own {
     pub(crate) fn prompt_steps(&self, point: Point) -> Option<isize> {
         let shown = self.shown_lines();
         let line = self.global_of_view(shown.as_deref(), point.line);
-        self.terminal.prompt_cursor_steps(line, point.column)
+        self.terminal.shell().prompt_cursor_steps(line, point.column)
     }
 
     pub(crate) fn blocks_view(&self) -> BlocksView {
         let terminal = &self.terminal;
-        if terminal.modes().contains(Modes::ALT_SCREEN) || terminal.marks_version() == 0 {
+        if terminal.modes().contains(Modes::ALT_SCREEN) || terminal.shell().marks_version() == 0 {
             return BlocksView::default();
         }
         let (blocks, bookmarks) = self.cached(|cached| (cached.blocks.clone(), cached.bookmarks.clone()));
@@ -371,7 +363,7 @@ impl Own {
         let (Some(&top), Some(&bottom)) = (shown.first(), shown.last()) else {
             return BlocksView::default();
         };
-        let newest = terminal.main_cursor_line();
+        let newest = terminal.shell().main_cursor_line();
         let start = blocks.partition_point(|block| block.last_line(newest) < top);
         let mut view = BlocksView {
             current: self.current_block(),
@@ -488,7 +480,7 @@ mod tests {
         assert_eq!(rows(&own), ["out0.1", "out0.2", "$ cmd1", "$ cmd2"]);
         own.scroll(Scroll::Lines(-1));
         assert_eq!(rows(&own), ["out0.2", "$ cmd1", "$ cmd2", "$"]);
-        assert_eq!(own.terminal.grid().display_offset, 0, "back at the live screen");
+        assert_eq!(own.terminal.grid().display_offset(), 0, "back at the live screen");
         let snapshot = own.snapshot(&Palette::default());
         assert_eq!(snapshot.cursor.point.line, 3);
         let view = own.blocks_view();
@@ -519,6 +511,6 @@ mod tests {
         assert_eq!(own.blocks_view().bookmarks, [3]);
         own.scroll(Scroll::Top);
         assert!(own.jump_to_bookmark(1));
-        assert_eq!(own.terminal.grid().display_offset, 0);
+        assert_eq!(own.terminal.grid().display_offset(), 0);
     }
 }

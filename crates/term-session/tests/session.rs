@@ -72,7 +72,7 @@ fn shell_with_a_sleeping_job(dir: &std::path::Path) -> (Harness, i32, i32) {
 }
 
 #[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+#[ignore = "a timing budget (Dango E25), run by make perf on an idle Mac"]
 fn budget_closing_a_session_returns_at_once() {
     let dir = temporary("close-budget");
     let (harness, sleeper, _) = shell_with_a_sleeping_job(&dir);

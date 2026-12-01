@@ -13,7 +13,7 @@ fn run(columns: usize, lines: usize, bytes: &str) -> Terminal {
 fn text(terminal: &Terminal) -> Vec<String> {
     terminal
         .grid()
-        .rows
+        .rows()
         .iter()
         .map(|row| row.text().trim_end().to_string())
         .collect()
@@ -110,8 +110,8 @@ fn alignment_test_homes_the_cursor_and_resets_the_margins() {
     let terminal = run(4, 3, "\x1b[2;3r\x1b[1;31m\x1b[2;2H\x1b#8X");
     assert_eq!(text(&terminal), ["XEEE", "EEEE", "EEEE"]);
     assert_eq!(
-        terminal.style(terminal.grid().rows[0].cells[0].style),
-        terminal.style(terminal.grid().rows[1].cells[0].style)
+        terminal.style(terminal.grid().rows()[0].cells[0].style),
+        terminal.style(terminal.grid().rows()[1].cells[0].style)
     );
 }
 
@@ -119,7 +119,7 @@ fn alignment_test_homes_the_cursor_and_resets_the_margins() {
 fn a_wide_character_split_by_an_edit_goes_whole() {
     for sequence in ["\x1b[1P", "\x1b[J", "\x1b[K", "\x1b[1X"] {
         let terminal = run(4, 2, &format!("\x1b[1;3H😀\x08{sequence}"));
-        let cells = &terminal.grid().rows[0].cells;
+        let cells = &terminal.grid().rows()[0].cells;
         assert!(
             cells.iter().all(|cell| !cell
                 .flags
@@ -157,6 +157,6 @@ fn soft_reset_restores_modes_margins_and_rendition_and_keeps_the_screen() {
         "ab\x1b[2;3r\x1b[?6h\x1b[4h\x1b[1;31m\x1b(0\x1b[1;2H\x1b7\x1b[!p\x1b[4;5HX\x1b8Y",
     );
     assert_eq!(text(&terminal), ["Yb", "", "", "    X"]);
-    let x = &terminal.grid().rows[3].cells[4];
+    let x = &terminal.grid().rows()[3].cells[4];
     assert_eq!(terminal.style(x.style), term_vt::style::Style::default());
 }

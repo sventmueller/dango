@@ -1,25 +1,16 @@
 //! What the terminal does for each operation: printing, moving, scrolling, erasing, inserting and deleting.
 
+use std::ops::Range;
+
 use unicode_width::UnicodeWidthChar;
 
-use super::{Cursor, Modes, Terminal, tab_stops};
+use super::{Cursor, Modes, Terminal, is_empty_with};
 use crate::cell::{Cell, CellFlags};
 use crate::style::{Style, StyleId};
 
 impl Terminal {
-    fn last_column(&self) -> usize {
+    pub(super) fn last_column(&self) -> usize {
         self.size.columns - 1
-    }
-
-    /// The cursor's style as a cell's style number, looked up once until the style changes.
-    fn cursor_style(&mut self) -> StyleId {
-        if let Some(id) = self.cursor_style_id {
-            return id;
-        }
-        let style = self.cursor.style;
-        let id = self.style_id(style);
-        self.cursor_style_id = Some(id);
-        id
     }
 
     /// Prints a run of printable ASCII: as many characters as fit on the line are written in one go where nothing
@@ -40,7 +31,7 @@ impl Terminal {
             let room = columns - column;
             let count = run.len().min(room);
             let style = self.cursor_style();
-            let row = &mut self.grid.rows[line];
+            let row = self.grid.row_mut(line);
             let wide = row.cells[column..column + count]
                 .iter()
                 .any(|cell| cell.flags.0 & (CellFlags::WIDE.0 | CellFlags::WIDE_SPACER.0) != 0)
@@ -97,7 +88,7 @@ impl Terminal {
         let style = self.cursor_style();
         let busy = CellFlags(CellFlags::WIDE.0 | CellFlags::WIDE_SPACER.0 | CellFlags::EXTRA.0);
         let start = self.cursor.column;
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         let mut column = start;
         let mut placed = 0;
         // Past what the row holds every cell is blank, so nothing there needs a look.
@@ -172,7 +163,7 @@ impl Terminal {
         let columns = self.size.columns;
         if self.modes.contains(Modes::INSERT) && self.cursor.column + width < columns {
             let blank = self.blank();
-            let row = &mut self.grid.rows[self.cursor.line];
+            let row = self.grid.row_mut(self.cursor.line);
             for column in (self.cursor.column..columns - width).rev() {
                 row.swap(column + width, column);
             }
@@ -218,7 +209,7 @@ impl Terminal {
             return false;
         }
         let busy = CellFlags(CellFlags::WIDE.0 | CellFlags::WIDE_SPACER.0 | CellFlags::EXTRA.0);
-        let row = &self.grid.rows[line];
+        let row = &self.grid.rows()[line];
         if row.cells[column..column + width]
             .iter()
             .any(|cell| cell.flags.intersects(busy))
@@ -230,7 +221,7 @@ impl Terminal {
             return false;
         }
         let style = self.cursor_style();
-        let row = &mut self.grid.rows[line];
+        let row = self.grid.row_mut(line);
         if width == 1 {
             row.cells[column] = Cell {
                 c,
@@ -265,7 +256,7 @@ impl Terminal {
         if !self.cursor.wrap_pending {
             column = column.saturating_sub(1);
         }
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         if row.cells[column].flags.contains(CellFlags::WIDE_SPACER) {
             column = column.saturating_sub(1);
         }
@@ -280,12 +271,12 @@ impl Terminal {
         let link = self.cursor.link.clone();
         let (line, column) = (self.cursor.line, self.cursor.column);
         let last = self.last_column();
-        let top = self.grid.history.is_empty() && line == 0;
-        let here = self.grid.rows[line].cells[column].flags;
+        let top = self.grid.history().is_empty() && line == 0;
+        let here = self.grid.rows()[line].cells[column].flags;
         if here.intersects(CellFlags(CellFlags::WIDE.0 | CellFlags::WIDE_SPACER.0)) {
             // The other half goes blank in the current background, as in xterm and Ghostty.
             let blank = self.blank();
-            let row = &mut self.grid.rows[line];
+            let row = self.grid.row_mut(line);
             if here.contains(CellFlags::WIDE) && column < last {
                 row.blank(column + 1..column + 2, blank);
             } else if column > 0 && here.contains(CellFlags::WIDE_SPACER) {
@@ -294,15 +285,15 @@ impl Terminal {
             if column <= 1 && !top {
                 match line.checked_sub(1) {
                     Some(above) => {
-                        let above = &mut self.grid.rows[above];
+                        let above = self.grid.row_mut(above);
                         above.cells[last].flags.remove(CellFlags::LEADING_WIDE_SPACER);
                         above.touch(last + 1);
                     }
-                    None => self.grid.history.clear_last_flag(CellFlags::LEADING_WIDE_SPACER),
+                    None => self.grid.clear_history_flag(CellFlags::LEADING_WIDE_SPACER),
                 }
             }
         }
-        let row = &mut self.grid.rows[line];
+        let row = self.grid.row_mut(line);
         row.clear_extra(column);
         row.cells[column] = Cell { c, style, flags };
         row.touch(column + 1);
@@ -317,7 +308,7 @@ impl Terminal {
             return;
         }
         let (line, column) = (self.cursor.line, self.cursor.column);
-        let row = &mut self.grid.rows[line];
+        let row = self.grid.row_mut(line);
         row.cells[column].flags.insert(CellFlags::WRAPPED);
         row.touch(column + 1);
         if line + 1 >= self.region.end {
@@ -339,62 +330,17 @@ impl Terminal {
         }
     }
 
-    pub(super) fn carriage_return(&mut self) {
-        self.cursor.column = 0;
-        self.cursor.wrap_pending = false;
-    }
-
-    pub(super) fn backspace(&mut self) {
-        self.cursor.column = self.cursor.column.saturating_sub(1);
-        self.cursor.wrap_pending = false;
-    }
-
     pub(super) fn put_tab(&mut self, mut count: u16) {
         let columns = self.size.columns;
         while self.cursor.column < columns && count != 0 {
             count -= 1;
             let c = self.cursor.charsets[self.active_charset].map('\t');
-            let row = &mut self.grid.rows[self.cursor.line];
+            let row = self.grid.row_mut(self.cursor.line);
             if row.cells[self.cursor.column].c == ' ' {
                 row.cells[self.cursor.column].c = c;
                 row.touch(self.cursor.column + 1);
             }
-            loop {
-                if self.cursor.column + 1 == columns {
-                    break;
-                }
-                self.cursor.column += 1;
-                if self.tabs[self.cursor.column] {
-                    break;
-                }
-            }
-        }
-    }
-
-    pub(super) fn move_forward_tabs(&mut self, count: u16) {
-        let columns = self.size.columns;
-        for _ in 0..count {
-            let mut column = self.cursor.column;
-            if column == columns - 1 {
-                break;
-            }
-            for next in column + 1..columns {
-                column = next;
-                if self.tabs[column] {
-                    break;
-                }
-            }
-            self.cursor.column = column;
-        }
-    }
-
-    pub(super) fn move_backward_tabs(&mut self, count: u16) {
-        for _ in 0..count {
-            let column = self.cursor.column;
-            if column == 0 {
-                break;
-            }
-            self.cursor.column = (0..column).rev().find(|&before| self.tabs[before]).unwrap_or(0);
+            self.cursor.column = self.tabs.forward(self.cursor.column, 1);
         }
     }
 
@@ -411,60 +357,15 @@ impl Terminal {
         self.cursor.wrap_pending = false;
     }
 
-    pub(super) fn goto_line(&mut self, line: i64) {
-        self.goto(line, self.cursor.column);
-    }
-
-    pub(super) fn goto_column(&mut self, column: usize) {
-        self.cursor.column = column.min(self.last_column());
-        self.cursor.wrap_pending = false;
-    }
-
-    /// The first line `goto` counts from: the region's top in origin mode.
-    fn origin(&self) -> usize {
-        if self.modes.contains(Modes::ORIGIN) {
-            self.region.start
-        } else {
-            0
-        }
-    }
-
-    /// CUU: up, stopping at the region's top when the cursor starts inside or below it, as xterm does.
-    pub(super) fn move_up(&mut self, lines: usize) {
-        let top = if self.cursor.line >= self.region.start {
-            self.region.start
-        } else {
-            0
-        };
-        self.cursor.line = self.cursor.line.saturating_sub(lines).max(top);
-        self.cursor.wrap_pending = false;
-    }
-
-    /// CUD: down, stopping at the region's bottom when the cursor starts inside or above it, as xterm does.
-    pub(super) fn move_down(&mut self, lines: usize) {
-        let bottom = if self.cursor.line < self.region.end {
-            self.region.end - 1
-        } else {
-            self.size.lines - 1
-        };
-        self.cursor.line = (self.cursor.line + lines).min(bottom);
-        self.cursor.wrap_pending = false;
-    }
-
     /// VPR: down from the cursor's line as an absolute move would count it, past the region's bottom.
     pub(super) fn move_down_absolute(&mut self, lines: usize) {
-        let line = i64::try_from(self.cursor.line.saturating_sub(self.origin()) + lines).unwrap_or(i64::MAX);
+        let origin = if self.modes.contains(Modes::ORIGIN) {
+            self.region.start
+        } else {
+            0
+        };
+        let line = i64::try_from(self.cursor.line.saturating_sub(origin) + lines).unwrap_or(i64::MAX);
         self.goto(line, self.cursor.column);
-    }
-
-    pub(super) fn move_forward(&mut self, columns: usize) {
-        self.cursor.column = (self.cursor.column + columns).min(self.last_column());
-        self.cursor.wrap_pending = false;
-    }
-
-    pub(super) fn move_backward(&mut self, columns: usize) {
-        self.cursor.column = self.cursor.column.saturating_sub(columns);
-        self.cursor.wrap_pending = false;
     }
 
     pub(super) fn scroll_up(&mut self, lines: usize) {
@@ -480,37 +381,38 @@ impl Terminal {
     /// Text from `origin` to the region's bottom moves up by `lines`.
     fn scroll_up_from(&mut self, origin: usize, lines: usize) {
         let lines = lines.min(self.region.len());
-        let blank = self.blank_row_style();
-        let end = self.region.end;
-        let moves = self.images_scrolling(origin..end, isize::try_from(lines).unwrap_or(0));
-        self.grid.scroll_up(origin..end, lines, blank, &self.styles);
+        let blank = self.blank();
+        let region = origin..self.region.end;
+        let screen = self.modes.screen();
+        let moves = self
+            .graphics
+            .scrolling(&self.grid, region.clone(), isize::try_from(lines).unwrap_or(0), screen);
+        self.grid.scroll_up(region, lines, blank, self.table.styles());
         if !moves.is_empty() {
-            self.images_scrolled(&moves);
+            self.graphics.scrolled(&moves, &self.grid);
         }
     }
 
     /// Text from `origin` to the region's bottom moves down by `lines`.
     fn scroll_down_from(&mut self, origin: usize, lines: usize) {
         let lines = lines.min(self.region.len()).min(self.region.end - origin);
-        let blank = self.blank_row_style();
-        let end = self.region.end;
-        let moves = self.images_scrolling(origin..end, -isize::try_from(lines).unwrap_or(0));
-        self.grid.scroll_down(origin..end, lines, blank);
+        let blank = self.blank();
+        let region = origin..self.region.end;
+        let screen = self.modes.screen();
+        let moves = self
+            .graphics
+            .scrolling(&self.grid, region.clone(), -isize::try_from(lines).unwrap_or(0), screen);
+        self.grid.scroll_down(region, lines, blank);
         if !moves.is_empty() {
-            self.images_scrolled(&moves);
+            self.graphics.scrolled(&moves, &self.grid);
         }
-    }
-
-    /// The style of rows that scrolling brings in: blank in the cursor's background.
-    fn blank_row_style(&mut self) -> StyleId {
-        self.blank()
     }
 
     pub(super) fn insert_blank_lines(&mut self, lines: usize) {
         let origin = self.cursor.line;
         if self.region.contains(&origin) {
             self.scroll_down_from(origin, lines);
-            self.carriage_return();
+            self.cursor.carriage_return();
         }
     }
 
@@ -519,7 +421,7 @@ impl Terminal {
         let lines = (self.size.lines - origin).min(lines);
         if lines > 0 && self.region.contains(&origin) {
             self.scroll_up_from(origin, lines);
-            self.carriage_return();
+            self.cursor.carriage_return();
         }
     }
 
@@ -530,7 +432,7 @@ impl Terminal {
         let count = count.min(columns - self.cursor.column);
         let source = self.cursor.column;
         let destination = source + count;
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         for offset in (0..columns - destination).rev() {
             row.swap(destination + offset, source + offset);
         }
@@ -545,7 +447,7 @@ impl Terminal {
         let start = self.cursor.column;
         let count = count.min(columns - start);
         let end = start + count;
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         for offset in 0..columns - end {
             row.swap(start + offset, end + offset);
         }
@@ -559,7 +461,7 @@ impl Terminal {
         let blank = self.blank();
         let start = self.cursor.column;
         let end = (start + count).min(self.size.columns);
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         row.blank(start..end, blank);
         row.mend_wide(&[start.wrapping_sub(1), end], blank);
     }
@@ -576,7 +478,7 @@ impl Terminal {
             _ => return,
         };
         self.cursor.wrap_pending = false;
-        let row = &mut self.grid.rows[self.cursor.line];
+        let row = self.grid.row_mut(self.cursor.line);
         let edges = [range.start.wrapping_sub(1), range.end];
         row.blank(range, blank);
         row.mend_wide(&edges, blank);
@@ -592,8 +494,8 @@ impl Terminal {
         }
         match mode {
             0 => {
-                self.grid.rows[line].blank(column..columns, blank);
-                self.grid.rows[line].mend_wide(&[column.wrapping_sub(1)], blank);
+                self.grid.row_mut(line).blank(column..columns, blank);
+                self.grid.row_mut(line).mend_wide(&[column.wrapping_sub(1)], blank);
                 if line < self.size.lines - 1 {
                     self.grid.reset_rows(line + 1..self.size.lines, blank);
                 }
@@ -601,29 +503,32 @@ impl Terminal {
             1 => {
                 self.grid.reset_rows(0..line, blank);
                 let end = (column + 1).min(columns);
-                self.grid.rows[line].blank(0..end, blank);
-                self.grid.rows[line].mend_wide(&[end], blank);
+                self.grid.row_mut(line).blank(0..end, blank);
+                self.grid.row_mut(line).mend_wide(&[end], blank);
             }
             2 => {
-                self.clear_screen_images();
+                let serials: Vec<u64> = self.grid.rows().iter().map(|row| row.serial).collect();
+                self.graphics.clear_screen(self.modes.screen(), &serials);
                 if self.modes.contains(Modes::ALT_SCREEN) {
                     let lines = self.size.lines;
                     self.grid.reset_rows(0..lines, blank);
                 } else {
                     let used = self
                         .grid
-                        .rows
+                        .rows()
                         .iter()
-                        .rposition(|row| (0..row.cells.len()).any(|column| !self.is_empty(row, column)))
+                        .rposition(|row| {
+                            (0..row.cells.len()).any(|column| !is_empty_with(self.table.styles(), row, column))
+                        })
                         .map_or(0, |last| last + 1);
                     // Alacritty's search for the last cell stops at the top row when there is no history, which then
                     // counts as used and goes into the history.
-                    let used = if used == 0 && self.grid.history.is_empty() {
+                    let used = if used == 0 && self.grid.history().is_empty() {
                         1
                     } else {
                         used
                     };
-                    self.grid.clear_viewport(used, blank, &self.styles);
+                    self.grid.clear_viewport(used, blank, self.table.styles());
                 }
             }
             3 => self.grid.clear_history(),
@@ -651,7 +556,7 @@ impl Terminal {
     }
 
     pub(super) fn decaln(&mut self) {
-        for row in self.grid.rows.each_mut() {
+        for row in self.grid.rows_mut() {
             row.reset(StyleId(0));
             for cell in &mut row.cells {
                 cell.c = 'E';
@@ -661,7 +566,7 @@ impl Terminal {
         self.region = 0..self.size.lines;
         self.modes.remove(Modes::ORIGIN);
         self.cursor.style = Style::default();
-        self.cursor_style_id = None;
+        self.table.forget_cursor();
         self.goto(0, 0);
     }
 
@@ -672,12 +577,8 @@ impl Terminal {
 
     pub(super) fn restore_cursor(&mut self) {
         self.cursor = self.saved.clone();
-        if self.cursor.origin {
-            self.modes.insert(Modes::ORIGIN);
-        } else {
-            self.modes.remove(Modes::ORIGIN);
-        }
-        self.cursor_style_id = None;
+        self.modes.set(Modes::ORIGIN, self.cursor.origin);
+        self.table.forget_cursor();
     }
 
     /// Switches between the main and the alternate screen; entering the alternate one blanks it and saves the
@@ -685,69 +586,102 @@ impl Terminal {
     /// left nothing could show them again.
     pub(super) fn swap_alt(&mut self) {
         let leaving = self.modes.contains(Modes::ALT_SCREEN);
-        self.clear_alternate_images();
-        self.clear_alternate_objects();
-        self.anchored_from = 0;
+        self.graphics.clear_alternate();
+        self.ratty.clear_alternate();
+        self.anchors.forget();
         if !leaving {
-            self.inactive_cursor = self.cursor.clone();
-            self.inactive_cursor.origin = self.modes.contains(Modes::ORIGIN);
-            self.saved = self.inactive_cursor.clone();
+            self.inactive.cursor = self.cursor.clone();
+            self.inactive.cursor.origin = self.modes.contains(Modes::ORIGIN);
+            self.saved = self.inactive.cursor.clone();
             let blank = self.blank();
-            let lines = self.inactive.lines();
-            self.inactive.reset_rows(0..lines, blank);
+            let lines = self.inactive.grid.lines();
+            self.inactive.grid.reset_rows(0..lines, blank);
         }
-        std::mem::swap(&mut self.grid, &mut self.inactive);
-        std::mem::swap(&mut self.cursor, &mut self.inactive_cursor);
-        std::mem::swap(&mut self.saved, &mut self.inactive_saved);
-        self.cursor_style_id = None;
+        std::mem::swap(&mut self.grid, &mut self.inactive.grid);
+        std::mem::swap(&mut self.cursor, &mut self.inactive.cursor);
+        std::mem::swap(&mut self.saved, &mut self.inactive.saved);
+        self.table.forget_cursor();
         self.modes.0 ^= Modes::ALT_SCREEN.0;
         if leaving {
-            if self.cursor.origin {
-                self.modes.insert(Modes::ORIGIN);
-            } else {
-                self.modes.remove(Modes::ORIGIN);
-            }
+            self.modes.set(Modes::ORIGIN, self.cursor.origin);
         }
     }
 
     /// RIS: everything back to how a new terminal starts.
     pub(super) fn reset(&mut self) {
         if self.modes.contains(Modes::ALT_SCREEN) {
-            std::mem::swap(&mut self.grid, &mut self.inactive);
+            std::mem::swap(&mut self.grid, &mut self.inactive.grid);
         }
         self.active_charset = 0;
-        for grid in [&mut self.grid, &mut self.inactive] {
+        for grid in [&mut self.grid, &mut self.inactive.grid] {
             grid.clear_history();
             let lines = grid.lines();
             grid.reset_rows(0..lines, StyleId(0));
         }
         self.cursor = Cursor::default();
         self.saved = Cursor::default();
-        self.inactive_cursor = Cursor::default();
-        self.inactive_saved = Cursor::default();
+        self.inactive.cursor = Cursor::default();
+        self.inactive.saved = Cursor::default();
         self.region = 0..self.size.lines;
-        self.tabs = tab_stops(self.size.columns);
-        self.title = None;
-        self.title_stack.clear();
+        self.tabs.reset();
+        self.titles = super::stacks::Titles::default();
         self.modes = Modes::default();
-        self.cursor_style_id = None;
+        self.table.forget_cursor();
         self.cursor_shape = None;
-        self.colors.fill(None);
-        self.pending.clear();
-        self.program_status_reset();
+        self.palette.clear();
+        self.notifications.clear();
+        self.records.reset(&mut self.events);
         self.graphics.reset();
-        self.iterm_parts = None;
-        self.glossary = super::glyphs::Glossary::default();
-        self.glyph_bytes = 0;
-        self.reset_ratty();
+        self.glyphs.reset();
+        self.ratty = super::ratty::Ratty::default();
+    }
+}
+
+impl Cursor {
+    pub(super) fn carriage_return(&mut self) {
+        self.column = 0;
+        self.wrap_pending = false;
     }
 
-    /// DECCOLM: a terminal has no 132-column font, but the region resets and the screen clears as the mode says.
-    pub(super) fn deccolm(&mut self) {
-        self.set_scrolling_region(1, None);
-        let blank = self.blank();
-        let lines = self.size.lines;
-        self.grid.reset_rows(0..lines, blank);
+    pub(super) fn backspace(&mut self) {
+        self.column = self.column.saturating_sub(1);
+        self.wrap_pending = false;
+    }
+
+    /// Right by `columns`, up to column `last`.
+    pub(super) fn forward(&mut self, columns: usize, last: usize) {
+        self.column = (self.column + columns).min(last);
+        self.wrap_pending = false;
+    }
+
+    pub(super) fn backward(&mut self, columns: usize) {
+        self.column = self.column.saturating_sub(columns);
+        self.wrap_pending = false;
+    }
+
+    /// To `column`, up to column `last`.
+    pub(super) fn move_to_column(&mut self, column: usize, last: usize) {
+        self.column = column.min(last);
+        self.wrap_pending = false;
+    }
+
+    /// CUU: up, stopping at the top of `region` when the cursor starts inside or below it, as xterm does.
+    pub(super) fn up(&mut self, lines: usize, region: &Range<usize>) {
+        let top = if self.line >= region.start { region.start } else { 0 };
+        self.line = self.line.saturating_sub(lines).max(top);
+        self.wrap_pending = false;
+    }
+
+    /// CUD: down, stopping at the bottom of `region` when the cursor starts inside or above it, as xterm does, else
+    /// at the last of the screen's `screen` lines.
+    pub(super) fn down(&mut self, lines: usize, region: &Range<usize>, screen: usize) {
+        let bottom = if self.line < region.end {
+            region.end - 1
+        } else {
+            screen - 1
+        };
+        self.line = (self.line + lines).min(bottom);
+        self.wrap_pending = false;
     }
 }
 

@@ -1,5 +1,7 @@
 //! The modes a program switches on and off.
 
+use crate::graphics::Screen;
+
 /// A set of modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Modes(pub u32);
@@ -52,5 +54,55 @@ impl Modes {
     /// Switches `other` off.
     pub fn remove(&mut self, other: Modes) {
         self.0 &= !other.0;
+    }
+
+    pub(crate) fn set(&mut self, other: Modes, on: bool) {
+        if on {
+            self.insert(other);
+        } else {
+            self.remove(other);
+        }
+    }
+
+    /// The mode ANSI mode `number` (SM, RM, DECRQM) switches.
+    pub(crate) fn ansi(number: u16) -> Option<Modes> {
+        match number {
+            4 => Some(Modes::INSERT),
+            20 => Some(Modes::LINE_FEED_NEW_LINE),
+            _ => None,
+        }
+    }
+
+    /// The mode DEC private mode `number` (DECSET, DECRST, DECRQM) switches, where it is one of these.
+    pub(crate) fn private(number: u16) -> Option<Modes> {
+        match number {
+            1 => Some(Modes::APP_CURSOR),
+            6 => Some(Modes::ORIGIN),
+            7 => Some(Modes::LINE_WRAP),
+            25 => Some(Modes::SHOW_CURSOR),
+            1000 => Some(Modes::MOUSE_CLICK),
+            1002 => Some(Modes::MOUSE_DRAG),
+            1003 => Some(Modes::MOUSE_MOTION),
+            1004 => Some(Modes::FOCUS),
+            1005 => Some(Modes::UTF8_MOUSE),
+            1006 => Some(Modes::SGR_MOUSE),
+            1007 => Some(Modes::ALTERNATE_SCROLL),
+            1042 => Some(Modes::URGENCY),
+            1049 => Some(Modes::ALT_SCREEN),
+            80 => Some(Modes::SIXEL_DISPLAY),
+            2004 => Some(Modes::BRACKETED_PASTE),
+            2026 => Some(Modes::SYNC),
+            8452 => Some(Modes::SIXEL_RIGHT),
+            _ => None,
+        }
+    }
+
+    /// The screen in use.
+    pub(crate) fn screen(self) -> Screen {
+        if self.contains(Modes::ALT_SCREEN) {
+            Screen::Alternate
+        } else {
+            Screen::Main
+        }
     }
 }

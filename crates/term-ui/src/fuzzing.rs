@@ -23,7 +23,7 @@ pub fn git_files(bytes: &[u8]) {
         }
     }
     if let Some(Some(file)) = files.next()
-        && let Some(path) = git::gitdir_of(file)
+        && let Some(path) = term_base::git_files::gitdir_of(file)
     {
         written(dir, path);
     }
@@ -31,7 +31,7 @@ pub fn git_files(bytes: &[u8]) {
 }
 
 fn written(dir: &Path, path: &str) {
-    let resolved = git::relative_to(dir, path);
+    let resolved = term_base::git_files::relative_to(dir, path);
     if Path::new(path).is_absolute() {
         assert_eq!(resolved, Path::new(path));
     } else {

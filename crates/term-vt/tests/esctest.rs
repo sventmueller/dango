@@ -75,7 +75,7 @@ fn modes_are_reported() {
 fn decst8c_sets_a_tab_stop_every_eight_columns() {
     let mut term = terminal(20, 2);
     term.advance(b"\x1b[3g\x1b[?5W\tx");
-    assert_eq!(term.grid().rows[0].cells[8].c, 'x');
+    assert_eq!(term.grid().rows()[0].cells[8].c, 'x');
 }
 
 #[test]
@@ -84,6 +84,6 @@ fn deleting_characters_at_the_line_end_keeps_those_before_the_cursor() {
     term.advance(b"\x1b[2;1H");
     term.advance(&[b'B'; 80]);
     term.advance(b"\x1b[2;78H\x1b[2P");
-    let row: String = term.grid().rows[1].cells.iter().map(|c| c.c).collect();
+    let row: String = term.grid().rows()[1].cells.iter().map(|c| c.c).collect();
     assert_eq!(row.trim_end().len(), 78, "{row:?}");
 }

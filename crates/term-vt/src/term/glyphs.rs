@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::Terminal;
+use super::{Outbox, Terminal};
 use crate::glyph::{self, Align, Frame, Glyph, Refusal, Size};
+use crate::graphics::Loader;
 
 /// The formats taken, as the `s` reply lists them.
 const FORMATS: &str = "vg,glyf,colrv0,colrv1";
@@ -21,43 +22,61 @@ const MOST_GLOSSARY: usize = 64 << 20;
 /// The glyphs a session registered, by codepoint.
 pub type Glossary = Arc<HashMap<char, Arc<Glyph>>>;
 
+/// The glyphs a session registered, and what they take.
+#[derive(Debug, Default)]
+pub(super) struct Glyphs {
+    glossary: Glossary,
+    /// The number the last registered glyph got.
+    serial: u64,
+    /// About the bytes the glossary's glyphs take.
+    bytes: usize,
+}
+
 impl Terminal {
-    /// An APC string after `25a1;`.
-    pub(super) fn glyph_command(&mut self, body: &[u8]) {
+    /// The glyphs registered in this session.
+    pub fn glossary(&self) -> &Glossary {
+        &self.glyphs.glossary
+    }
+}
+
+fn answer(out: &mut Outbox, text: String) {
+    out.reply(format!("\x1b_25a1;{text}\x1b\\"));
+}
+
+impl Glyphs {
+    /// An APC string after `25a1;`; `loader` says which codepoints the fonts in use cover.
+    pub(super) fn command(&mut self, body: &[u8], loader: Option<&dyn Loader>, out: &mut Outbox) {
         let fields: Vec<&[u8]> = body.split(|&b| b == b';').collect();
         let Some((verb, rest)) = fields.split_first() else {
             return;
         };
         match verb.trim_ascii() {
-            b"s" => self.glyph_reply(format!("s;fmt={FORMATS}")),
-            b"q" => self.glyph_query(&params(rest)),
+            b"s" => answer(out, format!("s;fmt={FORMATS}")),
+            b"q" => self.query(&params(rest), loader, out),
             b"r" => {
                 let Some((payload, control)) = rest.split_last() else {
                     return;
                 };
-                self.glyph_register(&params(control), payload);
+                self.register(&params(control), payload, out);
             }
-            b"c" => self.glyph_clear(&params(rest)),
+            b"c" => self.clear(&params(rest), out),
             _ => {}
         }
     }
 
-    /// The glyphs registered in this session.
-    pub fn glossary(&self) -> &Glossary {
-        &self.glossary
+    /// Forgets the glossary, as a full reset does.
+    pub(super) fn reset(&mut self) {
+        self.glossary = Glossary::default();
+        self.bytes = 0;
     }
 
-    fn glyph_reply(&mut self, text: String) {
-        self.reply(format!("\x1b_25a1;{text}\x1b\\"));
-    }
-
-    fn glyph_query(&mut self, params: &HashMap<&str, &str>) {
+    fn query(&self, params: &HashMap<&str, &str>, loader: Option<&dyn Loader>, out: &mut Outbox) {
         match (params.get("cp"), params.get("grapheme")) {
             (Some(cp), None) => {
                 let Some(c) = codepoint(cp) else {
-                    return self.glyph_reply("q;reason=malformed_query".into());
+                    return answer(out, "q;reason=malformed_query".into());
                 };
-                let mut system = self.graphics_loader.as_ref().and_then(|loader| loader.covers(c));
+                let mut system = loader.and_then(|loader| loader.covers(c));
                 if glyph::registrable(c) {
                     // No font in use puts a glyph in the block (§4), so there is nothing to look up.
                     system = system.or(Some(false));
@@ -65,7 +84,7 @@ impl Terminal {
                 let registered = self.glossary.contains_key(&c);
                 let cp = u32::from(c);
                 match (system, registered) {
-                    (None, false) => self.glyph_reply(format!("q;cp={cp:x};reason=unknown")),
+                    (None, false) => answer(out, format!("q;cp={cp:x};reason=unknown")),
                     (system, _) => {
                         let mut status = Vec::new();
                         if system == Some(true) {
@@ -74,7 +93,7 @@ impl Terminal {
                         if registered {
                             status.push("glossary");
                         }
-                        self.glyph_reply(format!("q;cp={cp:x};status={}", status.join(",")));
+                        answer(out, format!("q;cp={cp:x};status={}", status.join(",")));
                     }
                 }
             }
@@ -83,35 +102,35 @@ impl Terminal {
                 match cluster.filter(|cluster| (1..=32).contains(&cluster.len())) {
                     Some(cluster) => {
                         let hex: Vec<String> = cluster.iter().map(|&c| format!("{:x}", u32::from(c))).collect();
-                        self.glyph_reply(format!("q;grapheme={};reason=unsupported", hex.join(",")));
+                        answer(out, format!("q;grapheme={};reason=unsupported", hex.join(",")));
                     }
-                    None => self.glyph_reply("q;reason=malformed_query".into()),
+                    None => answer(out, "q;reason=malformed_query".into()),
                 }
             }
-            _ => self.glyph_reply("q;reason=malformed_query".into()),
+            _ => answer(out, "q;reason=malformed_query".into()),
         }
     }
 
-    fn glyph_register(&mut self, params: &HashMap<&str, &str>, payload: &[u8]) {
+    fn register(&mut self, params: &HashMap<&str, &str>, payload: &[u8], out: &mut Outbox) {
         let Some(c) = params.get("cp").and_then(|cp| codepoint(cp)) else {
             return;
         };
         let reply = params.get("reply").copied().unwrap_or("1");
         let result = self.glyph_of(params, payload, c).and_then(|glyph| {
             let replaced = self.glossary.get(&c).map_or(0, |old| old.bytes());
-            let bytes = self.glyph_bytes - replaced + glyph.bytes();
+            let bytes = self.bytes - replaced + glyph.bytes();
             if bytes > MOST_GLOSSARY {
                 return Err(Refusal::NoSpace);
             }
-            self.glyph_bytes = bytes;
+            self.bytes = bytes;
             Arc::make_mut(&mut self.glossary).insert(c, Arc::new(glyph));
             Ok(())
         });
         let cp = u32::from(c);
         match result {
-            Ok(()) if !matches!(reply, "0" | "2") => self.glyph_reply(format!("r;cp={cp:x};status=0")),
+            Ok(()) if !matches!(reply, "0" | "2") => answer(out, format!("r;cp={cp:x};status=0")),
             Err(refusal) if reply != "0" => {
-                self.glyph_reply(format!("r;cp={cp:x};status=1;reason={}", refusal.name()));
+                answer(out, format!("r;cp={cp:x};status=1;reason={}", refusal.name()));
             }
             _ => {}
         }
@@ -168,9 +187,9 @@ impl Terminal {
             };
             (keys.frame(bounds), layers)
         };
-        self.glyph_serial += 1;
+        self.serial += 1;
         Ok(Glyph {
-            id: self.glyph_serial,
+            id: self.serial,
             width,
             foreground: Glyph::foreground_of(&layers),
             frame,
@@ -178,7 +197,7 @@ impl Terminal {
         })
     }
 
-    fn glyph_clear(&mut self, params: &HashMap<&str, &str>) {
+    fn clear(&mut self, params: &HashMap<&str, &str>, out: &mut Outbox) {
         let reply = params.get("reply").copied().unwrap_or("1");
         match params.get("cp") {
             Some(cp) => {
@@ -186,25 +205,25 @@ impl Terminal {
                 let cp = u32::from(c);
                 if !glyph::registrable(c) {
                     if reply != "0" {
-                        self.glyph_reply(format!("c;cp={cp:x};status=1;reason=out_of_namespace"));
+                        answer(out, format!("c;cp={cp:x};status=1;reason=out_of_namespace"));
                     }
                     return;
                 }
                 if let Some(old) = self.glossary.get(&c) {
-                    self.glyph_bytes -= old.bytes();
+                    self.bytes -= old.bytes();
                     Arc::make_mut(&mut self.glossary).remove(&c);
                 }
                 if !matches!(reply, "0" | "2") {
-                    self.glyph_reply(format!("c;cp={cp:x};status=0"));
+                    answer(out, format!("c;cp={cp:x};status=0"));
                 }
             }
             None => {
                 if !self.glossary.is_empty() {
                     self.glossary = Glossary::default();
                 }
-                self.glyph_bytes = 0;
+                self.bytes = 0;
                 if !matches!(reply, "0" | "2") {
-                    self.glyph_reply("c;status=0".into());
+                    answer(out, "c;status=0".into());
                 }
             }
         }

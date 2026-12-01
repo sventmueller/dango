@@ -13,7 +13,7 @@ const MOST_ENCODED: usize = 16 << 20;
 
 /// A file sent in parts: the arguments of its `MultipartFile=` and the base64 of the parts so far.
 #[derive(Debug, Default)]
-pub(super) struct Parts {
+pub(crate) struct Parts {
     arguments: String,
     data: Vec<u8>,
 }
@@ -37,20 +37,20 @@ impl Terminal {
             };
             self.iterm_file(&String::from_utf8_lossy(arguments), data);
         } else if let Some(arguments) = joined.strip_prefix(b"MultipartFile=") {
-            self.iterm_parts = Some(Parts {
+            self.graphics.iterm = Some(Parts {
                 arguments: String::from_utf8_lossy(arguments).into_owned(),
                 data: Vec::new(),
             });
         } else if let Some(data) = joined.strip_prefix(b"FilePart=") {
-            if let Some(parts) = &mut self.iterm_parts {
+            if let Some(parts) = &mut self.graphics.iterm {
                 if parts.data.len() + data.len() <= MOST_ENCODED {
                     parts.data.extend_from_slice(data);
                 } else {
-                    self.iterm_parts = None;
+                    self.graphics.iterm = None;
                 }
             }
         } else if joined == b"FileEnd"
-            && let Some(parts) = self.iterm_parts.take()
+            && let Some(parts) = self.graphics.iterm.take()
         {
             self.iterm_file(&parts.arguments, &parts.data);
         }

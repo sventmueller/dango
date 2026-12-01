@@ -2,8 +2,8 @@
 //! lines that wrapped, keeping the cursor on its character. The rules follow `alacritty_terminal`'s so that the
 //! differential tests hold across resizes; the rows are walked from the bottom up as Alacritty's storage keeps them.
 
+use super::Grid;
 use crate::cell::{Cell, CellFlags, Row};
-use crate::grid::Grid;
 use crate::history::History;
 use crate::style::{StyleId, Styles};
 
@@ -60,6 +60,7 @@ impl Grid {
             row.serial = self.next_serial();
             self.rows.push_back(row);
         }
+        self.display_offset = self.display_offset.min(self.history.len());
         cursor.line += from_history;
         saved.line += from_history;
     }

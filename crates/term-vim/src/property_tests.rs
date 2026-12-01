@@ -1,5 +1,5 @@
 //! The replacement Vim hands the editor turns the text before into the text after, checked over generated edits
-//! of ropes that share their unchanged pieces and of ropes that share none (E96).
+//! of ropes that share their unchanged pieces and of ropes that share none (Dango E96).
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};

@@ -1,4 +1,5 @@
-//! The Glyph Protocol (E27, F221; the text this follows is `~/.cache/tapa-specs/glyph/glyph-protocol.md`, v1.18):
+//! The Glyph Protocol (E27, F221; the text this follows is Raphael Amorim's v1.18,
+//! <https://rapha.land/introducing-glyph-protocol-for-terminals/>):
 //! glyphs a program registers for the codepoints U+100000 to U+1003FF of its session, sent as `vg` path data, a
 //! `glyf` outline or a `COLR` v0 or v1 colour glyph, and kept here parsed and checked against the protocol's limits
 //! as layers of paths and paints the renderer draws into the character's cells.

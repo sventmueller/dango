@@ -28,64 +28,54 @@ fn char_at(text: &str, byte: usize) -> usize {
     text.get(..byte).map_or(0, |head| head.chars().count())
 }
 
-impl TerminalView {
-    /// Finds the colours of the line typed at the prompt anew; whether they changed and the view has to be drawn.
-    pub(super) fn raw_tint(&self) -> bool {
-        let tint = self.find_tint();
-        if *self.ivars().tint.borrow() == tint {
-            return false;
-        }
-        *self.ivars().tint.borrow_mut() = tint;
-        true
+/// The colours of the line typed at `view`'s prompt as the settings ask, while the shell waits there without the field.
+pub(super) fn find(view: &TerminalView) -> Option<Tint> {
+    let input = crate::host().config().input.clone();
+    if !input.highlighting && !input.underline_errors || !super::raw::at_prompt(view) {
+        return None;
     }
-
-    /// The colours of the line typed at the prompt as the settings ask, while the shell waits there without the field.
-    fn find_tint(&self) -> Option<Tint> {
-        let input = crate::host().config().input.clone();
-        if !input.highlighting && !input.underline_errors || !self.at_raw_prompt() {
-            return None;
+    let (typed, cursor) = view.with_session(|session| session.typed_line()).flatten()?;
+    let text = typed.text;
+    // An empty line keeps a tint without parts too, so the render thread holds the echo of its first character
+    // until the colours made for it arrive.
+    if text.contains('\n') {
+        return None;
+    }
+    let start = Point {
+        line: cursor.line.checked_sub(typed.rows_up)?,
+        column: typed.start_column,
+    };
+    let (highlight, waiting) = view.ivars().completer.command_parts(view, &text);
+    if highlight.missing_spec.is_some() || waiting {
+        if let Some(missing) = &highlight.missing_spec {
+            term_suggest::warm_spec(missing);
         }
-        let (typed, cursor) = self.with_session(|session| session.typed_line()).flatten()?;
-        let text = typed.text;
-        // An empty line keeps a tint without parts too, so the render thread holds the echo of its first character
-        // until the colours made for it arrive.
-        if text.contains('\n') {
-            return None;
-        }
-        let start = Point {
-            line: cursor.line.checked_sub(typed.rows_up)?,
-            column: typed.start_column,
-        };
-        let (highlight, waiting) = self.command_parts(&text);
-        if highlight.missing_spec.is_some() || waiting {
-            if let Some(missing) = &highlight.missing_spec {
-                term_suggest::warm_spec(missing);
+        let id = view.id();
+        crate::kit::main_after(SPEC_WAIT, move || {
+            if let Some(view) = crate::find(id) {
+                view.ivars().raw.suggest(&view);
             }
-            let id = self.id();
-            crate::kit::main_after(SPEC_WAIT, move || {
-                if let Some(view) = crate::find(id) {
-                    view.raw_suggest();
-                }
-            });
-        }
-        let spans = highlight
-            .spans
-            .into_iter()
-            .map(|span| Span {
-                chars: char_at(&text, span.range.start)..char_at(&text, span.range.end),
-                kind: kind_of(span.part).filter(|_| input.highlighting),
-                unknown: input.underline_errors && span.part == Part::Unknown,
-            })
-            .filter(|span| span.kind.is_some() || span.unknown)
-            .collect();
-        Some(Tint { start, cursor, spans })
+        });
     }
+    let spans = highlight
+        .spans
+        .into_iter()
+        .map(|span| Span {
+            chars: char_at(&text, span.range.start)..char_at(&text, span.range.end),
+            kind: kind_of(span.part).filter(|_| input.highlighting),
+            unknown: input.underline_errors && span.part == Part::Unknown,
+        })
+        .filter(|span| span.kind.is_some() || span.unknown)
+        .collect();
+    Some(Tint { start, cursor, spans })
+}
 
+impl TerminalView {
     /// The words of the command typed at the prompt with the colours drawn over them, as `word:Kind`, `!` after a
     /// word the shell cannot run, for the self-test.
     #[cfg(feature = "selftest")]
     pub fn raw_tint_parts(&self) -> Vec<String> {
-        let Some(tint) = self.ivars().tint.borrow().clone() else {
+        let Some(tint) = self.ivars().raw.tint().clone() else {
             return Vec::new();
         };
         let text = self

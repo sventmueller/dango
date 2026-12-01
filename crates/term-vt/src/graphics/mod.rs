@@ -195,6 +195,8 @@ pub(crate) struct Graphics {
     pub(crate) cell: (u32, u32),
     /// A transmission in chunks that is not complete yet.
     pub(crate) loading: Option<crate::term::kitty::Loading>,
+    /// An iTerm2 file whose parts are still coming.
+    pub(crate) iterm: Option<crate::term::iterm::Parts>,
     /// The most bytes of pixels kept.
     pub(crate) quota: usize,
 }

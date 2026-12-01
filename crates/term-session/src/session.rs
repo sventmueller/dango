@@ -258,9 +258,9 @@ impl Shared {
     /// Scrolls through the history; whether the view moved.
     pub(crate) fn scroll(&self, scroll: Scroll) -> bool {
         let mut own = self.own.lock();
-        let before = own.terminal.grid().display_offset;
+        let before = own.terminal.grid().display_offset();
         own.scroll(scroll);
-        let moved = before != own.terminal.grid().display_offset;
+        let moved = before != own.terminal.grid().display_offset();
         if moved {
             self.full_redraw.store(true, Ordering::Release);
         }
@@ -269,7 +269,9 @@ impl Shared {
 
     /// Brings the view of the locked screen `own` back to the live screen; whether it was scrolled back.
     pub(crate) fn show_live_screen(&self, own: &mut crate::own::Own) -> bool {
-        let scrolled = std::mem::replace(&mut own.terminal.grid_mut().display_offset, 0) != 0;
+        let grid = own.terminal.grid_mut();
+        let scrolled = grid.display_offset() != 0;
+        grid.set_display_offset(0);
         if scrolled {
             self.full_redraw.store(true, Ordering::Release);
         }
@@ -277,13 +279,18 @@ impl Shared {
     }
 
     /// A snapshot of the screen as it is now, with the colours in force.
-    pub(crate) fn build_snapshot(&self) -> Snapshot {
+    /// A frame of the screen as it is now, with its place in the order of the screen's states: the main thread and
+    /// the reader thread both build frames, and the later state must win however their stores interleave.
+    pub(crate) fn build_snapshot(&self) -> (Snapshot, u64) {
         let palette = self.palette.lock_ignoring_poison().clone();
-        let mut snapshot = self.own.lock().snapshot(&palette);
+        let (mut snapshot, order) = {
+            let own = self.own.lock();
+            (own.snapshot(&palette), self.publisher.next_order())
+        };
         if self.full_redraw.swap(false, Ordering::AcqRel) {
             snapshot.damage = snapshot::Damage::Full;
         }
-        snapshot
+        (snapshot, order)
     }
 
     /// Hands `event` to the owner unless the session was closed.

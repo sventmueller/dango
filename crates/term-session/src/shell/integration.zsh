@@ -21,18 +21,18 @@ _ide_urlencode() {
   REPLY=$out
 }
 
-# What the terminal's suggestions and colours need to know, sent when it changes (OSC 633 P with Tapa's keys): whether
+# What the terminal's suggestions and colours need to know, sent when it changes (OSC 633 P with the terminal's own keys): whether
 # zsh-autosuggestions draws its own, the PATH, and the names zsh runs without a program in the PATH.
 _ide_report() {
   builtin emulate -L zsh
-  builtin local LC_ALL=C own=0 names key=TapaNames part
+  builtin local LC_ALL=C own=0 names key=TermNames part
   (( ${+functions[_zsh_autosuggest_start]} )) && own=1
   if [[ $own != "$_ide_sent_own" ]]; then
-    builtin printf '\e]633;P;TapaOwnSuggestions=%s\a' $own
+    builtin printf '\e]633;P;TermOwnSuggestions=%s\a' $own
     _ide_sent_own=$own
   fi
   if [[ $PATH != "$_ide_sent_path" ]]; then
-    builtin printf '\e]633;P;TapaPath=%s\a' ${${PATH//\\/\\\\}//;/\\x3b}
+    builtin printf '\e]633;P;TermPath=%s\a' ${${PATH//\\/\\\\}//;/\\x3b}
     _ide_sent_path=$PATH
   fi
   names="${(j: :)${(k)aliases:#_*}} ${(j: :)${(k)functions:#_*}} ${(j: :)${(k)builtins}} ${(j: :)${(k)reswords}}"
@@ -45,7 +45,7 @@ _ide_report() {
     part=${part% *}
     builtin printf '\e]633;P;%s=%s\a' $key $part
     names=${names[${#part}+2,-1]}
-    key=TapaMoreNames
+    key=TermMoreNames
   done
   builtin printf '\e]633;P;%s=%s\a' $key $names
 }

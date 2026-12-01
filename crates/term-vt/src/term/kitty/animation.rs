@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{Command, Failure};
-use crate::graphics::{Animation, Image, Pixels, Run};
+use crate::graphics::{Animation, Graphics, Image, Pixels, Run};
 use crate::term::Terminal;
 
 /// The gap of a frame sent without one, as kitty gives it.
@@ -25,20 +25,20 @@ impl Terminal {
             .filter_map(|image| Some((image.key, image.animation.as_ref()?.due?)))
             .peekable();
         let shown = if running.peek().is_some() {
-            self.shown_images()
+            self.in_view().shown()
         } else {
             Vec::new()
         };
         running
             .filter(|(key, _)| shown.binary_search(key).is_ok())
             .map(|(_, due)| due)
-            .chain(self.ratty_next_frame())
+            .chain(self.ratty.next_frame(&self.grid, self.modes.screen()))
             .min()
     }
 
     /// Moves the animations that show and whose next frame is due by `now` on; whether one of them changed.
     pub fn animate(&mut self, now: Instant) -> bool {
-        let objects = self.ratty_animates();
+        let objects = self.ratty.animates(&self.grid, self.modes.screen());
         let due = |image: &Image| {
             image
                 .animation
@@ -47,7 +47,7 @@ impl Terminal {
                 .is_some_and(|due| due <= now)
         };
         let shown = if self.graphics.images.iter().any(due) {
-            self.shown_images()
+            self.in_view().shown()
         } else {
             Vec::new()
         };
@@ -69,10 +69,12 @@ impl Terminal {
         }
         objects || changed
     }
+}
 
+impl Graphics {
     /// `a=f`: `data` as a frame of the image the command names, or onto the frame it edits.
-    pub(super) fn graphics_frame(&mut self, command: &Command, data: &Pixels) -> Result<(), Failure> {
-        let room = self.graphics.quota.saturating_sub(self.graphics.bytes());
+    pub(super) fn frame(&mut self, command: &Command, data: &Pixels) -> Result<(), Failure> {
+        let room = self.quota.saturating_sub(self.bytes());
         let image = self.animated(command)?;
         let animation = image.animation.as_deref_mut().ok_or("ENOENT:no such image")?;
         let (width, height) = {
@@ -134,7 +136,7 @@ impl Terminal {
     }
 
     /// `a=a`: shows a frame, sets a frame's gap, the number of loops, and runs, stops or loads the animation.
-    pub(super) fn graphics_animate(&mut self, command: &Command) -> Result<(), Failure> {
+    pub(super) fn animate(&mut self, command: &Command) -> Result<(), Failure> {
         let image = self.animated(command)?;
         let animation = image.animation.as_deref_mut().ok_or("ENOENT:no such image")?;
         if command.rows > 0 && command.z != 0 {
@@ -168,7 +170,7 @@ impl Terminal {
     }
 
     /// `a=c`: a rectangle of one frame composed onto another.
-    pub(super) fn graphics_compose(&mut self, command: &Command) -> Result<(), Failure> {
+    pub(super) fn compose(&mut self, command: &Command) -> Result<(), Failure> {
         let image = self.animated(command)?;
         let animation = image.animation.as_deref_mut().ok_or("ENOENT:no such image")?;
         let source = frame(animation, command.rows)?;
@@ -218,15 +220,8 @@ impl Terminal {
 
     /// The image the command names, given frames if it had none.
     fn animated(&mut self, command: &Command) -> Result<&mut Image, Failure> {
-        let key = if command.id != 0 {
-            self.graphics.by_id(command.id)
-        } else {
-            self.graphics.by_number(command.number)
-        }
-        .ok_or("ENOENT:no such image")?
-        .key;
+        let key = self.named(command).ok_or("ENOENT:no such image")?.key;
         let image = self
-            .graphics
             .images
             .iter_mut()
             .find(|image| image.key == key)

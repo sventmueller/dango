@@ -1,7 +1,7 @@
 //! Colours a program changes or asks for (OSC 4, 10, 11, 12 and their resets 104, 110, 111, 112): the changes are
 //! kept here and applied when a frame is drawn; questions are answered with the change or the theme's colour.
 
-use super::{Event, Terminal};
+use super::{Outbox, Terminal};
 
 /// Where the default text colour, background and cursor sit after the 256 colours of the table.
 pub const FOREGROUND: usize = 256;
@@ -12,9 +12,25 @@ pub const CURSOR: usize = 258;
 /// How many colours a program can change.
 pub const COUNT: usize = 259;
 
-impl Terminal {
+/// The colours a program changed, and the theme's, which answer for those it did not change.
+#[derive(Debug)]
+pub(super) struct Palette {
+    changed: Vec<Option<(u8, u8, u8)>>,
+    base: Vec<(u8, u8, u8)>,
+}
+
+impl Default for Palette {
+    fn default() -> Palette {
+        Palette {
+            changed: vec![None; COUNT],
+            base: vec![(0, 0, 0); COUNT],
+        }
+    }
+}
+
+impl Palette {
     /// OSC 4 (`index;spec` pairs), or OSC 10 to 12 (`spec`s for text, background and cursor in turn).
-    pub(super) fn set_colors(&mut self, command: u16, parts: &[&[u8]], bell: bool) {
+    pub(super) fn set(&mut self, command: u16, parts: &[&[u8]], bell: bool, out: &mut Outbox) {
         let terminator = if bell { "\x07" } else { "\x1b\\" };
         if command == 4 {
             for pair in parts.chunks(2) {
@@ -27,7 +43,7 @@ impl Terminal {
                 };
                 let index = usize::from(index);
                 let Some(&spec) = pair.get(1) else { continue };
-                self.set_color(index, spec, &format!("4;{index}"), terminator);
+                self.set_one(index, spec, &format!("4;{index}"), terminator, out);
             }
             return;
         }
@@ -36,54 +52,66 @@ impl Terminal {
             let Some(index) = [FOREGROUND, BACKGROUND, CURSOR].get(slot) else {
                 break;
             };
-            self.set_color(*index, spec, &(10 + slot).to_string(), terminator);
+            self.set_one(*index, spec, &(10 + slot).to_string(), terminator, out);
         }
     }
 
-    fn set_color(&mut self, index: usize, spec: &[u8], prefix: &str, terminator: &str) {
+    fn set_one(&mut self, index: usize, spec: &[u8], prefix: &str, terminator: &str, out: &mut Outbox) {
         if index >= COUNT {
             return;
         }
         if spec == b"?" {
-            let (r, g, b) = self.colors[index].unwrap_or(self.base_colors[index]);
-            self.events.push(Event::Reply(
-                format!("\x1b]{prefix};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}{terminator}").into_bytes(),
+            let (r, g, b) = self.rgb(index);
+            out.reply(format!(
+                "\x1b]{prefix};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}{terminator}"
             ));
             return;
         }
         if let Some(rgb) = parse(spec) {
-            self.colors[index] = Some(rgb);
+            self.changed[index] = Some(rgb);
         }
     }
 
     /// OSC 104 and 110 to 112: the colours back to the theme's; 104 without indices resets the whole table.
-    pub(super) fn reset_colors(&mut self, command: u16, parts: &[&[u8]]) {
+    pub(super) fn reset(&mut self, command: u16, parts: &[&[u8]]) {
         match command {
-            104 if parts.iter().all(|part| part.is_empty()) => self.colors[..256].fill(None),
+            104 if parts.iter().all(|part| part.is_empty()) => self.changed[..256].fill(None),
             104 => {
                 for part in parts {
                     if let Some(index) = std::str::from_utf8(part).ok().and_then(|i| i.parse::<usize>().ok())
                         && index < 256
                     {
-                        self.colors[index] = None;
+                        self.changed[index] = None;
                     }
                 }
             }
-            110 => self.colors[FOREGROUND] = None,
-            111 => self.colors[BACKGROUND] = None,
-            112 => self.colors[CURSOR] = None,
+            110 => self.changed[FOREGROUND] = None,
+            111 => self.changed[BACKGROUND] = None,
+            112 => self.changed[CURSOR] = None,
             _ => {}
         }
     }
 
+    /// Every colour back to the theme's, as a full reset does.
+    pub(super) fn clear(&mut self) {
+        self.changed.fill(None);
+    }
+
+    /// The colour at `index` in force: the program's or the theme's.
+    pub(super) fn rgb(&self, index: usize) -> (u8, u8, u8) {
+        self.changed[index].unwrap_or(self.base[index])
+    }
+}
+
+impl Terminal {
     /// The colours the program changed, by index; `None` where the theme's apply.
     pub fn color_changes(&self) -> &[Option<(u8, u8, u8)>] {
-        &self.colors
+        &self.palette.changed
     }
 
     /// The theme's colours, which answer questions about colours the program did not change.
     pub fn set_base_colors(&mut self, colors: &[(u8, u8, u8)]) {
-        for (slot, color) in self.base_colors.iter_mut().zip(colors) {
+        for (slot, color) in self.palette.base.iter_mut().zip(colors) {
             *slot = *color;
         }
     }
@@ -125,7 +153,7 @@ fn legacy(part: &[u8]) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::term::Size;
+    use crate::term::{Event, Size};
 
     #[test]
     fn colours_change_answer_and_reset() {

@@ -1,123 +1,155 @@
 //! What a session view does for its input field (E7): following the shell's marks, sending what the user typed,
 //! stepping through the history, and handing the keyboard back and forth.
 
+use std::cell::{Cell, OnceCell, RefCell};
+
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSFont;
 
-use super::model::CONTINUATION_WAIT;
+use super::InputField;
+use super::model::{CONTINUATION_WAIT, Field, Phase};
+use super::toggle::{FieldToggle, Look};
 use crate::TerminalView;
 
-thread_local! {
-    /// The views whose field `update_field_soon` updates on the main thread's next turn.
-    static FIELD_QUEUED: std::cell::RefCell<std::collections::HashSet<u64>> = std::cell::RefCell::default();
+/// The input field of a session view, its state and what the history suggests for its text.
+///
+/// The field is built once and kept, so it is reached without a borrow; the state is never borrowed across a call into
+/// AppKit, which may call back into the view.
+pub(crate) struct FieldPart {
+    input: OnceCell<InputField>,
+    state: RefCell<Field>,
+    toggle: FieldToggle,
+    /// What the history suggests for the field's text now.
+    suggestion: RefCell<Option<String>>,
+    /// The suggestion is the one line meant, from the history, the next command or the only candidate, so Tab takes
+    /// it; one candidate of several is left to the menu.
+    sure: Cell<bool>,
+    /// An `update` waits for the main thread's next turn.
+    queued: Cell<bool>,
 }
 
-impl TerminalView {
-    pub(super) fn with_field<R>(&self, f: impl FnOnce(&super::InputField, &mut super::model::Field) -> R) -> Option<R> {
-        let field = self.ivars().field.borrow();
-        let field = field.as_ref()?;
-        let mut state = self.ivars().field_state.borrow_mut();
-        Some(f(field, &mut state))
+impl FieldPart {
+    pub(crate) fn new(view: u64, enabled: bool) -> FieldPart {
+        FieldPart {
+            input: OnceCell::new(),
+            state: RefCell::new(Field::new(enabled)),
+            toggle: FieldToggle::new(view),
+            suggestion: RefCell::new(None),
+            sure: Cell::new(false),
+            queued: Cell::new(false),
+        }
     }
 
-    fn with_field_state<R>(&self, f: impl FnOnce(&mut super::model::Field) -> R) -> R {
-        f(&mut self.ivars().field_state.borrow_mut())
+    pub(crate) fn input(&self) -> Option<&InputField> {
+        self.input.get()
+    }
+
+    /// Runs `f` with the field's state, which must not call into AppKit.
+    pub(crate) fn with_state<R>(&self, f: impl FnOnce(&mut Field) -> R) -> R {
+        f(&mut self.state.borrow_mut())
+    }
+
+    pub(crate) fn try_state<R>(&self, f: impl FnOnce(&Field) -> R) -> Option<R> {
+        self.state.try_borrow().ok().map(|state| f(&state))
+    }
+
+    pub(crate) fn set_suggestion(&self, line: Option<String>, sure: bool) {
+        *self.suggestion.borrow_mut() = line;
+        self.sure.set(sure);
+    }
+
+    /// What the input field's switch shows for this session.
+    pub(crate) fn look(&self) -> Look {
+        self.toggle.shown().unwrap_or(Look::NoIntegration)
     }
 
     /// Builds the field and puts it below the view, once.
-    fn build_field(&self) {
-        if self.ivars().field.borrow().is_some() {
+    fn build(&self, view: &TerminalView) {
+        if self.input.get().is_some() {
             return;
         }
-        let field = super::InputField::new(self.mtm(), self.id());
-        self.add_part(field.view(), crate::parts::Place::Bottom);
-        *self.ivars().field.borrow_mut() = Some(field);
-        self.style_field();
+        let field = InputField::new(view.mtm(), view.id());
+        view.ivars().parts.add(view, field.view(), crate::parts::Place::Bottom);
+        let _ = self.input.set(field);
+        self.style(view);
     }
 
-    /// The field, borrowed to read and drive it only, which works while its state is borrowed too.
-    pub(super) fn field_view(&self) -> Option<std::cell::Ref<'_, super::InputField>> {
-        let field = self.ivars().field.try_borrow().ok()?;
-        std::cell::Ref::filter_map(field, Option::as_ref).ok()
-    }
-
-    /// The shell's marks move the field's phase, which `update_field_soon` then shows: `mark` is `'A'`, `'B'` or `'C'`.
-    pub(crate) fn field_phase(&self, mark: char) {
-        self.with_field_state(|state| match mark {
+    /// The shell's marks move the field's phase, which `update_soon` then shows: `mark` is `'A'`, `'B'` or `'C'`.
+    pub(crate) fn phase(&self, mark: char) {
+        self.with_state(|state| match mark {
             'A' => state.prompt(),
             'B' => state.input(),
             _ => state.command_started(),
         });
     }
 
-    /// `update_field` once for all marks that come before the main thread's next turn, as each would hand the keyboard
+    /// `update` once for all marks that come before the main thread's next turn, as each would hand the keyboard
     /// over and look the branch up.
-    pub(crate) fn update_field_soon(&self) {
-        let id = self.id();
-        if !FIELD_QUEUED.with(|queued| queued.borrow_mut().insert(id)) {
+    pub(crate) fn update_soon(&self, view: &TerminalView) {
+        if self.queued.replace(true) {
             return;
         }
+        let id = view.id();
         crate::kit::main_soon(move || {
-            FIELD_QUEUED.with(|queued| queued.borrow_mut().remove(&id));
             if let Some(view) = crate::find(id) {
-                view.update_field();
+                let field = &view.ivars().field;
+                field.queued.set(false);
+                field.update(&view);
             }
         });
     }
 
     /// Shows or hides the field as the shell and the screen now are; a field that shows takes the keyboard from the
     /// terminal, one that hides gives it back.
-    pub(crate) fn update_field(&self) {
-        let full_screen = self
+    pub(crate) fn update(&self, view: &TerminalView) {
+        let full_screen = view
             .with_session(|session| session.input_modes().alternate_screen)
             .unwrap_or(false);
-        let terminal_has_keys = self.window().and_then(|w| w.firstResponder()).is_some_and(|responder| {
+        let terminal_has_keys = view.window().and_then(|w| w.firstResponder()).is_some_and(|responder| {
             let responder: &objc2::runtime::AnyObject = &responder;
-            let own: &objc2::runtime::AnyObject = self;
+            let own: &objc2::runtime::AnyObject = view;
             std::ptr::eq(responder, own)
         });
-        let (look, visible) = self.with_field_state(|state| {
+        let (look, visible) = self.with_state(|state| {
             state.full_screen = full_screen;
-            let integration = state.phase != super::model::Phase::Unknown;
-            (
-                super::toggle::Look::of(state.enabled, integration, full_screen),
-                state.visible(),
-            )
+            let integration = state.phase != Phase::Unknown;
+            (Look::of(state.enabled, integration, full_screen), state.visible())
         });
-        self.ivars().field_toggle.show(look);
+        self.toggle.show(look);
         if visible {
-            self.build_field();
+            self.build(view);
         }
         let mut give_back = false;
-        self.with_field(|field, _| {
-            if visible != field.is_visible() {
-                if !visible && field.has_focus() {
-                    give_back = true;
-                }
-                field.set_visible(visible, terminal_has_keys);
+        if let Some(field) = self.input()
+            && visible != field.is_visible()
+        {
+            if !visible && field.has_focus() {
+                give_back = true;
             }
-        });
-        if give_back && let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
+            field.set_visible(visible, terminal_has_keys);
         }
-        self.field_hide_prompt();
-        let shown = self.field_shown();
-        if shown == self.raw_menu_is_open() {
-            self.menu_close_quietly();
+        if give_back && let Some(window) = view.window() {
+            window.makeFirstResponder(Some(view));
+        }
+        self.hide_prompt(view);
+        let shown = self.shown();
+        let menu = &view.ivars().menu;
+        if shown == menu.raw_is_open() {
+            menu.close_quietly();
         }
         if shown {
-            self.field_show_context();
-            self.field_text_changed();
+            self.show_context(view);
+            self.text_changed(view);
         }
-        self.raw_suggest();
+        view.ivars().raw.suggest(view);
     }
 
     /// Has the own core leave the live prompt out of the view while the field stands in for it; copy mode moves over
     /// the rows as the shell printed them, so it shows them all.
-    pub(crate) fn field_hide_prompt(&self) {
-        let hide = self.with_field_state(|state| state.enabled && !state.raw) && !self.in_copy_mode();
-        if self.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
-            let id = self.id();
+    pub(crate) fn hide_prompt(&self, view: &TerminalView) {
+        let hide = self.with_state(|state| state.enabled && !state.raw) && !view.in_copy_mode();
+        if view.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
+            let id = view.id();
             crate::kit::main_soon(move || {
                 if let Some(view) = crate::find(id) {
                     view.refresh_now();
@@ -127,223 +159,233 @@ impl TerminalView {
     }
 
     /// The chips above the field show the folder the shell reported and the branch of its repository.
-    fn field_show_context(&self) {
-        let cwd = self.cwd();
+    fn show_context(&self, view: &TerminalView) {
+        let cwd = view.cwd();
         let (folder, branch) = super::chips::texts(&cwd, &term_base::home(), crate::git::branch(&cwd));
-        self.with_field(|field, _| field.show_context(&folder, branch.as_deref()));
-    }
-
-    /// What the chips above the field say, folder first.
-    pub fn field_context(&self) -> Vec<String> {
-        self.with_field(|field, _| field.context()).unwrap_or_default()
+        if let Some(field) = self.input() {
+            field.show_context(&folder, branch.as_deref());
+        }
     }
 
     /// A program entered or left the alternate screen since the field last looked: the field and its icon step aside
     /// or come back; the marks of OSC 133 do not tell.
-    pub(crate) fn field_follow_screen(&self) {
-        let Ok(state) = self.ivars().field_state.try_borrow() else {
+    pub(crate) fn follow_screen(&self, view: &TerminalView) {
+        let Some(was) = self.try_state(|state| state.full_screen) else {
             return;
         };
-        let was = state.full_screen;
-        drop(state);
-        let now = self
+        let now = view
             .with_session(|session| session.input_modes().alternate_screen)
             .unwrap_or(false);
         if now != was {
-            self.update_field();
+            self.update(view);
         }
     }
 
-    /// Turns the field of this session on or off (F209).
-    pub fn toggle_field(&self) {
-        self.with_field_state(|state| state.enabled = !state.enabled);
-        self.update_field();
-    }
-
-    /// Turns the field of this session on or off, as a session stored with it on or off comes back.
-    pub fn set_field_enabled(&self, on: bool) {
-        self.with_field_state(|state| state.enabled = on);
-        self.update_field();
-    }
-
     /// Whether the field shows now.
-    pub fn field_shown(&self) -> bool {
-        self.with_field(|field, _| field.is_visible()).unwrap_or(false)
+    pub(crate) fn shown(&self) -> bool {
+        self.input().is_some_and(InputField::is_visible)
     }
 
-    /// The field's text and what shows faint beside it: the suggestion after the text, else the hint at the right.
-    pub fn field_contents(&self) -> (String, String) {
-        self.with_field(|field, _| {
-            let ghost = field.ghost();
-            (field.text(), if ghost.is_empty() { field.hint() } else { ghost })
-        })
-        .unwrap_or_default()
-    }
-
-    /// Puts `text` into the field without sending it, as typing it would.
-    pub fn type_into_field(&self, text: &str) {
-        self.with_field(|field, _| field.set_text(text));
-    }
-
-    /// Whether the field is on for this session.
-    pub fn field_enabled(&self) -> bool {
-        self.with_field_state(|state| state.enabled)
-    }
-
-    /// The field's text changed; only the field is touched, as this runs while its state may be borrowed. The
-    /// history's suggestion for it shows in grey (E8): the rest of a command that starts with what was typed, or with
-    /// nothing typed the command most likely next.
-    pub(crate) fn field_text_changed(&self) {
-        if let Ok(field) = self.ivars().field.try_borrow()
-            && let Some(field) = field.as_ref()
-        {
-            field.fit();
-            let text = field.text();
-            self.field_suggest(field, &text);
-            self.field_colour(field, &text);
-            if !self.raw_menu_is_open() {
-                self.menu_follow(&text);
-            }
+    /// The field's text changed. The history's suggestion for it shows in grey (E8): the rest of a command that starts
+    /// with what was typed, or with nothing typed the command most likely next.
+    pub(crate) fn text_changed(&self, view: &TerminalView) {
+        let Some(field) = self.input() else { return };
+        field.fit();
+        let text = field.text();
+        self.suggest(view, field, &text);
+        self.colour(view, field, &text);
+        let menu = &view.ivars().menu;
+        if !menu.raw_is_open() {
+            menu.follow(view, &text);
         }
     }
 
     /// →, ⌃F or ⌃E: takes the suggestion; whether there was one.
-    pub(crate) fn field_accept(&self) -> bool {
-        let Some(line) = self.ivars().suggestion.borrow().clone() else {
+    pub(crate) fn accept(&self, view: &TerminalView) -> bool {
+        let Some(line) = self.suggestion.borrow().clone() else {
             return false;
         };
-        self.menu_close_quietly();
-        self.with_field(|field, _| field.set_text(&line));
+        view.ivars().menu.close_quietly();
+        if let Some(field) = self.input() {
+            field.set_text(&line);
+        }
         true
     }
 
     /// Tab: takes the suggestion where it is the one line meant; whether it did, else Tab opens the menu.
-    pub(crate) fn field_tab_accept(&self) -> bool {
-        self.ivars().suggestion_sure.get() && self.field_accept()
+    pub(crate) fn tab_accept(&self, view: &TerminalView) -> bool {
+        self.sure.get() && self.accept(view)
     }
 
     /// ⌃→: takes the suggestion's next word; whether there was one.
-    pub(crate) fn field_accept_word(&self) -> bool {
-        let Some(line) = self.ivars().suggestion.borrow().clone() else {
+    pub(crate) fn accept_word(&self, view: &TerminalView) -> bool {
+        let Some(line) = self.suggestion.borrow().clone() else {
             return false;
         };
-        let Some(text) = self.with_field(|field, _| field.text()) else {
+        let Some(field) = self.input() else {
             return false;
         };
+        let text = field.text();
         let Some(rest) = line.strip_prefix(text.as_str()) else {
             return false;
         };
         let spaces = rest.len() - rest.trim_start().len();
         let word = rest[spaces..].find(char::is_whitespace).unwrap_or(rest.len() - spaces);
         let taken = format!("{text}{}", &rest[..spaces + word]);
-        self.menu_close_quietly();
-        self.with_field(|field, _| field.set_text(&taken));
+        view.ivars().menu.close_quietly();
+        field.set_text(&taken);
         true
     }
 
     /// Return: what the field holds goes to the shell as one paste and a carriage return.
-    pub(crate) fn field_submit(&self) {
-        let bracketed = self
+    pub(crate) fn submit(&self, view: &TerminalView) {
+        let bracketed = view
             .with_session(|session| session.input_modes().bracketed_paste)
             .unwrap_or(false);
-        self.menu_close_quietly();
-        let Some(bytes) = self.with_field(|field, state| {
-            let bytes = state.submit(&field.text(), bracketed);
-            field.set_text("");
-            bytes
-        }) else {
+        view.ivars().menu.close_quietly();
+        let Some(field) = self.input() else {
             return;
         };
-        self.with_session(|session| session.type_bytes(bytes));
-        let id = self.id();
+        let text = field.text();
+        let bytes = self.with_state(|state| state.submit(&text, bracketed));
+        field.set_text("");
+        view.with_session(|session| session.type_bytes(bytes));
+        let id = view.id();
         crate::kit::main_after(CONTINUATION_WAIT, move || {
             if let Some(view) = crate::find(id) {
-                view.with_field_state(super::model::Field::continuation_timed_out);
-                view.update_field();
+                let field = &view.ivars().field;
+                field.with_state(Field::continuation_timed_out);
+                field.update(&view);
             }
         });
-    }
-
-    /// Puts `text` into the field and sends it, as typing it and Return would; nothing while the field is away.
-    pub fn submit_command(&self, text: &str) -> bool {
-        let shown = self.with_field(|field, _| {
-            let shown = field.is_visible();
-            if shown {
-                field.set_text(text);
-            }
-            shown
-        });
-        if shown == Some(true) {
-            self.field_submit();
-            return true;
-        }
-        false
     }
 
     /// ↑ (`older`) and ↓ step through the field's history.
-    pub(crate) fn field_history(&self, older: bool) {
-        self.with_field(|field, state| {
-            let entry = if older {
-                state.older(&field.text())
-            } else {
-                state.newer()
-            };
-            if let Some(entry) = entry {
-                field.set_text(&entry);
-            }
-        });
+    pub(crate) fn history(&self, older: bool) {
+        let Some(field) = self.input() else { return };
+        let entry = if older {
+            let text = field.text();
+            self.with_state(|state| state.older(&text))
+        } else {
+            self.with_state(Field::newer)
+        };
+        if let Some(entry) = entry {
+            field.set_text(&entry);
+        }
     }
 
     /// ⌃R: the newest earlier entry holding what the field holds.
-    pub(crate) fn field_search(&self) {
-        self.with_field(|field, state| {
-            if let Some(entry) = state.search(&field.text()) {
-                field.set_text(&entry);
-            } else {
-                objc2_app_kit::NSBeep();
-            }
-        });
+    pub(crate) fn search(&self) {
+        let Some(field) = self.input() else { return };
+        let text = field.text();
+        match self.with_state(|state| state.search(&text)) {
+            Some(entry) => field.set_text(&entry),
+            None => objc2_app_kit::NSBeep(),
+        }
     }
 
     /// Hands the keyboard on to the field while it shows, however the terminal got it: a click once its button is up,
     /// a tab switch, the window coming to the front.
-    pub(crate) fn pass_keys_to_field(&self) {
-        if !self.field_shown() || self.in_copy_mode() {
+    pub(crate) fn pass_keys(&self, view: &TerminalView) {
+        if !self.shown() || view.in_copy_mode() {
             return;
         }
-        let id = self.id();
+        let id = view.id();
         crate::kit::main_soon(move || {
-            let Some(view) = crate::find(id).filter(|view| !view.in_copy_mode() && !view.mouse_held()) else {
+            let Some(view) = crate::find(id).filter(|view| !view.in_copy_mode() && !view.ivars().mouse.held()) else {
                 return;
             };
-            view.with_field(|field, state| {
-                if state.visible() {
-                    field.set_visible(true, true);
-                }
-            });
+            let part = &view.ivars().field;
+            if part.with_state(|state| state.visible())
+                && let Some(field) = part.input()
+            {
+                field.set_visible(true, true);
+            }
         });
     }
 
     /// Escape: the keyboard goes to the terminal for raw typing until the next prompt (F99).
-    pub(crate) fn field_leave(&self) {
-        self.with_field_state(|state| state.raw = true);
-        self.update_field();
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
+    pub(crate) fn leave(&self, view: &TerminalView) {
+        self.with_state(|state| state.raw = true);
+        self.update(view);
+        if let Some(window) = view.window() {
+            window.makeFirstResponder(Some(view));
         }
     }
 
     /// The field takes up the terminal's face, size and colours.
-    pub(crate) fn style_field(&self) {
-        let theme = self.ivars().theme.borrow().clone();
-        let size = self.font_size();
+    pub(crate) fn style(&self, view: &TerminalView) {
+        let theme = view.ivars().appearance.theme().clone();
+        let size = view.font_size();
         let family = crate::host().config().face().family;
         let font = (!family.is_empty() && family != "SF Mono")
             .then(|| NSFont::fontWithName_size(&crate::kit::ns(&family), size))
             .flatten()
             .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(size, 0.0));
-        let _ = self.mtm();
-        self.with_field(|field, _| field.style(&font, &theme));
-        self.field_text_changed();
+        if let Some(field) = self.input() {
+            field.style(&font, &theme);
+        }
+        self.text_changed(view);
+    }
+}
+
+impl TerminalView {
+    /// What the chips above the field say, folder first.
+    pub fn field_context(&self) -> Vec<String> {
+        self.ivars().field.input().map(InputField::context).unwrap_or_default()
+    }
+
+    /// Turns the field of this session on or off (F209).
+    pub fn toggle_field(&self) {
+        let field = &self.ivars().field;
+        field.with_state(|state| state.enabled = !state.enabled);
+        field.update(self);
+    }
+
+    /// Turns the field of this session on or off, as a session stored with it on or off comes back.
+    pub fn set_field_enabled(&self, on: bool) {
+        let field = &self.ivars().field;
+        field.with_state(|state| state.enabled = on);
+        field.update(self);
+    }
+
+    /// Whether the field shows now.
+    pub fn field_shown(&self) -> bool {
+        self.ivars().field.shown()
+    }
+
+    /// The field's text and what shows faint beside it: the suggestion after the text, else the hint at the right.
+    pub fn field_contents(&self) -> (String, String) {
+        self.ivars()
+            .field
+            .input()
+            .map(|field| {
+                let ghost = field.ghost();
+                (field.text(), if ghost.is_empty() { field.hint() } else { ghost })
+            })
+            .unwrap_or_default()
+    }
+
+    /// Puts `text` into the field without sending it, as typing it would.
+    pub fn type_into_field(&self, text: &str) {
+        if let Some(field) = self.ivars().field.input() {
+            field.set_text(text);
+        }
+    }
+
+    /// Whether the field is on for this session.
+    pub fn field_enabled(&self) -> bool {
+        self.ivars().field.with_state(|state| state.enabled)
+    }
+
+    /// Puts `text` into the field and sends it, as typing it and Return would; nothing while the field is away.
+    pub fn submit_command(&self, text: &str) -> bool {
+        let part = &self.ivars().field;
+        let Some(field) = part.input().filter(|field| field.is_visible()) else {
+            return false;
+        };
+        field.set_text(text);
+        part.submit(self);
+        true
     }
 }

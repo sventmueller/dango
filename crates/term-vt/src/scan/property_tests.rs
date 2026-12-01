@@ -1,4 +1,4 @@
-//! Output read in pieces finds what it finds read whole, checked over generated output (E96).
+//! Output read in pieces finds what it finds read whole, checked over generated output (Dango E96).
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};

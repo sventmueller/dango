@@ -4,6 +4,7 @@
 //! view reaches through `Host`, naming its window by id; the AppKit shorthands of all UI crates are in `kit`.
 
 mod access;
+mod appearance;
 mod banner;
 mod blocks;
 mod clip;
@@ -16,6 +17,7 @@ mod frame;
 pub mod fuzzing;
 pub mod git;
 mod graphics;
+mod grid;
 mod host;
 mod input;
 #[cfg(feature = "selftest")]
@@ -33,7 +35,6 @@ mod paste_guard;
 mod scrollbar;
 pub mod secure;
 mod session;
-mod size_hint;
 mod smart;
 mod view;
 mod view3d;

@@ -6,8 +6,7 @@ mod gutter;
 pub(crate) mod model;
 mod overlay;
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant, SystemTime};
 
 use block2::RcBlock;
@@ -28,14 +27,11 @@ const GAP: Duration = Duration::from_millis(40);
 
 /// The block overlay of a view and when it last followed the screen.
 #[derive(Default)]
-struct Follow {
-    overlay: Option<Weak<BlockOverlay>>,
-    last: Option<Instant>,
-    pending: bool,
-}
-
-thread_local! {
-    static FOLLOW: RefCell<HashMap<u64, Follow>> = RefCell::new(HashMap::new());
+pub(crate) struct Blocks {
+    overlay: RefCell<Option<Weak<BlockOverlay>>>,
+    last: Cell<Option<Instant>>,
+    /// A later look at the screen is due.
+    pending: Cell<bool>,
 }
 
 fn colour(c: Rgb) -> objc2::rc::Retained<NSColor> {
@@ -61,115 +57,77 @@ pub(crate) fn clock(at: SystemTime) -> String {
     .to_string()
 }
 
-impl TerminalView {
+impl Blocks {
     /// Has the block overlay follow the screen after a frame, at once or, while frames come quickly, a little later.
-    pub(crate) fn blocks_follow(&self) {
-        let id = self.id();
-        let wait = FOLLOW.with(|follow| {
-            let mut follow = follow.borrow_mut();
-            follow.retain(|known, _| *known == id || crate::find(*known).is_some());
-            let entry = follow.entry(id).or_default();
-            if entry.pending {
-                return None;
-            }
-            let since = entry.last.map(|last| last.elapsed());
-            match since {
-                Some(since) if since < GAP => {
-                    entry.pending = true;
-                    Some(GAP - since)
-                }
-                _ => Some(Duration::ZERO),
-            }
-        });
-        match wait {
-            None => {}
-            Some(Duration::ZERO) => self.blocks_update(),
-            Some(wait) => main_after(wait, move || {
-                FOLLOW.with(|follow| {
-                    if let Some(entry) = follow.borrow_mut().get_mut(&id) {
-                        entry.pending = false;
+    pub(crate) fn follow(&self, view: &TerminalView) {
+        if self.pending.get() {
+            return;
+        }
+        match self.last.get().map(|last| last.elapsed()) {
+            Some(since) if since < GAP => {
+                self.pending.set(true);
+                let id = view.id();
+                main_after(GAP - since, move || {
+                    if let Some(view) = crate::find(id) {
+                        let blocks = &view.ivars().blocks;
+                        blocks.pending.set(false);
+                        blocks.update(&view);
                     }
                 });
-                if let Some(view) = crate::find(id) {
-                    view.blocks_update();
-                }
-            }),
+            }
+            _ => self.update(view),
         }
     }
 
     fn overlay(&self) -> Option<objc2::rc::Retained<BlockOverlay>> {
-        FOLLOW.with(|follow| {
-            follow
-                .borrow()
-                .get(&self.id())
-                .and_then(|entry| entry.overlay.as_ref())
-                .and_then(Weak::load)
-        })
+        self.overlay.borrow().as_ref().and_then(Weak::load)
     }
 
     /// Shows the blocks of the screen as it is now.
-    fn blocks_update(&self) {
-        let id = self.id();
+    fn update(&self, view: &TerminalView) {
         if !crate::host().config().terminal.blocks {
             if let Some(overlay) = self.overlay() {
                 overlay.removeFromSuperview();
-                FOLLOW.with(|follow| follow.borrow_mut().entry(id).or_default().overlay = None);
+                self.overlay.borrow_mut().take();
             }
             return;
         }
-        FOLLOW.with(|follow| follow.borrow_mut().entry(id).or_default().last = Some(Instant::now()));
-        let Some(view) = self.with_session(term_session::Session::blocks_view) else {
+        self.last.set(Some(Instant::now()));
+        let Some(shown) = view.with_session(term_session::Session::blocks_view) else {
             return;
         };
         let overlay = match self.overlay() {
             Some(overlay) => overlay,
-            None if view.blocks.is_empty() && view.bookmarks.is_empty() => return,
+            None if shown.blocks.is_empty() && shown.bookmarks.is_empty() => return,
             None => {
-                let overlay = BlockOverlay::new(self.mtm(), id, self.bounds());
-                self.addSubview(&overlay);
-                FOLLOW.with(|follow| {
-                    follow.borrow_mut().entry(id).or_default().overlay = Some(Weak::from(&*overlay));
-                });
+                let overlay = BlockOverlay::new(view.mtm(), view.id(), view.bounds());
+                view.addSubview(&overlay);
+                *self.overlay.borrow_mut() = Some(Weak::from(&*overlay));
                 overlay
             }
         };
-        let metrics = self.metrics();
+        let metrics = view.metrics();
         let (foreground, background) = {
-            let theme = self.ivars().theme.borrow();
+            let theme = view.ivars().appearance.theme();
             (theme.palette.foreground, theme.palette.background)
         };
         let look = Look {
             family: crate::host().config().face().family,
-            size: self.font_size(),
+            size: view.font_size(),
             foreground,
             background,
         };
-        overlay.show(view, metrics.cell_height, &look);
+        overlay.show(shown, metrics.cell_height, &look);
     }
 
     /// Block `id`, else the one the block actions act on.
-    fn block_or_current(&self, id: Option<u64>) -> Option<u64> {
-        id.or_else(|| self.with_session(term_session::Session::current_block).flatten())
+    fn block_or_current(view: &TerminalView, id: Option<u64>) -> Option<u64> {
+        id.or_else(|| view.with_session(term_session::Session::current_block).flatten())
     }
 
-    /// Selects block `id`, else the current one, from its prompt to the end of its output (F78); whether there was one.
-    pub fn select_block(&self, id: Option<u64>) -> bool {
-        let selected = self
-            .block_or_current(id)
-            .and_then(|id| self.with_session(|session| session.select_block(id)))
-            .unwrap_or(false);
-        if selected {
-            self.refresh(true);
-            self.blocks_update();
-        } else {
-            NSBeep();
-        }
-        selected
-    }
-
-    fn output_of(&self, id: Option<u64>) -> Option<(String, Option<String>)> {
-        let id = self.block_or_current(id)?;
-        self.with_session(|session| {
+    fn output_of(view: &TerminalView, id: Option<u64>) -> Option<(String, Option<String>)> {
+        let id = Self::block_or_current(view, id)?;
+        view.with_session(|session| {
             let output = session.block_text(id, BlockPart::Output)?;
             Some((output, session.block_text(id, BlockPart::Command)))
         })
@@ -177,9 +135,37 @@ impl TerminalView {
         .filter(|(output, _)| !output.is_empty())
     }
 
+    /// A plain click at `point`: moves the shell's cursor there while it waits at a prompt for input (F83); whether
+    /// it did.
+    pub(crate) fn click_in_prompt(view: &TerminalView, point: Point) -> bool {
+        view.with_session(|session| {
+            let modes = session.input_modes();
+            modes.mouse == term_session::input::MouseTracking::Off
+                && !modes.alternate_screen
+                && session.click_in_prompt(point)
+        })
+        .unwrap_or(false)
+    }
+}
+
+impl TerminalView {
+    /// Selects block `id`, else the current one, from its prompt to the end of its output (F78); whether there was one.
+    pub fn select_block(&self, id: Option<u64>) -> bool {
+        let selected = Blocks::block_or_current(self, id)
+            .and_then(|id| self.with_session(|session| session.select_block(id)))
+            .unwrap_or(false);
+        if selected {
+            self.ivars().screen.refresh(self, true);
+            self.ivars().blocks.update(self);
+        } else {
+            NSBeep();
+        }
+        selected
+    }
+
     /// Copies the output of block `id`, else of the current one (F81); whether there was any.
     pub fn copy_block_output(&self, id: Option<u64>) -> bool {
-        match self.output_of(id) {
+        match Blocks::output_of(self, id) {
             Some((output, _)) => {
                 super::clip::store(&output);
                 true
@@ -194,7 +180,7 @@ impl TerminalView {
     /// Asks where to save the output of block `id`, else of the current one, and writes it there (F81); whether
     /// there was any.
     pub fn save_block_output(&self, id: Option<u64>) -> bool {
-        let (Some((output, command)), Some(window)) = (self.output_of(id), self.window()) else {
+        let (Some((output, command)), Some(window)) = (Blocks::output_of(self, id), self.window()) else {
             NSBeep();
             return false;
         };
@@ -227,13 +213,13 @@ impl TerminalView {
     /// Collapses the output of block `id`, else of the current one, or shows it again (F78); whether it is collapsed.
     pub fn toggle_block(&self, id: Option<u64>) -> bool {
         let shown = crate::host().config().terminal.blocks;
-        let Some(id) = self.block_or_current(id).filter(|_| shown) else {
+        let Some(id) = Blocks::block_or_current(self, id).filter(|_| shown) else {
             NSBeep();
             return false;
         };
         let folded = self.with_session(|session| session.toggle_block(id)).unwrap_or(false);
-        self.refresh(true);
-        self.blocks_update();
+        self.ivars().screen.refresh(self, true);
+        self.ivars().blocks.update(self);
         folded
     }
 
@@ -243,8 +229,8 @@ impl TerminalView {
         let set = self.with_session(term_session::Session::toggle_bookmark);
         match set {
             Some(set) => {
-                self.refresh(true);
-                self.blocks_update();
+                self.ivars().screen.refresh(self, true);
+                self.ivars().blocks.update(self);
                 set
             }
             None => {
@@ -260,27 +246,15 @@ impl TerminalView {
             .with_session(|session| session.jump_to_bookmark(step))
             .unwrap_or(false);
         if moved {
-            self.refresh(true);
+            self.ivars().screen.refresh(self, true);
         }
         moved
-    }
-
-    /// A plain click at `point`: moves the shell's cursor there while it waits at a prompt for input (F83); whether
-    /// it did.
-    pub(crate) fn click_in_prompt(&self, point: Point) -> bool {
-        self.with_session(|session| {
-            let modes = session.input_modes();
-            modes.mouse == term_session::input::MouseTracking::Off
-                && !modes.alternate_screen
-                && session.click_in_prompt(point)
-        })
-        .unwrap_or(false)
     }
 
     /// Clicks the cell at `point` as a plain click does, for the self-test; whether the shell's cursor moved.
     #[cfg(feature = "selftest")]
     pub fn click_at(&self, point: Point) -> bool {
-        self.click_in_prompt(point)
+        Blocks::click_in_prompt(self, point)
     }
 
     /// The blocks the view shows, for the self-test: each with its command, state, exit code and lines, then the

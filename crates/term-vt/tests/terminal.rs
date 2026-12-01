@@ -17,9 +17,9 @@ fn terminal(columns: usize, lines: usize, history: usize) -> Terminal {
 /// Every row from the top of the history down, as its characters and whether it wraps.
 fn all_rows(terminal: &Terminal) -> Vec<(String, bool)> {
     let grid = terminal.grid();
-    grid.history
+    grid.history()
         .iter()
-        .chain(grid.rows.iter().map(std::borrow::Cow::Borrowed))
+        .chain(grid.rows().iter().map(std::borrow::Cow::Borrowed))
         .map(|row| (row.cells.iter().map(|cell| cell.c).collect(), row.wrapped()))
         .collect()
 }
@@ -41,11 +41,11 @@ fn scroll_display_page_up() {
     newlines(&mut term, 20);
     let grid = term.grid_mut();
     grid.scroll_view(10);
-    assert_eq!(grid.display_offset, 10);
+    assert_eq!(grid.display_offset(), 10);
     grid.scroll_view(10);
-    assert_eq!(grid.display_offset, 11);
+    assert_eq!(grid.display_offset(), 11);
     grid.scroll_view(10);
-    assert_eq!(grid.display_offset, 11);
+    assert_eq!(grid.display_offset(), 11);
 }
 
 #[test]
@@ -55,18 +55,18 @@ fn scroll_display_page_down() {
     let grid = term.grid_mut();
     grid.scroll_view(isize::MAX);
     grid.scroll_view(-10);
-    assert_eq!(grid.display_offset, 1);
+    assert_eq!(grid.display_offset(), 1);
     grid.scroll_view(-10);
-    assert_eq!(grid.display_offset, 0);
+    assert_eq!(grid.display_offset(), 0);
     grid.scroll_view(-10);
-    assert_eq!(grid.display_offset, 0);
+    assert_eq!(grid.display_offset(), 0);
 }
 
 #[test]
 fn input_line_drawing_character() {
     let mut term = terminal(17, 7, 10_000);
     term.advance(b"\x1b(0a");
-    assert_eq!(term.grid().rows[0].cells[0].c, '▒');
+    assert_eq!(term.grid().rows()[0].cells[0].c, '▒');
 }
 
 #[test]
@@ -74,9 +74,9 @@ fn clearing_viewport_keeps_history_position() {
     let mut term = terminal(10, 20, 10_000);
     newlines(&mut term, 29);
     term.grid_mut().scroll_view(isize::MAX);
-    assert_eq!(term.grid().display_offset, 10);
+    assert_eq!(term.grid().display_offset(), 10);
     term.advance(b"\x1b[2J");
-    assert_eq!(term.grid().display_offset, 10);
+    assert_eq!(term.grid().display_offset(), 10);
 }
 
 #[test]
@@ -84,31 +84,31 @@ fn clearing_scrollback_resets_display_offset() {
     let mut term = terminal(10, 20, 10_000);
     newlines(&mut term, 29);
     term.grid_mut().scroll_view(isize::MAX);
-    assert_eq!(term.grid().display_offset, 10);
+    assert_eq!(term.grid().display_offset(), 10);
     term.advance(b"\x1b[3J");
-    assert_eq!(term.grid().display_offset, 0);
+    assert_eq!(term.grid().display_offset(), 0);
 }
 
 #[test]
 fn clear_saved_lines() {
     let mut term = terminal(17, 7, 10_000);
     term.grid_mut().scroll_up(0..1, 1, StyleId(0), &Styles::default());
-    assert_eq!(term.grid().history.len(), 1);
+    assert_eq!(term.grid().history().len(), 1);
     term.advance(b"\x1b[3J");
-    assert!(term.grid().history.is_empty());
+    assert!(term.grid().history().is_empty());
 }
 
 #[test]
 fn grow_lines_updates_active_cursor_pos() {
     let mut term = terminal(100, 10, 10_000);
     newlines(&mut term, 19);
-    assert_eq!(term.grid().history.len(), 10);
+    assert_eq!(term.grid().history().len(), 10);
     assert_eq!(term.cursor().line, 9);
     term.resize(Size {
         columns: 100,
         lines: 30,
     });
-    assert_eq!(term.grid().history.len(), 0);
+    assert_eq!(term.grid().history().len(), 0);
     assert_eq!((term.cursor().line, term.cursor().column), (19, 0));
 }
 
@@ -116,7 +116,7 @@ fn grow_lines_updates_active_cursor_pos() {
 fn grow_lines_updates_inactive_cursor_pos() {
     let mut term = terminal(100, 10, 10_000);
     newlines(&mut term, 19);
-    assert_eq!(term.grid().history.len(), 10);
+    assert_eq!(term.grid().history().len(), 10);
     assert_eq!(term.cursor().line, 9);
     term.advance(b"\x1b[?1049h");
     term.resize(Size {
@@ -124,7 +124,7 @@ fn grow_lines_updates_inactive_cursor_pos() {
         lines: 30,
     });
     term.advance(b"\x1b[?1049l");
-    assert_eq!(term.grid().history.len(), 0);
+    assert_eq!(term.grid().history().len(), 0);
     assert_eq!((term.cursor().line, term.cursor().column), (19, 0));
 }
 
@@ -133,7 +133,7 @@ fn shrink_lines_updates_active_cursor_pos() {
     let mut term = terminal(100, 10, 10_000);
     newlines(&mut term, 19);
     term.resize(Size { columns: 100, lines: 5 });
-    assert_eq!(term.grid().history.len(), 15);
+    assert_eq!(term.grid().history().len(), 15);
     assert_eq!((term.cursor().line, term.cursor().column), (4, 0));
 }
 
@@ -144,7 +144,7 @@ fn shrink_lines_updates_inactive_cursor_pos() {
     term.advance(b"\x1b[?1049h");
     term.resize(Size { columns: 100, lines: 5 });
     term.advance(b"\x1b[?1049l");
-    assert_eq!(term.grid().history.len(), 15);
+    assert_eq!(term.grid().history().len(), 15);
     assert_eq!((term.cursor().line, term.cursor().column), (4, 0));
 }
 
@@ -183,11 +183,11 @@ fn window_title() {
 fn grid_scroll_up() {
     let mut grid = Grid::new(10, 1, 0);
     for (line, c) in ('0'..='9').enumerate() {
-        grid.rows[line].cells[0].c = c;
-        grid.rows[line].touch(1);
+        grid.row_mut(line).cells[0].c = c;
+        grid.row_mut(line).touch(1);
     }
     grid.scroll_up(0..10, 2, StyleId(0), &Styles::default());
-    let column: String = grid.rows.iter().map(|row| row.cells[0].c).collect();
+    let column: String = grid.rows().iter().map(|row| row.cells[0].c).collect();
     assert_eq!(column, "23456789  ");
 }
 
@@ -195,11 +195,11 @@ fn grid_scroll_up() {
 fn grid_scroll_down() {
     let mut grid = Grid::new(10, 1, 0);
     for (line, c) in ('0'..='9').enumerate() {
-        grid.rows[line].cells[0].c = c;
-        grid.rows[line].touch(1);
+        grid.row_mut(line).cells[0].c = c;
+        grid.row_mut(line).touch(1);
     }
     grid.scroll_down(0..10, 2, StyleId(0));
-    let column: String = grid.rows.iter().map(|row| row.cells[0].c).collect();
+    let column: String = grid.rows().iter().map(|row| row.cells[0].c).collect();
     assert_eq!(column, "  01234567");
 }
 
@@ -207,14 +207,14 @@ fn grid_scroll_down() {
 fn grid_scroll_down_keeps_history() {
     let mut grid = Grid::new(10, 1, 1);
     for (line, c) in ('0'..='9').enumerate() {
-        grid.rows[line].cells[0].c = c;
-        grid.rows[line].touch(1);
+        grid.row_mut(line).cells[0].c = c;
+        grid.row_mut(line).touch(1);
     }
     grid.scroll_up(0..10, 1, StyleId(0), &Styles::default());
     grid.scroll_down(0..10, 2, StyleId(0));
-    let column: String = grid.rows.iter().map(|row| row.cells[0].c).collect();
+    let column: String = grid.rows().iter().map(|row| row.cells[0].c).collect();
     assert_eq!(column, "  12345678");
-    assert_eq!(grid.history.get(0).unwrap().cells[0].c, '0');
+    assert_eq!(grid.history().get(0).unwrap().cells[0].c, '0');
 }
 
 /// Writes `text` from the top left and puts the cursor back there, as the grid tests' cursor never moves.

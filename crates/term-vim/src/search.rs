@@ -1,6 +1,6 @@
-//! Vim's own search and Ex prompt (E106, F11): the editor's find bar gives no matches or patterns, so `/`, `?`, `n`,
-//! `N`, `*`, `#`, `:s` and `:%s` search here, with Rust's regular expressions. Where they differ from Vim's patterns,
-//! such as `\v` or `\<`, is in the help (R24).
+//! Vim's own search and Ex prompt (Dango E106, F11): the editor's find bar gives no matches or patterns, so `/`, `?`,
+//! `n`, `N`, `*`, `#`, `:s` and `:%s` search here, with Rust's regular expressions. Where they differ from Vim's
+//! patterns, such as `\v` or `\<`, is in the help (R24).
 
 use modalkit::key::TerminalKey;
 use regex::Regex;

@@ -61,9 +61,10 @@ impl FieldText {
             return None;
         }
         let key = key_of(event)?;
-        let normal = view.ivars().field_state.borrow().vim.mode() != term_vim::Mode::Insert;
+        let field = &view.ivars().field;
+        let normal = field.with_state(|state| state.vim.mode()) != term_vim::Mode::Insert;
         if normal && key == VimKey::Ctrl('c') {
-            view.ivars().field_state.borrow_mut().vim.reset();
+            field.with_state(|state| state.vim.reset());
             self.set_text("");
             return Some(true);
         }
@@ -74,18 +75,19 @@ impl FieldText {
     pub(super) fn vim_feed(&self, view: &TerminalView, key: VimKey) -> Option<bool> {
         let text = self.text();
         let caret = chars_of(&text, self.caret());
-        let answer = view.ivars().field_state.borrow_mut().vim.key(key, &text, caret);
+        let field = &view.ivars().field;
+        let answer = field.with_state(|state| state.vim.key(key, &text, caret));
         match answer {
             Answer::Pass => return None,
-            Answer::Submit => view.field_submit(),
+            Answer::Submit => field.submit(view),
             Answer::History(older) => {
-                view.field_history(older);
+                field.history(older);
                 let text = self.text();
                 let length = text.chars().count();
-                let mut state = view.ivars().field_state.borrow_mut();
-                state.vim.reset();
-                let answer = state.vim.key(VimKey::Escape, &text, length);
-                drop(state);
+                let answer = field.with_state(|state| {
+                    state.vim.reset();
+                    state.vim.key(VimKey::Escape, &text, length)
+                });
                 self.vim_show(view, answer);
             }
             answer @ Answer::Show { .. } => self.vim_show(view, answer),
@@ -112,10 +114,10 @@ impl FieldText {
         if let Some(copy) = copy {
             crate::clip::store(&copy);
         }
-        let status = view.ivars().field_state.borrow().vim.status();
+        let part = &view.ivars().field;
+        let status = part.with_state(|state| state.vim.status());
         if let Some(status) = status
-            && let Ok(field) = view.ivars().field.try_borrow()
-            && let Some(field) = field.as_ref()
+            && let Some(field) = part.input()
         {
             field.set_hint(Some(&status));
         }
@@ -127,7 +129,7 @@ impl TerminalView {
     /// mode passes on; says the field's text, selection and mode.
     #[cfg(feature = "selftest")]
     pub fn field_vim_keys(&self, keys: &str) -> String {
-        let Some(text_view) = self.ivars().field.borrow().as_ref().map(|field| field.text.clone()) else {
+        let Some(text_view) = self.ivars().field.input().map(|field| field.text.clone()) else {
             return "no field".into();
         };
         for key in super::vim::parse(keys) {
@@ -149,7 +151,7 @@ impl TerminalView {
             text_view.text(),
             range.location,
             range.length,
-            self.ivars().field_state.borrow().vim.mode()
+            self.ivars().field.with_state(|state| state.vim.mode())
         )
     }
 }

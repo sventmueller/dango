@@ -130,7 +130,7 @@ fn median_rate(name: &str, data: &[u8], prepare: fn(&mut Terminal)) -> f64 {
             drop(terminal.take_events());
         }
         if std::env::var_os("TERM_VT_BYTES").is_some() {
-            println!("{name}: history {} MB", terminal.grid().history.bytes() / 1_000_000);
+            println!("{name}: history {} MB", terminal.grid().history().bytes() / 1_000_000);
         }
         #[expect(clippy::cast_precision_loss, reason = "a size in bytes as megabytes")]
         rates.push(data.len() as f64 / 1e6 / started.elapsed().as_secs_f64());

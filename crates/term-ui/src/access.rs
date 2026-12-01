@@ -1,11 +1,11 @@
 //! The visible screen as VoiceOver reads a text area: one string of lines, with offsets counted in UTF-16 code units as
 //! AppKit's ranges are.
 
-use objc2::DefinedClass;
 use objc2_foundation::{NSRange, NSRect};
 use term_session::{CellFlags, Session};
 
 use super::view::TerminalView;
+use crate::frame::Screen;
 
 /// The visible lines joined by line breaks.
 pub(crate) struct ScreenText {
@@ -83,24 +83,18 @@ impl ScreenText {
     }
 }
 
-impl TerminalView {
+impl Screen {
     /// The text of the frame the view shows, which VoiceOver asks for many times a change, so it takes no lock; the
     /// session's screen only while there is no frame yet.
-    pub(super) fn screen_text(&self) -> ScreenText {
-        let shown = self
-            .ivars()
-            .screen
-            .borrow()
-            .as_ref()
-            .map(|screen| screen.visible_text());
-        ScreenText::new(&shown.unwrap_or_else(|| self.with_session(Session::visible_text).unwrap_or_default()))
+    pub(crate) fn text(&self, view: &TerminalView) -> ScreenText {
+        let shown = self.snapshot().map(|screen| screen.visible_text());
+        ScreenText::new(&shown.unwrap_or_else(|| view.with_session(Session::visible_text).unwrap_or_default()))
     }
 
-    /// The cursor as an offset into `screen_text`.
-    pub(super) fn cursor_offset(&self) -> usize {
-        let text = self.screen_text();
-        let screen = self.ivars().screen.borrow();
-        let Some(screen) = screen.as_ref() else { return 0 };
+    /// The cursor as an offset into `text`.
+    pub(crate) fn cursor_offset(&self, view: &TerminalView) -> usize {
+        let text = self.text(view);
+        let Some(screen) = self.snapshot() else { return 0 };
         let point = screen.cursor.point;
         let chars = screen.rows.get(point.line).map_or(0, |row| {
             row.iter()
@@ -112,22 +106,22 @@ impl TerminalView {
         text.offset(point.line, chars)
     }
 
-    pub(super) fn cursor_line(&self) -> isize {
-        let line = self.ivars().screen.borrow().as_ref().map_or(0, |s| s.cursor.point.line);
+    pub(crate) fn cursor_line(&self) -> isize {
+        let line = self.snapshot().map_or(0, |s| s.cursor.point.line);
         isize::try_from(line).unwrap_or(0)
     }
 
     /// The lines `range` touches, in screen coordinates.
-    pub(super) fn frame_for_range(&self, range: NSRange) -> NSRect {
-        let text = self.screen_text();
+    pub(crate) fn frame_for_range(&self, view: &TerminalView, range: NSRange) -> NSRect {
+        let text = self.text(view);
         let first = text.line_of(range.location);
         let last = text.line_of(range.location + range.length.saturating_sub(1)).max(first);
-        let m = self.metrics();
-        let width = self.bounds().size.width;
+        let m = view.metrics();
+        let width = view.bounds().size.width;
         let mut area = m.line_rect(first, width);
         area.size.height = m.cell_height * (last + 1 - first) as f64;
-        let in_window = self.convertRect_toView(area, None);
-        self.window()
+        let in_window = view.convertRect_toView(area, None);
+        view.window()
             .map_or(in_window, |window| window.convertRectToScreen(in_window))
     }
 }

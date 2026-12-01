@@ -62,7 +62,7 @@ define_class!(
     impl Delegate {
         #[unsafe(method(controlTextDidChange:))]
         fn text_changed(&self, _notification: &NSNotification) {
-            guarded((), || self.with_view(|view| view.find_step(None)));
+            guarded((), || self.with_view(|view| view.ivars().parts.find_step(view, None)));
         }
 
         #[unsafe(method(termFindStep:))]
@@ -71,13 +71,13 @@ define_class!(
                 let forward = sender
                     .and_then(|sender| sender.downcast_ref::<NSSegmentedControl>())
                     .is_none_or(|control| control.selectedSegment() != 0);
-                self.with_view(|view| view.find_step(Some(forward)));
+                self.with_view(|view| view.ivars().parts.find_step(view, Some(forward)));
             });
         }
 
         #[unsafe(method(termFindAgain:))]
         fn again(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.with_view(|view| view.find_step(None)));
+            guarded((), || self.with_view(|view| view.ivars().parts.find_step(view, None)));
         }
 
         #[unsafe(method(termFindOption:))]
@@ -90,7 +90,7 @@ define_class!(
                     option.set(!option.get());
                 }
                 self.refresh_menu();
-                self.with_view(|view| view.find_step(None));
+                self.with_view(|view| view.ivars().parts.find_step(view, None));
             });
         }
 
@@ -126,7 +126,7 @@ impl Delegate {
                 .currentEvent()
                 .is_some_and(|event| event.modifierFlags().contains(NSEventModifierFlags::Shift));
             self.remember();
-            self.with_view(|view| view.find_step(Some(!shift)));
+            self.with_view(|view| view.ivars().parts.find_step(view, Some(!shift)));
             return true;
         }
         if command == sel!(cancelOperation:) {

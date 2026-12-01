@@ -5,7 +5,7 @@
 //! live screen it hides, so that it neither covers the last column nor takes its clicks. With "Show scroll bars:
 //! Always" in the system settings it stays while there is history.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
@@ -120,7 +120,7 @@ impl ScrollBar {
             lines != 0 && session.scroll_changed(Scroll::Lines(i32::try_from(lines).unwrap_or(0)))
         });
         if moved == Some(true) {
-            view.refresh_interactive();
+            view.ivars().screen.refresh_interactive(&view);
         }
     }
 
@@ -215,61 +215,52 @@ fn places(marks: &ScrollMarks, steps: usize) -> Vec<(f64, ScrollMark)> {
         .collect()
 }
 
-impl TerminalView {
-    fn scrollbar(&self) -> Option<Retained<ScrollBar>> {
-        self.subviews()
-            .iter()
-            .find_map(|view: Retained<NSView>| view.downcast::<ScrollBar>().ok())
-    }
+/// The scrollbar of a terminal view, built the first time the view has history.
+#[derive(Default)]
+pub(crate) struct Scroller {
+    bar: OnceCell<Retained<ScrollBar>>,
+}
 
-    fn make_scrollbar(&self) -> Retained<ScrollBar> {
-        if let Some(bar) = self.scrollbar() {
+impl Scroller {
+    fn make(&self, view: &TerminalView) -> &ScrollBar {
+        if let Some(bar) = self.bar.get() {
             return bar;
         }
-        let mtm = self.mtm();
+        let mtm = view.mtm();
         let width = NSScroller::scrollerWidthForControlSize_scrollerStyle(
             NSControlSize::Regular,
             NSScrollerStyle::Overlay,
             mtm,
         );
-        let bounds = self.bounds();
+        let bounds = view.bounds();
         let frame = NSRect::new(
             NSPoint::new(bounds.size.width - width, 0.0),
             NSSize::new(width, bounds.size.height),
         );
-        let bar = ScrollBar::new(mtm, self.id(), frame);
-        self.addSubview(&bar);
+        let bar = self.bar.get_or_init(|| ScrollBar::new(mtm, view.id(), frame));
+        view.addSubview(bar);
         bar
-    }
-
-    /// The marks changed, such as for a new prompt or a finished command: the scrollbar reads them again.
-    pub fn scroll_marks_changed(&self) {
-        if let Some(bar) = self.scrollbar() {
-            bar.ivars().stale.set(true);
-        }
-        self.update_scrollbar();
     }
 
     /// Follows the frame the view keeps: shows or hides the scrollbar, moves its knob and reads the marks again when
     /// they may have changed.
-    pub(super) fn update_scrollbar(&self) {
-        let Some((history, offset, lines)) = self
+    pub(crate) fn update(&self, view: &TerminalView) {
+        let Some((history, offset, lines)) = view
             .ivars()
             .screen
-            .borrow()
-            .as_ref()
+            .snapshot()
             .map(|screen| (screen.history, screen.display_offset, screen.lines))
         else {
             return;
         };
-        let bar = self.make_scrollbar();
+        let bar = self.make(view);
         let ivars = bar.ivars();
         let now = Instant::now();
         if ivars.offset.replace(Some(offset)) != Some(offset) {
             ivars.linger_until.set(Some(now + LINGER));
         }
         let lingering = ivars.linger_until.get().is_some_and(|until| until > now)
-            || NSScroller::preferredScrollerStyle(self.mtm()) == NSScrollerStyle::Legacy;
+            || NSScroller::preferredScrollerStyle(view.mtm()) == NSScrollerStyle::Legacy;
         if history == 0 || offset == 0 && !lingering {
             if !bar.isHidden() {
                 bar.setHidden(true);
@@ -277,14 +268,15 @@ impl TerminalView {
             return;
         }
         if offset == 0 && ivars.linger_until.get().is_some_and(|until| until > now) && !ivars.pending.replace(true) {
-            let id = self.id();
+            let id = view.id();
             let wait = ivars.linger_until.get().map_or(LINGER, |until| until - now);
             main_after(wait, move || {
                 if let Some(view) = crate::find(id) {
-                    if let Some(bar) = view.scrollbar() {
+                    let scroller = &view.ivars().scroller;
+                    if let Some(bar) = scroller.bar.get() {
                         bar.ivars().pending.set(false);
                     }
-                    view.update_scrollbar();
+                    scroller.update(&view);
                 }
             });
         }
@@ -292,7 +284,7 @@ impl TerminalView {
             ivars.stale.set(true);
             bar.setHidden(false);
         }
-        let background = self.ivars().theme.borrow().palette.background;
+        let background = view.ivars().appearance.theme().palette.background;
         let dark = u32::from(background.r) * 3 + u32::from(background.g) * 6 + u32::from(background.b) < 1280;
         let style = if dark {
             NSScrollerKnobStyle::Light
@@ -311,7 +303,7 @@ impl TerminalView {
         if ivars.stale.get() || ivars.read.get().is_none_or(|read| now - read >= MARKS_EVERY) {
             ivars.stale.set(false);
             ivars.read.set(Some(now));
-            let Some(marks) = self.with_session(term_session::Session::scroll_marks) else {
+            let Some(marks) = view.with_session(term_session::Session::scroll_marks) else {
                 return;
             };
             let steps = (bar.bounds().size.height / MARK_HEIGHT).max(1.0);
@@ -325,9 +317,20 @@ impl TerminalView {
             let placed = places(&marks, steps);
             if *ivars.marks.borrow() != placed {
                 *ivars.marks.borrow_mut() = placed;
-                NSView::setNeedsDisplay(&bar, true);
+                NSView::setNeedsDisplay(bar, true);
             }
         }
+    }
+}
+
+impl TerminalView {
+    /// The marks changed, such as for a new prompt or a finished command: the scrollbar reads them again.
+    pub fn scroll_marks_changed(&self) {
+        let scroller = &self.ivars().scroller;
+        if let Some(bar) = scroller.bar.get() {
+            bar.ivars().stale.set(true);
+        }
+        scroller.update(self);
     }
 }
 
@@ -335,7 +338,7 @@ impl TerminalView {
 impl TerminalView {
     /// The scrollbar as the self-test prints it: whether it shows, the knob, and how many marks of each kind.
     pub fn scrollbar_state(&self) -> String {
-        let Some(bar) = self.scrollbar() else {
+        let Some(bar) = self.ivars().scroller.bar.get() else {
             return "none".into();
         };
         let marks = bar.ivars().marks.borrow();

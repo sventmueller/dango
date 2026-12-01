@@ -23,26 +23,24 @@ pub(crate) enum Target {
     Refused(String),
 }
 
-impl TerminalView {
-    /// Opens the link `url` a ⌘-click hit, if it is one that opens.
-    pub(super) fn open_url(&self, url: &str) {
-        match target(url) {
-            Target::Web(url) => super::host().opened(self.window_id(), super::Opened::Url(url)),
-            Target::Mail(url) => {
-                if let Some(url) = NSURL::URLWithString(&ns(&url)) {
-                    NSWorkspace::sharedWorkspace().openURL(&url);
-                }
+/// Opens the link `url` a ⌘-click in `view` hit, if it is one that opens.
+pub(crate) fn open(view: &TerminalView, url: &str) {
+    match target(url) {
+        Target::Web(url) => super::host().opened(view.window_id(), super::Opened::Url(url)),
+        Target::Mail(url) => {
+            if let Some(url) = NSURL::URLWithString(&ns(&url)) {
+                NSWorkspace::sharedWorkspace().openURL(&url);
             }
-            Target::File(path) => super::host().opened(
-                self.window_id(),
-                super::Opened::File {
-                    path,
-                    line: 1,
-                    column: 1,
-                },
-            ),
-            Target::Refused(scheme) => self.notify(&tf("Links der Art „{}:“ öffnet das Terminal nicht.", &[&scheme])),
         }
+        Target::File(path) => super::host().opened(
+            view.window_id(),
+            super::Opened::File {
+                path,
+                line: 1,
+                column: 1,
+            },
+        ),
+        Target::Refused(scheme) => view.notify(&tf("Links der Art „{}:“ öffnet das Terminal nicht.", &[&scheme])),
     }
 }
 

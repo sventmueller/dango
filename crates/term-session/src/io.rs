@@ -1,13 +1,14 @@
 //! The reader thread: the gather stage's batches of PTY output into the emulator and the scanner, typed input and the
 //! emulator's replies out.
 //!
-//! The thread reserves the screen for a batch and parses at most `MAX_LOCKED_READ` bytes at a time under the lock, then
-//! runs the batch through `Scanner`, which needs the raw bytes for OSC 7, OSC 133 and server addresses, without it; the
+//! The thread reserves the screen for a batch and parses all of it under one hold of the lock, then runs the batch
+//! through `Scanner`, which needs the raw bytes for OSC 7, OSC 133 and server addresses, without it; the
 //! batch's marks go to the owner together once it is parsed. Reading the PTY is the gather stage's (`gather.rs`), so
 //! the program writes on while a batch is parsed and scanned. A read or decode the graphics protocols wait for runs on
 //! a lane (`loads.rs`); until it is done, the output after it stays with the gather stage and, beyond its ring, in the
 //! PTY.
 
+use base64::Engine as _;
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Write};
 use std::num::NonZeroUsize;
@@ -54,9 +55,6 @@ const IDLE: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// How many history rows one step packs; about a millisecond under the lock, so a keystroke's echo barely waits.
 const PACK_STEP: usize = 2000;
-
-/// Bytes parsed under one hold of the lock.
-const MAX_LOCKED_READ: usize = u16::MAX as usize;
 
 /// Writes waiting for the PTY beyond which the emulator's answers to the program are dropped: a program that leaves
 /// this many unread does not read its input, and output asking for answers would otherwise grow the queue without end.
@@ -491,7 +489,11 @@ impl Reader {
             }),
             term_vt::Event::ClipboardLoad(target, terminator) => {
                 let reply: crate::session::ClipboardReply = Arc::new(move |text: &str| {
-                    format!("\x1b]52;{};{}{terminator}", char::from(target), base64(text.as_bytes()))
+                    format!(
+                        "\x1b]52;{};{}{terminator}",
+                        char::from(target),
+                        base64::engine::general_purpose::STANDARD.encode(text.as_bytes())
+                    )
                 });
                 *self.shared.clipboard_reply.lock_ignoring_poison() = Some(reply);
                 self.shared.emit(Event::ClipboardLoad(clipboard(target)));
@@ -582,33 +584,12 @@ fn coalesce(reported: Vec<term_vt::Event>) -> Vec<term_vt::Event> {
     kept
 }
 
-/// `bytes` in standard base64, as OSC 52 carries them.
-fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let value = chunk.iter().fold(0u32, |acc, &b| (acc << 8) | u32::from(b)) << (8 * (3 - chunk.len()));
-        for index in 0..4 {
-            if index <= chunk.len() {
-                out.push(char::from(
-                    DIGITS[usize::try_from((value >> (18 - 6 * index)) & 63).unwrap_or(0)],
-                ));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 /// Parses `bytes` into the screen with it locked: the lease first, so the view waits for the batch rather than the
 /// other way round.
 fn parse_locked(screen: &FairMutex<crate::own::Own>, bytes: &[u8]) {
     let lease = screen.lease();
     let mut own = screen.lock_unfair();
-    for chunk in bytes.chunks(MAX_LOCKED_READ) {
-        own.terminal.advance(chunk);
-    }
+    own.terminal.advance(bytes);
     drop(own);
     drop(lease);
 }

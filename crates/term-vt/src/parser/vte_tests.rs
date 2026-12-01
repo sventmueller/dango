@@ -159,19 +159,30 @@ fn osc_utf8_with_an_st_byte_inside_across_reads() {
     );
 }
 
-// vte: exceed_max_buffer_size
+// vte: exceed_max_buffer_size, which vte cuts and dispatches; a cut OSC 52 would copy part of the text.
 #[test]
-fn osc_longer_than_its_buffer_is_cut_at_the_limit() {
+fn osc_longer_than_its_buffer_is_dropped_whole() {
     let mut parser = Parser::new();
     let mut dispatcher = Dispatcher::default();
     parser.advance(&mut dispatcher, b"\x1b]52;s");
     parser.advance(&mut dispatcher, &vec![b'a'; MAX_OSC + 100]);
+    parser.advance(&mut dispatcher, b"\x07\x1b]0;t\x07");
+    let [Sequence::Osc(params, true)] = dispatcher.0.as_slice() else {
+        panic!("expected only the OSC after the long one, got {:?}", dispatcher.0.len());
+    };
+    assert_eq!(params, &[b"0".to_vec(), b"t".to_vec()]);
+}
+
+#[test]
+fn osc_at_its_limit_is_dispatched() {
+    let mut parser = Parser::new();
+    let mut dispatcher = Dispatcher::default();
+    parser.advance(&mut dispatcher, b"\x1b]52;s");
+    parser.advance(&mut dispatcher, &vec![b'a'; MAX_OSC - b"52;s".len()]);
     parser.advance(&mut dispatcher, b"\x07");
     let [Sequence::Osc(params, true)] = dispatcher.0.as_slice() else {
         panic!("expected one OSC, got {:?}", dispatcher.0.len());
     };
-    assert_eq!(params.len(), 2);
-    assert_eq!(params[0], b"52");
     assert_eq!(params[1].len(), MAX_OSC - b"52;".len());
 }
 

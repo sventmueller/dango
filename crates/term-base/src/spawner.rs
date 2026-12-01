@@ -1,5 +1,5 @@
-//! What a session needs of whoever keeps the app's child processes (E3): the app brings a lean register of its own,
-//! Dango later its supervisor, so after the migration there are not two of them.
+//! What a session needs of whoever keeps the app's child processes (E3). Tapa and Dango hand their supervisor over
+//! (`term_process::Supervisor`, Dango's own); [`Processes`] is the lean register for tests and examples without one.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -38,7 +38,7 @@ pub trait Spawner: Send + Sync {
     fn forget(&self, id: ProcessId);
 }
 
-/// The app's own register: a table of process groups and what ends them.
+/// A lean register for tests and examples without a supervisor: a table of process groups and what ends them.
 #[derive(Default)]
 pub struct Processes {
     next: AtomicU64,

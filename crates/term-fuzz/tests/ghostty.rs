@@ -41,7 +41,7 @@ fn own(bytes: &[u8], columns: u16, lines: u16) -> Screen {
     terminal.advance(bytes);
     let rows = terminal
         .grid()
-        .rows
+        .rows()
         .iter()
         .map(|row| {
             row.cells

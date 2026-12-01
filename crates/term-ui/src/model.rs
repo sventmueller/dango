@@ -1,5 +1,5 @@
-//! What a terminal view decides without AppKit (E98): when a frame is due, how a bell rings, when VoiceOver hears of
-//! new output, how long a notice stays, which commands its menu offers and when they work.
+//! What a terminal view decides without AppKit (Dango E98): when a frame is due, how a bell rings, when VoiceOver hears
+//! of new output, how long a notice stays, which commands its menu offers and when they work.
 
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
@@ -47,8 +47,6 @@ pub(crate) struct State {
     pub(crate) unpresented: Cell<bool>,
     /// The view is drawing a picture of itself, which only Core Graphics can.
     pub(crate) picturing: Cell<bool>,
-    /// The window shows this view in 3D, whatever the program's camera says (F224).
-    pub(crate) view3d: Cell<Option<term_session::ratty::CameraKind>>,
 }
 
 /// Spaces out a change that costs: at once when the last one is `gap` ago, else once after the rest of the gap.

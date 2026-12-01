@@ -6,14 +6,16 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::Terminal;
+use super::images::InView;
 use crate::cell::{CellFlags, ImagePart};
-use crate::graphics::{CellImage, Drawn, Image, Pixels};
+use crate::graphics::{CellImage, Drawn, Graphics, Image, Pixels};
+use crate::grid::Grid;
 
 impl Terminal {
     /// Writes `pixels` into `columns` × `rows` cells from the cursor, drawn at `size` pixels from the top left of
     /// the first, and leaves the cursor after the image on its last row, as kitty and iTerm2 do.
     pub(super) fn image_into_cells(&mut self, pixels: Pixels, (columns, rows): (u32, u32), size: [f64; 2]) {
-        self.sweep_cell_images();
+        self.graphics.sweep_cells([&self.grid, &self.inactive.grid]);
         let key = self.graphics.next_key();
         self.graphics.add(Image {
             key,
@@ -24,7 +26,7 @@ impl Terminal {
         });
         let first = self.cursor.column;
         let width = usize::try_from(columns).unwrap_or(0).min(self.size.columns - first);
-        let most = self.size.lines + self.grid.max_history;
+        let most = self.size.lines + self.grid.max_history();
         let rows = usize::try_from(rows).unwrap_or(usize::MAX).clamp(1, most.max(1));
         self.graphics.cell_images.push(CellImage { key, size });
         for row in 0..rows {
@@ -35,7 +37,7 @@ impl Terminal {
                 self.cursor.column = first + column;
                 self.write_at_cursor(' ', CellFlags::default());
                 let line = self.cursor.line;
-                self.grid.rows[line].extra_mut(first + column).image = Some(ImagePart {
+                self.grid.row_mut(line).extra_mut(first + column).image = Some(ImagePart {
                     key,
                     row: u16::try_from(row).unwrap_or(u16::MAX),
                     column: u16::try_from(column).unwrap_or(u16::MAX),
@@ -45,36 +47,40 @@ impl Terminal {
         self.cursor.column = (first + width).min(self.size.columns - 1);
         self.cursor.wrap_pending = false;
     }
+}
 
-    /// Forgets the images no cell of either screen or their histories shows any more.
-    pub(super) fn sweep_cell_images(&mut self) {
-        if self.graphics.cell_images.is_empty() {
+impl Graphics {
+    /// Forgets the images no cell of `screens` or their histories shows any more.
+    fn sweep_cells(&mut self, screens: [&Grid; 2]) {
+        if self.cell_images.is_empty() {
             return;
         }
         let mut referenced = HashSet::new();
-        for grid in [&self.grid, &self.inactive] {
+        for grid in screens {
             let rows = grid
-                .rows
+                .rows()
                 .iter()
                 .flat_map(|row| row.extras.iter().map(|(_, extra)| extra));
-            for extra in rows.chain(grid.history.extras()) {
+            for extra in rows.chain(grid.history().extras()) {
                 if let Some(part) = extra.image {
                     referenced.insert(part.key);
                 }
             }
         }
-        self.graphics.sweep(&referenced);
+        self.sweep(&referenced);
     }
+}
 
+impl InView<'_> {
     /// The parts of images written into the cells of the rows in view, the cells of each image next to each other
     /// joined into one rectangle.
     pub(super) fn cell_image_parts(&self, drawn: &mut Vec<Drawn>) {
         if self.graphics.cell_images.is_empty() {
             return;
         }
-        let top = self.grid.history.len() - self.grid.display_offset;
+        let top = self.grid.view_top();
         let mut runs: Vec<Run> = Vec::new();
-        for line in 0..self.size.lines {
+        for line in 0..self.grid.lines() {
             let Some(extras) = self.grid.extras_in_all(top + line) else {
                 continue;
             };

@@ -2,52 +2,63 @@
 //! band over whatever camera the program set, and the mouse finds the cell under it through the same projection the
 //! renderer draws with.
 
+use std::cell::Cell;
+
 use objc2::DefinedClass;
 use objc2_foundation::NSPoint;
 use term_session::ratty::{Camera, CameraKind};
 
 use crate::view::TerminalView;
 
-impl TerminalView {
-    /// Shows the terminal in the next way of the four, back to flat after the Möbius band.
-    pub fn cycle_3d(&self) {
-        let next = match self.ivars().state.view3d.get() {
-            None => Some(CameraKind::Ortho),
-            Some(CameraKind::Ortho) => Some(CameraKind::Persp),
-            Some(CameraKind::Persp) => Some(CameraKind::Mobius),
-            Some(CameraKind::Mobius | CameraKind::Flat) => None,
-        };
-        self.ivars().state.view3d.set(next);
-        self.refresh(true);
-    }
+/// How the window shows a terminal view in 3D, whatever the program's camera says (F224).
+#[derive(Default)]
+pub(crate) struct View3d {
+    kind: Cell<Option<CameraKind>>,
+}
 
+impl View3d {
     /// The camera the window puts over the program's.
-    pub(crate) fn view_override(&self) -> Option<Camera> {
-        self.ivars().state.view3d.get().map(|kind| Camera {
+    pub(crate) fn camera(&self) -> Option<Camera> {
+        self.kind.get().map(|kind| Camera {
             kind,
             ..Camera::default()
         })
     }
 
     /// The camera the view shows its terminal through, where it is not flat.
-    pub(crate) fn camera_3d(&self) -> Option<Camera> {
-        let program = self.ivars().screen.borrow().as_ref().map(|screen| screen.camera.0);
-        self.view_override()
+    fn shown_camera(&self, view: &TerminalView) -> Option<Camera> {
+        let program = view.ivars().screen.snapshot().map(|screen| screen.camera.0);
+        self.camera()
             .or(program)
             .filter(|camera| camera.kind != CameraKind::Flat)
     }
 
-    /// Where `location` in the view lies in the terminal as it shows flat; none where the surface does not cover it.
-    pub(crate) fn flat_location(&self, location: NSPoint) -> Option<NSPoint> {
-        let Some(camera) = self.camera_3d() else {
+    /// Where `location` in `view` lies in the terminal as it shows flat; none where the surface does not cover it.
+    pub(crate) fn flat_location(&self, view: &TerminalView, location: NSPoint) -> Option<NSPoint> {
+        let Some(camera) = self.shown_camera(view) else {
             return Some(location);
         };
-        let bounds = self.bounds();
+        let bounds = view.bounds();
         let (x, y) = term_render::surface_point(
             &camera,
             (bounds.size.width, bounds.size.height),
             (location.x, location.y),
         )?;
         Some(NSPoint::new(x, y))
+    }
+}
+
+impl TerminalView {
+    /// Shows the terminal in the next way of the four, back to flat after the Möbius band.
+    pub fn cycle_3d(&self) {
+        let kind = &self.ivars().view3d.kind;
+        let next = match kind.get() {
+            None => Some(CameraKind::Ortho),
+            Some(CameraKind::Ortho) => Some(CameraKind::Persp),
+            Some(CameraKind::Persp) => Some(CameraKind::Mobius),
+            Some(CameraKind::Mobius | CameraKind::Flat) => None,
+        };
+        kind.set(next);
+        self.ivars().screen.refresh(self, true);
     }
 }

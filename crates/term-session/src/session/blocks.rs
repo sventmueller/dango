@@ -127,10 +127,10 @@ impl Session {
     /// shows it, for a suggestion drawn there (E7).
     pub fn typed_line(&self) -> Option<(TypedLine, Point)> {
         self.with_own(|own| {
-            let typed = own.terminal.typed_line()?;
+            let typed = own.terminal.shell().typed_line()?;
             let cursor = own.terminal.cursor();
             let shown = own.shown_lines();
-            let offset = own.terminal.grid().display_offset;
+            let offset = own.terminal.grid().display_offset();
             let line = own.cursor_view_line(shown.as_deref(), cursor.line + offset);
             Some((
                 typed,

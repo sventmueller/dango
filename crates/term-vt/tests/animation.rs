@@ -3,28 +3,10 @@
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+use base64::Engine as _;
 use std::time::{Duration, Instant};
 
 use term_vt::{Event, Size, Terminal};
-
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap()]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
 
 fn replies(terminal: &mut Terminal) -> Vec<String> {
     terminal
@@ -42,13 +24,19 @@ fn animated() -> Terminal {
     let mut terminal = Terminal::new(Size { columns: 20, lines: 5 }, 100);
     terminal.set_cell_pixels(10, 20);
     let red = [255, 0, 0, 255, 255, 0, 0, 255];
-    terminal.advance(format!("\x1b_Ga=T,f=32,s=2,v=1,i=1,q=2;{}\x1b\\", base64(&red)).as_bytes());
+    terminal.advance(
+        format!(
+            "\x1b_Ga=T,f=32,s=2,v=1,i=1,q=2;{}\x1b\\",
+            base64::engine::general_purpose::STANDARD.encode(red)
+        )
+        .as_bytes(),
+    );
     // Background opaque blue, a one pixel frame of green at x=1.
     let blue = 0x0000_ffffu32;
     terminal.advance(
         format!(
             "\x1b_Ga=f,i=1,f=32,s=1,v=1,x=1,Y={blue},z=100;{}\x1b\\",
-            base64(&[0, 255, 0, 255])
+            base64::engine::general_purpose::STANDARD.encode([0, 255, 0, 255])
         )
         .as_bytes(),
     );
@@ -103,7 +91,13 @@ fn loading_waits_at_the_last_frame_until_more_come_and_stopping_stops() {
     let due = terminal.next_animation().unwrap();
     terminal.animate(due);
     assert!(terminal.next_animation().is_none(), "waits at the last frame");
-    terminal.advance(format!("\x1b_Ga=f,i=1,f=32,s=2,v=1,c=1,q=2;{}\x1b\\", base64(&[0; 8])).as_bytes());
+    terminal.advance(
+        format!(
+            "\x1b_Ga=f,i=1,f=32,s=2,v=1,c=1,q=2;{}\x1b\\",
+            base64::engine::general_purpose::STANDARD.encode([0; 8])
+        )
+        .as_bytes(),
+    );
     assert!(terminal.next_animation().is_some(), "a new frame lets it go on");
     terminal.advance(b"\x1b_Ga=a,i=1,s=1,q=2\x1b\\");
     assert!(terminal.next_animation().is_none());

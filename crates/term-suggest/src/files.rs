@@ -4,16 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use term_base::git_files::{self, config};
 use term_base::small_file::{self, Links};
 
 /// The most names a source gives.
 pub(crate) const MOST: usize = 500;
-
-/// The longest of git's pointer files read, a worktree's `.git` or its `commondir`.
-const MAX_POINTER: u64 = 4096;
-
-/// The longest `packed-refs` or `config` read from a git folder.
-const MAX_GIT_FILE: u64 = 64 << 20;
 
 /// The longest manifest, Makefile, justfile or ssh file read.
 const MAX_FILE: u64 = 16 << 20;
@@ -34,18 +29,7 @@ pub(crate) fn upwards(folder: &Path, names: &[&str]) -> Option<PathBuf> {
 
 /// The repository's shared git folder for `folder`: `.git`, a worktree's `commondir` followed.
 fn git_dir(folder: &Path) -> Option<PathBuf> {
-    let dot = upwards(folder, &[".git"])?;
-    let dir = if dot.is_dir() {
-        dot
-    } else {
-        let text = small_file::read_to_string(&dot, MAX_POINTER, Links::Refuse).ok()?;
-        let target = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
-        dot.parent()?.join(target)
-    };
-    match small_file::read_to_string(&dir.join("commondir"), MAX_POINTER, Links::Refuse) {
-        Ok(common) => Some(dir.join(common.trim())),
-        Err(_) => Some(dir),
-    }
+    Some(git_files::find(folder).ok()??.common)
 }
 
 /// Local branches, most lately changed first, then remote ones without a local namesake.
@@ -57,7 +41,7 @@ pub(crate) fn git_branches(folder: &Path) -> Vec<String> {
     refs_under(&dir.join("refs/heads"), "", &mut local);
     let mut remote: Vec<(SystemTime, String)> = Vec::new();
     refs_under(&dir.join("refs/remotes"), "", &mut remote);
-    if let Ok(packed) = small_file::read_to_string(&dir.join("packed-refs"), MAX_GIT_FILE, Links::Refuse) {
+    if let Ok(Some(packed)) = git_files::file(&dir.join("packed-refs")) {
         packed_branches(&packed, &mut local, &mut remote);
     }
     offered(local, remote)
@@ -124,25 +108,29 @@ fn refs_under(dir: &Path, prefix: &str, out: &mut Vec<(SystemTime, String)>) {
 
 /// The remotes named in the repository's config.
 pub(crate) fn git_remotes(folder: &Path) -> Vec<String> {
-    let config = git_dir(folder)
-        .and_then(|dir| small_file::read_to_string(&dir.join("config"), MAX_GIT_FILE, Links::Follow).ok());
+    let config = git_dir(folder).and_then(|dir| git_files::file(&dir.join("config")).ok().flatten());
     let Some(config) = config else {
         return Vec::new();
     };
     remotes_in(&config)
 }
 
-/// The remotes a repository's `config` names.
-pub(crate) fn remotes_in(config: &str) -> Vec<String> {
-    config
-        .lines()
-        .filter_map(|line| {
-            line.trim()
-                .strip_prefix("[remote \"")?
-                .strip_suffix("\"]")
-                .map(str::to_string)
-        })
-        .collect()
+/// The remotes a repository's `config` names, as git reads it; none when git would not read it.
+pub(crate) fn remotes_in(text: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let read = config::each_entry(text.as_bytes(), |entry| {
+        if entry.section == b"remote"
+            && let Some(name) = entry.subsection.and_then(|name| String::from_utf8(name).ok())
+            && !names.contains(&name)
+            && names.len() < MOST
+        {
+            names.push(name);
+        }
+    });
+    if read.is_err() {
+        return Vec::new();
+    }
+    names
 }
 
 /// The scripts of the nearest `package.json`, each with its command as the description.

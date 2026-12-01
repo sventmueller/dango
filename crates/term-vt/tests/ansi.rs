@@ -19,11 +19,11 @@ fn terminal() -> Terminal {
 }
 
 fn style_at(terminal: &Terminal, line: usize, column: usize) -> Style {
-    terminal.style(terminal.grid().rows[line].cells[column].style)
+    terminal.style(terminal.grid().rows()[line].cells[column].style)
 }
 
 fn text_of(terminal: &Terminal, line: usize) -> String {
-    let text: String = terminal.grid().rows[line].cells.iter().map(|cell| cell.c).collect();
+    let text: String = terminal.grid().rows()[line].cells.iter().map(|cell| cell.c).collect();
     text.trim_end().to_string()
 }
 

@@ -2,32 +2,17 @@
 //! fish or csh, each quoting differently; so the real script travels in base64 and runs in `/bin/sh`, as the shell
 //! integration over SSH (F89) does.
 
+use base64::Engine as _;
+
 /// `text` in single quotes for `/bin/sh`.
 pub(crate) fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-pub(crate) fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(ALPHABET[(n >> (18 - 6 * i)) as usize & 63]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 /// A command for ssh that runs `script` in `/bin/sh` on the other machine, whatever the user's login shell there is:
 /// on the way it holds only base64 and characters every shell takes literally inside single quotes.
 pub fn through_any_shell(script: &str) -> String {
-    let encoded = base64(script.as_bytes());
+    let encoded = base64::engine::general_purpose::STANDARD.encode(script.as_bytes());
     // macOS's base64 decodes with -D, older ones only with it; GNU and BusyBox with -d.
     format!("exec /bin/sh -c 'eval \"$(printf %s {encoded}|base64 -d 2>/dev/null||printf %s {encoded}|base64 -D)\"'")
 }
@@ -75,8 +60,6 @@ mod tests {
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), tricky);
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"fo"), "Zm8=");
     }
 
     #[test]

@@ -44,18 +44,18 @@ __ide_prompt_start() {
   return $ret
 }
 
-# What the terminal's suggestions and colours need to know, sent when it changes (OSC 633 P with Tapa's keys): whether
+# What the terminal's suggestions and colours need to know, sent when it changes (OSC 633 P with the terminal's own keys): whether
 # ble.sh draws suggestions of its own, the PATH, and the names bash runs without a program in the PATH.
 __ide_report() {
-  local LC_ALL=C own=0 names key=TapaNames part
+  local LC_ALL=C own=0 names key=TermNames part
   if [ -n "${BLE_VERSION:-}" ]; then own=1; fi
   if [ "$own" != "$__ide_sent_own" ]; then
-    printf '\033]633;P;TapaOwnSuggestions=%s\007' "$own"
+    printf '\033]633;P;TermOwnSuggestions=%s\007' "$own"
     __ide_sent_own=$own
   fi
   if [ "$PATH" != "$__ide_sent_path" ]; then
     part=${PATH//\\/\\\\}
-    printf '\033]633;P;TapaPath=%s\007' "${part//;/\\x3b}"
+    printf '\033]633;P;TermPath=%s\007' "${part//;/\\x3b}"
     __ide_sent_path=$PATH
   fi
   names=$(compgen -a -b -k -A function)
@@ -70,7 +70,7 @@ __ide_report() {
     part=${part% *}
     printf '\033]633;P;%s=%s\007' "$key" "$part"
     names=${names:${#part}+1}
-    key=TapaMoreNames
+    key=TermMoreNames
   done
   printf '\033]633;P;%s=%s\007' "$key" "$names"
 }

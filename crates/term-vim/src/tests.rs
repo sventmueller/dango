@@ -745,7 +745,8 @@ fn a_rope_from_outside_reads_as_its_text_does() {
     assert_eq!(vim.text(), long.replace("\r\n", "\n"));
 }
 
-/// The gate of E104: a 10 MB file stays within the keystroke budget of E25 with the copy, motions and an edit.
+/// The gate of Dango E104: a 10 MB file stays within the keystroke budget of Dango E25 with the copy, motions and an
+/// edit.
 #[test]
 #[ignore = "a timing budget; make perf runs it"]
 fn a_ten_megabyte_file_keeps_a_keystroke_under_sixteen_milliseconds() {

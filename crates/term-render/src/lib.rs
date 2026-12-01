@@ -1,6 +1,6 @@
 //! How a terminal's screen is drawn (E5): the monospaced faces and cells drawn with Core Graphics or as Metal quads
-//! over a texture of sprites, line and block characters as shapes, and the colours of both appearances. P1a draws
-//! with this renderer copied from Dango; the rebuild on a render thread per display follows in P1b (R18).
+//! over a texture of sprites, line and block characters as shapes, and the colours of both appearances; the Metal path
+//! draws on a render thread per display (`thread.rs`, R18).
 //!
 //! Increase Contrast gives the dark appearance a black ground:
 //!

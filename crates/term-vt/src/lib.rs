@@ -16,7 +16,6 @@ mod host;
 pub mod model;
 pub mod parser;
 pub mod reference;
-pub mod resize;
 pub mod rows;
 pub mod scan;
 pub mod search;
@@ -24,5 +23,6 @@ pub mod selection;
 pub mod style;
 pub mod term;
 
+pub use grid::resize;
 pub use scan::{Mark, Scanner, ShellReport, WorkingDirectory};
 pub use term::{Event, Size, Terminal};

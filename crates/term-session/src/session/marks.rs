@@ -65,7 +65,7 @@ impl Session {
         let view = self.rows_view();
         let marks = {
             let own = self.shared.own.lock();
-            let mut marks = from_shell(&own.terminal.marks());
+            let mut marks = from_shell(&own.terminal.shell().marks());
             marks.extend(own.search_lines().into_iter().map(|row| (row, ScrollMark::Hit)));
             marks
         };

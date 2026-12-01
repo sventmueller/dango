@@ -83,8 +83,8 @@ impl From<RunError> for io::Error {
     }
 }
 
-/// How helpers are run: through `supervisor`, with `env` only, the login shell's environment (E10, E23), for at most
-/// `timeout`, and stopped once `cancel` is.
+/// How helpers are run: through `supervisor`, with `env` only, the login shell's environment (Dango E10, E23), for at
+/// most `timeout`, and stopped once `cancel` is.
 #[derive(Clone, Copy)]
 pub struct Helper<'a> {
     /// The supervisor every helper runs under.

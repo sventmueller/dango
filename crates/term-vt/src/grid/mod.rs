@@ -1,6 +1,8 @@
 //! The screen and its history (E4): the rows of the screen, top first, and the rows that scrolled off its top in a
 //! ring buffer, the most recent last. Scrolling moves rows, never cells.
 
+pub mod resize;
+
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -13,16 +15,16 @@ use crate::style::{StyleId, Styles};
 #[derive(Debug, Clone)]
 pub struct Grid {
     /// The visible rows, top first.
-    pub rows: Rows,
+    rows: Rows,
     /// The rows above the screen, oldest first.
-    pub history: History,
+    history: History,
     /// The most rows the history keeps.
-    pub max_history: usize,
+    max_history: usize,
     columns: usize,
     /// How many rows the history dropped from its top, so that a global line number stays with its row.
-    pub dropped: u64,
-    /// How many rows the view is scrolled back into the history.
-    pub display_offset: usize,
+    dropped: u64,
+    /// How many rows the view is scrolled back into the history, never more than it holds.
+    display_offset: usize,
     /// The serial the next new row gets.
     serial: u64,
 }
@@ -47,6 +49,72 @@ impl Grid {
             display_offset: 0,
             serial,
         }
+    }
+
+    /// The visible rows, top first.
+    pub fn rows(&self) -> &Rows {
+        &self.rows
+    }
+
+    /// Visible row `line`, to write into.
+    pub fn row_mut(&mut self, line: usize) -> &mut Row {
+        &mut self.rows[line]
+    }
+
+    /// Every visible row, to change in place, in no particular order.
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut Row> {
+        self.rows.each_mut()
+    }
+
+    /// The rows above the screen, oldest first.
+    pub fn history(&self) -> &History {
+        &self.history
+    }
+
+    /// The most rows the history keeps.
+    pub fn max_history(&self) -> usize {
+        self.max_history
+    }
+
+    /// How many rows the history dropped from its top: the global number of its first row.
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    /// How many rows the view is scrolled back into the history.
+    pub fn display_offset(&self) -> usize {
+        self.display_offset
+    }
+
+    /// Scrolls the view `offset` rows back into the history, at most to its top.
+    pub fn set_display_offset(&mut self, offset: usize) {
+        self.display_offset = offset.min(self.history.len());
+    }
+
+    /// Scrolls the view so that global line `line` is at its top, or as near as the history allows.
+    pub fn scroll_view_to(&mut self, line: u64) {
+        let index = usize::try_from(line.saturating_sub(self.dropped)).unwrap_or(usize::MAX);
+        self.display_offset = self.history.len().saturating_sub(index);
+    }
+
+    /// The row at the view's top, counted from the top of the history.
+    pub fn view_top(&self) -> usize {
+        self.history.len() - self.display_offset
+    }
+
+    /// Packs up to `most` of the history's older rows, keeping the newest `keep` open; how many it packed.
+    pub fn pack_history(&mut self, keep: usize, most: usize) -> usize {
+        self.history.pack(keep, most)
+    }
+
+    /// Gives the history's pages tables of their own, so that the screens' table can change (`History::freeze`).
+    pub(crate) fn freeze_history(&mut self, styles: &Styles) {
+        self.history.freeze(styles);
+    }
+
+    /// Clears `flag` of the last cell of the history's newest row.
+    pub(crate) fn clear_history_flag(&mut self, flag: CellFlags) {
+        self.history.clear_last_flag(flag);
     }
 
     /// Columns per row.
@@ -140,7 +208,7 @@ impl Grid {
 
     /// The global number of screen line `line` as the view shows it, scrolled back or not.
     pub fn global_of_view(&self, line: usize) -> u64 {
-        self.dropped + (self.history.len() - self.display_offset + line) as u64
+        self.dropped + (self.view_top() + line) as u64
     }
 
     /// The view line of global line `line`, if it shows.
@@ -158,7 +226,7 @@ impl Grid {
 
     /// The row the view shows at `line`.
     pub fn view_row(&self, line: usize) -> Option<Cow<'_, Row>> {
-        self.row_in_all(self.history.len() - self.display_offset + line)
+        self.row_in_all(self.view_top() + line)
     }
 
     /// Scrolls the view by `lines`, positive into the history; clamped to the history there is.
@@ -205,7 +273,7 @@ impl Grid {
 
     /// The serial of the row the view shows at `line`.
     pub fn view_serial(&self, line: usize) -> Option<u64> {
-        self.serial_in_all(self.history.len() - self.display_offset + line)
+        self.serial_in_all(self.view_top() + line)
     }
 
     /// Clears the flag that row `line` wraps into the next.
@@ -254,6 +322,66 @@ mod tests {
         grid.scroll_down(1..4, 2, StyleId(0));
         assert_eq!(firsts(&grid), "a  c");
         assert!(grid.history.is_empty());
+    }
+
+    /// A grid of `lines` rows and room for `most` rows of history, `history` of them filled, the view scrolled back
+    /// as far as it goes.
+    fn scrolled_back(lines: usize, history: usize, most: usize) -> Grid {
+        let mut grid = Grid::new(lines, 1, most);
+        for _ in 0..history {
+            grid.scroll_up(0..lines, 1, StyleId(0), &Styles::default());
+        }
+        grid.set_display_offset(usize::MAX);
+        grid
+    }
+
+    #[test]
+    fn the_view_scrolls_back_no_further_than_the_history() {
+        let mut grid = scrolled_back(3, 5, 100);
+        assert_eq!(grid.display_offset(), 5);
+        grid.scroll_view(10);
+        assert_eq!(grid.display_offset(), 5);
+        grid.scroll_view(-100);
+        assert_eq!(grid.display_offset(), 0);
+        grid.scroll_view_to(0);
+        assert_eq!(grid.view_top(), 0);
+        grid.scroll_view_to(grid.global(2));
+        assert_eq!((grid.view_top(), grid.global_of_view(0)), (2, 2));
+        grid.scroll_view_to(grid.global(7));
+        assert_eq!(grid.display_offset(), 0, "a line on the screen shows the live screen");
+    }
+
+    #[test]
+    fn the_view_stays_within_the_history_as_it_shrinks() {
+        let mut grid = scrolled_back(3, 5, 100);
+        let mut cursor = resize::Place {
+            line: 2,
+            column: 0,
+            wrap_pending: false,
+        };
+        let mut saved = cursor;
+        let styles = Styles::default();
+        grid.resize(false, (6, 1), (&mut cursor, &mut saved), &|_, _| true, &styles);
+        assert_eq!(grid.history().len(), 2, "three rows came back to the screen");
+        assert_eq!(grid.display_offset(), 2);
+        assert!(grid.view_row(0).is_some());
+        grid.clear_history();
+        assert_eq!((grid.display_offset(), grid.view_top()), (0, 0));
+    }
+
+    #[test]
+    fn a_full_history_keeps_the_view_on_its_rows_until_they_go() {
+        let mut grid = scrolled_back(2, 4, 4);
+        grid.set_display_offset(2);
+        let shown = grid.view_serial(0);
+        grid.scroll_up(0..2, 1, StyleId(0), &Styles::default());
+        assert_eq!((grid.display_offset(), grid.view_serial(0)), (3, shown));
+        grid.scroll_up(0..2, 2, StyleId(0), &Styles::default());
+        assert_eq!(
+            grid.display_offset(),
+            4,
+            "at the top of the history once the rows shown went"
+        );
     }
 
     #[test]

@@ -55,9 +55,9 @@ pub fn dump(terminal: &Terminal, history: usize) -> String {
     let _ = writeln!(out, "cursor {} {}", cursor.line, cursor.column);
     let mut cells = String::new();
     for (index, row) in grid
-        .history
+        .history()
         .iter()
-        .chain(grid.rows.iter().map(Cow::Borrowed))
+        .chain(grid.rows().iter().map(Cow::Borrowed))
         .enumerate()
     {
         let _ = writeln!(out, "line {index} {}", row.text().trim_end());

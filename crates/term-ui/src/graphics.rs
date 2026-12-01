@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use objc2::DefinedClass;
 use term_session::graphics::{Loader, Medium, Pixels};
 
+use crate::session::Process;
 use crate::view::TerminalView;
 
 /// The most bytes read from a file or shared memory object.
@@ -20,18 +21,16 @@ const TEMPORARY_MARK: &str = "tty-graphics-protocol";
 impl TerminalView {
     /// Marks the session as one that runs elsewhere, whose programs may not name this Mac's files; before `spawn`.
     pub fn set_remote(&self) {
-        self.ivars().remote.set(true);
+        self.ivars().process.set_remote();
     }
+}
 
+impl Process {
     /// The loader for the view's session, which reads files only where the session runs on this Mac.
-    pub(crate) fn graphics_loader(&self) -> std::sync::Arc<ViewLoader> {
-        let ssh = matches!(
-            self.ivars().program.borrow().as_ref(),
-            Some(term_session::Program::Ssh(_))
-        );
+    pub(crate) fn graphics_loader(&self, view: &TerminalView) -> std::sync::Arc<ViewLoader> {
         std::sync::Arc::new(ViewLoader {
-            local: !self.ivars().remote.get() && !ssh,
-            font: self.fonts().regular_name(),
+            local: !self.is_remote() && !self.runs_ssh(),
+            font: view.ivars().appearance.fonts(view).regular_name(),
         })
     }
 }

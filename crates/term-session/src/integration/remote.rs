@@ -3,6 +3,7 @@
 //! this Mac.
 
 use super::{BASH, FISH, ZSH, ZSHENV};
+use base64::Engine as _;
 
 /// The command for the remote login shell; it has to read the same in sh, csh and fish, so the script inside the
 /// single quotes holds no quote, backslash, `!` or line break.
@@ -19,7 +20,7 @@ pub(crate) fn command_in(name: &str, version: &str, folder: &str) -> String {
     let change = if folder.is_empty() {
         String::new()
     } else {
-        let encoded = base64(folder.as_bytes());
+        let encoded = base64::engine::general_purpose::STANDARD.encode(folder.as_bytes());
         format!(r#"cd "$(printf %s {encoded}|base64 -d 2>/dev/null||printf %s {encoded}|base64 -D)" 2>/dev/null;"#)
     };
     let files = [
@@ -30,7 +31,12 @@ pub(crate) fn command_in(name: &str, version: &str, folder: &str) -> String {
     ];
     let unpack = files
         .iter()
-        .map(|(path, content)| format!("u {path} {}", base64(content.as_bytes())))
+        .map(|(path, content)| {
+            format!(
+                "u {path} {}",
+                base64::engine::general_purpose::STANDARD.encode(content.as_bytes())
+            )
+        })
         .collect::<Vec<_>>()
         .join("&&");
     let mut identity = String::from("export COLORTERM=truecolor");
@@ -64,35 +70,9 @@ fn plain(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || "._-+".contains(c))
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = u32::from(b[0]) << 16 | u32::from(b[1]) << 8 | u32::from(b[2]);
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(ALPHABET[(n >> (18 - 6 * i)) as usize & 63]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base64_is_the_standard_alphabet_with_padding() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"\xff\xfe\xfd\x00"), "//79AA==");
-    }
 
     #[test]
     fn the_shell_starts_in_the_folder_asked_for() {
@@ -103,7 +83,7 @@ mod tests {
         std::fs::write(&fake, "#!/bin/sh\npwd\n").unwrap();
         std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         for folder in ["~/my project", "my project", &home.join("my project").to_string_lossy()] {
-            let command = command_in("Tapa", "1", folder);
+            let command = command_in("Term", "1", folder);
             let inner = command
                 .strip_prefix("exec /bin/sh -c '")
                 .and_then(|rest| rest.strip_suffix('\''))
@@ -125,13 +105,13 @@ mod tests {
 
     #[test]
     fn the_command_reads_the_same_in_every_shell() {
-        let command = command("Tapa", "1.0.0");
+        let command = command("Term", "1.0.0");
         let inner = command
             .strip_prefix("exec /bin/sh -c '")
             .and_then(|rest| rest.strip_suffix('\''))
             .expect("one single-quoted script");
         assert!(!inner.contains(['\'', '\\', '!', '\n', '\r']), "{inner}");
-        assert!(inner.contains("TERM_PROGRAM=Tapa TERM_PROGRAM_VERSION=1.0.0"));
+        assert!(inner.contains("TERM_PROGRAM=Term TERM_PROGRAM_VERSION=1.0.0"));
         assert!(!super::command("Ta pa", "1").contains("TERM_PROGRAM"));
     }
 
@@ -151,7 +131,7 @@ mod tests {
         std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let run_in = |login: &str, shell: &std::path::Path| {
             let output = std::process::Command::new(login)
-                .args(["-c", &command("Tapa", "1")])
+                .args(["-c", &command("Term", "1")])
                 .env_clear()
                 .env("PATH", "/usr/bin:/bin")
                 .env("HOME", &home)

@@ -1,5 +1,6 @@
-//! A second look at the raw output for what the terminal emulator drops: shell integration marks (OSC 133), the
-//! working directory (OSC 7) and announcements of local web servers in plain text.
+//! A second look at the raw output for what a session reports to its owner as events: shell integration marks
+//! (OSC 133), the working directory (OSC 7), the shell's reports (OSC 633 P) and announcements of local web servers in
+//! plain text. The emulator reads OSC 133 and OSC 7 too, for its own screen.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -427,7 +428,7 @@ impl Scanner {
     }
 }
 
-/// A property `P;Key=Value` of OSC 633 with one of Tapa's keys; VS Code's escapes `\\` and `\xNN` are undone.
+/// A property `P;Key=Value` of OSC 633 with one of the terminal's own keys; VS Code's escapes `\\` and `\xNN` are undone.
 fn shell_report(rest: &[u8]) -> Option<ShellReport> {
     let property = rest.strip_prefix(b"P;")?;
     let split = property.iter().position(|&b| b == b'=')?;
@@ -457,10 +458,10 @@ fn shell_report(rest: &[u8]) -> Option<ShellReport> {
     }
     let text = String::from_utf8_lossy(&text).into_owned();
     Some(match key {
-        b"TapaOwnSuggestions" => ShellReport::OwnSuggestions(text == "1"),
-        b"TapaPath" => ShellReport::Path(text),
-        b"TapaNames" => ShellReport::Names(text),
-        b"TapaMoreNames" => ShellReport::MoreNames(text),
+        b"TermOwnSuggestions" => ShellReport::OwnSuggestions(text == "1"),
+        b"TermPath" => ShellReport::Path(text),
+        b"TermNames" => ShellReport::Names(text),
+        b"TermMoreNames" => ShellReport::MoreNames(text),
         _ => return None,
     })
 }
@@ -606,9 +607,9 @@ mod tests {
     fn the_shell_reports_its_suggestions_path_and_names_with_escapes_undone() {
         assert_eq!(
             events(&[
-                b"\x1b]633;P;TapaOwnSuggestions=1\x07\x1b]633;P;TapaPath=/opt/homebrew/bin:/usr/bin\x07",
-                b"\x1b]633;P;TapaNames=ll gst\x1b\\\x1b]633;P;TapaMoreNames=a\\x3bb c\\\\d\x07",
-                b"\x1b]633;P;Cwd=/tmp\x07\x1b]633;P;TapaOwnSuggestions=0\x07",
+                b"\x1b]633;P;TermOwnSuggestions=1\x07\x1b]633;P;TermPath=/opt/homebrew/bin:/usr/bin\x07",
+                b"\x1b]633;P;TermNames=ll gst\x1b\\\x1b]633;P;TermMoreNames=a\\x3bb c\\\\d\x07",
+                b"\x1b]633;P;Cwd=/tmp\x07\x1b]633;P;TermOwnSuggestions=0\x07",
             ]),
             [
                 Mark::Shell(ShellReport::OwnSuggestions(true)),

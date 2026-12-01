@@ -10,6 +10,7 @@
 )]
 mod common;
 
+use base64::Engine as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -40,32 +41,13 @@ impl Loader for Stalled {
     }
 }
 
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(TABLE[usize::try_from(n >> (18 - 6 * i) & 63).unwrap()]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
 #[test]
 fn a_hanging_read_keeps_the_screen_free_ends_at_its_deadline_and_the_next_one_fails_at_once() {
     let dir = temporary("stalled-load");
     let send = |id: u32, then: &str| {
         format!(
             r"printf '\033_Ga=T,t=f,f=32,s=1,v=1,i={id};{}\033\\{then}\n'",
-            base64(b"/Volumes/gone/image.rgba")
+            base64::engine::general_purpose::STANDARD.encode(b"/Volumes/gone/image.rgba")
         )
     };
     let script = format!("read go; {}; read go; {}; read go", send(7, "after"), send(8, "second"));

@@ -4,8 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use super::Terminal;
-use super::marks::MarkKind;
+use super::marks::{MarkKind, Shell};
 use crate::cell::CellFlags;
 use crate::scan::WorkingDirectory;
 use crate::selection::{Anchor, Kind, Selection, Side};
@@ -98,7 +97,7 @@ impl Block {
     }
 }
 
-impl Terminal {
+impl Shell<'_> {
     /// The blocks of the main screen and its history, oldest first.
     pub fn blocks(&self) -> Vec<Block> {
         let mut blocks: Vec<Block> = Vec::new();
@@ -151,17 +150,12 @@ impl Terminal {
 
     /// The global line of the main screen's cursor, where the newest block ends.
     pub fn main_cursor_line(&self) -> u64 {
-        let (grid, cursor) = if self.modes.contains(super::Modes::ALT_SCREEN) {
-            (&self.inactive, &self.inactive_cursor)
-        } else {
-            (&self.grid, &self.cursor)
-        };
-        grid.global(grid.history.len() + cursor.line)
+        self.grid.global(self.grid.history().len() + self.cursor.line)
     }
 
     /// The text of the main screen's lines `first` to `last`: lines that wrapped join, others end in a newline.
     pub fn lines_text(&self, first: u64, last: u64) -> Option<String> {
-        let grid = self.main_grid();
+        let grid = self.grid;
         let columns = grid.columns();
         let selection = Selection {
             kind: Kind::Line,
@@ -180,7 +174,7 @@ impl Terminal {
 
     /// What the user typed from `input` to the line before `output`.
     fn typed_text(&self, input: (u64, usize), output: u64) -> Option<String> {
-        let grid = self.main_grid();
+        let grid = self.grid;
         let mut text = String::new();
         for line in input.0..output.max(input.0 + 1) {
             let row = grid.row_global(line)?;
@@ -198,7 +192,7 @@ impl Terminal {
     /// `line` and `column` of the line being typed at the prompt (F83); none unless the shell waits at a prompt for
     /// input and the cell is on that line.
     pub fn prompt_cursor_steps(&self, line: u64, column: usize) -> Option<isize> {
-        if self.modes.contains(super::Modes::ALT_SCREEN) {
+        if self.alternate {
             return None;
         }
         let (_, input) = self
@@ -208,7 +202,7 @@ impl Terminal {
             .find(|(_, mark)| mark.kind != MarkKind::Bookmark)
             .filter(|(_, mark)| mark.kind == MarkKind::Input)
             .map(|(line, mark)| (line, (line, mark.column)))?;
-        let grid = &self.grid;
+        let grid = self.grid;
         let cursor = (self.main_cursor_line(), self.cursor.column);
         let mut last = input.0.max(cursor.0);
         while grid.row_global(last).is_some_and(|row| row.wrapped()) && grid.row_global(last + 1).is_some() {
@@ -264,11 +258,11 @@ mod tests {
         t.advance(b"\x1b]133;C;cmdline_url=ls\x07a\r\nb\r\n\x1b]133;D;0\x07");
         t.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07\x1b]133;D;1\x07");
         t.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07");
-        let blocks = t.blocks();
+        let blocks = t.shell().blocks();
         assert_eq!(blocks.len(), 3);
         let ls = &blocks[0];
         assert_eq!((ls.prompt, ls.output, ls.end), (0, Some(1), Some(2)));
-        assert_eq!(ls.output_lines(t.main_cursor_line()), Some((1, 2)));
+        assert_eq!(ls.output_lines(t.shell().main_cursor_line()), Some((1, 2)));
         assert_eq!(ls.command.as_deref(), Some("ls"));
         assert_eq!(ls.exit_code, Some(0));
         assert!(!ls.failed());
@@ -277,7 +271,7 @@ mod tests {
             Some("/Users/u/src".into())
         );
         assert!(ls.duration(std::time::SystemTime::now()).is_some());
-        assert_eq!(t.lines_text(1, 2).as_deref(), Some("a\nb"));
+        assert_eq!(t.shell().lines_text(1, 2).as_deref(), Some("a\nb"));
         let failed = &blocks[1];
         assert_eq!(
             failed.command.as_deref(),
@@ -285,7 +279,7 @@ mod tests {
             "read from the cells without cmdline_url"
         );
         assert!(failed.failed());
-        assert_eq!(failed.output_lines(t.main_cursor_line()), None, "no output");
+        assert_eq!(failed.output_lines(t.shell().main_cursor_line()), None, "no output");
         assert_eq!(blocks[2].state, BlockState::Prompt);
         assert_eq!(blocks[2].end, None);
     }
@@ -294,9 +288,9 @@ mod tests {
     fn a_running_command_runs_to_the_cursor() {
         let mut t = terminal();
         t.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07make\r\n\x1b]133;C\x07one\r\ntwo");
-        let blocks = t.blocks();
+        let blocks = t.shell().blocks();
         assert_eq!(blocks[0].state, BlockState::Running);
-        assert_eq!(blocks[0].output_lines(t.main_cursor_line()), Some((1, 2)));
+        assert_eq!(blocks[0].output_lines(t.shell().main_cursor_line()), Some((1, 2)));
         assert_eq!(blocks[0].exit_code, None);
     }
 
@@ -304,7 +298,7 @@ mod tests {
     fn a_prompt_drawn_again_on_its_line_stays_one_block() {
         let mut t = terminal();
         t.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07\r\x1b[K\x1b]133;A\x07$ \x1b]133;B\x07");
-        assert_eq!(t.blocks().len(), 1);
+        assert_eq!(t.shell().blocks().len(), 1);
     }
 
     #[test]
@@ -313,46 +307,58 @@ mod tests {
         for n in 0..10 {
             t.advance(format!("line {n}\r\n").as_bytes());
         }
-        let version = t.marks_version();
+        let version = t.shell().marks_version();
         assert!(t.toggle_bookmark(2));
         assert!(t.toggle_bookmark(5));
-        assert_eq!(t.bookmark_lines(), [2, 5]);
+        assert_eq!(t.shell().bookmark_lines(), [2, 5]);
         assert!(!t.toggle_bookmark(2));
-        assert_eq!(t.bookmark_lines(), [5]);
-        assert!(t.marks_version() > version);
+        assert_eq!(t.shell().bookmark_lines(), [5]);
+        assert!(t.shell().marks_version() > version);
         assert!(t.jump_to_bookmark(-1));
         let top = t.grid().view_row(0).unwrap().text();
         assert_eq!(top.trim_end(), "line 5");
         assert!(!t.toggle_bookmark(1000), "no such line");
-        assert!(t.blocks().is_empty(), "bookmarks are no blocks");
+        assert!(t.shell().blocks().is_empty(), "bookmarks are no blocks");
     }
 
     #[test]
     fn a_click_in_the_typed_line_moves_the_cursor_by_characters() {
         let mut t = terminal();
         t.advance(b"\x1b]133;A\x07$ \x1b]133;B\x07git status");
-        let line = t.main_cursor_line();
-        assert_eq!(t.prompt_cursor_steps(line, 2), Some(-10), "the start of the input");
-        assert_eq!(t.prompt_cursor_steps(line, 0), Some(-10), "the prompt is no input");
-        assert_eq!(t.prompt_cursor_steps(line, 6), Some(-6));
+        let line = t.shell().main_cursor_line();
         assert_eq!(
-            t.prompt_cursor_steps(line, 19),
+            t.shell().prompt_cursor_steps(line, 2),
+            Some(-10),
+            "the start of the input"
+        );
+        assert_eq!(
+            t.shell().prompt_cursor_steps(line, 0),
+            Some(-10),
+            "the prompt is no input"
+        );
+        assert_eq!(t.shell().prompt_cursor_steps(line, 6), Some(-6));
+        assert_eq!(
+            t.shell().prompt_cursor_steps(line, 19),
             Some(0),
             "past the end stays at the end"
         );
-        assert_eq!(t.prompt_cursor_steps(line + 1, 0), None);
+        assert_eq!(t.shell().prompt_cursor_steps(line + 1, 0), None);
         t.advance("\x1b[4G".as_bytes());
-        assert_eq!(t.prompt_cursor_steps(line, 12), Some(9));
+        assert_eq!(t.shell().prompt_cursor_steps(line, 12), Some(9));
         t.advance(b"\r\n\x1b]133;C\x07");
-        assert_eq!(t.prompt_cursor_steps(line, 4), None, "no prompt while a command runs");
+        assert_eq!(
+            t.shell().prompt_cursor_steps(line, 4),
+            None,
+            "no prompt while a command runs"
+        );
     }
 
     #[test]
     fn wide_characters_are_one_step() {
         let mut t = terminal();
         t.advance("\x1b]133;A\x07$ \x1b]133;B\x07日本x".as_bytes());
-        let line = t.main_cursor_line();
-        assert_eq!(t.prompt_cursor_steps(line, 4), Some(-2));
-        assert_eq!(t.prompt_cursor_steps(line, 2), Some(-3));
+        let line = t.shell().main_cursor_line();
+        assert_eq!(t.shell().prompt_cursor_steps(line, 4), Some(-2));
+        assert_eq!(t.shell().prompt_cursor_steps(line, 2), Some(-3));
     }
 }

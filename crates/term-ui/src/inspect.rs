@@ -99,7 +99,7 @@ impl TerminalView {
 
     /// Whether the view shows the pointing hand over a link.
     pub fn hand(&self) -> bool {
-        self.pointing_hand()
+        self.ivars().mouse.hand()
     }
 
     /// Types `text` key by key, as on a US keyboard.
@@ -135,12 +135,12 @@ impl TerminalView {
 
     /// Pastes what `pasteboard` holds as ⌘V would, and what it did with an image.
     pub fn paste_image_from(&self, pasteboard: &NSPasteboard) -> Option<PasteAction> {
-        self.paste_from(pasteboard)
+        self.ivars().process.paste_from(self, pasteboard)
     }
 
     /// The notice's text while it shows.
     pub fn notice_banner(&self) -> Option<String> {
-        self.notice_built().and_then(crate::banner::Banner::shown)
+        self.ivars().parts.notice_built().and_then(crate::banner::Banner::shown)
     }
 
     /// Has the view take the focus as in a key window, which a self-test app that never activates does not get.
@@ -156,7 +156,7 @@ impl TerminalView {
 
     /// The lines of the screen as the view last took it for drawing.
     pub fn drawn_lines(&self) -> Vec<String> {
-        self.ivars().screen.borrow().as_ref().map_or_else(Vec::new, |screen| {
+        self.ivars().screen.snapshot().map_or_else(Vec::new, |screen| {
             screen
                 .rows
                 .iter()
@@ -173,12 +173,15 @@ impl TerminalView {
 
     /// The text selected in the terminal.
     pub fn selection(&self) -> Option<String> {
-        self.selected_text()
+        self.ivars().process.selected_text()
     }
 
     /// Whether a drag of `pasteboard` may end on the view, then what dropping it there does: whether it took it.
     pub fn drop_pasteboard(&self, pasteboard: &NSPasteboard) -> (bool, bool) {
-        (super::clip::accepts(pasteboard), self.drop_from(pasteboard))
+        (
+            super::clip::accepts(pasteboard),
+            self.ivars().process.drop_from(self, pasteboard),
+        )
     }
 
     /// The shell's process number.
@@ -220,7 +223,7 @@ impl TerminalView {
 
     /// How many pixels of the `cells` cells after the cursor differ from the first of them, as the view draws them.
     pub fn ink_after_cursor(&self, cells: usize) -> usize {
-        let Some(cursor) = self.ivars().screen.borrow().as_ref().map(|screen| screen.cursor.point) else {
+        let Some(cursor) = self.ivars().screen.snapshot().map(|screen| screen.cursor.point) else {
             return 0;
         };
         let after = Point {
@@ -246,11 +249,7 @@ impl TerminalView {
 
     /// How many lines the view is scrolled back into the history.
     pub fn scrolled_back(&self) -> usize {
-        self.ivars()
-            .screen
-            .borrow()
-            .as_ref()
-            .map_or(0, |screen| screen.display_offset)
+        self.ivars().screen.snapshot().map_or(0, |screen| screen.display_offset)
     }
 
     /// Sends the left button's `kind` of event at `location` in the view's coordinates with `flags`, as AppKit would.
@@ -290,7 +289,7 @@ impl TerminalView {
 
     /// The background the screen is drawn on now.
     pub fn background(&self) -> Option<Rgb> {
-        self.ivars().screen.borrow().as_ref().map(|screen| screen.background)
+        self.ivars().screen.snapshot().map(|screen| screen.background)
     }
 }
 

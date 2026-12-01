@@ -26,6 +26,7 @@ use term_render::render::clamp_to;
 /// How often a selection dragged beyond the top or bottom scrolls on.
 const AUTOSCROLL: f64 = 0.05;
 
+/// The mouse in a terminal view: the selection a button drags, what the program was told, the wheel and ⌘ over links.
 #[derive(Default)]
 pub(crate) struct MouseState {
     drag: Cell<Option<Drag>>,
@@ -102,90 +103,90 @@ fn whole_lines(lines: f64) -> i32 {
 static LINK_OPEN: term_base::lane::Lane =
     term_base::lane::Lane::with_start("term-link-open", 2, 32, term_base::priority::user_initiated);
 
-impl TerminalView {
-    fn spot(&self, event: &NSEvent) -> Option<Spot> {
-        self.spot_at(self.convertPoint_fromView(event.locationInWindow(), None))
-    }
+fn spot(view: &TerminalView, event: &NSEvent) -> Option<Spot> {
+    spot_at(view, view.convertPoint_fromView(event.locationInWindow(), None))
+}
 
-    fn spot_at(&self, location: NSPoint) -> Option<Spot> {
-        let location = self.flat_location(location)?;
-        let size = self.ivars().state.size.get()?;
-        let (columns, lines) = (usize::from(size.columns), usize::from(size.lines));
-        let m = self.metrics();
-        let (column, line) = m.position(location.x, location.y);
-        let side = if column >= columns as f64 || (column >= 0.0 && column.fract() >= 0.5) {
-            CellSide::Right
+fn spot_at(view: &TerminalView, location: NSPoint) -> Option<Spot> {
+    let location = view.ivars().view3d.flat_location(view, location)?;
+    let size = view.ivars().state.size.get()?;
+    let (columns, lines) = (usize::from(size.columns), usize::from(size.lines));
+    let m = view.metrics();
+    let (column, line) = m.position(location.x, location.y);
+    let side = if column >= columns as f64 || (column >= 0.0 && column.fract() >= 0.5) {
+        CellSide::Right
+    } else {
+        CellSide::Left
+    };
+    Some(Spot {
+        point: Point {
+            line: clamp_to(line.floor(), lines.saturating_sub(1)),
+            column: clamp_to(column.floor(), columns.saturating_sub(1)),
+        },
+        side,
+        beyond: if line < 0.0 {
+            line * m.cell_height
         } else {
-            CellSide::Left
+            (line - lines as f64).max(0.0) * m.cell_height
+        },
+    })
+}
+
+/// Whether the program takes the mouse for this event: it asked for it and ⌥ is not held.
+fn reporting(view: &TerminalView, event: &NSEvent) -> bool {
+    !event.modifierFlags().contains(NSEventModifierFlags::Option) && program_takes_mouse(view)
+}
+
+/// Whether the program asked for the mouse.
+fn program_takes_mouse(view: &TerminalView) -> bool {
+    view.with_session(|session| session.input_modes().mouse != MouseTracking::Off)
+        .unwrap_or(false)
+}
+
+/// Selects what a recogniser of smart selection (F112) finds at `point`; whether one did.
+pub(super) fn select_smart(view: &TerminalView, point: Point) -> bool {
+    let range = {
+        let Some(screen) = view.ivars().screen.snapshot() else {
+            return false;
         };
-        Some(Spot {
-            point: Point {
-                line: clamp_to(line.floor(), lines.saturating_sub(1)),
-                column: clamp_to(column.floor(), columns.saturating_sub(1)),
-            },
-            side,
-            beyond: if line < 0.0 {
-                line * m.cell_height
-            } else {
-                (line - lines as f64).max(0.0) * m.cell_height
-            },
-        })
-    }
+        crate::smart::range_at(&screen.rows, point)
+    };
+    let Some((first, last)) = range else { return false };
+    view.with_session(|session| {
+        session.select(SelectionKind::Simple, first, CellSide::Left);
+        session.extend_selection(last, CellSide::Right);
+    });
+    true
+}
 
-    /// Whether the program takes the mouse for this event: it asked for it and ⌥ is not held.
-    fn reporting(&self, event: &NSEvent) -> bool {
-        !event.modifierFlags().contains(NSEventModifierFlags::Option) && self.program_takes_mouse()
-    }
+fn report(view: &TerminalView, action: MouseAction, point: Point, event: &NSEvent) {
+    let report = MouseEvent {
+        action,
+        line: point.line,
+        column: point.column,
+        modifiers: modifiers(event.modifierFlags()),
+    };
+    view.with_session(|session| session.mouse(&report));
+}
 
-    /// Whether the program asked for the mouse.
-    fn program_takes_mouse(&self) -> bool {
-        self.with_session(|session| session.input_modes().mouse != MouseTracking::Off)
-            .unwrap_or(false)
-    }
-
-    /// Selects what a recogniser of smart selection (F112) finds at `point`; whether one did.
-    pub(super) fn select_smart(&self, point: Point) -> bool {
-        let range = {
-            let screen = self.ivars().screen.borrow();
-            let Some(screen) = screen.as_ref() else { return false };
-            crate::smart::range_at(&screen.rows, point)
-        };
-        let Some((first, last)) = range else { return false };
-        self.with_session(|session| {
-            session.select(SelectionKind::Simple, first, CellSide::Left);
-            session.extend_selection(last, CellSide::Right);
-        });
-        true
-    }
-
-    fn report(&self, action: MouseAction, point: Point, event: &NSEvent) {
-        let report = MouseEvent {
-            action,
-            line: point.line,
-            column: point.column,
-            modifiers: modifiers(event.modifierFlags()),
-        };
-        self.with_session(|session| session.mouse(&report));
-    }
-
-    pub(super) fn mouse_down(&self, event: &NSEvent) {
+impl MouseState {
+    pub(crate) fn mouse_down(&self, view: &TerminalView, event: &NSEvent) {
         let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal mouse down"));
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
+        if let Some(window) = view.window() {
+            window.makeFirstResponder(Some(view));
         }
-        let Some(spot) = self.spot(event) else { return };
+        let Some(spot) = spot(view, event) else { return };
         let flags = event.modifierFlags();
         if flags.contains(NSEventModifierFlags::Command)
             && !flags.contains(NSEventModifierFlags::Option)
-            && self.open_link(spot.point)
+            && self.open_link(view, spot.point)
         {
             return;
         }
-        let mouse = &self.ivars().mouse;
-        if self.reporting(event) {
-            self.report(MouseAction::Press(MouseButton::Left), spot.point, event);
-            mouse.reported.set(Some(MouseButton::Left));
-            mouse.last_cell.set(Some(spot.point));
+        if reporting(view, event) {
+            report(view, MouseAction::Press(MouseButton::Left), spot.point, event);
+            self.reported.set(Some(MouseButton::Left));
+            self.last_cell.set(Some(spot.point));
             return;
         }
         let selecting = |kind| Drag {
@@ -198,14 +199,14 @@ impl TerminalView {
         let drag = match event.clickCount() {
             2 => selecting(SelectionKind::Word),
             3.. => selecting(SelectionKind::Line),
-            _ if flags.contains(NSEventModifierFlags::Shift) && self.selected_text().is_some() => {
-                self.with_session(|session| session.extend_selection(spot.point, spot.side));
+            _ if flags.contains(NSEventModifierFlags::Shift) && view.ivars().process.selected_text().is_some() => {
+                view.with_session(|session| session.extend_selection(spot.point, spot.side));
                 selecting(SelectionKind::Simple)
             }
             _ => {
-                self.with_session(term_session::Session::clear_selection);
+                view.with_session(term_session::Session::clear_selection);
                 let block = flags.contains(NSEventModifierFlags::Option)
-                    && (flags.contains(NSEventModifierFlags::Command) || !self.program_takes_mouse());
+                    && (flags.contains(NSEventModifierFlags::Command) || !program_takes_mouse(view));
                 Drag {
                     started: false,
                     ..selecting(if block {
@@ -218,36 +219,35 @@ impl TerminalView {
         };
         if drag.started
             && event.clickCount() >= 2
-            && !(drag.kind == SelectionKind::Word && self.select_smart(spot.point))
+            && !(drag.kind == SelectionKind::Word && select_smart(view, spot.point))
         {
-            self.with_session(|session| session.select(drag.kind, spot.point, spot.side));
+            view.with_session(|session| session.select(drag.kind, spot.point, spot.side));
         }
-        mouse.drag.set(Some(drag));
-        self.refresh_interactive();
+        self.drag.set(Some(drag));
+        view.ivars().screen.refresh_interactive(view);
     }
 
-    pub(super) fn mouse_dragged(&self, event: &NSEvent) {
+    pub(crate) fn mouse_dragged(&self, view: &TerminalView, event: &NSEvent) {
         let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal selection drag"));
-        let Some(spot) = self.spot(event) else { return };
-        let mouse = &self.ivars().mouse;
-        if let Some(button) = mouse.reported.get() {
-            if mouse.last_cell.replace(Some(spot.point)) != Some(spot.point) {
-                self.report(MouseAction::Move(Some(button)), spot.point, event);
+        let Some(spot) = spot(view, event) else { return };
+        if let Some(button) = self.reported.get() {
+            if self.last_cell.replace(Some(spot.point)) != Some(spot.point) {
+                report(view, MouseAction::Move(Some(button)), spot.point, event);
             }
             return;
         }
-        let Some(mut drag) = mouse.drag.get() else { return };
-        mouse.beyond.set(Some((spot.beyond, spot.point.column, spot.side)));
+        let Some(mut drag) = self.drag.get() else { return };
+        self.beyond.set(Some((spot.beyond, spot.point.column, spot.side)));
         if spot.beyond == 0.0 {
-            mouse.stop_autoscroll();
+            self.stop_autoscroll();
         } else {
-            self.start_autoscroll();
+            self.start_autoscroll(view);
         }
         let end = (spot.point, spot.side);
         if drag.last == Some(end) {
             return;
         }
-        self.with_session(|session| {
+        view.with_session(|session| {
             if !drag.started {
                 session.select(drag.kind, drag.origin, drag.side);
                 drag.started = true;
@@ -255,20 +255,20 @@ impl TerminalView {
             session.extend_selection(spot.point, spot.side);
         });
         drag.last = Some(end);
-        mouse.drag.set(Some(drag));
-        self.refresh_interactive();
+        self.drag.set(Some(drag));
+        view.ivars().screen.refresh_interactive(view);
     }
 
-    fn start_autoscroll(&self) {
-        let mut timer = self.ivars().mouse.autoscroll.borrow_mut();
+    fn start_autoscroll(&self, view: &TerminalView) {
+        let mut timer = self.autoscroll.borrow_mut();
         if timer.is_some() {
             return;
         }
-        let view = Weak::from(self);
+        let view = Weak::from(view);
         let block = RcBlock::new(move |_: NonNull<NSTimer>| {
             guarded((), || {
                 if let Some(view) = view.load() {
-                    view.autoscroll();
+                    view.ivars().mouse.autoscroll(&view);
                 }
             });
         });
@@ -277,35 +277,33 @@ impl TerminalView {
     }
 
     /// Scrolls the history under a selection dragged beyond the lines, faster the farther the pointer is.
-    fn autoscroll(&self) {
-        let mouse = &self.ivars().mouse;
-        let size = self.ivars().state.size.get();
-        let (Some((beyond, column, side)), Some(size), Some(_)) = (mouse.beyond.get(), size, mouse.drag.get()) else {
-            mouse.stop_autoscroll();
+    fn autoscroll(&self, view: &TerminalView) {
+        let size = view.ivars().state.size.get();
+        let (Some((beyond, column, side)), Some(size), Some(_)) = (self.beyond.get(), size, self.drag.get()) else {
+            self.stop_autoscroll();
             return;
         };
         if beyond == 0.0 {
-            mouse.stop_autoscroll();
+            self.stop_autoscroll();
             return;
         }
-        let step = 1 + whole_lines((beyond / self.metrics().cell_height).abs()).min(9);
+        let step = 1 + whole_lines((beyond / view.metrics().cell_height).abs()).min(9);
         let (lines, line) = if beyond < 0.0 {
             (step, 0)
         } else {
             (-step, usize::from(size.lines).saturating_sub(1))
         };
-        self.with_session(|session| {
+        view.with_session(|session| {
             session.scroll(Scroll::Lines(lines));
             session.extend_selection(Point { line, column }, side);
         });
-        self.refresh_interactive();
+        view.ivars().screen.refresh_interactive(view);
     }
 
-    pub(super) fn mouse_up(&self, event: &NSEvent) {
-        let mouse = &self.ivars().mouse;
-        let drag = mouse.drag.take();
+    pub(crate) fn mouse_up(&self, view: &TerminalView, event: &NSEvent) {
+        let drag = self.drag.take();
         let selected = drag.is_some();
-        mouse.stop_autoscroll();
+        self.stop_autoscroll();
         let plain = !event
             .modifierFlags()
             .intersects(NSEventModifierFlags::DeviceIndependentFlagsMask);
@@ -314,27 +312,26 @@ impl TerminalView {
             && plain
             && event.clickCount() == 1
         {
-            self.click_in_prompt(drag.origin);
+            crate::blocks::Blocks::click_in_prompt(view, drag.origin);
         }
         if selected && super::host().config().terminal.copy_on_select {
-            self.copy_selection();
+            view.ivars().process.copy_selection();
         }
-        if let Some(button) = mouse.reported.take()
-            && let Some(spot) = self.spot(event)
+        if let Some(button) = self.reported.take()
+            && let Some(spot) = spot(view, event)
         {
-            self.report(MouseAction::Release(button), spot.point, event);
+            report(view, MouseAction::Release(button), spot.point, event);
         }
-        self.pass_keys_to_field();
+        view.ivars().field.pass_keys(view);
     }
 
     /// Whether a button is held in the view, for a selection or for the program.
-    pub(crate) fn mouse_held(&self) -> bool {
-        let mouse = &self.ivars().mouse;
-        mouse.drag.get().is_some() || mouse.reported.get().is_some()
+    pub(crate) fn held(&self) -> bool {
+        self.drag.get().is_some() || self.reported.get().is_some()
     }
 
     /// The right, middle and side buttons; whether the program took the event, else the right button opens the menu.
-    pub(super) fn other_button(&self, event: &NSEvent, down: bool) -> bool {
+    pub(crate) fn other_button(&self, view: &TerminalView, event: &NSEvent, down: bool) -> bool {
         let button = match event.buttonNumber() {
             1 => MouseButton::Right,
             2 => MouseButton::Middle,
@@ -342,99 +339,95 @@ impl TerminalView {
             4 => MouseButton::Forward,
             _ => return false,
         };
-        let mouse = &self.ivars().mouse;
-        let Some(spot) = self.spot(event) else { return false };
+        let Some(spot) = spot(view, event) else { return false };
         if down {
-            if !self.reporting(event) {
+            if !reporting(view, event) {
                 return false;
             }
-            self.report(MouseAction::Press(button), spot.point, event);
-            mouse.reported.set(Some(button));
+            report(view, MouseAction::Press(button), spot.point, event);
+            self.reported.set(Some(button));
             return true;
         }
-        if mouse.reported.get() != Some(button) {
+        if self.reported.get() != Some(button) {
             return false;
         }
-        mouse.reported.set(None);
-        self.report(MouseAction::Release(button), spot.point, event);
+        self.reported.set(None);
+        report(view, MouseAction::Release(button), spot.point, event);
         true
     }
 
     /// Movement, reported to a program that follows the mouse whenever it enters another cell.
-    pub(super) fn mouse_moved(&self, event: &NSEvent) {
-        self.update_pointer(event.modifierFlags(), Some(event.locationInWindow()));
+    pub(crate) fn mouse_moved(&self, view: &TerminalView, event: &NSEvent) {
+        self.update_pointer(view, event.modifierFlags(), Some(event.locationInWindow()));
         if event.modifierFlags().contains(NSEventModifierFlags::Option) {
             return;
         }
-        let Some(spot) = self.spot(event) else { return };
-        let mouse = &self.ivars().mouse;
-        if mouse.last_cell.replace(Some(spot.point)) == Some(spot.point) {
+        let Some(spot) = spot(view, event) else { return };
+        if self.last_cell.replace(Some(spot.point)) == Some(spot.point) {
             return;
         }
-        self.report(MouseAction::Move(mouse.reported.get()), spot.point, event);
+        report(view, MouseAction::Move(self.reported.get()), spot.point, event);
     }
 
     /// The wheel and trackpad: the history, or the program when it takes the mouse or shows the alternate screen.
-    pub(super) fn scroll_wheel(&self, event: &NSEvent) {
+    pub(crate) fn scroll_wheel(&self, view: &TerminalView, event: &NSEvent) {
         let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal scroll wheel"));
         let delta = event.scrollingDeltaY();
         let lines = if event.hasPreciseScrollingDeltas() {
-            delta / self.metrics().cell_height
+            delta / view.metrics().cell_height
         } else {
             delta
         };
-        let mouse = &self.ivars().mouse;
-        let total = mouse.scroll.get() + lines;
+        let total = self.scroll.get() + lines;
         let whole = whole_lines(total);
-        mouse.scroll.set(total - f64::from(whole));
+        self.scroll.set(total - f64::from(whole));
         if whole == 0 {
             return;
         }
-        let Some(spot) = self.spot(event) else { return };
+        let Some(spot) = spot(view, event) else { return };
         let flags = event.modifierFlags();
-        self.with_session(|session| {
+        view.with_session(|session| {
             if flags.contains(NSEventModifierFlags::Option) {
                 session.scroll(Scroll::Lines(whole));
             } else {
                 session.wheel(whole, spot.point, modifiers(flags));
             }
         });
-        self.refresh_interactive();
+        view.ivars().screen.refresh_interactive(view);
     }
 
     /// The pointing hand while ⌘ is held over a link or a file ⌘-click opens, else the I-beam.
     /// `seen` is the pointer's place in the window when the event has one; a key event has none.
-    pub(super) fn update_pointer(&self, flags: NSEventModifierFlags, seen: Option<NSPoint>) {
-        let Some(window) = self.window() else { return };
-        let mouse = &self.ivars().mouse;
+    pub(crate) fn update_pointer(&self, view: &TerminalView, flags: NSEventModifierFlags, seen: Option<NSPoint>) {
+        let Some(window) = view.window() else { return };
         if seen.is_some() {
-            mouse.pointer.set(seen);
+            self.pointer.set(seen);
         }
-        let in_window = mouse
+        let in_window = self
             .pointer
             .get()
             .unwrap_or_else(|| window.mouseLocationOutsideOfEventStream());
-        let location = self.convertPoint_fromView(in_window, None);
-        if !objc2_foundation::NSPointInRect(location, self.bounds()) {
+        let location = view.convertPoint_fromView(in_window, None);
+        if !objc2_foundation::NSPointInRect(location, view.bounds()) {
             return;
         }
         let command = flags.contains(NSEventModifierFlags::Command) && !flags.contains(NSEventModifierFlags::Option);
-        let link = match self.spot_at(location).filter(|_| command) {
-            Some(spot) => match mouse.hover.get() {
+        let link = match spot_at(view, location).filter(|_| command) {
+            Some(spot) => match self.hover.get() {
                 Some((point, link)) if point == spot.point => link,
                 _ => {
-                    let link = self.link_at(spot.point);
-                    mouse.hover.set(Some((spot.point, link)));
+                    let link = self.link_at(view, spot.point);
+                    self.hover.set(Some((spot.point, link)));
                     link
                 }
             },
             None => {
-                mouse.hover.set(None);
-                mouse.files.borrow_mut().clear();
+                self.hover.set(None);
+                self.files.borrow_mut().clear();
                 false
             }
         };
-        mouse.hand.set(link);
+        self.hand.set(link);
         if link {
             NSCursor::pointingHandCursor().set();
         } else {
@@ -443,32 +436,29 @@ impl TerminalView {
     }
 
     /// Whether ⌘-click at `point` opens something.
-    fn link_at(&self, point: Point) -> bool {
+    fn link_at(&self, view: &TerminalView, point: Point) -> bool {
         let (url, word) = {
-            let screen = self.ivars().screen.borrow();
-            let Some(screen) = screen.as_ref() else { return false };
+            let Some(screen) = view.ivars().screen.snapshot() else {
+                return false;
+            };
             (links::url_at(&screen.rows, point), links::path_at(&screen.rows, point))
         };
         if url.is_some() {
             return true;
         }
         let Some(file) = word else { return false };
-        let named = self.named(&file.path);
-        if let Some(found) = self.ivars().mouse.files.borrow().get(&named) {
+        let named = view.ivars().process.named(&file.path);
+        if let Some(found) = self.files.borrow().get(&named) {
             return matches!(found, FileLookup::Found(_));
         }
-        self.look_up(named);
+        self.look_up(view, named);
         false
     }
 
     /// Looks for the file at `named` on the disk lane; the pointer turns into a hand once it is found.
-    fn look_up(&self, named: PathBuf) {
-        self.ivars()
-            .mouse
-            .files
-            .borrow_mut()
-            .insert(named.clone(), FileLookup::Pending);
-        let id = self.id();
+    fn look_up(&self, view: &TerminalView, named: PathBuf) {
+        self.files.borrow_mut().insert(named.clone(), FileLookup::Pending);
+        let id = view.id();
         let path = named.clone();
         let result_path = named.clone();
         let queued = term_base::lane::DISK.ask(
@@ -486,33 +476,34 @@ impl TerminalView {
                         *entry = found.map_or(FileLookup::Missing, FileLookup::Found);
                     }
                     mouse.hover.set(None);
-                    view.update_pointer(NSEvent::modifierFlags_class(), None);
+                    mouse.update_pointer(&view, NSEvent::modifierFlags_class(), None);
                 });
             },
         );
         if queued.is_err() {
-            self.ivars().mouse.files.borrow_mut().remove(&named);
+            self.files.borrow_mut().remove(&named);
             term_base::diag::report("looking for a file under the pointer", "the disk lane is full");
         }
     }
 
     /// Opens the link or file at `point`; whether there was one.
-    fn open_link(&self, point: Point) -> bool {
+    fn open_link(&self, view: &TerminalView, point: Point) -> bool {
         let (url, word) = {
-            let screen = self.ivars().screen.borrow();
-            let Some(screen) = screen.as_ref() else { return false };
+            let Some(screen) = view.ivars().screen.snapshot() else {
+                return false;
+            };
             (links::url_at(&screen.rows, point), links::path_at(&screen.rows, point))
         };
         if let Some(url) = url {
-            self.open_url(&url);
+            crate::link_policy::open(view, &url);
             return true;
         }
         let Some(file) = word else { return false };
         let (line, column) = (file.line.unwrap_or(1), file.column.unwrap_or(1));
-        let named = self.named(&file.path);
-        let window = self.window_id();
+        let named = view.ivars().process.named(&file.path);
+        let window = view.window_id();
         let cached = {
-            let files = self.ivars().mouse.files.borrow();
+            let files = self.files.borrow();
             match files.get(&named) {
                 Some(FileLookup::Found(path)) => Some(path.clone()),
                 Some(FileLookup::Missing) => return false,
@@ -523,7 +514,7 @@ impl TerminalView {
             super::host().opened(window, super::Opened::File { path, line, column });
             return true;
         }
-        let id = self.id();
+        let id = view.id();
         LINK_OPEN
             .ask(
                 move || existing_file(&named),
@@ -538,14 +529,6 @@ impl TerminalView {
                 },
             )
             .is_ok()
-    }
-
-    /// The path `word` names, relative to the shell's working directory.
-    fn named(&self, word: &str) -> PathBuf {
-        match word.strip_prefix("~/") {
-            Some(rest) => term_base::home().join(rest),
-            None => self.ivars().cwd.borrow().join(word),
-        }
     }
 }
 

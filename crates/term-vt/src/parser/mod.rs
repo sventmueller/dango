@@ -159,6 +159,8 @@ pub struct Parser {
     intermediates: Vec<u8>,
     private: Option<u8>,
     osc: Vec<u8>,
+    /// The OSC string grew past its limit and is dropped, so a cut clipboard payload is never acted on.
+    osc_dropped: bool,
     dcs: Vec<u8>,
     apc: Vec<u8>,
     /// The APC string grew past `MAX_APC` and is dropped.
@@ -187,6 +189,7 @@ impl Parser {
             intermediates: Vec::new(),
             private: None,
             osc: Vec::new(),
+            osc_dropped: false,
             dcs: Vec::new(),
             apc: Vec::new(),
             apc_dropped: false,
@@ -334,6 +337,7 @@ impl Parser {
             }
             b']' => {
                 self.osc.clear();
+                self.osc_dropped = false;
                 self.string_escape = false;
                 self.state = State::OscString;
             }
@@ -590,12 +594,18 @@ impl Parser {
             _ => {
                 if self.osc.len() < MAX_OSC || (self.osc.len() < MAX_OSC_FILE && self.osc.starts_with(b"1337;File")) {
                     self.osc.push(byte);
+                } else {
+                    self.osc_dropped = true;
                 }
             }
         }
     }
 
     fn dispatch_osc<P: Perform>(&mut self, performer: &mut P, bell: bool) {
+        if self.osc_dropped {
+            self.osc = Vec::new();
+            return;
+        }
         let mut parts: Vec<&[u8]> = Vec::with_capacity(4);
         let osc = &self.osc;
         // Only the first part is split by number; a title or URL may hold semicolons of its own beyond the

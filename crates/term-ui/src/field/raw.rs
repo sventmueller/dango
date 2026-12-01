@@ -3,8 +3,11 @@
 //! the one line meant, ⌃→ its next word. Tab otherwise or ⌃Space opens the completion menu above the word. A shell
 //! that draws suggestions of its own, such as fish or zsh with zsh-autosuggestions, keeps those, and Tab with them.
 
+use std::cell::{Ref, RefCell};
+
 use objc2::DefinedClass;
 use objc2_app_kit::{NSEvent, NSEventModifierFlags};
+use term_render::tint::Tint;
 use term_session::{Point, TypedLine};
 
 use super::model::Phase;
@@ -13,9 +16,17 @@ use crate::TerminalView;
 /// What a pass over the prompt's line saw: whether the terminal suggests there, and the line with the cursor.
 type Seen = (bool, Option<(TypedLine, Point)>);
 
-thread_local! {
-    /// What the last pass over each view's prompt line saw.
-    static SEEN: std::cell::RefCell<std::collections::HashMap<u64, Seen>> = std::cell::RefCell::default();
+/// What the terminal draws at the shell's prompt without the field: the suggestion and the command's colours.
+#[derive(Default)]
+pub(crate) struct RawPrompt {
+    /// The suggestion drawn from the cursor on.
+    ghost: RefCell<Option<Ghost>>,
+    /// The colours of the command typed at the prompt.
+    tint: RefCell<Option<Tint>>,
+    /// The line before the word whose menu the user closed, which does not open by itself again for that word.
+    menu_closed: RefCell<Option<String>>,
+    /// What the last pass over the prompt's line saw.
+    seen: RefCell<Option<Seen>>,
 }
 
 /// The suggestion drawn from the cursor on.
@@ -40,71 +51,74 @@ fn next_word(rest: &str) -> &str {
     &rest[..spaces + word]
 }
 
-impl TerminalView {
+impl RawPrompt {
+    pub(crate) fn ghost(&self) -> Ref<'_, Option<Ghost>> {
+        self.ghost.borrow()
+    }
+
+    pub(crate) fn tint(&self) -> Ref<'_, Option<Tint>> {
+        self.tint.borrow()
+    }
+
     /// Looks for the suggestion anew after the screen, the shell or the field changed, and draws it; an open menu
     /// follows the line instead, or closes once the prompt is gone.
-    pub(crate) fn raw_suggest(&self) {
-        let (id, seen) = (self.id(), self.raw_seen_now());
-        SEEN.with(|kept| kept.borrow_mut().insert(id, seen));
-        if self.raw_menu_is_open() {
-            match self.raw_line() {
-                Some(text) => self.menu_follow(&text),
-                None => self.menu_close_quietly(),
+    pub(crate) fn suggest(&self, view: &TerminalView) {
+        *self.seen.borrow_mut() = Some(seen_now(view));
+        let menu = &view.ivars().menu;
+        if menu.raw_is_open() {
+            match line(view) {
+                Some(text) => menu.follow(view, &text),
+                None => menu.close_quietly(),
             }
         }
-        let ghost = self.raw_ghost();
-        let ghost_moved = *self.ivars().ghost.borrow() != ghost;
+        let ghost = self.ghost_now(view);
+        let ghost_moved = *self.ghost.borrow() != ghost;
         if ghost_moved {
-            *self.ivars().ghost.borrow_mut() = ghost;
+            *self.ghost.borrow_mut() = ghost;
         }
-        if self.raw_tint() || ghost_moved {
-            self.repaint();
+        if self.retint(view) || ghost_moved {
+            view.ivars().screen.repaint(view);
         }
-        self.raw_menu_as_you_type();
+        self.menu_as_you_type(view);
     }
 
-    /// `raw_suggest` unless the line typed at the prompt and the cursor are as the last pass saw them, as on the
-    /// rearmed frame after a key's echo; whatever else changes the suggestion asks for it itself.
-    pub(crate) fn raw_suggest_if_moved(&self) {
-        let (id, seen) = (self.id(), self.raw_seen_now());
-        if SEEN.with(|kept| kept.borrow().get(&id) != Some(&seen)) {
-            self.raw_suggest();
+    /// `suggest` unless the line typed at the prompt and the cursor are as the last pass saw them, as on the rearmed
+    /// frame after a key's echo; whatever else changes the suggestion asks for it itself.
+    pub(crate) fn suggest_if_moved(&self, view: &TerminalView) {
+        let seen = seen_now(view);
+        if self.seen.borrow().as_ref() != Some(&seen) {
+            self.suggest(view);
         }
-    }
-
-    fn raw_seen_now(&self) -> Seen {
-        (
-            self.raw_mode_suggests(),
-            self.with_session(|session| session.typed_line()).flatten(),
-        )
     }
 
     /// Opens the menu by itself while a word is typed at the prompt, as the settings ask, unless the user closed it
     /// for this word.
-    fn raw_menu_as_you_type(&self) {
-        if !crate::host().config().input.menu_as_you_type || self.raw_menu_is_open() {
+    fn menu_as_you_type(&self, view: &TerminalView) {
+        let menu = &view.ivars().menu;
+        if !crate::host().config().input.menu_as_you_type || menu.raw_is_open() {
             return;
         }
-        let text = self.raw_line().unwrap_or_default();
-        let closed = self.ivars().menu_closed.borrow().clone();
+        let text = line(view).unwrap_or_default();
+        let closed = self.menu_closed.borrow().clone();
         // A word deleted back to where the menu was closed, or a new prompt, lets it open again.
         if closed.as_ref().is_some_and(|closed| text.len() <= closed.len()) {
-            self.ivars().menu_closed.borrow_mut().take();
+            self.menu_closed.borrow_mut().take();
         }
         let word_start = text.rfind(char::is_whitespace).map_or(0, |at| at + 1);
         if !super::suggest::typed_enough(&text) || word_start == text.len() {
             return;
         }
-        if self.ivars().menu_closed.borrow().as_deref() == text.get(..word_start) {
+        if self.menu_closed.borrow().as_deref() == text.get(..word_start) {
             return;
         }
-        self.menu_open(true, &text, true);
+        menu.open(view, true, &text, true);
     }
 
     /// A key while the menu that opened by itself shows: Return runs the line until the selection moved and takes the
     /// selected candidate after, Escape closes the menu for this word, Tab and → take the suggestion until the
     /// selection moved and the selected candidate after; whether the key did.
-    fn raw_menu_key(&self, event: &NSEvent, moved: bool) -> bool {
+    fn menu_key(&self, view: &TerminalView, event: &NSEvent, moved: bool) -> bool {
+        let menu = &view.ivars().menu;
         let flags = event.modifierFlags();
         let shift = flags.contains(NSEventModifierFlags::Shift);
         if flags.contains(NSEventModifierFlags::Control) {
@@ -112,65 +126,39 @@ impl TerminalView {
         }
         match event.keyCode() {
             36 | 76 if moved => {
-                self.menu_take_selected();
+                menu.take_selected(view);
                 true
             }
             36 | 76 => {
-                self.menu_close_quietly();
+                menu.close_quietly();
                 false
             }
             53 => {
-                let line = self.raw_line().unwrap_or_default();
+                let line = line(view).unwrap_or_default();
                 let word_start = line.rfind(char::is_whitespace).map_or(0, |at| at + 1);
-                *self.ivars().menu_closed.borrow_mut() = line.get(..word_start).map(str::to_string);
-                self.menu_close();
+                *self.menu_closed.borrow_mut() = line.get(..word_start).map(str::to_string);
+                menu.close(view);
                 true
             }
-            48 | 124 if !shift && !moved && self.raw_accept(event) => {
-                self.menu_close_quietly();
+            48 | 124 if !shift && !moved && self.accept(view, event) => {
+                menu.close_quietly();
                 true
             }
             48 if !shift => {
-                self.menu_take_selected();
+                menu.take_selected(view);
                 true
             }
-            code => self.menu_key(code, shift, true).unwrap_or(false),
+            code => menu.key(view, code, shift, true).unwrap_or(false),
         }
     }
 
-    /// Whether the terminal suggests and completes at the shell's prompt now: the shell waits for input, without the
-    /// field, and draws no suggestions of its own.
-    fn raw_mode_suggests(&self) -> bool {
-        crate::host().config().input.suggestions && !self.ivars().shell.borrow().own_suggestions && self.at_raw_prompt()
-    }
-
-    /// Whether the shell waits for input at its prompt without the field, outside copy mode and composing.
-    pub(super) fn at_raw_prompt(&self) -> bool {
-        !self.field_view().is_some_and(|field| field.is_visible())
-            && !self.in_copy_mode()
-            && !self.has_marked()
-            && self
-                .ivars()
-                .field_state
-                .try_borrow()
-                .is_ok_and(|state| state.phase == Phase::Input)
-    }
-
-    /// The line typed at the prompt while the terminal suggests there.
-    pub(super) fn raw_line(&self) -> Option<String> {
-        if !self.raw_mode_suggests() {
+    fn ghost_now(&self, view: &TerminalView) -> Option<Ghost> {
+        let menu = &view.ivars().menu;
+        let explicit_menu = menu.raw_is_open() && menu.raw_auto().is_none_or(|(auto, _)| !auto);
+        if !mode_suggests(view) || explicit_menu {
             return None;
         }
-        let (typed, _) = self.with_session(|session| session.typed_line()).flatten()?;
-        (!typed.text.contains('\n')).then_some(typed.text)
-    }
-
-    fn raw_ghost(&self) -> Option<Ghost> {
-        let explicit_menu = self.raw_menu_is_open() && self.raw_menu_auto().is_none_or(|(auto, _)| !auto);
-        if !self.raw_mode_suggests() || explicit_menu {
-            return None;
-        }
-        let (typed, point) = self.with_session(|session| session.typed_line()).flatten()?;
+        let (typed, point) = view.with_session(|session| session.typed_line()).flatten()?;
         let text = typed.text;
         if !super::suggest::typed_enough(&text) || text.contains('\n') {
             return None;
@@ -183,7 +171,7 @@ impl TerminalView {
         if room == 0 {
             return None;
         }
-        let (line, sure) = self.instant_line(&text)?;
+        let (line, sure) = view.ivars().completer.instant_line(view, &text)?;
         let rest = line.strip_prefix(text.as_str())?.lines().next()?.to_string();
         if rest.is_empty() {
             return None;
@@ -202,20 +190,21 @@ impl TerminalView {
     /// Tab where it is the one line meant, and ⌃→ its next word; Tab otherwise or ⌃Space completes the word. Whether
     /// the key did.
     /// Where the terminal finds nothing, Tab goes to the shell's own completion.
-    pub(crate) fn raw_key(&self, event: &NSEvent) -> bool {
+    pub(crate) fn key(&self, view: &TerminalView, event: &NSEvent) -> bool {
         let flags = event.modifierFlags();
         if flags.intersects(NSEventModifierFlags::Option | NSEventModifierFlags::Command) {
             return false;
         }
         let shift = flags.contains(NSEventModifierFlags::Shift);
         let control = flags.contains(NSEventModifierFlags::Control);
-        if let Some((true, moved)) = self.raw_menu_auto() {
-            return self.raw_menu_key(event, moved);
+        let menu = &view.ivars().menu;
+        if let Some((true, moved)) = menu.raw_auto() {
+            return self.menu_key(view, event, moved);
         }
-        if self.raw_menu_is_open() {
-            return !control && self.menu_key(event.keyCode(), shift, true).unwrap_or(false);
+        if menu.raw_is_open() {
+            return !control && menu.key(view, event.keyCode(), shift, true).unwrap_or(false);
         }
-        if self.raw_accept(event) {
+        if self.accept(view, event) {
             return true;
         }
         let completes = matches!(
@@ -223,18 +212,18 @@ impl TerminalView {
             (48, false, false) | (49, true, false)
         );
         let completed =
-            completes && self.raw_line().is_some_and(|text| !text.trim().is_empty()) && self.complete_word(true);
+            completes && line(view).is_some_and(|text| !text.trim().is_empty()) && menu.complete_word(view, true);
         if completed {
-            self.raw_suggest();
+            self.suggest(view);
         }
         completed
     }
 
-    fn raw_accept(&self, event: &NSEvent) -> bool {
-        let Some(ghost) = self.ivars().ghost.borrow().clone() else {
+    fn accept(&self, view: &TerminalView, event: &NSEvent) -> bool {
+        let Some(ghost) = self.ghost.borrow().clone() else {
             return false;
         };
-        let shows = self
+        let shows = view
             .with_session(|session| session.typed_line())
             .flatten()
             .is_some_and(|(typed, point)| typed.text == ghost.typed && point == ghost.point);
@@ -256,23 +245,67 @@ impl TerminalView {
             (124 | 119, _, false) | (_, "f" | "e", true) => ghost.rest,
             _ => return false,
         };
-        *self.ivars().ghost.borrow_mut() = None;
-        self.repaint();
-        self.with_session(|session| session.type_bytes(typed));
+        *self.ghost.borrow_mut() = None;
+        view.ivars().screen.repaint(view);
+        view.with_session(|session| session.type_bytes(typed));
         true
     }
 
+    /// Finds the colours of the line typed at the prompt anew; whether they changed and the view has to be drawn.
+    fn retint(&self, view: &TerminalView) -> bool {
+        let tint = super::tint::find(view);
+        if *self.tint.borrow() == tint {
+            return false;
+        }
+        *self.tint.borrow_mut() = tint;
+        true
+    }
+}
+
+fn seen_now(view: &TerminalView) -> Seen {
+    (
+        mode_suggests(view),
+        view.with_session(|session| session.typed_line()).flatten(),
+    )
+}
+
+/// Whether the terminal suggests and completes at the shell's prompt now: the shell waits for input, without the
+/// field, and draws no suggestions of its own.
+fn mode_suggests(view: &TerminalView) -> bool {
+    crate::host().config().input.suggestions && !view.ivars().completer.own_suggestions() && at_prompt(view)
+}
+
+/// Whether the shell waits for input at its prompt without the field, outside copy mode and composing.
+pub(super) fn at_prompt(view: &TerminalView) -> bool {
+    let ivars = view.ivars();
+    !ivars.field.shown()
+        && !view.in_copy_mode()
+        && !ivars.keys.has_marked()
+        && ivars.field.try_state(|state| state.phase == Phase::Input) == Some(true)
+}
+
+/// The line typed at the prompt while the terminal suggests there.
+pub(super) fn line(view: &TerminalView) -> Option<String> {
+    if !mode_suggests(view) {
+        return None;
+    }
+    let (typed, _) = view.with_session(|session| session.typed_line()).flatten()?;
+    (!typed.text.contains('\n')).then_some(typed.text)
+}
+
+impl TerminalView {
     /// The suggestion that shows without the field and what it was made from, for the self-test.
     #[cfg(feature = "selftest")]
     pub fn raw_suggestion(&self) -> String {
-        self.raw_suggest();
+        let ivars = self.ivars();
+        ivars.raw.suggest(self);
         let typed = self.with_session(|session| session.typed_line()).flatten();
         let shown = self.field_shown();
-        let phase = self.ivars().field_state.borrow().phase;
+        let phase = ivars.field.with_state(|state| state.phase);
         format!(
             "{:?} (phase {phase:?}, own {}, field {shown}, typed {:?})",
-            self.ivars().ghost.borrow().as_ref().map(|ghost| ghost.shown.clone()),
-            self.ivars().shell.borrow().own_suggestions,
+            ivars.raw.ghost().as_ref().map(|ghost| ghost.shown.clone()),
+            ivars.completer.own_suggestions(),
             typed.map(|(line, point)| (line.text, line.room, line.open, point.line, point.column)),
         )
     }

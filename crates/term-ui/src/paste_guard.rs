@@ -10,23 +10,24 @@ use term_session::paste::{PasteRisk, paste_risk};
 
 use super::view::TerminalView;
 use crate::kit::{guarded, ns};
+use crate::session::Process;
 
 /// How many lines of the text the sheet shows, and how many characters of each.
 const PREVIEW_LINES: usize = 6;
 const PREVIEW_WIDTH: usize = 60;
 
-impl TerminalView {
-    /// Pastes `text`, first asking in a sheet when it is risky; whether a sheet asks.
-    pub(super) fn paste_text(&self, text: &str) -> bool {
+impl Process {
+    /// Pastes `text`, first asking in a sheet on `view`'s window when it is risky; whether a sheet asks.
+    pub(crate) fn paste_text(&self, view: &TerminalView, text: &str) -> bool {
         let protect = super::host().config().terminal.paste_protection;
         let risk = self
-            .with_session(|session| paste_risk(text, session.input_modes().bracketed_paste))
+            .with(|session| paste_risk(text, session.input_modes().bracketed_paste))
             .flatten();
-        let (Some(risk), Some(window), true) = (risk, self.window(), protect) else {
-            self.with_session(|session| session.paste(text));
+        let (Some(risk), Some(window), true) = (risk, view.window(), protect) else {
+            self.with(|session| session.paste(text));
             return false;
         };
-        let alert = NSAlert::new(self.mtm());
+        let alert = NSAlert::new(view.mtm());
         alert.setAlertStyle(NSAlertStyle::Warning);
         let (message, detail) = match risk {
             PasteRisk::Lines(1) => (
@@ -44,7 +45,7 @@ impl TerminalView {
         };
         alert.setMessageText(&ns(&message));
         alert.setInformativeText(&ns(detail));
-        alert.setAccessoryView(Some(&preview_view(self.mtm(), text)));
+        alert.setAccessoryView(Some(&preview_view(view.mtm(), text)));
         alert.addButtonWithTitle(&ns(t("Einsetzen")));
         let cancel = alert.addButtonWithTitle(&ns(t("Abbrechen")));
         cancel.setKeyEquivalent(&ns("\u{1b}"));
@@ -53,7 +54,7 @@ impl TerminalView {
             suppression.setTitle(&ns(t("Nicht mehr fragen")));
         }
         let asked = alert.clone();
-        let view: Retained<TerminalView> = self.retain();
+        let view: Retained<TerminalView> = view.retain();
         let text = text.to_string();
         let handler = RcBlock::new(move |response: NSModalResponse| {
             guarded((), || {
@@ -77,7 +78,7 @@ impl TerminalView {
 impl TerminalView {
     /// Pastes `text` as ⌘V would; whether a sheet asks first.
     pub fn paste_text_for_selftest(&self, text: &str) -> bool {
-        self.paste_text(text)
+        objc2::DefinedClass::ivars(self).process.paste_text(self, text)
     }
 
     /// Ends the sheet on the view's window with its first button or with Cancel; whether there was one.

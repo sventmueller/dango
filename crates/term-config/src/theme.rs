@@ -135,6 +135,16 @@ const LIGHT_ANSI: [u32; 16] = [
     0xb08400, 0x3478f6, 0xb157d1, 0x1597a6, 0xd5d5da,
 ];
 
+/// The name of the built-in theme of the dark or light appearance, after the product as the app names it (E19).
+pub fn builtin_name(dark: bool) -> String {
+    let product = &term_base::identity().name;
+    if dark {
+        format!("{product} Dark")
+    } else {
+        format!("{product} Light")
+    }
+}
+
 impl Theme {
     /// The built-in theme for the dark or the light appearance; `high_contrast` follows the system's Increase
     /// Contrast.
@@ -146,7 +156,7 @@ impl Theme {
             (false, true) => (0x000000, 0xffffff, LIGHT_ANSI, 0x8fbcf5),
         };
         Theme {
-            name: if dark { "Tapa Dark" } else { "Tapa Light" }.into(),
+            name: builtin_name(dark),
             foreground: Color::hex(foreground),
             background: Color::hex(background),
             cursor: None,
@@ -256,7 +266,11 @@ impl Themes {
     /// The theme `name`, or the built-in one of the appearance when there is none of that name.
     pub fn get(&self, name: &str, dark: bool, high_contrast: bool) -> Theme {
         match self.by_name.get(name) {
-            Some(theme) if !(high_contrast && theme.name.starts_with("Tapa ")) => theme.clone(),
+            Some(theme)
+                if !(high_contrast && (theme.name == builtin_name(false) || theme.name == builtin_name(true))) =>
+            {
+                theme.clone()
+            }
             _ => Theme::builtin(dark, high_contrast),
         }
     }
@@ -302,7 +316,7 @@ mod tests {
         let themes = Themes::load(&[&dir]);
         assert_eq!(themes.len(), 3);
         assert_eq!(themes.get("Dracula", true, false).name, "Dracula");
-        assert_eq!(themes.get("Missing", false, false).name, "Tapa Light");
+        assert_eq!(themes.get("Missing", false, false).name, builtin_name(false));
     }
 
     #[test]

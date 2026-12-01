@@ -6,8 +6,8 @@
 
 use std::path::PathBuf;
 
-use objc2::ClassType;
 use objc2::runtime::AnyObject;
+use objc2::{ClassType, DefinedClass};
 use objc2_app_kit::{
     NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeRTF,
     NSPasteboardTypeString, NSPasteboardTypeTIFF, NSPasteboardURLReadingFileURLsOnlyKey,
@@ -18,6 +18,7 @@ use term_session::{PasteAction, Refusal};
 
 use super::view::TerminalView;
 use crate::kit::ns;
+use crate::session::Process;
 use term_render::constant;
 
 mod rich;
@@ -73,17 +74,83 @@ pub(crate) fn accepts(pasteboard: &NSPasteboard) -> bool {
         .is_some()
 }
 
-impl TerminalView {
-    pub(super) fn copy_selection(&self) {
+impl Process {
+    pub(crate) fn copy_selection(&self) {
         if let Some(text) = self.selected_text() {
             store(&rich::trimmed(&text));
         }
     }
 
+    /// Pastes what `pasteboard` holds: files as their paths, text, else an image as `Session::paste_image` decides,
+    /// which is returned.
+    pub(crate) fn paste_from(&self, view: &TerminalView, pasteboard: &NSPasteboard) -> Option<PasteAction> {
+        let paths = files(pasteboard);
+        if !paths.is_empty() {
+            self.with(|session| session.paste_paths(&paths));
+            return None;
+        }
+        if let Some(text) = text(pasteboard) {
+            self.paste_text(view, &text);
+            return None;
+        }
+        let png = png(pasteboard)?;
+        let dir = term_session::paste::default_image_dir();
+        let pasted = self.with(|session| session.paste_image(&png, &dir))?;
+        match &pasted {
+            Ok(PasteAction::Refuse(Refusal::Remote(program))) => view.notify(&tf(
+                "Kein Bild eingefügt: „{}“ läuft auf einem anderen Rechner, der den Pfad nicht kennt.",
+                &[program],
+            )),
+            Err(error) => view.notify(&tf(
+                "Das Bild ließ sich nicht einfügen: {}",
+                &[&term_base::explain::Explain::explain(error)],
+            )),
+            Ok(_) => {}
+        }
+        pasted.ok()
+    }
+
+    /// Pastes files dropped onto the view as their paths, dropped text, or a dropped image as pasting one does;
+    /// whether there was any of them.
+    pub(crate) fn drop_from(&self, view: &TerminalView, pasteboard: &NSPasteboard) -> bool {
+        let paths = files(pasteboard);
+        let text = text(pasteboard);
+        if paths.is_empty() && text.is_none() {
+            if png(pasteboard).is_none() {
+                return false;
+            }
+            self.paste_from(view, pasteboard);
+            if let Some(window) = view.window() {
+                window.makeFirstResponder(Some(view));
+            }
+            return true;
+        }
+        // The paths of this Mac mean nothing to a shell on another machine (E25).
+        if !paths.is_empty() && view.ivars().completer.remote() {
+            objc2_app_kit::NSBeep();
+            return false;
+        }
+        match text {
+            _ if !paths.is_empty() => {
+                self.with(|session| session.paste_paths(&paths));
+            }
+            Some(text) => {
+                self.paste_text(view, &text);
+            }
+            None => {}
+        }
+        if let Some(window) = view.window() {
+            window.makeFirstResponder(Some(view));
+        }
+        true
+    }
+}
+
+impl TerminalView {
     /// Copies the selection as plain text and, where the session knows its colours, as RTF and HTML too (F114).
     pub fn copy_formatted(&self) {
         let Some(styled) = self.with_session(term_session::Session::selected_styled).flatten() else {
-            return self.copy_selection();
+            return self.ivars().process.copy_selection();
         };
         let plain = styled.plain();
         if plain.is_empty() {
@@ -100,69 +167,5 @@ impl TerminalView {
             &ns(&rich::html(&styled, &face.family, size)),
             constant!(NSPasteboardTypeHTML),
         );
-    }
-
-    /// Pastes what `pasteboard` holds: files as their paths, text, else an image as `Session::paste_image` decides,
-    /// which is returned.
-    pub(super) fn paste_from(&self, pasteboard: &NSPasteboard) -> Option<PasteAction> {
-        let paths = files(pasteboard);
-        if !paths.is_empty() {
-            self.with_session(|session| session.paste_paths(&paths));
-            return None;
-        }
-        if let Some(text) = text(pasteboard) {
-            self.paste_text(&text);
-            return None;
-        }
-        let png = png(pasteboard)?;
-        let dir = term_session::paste::default_image_dir();
-        let pasted = self.with_session(|session| session.paste_image(&png, &dir))?;
-        match &pasted {
-            Ok(PasteAction::Refuse(Refusal::Remote(program))) => self.notify(&tf(
-                "Kein Bild eingefügt: „{}“ läuft auf einem anderen Rechner, der den Pfad nicht kennt.",
-                &[program],
-            )),
-            Err(error) => self.notify(&tf(
-                "Das Bild ließ sich nicht einfügen: {}",
-                &[&term_base::explain::Explain::explain(error)],
-            )),
-            Ok(_) => {}
-        }
-        pasted.ok()
-    }
-
-    /// Pastes files dropped onto the view as their paths, dropped text, or a dropped image as pasting one does;
-    /// whether there was any of them.
-    pub(super) fn drop_from(&self, pasteboard: &NSPasteboard) -> bool {
-        let paths = files(pasteboard);
-        let text = text(pasteboard);
-        if paths.is_empty() && text.is_none() {
-            if png(pasteboard).is_none() {
-                return false;
-            }
-            self.paste_from(pasteboard);
-            if let Some(window) = self.window() {
-                window.makeFirstResponder(Some(self));
-            }
-            return true;
-        }
-        // The paths of this Mac mean nothing to a shell on another machine (E25).
-        if !paths.is_empty() && objc2::DefinedClass::ivars(self).shell.borrow().remote {
-            objc2_app_kit::NSBeep();
-            return false;
-        }
-        match text {
-            _ if !paths.is_empty() => {
-                self.with_session(|session| session.paste_paths(&paths));
-            }
-            Some(text) => {
-                self.paste_text(&text);
-            }
-            None => {}
-        }
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
-        }
-        true
     }
 }

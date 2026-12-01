@@ -49,7 +49,7 @@ pub fn compile(pattern: &str, options: Options) -> Result<Regex, regex::Error> {
 /// Every match of `expression` in `grid`, oldest first; at most `limit`.
 pub fn find_all(grid: &Grid, expression: &Regex, limit: usize) -> Vec<Match> {
     let mut found = Vec::new();
-    let total = grid.history.len() + grid.lines();
+    let total = grid.history().len() + grid.lines();
     let mut index = 0;
     while index < total && found.len() < limit {
         let (text, cells, next) = logical_line(grid, index);
@@ -97,7 +97,7 @@ fn with_spacer(grid: &Grid, at: Anchor) -> Anchor {
 fn logical_line(grid: &Grid, mut index: usize) -> (String, Vec<(usize, Anchor)>, usize) {
     let mut text = String::new();
     let mut cells = Vec::new();
-    let total = grid.history.len() + grid.lines();
+    let total = grid.history().len() + grid.lines();
     while index < total {
         let Some(row) = grid.row_in_all(index) else { break };
         let line = grid.global(index);

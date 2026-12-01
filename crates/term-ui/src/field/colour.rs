@@ -19,6 +19,7 @@ use term_session::Rgb;
 use term_suggest::{Highlight, Part};
 
 use super::InputField;
+use super::glue::FieldPart;
 use crate::TerminalView;
 
 /// The colours the field draws its text in, from the terminal's theme.
@@ -144,30 +145,30 @@ impl InputField {
     }
 }
 
-impl TerminalView {
+impl FieldPart {
     /// Colours the field's `text` as the settings ask; a command still being typed at the end of the text is not marked
     /// unknown yet. A spec the subcommands need but that is not parsed yet is parsed on the side, and the text
     /// coloured again once it is or once the folders of the `PATH` are listed.
-    pub(super) fn field_colour(&self, field: &InputField, text: &str) {
+    pub(super) fn colour(&self, view: &TerminalView, field: &InputField, text: &str) {
         let input = crate::host().config().input.clone();
         if !input.highlighting && !input.underline_errors {
             field.paint(text, None, false, false);
             return;
         }
-        let (highlight, waiting) = self.command_parts(text);
+        let (highlight, waiting) = view.ivars().completer.command_parts(view, text);
         field.paint(text, Some(&highlight), input.highlighting, input.underline_errors);
         if highlight.missing_spec.is_some() || waiting {
             if let Some(missing) = &highlight.missing_spec {
                 term_suggest::warm_spec(missing);
             }
-            let (id, line) = (self.id(), text.to_string());
+            let (id, line) = (view.id(), text.to_string());
             crate::kit::main_after(std::time::Duration::from_millis(250), move || {
-                if let Some(view) = crate::find(id)
-                    && let Ok(field) = view.ivars().field.try_borrow()
-                    && let Some(field) = field.as_ref()
+                let Some(view) = crate::find(id) else { return };
+                let part = &view.ivars().field;
+                if let Some(field) = part.input()
                     && field.text() == line
                 {
-                    view.field_colour(field, &line);
+                    part.colour(&view, field, &line);
                 }
             });
         }
@@ -175,31 +176,15 @@ impl TerminalView {
 }
 
 impl TerminalView {
-    /// The parts of the command `text` with what each is, and whether a command could not be looked up yet but soon
-    /// can; a command still being typed at the end of the text is not marked unknown yet.
-    pub(super) fn command_parts(&self, text: &str) -> (Highlight, bool) {
-        let folder = self.cwd();
-        let home = term_base::home();
-        let shell = &self.ivars().shell;
-        let known = |word: &str| shell.borrow_mut().knows(word, &folder, &home);
-        let mut highlight = term_suggest::highlight(text, &known);
-        for span in &mut highlight.spans {
-            if span.part == Part::Unknown && span.range.end == text.len() {
-                span.part = Part::Argument;
-            }
-        }
-        (highlight, shell.borrow_mut().take_waiting())
-    }
-
     /// The words of the field's command with the parts its colours show, as `word:Part`, for the self-test.
     #[cfg(feature = "selftest")]
     pub fn field_parts(&self) -> Vec<String> {
-        let Some(text) = self.field_view().map(|field| field.text()) else {
+        let Some(text) = self.ivars().field.input().map(InputField::text) else {
             return Vec::new();
         };
         let (folder, home) = (self.cwd(), term_base::home());
-        let shell = &self.ivars().shell;
-        let known = |word: &str| shell.borrow_mut().knows(word, &folder, &home);
+        let completer = &self.ivars().completer;
+        let known = |word: &str| completer.knows(word, &folder, &home);
         term_suggest::highlight(&text, &known)
             .spans
             .into_iter()

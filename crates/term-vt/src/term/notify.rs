@@ -1,10 +1,10 @@
 //! Desktop notifications as kitty's OSC 99 specifies them (F225; the text this follows is
-//! `~/.cache/tapa-specs/kitty-notify/kitty-notifications.rst`, kitty 0.36): metadata of `key=value` pairs, payloads in
+//! <https://sw.kovidgoyal.net/kitty/desktop-notifications/>, kitty 0.36): metadata of `key=value` pairs, payloads in
 //! chunks under one identifier until `d=1`, plain or base64, title, body and buttons, closing, the query for what the
 //! terminal supports and the one for which notifications are still shown. Showing them, and reporting clicks and
 //! closes back, is the owner's.
 
-use super::{Event, Terminal};
+use super::{Event, Outbox};
 use crate::scan::{Notification, Occasion, Urgency};
 
 /// The most notifications assembled at once; the oldest goes first.
@@ -18,7 +18,7 @@ const SUPPORTED: &str =
 
 /// Notifications whose chunks are still coming, by identifier; none for an anonymous one.
 #[derive(Debug, Default)]
-pub(super) struct Pending {
+pub(super) struct Notifications {
     assembling: Vec<(Option<String>, Assembly)>,
 }
 
@@ -98,24 +98,23 @@ fn sanitized(id: &str) -> String {
         .collect()
 }
 
-impl Terminal {
+impl Notifications {
     /// OSC 99 with its `metadata` and `payload`, the payload's semicolons already joined back.
-    pub(super) fn kitty_notification(&mut self, metadata: &str, payload: &str) {
+    pub(super) fn receive(&mut self, metadata: &str, payload: &str, out: &mut Outbox) {
         let meta = meta(metadata);
         let shown_id = meta.id.clone().unwrap_or_else(|| "0".into());
         match meta.payload {
-            "?" => self.reply(format!("\x1b]99;i={shown_id}:p=?;{SUPPORTED}\x1b\\")),
-            "alive" => self.events.push(Event::NotificationsAlive(shown_id)),
+            "?" => out.reply(format!("\x1b]99;i={shown_id}:p=?;{SUPPORTED}\x1b\\")),
+            "alive" => out.push(Event::NotificationsAlive(shown_id)),
             "close" => {
                 if let Some(id) = meta.id {
-                    self.pending
-                        .assembling
+                    self.assembling
                         .retain(|(known, _)| known.as_deref() != Some(id.as_str()));
-                    self.events.push(Event::NotificationClose(id));
+                    out.push(Event::NotificationClose(id));
                 }
             }
             kind => {
-                let assembly = self.pending.assembly(meta.id.clone());
+                let assembly = self.assembly(meta.id.clone());
                 apply(&mut assembly.notification, &meta.pairs);
                 match kind {
                     "title" => assembly.title.push(payload, meta.base64),
@@ -124,18 +123,18 @@ impl Terminal {
                     _ => {}
                 }
                 if meta.done {
-                    self.finish_notification(meta.id);
+                    self.finish(meta.id, out);
                 }
             }
         }
     }
 
     /// Hands the notification under `id` to the owner, unless it has neither title nor body.
-    fn finish_notification(&mut self, id: Option<String>) {
-        let Some(at) = self.pending.assembling.iter().position(|(known, _)| *known == id) else {
+    fn finish(&mut self, id: Option<String>, out: &mut Outbox) {
+        let Some(at) = self.assembling.iter().position(|(known, _)| *known == id) else {
             return;
         };
-        let (_, mut assembly) = self.pending.assembling.remove(at);
+        let (_, mut assembly) = self.assembling.remove(at);
         let title = assembly.title.finish();
         let body = assembly.body.finish();
         if title.is_empty() && body.is_empty() {
@@ -152,11 +151,9 @@ impl Terminal {
             .map(|button| button.trim().to_string())
             .collect();
         notification.id = id;
-        self.events.push(Event::Notification(notification));
+        out.push(Event::Notification(notification));
     }
-}
 
-impl Pending {
     /// The notification being assembled under `id`; a new one with kitty's defaults where none is.
     fn assembly(&mut self, id: Option<String>) -> &mut Assembly {
         let at = match self.assembling.iter().position(|(known, _)| *known == id) {
@@ -232,7 +229,7 @@ fn apply(notification: &mut Notification, pairs: &[(&str, &str)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Size;
+    use crate::{Size, Terminal};
 
     fn terminal() -> Terminal {
         Terminal::new(Size { columns: 40, lines: 5 }, 0)

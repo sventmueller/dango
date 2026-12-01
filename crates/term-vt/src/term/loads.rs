@@ -32,6 +32,8 @@ impl Then {
 /// The loads of a terminal whose owner defers them.
 #[derive(Debug, Default)]
 pub(super) struct Loads {
+    /// What reads files and decodes image formats for the graphics protocols; none refuses both.
+    loader: GraphicsLoader,
     defer: bool,
     last: u64,
     /// Handed out and not taken yet.
@@ -42,6 +44,16 @@ pub(super) struct Loads {
     held: Vec<u8>,
 }
 
+/// The owner's loader, which `Debug` shows only as there or not.
+#[derive(Default)]
+struct GraphicsLoader(Option<Arc<dyn Loader>>);
+
+impl std::fmt::Debug for GraphicsLoader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Some(loader)" } else { "None" })
+    }
+}
+
 impl Loads {
     pub(super) fn waiting(&self) -> bool {
         self.waiting.is_some()
@@ -49,6 +61,39 @@ impl Loads {
 
     pub(super) fn hold(&mut self, bytes: &[u8]) {
         self.held.extend_from_slice(bytes);
+    }
+
+    pub(super) fn loader(&self) -> Option<&Arc<dyn Loader>> {
+        self.loader.0.as_ref()
+    }
+
+    pub(super) fn set_loader(&mut self, loader: Arc<dyn Loader>) {
+        self.loader = GraphicsLoader(Some(loader));
+    }
+
+    /// Hands `work` out for the command `then` completes, which the output then waits for, where the owner defers
+    /// loads and the work may take a while; else does it at once and gives back what `then` completes with.
+    fn start(&mut self, work: Work, then: Then) -> Option<(Then, Result<Outcome, Failure>)> {
+        if !self.defer || !work.waits() || self.loader.0.is_none() {
+            return Some((then, work.perform(self.loader.0.as_deref())));
+        }
+        self.last += 1;
+        self.requests.push(LoadRequest { id: self.last, work });
+        self.waiting = Some((self.last, then));
+        None
+    }
+
+    /// What load `id` completes, where the output waits for it.
+    fn answered(&mut self, id: u64) -> Option<Then> {
+        if self.waiting.as_ref().is_none_or(|(waited, _)| *waited != id) {
+            return None;
+        }
+        self.waiting.take().map(|(_, then)| then)
+    }
+
+    /// The output held while a load was waited for, once none is.
+    fn resume(&mut self) -> Option<Vec<u8>> {
+        (!self.waiting() && !self.held.is_empty()).then(|| std::mem::take(&mut self.held))
     }
 }
 
@@ -71,58 +116,46 @@ impl Terminal {
 
     /// What reads and decodes for the graphics protocols, as `set_graphics_loader` gave it.
     pub fn graphics_loader(&self) -> Option<Arc<dyn Loader>> {
-        self.graphics_loader.clone()
+        self.loads.loader().cloned()
     }
 
     /// Completes the command whose load `loaded` answers and parses the output held after it; an answer to a load that
     /// was abandoned is passed over.
     pub fn finish_load(&mut self, loaded: Loaded) {
-        if self.loads.waiting.as_ref().is_none_or(|(id, _)| *id != loaded.id) {
-            return;
-        }
-        if let Some((_, then)) = self.loads.waiting.take() {
+        if let Some(then) = self.loads.answered(loaded.id) {
             self.complete_load(then, loaded.outcome);
+            self.resume();
         }
-        self.resume();
     }
 
     /// Fails load `id` as one the owner gave up waiting for, `decoding` where the decoder had it then, and parses the
     /// output held after it.
     pub fn abandon_load(&mut self, id: u64, decoding: bool) {
-        if self.loads.waiting.as_ref().is_none_or(|(waited, _)| *waited != id) {
-            return;
-        }
-        if let Some((_, then)) = self.loads.waiting.take() {
+        if let Some(then) = self.loads.answered(id) {
             let failure = then.abandoned(decoding);
             self.complete_load(then, Err(failure));
+            self.resume();
         }
-        self.resume();
     }
 
     /// Runs `work` for the command `then` completes: at once, or handed to the owner where it defers loads.
     pub(super) fn start_load(&mut self, work: Work, then: Then) {
-        if !self.loads.defer || !work.waits() || self.graphics_loader.is_none() {
-            let outcome = work.perform(self.graphics_loader.as_deref());
-            return self.complete_load(then, outcome);
+        if let Some((then, outcome)) = self.loads.start(work, then) {
+            self.complete_load(then, outcome);
         }
-        self.loads.last += 1;
-        let id = self.loads.last;
-        self.loads.requests.push(LoadRequest { id, work });
-        self.loads.waiting = Some((id, then));
     }
 
     fn complete_load(&mut self, then: Then, outcome: Result<Outcome, Failure>) {
         match then {
             Then::Kitty(command) => self.graphics_loaded(*command, outcome),
             Then::Iterm(shown) => self.iterm_loaded(&shown, outcome),
-            Then::Model(id) => self.ratty_loaded(id, outcome),
+            Then::Model(id) => self.ratty.loaded(id, outcome),
         }
     }
 
     /// Parses the output held while a load was waited for, until it is all parsed or the next load waits.
     fn resume(&mut self) {
-        while !self.loads.waiting() && !self.loads.held.is_empty() {
-            let held = std::mem::take(&mut self.loads.held);
+        while let Some(held) = self.loads.resume() {
             self.advance(&held);
         }
     }

@@ -19,6 +19,9 @@ pub(crate) mod toggle;
 pub(crate) mod vim;
 mod vim_glue;
 
+pub(crate) use glue::FieldPart;
+pub(crate) use suggest::Completer;
+
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -85,7 +88,7 @@ define_class!(
             let () = unsafe { msg_send![super(self), didChangeText] };
             guarded((), || {
                 if let Some(view) = crate::find(self.ivars().view) {
-                    view.field_text_changed();
+                    view.ivars().field.text_changed(&view);
                 }
             });
         }
@@ -98,10 +101,11 @@ impl FieldText {
         if self.selectedRange().length > 0 {
             return false;
         }
-        let Some(view) = crate::find(self.ivars().view).filter(|view| view.selected_text().is_some()) else {
+        let Some(view) = crate::find(self.ivars().view).filter(|view| view.ivars().process.selected_text().is_some())
+        else {
             return false;
         };
-        view.copy_selection();
+        view.ivars().process.copy_selection();
         true
     }
 
@@ -121,37 +125,38 @@ impl FieldText {
             .map(|s| s.to_string())
             .unwrap_or_default();
         let at_end = self.caret() >= self.string().length();
-        if let Some(handled) = view.menu_key(event.keyCode(), shift, at_end) {
+        let (field, menu) = (&view.ivars().field, &view.ivars().menu);
+        if let Some(handled) = menu.key(&view, event.keyCode(), shift, at_end) {
             return handled;
         }
         match (event.keyCode(), key.as_str()) {
             (36 | 76, _) if !shift => {
-                view.field_submit();
+                field.submit(&view);
                 true
             }
             (126, _) if self.on_first_line() => {
-                view.field_history(true);
+                field.history(true);
                 true
             }
             (125, _) if self.on_last_line() => {
-                view.field_history(false);
+                field.history(false);
                 true
             }
             (53, _) => {
-                view.field_leave();
+                field.leave(&view);
                 true
             }
-            (124, _) if control => view.field_accept_word(),
-            (124, _) if at_end => view.field_accept(),
-            (_, "f") if control => view.field_accept(),
-            (_, "e") if control && at_end => view.field_accept(),
-            (48, _) if !shift && view.field_tab_accept() => true,
+            (124, _) if control => field.accept_word(&view),
+            (124, _) if at_end => field.accept(&view),
+            (_, "f") if control => field.accept(&view),
+            (_, "e") if control && at_end => field.accept(&view),
+            (48, _) if !shift && field.tab_accept(&view) => true,
             (48, _) => {
-                view.field_complete();
+                menu.complete_field(&view);
                 true
             }
             (49, _) if control => {
-                view.field_complete();
+                menu.complete_field(&view);
                 true
             }
             (_, "c") if control => {
@@ -159,7 +164,7 @@ impl FieldText {
                 true
             }
             (_, "r") if control => {
-                view.field_search();
+                field.search();
                 true
             }
             _ => false,

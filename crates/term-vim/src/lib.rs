@@ -1,4 +1,4 @@
-//! Vim's modes, keys, motions and operators (E104–E106) without AppKit: the only crate that knows `modalkit`. A
+//! Vim's modes, keys, motions and operators (Dango E104–E106) without AppKit: the only crate that knows `modalkit`. A
 //! [`Vim`] holds a shadow copy of an editor's text with LF line ends only, feeds keys to `modalkit`'s Vim machine,
 //! lets its `EditBuffer` carry out operators, registers, marks, visual mode and macros on the copy, and hands back what
 //! changed as replacements by line and column in characters, which the editor applies to its own text. Undo and redo
@@ -126,7 +126,7 @@ pub struct Vim {
     /// Whether the unnamed register is the system clipboard too (`vimClipboard`).
     shared_clipboard: bool,
     /// The copy ends with a line break that the editor's text lacks: `modalkit` needs one there and reads it as the
-    /// end of the last line, as Vim does (E104).
+    /// end of the last line, as Vim does (Dango E104).
     added_break: bool,
     /// The keys the machine took since it last acted, such as `d` or `"a` while their command waits for more.
     pending: Vec<String>,
@@ -157,7 +157,7 @@ impl Vim {
         }
     }
 
-    /// Makes the unnamed register the system clipboard too, or Vim's own again (E106).
+    /// Makes the unnamed register the system clipboard too, or Vim's own again (Dango E106).
     pub fn share_clipboard(&mut self, shared: bool) {
         self.shared_clipboard = shared;
     }
@@ -371,8 +371,8 @@ impl Vim {
             Action::Editor(EditorAction::History(HistoryAction::Redo(count))) => {
                 vec![Effect::Redo(context.resolve(count))]
             }
-            // Undo is the editor's (E106); `modalkit`'s own history keeps a copy of the text per checkpoint, which
-            // costs half a second in a 10 MB file.
+            // Undo is the editor's (Dango E106); `modalkit`'s own history keeps a copy of the text per checkpoint,
+            // which costs half a second in a 10 MB file.
             Action::Editor(EditorAction::History(HistoryAction::Checkpoint)) => Vec::new(),
             Action::Editor(EditorAction::Edit(edit, target))
                 if matches!(context.resolve(edit), EditAction::Indent(_)) =>
@@ -569,8 +569,8 @@ fn may_change_text(action: &Action<EmptyInfo>, context: &EditContext) -> bool {
     }
 }
 
-/// `text` with LF line ends only, which the copy keeps so that `$` and `x` never reach a CR (E104), and with a line
-/// break at its end, which `modalkit` needs; whether that break was added.
+/// `text` with LF line ends only, which the copy keeps so that `$` and `x` never reach a CR (Dango E104), and with a
+/// line break at its end, which `modalkit` needs; whether that break was added.
 fn shadow(text: &str) -> (String, bool) {
     let mut copy = text.replace("\r\n", "\n");
     let added = !copy.ends_with('\n');

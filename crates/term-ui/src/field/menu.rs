@@ -5,7 +5,6 @@
 //! text, as a suggestion does.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -16,14 +15,9 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use term_suggest::{Candidate, Completion};
 
-use super::suggest::{complete_enough, place_line};
+use super::suggest::{Completer, complete_enough, place_line};
 use crate::TerminalView;
 use crate::kit::{guarded, ns};
-
-thread_local! {
-    /// The line a view's Tab waits for the delayed stage on, and whether it is the one at the shell's prompt.
-    static WAITING_TAB: RefCell<HashMap<u64, (String, bool)>> = RefCell::new(HashMap::new());
-}
 
 /// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
 const TAB_WAITS: std::time::Duration = term_suggest::TIME_LIMIT;
@@ -63,7 +57,7 @@ define_class!(
         fn mouse_down(&self, _event: &NSEvent) {
             guarded((), || {
                 if let Some(view) = crate::find(self.ivars().view) {
-                    view.menu_choose_row(self.ivars().row.get());
+                    view.ivars().menu.choose_row(&view, self.ivars().row.get());
                 }
             });
         }
@@ -72,7 +66,7 @@ define_class!(
         fn accessibility_press(&self) -> bool {
             guarded(false, || {
                 if let Some(view) = crate::find(self.ivars().view) {
-                    view.menu_choose_row(self.ivars().row.get());
+                    view.ivars().menu.choose_row(&view, self.ivars().row.get());
                 }
                 true
             })
@@ -86,8 +80,16 @@ struct Row {
     about: Retained<NSTextField>,
 }
 
+/// The completion menu of a session view, while it is open, and the Tab that waits for the delayed stage.
+#[derive(Default)]
+pub(crate) struct CompletionMenu {
+    open: RefCell<Option<Menu>>,
+    /// The line a Tab waits for the delayed stage on, and whether it is the one at the shell's prompt.
+    waiting_tab: RefCell<Option<(String, bool)>>,
+}
+
 /// The open menu of one field.
-pub(crate) struct Menu {
+struct Menu {
     root: Retained<NSView>,
     background: Retained<NSVisualEffectView>,
     rows: Vec<Row>,
@@ -239,87 +241,86 @@ fn shared_start(names: &[&str]) -> String {
     })
 }
 
-impl TerminalView {
+impl CompletionMenu {
     /// Every candidate at the place of the word being typed in `text`, which scattered letters choose from: what the
     /// delayed stage found where it answered for this line, else what the instant stage has.
-    fn every_for(&self, text: &str, completion: &Completion) -> Vec<Candidate> {
-        match self.later_for(text) {
+    fn every_for(view: &TerminalView, text: &str, completion: &Completion) -> Vec<Candidate> {
+        match view.ivars().completer.later_for(text) {
             Some(later) => later.every,
-            None => self.instant_completion(&place_line(text, completion)).candidates,
+            None => Completer::instant_completion(view, &place_line(text, completion)).candidates,
         }
     }
 
     /// The completion of `text` and every candidate at its word's place, as Tab takes them: the delayed stage's, or
     /// the instant stage's where it lacks no spec and no folder, or with `now` whatever it has.
-    fn completion_now(&self, text: &str, now: bool) -> Option<(Completion, Vec<Candidate>)> {
-        if let Some(later) = self.later_for(text) {
+    fn completion_now(view: &TerminalView, text: &str, now: bool) -> Option<(Completion, Vec<Candidate>)> {
+        if let Some(later) = view.ivars().completer.later_for(text) {
             return Some((later.completion, later.every));
         }
-        let completion = self.instant_completion(text);
-        let every = self.instant_completion(&place_line(text, &completion));
+        let completion = Completer::instant_completion(view, text);
+        let every = Completer::instant_completion(view, &place_line(text, &completion));
         (now || complete_enough(&completion) && complete_enough(&every)).then_some((completion, every.candidates))
     }
 
     /// Tab came before the delayed stage answered for `text`, which it asks for: Tab completes once it answers, or
     /// with what the instant stage has after `TAB_WAITS`, as long as the line is still the same.
-    fn tab_after_later(&self, raw: bool, text: &str) {
-        let id = self.id();
-        WAITING_TAB.with(|waiting| waiting.borrow_mut().insert(id, (text.to_string(), raw)));
-        self.ask_later(raw, text, true);
+    fn tab_after_later(&self, view: &TerminalView, raw: bool, text: &str) {
+        *self.waiting_tab.borrow_mut() = Some((text.to_string(), raw));
+        view.ivars().completer.ask_later(view, raw, text, true);
         let line = text.to_string();
+        let id = view.id();
         crate::kit::main_after(TAB_WAITS, move || {
             if let Some(view) = crate::find(id) {
-                view.run_waiting_tab(&line, true);
+                view.ivars().menu.run_waiting_tab(&view, &line, true);
             }
         });
     }
 
     /// Runs the Tab that waits for `line` once the delayed stage answered for it, or with `now` without it; one typed
-    /// at the shell's prompt goes to the shell's own completion where Tapa finds nothing. A Tab is dropped once the
-    /// line changed.
-    pub(super) fn run_waiting_tab(&self, line: &str, now: bool) {
-        let id = self.id();
-        let Some((waited, raw)) = WAITING_TAB.with(|waiting| waiting.borrow().get(&id).cloned()) else {
+    /// at the shell's prompt goes to the shell's own completion where the terminal finds nothing. A Tab is dropped once
+    /// the line changed.
+    pub(super) fn run_waiting_tab(&self, view: &TerminalView, line: &str, now: bool) {
+        let Some((waited, raw)) = self.waiting_tab.borrow().clone() else {
             return;
         };
         if waited != line {
             return;
         }
-        if self.menu_line(raw).as_deref() != Some(line) {
-            WAITING_TAB.with(|waiting| waiting.borrow_mut().remove(&id));
+        if Self::line(view, raw).as_deref() != Some(line) {
+            self.waiting_tab.borrow_mut().take();
             return;
         }
-        let Some((completion, every)) = self.completion_now(line, now) else {
+        let Some((completion, every)) = Self::completion_now(view, line, now) else {
             return;
         };
-        WAITING_TAB.with(|waiting| waiting.borrow_mut().remove(&id));
-        if self.complete_with(raw, line, &completion, &every) {
+        self.waiting_tab.borrow_mut().take();
+        if self.complete_with(view, raw, line, &completion, &every) {
             if raw {
-                self.raw_suggest();
+                view.ivars().raw.suggest(view);
             }
         } else if raw {
-            self.with_session(|session| session.type_bytes(b"\t".to_vec()));
+            view.with_session(|session| session.type_bytes(b"\t".to_vec()));
         } else {
             objc2_app_kit::NSBeep();
         }
     }
 
     /// The line the menu completes: the field's text, or with `raw` the line typed at the shell's prompt.
-    fn menu_line(&self, raw: bool) -> Option<String> {
+    fn line(view: &TerminalView, raw: bool) -> Option<String> {
         if raw {
-            return self
+            return view
                 .with_session(|session| session.typed_line())
                 .flatten()
                 .map(|(typed, _)| typed.text);
         }
-        self.field_view().map(|field| field.text())
+        view.ivars().field.input().map(super::InputField::text)
     }
 
     /// Makes `old` read `new`: in the field as its text, at the shell's prompt as typed keys, deleting the word from
     /// byte `start` on first where `new` does not just continue it.
-    fn menu_put(&self, raw: bool, old: &str, new: &str, start: usize) {
+    fn put(view: &TerminalView, raw: bool, old: &str, new: &str, start: usize) {
         if !raw {
-            if let Some(field) = self.field_view() {
+            if let Some(field) = view.ivars().field.input() {
                 field.set_text(new);
             }
             return;
@@ -330,7 +331,7 @@ impl TerminalView {
             Some(rest) => rest.to_string(),
             None => format!("{}{new_word}", "\x7f".repeat(old_word.chars().count())),
         };
-        self.with_session(|session| session.type_bytes(keys));
+        view.with_session(|session| session.type_bytes(keys));
     }
 
     /// ⌃Space, or Tab while no suggestion shows: one candidate takes the word's place; several complete it as far as
@@ -338,28 +339,35 @@ impl TerminalView {
     /// With `raw` it completes the line typed at the shell's prompt; whether it found anything, as the shell's own
     /// completion takes Tab otherwise. Before the delayed stage has the spec or the folder it needs, Tab waits for it
     /// and counts as found.
-    pub(crate) fn complete_word(&self, raw: bool) -> bool {
-        let Some(text) = self.menu_line(raw) else {
+    pub(crate) fn complete_word(&self, view: &TerminalView, raw: bool) -> bool {
+        let Some(text) = Self::line(view, raw) else {
             return false;
         };
-        match self.completion_now(&text, false) {
-            Some((completion, every)) => self.complete_with(raw, &text, &completion, &every),
+        match Self::completion_now(view, &text, false) {
+            Some((completion, every)) => self.complete_with(view, raw, &text, &completion, &every),
             None => {
-                self.tab_after_later(raw, &text);
+                self.tab_after_later(view, raw, &text);
                 true
             }
         }
     }
 
     /// `complete_word` with the candidates of `completion` and `every` for `text`.
-    fn complete_with(&self, raw: bool, text: &str, completion: &Completion, every: &[Candidate]) -> bool {
+    fn complete_with(
+        &self,
+        view: &TerminalView,
+        raw: bool,
+        text: &str,
+        completion: &Completion,
+        every: &[Candidate],
+    ) -> bool {
         let text = text.to_string();
         let found = merge(completion, every);
         match found.as_slice() {
             [] => return false,
             [only] => {
                 let line = completion.apply(&text, &only.text);
-                self.menu_put(raw, &text, &line, completion.start);
+                Self::put(view, raw, &text, &line, completion.start);
             }
             _ => {
                 let names: Vec<&str> = completion.candidates.iter().map(|c| c.text.as_str()).collect();
@@ -372,35 +380,35 @@ impl TerminalView {
                     } else {
                         line.trim_end().to_string()
                     };
-                    self.menu_put(raw, &text, &shown, completion.start);
+                    Self::put(view, raw, &text, &shown, completion.start);
                 }
-                self.menu_open(raw, &shown, false);
+                self.open(view, raw, &shown, false);
             }
         }
         true
     }
 
     /// Tab or ⌃Space in the field; a beep when nothing fits.
-    pub(crate) fn field_complete(&self) {
-        if !self.complete_word(false) {
+    pub(crate) fn complete_field(&self, view: &TerminalView) {
+        if !self.complete_word(view, false) {
             objc2_app_kit::NSBeep();
         }
     }
 
     /// Opens the menu for `text`, the field's or with `raw` the line at the prompt, with `auto` as one that opened by
     /// itself while typing; nothing with fewer than two candidates.
-    pub(super) fn menu_open(&self, raw: bool, text: &str, auto: bool) {
-        let Some(font) = self.field_view().map(|field| field.font()) else {
+    pub(super) fn open(&self, view: &TerminalView, raw: bool, text: &str, auto: bool) {
+        let Some(font) = view.ivars().field.input().map(super::InputField::font) else {
             return;
         };
-        let completion = self.completion_for(text, raw);
-        let every = self.every_for(text, &completion);
+        let completion = view.ivars().completer.completion_for(view, text, raw);
+        let every = Self::every_for(view, text, &completion);
         let found = merge(&completion, &every);
         if found.len() < 2 {
             return;
         }
         let start = completion.start;
-        let mtm = self.mtm();
+        let mtm = view.mtm();
         let background = NSVisualEffectView::new(mtm);
         background.setMaterial(NSVisualEffectMaterial::Menu);
         background.setBlendingMode(NSVisualEffectBlendingMode::WithinWindow);
@@ -426,14 +434,14 @@ impl TerminalView {
             layer.setShadowOffset(NSSize::new(0.0, -4.0));
         }
         root.addSubview(&background);
-        let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, self.id(), index, &font)).collect();
+        let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, view.id(), index, &font)).collect();
         for row in &rows {
             background.addSubview(&row.view);
         }
         root.setAccessibilityElement(true);
         root.setAccessibilityRole(Some(term_render::constant!(objc2_app_kit::NSAccessibilityListRole)));
-        self.addSubview(&root);
-        *self.ivars().menu.borrow_mut() = Some(Menu {
+        view.addSubview(&root);
+        *self.open.borrow_mut() = Some(Menu {
             root,
             background,
             rows,
@@ -447,38 +455,37 @@ impl TerminalView {
             auto,
             moved: false,
         });
-        self.menu_show(text);
+        self.show(view, text);
     }
 
     /// Whether the menu at the shell's prompt opened by itself while typing, and whether the user moved its selection.
-    pub(super) fn raw_menu_auto(&self) -> Option<(bool, bool)> {
-        let menu = self.ivars().menu.try_borrow().ok()?;
+    pub(super) fn raw_auto(&self) -> Option<(bool, bool)> {
+        let menu = self.open.try_borrow().ok()?;
         menu.as_ref()
             .filter(|menu| menu.raw)
             .map(|menu| (menu.auto, menu.moved))
     }
 
     /// Takes the selected candidate into the line and closes the menu.
-    pub(super) fn menu_take_selected(&self) {
-        self.menu_choose(None);
+    pub(super) fn take_selected(&self, view: &TerminalView) {
+        self.choose(view, None);
     }
 
     /// Whether the menu is open.
-    pub(crate) fn menu_is_open(&self) -> bool {
-        self.ivars().menu.try_borrow().is_ok_and(|menu| menu.is_some())
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.try_borrow().is_ok_and(|menu| menu.is_some())
     }
 
     /// Whether the menu is open for the line at the shell's prompt.
-    pub(crate) fn raw_menu_is_open(&self) -> bool {
-        self.ivars()
-            .menu
+    pub(crate) fn raw_is_open(&self) -> bool {
+        self.open
             .try_borrow()
             .is_ok_and(|menu| menu.as_ref().is_some_and(|menu| menu.raw))
     }
 
     /// Closes the menu without looking at the line again, as something else changes it next.
-    pub(crate) fn menu_close_quietly(&self) {
-        if let Ok(mut menu) = self.ivars().menu.try_borrow_mut()
+    pub(crate) fn close_quietly(&self) {
+        if let Ok(mut menu) = self.open.try_borrow_mut()
             && let Some(menu) = menu.take()
         {
             menu.root.removeFromSuperview();
@@ -486,33 +493,32 @@ impl TerminalView {
     }
 
     /// Closes the menu; the suggestion of the field or of the prompt shows again.
-    pub(crate) fn menu_close(&self) {
-        let Some(menu) = self.ivars().menu.borrow_mut().take() else {
+    pub(crate) fn close(&self, view: &TerminalView) {
+        let Some(menu) = self.open.borrow_mut().take() else {
             return;
         };
         menu.root.removeFromSuperview();
         if menu.raw {
-            self.raw_suggest();
+            view.ivars().raw.suggest(view);
         } else {
-            self.field_text_changed();
+            view.ivars().field.text_changed(view);
         }
     }
 
     /// The line changed while the menu is open: it lists what still fits, or closes once nothing does or another word
     /// is being typed.
-    pub(crate) fn menu_follow(&self, text: &str) {
+    pub(crate) fn follow(&self, view: &TerminalView, text: &str) {
         let open = self
-            .ivars()
-            .menu
+            .open
             .try_borrow()
             .ok()
             .and_then(|menu| menu.as_ref().map(|menu| menu.raw));
         let Some(raw) = open else {
             return;
         };
-        let completion = self.completion_for(text, raw);
-        let every = self.every_for(text, &completion);
-        let keep = self.ivars().menu.borrow_mut().as_mut().is_some_and(|menu| {
+        let completion = view.ivars().completer.completion_for(view, text, raw);
+        let every = Self::every_for(view, text, &completion);
+        let keep = self.open.borrow_mut().as_mut().is_some_and(|menu| {
             if completion.start != menu.start {
                 return false;
             }
@@ -524,15 +530,15 @@ impl TerminalView {
             !menu.found.is_empty()
         });
         if keep {
-            self.menu_show(text);
+            self.show(view, text);
         } else {
-            self.menu_close_quietly();
+            self.close_quietly();
         }
     }
 
     /// A key while the menu is open: whether the menu took it, or none when it is not open or leaves the key alone.
-    pub(crate) fn menu_key(&self, code: u16, shift: bool, at_end: bool) -> Option<bool> {
-        if !self.menu_is_open() {
+    pub(crate) fn key(&self, view: &TerminalView, code: u16, shift: bool, at_end: bool) -> Option<bool> {
+        if !self.is_open() {
             return None;
         }
         let step: i8 = match code {
@@ -541,20 +547,20 @@ impl TerminalView {
             48 if shift => -1,
             48 => 1,
             36 | 76 => {
-                self.menu_choose(None);
+                self.choose(view, None);
                 return Some(true);
             }
             124 if at_end => {
-                self.menu_choose(None);
+                self.choose(view, None);
                 return Some(true);
             }
             53 => {
-                self.menu_close();
+                self.close(view);
                 return Some(true);
             }
             _ => return None,
         };
-        let raw = self.ivars().menu.borrow_mut().as_mut().map(|menu| {
+        let raw = self.open.borrow_mut().as_mut().map(|menu| {
             menu.moved = true;
             let count = menu.found.len().max(1);
             menu.selected = if step > 0 {
@@ -564,58 +570,58 @@ impl TerminalView {
             };
             menu.raw
         })?;
-        if let Some(text) = self.menu_line(raw) {
-            self.menu_show(&text);
+        if let Some(text) = Self::line(view, raw) {
+            self.show(view, &text);
         }
         Some(true)
     }
 
     /// A click on row `row`.
-    fn menu_choose_row(&self, row: usize) {
-        let first = self.ivars().menu.borrow().as_ref().map(|menu| menu.first);
+    fn choose_row(&self, view: &TerminalView, row: usize) {
+        let first = self.open.borrow().as_ref().map(|menu| menu.first);
         if let Some(first) = first {
-            self.menu_choose(Some(first + row));
+            self.choose(view, Some(first + row));
         }
     }
 
     /// Takes the candidate at `index`, else the selected one, into the line and closes the menu.
-    fn menu_choose(&self, index: Option<usize>) {
-        let Some(menu) = self.ivars().menu.borrow_mut().take() else {
+    fn choose(&self, view: &TerminalView, index: Option<usize>) {
+        let Some(menu) = self.open.borrow_mut().take() else {
             return;
         };
         menu.root.removeFromSuperview();
         let Some(candidate) = menu.found.get(index.unwrap_or(menu.selected)) else {
             return;
         };
-        if let Some(text) = self.menu_line(menu.raw) {
+        if let Some(text) = Self::line(view, menu.raw) {
             let line = menu.completion.apply(&text, &candidate.text);
-            self.menu_put(menu.raw, &text, &line, menu.completion.start);
+            Self::put(view, menu.raw, &text, &line, menu.completion.start);
         }
     }
 
     /// Where the word being completed starts on the screen: in the field, or with `raw` the cell at the prompt.
-    fn menu_anchor(&self, raw: bool, text: &str, start: usize) -> Option<NSRect> {
+    fn anchor(view: &TerminalView, raw: bool, text: &str, start: usize) -> Option<NSRect> {
         if !raw {
-            return self.field_view().and_then(|field| field.rect_of(start, self));
+            return view.ivars().field.input().and_then(|field| field.rect_of(start, view));
         }
-        let (_, cursor) = self.with_session(|session| session.typed_line()).flatten()?;
+        let (_, cursor) = view.with_session(|session| session.typed_line()).flatten()?;
         let word = text.get(start..).unwrap_or_default().chars().count();
         let point = term_session::Point {
             line: cursor.line,
             column: cursor.column.saturating_sub(word),
         };
-        Some(self.metrics().cell_rect(point, 1))
+        Some(view.metrics().cell_rect(point, 1))
     }
 
     /// Fills the rows around the selected candidate and places the menu: over the field where the word starts, or
     /// above the prompt's word, below it where there is no room above. In the field the selected candidate shows
     /// faint after the text.
-    fn menu_show(&self, text: &str) {
-        let Some((raw, start)) = self.ivars().menu.borrow().as_ref().map(|menu| (menu.raw, menu.start)) else {
+    fn show(&self, view: &TerminalView, text: &str) {
+        let Some((raw, start)) = self.open.borrow().as_ref().map(|menu| (menu.raw, menu.start)) else {
             return;
         };
-        let anchor = self.menu_anchor(raw, text, start);
-        let bounds = self.bounds();
+        let anchor = Self::anchor(view, raw, text, start);
+        let bounds = view.bounds();
         let room = if raw {
             bounds.size.height
         } else {
@@ -625,14 +631,14 @@ impl TerminalView {
             .take_while(|rows| 2.0 * PADDING + *rows as f64 * ROW_HEIGHT <= room)
             .last()
             .unwrap_or(1);
-        let Some(shown) = self.ivars().menu.borrow_mut().as_mut().map(|menu| {
+        let Some(shown) = self.open.borrow_mut().as_mut().map(|menu| {
             let shown = menu.found.len().min(fit);
             menu.first = crate::palette::first_shown(menu.first, menu.selected, shown, menu.found.len());
             shown
         }) else {
             return;
         };
-        let guard = self.ivars().menu.borrow();
+        let guard = self.open.borrow();
         let Some(menu) = guard.as_ref() else { return };
         let (name_width, about_width) = menu.fill(shown);
         let gap = if about_width > 0.0 { GAP } else { 0.0 };
@@ -664,17 +670,16 @@ impl TerminalView {
             .as_deref()
             .and_then(|line| line.strip_prefix(text))
             .filter(|rest| !rest.is_empty());
-        *self.ivars().suggestion.borrow_mut() = preview.clone().filter(|_| rest.is_some());
-        self.ivars().suggestion_sure.set(false);
-        if let Some(field) = self.field_view() {
+        let part = &view.ivars().field;
+        part.set_suggestion(preview.clone().filter(|_| rest.is_some()), false);
+        if let Some(field) = part.input() {
             field.set_ghost(rest);
         }
     }
 
-    /// What the open menu lists, the selected one first, for the self-test.
     #[cfg(feature = "selftest")]
-    pub fn menu_entries(&self) -> Option<Vec<String>> {
-        let menu = self.ivars().menu.borrow();
+    fn entries(&self) -> Option<Vec<String>> {
+        let menu = self.open.borrow();
         let menu = menu.as_ref()?;
         let mut entries: Vec<String> = menu.found.iter().map(|candidate| candidate.text.clone()).collect();
         if menu.selected < entries.len() {
@@ -683,15 +688,23 @@ impl TerminalView {
         }
         Some(entries)
     }
+}
+
+#[cfg(feature = "selftest")]
+impl TerminalView {
+    /// What the open menu lists, the selected one first, for the self-test.
+    pub fn menu_entries(&self) -> Option<Vec<String>> {
+        self.ivars().menu.entries()
+    }
 
     /// Opens the field's menu as Tab does unless a menu is open, and moves `steps` down in it, for the self-test.
-    #[cfg(feature = "selftest")]
     pub fn menu_drive(&self, steps: usize) {
-        if !self.menu_is_open() {
-            self.field_complete();
+        let menu = &self.ivars().menu;
+        if !menu.is_open() {
+            menu.complete_field(self);
         }
         for _ in 0..steps {
-            let _ = self.menu_key(125, false, false);
+            let _ = menu.key(self, 125, false, false);
         }
     }
 }

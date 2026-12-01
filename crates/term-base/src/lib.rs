@@ -7,6 +7,7 @@ pub mod atomic_write;
 mod cancel;
 pub mod diag;
 pub mod explain;
+pub mod git_files;
 mod identity;
 pub mod lane;
 pub mod log_file;

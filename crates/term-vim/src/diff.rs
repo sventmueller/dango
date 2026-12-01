@@ -5,7 +5,7 @@ use crate::Replacement;
 
 /// The one replacement that turns `before` into `after`: what lies between their common start and common end. A rope
 /// cloned before an edit shares every leaf the edit left alone, so leaves at the same address are skipped whole and
-/// the work grows with the change, not with the file, which may run to megabytes (E25).
+/// the work grows with the change, not with the file, which may run to megabytes (Dango E25).
 pub(crate) fn difference(before: &ropey::Rope, after: &ropey::Rope) -> Option<Replacement> {
     let prefix = common_start(before.chunks(), after.chunks());
     let (old_len, new_len) = (before.len_bytes(), after.len_bytes());

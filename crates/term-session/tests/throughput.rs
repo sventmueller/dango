@@ -1,5 +1,5 @@
-//! E25: `cat` of a large file must not freeze the view. The reader keeps up with the PTY whether or not anyone draws,
-//! and however much arrives, the view hears of it once until it draws again.
+//! Dango E25: `cat` of a large file must not freeze the view. The reader keeps up with the PTY whether or not anyone
+//! draws, and however much arrives, the view hears of it once until it draws again.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -121,7 +121,7 @@ fn run(draw_at_60_hz: bool) -> Run {
 }
 
 #[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+#[ignore = "a timing budget (Dango E25), run by make perf on an idle Mac"]
 fn a_large_cat_is_read_at_full_speed_while_nobody_draws_and_asks_for_one_redraw() {
     let run = run(false);
     assert!(run.last_line_shown, "the whole stream reached the screen");
@@ -133,7 +133,7 @@ fn a_large_cat_is_read_at_full_speed_while_nobody_draws_and_asks_for_one_redraw(
 }
 
 #[test]
-#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+#[ignore = "a timing budget (Dango E25), run by make perf on an idle Mac"]
 fn a_large_cat_keeps_its_speed_while_the_view_draws_at_60_hz() {
     let run = run(true);
     assert!(run.last_line_shown, "the whole stream reached the screen");

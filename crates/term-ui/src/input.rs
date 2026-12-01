@@ -6,7 +6,7 @@
 //! the menus: a ⌘ key reaches the view only when no menu item took it, and then only programs that asked for ⌘ via the
 //! kitty keyboard protocol get it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -22,10 +22,12 @@ use crate::keys;
 /// AppKit's `NSNotFound`, which ranges use to say "none".
 pub(crate) const NOT_FOUND: NSUInteger = NSUInteger::MAX >> 1;
 
+/// The keyboard of a terminal view: what an input method composes, the key being interpreted, and how long a key takes
+/// to show.
 #[derive(Default)]
 pub(crate) struct KeyState {
     /// Text an input method is composing.
-    pub(crate) marked: RefCell<String>,
+    marked: RefCell<String>,
     /// The part of `marked` the input method selected, as location and length.
     selection: Cell<(usize, usize)>,
     /// The key being interpreted while `interpretKeyEvents:` runs.
@@ -33,9 +35,9 @@ pub(crate) struct KeyState {
     /// An input method or the text system answered the key being interpreted.
     answered: Cell<bool>,
     /// The interval from the first key since the last snapshot of the screen until the frame that draws the next one.
-    pub(crate) typed: RefCell<Option<term_base::signpost::Interval>>,
+    typed: RefCell<Option<term_base::signpost::Interval>>,
     /// That interval once the snapshot is taken, until its frame is drawn.
-    pub(crate) typed_shown: RefCell<Option<term_base::signpost::Interval>>,
+    typed_shown: RefCell<Option<term_base::signpost::Interval>>,
 }
 
 fn modifiers(flags: NSEventModifierFlags) -> Modifiers {
@@ -170,98 +172,99 @@ fn text_of(object: &AnyObject) -> String {
         .unwrap_or_default()
 }
 
-impl TerminalView {
-    fn send(&self, key: &Key) -> bool {
-        self.with_session(|session| session.key(key)).unwrap_or(false)
-    }
+/// Hands `key` to the session; whether the program took it.
+fn send(view: &TerminalView, key: &Key) -> bool {
+    view.with_session(|session| session.key(key)).unwrap_or(false)
+}
 
+/// What ⌥ and ⌘ with the arrows and ⌫ send at a shell prompt, as in text fields on a Mac (F214); none in a
+/// full-screen program, which reads those keys itself.
+fn text_navigation(view: &TerminalView, event: &NSEvent) -> Option<&'static [u8]> {
+    let alternate = view.with_session(|session| session.input_modes().alternate_screen)?;
+    if alternate {
+        return None;
+    }
+    let flags = event.modifierFlags();
+    let held = |flag| flags.contains(flag);
+    let alt = held(NSEventModifierFlags::Option);
+    let command = held(NSEventModifierFlags::Command);
+    if held(NSEventModifierFlags::Control) || held(NSEventModifierFlags::Shift) || alt == command {
+        return None;
+    }
+    keys::text_navigation(keys::named(event.keyCode())?, alt)
+}
+
+impl KeyState {
     /// Handles a key press; `false` leaves it to AppKit, which beeps.
-    pub(super) fn key_down(&self, event: &NSEvent) -> bool {
-        if self.ivars().session.borrow().is_none() {
+    pub(crate) fn key_down(&self, view: &TerminalView, event: &NSEvent) -> bool {
+        let ivars = view.ivars();
+        if !ivars.process.started() {
             return true;
         }
         NSCursor::setHiddenUntilMouseMoves(true);
-        if self.copy_mode_key(event) {
+        if ivars.copy.key(view, event) {
             return true;
         }
-        if !self.has_marked() && self.raw_key(event) {
+        if !self.has_marked() && ivars.raw.key(view, event) {
             return true;
         }
-        self.mark_key();
-        let mut typed = self.ivars().keys.typed.borrow_mut();
+        view.mark_key();
+        let mut typed = self.typed.borrow_mut();
         if typed.is_none() {
             *typed = term_base::signpost::begin(term_base::signpost::name!("term-key"));
         }
         drop(typed);
-        self.wake_cursor();
+        ivars.screen.wake_cursor(view);
         let action = action_of(event);
         if !self.has_marked()
             && action != KeyAction::Release
-            && let Some(bytes) = self.text_navigation(event)
+            && let Some(bytes) = text_navigation(view, event)
         {
-            self.with_session(|session| session.type_bytes(bytes));
+            view.with_session(|session| session.type_bytes(bytes));
             return true;
         }
         if !self.has_marked() {
             if event.modifierFlags().contains(NSEventModifierFlags::Command) {
-                return key_of(event, action).is_some_and(|key| self.send(&key));
+                return key_of(event, action).is_some_and(|key| send(view, &key));
             }
             if let Some(key) = key_of(event, action).filter(|key| {
                 matches!(key.code, KeyCode::Named(_)) || key.keypad || key.modifiers.control || key.modifiers.alt
             }) {
-                self.send(&key);
+                send(view, &key);
                 return true;
             }
         }
-        self.interpret(event, action);
+        self.interpret(view, event, action);
         true
     }
 
-    /// What ⌥ and ⌘ with the arrows and ⌫ send at a shell prompt, as in text fields on a Mac (F214); none in a
-    /// full-screen program, which reads those keys itself.
-    fn text_navigation(&self, event: &NSEvent) -> Option<&'static [u8]> {
-        let alternate = self.with_session(|session| session.input_modes().alternate_screen)?;
-        if alternate {
-            return None;
-        }
-        let flags = event.modifierFlags();
-        let held = |flag| flags.contains(flag);
-        let alt = held(NSEventModifierFlags::Option);
-        let command = held(NSEventModifierFlags::Command);
-        if held(NSEventModifierFlags::Control) || held(NSEventModifierFlags::Shift) || alt == command {
-            return None;
-        }
-        keys::text_navigation(keys::named(event.keyCode())?, alt)
-    }
-
-    fn interpret(&self, event: &NSEvent, action: KeyAction) {
-        let keys = &self.ivars().keys;
+    fn interpret(&self, view: &TerminalView, event: &NSEvent, action: KeyAction) {
         let composing = self.has_marked();
-        *keys.event.borrow_mut() = Some(event.retain());
-        keys.answered.set(false);
-        self.interpretKeyEvents(&NSArray::from_slice(&[event]));
-        keys.event.borrow_mut().take();
-        if !keys.answered.get()
+        *self.event.borrow_mut() = Some(event.retain());
+        self.answered.set(false);
+        view.interpretKeyEvents(&NSArray::from_slice(&[event]));
+        self.event.borrow_mut().take();
+        if !self.answered.get()
             && !composing
             && !self.has_marked()
             && let Some(key) = key_of(event, action)
         {
-            self.send(&key);
+            send(view, &key);
         }
     }
 
-    pub(super) fn key_up(&self, event: &NSEvent) {
+    pub(crate) fn key_up(&self, view: &TerminalView, event: &NSEvent) {
         if !self.has_marked()
-            && !self.in_copy_mode()
+            && !view.in_copy_mode()
             && let Some(key) = key_of(event, KeyAction::Release)
         {
-            self.send(&key);
+            send(view, &key);
         }
     }
 
     /// Modifier keys alone, which only programs using the kitty protocol's "all keys" hear of.
-    pub(super) fn flags_changed(&self, event: &NSEvent) {
-        self.update_pointer(event.modifierFlags(), None);
+    pub(crate) fn flags_changed(&self, view: &TerminalView, event: &NSEvent) {
+        view.ivars().mouse.update_pointer(view, event.modifierFlags(), None);
         let Some((modifier, side)) = keys::modifier(event.keyCode()) else {
             return;
         };
@@ -272,95 +275,99 @@ impl TerminalView {
             ModifierKey::Alt => NSEventModifierFlags::Option,
             ModifierKey::Command => NSEventModifierFlags::Command,
         });
-        self.send(&Key {
-            code: KeyCode::Named(NamedKey::Modifier(modifier, side)),
-            modifiers: modifiers(flags),
-            text: None,
-            keypad: false,
-            action: if held { KeyAction::Press } else { KeyAction::Release },
-        });
+        send(
+            view,
+            &Key {
+                code: KeyCode::Named(NamedKey::Modifier(modifier, side)),
+                modifiers: modifiers(flags),
+                text: None,
+                keypad: false,
+                action: if held { KeyAction::Press } else { KeyAction::Release },
+            },
+        );
     }
 
     /// Text an input method or a plain key typed.
-    pub(super) fn insert(&self, string: &AnyObject) {
+    pub(crate) fn insert(&self, view: &TerminalView, string: &AnyObject) {
         let text = text_of(string);
-        let keys = &self.ivars().keys;
         let composed = self.has_marked();
-        keys.answered.set(true);
-        self.clear_marked();
+        self.answered.set(true);
+        self.clear_marked(view);
         if text.is_empty() {
             return;
         }
         // A key that typed its own character goes as that key, so programs using the kitty protocol learn which.
-        let event = keys.event.borrow().clone();
+        let event = self.event.borrow().clone();
         let typed = event
             .filter(|_| !composed)
             .and_then(|event| key_of(&event, action_of(&event)))
             .filter(|key| key.text.as_deref() == Some(text.as_str()));
         if let Some(key) = typed {
-            self.send(&key);
+            send(view, &key);
             return;
         }
-        self.with_session(|session| session.type_bytes(text));
+        view.with_session(|session| session.type_bytes(text));
     }
 
     /// A command the text system made of a key, such as `insertNewline:` for Return.
-    pub(super) fn command(&self, selector: Sel) {
-        let keys = &self.ivars().keys;
-        keys.answered.set(true);
-        let event = keys.event.borrow().clone();
+    pub(crate) fn command(&self, view: &TerminalView, selector: Sel) {
+        self.answered.set(true);
+        let event = self.event.borrow().clone();
         let key = match event {
             Some(event) => key_of(&event, action_of(&event)),
             None => key_for_command(selector),
         };
         if let Some(key) = key {
-            self.send(&key);
+            send(view, &key);
         }
     }
 
-    pub(super) fn set_marked(&self, string: &AnyObject, selected: NSRange) {
-        let keys = &self.ivars().keys;
-        keys.answered.set(true);
-        *keys.marked.borrow_mut() = text_of(string);
-        keys.selection.set((selected.location, selected.length));
-        self.invalidate_cursor();
+    pub(crate) fn set_marked(&self, view: &TerminalView, string: &AnyObject, selected: NSRange) {
+        self.answered.set(true);
+        *self.marked.borrow_mut() = text_of(string);
+        self.selection.set((selected.location, selected.length));
+        view.ivars().screen.invalidate_cursor(view);
     }
 
-    pub(super) fn unmark(&self) {
-        self.clear_marked();
+    pub(crate) fn unmark(&self, view: &TerminalView) {
+        self.clear_marked(view);
     }
 
     /// Ends a composition the view no longer shows, as when it loses the focus.
-    pub(super) fn discard_marked(&self) {
+    pub(crate) fn discard_marked(&self, view: &TerminalView) {
         if self.has_marked() {
-            if let Some(context) = self.inputContext() {
+            if let Some(context) = view.inputContext() {
                 context.discardMarkedText();
             }
-            self.clear_marked();
+            self.clear_marked(view);
         }
     }
 
-    fn clear_marked(&self) {
-        let had = !std::mem::take(&mut *self.ivars().keys.marked.borrow_mut()).is_empty();
+    fn clear_marked(&self, view: &TerminalView) {
+        let had = !std::mem::take(&mut *self.marked.borrow_mut()).is_empty();
         if had {
-            self.invalidate_cursor();
+            view.ivars().screen.invalidate_cursor(view);
         }
     }
 
-    pub(super) fn has_marked(&self) -> bool {
-        !self.ivars().keys.marked.borrow().is_empty()
+    pub(crate) fn has_marked(&self) -> bool {
+        !self.marked.borrow().is_empty()
     }
 
-    pub(super) fn marked_selection(&self) -> NSRange {
+    pub(crate) fn marked(&self) -> Ref<'_, String> {
+        self.marked.borrow()
+    }
+
+    pub(crate) fn marked_selection(&self) -> NSRange {
         if !self.has_marked() {
             return NSRange::new(NOT_FOUND, 0);
         }
-        let (location, length) = self.ivars().keys.selection.get();
+        let (location, length) = self.selection.get();
         NSRange::new(location, length)
     }
 
-    pub(super) fn marked_range_now(&self) -> NSRange {
-        let length = self.ivars().keys.marked.borrow().encode_utf16().count();
+    pub(crate) fn marked_range(&self) -> NSRange {
+        let length = self.marked.borrow().encode_utf16().count();
         if length == 0 {
             NSRange::new(NOT_FOUND, 0)
         } else {
@@ -368,18 +375,36 @@ impl TerminalView {
         }
     }
 
+    /// A snapshot was taken since the first key: its interval runs on until that frame is drawn.
+    pub(crate) fn typed_taken(&self) {
+        if let Some(typed) = self.typed.borrow_mut().take() {
+            *self.typed_shown.borrow_mut() = Some(typed);
+        }
+    }
+
+    /// Ends the interval of the keys since the last frame, which the render thread draws on its own.
+    pub(crate) fn end_typed(&self) {
+        if let Some(typed) = self.typed.borrow_mut().take() {
+            drop(typed);
+        }
+    }
+
+    /// Ends the interval of the keys whose frame was drawn.
+    pub(crate) fn typed_drawn(&self) {
+        drop(self.typed_shown.borrow_mut().take());
+    }
+
     /// The cursor's cell on the screen, where input methods put their candidate window.
-    pub(super) fn cursor_on_screen(&self) -> NSRect {
-        let point = self
+    pub(crate) fn cursor_on_screen(view: &TerminalView) -> NSRect {
+        let point = view
             .ivars()
             .screen
-            .borrow()
-            .as_ref()
+            .snapshot()
             .map(|s| s.cursor.point)
             .unwrap_or_default();
-        let in_view = self.metrics().cell_rect(point, 1);
-        let in_window = self.convertRect_toView(in_view, None);
-        self.window()
+        let in_view = view.metrics().cell_rect(point, 1);
+        let in_window = view.convertRect_toView(in_view, None);
+        view.window()
             .map_or(in_window, |window| window.convertRectToScreen(in_window))
     }
 }

@@ -132,12 +132,12 @@ impl Session {
         {
             let own = self.shared.own.lock();
             let grid = own.terminal.grid();
-            let history = grid.history.len();
+            let history = grid.history().len();
             for index in 0..history + grid.lines() {
                 let Some(row) = grid.row_in_all(index) else { break };
                 push(index, grid_row_text(&row));
             }
-            out.first = grid.dropped;
+            out.first = grid.dropped();
             out.history = history;
             let cursor = own.terminal.cursor();
             out.cursor = (history + cursor.line, cursor.column);
@@ -149,7 +149,7 @@ impl Session {
     pub fn restore_rows(&self, lines: usize, bytes: usize) -> Vec<String> {
         let own = self.shared.own.lock();
         let grid = own.terminal.grid();
-        let cursor = grid.history.len() + own.terminal.cursor().line;
+        let cursor = grid.history().len() + own.terminal.cursor().line;
         restore_tail(
             (0..cursor).rev().map_while(|index| grid.row_in_all(index)),
             lines,
@@ -162,11 +162,10 @@ impl Session {
         {
             let own = self.shared.own.lock();
             let grid = own.terminal.grid();
-            let history = grid.history.len();
             RowsView {
-                first: grid.dropped,
-                rows: history + grid.lines(),
-                top: history - grid.display_offset,
+                first: grid.dropped(),
+                rows: grid.history().len() + grid.lines(),
+                top: grid.view_top(),
                 lines: grid.lines(),
                 columns: grid.columns(),
             }
@@ -178,13 +177,13 @@ impl Session {
         let moved = {
             let mut own = self.shared.own.lock();
             let grid = own.terminal.grid_mut();
-            let history = grid.history.len();
-            let index = usize::try_from(row.saturating_sub(grid.dropped))
+            let history = grid.history().len();
+            let index = usize::try_from(row.saturating_sub(grid.dropped()))
                 .unwrap_or(usize::MAX)
                 .min(history + grid.lines() - 1);
-            let wanted = offset_showing(index, history, grid.lines(), grid.display_offset);
-            let moved = wanted != grid.display_offset;
-            grid.display_offset = wanted;
+            let wanted = offset_showing(index, history, grid.lines(), grid.display_offset());
+            let moved = wanted != grid.display_offset();
+            grid.set_display_offset(wanted);
             moved
         };
         if moved {

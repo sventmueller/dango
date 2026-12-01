@@ -1,9 +1,10 @@
 //! Program status as Superlogical's Program Status Protocol, OSC 7501, specifies it (F222; revision 0.4,
-//! `~/.cache/tapa-specs/osc7501/program-status.md`): a set of records, one per id, each replaced whole by a report,
-//! with ids as paths whose `clear` takes the children along. A report that breaks a limit, does not decode or holds a
-//! control character is discarded whole; nothing of it is ever written back. Showing the records is the owner's.
+//! <https://www.superlogical.com/rex/docs/build/program-status>): a set of records, one per id, each replaced whole by
+//! a report, with ids as paths whose `clear` takes the children along. A report that breaks a limit, does not decode or
+//! holds a control character is discarded whole; nothing of it is ever written back. Showing the records is the
+//! owner's.
 
-use super::{Event, Terminal};
+use super::{Event, Outbox};
 
 /// The most records a terminal keeps; the one updated least recently goes first.
 const MOST_RECORDS: usize = 256;
@@ -100,16 +101,16 @@ enum Report {
     Clear(Option<String>),
 }
 
-impl Terminal {
+impl Records {
     /// OSC 7501 with its `body`: the detection query or a report.
-    pub(super) fn program_status(&mut self, body: &str, bell: bool) {
+    pub(super) fn report(&mut self, body: &str, bell: bool, out: &mut Outbox) {
         if body.trim() == "?" {
             let terminator = if bell { "\x07" } else { "\x1b\\" };
-            self.reply(format!("\x1b]7501;{SUPPORTED}{terminator}"));
+            out.reply(format!("\x1b]7501;{SUPPORTED}{terminator}"));
             return;
         }
         let Some(report) = report(body) else { return };
-        let records = &mut self.records.records;
+        let records = &mut self.records;
         match report {
             Report::Clear(None) => records.clear(),
             Report::Clear(Some(id)) => {
@@ -124,25 +125,24 @@ impl Terminal {
                 records.push(record);
             }
         }
-        self.events.push(Event::ProgramStatus(self.records.records.clone()));
+        out.push(Event::ProgramStatus(self.records.clone()));
     }
 
     /// A new prompt: the records of programs that worked or waited go, as the shell took over again.
-    pub(super) fn program_status_at_prompt(&mut self) {
-        let before = self.records.records.len();
+    pub(super) fn at_prompt(&mut self, out: &mut Outbox) {
+        let before = self.records.len();
         self.records
-            .records
             .retain(|record| !matches!(record.state, State::Working | State::Blocked));
-        if self.records.records.len() != before {
-            self.events.push(Event::ProgramStatus(self.records.records.clone()));
+        if self.records.len() != before {
+            out.push(Event::ProgramStatus(self.records.clone()));
         }
     }
 
     /// A full reset removes every record.
-    pub(super) fn program_status_reset(&mut self) {
-        if !self.records.records.is_empty() {
-            self.records.records.clear();
-            self.events.push(Event::ProgramStatus(Vec::new()));
+    pub(super) fn reset(&mut self, out: &mut Outbox) {
+        if !self.records.is_empty() {
+            self.records.clear();
+            out.push(Event::ProgramStatus(Vec::new()));
         }
     }
 }
@@ -245,7 +245,7 @@ fn text(encoded: Option<&str>, most_encoded: usize, most: usize) -> Option<Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Size;
+    use crate::{Size, Terminal};
 
     fn terminal() -> Terminal {
         Terminal::new(Size { columns: 40, lines: 5 }, 0)

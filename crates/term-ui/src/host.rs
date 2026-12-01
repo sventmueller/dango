@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use objc2::DefinedClass;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
 use term_base::{Ending, Spawner};
@@ -180,7 +181,7 @@ pub(super) fn listener(id: u64) -> impl Fn(Event) + Send + Sync + 'static {
     move |event| {
         main_soon(move || {
             if let Some(view) = find(id) {
-                view.handle(event);
+                view.ivars().process.handle(&view, event);
             }
         });
     }

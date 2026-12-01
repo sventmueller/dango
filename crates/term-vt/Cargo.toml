@@ -1,7 +1,7 @@
 [package]
 name = "term-vt"
 version.workspace = true
-description = "The terminal's VT core: shell integration marks and working directory in the output, later parser and screen"
+description = "The terminal's VT core: parser, screens, history, selection, graphics protocols and the scan of shell integration marks"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,9 +12,10 @@ workspace = true
 
 [features]
 # Entry points for the fuzz targets in `fuzz/`.
-fuzzing = []
+fuzzing = ["dep:base64"]
 
 [dependencies]
+base64 = { workspace = true, optional = true }
 libc.workspace = true
 memchr.workspace = true
 unicode-width = "0.2"
@@ -25,4 +26,5 @@ regex = { version = "1", default-features = false, features = ["std", "perf", "u
 term-workspace-hack.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 proptest = "1.12.0"

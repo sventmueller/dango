@@ -181,7 +181,7 @@ fn a_wide_character_pushed_to_the_next_row_matches_across_the_leading_spacer() {
 #[test]
 fn a_wide_character_without_its_spacer_does_not_break_the_search() {
     let mut terminal = screen(2, 2, "x");
-    let row = &mut terminal.grid_mut().rows[0];
+    let row = terminal.grid_mut().row_mut(0);
     row.cells[1].c = '字';
     row.cells[1].flags = term_vt::cell::CellFlags::WIDE;
     assert!(spans(&terminal, "test").is_empty());
@@ -237,7 +237,7 @@ fn a_wide_character_before_a_wrap_matches_with_the_next_row() {
 #[test]
 fn a_wide_character_stored_without_flags_matches_as_one_cell() {
     let mut terminal = screen(3, 2, "abYxab");
-    terminal.grid_mut().rows[0].cells[2].c = '🦇';
+    terminal.grid_mut().row_mut(0).cells[2].c = '🦇';
     assert_eq!(spans(&terminal, "🦇x"), [((0, 2), (1, 0))]);
 }
 

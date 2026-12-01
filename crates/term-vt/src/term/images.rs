@@ -6,9 +6,12 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use super::Terminal;
+use super::ratty::Ratty;
 use crate::cell::Row;
 use crate::color::Color;
-use crate::graphics::{Anchor, Drawn, Placement, Screen, diacritics};
+use crate::graphics::{Anchor, Drawn, Graphics, Placement, Screen, diacritics};
+use crate::grid::Grid;
+use crate::style::Styles;
 
 /// The character kitty's Unicode placeholders are written with.
 pub const PLACEHOLDER: char = '\u{10EEEE}';
@@ -36,16 +39,40 @@ struct Placeholder {
     column: u32,
 }
 
+/// The screen in use as its view shows the images: what its cells and placements stand for.
+pub(super) struct InView<'a> {
+    pub(super) grid: &'a Grid,
+    styles: &'a Styles,
+    pub(super) graphics: &'a Graphics,
+    screen: Screen,
+}
+
 impl Terminal {
     /// The images that show in the view, bottom first in their stacking order.
     pub fn visible_images(&self) -> Vec<Drawn> {
+        self.in_view().images()
+    }
+
+    pub(super) fn in_view(&self) -> InView<'_> {
+        InView {
+            grid: &self.grid,
+            styles: self.table.styles(),
+            graphics: &self.graphics,
+            screen: self.modes.screen(),
+        }
+    }
+}
+
+impl InView<'_> {
+    /// The images that show, bottom first in their stacking order.
+    fn images(&self) -> Vec<Drawn> {
         if self.graphics.placements.is_empty() && self.graphics.cell_images.is_empty() {
             return Vec::new();
         }
         let lines_of = self.view_lines();
         let mut drawn = Vec::new();
         let mut positions: HashMap<(u64, u32), (isize, isize)> = HashMap::new();
-        let screen = self.screen();
+        let screen = self.screen;
         for placement in &self.graphics.placements {
             if let Anchor::Cell {
                 screen: on,
@@ -90,15 +117,15 @@ impl Terminal {
     /// The view line of each row in view, and of the rows up to `MOST_ABOVE` above it that placements of the screen in
     /// use are anchored to, by serial; negative above.
     fn view_lines(&self) -> HashMap<u64, isize> {
-        let grid = &self.grid;
-        let top = grid.history.len() - grid.display_offset;
+        let grid = self.grid;
+        let top = grid.view_top();
         let mut lines = HashMap::new();
-        for line in 0..self.size.lines {
+        for line in 0..grid.lines() {
             if let Some(serial) = grid.serial_in_all(top + line) {
                 lines.insert(serial, isize::try_from(line).unwrap_or(0));
             }
         }
-        let screen = self.screen();
+        let screen = self.screen;
         let (mut above, mut reach) = (Vec::new(), 0);
         for placement in &self.graphics.placements {
             if let Anchor::Cell { screen: on, serial, .. } = placement.anchor
@@ -164,7 +191,7 @@ impl Terminal {
             dest[1] = upper;
             dest[3] = lower - upper;
         }
-        let bottom = self.size.lines as f64 * cell_height;
+        let bottom = self.grid.lines() as f64 * cell_height;
         if dest[1] >= bottom || dest[1] + dest[3] <= 0.0 || sw == 0.0 || sh == 0.0 {
             return;
         }
@@ -189,8 +216,8 @@ impl Terminal {
         if virtuals.is_empty() {
             return;
         }
-        let top = self.grid.history.len() - self.grid.display_offset;
-        for line in 0..self.size.lines {
+        let top = self.grid.view_top();
+        for line in 0..self.grid.lines() {
             let Some(row) = self.grid.row_in_all(top + line) else {
                 continue;
             };
@@ -231,7 +258,7 @@ impl Terminal {
     /// diacritic, the placement from the underline colour, row and column from the first two diacritics, where
     /// missing taken from `previous` as kitty's rules say.
     fn placeholder(&self, row: &Row, column: usize, previous: Option<Placeholder>) -> Option<Placeholder> {
-        let style = row.style(row.cells[column].style, &self.styles);
+        let style = row.style(row.cells[column].style, self.styles);
         let low = colour_number(style.fg)?;
         let placement = style.underline.and_then(colour_number).unwrap_or(0);
         let marks: Vec<u32> = row
@@ -320,78 +347,115 @@ impl Terminal {
         });
     }
 
-    /// Forgets the placements and 3D objects of the screen in use whose rows the grid no longer has, once the history
-    /// dropped rows; the global line of the oldest row the others are anchored to, or of the screen's top where none
-    /// is, before which no row carries one.
-    pub(super) fn prune_anchored(&mut self) -> u64 {
-        let screen = self.screen();
-        let grid = &self.grid;
-        let top = grid.dropped + grid.history.len() as u64;
-        let mut anchors: Vec<u64> = self
-            .graphics
-            .placements
-            .iter()
-            .filter_map(|placement| match placement.anchor {
-                Anchor::Cell { screen: on, serial, .. } if on == screen => Some(serial),
-                _ => None,
-            })
-            .chain(self.ratty_anchors(screen))
-            .collect();
-        if anchors.is_empty() {
-            return top;
-        }
-        #[cfg(test)]
-        count(&SCANS);
-        anchors.sort_unstable();
-        anchors.dedup();
-        let mut alive = vec![false; anchors.len()];
-        for row in grid.rows.iter() {
-            if let Ok(at) = anchors.binary_search(&row.serial) {
-                alive[at] = true;
+    /// The keys of the images that show.
+    pub(super) fn shown(&self) -> Vec<u64> {
+        let mut keys: Vec<u64> = self.images().iter().map(|image| image.key).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+}
+
+/// When to look for placements and 3D objects whose rows the history dropped.
+#[derive(Debug, Default)]
+pub(super) struct Anchors {
+    /// How many rows the history had dropped when placements were last checked for rows that went.
+    pruned_at: u64,
+    /// The global line before which no row of the screen in use carries a placement or a 3D object, so that nothing
+    /// anchored has gone until the history drops past it; 0 where not known.
+    anchored_from: u64,
+}
+
+impl Anchors {
+    /// Forgets the placements and 3D objects on `screen`, the one `grid` holds, whose rows the history dropped.
+    pub(super) fn prune(&mut self, grid: &Grid, screen: Screen, graphics: &mut Graphics, ratty: &mut Ratty) {
+        if grid.dropped() != self.pruned_at {
+            self.pruned_at = grid.dropped();
+            if grid.dropped() > self.anchored_from {
+                self.anchored_from = prune_anchored(grid, screen, graphics, ratty);
             }
         }
-        let mut oldest = top;
-        for (index, serial) in grid.history.serials().enumerate() {
-            if let Ok(at) = anchors.binary_search(&serial) {
-                alive[at] = true;
-                oldest = oldest.min(grid.global(index));
-            }
-        }
-        let lives = |serial: u64| anchors.binary_search(&serial).is_ok_and(|at| alive[at]);
-        self.graphics.remove_placements(
-            |placement| match placement.anchor {
-                Anchor::Cell { screen: on, serial, .. } => on == screen && !lives(serial),
-                _ => false,
-            },
-            false,
-        );
-        self.prune_objects(screen, &lives);
-        oldest
     }
 
-    /// Where scrolling `region` of the screen in use by `lines`, up where positive, takes its placements, by index:
-    /// the first row each shows and its cut, or none where it goes. As kitty does with margins, a placement wholly
-    /// within the region moves with the text and is cut where it passes the region's edge, any other stays where it
-    /// is; one whose rows go into the history goes with them.
-    pub(super) fn images_scrolling(&self, region: Range<usize>, lines: isize) -> Vec<(usize, Option<Shift>)> {
-        if self.graphics.placements.is_empty() || lines == 0 {
+    /// Forgets where the oldest anchor is, as switching screens and resizing do.
+    pub(super) fn forget(&mut self) {
+        self.anchored_from = 0;
+    }
+}
+
+/// Forgets the placements and 3D objects on `screen` whose rows `grid` no longer has; the global line of the oldest
+/// row the others are anchored to, or of the screen's top where none is, before which no row carries one.
+fn prune_anchored(grid: &Grid, screen: Screen, graphics: &mut Graphics, ratty: &mut Ratty) -> u64 {
+    let top = grid.dropped() + grid.history().len() as u64;
+    let mut anchors: Vec<u64> = graphics
+        .placements
+        .iter()
+        .filter_map(|placement| match placement.anchor {
+            Anchor::Cell { screen: on, serial, .. } if on == screen => Some(serial),
+            _ => None,
+        })
+        .chain(ratty.anchors(screen))
+        .collect();
+    if anchors.is_empty() {
+        return top;
+    }
+    #[cfg(test)]
+    count(&SCANS);
+    anchors.sort_unstable();
+    anchors.dedup();
+    let mut alive = vec![false; anchors.len()];
+    for row in grid.rows().iter() {
+        if let Ok(at) = anchors.binary_search(&row.serial) {
+            alive[at] = true;
+        }
+    }
+    let mut oldest = top;
+    for (index, serial) in grid.history().serials().enumerate() {
+        if let Ok(at) = anchors.binary_search(&serial) {
+            alive[at] = true;
+            oldest = oldest.min(grid.global(index));
+        }
+    }
+    let lives = |serial: u64| anchors.binary_search(&serial).is_ok_and(|at| alive[at]);
+    graphics.remove_placements(
+        |placement| match placement.anchor {
+            Anchor::Cell { screen: on, serial, .. } => on == screen && !lives(serial),
+            _ => false,
+        },
+        false,
+    );
+    ratty.prune(screen, &lives);
+    oldest
+}
+
+impl Graphics {
+    /// Where scrolling `region` of `grid`, the screen in use, by `lines`, up where positive, takes the placements on
+    /// `screen`, by index: the first row each shows and its cut, or none where it goes. As kitty does with margins, a
+    /// placement wholly within the region moves with the text and is cut where it passes the region's edge, any other
+    /// stays where it is; one whose rows go into the history goes with them.
+    pub(super) fn scrolling(
+        &self,
+        grid: &Grid,
+        region: Range<usize>,
+        lines: isize,
+        screen: Screen,
+    ) -> Vec<(usize, Option<Shift>)> {
+        if self.placements.is_empty() || lines == 0 {
             return Vec::new();
         }
-        let full = region.start == 0 && region.end == self.size.lines;
-        let into_history = region.start == 0 && self.grid.max_history > 0 && lines > 0;
+        let full = region.start == 0 && region.end == grid.lines();
+        let into_history = region.start == 0 && grid.max_history() > 0 && lines > 0;
         if full && into_history {
             return Vec::new();
         }
         let (top, bottom) = (signed(region.start), signed(region.end));
-        let screen = self.screen();
         let mut moves = Vec::new();
-        for (index, placement) in self.graphics.placements.iter().enumerate() {
+        for (index, placement) in self.placements.iter().enumerate() {
             let Anchor::Cell { screen: on, serial, .. } = placement.anchor else {
                 continue;
             };
-            let Some(first) = self
-                .grid
-                .rows
+            let Some(first) = grid
+                .rows()
                 .iter()
                 .position(|row| row.serial == serial)
                 .filter(|_| on == screen)
@@ -424,14 +488,14 @@ impl Terminal {
         moves
     }
 
-    /// Applies what `images_scrolling` found once the rows moved.
-    pub(super) fn images_scrolled(&mut self, moves: &[(usize, Option<Shift>)]) {
+    /// Applies what `scrolling` found once the rows of `grid` moved.
+    pub(super) fn scrolled(&mut self, moves: &[(usize, Option<Shift>)], grid: &Grid) {
         let mut gone = Vec::new();
         for &(index, shift) in moves {
             match shift {
                 Some((row, cut)) => {
-                    let serial = self.grid.rows.get(row).map(|row| row.serial);
-                    if let (Some(placement), Some(new)) = (self.graphics.placements.get_mut(index), serial)
+                    let serial = grid.rows().get(row).map(|row| row.serial);
+                    if let (Some(placement), Some(new)) = (self.placements.get_mut(index), serial)
                         && let Anchor::Cell { serial, .. } = &mut placement.anchor
                     {
                         *serial = new;
@@ -442,27 +506,13 @@ impl Terminal {
             }
         }
         if !gone.is_empty() {
-            self.graphics.remove_at(&gone);
+            self.remove_at(&gone);
         }
     }
 
-    /// Forgets the placements on the screen in use, as clearing it does.
-    pub(super) fn clear_screen_images(&mut self) {
-        let serials: Vec<u64> = self.grid.rows.iter().map(|row| row.serial).collect();
-        self.graphics.clear_screen(self.screen(), &serials);
-    }
-
-    /// The keys of the images that show in the view.
-    pub(super) fn shown_images(&self) -> Vec<u64> {
-        let mut keys: Vec<u64> = self.visible_images().iter().map(|image| image.key).collect();
-        keys.sort_unstable();
-        keys.dedup();
-        keys
-    }
-
     /// Forgets the placements on the alternate screen, as switching screens does.
-    pub(super) fn clear_alternate_images(&mut self) {
-        self.graphics.remove_placements(
+    pub(super) fn clear_alternate(&mut self) {
+        self.remove_placements(
             |placement| {
                 matches!(
                     placement.anchor,

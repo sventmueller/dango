@@ -4,6 +4,8 @@
 
 mod model;
 
+use std::cell::RefCell;
+
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSTextField, NSView};
@@ -17,8 +19,14 @@ pub(crate) use model::{CopyKey, CopyMode, Step};
 use super::view::TerminalView;
 use crate::kit::ns;
 
+/// Copy mode (F111) of a terminal view, while it is on.
+#[derive(Default)]
+pub(crate) struct CopyState {
+    on: RefCell<Option<Copy>>,
+}
+
 /// Copy mode of one view: its state and what it shows over the terminal.
-pub(crate) struct Copy {
+struct Copy {
     mode: CopyMode,
     cursor: Retained<NSView>,
     /// The status's capsule, in the view's bottom right corner.
@@ -118,22 +126,21 @@ fn status_text(status: &model::Status) -> String {
     .to_string()
 }
 
-impl TerminalView {
-    /// Turns copy mode on, at the program's cursor or at the bottom of the history the view shows, or off again.
-    pub fn toggle_copy_mode(&self) {
-        if self.ivars().copy.borrow().is_some() {
-            return self.leave_copy_mode();
+impl CopyState {
+    fn toggle(&self, view: &TerminalView) {
+        if self.is_on() {
+            return self.leave(view);
         }
-        let Some((text, view)) = self.with_session(|session| (session.rows_text(), session.rows_view())) else {
+        let Some((text, rows)) = view.with_session(|session| (session.rows_text(), session.rows_view())) else {
             return;
         };
-        let scrolled = view.top + view.lines < view.rows;
+        let scrolled = rows.top + rows.lines < rows.rows;
         let start = if scrolled {
-            (view.top + view.lines - 1, 0)
+            (rows.top + rows.lines - 1, 0)
         } else {
             text.cursor
         };
-        let mtm = self.mtm();
+        let mtm = view.mtm();
         let (badge, status) = status_badge(mtm);
         let copy = Copy {
             mode: CopyMode::new(text, start),
@@ -142,81 +149,80 @@ impl TerminalView {
             status,
             stale: false,
         };
-        self.addSubview(&copy.cursor);
-        self.addSubview(&copy.badge);
-        *self.ivars().copy.borrow_mut() = Some(copy);
-        self.field_hide_prompt();
-        if let Some(window) = self.window() {
-            window.makeFirstResponder(Some(self));
+        view.addSubview(&copy.cursor);
+        view.addSubview(&copy.badge);
+        *self.on.borrow_mut() = Some(copy);
+        view.ivars().field.hide_prompt(view);
+        if let Some(window) = view.window() {
+            window.makeFirstResponder(Some(view));
         }
-        self.repaint();
-        self.copy_sync();
+        view.ivars().screen.repaint(view);
+        self.sync(view);
     }
 
-    /// Whether copy mode is on.
-    pub fn in_copy_mode(&self) -> bool {
-        self.ivars().copy.borrow().is_some()
+    fn is_on(&self) -> bool {
+        self.on.borrow().is_some()
     }
 
     /// Hands a key press to copy mode while it is on; whether it took it.
-    pub(super) fn copy_mode_key(&self, event: &NSEvent) -> bool {
-        if !self.in_copy_mode() {
+    pub(crate) fn key(&self, view: &TerminalView, event: &NSEvent) -> bool {
+        if !self.is_on() {
             return false;
         }
         if let Some(key) = key_of(event) {
-            self.copy_key(key);
+            self.step(view, key);
         }
         true
     }
 
     /// Follows the program's output: copy mode takes the rows anew before its next key.
-    pub(super) fn copy_output(&self) {
-        match self.ivars().copy.borrow_mut().as_mut() {
+    pub(crate) fn output(&self, view: &TerminalView) {
+        match self.on.borrow_mut().as_mut() {
             Some(copy) => copy.stale = true,
             None => return,
         }
-        self.copy_follow();
+        self.follow(view);
     }
 
-    fn copy_take_rows(&self) {
-        let stale = self.ivars().copy.borrow().as_ref().is_some_and(|copy| copy.stale);
+    fn take_rows(&self, view: &TerminalView) {
+        let stale = self.on.borrow().as_ref().is_some_and(|copy| copy.stale);
         if !stale {
             return;
         }
-        let Some(text) = self.with_session(Session::rows_text) else {
+        let Some(text) = view.with_session(Session::rows_text) else {
             return;
         };
-        if let Some(copy) = self.ivars().copy.borrow_mut().as_mut() {
+        if let Some(copy) = self.on.borrow_mut().as_mut() {
             copy.mode.refresh(text);
             copy.stale = false;
         }
     }
 
-    fn copy_key(&self, key: CopyKey) {
-        self.copy_take_rows();
-        let page = self.with_session(|session| session.rows_view().lines).unwrap_or(1);
-        let step = match self.ivars().copy.borrow_mut().as_mut() {
+    fn step(&self, view: &TerminalView, key: CopyKey) {
+        self.take_rows(view);
+        let page = view.with_session(|session| session.rows_view().lines).unwrap_or(1);
+        let step = match self.on.borrow_mut().as_mut() {
             Some(copy) => copy.mode.key(key, page),
             None => return,
         };
         match step {
-            Step::Moved => self.copy_sync(),
+            Step::Moved => self.sync(view),
             Step::Copy => {
-                self.copy_mode_selection();
-                self.leave_copy_mode();
+                self.copy_selection(view);
+                self.leave(view);
             }
-            Step::Leave => self.leave_copy_mode(),
+            Step::Leave => self.leave(view),
             Step::Ignored => {}
         }
     }
 
     /// Puts the selection on the pasteboard, or the cursor's row without one.
-    fn copy_mode_selection(&self) {
-        let mut copy = self.ivars().copy.borrow_mut();
+    fn copy_selection(&self, view: &TerminalView) {
+        let mut copy = self.on.borrow_mut();
         let Some(copy) = copy.as_mut() else { return };
         let marked = copy.mode.selection();
         let (row, _) = copy.mode.cursor();
-        let text = self.with_session(|session| {
+        let text = view.with_session(|session| {
             if marked.is_none() {
                 session.select_rows(SelectionKind::Line, (row, 0), (row, 0));
             }
@@ -227,50 +233,51 @@ impl TerminalView {
         }
     }
 
-    fn leave_copy_mode(&self) {
-        let Some(copy) = self.ivars().copy.borrow_mut().take() else {
+    fn leave(&self, view: &TerminalView) {
+        let Some(copy) = self.on.borrow_mut().take() else {
             return;
         };
         copy.cursor.removeFromSuperview();
         copy.badge.removeFromSuperview();
-        self.repaint();
-        self.with_session(|session| {
+        let ivars = view.ivars();
+        ivars.screen.repaint(view);
+        view.with_session(|session| {
             session.clear_selection();
             session.scroll(Scroll::Bottom);
         });
-        self.field_hide_prompt();
-        self.refresh(true);
-        self.pass_keys_to_field();
+        ivars.field.hide_prompt(view);
+        ivars.screen.refresh(view, true);
+        ivars.field.pass_keys(view);
     }
 
     /// Shows copy mode's selection, scrolls its cursor into view and places the cursor and the status.
-    fn copy_sync(&self) {
+    fn sync(&self, view: &TerminalView) {
         let (cursor, selection) = {
-            let mut copy = self.ivars().copy.borrow_mut();
+            let mut copy = self.on.borrow_mut();
             let Some(copy) = copy.as_mut() else { return };
             (copy.mode.cursor(), copy.mode.selection())
         };
-        self.with_session(|session| {
+        view.with_session(|session| {
             match selection {
                 Some((kind, from, to)) => session.select_rows(kind, from, to),
                 None => session.clear_selection(),
             }
             session.scroll_to_row(cursor.0);
         });
-        self.refresh(true);
-        self.copy_follow();
+        view.ivars().screen.refresh(view, true);
+        self.follow(view);
     }
 
     /// Places copy mode's cursor over its cell and the status in the view's corner, after the view scrolled or the
     /// program wrote.
-    pub(super) fn copy_follow(&self) {
-        let mut copy = self.ivars().copy.borrow_mut();
+    fn follow(&self, view: &TerminalView) {
+        let mut copy = self.on.borrow_mut();
         let Some(copy) = copy.as_mut() else { return };
         let ((row, column), width) = (copy.mode.cursor(), copy.mode.cursor_width());
-        let line = self.with_session(Session::rows_view).and_then(|view| view.line_of(row));
+        let line = view.with_session(Session::rows_view).and_then(|rows| rows.line_of(row));
         match line {
             Some(line) => {
-                let frame = self.metrics().cell_rect(Point { line, column }, width);
+                let frame = view.metrics().cell_rect(Point { line, column }, width);
                 copy.cursor.setFrame(frame);
                 copy.cursor.setHidden(false);
             }
@@ -278,14 +285,14 @@ impl TerminalView {
         }
         copy.status.setStringValue(&ns(&status_text(&copy.mode.status())));
         copy.status.sizeToFit();
-        let bounds = self.bounds().size;
+        let bounds = view.bounds().size;
         let fitted = copy.status.frame().size;
         copy.status.setFrameOrigin(NSPoint::new(
             BADGE_PADDING,
             ((BADGE_HEIGHT - fitted.height) / 2.0).round(),
         ));
         let width = fitted.width + 2.0 * BADGE_PADDING;
-        let y = if self.isFlipped() {
+        let y = if view.isFlipped() {
             bounds.height - BADGE_HEIGHT - BADGE_MARGIN
         } else {
             BADGE_MARGIN
@@ -296,16 +303,15 @@ impl TerminalView {
         ));
     }
 
-    /// Feeds `keys`, written as Vim writes them, to copy mode, and says where its cursor and selection are.
     #[cfg(feature = "selftest")]
-    pub fn copy_keys(&self, keys: &str) -> String {
+    fn keys(&self, view: &TerminalView, keys: &str) -> String {
         for key in model::parse(keys) {
-            if !self.in_copy_mode() {
+            if !self.is_on() {
                 break;
             }
-            self.copy_key(key);
+            self.step(view, key);
         }
-        let mut copy = self.ivars().copy.borrow_mut();
+        let mut copy = self.on.borrow_mut();
         match copy.as_mut() {
             Some(copy) => format!(
                 "cursor {:?} selection {:?} status {:?}",
@@ -315,5 +321,23 @@ impl TerminalView {
             ),
             None => "copy mode off".into(),
         }
+    }
+}
+
+impl TerminalView {
+    /// Turns copy mode on, at the program's cursor or at the bottom of the history the view shows, or off again.
+    pub fn toggle_copy_mode(&self) {
+        self.ivars().copy.toggle(self);
+    }
+
+    /// Whether copy mode is on.
+    pub fn in_copy_mode(&self) -> bool {
+        self.ivars().copy.is_on()
+    }
+
+    /// Feeds `keys`, written as Vim writes them, to copy mode, and says where its cursor and selection are.
+    #[cfg(feature = "selftest")]
+    pub fn copy_keys(&self, keys: &str) -> String {
+        self.ivars().copy.keys(self, keys)
     }
 }
