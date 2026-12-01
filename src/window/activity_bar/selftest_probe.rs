@@ -42,6 +42,11 @@ impl ActivityBar {
         !self.rule.isHidden()
     }
 
+    /// The number of changes beside the Git symbol while it shows.
+    pub(crate) fn git_count(&self) -> Option<String> {
+        (!self.count.isHidden()).then(|| self.count.stringValue().to_string())
+    }
+
     pub(crate) fn button_count(&self) -> usize {
         self.buttons.len() + 1
     }

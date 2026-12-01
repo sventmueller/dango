@@ -60,6 +60,11 @@ impl WindowController {
         activity.as_ref().map_or((None, 0), |a| (a.tip(panel), a.marks()))
     }
 
+    /// The number of changes beside the Git symbol while it shows.
+    pub(crate) fn git_symbol_count(&self) -> Option<String> {
+        self.ivars().sidebar.activity.borrow().as_ref()?.git_count()
+    }
+
     /// The window the sidebar is in now.
     pub(crate) fn sidebar_window(&self) -> Option<Retained<objc2_app_kit::NSWindow>> {
         self.ivars().sidebar.view.borrow().as_ref()?.window()
