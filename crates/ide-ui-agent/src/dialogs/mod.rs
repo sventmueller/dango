@@ -429,7 +429,7 @@ pub(crate) fn session_ready(tab: &AgentTab) {
 pub(crate) fn signed_in(tab: &AgentTab, server: Option<&str>, outcome: Result<(), Option<String>>) {
     let text = sign_in_words(server.unwrap_or_else(|| tab.agent.name()), outcome);
     if let Some(controller) = tab.controller() {
-        ide_ui_common::window::Notices::show_notice(&controller, &text);
+        ide_ui_common::workspace_host::Notices::show_notice(&controller, &text);
     }
     tab.refill_dialog();
 }
@@ -460,7 +460,7 @@ pub(crate) fn open_terminal(tab: &AgentTab) {
         } else {
             t("„claude“ liegt in der Zwischenablage.")
         };
-        ide_ui_common::window::Notices::show_notice(&controller, said);
+        ide_ui_common::workspace_host::Notices::show_notice(&controller, said);
     }
     tab.close_dialog();
 }

@@ -164,8 +164,8 @@ fn show_look(item: &NSToolbarItem, look: Option<FieldLook>) {
     if item.image().is_none_or(|image| image.isTemplate() == on) {
         let image = if on {
             // A tinted image is drawn as it is, so it needs the size the toolbar gives its symbols.
-            term_ui::kit::symbol_at(FIELD_SYMBOL, FieldLook::name(), ON_POINTS)
-                .map(|symbol| term_ui::kit::tinted(&symbol, &NSColor::controlAccentColor()))
+            ide_ui_common::util::symbol_at(FIELD_SYMBOL, FieldLook::name(), ON_POINTS)
+                .map(|symbol| ide_ui_common::util::tinted(&symbol, &NSColor::controlAccentColor()))
         } else {
             crate::util::symbol(FIELD_SYMBOL, FieldLook::name())
         };

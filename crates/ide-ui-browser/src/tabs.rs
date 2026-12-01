@@ -12,7 +12,7 @@ use super::address::{self, Address};
 use super::host::state;
 use super::view::{BrowserView, Loader, TITLE_LIMIT, Wake};
 use ide_ui_common::util::main_soon;
-use ide_ui_common::window::{TabId, TabKind, Tabs, Window, WindowId};
+use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -29,7 +29,7 @@ pub(crate) struct BrowserTabs {
 
 /// Opens a browser tab at `url`, or empty, in `window`. A URL whose tab is open selects that tab instead; a tab of a
 /// local server reloads, since a dev server that called it has new content.
-pub fn open_tab(mtm: MainThreadMarker, window: WindowId, url: Option<&str>) {
+pub fn open_tab(mtm: MainThreadMarker, window: WorkspaceId, url: Option<&str>) {
     let state = state();
     let tabs = &state.tabs;
     let engine = Settings::load_user().get(&keys::SEARCH_ENGINE);
@@ -45,7 +45,7 @@ pub fn open_tab(mtm: MainThreadMarker, window: WindowId, url: Option<&str>) {
         .into_iter()
         .find(|view| view.key() == key || view.current_url().is_some_and(|url| address::key_of(&url) == key));
     if let Some(view) = open {
-        Window::new(window).select_tab(view.key());
+        Workspace::new(window).select_tab(view.key());
         view.revisit(address);
         return;
     }
@@ -57,7 +57,7 @@ pub fn open_tab(mtm: MainThreadMarker, window: WindowId, url: Option<&str>) {
 
 /// Opens a browser tab at `url` in `window` that builds its page and loads it only once it first shows, as a tab the
 /// window restores behind others.
-pub fn open_restored_tab(mtm: MainThreadMarker, window: WindowId, url: &str) {
+pub fn open_restored_tab(mtm: MainThreadMarker, window: WorkspaceId, url: &str) {
     let engine = Settings::load_user().get(&keys::SEARCH_ENGINE);
     let Some(address) = address::resolve(url, engine) else {
         return open_tab(mtm, window, Some(url));
@@ -71,7 +71,7 @@ pub fn open_restored_tab(mtm: MainThreadMarker, window: WindowId, url: &str) {
 /// gets what loads a page into it, for a page whose server starts only then.
 pub fn open_restored_page(
     mtm: MainThreadMarker,
-    window: WindowId,
+    window: WorkspaceId,
     title: &str,
     url: &str,
     shown: impl FnOnce(Loader) + 'static,
@@ -84,7 +84,7 @@ pub fn open_restored_page(
 
 /// Reloads the open tabs of `window` that show a page of `origin`, such as `http://localhost:5173`, for a dev server
 /// that does not reload by itself after a file was saved (I7).
-pub fn reload_matching(window: WindowId, origin: &str) {
+pub fn reload_matching(window: WorkspaceId, origin: &str) {
     let Some(origin) = address::origin(origin) else { return };
     let views = tabs_of(&state().tabs, window);
     for view in views {
@@ -95,7 +95,7 @@ pub fn reload_matching(window: WindowId, origin: &str) {
 }
 
 /// The addresses the browser tabs of `window` show.
-pub fn urls(window: WindowId) -> Vec<String> {
+pub fn urls(window: WorkspaceId) -> Vec<String> {
     tabs_of(&state().tabs, window)
         .into_iter()
         .filter_map(|view| view.current_url())
@@ -103,7 +103,7 @@ pub fn urls(window: WindowId) -> Vec<String> {
 }
 
 /// The address the browser tab `tab` of `window` shows, for opening it again.
-pub fn url_of_tab(window: WindowId, tab: TabId) -> Option<String> {
+pub fn url_of_tab(window: WorkspaceId, tab: TabId) -> Option<String> {
     tabs_of(&state().tabs, window)
         .into_iter()
         .find(|view| view.tab() == Some(tab))
@@ -144,14 +144,14 @@ pub(super) fn close_later(view: &BrowserView) {
             .filter_map(Weak::load)
             .find(|view| std::ptr::from_ref::<BrowserView>(view) as usize == address);
         if let Some((view, tab)) = view.and_then(|view| view.tab().map(|tab| (view, tab))) {
-            Window::new(view.window_id()).close_tab(tab);
+            Workspace::new(view.window_id()).close_tab(tab);
         }
     });
 }
 
 /// Adds `view` as a tab titled `title` of its window to `tabs`; whether the window was still open.
 fn attach(tabs: &BrowserTabs, view: &Retained<BrowserView>, title: &str) -> bool {
-    let added = Window::new(view.window_id()).add_tab(
+    let added = Workspace::new(view.window_id()).add_tab(
         TabKind::Browser,
         Some(view.key().to_string()),
         title,
@@ -173,27 +173,27 @@ pub(super) fn tab_of(tabs: &BrowserTabs, web: &WKWebView) -> Option<Retained<Bro
 }
 
 /// The browser tab of `tabs` in front in `window`.
-fn front(tabs: &BrowserTabs, window: WindowId) -> Option<Retained<BrowserView>> {
-    let selected = Window::new(window).selected_tab()?;
+fn front(tabs: &BrowserTabs, window: WorkspaceId) -> Option<Retained<BrowserView>> {
+    let selected = Workspace::new(window).selected_tab()?;
     tabs_of(tabs, window)
         .into_iter()
         .find(|view| view.tab() == Some(selected))
 }
 
 /// Runs a browser command of the menu bar on the browser tab in front of `window`, wherever the focus is.
-pub fn perform(window: WindowId, action: objc2::runtime::Sel) {
+pub fn perform(window: WorkspaceId, action: objc2::runtime::Sel) {
     if let Some(view) = front(&state().tabs, window) {
         view.perform(action);
     }
 }
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front of `window`.
-pub fn validate(window: WindowId, action: objc2::runtime::Sel) -> bool {
+pub fn validate(window: WorkspaceId, action: objc2::runtime::Sel) -> bool {
     front(&state().tabs, window).is_some_and(|view| view.validate(Some(action)))
 }
 
 /// The open browser tabs of `window` among `tabs`; forgets closed ones.
-fn tabs_of(tabs: &BrowserTabs, window: WindowId) -> Vec<Retained<BrowserView>> {
+fn tabs_of(tabs: &BrowserTabs, window: WorkspaceId) -> Vec<Retained<BrowserView>> {
     let mut tabs = tabs.tabs.borrow_mut();
     tabs.retain(|tab| tab.load().is_some());
     tabs.iter()

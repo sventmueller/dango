@@ -32,7 +32,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
 use std::cell::RefCell;
 
-use crate::kit::{guarded, ns};
+use ide_ui_common::util::{guarded, ns};
 
 /// The most lines the field grows to before it scrolls.
 const MOST_LINES: f64 = 8.0;
@@ -245,19 +245,19 @@ impl InputField {
         scroll.setAutohidesScrollers(true);
         scroll.setBorderType(objc2_app_kit::NSBorderType::NoBorder);
         scroll.setDrawsBackground(false);
-        let hint = crate::kit::label(mtm, "");
+        let hint = ide_ui_common::util::label(mtm, "");
         hint.setTextColor(Some(&NSColor::tertiaryLabelColor()));
         hint.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingHead);
         hint.setAlignment(objc2_app_kit::NSTextAlignment::Right);
-        crate::kit::hide_from_voiceover(&hint);
-        let ghost = crate::kit::label(mtm, "");
+        ide_ui_common::util::hide_from_voiceover(&hint);
+        let ghost = ide_ui_common::util::label(mtm, "");
         ghost.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByClipping);
         ghost.setHidden(true);
-        crate::kit::hide_from_voiceover(&ghost);
+        ide_ui_common::util::hide_from_voiceover(&ghost);
         text.addSubview(&ghost);
-        let placeholder = crate::kit::label(mtm, splat_i18n::t("Befehl eingeben"));
+        let placeholder = ide_ui_common::util::label(mtm, splat_i18n::t("Befehl eingeben"));
         placeholder.setTextColor(Some(&NSColor::placeholderTextColor()));
-        crate::kit::hide_from_voiceover(&placeholder);
+        ide_ui_common::util::hide_from_voiceover(&placeholder);
         text.setAccessibilityPlaceholderValue(Some(&ns(splat_i18n::t("Befehl eingeben"))));
         let root = look::Backdrop::new(mtm);
         let chips = chips::Chips::new(mtm);
@@ -447,7 +447,7 @@ fn lay_out(root: &NSView, chips: &NSView, scroll: &NSView, placeholder: &NSView,
     let text_top = look::TOP + chips::HEIGHT + look::GAP;
     let first_line = text_top + TEXT_INSET.height;
     let glyphs = look::MARGIN_X;
-    crate::kit::activate([
+    ide_ui_common::util::activate([
         chips
             .leadingAnchor()
             .constraintEqualToAnchor_constant(&root.leadingAnchor(), look::MARGIN_X),

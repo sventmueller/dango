@@ -21,7 +21,7 @@ use super::model::console::Console;
 use super::panel::DebugPanel;
 use ide_ui_common::constant;
 use ide_ui_common::util::{label, ns, pin_sides, set_action, with_editing};
-use ide_ui_common::window::{TabId, TabKind, Tabs, Window};
+use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -43,7 +43,7 @@ pub(crate) struct ConsoleTab {
 
 impl ConsoleTab {
     /// Opens a console tab for the session `session` named `title`, beside nothing, in `controller`'s window.
-    pub(crate) fn open(panel: &DebugPanel, controller: &Window, session: u64, title: &str) -> Rc<ConsoleTab> {
+    pub(crate) fn open(panel: &DebugPanel, controller: &Workspace, session: u64, title: &str) -> Rc<ConsoleTab> {
         let console = ConsoleTab::build(panel, controller, title, Console::default());
         console.session.set(Some(session));
         console
@@ -52,18 +52,18 @@ impl ConsoleTab {
     /// Opens the finished console `title` with `history`, as a restart brings it back; no session starts.
     pub(crate) fn reopen(
         panel: &DebugPanel,
-        controller: &Window,
+        controller: &Workspace,
         title: &str,
         history: Vec<ConsoleLine>,
     ) -> Rc<ConsoleTab> {
         ConsoleTab::build(panel, controller, title, Console::finished(history))
     }
 
-    fn build(panel: &DebugPanel, controller: &Window, title: &str, model: Console) -> Rc<ConsoleTab> {
+    fn build(panel: &DebugPanel, controller: &Workspace, title: &str, model: Console) -> Rc<ConsoleTab> {
         let mtm = controller.mtm();
         let (root, text, input, finished) = views(mtm, panel);
         let tab = controller.add_tab(TabKind::Console, None, &tf("Debug-Konsole: {}", &[title]), root);
-        input.setTag(tab.map_or(-1, TabId::get));
+        input.setTag(tab.map_or(-1, TabId::tag));
         let console = Rc::new(ConsoleTab {
             tab,
             session: Cell::new(None),
@@ -110,7 +110,7 @@ impl ConsoleTab {
     }
 
     /// Empties a finished console for a new session named `title`, which writes to it from now on.
-    pub(crate) fn start_over(&self, controller: &Window, title: &str) {
+    pub(crate) fn start_over(&self, controller: &Workspace, title: &str) {
         *self.model.borrow_mut() = Console::default();
         *self.title.borrow_mut() = title.to_string();
         self.session.set(None);
@@ -322,7 +322,7 @@ impl DebugPanel {
         let Some(field) = sender.and_then(|s| s.downcast_ref::<NSTextField>()) else {
             return;
         };
-        let Some(console) = self.console_of_tab(TabId::new(field.tag())) else {
+        let Some(console) = TabId::from_tag(field.tag()).and_then(|tab| self.console_of_tab(tab)) else {
             return;
         };
         let text = field.stringValue().to_string();
@@ -333,8 +333,8 @@ impl DebugPanel {
 
     /// ↑ and ↓ in a console's field go through what was asked.
     pub(super) fn console_key(&self, field: &NSTextField, older: bool) -> bool {
-        match self
-            .console_of_tab(TabId::new(field.tag()))
+        match TabId::from_tag(field.tag())
+            .and_then(|tab| self.console_of_tab(tab))
             .filter(|c| std::ptr::eq(&*c.input, field))
         {
             Some(console) => {

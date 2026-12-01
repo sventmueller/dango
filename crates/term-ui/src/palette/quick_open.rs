@@ -12,7 +12,7 @@ use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSStrin
 use splat_i18n::t;
 use term_render::constant;
 
-use crate::kit::{label, ns, set_label};
+use ide_ui_common::util::{label, ns, set_label};
 
 pub(super) const WIDTH: f64 = 620.0;
 pub(super) const HEIGHT: f64 = 380.0;

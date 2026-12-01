@@ -12,7 +12,7 @@ pub use ide_git::{ThreadTree, TreeState};
 
 /// A thread finished a turn in `cwd`: when that is a thread's worktree, which the folder's watcher does not see, the
 /// window's Git panel reads its changes.
-pub fn turn_ended(window: &(impl ide_ui_common::window::AsWindow + ?Sized), cwd: &Path) {
+pub fn turn_ended(window: &(impl ide_ui_common::workspace_host::AsWorkspace + ?Sized), cwd: &Path) {
     if ide_git::thread_trees::holds(cwd) {
         ide_git::thread_trees::mark(cwd);
         crate::refresh(window);
@@ -20,7 +20,7 @@ pub fn turn_ended(window: &(impl ide_ui_common::window::AsWindow + ?Sized), cwd:
 }
 
 /// The editor saved `path`: when it lies in a thread's worktree, the window's Git panel reads that worktree's changes.
-pub fn file_saved(window: &(impl ide_ui_common::window::AsWindow + ?Sized), path: &Path) {
+pub fn file_saved(window: &(impl ide_ui_common::workspace_host::AsWorkspace + ?Sized), path: &Path) {
     if let Some(tree) = tree_of(path) {
         ide_git::thread_trees::mark(&tree.path);
         crate::refresh(window);

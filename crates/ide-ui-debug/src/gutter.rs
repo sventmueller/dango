@@ -15,7 +15,7 @@ use splat_i18n::{t, tf};
 use super::model::breakpoints::{Edit, Look};
 use super::panel::DebugPanel;
 use ide_ui_common::util::{item, ns, separator, set_target};
-use ide_ui_common::window::Window;
+use ide_ui_common::workspace_host::Workspace;
 
 /// What a menu item of a breakpoint changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,7 +186,7 @@ fn ask(window: &objc2_app_kit::NSWindow, title: &str, info: &str, current: &str,
 
 /// A click on the line numbers at `line` of `path` in `window`: sets or clears a breakpoint there; whether the window
 /// has a debugger to keep it.
-pub fn click(window: Window, path: &Path, line: usize) -> bool {
+pub fn click(window: Workspace, path: &Path, line: usize) -> bool {
     let Some(panel) = super::panel::of(&window) else {
         return false;
     };
@@ -195,7 +195,7 @@ pub fn click(window: Window, path: &Path, line: usize) -> bool {
 }
 
 /// The context menu of the line numbers at `line` of `path` in `window`.
-pub fn menu(window: Window, path: &Path, line: usize) -> Option<Retained<NSMenu>> {
+pub fn menu(window: Workspace, path: &Path, line: usize) -> Option<Retained<NSMenu>> {
     let panel = super::panel::of(&window)?;
     let menu = NSMenu::new(panel.mtm());
     menu.setAutoenablesItems(false);
@@ -207,7 +207,7 @@ pub fn menu(window: Window, path: &Path, line: usize) -> Option<Retained<NSMenu>
 
 /// How the line `line` of `path` in `window` is marked in the gutter: its breakpoint, and whether the program is
 /// paused there.
-pub fn mark(window: Window, path: &Path, line: usize) -> (Option<Look>, bool) {
+pub fn mark(window: Workspace, path: &Path, line: usize) -> (Option<Look>, bool) {
     let Some(panel) = super::panel::of(&window) else {
         return (None, false);
     };
@@ -220,7 +220,7 @@ pub fn mark(window: Window, path: &Path, line: usize) -> (Option<Look>, bool) {
 
 /// How the lines of `path` in `window` are marked in the gutter: their breakpoints by line, and the line the program
 /// is paused at.
-pub fn marks(window: Window, path: &Path) -> (std::collections::HashMap<usize, Look>, Option<usize>) {
+pub fn marks(window: Workspace, path: &Path) -> (std::collections::HashMap<usize, Look>, Option<usize>) {
     let Some(panel) = super::panel::of(&window) else {
         return Default::default();
     };

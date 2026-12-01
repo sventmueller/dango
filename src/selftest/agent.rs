@@ -335,7 +335,7 @@ fn subagent_asks(controller: &WindowController, root: PathBuf, then: impl FnOnce
                 dock.is_none(),
                 format!("{dock:?}"),
             );
-            let mark = tab.tab_mark();
+            let mark = crate::host::status_colour(tab.agent_status());
             check(
                 "an AI tab that waits for the user has a red dot",
                 mark.as_deref() == Some(&*objc2_app_kit::NSColor::systemRedColor()),

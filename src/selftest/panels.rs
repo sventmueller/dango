@@ -111,7 +111,7 @@ fn opened(root: PathBuf) {
         controller.close_tab(welcome);
     }
     crate::terminal::open_tab(&controller, None);
-    TERMINAL_TAB.store(controller.selected_tab().map_or(-1, TabId::get), Ordering::SeqCst);
+    TERMINAL_TAB.store(controller.selected_tab().map_or(-1, TabId::tag), Ordering::SeqCst);
     if let Some((id, _)) = crate::terminal::inspect::latest() {
         TERMINAL.store(id, Ordering::SeqCst);
     }

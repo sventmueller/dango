@@ -1,0 +1,13 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ביטול";
+"Agenten" = "סוכנים";
+"Arbeitsbereiche" = "סביבות עבודה";
+"CI" = "CI";
+"Container" = "Containers";
+"Dateien" = "קבצים";
+"Debuggen" = "ניפוי באגים";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "לא ניתן להפעיל תהליכון: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "חיפוש";
+"Tests" = "בדיקות";

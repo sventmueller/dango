@@ -1,0 +1,13 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Отменить";
+"Agenten" = "Агенты";
+"Arbeitsbereiche" = "Рабочие области";
+"CI" = "CI";
+"Container" = "Контейнеры";
+"Dateien" = "Файлы";
+"Debuggen" = "Отладка";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Не удалось запустить поток: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Поиск";
+"Tests" = "Тесты";

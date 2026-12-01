@@ -1,0 +1,13 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuleer";
+"Agenten" = "Agents";
+"Arbeitsbereiche" = "Werkruimtes";
+"CI" = "CI";
+"Container" = "Containers";
+"Dateien" = "Bestanden";
+"Debuggen" = "Debug";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Kon geen thread starten: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Zoeken";
+"Tests" = "Tests";

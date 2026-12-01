@@ -7,7 +7,7 @@ use dispatch2::MainThreadBound;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{Change, Lane};
 use ide_ui_common::util::{main_after, main_soon};
-use ide_ui_common::window::Trust;
+use ide_ui_common::workspace_host::Trust;
 use objc2::MainThreadMarker;
 
 use crate::Agent;
@@ -128,7 +128,7 @@ impl AgentTab {
             let Ok(rebuilt) = ide_claude::history::rebuild(thread, &path) else {
                 return;
             };
-            ide_ui_common::util::give_back_memory_soon();
+            ide_core::memory::give_back_soon();
             main_soon(move || {
                 if let Some(tab) = MainThreadMarker::new().and_then(|mtm| tab.get(mtm).upgrade())
                     && tab.parking.deferred.get()

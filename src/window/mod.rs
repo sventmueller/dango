@@ -52,8 +52,9 @@ use splat_i18n::t;
 use crate::context::AppContext;
 use crate::util::{FlagGuard, guarded, main_soon};
 pub(crate) use agent_choices::{AgentChoicesCache, refresh as refresh_agent_choices};
-pub(crate) use ide_ui_common::window::TabId;
-use ide_ui_common::window::WindowId;
+pub(crate) use documents::{holds_tab, rekey_tab};
+pub(crate) use ide_ui_common::workspace_host::TabId;
+use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
 pub(crate) use notice::announce;
 pub(crate) use progress_ring::tone_color;
@@ -77,7 +78,7 @@ pub(crate) use tabs::TabKind;
 #[cfg(feature = "selftest")]
 pub(crate) use ticks::Reading as TickReading;
 
-pub(crate) use ide_ui_common::window::Panel;
+pub(crate) use ide_ui_common::workbench::Panel;
 
 /// The window controller's state, part by part.
 pub(crate) struct Ivars {
@@ -438,7 +439,11 @@ define_class!(
 
         #[unsafe(method(ideCloseTabButton:))]
         fn close_tab_button_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.close_tab(TabId::new(tag_of(sender))));
+            guarded((), || {
+                if let Some(tab) = TabId::from_tag(tag_of(sender)) {
+                    self.close_tab(tab);
+                }
+            });
         }
 
         #[unsafe(method(ideBrowserFocusAddress:))]
@@ -626,9 +631,9 @@ impl WindowController {
         self.ivars().id
     }
 
-    /// The window as the feature crates know it.
-    pub(crate) fn handle(&self) -> ide_ui_common::window::Window {
-        ide_ui_common::window::Window::new(self.id())
+    /// The window as the feature crates know it: a workspace with the same number (G6 of phase 15).
+    pub(crate) fn handle(&self) -> ide_ui_common::workspace_host::Workspace {
+        ide_ui_common::workspace_host::Workspace::new(ide_ui_common::workbench::workspace_of(self.id()))
     }
 
     pub(crate) fn context(&self) -> &Rc<AppContext> {

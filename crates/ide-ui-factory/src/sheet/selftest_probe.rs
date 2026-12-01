@@ -6,7 +6,7 @@ use crate::selftest::{SheetControl, SheetSeen, SheetTyped};
 
 impl OrderSheet {
     /// The sheet "Neuer Auftrag" on `window`, while it is open: the target of its buttons.
-    pub(crate) fn on(window: ide_ui_common::window::Window) -> Option<Retained<OrderSheet>> {
+    pub(crate) fn on(window: ide_ui_common::workspace_host::Workspace) -> Option<Retained<OrderSheet>> {
         let content = window.window()?.attachedSheet()?.contentView()?;
         find(&content)
     }

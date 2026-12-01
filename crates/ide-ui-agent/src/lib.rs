@@ -72,7 +72,7 @@ pub mod work;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use ide_ui_common::window::{AsWindow, Notices, Window};
+use ide_ui_common::workspace_host::{AsWorkspace, Notices, Workspace};
 
 pub use acp::{AcpAgent, Agent, Availability, agent_name, availability, cached_register, launch_of};
 pub use acp_install::confirm_install;
@@ -172,26 +172,30 @@ impl State {
     }
 
     /// The open AI tabs of `controller`'s window.
-    pub(crate) fn tabs_of(&self, controller: &Window) -> Vec<Rc<AgentTab>> {
+    pub(crate) fn tabs_of(&self, controller: &Workspace) -> Vec<Rc<AgentTab>> {
         self.tabs().into_iter().filter(|t| t.belongs_to(controller)).collect()
     }
 }
 
 /// Opens an AI tab with a new Claude session in the window's folder, or with the past session `resume`.
-pub fn open_tab(controller: &(impl AsWindow + ?Sized), resume: Option<Resume>) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+pub fn open_tab(controller: &(impl AsWorkspace + ?Sized), resume: Option<Resume>) -> Option<Rc<AgentTab>> {
+    let controller = &controller.as_workspace();
     open_agent(controller, Agent::Claude, resume)
 }
 
 /// Opens an AI tab with a new session of `agent` in the window's folder, or with its past session `resume`.
-pub fn open_agent(controller: &(impl AsWindow + ?Sized), agent: Agent, resume: Option<Resume>) -> Option<Rc<AgentTab>> {
-    open_agent_with(&crate::host::state(), &controller.as_window(), agent, resume)
+pub fn open_agent(
+    controller: &(impl AsWorkspace + ?Sized),
+    agent: Agent,
+    resume: Option<Resume>,
+) -> Option<Rc<AgentTab>> {
+    open_agent_with(&crate::host::state(), &controller.as_workspace(), agent, resume)
 }
 
 /// `open_agent` among the AI tabs `state` holds.
 pub(crate) fn open_agent_with(
     state: &State,
-    controller: &Window,
+    controller: &Workspace,
     agent: Agent,
     resume: Option<Resume>,
 ) -> Option<Rc<AgentTab>> {
@@ -207,10 +211,10 @@ pub(crate) fn open_agent_with(
 /// Opens the AI tab of `agent`'s past session `resume` again as the window's layout comes back, which opened no tab
 /// of it yet: a Claude session shows its conversation parked, its CLI starting once the tab comes to the front or
 /// gets a prompt.
-pub fn restore_agent(controller: &(impl AsWindow + ?Sized), agent: Agent, resume: Resume) -> Option<Rc<AgentTab>> {
+pub fn restore_agent(controller: &(impl AsWorkspace + ?Sized), agent: Agent, resume: Resume) -> Option<Rc<AgentTab>> {
     let state = crate::host::state();
     open_new(
-        &controller.as_window(),
+        &controller.as_workspace(),
         &state,
         agent,
         Some(resume),
@@ -219,7 +223,7 @@ pub fn restore_agent(controller: &(impl AsWindow + ?Sized), agent: Agent, resume
 }
 
 fn open_new(
-    controller: &Window,
+    controller: &Workspace,
     state: &State,
     agent: Agent,
     resume: Option<Resume>,
@@ -231,7 +235,7 @@ fn open_new(
 }
 
 /// Keeps `tab` among the AI tabs `state` holds, starts it with `start` and tells the window.
-fn started(controller: &Window, state: &State, tab: &Rc<AgentTab>, start: fn(&AgentTab)) {
+fn started(controller: &Workspace, state: &State, tab: &Rc<AgentTab>, start: fn(&AgentTab)) {
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
     start(tab);
     changed(state, controller);
@@ -239,10 +243,10 @@ fn started(controller: &Window, state: &State, tab: &Rc<AgentTab>, start: fn(&Ag
 
 /// Opens an AI tab with the app's own agent (E6), talking to `choice` or else to the model new threads start with.
 pub fn open_own(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     choice: Option<crate::own_agent::ModelChoice>,
 ) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let tab = AgentTab::open(controller, &state, Agent::Own, None)?;
     tab.state.borrow_mut().pick_own(choice);
@@ -253,12 +257,12 @@ pub fn open_own(
 /// Opens an AI tab with a new session of `agent` that works in `cwd`, such as a thread's worktree (I1), titled
 /// `title`.
 pub fn open_agent_in(
-    controller: &(impl AsWindow + ?Sized),
+    controller: &(impl AsWorkspace + ?Sized),
     agent: Agent,
     cwd: std::path::PathBuf,
     title: Option<&str>,
 ) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let tab = AgentTab::open_in(controller, &state, agent, cwd, None)?;
     if let Some(title) = title {
@@ -285,8 +289,8 @@ mod selftest_probe;
 pub use selftest_probe::*;
 
 /// Opens an AI tab with the agent of the "+" menu at `index`.
-pub fn open_preset(controller: &(impl AsWindow + ?Sized), index: usize) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+pub fn open_preset(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<Rc<AgentTab>> {
+    let controller = &controller.as_workspace();
     let agent = AcpAgent::presets().into_iter().nth(index)?;
     open_agent(controller, Agent::Acp(agent), None)
 }
@@ -294,7 +298,7 @@ pub fn open_preset(controller: &(impl AsWindow + ?Sized), index: usize) -> Optio
 /// Whether `agent` is installed and set up, as the menus of new tabs list only such agents: Claude's program is
 /// there, an ACP agent starts, the own agent has a provider.
 pub fn installed(agent: &Agent) -> bool {
-    let env = &ide_ui_common::window::environment(std::time::Duration::ZERO)[..];
+    let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
     match agent {
         Agent::Claude => claude_program(env).is_some(),
         Agent::Acp(acp) => matches!(
@@ -317,7 +321,7 @@ pub fn installed_presets() -> Vec<(usize, String)> {
 
 /// The agents of the "+" menu, and whether each can be opened: it is there or can be installed.
 pub fn preset_menu() -> Vec<(String, bool)> {
-    let env = &ide_ui_common::window::environment(std::time::Duration::ZERO)[..];
+    let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
     let cwd = std::path::Path::new("/");
     AcpAgent::presets()
         .into_iter()
@@ -340,7 +344,7 @@ fn get(key: AgentKey) -> Option<Rc<AgentTab>> {
 
 /// The window of the AI tab with `key`, for a dictation whose composer closed.
 #[cfg(feature = "dictation")]
-pub(crate) fn controller_of(key: AgentKey) -> Option<Window> {
+pub(crate) fn controller_of(key: AgentKey) -> Option<Workspace> {
     get(key)?.controller()
 }
 
@@ -350,12 +354,12 @@ pub fn all() -> Vec<Rc<AgentTab>> {
 }
 
 /// The AI tabs of `controller`'s window.
-pub fn of_window(controller: &(impl AsWindow + ?Sized)) -> Vec<Rc<AgentTab>> {
-    crate::host::state().tabs_of(&controller.as_window())
+pub fn of_window(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Rc<AgentTab>> {
+    crate::host::state().tabs_of(&controller.as_workspace())
 }
 
 /// The open tab that shows the agent session `session`, in `controller`'s window.
-fn find_session_in(state: &State, controller: &Window, session: &str) -> Option<Rc<AgentTab>> {
+fn find_session_in(state: &State, controller: &Workspace, session: &str) -> Option<Rc<AgentTab>> {
     state
         .agent_tabs
         .tabs
@@ -379,13 +383,13 @@ fn remove(state: &State, key: AgentKey) {
             plan::close_docs(state, &controller, key);
             changed(state, &controller);
         }
-        ide_ui_common::util::give_back_memory_soon();
+        ide_core::memory::give_back_soon();
     }
 }
 
 /// The AI tabs of `controller`'s window that work now, by title: a turn, a subagent or background work that runs.
-pub fn running_in(controller: &(impl AsWindow + ?Sized)) -> Vec<String> {
-    let controller = &controller.as_window();
+pub fn running_in(controller: &(impl AsWorkspace + ?Sized)) -> Vec<String> {
+    let controller = &controller.as_workspace();
     of_window(controller)
         .into_iter()
         .filter(|tab| works(tab))
@@ -413,38 +417,38 @@ fn works(tab: &AgentTab) -> bool {
 }
 
 /// Ends the sessions of a window that closes.
-pub fn window_closed(controller: &(impl AsWindow + ?Sized)) {
+pub fn window_closed(controller: &(impl AsWorkspace + ?Sized)) {
     let state = crate::host::state();
-    for tab in state.tabs_of(&controller.as_window()) {
+    for tab in state.tabs_of(&controller.as_workspace()) {
         remove(&state, tab.key);
     }
 }
 
 /// Tells the AI panel among those `state` holds and the activity view of `controller`'s window that sessions changed.
-fn changed(state: &State, controller: &Window) {
+fn changed(state: &State, controller: &Workspace) {
     crate::agent_panel::refresh(state, controller);
     controller.refresh_activity();
 }
 
 /// Catches up the selected tab after AppKit switches native windows or split documents.
-pub fn show_pending(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn show_pending(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     for tab in of_window(controller).iter().filter(|tab| tab.is_shown()) {
         tab.show_pending();
     }
 }
 
 /// Opens the list of `part` of the session in the AI tab the window shows.
-pub fn show_work(controller: &(impl AsWindow + ?Sized), part: crate::work::Part) {
-    let controller = &controller.as_window();
+pub fn show_work(controller: &(impl AsWorkspace + ?Sized), part: crate::work::Part) {
+    let controller = &controller.as_workspace();
     if let Some(tab) = of_window(controller).into_iter().find(|t| t.is_shown()) {
         tab.show_work(part, None);
     }
 }
 
 /// Whether the window shows an AI tab whose list of `part` has anything to show.
-pub fn can_show_work(controller: &(impl AsWindow + ?Sized), part: crate::work::Part) -> bool {
-    let controller = &controller.as_window();
+pub fn can_show_work(controller: &(impl AsWorkspace + ?Sized), part: crate::work::Part) -> bool {
+    let controller = &controller.as_workspace();
     of_window(controller)
         .into_iter()
         .find(|t| t.is_shown())
@@ -453,8 +457,8 @@ pub fn can_show_work(controller: &(impl AsWindow + ?Sized), part: crate::work::P
 
 /// Moves the keyboard focus into the composer of the selected AI tab, or back out of it (⌘Esc); opens a tab when the
 /// window has none.
-pub fn toggle_focus(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn toggle_focus(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let tabs = state.tabs_of(controller);
     if let Some(focused) = tabs.iter().find(|t| t.composer_has_focus()) {

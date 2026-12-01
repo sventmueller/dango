@@ -48,7 +48,7 @@ fn run_for(view: &dyn Editor) -> Option<Run> {
     if prettier::choose(&file, &root, &language, &setting) != Formatter::Prettier {
         return None;
     }
-    let env = ide_ui_common::window::try_environment(Duration::ZERO).unwrap_or_default();
+    let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
     let path = ide_process::tool::var(&env, "PATH");
     let (program, dir) = prettier::program(&file, &root, path)?;
     Some(Run { program, dir, file })
@@ -69,7 +69,7 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
     let id = super::next_id(state);
     state.formatting.wait(serial, id, then);
     let spawned = ide_ui_common::util::spawn("prettier", move || {
-        let env = ide_ui_common::window::environment(Duration::from_secs(10));
+        let env = ide_ui_common::workspace_host::environment(Duration::from_secs(10));
         let outcome = format_text(&run, &text, &env);
         main_soon(move || finished(&editor::state(), serial, id, revision, outcome));
     });

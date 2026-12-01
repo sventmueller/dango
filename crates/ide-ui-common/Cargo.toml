@@ -1,7 +1,7 @@
 [package]
 name = "ide-ui-common"
 version.workspace = true
-description = "What the app's AppKit parts share: control and menu helpers, main-thread hops, the system log, the AI tab's style"
+description = "What the AppKit parts of both apps share: control and menu helpers, main-thread hops, the system log, sizes and colours, and the workspace as the UI crates reach it"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

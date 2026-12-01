@@ -8,7 +8,7 @@ use std::rc::Rc;
 use ide_core::explain::Explained;
 use ide_session::{PathKind, SessionId, Signal, TurnId};
 use ide_thread::Change;
-use ide_ui_common::window::AsWindow;
+use ide_ui_common::workspace_host::AsWorkspace;
 
 use super::acp::Agent;
 use super::driven::{Attach, Driven};
@@ -17,8 +17,8 @@ use super::tab::AgentTab;
 
 /// Opens an AI tab on the running session `attach` names in `controller`'s window, or brings the window's tab on it
 /// to the front; `None` when the session is gone or has ended. `state` holds the AI tabs.
-pub fn attach(controller: &(impl AsWindow + ?Sized), state: &crate::State, attach: Attach) -> Option<Rc<AgentTab>> {
-    let controller = &controller.as_window();
+pub fn attach(controller: &(impl AsWorkspace + ?Sized), state: &crate::State, attach: Attach) -> Option<Rc<AgentTab>> {
+    let controller = &controller.as_workspace();
     let open = (state.agent_tabs.tabs.borrow().iter())
         .find(|tab| tab.belongs_to(controller) && tab.driven_session() == Some(attach.session))
         .cloned();

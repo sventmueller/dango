@@ -9,7 +9,7 @@ use dispatch2::MainThreadBound;
 use ide_core::lane::{Answer, DISK};
 use ide_core::signpost;
 use ide_document::{DiskCheck, Document};
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 

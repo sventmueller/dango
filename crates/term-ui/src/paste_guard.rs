@@ -9,8 +9,8 @@ use splat_i18n::{t, tf};
 use term_session::paste::{PasteRisk, paste_risk};
 
 use super::view::TerminalView;
-use crate::kit::{guarded, ns};
 use crate::session::Process;
+use ide_ui_common::util::{guarded, ns};
 
 /// How many lines of the text the sheet shows, and how many characters of each.
 const PREVIEW_LINES: usize = 6;
@@ -99,7 +99,7 @@ impl TerminalView {
 
 /// The text's start in the terminal's kind of face, as the sheet shows it below its explanation.
 fn preview_view(mtm: objc2::MainThreadMarker, text: &str) -> Retained<objc2_app_kit::NSView> {
-    let label = crate::kit::label(mtm, &preview(text));
+    let label = ide_ui_common::util::label(mtm, &preview(text));
     label.setFont(Some(&objc2_app_kit::NSFont::monospacedSystemFontOfSize_weight(
         objc2_app_kit::NSFont::smallSystemFontSize(),
         0.0,

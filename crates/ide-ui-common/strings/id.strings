@@ -1,0 +1,13 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Batalkan";
+"Agenten" = "Agen";
+"Arbeitsbereiche" = "Ruang Kerja";
+"CI" = "CI";
+"Container" = "Container";
+"Dateien" = "File";
+"Debuggen" = "Debug";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Tidak dapat memulai thread: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Pencarian";
+"Tests" = "Tes";

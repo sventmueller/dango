@@ -11,7 +11,7 @@ use ide_core::explain::Explained;
 use ide_factory::event::PromptKind;
 use ide_factory::workflow::{TEMPLATE_DIR, WORKFLOW_FILE};
 use ide_ui_common::util::{guarded, ns, set_action};
-use ide_ui_common::window::Files;
+use ide_ui_common::workspace_host::Files;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};

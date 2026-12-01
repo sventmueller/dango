@@ -8,7 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use ide_factory::OrderId;
 use ide_factory::station::Station;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{TabDecor, TabId, TabKind, Tabs};
+use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -280,7 +280,7 @@ impl BoardTab {
     }
 
     /// Its window.
-    pub(crate) fn window(&self) -> ide_ui_common::window::Window {
+    pub(crate) fn window(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }
 
@@ -304,8 +304,8 @@ impl BoardTab {
         if self.ivars().waits.replace(Some(waits)) != Some(waits)
             && let Some(tab) = self.tab()
         {
-            let red = NSColor::systemRedColor();
-            self.ivars().target.window().set_tab_status(tab, waits.then_some(&*red));
+            let status = if waits { AgentStatus::Waiting } else { AgentStatus::Idle };
+            self.ivars().target.window().set_tab_status(tab, status);
         }
         let away = !ui::on_screen(self);
         self.ivars().stale.set(away);

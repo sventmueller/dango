@@ -1,6 +1,6 @@
 //! How an AI tab's session runs: starting it, the events that come from it, and what changes of its status set off.
 
-use ide_ui_common::window::{Notices, Trust};
+use ide_ui_common::workspace_host::{Notices, Trust};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -51,13 +51,13 @@ impl AgentTab {
         let mut thread = self.snapshot();
         thread.apply_all(super::waiting::hidden(self.state.borrow().queue()));
         if let Err(why) = ide_ui_common::util::spawn("claude-start", move || {
-            let env = ide_ui_common::window::environment(Duration::from_secs(15));
+            let env = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
             let exe = source::find_claude(&env);
             let git = crate::host::host().git();
             let thread = match transcript {
                 Some(path) if thread.entries(&ide_thread::Lane::Main).is_empty() => {
                     let rebuilt = ide_claude::history::rebuild(thread.clone(), &path).unwrap_or(thread);
-                    ide_ui_common::util::give_back_memory_soon();
+                    ide_core::memory::give_back_soon();
                     rebuilt
                 }
                 _ => thread,

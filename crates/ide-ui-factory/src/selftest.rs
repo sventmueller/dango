@@ -2,39 +2,39 @@
 
 use std::rc::Rc;
 
-use ide_ui_common::window::{Tabs, Window};
+use ide_ui_common::workspace_host::{Tabs, Workspace};
 
 use crate::host::State;
 
 /// What the Leitstand panel of `window` shows.
-pub fn panel(window: Window, state: &Rc<State>) -> Option<PanelSeen> {
+pub fn panel(window: Workspace, state: &Rc<State>) -> Option<PanelSeen> {
     state.panels.of(window).map(|panel| panel.seen())
 }
 
 /// What each row of the Leitstand panel of `window` shows, its view made as scrolling it into sight does.
-pub fn panel_rows(window: Window, state: &Rc<State>) -> Option<Vec<PanelRowSeen>> {
+pub fn panel_rows(window: Workspace, state: &Rc<State>) -> Option<Vec<PanelRowSeen>> {
     state.panels.of(window).map(|panel| panel.rows_seen())
 }
 
 /// What the sheet "Neuer Auftrag" on `window` shows, while it is open.
-pub fn order_sheet(window: Window) -> Option<SheetSeen> {
+pub fn order_sheet(window: Workspace) -> Option<SheetSeen> {
     crate::sheet::OrderSheet::on(window).map(|sheet| sheet.seen())
 }
 
 /// Fills the fields of the sheet "Neuer Auftrag" on `window` with `typed`, as the user types; whether it is open.
-pub fn type_into_order_sheet(window: Window, typed: &SheetTyped) -> bool {
+pub fn type_into_order_sheet(window: Workspace, typed: &SheetTyped) -> bool {
     crate::sheet::OrderSheet::on(window)
         .inspect(|sheet| sheet.type_in(typed))
         .is_some()
 }
 
 /// Clicks `control` of the sheet "Neuer Auftrag" on `window`; whether the sheet is open and has it.
-pub fn press_order_sheet(window: Window, control: SheetControl) -> bool {
+pub fn press_order_sheet(window: Workspace, control: SheetControl) -> bool {
     crate::sheet::OrderSheet::on(window).is_some_and(|sheet| sheet.press(control))
 }
 
 /// What the Leitstand tab of `window` shows, while it has one.
-pub fn board(window: Window, state: &Rc<State>) -> Option<BoardSeen> {
+pub fn board(window: Workspace, state: &Rc<State>) -> Option<BoardSeen> {
     let tab = window.tab_with_key(crate::board::TAB_KEY)?;
     state
         .boards
@@ -45,7 +45,7 @@ pub fn board(window: Window, state: &Rc<State>) -> Option<BoardSeen> {
 }
 
 /// Opens the figures' section of the Leitstand tab of `window`; whether the window has the tab.
-pub fn open_metrics(window: Window, state: &Rc<State>) -> bool {
+pub fn open_metrics(window: Workspace, state: &Rc<State>) -> bool {
     let Some(tab) = window.tab_with_key(crate::board::TAB_KEY) else {
         return false;
     };
@@ -54,7 +54,7 @@ pub fn open_metrics(window: Window, state: &Rc<State>) -> bool {
 }
 
 /// What the tab of the order `order` in `window` shows, while the window has it.
-pub fn order(window: Window, state: &Rc<State>, order: &ide_factory::OrderId) -> Option<OrderSeen> {
+pub fn order(window: Workspace, state: &Rc<State>, order: &ide_factory::OrderId) -> Option<OrderSeen> {
     let key = crate::order::tab_key(order);
     let tab = window.tab_with_key(&key)?;
     state
@@ -67,7 +67,7 @@ pub fn order(window: Window, state: &Rc<State>, order: &ide_factory::OrderId) ->
 
 /// Runs `command` in the tab of the order `order` in `window` as its button does; whether the window has the tab.
 pub fn press_order(
-    window: Window,
+    window: Workspace,
     state: &Rc<State>,
     order: &ide_factory::OrderId,
     command: crate::model::detail::Command,
@@ -86,7 +86,7 @@ pub fn press_order(
 }
 
 /// The dialog "Software Factory für <Ordner>" open on `window`.
-fn project_sheet(window: Window, state: &Rc<State>) -> Option<objc2::rc::Retained<crate::project::ProjectSheet>> {
+fn project_sheet(window: Workspace, state: &Rc<State>) -> Option<objc2::rc::Retained<crate::project::ProjectSheet>> {
     state
         .projects
         .live()
@@ -95,17 +95,17 @@ fn project_sheet(window: Window, state: &Rc<State>) -> Option<objc2::rc::Retaine
 }
 
 /// What each row of the dialog "Software Factory für <Ordner>" on `window` shows, while it is open.
-pub fn project(window: Window, state: &Rc<State>) -> Option<Vec<ProjectRowSeen>> {
+pub fn project(window: Workspace, state: &Rc<State>) -> Option<Vec<ProjectRowSeen>> {
     project_sheet(window, state).map(|sheet| sheet.seen())
 }
 
 /// Presses "Auf Vorgabe zurücksetzen" of `value` in the dialog on `window`; whether the button could be pressed.
-pub fn reset_project_value(window: Window, state: &Rc<State>, value: crate::model::settings::ProjectValue) -> bool {
+pub fn reset_project_value(window: Workspace, state: &Rc<State>, value: crate::model::settings::ProjectValue) -> bool {
     project_sheet(window, state).is_some_and(|sheet| sheet.press_reset(value))
 }
 
 /// Presses "Sichern" in the dialog on `window`; whether it was open.
-pub fn save_project(window: Window, state: &Rc<State>) -> bool {
+pub fn save_project(window: Workspace, state: &Rc<State>) -> bool {
     project_sheet(window, state)
         .inspect(|sheet| sheet.press_save())
         .is_some()

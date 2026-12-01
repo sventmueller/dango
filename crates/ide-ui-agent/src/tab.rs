@@ -28,7 +28,7 @@ use super::target::AgentTarget;
 use super::timeline::Timeline;
 use super::{overlay, ui};
 use ide_ui_common::util::{activate, auto_layout, guarded, main_soon};
-use ide_ui_common::window::{Notices, TabDecor, TabId, TabKind, Tabs, Window};
+use ide_ui_common::workspace_host::{AgentStatus, Notices, TabDecor, TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -124,7 +124,7 @@ pub struct AgentTab {
     /// The agent the tab runs, for good.
     pub(super) agent: Agent,
     pub(super) mtm: MainThreadMarker,
-    pub(super) controller: Window,
+    pub(super) controller: Workspace,
     pub(super) tab_id: std::cell::Cell<Option<TabId>>,
     pub(super) cwd: PathBuf,
     pub(super) thread_id: ThreadId,
@@ -177,7 +177,7 @@ impl Drop for AgentTab {
 impl AgentTab {
     /// A new tab in `controller`'s window running `agent`, not started yet; `state` holds the AI tabs.
     pub(crate) fn open(
-        controller: &Window,
+        controller: &Workspace,
         state: &crate::State,
         agent: Agent,
         resume: Option<Resume>,
@@ -188,7 +188,7 @@ impl AgentTab {
 
     /// A new tab in `controller`'s window running `agent` in `cwd`, such as a thread's worktree, not started yet.
     pub(crate) fn open_in(
-        controller: &Window,
+        controller: &Workspace,
         state: &crate::State,
         agent: Agent,
         cwd: PathBuf,
@@ -207,7 +207,7 @@ impl AgentTab {
     /// A tab in `controller`'s window on `thread` of `agent` in `cwd`, whose session `source` runs; `agents` holds the
     /// AI tabs and the app's session registry.
     pub(super) fn build(
-        controller: &Window,
+        controller: &Workspace,
         agents: &crate::State,
         agent: Agent,
         cwd: PathBuf,
@@ -365,7 +365,7 @@ impl AgentTab {
     }
 
     /// Adds the tab to the window's tab bar and shows it as `state` has the app's part of it.
-    pub(super) fn add_to_window(&self, state: &crate::State, controller: &Window) {
+    pub(super) fn add_to_window(&self, state: &crate::State, controller: &Workspace) {
         let view: Retained<NSView> = self.root();
         let id = controller.add_tab(TabKind::Agent, Some(self.tab_key()), self.agent.name(), view);
         self.tab_id.set(id);
@@ -394,11 +394,11 @@ impl AgentTab {
         &self.timeline
     }
 
-    pub(crate) fn controller(&self) -> Option<Window> {
+    pub(crate) fn controller(&self) -> Option<Workspace> {
         self.controller.load()
     }
 
-    pub(crate) fn belongs_to(&self, controller: &Window) -> bool {
+    pub(crate) fn belongs_to(&self, controller: &Workspace) -> bool {
         self.controller.is_open() && self.controller == *controller
     }
 
@@ -648,18 +648,18 @@ impl AgentTab {
         let (Some(controller), Some(tab)) = (self.controller(), self.tab_id.get()) else {
             return;
         };
-        controller.set_tab_status(tab, self.tab_mark().as_deref());
+        controller.set_tab_status(tab, self.agent_status());
     }
 
-    /// The colour of the dot on the tab: green while the agent, one of its subagents or its background work runs, red
-    /// while it waits for the user, none when idle (E71).
-    pub fn tab_mark(&self) -> Option<Retained<NSColor>> {
+    /// What the dot on the tab shows: running while the agent, one of its subagents or its background work runs,
+    /// waiting while it waits for the user, idle otherwise (E71).
+    pub fn agent_status(&self) -> AgentStatus {
         let state = self.state.borrow();
         match state.status() {
-            Status::Running => Some(NSColor::systemGreenColor()),
-            Status::RequiresAction => Some(NSColor::systemRedColor()),
-            Status::Idle if delegates(state.thread()) => Some(NSColor::systemGreenColor()),
-            Status::Idle => None,
+            Status::Running => AgentStatus::Running,
+            Status::RequiresAction => AgentStatus::Waiting,
+            Status::Idle if delegates(state.thread()) => AgentStatus::Running,
+            Status::Idle => AgentStatus::Idle,
         }
     }
 

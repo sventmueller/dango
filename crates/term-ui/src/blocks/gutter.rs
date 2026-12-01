@@ -12,7 +12,7 @@ use term_render::render::{INSET_X, INSET_Y};
 use term_session::session::BlocksView;
 
 use super::model::{self, Gutter};
-use crate::kit::guarded;
+use ide_ui_common::util::guarded;
 
 /// The width of the bar in the gutter.
 const BAR: f64 = 3.0;

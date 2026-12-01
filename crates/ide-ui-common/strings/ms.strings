@@ -1,0 +1,13 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Batal";
+"Agenten" = "Ejen";
+"Arbeitsbereiche" = "Ruang Kerja";
+"CI" = "CI";
+"Container" = "Container";
+"Dateien" = "Fail";
+"Debuggen" = "Nyahpepijat";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Tidak dapat memulakan bebenang: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Carian";
+"Tests" = "Ujian";

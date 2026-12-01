@@ -66,7 +66,7 @@ impl Metal {
     fn in_front(view: &TerminalView) -> bool {
         !view.isHiddenOrHasHiddenAncestor()
             && view.window().is_some_and(|window| {
-                crate::kit::window_in_front(&window)
+                ide_ui_common::util::window_in_front(&window)
                     && window.occlusionState().contains(NSWindowOcclusionState::Visible)
             })
     }

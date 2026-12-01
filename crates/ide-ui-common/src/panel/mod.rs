@@ -25,16 +25,19 @@ pub use items::{RowItem, RowItems};
 pub use list::*;
 pub use outline::{Nesting, PanelOutline};
 
-/// How far a title's buttons keep from the sidebar's trailing edge.
-pub const ACCESSORY_INSET: f64 = 6.0;
+/// How far a title's buttons keep from the sidebar's trailing edge, so that the last symbol ends where the panel's
+/// content does.
+pub const ACCESSORY_INSET: f64 = 4.0;
 /// The size of the symbols of every panel's title buttons.
-pub(crate) const HEADER_POINTS: f64 = 14.0;
+pub(crate) const HEADER_POINTS: f64 = 13.0;
+/// The side of a title button's square, which makes symbols of any width sit evenly and easy to hit.
+pub(crate) const HEADER_BUTTON: f64 = 22.0;
 /// The room between a panel's title buttons.
-pub(crate) const HEADER_SPACING: f64 = 2.0;
+pub(crate) const HEADER_SPACING: f64 = 0.0;
 /// `NSAccessibilityPriorityHigh`, which interrupts what VoiceOver is reading.
 const HIGH_PRIORITY: i64 = 90;
 
-/// A row for a panel's title buttons, as close together as every panel has them.
+/// A row for a panel's title buttons, spaced as every panel has them.
 pub fn header_row(mtm: MainThreadMarker) -> Retained<NSStackView> {
     let row = NSStackView::new(mtm);
     row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
@@ -53,6 +56,12 @@ pub fn header_button(
 ) -> Retained<NSButton> {
     let button = crate::ui_size::symbol_button(mtm, name, title, HEADER_POINTS, target, action);
     button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    button.setTranslatesAutoresizingMaskIntoConstraints(false);
+    for side in [button.widthAnchor(), button.heightAnchor()] {
+        let side = side.constraintEqualToConstant(HEADER_BUTTON);
+        crate::ui_size::follow_length(&side, HEADER_BUTTON);
+        side.setActive(true);
+    }
     set_label(&button, Some(title));
     button
 }

@@ -275,7 +275,7 @@ pub fn config(
             &[&choice.endpoint],
         ))
     })?;
-    let environment = ide_ui_common::window::environment(Duration::from_secs(15));
+    let environment = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
     let http = Http::new();
     let workspace = Workspace::new(root, environment.clone(), Supervisor::global().clone(), http.clone())
         .map_err(|e| Explained(format!("{}: {}", root.display(), e.explain())))?

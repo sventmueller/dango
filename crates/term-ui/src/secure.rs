@@ -6,7 +6,7 @@ use std::cell::Cell;
 use objc2::DefinedClass;
 use objc2_foundation::NSUserDefaults;
 
-use crate::kit::ns;
+use ide_ui_common::util::ns;
 
 /// The defaults key that keeps the user's choice across launches.
 const DEFAULTS_KEY: &str = "SecureKeyboardEntry";

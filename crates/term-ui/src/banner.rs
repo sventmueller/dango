@@ -10,7 +10,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::t;
 
-use crate::kit::{label, ns, pin_edges, set_action, symbol, symbol_button};
+use ide_ui_common::util::{label, ns, pin_edges, set_action, symbol, symbol_button};
 
 pub(crate) struct Banner {
     root: Retained<NSView>,
@@ -38,7 +38,7 @@ impl Banner {
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(crate::kit::space::M);
+        row.setSpacing(ide_ui_common::style::space::M);
         row.setEdgeInsets(NSEdgeInsets {
             top: 5.0,
             left: 10.0,
@@ -78,8 +78,8 @@ impl Banner {
         let line = NSBox::new(mtm);
         line.setBoxType(NSBoxType::Separator);
         root.addSubview(&line);
-        crate::kit::pin_sides(&line, &root, 0.0);
-        crate::kit::activate([line.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor())]);
+        ide_ui_common::util::pin_sides(&line, &root, 0.0);
+        ide_ui_common::util::activate([line.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor())]);
         root.setHidden(true);
         Banner { root, message }
     }

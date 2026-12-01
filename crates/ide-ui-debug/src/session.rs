@@ -3,7 +3,10 @@
 //! no session starts by itself, also not after a restart (Review C18).
 
 use ide_core::explain::Explained;
-use ide_ui_common::window::{Inspector, Notices, Tabs, Trust};
+use ide_ui_common::{
+    workbench::Inspector,
+    workspace_host::{Notices, Tabs, Trust},
+};
 use std::time::Duration;
 
 use ide_dap::kept::ConsoleKind;
@@ -75,7 +78,7 @@ impl DebugPanel {
         let trusted = self.controller().is_some_and(|c| c.is_trusted());
         let variables = ide_dap::Variables {
             workspace_folder: self.root().to_path_buf(),
-            env: ide_ui_common::window::environment(std::time::Duration::ZERO),
+            env: ide_ui_common::workspace_host::environment(std::time::Duration::ZERO),
             ..ide_dap::Variables::default()
         };
         let (entries, problem) = match ide_dap::launch_configs(self.root(), trusted, &variables) {
@@ -213,7 +216,7 @@ impl DebugPanel {
         let (panel, root) = (self.id(), self.root().to_path_buf());
         let trusted = self.controller().is_some_and(|c| c.is_trusted());
         self.launch(name, origin, move |setup, cancel, line, events| {
-            let env = ide_ui_common::window::environment(ENVIRONMENT_WAIT);
+            let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
             let adapters = Adapters::new(Supervisor::global(), env);
             let config = make(&adapters, &root, trusted, cancel, line)?;
             let (adapter, config) = ide_dap::prepare(&adapters, &root, trusted, config, cancel, line).map_err(|e| {
@@ -610,7 +613,7 @@ impl DebugPanel {
         let panel = self.id();
         self.ivars().links.borrow_mut().picking = Some(Box::new(then));
         let listed = ide_ui_common::util::spawn("debug-processes", move || {
-            let env = ide_ui_common::window::environment(ENVIRONMENT_WAIT);
+            let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
             let found = ide_dap::processes(Supervisor::global(), &env).unwrap_or_default();
             main_soon(move || with_panel(panel, |p| super::sheets::show_processes(p, found)));
         });
@@ -649,7 +652,7 @@ impl DebugPanel {
             .sheet(&window, move |response| {
                 if first(response) {
                     let installing = ide_ui_common::util::spawn("debug-install", move || {
-                        let env = ide_ui_common::window::environment(ENVIRONMENT_WAIT);
+                        let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
                         let adapters = Adapters::new(Supervisor::global(), env);
                         let done = adapters.install(
                             ide_dap::Install::JsDebug,

@@ -4,7 +4,6 @@ mod appkit;
 mod guard;
 mod layout;
 pub mod live;
-mod memory;
 mod observe;
 mod own_symbol;
 pub mod stall;
@@ -19,8 +18,17 @@ pub(crate) use guard::UndoGroupGuard;
 pub use guard::{FlagGuard, OnDrop, with_editing};
 pub use ide_core::main_thread::{after_frame, guarded, main_after, main_on_run_loop, main_soon};
 pub use layout::{activate, auto_layout, center_in, center_y, fixed_size, pin_edges, pin_inset, pin_sides};
-pub use memory::give_back_memory_soon;
-pub use observe::{Observation, observe};
+pub use observe::{Observation, observe, observe_window_visibility};
 pub use own_symbol::{FACTORY_SYMBOL, is_own_symbol, own_symbol_in};
 pub use thread::{Joined, spawn, spawn_joined, spawn_with};
 pub use undo::undo_step;
+
+/// Whether `window` can show its contents. AppKit counts the tabs behind the selected tab as visible.
+pub fn window_in_front(window: &objc2_app_kit::NSWindow) -> bool {
+    window.isVisible()
+        && !window.isMiniaturized()
+        && window
+            .tabGroup()
+            .and_then(|group| group.selectedWindow())
+            .is_none_or(|selected| std::ptr::eq(&*selected, window))
+}

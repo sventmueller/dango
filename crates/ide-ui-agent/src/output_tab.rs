@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use dispatch2::MainThreadBound;
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, label, main_after, main_soon, ns, pin_edges, pin_sides, set_action, with_editing};
-use ide_ui_common::window::{Files, TabKind, Tabs};
+use ide_ui_common::workspace_host::{Files, TabKind, Tabs};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};

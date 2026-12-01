@@ -1,0 +1,13 @@
+/* Vietnamese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Hủy";
+"Agenten" = "Tác nhân";
+"Arbeitsbereiche" = "Không gian làm việc";
+"CI" = "CI";
+"Container" = "Container";
+"Dateien" = "Tệp";
+"Debuggen" = "Gỡ lỗi";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Không thể khởi động luồng: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Tìm kiếm";
+"Tests" = "Kiểm thử";

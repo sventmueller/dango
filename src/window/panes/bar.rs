@@ -177,7 +177,7 @@ impl PaneTab {
             Some(target),
             sel!(ideCloseTabButton:),
         );
-        close.setTag(id.get());
+        close.setTag(id.tag());
         let status = NSImageView::new(mtm);
         status.setImage(symbol("circle.fill", "").as_deref());
         status.setHidden(true);

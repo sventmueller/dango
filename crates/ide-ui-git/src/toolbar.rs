@@ -11,7 +11,7 @@ use splat_i18n::{t, tf};
 use super::model::Phase;
 use super::panel::GitPanel;
 use ide_ui_common::util::{ns, symbol};
-use ide_ui_common::window::{AsWindow, Window};
+use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 
 /// The identifier of the branch's toolbar item.
 pub const TOOLBAR_ID: &str = "ide.branch";
@@ -19,12 +19,12 @@ pub const TOOLBAR_ID: &str = "ide.branch";
 pub(super) struct Shown {
     item: Weak<NSToolbarItem>,
     popup: Weak<NSPopUpButton>,
-    controller: Window,
+    controller: Workspace,
 }
 
 /// The toolbar item of `controller`'s window, filled from its Git panel once that read the repository.
-pub fn toolbar_item(controller: &(impl AsWindow + ?Sized)) -> Retained<NSToolbarItem> {
-    let controller = &controller.as_window();
+pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSToolbarItem> {
+    let controller = &controller.as_workspace();
     let mtm = controller.mtm();
     let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), &ns(TOOLBAR_ID));
     let popup = NSPopUpButton::initWithFrame_pullsDown(

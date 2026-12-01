@@ -11,7 +11,10 @@ use super::panel::{GitPanel, with_panel};
 use super::text::{Problem, problem};
 use super::work;
 use ide_ui_common::util::main_after;
-use ide_ui_common::window::{Panel, Panels, Trust, Window};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::{Trust, Workspace},
+};
 
 /// How long changes on disk gather before the panel reads git again.
 const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -21,7 +24,7 @@ const AGE_INTERVAL: Duration = Duration::from_secs(60);
 
 impl GitPanel {
     /// Builds the panel for `controller`'s folder, puts it on the Git page and starts reading the repository.
-    pub(crate) fn attach(controller: &Window) {
+    pub(crate) fn attach(controller: &Workspace) {
         let Some(root) = controller.project_root() else { return };
         let root = root.canonicalize().unwrap_or(root);
         let state = crate::host::state();

@@ -232,7 +232,13 @@ fn key_equivalent(name: &str) -> String {
         (_, Some(n)) => char::from_u32(objc2_app_kit::NSF1FunctionKey + n - 1).map_or_else(String::new, String::from),
         ("escape", _) => "\u{1b}".into(),
         ("space", _) => " ".into(),
-        ("return", _) => "\r".into(),
+        ("return" | "enter", _) => "\r".into(),
+        ("backspace", _) => "\u{8}".into(),
+        ("delete", _) => char::from_u32(objc2_app_kit::NSDeleteFunctionKey).map_or_else(String::new, String::from),
+        ("home", _) => char::from_u32(objc2_app_kit::NSHomeFunctionKey).map_or_else(String::new, String::from),
+        ("end", _) => char::from_u32(objc2_app_kit::NSEndFunctionKey).map_or_else(String::new, String::from),
+        ("pageup", _) => char::from_u32(objc2_app_kit::NSPageUpFunctionKey).map_or_else(String::new, String::from),
+        ("pagedown", _) => char::from_u32(objc2_app_kit::NSPageDownFunctionKey).map_or_else(String::new, String::from),
         ("tab", _) => "\t".into(),
         ("up", _) => char::from_u32(objc2_app_kit::NSUpArrowFunctionKey).map_or_else(String::new, String::from),
         ("down", _) => char::from_u32(objc2_app_kit::NSDownArrowFunctionKey).map_or_else(String::new, String::from),
@@ -242,7 +248,7 @@ fn key_equivalent(name: &str) -> String {
     }
 }
 
-/// A menu item with a key equivalent written like `alt+cmd+p`; see `ide_core::keymap`.
+/// A menu item with a key equivalent written like `alt+cmd+p`, as both apps' settings write shortcuts.
 pub fn item(mtm: MainThreadMarker, title: &str, action: Option<Sel>, key: &str) -> Retained<NSMenuItem> {
     assert!(
         action.is_none_or(|action| arguments_of(action) <= 1),
@@ -255,24 +261,39 @@ pub fn item(mtm: MainThreadMarker, title: &str, action: Option<Sel>, key: &str) 
     item
 }
 
-/// Gives `item` the key equivalent written like `alt+cmd+p`, or takes its key equivalent away for an empty one.
+/// Gives `item` the key equivalent written like `alt+cmd+p`, or takes its key equivalent away for an empty one or one
+/// that names an unknown modifier.
 pub fn set_shortcut(item: &NSMenuItem, key: &str) {
-    let (modifiers, equivalent) = ide_core::keymap::split(key).unwrap_or((vec![], ""));
-    let equivalent = key_equivalent(equivalent);
-    let mut mask = NSEventModifierFlags::empty();
-    for modifier in modifiers {
-        mask |= match modifier {
-            "cmd" => NSEventModifierFlags::Command,
-            "shift" => NSEventModifierFlags::Shift,
-            "alt" => NSEventModifierFlags::Option,
-            "ctrl" => NSEventModifierFlags::Control,
-            _ => NSEventModifierFlags::empty(),
-        };
-    }
+    let (mask, equivalent) = chord(key).unwrap_or((NSEventModifierFlags::empty(), String::new()));
     item.setKeyEquivalent(&ns(&equivalent));
     if !equivalent.is_empty() {
         item.setKeyEquivalentModifierMask(mask);
     }
+}
+
+/// The modifiers and the key equivalent of `shortcut`, in any case and with the modifiers' other names (`command`,
+/// `option`, `⌘` and so on); the key may be `+`.
+fn chord(shortcut: &str) -> Option<(NSEventModifierFlags, String)> {
+    let lower = shortcut.trim().to_lowercase();
+    let (modifiers, key) = match lower.strip_suffix("++") {
+        Some(rest) => (rest, "+"),
+        None if lower == "+" => ("", "+"),
+        None => lower.rsplit_once('+').unwrap_or(("", &lower)),
+    };
+    if key.is_empty() {
+        return None;
+    }
+    let mut mask = NSEventModifierFlags::empty();
+    for modifier in modifiers.split('+').filter(|m| !m.is_empty()) {
+        mask |= match modifier {
+            "cmd" | "command" | "super" | "⌘" => NSEventModifierFlags::Command,
+            "shift" | "⇧" => NSEventModifierFlags::Shift,
+            "alt" | "opt" | "option" | "⌥" => NSEventModifierFlags::Option,
+            "ctrl" | "control" | "⌃" => NSEventModifierFlags::Control,
+            _ => return None,
+        };
+    }
+    Some((mask, key_equivalent(key)))
 }
 
 /// A menu item whose tag tells its action which of several things it means.
@@ -313,6 +334,18 @@ mod tests {
         assert_eq!(key_equivalent("left"), "\u{f702}");
         assert_eq!(key_equivalent("f"), "f");
         assert_eq!(key_equivalent("'"), "'");
+        assert_eq!(key_equivalent("pageup"), "\u{f72c}");
+    }
+
+    #[test]
+    fn a_shortcut_reads_in_any_spelling_of_its_modifiers() {
+        let command_shift = NSEventModifierFlags::Command | NSEventModifierFlags::Shift;
+        assert_eq!(chord("cmd+shift+t"), Some((command_shift, "t".into())));
+        assert_eq!(chord("Command+⇧+T"), Some((command_shift, "t".into())));
+        assert_eq!(chord("cmd++"), Some((NSEventModifierFlags::Command, "+".into())));
+        assert_eq!(chord("+"), Some((NSEventModifierFlags::empty(), "+".into())));
+        assert_eq!(chord("hyper+t"), None);
+        assert_eq!(chord("cmd+"), None);
     }
 
     #[test]

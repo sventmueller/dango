@@ -22,7 +22,7 @@ use super::{LspState, server_of, text};
 use crate::editor::Editor;
 use crate::host as editor;
 use ide_ui_common::util::{activate, guarded, item, label, main_soon, ns, set_action};
-use ide_ui_common::window::{Files, Window, WindowId};
+use ide_ui_common::workspace_host::{Files, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -173,13 +173,13 @@ fn go(view: &dyn Editor, location: &Location) {
     let Some(path) = ide_lsp::uri::to_path(&location.uri) else {
         return;
     };
-    let Some(window) = view.window_id() else { return };
+    let Some(window) = view.workspace_id() else { return };
     open_at(window, &path, location.range);
 }
 
 /// Opens `path` in the window `window`, or brings its editor forward, and selects `range`.
-pub fn open_at(window: WindowId, path: &Path, range: LspRange) -> bool {
-    Window::new(window).open_file(path);
+pub fn open_at(window: WorkspaceId, path: &Path, range: LspRange) -> bool {
+    Workspace::new(window).open_file(path);
     let Some(target) = editor::editor_in(window, path) else {
         return editor::when_editor_ready(window, path, Box::new(move |target| select_at(&*target, range)));
     };
@@ -199,7 +199,7 @@ fn select_at(target: &dyn Editor, range: LspRange) {
 
 /// Shows `path` with `selection` in the window of `folder`, as a server may ask.
 pub(crate) fn show(folder: &Path, path: &Path, selection: Option<LspRange>) -> bool {
-    let Some(window) = Window::for_project(folder) else {
+    let Some(window) = ide_ui_common::workbench::for_project(folder) else {
         return false;
     };
     open_at(window.id(), path, selection.unwrap_or_default())
@@ -313,7 +313,7 @@ struct Entry {
 
 pub(crate) struct SheetIvars {
     /// The window it shows over, by its id.
-    window: WindowId,
+    window: WorkspaceId,
     entries: RefCell<Vec<Entry>>,
     sheet: RefCell<Option<Retained<NSPanel>>>,
     table: RefCell<Option<Retained<NSTableView>>>,
@@ -417,7 +417,7 @@ fn entries(
 /// Lists `locations` in a sheet of `view`'s window; Return or a double click goes to one. The lines of files no
 /// editor shows are read on the disk lane first.
 fn list(view: &dyn Editor, title: &str, mut locations: Vec<Location>) {
-    if view.window_id().is_none() {
+    if view.workspace_id().is_none() {
         return;
     }
     let root = view.project_root().unwrap_or_default();
@@ -459,7 +459,7 @@ fn list(view: &dyn Editor, title: &str, mut locations: Vec<Location>) {
 }
 
 fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) {
-    let (Some(id), Some(window)) = (view.window_id(), view.window()) else {
+    let (Some(id), Some(window)) = (view.workspace_id(), view.window()) else {
         return;
     };
     let mtm = view.mtm();

@@ -1,0 +1,13 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Odustani";
+"Agenten" = "Agenti";
+"Arbeitsbereiche" = "Radni prostori";
+"CI" = "CI";
+"Container" = "Kontejneri";
+"Dateien" = "Datoteke";
+"Debuggen" = "Otklanjanje pogrešaka";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nije moguće pokrenuti dretvu: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Pretraga";
+"Tests" = "Testovi";

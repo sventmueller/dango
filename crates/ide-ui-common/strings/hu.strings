@@ -1,0 +1,13 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Mégsem";
+"Agenten" = "Ügynökök";
+"Arbeitsbereiche" = "Munkaterületek";
+"CI" = "CI";
+"Container" = "Konténerek";
+"Dateien" = "Fájlok";
+"Debuggen" = "Hibakeresés";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nem sikerült szálat indítani: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Keresés";
+"Tests" = "Tesztek";

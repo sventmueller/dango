@@ -21,7 +21,7 @@ use term_session::session::{BlocksView, ShownBlock};
 
 use super::gutter::{self, Fill, FillView, GutterView};
 use super::model::{self, Gutter};
-use crate::kit::{guarded, label, ns, set_action, symbol_button};
+use ide_ui_common::util::{guarded, label, ns, set_action, symbol_button};
 
 /// Room kept free at the right edge for the scrollbar.
 const RIGHT: f64 = 18.0;
@@ -105,7 +105,7 @@ define_class!(
             guarded((), || {
                 let copied = self.with_hovered(|view, id| view.copy_block_output(Some(id))).unwrap_or(false);
                 if copied && let Some(button) = sender.and_then(|sender| sender.downcast_ref::<NSButton>()) {
-                    crate::kit::acknowledge(button, "checkmark", t("Kopiert"));
+                    ide_ui_common::util::acknowledge(button, "checkmark", t("Kopiert"));
                 }
             });
         }
@@ -157,7 +157,7 @@ fn material_behind(mtm: MainThreadMarker, bar: &NSStackView) {
         layer.setBorderColor(Some(&NSColor::separatorColor().CGColor()));
     }
     bar.addSubview_positioned_relativeTo(&material, objc2_app_kit::NSWindowOrderingMode::Below, None);
-    crate::kit::pin_edges(&material, bar);
+    ide_ui_common::util::pin_edges(&material, bar);
 }
 
 fn rounded(view: &NSView, background: &NSColor) {
@@ -200,7 +200,7 @@ impl BlockOverlay {
             bar.addArrangedSubview(item);
         }
         for button in [&copy, &save, &fold] {
-            crate::kit::activate([
+            ide_ui_common::util::activate([
                 button.widthAnchor().constraintGreaterThanOrEqualToConstant(22.0),
                 button.heightAnchor().constraintGreaterThanOrEqualToConstant(22.0),
             ]);
@@ -441,7 +441,7 @@ impl BlockOverlay {
             } else {
                 ("chevron.up", t("Ausgabe einklappen"))
             };
-            if let Some(image) = crate::kit::symbol(symbol, tip) {
+            if let Some(image) = ide_ui_common::util::symbol(symbol, tip) {
                 ivars.fold.setImage(Some(&image));
             }
             ivars.fold.setToolTip(Some(&ns(tip)));

@@ -58,7 +58,7 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
     }
 }
 
-fn switch_to(window: ide_ui_common::window::WindowId, path: PathBuf) {
+fn switch_to(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
     let Some(controller) = crate::host::window(window) else {
         return give_up(NAME, "the restored window is open");
     };
@@ -79,7 +79,7 @@ fn switch_to(window: ide_ui_common::window::WindowId, path: PathBuf) {
     }
 }
 
-fn sample_input(window: ide_ui_common::window::WindowId, path: PathBuf) {
+fn sample_input(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
     let during = memory();
     snappy_input::steps(
         30,
@@ -100,7 +100,7 @@ fn sample_input(window: ide_ui_common::window::WindowId, path: PathBuf) {
     );
 }
 
-fn show(window: ide_ui_common::window::WindowId) {
+fn show(window: ide_ui_common::workspace_host::WindowId) {
     if let Some(window) = crate::host::window(window).and_then(|c| c.window()) {
         window.displayIfNeeded();
     }

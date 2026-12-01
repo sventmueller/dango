@@ -256,7 +256,9 @@ pub(crate) fn debug(panel: &TestsPanel, tool: Tool, id: &TestId) {
         DebugTarget::Node { program, args, cwd } => ide_dap::TestProgram::Node { program, args, cwd },
     };
     let name = id.name.rsplit("::").next().unwrap_or(&id.name).to_string();
-    ide_ui_debug::debug_test(ide_ui_common::window::Window::new(panel.window()), name, program);
+    let workspace =
+        ide_ui_common::workspace_host::Workspace::new(ide_ui_common::workbench::workspace_of(panel.window()));
+    ide_ui_debug::debug_test(workspace, name, program);
 }
 
 /// The panel's tests or failures changed: the editors of its folder show their marks again.

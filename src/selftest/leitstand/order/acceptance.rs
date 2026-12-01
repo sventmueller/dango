@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use ide_factory::{Condition, OrderId, WaitReason};
-use ide_ui_common::window::Tabs;
+use ide_ui_common::workspace_host::Tabs;
 use ide_ui_factory::model::detail::Command as OrderCommand;
 use objc2::rc::Retained;
 use objc2::sel;

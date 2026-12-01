@@ -3,7 +3,7 @@
 //! over, keeping its branch or removing it. A work order's worktree is the orchestrator's to take over or remove
 //! (F50); its row only leads to the order in the Leitstand.
 
-use ide_ui_common::window::Files;
+use ide_ui_common::workspace_host::Files;
 use std::path::Path;
 
 use block2::RcBlock;

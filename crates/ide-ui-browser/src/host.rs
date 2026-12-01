@@ -1,5 +1,5 @@
 //! The app as the browser sees it beside the windows its tabs live in, which it reaches through
-//! `ide_ui_common::window`: the state of every tab, download and accepted certificate, which the app holds in its
+//! `ide_ui_common::workspace_host`: the state of every tab, download and accepted certificate, which the app holds in its
 //! context (E99).
 
 use std::rc::Rc;

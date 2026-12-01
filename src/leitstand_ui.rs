@@ -9,7 +9,8 @@ use ide_factory::panel::{Board, Fleet, Panel};
 use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE};
 use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, WaitReason};
 use ide_ui_agent::plan::{Spec, SpecAnswer};
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workbench::window_of;
+use ide_ui_common::workspace_host::WorkspaceId;
 use ide_ui_factory::model::detail::Detail;
 use ide_ui_factory::model::settings::ProjectFile;
 use ide_ui_factory::model::sheet::SheetContext;
@@ -238,25 +239,25 @@ impl ide_ui_factory::Host for Orders {
             .unwrap_or_default()
     }
 
-    fn open_diff(&self, window: WindowId, root: &Path, order: &OrderId) {
+    fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
         self.0.with(|cx| {
-            let controller = cx.windows().get(window.get());
+            let controller = cx.windows().get(window_of(window).get());
             let tree = cx.leitstand().worktree(root, order);
             if let (Some(controller), Some(tree)) = (controller, tree) {
-                controller.activate_panel(ide_ui_common::window::Panel::Git);
+                controller.activate_panel(ide_ui_common::workbench::Panel::Git);
                 ide_ui_git::reveal_tree(cx.git(), &*controller, &tree);
             }
         });
     }
 
-    fn open_merge_request(&self, window: WindowId, root: &Path, branch: &str) {
+    fn open_merge_request(&self, window: WorkspaceId, root: &Path, branch: &str) {
         let open = move |cx: &std::rc::Rc<crate::context::AppContext>, client: &ide_ci::Client, branch: &str| {
-            if let Some(controller) = cx.windows().get(window.get()) {
+            if let Some(controller) = cx.windows().get(window_of(window).get()) {
                 crate::ci_panel::open_url(Some(&*controller), &client.new_change_page(branch));
             }
         };
         let found = self.0.with(|cx| {
-            let controller = cx.windows().get(window.get())?;
+            let controller = cx.windows().get(window_of(window).get())?;
             let client = crate::ci_panel::client_of(&controller)?;
             open(cx, &client, branch);
             Some(())
@@ -275,25 +276,27 @@ impl ide_ui_factory::Host for Orders {
         );
     }
 
-    fn open_change(&self, window: WindowId, url: &str) {
+    fn open_change(&self, window: WorkspaceId, url: &str) {
         self.0.with(|cx| {
-            if let Some(controller) = cx.windows().get(window.get()) {
+            if let Some(controller) = cx.windows().get(window_of(window).get()) {
                 crate::ci_panel::open_url(Some(&*controller), url);
             }
         });
     }
 
-    fn open_session(&self, window: WindowId, root: &Path, order: &OrderId) {
-        let opened = self.0.with(|cx| cx.leitstand().open_tab(cx, window, root, order));
+    fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
+        let opened = self
+            .0
+            .with(|cx| cx.leitstand().open_tab(cx, window_of(window), root, order));
         if opened != Some(true) {
             // A session on a path the AI tab does not follow yet, or none that runs: the worktree is what there is.
             self.open_diff(window, root, order);
         }
     }
 
-    fn open_terminal(&self, window: WindowId, cwd: &Path) {
+    fn open_terminal(&self, window: WorkspaceId, cwd: &Path) {
         self.0.with(|cx| {
-            if let Some(controller) = cx.windows().get(window.get()) {
+            if let Some(controller) = cx.windows().get(window_of(window).get()) {
                 crate::terminal::open_tab(&controller, Some(cwd));
             }
         });
@@ -301,7 +304,7 @@ impl ide_ui_factory::Host for Orders {
 
     fn spec_view(
         &self,
-        _window: WindowId,
+        _window: WorkspaceId,
         root: &Path,
         order: &OrderId,
         then: std::rc::Rc<dyn Fn(ide_ui_factory::SpecAction)>,

@@ -382,7 +382,7 @@ impl InspectorUi {
 /// The six controls of the title row (E94), SF Symbols named for VoiceOver.
 fn header(mtm: MainThreadMarker, panel: &DebugPanel) -> (Retained<NSStackView>, Vec<Retained<NSButton>>) {
     let stack = ide_ui_common::panel::header_row(mtm);
-    let keymap = ide_ui_common::window::keymap();
+    let keymap = ide_ui_common::workbench::keymap();
     let controls: Vec<Retained<NSButton>> = Command::CONTROLS
         .into_iter()
         .enumerate()

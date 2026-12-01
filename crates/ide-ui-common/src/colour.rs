@@ -1,5 +1,5 @@
-//! Colours that follow the appearance: an accent that keeps its contrast on light and dark grounds, and with Increase
-//! Contrast more of it.
+//! Colours that follow the appearance: Splat's four appearances read from AppKit's, colours AppKit resolves anew for
+//! each, and an accent that keeps its contrast on light and dark grounds, with Increase Contrast more of it (E66).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -12,40 +12,12 @@ use objc2_app_kit::{
     NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor,
 };
 use objc2_foundation::NSArray;
-use term_render::constant;
+pub use splat_markdown::palette::{Appearance, Rgb};
 
-use super::guarded;
+use crate::constant;
+use crate::util::guarded;
 
-/// A colour by its channels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Rgb(pub u8, pub u8, pub u8);
-
-/// The appearance a colour is drawn in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Appearance {
-    /// Light.
-    Light,
-    /// Dark.
-    Dark,
-    /// Light with Increase Contrast.
-    LightHighContrast,
-    /// Dark with Increase Contrast.
-    DarkHighContrast,
-}
-
-impl Appearance {
-    /// Whether it is one of the dark ones.
-    pub fn is_dark(self) -> bool {
-        matches!(self, Appearance::Dark | Appearance::DarkHighContrast)
-    }
-
-    /// Whether Increase Contrast is on.
-    pub fn is_high_contrast(self) -> bool {
-        matches!(self, Appearance::LightHighContrast | Appearance::DarkHighContrast)
-    }
-}
-
-/// Which of the four appearances `appearance` is closest to.
+/// Which of Splat's palettes draws in `appearance`: light or dark, each also in high contrast.
 pub fn appearance_of(appearance: &NSAppearance) -> Appearance {
     let names = NSArray::from_slice(&[
         constant!(NSAppearanceNameAqua),
@@ -95,14 +67,16 @@ pub fn dynamic(pick: impl Fn(Appearance) -> Rgb + 'static) -> Retained<NSColor> 
 }
 
 thread_local! {
-    static ACCENTS: RefCell<HashMap<Rgb, Retained<NSColor>>> = RefCell::new(HashMap::new());
+    static ACCENTS: RefCell<HashMap<(u8, u8, u8), Retained<NSColor>>> = RefCell::new(HashMap::new());
 }
 
+/// The text background an accent stands on, in light and in dark.
 const LIGHT_GROUND: Rgb = Rgb(0xFF, 0xFF, 0xFF);
 const DARK_GROUND: Rgb = Rgb(0x1E, 0x1E, 0x1E);
 /// WCAG's contrast for symbols and borders, and with Increase Contrast the one for text.
 const ACCENT_CONTRAST: f64 = 3.0;
 const HIGH_CONTRAST: f64 = 4.5;
+/// In how many steps an accent moves towards black or white.
 const MIX_STEPS: i32 = 40;
 
 fn luminance(c: Rgb) -> f64 {
@@ -135,13 +109,13 @@ fn against(base: Rgb, ground: Rgb, wanted: f64) -> Rgb {
         .unwrap_or(Rgb(towards, towards, towards))
 }
 
-/// `base` as an accent: as it is where it stands out enough, else darker on light and lighter on dark grounds, more
-/// so with Increase Contrast.
+/// `base`, such as an agent's colour, as an accent: as it is where it stands out enough, else darker on light and
+/// lighter on dark grounds, more so with Increase Contrast.
 pub fn accent(base: Rgb) -> Retained<NSColor> {
     ACCENTS.with(|cache| {
         cache
             .borrow_mut()
-            .entry(base)
+            .entry((base.0, base.1, base.2))
             .or_insert_with(|| {
                 dynamic(move |appearance| match appearance {
                     Appearance::Light => against(base, LIGHT_GROUND, ACCENT_CONTRAST),
@@ -158,17 +132,34 @@ pub fn accent(base: Rgb) -> Retained<NSColor> {
 mod tests {
     use super::*;
 
+    /// Claude's terracotta, Gemini's blue, a light yellow and a near black.
+    const COLOURS: [Rgb; 4] = [
+        crate::style::TERRACOTTA,
+        Rgb(0x47, 0x96, 0xE3),
+        Rgb(0xF5, 0xC5, 0x18),
+        Rgb(0x22, 0x22, 0x22),
+    ];
+
     #[test]
     fn an_accent_keeps_its_contrast_with_the_ground_in_every_appearance() {
-        for colour in [Rgb(0xD9, 0x77, 0x57), Rgb(0x47, 0x96, 0xE3), Rgb(0xF5, 0xC5, 0x18)] {
+        for colour in COLOURS {
             for (ground, wanted) in [
                 (LIGHT_GROUND, ACCENT_CONTRAST),
                 (DARK_GROUND, ACCENT_CONTRAST),
                 (LIGHT_GROUND, HIGH_CONTRAST),
                 (DARK_GROUND, HIGH_CONTRAST),
             ] {
-                assert!(contrast(against(colour, ground, wanted), ground) >= wanted);
+                let made = against(colour, ground, wanted);
+                assert!(contrast(made, ground) >= wanted, "{colour:?} on {ground:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_colour_that_stands_out_enough_stays_as_it_is() {
+        let blue = Rgb(0x47, 0x96, 0xE3);
+        assert_eq!(against(blue, LIGHT_GROUND, ACCENT_CONTRAST), blue);
+        let terracotta = crate::style::TERRACOTTA;
+        assert_eq!(against(terracotta, DARK_GROUND, ACCENT_CONTRAST), terracotta);
     }
 }

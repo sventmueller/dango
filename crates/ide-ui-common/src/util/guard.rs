@@ -3,21 +3,21 @@ use std::cell::Cell;
 use objc2_app_kit::NSTextStorage;
 use objc2_foundation::NSUndoManager;
 
-/// A flag that is up while the guard lives and down once it drops, also when a panic unwinds past it.
-#[must_use = "the flag goes down as soon as the guard drops"]
-pub struct FlagGuard<'a>(&'a Cell<bool>);
+/// A flag that is up while the guard lives and back as it was once it drops, also when a panic unwinds past it; so a
+/// guard inside another keeps the flag up.
+#[must_use = "the flag is restored as soon as the guard drops"]
+pub struct FlagGuard<'a>(&'a Cell<bool>, bool);
 
 impl<'a> FlagGuard<'a> {
     /// Raises `flag` until the guard drops.
     pub fn raise(flag: &'a Cell<bool>) -> Self {
-        flag.set(true);
-        Self(flag)
+        Self(flag, flag.replace(true))
     }
 }
 
 impl Drop for FlagGuard<'_> {
     fn drop(&mut self) {
-        self.0.set(false);
+        self.0.set(self.1);
     }
 }
 
@@ -110,6 +110,19 @@ mod tests {
         let flag = Cell::new(false);
         {
             let _up = FlagGuard::raise(&flag);
+            assert!(flag.get());
+        }
+        assert!(!flag.get());
+    }
+
+    #[test]
+    fn a_guard_inside_another_leaves_the_flag_up() {
+        let flag = Cell::new(false);
+        {
+            let _outer = FlagGuard::raise(&flag);
+            {
+                let _inner = FlagGuard::raise(&flag);
+            }
             assert!(flag.get());
         }
         assert!(!flag.get());

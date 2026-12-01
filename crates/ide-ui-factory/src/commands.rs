@@ -6,7 +6,10 @@ use std::rc::{Rc, Weak};
 
 use ide_factory::OrderId;
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu, tagged};
-use ide_ui_common::window::{Panels, Tabs, Window};
+use ide_ui_common::{
+    workbench::Panels,
+    workspace_host::{Tabs, Workspace},
+};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -94,7 +97,7 @@ impl OrderCommands {
     /// The window in front with a folder, where the commands act.
     fn front(&self) -> Option<Target> {
         let state = self.ivars().upgrade()?;
-        let window = Window::frontmost()?;
+        let window = Workspace::frontmost()?;
         window.parts_ready();
         let panel = state.panels.of(window)?;
         Some(panel.target())

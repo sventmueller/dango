@@ -1,0 +1,13 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ยกเลิก";
+"Agenten" = "เอเจนต์";
+"Arbeitsbereiche" = "พื้นที่ทำงาน";
+"CI" = "CI";
+"Container" = "คอนเทนเนอร์";
+"Dateien" = "ไฟล์";
+"Debuggen" = "ดีบัก";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "ไม่สามารถเริ่มเธรดได้: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "ค้นหา";
+"Tests" = "การทดสอบ";

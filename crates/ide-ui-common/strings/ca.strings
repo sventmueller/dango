@@ -1,0 +1,13 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancel·la";
+"Agenten" = "Agents";
+"Arbeitsbereiche" = "Espais de treball";
+"CI" = "CI";
+"Container" = "Contenidors";
+"Dateien" = "Fitxers";
+"Debuggen" = "Depura";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "No s’ha pogut iniciar un fil: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Cerca";
+"Tests" = "Proves";

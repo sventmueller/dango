@@ -1,0 +1,13 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancel";
+"Agenten" = "Agents";
+"Arbeitsbereiche" = "Workspaces";
+"CI" = "CI";
+"Container" = "Containers";
+"Dateien" = "Files";
+"Debuggen" = "Debug";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Could not start a thread: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Search";
+"Tests" = "Tests";

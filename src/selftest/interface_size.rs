@@ -57,7 +57,7 @@ fn store(interface: f64, editor: f64) {
         keys::FONT_SIZE.declared().name.to_string(),
     ];
     crate::editor::settings_changed(&names);
-    ui_size::settings_changed(&names);
+    crate::app::interface_size_changed(&names);
 }
 
 /// Runs the step in the window of `root` with `file` open in front, then `then`.

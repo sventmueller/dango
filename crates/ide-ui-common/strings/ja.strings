@@ -1,0 +1,13 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "キャンセル";
+"Agenten" = "エージェント";
+"Arbeitsbereiche" = "ワークスペース";
+"CI" = "CI";
+"Container" = "コンテナ";
+"Dateien" = "ファイル";
+"Debuggen" = "デバッグ";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "スレッドを開始できませんでした: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "検索";
+"Tests" = "テスト";

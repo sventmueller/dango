@@ -1,7 +1,9 @@
-//! What every AppKit part of the app shares: building controls, menu items, alerts (`alert`) and Auto Layout
-//! constraints, the panels' outline view and its row items (`panel`), notifications (`notify`, I9), hops to the main
-//! thread, callbacks that contain a panic, the system log, one undoable step in a text view, and the AI tab's sizes,
-//! fonts and colours with the contrast rules of agent accents (E66).
+//! What every AppKit part of Dango and Tapa shares: building controls, menu items, alerts (`alert`) and Auto Layout
+//! constraints, the panels' outline views and their row items (`panel`, `file_outline`), notifications (`notify`, I9),
+//! hops to the main thread, callbacks that contain a panic, the system log, one undoable step in a text view, sizes,
+//! fonts and colours with the contrast rules of agent accents (`style`, `colour`, `ui_size`, E66), ids for open objects
+//! (`registry`), and the workspace as the UI crates reach it (`workspace_host`); `workbench` is what only Dango's
+//! folder windows add to it.
 //!
 //! A system callback that panics gives its fallback instead of unwinding into the system's frames:
 //!
@@ -13,6 +15,7 @@
 //! ```
 
 pub mod alert;
+pub mod colour;
 pub mod diag;
 pub mod file_outline;
 pub mod notify;
@@ -21,4 +24,5 @@ pub mod registry;
 pub mod style;
 pub mod ui_size;
 pub mod util;
-pub mod window;
+pub mod workbench;
+pub mod workspace_host;

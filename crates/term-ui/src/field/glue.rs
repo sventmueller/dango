@@ -90,7 +90,7 @@ impl FieldPart {
             return;
         }
         let id = view.id();
-        crate::kit::main_soon(move || {
+        ide_ui_common::util::main_soon(move || {
             if let Some(view) = crate::find(id) {
                 let field = &view.ivars().field;
                 field.queued.set(false);
@@ -150,7 +150,7 @@ impl FieldPart {
         let hide = self.with_state(|state| state.enabled && !state.raw) && !view.in_copy_mode();
         if view.with_session(|session| session.hide_live_prompt(hide)) == Some(true) {
             let id = view.id();
-            crate::kit::main_soon(move || {
+            ide_ui_common::util::main_soon(move || {
                 if let Some(view) = crate::find(id) {
                     view.refresh_now();
                 }
@@ -251,7 +251,7 @@ impl FieldPart {
         field.set_text("");
         view.with_session(|session| session.type_bytes(bytes));
         let id = view.id();
-        crate::kit::main_after(CONTINUATION_WAIT, move || {
+        ide_ui_common::util::main_after(CONTINUATION_WAIT, move || {
             if let Some(view) = crate::find(id) {
                 let field = &view.ivars().field;
                 field.with_state(Field::continuation_timed_out);
@@ -291,7 +291,7 @@ impl FieldPart {
             return;
         }
         let id = view.id();
-        crate::kit::main_soon(move || {
+        ide_ui_common::util::main_soon(move || {
             let Some(view) = crate::find(id).filter(|view| !view.in_copy_mode() && !view.ivars().mouse.held()) else {
                 return;
             };
@@ -319,7 +319,7 @@ impl FieldPart {
         let size = view.font_size();
         let family = crate::host().config().face().family;
         let font = (!family.is_empty() && family != "SF Mono")
-            .then(|| NSFont::fontWithName_size(&crate::kit::ns(&family), size))
+            .then(|| NSFont::fontWithName_size(&ide_ui_common::util::ns(&family), size))
             .flatten()
             .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(size, 0.0));
         if let Some(field) = self.input() {

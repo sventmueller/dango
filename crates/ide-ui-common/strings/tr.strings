@@ -1,0 +1,13 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Vazgeç";
+"Agenten" = "Ajanlar";
+"Arbeitsbereiche" = "Çalışma Alanları";
+"CI" = "CI";
+"Container" = "Container’lar";
+"Dateien" = "Dosyalar";
+"Debuggen" = "Hata Ayıkla";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "İş parçacığı başlatılamadı: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Arama";
+"Tests" = "Testler";

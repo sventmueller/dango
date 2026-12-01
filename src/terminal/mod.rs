@@ -136,7 +136,7 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
     let cx = controller.context();
     cx.terminals().read_history(cx.leitstand().back());
     let mtm = controller.mtm();
-    let window = term_ui::kit::WindowId::new(controller.id().get());
+    let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
     let (view, root) = TerminalView::new(mtm, window, cwd.clone());
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let content = dev_server::above(mtm, &banner, &root);

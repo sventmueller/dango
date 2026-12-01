@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use ide_core::workspaces::Group;
-use ide_ui_common::window::WindowId;
+use ide_ui_common::workspace_host::WindowId;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 

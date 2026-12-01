@@ -8,7 +8,7 @@ use objc2_foundation::{NSPoint, NSRange, NSRect};
 use term_session::{Foreground, PasteAction, Point, Rgb};
 
 use super::view::TerminalView;
-use crate::kit::ns;
+use ide_ui_common::util::ns;
 
 /// The key code of `c` on a US keyboard, and whether it needs Shift.
 fn us_key(c: char) -> (u16, bool) {

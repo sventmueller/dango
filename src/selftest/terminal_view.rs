@@ -114,7 +114,7 @@ fn dev_server_banner(id: u64) -> Option<String> {
 
 /// The browser tabs of the window of terminal view `view`, by what they show.
 fn browsed(view: &TerminalView, part: &str) -> bool {
-    let window = ide_ui_common::window::WindowId::new(view.window_id().get());
+    let window = ide_ui_common::workspace_host::WorkspaceId::new(view.window_id().get());
     ide_ui_browser::inspect(window)
         .iter()
         .any(|tab| tab.address.contains(part) || tab.url.as_deref().is_some_and(|url| url.contains(part)))

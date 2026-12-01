@@ -162,7 +162,7 @@ impl FieldPart {
                 term_suggest::warm_spec(missing);
             }
             let (id, line) = (view.id(), text.to_string());
-            crate::kit::main_after(std::time::Duration::from_millis(250), move || {
+            ide_ui_common::util::main_after(std::time::Duration::from_millis(250), move || {
                 let Some(view) = crate::find(id) else { return };
                 let part = &view.ivars().field;
                 if let Some(field) = part.input()

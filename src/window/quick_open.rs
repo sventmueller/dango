@@ -482,7 +482,7 @@ impl QuickOpenPanel {
 fn active_file(controller: &WindowController) -> Option<PathBuf> {
     let document = controller.current_tab()?.focused()?;
     matches!(document.kind, super::TabKind::Editor)
-        .then(|| document.key.clone().map(PathBuf::from))
+        .then(|| document.key().map(PathBuf::from))
         .flatten()
 }
 

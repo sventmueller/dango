@@ -9,7 +9,7 @@ use std::rc::Weak;
 use ide_factory::{HunkId, InputKind, OrderId, Refusal};
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::util::ns;
-use ide_ui_common::window::{Files, Window};
+use ide_ui_common::workspace_host::{Files, Workspace};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSAccessibility, NSScrollView, NSTextField, NSTextView, NSWindow};
@@ -23,17 +23,17 @@ use crate::model::words;
 /// Where a command runs: the window, its folder and the crate's state.
 #[derive(Clone)]
 pub(crate) struct Target {
-    window: Window,
+    window: Workspace,
     root: PathBuf,
     state: Weak<State>,
 }
 
 impl Target {
-    pub(crate) fn new(window: Window, root: PathBuf, state: Weak<State>) -> Target {
+    pub(crate) fn new(window: Workspace, root: PathBuf, state: Weak<State>) -> Target {
         Target { window, root, state }
     }
 
-    pub(crate) fn window(&self) -> Window {
+    pub(crate) fn window(&self) -> Workspace {
         self.window
     }
 

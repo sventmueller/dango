@@ -1,0 +1,13 @@
+/* Spanish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancelar";
+"Agenten" = "Agentes";
+"Arbeitsbereiche" = "Espacios de trabajo";
+"CI" = "CI";
+"Container" = "Contenedores";
+"Dateien" = "Archivos";
+"Debuggen" = "Depurar";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "No se pudo iniciar un hilo: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Búsqueda";
+"Tests" = "Pruebas";

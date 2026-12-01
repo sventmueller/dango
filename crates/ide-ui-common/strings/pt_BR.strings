@@ -1,0 +1,13 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancelar";
+"Agenten" = "Agentes";
+"Arbeitsbereiche" = "Espaços de Trabalho";
+"CI" = "CI";
+"Container" = "Contêineres";
+"Dateien" = "Arquivos";
+"Debuggen" = "Depurar";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Não foi possível iniciar uma thread: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Busca";
+"Tests" = "Testes";

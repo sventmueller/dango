@@ -1,0 +1,13 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Ακύρωση";
+"Agenten" = "Πράκτορες";
+"Arbeitsbereiche" = "Χώροι εργασίας";
+"CI" = "CI";
+"Container" = "Container";
+"Dateien" = "Αρχεία";
+"Debuggen" = "Αποσφαλμάτωση";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Δεν ήταν δυνατή η εκκίνηση νήματος: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Αναζήτηση";
+"Tests" = "Δοκιμές";

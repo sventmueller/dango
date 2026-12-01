@@ -11,7 +11,10 @@ use splat_i18n::t;
 use super::model::Command;
 use super::panel::{self, DebugPanel};
 use ide_ui_common::util::{guarded, item, ns, separator, set_target, submenu};
-use ide_ui_common::window::{Panel, Panels, Window};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::Workspace,
+};
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `DebugCommands` does not implement Drop.
@@ -180,14 +183,14 @@ pub(crate) fn target(mtm: MainThreadMarker) -> Retained<DebugCommands> {
 
 /// The debugger of the window in front.
 fn front_panel() -> Option<Retained<DebugPanel>> {
-    let window = Window::frontmost()?;
+    let window = Workspace::frontmost()?;
     window.parts_ready();
     panel::of(&window)
 }
 
 /// Shows the debug panel of the window in front, where the command's result appears, and runs `f` on it.
 fn front(f: impl FnOnce(&DebugPanel)) {
-    let Some(controller) = Window::frontmost() else {
+    let Some(controller) = Workspace::frontmost() else {
         return;
     };
     controller.parts_ready();
@@ -197,8 +200,8 @@ fn front(f: impl FnOnce(&DebugPanel)) {
 }
 
 /// The window in front, the file of its editor in front and the line its caret is on.
-fn caret_line() -> Option<(Window, std::path::PathBuf, usize)> {
-    let window = Window::frontmost()?;
+fn caret_line() -> Option<(Workspace, std::path::PathBuf, usize)> {
+    let window = Workspace::frontmost()?;
     let (path, line) = crate::host::host().caret_line(window.id())?;
     Some((window, path, line))
 }

@@ -3,8 +3,8 @@
 use super::*;
 
 /// What the toolbar's branch item of `controller` shows: its title and its choices, `None` while it is hidden.
-pub fn seen(controller: &(impl AsWindow + ?Sized)) -> Vec<Option<(String, Vec<String>)>> {
-    let controller = &controller.as_window();
+pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec<String>)>> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let shown = state.toolbar_items.borrow();
     shown
@@ -29,8 +29,8 @@ pub fn seen(controller: &(impl AsWindow + ?Sized)) -> Vec<Option<(String, Vec<St
 }
 
 /// Chooses the entry `title` of the toolbar's branch item of `controller`, as a click on it does; whether it is there.
-pub fn choose(controller: &(impl AsWindow + ?Sized), title: &str) -> bool {
-    let controller = &controller.as_window();
+pub fn choose(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
+    let controller = &controller.as_workspace();
     let popup = crate::host::state()
         .toolbar_items
         .borrow()

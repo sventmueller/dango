@@ -17,8 +17,8 @@ use splat_i18n::tf;
 use term_session::{PasteAction, Refusal};
 
 use super::view::TerminalView;
-use crate::kit::ns;
 use crate::session::Process;
+use ide_ui_common::util::ns;
 use term_render::constant;
 
 mod rich;

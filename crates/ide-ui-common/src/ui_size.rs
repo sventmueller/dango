@@ -6,7 +6,6 @@
 use std::cell::Cell;
 use std::ffi::c_void;
 
-use ide_core::settings::{Settings, keys};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
@@ -48,16 +47,6 @@ pub fn set(size: f64) {
     if SIZE.with(|shown| shown.replace(size)) != size {
         // SAFETY: The app's own notification, posted without an object.
         unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&ns(CHANGED), None) };
-    }
-}
-
-/// Takes the interface size from the settings when the settings `names` that changed include it.
-pub fn settings_changed(names: &[String]) {
-    if names
-        .iter()
-        .any(|name| name == keys::INTERFACE_FONT_SIZE.declared().name)
-    {
-        set(Settings::load_user().get(&keys::INTERFACE_FONT_SIZE));
     }
 }
 

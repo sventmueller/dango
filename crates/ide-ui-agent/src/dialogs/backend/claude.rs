@@ -57,7 +57,7 @@ impl Claude {
         let cwd = self.cwd.clone();
         super::on_work(
             move || {
-                let env = ide_ui_common::window::environment(ENVIRONMENT);
+                let env = ide_ui_common::workspace_host::environment(ENVIRONMENT);
                 let Some(program) = crate::source::find_claude(&env) else {
                     return Err(Explained(splat_i18n::t("Claude Code nicht gefunden").to_string()));
                 };
@@ -92,7 +92,7 @@ pub fn remove_claude_rule(
     });
     super::on_work(
         move || {
-            let env = ide_ui_common::window::environment(ENVIRONMENT);
+            let env = ide_ui_common::workspace_host::environment(ENVIRONMENT);
             let edit = PermissionEdit::Remove {
                 rule: rule.clone(),
                 behavior: "allow".to_string(),
@@ -340,7 +340,7 @@ impl Backend for Claude {
         let project = self.cwd.clone();
         match self.session() {
             Ok(session) => session.settings().then(move |report| {
-                let config = ide_claude::history::config_dir(&ide_ui_common::window::environment(ENVIRONMENT));
+                let config = ide_claude::history::config_dir(&ide_ui_common::workspace_host::environment(ENVIRONMENT));
                 done(explained(report).map(|report| claude_map::settings(&report, styles, &config, &project)))
             }),
             Err(why) => done(Err(why)),

@@ -1,0 +1,13 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "取消";
+"Agenten" = "智能体";
+"Arbeitsbereiche" = "工作区";
+"CI" = "CI";
+"Container" = "容器";
+"Dateien" = "文件";
+"Debuggen" = "调试";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "无法启动线程：{}";
+"Software Factory" = "Software Factory";
+"Suche" = "搜索";
+"Tests" = "测试";

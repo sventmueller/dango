@@ -74,7 +74,8 @@ fn main() {
         return;
     }
     i18n::install(&app::localized_strings());
-    ide_ui_common::window::install(&host::AppHost);
+    ide_ui_common::workspace_host::install(&host::AppHost);
+    ide_ui_common::workbench::install(&host::AppHost);
     ide_ui_debug::install(&host::AppHost);
     ide_ui_export::install(&host::AppHost);
     ide_ui_git::install(&host::AppHost);

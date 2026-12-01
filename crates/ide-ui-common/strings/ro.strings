@@ -1,0 +1,13 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Anulați";
+"Agenten" = "Agenți";
+"Arbeitsbereiche" = "Spații de lucru";
+"CI" = "CI";
+"Container" = "Containere";
+"Dateien" = "Fișiere";
+"Debuggen" = "Depanare";
+"Git" = "Git";
+"Konnte keinen Thread starten: {}" = "Nu s-a putut porni un fir de execuție: {}";
+"Software Factory" = "Software Factory";
+"Suche" = "Căutare";
+"Tests" = "Teste";

@@ -220,7 +220,7 @@ impl WindowController {
         let next = cx.workspaces().update(self.id(), |group| group.remove(self.id().get()));
         match (next.filter(|_| shown), place) {
             (Some(next), Some(place)) => {
-                crate::window::deliver(ide_ui_common::window::WindowId::new(next), move |next| {
+                crate::window::deliver(ide_ui_common::workspace_host::WindowId::new(next), move |next| {
                     if next.is_away() {
                         next.come_back_at(place, None, None);
                     }

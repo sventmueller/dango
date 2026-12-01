@@ -116,7 +116,7 @@ fn prepare(view: &dyn Editor, kind: HierarchyKind) {
                 objc2_app_kit::NSBeep();
                 return;
             }
-            if let Some(window) = view.window_id() {
+            if let Some(window) = view.workspace_id() {
                 editor::show_hierarchy(
                     window,
                     Hierarchy {

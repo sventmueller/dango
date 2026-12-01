@@ -25,7 +25,7 @@ use splat_i18n::t;
 pub(crate) use model::first_shown;
 pub use model::{RankQuery, RankText, glyphs, rank};
 
-use crate::kit::{activate, guarded, label, ns};
+use ide_ui_common::util::{activate, guarded, label, ns};
 
 /// How many entries show at once.
 const SHOWN: usize = 12;
@@ -209,7 +209,7 @@ fn row(mtm: MainThreadMarker, index: usize, grouped: bool) -> Row {
     let icon = grouped.then(|| {
         let view = NSImageView::new(mtm);
         view.setImageScaling(objc2_app_kit::NSImageScaling::ScaleNone);
-        crate::kit::hide_from_voiceover(&view);
+        ide_ui_common::util::hide_from_voiceover(&view);
         line.addArrangedSubview(&view);
         activate([
             view.widthAnchor().constraintEqualToConstant(16.0),
@@ -221,7 +221,7 @@ fn row(mtm: MainThreadMarker, index: usize, grouped: bool) -> Row {
         line.addArrangedSubview(part);
     }
     view.addSubview(&line);
-    crate::kit::pin_edges(&line, &view);
+    ide_ui_common::util::pin_edges(&line, &view);
     activate([view.heightAnchor().constraintEqualToConstant(if grouped {
         quick_open::ROW_HEIGHT
     } else {
@@ -245,17 +245,17 @@ fn search_line(mtm: MainThreadMarker, placeholder: &str) -> (Retained<NSView>, R
     field.setFocusRingType(NSFocusRingType::None);
     field.setFont(Some(&NSFont::systemFontOfSize(20.0)));
     field.setPlaceholderString(Some(&ns(placeholder)));
-    crate::kit::set_label(&field, Some(placeholder));
+    ide_ui_common::util::set_label(&field, Some(placeholder));
     if let Some(cell) = field.cell() {
         cell.setScrollable(true);
         cell.setWraps(false);
     }
-    let glass =
-        crate::kit::symbol_at("magnifyingglass", "", 18.0).map(|image| NSImageView::imageViewWithImage(&image, mtm));
+    let glass = ide_ui_common::util::symbol_at("magnifyingglass", "", 18.0)
+        .map(|image| NSImageView::imageViewWithImage(&image, mtm));
     let line = NSStackView::new(mtm);
     line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     line.setAlignment(NSLayoutAttribute::CenterY);
-    line.setSpacing(crate::kit::space::M);
+    line.setSpacing(ide_ui_common::style::space::M);
     line.setEdgeInsets(NSEdgeInsets {
         top: 12.0,
         left: 14.0,
@@ -307,7 +307,7 @@ fn assemble(
     divider.setBoxType(NSBoxType::Separator);
     let list = NSStackView::new(mtm);
     list.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    list.setSpacing(crate::kit::space::NONE);
+    list.setSpacing(ide_ui_common::style::space::NONE);
     list.setEdgeInsets(NSEdgeInsets {
         top: 6.0,
         left: if grouped { 10.0 } else { 6.0 },
@@ -316,14 +316,14 @@ fn assemble(
     });
     for row in rows {
         list.addArrangedSubview(&row.heading);
-        crate::kit::pin_sides(&row.heading, &list, 14.0);
+        ide_ui_common::util::pin_sides(&row.heading, &list, 14.0);
         list.addArrangedSubview(&row.view);
-        crate::kit::pin_sides(&row.view, &list, 6.0);
+        ide_ui_common::util::pin_sides(&row.view, &list, 6.0);
     }
     list.addArrangedSubview(nothing);
     let column = NSStackView::new(mtm);
     column.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    column.setSpacing(crate::kit::space::NONE);
+    column.setSpacing(ide_ui_common::style::space::NONE);
     let parts: &[&NSView] = if grouped {
         &[search, &list]
     } else {
@@ -331,7 +331,7 @@ fn assemble(
     };
     for part in parts {
         column.addArrangedSubview(part);
-        crate::kit::pin_sides(part, &column, 0.0);
+        ide_ui_common::util::pin_sides(part, &column, 0.0);
     }
     if grouped {
         let spacer = NSView::new(mtm);
@@ -339,7 +339,7 @@ fn assemble(
         column.addArrangedSubview(&spacer);
     }
     background.addSubview(&column);
-    crate::kit::pin_edges(&column, &background);
+    ide_ui_common::util::pin_edges(&column, &background);
     let shadowed = NSView::new(mtm);
     shadowed.setWantsLayer(true);
     if let Some(layer) = shadowed.layer() {
@@ -348,7 +348,7 @@ fn assemble(
         layer.setShadowOffset(objc2_foundation::NSSize::new(0.0, -8.0));
     }
     shadowed.addSubview(&background);
-    crate::kit::pin_edges(&background, &shadowed);
+    ide_ui_common::util::pin_edges(&background, &shadowed);
     shadowed
 }
 

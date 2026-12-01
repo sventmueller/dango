@@ -11,7 +11,7 @@ pub use super::model::Command;
 use super::model::breakpoints::Look;
 use super::model::variables::Path as VariablePath;
 use super::panel::{self, DebugPanel};
-use ide_ui_common::window::AsWindow;
+use ide_ui_common::workspace_host::AsWorkspace;
 
 /// What the debugger of a window shows.
 #[derive(Debug, Default)]
@@ -41,14 +41,14 @@ pub struct Seen {
 }
 
 /// The debugger of `controller`'s window, showing everything its model holds.
-pub(crate) fn of(controller: &(impl AsWindow + ?Sized)) -> Option<Retained<DebugPanel>> {
-    let panel = panel::of(&controller.as_window())?;
+pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<DebugPanel>> {
+    let panel = panel::of(&controller.as_workspace())?;
     panel.flush();
     Some(panel)
 }
 
 /// What the self-test reads from the debugger panel of `controller`'s window.
-pub fn seen(controller: &(impl AsWindow + ?Sized)) -> Option<Seen> {
+pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
     let panel = of(controller)?;
     let ui = panel.ui();
     let model = panel.read();
@@ -103,7 +103,7 @@ pub fn seen(controller: &(impl AsWindow + ?Sized)) -> Option<Seen> {
 }
 
 /// Starts a session on the scripted adapter `script`, as the start button starts one on a real adapter.
-pub fn start_fake(controller: &(impl AsWindow + ?Sized), script: ide_dap::fake::Script) {
+pub fn start_fake(controller: &(impl AsWorkspace + ?Sized), script: ide_dap::fake::Script) {
     let Some(panel) = of(controller) else { return };
     let config = script.launch_config();
     let name = script
@@ -128,28 +128,28 @@ pub fn start_fake(controller: &(impl AsWindow + ?Sized), script: ide_dap::fake::
 }
 
 /// Runs `command` in the debugger panel as its button or menu item would.
-pub fn run(controller: &(impl AsWindow + ?Sized), command: Command) {
+pub fn run(controller: &(impl AsWorkspace + ?Sized), command: Command) {
     if let Some(panel) = of(controller) {
         panel.run_command(command);
     }
 }
 
 /// Sets a breakpoint at `line` of `path`, or removes the one there.
-pub fn toggle_breakpoint(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize) {
+pub fn toggle_breakpoint(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) {
     if let Some(panel) = of(controller) {
         panel.toggle_breakpoint(path, line);
     }
 }
 
 /// Enables or disables the breakpoint at `line` of `path`.
-pub fn switch_breakpoint(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize, on: bool) {
+pub fn switch_breakpoint(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize, on: bool) {
     if let Some(panel) = of(controller) {
         panel.change_breakpoint(path, line, super::model::breakpoints::Edit::Enable(on));
     }
 }
 
 /// Types `expression` into the inspector's field and presses Return.
-pub fn add_watch(controller: &(impl AsWindow + ?Sized), expression: &str) {
+pub fn add_watch(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     if let Some(panel) = of(controller) {
         let field = panel.ui().inspector.watch.clone();
         field.setStringValue(&ide_ui_common::util::ns(expression));
@@ -159,7 +159,7 @@ pub fn add_watch(controller: &(impl AsWindow + ?Sized), expression: &str) {
 }
 
 /// Opens the inspector's row of the innermost scope's variable `name`, as a click on its triangle does.
-pub fn open_variable(controller: &(impl AsWindow + ?Sized), name: &str) {
+pub fn open_variable(controller: &(impl AsWorkspace + ?Sized), name: &str) {
     let Some(panel) = of(controller) else { return };
     let scope = panel
         .read()
@@ -175,7 +175,7 @@ pub fn open_variable(controller: &(impl AsWindow + ?Sized), name: &str) {
 }
 
 /// The children of the innermost scope's variable `name`, once they came.
-pub fn children_of(controller: &(impl AsWindow + ?Sized), name: &str) -> Vec<String> {
+pub fn children_of(controller: &(impl AsWorkspace + ?Sized), name: &str) -> Vec<String> {
     let Some(panel) = of(controller) else { return Vec::new() };
     let model = panel.read();
     let Some(scope) = model
@@ -196,7 +196,7 @@ pub fn children_of(controller: &(impl AsWindow + ?Sized), name: &str) -> Vec<Str
 }
 
 /// Types `expression` into the newest console and presses Return.
-pub fn evaluate(controller: &(impl AsWindow + ?Sized), expression: &str) {
+pub fn evaluate(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     let Some(panel) = of(controller) else { return };
     let console = panel.ivars().links.borrow().consoles.last().cloned();
     let Some(console) = console else { return };
@@ -208,7 +208,7 @@ pub fn evaluate(controller: &(impl AsWindow + ?Sized), expression: &str) {
 }
 
 /// The outline view of the debugger panel.
-pub fn outline(controller: &(impl AsWindow + ?Sized)) -> Option<Retained<NSOutlineView>> {
+pub fn outline(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSOutlineView>> {
     Some(of(controller)?.ui().outline.clone())
 }
 
@@ -228,7 +228,7 @@ pub struct Layout {
 }
 
 /// The layout of the panel while its first section is open with nothing in it.
-pub fn layout(controller: &(impl AsWindow + ?Sized)) -> Option<Layout> {
+pub fn layout(controller: &(impl AsWorkspace + ?Sized)) -> Option<Layout> {
     let panel = of(controller)?;
     let ui = panel.ui();
     let page = &ui.page;
@@ -265,7 +265,7 @@ pub fn layout(controller: &(impl AsWindow + ?Sized)) -> Option<Layout> {
 }
 
 /// The debugger's page in the window's inspector.
-pub fn inspector_page(controller: &(impl AsWindow + ?Sized)) -> Option<Retained<NSView>> {
+pub fn inspector_page(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     Some(of(controller)?.ui().inspector.page.clone())
 }
 
@@ -275,7 +275,7 @@ pub fn is_outlined(look: Option<Look>) -> bool {
 }
 
 /// Gives the breakpoint at `line` of `path` the condition `condition`, as its context menu's sheet does.
-pub fn set_condition(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize, condition: &str) {
+pub fn set_condition(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize, condition: &str) {
     if let Some(panel) = of(controller) {
         panel.change_breakpoint(
             path,
@@ -286,12 +286,12 @@ pub fn set_condition(controller: &(impl AsWindow + ?Sized), path: &Path, line: u
 }
 
 /// The condition of the breakpoint at `line` of `path`.
-pub fn condition(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize) -> Option<String> {
+pub fn condition(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<String> {
     of(controller)?.read().breakpoints.at(path, line)?.condition.clone()
 }
 
 /// The configuration menu's entries with whether each can be chosen, separators left out.
-pub fn configuration_items(controller: &(impl AsWindow + ?Sized)) -> Vec<(String, bool)> {
+pub fn configuration_items(controller: &(impl AsWorkspace + ?Sized)) -> Vec<(String, bool)> {
     let Some(panel) = of(controller) else { return Vec::new() };
     let Some(menu) = panel.ui().configurations.menu() else {
         return Vec::new();
@@ -304,7 +304,7 @@ pub fn configuration_items(controller: &(impl AsWindow + ?Sized)) -> Vec<(String
 }
 
 /// Picks the configuration `title` in the menu and presses the start button, as the user does; whether it is there.
-pub fn start_configuration(controller: &(impl AsWindow + ?Sized), title: &str) -> bool {
+pub fn start_configuration(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let Some(panel) = of(controller) else { return false };
     let ui = panel.ui();
     let popup = &ui.configurations;
@@ -320,17 +320,17 @@ pub fn start_configuration(controller: &(impl AsWindow + ?Sized), title: &str) -
 }
 
 /// The configuration the panel keeps as chosen.
-pub fn chosen_configuration(controller: &(impl AsWindow + ?Sized)) -> Option<String> {
+pub fn chosen_configuration(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
     of(controller)?.read().configuration.clone()
 }
 
 /// Whether the panel waits for the user to pick a process.
-pub fn is_picking(controller: &(impl AsWindow + ?Sized)) -> bool {
+pub fn is_picking(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     of(controller).is_some_and(|p| p.ivars().links.borrow().picking.is_some())
 }
 
 /// Each exception filter with whether it is on.
-pub fn filters(controller: &(impl AsWindow + ?Sized)) -> Vec<(String, bool)> {
+pub fn filters(controller: &(impl AsWorkspace + ?Sized)) -> Vec<(String, bool)> {
     of(controller).map_or_else(Vec::new, |panel| {
         panel.read().filters.iter().map(|f| (f.id.clone(), f.enabled)).collect()
     })
@@ -345,26 +345,26 @@ fn row(panel: &DebugPanel, key: &super::model::rows::Key) -> Option<isize> {
 }
 
 /// The row of the breakpoint at `line` of `path` in the panel's list.
-pub fn breakpoint_row(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize) -> Option<isize> {
+pub fn breakpoint_row(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<isize> {
     let panel = of(controller)?;
     row(&panel, &super::model::rows::Key::Breakpoint(path.to_path_buf(), line))
 }
 
 /// The row of the exception filter `id` in the panel's list.
-pub fn filter_row(controller: &(impl AsWindow + ?Sized), id: &str) -> Option<isize> {
+pub fn filter_row(controller: &(impl AsWorkspace + ?Sized), id: &str) -> Option<isize> {
     let panel = of(controller)?;
     row(&panel, &super::model::rows::Key::Filter(id.to_string()))
 }
 
 /// The row of the breakpoints' section heading.
-pub fn breakpoints_section_row(controller: &(impl AsWindow + ?Sized)) -> Option<isize> {
+pub fn breakpoints_section_row(controller: &(impl AsWorkspace + ?Sized)) -> Option<isize> {
     let key = super::model::rows::Key::Section(super::model::rows::Section::Breakpoints);
     let panel = of(controller)?;
     row(&panel, &key)
 }
 
 /// The row of frame `index` of the paused thread of the current session.
-pub fn frame_row(controller: &(impl AsWindow + ?Sized), index: usize) -> Option<isize> {
+pub fn frame_row(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<isize> {
     let panel = of(controller)?;
     let key = {
         let model = panel.read();
@@ -375,7 +375,7 @@ pub fn frame_row(controller: &(impl AsWindow + ?Sized), index: usize) -> Option<
 }
 
 /// Clicks the checkbox in row `row` of the panel's list; whether the row has one.
-pub fn click_switch(controller: &(impl AsWindow + ?Sized), row: isize) -> bool {
+pub fn click_switch(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool {
     let Some(panel) = of(controller) else { return false };
     let view = panel.ui().outline.viewAtColumn_row_makeIfNecessary(0, row, true);
     match view.and_then(|v| v.downcast::<objc2_app_kit::NSButton>().ok()) {
@@ -389,7 +389,7 @@ pub fn click_switch(controller: &(impl AsWindow + ?Sized), row: isize) -> bool {
 }
 
 /// Whether row `row` of the panel's list stands open.
-pub fn is_open(controller: &(impl AsWindow + ?Sized), row: isize) -> bool {
+pub fn is_open(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool {
     let Some(panel) = of(controller) else { return false };
     let outline = &panel.ui().outline;
     let item = outline.itemAtRow(row);
@@ -398,7 +398,7 @@ pub fn is_open(controller: &(impl AsWindow + ?Sized), row: isize) -> bool {
 }
 
 /// Return on row `row` of the panel's list.
-pub fn activate(controller: &(impl AsWindow + ?Sized), row: isize) {
+pub fn activate(controller: &(impl AsWorkspace + ?Sized), row: isize) {
     if let Some(panel) = of(controller) {
         let outline = panel.ui().outline.clone();
         panel.activate_in(&outline, row);
@@ -406,7 +406,7 @@ pub fn activate(controller: &(impl AsWindow + ?Sized), row: isize) {
 }
 
 /// Selects row `row` of the panel's list, as a click does.
-pub fn select_row(controller: &(impl AsWindow + ?Sized), row: isize) {
+pub fn select_row(controller: &(impl AsWorkspace + ?Sized), row: isize) {
     if let Some(panel) = of(controller)
         && let Ok(index) = usize::try_from(row)
     {
@@ -416,13 +416,13 @@ pub fn select_row(controller: &(impl AsWindow + ?Sized), row: isize) {
 }
 
 /// The paused session's selected thread and frame.
-pub fn selected_frame(controller: &(impl AsWindow + ?Sized)) -> Option<(i64, usize)> {
+pub fn selected_frame(controller: &(impl AsWorkspace + ?Sized)) -> Option<(i64, usize)> {
     let selection = of(controller)?.read().selected?;
     Some((selection.thread?, selection.frame))
 }
 
 /// Delete on row `row` of the panel's list, or of the inspector's; whether it removed something.
-pub fn delete_row(controller: &(impl AsWindow + ?Sized), inspector: bool, row: isize) -> bool {
+pub fn delete_row(controller: &(impl AsWorkspace + ?Sized), inspector: bool, row: isize) -> bool {
     let Some(panel) = of(controller) else { return false };
     let ui = panel.ui();
     let view = if inspector { &ui.inspector.outline } else { &ui.outline }.clone();
@@ -430,7 +430,7 @@ pub fn delete_row(controller: &(impl AsWindow + ?Sized), inspector: bool, row: i
 }
 
 /// The row of watch expression `index` in the inspector.
-pub fn watch_row(controller: &(impl AsWindow + ?Sized), index: usize) -> Option<isize> {
+pub fn watch_row(controller: &(impl AsWorkspace + ?Sized), index: usize) -> Option<isize> {
     let panel = of(controller)?;
     let item = panel.inspector_item(&super::model::variables::Row::Node(VariablePath::Watch(
         index,
@@ -442,7 +442,7 @@ pub fn watch_row(controller: &(impl AsWindow + ?Sized), index: usize) -> Option<
 }
 
 /// Types `expression` into the inspector's field and sends its action, as Return does.
-pub fn type_watch(controller: &(impl AsWindow + ?Sized), expression: &str) {
+pub fn type_watch(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     if let Some(panel) = of(controller) {
         let field = panel.ui().inspector.watch.clone();
         field.setStringValue(&ide_ui_common::util::ns(expression));
@@ -452,7 +452,7 @@ pub fn type_watch(controller: &(impl AsWindow + ?Sized), expression: &str) {
 }
 
 /// Types `expression` into the newest console's field and sends its action, as Return does.
-pub fn type_in_console(controller: &(impl AsWindow + ?Sized), expression: &str) {
+pub fn type_in_console(controller: &(impl AsWorkspace + ?Sized), expression: &str) {
     let Some(panel) = of(controller) else { return };
     let console = panel.ivars().links.borrow().consoles.last().cloned();
     if let Some(console) = console {
@@ -465,11 +465,11 @@ pub fn type_in_console(controller: &(impl AsWindow + ?Sized), expression: &str) 
 
 /// Presses ↑ (`older`) or ↓ in the newest console's field, through the panel as the field's delegate; what the field
 /// then holds.
-pub fn console_arrow(controller: &(impl AsWindow + ?Sized), older: bool) -> Option<String> {
+pub fn console_arrow(controller: &(impl AsWorkspace + ?Sized), older: bool) -> Option<String> {
     let panel = of(controller)?;
     let console = panel.ivars().links.borrow().consoles.last().cloned()?;
     let field = console.input_field();
-    let window = controller.as_window().window()?;
+    let window = controller.as_workspace().window()?;
     // SAFETY: The window makes or returns its field editor for the field, which it holds.
     let editor = unsafe { window.fieldEditor_forObject(true, Some(&field)) }?;
     let editor = editor.downcast::<objc2_app_kit::NSTextView>().ok()?;
@@ -489,7 +489,7 @@ pub fn console_arrow(controller: &(impl AsWindow + ?Sized), older: bool) -> Opti
 pub(crate) type Settings = (Option<String>, Option<String>, Option<String>, bool);
 
 /// The breakpoint at `line` of `path`.
-pub fn breakpoint_at(controller: &(impl AsWindow + ?Sized), path: &Path, line: usize) -> Option<Settings> {
+pub fn breakpoint_at(controller: &(impl AsWorkspace + ?Sized), path: &Path, line: usize) -> Option<Settings> {
     let panel = of(controller)?;
     let model = panel.read();
     let b = model.breakpoints.at(path, line)?;
@@ -503,7 +503,7 @@ pub fn breakpoint_at(controller: &(impl AsWindow + ?Sized), path: &Path, line: u
 
 /// The context menu of row `row` of the panel's list or the inspector's, as a right click on the row opens it, filled
 /// as AppKit has its delegate fill it before it shows.
-pub fn context_menu(controller: &(impl AsWindow + ?Sized), inspector: bool, row: isize) -> Option<Retained<NSMenu>> {
+pub fn context_menu(controller: &(impl AsWorkspace + ?Sized), inspector: bool, row: isize) -> Option<Retained<NSMenu>> {
     let panel = of(controller)?;
     let ui = panel.ui();
     let view = if inspector { &ui.inspector.outline } else { &ui.outline }.clone();
@@ -538,7 +538,7 @@ fn right_click(view: &NSOutlineView, row: isize) -> Option<Retained<objc2_app_ki
 }
 
 /// A double click on row `row` of the panel's list: the list notes the clicked row and sends its double action.
-pub fn double_click(controller: &(impl AsWindow + ?Sized), row: isize) {
+pub fn double_click(controller: &(impl AsWorkspace + ?Sized), row: isize) {
     let Some(panel) = of(controller) else { return };
     let outline = panel.ui().outline.clone();
     if right_click(&outline, row)
@@ -586,7 +586,7 @@ pub fn rotor_step(editor: &NSView, from: Option<usize>, forward: bool) -> Option
 }
 
 /// Clicks the control of `command` in the panel's title row; whether it was enabled.
-pub fn click_control(controller: &(impl AsWindow + ?Sized), command: Command) -> bool {
+pub fn click_control(controller: &(impl AsWorkspace + ?Sized), command: Command) -> bool {
     let Some(panel) = of(controller) else { return false };
     let index = Command::CONTROLS.iter().position(|c| *c == command);
     let Some(button) = index.and_then(|i| panel.ui().controls.get(i).cloned()) else {
@@ -599,25 +599,25 @@ pub fn click_control(controller: &(impl AsWindow + ?Sized), command: Command) ->
 }
 
 /// Selects row `row` of the panel's list and puts the keyboard focus there, for the keys pressed next.
-pub fn focus_list(controller: &(impl AsWindow + ?Sized), row: isize) -> bool {
+pub fn focus_list(controller: &(impl AsWorkspace + ?Sized), row: isize) -> bool {
     let Some(panel) = of(controller) else { return false };
     let outline = panel.ui().outline.clone();
     select_row(controller, row);
     controller
-        .as_window()
+        .as_workspace()
         .window()
         .is_some_and(|window| window.makeFirstResponder(Some(&outline)))
 }
 
 /// Whether the panel says that nothing starts in an untrusted folder, and whether its start button is enabled.
-pub fn trust_state(controller: &(impl AsWindow + ?Sized)) -> Option<(bool, bool)> {
+pub fn trust_state(controller: &(impl AsWorkspace + ?Sized)) -> Option<(bool, bool)> {
     let panel = of(controller)?;
     let ui = panel.ui();
     Some((!ui.untrusted.isHidden(), ui.start.isEnabled()))
 }
 
 /// Clicks the button beside the panel's note about trust; whether there is one.
-pub fn press_trust(controller: &(impl AsWindow + ?Sized)) -> bool {
+pub fn press_trust(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     let Some(panel) = of(controller) else { return false };
     let button = panel
         .ui()

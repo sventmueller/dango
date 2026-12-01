@@ -15,7 +15,10 @@ use super::model::Phase;
 use super::model::RowKey;
 use super::panel::{self, GitPanel};
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu};
-use ide_ui_common::window::{Panel, Panels, Window};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::Workspace,
+};
 
 thread_local! {
     static COMMANDS: OnceCell<Retained<GitCommands>> = const { OnceCell::new() };
@@ -127,14 +130,14 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
 
 /// The Git panel of the window in front.
 fn front_panel() -> Option<Retained<GitPanel>> {
-    let window = Window::frontmost()?;
+    let window = Workspace::frontmost()?;
     window.parts_ready();
     panel::of(&window)
 }
 
 /// Shows the Git panel of the window in front, where the command's result appears, and runs `f` on it.
 fn front(f: impl FnOnce(&GitPanel)) {
-    let Some(controller) = Window::frontmost() else {
+    let Some(controller) = Workspace::frontmost() else {
         return;
     };
     controller.parts_ready();

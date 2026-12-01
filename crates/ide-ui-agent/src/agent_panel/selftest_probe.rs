@@ -12,8 +12,8 @@ pub fn claude_config_dir() -> std::path::PathBuf {
 }
 
 /// The quiet texts of the session rows of `controller`'s panel, for the self-test.
-pub fn session_details(controller: &(impl AsWindow + ?Sized)) -> Vec<String> {
-    let controller = &controller.as_window();
+pub fn session_details(controller: &(impl AsWorkspace + ?Sized)) -> Vec<String> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     panel_of(&state, controller).map_or_else(Vec::new, |panel| {
         panel.reload(&state);
@@ -22,8 +22,8 @@ pub fn session_details(controller: &(impl AsWindow + ?Sized)) -> Vec<String> {
 }
 
 /// The context menu of row `row` of the session list of `controller`'s panel, for the self-test.
-pub fn session_menu(controller: &(impl AsWindow + ?Sized), row: isize) -> Option<Retained<objc2_app_kit::NSMenu>> {
-    let controller = &controller.as_window();
+pub fn session_menu(controller: &(impl AsWorkspace + ?Sized), row: isize) -> Option<Retained<objc2_app_kit::NSMenu>> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let panel = panel_of(&state, controller)?;
     panel.reload(&state);
@@ -31,8 +31,8 @@ pub fn session_menu(controller: &(impl AsWindow + ?Sized), row: isize) -> Option
 }
 
 /// Opens the session of row `row` of `controller`'s panel, as a click does, for the self-test.
-pub fn open_session_row(controller: &(impl AsWindow + ?Sized), row: usize) {
-    let controller = &controller.as_window();
+pub fn open_session_row(controller: &(impl AsWorkspace + ?Sized), row: usize) {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     if let Some(panel) = panel_of(&state, controller) {
         panel.reload(&state);
@@ -49,8 +49,8 @@ pub struct Inspection {
 }
 
 /// In the panel's coordinates, where the content of each row of the list begins and where it ends.
-pub fn edges(controller: &(impl AsWindow + ?Sized)) -> Option<Vec<(f64, f64)>> {
-    let controller = &controller.as_window();
+pub fn edges(controller: &(impl AsWorkspace + ?Sized)) -> Option<Vec<(f64, f64)>> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let panel = panel_of(&state, controller)?;
     panel.reload(&state);
@@ -76,8 +76,8 @@ pub fn edges(controller: &(impl AsWindow + ?Sized)) -> Option<Vec<(f64, f64)>> {
 }
 
 /// What the self-test reads from the agents panel of `controller`'s window.
-pub fn inspect(controller: &(impl AsWindow + ?Sized)) -> Option<Inspection> {
-    let controller = &controller.as_window();
+pub fn inspect(controller: &(impl AsWorkspace + ?Sized)) -> Option<Inspection> {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     let panel = panel_of(&state, controller)?;
     panel.reload(&state);

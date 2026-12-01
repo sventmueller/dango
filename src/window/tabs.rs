@@ -40,7 +40,7 @@ const ICON_HEIGHT: f64 = 14.0;
 /// The size of the symbol before a tab's title.
 const ICON_POINTS: f64 = 11.0;
 
-pub(crate) use ide_ui_common::window::{TabId, TabKind};
+pub(crate) use ide_ui_common::workspace_host::{TabId, TabKind};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;
@@ -50,7 +50,7 @@ pub(crate) struct Document {
     pub(crate) id: TabId,
     pub(crate) kind: TabKind,
     /// What the document shows, such as a file's path, so it opens once.
-    pub(crate) key: Option<String>,
+    key: RefCell<Option<String>>,
     pub(crate) view: Retained<NSView>,
     /// `view` with the badge over it, which sits in a pane.
     pub(super) host: Retained<NSView>,
@@ -90,7 +90,7 @@ impl Document {
             Some(controller),
             sel!(ideCloseTabButton:),
         );
-        close.setTag(id.get());
+        close.setTag(id.tag());
         close.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
         let (badge, badge_title, badge_icon) = badge(mtm, &close);
         host.addSubview(&view);
@@ -112,7 +112,7 @@ impl Document {
         Rc::new(Document {
             id,
             kind,
-            key,
+            key: RefCell::new(key),
             view,
             host,
             badge,
@@ -128,6 +128,16 @@ impl Document {
             four_colours: RefCell::new(None),
             focus: RefCell::new(None),
         })
+    }
+
+    /// What the document shows, such as a file's path.
+    pub(crate) fn key(&self) -> Option<String> {
+        self.key.borrow().clone()
+    }
+
+    /// Knows the document by `key` from now on, as after its file was saved under another name.
+    pub(crate) fn set_key(&self, key: Option<String>) {
+        self.key.replace(key);
     }
 
     pub(crate) fn title(&self) -> String {
@@ -181,7 +191,8 @@ impl Document {
     /// its agent or worktree.
     pub(super) fn icon(&self) -> Option<Retained<NSImage>> {
         let tint = self.tint.borrow().clone();
-        let path = self.key.as_deref().map(std::path::Path::new);
+        let key = self.key();
+        let path = key.as_deref().map(std::path::Path::new);
         let file_icon = |path: &std::path::Path| crate::file_icon::image_scaled(path, ui_size::scaled(1.0));
         let name = match self.kind {
             TabKind::Editor => {
@@ -239,7 +250,7 @@ impl Document {
     /// Puts the document's name and icon on its badge: a Markdown preview is "Vorschau" with an eye, as it sits
     /// beside the document it shows.
     fn name_badge(&self) {
-        let (text, close, image) = if self.kind == TabKind::Preview && self.key.is_none() {
+        let (text, close, image) = if self.kind == TabKind::Preview && self.key.borrow().is_none() {
             (
                 t("Vorschau").to_string(),
                 t("Vorschau schließen").to_string(),

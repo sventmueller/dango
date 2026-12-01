@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Weak;
 
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
-use ide_ui_common::registry::WindowPart;
+use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{Panel, Panels, Window};
 use ide_ui_common::{style, ui_size};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::Workspace,
+};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -31,7 +34,7 @@ use ide_factory::station::Station;
 
 pub(crate) struct PanelIvars {
     id: u64,
-    window: Window,
+    window: Workspace,
     root: PathBuf,
     /// The crate's state, weak because the state holds the panel.
     state: Weak<State>,
@@ -195,8 +198,8 @@ define_class!(
     }
 );
 
-impl WindowPart for FactoryPanel {
-    fn window(&self) -> Option<Window> {
+impl WorkspacePart for FactoryPanel {
+    fn workspace(&self) -> Option<Workspace> {
         self.ivars().window.load()
     }
 
@@ -207,7 +210,7 @@ impl WindowPart for FactoryPanel {
 
 impl FactoryPanel {
     /// The panel of `window` for the folder `root`, put in place of the window's Leitstand page.
-    pub(crate) fn attach(window: Window, root: PathBuf, state: &std::rc::Rc<State>) -> Retained<FactoryPanel> {
+    pub(crate) fn attach(window: Workspace, root: PathBuf, state: &std::rc::Rc<State>) -> Retained<FactoryPanel> {
         state.panels.detach(window);
         let mtm = window.mtm();
         let ivars = PanelIvars {

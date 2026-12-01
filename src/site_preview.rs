@@ -63,7 +63,7 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
         );
         return;
     }
-    let window = controller.id();
+    let window = controller.handle().id();
     if controller.restoring_editor_tabs() {
         let title = page
             .file_name()
@@ -182,7 +182,7 @@ pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf
         }
         for controller in cx.windows().all() {
             for origin in &origins {
-                ide_ui_browser::reload_matching(controller.id(), origin);
+                ide_ui_browser::reload_matching(controller.handle().id(), origin);
             }
         }
     });
@@ -201,7 +201,7 @@ fn sweep_later(cx: &AppContext) {
             .windows()
             .all()
             .iter()
-            .flat_map(|controller| ide_ui_browser::urls(controller.id()))
+            .flat_map(|controller| ide_ui_browser::urls(controller.handle().id()))
             .collect();
         cx.site_previews()
             .sites

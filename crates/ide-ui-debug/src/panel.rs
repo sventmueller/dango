@@ -20,17 +20,20 @@ use super::model::rows::Key;
 use super::model::variables::Row;
 use super::ui::Ui;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
-use ide_ui_common::registry::WindowPart;
+use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{Inspector, Panels, Trust, Window};
+use ide_ui_common::{
+    workbench::{Inspector, Panels},
+    workspace_host::{Trust, Workspace},
+};
 
 /// A row whose rows below a list asks for, `None` for the top, in the inspector (`true`) or the panel's list.
 type Parent = (bool, Option<RowKey>);
 
 pub struct PanelIvars {
     id: u64,
-    window: Window,
+    window: Workspace,
     root: PathBuf,
     ui: OnceCell<Ui>,
     model: RefCell<Model>,
@@ -247,7 +250,7 @@ pub(crate) fn with_panel(id: u64, f: impl FnOnce(&DebugPanel)) {
 }
 
 /// The panel of `window`.
-pub(crate) fn of(window: &Window) -> Option<Retained<DebugPanel>> {
+pub(crate) fn of(window: &Workspace) -> Option<Retained<DebugPanel>> {
     crate::host::state().panels.of(*window)
 }
 
@@ -256,8 +259,8 @@ pub(crate) fn for_root(root: &Path) -> Option<Retained<DebugPanel>> {
     crate::host::state().panels.for_root(root).into_iter().next()
 }
 
-impl WindowPart for DebugPanel {
-    fn window(&self) -> Option<Window> {
+impl WorkspacePart for DebugPanel {
+    fn workspace(&self) -> Option<Workspace> {
         self.controller()
     }
 
@@ -268,7 +271,7 @@ impl WindowPart for DebugPanel {
 
 impl DebugPanel {
     /// The debugger of `controller`'s window for the folder `root`, with what the project kept of debugging.
-    pub(crate) fn attach(controller: &Window, root: PathBuf) -> Retained<DebugPanel> {
+    pub(crate) fn attach(controller: &Workspace, root: PathBuf) -> Retained<DebugPanel> {
         let mtm = controller.mtm();
         let state = crate::host::state();
         let panels = &state.panels;
@@ -278,14 +281,14 @@ impl DebugPanel {
         panels.detach(*controller);
         let panel = DebugPanel::new(mtm, controller, root, panels.next_id());
         panels.insert(panel.id(), panel.clone());
-        controller.set_panel_page(ide_ui_common::window::Panel::Debug, &panel.ui().page);
-        controller.set_panel_accessory(ide_ui_common::window::Panel::Debug, &panel.ui().header);
+        controller.set_panel_page(ide_ui_common::workbench::Panel::Debug, &panel.ui().page);
+        controller.set_panel_accessory(ide_ui_common::workbench::Panel::Debug, &panel.ui().header);
         controller.set_inspector_content(&panel.ui().inspector.page);
         panel.refresh();
         panel
     }
 
-    fn new(mtm: MainThreadMarker, controller: &Window, root: PathBuf, id: u64) -> Retained<DebugPanel> {
+    fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<DebugPanel> {
         let mut model = Model::new(ide_dap::kept::load(&root));
         model.fit_filters(ide_dap::Languages::of(&root));
         let ivars = PanelIvars {
@@ -337,7 +340,7 @@ impl DebugPanel {
         self.ivars().model.borrow()
     }
 
-    pub(crate) fn controller(&self) -> Option<Window> {
+    pub(crate) fn controller(&self) -> Option<Workspace> {
         self.ivars().window.is_open().then_some(self.ivars().window)
     }
 

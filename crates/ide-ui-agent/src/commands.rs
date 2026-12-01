@@ -143,8 +143,8 @@ impl AgentTab {
             CommandAction::Undo => self.undo_last_turn(),
             CommandAction::Diff => {
                 if let Some(controller) = self.controller() {
-                    use ide_ui_common::window::Panels as _;
-                    controller.activate_panel(ide_ui_common::window::Panel::Git);
+                    use ide_ui_common::workbench::Panels as _;
+                    controller.activate_panel(ide_ui_common::workbench::Panel::Git);
                 }
             }
             CommandAction::Rename => self.rename_everywhere(rest),
@@ -204,7 +204,7 @@ impl AgentTab {
     /// Shows `text` as a notice of the tab's window.
     fn tell(&self, text: &str) {
         if let Some(controller) = self.controller() {
-            ide_ui_common::window::Notices::show_notice(&controller, text);
+            ide_ui_common::workspace_host::Notices::show_notice(&controller, text);
         }
     }
 
@@ -274,7 +274,7 @@ impl AgentTab {
     /// Closes the tab, after its session was archived or deleted.
     fn close_own_tab(&self) {
         if let (Some(controller), Some(id)) = (self.controller(), self.tab_id.get()) {
-            use ide_ui_common::window::Tabs;
+            use ide_ui_common::workspace_host::Tabs;
             controller.close_tab(id);
         }
     }

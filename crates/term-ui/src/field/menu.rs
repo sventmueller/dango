@@ -17,7 +17,7 @@ use term_suggest::{Candidate, Completion};
 
 use super::suggest::{Completer, complete_enough, place_line};
 use crate::TerminalView;
-use crate::kit::{guarded, ns};
+use ide_ui_common::util::{guarded, ns};
 
 /// How long a Tab waits for the delayed stage before it completes with what the instant stage has.
 const TAB_WAITS: std::time::Duration = term_suggest::TIME_LIMIT;
@@ -124,14 +124,14 @@ fn row(mtm: MainThreadMarker, view: u64, index: usize, font: &NSFont) -> Row {
     }
     row_view.setAccessibilityElement(true);
     row_view.setAccessibilityRole(Some(term_render::constant!(objc2_app_kit::NSAccessibilityButtonRole)));
-    let name = crate::kit::label(mtm, "");
+    let name = ide_ui_common::util::label(mtm, "");
     name.setFont(Some(font));
     name.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let about = crate::kit::label(mtm, "");
+    let about = ide_ui_common::util::label(mtm, "");
     about.setFont(Some(&NSFont::systemFontOfSize(11.0)));
     about.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     for label in [&name, &about] {
-        crate::kit::hide_from_voiceover(label);
+        ide_ui_common::util::hide_from_voiceover(label);
         row_view.addSubview(label);
     }
     Row {
@@ -269,7 +269,7 @@ impl CompletionMenu {
         view.ivars().completer.ask_later(view, raw, text, true);
         let line = text.to_string();
         let id = view.id();
-        crate::kit::main_after(TAB_WAITS, move || {
+        ide_ui_common::util::main_after(TAB_WAITS, move || {
             if let Some(view) = crate::find(id) {
                 view.ivars().menu.run_waiting_tab(&view, &line, true);
             }

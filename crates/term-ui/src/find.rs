@@ -21,7 +21,7 @@ use objc2_foundation::{NSArray, NSEdgeInsets, NSNotification, NSObject, NSObject
 use splat_i18n::{t, tf};
 use term_session::{FindOptions, Found};
 
-use crate::kit::{guarded, label, ns, set_action, symbol};
+use ide_ui_common::util::{guarded, label, ns, set_action, symbol};
 
 /// How many recent searches the field's menu keeps.
 const RECENTS: isize = 10;
@@ -169,8 +169,8 @@ impl Delegate {
         let names = option_names();
         for (tag, name) in names.iter().enumerate() {
             let tag = isize::try_from(tag).unwrap_or_default();
-            let item = crate::kit::tagged(mtm, name, sel!(termFindOption:), "", tag);
-            crate::kit::set_target(&item, self);
+            let item = ide_ui_common::util::tagged(mtm, name, sel!(termFindOption:), "", tag);
+            ide_ui_common::util::set_target(&item, self);
             let on = self.ivars().options[tag.unsigned_abs()].get();
             item.setState(if on {
                 NSControlStateValueOn
@@ -185,11 +185,11 @@ impl Delegate {
             ("", NSSearchFieldRecentsMenuItemTag),
             (t("Keine letzten Suchen"), NSSearchFieldNoRecentsMenuItemTag),
         ] {
-            let item = crate::kit::item(mtm, title, None, "");
+            let item = ide_ui_common::util::item(mtm, title, None, "");
             item.setTag(tag);
             menu.addItem(&item);
         }
-        let clear = crate::kit::item(mtm, t("Letzte Suchen löschen"), None, "");
+        let clear = ide_ui_common::util::item(mtm, t("Letzte Suchen löschen"), None, "");
         clear.setTag(NSSearchFieldClearRecentsMenuItemTag);
         let divider = NSMenuItem::separatorItem(mtm);
         divider.setTag(NSSearchFieldClearRecentsMenuItemTag);
@@ -238,7 +238,7 @@ fn search_field(mtm: MainThreadMarker) -> Retained<NSSearchField> {
     field.setSendsWholeSearchString(true);
     field.setMaximumRecents(RECENTS);
     field.setRecentsAutosaveName(Some(&ns("TermFindRecents")));
-    crate::kit::set_label(&field, Some(t("Im Verlauf suchen")));
+    ide_ui_common::util::set_label(&field, Some(t("Im Verlauf suchen")));
     field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     field
 }
@@ -275,9 +275,9 @@ fn ground(mtm: MainThreadMarker, row: &NSView) -> Retained<NSView> {
     line.setBoxType(NSBoxType::Separator);
     ground.addSubview(row);
     ground.addSubview(&line);
-    crate::kit::pin_sides(row, &ground, 0.0);
-    crate::kit::pin_sides(&line, &ground, 0.0);
-    crate::kit::activate([
+    ide_ui_common::util::pin_sides(row, &ground, 0.0);
+    ide_ui_common::util::pin_sides(&line, &ground, 0.0);
+    ide_ui_common::util::activate([
         row.topAnchor().constraintEqualToAnchor(&ground.topAnchor()),
         line.topAnchor().constraintEqualToAnchor(&row.bottomAnchor()),
         line.bottomAnchor().constraintEqualToAnchor(&ground.bottomAnchor()),
@@ -312,7 +312,7 @@ impl FindBar {
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setAlignment(NSLayoutAttribute::CenterY);
-        row.setSpacing(crate::kit::space::M);
+        row.setSpacing(ide_ui_common::style::space::M);
         row.setEdgeInsets(NSEdgeInsets {
             top: 5.0,
             left: 10.0,

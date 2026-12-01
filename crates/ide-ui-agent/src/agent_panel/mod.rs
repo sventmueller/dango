@@ -23,7 +23,10 @@ use crate::Resume;
 use ide_ui_common::panel::{ACCESSORY_INSET, HeldReload};
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{main_after, main_soon, ns};
-use ide_ui_common::window::{AsWindow, Panel, Panels, Window};
+use ide_ui_common::{
+    workbench::{Panel, Panels},
+    workspace_host::{AsWorkspace, Workspace},
+};
 pub use rows::{flipped, section_label, small_label, spacer};
 use sessions::Source;
 pub(crate) use store::{
@@ -44,7 +47,7 @@ const SIDE: f64 = 8.0;
 pub(crate) struct AgentPanel {
     /// The panel's id among the open ones, which callbacks carry.
     id: usize,
-    controller: Window,
+    controller: Workspace,
     root: std::path::PathBuf,
     view: Retained<NSStackView>,
     sessions: Retained<NSOutlineView>,
@@ -77,7 +80,7 @@ fn reload_all(state: &crate::State) {
 }
 
 /// The panel of `controller`'s window among those `state` holds; the panels of closed windows are let go on the way.
-fn panel_of(state: &crate::State, controller: &Window) -> Option<Rc<AgentPanel>> {
+fn panel_of(state: &crate::State, controller: &Workspace) -> Option<Rc<AgentPanel>> {
     let mut panels = state.agent_panels.panels.borrow_mut();
     panels.retain(|p| p.controller.is_open());
     panels.iter().find(|p| p.controller == *controller).cloned()
@@ -89,8 +92,8 @@ fn panel_by_key(state: &crate::State, key: usize) -> Option<Rc<AgentPanel>> {
 }
 
 /// Puts the AI panel of the window's folder in place of the Agents page.
-pub fn attach(controller: &(impl AsWindow + ?Sized)) {
-    let controller = &controller.as_window();
+pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
+    let controller = &controller.as_workspace();
     let state = crate::host::state();
     (state.agent_panels.panels.borrow_mut()).retain(|p| p.controller.is_open() && p.controller != *controller);
     let Some(root) = controller.project_root() else { return };
@@ -103,7 +106,7 @@ pub fn attach(controller: &(impl AsWindow + ?Sized)) {
 
 /// Shows what changed in the sessions of `controller`'s window in its panel among those `state` holds, at most a few
 /// times a second.
-pub(crate) fn refresh(state: &crate::State, controller: &Window) {
+pub(crate) fn refresh(state: &crate::State, controller: &Workspace) {
     let Some(panel) = panel_of(state, controller) else {
         return;
     };
@@ -227,7 +230,7 @@ fn from_terminal(session: ide_claude::history::PastSession) -> Resume {
 }
 
 fn config_dir() -> std::path::PathBuf {
-    ide_claude::history::config_dir(&ide_ui_common::window::environment(std::time::Duration::ZERO))
+    ide_claude::history::config_dir(&ide_ui_common::workspace_host::environment(std::time::Duration::ZERO))
 }
 
 /// The sessions the CLI saved for `cwd`, as its own session list shows them; experimental.
@@ -252,7 +255,7 @@ fn transcript_in(config: &Path, cwd: &Path, session: &str) -> Option<std::path::
 
 impl AgentPanel {
     /// The panel of `controller`'s window on the folder `root`, under an id `state` never gave out before.
-    fn new(state: &crate::State, controller: &Window, root: std::path::PathBuf) -> Rc<AgentPanel> {
+    fn new(state: &crate::State, controller: &Workspace, root: std::path::PathBuf) -> Rc<AgentPanel> {
         let mtm = controller.mtm();
         let agents = agents::Agents::new(controller);
         let (sessions, sessions_source) = sessions::outline(mtm);
@@ -352,7 +355,7 @@ impl AgentPanel {
         self.sessions_source.show(&self.sessions, model);
     }
 
-    fn controller(&self) -> Option<Window> {
+    fn controller(&self) -> Option<Workspace> {
         self.controller.load()
     }
 }

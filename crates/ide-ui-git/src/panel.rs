@@ -19,13 +19,13 @@ use objc2_foundation::{NSDateFormatter, NSNotification, NSObjectProtocol, NSUndo
 use super::model::{Read, RowKey, State, Task};
 use super::ui::Ui;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
-use ide_ui_common::registry::WindowPart;
+use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::window::{AsWindow, Trust, Window};
+use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
 
 pub(crate) struct PanelIvars {
     id: u64,
-    controller: Window,
+    controller: Workspace,
     /// The window's folder, which may lie below the repository's root.
     root: PathBuf,
     ui: OnceCell<Ui>,
@@ -433,13 +433,13 @@ pub(crate) fn for_root(root: &Path) -> Vec<Retained<GitPanel>> {
 }
 
 /// The panel of `controller`'s window.
-pub(crate) fn of(controller: &(impl AsWindow + ?Sized)) -> Option<Retained<GitPanel>> {
-    let controller = &controller.as_window();
+pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<GitPanel>> {
+    let controller = &controller.as_workspace();
     crate::host::state().panels.of(*controller)
 }
 
-impl WindowPart for GitPanel {
-    fn window(&self) -> Option<Window> {
+impl WorkspacePart for GitPanel {
+    fn workspace(&self) -> Option<Workspace> {
         self.controller()
     }
 
@@ -450,7 +450,7 @@ impl WindowPart for GitPanel {
 
 impl GitPanel {
     /// The Git panel `id` of `controller`'s window for the folder `root`, with its views built.
-    pub(super) fn new(mtm: MainThreadMarker, controller: &Window, root: PathBuf, id: u64) -> Retained<GitPanel> {
+    pub(super) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<GitPanel> {
         let ivars = PanelIvars {
             id,
             controller: *controller,
@@ -515,8 +515,8 @@ impl GitPanel {
         &self.ivars().undo
     }
 
-    pub(crate) fn controller(&self) -> Option<Window> {
-        Window::open(self.ivars().controller.id())
+    pub(crate) fn controller(&self) -> Option<Workspace> {
+        Workspace::open(self.ivars().controller.id())
     }
 
     /// How many commits the graph reads.
