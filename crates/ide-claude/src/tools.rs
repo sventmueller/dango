@@ -234,7 +234,7 @@ pub(crate) fn output(name: &str, structured: Option<&Value>, content: &Value) ->
     let structured = structured.filter(|v| v.is_object());
     match (name, structured) {
         ("Bash" | "BashOutput", Some(result)) if result.get("stdout").is_some() => ToolOutput::Terminal {
-            stdout: text(result, "stdout").unwrap_or_default(),
+            stdout: text(result, "stdout").unwrap_or_default().into(),
             stderr: text(result, "stderr").unwrap_or_default(),
             interrupted: flag(result, "interrupted"),
         },

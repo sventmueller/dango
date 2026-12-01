@@ -205,7 +205,7 @@ pub(crate) fn output(
     let text = content_text(content);
     match tool {
         "shell" | "bash" => Some(ToolOutput::Terminal {
-            stdout: text.unwrap_or_default(),
+            stdout: text.unwrap_or_default().into(),
             stderr: String::new(),
             interrupted: false,
         }),

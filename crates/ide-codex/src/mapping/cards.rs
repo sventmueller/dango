@@ -139,7 +139,7 @@ fn command(
     // Named as Claude Code names its tools, so the cards read the same for every agent.
     let mut card = Card::new("Bash", kind, command.to_string(), input, view, state);
     card.output = output.map(|stdout| ToolOutput::Terminal {
-        stdout: stdout.clone(),
+        stdout: stdout.into(),
         stderr: String::new(),
         interrupted: false,
     });

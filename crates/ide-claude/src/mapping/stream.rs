@@ -73,14 +73,14 @@ impl Mapper {
             ContentBlock::Text { .. } => (
                 Slot::Text,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: String::new(),
+                    markdown: ide_thread::Text::new(),
                     streaming: true,
                 }),
             ),
             ContentBlock::Thinking { .. } | ContentBlock::RedactedThinking { .. } => (
                 Slot::Thought,
                 EntryKind::Thought(Thought {
-                    text: String::new(),
+                    text: ide_thread::Text::new(),
                     duration: None,
                     streaming: true,
                 }),

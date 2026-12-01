@@ -94,6 +94,7 @@ pub fn text(notice: &Notice) -> String {
             t("Zurückspulen abgelehnt, die Sitzung geht ohne Rücksprung weiter").to_string()
         }
         Notice::Info { text, .. } => text.clone(),
+        Notice::Stopped { reason } => format!("interrupted: {reason}"),
     }
 }
 
@@ -123,7 +124,7 @@ fn symbol(notice: &Notice) -> &'static str {
         Notice::RateLimit(_) => "gauge.with.dots.needle.67percent",
         Notice::Interrupted => "stop.circle",
         Notice::RewindRejected { .. } => "arrow.uturn.backward.circle",
-        Notice::Info { .. } => "info.circle",
+        Notice::Info { .. } | Notice::Stopped { .. } => "info.circle",
     }
 }
 
@@ -248,6 +249,11 @@ mod tests {
             text: "Model switched".into(),
         };
         assert_eq!(text(&info), "Model switched");
+        let stopped = Notice::Stopped {
+            reason: "shutdown".into(),
+        };
+        assert_eq!(text(&stopped), "interrupted: shutdown", "as OpenCode's server says it");
+        assert_eq!(symbol(&stopped), symbol(&info));
         let compacted = Notice::Compaction {
             manual: true,
             tokens_before: 90_000,

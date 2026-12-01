@@ -67,11 +67,11 @@ pub(crate) fn updates(messages: &[Message], workspace: &Workspace, wording: &dyn
                     message_id: None,
                 }),
                 (Role::Assistant, Block::Text { text, .. }) => EntryKind::AgentMessage(AgentMessage {
-                    markdown: text.clone(),
+                    markdown: text.into(),
                     streaming: false,
                 }),
                 (Role::Assistant, Block::Thinking { text, .. }) if !text.is_empty() => EntryKind::Thought(Thought {
-                    text: text.clone(),
+                    text: text.into(),
                     duration: None,
                     streaming: false,
                 }),
@@ -192,7 +192,7 @@ fn terminal(content: &str) -> ToolOutput {
         Some(content[start..end].to_string())
     };
     ToolOutput::Terminal {
-        stdout: stream("stdout").unwrap_or_default(),
+        stdout: stream("stdout").unwrap_or_default().into(),
         stderr: stream("stderr").unwrap_or_default(),
         interrupted: content
             .lines()

@@ -107,7 +107,7 @@ impl Mapper {
                 None,
                 now,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: text.clone(),
+                    markdown: text.into(),
                     streaming: false,
                 }),
             )],

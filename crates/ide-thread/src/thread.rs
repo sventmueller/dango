@@ -391,12 +391,12 @@ impl Thread {
         }
         self.edit(key, changes, |kind| match kind {
             EntryKind::AgentMessage(m) => {
-                m.markdown.push_str(text);
+                m.markdown.push(text);
                 m.streaming = true;
                 true
             }
             EntryKind::Thought(t) => {
-                t.text.push_str(text);
+                t.text.push(text);
                 t.streaming = true;
                 true
             }
@@ -411,14 +411,14 @@ impl Thread {
             EntryKind::AgentMessage(m) => {
                 let mut changed = replace(&mut m.streaming, false);
                 if let Some(text) = text {
-                    changed |= replace(&mut m.markdown, text);
+                    changed |= replace(&mut m.markdown, text.into());
                 }
                 changed
             }
             EntryKind::Thought(t) => {
                 let mut changed = replace(&mut t.streaming, false);
                 if let Some(text) = text.filter(|text| !text.is_empty() || t.text.is_empty()) {
-                    changed |= replace(&mut t.text, text);
+                    changed |= replace(&mut t.text, text.into());
                 }
                 if t.duration.is_none() {
                     t.duration = began.and_then(|began| at.duration_since(began).ok());
@@ -457,6 +457,9 @@ impl Thread {
                 changed |= replace(&mut call.output, Some(output));
                 call.left_out = 0;
                 call.changes_left_out = (0, 0);
+            }
+            if let Some(appended) = patch.appended {
+                changed |= append_output(&mut call.output, &appended);
             }
             if call.started.is_none() && patch.started.is_some() {
                 call.started = patch.started;
@@ -623,27 +626,33 @@ impl Thread {
         }
     }
 
+    /// Changes one background item; a change of its output alone is told apart, as nothing but the output shows it.
     fn background_patch(&mut self, patch: BackgroundPatch, changes: &mut Vec<Change>) {
         let Some(item) = self.background.iter_mut().find(|b| b.id == patch.id) else {
             return;
         };
-        let before = item.clone();
-        if let Some(status) = patch.status {
+        let mut moved = false;
+        if let Some(status) = patch.status.filter(|status| *status != item.status) {
             item.status = status;
+            moved = true;
         }
-        if item.ended.is_none() {
+        if item.ended.is_none() && patch.ended.is_some() {
             item.ended = patch.ended;
+            moved = true;
         }
-        if let Some(output) = patch.output {
-            let mut next = output;
-            merge_tail(&mut next, &item.output);
-            item.output = next;
-        }
-        if let Some(backgrounded) = patch.is_backgrounded {
+        if let Some(backgrounded) = patch.is_backgrounded.filter(|on| *on != item.is_backgrounded) {
             item.is_backgrounded = backgrounded;
+            moved = true;
         }
-        if *item != before {
+        let mut output = patch.output.is_some_and(|next| patch_tail(&mut item.output, next));
+        if let Some(appended) = patch.appended.filter(|text| !text.is_empty()) {
+            append_tail(&mut item.output, &appended);
+            output = true;
+        }
+        if moved {
             changes.push(Change::Background);
+        } else if output {
+            changes.push(Change::BackgroundOutput);
         }
     }
 
@@ -724,6 +733,70 @@ fn merge<T>(slot: &mut Option<T>, value: Option<T>) {
     if value.is_some() {
         *slot = value;
     }
+}
+
+/// Puts what `next` knows into `known`, whose fields `next` leaves `None` stay; whether that changed it.
+fn patch_tail(known: &mut crate::model::OutputTail, next: crate::model::OutputTail) -> bool {
+    let mut changed = false;
+    if next.path.is_some() && next.path != known.path {
+        known.path = next.path;
+        changed = true;
+    }
+    if let Some(text) = next.text
+        && (known.text.as_ref() != Some(&text) || known.truncated != next.truncated)
+    {
+        known.text = Some(text);
+        known.truncated = next.truncated;
+        changed = true;
+    }
+    if next.total_bytes.is_some() && next.total_bytes != known.total_bytes {
+        known.total_bytes = next.total_bytes;
+        changed = true;
+    }
+    changed
+}
+
+/// Adds `text` to the end of `tail`, keeping its last [`crate::STREAMED_OUTPUT`] bytes.
+fn append_tail(tail: &mut crate::model::OutputTail, text: &str) {
+    tail.total_bytes = Some(tail.total_bytes.unwrap_or_default().saturating_add(text.len() as u64));
+    let output = tail.text.get_or_insert_with(crate::Text::new);
+    output.push(text);
+    if output.keep_last(crate::STREAMED_OUTPUT) {
+        tail.truncated = true;
+    }
+}
+
+/// Adds `text` to the end of what a command wrote, keeping its last [`crate::STREAMED_OUTPUT`] bytes; whether that
+/// changed the output.
+fn append_output(output: &mut Option<crate::ToolOutput>, text: &str) -> bool {
+    if text.is_empty() {
+        return false;
+    }
+    match output {
+        Some(crate::ToolOutput::Terminal { stdout, .. }) => {
+            stdout.push(text);
+            stdout.keep_last(crate::STREAMED_OUTPUT);
+        }
+        Some(crate::ToolOutput::Text(known)) => {
+            let mut stdout = crate::Text::from(std::mem::take(known));
+            stdout.push(text);
+            stdout.keep_last(crate::STREAMED_OUTPUT);
+            *output = Some(crate::ToolOutput::Terminal {
+                stdout,
+                stderr: String::new(),
+                interrupted: false,
+            });
+        }
+        Some(crate::ToolOutput::Diff { .. }) => return false,
+        None => {
+            *output = Some(crate::ToolOutput::Terminal {
+                stdout: text.into(),
+                stderr: String::new(),
+                interrupted: false,
+            });
+        }
+    }
+    true
 }
 
 fn merge_tail(next: &mut crate::model::OutputTail, known: &crate::model::OutputTail) {

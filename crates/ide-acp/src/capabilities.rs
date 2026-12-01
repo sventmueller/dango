@@ -1,175 +1,23 @@
-//! What an agent offered when the connection started and what its session offers since: sign-in methods, prompt
-//! content, modes, configuration options such as the model, and commands. Only what the agent said is here; nothing
-//! is assumed, and extension fields the app does not read are kept as text to be shown.
+//! What an agent offered when the connection started and what its session offers since, read from the protocol into
+//! the thread model's `Capabilities`. Only what the agent said is there; extension fields the app does not read are
+//! kept as text to be shown.
 
 use agent_client_protocol::v1::schema as acp;
+pub use ide_thread::{
+    AuthMethod, Capabilities, Category, ConfigOption, Mode, OptionChoice, OptionValue, SlashCommand, TerminalSignIn,
+};
 use serde_json::Value;
 
-/// How the agent signs in in a terminal: its arguments and variables for its environment.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
-pub struct TerminalSignIn {
-    /// The arguments the agent runs with.
-    pub args: Vec<String>,
-    pub env: Vec<(String, String)>,
-}
-
-/// A way to sign in to the agent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AuthMethod {
-    /// The agent's id for it.
-    pub id: String,
-    /// The name shown.
-    pub name: String,
-    /// What it does.
-    pub description: Option<String>,
-    /// For a sign-in in a terminal, how to run it; `None` when the agent signs in by itself, such as through the
-    /// browser.
-    pub terminal: Option<TerminalSignIn>,
-}
-
-/// A mode of the session, such as one asking before each edit.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Mode {
-    /// The agent's id for it.
-    pub id: String,
-    /// The name shown.
-    pub name: String,
-    /// What it does.
-    pub description: Option<String>,
-}
-
-/// What a configuration option is about, as the agent classes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Category {
-    /// The session mode.
-    Mode,
-    /// The model.
-    Model,
-    /// A setting of the model.
-    ModelConfig,
-    /// How much the model thinks.
-    ThoughtLevel,
-    /// A class this build does not know, by the agent's name.
-    Other(String),
-    /// No class given.
-    None,
-}
-
-/// One value a select option can take.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OptionChoice {
-    /// The agent's id for it.
-    pub value: String,
-    /// The name shown.
-    pub name: String,
-    /// What it means.
-    pub description: Option<String>,
-    /// The group it is listed under, when the agent groups the choices.
-    pub group: Option<String>,
-}
-
-/// The value of a configuration option.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OptionValue {
-    /// One of a list.
-    Select {
-        /// The value in use.
-        current: String,
-        /// The values to choose from.
-        choices: Vec<OptionChoice>,
-    },
-    /// On or off.
-    Bool(bool),
-}
-
-/// A setting of the session the agent lets the user change.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
-pub struct ConfigOption {
-    /// The agent's id for it.
-    pub id: String,
-    /// The name shown.
-    pub name: String,
-    /// What it does.
-    pub description: Option<String>,
-    /// What it is about.
-    pub category: Category,
-    pub value: OptionValue,
-}
-
-impl ConfigOption {
-    /// The agent's id of the value in use.
-    pub fn current_value(&self) -> String {
-        match &self.value {
-            OptionValue::Select { current, .. } => current.clone(),
-            OptionValue::Bool(on) => on.to_string(),
-        }
-    }
-
-    /// The name of the value in use.
-    pub fn current_name(&self) -> String {
-        match &self.value {
-            OptionValue::Select { current, choices } => choices
-                .iter()
-                .find(|c| c.value == *current)
-                .map_or_else(|| current.clone(), |c| c.name.clone()),
-            OptionValue::Bool(on) => on.to_string(),
-        }
-    }
-}
-
-/// A command the agent offers, typed as `/name`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SlashCommand {
-    /// Its name without the slash.
-    pub name: String,
-    /// What it does.
-    pub description: String,
-    /// What the input after the name should be, when it takes one.
-    pub hint: Option<String>,
-}
-
-/// What the agent and its session offer.
-#[derive(Debug, Clone, PartialEq, Default)]
-#[expect(missing_docs, reason = "the names say it")]
-pub struct Capabilities {
-    /// The protocol version agreed on.
-    pub protocol_version: Option<u16>,
-    /// The agent's name, title and version, as it reports them.
-    pub agent: Option<(String, Option<String>, String)>,
-    /// Whether past sessions can be loaded.
-    pub load_session: bool,
-    pub(crate) list_sessions: bool,
-    /// Whether a session can be resumed without replaying it.
-    pub(crate) resume_session: bool,
-    /// Whether prompts may hold images.
-    pub images: bool,
-    /// Whether prompts may hold audio.
-    pub(crate) audio: bool,
-    /// Whether prompts may embed the content of files.
-    pub embedded_context: bool,
-    /// Whether MCP servers over HTTP can be handed over.
-    pub mcp_http: bool,
-    /// Whether MCP servers over server-sent events can be handed over.
-    pub mcp_sse: bool,
-    /// Whether the agent signs out on request (`logout`).
-    pub logout: bool,
-    /// Whether a session can be forked (`session/fork`, unstable).
-    pub fork: bool,
-    /// Whether a session can be closed without ending the agent (`session/close`).
-    pub close: bool,
-    /// The ways to sign in.
-    pub auth_methods: Vec<AuthMethod>,
-    /// The modes of the session.
-    pub modes: Vec<Mode>,
-    /// The mode in use.
-    pub mode: Option<String>,
-    /// The settings of the session.
-    pub options: Vec<ConfigOption>,
-    pub commands: Vec<SlashCommand>,
-    /// Extension fields the app does not read, as name and JSON text.
-    pub unknown: Vec<(String, String)>,
+/// Fills `Capabilities` from what the agent sends.
+pub(crate) trait Learn {
+    /// What `initialize` answered.
+    fn learn_initialize(&mut self, response: &acp::InitializeResponse);
+    /// The session's modes, when it has any.
+    fn learn_modes(&mut self, modes: Option<&acp::SessionModeState>);
+    /// The session's settings.
+    fn learn_options(&mut self, options: &[acp::SessionConfigOption]);
+    /// The commands the agent offers.
+    fn learn_commands(&mut self, commands: &[acp::AvailableCommand]);
 }
 
 fn meta_entries(prefix: &str, meta: Option<&acp::Meta>) -> Vec<(String, String)> {
@@ -264,18 +112,8 @@ pub(crate) fn config_option(option: &acp::SessionConfigOption) -> Option<ConfigO
     })
 }
 
-impl Capabilities {
-    /// The setting that chooses the model, when the agent offers one.
-    pub fn model(&self) -> Option<&ConfigOption> {
-        self.options.iter().find(|o| o.category == Category::Model)
-    }
-
-    /// The setting that chooses how much the model thinks, when the agent offers one.
-    pub fn thought_level(&self) -> Option<&ConfigOption> {
-        self.options.iter().find(|o| o.category == Category::ThoughtLevel)
-    }
-
-    pub(crate) fn learn_initialize(&mut self, response: &acp::InitializeResponse) {
+impl Learn for Capabilities {
+    fn learn_initialize(&mut self, response: &acp::InitializeResponse) {
         let caps = &response.agent_capabilities;
         self.protocol_version = Some(response.protocol_version.as_u16());
         self.agent = response
@@ -309,7 +147,7 @@ impl Capabilities {
         .concat();
     }
 
-    pub(crate) fn learn_modes(&mut self, modes: Option<&acp::SessionModeState>) {
+    fn learn_modes(&mut self, modes: Option<&acp::SessionModeState>) {
         let Some(modes) = modes else { return };
         self.modes = modes
             .available_modes
@@ -323,11 +161,11 @@ impl Capabilities {
         self.mode = Some(modes.current_mode_id.0.to_string());
     }
 
-    pub(crate) fn learn_options(&mut self, options: &[acp::SessionConfigOption]) {
+    fn learn_options(&mut self, options: &[acp::SessionConfigOption]) {
         self.options = options.iter().filter_map(config_option).collect();
     }
 
-    pub(crate) fn learn_commands(&mut self, commands: &[acp::AvailableCommand]) {
+    fn learn_commands(&mut self, commands: &[acp::AvailableCommand]) {
         self.commands = commands
             .iter()
             .map(|c| SlashCommand {

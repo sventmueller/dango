@@ -47,14 +47,9 @@ impl Tasks {
             .map(|p| {
                 let tail = &mut p.item.output;
                 tail.total_bytes = Some(tail.total_bytes.unwrap_or_default().saturating_add(delta.len() as u64));
-                let output = tail.text.get_or_insert_with(String::new);
-                output.push_str(delta);
-                if output.len() > OUTPUT_LIMIT {
-                    let mut cut = output.len() - OUTPUT_LIMIT;
-                    while !output.is_char_boundary(cut) {
-                        cut += 1;
-                    }
-                    output.drain(..cut);
+                let output = tail.text.get_or_insert_with(ide_thread::Text::new);
+                output.push(delta);
+                if output.keep_last(OUTPUT_LIMIT) {
                     tail.truncated = true;
                 }
                 Update::BackgroundItem(BackgroundPatch {
@@ -154,7 +149,7 @@ impl Tasks {
                     tool_call: Some(if child { prefix(thread, id) } else { id.to_string() }),
                     parent: child.then(|| agent_key(thread)),
                     output: outputs.get(id).map_or_else(OutputTail::default, |output| OutputTail {
-                        text: Some(output.clone()),
+                        text: Some(output.into()),
                         total_bytes: Some(output.len() as u64),
                         ..OutputTail::default()
                     }),

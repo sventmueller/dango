@@ -61,7 +61,7 @@ impl Mapper {
             match text(part, "type") {
                 Some("text") => {
                     let entry = EntryKind::AgentMessage(AgentMessage {
-                        markdown: body,
+                        markdown: body.into(),
                         streaming: false,
                     });
                     out.push(put(format!("text:{id}:h{n}"), created, entry));
@@ -70,7 +70,7 @@ impl Mapper {
                     let time = part.get("time").unwrap_or(&Value::Null);
                     let key = format!("reasoning:{id}:h{n}");
                     let thought = Thought {
-                        text: body.clone(),
+                        text: (&body).into(),
                         streaming: true,
                         ..Thought::default()
                     };
@@ -186,7 +186,7 @@ fn shell(message: &Value, id: &str, created: SystemTime) -> Update {
             .get("output")
             .and_then(|o| text(o, "output"))
             .map(|stdout| ide_thread::ToolOutput::Terminal {
-                stdout: stdout.to_string(),
+                stdout: stdout.into(),
                 stderr: String::new(),
                 interrupted: false,
             });

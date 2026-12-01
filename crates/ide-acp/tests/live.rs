@@ -192,7 +192,7 @@ fn answer(thread: &Thread) -> Option<String> {
         .iter()
         .rev()
         .find_map(|entry| match &entry.kind {
-            EntryKind::AgentMessage(message) => Some(message.markdown.clone()),
+            EntryKind::AgentMessage(message) => Some(message.markdown.to_string()),
             _ => None,
         })
 }

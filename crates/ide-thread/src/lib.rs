@@ -5,14 +5,20 @@
 
 #![forbid(unsafe_code)]
 
+pub mod capabilities;
 pub mod index;
 pub mod model;
 pub mod shell;
+pub mod text;
 pub mod thread;
 pub mod update;
 
+pub use capabilities::{
+    AuthMethod, Capabilities, Category, ConfigOption, Mode, OptionChoice, OptionValue, SlashCommand, TerminalSignIn,
+};
 pub use index::{Filter, IndexEntry, ThreadIndex};
 pub use model::*;
+pub use text::Text;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub use thread::fuzzing;
@@ -46,7 +52,7 @@ mod tests {
 
     fn message() -> EntryKind {
         EntryKind::AgentMessage(AgentMessage {
-            markdown: String::new(),
+            markdown: Text::new(),
             streaming: true,
         })
     }
@@ -471,6 +477,60 @@ mod tests {
             [],
             "ended items alone change nothing"
         );
+    }
+
+    #[test]
+    fn streamed_background_output_is_kept_at_its_end_and_told_apart_from_other_changes() {
+        let mut thread = thread();
+        thread.apply(Update::Background(vec![BackgroundItem {
+            id: "b1".into(),
+            kind: BackgroundKind::Shell,
+            label: "build".into(),
+            status: TaskStatus::Running,
+            started: None,
+            ended: None,
+            tool_call: None,
+            parent: None,
+            output: OutputTail::default(),
+            is_backgrounded: true,
+            ambient: false,
+        }]));
+        let appended = |text: &str| {
+            Update::BackgroundItem(BackgroundPatch {
+                id: "b1".into(),
+                appended: Some(text.into()),
+                ..BackgroundPatch::default()
+            })
+        };
+        assert_eq!(thread.apply(appended("ab")), [Change::BackgroundOutput]);
+        assert_eq!(thread.apply(appended("")), [], "nothing came");
+        let line = "é".repeat(1000);
+        for _ in 0..600 {
+            thread.apply(appended(&line));
+        }
+        let tail = &thread.background()[0].output;
+        let text = tail.text.as_deref().unwrap();
+        assert!(
+            text.len() <= STREAMED_OUTPUT && text.len() > STREAMED_OUTPUT - 4,
+            "{}",
+            text.len()
+        );
+        assert!(text.ends_with(&line) && tail.truncated);
+        assert_eq!(tail.total_bytes, Some(2 + 600 * 2000));
+        let same = Update::BackgroundItem(BackgroundPatch {
+            id: "b1".into(),
+            output: Some(tail.clone()),
+            ..BackgroundPatch::default()
+        });
+        assert_eq!(thread.apply(same), [], "the same output again changes nothing");
+        let stopped = Update::BackgroundItem(BackgroundPatch {
+            id: "b1".into(),
+            status: Some(TaskStatus::Stopped),
+            appended: Some("bye".into()),
+            ..BackgroundPatch::default()
+        });
+        assert_eq!(thread.apply(stopped), [Change::Background]);
+        assert!(thread.background()[0].output.text.as_deref().unwrap().ends_with("bye"));
     }
 
     #[test]

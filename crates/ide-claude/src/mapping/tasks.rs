@@ -69,7 +69,7 @@ impl Mapper {
             id: task_id.to_string(),
             output: Some(OutputTail {
                 path: None,
-                text: Some(output.output.clone()),
+                text: Some(output.output.as_str().into()),
                 total_bytes: Some(output.total_bytes),
                 truncated: output.truncated,
             }),
@@ -191,6 +191,7 @@ impl Mapper {
                 status,
                 ended,
                 output: None,
+                appended: None,
                 is_backgrounded: u.patch.is_backgrounded,
             })],
         }
@@ -228,6 +229,7 @@ impl Mapper {
                     path: n.output_file.clone(),
                     ..OutputTail::default()
                 }),
+                appended: None,
                 is_backgrounded: None,
             })],
         }

@@ -172,7 +172,10 @@ impl OutputTab {
         Look {
             status: item.map(|b| b.status),
             agent_file: item.and_then(|b| b.output.path.clone()).map(PathBuf::from),
-            streamed: item.and_then(|b| b.output.text.clone()).unwrap_or_default(),
+            streamed: item
+                .and_then(|b| b.output.text.as_ref())
+                .map(|text| text.to_string())
+                .unwrap_or_default(),
             logs: item
                 .and_then(|b| task_output::command_line(thread, b))
                 .map(|command| ide_thread::shell::output_files(&command, agent.cwd()))

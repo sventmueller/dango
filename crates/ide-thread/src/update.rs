@@ -149,6 +149,9 @@ pub struct ToolPatch {
     pub status: Option<ToolStatus>,
     /// What it returned.
     pub output: Option<ToolOutput>,
+    /// Output that came after what is known, added to the end of what the command wrote, which keeps its last
+    /// [`STREAMED_OUTPUT`](crate::STREAMED_OUTPUT) bytes.
+    pub appended: Option<String>,
     /// When it began to run; kept once set.
     pub started: Option<SystemTime>,
     /// When it finished; also sets the elapsed time from the start.
@@ -232,6 +235,9 @@ pub struct BackgroundPatch {
     pub ended: Option<SystemTime>,
     /// Its latest output; fields that are `None` keep what was known.
     pub output: Option<OutputTail>,
+    /// Output that came after what is known, added to the end of its text, which keeps its last
+    /// [`STREAMED_OUTPUT`](crate::STREAMED_OUTPUT) bytes.
+    pub appended: Option<String>,
     /// Whether it runs in the background.
     pub is_backgrounded: Option<bool>,
 }
@@ -272,6 +278,8 @@ pub enum Change {
     Subagent(String),
     /// The background items changed.
     Background,
+    /// Only the output of a background item changed.
+    BackgroundOutput,
     /// Everything was cleared.
     Cleared,
 }

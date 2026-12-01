@@ -413,7 +413,7 @@ impl Mapper {
             Item::AgentMessage { text, .. } | Item::Plan { text, .. } => {
                 self.open.insert(key.clone(), Open::Text);
                 let entry = EntryKind::AgentMessage(AgentMessage {
-                    markdown: text.clone(),
+                    markdown: text.into(),
                     streaming: true,
                 });
                 vec![put(key, at, entry)]
@@ -526,7 +526,7 @@ impl Mapper {
                 key.clone(),
                 at,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: String::new(),
+                    markdown: ide_thread::Text::new(),
                     streaming: true,
                 }),
             ));
@@ -544,7 +544,7 @@ impl Mapper {
         };
         let thought = |text: &str| {
             EntryKind::Thought(Thought {
-                text: text.to_string(),
+                text: text.into(),
                 streaming: true,
                 ..Thought::default()
             })
@@ -621,7 +621,7 @@ impl Mapper {
         }
         let patch = ToolPatch {
             output: Some(ToolOutput::Terminal {
-                stdout: output.clone(),
+                stdout: output.as_str().into(),
                 stderr: String::new(),
                 interrupted: false,
             }),

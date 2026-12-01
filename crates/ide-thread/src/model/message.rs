@@ -92,7 +92,7 @@ pub fn external_text(source: &str, text: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AgentMessage {
     /// The answer as markdown.
-    pub markdown: String,
+    pub markdown: crate::Text,
     /// Whether more text may still arrive.
     pub streaming: bool,
 }
@@ -101,7 +101,7 @@ pub struct AgentMessage {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Thought {
     /// The reasoning or its summary as the agent shows it; empty when the agent keeps it to itself.
-    pub text: String,
+    pub text: crate::Text,
     /// How long the agent thought, once it is done.
     pub duration: Option<Duration>,
     /// Whether more text may still arrive.

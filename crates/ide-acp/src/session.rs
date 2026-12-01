@@ -24,7 +24,7 @@ use ide_process::tail::{self, Tail};
 use ide_process::{Kind, ProcessId, Supervisor};
 use ide_thread::{Change, Decision, ErrorKind, RequestState, Status, Thread, Update, UserMessage};
 
-use crate::capabilities::Capabilities;
+use crate::capabilities::{Capabilities, Learn};
 use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::prompt;
