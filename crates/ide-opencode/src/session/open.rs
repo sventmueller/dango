@@ -1,5 +1,5 @@
 //! Opening a session, in the order the server needs: the version check, the address the server prints, `GET
-//! /api/info`, the event stream (before anything that has events), the agents, models and providers, then the
+//! /api/info`, the event stream (before anything that has events), the agents, models, providers and commands, then the
 //! session itself, created or resumed with its messages and the requests that still wait.
 
 use std::sync::Arc;
@@ -67,18 +67,23 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     Ok(())
 }
 
-/// The agents, models, default model and providers of the project folder.
+/// The agents, models, default model, providers and commands of the project folder; the session works without the
+/// commands, so failing to read them keeps those known before.
 pub(super) fn learn_offers(shared: &Shared) -> Result<(), SessionError> {
     let location = shared.location();
     let agents = shared.request_now("GET", &format!("/api/agent?{location}"), None)?;
     let models = shared.request_now("GET", &format!("/api/model?{location}"), None)?;
     let default = shared.request_now("GET", &format!("/api/model/default?{location}"), None)?;
     let providers = shared.request_now("GET", &format!("/api/provider?{location}"), None)?;
+    let commands = shared.request_now("GET", &format!("/api/command?{location}"), None);
     let mut state = shared.state();
     state.caps.learn_agents(&agents);
     state.caps.learn_models(&models);
     state.caps.learn_default(&default);
     state.caps.learn_providers(&providers);
+    if let Ok(commands) = commands {
+        state.caps.learn_commands(&commands);
+    }
     Ok(())
 }
 

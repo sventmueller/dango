@@ -350,59 +350,6 @@ impl AgentTab {
         pop_up(&self.slash_items(), view);
     }
 
-    /// The slash commands the agent offers and the overlays' commands (E146), with their descriptions.
-    pub(super) fn known_commands(&self) -> Vec<(String, String)> {
-        let (caps, codex) = {
-            let state = self.state.borrow();
-            (state.acp_caps().cloned(), state.source().codex().is_some())
-        };
-        super::dialogs::with_local(self.agent_commands(), &self.agent, caps.as_ref(), codex)
-    }
-
-    /// The slash commands the agent offers itself.
-    pub(crate) fn agent_commands(&self) -> Vec<(String, String)> {
-        if self.agent.is_acp() {
-            self.acp_commands()
-        } else if self.agent.is_own() {
-            vec![(
-                "compact".to_string(),
-                t("Ältere Züge zu einer Zusammenfassung verdichten").to_string(),
-            )]
-        } else {
-            let state = self.state.borrow();
-            let Some(caps) = state.claude_caps() else {
-                return Vec::new();
-            };
-            if caps.commands.is_empty() {
-                caps.slash_commands.iter().map(|c| (c.clone(), String::new())).collect()
-            } else {
-                caps.commands
-                    .iter()
-                    .map(|c| (c.name.clone(), c.description.clone()))
-                    .collect()
-            }
-        }
-    }
-
-    /// The slash menu, without showing it.
-    pub(super) fn slash_items(&self) -> Retained<NSMenu> {
-        let menu = NSMenu::new(self.mtm);
-        menu.setAutoenablesItems(false);
-        let commands = self.known_commands();
-        if commands.is_empty() {
-            let none = self.menu_item(&menu, t("Noch keine Befehle bekannt"), sel!(ideAgentPickCommand:), -1);
-            none.setEnabled(false);
-        }
-        for (n, (name, description)) in commands.iter().enumerate() {
-            let entry = self.menu_item(&menu, &format!("/{name}"), sel!(ideAgentPickCommand:), index_tag(n));
-            if !description.is_empty() {
-                entry.setToolTip(Some(&ns(description)));
-            }
-        }
-        self.state.borrow_mut().offered_mut().commands = commands.into_iter().map(|(n, _)| n).collect();
-        menu
-    }
-
     pub(crate) fn pick_command(&self, index: usize) {
         let Some(name) = self.state.borrow().offered().commands.get(index).cloned() else {
             return;

@@ -10,10 +10,13 @@
 //! form; `fail` ends the turn with an error; `gap` streams one text, then ends every event stream and plays the end
 //! of the turn while none is open, after which the session's info and messages show the turn as done
 //! ([`GAP_ANSWER`]); any other plays a turn with reasoning, text, to-dos, a read, a command
-//! that asks for permission, an edit, usage and a new title. With `OPENCODE_TEST_LOG` set, every request is appended
-//! to that file as one JSON line with its method, path, query, body and whether it was authorized.
+//! that asks for permission, an edit, usage and a new title. The commands `init`, `review` and `hello` play a short
+//! turn whose user message enters the inbox as [`COMMAND_MESSAGE`]; compacting plays a compaction. A route it does
+//! not have is answered as OpenCode answers one, 404 without a body. With `OPENCODE_TEST_LOG` set, every request is
+//! appended to that file as one JSON line with its method, path, query, body and whether it was authorized.
 
 mod data;
+mod extras;
 mod turn;
 mod wire;
 
@@ -41,6 +44,21 @@ pub const PERMISSION: &str = "per_test1";
 
 /// The id of the form the `ask` turn shows.
 pub const FORM: &str = "frm_test1";
+
+/// The id of the saved permission listed first.
+pub const SAVED_PERMISSION: &str = "psv_1";
+
+/// The package plugin that is outdated.
+pub const PLUGIN: &str = "opencode-wakatime";
+
+/// OpenCode's id of the user message a command sends.
+pub const COMMAND_MESSAGE: &str = "msg_c1";
+
+/// How the answer to a command starts; the command's name follows.
+pub const COMMAND_ANSWER: &str = "Ran the command";
+
+/// How generated text starts; the prompt follows.
+pub const GENERATED: &str = "An aside on:";
 
 /// The output of the command the user allowed.
 pub const COMMAND_OUTPUT: &str = "a.txt\nb.txt";
@@ -274,14 +292,6 @@ impl Hub {
         }
     }
 
-    fn not_found(what: &str) -> (u16, Option<Value>, bool) {
-        (
-            404,
-            Some(json!({"_tag": "NotFoundError", "message": format!("{what} not found")})),
-            false,
-        )
-    }
-
     /// The answer to `request`: its status, its body and whether it goes out chunked.
     fn route(self: &Arc<Self>, request: &Request) -> (u16, Option<Value>, bool) {
         let segments = request.segments();
@@ -294,6 +304,9 @@ impl Hub {
         let ok = |body: Value| (200, Some(body), false);
         if let Some(answer) = self.recorded(method, &parts, &directory) {
             return ok(answer);
+        }
+        if let Some(answer) = self.extras(request, &parts, &location, &directory) {
+            return answer;
         }
         match (method, parts.as_slice()) {
             ("GET", ["info"]) => ok(json!({"version": "2.2.6", "pid": std::process::id(),
@@ -377,7 +390,7 @@ impl Hub {
                     "patch": "@@ -1 +1 @@\n-2\n+two\n", "additions": 1, "deletions": 1, "status": "modified"}]}}),
             ),
             ("POST", ["session", _, "revert", "commit"]) | ("DELETE", ["session", _, "revert"]) => (204, None, false),
-            _ => Self::not_found(&request.path),
+            _ => (404, None, false),
         }
     }
 

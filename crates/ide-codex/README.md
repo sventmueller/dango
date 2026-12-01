@@ -15,8 +15,10 @@ flowchart TB
     reader -->|"requestApproval, requestUserInput, elicitation: asks kept for answer"| thread
     reader -->|"sink(Event)"| app
     app -->|"send, answer, set_mode, set_option"| writer
-    app -->|"manage: models, config, MCP, skills, account, limits, feedback"| reply["Reply: then on a thread of its own"]
+    app -->|"manage: models, config, MCP, skills, plugins, hooks, goals, review, apps, features, usage"| reply["Reply: then on a thread of its own"]
     reply --> writer
+    app -->|"ask_aside: ephemeral thread/fork or thread/start, turn/start, thread/unsubscribe"| reply
+    reader -->|"side thread's notifications and requests, before the Mapper"| reply
 ```
 
 The API is documented in [`src/lib.rs`](src/lib.rs) and its modules.

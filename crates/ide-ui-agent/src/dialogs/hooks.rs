@@ -33,6 +33,9 @@ fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
     open.clear_fields();
     open.frame.set_notice(None);
     let mut views: Vec<Retained<NSView>> = Vec::new();
+    for note in &hooks.notes {
+        views.push(rows::text(mtm, note));
+    }
     if hooks.hooks.is_empty() {
         views.push(rows::text(mtm, t("Keine Hooks eingerichtet.")));
     }

@@ -35,7 +35,7 @@ fn limits(result: Value) -> Result<Vec<RateLimit>, SessionError> {
 }
 
 impl Session {
-    fn session_call<T: Send + 'static>(
+    pub(super) fn session_call<T: Send + 'static>(
         &self,
         method: &'static str,
         rest: &str,
@@ -137,8 +137,8 @@ impl Session {
         self.shared.call("GET", target, None, None, manage::session_page)
     }
 
-    /// Copies this session into a new stored one, up to the message `before` when given; resuming the copy is a
-    /// session of its own.
+    /// Copies this session into a new stored one, up to the message `before` when given; resuming the copy, with its
+    /// `id` as `Launch::resume`, is a session of its own.
     pub fn fork(&self, before: Option<&str>) -> Reply<SessionSummary> {
         let body = before.map_or_else(|| json!({}), |id| json!({"before": id}));
         self.session_call("POST", "/fork", Some(body), manage::session)

@@ -32,10 +32,15 @@ pub struct Reply<T> {
 impl<T> Reply<T> {
     /// A reply and the sender its request answers on.
     pub(crate) fn channel(read: Read<T>) -> (Sender<Result<Value, SessionError>>, Reply<T>) {
+        Reply::channel_within(read, READ_TIMEOUT)
+    }
+
+    /// A reply whose request waits up to `timeout` for its answer, and the sender it answers on.
+    pub(crate) fn channel_within(read: Read<T>, timeout: Duration) -> (Sender<Result<Value, SessionError>>, Reply<T>) {
         let (tx, rx) = channel();
         let reply = Reply {
             rx,
-            deadline: Instant::now() + READ_TIMEOUT + Duration::from_secs(5),
+            deadline: Instant::now() + timeout + Duration::from_secs(5),
             read,
         };
         (tx, reply)

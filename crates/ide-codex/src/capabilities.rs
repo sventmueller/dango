@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::launch::{ApprovalPolicy, SandboxMode};
+use crate::manage::CollaborationMode;
 use crate::version::Version;
 
 /// A preset of approval policy and sandbox, as Codex's own `/approvals` offers them; the UI shows them as modes.
@@ -144,6 +145,10 @@ pub struct Capabilities {
     pub sandbox: Option<SandboxMode>,
     /// The folder the thread works in.
     pub cwd: Option<PathBuf>,
+    /// The collaboration modes `collaborationMode/list` offered; empty when Codex does not know them.
+    pub collaboration_modes: Vec<CollaborationMode>,
+    /// The collaboration mode the next turns run in, such as `plan`; `None` for Codex's default.
+    pub collaboration: Option<String>,
 }
 
 impl Capabilities {
@@ -216,6 +221,15 @@ impl Capabilities {
             self.models = models;
         }
     }
+
+    pub(crate) fn learn_collaboration_modes(&mut self, result: &Value) {
+        if let Some(Ok(modes)) = result
+            .get("data")
+            .map(|d| serde_json::from_value::<Vec<CollaborationMode>>(d.clone()))
+        {
+            self.collaboration_modes = modes;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -268,5 +282,17 @@ mod tests {
         assert!(caps.account.as_ref().is_some_and(Account::is_subscription));
         caps.learn_account(&json!({"account": null, "requiresOpenaiAuth": false}));
         assert!(caps.signed_in());
+    }
+
+    #[test]
+    fn the_collaboration_modes_come_from_their_list_and_a_malformed_one_keeps_them() {
+        let mut caps = Capabilities::default();
+        caps.learn_collaboration_modes(&json!({"data": [
+            {"name": "Plan", "mode": "plan", "model": null, "reasoning_effort": "medium"},
+            {"name": "Default", "mode": "default", "model": null, "reasoning_effort": null}]}));
+        assert_eq!(caps.collaboration_modes.len(), 2);
+        assert_eq!(caps.collaboration_modes[0].mode.as_deref(), Some("plan"));
+        caps.learn_collaboration_modes(&json!({"data": "nonsense"}));
+        assert_eq!(caps.collaboration_modes.len(), 2);
     }
 }

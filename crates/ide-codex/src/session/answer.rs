@@ -107,12 +107,13 @@ impl Session {
     }
 
     /// Sets the option `option` to `value`, as the ACP session names them: `model`, `effort` (or
-    /// `reasoning_effort`) and `mode`.
+    /// `reasoning_effort`) and `mode`, and `collaboration`, where `default` is Codex's default mode.
     pub fn set_option(&self, option: &str, value: &str) -> Result<(), SessionError> {
         match option {
             "model" => self.set_model(value),
             "effort" | "reasoning_effort" | "thought_level" => self.set_effort(Some(value)),
             "mode" => self.set_mode(value),
+            "collaboration" => self.set_collaboration_mode(Some(value).filter(|v| *v != "default")),
             other => Err(SessionError::UnknownOption(other.to_string())),
         }
     }
@@ -133,6 +134,17 @@ impl Session {
             state.overrides.effort = Some(effort.clone());
             state.caps.effort.clone_from(&effort);
             vec![Update::Effort(effort)]
+        })
+    }
+
+    /// Runs the next turns in the collaboration mode `mode`, such as `plan`, or in Codex's `default` one with
+    /// `None`; the mode takes the model and effort in use (experimental).
+    pub fn set_collaboration_mode(&self, mode: Option<&str>) -> Result<(), SessionError> {
+        let mode = mode.map(str::to_string);
+        self.change(|state| {
+            state.overrides.collaboration = Some(mode.clone().unwrap_or_else(|| "default".to_string()));
+            state.caps.collaboration = mode;
+            Vec::new()
         })
     }
 

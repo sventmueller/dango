@@ -18,7 +18,7 @@ pub(crate) const USER: &str = "opencode";
 /// How long connecting to the server may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How long a request may wait for its answer.
+/// How long a request may wait for its answer, unless it names its own time.
 pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The largest answer read, such as an exported session.
@@ -350,9 +350,16 @@ impl Endpoint {
         head
     }
 
-    /// Sends `method` to `target` (path and query) with `body` as JSON and reads the whole answer.
-    pub(crate) fn request(&self, method: &str, target: &str, body: Option<&Value>) -> Result<Response, HttpError> {
-        let mut stream = self.connect(Some(READ_TIMEOUT))?;
+    /// Sends `method` to `target` (path and query) with `body` as JSON and reads the whole answer, waiting for it
+    /// at most `timeout`.
+    pub(crate) fn request(
+        &self,
+        method: &str,
+        target: &str,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Response, HttpError> {
+        let mut stream = self.connect(Some(timeout))?;
         let payload = body.map(Value::to_string);
         let length = match (&payload, method) {
             (Some(text), _) => Some(text.len()),

@@ -2,13 +2,12 @@
 
 use std::sync::Weak;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{SessionError, Shared};
-use crate::wire::RpcError;
+use super::{Answer, SessionError, Shared};
 
 /// How a result of the wire turns into what the caller gets.
 pub(crate) type Read<T> = fn(Value) -> Result<T, SessionError>;
@@ -31,7 +30,7 @@ pub(crate) fn raw(value: Value) -> Result<Value, SessionError> {
 /// The answer to a request, once it comes; dropping it leaves the request running.
 #[must_use = "a reply does nothing unless it is waited for or handed a callback"]
 pub struct Reply<T> {
-    pub(super) rx: Receiver<Result<Value, RpcError>>,
+    pub(super) rx: Receiver<Answer>,
     pub(super) id: i64,
     pub(super) deadline: Instant,
     pub(super) shared: Weak<Shared>,
@@ -44,7 +43,7 @@ impl<T: Send + 'static> Reply<T> {
         let left = self.deadline.saturating_duration_since(Instant::now());
         match self.rx.recv_timeout(left) {
             Ok(Ok(result)) => (self.read)(result),
-            Ok(Err(error)) => Err(SessionError::Server(error)),
+            Ok(Err(error)) => Err(error),
             Err(RecvTimeoutError::Timeout) => {
                 if let Some(shared) = self.shared.upgrade() {
                     shared.forget(self.id);
@@ -70,6 +69,12 @@ impl<T: Send + 'static> Reply<T> {
         {
             f(Err(SessionError::Start(error.to_string())));
         }
+    }
+
+    /// The same reply, waiting `timeout` from now instead of the usual time, for a request the server is slow on.
+    pub(crate) fn patient(mut self, timeout: Duration) -> Reply<T> {
+        self.deadline = Instant::now() + timeout;
+        self
     }
 
     /// The request's id on the wire.

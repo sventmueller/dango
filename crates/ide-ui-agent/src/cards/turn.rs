@@ -50,7 +50,7 @@ pub(super) fn user(ctx: &Ctx<'_>, entry: &Entry, message: &UserMessage) -> Retai
         sel!(ideAgentRewind:),
         pack(entry.id, 0),
     );
-    rewind.setEnabled(message.message_id.is_some());
+    rewind.setEnabled(message.message_id.is_some() || entry.uuid.is_some());
     ui::fixed_width(&rewind, style::chat(REWIND_WIDTH));
     let line = ui::row(mtm, 6.0, &[&body, &rewind]);
     line.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);

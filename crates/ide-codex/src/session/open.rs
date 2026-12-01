@@ -1,5 +1,5 @@
 //! Opening a session, in the order the server requires: the version check, `initialize`, `initialized`, then the
-//! account, the thread (`thread/start` or `thread/resume`) and the models.
+//! account, the thread (`thread/start` or `thread/resume`), the models and the collaboration modes.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -83,6 +83,15 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
         }
     });
     drop(shared.call(method::MODEL_LIST, json!({}), Some(after), reply::unit));
+    if launch.confinement.is_none() {
+        let after: After = Box::new(|result, shared| {
+            if let Ok(modes) = result {
+                shared.state().caps.learn_collaboration_modes(modes);
+                shared.emit(Event::Capabilities);
+            }
+        });
+        drop(shared.call(method::COLLABORATION_MODE_LIST, json!({}), Some(after), reply::unit));
+    }
     Ok(())
 }
 
@@ -107,6 +116,7 @@ fn open_thread(shared: &Arc<Shared>) -> Result<(), SessionError> {
         let mut updates = Vec::new();
         if resuming {
             updates.extend(state.mapper.history(thread, now()));
+            state.asides.learn_history(thread);
         }
         updates.extend(header(&mut state.mapper, &state.caps, &id));
         state.thread_id = Some(id);

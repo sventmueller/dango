@@ -35,6 +35,13 @@ pub(crate) const GROUPS: &[Group] = &[
         steps: dap,
     },
     Group {
+        name: "opencode",
+        title: "the installed opencode answering the routes of its overlays and commands (E203)",
+        paid: false,
+        uses: "starts opencode serve in a temporary folder and reads its lists; no prompt",
+        steps: opencode,
+    },
+    Group {
         name: "claude",
         title: "the claude CLI and a live turn in the app",
         paid: true,
@@ -412,6 +419,18 @@ fn acp(cx: &Context) -> Vec<Step> {
             recorded("codex_as_pinned_answers_a_tiny_prompt"),
         ),
     ]
+}
+
+fn opencode(_: &Context) -> Vec<Step> {
+    vec![step(
+        "the routes of the overlays and commands",
+        vec![Need::Program("opencode")],
+        test(
+            "ide-opencode",
+            "live",
+            "the_installed_opencode_answers_the_routes_of_the_new_commands",
+        ),
+    )]
 }
 
 fn predict(cx: &Context) -> Vec<Step> {

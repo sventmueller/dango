@@ -428,8 +428,7 @@ impl AgentTab {
         let ide_thread::EntryKind::UserMessage(message) = &entry.kind else {
             return None;
         };
-        let uuid = message.message_id.clone()?;
-        Some(self.rewind_items(&entry, &uuid))
+        Some(self.rewind_items(&entry, message.message_id.as_deref()))
     }
 
     /// Clicks the head's button for `part`, as the user would.

@@ -114,6 +114,7 @@ impl AgentTab {
         }
         if learned {
             super::dialogs::session_ready(self);
+            super::dialogs::goal_changed(self);
         }
     }
 
@@ -215,6 +216,7 @@ impl AgentTab {
         if heard.learned {
             self.refresh();
             super::dialogs::session_ready(self);
+            super::dialogs::goal_changed(self);
         } else if heard.remote {
             self.refresh_remote();
         }

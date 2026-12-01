@@ -92,10 +92,12 @@ fn menus(root: PathBuf, key: AgentKey) {
         "the menus offer OpenCode's agents and models, and the / menu the overlays it can fill",
         !modes.is_empty()
             && models.len() > 1
-            && ["/status", "/mcp", "/config", "/memory"]
-                .iter()
-                .all(|c| slash.iter().any(|s| s == c))
-            && !slash.iter().any(|s| s == "/btw" || s == "/logout"),
+            && [
+                "/status", "/mcp", "/config", "/memory", "/btw", "/logout", "/skills", "/plugins", "/compact", "/init",
+                "/hello",
+            ]
+            .iter()
+            .all(|c| slash.iter().any(|s| s == c)),
         format!("{modes:?} {models:?} {slash:?}"),
     );
     tab.type_and_send("list the files");
@@ -226,17 +228,17 @@ fn press_answer(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     });
 }
 
-/// Rewinding the conversation to before the second prompt has OpenCode revert its session to before that message,
+/// Rewinding the conversation to before the last prompt has OpenCode revert its session to before that message,
 /// without its files, then resumes it; the prompt's text is back in the composer.
 fn rewind(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
     let prompts = tab.entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
-    let Some(&second) = prompts.get(1) else {
-        return give_up_saying(NAME, "both prompts are in the conversation", format!("{prompts:?}"));
+    let Some(&last) = prompts.last().filter(|_| prompts.len() > 1) else {
+        return give_up_saying(NAME, "a later prompt is in the conversation", format!("{prompts:?}"));
     };
-    if let Some(menu) = tab.rewind_menu_of(second) {
+    if let Some(menu) = tab.rewind_menu_of(last) {
         menu.performActionForItemAtIndex(0);
     }
     soon(
@@ -264,7 +266,8 @@ fn rewind(key: AgentKey) {
                 stage.contains(r#""files":false"#) && text == "ask me",
                 format!("{stage} {text:?}"),
             );
-            finish(NAME);
+            let walk = super::backend_dialogs::Walk { name: NAME, key, log };
+            super::backend_dialogs::opencode_sign_out(walk, move || finish(NAME));
         },
     );
 }

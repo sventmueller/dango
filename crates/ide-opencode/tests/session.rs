@@ -6,139 +6,18 @@
 
 mod support;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_opencode::test_server::{COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION};
 use ide_opencode::{
-    Choice, CredentialKind, Event, Launch, McpConfig, McpStatus, ServerError, Session, SessionError, SessionQuery,
-    TESTED,
+    Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError, SessionQuery, TESTED,
 };
-use ide_process::Supervisor;
 use ide_thread::{
-    Answer, Decision, EntryKind, ErrorKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, ThreadId,
-    TodoStatus, ToolOutput, ToolStatus, ToolView, UserMessage,
+    Answer, Decision, EntryKind, ErrorKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, TodoStatus,
+    ToolOutput, ToolStatus, ToolView,
 };
-use serde_json::{Value, json};
-
-#[derive(Default)]
-struct Events(Mutex<Vec<Event>>);
-
-impl Events {
-    fn has(&self, wanted: impl Fn(&Event) -> bool) -> bool {
-        self.0.lock().unwrap().iter().any(wanted)
-    }
-}
-
-struct Run {
-    session: Session,
-    events: Arc<Events>,
-    log: PathBuf,
-    supervisor: Supervisor,
-}
-
-impl Run {
-    /// What the client sent, request by request.
-    fn sent(&self) -> Vec<Value> {
-        std::fs::read_to_string(&self.log)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| serde_json::from_str(l).ok())
-            .collect()
-    }
-
-    fn routes(&self) -> Vec<String> {
-        self.sent()
-            .iter()
-            .map(|r| format!("{} {}", r["method"].as_str().unwrap(), r["path"].as_str().unwrap()))
-            .collect()
-    }
-
-    fn last(&self, method: &str, path: &str) -> Value {
-        self.sent()
-            .into_iter()
-            .rev()
-            .find(|r| r["method"] == method && r["path"] == path)
-            .unwrap_or(Value::Null)
-    }
-
-    /// Every request was authorized and is an operation of the schema with a body it describes.
-    fn conforms(&self) {
-        let spec = support::schema::Spec::load();
-        for request in self.sent() {
-            assert_eq!(request["authorized"], true, "{request}");
-            let query = request["query"].as_object().cloned().unwrap_or_default();
-            if let Err(error) = spec.check_request(
-                request["method"].as_str().unwrap(),
-                request["path"].as_str().unwrap(),
-                &query,
-                &request["body"],
-            ) {
-                panic!("{error}");
-            }
-        }
-    }
-}
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ide-opencode-session-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn launch(scenario: &str, name: &str) -> (Launch, PathBuf) {
-    let dir = folder(name);
-    let log = dir.join("sent.ndjson");
-    let _ = std::fs::remove_file(&log);
-    let env = vec![
-        ("PATH".into(), "/usr/bin:/bin".into()),
-        ("OPENCODE_PASSWORD".into(), "from the shell".into()),
-        ("OPENCODE_TEST_SCENARIO".into(), scenario.into()),
-        ("OPENCODE_TEST_LOG".into(), log.to_string_lossy().into_owned()),
-    ];
-    (Launch::new(env!("CARGO_BIN_EXE_opencode-test-server"), env, dir), log)
-}
-
-fn start(launch: Launch, log: PathBuf) -> Run {
-    let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
-    let thread = Thread::new(ThreadId::from("t"), ide_opencode::AGENT, launch.cwd.clone());
-    let session = Session::start(&supervisor, launch, thread, move |e| heard.0.lock().unwrap().push(e)).unwrap();
-    Run {
-        session,
-        events,
-        log,
-        supervisor,
-    }
-}
-
-fn wait(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !check() {
-        assert!(Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn ready(scenario: &str, name: &str) -> Run {
-    let (launch, log) = launch(scenario, name);
-    let run = start(launch, log);
-    wait("an open session", || run.session.is_ready());
-    run
-}
-
-fn message(text: &str) -> UserMessage {
-    UserMessage {
-        text: text.into(),
-        ..UserMessage::default()
-    }
-}
-
-fn kinds(session: &Session) -> Vec<EntryKind> {
-    session.with_thread(|t| t.entries(&Lane::Main).iter().map(|e| e.kind.clone()).collect())
-}
+use serde_json::json;
+use support::run::{Run, folder, idle, kinds, launch, message, ready, start, wait};
 
 fn pending_request(session: &Session) -> Option<String> {
     session.with_thread(|t| {
@@ -155,10 +34,6 @@ fn await_request(session: &Session) -> String {
     pending_request(session).unwrap()
 }
 
-fn idle(session: &Session) -> bool {
-    session.with_thread(|t| t.status() == Status::Idle)
-}
-
 fn card(session: &Session, name: &str) -> ide_thread::ToolCall {
     kinds(session)
         .into_iter()
@@ -173,7 +48,7 @@ fn card(session: &Session, name: &str) -> ide_thread::ToolCall {
 fn the_handshake_runs_in_order_with_the_servers_own_password() {
     let run = ready("basic", "handshake");
     assert_eq!(
-        run.routes()[..7],
+        run.routes()[..8],
         [
             "GET /api/info",
             "GET /api/event",
@@ -181,6 +56,7 @@ fn the_handshake_runs_in_order_with_the_servers_own_password() {
             "GET /api/model",
             "GET /api/model/default",
             "GET /api/provider",
+            "GET /api/command",
             "POST /api/session"
         ],
         "{:?}",
@@ -204,6 +80,8 @@ fn the_handshake_runs_in_order_with_the_servers_own_password() {
     assert_eq!(caps.models.len(), 2);
     assert_eq!(caps.variants(), ["high", "max"]);
     assert!(caps.images() && caps.signed_in());
+    let commands: Vec<&str> = caps.commands.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(commands, ["init", "review", "hello"]);
     run.session.with_thread(|t| {
         assert_eq!(t.session(), Some(SESSION));
         assert_eq!(t.model(), Some("anthropic/claude-sonnet-4"));
@@ -617,10 +495,16 @@ fn the_management_calls_answer_in_their_types() {
     s.info().then(move |info| drop(tx.send(info.map(|i| i.urls.len()))));
     assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), Ok(1));
     run.conforms();
+    let nowhere = s.request("GET", "/api/nowhere", None).wait().unwrap_err();
     assert!(matches!(
-        s.request("GET", "/api/nowhere", None).wait(),
-        Err(SessionError::Server(ServerError { status: 404, .. }))
+        nowhere,
+        SessionError::Server(ServerError {
+            status: 404,
+            tag: None,
+            ..
+        })
     ));
+    assert!(nowhere.unsupported());
 }
 
 #[test]

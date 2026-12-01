@@ -7,7 +7,7 @@ use objc2_app_kit::NSView;
 use splat_i18n::t;
 
 use super::backend::Backend;
-use super::model::Settings;
+use super::model::{Settings, StyleSection};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
@@ -32,28 +32,8 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
     let mtm = tab.mtm;
     open.clear_fields();
     let mut views: Vec<Retained<NSView>> = Vec::new();
-    if let Some((current, styles)) = &settings.styles {
-        views.push(rows::section(mtm, t("Ausgabestil")));
-        let items: Vec<(&str, super::model::Blocked)> = styles.iter().map(|s| (s.as_str(), None)).collect();
-        let choice = rows::choice(mtm, open, "style", t("Ausgabestil"), &items);
-        let object: &objc2::runtime::AnyObject = &choice;
-        if let (Some(popup), Some(index)) = (
-            object.downcast_ref::<objc2_app_kit::NSPopUpButton>(),
-            styles.iter().position(|s| s == current),
-        ) {
-            popup.selectItemAtIndex(isize::try_from(index).unwrap_or(0));
-        }
-        let styles = styles.clone();
-        let apply = rows::button(mtm, open, t("Übernehmen"), move |tab| {
-            let Some(open) = tab.dialog.borrow().clone() else {
-                return;
-            };
-            let Some(style) = open.chosen("style").and_then(|i| styles.get(i).cloned()) else {
-                return;
-            };
-            super::change(tab, move |backend, done| backend.set_style(&style, done));
-        });
-        views.push(ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])));
+    if let Some(section) = settings.style_section() {
+        views.extend(style_rows(tab, open, section));
     }
     views.push(rows::section(mtm, t("Einstellungen")));
     for setting in &settings.settings {
@@ -83,6 +63,37 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
         ));
     }
     open.frame.set_rows(&views);
+}
+
+/// The output style's head, its choice and Apply, greyed with the reason when the agent offers none to choose.
+fn style_rows(tab: &AgentTab, open: &Open, section: StyleSection) -> Vec<Retained<NSView>> {
+    let mtm = tab.mtm;
+    let mut views = vec![rows::section(mtm, t("Ausgabestil"))];
+    if let Some(why) = section.blocked {
+        views.push(rows::text(mtm, why));
+    }
+    let items: Vec<(&str, super::model::Blocked)> = section.styles.iter().map(|s| (s.as_str(), None)).collect();
+    let choice = rows::choice(mtm, open, "style", t("Ausgabestil"), &items);
+    let object: &objc2::runtime::AnyObject = &choice;
+    if let Some(popup) = object.downcast_ref::<objc2_app_kit::NSPopUpButton>() {
+        if let Some(index) = section.current {
+            popup.selectItemAtIndex(isize::try_from(index).unwrap_or(0));
+        }
+        rows::block(popup, section.blocked);
+    }
+    let styles = section.styles;
+    let apply = rows::button(mtm, open, t("Übernehmen"), move |tab| {
+        let Some(open) = tab.dialog.borrow().clone() else {
+            return;
+        };
+        let Some(style) = open.chosen("style").and_then(|i| styles.get(i).cloned()) else {
+            return;
+        };
+        super::change(tab, move |backend, done| backend.set_style(&style, done));
+    });
+    rows::block(&apply, section.blocked);
+    views.push(ui::view(&ui::row(mtm, 8.0, &[&choice, &ui::spacer(mtm), &apply])));
+    views
 }
 
 /// A setting the agent lets the user change: its choices and Apply.

@@ -46,16 +46,46 @@ The existing head buttons, work popovers and subagent cards show this state. Sto
 
 | Command | Codex |
 |---|---|
-| `/status` | release, account and plan, model, effort, folder, `account/rateLimits/read` (without limits for a key or a provider) |
+| `/status` | release, account and plan, model, effort, folder, `account/rateLimits/read` (without limits for a key or a provider), usage from `account/usage/read` |
 | `/export` | Dango's own thread as text |
 | `/mcp` | `mcpServerStatus/list`; Reconnect `config/mcpServer/reload`; Sign in `mcpServer/oauth/login`; Add `config/value/write` on `mcp_servers.<name>` and a reload. Switching and removing stay in `config.toml` (greyed) |
-| `/config` | the model, effort and mode as choices; `config.toml` to open |
-| `/memory` | `AGENTS.md` of the project |
+| `/config` | the model, effort and mode as choices, the permission profiles of `permissionProfile/list` as a read-only row, the output style greyed (`personality` is deprecated); `config.toml` to open |
+| `/memory` | `AGENTS.md` of the project; the automatic memory through `thread/memoryMode/set`, its state from `memory/status`, Reset `memory/reset` after a confirmation (all three experimental) |
 | `/skills` | `skills/list`, `skills/config/write` |
+| `/plugins` | `plugin/list`, `plugin/read`, `plugin/install {pluginName, marketplacePath \| remoteMarketplaceName}` (its `appsNeedingAuth` named in the overlay's notice), `plugin/uninstall`, `marketplace/add\|remove\|upgrade`; user scope only |
+| `/hooks` | `hooks/list`, read only: event, matcher, handler, file, trust and errors; changes stay in Codex's files (greyed) |
+| `/permissions` | no rules: Codex knows permission profiles instead; adding and removing greyed |
+| `/btw` | a side thread, see below |
 | `/logout` | `account/read`, `account/logout` |
 | `/bug` | `feedback/upload` with the logs, after a confirmation that names what goes to OpenAI (R43) |
 
-Not offered: `/btw` (a fork's turn would need a second thread on the connection), `/plugins` (`plugin/list` is marked as in development), `/permissions` and `/hooks`.
+A permission profile is not chosen here: `turn/start` refuses `permissions` together with `sandboxPolicy` ("`permissions` cannot be combined with `sandboxPolicy`", measured on 0.172), and Dango's mode always sets the sandbox.
+
+### Side questions (`/btw`)
+
+After a completed turn the question forks the thread: `thread/fork {threadId, ephemeral: true, excludeTurns: true, lastTurnId, approvalPolicy: "never", sandbox: "read-only"}`, then `turn/start` on the fork. Before one, the fork fails ("no rollout found"), so a `thread/start` with `ephemeral: true` takes its place. The fork's `thread/started` carries `forkedFromId`, not `parentThreadId`, so it never becomes a subagent. Its notifications go to the side collector before the foreign-thread check and the mapper, its requests are declined at once, and the answer is the text of its `item/agentMessage/delta`s up to `turn/completed`; then `thread/unsubscribe`. One question at a time, five minutes each; the last 16 side threads stay known so late messages are dropped.
+
+## Commands (E203)
+
+Codex's app-server reads no slash commands, so the tab maps Codex's own ones to its methods; overlays and actions win over text:
+
+| Command | Codex |
+|---|---|
+| `/review [text]` | `review/start {threadId, target}`: uncommitted changes, a base branch, a commit or custom instructions (with text it starts at once as custom) |
+| `/compact` | `thread/compact/start` |
+| `/goal [objective]` | `thread/goal/get\|set\|clear`, always with `origin: "user"`; `thread/goal/updated\|cleared` refresh the overlay; ephemeral threads have no goal |
+| `/fork` | `thread/fork`, the copy opens in a tab of its own |
+| `/rename [name]` | `thread/name/set` |
+| `/init` | a fixed prompt that has Codex write `AGENTS.md` |
+| `/archive`, `/delete` | `thread/archive`, `thread/delete` after a confirmation; the tab closes and the thread leaves `codex-threads.json`; on the shared server it disappears on the phone as well |
+| `/apps` | `app/list`, all pages, slow (connectors are fetched remotely) |
+| `/experimental` | `experimentalFeature/list`, `experimentalFeature/enablement/set`: process-wide and only for the server's life, so greyed on the shared server (E148, R71) |
+| `/plan` | toggles the composer's option Collaboration (Plan, Default), offered when the handshake's `collaborationMode/list` lists modes (experimental); the next `turn/start` carries `collaborationMode` with the current model |
+| `/new`, `/clear`, `/diff` | a new Codex tab; the Git panel |
+
+Aliases typed only: `/side` → `/btw`; `/ps`, `/stop`, `/subagents` → `/tasks`. Left out as terminal-only or not used by Dango: `/theme`, `/vim`, `/statusline`, `/copy`, `/mention`, `/quit`, `/rollout`, voice, `/worktree`, `thread/shellCommand` (no sandbox), using a rate-limit reset credit (costs money).
+
+A method a release lacks (-32601, or -32600 naming an unknown variant or `experimentalApi`) greys its action with "This version of Codex can't do that." Stable since 0.167 are all methods above but `memory/*`, `thread/memoryMode/set` and `collaborationMode/*`, which the stand-in refuses unless `CODEX_TEST_SCENARIO=new`.
 
 ## Remote Control (E148)
 
@@ -75,4 +105,4 @@ The phone reaches only Codex's shared app-server, the daemon `codex app-server d
 
 ## Schemas
 
-`crates/ide-codex/tests/fixtures/schema/` holds the JSON schemas `codex app-server generate-json-schema` wrote for 0.167.0; the tests check what the crate sends and reads against them. A newer release is taken as long as its handshake succeeds; the protocol is marked experimental (R41).
+`crates/ide-codex/tests/fixtures/schema/` holds the JSON schemas `codex app-server generate-json-schema` wrote for 0.167.0, `schema-0.172/` those of the methods E203 added (stable and experimental) with 0.172's request list; the tests check what the crate sends and reads against them. A newer release is taken as long as its handshake succeeds; the protocol is marked experimental (R41).

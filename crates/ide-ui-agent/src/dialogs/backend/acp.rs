@@ -140,6 +140,7 @@ impl Backend for Acp {
         done(Ok(Settings {
             settings: settings(&self.caps),
             styles: None,
+            styles_blocked: None,
             files: Vec::new(),
         }));
     }

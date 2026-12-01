@@ -15,6 +15,9 @@ use super::dialog_shapes::{Function, check_shape};
 use super::{check, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
 
+mod codex_more;
+mod opencode_more;
+
 const WAIT: Duration = Duration::from_secs(15);
 
 /// What the steps go on with.
@@ -35,6 +38,13 @@ impl Walk {
 
     fn said(self) -> String {
         format!("{:?}", self.texts())
+    }
+
+    /// Whether a greyed control of the overlay names `reason`.
+    fn greyed_for(self, reason: &str) -> bool {
+        tab_of(self.key)
+            .and_then(|tab| tab.dialog_blocked())
+            .is_some_and(|reasons| reasons.iter().any(|r| r == reason))
     }
 
     fn shows(self, text: &str) -> bool {
@@ -209,10 +219,15 @@ fn codex_feedback(walk: Walk, then: Then) {
                     format!("{:?} {:?}", helpers::answered(), walk.said()),
                 );
                 walk.dismiss();
-                then();
+                codex_more::run(walk, then);
             },
         );
     });
+}
+
+/// Signing out of OpenCode's active provider, then `then`; it ends the session, so it comes last.
+pub(super) fn opencode_sign_out(walk: Walk, then: impl FnOnce() + 'static) {
+    opencode_more::sign_out(walk, Box::new(then));
 }
 
 /// OpenCode's overlays beyond `/status`, then `then`.
@@ -270,7 +285,12 @@ fn opencode_mcp_edit(walk: Walk, then: Then) {
                         format!("{:?} {:?}", helpers::answered(), walk.said()),
                     );
                     walk.dismiss();
-                    memory(walk, Box::new(move || config(walk, Box::new(move || export(walk, then)))));
+                    memory(
+                        walk,
+                        Box::new(move || {
+                            config(walk, Box::new(move || export(walk, Box::new(move || opencode_more::run(walk, then)))))
+                        }),
+                    );
                 },
             );
         },

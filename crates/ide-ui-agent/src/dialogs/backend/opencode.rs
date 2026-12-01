@@ -10,10 +10,12 @@ use ide_opencode::{McpConfig, McpStatus};
 use ide_thread::Thread;
 use splat_i18n::t;
 
+use super::opencode_lists as lists;
 use super::{Backend, Done, acp};
 use crate::dialogs::model::{
-    Exported, InstructionFile, McpCaps, McpDraft, McpServer, McpState, Memory, Scope, Settings, StatusSection,
-    Transport,
+    Account, Aside, Blocked, Exported, Hooks, InstructionFile, McpCaps, McpDraft, McpServer, McpState, Memory,
+    PermissionCaps, PermissionRule, Permissions, PluginCaps, PluginStep, Plugins, Scope, Settings, Skill,
+    StatusSection, Transport,
 };
 use crate::tab::AgentTab;
 
@@ -31,17 +33,42 @@ impl OpenCode {
             cwd: tab.cwd.clone(),
         }
     }
+
+    /// The provider of the session's model.
+    fn provider(&self) -> Option<String> {
+        self.session
+            .capabilities()
+            .effective_model()
+            .map(|model| model.provider.clone())
+    }
+}
+
+/// `error` in the user's words; a route this release of OpenCode lacks says so.
+pub(super) fn why(error: &ide_opencode::SessionError) -> Explained {
+    if error.unsupported() && !matches!(error, ide_opencode::SessionError::Unsupported { .. }) {
+        Explained(t("Diese OpenCode-Version kann das nicht.").to_string())
+    } else {
+        Explained(crate::opencode::explained(error))
+    }
 }
 
 /// `reply`'s answer through `done`, mapped by `map`.
-fn answer<T: Send + 'static, U: Send + 'static>(
+pub(super) fn answer<T: Send + 'static, U: Send + 'static>(
     reply: ide_opencode::Reply<T>,
     done: Done<U>,
     map: impl FnOnce(T) -> U + Send + 'static,
 ) {
-    reply.then(move |result| {
-        done(result.map(map).map_err(|e| Explained(crate::opencode::explained(&e))));
-    });
+    reply.then(move |result| done(result.map(map).map_err(|e| why(&e))));
+}
+
+/// Why plugins cannot be installed, switched or removed here.
+fn plugins_in_config() -> &'static str {
+    t("OpenCode verwaltet seine Plugins in opencode.json.")
+}
+
+/// Why `/hooks` has nothing to show.
+fn no_hooks() -> &'static str {
+    t("OpenCode hat keine Hooks; seine Plugins übernehmen diese Aufgabe.")
 }
 
 impl Backend for OpenCode {
@@ -159,6 +186,7 @@ impl Backend for OpenCode {
         done(Ok(Settings {
             settings: acp::settings(&crate::opencode::capabilities(&caps)),
             styles: None,
+            styles_blocked: Some(t("Dieser Agent hat keine Ausgabestile.")),
             files: vec![(t("Projekt").to_string(), self.cwd.join("opencode.json"))],
         }));
     }
@@ -169,7 +197,114 @@ impl Backend for OpenCode {
         } else {
             self.session.set_option(key, value)
         };
-        done(result.map_err(|e| Explained(crate::opencode::explained(&e))));
+        done(result.map_err(|e| why(&e)));
+    }
+
+    fn aside(&self, question: &str, _before: &[Aside], done: Done<Aside>) {
+        // OpenCode answers from the session's own context, so earlier asides need not be repeated.
+        let asked = question.to_string();
+        answer(self.session.generate(question), done, move |text| Aside {
+            question: asked,
+            answer: text,
+            note: None,
+        });
+    }
+
+    fn skills(&self, done: Done<Vec<Skill>>) {
+        answer(self.session.skills(), done, |skills| {
+            skills.into_iter().map(lists::skill).collect()
+        });
+    }
+
+    fn skills_blocked(&self) -> Blocked {
+        Some(t("OpenCode schaltet Skills nur in seiner Konfiguration."))
+    }
+
+    fn plugins(&self, done: Done<Plugins>) {
+        // Without network the check fails, and the plain list still shows.
+        let session = self.session.clone();
+        self.session.check_plugins(None).then(move |checked| match checked {
+            Ok(listed) => done(Ok(lists::plugins(&listed))),
+            Err(_) => answer(session.plugins(), done, |listed| lists::plugins(&listed)),
+        });
+    }
+
+    fn plugin_caps(&self) -> PluginCaps {
+        let why = Some(plugins_in_config());
+        PluginCaps {
+            scopes: Vec::new(),
+            install: why,
+            toggle: why,
+            update: None,
+            remove: why,
+            markets: why,
+        }
+    }
+
+    fn plugin_install(&self, id: &str, _scope: Scope, update: bool, _accept: Option<String>, done: Done<PluginStep>) {
+        if !update {
+            return done(Err(Explained(plugins_in_config().to_string())));
+        }
+        let session = self.session.clone();
+        let target = id.to_string();
+        self.session.plugins().then(move |listed| match listed {
+            Err(error) => done(Err(why(&error))),
+            Ok(listed) if !listed.iter().any(|p| p.target() == Some(target.as_str())) => done(Err(Explained(
+                t("Nur Plugins aus einem Paket lassen sich aktualisieren.").to_string(),
+            ))),
+            Ok(_) => answer(session.update_plugins(&[target]), done, |()| PluginStep::Done),
+        });
+    }
+
+    fn permission_caps(&self) -> PermissionCaps {
+        PermissionCaps {
+            add: Some(t(
+                "OpenCode speichert eine Freigabe, wenn du eine Anfrage immer erlaubst.",
+            )),
+            remove: None,
+            scopes: Vec::new(),
+        }
+    }
+
+    fn permissions(&self, done: Done<Permissions>) {
+        answer(self.session.saved_permissions(), done, |saved| Permissions {
+            rules: saved.into_iter().map(lists::rule).collect(),
+            folders: Vec::new(),
+        });
+    }
+
+    fn rule_remove(&self, rule: &PermissionRule, done: Done<()>) {
+        answer(self.session.remove_permission(&rule.source), done, |()| ());
+    }
+
+    fn account(&self, done: Done<Account>) {
+        let provider = self.provider();
+        answer(self.session.credentials(), done, move |credentials| {
+            lists::account(&credentials, provider.as_deref())
+        });
+    }
+
+    fn sign_out(&self, done: Done<()>) {
+        let session = self.session.clone();
+        let provider = self.provider();
+        self.session.credentials().then(move |listed| match listed {
+            Err(error) => done(Err(why(&error))),
+            Ok(credentials) => match lists::in_use(&credentials, provider.as_deref()) {
+                Some(credential) => answer(session.remove_credential(&credential.id), done, |()| ()),
+                None => done(Err(Explained(
+                    t("Welcher Anbieter abgemeldet werden soll, ist unklar. Melde dich mit „opencode auth logout“ im Terminal ab.")
+                        .to_string(),
+                ))),
+            },
+        });
+    }
+
+    fn hooks_blocked(&self) -> Blocked {
+        Some(no_hooks())
+    }
+
+    fn hooks(&self, done: Done<Hooks>) {
+        done(Err(Explained(no_hooks().to_string())));
     }
 }
 
@@ -193,17 +328,7 @@ fn status(
             format!("{}/{}", model.provider, model.model),
         ));
     }
-    let providers: Vec<String> = credentials
-        .iter()
-        .filter(|c| c.active)
-        .map(|c| {
-            if c.label.is_empty() {
-                c.integration.clone()
-            } else {
-                format!("{} ({})", c.integration, c.label)
-            }
-        })
-        .collect();
+    let providers: Vec<String> = credentials.iter().filter(|c| c.active).map(lists::shown).collect();
     vec![
         StatusSection {
             title: "OpenCode".to_string(),
@@ -277,6 +402,27 @@ mod tests {
             ]
         );
         assert_eq!(sections[2].rows, [(None, "anthropic (Work), openai".to_string())]);
+    }
+
+    #[test]
+    fn a_route_the_release_lacks_says_so_and_other_errors_keep_their_words() {
+        let server = |status: u16, tag: Option<&str>| {
+            ide_opencode::SessionError::Server(ide_opencode::ServerError {
+                status,
+                tag: tag.map(str::to_string),
+                message: "nope".into(),
+            })
+        };
+        let lacking = t("Diese OpenCode-Version kann das nicht.");
+        assert_eq!(why(&server(404, None)).0, lacking);
+        assert_eq!(why(&server(405, None)).0, lacking);
+        let missing = server(404, Some("SessionNotFoundError"));
+        assert_eq!(why(&missing).0, crate::opencode::explained(&missing));
+        let old = ide_opencode::SessionError::Unsupported {
+            found: None,
+            tested: ide_opencode::TESTED,
+        };
+        assert_eq!(why(&old).0, crate::opencode::explained(&old));
     }
 
     #[test]

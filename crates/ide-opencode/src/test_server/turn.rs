@@ -292,6 +292,34 @@ pub(super) fn answered(answer: Option<&Value>) -> VecDeque<Step> {
     steps.into()
 }
 
+/// The turn of the command `name`: the prompt it expands to enters the inbox as [`super::COMMAND_MESSAGE`], then
+/// an answer that names the command.
+pub(super) fn command(name: &str, text: &str) -> VecDeque<Step> {
+    let prompt = format!("Run the command {name} with: {text}");
+    let mut steps = vec![
+        event(
+            "session.inbox.enqueued",
+            json!({"inboxID": super::COMMAND_MESSAGE,
+                   "item": {"type": "user", "payload": {"text": prompt}, "delivery": "queue"}}),
+        ),
+        event("session.execution.started", json!({})),
+    ];
+    steps.extend(ending("msg_c2", &format!("{} {name}.", super::COMMAND_ANSWER)));
+    steps.into()
+}
+
+/// A compaction the user asked for.
+pub(super) fn compaction() -> VecDeque<Step> {
+    vec![
+        event("session.compaction.started", json!({"reason": "manual"})),
+        event(
+            "session.compaction.ended",
+            json!({"reason": "manual", "text": "The session so far, in short."}),
+        ),
+    ]
+    .into()
+}
+
 /// The end of a turn the user interrupted.
 pub(super) fn interrupted() -> VecDeque<Step> {
     vec![

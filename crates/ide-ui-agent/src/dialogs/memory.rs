@@ -9,7 +9,7 @@ use objc2_foundation::NSURL;
 use splat_i18n::t;
 
 use super::backend::Backend;
-use super::model::Memory;
+use super::model::{AutoMemory, Memory};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
@@ -21,17 +21,24 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
         return;
     }
     open.frame.set_rows(&[rows::waiting(tab.mtm)]);
-    backend.memory(Box::new(answer(
+    backend.auto_memory(Box::new(answer(
         tab.mtm,
         open,
-        |tab, open, result: Result<Memory, Explained>| match result {
-            Ok(memory) => show(tab, open, &memory),
-            Err(why) => rows::failed(tab, open, &why.0),
+        |tab, open, auto: Result<Option<AutoMemory>, Explained>| {
+            let auto = auto.ok().flatten();
+            super::backend::of(tab).memory(Box::new(answer(
+                tab.mtm,
+                open,
+                move |tab, open, result: Result<Memory, Explained>| match result {
+                    Ok(memory) => show(tab, open, &memory, auto.as_ref()),
+                    Err(why) => rows::failed(tab, open, &why.0),
+                },
+            )));
         },
     )));
 }
 
-fn show(tab: &AgentTab, open: &Open, memory: &Memory) {
+fn show(tab: &AgentTab, open: &Open, memory: &Memory, auto: Option<&AutoMemory>) {
     let mtm = tab.mtm;
     let mut views: Vec<Retained<NSView>> = vec![rows::section(mtm, t("Anweisungen"))];
     for file in &memory.files {
@@ -43,7 +50,9 @@ fn show(tab: &AgentTab, open: &Open, memory: &Memory) {
         });
         views.push(ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &button])));
     }
-    if let Some((on, toggleable)) = memory.automatic {
+    if let Some(auto) = auto {
+        views.extend(auto_rows(tab, open, auto));
+    } else if let Some((on, toggleable)) = memory.automatic {
         views.push(rows::section(mtm, t("Automatisches Gedächtnis")));
         let blocked = (!toggleable).then(|| t("Das lässt sich hier nicht umschalten."));
         let switch = rows::switch(mtm, open, on, t("Automatisches Gedächtnis"), blocked, |tab, on| {
@@ -60,6 +69,39 @@ fn show(tab: &AgentTab, open: &Open, memory: &Memory) {
         views.push(ui::view(&button));
     }
     open.frame.set_rows(&views);
+}
+
+/// Automatic memory as the agent keeps it itself: its switch, where it stands, and forgetting what it holds.
+fn auto_rows(tab: &AgentTab, open: &Open, auto: &AutoMemory) -> Vec<Retained<NSView>> {
+    let mtm = tab.mtm;
+    let mut views = vec![rows::section(mtm, t("Automatisches Gedächtnis"))];
+    let switch = rows::switch(
+        mtm,
+        open,
+        auto.on,
+        t("Automatisches Gedächtnis"),
+        auto.blocked,
+        |tab, on| {
+            super::change(tab, move |backend, done| backend.set_auto_memory(on, done));
+        },
+    );
+    let said = rows::text(mtm, t("Der Agent merkt sich selbst, was er über das Projekt lernt."));
+    views.push(ui::view(&ui::row(mtm, 8.0, &[&said, &ui::spacer(mtm), &switch])));
+    if let Some(status) = &auto.status {
+        views.push(rows::text(mtm, status));
+    }
+    let reset = rows::button(mtm, open, t("Zurücksetzen"), |tab| {
+        if rows::confirm(
+            tab.mtm,
+            t("Alles vergessen, was der Agent sich gemerkt hat?"),
+            t("Zurücksetzen"),
+        ) {
+            super::change(tab, |backend, done| backend.memory_reset(done));
+        }
+    });
+    rows::block(&reset, auto.reset);
+    views.push(ui::view(&ui::row(mtm, 0.0, &[&reset, &ui::spacer(mtm)])));
+    views
 }
 
 /// Opens `path` in an editor tab of the tab's window, making it empty first when it does not exist yet.

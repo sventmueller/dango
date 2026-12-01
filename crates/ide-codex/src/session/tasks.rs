@@ -128,14 +128,7 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
         let result = match answer {
             Ok(result) => result,
             Err(SessionError::Closed) => return false,
-            Err(SessionError::Server(error))
-                if error.code == -32601
-                    || (error.code == -32600
-                        && (error.message.contains("unknown variant")
-                            || error.message.contains("experimentalApi"))) =>
-            {
-                return false;
-            }
+            Err(error) if error.is_unsupported() => return false,
             Err(_) => return true,
         };
         let Some(data) = result.get("data").and_then(Value::as_array) else {
@@ -151,6 +144,12 @@ fn terminals(shared: &Arc<Shared>, thread: &str) -> bool {
 }
 
 impl Session {
+    /// How many notifications of threads not yet known as subagents wait for their parent, for tests.
+    #[doc(hidden)]
+    pub fn buffered_notifications(&self) -> usize {
+        self.shared.state().mapper.buffered()
+    }
+
     /// Stops one subagent turn or background terminal. Returns false if the task has already ended or is unknown.
     /// The main turn is left running, and a failed request keeps the task's last known state.
     pub fn stop_task(&self, task: &str) -> bool {

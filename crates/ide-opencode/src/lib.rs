@@ -36,7 +36,8 @@
 //! 2. The address line on stdout (30 s at most).
 //! 3. `GET /api/info` for the server's release.
 //! 4. `GET /api/event`, the event stream, before anything that has events, read from then on by `opencode-events`.
-//! 5. `GET /api/agent`, `/api/model`, `/api/model/default`, `/api/provider` for the project folder.
+//! 5. `GET /api/agent`, `/api/model`, `/api/model/default`, `/api/provider` for the project folder, then `GET
+//!    /api/command`, whose failure leaves the commands empty.
 //! 6. `POST /api/session` with the folder, [`Launch::agent`] and [`Launch::model`]; or for [`Launch::resume`] (an
 //!    OpenCode session id, `ses_…`) `GET /api/session/{id}` and every page of `GET /api/session/{id}/message`, which
 //!    become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET
@@ -87,8 +88,9 @@
 //! | `permission.asked` | a permission request (`once`, `always` with the request's `save` patterns as the rule, `reject`; no `always` for a git command that destroys work, E27), its tool card pending, status waiting |
 //! | `permission.replied`, `form.replied`, `form.cancelled` | a request answered elsewhere is resolved |
 //! | `form.created` | a question entry, one item per visible field, options from the field's options |
+//! | `session.inbox.enqueued` of a user message | after a command, OpenCode's id of the message it sent, for rewinding |
 //! | `mcp.status.changed` | [`Event::McpChanged`] |
-//! | `agent.updated`, `model.updated`, `provider.updated`, credential and integration events | the offers are read again |
+//! | `agent.updated`, `model.updated`, `provider.updated`, `command.updated`, credential and integration events | the offers are read again |
 //!
 //! Tool names: `shell`/`bash` → `Bash`, `read` → `Read`, `write` → `Write`, `edit` and `patch` → `Edit`, `glob` →
 //! `Glob`, `grep` → `Grep`, `webfetch` → `WebFetch`, `websearch` → `WebSearch`, `subagent`/`task` → `Task`,
@@ -106,6 +108,16 @@
 //! [`Session::sessions`]; [`Session::fork`]; [`Session::export`]; reverting with [`Session::revert_stage`],
 //! [`Session::revert_commit`] and [`Session::revert_clear`]; [`Session::credentials`] without their secrets;
 //! [`Session::rate_limits`] for an OpenCode Go subscription; and [`Session::request`] for any other operation.
+//!
+//! Behind the agent's own commands: [`Session::run_command`] (`POST /api/session/{id}/command`) runs one of
+//! [`Capabilities::commands`] as a turn; it answers before the turn ends and without the id of the message it sends,
+//! which the entry learns from the first `session.inbox.enqueued` of a user message that follows. [`Session::generate`]
+//! (`POST /api/session/{id}/generate`) writes text from the session's context without adding to it and waits up to
+//! ten minutes, as [`Session::update_plugins`] does. Further [`Session::compact`], [`Session::rename`] and
+//! [`Session::archive`] (`PATCH /api/session/{id}`), [`Session::remove`]; [`Session::skills`]; [`Session::plugins`],
+//! [`Session::check_plugins`]; [`Session::saved_permissions`], [`Session::remove_permission`];
+//! [`Session::remove_credential`]; [`Session::commands`]. A route the installed release lacks fails with an error
+//! whose [`SessionError::unsupported`] is true.
 //!
 //! # Testing
 //!
@@ -126,12 +138,12 @@ pub mod session;
 pub mod test_server;
 pub mod version;
 
-pub use capabilities::{Agent, AgentMode, Capabilities, Model, ModelRef, Provider};
+pub use capabilities::{Agent, AgentMode, Capabilities, Command, Model, ModelRef, Provider};
 pub use http::HttpError;
 pub use launch::Launch;
 pub use manage::{
-    Credential, CredentialKind, FileChange, McpConfig, McpServer, McpStatus, Revert, ServerInfo, SessionPage,
-    SessionQuery, SessionSummary,
+    Credential, CredentialKind, FileChange, McpConfig, McpServer, McpStatus, Plugin, PluginSource, PluginState, Revert,
+    SavedPermission, ServerInfo, SessionPage, SessionQuery, SessionSummary, Skill,
 };
 pub use mapping::Mapper;
 pub use session::{Choice, Event, Reply, ServerError, Session, SessionError};

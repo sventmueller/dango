@@ -24,10 +24,29 @@ Measured on 2.2.6 (C0): `opencode serve --stdio` does not speak the API on stdio
 | `/mcp` | `GET /api/mcp`; the switch and Reconnect connect and disconnect; Add and Remove through `PUT`/`DELETE /api/experimental/mcp/{server}`; signing in to a server stays `opencode mcp auth` in the terminal (greyed) |
 | `/config` | the agent as mode, the model and its variant as choices; `opencode.json` of the project to open |
 | `/memory` | `AGENTS.md` of the project |
+| `/btw` | `POST /api/session/{id}/generate {prompt}`: transient text from the session context, history unchanged; its tokens and cost count to the session; read with a 10-minute timeout |
+| `/skills` | `GET /api/skill`, read only; the switch is greyed, as no route switches a skill |
+| `/plugins` | `GET /api/plugin` after `POST /api/plugin/check`, state and source; Update through `POST /api/plugin/update {targets}` for package plugins; install, switch, remove and marketplaces greyed (OpenCode keeps plugins in `opencode.json`, and `PATCH /api/experimental/config` writes only `shell`) |
+| `/permissions` | the saved permissions (`GET /api/permission/saved`), each under Allow, removed with `DELETE /api/permission/saved/{id}`; adding is greyed |
+| `/logout` | the active providers of `GET /api/credential`; signing out removes the credential of the session's provider (`DELETE /api/credential/{id}`) after a confirmation; secret values are dropped when read |
+| `/hooks`, `/bug`, `/output-style` | greyed with the reason: no hooks but plugins, no feedback route, no output styles |
 
 Rewinding (I6): each user message is chained to OpenCode's message id from the answer to its prompt (or from the history on resume). Rewinding before a later prompt sends `POST /api/session/{id}/revert/stage {messageID, files: false}` and `/revert/commit`, then resumes the session; files go back through Dango's own checkpoints (E40). Before the first prompt a new session starts.
 
-Not offered: `/btw` (a fork's turn would need a second session on the stream), `/logout` (no sign-out route in the API; providers are connected with `opencode auth login`), `/skills`, `/plugins`, `/permissions`, `/hooks`, `/bug`.
+## Commands (E203)
+
+`GET /api/command` lists the commands the server registered, its own (`init`, `review`, `goal`, …) and the user's from `.opencode/command`; they fill the `/` menu and a typed one runs through `POST /api/session/{id}/command {name, text}`, which answers 204 before the turn, whose events follow on the stream like a prompt's. Its user message gets its id from the first `session.inbox.enqueued` event; until then that turn cannot be rewound. Overlays and these actions win over a listed command of the same name:
+
+| Command | OpenCode |
+|---|---|
+| `/compact` | `POST /api/session/{id}/compact` |
+| `/fork` | `POST /api/session/{id}/fork`, the new session in a tab of its own |
+| `/rename [name]` | `PATCH /api/session/{id} {title}` |
+| `/archive`, `/delete` | `PATCH {archived: true}`, `DELETE` (also removes child sessions), after a confirmation; the tab closes |
+| `/new`, `/clear` | a new tab with OpenCode |
+| `/undo` | rewinds the last prompt (I6) |
+
+A route the server does not know (405, or 404 without a tag or with `RouteNotFound`) counts as unsupported: the action is greyed with "This version of OpenCode can't do that."
 
 ## Process and framing
 
@@ -101,8 +120,8 @@ The stream is volatile by the schema's contract: a slow reader loses it and even
 
 ## Management calls
 
-`Session::info`, `Session::models`, `Session::agents`, `Session::providers`; MCP servers with `Session::mcp_servers` (`GET /api/mcp`), `Session::add_mcp` and `Session::remove_mcp` (`PUT`/`DELETE /api/experimental/mcp/{server}`), `Session::connect_mcp` and `Session::disconnect_mcp`; stored sessions with `Session::sessions`; `Session::fork`; `Session::export`; reverting with `Session::revert_stage`, `Session::revert_commit` and `Session::revert_clear`; `Session::credentials` without their secrets; `Session::rate_limits` for an OpenCode Go subscription; and `Session::request` for any other operation.
+`Session::info`, `Session::models`, `Session::agents`, `Session::providers`; MCP servers with `Session::mcp_servers` (`GET /api/mcp`), `Session::add_mcp` and `Session::remove_mcp` (`PUT`/`DELETE /api/experimental/mcp/{server}`), `Session::connect_mcp` and `Session::disconnect_mcp`; stored sessions with `Session::sessions`; `Session::fork`; `Session::export`; reverting with `Session::revert_stage`, `Session::revert_commit` and `Session::revert_clear`; `Session::credentials` without their secrets; `Session::rate_limits` for an OpenCode Go subscription; and `Session::request` for any other operation. Since E203 also `Session::generate`, `skills`, `plugins`, `check_plugins`, `update_plugins`, `saved_permissions`, `remove_permission`, `remove_credential`, `commands`, `run_command`, `compact`, `rename`, `archive` and `remove`; `SessionError::unsupported` tells a route the server lacks.
 
 ## Testing
 
-`test_server` serves the subset of the API this crate uses on 127.0.0.1 with the same authentication and address line, and plays fixed turns; the binary `opencode-test-server` is it as an `opencode` executable.
+`test_server` serves the subset of the API this crate uses on 127.0.0.1 with the same authentication and address line, and plays fixed turns; the binary `opencode-test-server` is it as an `opencode` executable. `tests/live.rs` starts the installed `opencode` instead and reads the lists and commands of E203 without a prompt; `make test-integration` runs it in the group `opencode`.

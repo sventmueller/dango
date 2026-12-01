@@ -5,7 +5,9 @@
 //! the UI never waits for OpenCode.
 
 mod answer;
+mod command;
 mod events;
+mod lists;
 mod manage;
 mod open;
 mod reply;
@@ -28,7 +30,7 @@ use ide_thread::{Change, ErrorKind, RequestState, Status, Thread, Update, UserMe
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
-use crate::http::{Endpoint, HttpError, Response, encode};
+use crate::http::{Endpoint, HttpError, READ_TIMEOUT, Response, encode};
 use crate::launch::{Launch, Secret};
 use crate::mapping::Mapper;
 use crate::requests::{AskKind, Offer};
@@ -45,6 +47,9 @@ const STDOUT_LINE_LIMIT: usize = 64 * 1024;
 
 /// How long the end of a session waits for the stderr of a server that exited on its own.
 const LAST_WORDS: Duration = Duration::from_millis(500);
+
+/// How long a call that answers only once its work is done may take, such as generating text or updating plugins.
+const SLOW_CALL: Duration = Duration::from_secs(600);
 
 /// What a session tells the UI, on one of the session's threads.
 #[derive(Debug, Clone, PartialEq)]
@@ -129,7 +134,7 @@ pub enum SessionError {
     UnknownRequest(String),
     /// The session has no setting, agent or option with this id.
     UnknownOption(String),
-    /// A turn is being started; a message can follow once it runs.
+    /// A turn is being started, and a message can follow once it runs; or a turn runs, which a command waits for.
     Busy,
     /// No answer came in time.
     Timeout,
@@ -162,6 +167,21 @@ impl std::fmt::Display for SessionError {
 
 impl std::error::Error for SessionError {}
 
+impl SessionError {
+    /// Whether the installed OpenCode lacks what was asked: a release older than the tested one, or a route the
+    /// server does not have, which it answers with 404 or 405 and no error of its own (Effect's `RouteNotFound`).
+    pub fn unsupported(&self) -> bool {
+        match self {
+            SessionError::Unsupported { .. } => true,
+            SessionError::Server(error) => {
+                error.status == 405
+                    || (error.status == 404 && error.tag.as_deref().is_none_or(|tag| tag == "RouteNotFound"))
+            }
+            _ => false,
+        }
+    }
+}
+
 /// The user's answer to a permission request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -188,6 +208,8 @@ struct State {
     starting: bool,
     /// The user stopped a turn the server had not begun yet.
     interrupt: bool,
+    /// The key of a command's user message that waits for OpenCode's id of it, which the event stream names.
+    command: Option<String>,
 }
 
 struct Shared {
@@ -273,12 +295,23 @@ impl Shared {
 
     /// Sends a request on the calling thread and waits for its answer.
     fn request_now(&self, method: &str, target: &str, body: Option<&Value>) -> Result<Value, SessionError> {
+        self.request_within(method, target, body, READ_TIMEOUT)
+    }
+
+    /// [`Shared::request_now`], waiting up to `timeout` for the answer.
+    fn request_within(
+        &self,
+        method: &str,
+        target: &str,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Value, SessionError> {
         if self.is_ended() {
             return Err(SessionError::Closed);
         }
         let response = self
             .endpoint()?
-            .request(method, target, body)
+            .request(method, target, body, timeout)
             .map_err(SessionError::Http)?;
         if !response.is_success() {
             return Err(SessionError::Server(ServerError::from_response(&response)));
@@ -295,12 +328,25 @@ impl Shared {
         after: Option<After>,
         read: reply::Read<T>,
     ) -> Reply<T> {
-        let (tx, reply) = Reply::channel(read);
+        self.call_within(method, target, body, after, read, READ_TIMEOUT)
+    }
+
+    /// [`Shared::call`] for a request that may take up to `timeout`.
+    fn call_within<T>(
+        self: &Arc<Self>,
+        method: &'static str,
+        target: String,
+        body: Option<Value>,
+        after: Option<After>,
+        read: reply::Read<T>,
+        timeout: Duration,
+    ) -> Reply<T> {
+        let (tx, reply) = Reply::channel_within(read, timeout);
         let slot: Handoff = Arc::new(Mutex::new(Some((after, tx))));
         let theirs = slot.clone();
         let shared = self.clone();
         let spawned = std::thread::Builder::new().name("opencode-call".into()).spawn(move || {
-            let result = shared.request_now(method, &target, body.as_ref());
+            let result = shared.request_within(method, &target, body.as_ref(), timeout);
             if let Some((after, tx)) = lock(&theirs).take() {
                 if let Some(after) = after {
                     after(&result, &shared);
@@ -429,6 +475,59 @@ impl Shared {
     }
 }
 
+/// Starts a turn with the user's `message`, which also names a thread without a title.
+fn begin(state: &mut State, message: &UserMessage) -> Vec<Update> {
+    let mut updates = Vec::new();
+    if state.thread.title().is_empty() {
+        let title = ide_thread::title_from(&message.text);
+        if !title.is_empty() {
+            updates.push(Update::Title(title));
+        }
+    }
+    updates.extend(state.mapper.begin_turn(message, now()));
+    state.starting = true;
+    updates
+}
+
+/// What follows the answer to a request that starts a turn, or with `running` adds to one: an answer that names the
+/// user message chains it to the entry `user` for rewinding; a refusal is shown and ends a turn that never began.
+fn turn_after(running: bool, user: Option<String>) -> After {
+    Box::new(move |result, shared| {
+        let updates = {
+            let mut state = shared.state();
+            if !running {
+                state.starting = false;
+            }
+            match result {
+                Ok(answer) => {
+                    let id = answer.pointer("/data/id").and_then(Value::as_str);
+                    user.zip(id)
+                        .map(|(key, id)| crate::mapping::chain(key, id))
+                        .into_iter()
+                        .collect()
+                }
+                Err(error) => {
+                    state.command = None;
+                    let mut updates = state.mapper.error(ErrorKind::Api, error.to_string(), now());
+                    if !running && !state.mapper.is_running() {
+                        state.interrupt = false;
+                        updates.extend(state.mapper.abandon(now()));
+                    }
+                    updates
+                }
+            }
+        };
+        shared.apply(updates);
+        let interrupt = {
+            let mut state = shared.state();
+            state.mapper.is_running() && std::mem::take(&mut state.interrupt)
+        };
+        if interrupt {
+            shared.interrupt();
+        }
+    })
+}
+
 impl Session {
     /// Starts `opencode serve` as `launch` describes, filling `thread`; the version check, the handshake and opening
     /// the session follow on a thread of their own.
@@ -487,6 +586,7 @@ impl Session {
                 asks: HashMap::new(),
                 starting: false,
                 interrupt: false,
+                command: None,
             }),
             sink: Box::new(sink),
             stderr: stderr_tail.clone(),
@@ -580,52 +680,14 @@ impl Session {
             if running {
                 updates.extend(state.mapper.steered(&message, now()));
             } else {
-                if state.thread.title().is_empty() {
-                    let title = ide_thread::title_from(&message.text);
-                    if !title.is_empty() {
-                        updates.push(Update::Title(title));
-                    }
-                }
-                updates.extend(state.mapper.begin_turn(&message, now()));
-                state.starting = true;
+                state.command = None;
+                updates.extend(begin(&mut state, &message));
             }
             updates
         };
         let user = crate::mapping::user_key(&updates);
         self.shared.apply(updates);
-        let after: After = Box::new(move |result, shared| {
-            let updates = {
-                let mut state = shared.state();
-                if !running {
-                    state.starting = false;
-                }
-                match result {
-                    Ok(answer) => {
-                        let id = answer.pointer("/data/id").and_then(Value::as_str);
-                        user.zip(id)
-                            .map(|(key, id)| crate::mapping::chain(key, id))
-                            .into_iter()
-                            .collect()
-                    }
-                    Err(error) => {
-                        let mut updates = state.mapper.error(ErrorKind::Api, error.to_string(), now());
-                        if !running && !state.mapper.is_running() {
-                            state.interrupt = false;
-                            updates.extend(state.mapper.abandon(now()));
-                        }
-                        updates
-                    }
-                }
-            };
-            shared.apply(updates);
-            let interrupt = {
-                let mut state = shared.state();
-                state.mapper.is_running() && std::mem::take(&mut state.interrupt)
-            };
-            if interrupt {
-                shared.interrupt();
-            }
-        });
+        let after = turn_after(running, user);
         drop(self.shared.call("POST", path, Some(body), Some(after), unit));
         Ok(())
     }
