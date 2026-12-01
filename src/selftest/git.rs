@@ -347,6 +347,12 @@ fn listed(root: PathBuf, ok: bool) {
         tip == (Some(splat_i18n::tf("{}, {} Änderungen", &[Panel::Git.title(), "3"])), 0),
         format!("{tip:?}"),
     );
+    let count = controller.git_symbol_count();
+    check(
+        "the Git symbol shows the number of changed files beside it",
+        count.as_deref() == Some("3"),
+        format!("{count:?}"),
+    );
     title_row(&controller);
     panel::select_file(&controller, Path::new(README));
     if let Some(window) = controller.window() {
@@ -664,6 +670,12 @@ fn untrusted(root: PathBuf, ok: bool) {
         "an untrusted folder counts no changes on the Git symbol",
         tip == (Some(Panel::Git.title().to_string()), 0),
         format!("{tip:?}"),
+    );
+    let count = controller.git_symbol_count();
+    check(
+        "an untrusted folder shows no number beside the Git symbol",
+        count.is_none(),
+        format!("{count:?}"),
     );
     if let Some(window) = controller.window() {
         snapshot(&window, "git-untrusted");

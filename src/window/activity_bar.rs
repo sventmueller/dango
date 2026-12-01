@@ -5,8 +5,8 @@ use ide_core::settings::{Settings, keys};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSColor, NSLayoutAttribute, NSMenu, NSStackView,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSBox, NSButton, NSColor, NSFont, NSLayoutAttribute, NSMenu, NSStackView, NSTextField,
+    NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
@@ -22,12 +22,24 @@ const BUTTON_SIZE: f64 = 32.0;
 const SETTINGS_INSET: f64 = 4.0;
 /// How wide the line under the workspaces' symbol is, which sets it apart from the panels of one folder (E202).
 const RULE_WIDTH: f64 = 20.0;
+/// The size of the number of changes beside the Git symbol, the smallest that stays legible (E205).
+const COUNT_FONT_SIZE: f64 = 8.0;
+/// Where the number starts, right of the middle of the Git symbol, clear of its stem.
+const COUNT_LEFT: f64 = 3.0;
+/// Where the number ends, below the middle of the Git symbol: half its 18 pt height and a little more.
+const COUNT_BOTTOM: f64 = 10.5;
+/// The most changes the number spells out; more show in thousands, as `1k+`.
+const COUNT_MOST: usize = 999;
+/// The most thousands the number shows, so it never grows past the bar's edge.
+const THOUSANDS_MOST: usize = 9;
 
 pub(crate) struct ActivityBar {
     view: Retained<NSView>,
     buttons: Vec<(Panel, Retained<NSButton>)>,
     /// The line under the workspaces' symbol, which goes with it.
     rule: Retained<NSBox>,
+    /// The number of changes beside the Git symbol (E205).
+    count: Retained<NSTextField>,
 }
 
 impl ActivityBar {
@@ -86,6 +98,11 @@ impl ActivityBar {
         unsafe { view.setMenu(Some(&menu)) };
         view.addSubview(&stack);
         view.addSubview(&settings);
+        let git = buttons
+            .iter()
+            .find(|(panel, _)| *panel == Panel::Git)
+            .map(|(_, button)| button);
+        let count = count_label(mtm, &view, &stack, git);
         auto_layout(&[&stack, &settings]);
         activate([
             stack.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
@@ -99,7 +116,12 @@ impl ActivityBar {
         ui_size::keep(&*above_bottom, ui_size::Aspect::Length, |constraint| {
             constraint.setConstant(-ui_size::scaled(SETTINGS_INSET));
         });
-        let bar = ActivityBar { view, buttons, rule };
+        let bar = ActivityBar {
+            view,
+            buttons,
+            rule,
+            count,
+        };
         bar.leave_out(&hidden());
         bar
     }
@@ -110,6 +132,17 @@ impl ActivityBar {
             button.setHidden(hidden.contains(panel));
         }
         self.rule.setHidden(hidden.contains(&Panel::Workspaces));
+        self.show_count();
+    }
+
+    fn show_count(&self) {
+        let git_hidden = self
+            .buttons
+            .iter()
+            .find(|(panel, _)| *panel == Panel::Git)
+            .is_none_or(|(_, button)| button.isHidden());
+        self.count
+            .setHidden(git_hidden || self.count.stringValue().length() == 0);
     }
 
     pub(crate) fn view(&self) -> &NSView {
@@ -125,6 +158,9 @@ impl ActivityBar {
             } else {
                 NSColor::secondaryLabelColor()
             };
+            if *candidate == Panel::Git {
+                self.count.setTextColor(Some(&color));
+            }
             button.setContentTintColor(Some(&color));
             button.setAccessibilitySelected(selected);
         }
@@ -148,6 +184,10 @@ impl ActivityBar {
             n => tf("{}, {} Änderungen", &[panel.title(), &n.to_string()]),
         };
         self.describe(panel, &description);
+        if panel == Panel::Git {
+            self.count.setStringValue(&ns(&count_text(count)));
+            self.show_count();
+        }
     }
 
     fn describe(&self, panel: Panel, description: &str) {
@@ -197,9 +237,67 @@ fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
     line
 }
 
+/// The number of changes as the Git symbol shows it: nothing without any, past [`COUNT_MOST`] the whole thousands
+/// reached, at most [`THOUSANDS_MOST`], and a plus.
+fn count_text(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        n if n > COUNT_MOST => format!("{}k+", (n / 1000).min(THOUSANDS_MOST)),
+        n => n.to_string(),
+    }
+}
+
+/// The number beside `git`, in `view` beneath `stack`, so a click on it outside the symbol's square selects nothing.
+fn count_label(
+    mtm: MainThreadMarker,
+    view: &NSView,
+    stack: &NSStackView,
+    git: Option<&Retained<NSButton>>,
+) -> Retained<NSTextField> {
+    let label = crate::util::label(mtm, "");
+    label.setHidden(true);
+    label.setAccessibilityElement(false);
+    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    let font = NSFont::monospacedDigitSystemFontOfSize_weight(
+        COUNT_FONT_SIZE,
+        crate::util::constant!(objc2_app_kit::NSFontWeightSemibold),
+    );
+    ui_size::set_font(&label, &font);
+    view.addSubview_positioned_relativeTo(&label, NSWindowOrderingMode::Below, Some(stack));
+    let Some(git) = git else { return label };
+    label.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let left = label
+        .leadingAnchor()
+        .constraintEqualToAnchor_constant(&git.centerXAnchor(), COUNT_LEFT);
+    let bottom = label
+        .bottomAnchor()
+        .constraintEqualToAnchor_constant(&git.centerYAnchor(), COUNT_BOTTOM);
+    for (constraint, base) in [(&left, COUNT_LEFT), (&bottom, COUNT_BOTTOM)] {
+        constraint.setActive(true);
+        ui_size::follow_length(constraint, base);
+    }
+    label
+}
+
 fn sized(button: &NSButton) {
     button.setTranslatesAutoresizingMaskIntoConstraints(false);
     for constraint in fixed_size(button, BUTTON_SIZE, BUTTON_SIZE) {
         ui_size::follow_length(&constraint, BUTTON_SIZE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::count_text;
+
+    #[test]
+    fn the_number_beside_the_git_symbol_counts_thousands_past_999() {
+        assert_eq!(count_text(0), "");
+        assert_eq!(count_text(7), "7");
+        assert_eq!(count_text(999), "999");
+        assert_eq!(count_text(1000), "1k+");
+        assert_eq!(count_text(2999), "2k+");
+        assert_eq!(count_text(9_999), "9k+");
+        assert_eq!(count_text(123_456), "9k+");
     }
 }
