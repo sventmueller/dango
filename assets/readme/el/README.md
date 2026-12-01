@@ -329,7 +329,7 @@ GitHub Actions και GitLab CI, επίσης GitHub Enterprise Server και α
 
 - macOS 14 ή νεότερη έκδοση με τα Xcode Command Line Tools (`xcode-select --install`)· το ίδιο το Xcode δεν χρειάζεται.
 - Rust όπως το ορίζει το `rust-toolchain.toml`. Το `rust` του Homebrew δομεί για τον επεξεργαστή αυτού του Mac· η καθολική δόμηση μιας έκδοσης χρειάζεται το rustup με τους στόχους `aarch64-apple-darwin` και `x86_64-apple-darwin`.
-- Αντίγραφα των [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) και [tapa](https://github.com/sventmueller/tapa) δίπλα σε αυτό (`../splat`, `../lowspeak`, `../tapa`), το καθένα στο branch του `main`· ο χώρος εργασίας παίρνει crates από αυτά μέσω διαδρομής, το τερματικό από το Tapa.
+- Αντίγραφα των [splat](https://github.com/sventmueller/splat) και [lowspeak](https://github.com/sventmueller/lowspeak) δίπλα σε αυτό (`../splat`, `../lowspeak`), το καθένα στο branch του `main`· ο χώρος εργασίας παίρνει crates από αυτά μέσω διαδρομής.
 - cmake, για κάθε δόμηση με υπαγόρευση (`make run`, `make build`, `make release`), που δομεί το whisper.cpp. Το `make check` δομεί χωρίς αυτό.
 
 | Εντολή | Τι κάνει |

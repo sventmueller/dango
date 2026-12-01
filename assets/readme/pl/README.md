@@ -329,7 +329,7 @@ Potrzebujesz:
 
 - macOS 14 lub nowszego z Xcode Command Line Tools (`xcode-select --install`); sam Xcode nie jest potrzebny.
 - Rust w wersji podanej w `rust-toolchain.toml`. `rust` z Homebrew kompiluje dla procesora tego Maca; uniwersalna kompilacja wydania wymaga rustup z celami `aarch64-apple-darwin` i `x86_64-apple-darwin`.
-- Kopii [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) i [tapa](https://github.com/sventmueller/tapa) obok tej (`../splat`, `../lowspeak`, `../tapa`), każdej na swojej gałęzi `main`; workspace pobiera z nich crate’y po ścieżce, a terminal z aplikacji Tapa.
+- Kopii [splat](https://github.com/sventmueller/splat) i [lowspeak](https://github.com/sventmueller/lowspeak) obok tej (`../splat`, `../lowspeak`), każdej na swojej gałęzi `main`; workspace pobiera z nich crate’y po ścieżce.
 - cmake dla każdej kompilacji z dyktowaniem (`make run`, `make build`, `make release`), która kompiluje whisper.cpp. `make check` kompiluje bez niego.
 
 | Polecenie | Co robi |

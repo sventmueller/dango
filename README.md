@@ -329,7 +329,7 @@ You need:
 
 - macOS 14 or later with the Xcode Command Line Tools (`xcode-select --install`); Xcode itself is not needed.
 - Rust as `rust-toolchain.toml` names it. Homebrew's `rust` builds for this Mac's processor; the universal build of a release needs rustup with the targets `aarch64-apple-darwin` and `x86_64-apple-darwin`.
-- Checkouts of [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) and [tapa](https://github.com/sventmueller/tapa) next to this one (`../splat`, `../lowspeak`, `../tapa`), each on its `main` branch; the workspace takes crates from them by path, the terminal from Tapa.
+- Checkouts of [splat](https://github.com/sventmueller/splat) and [lowspeak](https://github.com/sventmueller/lowspeak) next to this one (`../splat`, `../lowspeak`), each on its `main` branch; the workspace takes crates from them by path.
 - cmake, for every build with dictation (`make run`, `make build`, `make release`), which builds whisper.cpp. `make check` builds without it.
 
 | Command | What it does |

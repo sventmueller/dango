@@ -329,7 +329,7 @@ Potřebujete:
 
 - macOS 14 nebo novější s Xcode Command Line Tools (`xcode-select --install`); samotný Xcode není potřeba.
 - Rust ve verzi uvedené v `rust-toolchain.toml`. `rust` z Homebrew sestavuje pro procesor tohoto Macu; univerzální sestavení verze potřebuje rustup s cíli `aarch64-apple-darwin` a `x86_64-apple-darwin`.
-- Kopie [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) a [tapa](https://github.com/sventmueller/tapa) vedle této (`../splat`, `../lowspeak`, `../tapa`), každá na své větvi `main`; workspace z nich bere crates podle cesty, terminál z aplikace Tapa.
+- Kopie [splat](https://github.com/sventmueller/splat) a [lowspeak](https://github.com/sventmueller/lowspeak) vedle této (`../splat`, `../lowspeak`), každá na své větvi `main`; workspace z nich bere crates podle cesty.
 - cmake pro každé sestavení s diktováním (`make run`, `make build`, `make release`), které sestavuje whisper.cpp. `make check` sestavuje bez něj.
 
 | Příkaz | Co dělá |
