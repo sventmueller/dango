@@ -1,9 +1,10 @@
 ## Terminal
-- La saisie à l’invite n’attend plus le disque : les complétions, l’historique des commandes et les couleurs des commandes sont préparés en arrière-plan, et chaque caractère apparaît dans l’image suivante avec ses couleurs. Les touches atteignent un programme même lorsqu’il inonde le terminal de sortie.
-- Les programmes ne peuvent plus figer le terminal avec des images, des glyphes enregistrés ou des modèles 3D : les fichiers et les images se chargent en arrière-plan avec une limite de temps, et les animations, glyphes et modèles restent dans des limites de mémoire.
-- Les terminaux masqués rendent leur mémoire graphique, tous les terminaux partagent un seul cache de glyphes au quart de sa taille précédente, et la sortie de texte brut est de nouveau aussi rapide qu’avant la 1.0.5.
-- L’historique des commandes masque les secrets comme les jetons et les mots de passe, y compris dans les commandes enregistrées auparavant.
-- Quand un programme envoie de nombreuses notifications à la suite, trois s’affichent aussitôt, puis une toutes les cinq secondes ; le point rouge de son onglet représente le reste.
+- Redimensionner une fenêtre pendant qu’un terminal est remonté dans son historique ne fait plus planter Dango.
+- Un programme qui envoie plus de 64 Ko au presse-papiers n’y laisse plus une partie tronquée ; Dango ignore toute la demande.
+- Un cas rare où un terminal affichait brièvement un écran plus ancien après un défilement ou un redimensionnement est corrigé.
 
 ## Onglet IA
-- Un clic sur un lien vers un fichier dans une réponse l’ouvre dans l’éditeur au lieu que le Finder signale une erreur, pour les chemins depuis le dossier de la session, les chemins absolus et les adresses de fichier, même suivis d’un numéro de ligne. Un dossier s’affiche dans le Finder, et les adresses web s’ouvrent comme avant.
+- La connexion à Codex, ou à un serveur MCP via Codex, indique désormais si elle a réussi, et une zone de dialogue ouverte affiche le nouvel état.
+
+## Git
+- Dango lit le fichier `.git` d’un dépôt exactement comme Git, au plus 1 Mio et jamais à travers un lien : un dépôt piégé ne peut plus lui faire lire des gigaoctets ni le fichier vers lequel pointe le lien.

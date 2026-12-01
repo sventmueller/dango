@@ -1,9 +1,10 @@
 ## Terminál
-- A parancssori gépelés már nem várakozik a lemezre: a kiegészítések, a parancselőzmények és a parancsok színei a háttérben készülnek el, és minden karakter a következő képkockában jelenik meg a színeivel együtt. A billentyűk akkor is eljutnak egy programhoz, ha az elárasztja a terminált kimenettel.
-- A programok már nem fagyaszthatják le a terminált képekkel, regisztrált glifákkal vagy 3D-modellekkel: a fájlok és képek a háttérben, időkorláttal töltődnek be, az animációk, glifák és modellek pedig memóriakorlátok között maradnak.
-- A rejtett terminálok visszaadják a grafikus memóriájukat, az összes terminál egyetlen, korábbi méretének negyedére csökkent glifagyorsítótárat használ, és a sima szöveges kimenet ismét olyan gyors, mint az 1.0.5 előtt.
-- A parancselőzmények elrejtik a titkokat, például a tokeneket és jelszavakat, a korábban mentett parancsokban is.
-- Ha egy program sok értesítést küld egymás után, hármat azonnal megjelenít, utána ötmásodpercenként egyet; a többit a lapján lévő piros pont jelzi.
+- Ha egy ablak átméretezésekor egy terminál vissza van görgetve az előzményeiben, a Dango már nem omlik össze.
+- Ha egy program 64 KB-nál többet küld a vágólapra, már nem marad ott levágott rész; a Dango a teljes kérést figyelmen kívül hagyja.
+- Javítva egy ritka eset, amikor egy terminál görgetés vagy átméretezés után rövid ideig egy régebbi képernyőt mutatott.
 
 ## AI-lap
-- Egy válaszban egy fájlra mutató hivatkozásra kattintva a fájl a szerkesztőben nyílik meg, ahelyett hogy a Finder hibát jelezne; ez működik a munkamenet mappájából induló útvonalakkal, az abszolút útvonalakkal és a fájlcímekkel, sorszámmal a végükön is. Egy mappa a Finderben jelenik meg, a webcímek pedig a korábbiak szerint nyílnak meg.
+- A Codexbe, vagy a Codexen keresztül egy MCP-kiszolgálóra való bejelentkezés most jelzi, hogy sikerült-e, és egy nyitott párbeszédablak az új állapotot mutatja.
+
+## Git
+- A Dango pontosan úgy olvassa egy tároló `.git` fájlját, mint a Git, legfeljebb 1 MiB-ot belőle, és soha nem hivatkozáson keresztül, így egy előkészített tároló már nem veheti rá a Dangót, hogy gigabájtokat vagy a hivatkozás célfájlját olvassa.

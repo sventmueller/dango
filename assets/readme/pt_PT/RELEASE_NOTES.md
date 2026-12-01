@@ -1,9 +1,10 @@
 ## Terminal
-- Escrever no prompt já não espera pelo disco: as conclusões, o histórico de comandos e as cores dos comandos são preparados em segundo plano, e cada carácter aparece na imagem seguinte com as suas cores. As teclas chegam a um programa mesmo quando este inunda o terminal de saída.
-- Os programas já não podem bloquear o terminal com imagens, glifos registados ou modelos 3D: ficheiros e imagens carregam em segundo plano com limite de tempo, e animações, glifos e modelos mantêm-se dentro de limites de memória.
-- Os terminais ocultos devolvem a sua memória gráfica, todos os terminais partilham uma única cache de glifos com um quarto do tamanho anterior, e a saída de texto simples voltou a ser tão rápida como antes da 1.0.5.
-- O histórico de comandos oculta segredos como tokens e palavras-passe, também em comandos guardados antes.
-- Quando um programa envia muitas notificações seguidas, três aparecem de imediato e depois uma a cada cinco segundos; o ponto vermelho no separador dele representa o resto.
+- Redimensionar uma janela enquanto um terminal está deslocado para trás no histórico já não faz o Dango fechar inesperadamente.
+- Um programa que envia mais de 64 KB para o clipboard já não deixa lá uma parte cortada; o Dango ignora o pedido inteiro.
+- Foi corrigido um caso raro em que um terminal mostrava brevemente um ecrã anterior depois de deslocar ou redimensionar.
 
 ## Separador de IA
-- Um clique numa ligação para um ficheiro numa resposta abre-o no editor em vez de o Finder comunicar um erro, para caminhos a partir da pasta da sessão, caminhos absolutos e endereços de ficheiro, também com um número de linha a seguir. Uma pasta é mostrada no Finder, e os endereços web abrem como antes.
+- Iniciar sessão no Codex, ou num servidor MCP através do Codex, indica agora se resultou, e uma caixa de diálogo aberta mostra o novo estado.
+
+## Git
+- O Dango lê o ficheiro `.git` de um repositório exatamente como o Git, no máximo 1 MiB e nunca através de uma ligação, pelo que um repositório preparado já não consegue fazer o Dango ler gigabytes nem o ficheiro para o qual a ligação aponta.

@@ -1,9 +1,10 @@
 ## Terminal
-- Typen bij de prompt wacht niet meer op de schijf: aanvullingen, de opdrachtgeschiedenis en de kleuren van opdrachten worden op de achtergrond voorbereid, en elk teken verschijnt in het volgende beeld samen met zijn kleuren. Toetsen bereiken een programma ook terwijl het de terminal overspoelt met uitvoer.
-- Programma’s kunnen de terminal niet meer laten vastlopen met afbeeldingen, geregistreerde glyphs of 3D-modellen: bestanden en afbeeldingen laden op de achtergrond met een tijdslimiet, en animaties, glyphs en modellen blijven binnen geheugengrenzen.
-- Verborgen terminals geven hun grafisch geheugen terug, alle terminals delen één glyph-cache van een kwart van de vorige grootte, en gewone tekstuitvoer is weer zo snel als vóór 1.0.5.
-- De opdrachtgeschiedenis maskeert geheimen zoals tokens en wachtwoorden, ook in eerder bewaarde opdrachten.
-- Stuurt een programma veel meldingen achter elkaar, dan verschijnen er drie meteen en daarna één per vijf seconden; de rode stip op zijn tabblad staat voor de rest.
+- Het formaat van een venster wijzigen terwijl een terminal teruggescrold is in zijn geschiedenis, laat Dango niet meer crashen.
+- Een programma dat meer dan 64 KB naar het klembord stuurt, laat daar geen afgekapt deel meer achter; Dango negeert het hele verzoek.
+- Een zeldzaam geval waarin een terminal na scrollen of het wijzigen van het formaat kort een ouder scherm toonde, is verholpen.
 
 ## AI-tabblad
-- Een klik op een link naar een bestand in een antwoord opent het in de editor in plaats van dat de Finder een fout meldt, voor paden vanuit de map van de sessie, absolute paden en bestandsadressen, ook met een regelnummer erachter. Een map verschijnt in de Finder en webadressen openen zoals voorheen.
+- Inloggen bij Codex, of via Codex bij een MCP-server, meldt nu of het gelukt is, en een geopend dialoogvenster toont de nieuwe status.
+
+## Git
+- Dango leest het `.git`-bestand van een repository precies zoals Git, hoogstens 1 MiB ervan en nooit via een link, zodat een geprepareerde repository Dango geen gigabytes of een bestand waarnaar de link wijst meer kan laten lezen.
