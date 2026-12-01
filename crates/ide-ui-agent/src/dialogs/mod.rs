@@ -3,13 +3,16 @@
 //! `model`; the agent's backend fetches and writes, and says what it can do (`backend`).
 
 mod account;
+mod apps;
 mod aside;
 mod backend;
 mod commands;
 mod config;
 mod export;
+mod features;
 mod feedback;
 mod frame;
+mod goal;
 mod hooks;
 mod mcp;
 mod memory;
@@ -17,6 +20,7 @@ pub(crate) mod model;
 mod permissions;
 mod plugins;
 mod resume;
+mod review;
 mod rows;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -41,8 +45,11 @@ pub(crate) fn mcp_for_launch(
 ) -> Vec<ide_core::mcp_servers::McpServerSpec> {
     backend::acp_mcp::servers(cwd, env, true)
 }
-pub(crate) use commands::with_local;
+pub(crate) use backend::Done;
+pub(crate) use backend::actions::{Actions, of as actions_of};
+pub(crate) use commands::{Action as CommandAction, Route, Typed, menu, resolve};
 use frame::Frame;
+pub(crate) use rows::confirm;
 
 /// An overlay.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,33 +80,17 @@ pub(crate) enum Dialog {
     Aside(String),
     /// `/resume`.
     Resume,
+    /// `/review`.
+    Review,
+    /// `/goal`.
+    Goal,
+    /// `/apps`.
+    Apps,
+    /// `/experimental`.
+    Features,
 }
 
 impl Dialog {
-    /// The overlay a command typed alone in the composer opens, such as `/status`; none for anything else, which
-    /// goes to the agent as typed.
-    pub(crate) fn from_typed(typed: &str) -> Option<Dialog> {
-        match typed.trim() {
-            "/status" => Some(Dialog::Status),
-            "/export" => Some(Dialog::Export),
-            "/mcp" => Some(Dialog::Mcp),
-            "/permissions" => Some(Dialog::Permissions),
-            "/hooks" => Some(Dialog::Hooks),
-            "/memory" => Some(Dialog::Memory),
-            "/config" | "/settings" | "/output-style" => Some(Dialog::Config),
-            "/skills" => Some(Dialog::Skills),
-            "/plugins" | "/plugin" => Some(Dialog::Plugins),
-            "/logout" | "/login" => Some(Dialog::Account),
-            "/bug" | "/feedback" => Some(Dialog::Feedback),
-            "/resume" => Some(Dialog::Resume),
-            typed => {
-                let rest = typed.strip_prefix("/btw")?;
-                (rest.is_empty() || rest.starts_with(char::is_whitespace))
-                    .then(|| Dialog::Aside(rest.trim().to_string()))
-            }
-        }
-    }
-
     /// The command that opens it, without the slash.
     fn command(&self) -> &'static str {
         match self {
@@ -116,6 +107,10 @@ impl Dialog {
             Dialog::Feedback => "bug",
             Dialog::Aside(_) => "btw",
             Dialog::Resume => "resume",
+            Dialog::Review => "review",
+            Dialog::Goal => "goal",
+            Dialog::Apps => "apps",
+            Dialog::Features => "experimental",
         }
     }
 
@@ -135,6 +130,10 @@ impl Dialog {
             Dialog::Feedback => t("Fehler melden"),
             Dialog::Aside(_) => t("Frage nebenbei"),
             Dialog::Resume => t("Sitzung fortsetzen"),
+            Dialog::Review => t("Review"),
+            Dialog::Goal => t("Ziel"),
+            Dialog::Apps => t("Apps"),
+            Dialog::Features => t("Experimentelle Funktionen"),
         }
     }
 
@@ -154,21 +153,12 @@ impl Dialog {
             Dialog::Feedback => "ladybug",
             Dialog::Aside(_) => "bubble.left.and.text.bubble.right",
             Dialog::Resume => "clock.arrow.circlepath",
+            Dialog::Review => "checkmark.bubble",
+            Dialog::Goal => "target",
+            Dialog::Apps => "square.grid.2x2",
+            Dialog::Features => "flask",
         }
     }
-}
-
-/// Whether `tab`'s agent offers `dialog`, as its backend can fill it, and does not take the command itself.
-pub(crate) fn offers(tab: &AgentTab, dialog: &Dialog) -> bool {
-    let name = dialog.command();
-    let (caps, codex) = {
-        let state = tab.state.borrow();
-        (state.acp_caps().cloned(), state.source().codex().is_some())
-    };
-    commands::local_commands(&tab.agent, caps.as_ref(), codex)
-        .iter()
-        .any(|(offered, _)| offered == name)
-        && !tab.agent_commands().iter().any(|(own, _)| own == name)
 }
 
 /// What a button of an overlay does.
@@ -263,6 +253,12 @@ pub(crate) fn answer<T: Send + 'static>(
 impl AgentTab {
     /// Opens `dialog` over the tab, in place of an overlay open before.
     pub(crate) fn open_dialog(&self, dialog: Dialog) {
+        self.open_dialog_with(dialog, "");
+    }
+
+    /// Opens `dialog` with `rest`, what was typed after its command: the instructions of a review, which starts
+    /// at once, or a goal's objective, which is set at once. The overlay fills itself again without it.
+    pub(crate) fn open_dialog_with(&self, dialog: Dialog, rest: &str) {
         self.close_dialog();
         let weak = self.me.borrow().clone();
         let frame = Frame::new(self.mtm, weak.clone(), dialog.title(), dialog.symbol());
@@ -296,6 +292,10 @@ impl AgentTab {
             Dialog::Feedback => feedback::fill(self, &open, &*backend),
             Dialog::Aside(question) => aside::fill(self, &open, &*backend, &question),
             Dialog::Resume => resume::fill(self, &open),
+            Dialog::Review => review::fill(self, &open, &*backend, rest),
+            Dialog::Goal => goal::fill(self, &open, &*backend, rest),
+            Dialog::Apps => apps::fill(self, &open, &*backend),
+            Dialog::Features => features::fill(self, &open, &*backend),
         }
     }
 
@@ -394,6 +394,19 @@ impl AgentTab {
     }
 }
 
+/// The goal of `tab`'s conversation may have changed, as after a turn or when the agent tells: an open `/goal` shows
+/// it anew.
+pub(crate) fn goal_changed(tab: &AgentTab) {
+    let showing = tab
+        .dialog
+        .borrow()
+        .as_ref()
+        .is_some_and(|open| open.dialog == Dialog::Goal);
+    if showing {
+        tab.refill_dialog();
+    }
+}
+
 /// Says in the open overlay of `tab` whether the agent waits for an answer in the conversation.
 pub(crate) fn requests_changed(tab: &AgentTab) {
     let Some(open) = tab.dialog.borrow().clone() else {
@@ -430,36 +443,24 @@ fn sign_in_words(name: &str, outcome: Result<(), Option<String>>) -> String {
     }
 }
 
-/// Opens a terminal in the tab's folder with `claude` on the clipboard, for what this version of the CLI shows only
-/// there.
+/// Opens a terminal in the tab's folder with the agent's CLI, `claude` or `codex`, on the clipboard, for what this
+/// version of the CLI shows only there.
 pub(crate) fn open_terminal(tab: &AgentTab) {
+    let codex = tab.route() == Route::Codex;
     let pasteboard = objc2_app_kit::NSPasteboard::generalPasteboard();
     pasteboard.clearContents();
     pasteboard.setString_forType(
-        &ide_ui_common::util::ns("claude"),
+        &ide_ui_common::util::ns(if codex { "codex" } else { "claude" }),
         ide_ui_common::constant!(objc2_app_kit::NSPasteboardTypeString),
     );
     if let Some(controller) = tab.controller() {
         crate::host::host().open_terminal(controller.id(), &tab.cwd);
-        ide_ui_common::window::Notices::show_notice(&controller, t("„claude“ liegt in der Zwischenablage."));
+        let said = if codex {
+            t("„codex“ liegt in der Zwischenablage.")
+        } else {
+            t("„claude“ liegt in der Zwischenablage.")
+        };
+        ide_ui_common::window::Notices::show_notice(&controller, said);
     }
     tab.close_dialog();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Dialog;
-
-    #[test]
-    fn a_command_alone_opens_its_overlay_and_btw_takes_its_question() {
-        assert_eq!(Dialog::from_typed(" /mcp "), Some(Dialog::Mcp));
-        assert_eq!(Dialog::from_typed("/mcp list"), None);
-        assert_eq!(Dialog::from_typed("/btw"), Some(Dialog::Aside(String::new())));
-        assert_eq!(
-            Dialog::from_typed("/btw  Warum rot? "),
-            Some(Dialog::Aside("Warum rot?".into()))
-        );
-        assert_eq!(Dialog::from_typed("/btwx"), None);
-        assert_eq!(Dialog::from_typed("/resume"), Some(Dialog::Resume));
-    }
 }

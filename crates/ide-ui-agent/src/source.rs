@@ -188,6 +188,17 @@ impl Source {
         }
     }
 
+    /// Runs the agent's own command `name` with `text`; none where the source has no way to run commands, so the
+    /// command goes to the agent as typed text.
+    pub(crate) fn send_command(&self, name: &str, text: &str) -> Option<Result<(), Explained>> {
+        let session = self.opencode()?;
+        Some(
+            session
+                .run_command(name, text)
+                .map_err(|e| Explained(crate::opencode::explained(&e))),
+        )
+    }
+
     /// Sends `message` as a prompt, into the turn that runs for the tab's own Claude session; the CLI's id for it,
     /// which an ACP agent does not give.
     pub(crate) fn send(&self, message: UserMessage) -> Result<Option<String>, Explained> {

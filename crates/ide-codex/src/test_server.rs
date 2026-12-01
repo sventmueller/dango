@@ -3,10 +3,12 @@
 //! (requests before `initialized`, a `"jsonrpc"` member), and plays fixed turns with every kind of notification and
 //! request the mapper reads. It answers `--version` too, so the version check runs against it.
 //!
-//! The scenario comes from `CODEX_TEST_SCENARIO`: `basic`, `signin` (no account), `old` (an unsupported release).
+//! The scenario comes from `CODEX_TEST_SCENARIO`: `basic`, `signin` (no account), `old` (an unsupported release),
+//! `new` (knows the experimental methods 0.167 lacks, such as `memory/status`).
 //! A message containing `slow` streams one delta and waits for `turn/interrupt`; `crash` says [`CRASH`] on stderr
-//! and exits mid-turn; `refuse` gets an error answer to `turn/start`; `ask` asks a question; `fail` ends the turn with an error. With `CODEX_TEST_LOG` set, every
-//! line the client sends is appended to that file.
+//! and exits mid-turn; `refuse` gets an error answer to `turn/start`; `ask` asks a question; `fail` ends the turn
+//! with an error; `quick` answers at once and completes. With `CODEX_TEST_LOG` set, every line the client sends is
+//! appended to that file.
 //!
 //! As `app-server proxy` it plays the shared server (E148): it says where Remote Control stands after `initialize`,
 //! turns it off on `remoteControl/disable`, and before a turn whose message contains `foreign` starts a thread of
@@ -18,7 +20,11 @@ use std::io::{BufRead, Read, Write};
 
 use serde_json::{Value, json};
 
+mod aside;
+mod manage;
 mod tasks;
+
+pub use aside::{ASIDE_ANSWER, ASIDE_ASK};
 
 /// The id of the thread the server opens.
 pub const THREAD: &str = "thr_test";
@@ -75,6 +81,9 @@ struct Server<W: Write> {
     /// Where Remote Control's saved choice lives.
     home: Option<std::path::PathBuf>,
     work: tasks::Work,
+    /// The thread's goal.
+    goal: Option<Value>,
+    asides: aside::Asides,
 }
 
 fn thread(turns: Value, name: Option<&str>) -> Value {
@@ -184,7 +193,9 @@ impl<W: Write> Server<W> {
             self.foreign();
         }
         self.failing = text.contains("fail");
-        self.steps = if text.contains("ask") {
+        self.steps = if text.contains("quick") {
+            message_steps("m1", "Quick.").into()
+        } else if text.contains("ask") {
             question()
         } else if self.failing {
             failing()
@@ -344,56 +355,6 @@ impl<W: Write> Server<W> {
         self.play();
     }
 
-    fn manage(&mut self, id: &Value, method: &str, params: &Value) -> bool {
-        let result = match method {
-            "account/read" if self.scenario == "signin" => json!({"account": null, "requiresOpenaiAuth": true}),
-            "account/read" => json!({"account": {"type": "chatgpt", "email": "dev@example.test", "planType": "plus"},
-                                     "requiresOpenaiAuth": true}),
-            "model/list" => json!({"data": [
-                {"id": "gpt-5.5", "model": "gpt-5.5", "displayName": "GPT-5.5", "description": "", "hidden": false,
-                 "isDefault": true, "defaultReasoningEffort": "medium", "inputModalities": ["text", "image"],
-                 "supportedReasoningEfforts": [{"reasoningEffort": "low", "description": ""},
-                                               {"reasoningEffort": "medium", "description": ""},
-                                               {"reasoningEffort": "high", "description": ""}]},
-                {"id": "gpt-5.5-mini", "model": "gpt-5.5-mini", "displayName": "Mini", "description": "",
-                 "hidden": false, "isDefault": false, "defaultReasoningEffort": "low",
-                 "supportedReasoningEfforts": [{"reasoningEffort": "low", "description": ""}]}],
-                "nextCursor": null}),
-            "thread/list" => {
-                let mut older = thread(json!([]), Some("Begun in the terminal"));
-                older["id"] = json!(OLDER_THREAD);
-                json!({"data": [thread(json!([]), Some("Earlier")), older], "nextCursor": null})
-            }
-            "thread/revert" => json!({"thread": thread(json!([]), None)}),
-            "thread/fork" => json!({"thread": {"id": "thr_fork", "preview": "", "cwd": "/work", "createdAt": 3,
-                                    "updatedAt": 3, "forkedFromId": params["threadId"]}}),
-            "config/read" => json!({"config": {"model": "gpt-5.5"}, "origins": {}}),
-            "config/value/write" | "config/batchWrite" => {
-                json!({"filePath": "/home/.codex/config.toml", "version": "v2", "status": "ok"})
-            }
-            "mcpServerStatus/list" => json!({"data": [{"name": "docs", "authStatus": "notLoggedIn",
-                "tools": {"search": {}}, "resources": [], "resourceTemplates": []}], "nextCursor": null}),
-            "mcpServer/oauth/login" => json!({"authorizationUrl": "https://auth.example.test/mcp", "loginId": "m1"}),
-            "skills/list" => json!({"data": [{"cwd": "/work", "errors": [], "skills": [{"name": "review",
-                "description": "Reviews", "path": "/work/.codex/skills/review/SKILL.md", "enabled": true,
-                "scope": "repo"}]}]}),
-            "skills/config/write" => json!({"effectiveEnabled": params["enabled"]}),
-            "account/rateLimits/read" => json!({"rateLimits": {"primary": {"usedPercent": 42,
-                "windowDurationMins": 300, "resetsAt": 2000000000}}}),
-            "account/login/start" => json!({"type": "chatgpt", "authUrl": "https://auth.example.test/login",
-                                            "loginId": "l1"}),
-            "feedback/upload" => json!({"threadId": params["threadId"]}),
-            "plugin/list" => json!({"marketplaces": []}),
-            "config/mcpServer/reload" | "account/logout" | "account/login/cancel" => json!({}),
-            _ => return false,
-        };
-        self.reply(id, result);
-        if method == "account/login/start" {
-            self.note("account/login/completed", json!({"loginId": "l1", "success": true}));
-        }
-        true
-    }
-
     fn request(&mut self, id: &Value, method: &str, params: &Value) {
         if method == "initialize" {
             if self.initialized {
@@ -415,7 +376,7 @@ impl<W: Write> Server<W> {
         if !self.ready {
             return self.error(id, -32600, "initialized was not sent");
         }
-        if self.task_request(id, method, params) {
+        if self.task_request(id, method, params) || self.aside_request(id, method, params) {
             return;
         }
         match method {
@@ -449,11 +410,11 @@ impl<W: Write> Server<W> {
         match (message.get("id"), message["method"].as_str()) {
             (Some(id), Some(method)) => self.request(&id.clone(), method, &message["params"]),
             (None, Some("initialized")) => self.ready = self.initialized,
-            (Some(id), None) => {
-                if let Some(id) = id.as_u64() {
-                    self.answered(id, message);
-                }
-            }
+            (Some(id), None) => match id.as_u64() {
+                Some(ASIDE_ASK) => self.aside_answered(),
+                Some(id) => self.answered(id, message),
+                None => {}
+            },
             _ => {}
         }
     }
@@ -779,6 +740,8 @@ impl<W: Write> Server<W> {
             experimental: false,
             home,
             work: tasks::Work::default(),
+            goal: None,
+            asides: aside::Asides::default(),
         }
     }
 }

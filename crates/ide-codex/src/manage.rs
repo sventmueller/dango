@@ -1,5 +1,8 @@
 //! What the management calls of a session take and answer: stored threads, configuration, MCP servers, skills, the
-//! account and feedback.
+//! account and feedback; plugins and the further calls in the child modules.
+
+mod extras;
+mod plugins;
 
 use std::path::PathBuf;
 
@@ -8,6 +11,18 @@ use serde_json::{Value, json};
 
 use crate::capabilities::Account;
 use crate::session::SessionError;
+
+pub use extras::{
+    App, CollaborationMode, DailyUsage, ExperimentalFeature, Goal, GoalStatus, GoalUpdate, Hook, HookError,
+    HookHandler, Hooks, MemoryStatus, PermissionProfile, ReviewStarted, ReviewTarget, Usage, UsageSummary,
+};
+pub(crate) use extras::{goal, review_started};
+pub(crate) use plugins::plugin_detail;
+pub use plugins::{
+    AppSummary, Marketplace, MarketplaceAdded, MarketplaceError, MarketplaceLoadError, MarketplaceRemoved,
+    MarketplaceUpgraded, Plugin, PluginDetail, PluginHook, PluginInstalled, PluginList, PluginOrigin, PluginSkill,
+    PluginSource,
+};
 
 /// Which stored threads `Session::threads` lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

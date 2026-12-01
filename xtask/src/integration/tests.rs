@@ -92,6 +92,7 @@ fn complete() -> Fake {
         "jdtls",
         "ollama",
         "lms",
+        "opencode",
         "dlv",
         "cargo",
     ]);
@@ -255,11 +256,11 @@ fn selected(args: &[&str]) -> Vec<&'static str> {
 
 #[test]
 fn paid_groups_run_only_when_named_or_asked_for_and_the_run_says_so() {
-    assert_eq!(selected(&[]), ["lsp", "git", "ci", "dap", "predict"]);
+    assert_eq!(selected(&[]), ["lsp", "git", "ci", "dap", "opencode", "predict"]);
     assert_eq!(
         selected(&["--paid"]),
         [
-            "lsp", "git", "ci", "dap", "claude", "paste", "acp", "predict", "copilot", "factory"
+            "lsp", "git", "ci", "dap", "opencode", "claude", "paste", "acp", "predict", "copilot", "factory"
         ]
     );
     assert_eq!(selected(&["--only", "acp"]), ["acp"]);

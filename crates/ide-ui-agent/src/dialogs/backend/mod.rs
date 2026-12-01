@@ -4,20 +4,26 @@
 
 mod acp;
 pub(crate) mod acp_mcp;
+pub(crate) mod actions;
 mod claude;
 mod claude_map;
 mod claude_plugins;
 mod codex;
+mod codex_actions;
+mod codex_map;
+mod codex_plugins;
 mod opencode;
+mod opencode_actions;
+mod opencode_lists;
 
 pub use claude::remove_claude_rule;
 
 use ide_core::explain::Explained;
 
 use super::model::{
-    Account, Aside, Behavior, Blocked, Exported, FeedbackKind, Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft,
-    McpServer, Memory, PermissionCaps, PermissionRule, Permissions, PluginChange, PluginStep, Plugins, Scope, Settings,
-    Skill, StatusSection,
+    Account, App, Aside, AutoMemory, Behavior, Blocked, Exported, Feature, Features, FeedbackKind, Goal, GoalStatus,
+    Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft, McpServer, Memory, PermissionCaps, PermissionRule,
+    Permissions, PluginCaps, PluginChange, PluginStep, Plugins, ReviewTarget, Scope, Settings, Skill, StatusSection,
 };
 use crate::acp::Agent;
 use crate::tab::AgentTab;
@@ -206,6 +212,17 @@ pub(crate) trait Backend {
         done(Err(unavailable()));
     }
 
+    /// Automatic memory as the agent keeps it itself, which `/memory` shows in place of `Memory::automatic`; none
+    /// where it keeps none.
+    fn auto_memory(&self, done: Done<Option<AutoMemory>>) {
+        done(Ok(None));
+    }
+
+    /// Forgets what automatic memory holds.
+    fn memory_reset(&self, done: Done<()>) {
+        done(Err(unavailable()));
+    }
+
     /// The settings in effect.
     fn settings(&self, done: Done<Settings>) {
         done(Err(unavailable()));
@@ -221,8 +238,61 @@ pub(crate) trait Backend {
         done(Err(unavailable()));
     }
 
+    /// Why skills cannot be switched here; none when they can.
+    fn skills_blocked(&self) -> Blocked {
+        None
+    }
+
     /// Switches `skill` on or off.
     fn set_skill(&self, _skill: &Skill, _on: bool, done: Done<()>) {
+        done(Err(unavailable()));
+    }
+
+    /// What `/plugins` can do.
+    fn plugin_caps(&self) -> PluginCaps {
+        let no = cannot();
+        PluginCaps {
+            scopes: Vec::new(),
+            install: no,
+            toggle: no,
+            update: no,
+            remove: no,
+            markets: no,
+        }
+    }
+
+    /// The goal of the conversation; none while it has none.
+    fn goal(&self, done: Done<Option<Goal>>) {
+        done(Err(unavailable()));
+    }
+
+    /// Sets the goal's objective, its status, or both; an objective without a goal starts one.
+    fn set_goal(&self, _objective: Option<&str>, _status: Option<GoalStatus>, done: Done<()>) {
+        done(Err(unavailable()));
+    }
+
+    /// Drops the goal.
+    fn clear_goal(&self, done: Done<()>) {
+        done(Err(unavailable()));
+    }
+
+    /// Starts a review of `target`, which runs as a turn of the conversation.
+    fn review(&self, _target: ReviewTarget, done: Done<()>) {
+        done(Err(unavailable()));
+    }
+
+    /// The apps and connectors of the account.
+    fn apps(&self, done: Done<Vec<App>>) {
+        done(Err(unavailable()));
+    }
+
+    /// The features that can be switched.
+    fn features(&self, done: Done<Features>) {
+        done(Err(unavailable()));
+    }
+
+    /// Switches `feature` on or off.
+    fn set_feature(&self, _feature: &Feature, _on: bool, done: Done<()>) {
         done(Err(unavailable()));
     }
 }
@@ -420,10 +490,34 @@ mod tests {
         assert!(refuses(|done| b.hook_remove(&hook(), done)));
         assert!(refuses(|done| b.memory(done)));
         assert!(refuses(|done| b.set_auto_memory(true, done)));
+        assert!(refuses(|done| b.memory_reset(done)));
         assert!(refuses(|done| b.settings(done)));
         assert!(refuses(|done| b.set_style("default", done)));
         assert!(refuses(|done| b.skills(done)));
         assert!(refuses(|done| b.set_skill(&skill(), false, done)));
+        assert_eq!(b.skills_blocked(), None, "a backend that lists skills may switch them");
+    }
+
+    #[test]
+    fn a_backend_that_offers_nothing_refuses_goals_reviews_apps_and_features_at_once() {
+        let b = Nothing;
+        let feature = Feature {
+            name: "f".into(),
+            shown: "F".into(),
+            description: String::new(),
+            stage: "beta".into(),
+            enabled: false,
+            blocked: None,
+        };
+        assert!(refuses(|done| b.goal(done)));
+        assert!(refuses(|done| b.set_goal(Some("ship it"), None, done)));
+        assert!(refuses(|done| b.set_goal(None, Some(GoalStatus::Paused), done)));
+        assert!(refuses(|done| b.clear_goal(done)));
+        assert!(refuses(|done| b.review(ReviewTarget::Uncommitted, done)));
+        assert!(refuses(|done| b.review(ReviewTarget::Custom("auth".into()), done)));
+        assert!(refuses(|done| b.apps(done)));
+        assert!(refuses(|done| b.features(done)));
+        assert!(refuses(|done| b.set_feature(&feature, true, done)));
     }
 
     #[test]
@@ -462,6 +556,16 @@ mod tests {
         assert_eq!((permissions.add, permissions.remove), (cannot(), cannot()));
         assert!(permissions.scopes.is_empty());
         assert_eq!(b.hooks_blocked(), cannot());
+        let plugins = b.plugin_caps();
+        let blocked = [
+            plugins.install,
+            plugins.toggle,
+            plugins.update,
+            plugins.remove,
+            plugins.markets,
+        ];
+        assert!(blocked.iter().all(|why| *why == cannot()));
+        assert!(plugins.scopes.is_empty());
         assert_eq!(b.feedback_sends(), None);
         assert!(!Unavailable.live());
         assert_eq!(cannot(), Some(unavailable().0.as_str()));

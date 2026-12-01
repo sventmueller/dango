@@ -229,3 +229,18 @@ fn early_child_results_are_replayed_only_after_ancestry_is_known_and_stay_final(
             .all(|e| !matches!(e.kind, EntryKind::AgentMessage(_)))
     );
 }
+
+#[test]
+fn an_ephemeral_fork_of_the_thread_is_no_subagent_even_when_it_names_a_parent() {
+    let mut run = Run::new();
+    run.note(
+        "thread/started",
+        json!({"thread": {"id": "side", "parentThreadId": "main", "forkedFromId": "main", "ephemeral": true}}),
+    );
+    run.note(
+        "item/agentMessage/delta",
+        json!({"threadId": "side", "turnId": "turn", "itemId": "text", "delta": "Aside"}),
+    );
+    assert!(run.thread.subagents().is_empty());
+    assert!(!run.mapper.knows_task_thread("side"));
+}

@@ -87,10 +87,7 @@ impl AgentTab {
         let EntryKind::UserMessage(message) = &entry.kind else {
             return Vec::new();
         };
-        let Some(uuid) = message.message_id.clone() else {
-            return Vec::new();
-        };
-        self.rewind_choices(&entry, &uuid)
+        self.rewind_choices(&entry, message.message_id.as_deref())
             .into_iter()
             .map(|(title, _, _)| title.to_string())
             .collect()

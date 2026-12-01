@@ -88,8 +88,8 @@ fn matching_commands(commands: Vec<(String, String)>, query: &str) -> Vec<(Strin
 }
 
 impl AgentTab {
-    /// Return in the composer: takes a completion, opens the task overview for `/tasks`, else sends what was typed
-    /// or queues it while a turn runs.
+    /// Return in the composer: takes a completion, runs a command the app handles, such as an overlay's, else sends
+    /// what was typed or queues it while a turn runs.
     pub fn submit(&self) {
         let typed_in_full = self
             .suggestions
@@ -101,16 +101,7 @@ impl AgentTab {
             return;
         }
         let typed = self.composer.text().trim_end().to_string();
-        if typed.trim() == "/tasks" {
-            self.composer.clear();
-            self.show_work(crate::work::Part::All, None);
-            return;
-        }
-        if let Some(dialog) = super::dialogs::Dialog::from_typed(&typed)
-            && super::dialogs::offers(self, &dialog)
-        {
-            self.composer.clear();
-            self.open_dialog(dialog);
+        if self.run_typed(&typed) {
             return;
         }
         let attached = self.state.borrow_mut().take_attachments();
@@ -171,7 +162,7 @@ impl AgentTab {
 
     /// Sends `message` now, into the running turn where Claude Code takes it there, or queues it while a turn runs or
     /// the session is not there yet.
-    fn dispatch(&self, message: UserMessage) {
+    pub(crate) fn dispatch(&self, message: UserMessage) {
         if self.is_driven() {
             self.deliver(message, None);
             return;

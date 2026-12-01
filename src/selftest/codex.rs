@@ -148,10 +148,12 @@ fn menus(root: PathBuf, key: AgentKey) {
         "the menus offer Codex's approval presets and models, and the / menu the overlays it can fill",
         modes.iter().any(|m| m == "Nur lesen")
             && models.len() > 1
-            && ["/status", "/mcp", "/skills", "/logout", "/bug"]
-                .iter()
-                .all(|c| slash.iter().any(|s| s == c))
-            && !slash.iter().any(|s| s == "/btw"),
+            && [
+                "/status", "/mcp", "/skills", "/logout", "/bug", "/btw", "/plugins", "/hooks", "/review", "/goal",
+                "/compact", "/fork",
+            ]
+            .iter()
+            .all(|c| slash.iter().any(|s| s == c)),
         format!("{modes:?} {models:?} {slash:?}"),
     );
     tab.type_and_send("list the files");

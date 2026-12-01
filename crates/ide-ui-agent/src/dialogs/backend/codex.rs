@@ -5,16 +5,17 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ide_codex::{Account as CodexAccount, Feedback, MergeStrategy};
-use ide_core::explain::Explained;
+use ide_codex::{Account as CodexAccount, Feedback, GoalUpdate, MergeStrategy, SessionError};
 use ide_thread::Thread;
 use serde_json::{Map, Value, json};
 use splat_i18n::{t, tf};
 
-use super::{Backend, Done, acp};
+use super::codex_map::{self, failed};
+use super::{Backend, Done, acp, codex_plugins};
 use crate::dialogs::model::{
-    Account, Exported, FeedbackKind, InstructionFile, McpCaps, McpDraft, McpServer, McpState, Memory, Scope, Settings,
-    Skill, StatusSection, Transport,
+    Account, App, Aside, AutoMemory, Blocked, Exported, Feature, Features, FeedbackKind, Goal, GoalStatus, Hooks,
+    InstructionFile, MarketChange, McpCaps, McpDraft, McpServer, McpState, Memory, PermissionCaps, Permissions,
+    PluginCaps, PluginChange, PluginStep, Plugins, ReviewTarget, Scope, Settings, Skill, StatusSection, Transport,
 };
 use crate::tab::AgentTab;
 
@@ -32,10 +33,10 @@ impl Codex {
             cwd: tab.cwd.clone(),
         }
     }
-}
 
-fn failed(error: &ide_codex::SessionError) -> Explained {
-    Explained(crate::codex::explained(error))
+    fn shared(&self) -> bool {
+        self.session.launch().shared
+    }
 }
 
 /// `reply`'s answer through `done`, mapped by `map`.
@@ -47,6 +48,18 @@ fn answer<T: Send + 'static, U: Send + 'static>(
     reply.then(move |result| done(result.map(map).map_err(|e| failed(&e))));
 }
 
+/// `answer` for a call that needs the session's thread, which fails at once while there is none.
+fn answer_started<T: Send + 'static, U: Send + 'static>(
+    started: Result<ide_codex::Reply<T>, SessionError>,
+    done: Done<U>,
+    map: impl FnOnce(T) -> U + Send + 'static,
+) {
+    match started {
+        Ok(reply) => answer(reply, done, map),
+        Err(error) => done(Err(failed(&error))),
+    }
+}
+
 impl Backend for Codex {
     fn live(&self) -> bool {
         self.session.is_ready() && !self.session.is_ended()
@@ -55,10 +68,15 @@ impl Backend for Codex {
     fn status(&self, done: Done<Vec<StatusSection>>) {
         let caps = self.session.capabilities();
         let cwd = self.cwd.clone();
+        let session = self.session.clone();
         // Signed in with a key or a provider there are no plan limits, which leaves the rest of the status as it is.
-        self.session
-            .rate_limits()
-            .then(move |limits| done(Ok(status(&caps, &cwd, &limits.unwrap_or_default()))));
+        self.session.rate_limits().then(move |limits| {
+            let mut sections = status(&caps, &cwd, &limits.unwrap_or_default());
+            session.usage().then(move |usage| {
+                sections.extend(usage.ok().and_then(|usage| codex_map::usage(&usage.summary)));
+                done(Ok(sections));
+            });
+        });
     }
 
     fn export(&self, done: Done<Exported>) {
@@ -159,11 +177,18 @@ impl Backend for Codex {
             .iter()
             .map(|home| (t("Alle meine Projekte").to_string(), home.join("config.toml")))
             .collect();
-        done(Ok(Settings {
+        let mut settings = Settings {
             settings: acp::settings(&crate::codex::capabilities(&caps)),
             styles: None,
+            styles_blocked: Some(t("Codex hat keine Ausgabestile mehr.")),
             files,
-        }));
+        };
+        self.session.permission_profiles().then(move |profiles| {
+            settings
+                .settings
+                .extend(profiles.ok().and_then(|profiles| codex_map::profiles(&profiles)));
+            done(Ok(settings));
+        });
     }
 
     fn set_setting(&self, key: &str, value: &str, done: Done<()>) {
@@ -221,6 +246,120 @@ impl Backend for Codex {
                 name: None,
             },
         });
+    }
+
+    fn aside(&self, question: &str, _before: &[Aside], done: Done<Aside>) {
+        let asked = question.to_string();
+        answer(self.session.ask_aside(question), done, move |said| Aside {
+            question: asked,
+            answer: said,
+            note: None,
+        });
+    }
+
+    fn plugins(&self, done: Done<Plugins>) {
+        codex_plugins::plugins(&self.session, done);
+    }
+
+    fn plugin_caps(&self) -> PluginCaps {
+        codex_plugins::caps()
+    }
+
+    fn plugin_install(&self, id: &str, scope: Scope, _update: bool, _accept: Option<String>, done: Done<PluginStep>) {
+        codex_plugins::install(&self.session, id, scope, done);
+    }
+
+    fn plugin_change(&self, id: &str, _scope: Scope, change: PluginChange, done: Done<()>) {
+        codex_plugins::change(&self.session, id, change, done);
+    }
+
+    fn market_change(&self, name: &str, change: MarketChange, done: Done<()>) {
+        codex_plugins::market(&self.session, name, change, done);
+    }
+
+    fn hooks_blocked(&self) -> Blocked {
+        Some(t("Codex ändert Hooks nur in seinen Dateien."))
+    }
+
+    fn hooks(&self, done: Done<Hooks>) {
+        answer(self.session.hooks(), done, codex_map::hooks);
+    }
+
+    fn permission_caps(&self) -> PermissionCaps {
+        let why = Some(t(
+            "Codex kennt Rechteprofile statt einzelner Regeln; das Profil steht unter /config.",
+        ));
+        PermissionCaps {
+            add: why,
+            remove: why,
+            scopes: Vec::new(),
+        }
+    }
+
+    fn permissions(&self, done: Done<Permissions>) {
+        done(Ok(Permissions::default()));
+    }
+
+    fn auto_memory(&self, done: Done<Option<AutoMemory>>) {
+        self.session
+            .memory_status()
+            .then(move |status| done(codex_map::auto_memory(status)));
+    }
+
+    fn set_auto_memory(&self, on: bool, done: Done<()>) {
+        answer_started(self.session.set_memory_mode(on), done, |()| ());
+    }
+
+    fn memory_reset(&self, done: Done<()>) {
+        answer(self.session.memory_reset(), done, |()| ());
+    }
+
+    fn goal(&self, done: Done<Option<Goal>>) {
+        let Some(thread) = self.session.session_id() else {
+            return done(Err(failed(&SessionError::Closed)));
+        };
+        // `goal_get` reports its answer as a goal change, which fills this overlay again; the plain read cannot loop.
+        let read = self.session.request(
+            ide_codex::protocol::method::THREAD_GOAL_GET,
+            json!({"threadId": thread}),
+        );
+        read.then(move |result| done(result.map_err(|e| failed(&e)).and_then(|v| codex_map::goal_of(&v))));
+    }
+
+    fn set_goal(&self, objective: Option<&str>, status: Option<GoalStatus>, done: Done<()>) {
+        let update = GoalUpdate {
+            objective: objective.map(str::to_string),
+            status: status.map(codex_map::goal_status),
+            token_budget: None,
+        };
+        answer_started(self.session.goal_set(&update), done, |_| ());
+    }
+
+    fn clear_goal(&self, done: Done<()>) {
+        answer_started(self.session.goal_clear(), done, |_| ());
+    }
+
+    fn review(&self, target: ReviewTarget, done: Done<()>) {
+        let target = codex_map::review_target(target);
+        answer_started(self.session.review(&target), done, |_| ());
+    }
+
+    fn apps(&self, done: Done<Vec<App>>) {
+        answer(self.session.apps(), done, codex_map::apps);
+    }
+
+    fn features(&self, done: Done<Features>) {
+        let shared = self.shared();
+        answer(self.session.experimental_features(), done, move |features| {
+            codex_map::features(features, shared)
+        });
+    }
+
+    fn set_feature(&self, feature: &Feature, on: bool, done: Done<()>) {
+        if let Some(why) = codex_map::shared_features().filter(|_| self.shared()) {
+            return done(Err(ide_core::explain::Explained(why.to_string())));
+        }
+        answer(self.session.set_experimental_feature(&feature.name, on), done, |_| ());
     }
 
     fn sign_out(&self, done: Done<()>) {

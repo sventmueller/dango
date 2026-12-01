@@ -221,6 +221,11 @@ impl Tasks {
 }
 
 impl Mapper {
+    /// How many notifications of threads not yet known as descendants wait.
+    pub(crate) fn buffered(&self) -> usize {
+        self.tasks.early.len()
+    }
+
     pub(crate) fn knows_task_thread(&self, thread: &str) -> bool {
         self.thread.as_deref() == Some(thread) || self.tasks.agents.contains_key(thread)
     }

@@ -79,16 +79,46 @@ pub(crate) fn remember_threads(session: &ide_codex::Session, cwd: &Path) {
             })
             .collect();
         let file = history_file();
-        let mut all: serde_json::Map<String, serde_json::Value> = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let mut all = read_history(&file).unwrap_or_default();
         all.insert(folder, serde_json::Value::from(threads));
         let bytes = serde_json::to_vec(&all).unwrap_or_default();
         if let Err(error) = ide_core::atomic_write::write(&file, &bytes) {
             ide_ui_common::diag::report("keeping the Codex threads", error);
         }
     });
+}
+
+/// Takes the Codex thread `id` out of the threads kept for `cwd`, once it was archived or deleted; this reads and
+/// writes a file, so it runs off the main thread.
+pub(crate) fn forget_thread(cwd: &Path, id: &str) {
+    let file = history_file();
+    let Some(mut all) = read_history(&file) else {
+        return;
+    };
+    if !without_thread(&mut all, &cwd.to_string_lossy(), id) {
+        return;
+    }
+    let bytes = serde_json::to_vec(&all).unwrap_or_default();
+    if let Err(error) = ide_core::atomic_write::write(&file, &bytes) {
+        ide_ui_common::diag::report("forgetting a Codex thread", error);
+    }
+}
+
+/// The threads kept in `file` by folder; none when it is missing or unreadable.
+fn read_history(file: &Path) -> Option<serde_json::Map<String, serde_json::Value>> {
+    std::fs::read(file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+/// Drops the thread `id` from the threads of `folder` in `all`; whether it was there.
+fn without_thread(all: &mut serde_json::Map<String, serde_json::Value>, folder: &str, id: &str) -> bool {
+    let Some(threads) = all.get_mut(folder).and_then(serde_json::Value::as_array_mut) else {
+        return false;
+    };
+    let before = threads.len();
+    threads.retain(|thread| thread["id"].as_str() != Some(id));
+    threads.len() != before
 }
 
 /// The Codex threads of `cwd` the running Codex last named, newest first, as sessions to continue.
@@ -177,6 +207,7 @@ pub(crate) fn capabilities(caps: &ide_codex::Capabilities) -> ide_acp::Capabilit
             },
         });
     }
+    options.extend(collaboration(caps));
     let mut acp = ide_acp::Capabilities::default();
     acp.agent = Some((
         ide_codex::AGENT.to_string(),
@@ -189,6 +220,38 @@ pub(crate) fn capabilities(caps: &ide_codex::Capabilities) -> ide_acp::Capabilit
     acp.mode = caps.mode().map(str::to_string);
     acp.options = options;
     acp
+}
+
+/// The collaboration modes Codex lists as an option, under the app's words for those it knows.
+fn collaboration(caps: &ide_codex::Capabilities) -> Option<ConfigOption> {
+    let choices: Vec<OptionChoice> = caps
+        .collaboration_modes
+        .iter()
+        .filter_map(|m| {
+            let value = m.mode.clone()?;
+            let name = match value.as_str() {
+                "plan" => t("Planen").to_string(),
+                "default" => t("Standard").to_string(),
+                _ => m.name.clone(),
+            };
+            Some(OptionChoice {
+                value,
+                name,
+                description: None,
+                group: None,
+            })
+        })
+        .collect();
+    (!choices.is_empty()).then(|| ConfigOption {
+        id: "collaboration".into(),
+        name: t("Zusammenarbeit").into(),
+        description: None,
+        category: Category::Other("collaboration".into()),
+        value: OptionValue::Select {
+            current: caps.collaboration.clone().unwrap_or_else(|| "default".into()),
+            choices,
+        },
+    })
 }
 
 fn mode_name(id: &str) -> &'static str {
@@ -250,5 +313,54 @@ impl AgentTab {
             }
             Err(error) => self.start_failed(Problem::Start(start_problem(error))),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_forgotten_thread_leaves_its_folder_and_no_other() {
+        let mut all = json!({
+            "/p": [{"id": "a", "title": "A", "updated": 1}, {"id": "b", "title": "B", "updated": 2}],
+            "/q": [{"id": "a", "title": "A", "updated": 1}],
+        })
+        .as_object()
+        .cloned()
+        .expect("an object");
+        assert!(without_thread(&mut all, "/p", "a"));
+        assert_eq!(all["/p"], json!([{"id": "b", "title": "B", "updated": 2}]));
+        assert_eq!(all["/q"].as_array().map(Vec::len), Some(1));
+        assert!(!without_thread(&mut all, "/p", "a"), "already gone");
+        assert!(!without_thread(&mut all, "/r", "b"), "no such folder");
+    }
+
+    fn collaboration_option(caps: &ide_codex::Capabilities) -> Option<ConfigOption> {
+        capabilities(caps).options.into_iter().find(|o| o.id == "collaboration")
+    }
+
+    #[test]
+    fn the_collaboration_option_is_offered_only_when_codex_lists_modes() {
+        let mut caps = ide_codex::Capabilities::default();
+        assert!(collaboration_option(&caps).is_none());
+        caps.collaboration_modes = serde_json::from_value(json!([
+            {"name": "Plan", "mode": "plan", "reasoning_effort": "medium"},
+            {"name": "Pair", "mode": "pair"},
+            {"name": "Nameless"}]))
+        .expect("modes");
+        caps.collaboration = Some("plan".into());
+        let option = collaboration_option(&caps).expect("the option");
+        let OptionValue::Select { current, choices } = option.value else {
+            panic!("a select");
+        };
+        assert_eq!(current, "plan");
+        let names: Vec<_> = choices.iter().map(|c| (c.value.as_str(), c.name.as_str())).collect();
+        assert_eq!(names, [("plan", t("Planen")), ("pair", "Pair")]);
+        caps.collaboration = None;
+        let option = collaboration_option(&caps).expect("the option");
+        assert!(matches!(option.value, OptionValue::Select { current, .. } if current == "default"));
     }
 }

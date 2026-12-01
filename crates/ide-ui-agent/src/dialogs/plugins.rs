@@ -9,7 +9,7 @@ use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 use super::backend::Backend;
-use super::model::{Blocked, MarketChange, Plugin, PluginChange, PluginStep, Plugins, Scope};
+use super::model::{Blocked, MarketChange, Plugin, PluginCaps, PluginChange, PluginStep, Plugins, Scope};
 use super::permissions::scope_name;
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -33,13 +33,14 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
 
 fn show(tab: &AgentTab, open: &Open, plugins: &Rc<Plugins>, query: &str) {
     let mtm = tab.mtm;
+    let caps = super::backend::of(tab).plugin_caps();
     open.clear_fields();
     let mut views: Vec<Retained<NSView>> = vec![rows::section(mtm, t("Installiert"))];
     if plugins.installed.is_empty() {
         views.push(rows::text(mtm, t("Keine Plugins installiert.")));
     }
     for plugin in &plugins.installed {
-        views.push(installed_row(tab, open, plugin));
+        views.push(installed_row(tab, open, plugin, &caps));
     }
     views.push(rows::section(mtm, t("Verfügbar")));
     let search = rows::field(mtm, open, "search", t("Plugin suchen"));
@@ -54,19 +55,30 @@ fn show(tab: &AgentTab, open: &Open, plugins: &Rc<Plugins>, query: &str) {
         }
     });
     views.push(ui::view(&ui::row(mtm, 8.0, &[&search, &find])));
-    let scopes: Vec<(&str, Blocked)> = Scope::ALL.iter().map(|s| (scope_name(*s), None)).collect();
-    let scope = rows::choice(mtm, open, "scope", t("Installieren für"), &scopes);
+    let scopes = install_scopes(&caps);
+    let items: Vec<(&str, Blocked)> = scopes.iter().map(|(s, why)| (scope_name(*s), *why)).collect();
+    let scope = rows::choice(mtm, open, "scope", t("Installieren für"), &items);
     views.push(rows::labelled(mtm, t("Installieren für"), &scope));
     let found = found(plugins, query);
     if found.is_empty() {
         views.push(rows::text(mtm, t("Kein Plugin gefunden.")));
     }
+    let places: Rc<Vec<Scope>> = Rc::new(scopes.iter().map(|(s, _)| *s).collect());
     for plugin in found {
-        views.push(offered_row(tab, open, plugin));
+        views.push(offered_row(tab, open, plugin, &caps, &places));
     }
-    views.extend(markets(tab, open, plugins));
+    views.extend(markets(tab, open, plugins, caps.markets));
     open.frame.set_rows(&views);
     open.frame.set_buttons(&[]);
+}
+
+/// The places the pop-up offers to install in: those of `caps`, or every place greyed when it names none.
+fn install_scopes(caps: &PluginCaps) -> Vec<(Scope, Blocked)> {
+    if !caps.scopes.is_empty() {
+        return caps.scopes.clone();
+    }
+    let why = caps.install.or_else(super::backend::cannot);
+    Scope::ALL.iter().map(|scope| (*scope, why)).collect()
 }
 
 /// The offered plugins that match `query`, most installed first; without a query the most installed.
@@ -85,20 +97,26 @@ fn found<'a>(plugins: &'a Plugins, query: &str) -> Vec<&'a Plugin> {
     found
 }
 
-fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSView> {
+fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin, caps: &PluginCaps) -> Retained<NSView> {
     let mtm = tab.mtm;
     let scope = plugin.scope.unwrap_or(Scope::User);
     let mut detail = vec![plugin.marketplace.clone()];
     detail.extend(plugin.version.clone());
-    detail.push(scope_name(scope).to_string());
-    let text = rows::lines(mtm, rows::BESIDE_TWO - 60.0, &plugin.name, true, &[&detail.join(" · ")]);
+    detail.extend(plugin.scope.map(|known| scope_name(known).to_string()));
+    let text = rows::lines(
+        mtm,
+        rows::BESIDE_TWO - 60.0,
+        &plugin.name,
+        true,
+        &[&detail.join(" · "), &plugin.description],
+    );
     let id = plugin.id.clone();
     let switch = rows::switch(
         mtm,
         open,
         plugin.enabled,
         &tf("{} eingeschaltet", &[&plugin.name]),
-        None,
+        caps.toggle,
         move |tab, on| {
             let change = if on {
                 PluginChange::Enable
@@ -115,6 +133,7 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSVie
     let update = rows::button(mtm, open, t("Neue Version holen"), move |tab| {
         install(tab, &id, scope, true, None)
     });
+    rows::block(&update, caps.update.or(plugin.update_blocked));
     let (id, name) = (plugin.id.clone(), plugin.name.clone());
     let remove = rows::button(mtm, open, t("Entfernen"), move |tab| {
         if rows::confirm(tab.mtm, &tf("Plugin „{}“ entfernen?", &[&name]), t("Entfernen")) {
@@ -124,6 +143,7 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSVie
             });
         }
     });
+    rows::block(&remove, caps.remove);
     ui::view(&ui::row(
         mtm,
         8.0,
@@ -131,7 +151,13 @@ fn installed_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSVie
     ))
 }
 
-fn offered_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSView> {
+fn offered_row(
+    tab: &AgentTab,
+    open: &Open,
+    plugin: &Plugin,
+    caps: &PluginCaps,
+    places: &Rc<Vec<Scope>>,
+) -> Retained<NSView> {
     let mtm = tab.mtm;
     let mut detail = plugin.marketplace.clone();
     if let Some(installs) = plugin.installs {
@@ -144,21 +170,22 @@ fn offered_row(tab: &AgentTab, open: &Open, plugin: &Plugin) -> Retained<NSView>
         true,
         &[&detail, &plugin.description],
     );
-    let id = plugin.id.clone();
+    let (id, places) = (plugin.id.clone(), places.clone());
     let add = rows::button(mtm, open, t("Installieren"), move |tab| {
         let scope = tab
             .dialog
             .borrow()
             .as_ref()
             .and_then(|open| open.chosen("scope"))
-            .and_then(|i| Scope::ALL.get(i).copied())
+            .and_then(|i| places.get(i).copied())
             .unwrap_or(Scope::User);
         install(tab, &id, scope, false, None);
     });
+    rows::block(&add, caps.install);
     ui::view(&ui::row(mtm, 8.0, &[&text, &ui::spacer(mtm), &add]))
 }
 
-fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins) -> Vec<Retained<NSView>> {
+fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins, blocked: Blocked) -> Vec<Retained<NSView>> {
     let mtm = tab.mtm;
     let mut views = vec![rows::section(mtm, t("Marktplätze"))];
     for market in &plugins.marketplaces {
@@ -179,6 +206,8 @@ fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins) -> Vec<Retained<NSVie
                 });
             }
         });
+        rows::block(&update, blocked);
+        rows::block(&remove, blocked);
         views.push(ui::view(&ui::row(
             mtm,
             8.0,
@@ -197,6 +226,10 @@ fn markets(tab: &AgentTab, open: &Open, plugins: &Plugins) -> Vec<Retained<NSVie
             });
         }
     });
+    rows::block(&add, blocked);
+    if let Some(field) = (&*source as &objc2::runtime::AnyObject).downcast_ref::<objc2_app_kit::NSTextField>() {
+        rows::block(field, blocked);
+    }
     views.push(ui::view(&ui::row(mtm, 8.0, &[&source, &add])));
     views
 }
@@ -215,6 +248,12 @@ fn install(tab: &AgentTab, id: &str, scope: Scope, update: bool, accept: Option<
         &open,
         move |tab, open, result: Result<PluginStep, Explained>| match result {
             Ok(PluginStep::Done) => tab.refill_dialog(),
+            Ok(PluginStep::Note(note)) => {
+                tab.refill_dialog();
+                if let Some(open) = tab.dialog.borrow().clone() {
+                    open.frame.set_notice(Some(&note));
+                }
+            }
             Ok(PluginStep::Confirm { command, sha256 }) => {
                 open.frame.set_notice(None);
                 let question = tf("„{}“ führt zum Installieren diesen Befehl aus. Zulassen?", &[&asked]);

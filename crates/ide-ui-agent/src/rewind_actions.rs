@@ -28,15 +28,14 @@ impl AgentTab {
         let EntryKind::UserMessage(message) = &entry.kind else {
             return;
         };
-        let Some(uuid) = &message.message_id else { return };
-        let menu = self.rewind_items(&entry, uuid);
+        let menu = self.rewind_items(&entry, message.message_id.as_deref());
         if let Some(view) = view {
             pop_up(&menu, view);
         }
     }
 
     /// The rewind menu of the prompt `entry`, whose id is `uuid`, without showing it.
-    pub(super) fn rewind_items(&self, entry: &Entry, uuid: &str) -> objc2::rc::Retained<NSMenu> {
+    pub(super) fn rewind_items(&self, entry: &Entry, uuid: Option<&str>) -> objc2::rc::Retained<NSMenu> {
         let menu = NSMenu::new(self.mtm);
         menu.setAutoenablesItems(false);
         let resting = self.status() == Status::Idle && !self.state.borrow().is_sending();
@@ -58,15 +57,17 @@ impl AgentTab {
     }
 
     /// What the rewind menu of user message `entry` offers: the conversation, the code (I6), both; another agent over
-    /// ACP and the own agent can only take the code back, from the app's own checkpoint (E40).
-    pub(super) fn rewind_choices(&self, entry: &Entry, uuid: &str) -> Vec<(&'static str, u8, bool)> {
+    /// ACP and the own agent can only take the code back, from the app's own checkpoint (E40). A prompt without the
+    /// app's id, such as one an OpenCode command sent, has no checkpoint; its conversation goes back once the agent
+    /// named the turn.
+    pub(super) fn rewind_choices(&self, entry: &Entry, uuid: Option<&str>) -> Vec<(&'static str, u8, bool)> {
         let state = self.state.borrow();
+        let checkpoint = uuid.is_some_and(|uuid| state.checkpoints().contains_key(uuid));
         if !self.rewinds_conversation() {
-            let has_code = state.checkpoints().contains_key(uuid);
-            return vec![(t("Code auf den Stand vor dieser Nachricht"), 2, has_code)];
+            return vec![(t("Code auf den Stand vor dieser Nachricht"), 2, checkpoint)];
         }
-        let cli = matches!(self.agent, Agent::Claude) && state.source().is_live();
-        let has_code = state.checkpoints().contains_key(uuid) || cli;
+        let cli = matches!(self.agent, Agent::Claude) && state.source().is_live() && uuid.is_some();
+        let has_code = checkpoint || cli;
         drop(state);
         let has_conversation = self.conversation_rewindable(entry);
         vec![

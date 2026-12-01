@@ -1,6 +1,7 @@
 //! OpenAI Codex over its own app-server protocol (E147, "SDK first, ACP as fallback"): `codex app-server` on stdio,
 //! a session that fills the shared thread model like an ACP session does, and the management calls Codex offers
-//! beyond ACP (models, configuration, MCP servers, skills, account, usage limits, feedback).
+//! beyond ACP (models, configuration, MCP servers, skills, plugins, hooks, goals, reviews, apps, experimental features,
+//! account, usage, feedback), and side questions in an ephemeral thread beside the session's own.
 //!
 //! The protocol is the app-server's v2 as Codex 0.167 generates its schema; nothing of it leaves this crate but the
 //! thread model's types and the small result types of `manage`. An older Codex is refused with
@@ -27,8 +28,12 @@ mod ws;
 pub use capabilities::{Account, Capabilities, Effort, MODES, Mode, Model};
 pub use launch::{ApprovalPolicy, Confinement, Launch, SandboxMode};
 pub use manage::{
-    AccountState, ConfigEdit, ConfigWritten, Feedback, FeedbackSent, Login, LoginStarted, McpLogin, McpServer,
-    MergeStrategy, Skill, Skills, ThreadPage, ThreadQuery, ThreadSummary,
+    AccountState, App, AppSummary, CollaborationMode, ConfigEdit, ConfigWritten, DailyUsage, ExperimentalFeature,
+    Feedback, FeedbackSent, Goal, GoalStatus, GoalUpdate, Hook, HookError, HookHandler, Hooks, Login, LoginStarted,
+    Marketplace, MarketplaceAdded, MarketplaceError, MarketplaceLoadError, MarketplaceRemoved, MarketplaceUpgraded,
+    McpLogin, McpServer, MemoryStatus, MergeStrategy, PermissionProfile, Plugin, PluginDetail, PluginHook,
+    PluginInstalled, PluginList, PluginOrigin, PluginSkill, PluginSource, ReviewStarted, ReviewTarget, Skill, Skills,
+    ThreadPage, ThreadQuery, ThreadSummary, Usage, UsageSummary,
 };
 pub use mapping::Mapper;
 pub use remote::{Pairing, RemoteControl};

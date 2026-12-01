@@ -16,6 +16,7 @@ mod cards;
 mod checkpoint;
 mod choices;
 mod codex;
+mod commands;
 mod compose;
 mod composer;
 mod context;

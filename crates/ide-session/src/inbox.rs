@@ -198,6 +198,7 @@ impl Inbox {
             }
             ide_codex::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
             ide_codex::Event::RemoteControl => inbox.push(Inbound::RemoteControl),
+            ide_codex::Event::Goal => inbox.push(Inbound::Capabilities),
             ide_codex::Event::Login { success, error, .. } => inbox.push(Inbound::SignIn {
                 server: None,
                 outcome: if success { Ok(()) } else { Err(error) },

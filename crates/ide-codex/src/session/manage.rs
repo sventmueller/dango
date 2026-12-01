@@ -1,5 +1,9 @@
 //! The management calls of a session: stored threads, models, configuration, MCP servers, skills, the account,
-//! usage limits, feedback and plugins. Each answers through a `Reply`.
+//! usage limits and feedback; plugins and the further calls in the child modules. Each answers through a `Reply`.
+
+mod extras;
+mod lists;
+mod plugins;
 
 use std::path::Path;
 
@@ -222,11 +226,5 @@ impl Session {
         Ok(self
             .shared
             .call(method::REMOTE_CONTROL_DISABLE, json!({}), Some(after), remote))
-    }
-
-    /// The plugins of the marketplaces the project folder sees, as Codex reports them.
-    pub fn plugins(&self) -> Reply<Value> {
-        let params = json!({"cwds": [self.shared.launch.cwd.to_string_lossy()]});
-        self.shared.call(method::PLUGIN_LIST, params, None, reply::raw)
     }
 }

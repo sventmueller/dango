@@ -5,14 +5,16 @@
 //! so the UI never waits for Codex.
 
 mod answer;
+mod aside;
+mod error;
 mod manage;
 mod open;
+mod overrides;
 mod reply;
 mod tasks;
 
 use std::collections::HashMap;
 use std::io::{BufReader, Write};
-use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -26,15 +28,16 @@ use ide_thread::{Change, ErrorKind, RequestState, Status, Thread, Update, UserMe
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
-use crate::launch::{ApprovalPolicy, Launch, SandboxMode};
+use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::protocol::{method, text};
 use crate::remote::RemoteControl;
 use crate::requests::Offer;
-use crate::version::Version;
 use crate::wire::{Id, Message, RpcError};
 
+pub use error::SessionError;
 pub(crate) use open::initialize_params;
+use overrides::Overrides;
 pub use reply::Reply;
 pub(crate) use reply::typed;
 
@@ -79,71 +82,14 @@ pub enum Event {
     },
     /// Where the shared server stands with Remote Control changed; read it with `Session::remote_control`.
     RemoteControl,
+    /// The thread's goal was set, changed or cleared; read it with `Session::goal`.
+    Goal,
     /// The process ended; its last error output is attached.
     Ended {
         /// The end of what the server wrote to stderr.
         stderr: String,
     },
 }
-
-/// Why a session cannot do what was asked.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SessionError {
-    /// The program is not there.
-    NotFound(PathBuf),
-    /// The process did not start.
-    Start(String),
-    /// The installed Codex is older than this build was tested against, or its version could not be read; the
-    /// UI falls back to `codex-acp`.
-    Unsupported {
-        /// What `codex --version` named.
-        found: Option<Version>,
-        /// The oldest release tested.
-        tested: Version,
-    },
-    /// Codex needs an OpenAI sign-in before a turn can run; `Session::login` starts one.
-    SignIn,
-    /// The server answered a request with an error.
-    Server(RpcError),
-    /// The server's answer has another shape than the protocol describes.
-    Malformed(String),
-    /// No request with this id waits for this kind of answer.
-    UnknownRequest(String),
-    /// The session has no setting or mode with this id.
-    UnknownOption(String),
-    /// A turn is being started; a message can follow once it runs.
-    Busy,
-    /// No answer came in time.
-    Timeout,
-    /// The session has ended or has not opened its thread yet.
-    Closed,
-}
-
-impl std::fmt::Display for SessionError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SessionError::NotFound(path) => write!(f, "{} is not there", path.display()),
-            SessionError::Start(why) => write!(f, "codex did not start: {why}"),
-            SessionError::Unsupported {
-                found: Some(found),
-                tested,
-            } => {
-                write!(f, "codex {found} is older than {tested}")
-            }
-            SessionError::Unsupported { found: None, .. } => f.write_str("the version of codex is unknown"),
-            SessionError::SignIn => f.write_str("codex asks for a sign-in"),
-            SessionError::Server(error) => write!(f, "{error}"),
-            SessionError::Malformed(why) => write!(f, "codex answered unexpectedly: {why}"),
-            SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for this answer"),
-            SessionError::UnknownOption(id) => write!(f, "codex has no setting {id}"),
-            SessionError::Busy => f.write_str("a turn is starting"),
-            SessionError::Timeout => f.write_str("codex did not answer in time"),
-            SessionError::Closed => f.write_str("the session has ended"),
-        }
-    }
-}
-
-impl std::error::Error for SessionError {}
 
 /// The user's answer to a permission request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,9 +102,10 @@ pub enum Choice {
 
 type Sink = Box<dyn Fn(Event) + Send + Sync>;
 type After = Box<dyn FnOnce(&Result<Value, RpcError>, &Arc<Shared>) + Send>;
+type Answer = Result<Value, SessionError>;
 
 struct Pending {
-    reply: Sender<Result<Value, RpcError>>,
+    reply: Sender<Answer>,
     after: Option<After>,
 }
 
@@ -166,40 +113,6 @@ struct Ask {
     id: Id,
     offer: Offer,
     thread: Option<String>,
-}
-
-/// Settings changed since the last turn, which the next `turn/start` carries and Codex keeps from then on.
-#[derive(Debug, Clone, Default, PartialEq)]
-struct Overrides {
-    model: Option<String>,
-    effort: Option<Option<String>>,
-    approval: Option<ApprovalPolicy>,
-    sandbox: Option<SandboxMode>,
-}
-
-impl Overrides {
-    fn write(&self, params: &mut Value) {
-        if let Some(model) = &self.model {
-            params["model"] = json!(model);
-        }
-        if let Some(effort) = &self.effort {
-            params["effort"] = json!(effort);
-        }
-        if let Some(approval) = self.approval {
-            params["approvalPolicy"] = json!(approval.wire());
-        }
-        if let Some(sandbox) = self.sandbox {
-            params["sandboxPolicy"] = sandbox.policy();
-        }
-    }
-
-    /// Puts back what a failed turn did not apply, unless it was changed again meanwhile.
-    fn restore(&mut self, old: Overrides) {
-        self.model = self.model.take().or(old.model);
-        self.effort = self.effort.take().or(old.effort);
-        self.approval = self.approval.or(old.approval);
-        self.sandbox = self.sandbox.or(old.sandbox);
-    }
 }
 
 struct State {
@@ -219,6 +132,10 @@ struct State {
     /// The threads whose start the shared server announced, with the thread each descends from.
     started: HashMap<String, Option<String>>,
     early_requests: Vec<tasks::EarlyRequest>,
+    /// The side questions, asked and waiting.
+    asides: aside::Asides,
+    /// The thread's goal as Codex last reported it.
+    goal: Option<crate::manage::Goal>,
 }
 
 impl State {
@@ -226,6 +143,9 @@ impl State {
     /// one whose start it heard that is neither its own nor descends from it. Threads it never heard of count as its
     /// own, as everything of a server of its own does.
     fn foreign(&self, thread: &str) -> bool {
+        if self.asides.owns(thread) {
+            return false;
+        }
         let mut current = thread;
         for _ in 0..=self.started.len() {
             if self.thread_id.as_deref() == Some(current) {
@@ -344,9 +264,23 @@ impl Shared {
         }
     }
 
+    /// A reply that no request of the wire answers but what the session sends on the returned channel.
+    fn detached<T>(self: &Arc<Self>, timeout: Duration, read: reply::Read<T>) -> (Sender<Answer>, Reply<T>) {
+        let (tx, rx) = channel();
+        let reply = Reply {
+            rx,
+            id: self.next_id.fetch_add(1, Ordering::SeqCst),
+            deadline: Instant::now() + timeout,
+            shared: Arc::downgrade(self),
+            read,
+        };
+        (tx, reply)
+    }
+
     /// Drops the request `id`, whose answer nobody waits for any more.
-    fn forget(&self, id: i64) {
+    fn forget(self: &Arc<Self>, id: i64) {
         self.pending().remove(&id);
+        self.abandon_aside(id, SessionError::Timeout);
     }
 
     fn respond(&self, id: Id, result: Value) -> Result<(), SessionError> {
@@ -424,10 +358,13 @@ impl Shared {
         if let Some(after) = pending.after {
             after(&result, self);
         }
-        let _ = pending.reply.send(result);
+        let _ = pending.reply.send(result.map_err(SessionError::Server));
     }
 
     fn on_notification(self: &Arc<Self>, method: &str, params: &Value) {
+        if self.aside_notification(method, params) {
+            return;
+        }
         match method {
             "account/login/completed" => {
                 self.emit(Event::Login {
@@ -468,6 +405,7 @@ impl Shared {
                     self.state().started.insert(id.to_string(), parent);
                 }
             }
+            "thread/goal/updated" | "thread/goal/cleared" => return self.goal_changed(params),
             _ if self.foreign(params) => return,
             "turn/started" if text(params, "threadId") == self.state().thread_id.as_deref() => {
                 self.state().starting = false;
@@ -496,6 +434,9 @@ impl Shared {
     }
 
     fn on_request(self: &Arc<Self>, id: Id, method: &str, params: &Value) {
+        if self.decline_aside_request(&id, method, params) {
+            return;
+        }
         // Another client of the shared server answers its own requests; an answer from here would take its choice.
         if self.foreign(params) {
             return;
@@ -599,6 +540,7 @@ impl Shared {
         }
         *self.writer.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.pending().clear();
+        self.state().asides.clear();
         let withdrawn: Vec<Update> = self
             .state()
             .asks
@@ -718,6 +660,8 @@ impl Session {
                 remote: RemoteControl::Off,
                 started: HashMap::new(),
                 early_requests: Vec::new(),
+                asides: aside::Asides::default(),
+                goal: None,
             }),
             pending: Mutex::new(HashMap::new()),
             sink: Box::new(sink),
@@ -864,7 +808,7 @@ impl Session {
             let mut params = json!({"threadId": thread});
             params["input"] = Value::Array(input);
             params["clientUserMessageId"] = json!(key);
-            overrides.write(&mut params);
+            overrides.write(&mut params, state.caps.model.as_deref(), state.caps.effort.as_deref());
             if let Some(bounds) = &self.shared.launch.confinement {
                 bounds.bound_turn(&mut params);
             }

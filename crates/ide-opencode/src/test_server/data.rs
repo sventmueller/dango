@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{FORK, PERMISSION, SESSION};
+use super::{FORK, PERMISSION, PLUGIN, SAVED_PERMISSION, SESSION};
 
 /// The agents: two to pick, a subagent and a hidden one.
 pub(super) fn agents(location: &Value) -> Value {
@@ -110,6 +110,50 @@ pub(super) fn credentials() -> Value {
          "value": {"type": "key", "key": "sk-test-secret"}},
         {"id": "cred_2", "integrationID": "openai", "label": "ChatGPT", "active": false,
          "value": {"type": "oauth", "methodID": "chatgpt", "refresh": "r-secret", "access": "a-secret", "expires": 1}}]})
+}
+
+/// The skills: one of the project's and one of the user's.
+pub(super) fn skills(location: &Value, directory: &str) -> Value {
+    json!({"location": location, "data": [
+        {"id": "skl_review", "name": "review", "description": "Reviews the changes of a branch", "autoinvoke": true,
+         "path": format!("{directory}/.opencode/skill/review/SKILL.md"), "content": "# Review\nRead the diff first."},
+        {"id": "skl_notes", "name": "notes", "description": "Keeps notes in NOTES.md",
+         "path": "/Users/test/.config/opencode/skill/notes/SKILL.md", "content": "# Notes"}]})
+}
+
+/// The plugins: a built-in one, an outdated package, a local one that failed and one of the SDK.
+pub(super) fn plugins(location: &Value, directory: &str) -> Value {
+    json!({"location": location, "data": [
+        {"id": "plg_builtin", "source": {"type": "builtin"}, "features": {"server": true},
+         "state": {"status": "active"}},
+        {"id": "plg_wakatime", "source": {"type": "package", "target": PLUGIN, "version": "1.2.0",
+         "outdated": true}, "features": {"server": true, "tui": true}, "state": {"status": "active"}},
+        {"source": {"type": "local", "path": format!("{directory}/.opencode/plugin/broken.ts")}, "features": {},
+         "state": {"status": "failed", "error": "SyntaxError: Unexpected token", "ref": "broken"}},
+        {"id": "plg_sdk", "source": {"type": "sdk"}, "features": {"rpc": true}, "state": {"status": "active"}}]})
+}
+
+/// The permissions saved by allowing requests always.
+pub(super) fn saved_permissions() -> Value {
+    let saved = |id: &str, action: &str, resource: &str| {
+        json!({"id": id, "projectID": "prj_test", "action": action, "resource": resource,
+               "time": {"created": 1_700_000_000_000u64, "updated": 1_700_000_000_000u64}})
+    };
+    json!({"data": [saved(SAVED_PERMISSION, "shell", "git status *"), saved("psv_2", "edit", "src/*")]})
+}
+
+/// The commands OpenCode registers and one of the project's.
+pub(super) fn commands(location: &Value) -> Value {
+    json!({"location": location, "data": [
+        {"name": "init", "description": "create/update AGENTS.md"},
+        {"name": "review", "description": "review changes [commit|branch|pr], defaults to uncommitted"},
+        {"name": "hello"}]})
+}
+
+/// What `session.compact` answers: the compaction it queued.
+pub(super) fn compaction() -> Value {
+    json!({"data": {"id": "msg_k1", "sessionID": SESSION, "time": {"created": 1_700_000_005_000u64},
+                    "type": "compaction", "payload": {"auto": false}, "delivery": "steer"}})
 }
 
 pub(super) fn limits(location: &Value) -> Value {

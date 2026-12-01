@@ -65,6 +65,113 @@ pub mod method {
     pub const PLUGIN_LIST: &str = "plugin/list";
     /// Turns Remote Control off for the shared server and keeps that choice; of the experimental API.
     pub const REMOTE_CONTROL_DISABLE: &str = "remoteControl/disable";
+    /// Reads one plugin with its skills, apps, hooks and MCP servers.
+    pub const PLUGIN_READ: &str = "plugin/read";
+    /// Installs a plugin from a marketplace.
+    pub const PLUGIN_INSTALL: &str = "plugin/install";
+    /// Removes an installed plugin.
+    pub const PLUGIN_UNINSTALL: &str = "plugin/uninstall";
+    /// Adds a marketplace of plugins.
+    pub const MARKETPLACE_ADD: &str = "marketplace/add";
+    /// Removes a marketplace of plugins.
+    pub const MARKETPLACE_REMOVE: &str = "marketplace/remove";
+    /// Fetches the marketplaces anew.
+    pub const MARKETPLACE_UPGRADE: &str = "marketplace/upgrade";
+    /// Lists the hooks.
+    pub const HOOKS_LIST: &str = "hooks/list";
+    /// Lists the permission profiles.
+    pub const PERMISSION_PROFILE_LIST: &str = "permissionProfile/list";
+    /// Starts a review as a turn of the thread.
+    pub const REVIEW_START: &str = "review/start";
+    /// Compacts the thread's context.
+    pub const THREAD_COMPACT_START: &str = "thread/compact/start";
+    /// Reads the thread's goal.
+    pub const THREAD_GOAL_GET: &str = "thread/goal/get";
+    /// Sets or changes the thread's goal.
+    pub const THREAD_GOAL_SET: &str = "thread/goal/set";
+    /// Removes the thread's goal.
+    pub const THREAD_GOAL_CLEAR: &str = "thread/goal/clear";
+    /// Names the thread.
+    pub const THREAD_NAME_SET: &str = "thread/name/set";
+    /// Archives the thread.
+    pub const THREAD_ARCHIVE: &str = "thread/archive";
+    /// Deletes the stored thread.
+    pub const THREAD_DELETE: &str = "thread/delete";
+    /// Stops this connection's subscription to a thread, which unloads a thread nobody else follows.
+    pub const THREAD_UNSUBSCRIBE: &str = "thread/unsubscribe";
+    /// Lists the apps (connectors); the server fetches them remotely, which can take long.
+    pub const APP_LIST: &str = "app/list";
+    /// Lists the experimental features.
+    pub const EXPERIMENTAL_FEATURE_LIST: &str = "experimentalFeature/list";
+    /// Turns experimental features on or off for the running server.
+    pub const EXPERIMENTAL_FEATURE_ENABLEMENT_SET: &str = "experimentalFeature/enablement/set";
+    /// Reads the account's token usage.
+    pub const ACCOUNT_USAGE_READ: &str = "account/usage/read";
+    /// Reads the state of the memories (experimental).
+    pub const MEMORY_STATUS: &str = "memory/status";
+    /// Forgets the memories (experimental).
+    pub const MEMORY_RESET: &str = "memory/reset";
+    /// Turns memories on or off for the thread (experimental).
+    pub const THREAD_MEMORY_MODE_SET: &str = "thread/memoryMode/set";
+    /// Lists the collaboration modes, such as plan (experimental).
+    pub const COLLABORATION_MODE_LIST: &str = "collaborationMode/list";
+
+    /// Every request this crate sends, for the schema test.
+    pub const CLIENT_REQUESTS: [&str; 53] = [
+        INITIALIZE,
+        THREAD_START,
+        THREAD_RESUME,
+        THREAD_FORK,
+        THREAD_REVERT,
+        THREAD_LIST,
+        TURN_START,
+        TURN_STEER,
+        TURN_INTERRUPT,
+        BACKGROUND_LIST,
+        BACKGROUND_TERMINATE,
+        MODEL_LIST,
+        CONFIG_READ,
+        CONFIG_VALUE_WRITE,
+        CONFIG_BATCH_WRITE,
+        MCP_STATUS_LIST,
+        MCP_OAUTH_LOGIN,
+        MCP_RELOAD,
+        SKILLS_LIST,
+        SKILLS_CONFIG_WRITE,
+        ACCOUNT_READ,
+        ACCOUNT_LOGOUT,
+        ACCOUNT_LOGIN_START,
+        ACCOUNT_LOGIN_CANCEL,
+        ACCOUNT_RATE_LIMITS_READ,
+        FEEDBACK_UPLOAD,
+        PLUGIN_LIST,
+        REMOTE_CONTROL_DISABLE,
+        PLUGIN_READ,
+        PLUGIN_INSTALL,
+        PLUGIN_UNINSTALL,
+        MARKETPLACE_ADD,
+        MARKETPLACE_REMOVE,
+        MARKETPLACE_UPGRADE,
+        HOOKS_LIST,
+        PERMISSION_PROFILE_LIST,
+        REVIEW_START,
+        THREAD_COMPACT_START,
+        THREAD_GOAL_GET,
+        THREAD_GOAL_SET,
+        THREAD_GOAL_CLEAR,
+        THREAD_NAME_SET,
+        THREAD_ARCHIVE,
+        THREAD_DELETE,
+        THREAD_UNSUBSCRIBE,
+        APP_LIST,
+        EXPERIMENTAL_FEATURE_LIST,
+        EXPERIMENTAL_FEATURE_ENABLEMENT_SET,
+        ACCOUNT_USAGE_READ,
+        MEMORY_STATUS,
+        MEMORY_RESET,
+        THREAD_MEMORY_MODE_SET,
+        COLLABORATION_MODE_LIST,
+    ];
 
     /// The server asks before it runs a command.
     pub const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
@@ -77,13 +184,15 @@ pub mod method {
     /// An MCP server asks the user for input or to open a page.
     pub const ELICITATION: &str = "mcpServer/elicitation/request";
 
-    /// The notifications the mapper reads.
-    pub const NOTIFICATIONS: [&str; 28] = [
+    /// The notifications the session reads.
+    pub const NOTIFICATIONS: [&str; 30] = [
         "error",
         "thread/started",
         "thread/status/changed",
         "thread/closed",
         "thread/name/updated",
+        "thread/goal/updated",
+        "thread/goal/cleared",
         "thread/tokenUsage/updated",
         "turn/started",
         "turn/completed",

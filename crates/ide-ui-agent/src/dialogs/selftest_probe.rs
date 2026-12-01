@@ -25,11 +25,28 @@ fn texts_in(view: &NSView, into: &mut Vec<String>) {
     }
 }
 
-/// The button titled `title` under `view`.
+/// The tooltips of the greyed controls under `view`, which say why an action is not offered.
+fn blocked_in(view: &NSView, into: &mut Vec<String>) {
+    let object: &objc2::runtime::AnyObject = view;
+    if let Some(control) = object.downcast_ref::<objc2_app_kit::NSControl>()
+        && !control.isEnabled()
+        && let Some(tip) = view.toolTip()
+    {
+        into.push(tip.to_string());
+    }
+    for sub in view.subviews().iter() {
+        if !sub.isHidden() {
+            blocked_in(&sub, into);
+        }
+    }
+}
+
+/// The first button titled `title` under `view` that the user could press.
 fn button_in(view: &NSView, title: &str) -> Option<Retained<NSButton>> {
     let object: &objc2::runtime::AnyObject = view;
     if let Some(button) = object.downcast_ref::<NSButton>()
         && button.title().to_string() == title
+        && button.isEnabled()
     {
         return Some(objc2::Message::retain(button));
     }
@@ -73,6 +90,14 @@ impl AgentTab {
         let mut controls = Vec::new();
         controls_in(&open.frame.shade, &mut controls);
         Some(controls)
+    }
+
+    /// Why the open overlay's greyed controls are greyed, from their tooltips; none while none is open.
+    pub fn dialog_blocked(&self) -> Option<Vec<String>> {
+        let open = self.dialog.borrow().clone()?;
+        let mut reasons = Vec::new();
+        blocked_in(&open.frame.shade, &mut reasons);
+        Some(reasons)
     }
 
     /// Whether the open overlay is a modal group VoiceOver names after its title.
@@ -131,6 +156,37 @@ impl AgentTab {
     /// Closes the open overlay, as its close button does.
     pub fn dismiss_dialog(&self) {
         self.close_dialog();
+    }
+
+    /// Opens the overlay `typed` stands for in this tab, such as `/review focus on auth`, without the composer;
+    /// whether it stands for one.
+    pub fn open_overlay(&self, typed: &str) -> bool {
+        let super::Typed::Dialog(dialog, rest) = self.resolve_typed(typed) else {
+            return false;
+        };
+        self.open_dialog_with(dialog, &rest);
+        true
+    }
+
+    /// The command of the open overlay, such as `goal`; none while none is open.
+    pub fn open_overlay_command(&self) -> Option<&'static str> {
+        self.dialog.borrow().as_ref().map(|open| open.dialog.command())
+    }
+
+    /// What `typed` becomes in this tab, in words: `dialog goal: ship it`, `action Compact: `, `command init: x`
+    /// or `text`.
+    pub fn typed_becomes(&self, typed: &str) -> String {
+        match self.resolve_typed(typed) {
+            super::Typed::Dialog(dialog, rest) => format!("dialog {}: {rest}", dialog.command()),
+            super::Typed::Action(action, rest) => format!("action {action:?}: {rest}"),
+            super::Typed::Command { name, text } => format!("command {name}: {text}"),
+            super::Typed::Text => "text".to_string(),
+        }
+    }
+
+    /// Tells the tab its goal changed, as the agent's notification does, so an open `/goal` shows it anew.
+    pub fn tell_goal_changed(&self) {
+        super::goal_changed(self);
     }
 }
 

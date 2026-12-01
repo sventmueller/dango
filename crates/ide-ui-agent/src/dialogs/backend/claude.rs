@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 use super::{Backend, Done, claude_map};
 use crate::dialogs::model::{
     Account, Aside, Behavior, Blocked, Exported, FeedbackKind, Hook, HookDraft, Hooks, MarketChange, McpCaps, McpDraft,
-    McpServer, McpState, Memory, PermissionCaps, PermissionRule, Permissions, PluginChange, PluginStep, Plugins, Scope,
-    Settings, Skill, StatusSection, Transport,
+    McpServer, McpState, Memory, PermissionCaps, PermissionRule, Permissions, PluginCaps, PluginChange, PluginStep,
+    Plugins, Scope, Settings, Skill, StatusSection, Transport,
 };
 use crate::tab::AgentTab;
 
@@ -369,6 +369,10 @@ impl Backend for Claude {
                 .then(move |dialog| done(explained(dialog).map(claude_map::skills))),
             Err(why) => done(Err(why)),
         }
+    }
+
+    fn plugin_caps(&self) -> PluginCaps {
+        PluginCaps::all()
     }
 
     fn plugins(&self, done: Done<Plugins>) {

@@ -1,5 +1,7 @@
 //! What the management calls of a session take and answer: the server, stored sessions, MCP servers, reverting,
-//! and the credentials, without their secrets.
+//! and the credentials, without their secrets; skills, plugins and saved permissions in `extras`.
+
+mod extras;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,6 +11,9 @@ use serde_json::{Map, Value, json};
 use crate::capabilities::ModelRef;
 use crate::http::encode;
 use crate::session::SessionError;
+
+pub use extras::{Plugin, PluginSource, PluginState, SavedPermission, Skill};
+pub(crate) use extras::{generated, plugins, saved_permissions, skills};
 
 fn text(value: &Value, name: &str) -> Option<String> {
     value.get(name).and_then(Value::as_str).map(str::to_string)

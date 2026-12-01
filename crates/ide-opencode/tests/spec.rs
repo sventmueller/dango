@@ -1,5 +1,5 @@
 //! The stand-in server answers as the schema of OpenCode 2.2.6 describes: every operation the crate uses, the error
-//! of a request without the password, and every event of the turns it plays.
+//! of a request without the password, and every event of the turns, commands and session changes it plays.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use base64::Engine;
-use ide_opencode::test_server::{FORM, PERMISSION, SESSION};
+use ide_opencode::test_server::{COMMAND_MESSAGE, FORM, PERMISSION, PLUGIN, SAVED_PERMISSION, SESSION};
 use ide_process::{Kind, Supervisor};
 use serde_json::{Value, json};
 use support::schema::Spec;
@@ -261,6 +261,72 @@ fn every_answer_the_crate_reads_is_one_the_schema_describes() {
     let (status, missing) = send(&server, "GET", "/api/session/ses_missing", None, true);
     spec.check_response("GET", "/api/session/ses_missing", status, &missing)
         .unwrap();
+    extras(&spec, &server, location);
+}
+
+/// The calls behind the agent's own commands; the session is deleted last.
+fn extras(spec: &Spec, server: &Server, location: &str) {
+    for path in ["/api/skill", "/api/plugin", "/api/command"] {
+        conforms(spec, server, "GET", &format!("{path}{location}"), None);
+    }
+    conforms(spec, server, "GET", "/api/permission/saved", None);
+    for target in [json!({"target": PLUGIN}), json!({})] {
+        conforms(
+            spec,
+            server,
+            "POST",
+            &format!("/api/plugin/check{location}"),
+            Some(target),
+        );
+    }
+    let update = json!({"targets": [PLUGIN]});
+    conforms(
+        spec,
+        server,
+        "POST",
+        &format!("/api/plugin/update{location}"),
+        Some(update),
+    );
+    conforms(
+        spec,
+        server,
+        "DELETE",
+        &format!("/api/permission/saved/{SAVED_PERMISSION}"),
+        None,
+    );
+    conforms(spec, server, "DELETE", "/api/credential/cred_1", None);
+    let session = format!("/api/session/{SESSION}");
+    let generated = conforms(
+        spec,
+        server,
+        "POST",
+        &format!("{session}/generate"),
+        Some(json!({"prompt": "why?"})),
+    );
+    assert!(generated["data"]["text"].as_str().unwrap().ends_with("why?"));
+    conforms(spec, server, "POST", &format!("{session}/compact"), Some(json!({})));
+    conforms(
+        spec,
+        server,
+        "POST",
+        &format!("{session}/command"),
+        Some(json!({"name": "init", "text": ""})),
+    );
+    let unknown = json!({"name": "nope", "text": ""});
+    let (status, refused) = send(server, "POST", &format!("{session}/command"), Some(&unknown), true);
+    assert_eq!((status, refused["_tag"].as_str()), (404, Some("CommandNotFoundError")));
+    spec.check_response("POST", &format!("{session}/command"), status, &refused)
+        .unwrap();
+    for body in [json!({"title": "Renamed"}), json!({"archived": true})] {
+        conforms(spec, server, "PATCH", &session, Some(body));
+    }
+    conforms(spec, server, "DELETE", &session, None);
+    let (status, nowhere) = send(server, "POST", "/api/nowhere", None, true);
+    assert_eq!(
+        (status, nowhere),
+        (404, Value::Null),
+        "a missing route answers as OpenCode's does"
+    );
 }
 
 #[test]
@@ -327,6 +393,27 @@ fn every_event_of_the_turns_is_one_the_schema_describes() {
         Some(json!({"model": {"providerID": "openai", "id": "gpt-5", "variant": "high"}})),
     );
     seen.extend(until(&events, "session.model.selected"));
+    conforms(
+        &spec,
+        &server,
+        "POST",
+        &format!("{session}/command"),
+        Some(json!({"name": "hello", "text": "world"})),
+    );
+    seen.extend(until(&events, "session.idle"));
+    assert!(
+        seen.iter()
+            .any(|e| e["type"] == "session.inbox.enqueued" && e["data"]["inboxID"] == COMMAND_MESSAGE)
+    );
+    conforms(&spec, &server, "POST", &format!("{session}/compact"), Some(json!({})));
+    seen.extend(until(&events, "session.compaction.ended"));
+    let renamed = json!({"title": "Renamed"});
+    conforms(&spec, &server, "PATCH", &session, Some(renamed));
+    seen.extend(until(&events, "session.renamed"));
+    conforms(&spec, &server, "PATCH", &session, Some(json!({"archived": true})));
+    seen.extend(until(&events, "session.archived"));
+    conforms(&spec, &server, "DELETE", &session, None);
+    seen.extend(until(&events, "session.deleted"));
     for event in &seen {
         spec.check_event(event).unwrap_or_else(|e| panic!("{e}"));
     }

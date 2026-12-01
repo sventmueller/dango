@@ -241,6 +241,8 @@ pub(crate) struct Hook {
 pub(crate) struct Hooks {
     pub(crate) hooks: Vec<Hook>,
     pub(crate) events: Vec<HookEvent>,
+    /// What the agent warns about its hooks, such as a file it could not read.
+    pub(crate) notes: Vec<String>,
 }
 
 /// A new or changed hook as the form describes it.
@@ -272,6 +274,19 @@ pub(crate) struct Memory {
     pub(crate) automatic: Option<(bool, bool)>,
 }
 
+/// Automatic memory as an agent that keeps it itself reports it, which `/memory` shows in place of
+/// `Memory::automatic`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct AutoMemory {
+    pub(crate) on: bool,
+    /// Why it cannot be switched here.
+    pub(crate) blocked: Blocked,
+    /// Where it stands, in the user's words.
+    pub(crate) status: Option<String>,
+    /// Why what it holds cannot be forgotten here.
+    pub(crate) reset: Blocked,
+}
+
 /// A setting as `/config` shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Setting {
@@ -293,8 +308,38 @@ pub(crate) struct Settings {
     pub(crate) settings: Vec<Setting>,
     /// The output style in effect and the ones to choose from; none when the agent has none.
     pub(crate) styles: Option<(String, Vec<String>)>,
+    /// Why the output style cannot be chosen here; with it the section shows greyed instead of missing.
+    pub(crate) styles_blocked: Blocked,
     /// The settings files, by their label, to open in an editor.
     pub(crate) files: Vec<(String, std::path::PathBuf)>,
+}
+
+/// The output style section of `/config`: the styles to choose from, the one in use among them, and why none can be
+/// chosen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StyleSection {
+    pub(crate) styles: Vec<String>,
+    pub(crate) current: Option<usize>,
+    pub(crate) blocked: Blocked,
+}
+
+impl Settings {
+    /// The output style section; none when the agent has no styles and does not say why.
+    pub(crate) fn style_section(&self) -> Option<StyleSection> {
+        match (&self.styles, self.styles_blocked) {
+            (Some((current, styles)), blocked) => Some(StyleSection {
+                styles: styles.clone(),
+                current: styles.iter().position(|s| s == current),
+                blocked,
+            }),
+            (None, Some(why)) => Some(StyleSection {
+                styles: vec![splat_i18n::t("Standard").to_string()],
+                current: Some(0),
+                blocked: Some(why),
+            }),
+            (None, None) => None,
+        }
+    }
 }
 
 /// A skill as `/skills` lists it.
@@ -329,6 +374,8 @@ pub(crate) struct Plugin {
     pub(crate) enabled: bool,
     /// How many installed it, as the marketplace counts.
     pub(crate) installs: Option<u64>,
+    /// Why this plugin cannot take a newer version here; none when it can.
+    pub(crate) update_blocked: Blocked,
 }
 
 /// A marketplace plugins come from.
@@ -351,11 +398,40 @@ pub(crate) struct Plugins {
     pub(crate) marketplaces: Vec<Marketplace>,
 }
 
+/// What `/plugins` can do for an agent; an action it cannot do shows greyed with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluginCaps {
+    /// The places a plugin may be installed, each greyed with its reason where it may not.
+    pub(crate) scopes: Vec<(Scope, Blocked)>,
+    pub(crate) install: Blocked,
+    pub(crate) toggle: Blocked,
+    pub(crate) update: Blocked,
+    pub(crate) remove: Blocked,
+    /// Adding, fetching and removing marketplaces.
+    pub(crate) markets: Blocked,
+}
+
+impl PluginCaps {
+    /// Every action allowed, in every place.
+    pub(crate) fn all() -> PluginCaps {
+        PluginCaps {
+            scopes: Scope::ALL.iter().map(|scope| (*scope, None)).collect(),
+            install: None,
+            toggle: None,
+            update: None,
+            remove: None,
+            markets: None,
+        }
+    }
+}
+
 /// How an install or update ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PluginStep {
     /// It is done.
     Done,
+    /// It is done, and the overlay tells the user this.
+    Note(String),
     /// It runs a command the marketplace declares, which the user has to see and accept first.
     Confirm {
         /// The command.
@@ -415,5 +491,126 @@ impl FeedbackKind {
             FeedbackKind::Bug => "bug",
             FeedbackKind::Idea => "idea",
         }
+    }
+}
+
+/// How a goal stands (`/goal`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GoalStatus {
+    /// The agent works on it.
+    Active,
+    /// The user paused it.
+    Paused,
+    /// The agent cannot go on without the user.
+    Blocked,
+    /// The account's usage limit stopped it.
+    UsageLimited,
+    /// Its token budget is used up.
+    BudgetLimited,
+    /// It is reached.
+    Complete,
+}
+
+/// A goal the agent works towards over several turns (`/goal`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Goal {
+    pub(crate) objective: String,
+    pub(crate) status: GoalStatus,
+    /// How many tokens it may use; none without a limit.
+    pub(crate) token_budget: Option<u64>,
+    pub(crate) tokens_used: u64,
+    /// How long the agent worked on it, in seconds.
+    pub(crate) seconds_used: u64,
+}
+
+/// What `/review` looks at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ReviewTarget {
+    /// The changes not committed yet.
+    Uncommitted,
+    /// The changes against this branch.
+    BaseBranch(String),
+    /// One commit.
+    Commit {
+        sha: String,
+        /// Its title, where known, which the review names.
+        title: Option<String>,
+    },
+    /// What these instructions ask for.
+    Custom(String),
+}
+
+/// An app or connector of the account (`/apps`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct App {
+    pub(crate) name: String,
+    pub(crate) description: String,
+    /// Whether the account can reach it, such as after a sign-in.
+    pub(crate) reachable: bool,
+    pub(crate) enabled: bool,
+}
+
+/// A feature of the agent that can be switched (`/experimental`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Feature {
+    /// The agent's name for it.
+    pub(crate) name: String,
+    pub(crate) shown: String,
+    pub(crate) description: String,
+    /// How far along it is, as the agent names it, such as `beta`.
+    pub(crate) stage: String,
+    pub(crate) enabled: bool,
+    /// Why it cannot be switched here.
+    pub(crate) blocked: Blocked,
+}
+
+/// What `/experimental` shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Features {
+    pub(crate) features: Vec<Feature>,
+    /// Whether a switch holds only until this session ends.
+    pub(crate) session_only: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_style_section_shows_the_styles_with_the_one_in_use() {
+        let settings = Settings {
+            styles: Some(("Explanatory".into(), vec!["Default".into(), "Explanatory".into()])),
+            ..Settings::default()
+        };
+        let section = settings.style_section().expect("a section");
+        assert_eq!(section.current, Some(1));
+        assert_eq!(section.blocked, None);
+        assert_eq!(section.styles.len(), 2);
+    }
+
+    #[test]
+    fn a_blocked_style_section_shows_greyed_with_its_reason_instead_of_missing() {
+        let settings = Settings {
+            styles_blocked: Some("no styles"),
+            ..Settings::default()
+        };
+        let section = settings.style_section().expect("a greyed section");
+        assert_eq!(section.blocked, Some("no styles"));
+        assert_eq!(section.styles.len(), 1);
+        assert_eq!(section.current, Some(0));
+    }
+
+    #[test]
+    fn an_agent_without_styles_and_without_a_reason_has_no_style_section() {
+        assert_eq!(Settings::default().style_section(), None);
+    }
+
+    #[test]
+    fn every_plugin_action_is_allowed_in_every_place_when_all_are() {
+        let caps = PluginCaps::all();
+        assert_eq!(caps.scopes.len(), Scope::ALL.len());
+        assert!(caps.scopes.iter().all(|(_, why)| why.is_none()));
+        let blocked = [caps.install, caps.toggle, caps.update, caps.remove, caps.markets];
+        assert!(blocked.iter().all(Option::is_none));
     }
 }

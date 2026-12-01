@@ -1,5 +1,5 @@
 //! What OpenCode and its session offer: the release, the agents (which the UI shows as modes), the models with their
-//! variants (which it shows as efforts) and the providers.
+//! variants (which it shows as efforts), the providers and the commands.
 
 use std::path::PathBuf;
 
@@ -198,6 +198,26 @@ impl Provider {
     }
 }
 
+/// A command as `GET /api/command` lists it, such as `init`, `review` or one of `.opencode/command`;
+/// `Session::run_command` runs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    /// What the user types after `/`.
+    pub name: String,
+    /// What it does.
+    pub description: Option<String>,
+}
+
+impl Command {
+    /// The command in a `Command.Info` of the API.
+    pub fn from_json(value: &Value) -> Option<Command> {
+        Some(Command {
+            name: text(value, "name").filter(|n| !n.is_empty())?,
+            description: text(value, "description").filter(|d| !d.is_empty()),
+        })
+    }
+}
+
 /// The items of a list answer's `data`, read by `read`.
 pub(crate) fn list<T>(result: &Value, read: fn(&Value) -> Option<T>) -> Vec<T> {
     result
@@ -222,6 +242,8 @@ pub struct Capabilities {
     pub models: Vec<Model>,
     /// The providers.
     pub providers: Vec<Provider>,
+    /// The commands the `/` menu offers; empty while the server has not listed them.
+    pub commands: Vec<Command>,
     /// The model OpenCode uses when nothing else is chosen; `None` when no provider is connected.
     pub default_model: Option<ModelRef>,
     /// The session's agent.
@@ -312,6 +334,10 @@ impl Capabilities {
         self.providers = list(result, Provider::from_json);
     }
 
+    pub(crate) fn learn_commands(&mut self, result: &Value) {
+        self.commands = list(result, Command::from_json);
+    }
+
     pub(crate) fn learn_default(&mut self, result: &Value) {
         self.default_model = result.get("data").and_then(|m| {
             Some(ModelRef {
@@ -375,6 +401,29 @@ mod tests {
         assert_eq!(modes, ["build", "docs"]);
         assert_eq!(caps.agents[3].model.as_ref().unwrap().id(), "openai/gpt-x");
         assert!(!caps.signed_in());
+    }
+
+    #[test]
+    fn commands_keep_their_name_and_description() {
+        let mut caps = Capabilities::default();
+        caps.learn_commands(&json!({"location": {"directory": "/w"}, "data": [
+            {"name": "init", "description": "create/update AGENTS.md"},
+            {"name": "hello"},
+            {"name": ""},
+            {"description": "no name"}]}));
+        assert_eq!(
+            caps.commands,
+            [
+                Command {
+                    name: "init".into(),
+                    description: Some("create/update AGENTS.md".into())
+                },
+                Command {
+                    name: "hello".into(),
+                    description: None
+                }
+            ]
+        );
     }
 
     #[test]

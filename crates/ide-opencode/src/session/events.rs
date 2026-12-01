@@ -131,8 +131,16 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         | "models-dev.refreshed"
         | "credential.updated"
         | "credential.switched"
-        | "integration.updated" => return refresh(shared),
+        | "integration.updated"
+        | "command.updated" => return refresh(shared),
+        "session.inbox.enqueued" => enqueued(shared, data),
         _ => {}
+    }
+    if kind.starts_with("session.execution.")
+        && kind != "session.execution.started"
+        && ours(shared, text(data, "sessionID"))
+    {
+        shared.state().command = None;
     }
     let (updates, learned) = {
         let mut state = shared.state();
@@ -170,6 +178,19 @@ fn asked(shared: &Shared, data: &Value, form: bool) {
         updates
     };
     shared.apply(updates);
+}
+
+/// A message entered the session's inbox: the first user message after a command is the one the command sent, whose
+/// id rewinding takes, as a prompt's answer names it for a prompt.
+fn enqueued(shared: &Shared, data: &Value) {
+    if !ours(shared, text(data, "sessionID")) || data.pointer("/item/type").and_then(Value::as_str) != Some("user") {
+        return;
+    }
+    let Some(id) = text(data, "inboxID") else { return };
+    let Some(key) = shared.state().command.take() else {
+        return;
+    };
+    shared.apply(vec![crate::mapping::chain(key, id)]);
 }
 
 /// A request that was answered or withdrawn elsewhere, such as by OpenCode when its turn ended.

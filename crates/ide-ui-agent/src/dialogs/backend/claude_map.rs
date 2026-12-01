@@ -77,6 +77,7 @@ pub(super) fn hooks(listing: HooksListing) -> Hooks {
                 matcher: e.supports_matcher,
             })
             .collect(),
+        notes: Vec::new(),
     }
 }
 
@@ -235,6 +236,7 @@ pub(super) fn settings(
     Settings {
         settings: shown,
         styles: styles.map(|(current, all)| (in_effect.map_or(current, str::to_string), all)),
+        styles_blocked: None,
         files: vec![
             (place("userSettings"), config.join("settings.json")),
             (place("projectSettings"), project.join(".claude/settings.json")),

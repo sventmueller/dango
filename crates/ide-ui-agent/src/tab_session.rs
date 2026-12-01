@@ -181,6 +181,7 @@ impl AgentTab {
                 if let Some(controller) = self.controller() {
                     crate::host::host().turn_ended(controller.id(), &self.cwd);
                 }
+                super::dialogs::goal_changed(self);
                 let turn = self.state.borrow_mut().turn_ended();
                 let driver_records = self.state.borrow().source().tab_session().is_some();
                 if let Some(checkpoint) = turn.filter(|_| !driver_records) {

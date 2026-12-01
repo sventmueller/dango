@@ -6,7 +6,7 @@ use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
 use super::backend::Backend;
-use super::model::Skill;
+use super::model::{Blocked, Skill};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
@@ -17,17 +17,18 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
         return;
     }
     open.frame.set_rows(&[rows::waiting(tab.mtm)]);
+    let blocked = backend.skills_blocked();
     backend.skills(Box::new(answer(
         tab.mtm,
         open,
-        |tab, open, result: Result<Vec<Skill>, Explained>| match result {
-            Ok(skills) => show(tab, open, &skills),
+        move |tab, open, result: Result<Vec<Skill>, Explained>| match result {
+            Ok(skills) => show(tab, open, &skills, blocked),
             Err(why) => rows::failed(tab, open, &why.0),
         },
     )));
 }
 
-fn show(tab: &AgentTab, open: &Open, skills: &[Skill]) {
+fn show(tab: &AgentTab, open: &Open, skills: &[Skill], blocked: Blocked) {
     let mtm = tab.mtm;
     let mut views: Vec<Retained<NSView>> = Vec::new();
     if skills.is_empty() {
@@ -51,7 +52,7 @@ fn show(tab: &AgentTab, open: &Open, skills: &[Skill]) {
             open,
             skill.enabled,
             &tf("{} eingeschaltet", &[&skill.shown]),
-            None,
+            blocked,
             move |tab, on| {
                 let switched = switched.clone();
                 super::change(tab, move |backend, done| backend.set_skill(&switched, on, done));

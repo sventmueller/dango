@@ -48,6 +48,10 @@ impl Tasks {
 
     pub(in crate::mapping) fn started(&mut self, params: &Value, ours: Option<&str>, at: SystemTime) -> Vec<Update> {
         let thread = &params["thread"];
+        // A side question's ephemeral fork is the session's own, never a subagent, should it ever name a parent.
+        if ours.is_some() && text(thread, "forkedFromId") == ours && thread["ephemeral"].as_bool() == Some(true) {
+            return Vec::new();
+        }
         let (Some(id), Some(parent)) = (
             text(thread, "id"),
             text(thread, "parentThreadId").or_else(|| {
