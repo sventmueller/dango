@@ -1,0 +1,10 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La versió publicada no indica cap suma de verificació per comprovar la descàrrega.";
+"Das installierte Programm startet nicht: {}" = "El programa instal·lat no s’inicia: {}";
+"Der Download ist fehlgeschlagen: {}" = "La descàrrega ha fallat: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "La descàrrega no coincideix amb la seva suma de verificació i s’ha descartat";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "No s’ha pogut escriure a la carpeta d’eines: {}";
+"Die Installation wurde abgebrochen." = "S’ha cancel·lat la instal·lació.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} ha trigat massa i s’ha aturat.";
+"{} ist fehlgeschlagen: {}" = "{} ha fallat: {}";
+"{} ist nicht installiert." = "{} no està instal·lat.";

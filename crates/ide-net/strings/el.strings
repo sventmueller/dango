@@ -1,0 +1,10 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Η έκδοση δεν δημοσιεύει άθροισμα ελέγχου με το οποίο θα μπορούσε να ελεγχθεί η λήψη.";
+"Das installierte Programm startet nicht: {}" = "Το εγκατεστημένο πρόγραμμα δεν ξεκινά: {}";
+"Der Download ist fehlgeschlagen: {}" = "Η λήψη απέτυχε: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Η λήψη δεν συμφωνεί με το άθροισμα ελέγχου της και απορρίφθηκε";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Δεν ήταν δυνατή η εγγραφή στον φάκελο εργαλείων: {}";
+"Die Installation wurde abgebrochen." = "Η εγκατάσταση ακυρώθηκε.";
+"{} hat zu lange gebraucht und wurde beendet." = "Το {} άργησε πολύ και τερματίστηκε.";
+"{} ist fehlgeschlagen: {}" = "Το {} απέτυχε: {}";
+"{} ist nicht installiert." = "Το {} δεν είναι εγκατεστημένο.";

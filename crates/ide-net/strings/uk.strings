@@ -1,0 +1,10 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Випуск не публікує контрольної суми, за якою можна було б перевірити завантаження.";
+"Das installierte Programm startet nicht: {}" = "Інстальована програма не запускається: {}";
+"Der Download ist fehlgeschlagen: {}" = "Не вдалося завантажити: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Завантаження не збігається зі своєю контрольною сумою, тому його відкинуто";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Не вдалося записати в папку інструментів: {}";
+"Die Installation wurde abgebrochen." = "Інсталяцію скасовано.";
+"{} hat zu lange gebraucht und wurde beendet." = "{}: перевищено час виконання, процес зупинено.";
+"{} ist fehlgeschlagen: {}" = "{} — помилка: {}";
+"{} ist nicht installiert." = "{} не інстальовано.";

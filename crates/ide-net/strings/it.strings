@@ -1,0 +1,10 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La release non pubblica alcun checksum con cui verificare il download.";
+"Das installierte Programm startet nicht: {}" = "Il programma installato non si avvia: {}";
+"Der Download ist fehlgeschlagen: {}" = "Download non riuscito: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Il download non corrisponde al suo checksum ed è stato scartato";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Impossibile scrivere nella cartella degli strumenti: {}";
+"Die Installation wurde abgebrochen." = "L’installazione è stata annullata.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} ha impiegato troppo tempo ed è stato interrotto.";
+"{} ist fehlgeschlagen: {}" = "{} non è riuscito: {}";
+"{} ist nicht installiert." = "{} non è installato.";

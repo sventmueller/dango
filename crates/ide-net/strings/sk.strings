@@ -1,0 +1,10 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Vydanie nezverejňuje žiadny kontrolný súčet, podľa ktorého by sa dal stiahnutý súbor overiť.";
+"Das installierte Programm startet nicht: {}" = "Nainštalovaný program sa nespustí: {}";
+"Der Download ist fehlgeschlagen: {}" = "Sťahovanie zlyhalo: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Stiahnutý súbor nezodpovedá svojmu kontrolnému súčtu a bol zahodený";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Do priečinka nástrojov sa nepodarilo zapisovať: {}";
+"Die Installation wurde abgebrochen." = "Inštalácia bola zrušená.";
+"{} hat zu lange gebraucht und wurde beendet." = "Program {} trval príliš dlho a bol zastavený.";
+"{} ist fehlgeschlagen: {}" = "Program {} zlyhal: {}";
+"{} ist nicht installiert." = "{} nie je nainštalovaný.";

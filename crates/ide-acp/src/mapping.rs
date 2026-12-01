@@ -332,11 +332,11 @@ impl Mapper {
             });
             let entry = match kind {
                 Streaming::Message => EntryKind::AgentMessage(AgentMessage {
-                    markdown: ide_thread::Text::new(),
+                    markdown: Default::default(),
                     streaming: true,
                 }),
                 Streaming::Thought => EntryKind::Thought(Thought {
-                    text: ide_thread::Text::new(),
+                    text: Default::default(),
                     duration: None,
                     streaming: true,
                 }),
@@ -814,7 +814,7 @@ mod tests {
         assert_eq!(
             mv.output,
             Some(ToolOutput::Terminal {
-                stdout: ide_thread::Text::new(),
+                stdout: Default::default(),
                 stderr: "denied".into(),
                 interrupted: false
             })

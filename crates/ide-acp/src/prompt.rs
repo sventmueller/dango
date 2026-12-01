@@ -1,34 +1,13 @@
 //! A user message as the content of a prompt: the text, images where the agent takes them, and files and selections
 //! embedded where it takes embedded context, else linked, which every agent must understand.
 
-use std::io::Read;
 use std::path::Path;
 
 use agent_client_protocol::v1::schema as acp;
+use ide_agent_core::attach::{base64, lines_of, small_text};
 use ide_thread::{Attachment, UserMessage};
 
 use crate::capabilities::Capabilities;
-
-/// The largest file embedded whole; a bigger one is linked.
-const MAX_EMBEDDED: u64 = 512 * 1024;
-
-/// `data` in standard base64 with padding.
-pub(crate) fn base64(data: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(char::from(ALPHABET[((n >> shift) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
 
 /// `path` as a `file://` URI.
 pub(crate) fn file_uri(path: &Path) -> String {
@@ -55,32 +34,6 @@ fn link(path: &Path) -> acp::ContentBlock {
         .file_name()
         .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
     acp::ContentBlock::ResourceLink(acp::ResourceLink::new(name, file_uri(path)))
-}
-
-/// Lines `first..=last` of `text`, counted from 1.
-fn lines_of(text: &str, (first, last): (u32, u32)) -> String {
-    text.lines()
-        .skip(first.saturating_sub(1) as usize)
-        .take(last.saturating_sub(first) as usize + 1)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The text of the regular file at `path` if it is no larger than `MAX_EMBEDDED`; a pipe or device is never opened,
-/// as reading one may not end.
-fn small_text(path: &Path) -> Option<String> {
-    if !std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_EMBEDDED) {
-        return None;
-    }
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(MAX_EMBEDDED + 1)
-        .read_to_string(&mut text)
-        .ok()?;
-    u64::try_from(text.len())
-        .is_ok_and(|n| n <= MAX_EMBEDDED)
-        .then_some(text)
 }
 
 fn file(path: &Path, lines: Option<(u32, u32)>, caps: &Capabilities) -> Vec<acp::ContentBlock> {
@@ -146,10 +99,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn base64_and_uris_are_written_as_the_standards_say() {
-        assert_eq!(base64(b"Man"), "TWFu");
-        assert_eq!(base64(b"Ma"), "TWE=");
-        assert_eq!(base64(b"M"), "TQ==");
+    fn file_uris_are_written_as_the_standard_says() {
         assert_eq!(file_uri(Path::new("/a b/ü.rs")), "file:///a%20b/%C3%BC.rs");
     }
 
@@ -211,10 +161,5 @@ mod tests {
             file(Path::new("/dev/zero"), None, &rich).as_slice(),
             [acp::ContentBlock::ResourceLink(_)]
         ));
-        let dir = ide_core::testing::scratch("acp-prompt-big");
-        assert_eq!(small_text(&dir), None);
-        let big = dir.join("big.txt");
-        std::fs::write(&big, "x".repeat(usize::try_from(MAX_EMBEDDED).unwrap() + 1)).unwrap();
-        assert_eq!(small_text(&big), None);
     }
 }

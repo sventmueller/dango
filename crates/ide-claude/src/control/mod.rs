@@ -24,6 +24,7 @@ pub use dialogs::{
     SkillsDialog, StatusReport, StatusRow, StatusSection, WorkspaceFolder,
 };
 pub use error::ControlError;
+pub use ide_agent_core::{PermissionAnswer, PlanAnswer};
 
 /// A request the app sends to the CLI.
 #[derive(Debug, Clone, PartialEq)]
@@ -559,25 +560,6 @@ impl Suggestion {
     }
 }
 
-/// The app's answer to a permission request.
-#[derive(Debug, Clone, PartialEq)]
-pub enum PermissionAnswer {
-    /// The tool may run.
-    Allow {
-        /// The input it runs with, when the user changed it.
-        updated_input: Option<Value>,
-        /// The suggestions to store, by their position in the request.
-        always: Vec<usize>,
-    },
-    /// The tool may not run.
-    Deny {
-        /// What the model is told.
-        message: String,
-        /// Whether the turn stops as well.
-        interrupt: bool,
-    },
-}
-
 impl PermissionAsk {
     /// Whether the user may keep a rule for this call: not where the CLI says so, nor for a destructive git
     /// command (E27).
@@ -587,9 +569,16 @@ impl PermissionAsk {
     }
 }
 
-impl PermissionAnswer {
+/// A permission answer in the CLI's frames.
+pub(crate) trait AnswerFrame {
     /// This answer without rules to keep where `ask` lets the user keep none.
-    pub(crate) fn offered_by(&self, ask: &PermissionAsk) -> PermissionAnswer {
+    fn offered_by(&self, ask: &PermissionAsk) -> PermissionAnswer;
+    /// The success payload answering `ask`.
+    fn payload(&self, ask: &PermissionAsk) -> Value;
+}
+
+impl AnswerFrame for PermissionAnswer {
+    fn offered_by(&self, ask: &PermissionAsk) -> PermissionAnswer {
         match self {
             PermissionAnswer::Allow { updated_input, always } if !always.is_empty() && !ask.keeps_rules() => {
                 PermissionAnswer::Allow {
@@ -601,8 +590,7 @@ impl PermissionAnswer {
         }
     }
 
-    /// The success payload answering `ask`.
-    pub(crate) fn payload(&self, ask: &PermissionAsk) -> Value {
+    fn payload(&self, ask: &PermissionAsk) -> Value {
         let mut payload = Map::new();
         match self {
             PermissionAnswer::Allow { updated_input, always } => {
@@ -645,20 +633,16 @@ pub const PLAN_REVISE_MESSAGE: &str = "The user wants the plan changed.";
 pub const PLAN_REJECT_MESSAGE: &str =
     "The user rejected the plan. Do not carry it out; wait for the user to say how to go on.";
 
-/// The app's answer to a plan the agent asks to carry out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PlanAnswer {
-    /// Leave plan mode and carry the plan out.
-    Approve,
-    /// Go on planning; what the user wants changed, when they said.
-    Revise(Option<String>),
-    /// Do not carry the plan out, and end the turn.
-    Reject,
+/// A plan's answer in the CLI's terms.
+pub trait PlanFrame {
+    /// The permission answer that says this.
+    fn permission(&self) -> PermissionAnswer;
+    /// The decision the thread records.
+    fn decision(&self) -> Decision;
 }
 
-impl PlanAnswer {
-    /// The permission answer that says this.
-    pub(crate) fn permission(&self) -> PermissionAnswer {
+impl PlanFrame for PlanAnswer {
+    fn permission(&self) -> PermissionAnswer {
         match self {
             PlanAnswer::Approve => PermissionAnswer::Allow {
                 updated_input: None,
@@ -675,8 +659,7 @@ impl PlanAnswer {
         }
     }
 
-    /// The decision the thread records.
-    pub fn decision(&self) -> Decision {
+    fn decision(&self) -> Decision {
         match self {
             PlanAnswer::Approve => Decision::Approved,
             PlanAnswer::Revise(feedback) => plan_rejection(feedback.as_deref(), false),

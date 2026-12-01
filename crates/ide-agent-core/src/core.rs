@@ -1,0 +1,373 @@
+//! The life of an agent's process that every session shares: starting it under the supervisor, the thread behind
+//! the state lock, telling the events, the end of its error output, and ending once, also after a panic.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{ChildStderr, ChildStdin, ChildStdout, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use ide_core::LockIgnoringPoison;
+use ide_process::tail::{self, Tail};
+use ide_process::{Kind, ProcessId, Supervisor};
+use ide_thread::{Change, Thread, Update};
+
+use crate::event::Event;
+
+/// What the stderr tail keeps.
+const STDERR_LIMIT: usize = 64 * 1024;
+
+/// How long the end of a session waits for the stderr of an agent that exited on its own.
+const LAST_WORDS: Duration = Duration::from_millis(500);
+
+/// How long a process that is stopped because its session ended gets before the supervisor's signals.
+pub const END_GRACE: Duration = Duration::from_millis(500);
+
+/// How many lines of the agent's error output the notice of its unasked end shows.
+const LAST_LINES: usize = 20;
+
+/// Why the agent's process did not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartError {
+    /// The program is not there.
+    NotFound(PathBuf),
+    /// The process did not start.
+    Start(String),
+}
+
+/// The agent's process with its pipes.
+pub struct Started {
+    /// The supervisor's number for it.
+    pub id: ProcessId,
+    /// Its input.
+    pub stdin: ChildStdin,
+    /// Its output.
+    pub stdout: ChildStdout,
+    /// Its error output.
+    pub stderr: ChildStderr,
+}
+
+/// Starts `command`, which runs `program`, as an agent under `supervisor`, named `label`.
+pub fn spawn(
+    supervisor: &Supervisor,
+    program: &Path,
+    command: Command,
+    label: impl Into<String>,
+) -> Result<Started, StartError> {
+    if !program.is_file() {
+        return Err(StartError::NotFound(program.to_path_buf()));
+    }
+    let spawned = supervisor
+        .spawn(command, Kind::Agent, label)
+        .map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => StartError::NotFound(program.to_path_buf()),
+            _ => StartError::Start(e.to_string()),
+        })?;
+    let (Some(stdin), Some(stdout), Some(stderr)) = (spawned.stdin, spawned.stdout, spawned.stderr) else {
+        supervisor.stop(spawned.id, END_GRACE);
+        return Err(StartError::Start("the pipes are missing".into()));
+    };
+    Ok(Started {
+        id: spawned.id,
+        stdin,
+        stdout,
+        stderr,
+    })
+}
+
+/// The state of a session behind its lock, which holds the thread it fills.
+pub trait SessionState: Send {
+    /// The thread.
+    fn thread(&self) -> &Arc<Thread>;
+    /// The thread, to change.
+    fn thread_mut(&mut self) -> &mut Arc<Thread>;
+}
+
+/// How a session ends, for what its path adds to the thread then.
+pub struct Ending {
+    /// Whether the end was asked for, by `stop` or the supervisor.
+    pub asked: bool,
+    /// The end of the agent's error output.
+    pub stderr: String,
+}
+
+impl Ending {
+    /// The last lines of the agent's error output, which the notice of an end nobody asked for shows.
+    pub fn last_words(&self) -> String {
+        let last: Vec<&str> = self.stderr.trim().lines().rev().take(LAST_LINES).collect();
+        last.into_iter().rev().collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// What tells the events.
+type Sink<E> = Box<dyn Fn(Event<E>) + Send + Sync>;
+
+/// The part of a session every path has: the process, the state with its thread, the events and the end. `S` is the
+/// path's state, `E` its error.
+pub struct Core<S, E> {
+    label: &'static str,
+    supervisor: Supervisor,
+    process: ProcessId,
+    state: Mutex<S>,
+    sink: Sink<E>,
+    stderr: Arc<Mutex<Tail>>,
+    stderr_reader: Mutex<Option<tail::Collecting>>,
+    ended: AtomicBool,
+    stopping: AtomicBool,
+}
+
+impl<S: SessionState, E> Core<S, E> {
+    /// The core of a session whose process `id` writes its errors to `stderr`, which is read from now on; `label`
+    /// names the path in reports.
+    pub fn new(
+        label: &'static str,
+        supervisor: &Supervisor,
+        id: ProcessId,
+        stderr: impl Read + Send + 'static,
+        state: S,
+        sink: impl Fn(Event<E>) + Send + Sync + 'static,
+    ) -> Core<S, E> {
+        let tail = Arc::new(Mutex::new(Tail::new(STDERR_LIMIT)));
+        Core {
+            label,
+            supervisor: supervisor.clone(),
+            process: id,
+            state: Mutex::new(state),
+            sink: Box::new(sink),
+            stderr_reader: Mutex::new(tail::collect(stderr, tail.clone()).ok()),
+            stderr: tail,
+            ended: AtomicBool::new(false),
+            stopping: AtomicBool::new(false),
+        }
+    }
+
+    /// The supervisor the process runs under.
+    pub fn supervisor(&self) -> &Supervisor {
+        &self.supervisor
+    }
+
+    /// The supervisor's number for the process.
+    pub fn process(&self) -> ProcessId {
+        self.process
+    }
+
+    /// The state, locked.
+    pub fn state(&self) -> MutexGuard<'_, S> {
+        self.state.lock_ignoring_poison()
+    }
+
+    /// Tells `event`; a panic of the one who hears it costs that event, not the session, and is reported.
+    pub fn emit(&self, event: Event<E>) {
+        let told = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.sink)(event)));
+        if let Err(payload) = told {
+            let what = format!("{}: telling an event", self.label);
+            ide_core::diag::report(&what, ide_core::panic::message(&*payload));
+        }
+    }
+
+    /// Tells `error`.
+    pub fn fail(&self, error: E) {
+        self.emit(Event::Failed(error));
+    }
+
+    /// Tells `changes`, unless there are none.
+    pub fn emit_changes(&self, changes: Vec<Change>) {
+        if !changes.is_empty() {
+            self.emit(Event::Changed(changes));
+        }
+    }
+
+    /// Applies `updates` to the thread and tells what changed.
+    pub fn apply(&self, updates: Vec<Update>) {
+        if updates.is_empty() {
+            return;
+        }
+        let changes = Arc::make_mut(self.state().thread_mut()).apply_all(updates);
+        self.emit_changes(changes);
+    }
+
+    /// The thread as it is now, shared with the session, which copies it before its next change.
+    pub fn snapshot(&self) -> Arc<Thread> {
+        Arc::clone(self.state().thread())
+    }
+
+    /// Reads the thread without copying it.
+    pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
+        read(self.state().thread())
+    }
+
+    /// Whether the session has ended.
+    pub fn is_ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+
+    /// Whether the end was asked for.
+    pub fn is_stopping(&self) -> bool {
+        self.stopping.load(Ordering::SeqCst)
+    }
+
+    /// Notes that the end is asked for, so that it is not told as a failure.
+    pub fn set_stopping(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
+    }
+
+    /// Asks for the end: the process gets `grace` before the supervisor's signals.
+    pub fn stop(&self, grace: Duration) {
+        self.set_stopping();
+        self.supervisor.stop(self.process, grace);
+    }
+
+    /// The end of the agent's error output so far.
+    pub fn stderr(&self) -> String {
+        self.stderr.lock_ignoring_poison().text()
+    }
+
+    /// Gives the stderr reader a moment to take in what the agent wrote just before it exited; a grandchild that
+    /// keeps stderr open must not hold the session's end.
+    pub fn await_stderr(&self) {
+        if let Some(reader) = self.stderr_reader.lock_ignoring_poison().take() {
+            reader.wait(LAST_WORDS);
+        }
+    }
+
+    /// Marks the session ended; false when it was already, so that only the first end goes on.
+    pub fn begin_end(&self) -> bool {
+        !self.ended.swap(true, Ordering::SeqCst)
+    }
+
+    /// Ends the session once, as [`Core::tell_end`] does; a second call does nothing.
+    pub fn end(&self, settle: impl FnOnce(&mut S, &Ending) -> Vec<Update>) {
+        if self.begin_end() {
+            self.tell_end(settle);
+        }
+    }
+
+    /// Tells the end that [`Core::begin_end`] began: waits for the agent's last words unless the end was asked for,
+    /// applies what `settle` makes of the end, stops the process and tells the end.
+    pub fn tell_end(&self, settle: impl FnOnce(&mut S, &Ending) -> Vec<Update>) {
+        let asked = self.is_stopping();
+        if !asked {
+            self.await_stderr();
+        }
+        let ending = Ending {
+            asked,
+            stderr: self.stderr(),
+        };
+        let updates = settle(&mut self.state(), &ending);
+        self.apply(updates);
+        self.supervisor.stop(self.process, END_GRACE);
+        self.emit(Event::Ended { stderr: ending.stderr });
+    }
+
+    /// Ends the session after a panic on one of its threads as `finish` does; when the panic came from `finish`
+    /// itself, before it told the end, the process is stopped and the end told here.
+    pub fn end_after_panic(&self, finish: impl FnOnce()) {
+        let told = !self.is_ended() && ide_core::lane::contained(finish).is_some();
+        if !told {
+            self.supervisor.stop(self.process, END_GRACE);
+            self.emit(Event::Ended { stderr: self.stderr() });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use ide_thread::{Status, ThreadId};
+
+    use super::*;
+
+    struct State {
+        thread: Arc<Thread>,
+        /// The folder of the stand-in agent, which goes with the session.
+        _folder: ide_core::testing::Scratch,
+    }
+
+    impl SessionState for State {
+        fn thread(&self) -> &Arc<Thread> {
+            &self.thread
+        }
+        fn thread_mut(&mut self) -> &mut Arc<Thread> {
+            &mut self.thread
+        }
+    }
+
+    fn started(sink: impl Fn(Event<String>) + Send + Sync + 'static) -> (Core<State, String>, Supervisor) {
+        let dir = ide_core::testing::scratch("agent-core");
+        let script = dir.join("agent");
+        std::fs::write(&script, "#!/bin/sh\necho last words >&2\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let supervisor = Supervisor::new();
+        let mut command = Command::new(&script);
+        command
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let started = spawn(&supervisor, &script, command, "agent").unwrap();
+        let thread = Thread::new(ThreadId::from("t"), "agent", dir.to_path_buf());
+        let state = State {
+            thread: Arc::new(thread),
+            _folder: dir,
+        };
+        let core = Core::new("test", &supervisor, started.id, started.stderr, state, sink);
+        (core, supervisor)
+    }
+
+    #[test]
+    fn a_missing_program_is_not_found_before_anything_starts() {
+        let missing = Path::new("/nonexistent/agent");
+        let started = spawn(&Supervisor::new(), missing, Command::new(missing), "agent");
+        assert!(matches!(started, Err(StartError::NotFound(path)) if path == missing));
+    }
+
+    #[test]
+    fn the_end_is_told_once_with_the_agents_last_words_and_stops_the_process() {
+        let (tx, rx) = channel();
+        let (core, supervisor) = started(move |event| drop(tx.send(event)));
+        core.apply(vec![Update::Status(Status::Running)]);
+        assert!(matches!(rx.recv().unwrap(), Event::Changed(_)));
+        std::thread::sleep(Duration::from_millis(200));
+        core.end(|state, ending| {
+            assert!(!ending.asked);
+            assert_eq!(ending.last_words(), "last words");
+            assert_eq!(state.thread.status(), Status::Running);
+            vec![Update::Status(Status::Idle)]
+        });
+        core.end(|_, _| unreachable!("a second end does nothing"));
+        assert!(matches!(rx.recv().unwrap(), Event::Changed(_)));
+        assert!(matches!(rx.recv().unwrap(), Event::Ended { stderr } if stderr.contains("last words")));
+        assert!(core.is_ended());
+        assert!(supervisor.wait(core.process(), Duration::from_secs(10)).is_some());
+    }
+
+    #[test]
+    fn a_panic_of_the_one_who_hears_costs_the_event_not_the_session() {
+        let (tx, rx) = channel();
+        let (core, _supervisor) = started(move |event| {
+            if matches!(event, Event::Capabilities) {
+                panic!("in the sink");
+            }
+            drop(tx.send(event));
+        });
+        core.emit(Event::Capabilities);
+        core.fail("refused".to_string());
+        assert_eq!(rx.recv().unwrap(), Event::Failed("refused".to_string()));
+        core.stop(Duration::ZERO);
+    }
+
+    #[test]
+    fn a_panic_while_ending_is_told_as_the_end_and_stops_the_process() {
+        let (tx, rx) = channel();
+        let (core, supervisor) = started(move |event| drop(tx.send(event)));
+        core.end_after_panic(|| panic!("in the end"));
+        assert!(matches!(rx.recv().unwrap(), Event::Ended { .. }));
+        assert!(supervisor.wait(core.process(), Duration::from_secs(10)).is_some());
+        let (tx, rx) = channel();
+        let (core, _supervisor) = started(move |event| drop(tx.send(event)));
+        core.end_after_panic(|| core.end(|_, _| Vec::new()));
+        assert!(matches!(rx.recv().unwrap(), Event::Ended { .. }));
+        assert!(rx.try_recv().is_err(), "the end is told once");
+    }
+}

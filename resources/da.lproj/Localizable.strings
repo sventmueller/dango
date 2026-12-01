@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Samarbejde";
 "Planen" = "Planlæg";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Installeret. Disse apps mangler stadig et login: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} starter kun i et arbejdsområde, der er tillid til.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} kan ikke læses og forbliver uændret, så ingen installeret version går tabt.";

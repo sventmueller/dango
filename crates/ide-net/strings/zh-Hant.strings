@@ -1,0 +1,10 @@
+/* Traditional Chinese interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "此發行版本未公布可用來驗證下載內容的核對碼。";
+"Das installierte Programm startet nicht: {}" = "已安裝的程式無法啟動：{}";
+"Der Download ist fehlgeschlagen: {}" = "下載失敗：{}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "下載內容與其核對碼不符，已捨棄";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "無法寫入工具檔案夾：{}";
+"Die Installation wurde abgebrochen." = "安裝已取消。";
+"{} hat zu lange gebraucht und wurde beendet." = "{} 執行時間過長，已被停止。";
+"{} ist fehlgeschlagen: {}" = "{} 失敗：{}";
+"{} ist nicht installiert." = "{} 未安裝。";

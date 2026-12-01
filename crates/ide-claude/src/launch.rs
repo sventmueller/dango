@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use ide_thread::Rewind;
 
-use crate::order::OrderBounds;
-
 /// How much the model thinks before it answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Thinking {
@@ -76,14 +74,34 @@ pub struct Launch {
     /// The longest a control request waits for its answer, where that is shorter than the request's own timeout
     /// (`control::Request::timeout`); for tests of a CLI that does not answer.
     pub control_timeout: Option<Duration>,
+    /// Whether the workspace is trusted (E22); an untrusted one loads only the user's settings and no MCP server, so
+    /// nothing from the project folder configures or runs.
+    pub trusted: bool,
     /// The bounds of a work order's session; they take the place of the permission mode, the sandbox switch and
     /// `allow_bypass`, and leave out MCP servers and Claude in Chrome.
-    pub order: Option<OrderBounds>,
+    #[cfg(feature = "orders")]
+    pub order: Option<crate::order::OrderBounds>,
+}
+
+/// What a work order's bounds put in place of a launch's own choices (feature `orders`).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Bounds {
+    /// The permission mode.
+    pub(crate) mode: &'static str,
+    /// Tool rules added to the launch's.
+    pub(crate) allowed: Vec<String>,
+    pub(crate) disallowed: Vec<String>,
+    /// Folders added to the launch's.
+    pub(crate) dirs: Vec<PathBuf>,
+    /// What `--settings` hands over instead of the sandbox switch.
+    pub(crate) settings: String,
+    /// Whether the `CLAUDE.md` files of the added folders load.
+    pub(crate) added_claude_md: bool,
 }
 
 /// The variable that makes the CLI load the `CLAUDE.md` files of the folders `--add-dir` names, such as an order's
 /// frozen configuration (E172).
-const ADDED_DIRECTORIES_CLAUDE_MD: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
+pub(crate) const ADDED_DIRECTORIES_CLAUDE_MD: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
 
 /// The variable the CLI reads to know who started it; it is left for the CLI to choose, so the app never passes
 /// itself off as another client such as the VS Code extension.
@@ -117,8 +135,20 @@ impl Launch {
             forward_subagent_text: true,
             remote_control: None,
             control_timeout: None,
+            trusted: false,
+            #[cfg(feature = "orders")]
             order: None,
         }
+    }
+
+    #[cfg(feature = "orders")]
+    fn bounds(&self) -> Option<Bounds> {
+        self.order.as_ref().map(crate::order::OrderBounds::bounds)
+    }
+
+    #[cfg(not(feature = "orders"))]
+    fn bounds(&self) -> Option<Bounds> {
+        None
     }
 
     /// Resumes `session` as a new branch that ends just before the prompt `rewind` names, guarded so that the CLI
@@ -149,8 +179,9 @@ impl Launch {
         if let Some(model) = &self.model {
             flag("model", model);
         }
-        let mode = match &self.order {
-            Some(order) => Some(order.permission_mode()),
+        let bounds = self.bounds();
+        let mode = match &bounds {
+            Some(bounds) => Some(bounds.mode),
             None => self.permission_mode.as_deref(),
         };
         if let Some(mode) = mode {
@@ -183,11 +214,11 @@ impl Launch {
         } else if let Some(id) = &self.session_id {
             flag("session-id", id);
         }
-        if let Some(order) = &self.order {
-            flag("setting-sources", order.setting_sources());
+        if !self.trusted || bounds.is_some() {
+            flag("setting-sources", "user");
         }
-        self.rules(&mut args);
-        if self.allow_bypass && self.order.is_none() {
+        self.rules(&mut args, bounds.as_ref());
+        if self.allow_bypass && bounds.is_none() {
             args.push("--allow-dangerously-skip-permissions".into());
         }
         if !self.persist {
@@ -199,29 +230,29 @@ impl Launch {
         args
     }
 
-    /// The tool rules, the extra folders and the settings, with those of the order when there is one.
-    fn rules(&self, args: &mut Vec<String>) {
-        let order = self.order.as_ref();
-        let allowed: Vec<String> = (self.allowed_tools.iter().cloned())
-            .chain(order.map(OrderBounds::allowed_tools).unwrap_or_default())
+    /// The tool rules, the extra folders, the MCP servers and the settings, with those of an order's `bounds`.
+    fn rules(&self, args: &mut Vec<String>, bounds: Option<&Bounds>) {
+        let allowed: Vec<&String> = (self.allowed_tools.iter())
+            .chain(bounds.into_iter().flat_map(|b| &b.allowed))
             .collect();
-        let disallowed: Vec<String> = (self.disallowed_tools.iter().cloned())
-            .chain(order.map(OrderBounds::disallowed_tools).unwrap_or_default())
+        let disallowed: Vec<&String> = (self.disallowed_tools.iter())
+            .chain(bounds.into_iter().flat_map(|b| &b.disallowed))
             .collect();
         if !allowed.is_empty() {
-            args.push(format!("--allowedTools={}", allowed.join(",")));
+            args.push(format!("--allowedTools={}", join(&allowed)));
         }
         if !disallowed.is_empty() {
-            args.push(format!("--disallowedTools={}", disallowed.join(",")));
+            args.push(format!("--disallowedTools={}", join(&disallowed)));
         }
-        let dirs = (self.add_dirs.iter().cloned()).chain(order.map(OrderBounds::extra_dirs).unwrap_or_default());
-        for dir in dirs {
+        for dir in (self.add_dirs.iter()).chain(bounds.into_iter().flat_map(|b| &b.dirs)) {
             args.push(format!("--add-dir={}", dir.to_string_lossy()));
         }
-        if let Some(order) = order {
-            args.push(format!("--settings={}", order.settings()));
-            // Without --mcp-config this loads no MCP server at all (E191).
+        if !self.trusted || bounds.is_some() {
+            // Without --mcp-config this loads no MCP server at all, the project's `.mcp.json` included (E191).
             args.push("--strict-mcp-config".into());
+        }
+        if let Some(bounds) = bounds {
+            args.push(format!("--settings={}", bounds.settings));
             args.push("--no-chrome".into());
         } else if self.sandbox {
             // The CLI's sandbox covers shell commands only; failIfUnavailable keeps it from silently running without.
@@ -244,7 +275,7 @@ impl Launch {
         if self.file_checkpoints {
             env.push(("CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING".into(), "true".into()));
         }
-        if self.order.as_ref().is_some_and(|order| order.frozen.is_some()) {
+        if self.bounds().is_some_and(|bounds| bounds.added_claude_md) {
             env.push((ADDED_DIRECTORIES_CLAUDE_MD.into(), "1".into()));
         }
         env
@@ -265,11 +296,15 @@ impl Launch {
     }
 }
 
+fn join(rules: &[&String]) -> String {
+    rules.iter().map(|rule| rule.as_str()).collect::<Vec<_>>().join(",")
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn launch() -> Launch {
+    pub(crate) fn launch() -> Launch {
         Launch::new(
             "/usr/local/bin/claude",
             vec![
@@ -404,188 +439,29 @@ mod tests {
         );
     }
 
-    fn order(builds: bool, asks: bool) -> OrderBounds {
-        OrderBounds {
-            builds,
-            asks,
-            worktree: "/data/orders/o1".into(),
-            build_dir: Some("/data/builds/o1".into()),
-            read_roots: vec!["/Users/me/.rustup".into()],
-            allowed_domains: vec!["crates.io".into()],
-            frozen: None,
-            frozen_settings: None,
-        }
-    }
-
-    fn value_of<'a>(args: &'a [String], name: &str) -> &'a str {
+    pub(crate) fn value_of<'a>(args: &'a [String], name: &str) -> &'a str {
         args.iter()
             .find_map(|a| a.strip_prefix(&format!("--{name}=")))
             .unwrap_or_else(|| panic!("--{name} is missing from {args:?}"))
     }
 
     #[test]
-    fn a_builder_of_an_order_edits_only_its_folders_in_the_sandbox_and_never_asks() {
+    fn an_untrusted_workspace_loads_only_the_users_settings_and_no_mcp_server() {
         let mut launch = launch();
         launch.permission_mode = Some("acceptEdits".into());
-        launch.allow_bypass = true;
-        launch.order = Some(order(true, false));
         let args = launch.arguments();
-        assert_eq!(value_of(&args, "permission-mode"), "dontAsk");
-        assert!(!args.iter().any(|a| a.contains("dangerously")), "{args:?}");
-        assert!(args.contains(&"--strict-mcp-config".to_string()));
-        assert!(args.contains(&"--no-chrome".to_string()));
-        assert!(!args.iter().any(|a| a.starts_with("--mcp-config")));
-        assert_eq!(value_of(&args, "add-dir"), "/data/builds/o1");
-        let allowed: Vec<&str> = value_of(&args, "allowedTools").split(',').collect();
-        for rule in [
-            "Read(//data/orders/o1/**)",
-            "Edit(//data/orders/o1/**)",
-            "Edit(//data/builds/o1/**)",
-            "Bash",
-        ] {
-            assert!(allowed.contains(&rule), "{rule} is not allowed: {allowed:?}");
-        }
-        let denied: Vec<&str> = value_of(&args, "disallowedTools").split(',').collect();
-        for rule in [
-            "Bash(git push:*)",
-            "Bash(git update-ref:*)",
-            "Bash(git branch -D:*)",
-            "Bash(git branch -d:*)",
-            "Bash(git stash:*)",
-            "Bash(git worktree:*)",
-            "Bash(git -C:*)",
-            "WebFetch",
-            "WebSearch",
-        ] {
-            assert!(denied.contains(&rule), "{rule} is not denied: {denied:?}");
-        }
-        assert!(!denied.contains(&"Edit"), "a builder edits");
-        let settings: serde_json::Value = serde_json::from_str(value_of(&args, "settings")).unwrap();
-        let sandbox = &settings["sandbox"];
-        assert_eq!(sandbox["enabled"], true);
-        assert_eq!(sandbox["failIfUnavailable"], true);
-        assert_eq!(sandbox["allowUnsandboxedCommands"], false);
-        assert_eq!(sandbox["network"]["allowedDomains"], serde_json::json!(["crates.io"]));
-        let unreadable = sandbox["filesystem"]["denyRead"].as_array().unwrap();
-        assert_eq!(unreadable[0], "~");
-        assert!(
-            unreadable.contains(&serde_json::json!("~/.cargo/credentials.toml")),
-            "{unreadable:?}"
-        );
-        assert_eq!(
-            sandbox["filesystem"]["allowRead"],
-            serde_json::json!(["/data/orders/o1", "/data/builds/o1", "/Users/me/.rustup"])
-        );
-        assert_eq!(
-            sandbox["filesystem"]["allowWrite"],
-            serde_json::json!(["/data/builds/o1"])
-        );
-        let permissions = &settings["permissions"];
-        assert_eq!(permissions["blockReadsOutsideWorkingDirectories"], true);
-        assert_eq!(permissions["blockWritesOutsideWorkingDirectories"], true);
-        assert_eq!(
-            permissions["blockReadsExemptPaths"],
-            serde_json::json!(["/Users/me/.rustup"])
-        );
-        assert_eq!(permissions["disableBypassPermissionsMode"], "disable");
-        let deny = permissions["deny"].as_array().unwrap();
-        assert!(
-            deny.contains(&serde_json::json!("Read(~/.cargo/credentials.toml)")),
-            "{deny:?}"
-        );
-    }
-
-    #[test]
-    fn a_reader_of_an_order_has_no_writing_tool_and_its_commands_write_in_neither_folder() {
-        let mut launch = launch();
-        launch.order = Some(order(false, false));
-        let args = launch.arguments();
-        assert_eq!(value_of(&args, "permission-mode"), "dontAsk");
-        let allowed = value_of(&args, "allowedTools");
-        assert!(!allowed.contains("Edit("), "{allowed}");
-        let denied: Vec<&str> = value_of(&args, "disallowedTools").split(',').collect();
-        for tool in ["Edit", "Write", "NotebookEdit", "WebFetch"] {
-            assert!(denied.contains(&tool), "{tool} is not denied: {denied:?}");
-        }
-        let settings: serde_json::Value = serde_json::from_str(value_of(&args, "settings")).unwrap();
-        assert_eq!(
-            settings["sandbox"]["filesystem"]["denyWrite"],
-            serde_json::json!(["/data/orders/o1", "/data/builds/o1"])
-        );
-        assert!(settings["sandbox"]["filesystem"].get("allowWrite").is_none());
-    }
-
-    #[test]
-    fn without_the_owners_decision_an_order_asks_instead_of_refusing() {
-        let mut launch = launch();
-        launch.order = Some(order(true, true));
-        let args = launch.arguments();
-        assert_eq!(value_of(&args, "permission-mode"), "default");
-        let settings: serde_json::Value = serde_json::from_str(value_of(&args, "settings")).unwrap();
-        assert_eq!(
-            settings["permissions"]["ask"],
-            serde_json::json!(["Bash(git reset --hard:*)", "Bash(git clean:*)"]),
-            "git that discards the worktree's own work goes to the user"
-        );
-        launch.order = Some(order(true, false));
-        let settings: serde_json::Value = serde_json::from_str(value_of(&launch.arguments(), "settings")).unwrap();
-        assert_eq!(
-            settings["permissions"]["ask"],
-            serde_json::json!([]),
-            "with O1 the checkpoint covers it"
-        );
-        let denied = value_of(&launch.arguments(), "disallowedTools").to_string();
-        assert!(
-            denied.contains("Bash(git -C:*)") && !denied.contains("reset"),
-            "{denied}"
-        );
-    }
-
-    #[test]
-    fn an_order_loads_its_frozen_configuration_and_none_of_the_worktree() {
-        let mut launch = launch();
-        let mut bounds = order(true, false);
-        assert_eq!(value_of(&launch_with(&mut launch, &bounds), "setting-sources"), "user");
-        assert!(
-            launch
-                .environment()
-                .iter()
-                .all(|(name, _)| name != ADDED_DIRECTORIES_CLAUDE_MD)
-        );
-        bounds.frozen = Some("/data/frozen/o1".into());
-        bounds.frozen_settings = Some(serde_json::json!({
-            "permissions": {"allow": ["Bash(git push:*)"], "deny": ["Read(./.env)"], "ask": ["Bash(npm publish:*)"]},
-            "hooks": {"PreToolUse": []},
-        }));
-        let args = launch_with(&mut launch, &bounds);
         assert_eq!(value_of(&args, "setting-sources"), "user");
-        assert!(args.contains(&"--add-dir=/data/frozen/o1".to_string()), "{args:?}");
-        assert!(
-            launch
-                .environment()
-                .contains(&(ADDED_DIRECTORIES_CLAUDE_MD.into(), "1".into()))
-        );
-        let allowed: Vec<&str> = value_of(&args, "allowedTools").split(',').collect();
-        assert!(allowed.contains(&"Read(//data/frozen/o1/**)"), "{allowed:?}");
-        assert!(!allowed.contains(&"Edit(//data/frozen/o1/**)"));
-        let denied: Vec<&str> = value_of(&args, "disallowedTools").split(',').collect();
-        assert!(denied.contains(&"Edit(//data/frozen/o1/**)"), "{denied:?}");
-        let settings: serde_json::Value = serde_json::from_str(value_of(&args, "settings")).unwrap();
+        assert!(args.contains(&"--strict-mcp-config".to_string()), "{args:?}");
+        assert!(!args.iter().any(|a| a.starts_with("--mcp-config")), "{args:?}");
         assert_eq!(
-            settings["sandbox"]["filesystem"]["denyWrite"],
-            serde_json::json!(["/data/frozen/o1"])
+            value_of(&args, "permission-mode"),
+            "acceptEdits",
+            "the user's mode stays"
         );
-        assert_eq!(settings["permissions"]["deny"][0], "Read(./.env)");
-        assert_eq!(
-            settings["permissions"]["ask"],
-            serde_json::json!(["Bash(npm publish:*)"])
-        );
-        assert!(settings["permissions"].get("allow").is_none() && settings.get("hooks").is_none());
-    }
-
-    fn launch_with(launch: &mut Launch, bounds: &OrderBounds) -> Vec<String> {
-        launch.order = Some(bounds.clone());
-        launch.arguments()
+        launch.trusted = true;
+        let args = launch.arguments();
+        assert!(!args.iter().any(|a| a.starts_with("--setting-sources")), "{args:?}");
+        assert!(!args.contains(&"--strict-mcp-config".to_string()), "{args:?}");
     }
 
     #[test]
@@ -597,11 +473,12 @@ mod tests {
             "7f1c2a7e-0b4d-4c1e-9a55-3f6d2b8e9c10"
         );
         launch.resume = Some("s-1".into());
+        launch.trusted = true;
         let args = launch.arguments();
         assert!(!args.iter().any(|a| a.starts_with("--session-id")), "{args:?}");
         assert!(
             !args.iter().any(|a| a.starts_with("--setting-sources")),
-            "a thread of the user loads every source"
+            "a trusted workspace loads every source"
         );
     }
 

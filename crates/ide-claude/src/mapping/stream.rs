@@ -58,7 +58,7 @@ impl Mapper {
             }
             Event::MessageDelta { usage: Some(usage), .. } if lane == Lane::Main => {
                 let input = self.streams.get(&lane).map_or(0, |s| s.input_tokens);
-                vec![context_used(input + usage.output_tokens.unwrap_or(0))]
+                vec![context_used(input.saturating_add(usage.output_tokens.unwrap_or(0)))]
             }
             _ => Vec::new(),
         }
@@ -73,14 +73,14 @@ impl Mapper {
             ContentBlock::Text { .. } => (
                 Slot::Text,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: ide_thread::Text::new(),
+                    markdown: Default::default(),
                     streaming: true,
                 }),
             ),
             ContentBlock::Thinking { .. } | ContentBlock::RedactedThinking { .. } => (
                 Slot::Thought,
                 EntryKind::Thought(Thought {
-                    text: ide_thread::Text::new(),
+                    text: Default::default(),
                     duration: None,
                     streaming: true,
                 }),

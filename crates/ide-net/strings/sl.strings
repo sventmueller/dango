@@ -1,0 +1,10 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Izdaja ne objavlja kontrolne vsote, s katero bi bilo mogoče preveriti prenos.";
+"Das installierte Programm startet nicht: {}" = "Nameščeni program se ne zažene: {}";
+"Der Download ist fehlgeschlagen: {}" = "Prenos ni uspel: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Prenos se ne ujema s svojo kontrolno vsoto in je bil zavržen";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "V mapo za orodja ni bilo mogoče pisati: {}";
+"Die Installation wurde abgebrochen." = "Namestitev je bila preklicana.";
+"{} hat zu lange gebraucht und wurde beendet." = "Program {} je potreboval preveč časa in je bil ustavljen.";
+"{} ist fehlgeschlagen: {}" = "Program {} ni uspel: {}";
+"{} ist nicht installiert." = "{} ni nameščen.";

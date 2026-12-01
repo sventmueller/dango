@@ -301,10 +301,7 @@ pub fn installed(agent: &Agent) -> bool {
     let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
     match agent {
         Agent::Claude => claude_program(env).is_some(),
-        Agent::Acp(acp) => matches!(
-            availability(acp, env, std::path::Path::new("/")),
-            Availability::Ready(_)
-        ),
+        Agent::Acp(acp) => matches!(availability(acp, env, &ide_core::home()), Availability::Ready(_)),
         Agent::Own => own::set_up(),
     }
 }
@@ -322,7 +319,7 @@ pub fn installed_presets() -> Vec<(usize, String)> {
 /// The agents of the "+" menu, and whether each can be opened: it is there or can be installed.
 pub fn preset_menu() -> Vec<(String, bool)> {
     let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
-    let cwd = std::path::Path::new("/");
+    let cwd = &ide_core::home();
     AcpAgent::presets()
         .into_iter()
         .map(|agent| {

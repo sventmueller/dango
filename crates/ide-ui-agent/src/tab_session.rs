@@ -160,6 +160,7 @@ impl AgentTab {
         launch.resume = resume;
         launch.thread = Some(thread);
         launch.git = git;
+        launch.trusted = self.controller().is_some_and(|controller| controller.is_trusted());
         launch
     }
 

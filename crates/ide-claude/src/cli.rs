@@ -6,14 +6,23 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use ide_core::LockIgnoringPoison;
+use ide_process::tail::{self, Tail};
 use ide_process::{Ending, Kind, Supervisor};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// How long one run may take; a plugin's installation fetches its marketplace.
 const LIMIT: Duration = Duration::from_secs(120);
+/// The most of a run's standard output kept, far above what a listing of plugins and their marketplaces takes.
+const MOST_OUT: usize = 16 * 1024 * 1024;
+/// The most of a run's standard error kept.
+const MOST_ERR: usize = 256 * 1024;
+/// How long the pipes may still drain after the run ended.
+const DRAIN: Duration = Duration::from_secs(2);
 
 /// What `claude plugin` answered.
 #[derive(Debug, Clone, PartialEq)]
@@ -300,28 +309,41 @@ impl Cli {
         let mut spawned = supervisor
             .spawn_awaited(command, Kind::Agent, label)
             .map_err(|e| CliError::Start(e.to_string()))?;
-        let (out, err, ending) = std::thread::scope(|scope| {
-            let read = |pipe: Option<Box<dyn Read + Send>>| {
-                scope.spawn(move || {
-                    let mut text = String::new();
-                    if let Some(mut pipe) = pipe {
-                        let _ = pipe.read_to_string(&mut text);
-                    }
-                    text
-                })
-            };
-            let out = read(spawned.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-            let err = read(spawned.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-            if let (Some(mut pipe), Some(text)) = (spawned.stdin.take(), stdin) {
-                let _ = pipe.write_all(text.as_bytes());
-            }
-            let ending = supervisor.wait(spawned.id, LIMIT);
-            if ending.is_none() {
-                supervisor.stop(spawned.id, Duration::from_secs(1));
-            }
-            (out.join().unwrap_or_default(), err.join().unwrap_or_default(), ending)
-        });
-        Ok((ending, out, err))
+        let out = Drained::of(spawned.stdout.take(), MOST_OUT);
+        let err = Drained::of(spawned.stderr.take(), MOST_ERR);
+        if let (Some(mut pipe), Some(text)) = (spawned.stdin.take(), stdin) {
+            let _ = pipe.write_all(text.as_bytes());
+        }
+        let ending = supervisor.wait(spawned.id, LIMIT);
+        if ending.is_none() {
+            supervisor.stop(spawned.id, Duration::from_secs(1));
+        }
+        let drained = Instant::now() + DRAIN;
+        Ok((ending, out.text(drained), err.text(drained)))
+    }
+}
+
+/// A pipe of a run, read into a bounded tail on a thread of its own, which a grandchild that keeps the pipe open holds
+/// instead of the caller's.
+struct Drained(Option<(Arc<Mutex<Tail>>, tail::Collecting)>);
+
+impl Drained {
+    fn of(pipe: Option<impl Read + Send + 'static>, most: usize) -> Drained {
+        Drained(pipe.and_then(|pipe| {
+            let kept = Arc::new(Mutex::new(Tail::new(most)));
+            tail::collect(pipe, Arc::clone(&kept))
+                .ok()
+                .map(|reading| (kept, reading))
+        }))
+    }
+
+    /// What the pipe gave by `deadline`.
+    fn text(self, deadline: Instant) -> String {
+        let Some((kept, reading)) = self.0 else {
+            return String::new();
+        };
+        reading.wait(deadline.saturating_duration_since(Instant::now()));
+        kept.lock_ignoring_poison().text()
     }
 }
 
@@ -444,6 +466,21 @@ mod tests {
         let (_, signed_out) = stand_in("auth", r#"{"loggedIn": false, "authMethod": "none"}"#, 1);
         let status = signed_out.auth_status().unwrap();
         assert!(!status.logged_in && status.auth_method == "none");
+    }
+
+    /// A grandchild that keeps the CLI's pipes open after it ended, as a server it started may, holds the run only
+    /// briefly, not one of the work lane's few threads until it ends.
+    #[test]
+    fn a_grandchild_that_keeps_the_pipes_open_does_not_hold_the_run() {
+        let (dir, _) = stand_in("grandchild", "", 0);
+        let script =
+            "#!/bin/sh\n/bin/sleep 30 &\nprintf '%s\\n' '{\"loggedIn\":true,\"authMethod\":\"claude.ai\"}'\nexit 0\n";
+        std::fs::write(dir.join("claude"), script).unwrap();
+        let cli = Cli::new(dir.join("claude"), Vec::new(), dir.clone());
+        let started = std::time::Instant::now();
+        let status = cli.auth_status().unwrap();
+        assert!(status.logged_in);
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     }
 
     #[test]

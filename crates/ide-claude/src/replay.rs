@@ -11,11 +11,15 @@ use ide_thread::{Answer as QuestionAnswer, Change, Decision, Thread, Update, Use
 use serde_json::Value;
 
 use crate::control::{
-    self, Answer, ContextCount, ContextUsage, Incoming, InitializeResult, PermissionAsk, PlanAnswer, TaskOutput,
-    UsageReport,
+    self, Answer, AnswerFrame, ContextCount, ContextUsage, Incoming, InitializeResult, PermissionAsk, PlanAnswer,
+    PlanFrame, TaskOutput, UsageReport,
 };
 use crate::mapping::Mapper;
 use crate::protocol::{self, Message, Outcome};
+
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 
 /// The prefix of a line the app sent.
 pub const SENT: &str = ">> ";

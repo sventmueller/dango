@@ -11,8 +11,6 @@ use serde_json::Value;
 
 use crate::net::{Client, client, guarded};
 
-pub mod anthropic;
-
 /// The most of an error or JSON answer that is read.
 const BODY_LIMIT: u64 = 8 * 1024 * 1024;
 

@@ -184,6 +184,11 @@ impl Inbox {
             }
             ide_claude::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
             ide_claude::Event::RemoteControl => inbox.push(Inbound::RemoteControl),
+            ide_claude::Event::StreamGap
+            | ide_claude::Event::StreamResumed
+            | ide_claude::Event::McpChanged(_)
+            | ide_claude::Event::Login { .. }
+            | ide_claude::Event::McpLogin { .. } => inbox.push(Inbound::Other),
         }
     }
 
@@ -236,6 +241,12 @@ impl Inbox {
                 inbox.push(Inbound::AcpFailed(error));
             }
             ide_acp::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
+            ide_acp::Event::RemoteControl
+            | ide_acp::Event::StreamGap
+            | ide_acp::Event::StreamResumed
+            | ide_acp::Event::McpChanged(_)
+            | ide_acp::Event::Login { .. }
+            | ide_acp::Event::McpLogin { .. } => inbox.push(Inbound::Other),
         }
     }
 

@@ -1,0 +1,10 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Vydání nezveřejňuje žádný kontrolní součet, podle kterého by šlo stažený soubor ověřit.";
+"Das installierte Programm startet nicht: {}" = "Nainstalovaný program se nespustí: {}";
+"Der Download ist fehlgeschlagen: {}" = "Stahování se nezdařilo: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Stažený soubor neodpovídá svému kontrolnímu součtu a byl zahozen";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Do složky nástrojů se nepodařilo zapisovat: {}";
+"Die Installation wurde abgebrochen." = "Instalace byla zrušena.";
+"{} hat zu lange gebraucht und wurde beendet." = "Program {} trval příliš dlouho a byl ukončen.";
+"{} ist fehlgeschlagen: {}" = "Program {} selhal: {}";
+"{} ist nicht installiert." = "{} není nainstalován.";

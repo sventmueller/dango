@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Cộng tác";
 "Planen" = "Lập kế hoạch";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Đã cài đặt. Các ứng dụng này vẫn cần đăng nhập: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} chỉ khởi động trong không gian làm việc đáng tin cậy.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Không thể đọc {} nên tệp được giữ nguyên để không phiên bản đã cài nào bị mất.";

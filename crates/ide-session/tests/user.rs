@@ -338,7 +338,7 @@ fn every_path_follows_its_failure_in_words_with_the_typed_error() {
         ("PATH".to_string(), "/usr/bin:/bin".to_string()),
         ("SESSION_STAND_IN".to_string(), "acp".to_string()),
     ];
-    let acp = ide_acp::Launch::new(
+    let mut acp = ide_acp::Launch::new(
         "acp-test-agent",
         "Test Agent",
         stand_in(),
@@ -346,6 +346,7 @@ fn every_path_follows_its_failure_in_words_with_the_typed_error() {
         env,
         &*scratch,
     );
+    acp.trusted = true;
     let launch = Launch::new(AgentPath::Acp(Box::new(acp)), &*scratch, Vec::new(), user());
     let signals = heard_until(launch, |s| matches!(s, Signal::AcpFailed(_)));
     typed_after_words(&signals, |s| {

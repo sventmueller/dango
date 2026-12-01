@@ -1,0 +1,10 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Versionen publicerar ingen kontrollsumma att kontrollera hämtningen mot.";
+"Das installierte Programm startet nicht: {}" = "Det installerade programmet startar inte: {}";
+"Der Download ist fehlgeschlagen: {}" = "Hämtningen misslyckades: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Hämtningen stämmer inte med sin kontrollsumma och kastades";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Det gick inte att skriva till mappen för verktyg: {}";
+"Die Installation wurde abgebrochen." = "Installationen avbröts.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} tog för lång tid och stoppades.";
+"{} ist fehlgeschlagen: {}" = "{} misslyckades: {}";
+"{} ist nicht installiert." = "{} är inte installerat.";

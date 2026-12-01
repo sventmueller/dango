@@ -5,37 +5,36 @@
 //! connection, so neither the UI nor the connection's dispatch ever waits for the agent. Opening a session and the
 //! settings have deadlines; a turn runs until the agent ends it or the user cancels it.
 
-use ide_core::LockIgnoringPoison;
 use std::collections::HashMap;
 use std::future::Future;
 use std::io::{self, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest, Responder};
 use futures::channel::oneshot;
+use ide_agent_core::{AgentSession, Core, SendFailure, SessionState};
+use ide_core::LockIgnoringPoison;
+use ide_core::explain::Explain;
 use ide_process::framing::{self, Line};
-use ide_process::tail::{self, Tail};
-use ide_process::{Kind, ProcessId, Supervisor};
-use ide_thread::{Change, Decision, ErrorKind, RequestState, Status, Thread, Update, UserMessage};
+use ide_process::{ProcessId, Supervisor};
+use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, Update, UserMessage};
 
 use crate::capabilities::{Capabilities, Learn};
 use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::prompt;
 
+mod ending;
 mod extras;
-
-/// What the stderr tail keeps.
-const STDERR_LIMIT: usize = 64 * 1024;
-
-/// How long the end of a session waits for the stderr of an agent that exited on its own.
-const LAST_WORDS: Duration = Duration::from_millis(500);
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
@@ -99,21 +98,8 @@ impl<R: Read> Read for Lines<R> {
     }
 }
 
-/// What a session tells the UI, on one of the session's threads.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Event {
-    /// The thread changed; read it with `Session::snapshot`.
-    Changed(Vec<Change>),
-    /// What the agent or its session offers changed.
-    Capabilities,
-    /// Something keeps the session from working.
-    Failed(SessionError),
-    /// The process ended; its last error output is attached.
-    Ended {
-        /// The end of what the agent wrote to stderr.
-        stderr: String,
-    },
-}
+/// What a session tells the UI, on one of the session's threads: `Changed`, `Capabilities`, `Failed` and `Ended`.
+pub type Event = ide_agent_core::Event<SessionError>;
 
 /// Why a session cannot do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +108,8 @@ pub enum SessionError {
     NotFound(PathBuf),
     /// The process did not start.
     Start(String),
+    /// The agent, by name, cannot skip the project's configuration and the workspace is not trusted (E22).
+    Untrusted(String),
     /// The agent wants a sign-in before it opens a session; the methods are in the capabilities.
     SignIn,
     /// The agent speaks a protocol version this build does not.
@@ -141,6 +129,7 @@ impl std::fmt::Display for SessionError {
         match self {
             SessionError::NotFound(path) => write!(f, "{} is not there", path.display()),
             SessionError::Start(why) => write!(f, "the agent did not start: {why}"),
+            SessionError::Untrusted(name) => write!(f, "{name} would load the project's configuration"),
             SessionError::SignIn => write!(f, "the agent asks for a sign-in"),
             SessionError::Version(v) => write!(f, "the agent speaks protocol version {v}"),
             SessionError::Agent(why) => write!(f, "{why}"),
@@ -157,6 +146,7 @@ impl ide_core::explain::Explain for SessionError {
         match self {
             SessionError::NotFound(path) => tf("{} wurde nicht gefunden.", &[&path.display().to_string()]),
             SessionError::Start(why) => tf("Der Agent ist nicht gestartet: {}", &[why]),
+            SessionError::Untrusted(name) => tf("{} startet nur in einem vertrauten Arbeitsbereich.", &[name]),
             SessionError::SignIn => t("Der Agent verlangt eine Anmeldung.").to_string(),
             SessionError::Version(version) => tf(
                 "Der Agent spricht die Protokollversion {}, diese App Version 1",
@@ -172,14 +162,29 @@ impl ide_core::explain::Explain for SessionError {
 
 impl std::error::Error for SessionError {}
 
-/// The user's answer to a permission request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Choice {
-    /// The option at this place in the request's list.
-    Option(usize),
-    /// No option; the agent hears that the request was cancelled.
-    Dismiss,
+impl ide_agent_core::Failure for SessionError {
+    fn kind(&self) -> ide_agent_core::FailureKind {
+        use ide_agent_core::FailureKind;
+        match self {
+            SessionError::NotFound(_) => FailureKind::NotFound,
+            SessionError::Start(why) => FailureKind::Start(why.clone()),
+            SessionError::SignIn => FailureKind::SignIn(None),
+            SessionError::Version(version) => FailureKind::Version(*version),
+            _ => FailureKind::Other,
+        }
+    }
 }
+
+impl From<ide_agent_core::StartError> for SessionError {
+    fn from(error: ide_agent_core::StartError) -> SessionError {
+        match error {
+            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
+            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
+        }
+    }
+}
+
+pub use ide_agent_core::Choice;
 
 struct Ask {
     responder: Responder<acp::RequestPermissionResponse>,
@@ -212,20 +217,20 @@ struct State {
     side: Option<extras::Side>,
 }
 
-type Sink = Box<dyn Fn(Event) + Send + Sync>;
+impl SessionState for State {
+    fn thread(&self) -> &Arc<Thread> {
+        &self.thread
+    }
+    fn thread_mut(&mut self) -> &mut Arc<Thread> {
+        &mut self.thread
+    }
+}
 
 struct Shared {
-    supervisor: Supervisor,
-    process: ProcessId,
+    core: Core<State, SessionError>,
     launch: Launch,
-    state: Mutex<State>,
-    sink: Sink,
     connection: Mutex<Option<ConnectionTo<Agent>>>,
     shutdown: Mutex<Option<oneshot::Sender<()>>>,
-    stderr: Arc<Mutex<Tail>>,
-    stderr_reader: Mutex<Option<tail::Collecting>>,
-    ended: AtomicBool,
-    stopping: AtomicBool,
     next_ask: AtomicU64,
 }
 
@@ -235,47 +240,24 @@ pub struct Session {
     shared: Arc<Shared>,
 }
 
-fn now() -> SystemTime {
-    SystemTime::now()
-}
-
 impl Shared {
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock_ignoring_poison()
-    }
-
-    /// Tells the UI `event`; a panic in the sink costs that event, not the connection.
-    fn emit(&self, event: Event) {
-        ide_core::lane::contained(|| (self.sink)(event));
-    }
-
     fn connection(&self) -> Option<ConnectionTo<Agent>> {
         self.connection.lock_ignoring_poison().clone()
     }
 
-    fn apply(&self, updates: Vec<Update>) {
-        if updates.is_empty() {
-            return;
-        }
-        let changes = Arc::make_mut(&mut self.state().thread).apply_all(updates);
-        if !changes.is_empty() {
-            self.emit(Event::Changed(changes));
-        }
-    }
-
     fn on_update(&self, notification: acp::SessionNotification) {
         let (updates, learned) = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             if let Some(side) = state.side.as_mut().filter(|side| side.is(&notification.session_id)) {
                 side.take(&notification.update);
                 return;
             }
             let State { mapper, caps, .. } = &mut *state;
-            mapper.update(&notification.update, caps, now())
+            mapper.update(&notification.update, caps, SystemTime::now())
         };
-        self.apply(updates);
+        self.core.apply(updates);
         if learned {
-            self.emit(Event::Capabilities);
+            self.core.emit(Event::Capabilities);
         }
     }
 
@@ -285,13 +267,14 @@ impl Shared {
         responder: Responder<acp::RequestPermissionResponse>,
     ) {
         let aside = self
+            .core
             .state()
             .side
             .as_ref()
             .is_some_and(|side| side.is(&request.session_id));
         if request.options.is_empty() || aside {
             // Nothing to choose from means nothing the user could allow, and a question beside the conversation runs
-            // no tools; either request is refused (E21, E146).
+            // no tools; either request is refused (E146).
             let _ = responder.respond(acp::RequestPermissionResponse::new(
                 acp::RequestPermissionOutcome::Cancelled,
             ));
@@ -299,10 +282,10 @@ impl Shared {
         }
         let id = format!("p{}", self.next_ask.fetch_add(1, Ordering::SeqCst) + 1);
         let updates = {
-            let mut state = self.state();
+            let mut state = self.core.state();
             let updates = state
                 .mapper
-                .permission(&id, &request.tool_call, &request.options, now());
+                .permission(&id, &request.tool_call, &request.options, SystemTime::now());
             let destructive = state.mapper.is_destructive(&request.tool_call);
             state.asks.insert(
                 id,
@@ -314,12 +297,12 @@ impl Shared {
             );
             updates
         };
-        self.apply(updates);
+        self.core.apply(updates);
     }
 
     /// Answers every open permission request as cancelled, as the protocol asks when a turn is cancelled.
     fn withdraw_asks(&self) {
-        let asks: Vec<(String, Ask)> = self.state().asks.drain().collect();
+        let asks: Vec<(String, Ask)> = self.core.state().asks.drain().collect();
         let mut updates = Vec::new();
         for (id, ask) in asks {
             let _ = ask.responder.respond(acp::RequestPermissionResponse::new(
@@ -330,58 +313,7 @@ impl Shared {
                 state: RequestState::Withdrawn,
             });
         }
-        self.apply(updates);
-    }
-
-    fn fail(&self, error: SessionError) {
-        self.emit(Event::Failed(error));
-    }
-
-    /// Gives the stderr reader a moment to take in what the agent wrote just before it exited.
-    fn await_stderr(&self) {
-        if let Some(reader) = self.stderr_reader.lock_ignoring_poison().take() {
-            reader.wait(LAST_WORDS);
-        }
-    }
-
-    /// The connection ended: the process is gone or was stopped.
-    fn finish(&self, result: Result<(), agent_client_protocol::Error>) {
-        if self.ended.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        *self.connection.lock_ignoring_poison() = None;
-        self.withdraw_asks();
-        let stopping = self.stopping.load(Ordering::SeqCst);
-        if !stopping {
-            self.await_stderr();
-        }
-        let stderr = self.stderr.lock_ignoring_poison().text();
-        let running = self.state().thread.status() != Status::Idle;
-        if stopping && running {
-            let mut updates = self.state().mapper.settle(now());
-            updates.push(Update::Status(Status::Idle));
-            self.apply(updates);
-        }
-        if !stopping && (running || result.is_err()) {
-            let message = match &result {
-                Err(e) if stderr.trim().is_empty() => e.message.clone(),
-                _ => stderr
-                    .trim()
-                    .lines()
-                    .rev()
-                    .take(20)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            };
-            let mut updates = self.state().mapper.error(ErrorKind::Process, message, now());
-            updates.push(Update::Status(Status::Idle));
-            self.apply(updates);
-        }
-        self.supervisor.stop(self.process, Duration::from_millis(500));
-        self.emit(Event::Ended { stderr });
+        self.core.apply(updates);
     }
 }
 
@@ -453,7 +385,7 @@ impl Session {
     /// ```no_run
     /// use std::sync::mpsc::channel;
     ///
-    /// use ide_acp::{Event, Launch, Session};
+    /// use ide_acp::{AgentSession, Event, Launch, Session};
     /// use ide_process::Supervisor;
     /// use ide_thread::{Thread, ThreadId};
     ///
@@ -475,60 +407,51 @@ impl Session {
         if !launch.program.is_file() {
             return Err(SessionError::NotFound(launch.program.clone()));
         }
-        let spawned = supervisor
-            .spawn(launch.command(), Kind::Agent, launch.name.clone())
-            .map_err(|e| SessionError::Start(e.to_string()))?;
-        let (Some(stdin), Some(stdout), Some(stderr)) = (spawned.stdin, spawned.stdout, spawned.stderr) else {
-            supervisor.stop(spawned.id, Duration::from_millis(500));
-            return Err(SessionError::Start("the pipes are missing".into()));
-        };
-        let stderr_tail = Arc::new(Mutex::new(Tail::new(STDERR_LIMIT)));
-        let stderr_reader = tail::collect(stderr, stderr_tail.clone()).ok();
+        if !launch.may_start() {
+            return Err(SessionError::Untrusted(launch.name.clone()));
+        }
+        let started = ide_agent_core::spawn(supervisor, &launch.program, launch.command(), launch.name.clone())?;
         let (shutdown, closed) = oneshot::channel();
+        let state = State {
+            mapper: Mapper::new(),
+            thread: Arc::new(thread),
+            caps: Capabilities::default(),
+            session: None,
+            asks: HashMap::new(),
+            side: None,
+        };
         let shared = Arc::new(Shared {
-            supervisor: supervisor.clone(),
-            process: spawned.id,
+            core: Core::new("acp", supervisor, started.id, started.stderr, state, sink),
             launch,
-            state: Mutex::new(State {
-                mapper: Mapper::new(),
-                thread: Arc::new(thread),
-                caps: Capabilities::default(),
-                session: None,
-                asks: HashMap::new(),
-                side: None,
-            }),
-            sink: Box::new(sink),
             connection: Mutex::new(None),
             shutdown: Mutex::new(Some(shutdown)),
-            stderr: stderr_tail,
-            stderr_reader: Mutex::new(stderr_reader),
-            ended: AtomicBool::new(false),
-            stopping: AtomicBool::new(false),
             next_ask: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&shared);
-        supervisor.on_stop(spawned.id, move || {
+        supervisor.on_stop(started.id, move || {
             if let Some(shared) = weak.upgrade() {
-                shared.stopping.store(true, Ordering::SeqCst);
+                shared.core.set_stopping();
                 if let Some(shutdown) = shared.shutdown.lock_ignoring_poison().take() {
                     let _ = shutdown.send(());
                 }
             }
         });
+        let (stdin, stdout) = (started.stdin, started.stdout);
         let (watcher, watched) = (supervisor.clone(), Arc::downgrade(&shared));
         let runner = shared.clone();
-        let started = ide_core::thread::detach("acp-exit", move || watch(&watcher, spawned.id, &watched))
+        let spawned = ide_core::thread::detach("acp-exit", move || watch(&watcher, started.id, &watched))
             .map_err(|unstarted| unstarted.error)
             .and_then(|()| {
                 ide_core::thread::detach(&format!("acp-{}", runner.launch.agent), move || {
                     ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-                    connect(runner, stdin, stdout, closed);
+                    let run = || connect(runner.clone(), stdin, stdout, closed);
+                    let end = || runner.core.end_after_panic(|| runner.finish(Ok(())));
+                    ide_core::panic::contain("acp: running the connection", run, end);
                 })
                 .map_err(|unstarted| unstarted.error)
             });
-        if let Err(error) = started {
-            shared.stopping.store(true, Ordering::SeqCst);
-            supervisor.stop(spawned.id, Duration::from_millis(500));
+        if let Err(error) = spawned {
+            shared.core.stop(ide_agent_core::END_GRACE);
             return Err(SessionError::Start(error.to_string()));
         }
         Ok(Session { shared })
@@ -536,42 +459,27 @@ impl Session {
 
     /// The thread as it is now.
     pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.state().thread)
-    }
-
-    /// The thread as it is now, shared with the session, which copies it before its next change.
-    pub fn shared_snapshot(&self) -> Arc<Thread> {
-        Arc::clone(&self.shared.state().thread)
+        Thread::clone(&self.shared.core.state().thread)
     }
 
     /// Reads the thread without copying it.
     pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
-        read(&self.shared.state().thread)
+        self.shared.core.with_thread(read)
     }
 
     /// What the agent and its session offer.
     pub fn capabilities(&self) -> Capabilities {
-        self.shared.state().caps.clone()
+        self.shared.core.state().caps.clone()
     }
 
     /// The agent's id for the session, once it opened one.
     pub fn session_id(&self) -> Option<String> {
-        self.shared.state().session.as_ref().map(|s| s.0.to_string())
-    }
-
-    /// Whether a session is open and takes prompts.
-    pub fn is_ready(&self) -> bool {
-        !self.is_ended() && self.shared.state().session.is_some()
-    }
-
-    /// Whether the process has ended.
-    pub fn is_ended(&self) -> bool {
-        self.shared.ended.load(Ordering::SeqCst)
+        self.shared.core.state().session.as_ref().map(|s| s.0.to_string())
     }
 
     fn ready(&self) -> Result<(ConnectionTo<Agent>, acp::SessionId), SessionError> {
         let connection = self.shared.connection().ok_or(SessionError::Closed)?;
-        let session = self.shared.state().session.clone().ok_or(SessionError::Closed)?;
+        let session = self.shared.core.state().session.clone().ok_or(SessionError::Closed)?;
         Ok((connection, session))
     }
 
@@ -579,11 +487,11 @@ impl Session {
     pub fn send(&self, message: UserMessage) -> Result<(), SessionError> {
         let (connection, session) = self.ready()?;
         let (blocks, updates) = {
-            let mut state = self.shared.state();
+            let mut state = self.shared.core.state();
             let blocks = prompt::blocks(&message, &state.caps, &self.shared.launch.cwd);
-            (blocks, state.mapper.begin_turn(&message, now()))
+            (blocks, state.mapper.begin_turn(&message, SystemTime::now()))
         };
-        self.shared.apply(updates);
+        self.shared.core.apply(updates);
         let shared = self.shared.clone();
         ask(
             &connection,
@@ -594,40 +502,35 @@ impl Session {
                     return;
                 }
                 let updates = {
-                    let mut state = shared.state();
+                    let mut state = shared.core.state();
                     match &result {
                         Ok(response) => {
-                            let mut updates = state.mapper.end_turn(response.stop_reason, now());
+                            let mut updates = state.mapper.end_turn(response.stop_reason, SystemTime::now());
                             updates.extend(crate::usage::response(response));
                             updates
                         }
                         Err(error) => {
-                            let mut updates = state.mapper.error(ErrorKind::Api, error.message.clone(), now());
+                            let mut updates =
+                                state
+                                    .mapper
+                                    .error(ErrorKind::Api, error.message.clone(), SystemTime::now());
                             updates.push(Update::Status(Status::Idle));
                             updates
                         }
                     }
                 };
                 shared.withdraw_asks();
-                shared.apply(updates);
+                shared.core.apply(updates);
             },
         );
         Ok(())
-    }
-
-    /// Asks the agent to stop the turn; open permission requests are withdrawn.
-    pub fn cancel(&self) {
-        let Ok((connection, session)) = self.ready() else {
-            return;
-        };
-        self.shared.withdraw_asks();
-        let _ = connection.send_notification(acp::CancelNotification::new(session));
     }
 
     /// Answers the permission request `request` with `choice`.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
         let ask = self
             .shared
+            .core
             .state()
             .asks
             .remove(request)
@@ -657,7 +560,7 @@ impl Session {
         ask.responder
             .respond(acp::RequestPermissionResponse::new(outcome))
             .map_err(|e| SessionError::Agent(e.message))?;
-        let still_asking = !self.shared.state().asks.is_empty();
+        let still_asking = !self.shared.core.state().asks.is_empty();
         let mut updates = vec![Update::Resolve {
             key: format!("permission-{request}"),
             state: RequestState::Decided(decision),
@@ -665,7 +568,7 @@ impl Session {
         if !still_asking {
             updates.push(Update::Status(Status::Running));
         }
-        self.shared.apply(updates);
+        self.shared.core.apply(updates);
         Ok(())
     }
 
@@ -680,11 +583,11 @@ impl Session {
             Some(SETTING),
             move |result| match result {
                 Ok(_) => {
-                    shared.state().caps.mode = Some(mode.clone());
-                    shared.apply(vec![Update::Mode(mode)]);
-                    shared.emit(Event::Capabilities);
+                    shared.core.state().caps.mode = Some(mode.clone());
+                    shared.core.apply(vec![Update::Mode(mode)]);
+                    shared.core.emit(Event::Capabilities);
                 }
-                Err(error) => shared.fail(SessionError::Agent(error.message)),
+                Err(error) => shared.core.fail(SessionError::Agent(error.message)),
             },
         );
         Ok(())
@@ -712,14 +615,14 @@ impl Session {
         ask(&connection, request, Some(SETTING), move |result| match result {
             Ok(response) => {
                 let updates = {
-                    let mut state = shared.state();
+                    let mut state = shared.core.state();
                     state.caps.learn_options(&response.config_options);
                     state.mapper.options_changed(&state.caps)
                 };
-                shared.apply(updates);
-                shared.emit(Event::Capabilities);
+                shared.core.apply(updates);
+                shared.core.emit(Event::Capabilities);
             }
-            Err(error) => shared.fail(SessionError::Agent(error.message)),
+            Err(error) => shared.core.fail(SessionError::Agent(error.message)),
         });
         Ok(())
     }
@@ -739,29 +642,74 @@ impl Session {
                     let opening = shared.clone();
                     let task = async move {
                         if let Err(error) = open(&opening, &later).await {
-                            opening.fail(error);
+                            opening.core.fail(error);
                         }
                         Ok(())
                     };
                     if let Err(error) = shared.connection().map_or(Err(SessionError::Closed), |c| {
                         c.spawn(task).map_err(|e| SessionError::Agent(e.message))
                     }) {
-                        shared.fail(error);
+                        shared.core.fail(error);
                     }
                 }
-                Err(error) => shared.fail(SessionError::Agent(error.message)),
+                Err(error) => shared.core.fail(SessionError::Agent(error.message)),
             },
         );
         Ok(())
     }
+}
+
+impl AgentSession for Session {
+    fn thread(&self) -> Arc<Thread> {
+        self.shared.core.snapshot()
+    }
+
+    fn is_ready(&self) -> bool {
+        !self.is_ended() && self.shared.core.state().session.is_some()
+    }
+
+    fn is_ended(&self) -> bool {
+        self.shared.core.is_ended()
+    }
+
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
+        self.send(message)
+            .map(|()| None)
+            .map_err(|e| SendFailure::Failed(e.explain()))
+    }
+
+    /// Asks the agent to stop the turn; open permission requests are withdrawn.
+    fn cancel(&self) {
+        let Ok((connection, session)) = self.ready() else {
+            return;
+        };
+        self.shared.withdraw_asks();
+        let _ = connection.send_notification(acp::CancelNotification::new(session));
+    }
 
     /// Ends the session: the connection closes, then the supervisor stops the process after `grace`.
-    pub fn stop(&self, grace: Duration) {
-        self.shared.stopping.store(true, Ordering::SeqCst);
+    fn stop(&self, grace: Duration) {
+        self.shared.core.set_stopping();
         if let Some(shutdown) = self.shared.shutdown.lock_ignoring_poison().take() {
             let _ = shutdown.send(());
         }
-        self.shared.supervisor.stop(self.shared.process, grace);
+        self.shared.core.stop(grace);
+    }
+
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
+        self.answer(request, choice).map_err(|e| e.explain())
+    }
+
+    fn settings(&self) -> Option<Capabilities> {
+        Some(self.capabilities())
+    }
+
+    fn set_mode(&self, mode: &str) -> Result<(), String> {
+        Session::set_mode(self, mode).map_err(|e| e.explain())
+    }
+
+    fn set_option(&self, option: &str, value: &str) -> Result<(), String> {
+        Session::set_option(self, option, value).map_err(|e| e.explain())
     }
 }
 
@@ -776,7 +724,7 @@ fn watch(supervisor: &Supervisor, process: ProcessId, shared: &Weak<Shared>) {
     let deadline = Instant::now() + EXIT_GRACE;
     while Instant::now() < deadline {
         match shared.upgrade() {
-            Some(shared) if !shared.ended.load(Ordering::SeqCst) => {}
+            Some(shared) if !shared.core.is_ended() => {}
             _ => return,
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -822,9 +770,9 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
                     match initialize(&main, &connection).await {
                         Ok(()) => match open(&main, &connection).await {
                             Ok(()) | Err(SessionError::SignIn) => {}
-                            Err(error) => main.fail(error),
+                            Err(error) => main.core.fail(error),
                         },
-                        Err(error) => main.fail(error),
+                        Err(error) => main.core.fail(error),
                     }
                     // A clean end of the agent's output does not end this future by itself (agent-client-protocol 5.4).
                     connection.incoming_closed().await;
@@ -846,8 +794,8 @@ async fn initialize(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result
         .ok_or(SessionError::Timeout("initialize"))?
         .map_err(|e| SessionError::Agent(e.message))?;
     let version = response.protocol_version.as_u16();
-    shared.state().caps.learn_initialize(&response);
-    shared.emit(Event::Capabilities);
+    shared.core.state().caps.learn_initialize(&response);
+    shared.core.emit(Event::Capabilities);
     if version != ProtocolVersion::V1.as_u16() {
         return Err(SessionError::Version(version));
     }
@@ -859,8 +807,8 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
     let launch = &shared.launch;
     let meta = launch.session_meta.as_ref().and_then(|m| m.as_object().cloned());
     let (can_load, servers) = {
-        let state = shared.state();
-        let servers = extras::handover(&launch.mcp_servers, &state.caps, &launch.env, &launch.cwd);
+        let state = shared.core.state();
+        let servers = extras::handover(launch.handed_servers(), &state.caps, &launch.env, &launch.cwd);
         (state.caps.load_session, servers)
     };
     let opened = match launch.resume.clone().filter(|_| can_load) {
@@ -869,9 +817,9 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
                 .mcp_servers(servers)
                 .meta(meta);
             let session = acp::SessionId::new(id);
-            shared.state().session = Some(session.clone());
+            shared.core.state().session = Some(session.clone());
             // The agent replays the whole conversation while it loads, so what the thread showed goes first.
-            shared.apply(vec![Update::Clear]);
+            shared.core.apply(vec![Update::Clear]);
             within(LOAD_SESSION, connection.send_request(request).block_task())
                 .await
                 .map(|answer| answer.map(|r| (session, r.modes, r.config_options)))
@@ -890,27 +838,27 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
     let opened = match opened {
         Ok(answer) => answer,
         Err(method) => {
-            shared.state().session = None;
+            shared.core.state().session = None;
             return Err(SessionError::Timeout(method));
         }
     };
     let (session, modes, options) = match opened {
         Ok(opened) => opened,
         Err(error) => {
-            shared.state().session = None;
+            shared.core.state().session = None;
             if error.code == acp::ErrorCode::AuthRequired {
-                shared.fail(SessionError::SignIn);
+                shared.core.fail(SessionError::SignIn);
                 return Err(SessionError::SignIn);
             }
             return Err(SessionError::Agent(error.message));
         }
     };
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let State { mapper, caps, .. } = &mut *state;
         caps.learn_modes(modes.as_ref());
         caps.learn_options(options.as_deref().unwrap_or_default());
-        let mut updates = mapper.settle(now());
+        let mut updates = mapper.settle(SystemTime::now());
         updates.push(Update::Session(session.0.to_string()));
         if let Some(mode) = &caps.mode {
             updates.push(Update::Mode(mode.clone()));
@@ -920,8 +868,8 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
         state.session = Some(session);
         updates
     };
-    shared.apply(updates);
-    shared.emit(Event::Capabilities);
+    shared.core.apply(updates);
+    shared.core.emit(Event::Capabilities);
     Ok(())
 }
 

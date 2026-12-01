@@ -1,0 +1,10 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Sürüm, indirilen dosyanın doğrulanabileceği bir sağlama toplamı yayımlamıyor.";
+"Das installierte Programm startet nicht: {}" = "Yüklenen program başlamıyor: {}";
+"Der Download ist fehlgeschlagen: {}" = "İndirme başarısız oldu: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "İndirilen dosya sağlama toplamıyla eşleşmiyor ve atıldı";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Araçlar klasörüne yazılamadı: {}";
+"Die Installation wurde abgebrochen." = "Yükleme iptal edildi.";
+"{} hat zu lange gebraucht und wurde beendet." = "Çok uzun sürdüğü için durduruldu: {}.";
+"{} ist fehlgeschlagen: {}" = "{} başarısız oldu: {}";
+"{} ist nicht installiert." = "Kurulu değil: {}.";

@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use ide_claude::control::{Backgrounded, ContextCount};
 use ide_claude::{
-    ControlError, Effort, Event, Launch, PermissionAnswer, PermissionMode, RemoteControl, Session, SessionError,
+    AgentSession, ControlError, Effort, Event, Launch, PermissionAnswer, PermissionMode, RemoteControl, Session,
+    SessionError,
 };
 use ide_process::Supervisor;
 use ide_thread::{Decision, EntryKind, ErrorKind, Lane, Notice, RequestState, Status, Thread, ThreadId, UserMessage};
@@ -251,7 +252,7 @@ fn a_destructive_git_command_asks_before_a_stored_rule_or_the_mode_could_allow_i
 #[ignore = "runs the installed claude CLI: needs a sign-in and the network, and costs a few tokens"]
 fn the_real_cli_asks_for_a_destructive_git_command_despite_a_stored_rule_and_bypass_mode() {
     let executable =
-        std::env::var_os("CLAUDE_BIN").map_or_else(|| ide_core::paths::home().join(".local/bin/claude"), PathBuf::from);
+        std::env::var_os("CLAUDE_BIN").map_or_else(|| ide_core::home().join(".local/bin/claude"), PathBuf::from);
     let dir = scratch("real-destructive");
     let git = |args: &[&str]| {
         let status = std::process::Command::new("git")
@@ -409,7 +410,7 @@ fn a_missing_executable_is_reported_before_anything_starts() {
 #[ignore = "runs the installed claude CLI: needs a sign-in and the network, and costs a few tokens"]
 fn the_real_cli_answers_a_prompt() {
     let executable =
-        std::env::var_os("CLAUDE_BIN").map_or_else(|| ide_core::paths::home().join(".local/bin/claude"), PathBuf::from);
+        std::env::var_os("CLAUDE_BIN").map_or_else(|| ide_core::home().join(".local/bin/claude"), PathBuf::from);
     let dir = scratch("real");
     let env: Vec<(String, String)> = std::env::vars().collect();
     let mut launch = Launch::new(executable, env, &dir);

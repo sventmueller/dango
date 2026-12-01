@@ -1,0 +1,10 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Udgivelsen offentliggør ingen kontrolsum, som overførslen kan kontrolleres mod.";
+"Das installierte Programm startet nicht: {}" = "Det installerede program starter ikke: {}";
+"Der Download ist fehlgeschlagen: {}" = "Overførslen mislykkedes: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Overførslen svarer ikke til sin kontrolsum og blev kasseret";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Der kunne ikke skrives til mappen til værktøjer: {}";
+"Die Installation wurde abgebrochen." = "Installationen blev annulleret.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} var for længe om det og blev stoppet.";
+"{} ist fehlgeschlagen: {}" = "{} mislykkedes: {}";
+"{} ist nicht installiert." = "{} er ikke installeret.";

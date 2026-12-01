@@ -1,5 +1,5 @@
 //! The session against stand-ins for `claude` that misbehave: one that never answers, one that stops reading what the
-//! app writes, and one whose last frame lacks its newline or is cut off.
+//! app writes, one whose last frame lacks its newline or is cut off, and one whose token counts overflow.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use ide_claude::{ControlError, Event, Launch, Session, SessionError};
+use ide_claude::{AgentSession, ControlError, Event, Launch, Session, SessionError};
 use ide_core::testing::scratch;
 use ide_process::Supervisor;
 use ide_thread::{EntryKind, Lane, Thread, ThreadId, UserMessage};
@@ -181,4 +181,30 @@ fn the_last_frame_counts_without_its_newline_and_a_cut_off_one_is_dropped() {
     wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
     assert!(says(&session, "Hello"));
     assert!(!says(&session, "Lost"));
+}
+
+/// An assistant frame with the most tokens a count can hold and then some.
+fn overflowing() -> String {
+    json!({"type": "assistant", "message": {"id": "m0", "content": [{"type": "text", "text": "Huge"}], "usage": {"input_tokens": u64::MAX, "cache_read_input_tokens": 1, "output_tokens": 1}}, "parent_tool_use_id": null})
+        .to_string()
+}
+
+#[test]
+fn token_counts_beyond_what_a_count_holds_neither_stop_the_reader_nor_the_session() {
+    let dir = scratch("claude-overflow");
+    let output = format!("{}{}\n{}\n", initialized(), overflowing(), assistant("After"));
+    let launch = stand_in(&dir, &output, "sleep 30");
+    let supervisor = Supervisor::new();
+    let (session, _rx) = start(&launch, &supervisor);
+    let deadline = Instant::now() + WAIT;
+    while !says(&session, "After") {
+        assert!(
+            Instant::now() < deadline,
+            "the frame after the large count was never read"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(session.with_thread(|t| t.usage().context_used), Some(u64::MAX));
+    assert!(!session.is_ended());
+    session.stop(Duration::from_millis(100));
 }

@@ -123,7 +123,7 @@ fn session_menu(target: &Target) -> Retained<NSMenu> {
     for (n, agent) in AcpAgent::presets().into_iter().enumerate() {
         if agent.offered()
             && matches!(
-                crate::availability(&agent, env, std::path::Path::new("/")),
+                crate::availability(&agent, env, &ide_core::home()),
                 Availability::Ready(_)
             )
         {

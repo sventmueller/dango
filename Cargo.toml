@@ -8,6 +8,7 @@ modalkit = { path = "vendor/modalkit" }
 
 [workspace.dependencies]
 ide-acp = { path = "crates/ide-acp" }
+ide-agent-core = { path = "crates/ide-agent-core" }
 ide-agent = { path = "crates/ide-agent" }
 ide-claude = { path = "crates/ide-claude" }
 ide-ci = { path = "crates/ide-ci" }
@@ -140,7 +141,8 @@ ide-acp.workspace = true
 ide-codex.workspace = true
 ide-opencode.workspace = true
 ide-agent.workspace = true
-ide-claude.workspace = true
+# Work orders bound their Claude sessions (E173, phase 15 G5).
+ide-claude = { workspace = true, features = ["orders"] }
 ide-ci.workspace = true
 ide-core.workspace = true
 ide-dap.workspace = true

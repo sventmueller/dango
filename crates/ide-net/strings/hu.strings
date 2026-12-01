@@ -1,0 +1,10 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "A kiadás nem tesz közzé ellenőrzőösszeget, amellyel a letöltés ellenőrizhető lenne.";
+"Das installierte Programm startet nicht: {}" = "A telepített program nem indul el: {}";
+"Der Download ist fehlgeschlagen: {}" = "A letöltés nem sikerült: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "A letöltés nem egyezik az ellenőrzőösszegével, ezért el lett vetve";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Az eszközök mappájába nem sikerült írni: {}";
+"Die Installation wurde abgebrochen." = "A telepítés megszakadt.";
+"{} hat zu lange gebraucht und wurde beendet." = "A(z) {} túl sokáig futott, ezért le lett állítva.";
+"{} ist fehlgeschlagen: {}" = "A(z) {} futása nem sikerült: {}";
+"{} ist nicht installiert." = "A(z) {} nincs telepítve.";

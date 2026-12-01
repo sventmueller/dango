@@ -295,12 +295,12 @@ fn preset_state(
     if let Some(progress) = progress.borrow().get(preset.id).cloned() {
         return (Mark::Busy, progress, Vec::new());
     }
-    let launch = ide_ui_agent::launch_of(&AcpAgent::of_preset(preset), env, std::path::Path::new("/"));
+    let launch = ide_ui_agent::launch_of(&AcpAgent::of_preset(preset), env, &ide_core::home());
     let installs = installs();
     let mut actions = Vec::new();
     let mut mark = Mark::Ready;
     let state = match launch.map(|l| l.origin) {
-        Some(Origin::OnPath) => tf("Bereit · {} im PATH", &[preset.on_path.map_or("", |(name, _)| name)]),
+        Some(Origin::OnPath) => tf("Bereit · {} im PATH", &[preset.on_path.0]),
         Some(Origin::Installed { version, .. }) => {
             let pinned = preset.pinned.version();
             if version != pinned {
@@ -318,7 +318,7 @@ fn preset_state(
         Some(_) => t("Bereit").to_string(),
         None => {
             let claude = preset.id == "claude-acp" && ide_ui_agent::claude_program(env).is_some();
-            let cli = preset.cli_on_path(env).is_some();
+            let cli = preset.cli_on_path(env, &ide_core::home()).is_some();
             let (state, button) = missing(preset, cli, claude);
             mark = if cli && !claude && preset.cli.is_some() {
                 Mark::Partial

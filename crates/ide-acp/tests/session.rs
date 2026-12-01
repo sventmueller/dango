@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ide_acp::test_agent::{COMMAND_OUTPUT, CRASH, SESSION};
-use ide_acp::{Choice, Event, Launch, Session, SessionError};
+use ide_acp::{AgentSession, Choice, Event, Launch, Session, SessionError};
 use ide_process::Supervisor;
 use ide_thread::{
     Decision, EntryKind, Lane, Notice, RequestState, Status, Thread, ThreadId, TodoStatus, ToolOutput, ToolStatus,
@@ -36,14 +36,16 @@ impl Events {
 }
 
 fn launch(scenario: &str, cwd: &Path) -> Launch {
-    Launch::new(
+    let mut launch = Launch::new(
         "acp-test-agent",
         "Test Agent",
         env!("CARGO_BIN_EXE_acp-test-agent"),
         vec![scenario.into()],
         vec![("PATH".into(), "/usr/bin:/bin".into())],
         cwd,
-    )
+    );
+    launch.trusted = true;
+    launch
 }
 
 fn start(launch: Launch) -> (Session, Arc<Events>, Supervisor) {
@@ -601,4 +603,14 @@ fn stopping_a_live_agent_ends_it_once() {
     let_go(session, &events);
     assert_eq!(events.ends(), 1);
     assert!(!events.has(|e| matches!(e, Event::Failed(_))), "a stop is no failure");
+}
+
+#[test]
+fn an_agent_that_cannot_skip_the_projects_configuration_does_not_start_untrusted() {
+    let dir = scratch("acp-untrusted");
+    let mut untrusted = launch("basic", &dir);
+    untrusted.trusted = false;
+    let thread = Thread::new(ThreadId::from("t"), untrusted.agent.clone(), untrusted.cwd.clone());
+    let refused = Session::start(&Supervisor::new(), untrusted, thread, |_| {}).err();
+    assert_eq!(refused, Some(SessionError::Untrusted("Test Agent".into())));
 }

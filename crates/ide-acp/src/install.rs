@@ -1,8 +1,7 @@
-//! Installing an agent into the app's data folder (E5, R8): the version a preset pins, or the exact version a
-//! registry entry names, never an unversioned package. Downloads are checked against their checksum; what has none,
-//! or was not verified with this build, installs only after the user confirmed it. Each agent keeps its previous
-//! version, so an update can be taken back.
-
+//! Installing an agent into the app's data folder (E5, E19): the version a preset pins, or the exact
+//! version a registry entry names, never an unversioned package. Downloads are checked against their checksum; what
+//! has none, or was not verified, installs only after the user confirmed it. Each agent keeps its previous version, so
+//! an update can be taken back.
 use std::fmt;
 use std::fs;
 use std::io;
@@ -93,7 +92,7 @@ pub struct Plan {
     pub version: String,
     /// Where it comes from.
     pub source: Source,
-    /// Whether `make test-integration` verified exactly this combination with this build (E5).
+    /// Whether `make test-integration` verified exactly this combination.
     pub verified: bool,
     /// Whether what is downloaded is checked against a checksum.
     pub checksum: bool,
@@ -104,7 +103,7 @@ pub struct Plan {
 /// Why a registry entry is not installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// Its package names no exact version, so what runs could change at any time (R8).
+    /// Its package names no exact version, so what runs could change at any time.
     Unversioned(String),
     /// It offers nothing for this Mac that this build can install.
     Nothing {
@@ -275,7 +274,7 @@ impl Installs {
 
     /// The app's agents folder.
     pub fn default_root() -> PathBuf {
-        ide_core::paths::data_dir().join("agents")
+        ide_core::data_dir().join("agents")
     }
 
     fn folder(&self, id: &str) -> PathBuf {
@@ -286,11 +285,14 @@ impl Installs {
         self.folder(id).join(version)
     }
 
-    fn state(&self, id: &str) -> State {
-        fs::read(self.folder(id).join("state.json"))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    /// What `state.json` of agent `id` names; an error when it holds something else, which then stays as it is, as
+    /// does every version folder, since one of them is what a rollback needs.
+    fn state(&self, id: &str) -> io::Result<State> {
+        let state = ide_core::atomic_write::read_json(&self.folder(id).join("state.json"));
+        if let Err(error) = &state {
+            ide_core::diag::report("reading an agent's installed versions", error);
+        }
+        Ok(state?.unwrap_or_default())
     }
 
     fn save(&self, id: &str, state: &State) -> io::Result<()> {
@@ -299,7 +301,7 @@ impl Installs {
 
     /// The version in use and its program's full path.
     pub fn current(&self, id: &str) -> Option<(Installed, PathBuf)> {
-        let installed = self.state(id).current?;
+        let installed = self.state(id).ok()?.current?;
         let program = self.version_folder(id, &installed.version).join(&installed.program);
         program.is_file().then_some((installed, program))
     }
@@ -307,13 +309,14 @@ impl Installs {
     /// The version used before the last update, which `rollback` returns to.
     pub fn previous(&self, id: &str) -> Option<Installed> {
         self.state(id)
+            .ok()?
             .previous
             .filter(|p| self.version_folder(id, &p.version).is_dir())
     }
 
     /// Goes back to the previous version; the one left becomes the previous, so the step can be undone.
     pub fn rollback(&self, id: &str) -> io::Result<Installed> {
-        let state = self.state(id);
+        let state = self.state(id)?;
         let previous = self
             .previous(id)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no previous version"))?;
@@ -329,7 +332,7 @@ impl Installs {
 
     /// Makes `installed` the current version, keeps the one before as the previous and removes any older one.
     fn record(&self, id: &str, installed: Installed) -> io::Result<()> {
-        let state = self.state(id);
+        let state = self.state(id)?;
         let previous = match state.current {
             Some(current) if current.version != installed.version => Some(current),
             _ => state.previous.filter(|p| p.version != installed.version),
@@ -535,6 +538,13 @@ impl Installer {
         // A registry entry names both, and the version's folder is emptied before it is filled.
         if let Some(name) = [&plan.id, &plan.version].into_iter().find(|name| !plain_name(name)) {
             return Err(InstallError::Unusable(format!("{name} leaves its folder")));
+        }
+        if self.installs.state(&plan.id).is_err() {
+            let state = self.installs.folder(&plan.id).join("state.json");
+            return Err(InstallError::Unusable(splat_i18n::tf(
+                "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht.",
+                &[&state.display().to_string()],
+            )));
         }
         progress(Progress::Checking);
         if let Some(problem) = self.missing(plan) {

@@ -1271,6 +1271,7 @@ dependencies = [
  "agent-client-protocol",
  "blocking",
  "futures",
+ "ide-agent-core",
  "ide-core",
  "ide-net",
  "ide-process",
@@ -1297,6 +1298,7 @@ version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
  "globset",
+ "ide-claude",
  "ide-core",
  "ide-net",
  "ide-process",
@@ -1313,6 +1315,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-agent-core"
+version = "1.0.7"
+dependencies = [
+ "base64 0.23.1",
+ "ide-core",
+ "ide-process",
+ "ide-thread",
+ "ide-workspace-hack",
+ "serde_json",
+]
+
+[[package]]
 name = "ide-agent-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -1325,8 +1339,8 @@ name = "ide-claude"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-agent-core",
  "ide-core",
- "ide-net",
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
@@ -1555,6 +1569,23 @@ dependencies = [
  "ide-workspace-hack",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ide-ui-common"
+version = "1.0.7"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "ide-core",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-user-notifications",
+ "splat-i18n",
+ "splat-markdown",
 ]
 
 [[package]]
@@ -3719,8 +3750,8 @@ name = "term-ui"
 version = "1.0.7"
 dependencies = [
  "block2",
- "dispatch2",
  "ide-core",
+ "ide-ui-common",
  "ide-vim",
  "ide-workspace-hack",
  "libc",

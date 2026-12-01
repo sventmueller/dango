@@ -1,14 +1,16 @@
 //! The register of agents (E5): the ACP registry's entries, fetched only when the user asks and kept in a cache, and
-//! the agents this build knows itself with the versions it installs.
+//! the agents this build knows itself, each run from its own command on the login shell's PATH outside the workspace
+//! (E22) or else from the version the app installed on the user's word.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ide_net::Net;
 use serde_json::Value;
 
+use crate::install::Installs;
 use crate::sandbox::{Effect, Sandbox};
-use ide_net::Net;
 
 /// Where the registry publishes all its entries in one file.
 pub(crate) const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
@@ -243,7 +245,7 @@ impl Register {
 
     /// Where the last fetched registry is kept.
     pub(crate) fn cache_file() -> PathBuf {
-        ide_core::paths::cache_dir().join("acp-registry.json")
+        ide_core::cache_dir().join("acp-registry.json")
     }
 
     /// The registry as last fetched, and when; nothing before the user first asked for it.
@@ -307,41 +309,51 @@ impl Pinned {
     }
 }
 
-/// An agent this build knows: how to run it if it is already installed, and which version it installs otherwise.
+/// How an agent starts in a workspace that is not trusted (E22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Untrusted {
+    /// Variables that make it skip the project's configuration, hooks and MCP servers.
+    Env(&'static [(&'static str, &'static str)]),
+    /// It has no switch to skip the project's configuration, so it starts only in a trusted workspace.
+    Refused,
+}
+
+/// An agent this build knows: how to run it if it is already there, and which version it installs otherwise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preset {
-    /// The registry's id.
+    /// The registry's id, which threads name as their agent.
     pub id: &'static str,
     /// The name shown.
     pub name: &'static str,
     /// The agent's colour as `#RRGGBB`, where it has one of its own.
     pub colour: Option<&'static str>,
-    /// The agent's own command on the login shell's PATH, preferred when it is there.
-    pub on_path: Option<(&'static str, &'static [&'static str])>,
+    /// The agent's own command and its arguments, found on the login shell's PATH and preferred when it is there.
+    pub on_path: (&'static str, &'static [&'static str]),
     /// The agent's command-line program the adapter needs beside it, when the adapter is a program of its own: the
     /// user may have the program and still lack the adapter.
     pub cli: Option<&'static str>,
     /// What this build installs.
     pub pinned: Pinned,
-    /// Whether `make test-integration` verified the pinned version with this build; until then installing it asks
-    /// for confirmation like any registry entry (E5).
+    /// Whether `make test-integration` verified the pinned version; until then installing it asks for
+    /// confirmation like any registry entry.
     pub verified: bool,
     /// How its sandbox is switched on.
     pub sandbox: Sandbox,
     /// What that sandbox limits.
     pub effect: Effect,
+    /// How it starts in a workspace that is not trusted.
+    pub untrusted: Untrusted,
     /// Whether new threads are offered with it; its threads read either way.
     pub offered: bool,
 }
 
-/// The agents of the plan (E5) with the registry's versions of 2026-11-09; each change to them needs a run of
-/// `make test-integration` against the new version.
+/// The agents of the plan (E5) with the versions this build pins, the registry's of 2026-11-09.
 pub const PRESETS: &[Preset] = &[
     Preset {
         id: "codex-acp",
         name: "Codex",
         colour: None,
-        on_path: Some(("codex-acp", &[])),
+        on_path: ("codex-acp", &[]),
         cli: Some("codex"),
         pinned: Pinned::Npm {
             package: "@agentclientprotocol/codex-acp",
@@ -351,17 +363,18 @@ pub const PRESETS: &[Preset] = &[
             args: &[],
             node_major: None,
         },
-        // codex-acp has no `-s` flag; the mode it starts in carries the sandbox policy of `codex -s workspace-write`.
         verified: false,
+        // codex-acp has no `-s` flag; the mode it starts in carries the sandbox policy of `codex -s workspace-write`.
         sandbox: Sandbox::Env(&[("INITIAL_AGENT_MODE", "workspace-write")]),
         effect: Effect::WorkspaceWrite,
+        untrusted: Untrusted::Refused,
         offered: true,
     },
     Preset {
         id: "gemini",
         name: "Gemini",
         colour: Some("#4796E3"),
-        on_path: Some(("gemini", &["--acp"])),
+        on_path: ("gemini", &["--acp"]),
         cli: None,
         pinned: Pinned::Npm {
             package: "@google/gemini-cli",
@@ -371,11 +384,12 @@ pub const PRESETS: &[Preset] = &[
             args: &["--acp"],
             node_major: Some(20),
         },
+        verified: false,
         // On macOS the default profile, permissive-open, limits writes to the project and leaves reading and the
         // network open.
-        verified: false,
         sandbox: Sandbox::Args(&["--sandbox"]),
         effect: Effect::ProjectWritesOnly,
+        untrusted: Untrusted::Refused,
         // Google ended the sign-in with a personal account for Gemini CLI and points to Antigravity instead.
         offered: false,
     },
@@ -383,7 +397,7 @@ pub const PRESETS: &[Preset] = &[
         id: "antigravity-acp",
         name: "Antigravity",
         colour: None,
-        on_path: Some(("agy", &["acp"])),
+        on_path: ("agy", &["acp"]),
         cli: None,
         pinned: Pinned::Binary {
             version: "1.4.5",
@@ -401,13 +415,15 @@ pub const PRESETS: &[Preset] = &[
         verified: false,
         sandbox: Sandbox::Unavailable,
         effect: Effect::None,
+        // `agy acp` 1.4 gates the workspace's customizations on its own folder trust, which the app cannot set.
+        untrusted: Untrusted::Refused,
         offered: true,
     },
     Preset {
         id: "opencode",
         name: "OpenCode",
         colour: None,
-        on_path: Some(("opencode", &["acp"])),
+        on_path: ("opencode", &["acp"]),
         cli: None,
         pinned: Pinned::Binary {
             version: "2.2.6",
@@ -425,13 +441,14 @@ pub const PRESETS: &[Preset] = &[
         verified: false,
         sandbox: Sandbox::Unavailable,
         effect: Effect::None,
+        untrusted: Untrusted::Env(&OPENCODE_UNTRUSTED),
         offered: true,
     },
     Preset {
         id: "claude-acp",
         name: "Claude (ACP)",
         colour: Some("#D97757"),
-        on_path: Some(("claude-agent-acp", &[])),
+        on_path: ("claude-agent-acp", &[]),
         cli: Some("claude"),
         pinned: Pinned::Binary {
             version: "0.102.0",
@@ -446,26 +463,43 @@ pub const PRESETS: &[Preset] = &[
             cmd: "./claude-agent-acp",
             args: &[],
         },
-        // claude-agent-acp hands `_meta.claudeCode.options` to the Agent SDK; its sandbox covers shell commands only.
         verified: false,
+        // claude-agent-acp hands `_meta.claudeCode.options` to the Agent SDK; its sandbox covers shell commands only.
         sandbox: Sandbox::SessionMeta(
             r#"{"claudeCode":{"options":{"sandbox":{"enabled":true,"failIfUnavailable":true}}}}"#,
         ),
         effect: Effect::ShellCommands,
+        untrusted: Untrusted::Refused,
         offered: true,
     },
 ];
 
+/// The variables OpenCode 2.4 reads to skip the project's `opencode.json`, `.opencode/`, `AGENTS.md` and `.claude/`.
+const OPENCODE_UNTRUSTED: [(&str, &str); 2] = [
+    ("OPENCODE_DISABLE_PROJECT_CONFIG", "true"),
+    ("OPENCODE_DISABLE_CLAUDE_CODE", "true"),
+];
+
 impl Preset {
-    /// Where the program `cli` names is on the login shell's PATH in `env`.
-    pub fn cli_on_path(&self, env: &[(String, String)]) -> Option<PathBuf> {
-        ide_process::tool::which(self.cli?, ide_process::tool::var(env, "PATH"))
+    /// Where the agent's own command is on the login shell's PATH in `env`, outside the workspace at `base`.
+    pub fn command(&self, env: &[(String, String)], base: &Path) -> Option<PathBuf> {
+        ide_process::tool::which_outside(self.on_path.0, ide_process::tool::var(env, "PATH"), base)
     }
 
-    /// Where the agent's own command is on the login shell's PATH in `env`.
-    #[cfg(test)]
-    pub(crate) fn own_command(&self, env: &[(String, String)]) -> Option<PathBuf> {
-        ide_process::tool::which(self.on_path?.0, ide_process::tool::var(env, "PATH"))
+    /// Where the program `cli` names is on the login shell's PATH in `env`, outside the workspace at `base`.
+    pub fn cli_on_path(&self, env: &[(String, String)], base: &Path) -> Option<PathBuf> {
+        ide_process::tool::which_outside(self.cli?, ide_process::tool::var(env, "PATH"), base)
+    }
+
+    /// Where the agent's program is: its own command on the PATH outside `base`, else the version installed in
+    /// `installs`.
+    pub fn program(&self, env: &[(String, String)], base: &Path, installs: &Installs) -> Option<PathBuf> {
+        self.command(env, base).or_else(|| {
+            installs
+                .current(self.id)
+                .map(|(_, program)| program)
+                .filter(|p| !ide_process::tool::lies_in(p, base))
+        })
     }
 }
 
@@ -474,24 +508,59 @@ pub fn preset(id: &str) -> Option<&'static Preset> {
     PRESETS.iter().find(|p| p.id == id)
 }
 
+/// The presets offered for new threads whose program is on the login shell's PATH in `env` outside `base`, or
+/// installed in `installs`.
+pub fn available(env: &[(String, String)], base: &Path, installs: &Installs) -> Vec<&'static Preset> {
+    PRESETS
+        .iter()
+        .filter(|p| p.offered && p.program(env, base, installs).is_some())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
+
+    fn program(dir: &Path, name: &str) -> PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
 
     #[test]
     fn an_adapter_s_own_program_is_found_without_the_adapter() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = ide_core::testing::scratch("acp-cli");
-        let codex = dir.join("codex");
-        std::fs::write(&codex, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let codex = program(&dir, "codex");
         let env = [("PATH".to_string(), format!("/nonexistent:{}", dir.display()))];
         let adapter = preset("codex-acp").unwrap();
-        assert_eq!(adapter.cli_on_path(&env), Some(codex));
-        assert_eq!(adapter.own_command(&env), None, "codex-acp itself is not there");
-        assert_eq!(preset("gemini").unwrap().cli_on_path(&env), None);
+        let elsewhere = Path::new("/nowhere");
+        assert_eq!(adapter.cli_on_path(&env, elsewhere), Some(codex));
+        assert_eq!(adapter.command(&env, elsewhere), None, "codex-acp itself is not there");
+        assert_eq!(preset("gemini").unwrap().cli_on_path(&env, elsewhere), None);
         assert_eq!(preset("claude-acp").unwrap().cli, Some("claude"));
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_offered_agents_on_the_path_outside_the_workspace_are_available() {
+        let dir = ide_core::testing::scratch("acp-available");
+        let bin = dir.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        program(&bin, "agy");
+        program(&bin, "gemini");
+        let env = [("PATH".to_string(), bin.display().to_string())];
+        let installs = Installs::new(dir.join("agents"));
+        let ids: Vec<&str> = available(&env, Path::new("/nowhere"), &installs)
+            .iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(ids, ["antigravity-acp"], "gemini is not offered");
+        assert!(
+            available(&env, &dir, &installs).is_empty(),
+            "a command inside the workspace never runs"
+        );
     }
 
     #[test]

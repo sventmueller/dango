@@ -251,8 +251,8 @@ pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path) -> Opti
     }
     let installs = Installs::new(Installs::default_root());
     match register::preset(&agent.id) {
-        Some(preset) => Launch::of_preset(preset, &installs, env, cwd),
-        None => Launch::installed(&agent.id, &agent.name, &installs, env, cwd),
+        Some(preset) => Launch::of_preset(preset, &installs, env, cwd, false),
+        None => Launch::installed(&agent.id, &agent.name, &installs, env, cwd, false),
     }
 }
 
@@ -268,6 +268,8 @@ impl AgentTab {
     pub(super) fn start_acp(&self, agent: AcpAgent, thread: Thread) {
         let key = self.key;
         let cwd = self.cwd.clone();
+        let trusted =
+            (self.controller()).is_some_and(|controller| ide_ui_common::workspace_host::Trust::is_trusted(&controller));
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
             let env = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
             let codex = crate::codex::launch_for(&agent.id, &env, &cwd);
@@ -277,8 +279,8 @@ impl AgentTab {
                 .then(|| launch_of(&agent, &env, &cwd))
                 .flatten()
                 .map(|mut launch| {
-                    // Sessions start only in a trusted folder, so the project's servers may go over (E22).
-                    launch.mcp_servers = crate::dialogs::mcp_for_launch(&cwd, &env);
+                    launch.trusted = trusted;
+                    launch.mcp_servers = crate::dialogs::mcp_for_launch(&cwd, &env, trusted);
                     launch
                 });
             let missing = (!sdk && launch.is_none()).then(|| availability(&agent, &env, &cwd));

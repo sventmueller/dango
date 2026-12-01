@@ -1,0 +1,10 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "रिलीज़ कोई चेकसम प्रकाशित नहीं करती, जिससे डाउनलोड की जाँच की जा सके।";
+"Das installierte Programm startet nicht: {}" = "इंस्टॉल किया गया प्रोग्राम शुरू नहीं होता : {}";
+"Der Download ist fehlgeschlagen: {}" = "डाउनलोड विफल रहा : {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "डाउनलोड अपने चेकसम से मेल नहीं खाता, इसलिए उसे हटा दिया गया";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "टूल्स का फ़ोल्डर लिखा नहीं जा सका : {}";
+"Die Installation wurde abgebrochen." = "इंस्टॉलेशन रद्द कर दिया गया।";
+"{} hat zu lange gebraucht und wurde beendet." = "{} ने बहुत देर लगाई, इसलिए उसे रोक दिया गया।";
+"{} ist fehlgeschlagen: {}" = "{} विफल रहा : {}";
+"{} ist nicht installiert." = "{} इंस्टॉल नहीं है।";

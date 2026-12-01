@@ -12,11 +12,17 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = ["ide-process/fuzzing", "ide-thread/fuzzing"]
+# The bounds of a work order's session (E173, E191), which only Dango's work orders use (phase 15 G5).
+orders = []
+
 [dependencies]
 splat-i18n.workspace = true
 base64 = "0.23.1"
+ide-agent-core = { path = "../ide-agent-core" }
 ide-core = { path = "../ide-core" }
-ide-net = { path = "../ide-net" }
 ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,5 +1,6 @@
 //! One AI tab: its session, the views showing it, and how session events reach them.
 
+use ide_acp::AgentSession as _;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

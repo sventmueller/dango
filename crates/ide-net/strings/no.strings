@@ -1,0 +1,10 @@
+/* Norwegian Bokmål interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Utgivelsen publiserer ingen sjekksum som nedlastingen kan kontrolleres mot.";
+"Das installierte Programm startet nicht: {}" = "Det installerte programmet starter ikke: {}";
+"Der Download ist fehlgeschlagen: {}" = "Nedlastingen mislyktes: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Nedlastingen samsvarer ikke med sjekksummen og ble forkastet";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Kunne ikke skrive til mappen for verktøy: {}";
+"Die Installation wurde abgebrochen." = "Installeringen ble avbrutt.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} brukte for lang tid og ble stoppet.";
+"{} ist fehlgeschlagen: {}" = "{} mislyktes: {}";
+"{} ist nicht installiert." = "{} er ikke installert.";

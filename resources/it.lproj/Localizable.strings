@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Collaborazione";
 "Planen" = "Pianifica";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Installato. Queste app richiedono ancora l’accesso: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} si avvia solo in uno spazio di lavoro attendibile.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} non è leggibile e resta invariato, così che nessuna versione installata vada persa.";

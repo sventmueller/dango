@@ -1,0 +1,10 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "لا ينشر الإصدار مجموعًا اختباريًا يمكن التحقق من التنزيل بمقارنته به.";
+"Das installierte Programm startet nicht: {}" = "لا يبدأ البرنامج المثبّت: {}";
+"Der Download ist fehlgeschlagen: {}" = "فشل التنزيل: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "لا يطابق التنزيل مجموعه الاختباري، وتم تجاهله";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "تعذّرت الكتابة في مجلد الأدوات: {}";
+"Die Installation wurde abgebrochen." = "تم إلغاء التثبيت.";
+"{} hat zu lange gebraucht und wurde beendet." = "استغرق {} وقتًا طويلًا وتم إيقافه.";
+"{} ist fehlgeschlagen: {}" = "فشل {}: {}";
+"{} ist nicht installiert." = "{} غير مثبّت.";
