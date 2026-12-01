@@ -34,6 +34,7 @@ use splat_i18n::{t, tf};
 use self::form::Row;
 use crate::context::AppContext;
 use crate::util::{activate, guarded, label, ns, set_action, symbol};
+use crate::window::Panel;
 
 pub(crate) use stored_rules::remember as remember_claude_rules;
 
@@ -111,6 +112,24 @@ define_class!(
                     .is_some_and(|b| b.state() == NSControlStateValueOn);
                 self.store(|settings| settings.set(&keys::SHOW_IGNORED_FILES, &on));
                 crate::window::show_ignored_files(&crate::context::app(), on);
+            });
+        }
+
+        #[unsafe(method(ideToggleWorkspaces:))]
+        fn toggle_workspaces(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let on = sender
+                    .and_then(|s| s.downcast_ref::<NSButton>())
+                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                // The windows follow through `settings::on_change`, as for a change from another Mac (E202).
+                self.store(|settings| {
+                    let mut hidden = settings.get(&keys::HIDDEN_PANELS);
+                    hidden.retain(|id| id != Panel::Workspaces.id());
+                    if !on {
+                        hidden.push(Panel::Workspaces.id().to_string());
+                    }
+                    settings.set(&keys::HIDDEN_PANELS, &hidden)
+                });
             });
         }
 
@@ -585,6 +604,17 @@ fn general_view(cx: &AppContext, mtm: MainThreadMarker, controller: &SettingsCon
     files.setToolTip(Some(&ns(t(
         "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet.",
     ))));
+    let workspaces = toggle(
+        t("Arbeitsbereiche in der Seitenleiste"),
+        sel!(ideToggleWorkspaces:),
+        !settings
+            .get(&keys::HIDDEN_PANELS)
+            .iter()
+            .any(|id| id == Panel::Workspaces.id()),
+    );
+    workspaces.setToolTip(Some(&ns(t(
+        "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster.",
+    ))));
     let format_on_save = toggle(
         t("Beim Sichern formatieren"),
         sel!(ideToggleFormatOnSave:),
@@ -613,6 +643,7 @@ fn general_view(cx: &AppContext, mtm: MainThreadMarker, controller: &SettingsCon
         Row::new(mtm, t("Start:"), &reopen),
         Row::new(mtm, t("Tabs:"), &previews),
         Row::new(mtm, t("Dateien:"), &files),
+        Row::new(mtm, t("Fenster:"), &workspaces),
         font_size_row(mtm, controller, settings.get(&keys::FONT_SIZE)),
         interface_font_size_row(mtm, controller, settings.get(&keys::INTERFACE_FONT_SIZE)),
         chat_font_size_row(mtm, controller, settings.get(&ide_ui_agent::CHAT_FONT_SIZE)),

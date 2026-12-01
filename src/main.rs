@@ -34,6 +34,7 @@ mod tests_panel;
 mod updates;
 mod util;
 mod window;
+mod workspaces_panel;
 mod worktrees;
 
 use objc2::MainThreadMarker;

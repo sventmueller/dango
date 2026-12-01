@@ -52,6 +52,16 @@ pub fn source_list_outline(
     scroll
 }
 
+/// Makes `table`, a table view made with [`LIST_FRAME`] or another frame, a source list of one column `id` without a
+/// header, named `name` for VoiceOver, whose one column takes the width; the scroll view that shows it.
+pub fn source_list_table(mtm: MainThreadMarker, table: &NSTableView, id: &str, name: &str) -> Retained<NSScrollView> {
+    one_column(mtm, table, id, name);
+    table.setColumnAutoresizingStyle(NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle);
+    let scroll = scroll(mtm, table);
+    table.sizeLastColumnToFit();
+    scroll
+}
+
 fn one_column(mtm: MainThreadMarker, table: &NSTableView, id: &str, name: &str) -> Retained<NSTableColumn> {
     let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns(id));
     column.setResizingMask(NSTableColumnResizingOptions::AutoresizingMask);

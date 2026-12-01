@@ -23,6 +23,16 @@ impl WindowController {
             .unwrap_or_default()
     }
 
+    /// Whether the activity bar shows the line under the workspaces' symbol.
+    pub(crate) fn workspaces_rule_shown(&self) -> bool {
+        self.ivars()
+            .sidebar
+            .activity
+            .borrow()
+            .as_ref()
+            .is_some_and(ActivityBar::rule_shown)
+    }
+
     /// How many symbols the activity bar has.
     pub(crate) fn activity_button_count(&self) -> usize {
         self.ivars()

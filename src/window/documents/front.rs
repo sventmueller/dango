@@ -94,6 +94,20 @@ impl WindowController {
     /// The window tabs in the order of their tab bars, tab group by tab group.
     pub(in crate::window) fn ordered_tabs(&self) -> Vec<Rc<TabWindow>> {
         let tabs = self.open_tabs();
+        if let Some(away) = self.ivars().workspace.away.borrow().as_ref() {
+            // Off screen the windows are out of their tab group, which kept its order.
+            let mut ordered: Vec<Rc<TabWindow>> = away
+                .tabs()
+                .into_iter()
+                .filter(|kept| tabs.iter().any(|tab| Rc::ptr_eq(tab, kept)))
+                .collect();
+            for tab in &tabs {
+                if !ordered.iter().any(|kept| Rc::ptr_eq(kept, tab)) {
+                    ordered.push(tab.clone());
+                }
+            }
+            return ordered;
+        }
         let by_window: HashMap<*const NSWindow, &Rc<TabWindow>> =
             tabs.iter().map(|tab| (Retained::as_ptr(&tab.window), tab)).collect();
         let mut placed: HashSet<*const NSWindow> = HashSet::with_capacity(tabs.len());
@@ -210,6 +224,12 @@ impl WindowController {
     /// Lists only the tab in front of each tab group in the Window menu and the Dock's menu, so a folder appears once
     /// there however many tabs it has; a tab dragged out into a window of its own stays listed.
     pub(in crate::window) fn list_front_tabs(&self) {
+        if self.is_away() {
+            for tab in self.ivars().documents.tabs.borrow().iter() {
+                tab.window.setExcludedFromWindowsMenu(true);
+            }
+            return;
+        }
         let current = self.current_tab().map(|current| Retained::as_ptr(&current.window));
         // Each group's size and the window in front of it, asked of AppKit once per group.
         let mut fronts: HashMap<*const NSWindowTabGroup, (usize, Option<*const NSWindow>)> = HashMap::new();
@@ -235,6 +255,9 @@ impl WindowController {
 
     /// A window tab closes: its documents go with it; the window goes with its last tab.
     pub(in crate::window) fn tab_closes(&self, tab: &Rc<TabWindow>) {
+        if self.ivars().documents.tabs.borrow().len() == 1 && self.keeps_workspace() {
+            self.empty_in_place_of(tab);
+        }
         let last = self.ivars().documents.tabs.borrow().len() == 1;
         if last {
             self.window_closes();

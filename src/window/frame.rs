@@ -100,6 +100,10 @@ impl WindowController {
     /// Keeps where the window is and how its sidebar looks, for the next time the folder opens, and as the last
     /// window's for a folder that opens for the first time.
     pub(super) fn save_frame(&self) {
+        // Off screen a workspace has the place of its group, not one of its own (E202).
+        if self.is_away() {
+            return;
+        }
         let Some(tab) = self.current_tab() else { return };
         self.remember_sidebar_width(&tab);
         let defaults = NSUserDefaults::standardUserDefaults();

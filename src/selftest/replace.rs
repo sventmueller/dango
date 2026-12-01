@@ -1,7 +1,9 @@
 //! The `replace-folder` scenario (E56): a folder opened in a window that shows another one takes its place. With
 //! unsaved text the window asks first and offers a new window, closing everything, or cancelling; a window that waits
 //! for the answer to a sheet keeps its folder, and so does one whose terminal runs a program until the user agrees to
-//! end it. The question counts every tab of the folder's tab group, and windows of different folders never merge.
+//! end it. The question counts every tab of the folder's tab group, and windows of different folders never merge. It
+//! runs with workspaces off, as every scenario but those of `WITH_WORKSPACES`; on, a folder joins the window instead
+//! (E202).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

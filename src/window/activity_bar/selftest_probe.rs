@@ -37,6 +37,11 @@ impl ActivityBar {
             .collect()
     }
 
+    /// Whether the line under the workspaces' symbol shows.
+    pub(crate) fn rule_shown(&self) -> bool {
+        !self.rule.isHidden()
+    }
+
     pub(crate) fn button_count(&self) -> usize {
         self.buttons.len() + 1
     }

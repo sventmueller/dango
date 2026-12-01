@@ -306,7 +306,11 @@ pub(crate) fn subject(controller: &WindowController, focused: TabId) -> Option<R
         .editors()
         .live()
         .into_iter()
-        .find(|view| crate::editor::tab_of(view) == Some(focused));
+        // Tab ids count per window, so an editor of another window may carry the same one.
+        .find(|view| {
+            crate::editor::tab_of(view) == Some(focused)
+                && view.window().is_some_and(|window| controller.owns_window(&window))
+        });
     editor
         .or_else(|| crate::preview::editor_of(controller, focused))
         .filter(|view| is_markdown(view))

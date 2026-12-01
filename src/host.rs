@@ -172,7 +172,14 @@ impl window::TabsHost for AppHost {
     }
 
     fn select_tab_with_key(&self, window: WindowId, key: &str) -> bool {
-        self::window(window).is_some_and(|c| c.select_tab(key))
+        self::window(window).is_some_and(|c| {
+            let found = c.select_tab(key);
+            // A tab of a workspace off screen comes forward with its workspace (E202).
+            if found && c.is_away() {
+                c.bring_to_front();
+            }
+            found
+        })
     }
 
     fn set_tab_title(&self, window: WindowId, tab: TabId, title: &str) {
@@ -184,6 +191,9 @@ impl window::TabsHost for AppHost {
     fn select_tab(&self, window: WindowId, tab: TabId) {
         if let Some(c) = self::window(window) {
             c.select_tab_by_id(tab);
+            if c.is_away() {
+                c.bring_to_front();
+            }
         }
     }
 

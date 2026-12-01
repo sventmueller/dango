@@ -480,6 +480,25 @@ fn window_menu(mtm: MainThreadMarker, keys: &Keys) -> (Retained<NSMenuItem>, Ret
                 &keys.get("window.nextPanel"),
             ),
             separator(mtm),
+            item(
+                mtm,
+                t("Neuer Arbeitsbereich …"),
+                Some(sel!(ideNewWorkspace:)),
+                &keys.get("workspace.new"),
+            ),
+            item(
+                mtm,
+                t("Nächsten Arbeitsbereich zeigen"),
+                Some(sel!(ideNextWorkspace:)),
+                &keys.get("workspace.next"),
+            ),
+            item(
+                mtm,
+                t("Vorherigen Arbeitsbereich zeigen"),
+                Some(sel!(idePreviousWorkspace:)),
+                &keys.get("workspace.previous"),
+            ),
+            separator(mtm),
             item(mtm, t("Alle nach vorne bringen"), Some(sel!(arrangeInFront:)), ""),
         ]
         .into_iter()

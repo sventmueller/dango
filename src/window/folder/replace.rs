@@ -14,7 +14,7 @@ use crate::window::{WindowController, layout};
 
 /// What replacing a window's folder would lose.
 #[derive(Default)]
-struct Losses {
+pub(in crate::window) struct Losses {
     /// The documents with unsaved changes.
     unsaved: Vec<String>,
     /// The agents and programs that run.
@@ -22,7 +22,7 @@ struct Losses {
 }
 
 impl Losses {
-    fn of(controller: &WindowController) -> Losses {
+    pub(in crate::window) fn of(controller: &WindowController) -> Losses {
         let mut running = ide_ui_agent::running_in(controller);
         running.extend(crate::terminal::running_in(controller));
         running.extend(
@@ -37,12 +37,18 @@ impl Losses {
         }
     }
 
-    fn is_empty(&self) -> bool {
+    pub(in crate::window) fn is_empty(&self) -> bool {
         self.unsaved.is_empty() && self.running.is_empty()
     }
 
+    /// Adds what closing `other` too would lose.
+    pub(in crate::window) fn add(&mut self, other: Losses) {
+        self.unsaved.extend(other.unsaved);
+        self.running.extend(other.running);
+    }
+
     /// What the sheet says is at stake, a line each.
-    fn detail(&self) -> String {
+    pub(in crate::window) fn detail(&self) -> String {
         let mut lines = Vec::new();
         if !self.unsaved.is_empty() {
             lines.push(tf("Ungesicherte Änderungen: {}", &[&self.unsaved.join(", ")]));

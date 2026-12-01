@@ -118,6 +118,38 @@ fn act(control: &NSControl) {
     }
 }
 
+/// The switch of workspaces shows them on and hides their symbol when off, which is what it stores (E202).
+fn workspaces_switch(view: &NSView) {
+    let hidden = || {
+        ide_core::settings::Settings::load_user()
+            .get(&keys::HIDDEN_PANELS)
+            .iter()
+            .any(|id| id == crate::window::Panel::Workspaces.id())
+    };
+    let Some(control) = control_for(view, sel!(ideToggleWorkspaces:)) else {
+        return check("the General tab has the switch of workspaces", false, "");
+    };
+    let button = control.downcast_ref::<NSButton>();
+    let shown_on = button.is_some_and(|b| b.state() == objc2_app_kit::NSControlStateValueOn);
+    let mut steps = Vec::new();
+    for on in [false, true] {
+        if let Some(button) = button {
+            button.setState(if on {
+                objc2_app_kit::NSControlStateValueOn
+            } else {
+                objc2_app_kit::NSControlStateValueOff
+            });
+        }
+        act(&control);
+        steps.push(hidden() != on);
+    }
+    check(
+        "the switch of workspaces shows them on, and stores off and on as their symbol hidden and shown",
+        shown_on && steps.iter().all(|ok| *ok),
+        format!("{steps:?}"),
+    );
+}
+
 fn general() {
     let Some(view) = general_view() else {
         return give_up(NAME, "the settings window has its General tab");
@@ -143,6 +175,7 @@ fn general() {
         wrong.is_empty(),
         wrong.join("; "),
     );
+    workspaces_switch(&view);
     let wrong = tab_view(crate::settings::TERMINAL_TAB).map_or_else(
         || vec!["no Terminal tab".to_string()],
         |terminal| stored_as_shown(&terminal, crate::settings::terminal_switches()),

@@ -182,7 +182,8 @@ impl Panels {
 
     pub(crate) fn show(&self, panel: Panel) {
         self.shown.set(panel);
-        let folder = self.folder.borrow().is_some();
+        // The workspaces panel lists the window's workspaces also without a folder (E202).
+        let folder = self.folder.borrow().is_some() || panel == Panel::Workspaces;
         self.header.setHidden(!folder);
         self.accessory.setHidden(!folder);
         self.header.setStringValue(&ns(&self.heading(panel)));

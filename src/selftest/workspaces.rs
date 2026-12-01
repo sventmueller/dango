@@ -1,0 +1,411 @@
+//! The `workspaces` scenario (E202): the workspaces' symbol stands first with its line under it; a second folder opened
+//! as the user does joins the window as a workspace, which takes the first one's place while that one leaves the screen
+//! with its tabs in their order and what runs in them; the panel lists both, shows another on a click, renames and
+//! orders them; closing all of a workspace's tabs keeps it open without a tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
+//! whole group; switched off, a group comes apart into windows of their own; and a switch in full screen waits for it
+//! to end.
+
+use std::path::{Path, PathBuf};
+
+use objc2::MainThreadMarker;
+use splat_i18n::t;
+
+use super::helpers::{self, wait_until, window_of};
+use super::{check, finish, give_up, snapshot};
+use crate::window::{self, Panel, WindowController, workspaces};
+
+const SCENARIO: &str = "workspaces";
+
+#[derive(Clone)]
+struct Folders {
+    a: PathBuf,
+    b: PathBuf,
+    /// A folder in a window of its own, so that closing the group does not close the app's last window, which quits.
+    c: PathBuf,
+}
+
+fn folder(name: &str) -> PathBuf {
+    let text = format!("// {name}\n");
+    let root = helpers::make_project(name, &[("main.rs", &text)]).unwrap_or_else(|_| helpers::root(name));
+    crate::project::trust(&root);
+    root.canonicalize().unwrap_or(root)
+}
+
+pub(super) fn run() {
+    let folders = Folders {
+        a: folder("workspace-a"),
+        b: folder("workspace-b"),
+        c: folder("workspace-c"),
+    };
+    open(&folders.a);
+    let a = folders.a.clone();
+    wait_until(move || window_of(&a).is_some(), move |_| first(folders));
+}
+
+fn open(folder: &Path) {
+    if let Some(mtm) = MainThreadMarker::new() {
+        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
+    }
+}
+
+fn shown(controller: &WindowController) -> bool {
+    !controller.is_away() && controller.windows_on_screen() > 0
+}
+
+fn rows(controller: &WindowController) -> Vec<String> {
+    controller
+        .workspaces_panel()
+        .map(|panel| panel.row_texts())
+        .unwrap_or_default()
+}
+
+/// The symbol stands first with its line, the panel lists the one folder, and "+" offers folders and a greyed remote.
+fn first(f: Folders) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the first folder opens in a window");
+    };
+    let symbols = a.shown_symbols();
+    check(
+        "the workspaces' symbol stands first, with its line under it",
+        symbols.first() == Some(&Panel::Workspaces) && a.workspaces_rule_shown(),
+        format!("{symbols:?}, line {}", a.workspaces_rule_shown()),
+    );
+    a.activate_panel(Panel::Workspaces);
+    crate::terminal::open_tab(&a, None);
+    let listed = rows(&a);
+    check(
+        "the panel lists the window's one workspace, which shows",
+        listed.len() == 1 && listed[0].starts_with("*workspace-a"),
+        format!("{listed:?}"),
+    );
+    let plus = a.workspaces_panel().map(|panel| (panel.has_plus(), panel.plus_menu()));
+    let (has_plus, items) = plus.unwrap_or_default();
+    let choose = items.iter().any(|(title, on)| title == t("Ordner wählen …") && *on);
+    let remote = items
+        .iter()
+        .any(|(title, on)| title == t("Entfernter Rechner …") && !*on);
+    check(
+        "the title row has \"+\", which offers a folder and the remote workspace greyed",
+        has_plus && choose && remote,
+        format!("{items:?}"),
+    );
+    if let Some(window) = a.window() {
+        snapshot(&window, "workspaces-one");
+    }
+    let tabs = a.tab_titles();
+    let place = a.screen_frame();
+    open(&f.b);
+    let b = f.b.clone();
+    wait_until(
+        move || window_of(&b).is_some_and(|w| shown(&w)),
+        move |_| joined(f, tabs, place),
+    );
+}
+
+/// The second folder joined as a workspace at the first one's place, which left the screen.
+fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>) {
+    let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
+        return give_up(SCENARIO, "both folders have a window");
+    };
+    let (folders, front) = b.workspace_folders();
+    check(
+        "a folder opened as the user does joins the window as a workspace after the one that showed, and shows",
+        folders == [Some(f.a.clone()), Some(f.b.clone())] && front.as_deref() == Some(&*f.b),
+        format!("{folders:?}, showing {front:?}"),
+    );
+    check(
+        "the workspace that showed leaves the screen and the Window menu, and the new one takes its place",
+        a.is_away() && a.windows_on_screen() == 0 && !a.listed_in_window_menu() && b.screen_frame() == place,
+        format!(
+            "away {}, on screen {}, listed {}, {:?} → {:?}",
+            a.is_away(),
+            a.windows_on_screen(),
+            a.listed_in_window_menu(),
+            place,
+            b.screen_frame()
+        ),
+    );
+    let listed = rows(&b);
+    check(
+        "the panel of the new workspace lists both, the new one selected",
+        listed.len() == 2 && listed[0].starts_with("workspace-a") && listed[1].starts_with("*workspace-b"),
+        format!("{listed:?}"),
+    );
+    if let Some(window) = b.window() {
+        snapshot(&window, "workspaces-two");
+    }
+    if let Some(panel) = b.workspaces_panel() {
+        panel.click_row(0);
+    }
+    let probe = f.a.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|w| shown(&w)),
+        move |_| switched_back(f, tabs),
+    );
+}
+
+/// A click on the first row brings it back with its tabs in their order, and what runs in them kept running.
+fn switched_back(f: Folders, tabs: Vec<String>) {
+    let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
+        return give_up(SCENARIO, "both folders have a window");
+    };
+    let now = a.tab_titles();
+    // A terminal's title follows its shell, so the order is read by where the welcome tab stands.
+    let welcome = |titles: &[String]| titles.iter().position(|title| title == t("Willkommen"));
+    check(
+        "a click on a row shows that workspace with its tabs in their order, and the other leaves the screen",
+        shown(&a)
+            && b.is_away()
+            && b.windows_on_screen() == 0
+            && now.len() == tabs.len()
+            && welcome(&now) == welcome(&tabs),
+        format!("tabs {tabs:?} → {now:?}, other away {}", b.is_away()),
+    );
+    check(
+        "the terminal of the workspace off screen kept its tab",
+        now.len() == 2,
+        format!("{now:?}"),
+    );
+    workspaces::rename(&a, "Kunde");
+    let renamed = rows(&a);
+    workspaces::rename(&a, " ");
+    let reset = rows(&a);
+    check(
+        "a workspace takes a name of its own, and an empty one goes back to the folder's",
+        renamed.first().is_some_and(|row| row.starts_with("*Kunde"))
+            && reset.first().is_some_and(|row| row.starts_with("*workspace-a")),
+        format!("{renamed:?} → {reset:?}"),
+    );
+    let moved = a.workspaces_panel().is_some_and(|panel| panel.drop_row(0, 2));
+    let (folders, _) = a.workspace_folders();
+    check(
+        "dragging a row orders the workspaces",
+        moved && folders == [Some(f.b.clone()), Some(f.a.clone())],
+        format!("{folders:?}"),
+    );
+    for id in a.tab_ids() {
+        a.close_tab(id);
+    }
+    let probe = f.a.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|a| a.tab_titles().is_empty()),
+        move |kept| tabs_closed(f, kept),
+    );
+}
+
+/// Closing every tab of a workspace keeps it with the welcome page, in its group and on screen.
+fn tabs_closed(f: Folders, kept: bool) {
+    let Some(a) = window_of(&f.a) else {
+        check(
+            "closing every tab of a workspace keeps the workspace",
+            false,
+            "the workspace closed",
+        );
+        return give_up(SCENARIO, "the workspace stays");
+    };
+    let (folders, front) = a.workspace_folders();
+    check(
+        "closing every tab of a workspace keeps it on screen and in its group, without a tab",
+        kept && shown(&a) && folders.len() == 2 && front.as_deref() == Some(&*f.a),
+        format!("tabs {:?}, {folders:?}, showing {front:?}", a.tab_titles()),
+    );
+    if let Some(window) = a.window() {
+        snapshot(&window, "workspaces-empty");
+    }
+    tab_closed_by(f, Closing::OwnButton);
+}
+
+/// How the last tab of a workspace goes.
+#[derive(Clone, Copy, Debug)]
+enum Closing {
+    /// As the tab's own close button asks its window, which no click on the window's close button tells.
+    OwnButton,
+    /// Its window closes without asking.
+    Dropped,
+}
+
+/// Opens a terminal in the empty workspace and closes its tab `how`; the workspace stays without a tab either way.
+fn tab_closed_by(f: Folders, how: Closing) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the workspace stays");
+    };
+    crate::terminal::open_tab(&a, None);
+    match how {
+        Closing::OwnButton => a.close_front_tab_window(),
+        Closing::Dropped => a.drop_front_tab_window(),
+    }
+    let probe = f.a.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|a| a.tab_titles().is_empty() && shown(&a)),
+        move |kept| {
+            let folders = window_of(&f.a).map(|a| a.workspace_folders().0.len());
+            check(
+                match how {
+                    Closing::OwnButton => "closing the last tab by its own button keeps the workspace without a tab",
+                    Closing::Dropped => "a last tab whose window closes leaves the workspace without a tab",
+                },
+                kept && folders == Some(2),
+                format!("{folders:?} workspaces"),
+            );
+            match how {
+                Closing::OwnButton => tab_closed_by(f, Closing::Dropped),
+                Closing::Dropped => step_on(f),
+            }
+        },
+    );
+}
+
+fn step_on(f: Folders) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the workspace stays");
+    };
+    workspaces::step(&a, 1);
+    let probe = f.b.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|w| shown(&w)),
+        move |stepped| {
+            check("the next workspace shows from the Window menu", stepped, "");
+            remove_hidden(f);
+        },
+    );
+}
+
+/// Removing the workspace off screen closes only it.
+fn remove_hidden(f: Folders) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the first workspace is open");
+    };
+    a.remove_workspace();
+    let (probe_a, probe_b) = (f.a.clone(), f.b.clone());
+    wait_until(
+        move || window_of(&probe_a).is_none() && window_of(&probe_b).is_some_and(|w| shown(&w)),
+        move |removed| {
+            let rows = window_of(&f.b).map(|b| rows(&b)).unwrap_or_default();
+            check(
+                "removing a workspace closes only it, and the other shows alone in the list",
+                removed && rows.len() == 1,
+                format!("{rows:?}"),
+            );
+            open(&f.a);
+            let probe = f.a.clone();
+            wait_until(
+                move || window_of(&probe).is_some_and(|w| shown(&w)),
+                move |_| close_group(f),
+            );
+        },
+    );
+}
+
+/// The close button closes the whole group.
+fn close_group(f: Folders) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the first folder joins again");
+    };
+    let before = a.workspace_folders().0.len();
+    if let Some(mtm) = MainThreadMarker::new() {
+        helpers::open_beside(mtm, &f.c);
+    }
+    let _ = a.click_close_button();
+    let (probe_a, probe_b) = (f.a.clone(), f.b.clone());
+    wait_until(
+        move || window_of(&probe_a).is_none() && window_of(&probe_b).is_none(),
+        move |closed| {
+            check(
+                "the close button closes every workspace of the window",
+                before == 2 && closed,
+                format!(
+                    "{before} workspaces, open {:?}",
+                    window::open_projects(&crate::context::app())
+                ),
+            );
+            open(&f.a);
+            let probe = f.a.clone();
+            wait_until(
+                move || window_of(&probe).is_some(),
+                move |_| {
+                    open(&f.b);
+                    let probe = f.b.clone();
+                    wait_until(
+                        move || window_of(&probe).is_some_and(|w| shown(&w)),
+                        move |_| switch_off(f),
+                    );
+                },
+            );
+        },
+    );
+}
+
+/// Switched off, the group comes apart into two windows and the symbol and its line go; on again, they come back.
+fn switch_off(f: Folders) {
+    let cx = crate::context::app();
+    workspaces::set_enabled(&cx, false);
+    let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
+        return give_up(SCENARIO, "both folders have a window");
+    };
+    check(
+        "switched off, a group comes apart into windows of their own, and the symbol and its line go",
+        shown(&a)
+            && shown(&b)
+            && cx.workspaces().all().is_empty()
+            && !b.shown_symbols().contains(&Panel::Workspaces)
+            && !b.workspaces_rule_shown()
+            && a.screen_frame() != b.screen_frame(),
+        format!(
+            "a shown {}, b shown {}, groups {}, symbols {:?}, line {}",
+            shown(&a),
+            shown(&b),
+            cx.workspaces().all().len(),
+            b.shown_symbols(),
+            b.workspaces_rule_shown()
+        ),
+    );
+    if let Some(window) = b.window() {
+        snapshot(&window, "workspaces-off");
+    }
+    workspaces::set_enabled(&cx, true);
+    check(
+        "switched on again, the symbol and its line come back",
+        b.shown_symbols().first() == Some(&Panel::Workspaces) && b.workspaces_rule_shown(),
+        format!("{:?}", b.shown_symbols()),
+    );
+    let _ = a.click_close_button();
+    let probe = f.a.clone();
+    wait_until(move || window_of(&probe).is_none(), move |_| full_screen(f));
+}
+
+/// A switch in full screen waits for full screen to end, then shows the target in its place; full screen itself is
+/// told by its notification, as `window_commands` does, since the self-test's displays have no spaces of their own.
+fn full_screen(f: Folders) {
+    open(&f.a);
+    let probe = f.a.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|w| shown(&w)),
+        move |_| {
+            let Some(a) = window_of(&f.a) else {
+                return give_up(SCENARIO, "the first folder joins again");
+            };
+            let Some(b) = workspaces::members(&a).into_iter().find(|member| member.id() != a.id()) else {
+                return give_up(SCENARIO, "the first folder joins a group");
+            };
+            a.switch_after_full_screen(&b);
+            if let Some(window) = a.window() {
+                // SAFETY: A notification the window posts itself, with the window as its object.
+                unsafe {
+                    objc2_foundation::NSNotificationCenter::defaultCenter().postNotificationName_object(
+                        crate::util::constant!(objc2_app_kit::NSWindowDidExitFullScreenNotification),
+                        Some(&*window),
+                    );
+                }
+            }
+            check(
+                "a switch in full screen shows the other workspace once full screen has ended",
+                shown(&b) && a.is_away(),
+                format!("b shown {}, a away {}", shown(&b), a.is_away()),
+            );
+            if let Some(window) = b.window() {
+                snapshot(&window, "workspaces-full-screen");
+            }
+            finish(SCENARIO);
+        },
+    );
+}

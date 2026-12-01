@@ -1,0 +1,180 @@
+//! The `workspaces-restore` scenario (E202, E64), run twice in one home: the first launch sets up three workspaces in
+//! one window, the second one renamed and showing, the third one without a tab, the fourth untrusted, and closes the app's last window with
+//! its close button, which quits as in Tapa; the second checks that the group comes back exactly so: its order, the
+//! name, the workspace that shows on screen with the others off screen, the one without a tab still without, and the
+//! untrusted one asking whether to trust its folder only once it shows.
+
+use std::path::{Path, PathBuf};
+
+use objc2::MainThreadMarker;
+
+use super::helpers::{self, wait_until, window_of};
+use super::{check, finish, finish_by, give_up};
+use crate::window::{WindowController, workspaces};
+
+const SCENARIO: &str = "workspaces-restore";
+const NAME: &str = "Kunde";
+
+fn folder(name: &str, trusted: bool) -> PathBuf {
+    let root = helpers::make_project(name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(name));
+    if trusted {
+        crate::project::trust(&root);
+    }
+    root.canonicalize().unwrap_or(root)
+}
+
+fn open(folder: &Path) {
+    if let Some(mtm) = MainThreadMarker::new() {
+        crate::app::open_project(&crate::context::app(), mtm, folder.to_path_buf());
+    }
+}
+
+fn shown(controller: &WindowController) -> bool {
+    !controller.is_away() && controller.windows_on_screen() > 0
+}
+
+pub(super) fn run() {
+    let folders = [
+        folder("kept-a", true),
+        folder("kept-b", true),
+        folder("kept-c", true),
+        folder("kept-untrusted", false),
+    ];
+    if std::env::var("IDE_SELFTEST_LAUNCH").as_deref() == Ok("quit") {
+        set_up(folders, 0);
+    } else {
+        let probe = folders.clone();
+        wait_until(
+            move || probe.iter().all(|folder| window_of(folder).is_some()),
+            move |_| came_back(folders),
+        );
+    }
+}
+
+/// Opens the folders one after the other, each joining the window as a workspace.
+fn set_up(folders: [PathBuf; 4], next: usize) {
+    let Some(folder) = folders.get(next).cloned() else {
+        return arrange(folders);
+    };
+    open(&folder);
+    wait_until(
+        move || window_of(&folder).is_some_and(|w| shown(&w)),
+        move |_| set_up(folders, next + 1),
+    );
+}
+
+/// Names the middle workspace, closes every tab of the last one, shows the middle one and closes the window.
+fn arrange(folders: [PathBuf; 4]) {
+    let [a, b, c, d] = &folders;
+    let (Some(_), Some(b_window), Some(c_window)) = (window_of(a), window_of(b), window_of(c)) else {
+        return give_up(SCENARIO, "each folder joins the window");
+    };
+    for id in c_window.tab_ids() {
+        c_window.close_tab(id);
+    }
+    workspaces::rename(&b_window, NAME);
+    workspaces::show(&b_window);
+    let (order, front) = b_window.workspace_folders();
+    check(
+        "the first launch has the four workspaces in one window, the second one showing",
+        order == [Some(a.clone()), Some(b.clone()), Some(c.clone()), Some(d.clone())] && front.as_deref() == Some(&**b),
+        format!("{order:?}, showing {front:?}"),
+    );
+    let probe = c.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|c| c.tab_titles().is_empty()),
+        move |_| {
+            let Some(b_window) = window_of(&folders[1]) else {
+                return give_up(SCENARIO, "the middle workspace is open");
+            };
+            check(
+                "closing the app's last window quits it",
+                workspaces::closes_app_instead(&b_window),
+                "",
+            );
+            finish_by(SCENARIO, |_| {
+                b_window.click_close_button();
+            });
+        },
+    );
+}
+
+/// The group came back as it was left.
+fn came_back(folders: [PathBuf; 4]) {
+    let [a, b, c, d] = &folders;
+    let (Some(a_window), Some(b_window), Some(c_window), Some(d_window)) =
+        (window_of(a), window_of(b), window_of(c), window_of(d))
+    else {
+        return give_up(SCENARIO, "every workspace comes back");
+    };
+    let (order, front) = b_window.workspace_folders();
+    check(
+        "the workspaces come back in one window in their order",
+        order == [Some(a.clone()), Some(b.clone()), Some(c.clone()), Some(d.clone())],
+        format!("{order:?}"),
+    );
+    check(
+        "the workspace that showed shows again, the others are off screen",
+        front.as_deref() == Some(&**b)
+            && shown(&b_window)
+            && a_window.is_away()
+            && c_window.is_away()
+            && d_window.is_away(),
+        format!(
+            "showing {front:?}, b on screen {}, a away {}, c away {}",
+            shown(&b_window),
+            a_window.is_away(),
+            c_window.is_away()
+        ),
+    );
+    check(
+        "the name the user gave a workspace comes back",
+        workspaces::name_of(&b_window).as_deref() == Some(NAME),
+        format!("{:?}", workspaces::name_of(&b_window)),
+    );
+    check(
+        "a workspace left without a tab comes back without one",
+        c_window.tab_titles().is_empty(),
+        format!("{:?}", c_window.tab_titles()),
+    );
+    let rows = b_window
+        .workspaces_panel()
+        .map(|panel| panel.row_texts())
+        .unwrap_or_default();
+    check(
+        "the panel lists them as they were, the named one showing",
+        rows.len() == 4 && rows[1].starts_with(&format!("*{NAME}")),
+        format!("{rows:?}"),
+    );
+    let asked = |controller: &WindowController| {
+        controller
+            .window()
+            .and_then(|window| window.attachedSheet())
+            .is_some_and(|sheet| sheet.isVisible())
+    };
+    // No sheet shows at all: the workspace that shows asks nothing, and the one off screen must not show its own.
+    let off_screen = MainThreadMarker::new().is_some_and(|mtm| {
+        objc2_app_kit::NSApplication::sharedApplication(mtm)
+            .windows()
+            .iter()
+            .any(|window| window.isSheet() && window.isVisible())
+    });
+    check(
+        "an untrusted workspace off screen shows no question while it is away",
+        !off_screen,
+        "",
+    );
+    workspaces::show(&d_window);
+    let probe = d.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|d| shown(&d) && asked(&d)),
+        move |shown_with_question| {
+            check(
+                "showing an untrusted workspace asks whether to trust its folder",
+                shown_with_question,
+                "",
+            );
+            finish(SCENARIO);
+        },
+    );
+}

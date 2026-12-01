@@ -82,6 +82,7 @@ mod editor_commands;
 mod editor_multi;
 mod editor_scroll;
 mod editor_undo;
+mod ending;
 mod export;
 mod extras;
 mod file_icons;
@@ -130,7 +131,11 @@ mod split;
 mod stacks;
 mod sticky;
 mod stored_rules;
+pub(crate) use ending::{finish, finish_by};
 mod window_commands;
+mod workspaces;
+mod workspaces_full_screen;
+mod workspaces_restore;
 mod worktree;
 mod worktree_git;
 
@@ -186,12 +191,30 @@ pub(crate) fn prepare() {
     term_base::set_home(home.clone());
     ide_ui_common::util::stall::install_reporting_from(snappy::stall_threshold());
     stacks::install(snappy::stall_threshold());
+    if let Ok(name) = std::env::var("IDE_SELFTEST")
+        && !scenarios::WITH_WORKSPACES.contains(&name.as_str())
+    {
+        workspaces_off();
+    }
     if std::env::var_os("IDE_SELFTEST").is_some() && own_defaults(&home).is_none() {
         check(
             "the run keeps its own defaults",
             false,
             "Foundation made no defaults with -[NSUserDefaults _initWithSuiteName:container:]",
         );
+    }
+}
+
+/// Turns workspaces off for a scenario that checks something else, so a folder it opens and a window it closes behave
+/// as before them (E202): with them on, a second folder joins the window and closing the last window quits.
+fn workspaces_off() {
+    let mut settings = ide_core::settings::Settings::load_user();
+    let mut hidden = settings.get(&ide_core::settings::keys::HIDDEN_PANELS);
+    if !hidden.iter().any(|id| id == Panel::Workspaces.id()) {
+        hidden.push(Panel::Workspaces.id().to_string());
+        if let Err(error) = settings.set(&ide_core::settings::keys::HIDDEN_PANELS, &hidden) {
+            crate::diag::report("turning workspaces off for the self-test", error);
+        }
     }
 }
 
@@ -366,7 +389,7 @@ fn probe_window(controller: &window::WindowController) {
         format!("{} pt", seen.sidebar_width),
     );
     check(
-        "the activity bar has six panels and settings",
+        "the activity bar has a symbol per panel and settings",
         seen.activity_buttons == Panel::ALL.len() + SETTINGS_BUTTON,
         format!("{} buttons", seen.activity_buttons),
     );
@@ -462,9 +485,12 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         window::toggle_activity_symbol(&crate::context::app(), panel);
     }
     let (ticked, enabled) = symbol_menu_state(controller, Panel::Ci);
+    // The workspaces' symbol switches workspaces and does not count among the panels' (E202).
     check(
         "the last symbol stays and its item cannot hide it",
-        controller.shown_symbols() == [Panel::Ci] && ticked == [Panel::Ci.title()] && !enabled.contains(&ticked[0]),
+        controller.shown_symbols() == [Panel::Workspaces, Panel::Ci]
+            && ticked == [Panel::Workspaces.title(), Panel::Ci.title()]
+            && !enabled.iter().any(|title| title == Panel::Ci.title()),
         format!(
             "{:?}, ticked {ticked:?}, enabled {enabled:?}",
             controller.shown_symbols()
@@ -491,6 +517,15 @@ fn probe_symbol_menu(controller: &window::WindowController) {
         "every symbol comes back",
         controller.shown_symbols() == Panel::ALL,
         format!("{:?}", controller.shown_symbols()),
+    );
+    window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
+    let off = (controller.shown_symbols(), controller.workspaces_rule_shown());
+    window::toggle_activity_symbol(&crate::context::app(), Panel::Workspaces);
+    let on = (controller.shown_symbols(), controller.workspaces_rule_shown());
+    check(
+        "hiding the workspaces' symbol takes its line with it, and showing it brings both back",
+        !off.0.contains(&Panel::Workspaces) && !off.1 && on.0 == Panel::ALL && on.1,
+        format!("{off:?} → {on:?}"),
     );
 }
 
@@ -874,35 +909,6 @@ fn draw_window(window: &objc2_app_kit::NSWindow, path: &std::path::Path) {
     };
     if let Some(data) = data {
         let _ = std::fs::write(path, data.to_vec());
-    }
-}
-
-pub(crate) fn finish(scenario: &str) {
-    write_report(scenario);
-    let Some(mtm) = MainThreadMarker::new() else { return };
-    let app = NSApplication::sharedApplication(mtm);
-    for window in app.windows().iter() {
-        if let Some(sheet) = window.attachedSheet() {
-            window.endSheet(&sheet);
-        }
-    }
-    // A quit that hangs fails the run with its own exit status instead of the runner's two-minute timeout.
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(10));
-        crate::diag::report("selftest", "the app did not quit within 10 s");
-        std::process::exit(3);
-    });
-    // From a run loop timer, not this dispatch block: while a block of the main queue runs, the queue cannot run the
-    // block with `replyToApplicationShouldTerminate:` that quitting waits for when processes are still running.
-    let object: &objc2::runtime::NSObject = &app;
-    // SAFETY: `terminate:` takes the sender, here none; the run loop retains the application until the call.
-    unsafe {
-        objc2_foundation::NSObjectNSDelayedPerforming::performSelector_withObject_afterDelay(
-            object,
-            objc2::sel!(terminate:),
-            None,
-            0.0,
-        );
     }
 }
 
