@@ -135,11 +135,11 @@ impl Mapper {
         let key = format!("{message}:f{}", self.unnamed);
         let entry = match slot {
             Slot::Text => EntryKind::AgentMessage(AgentMessage {
-                markdown: text.to_string(),
+                markdown: text.into(),
                 streaming: false,
             }),
             Slot::Thought => EntryKind::Thought(Thought {
-                text: text.to_string(),
+                text: text.into(),
                 duration: None,
                 streaming: false,
             }),

@@ -60,14 +60,16 @@ fn choice(value: String, name: String, description: Option<String>) -> OptionCho
 
 /// OpenCode's settings as an ACP agent's: its agents as modes, the model and the model's variants as options.
 pub(crate) fn capabilities(caps: &ide_opencode::Capabilities) -> ide_acp::Capabilities {
-    let mut acp = ide_acp::Capabilities::default();
-    acp.agent = Some((
-        ide_opencode::AGENT.to_string(),
-        Some("OpenCode".to_string()),
-        caps.server_version.clone().unwrap_or_default(),
-    ));
-    acp.load_session = true;
-    acp.images = caps.images();
+    let mut acp = ide_acp::Capabilities {
+        agent: Some((
+            ide_opencode::AGENT.to_string(),
+            Some("OpenCode".to_string()),
+            caps.server_version.clone().unwrap_or_default(),
+        )),
+        load_session: true,
+        images: caps.images(),
+        ..ide_acp::Capabilities::default()
+    };
     acp.modes = caps
         .modes()
         .into_iter()

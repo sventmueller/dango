@@ -340,8 +340,10 @@ mod tests {
     fn an_acp_agent_offers_the_overlays_its_capabilities_allow() {
         let none = listed(&[]);
         assert_eq!(resolve("/btw why", Route::Acp, None, &none), Typed::Text);
-        let mut caps = ide_acp::Capabilities::default();
-        caps.fork = true;
+        let caps = ide_acp::Capabilities {
+            fork: true,
+            ..ide_acp::Capabilities::default()
+        };
         assert_eq!(
             resolve("/btw why", Route::Acp, Some(&caps), &none),
             dialog(Dialog::Aside("why".into()), "why")

@@ -208,18 +208,19 @@ pub(crate) fn capabilities(caps: &ide_codex::Capabilities) -> ide_acp::Capabilit
         });
     }
     options.extend(collaboration(caps));
-    let mut acp = ide_acp::Capabilities::default();
-    acp.agent = Some((
-        ide_codex::AGENT.to_string(),
-        Some("Codex".to_string()),
-        caps.version.map(|v| v.to_string()).unwrap_or_default(),
-    ));
-    acp.load_session = true;
-    acp.images = caps.images();
-    acp.modes = modes;
-    acp.mode = caps.mode().map(str::to_string);
-    acp.options = options;
-    acp
+    ide_acp::Capabilities {
+        agent: Some((
+            ide_codex::AGENT.to_string(),
+            Some("Codex".to_string()),
+            caps.version.map(|v| v.to_string()).unwrap_or_default(),
+        )),
+        load_session: true,
+        images: caps.images(),
+        modes,
+        mode: caps.mode().map(str::to_string),
+        options,
+        ..ide_acp::Capabilities::default()
+    }
 }
 
 /// The collaboration modes Codex lists as an option, under the app's words for those it knows.

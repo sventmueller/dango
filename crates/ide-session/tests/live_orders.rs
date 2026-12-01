@@ -732,7 +732,7 @@ fn last_answer(thread: &Thread) -> String {
         .iter()
         .rev()
         .find_map(|e| match &e.kind {
-            EntryKind::AgentMessage(m) => Some(m.markdown.clone()),
+            EntryKind::AgentMessage(m) => Some(m.markdown.to_string()),
             _ => None,
         })
         .unwrap_or_else(|| "nothing".into())

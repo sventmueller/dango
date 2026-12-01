@@ -336,7 +336,7 @@ fn on_delta(shared: &Shared, streamed: &mut Streamed, delta: Delta) {
                 updates.push(put(
                     &key,
                     EntryKind::AgentMessage(AgentMessage {
-                        markdown: String::new(),
+                        markdown: ide_thread::Text::new(),
                         streaming: true,
                     }),
                 ));
@@ -350,7 +350,7 @@ fn on_delta(shared: &Shared, streamed: &mut Streamed, delta: Delta) {
                 updates.push(put(
                     &key,
                     EntryKind::Thought(Thought {
-                        text: String::new(),
+                        text: ide_thread::Text::new(),
                         duration: None,
                         streaming: true,
                     }),

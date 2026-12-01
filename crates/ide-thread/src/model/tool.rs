@@ -143,7 +143,7 @@ impl ToolCall {
         }
         self.left_out += match &mut self.output {
             Some(ToolOutput::Text(text)) => cut(text),
-            Some(ToolOutput::Terminal { stdout, stderr, .. }) => cut(stdout) + cut(stderr),
+            Some(ToolOutput::Terminal { stdout, stderr, .. }) => cut_text(stdout) + cut(stderr),
             Some(ToolOutput::Diff { hunks, .. }) => {
                 let (lines, added, removed) = cut_hunks(hunks);
                 self.changes_left_out.0 += added;
@@ -190,10 +190,28 @@ fn cut_hunks(hunks: &mut Vec<Hunk>) -> (usize, usize, usize) {
 /// Cuts `text` to its first `OUTPUT_LINES` lines of at most `OUTPUT_LINE` characters, a cut line ending in `…`;
 /// returns how many lines were dropped.
 pub(crate) fn cut(text: &mut String) -> usize {
+    let Some((kept, dropped)) = cut_str(text) else {
+        return 0;
+    };
+    *text = kept;
+    dropped
+}
+
+/// `cut` for a text that streamed in.
+fn cut_text(text: &mut crate::Text) -> usize {
+    let Some((kept, dropped)) = cut_str(text) else {
+        return 0;
+    };
+    *text = kept.into();
+    dropped
+}
+
+/// `text` cut to its first lines, each cut too where too long, and how many lines went; `None` where it fits.
+fn cut_str(text: &str) -> Option<(String, usize)> {
     let long_line = |line: &str| line.chars().nth(OUTPUT_LINE).is_some();
     let total = text.lines().count();
     if total <= OUTPUT_LINES && !text.lines().any(long_line) {
-        return 0;
+        return None;
     }
     let mut kept = String::new();
     for (n, line) in text.lines().take(OUTPUT_LINES).enumerate() {
@@ -208,8 +226,7 @@ pub(crate) fn cut(text: &mut String) -> usize {
         }
     }
     kept.shrink_to_fit();
-    *text = kept;
-    total.saturating_sub(OUTPUT_LINES)
+    Some((kept, total.saturating_sub(OUTPUT_LINES)))
 }
 
 /// The input of a tool call field by field, for the tools whose cards show more than the raw input.
@@ -326,7 +343,7 @@ pub enum ToolOutput {
     /// What a command wrote.
     Terminal {
         /// Its standard output.
-        stdout: String,
+        stdout: crate::Text,
         /// Its standard error.
         stderr: String,
         /// Whether it was stopped before it finished.

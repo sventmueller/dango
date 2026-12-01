@@ -55,6 +55,11 @@ pub enum Notice {
     RateLimit(RateLimit),
     /// The user stopped the turn.
     Interrupted,
+    /// The agent's server stopped the turn for another reason than the user, such as its shutdown.
+    Stopped {
+        /// The server's reason.
+        reason: String,
+    },
     /// The agent refused to rewind the conversation because more than the dropped turn would be lost; the same
     /// rewind fails again, so the session is resumed without it.
     RewindRejected {

@@ -349,7 +349,7 @@ mod tests {
             .iter()
             .map(|e| match &e.kind {
                 ide_thread::EntryKind::UserMessage(m) => m.text.clone(),
-                ide_thread::EntryKind::AgentMessage(m) => m.markdown.clone(),
+                ide_thread::EntryKind::AgentMessage(m) => m.markdown.to_string(),
                 other => format!("{other:?}"),
             })
             .collect();

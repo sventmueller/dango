@@ -106,7 +106,7 @@ pub(super) fn run(input: &Value, context: &Context<'_>) -> Result<Outcome, ToolN
         content,
         is_error: !matches!(ending, Ending::Code(0)) || stopped.is_some(),
         output: Some(ToolOutput::Terminal {
-            stdout,
+            stdout: stdout.into(),
             stderr,
             interrupted: stopped.is_some(),
         }),
@@ -198,7 +198,7 @@ mod tests {
                 stdout,
                 stderr,
                 interrupted,
-            }) => (stdout.clone(), stderr.clone(), *interrupted),
+            }) => (stdout.to_string(), stderr.clone(), *interrupted),
             other => panic!("{other:?}"),
         }
     }

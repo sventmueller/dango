@@ -76,13 +76,16 @@ pub enum BackgroundKind {
     Other(String),
 }
 
+/// How many bytes of output streamed into a tool call or a background item stay, its end.
+pub const STREAMED_OUTPUT: usize = 512 * 1024;
+
 /// The latest output of a background item, as far as the app has it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OutputTail {
     /// The file the agent writes the whole output to.
     pub path: Option<String>,
     /// The end of the output as last fetched.
-    pub text: Option<String>,
+    pub text: Option<crate::Text>,
     /// The size of the whole output in bytes.
     pub total_bytes: Option<u64>,
     /// Whether `text` holds only the end of it.
