@@ -80,7 +80,7 @@ impl Keychain {
 
     /// The keychain items of this build of the app, named like its data folders.
     pub fn of_app() -> Keychain {
-        Keychain::new(ide_core::paths::identity())
+        Keychain::new(ide_core::identity::identity().keychain_service())
     }
 }
 
@@ -315,6 +315,9 @@ mod tests {
     #[test]
     fn the_apps_keychain_is_named_like_its_data_folders() {
         assert_eq!(Keychain::new("com.example.ide").service, "com.example.ide");
-        assert_eq!(Keychain::of_app().service, ide_core::paths::identity());
+        assert_eq!(
+            Keychain::of_app().service,
+            ide_core::identity::identity().keychain_service()
+        );
     }
 }

@@ -154,7 +154,10 @@ fn the_handshake_runs_in_order_and_opens_the_thread() {
     );
     let sent = run.sent();
     assert!(sent.iter().all(|m| m.get("jsonrpc").is_none()), "{sent:?}");
-    assert_eq!(sent[0]["params"]["clientInfo"]["name"], ide_product::NAME);
+    assert_eq!(
+        sent[0]["params"]["clientInfo"]["name"],
+        ide_core::identity::identity().name
+    );
     assert_eq!(
         sent[3]["params"]["cwd"],
         run.session.capabilities().cwd.unwrap().to_string_lossy().as_ref()

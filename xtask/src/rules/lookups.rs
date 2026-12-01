@@ -70,7 +70,7 @@ impl Lookups {
 
 /// Whether the ratchets count the code of the file at `relative`: the app's and the UI crates'.
 fn in_scope(relative: &str) -> bool {
-    relative.starts_with("src/") || relative.starts_with("crates/ide-ui-")
+    relative.starts_with("src/") || super::in_app_ui_crate(relative)
 }
 
 /// The lookups of the app context and the UI crates' state in `ws`.
@@ -370,10 +370,10 @@ mod tests {
                    fn open() { with_hub(|h| h.open()); }\n";
         let tabs = "use super::host::state;\nfn a(panel: &Panel) { state(); panel.state(); button.state(); }\n";
         let ws = snippets(&[
-            ("crates/ide-ui-x/src/lib.rs", lib),
-            ("crates/ide-ui-x/src/host.rs", host),
-            ("crates/ide-ui-x/src/hub.rs", hub),
-            ("crates/ide-ui-x/src/tabs.rs", tabs),
+            ("crates/ide-ui-export/src/lib.rs", lib),
+            ("crates/ide-ui-export/src/host.rs", host),
+            ("crates/ide-ui-export/src/hub.rs", hub),
+            ("crates/ide-ui-export/src/tabs.rs", tabs),
         ]);
         assert_eq!(count(&ws).state, counts(&[("host", 4), ("funnels", 3)]));
     }

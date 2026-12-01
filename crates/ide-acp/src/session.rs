@@ -801,7 +801,7 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
         // Unguarded, as the v1 guard turns an agent of another protocol version into an error that names the
         // version only in its text; `initialize` checks the version itself.
         Builder::new(Client)
-            .name(ide_product::NAME)
+            .name(ide_core::identity::identity().name.as_str())
             .on_receive_notification(
                 async move |notification: acp::SessionNotification, _cx| {
                     updates.on_update(notification);
@@ -837,8 +837,10 @@ fn connect(shared: Arc<Shared>, stdin: ChildStdin, stdout: ChildStdout, closed: 
 }
 
 async fn initialize(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), SessionError> {
-    let request = acp::InitializeRequest::new(ProtocolVersion::V1)
-        .client_info(acp::Implementation::new(ide_product::NAME, ide_product::VERSION));
+    let request = acp::InitializeRequest::new(ProtocolVersion::V1).client_info(acp::Implementation::new(
+        &ide_core::identity::identity().name,
+        &ide_core::identity::identity().version,
+    ));
     let response = within(INITIALIZE, connection.send_request(request).block_task())
         .await
         .ok_or(SessionError::Timeout("initialize"))?

@@ -147,7 +147,7 @@ pub(crate) fn problem(
             t("Anmeldung nötig").to_string(),
             tf(
                 "Melde dich im Terminal mit „claude“ an; {} liest und speichert keine Zugangsdaten.",
-                &[ide_product::NAME],
+                &[&ide_core::identity::identity().name],
             ),
         ),
         Problem::Start(why) => (

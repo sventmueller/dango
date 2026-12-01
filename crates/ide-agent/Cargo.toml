@@ -24,7 +24,6 @@ base64 = "0.23.1"
 globset = "0.4.22"
 ide-core = { path = "../ide-core" }
 ide-process = { path = "../ide-process" }
-ide-product = { path = "../ide-product" }
 ide-project = { path = "../ide-project" }
 ide-thread = { path = "../ide-thread" }
 ignore = "0.4.35"

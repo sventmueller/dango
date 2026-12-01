@@ -10,6 +10,7 @@ pub mod atomic_write;
 mod cancel;
 pub mod diag;
 pub mod explain;
+pub mod identity;
 pub mod keymap;
 pub mod lane;
 pub mod layout;

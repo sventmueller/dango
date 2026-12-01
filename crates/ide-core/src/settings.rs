@@ -563,7 +563,7 @@ mod tests {
     fn a_project_wins_only_where_the_setting_allows_it() {
         let dir = scratch("layers");
         let root = dir.join("project");
-        let project_settings = root.join(ide_product::PROJECT_DIR);
+        let project_settings = root.join(&crate::identity::identity().project_dir);
         std::fs::create_dir_all(&project_settings).unwrap();
         std::fs::write(
             project_settings.join("settings.json"),

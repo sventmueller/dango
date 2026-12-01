@@ -1,6 +1,8 @@
 //! The checks that keep the code's shape as E98 wants it: no Rust file over a thousand lines, and models of panels and
 //! tabs that know nothing of AppKit and keep their fields to themselves. The models are read as syntax trees
-//! (`crate::source`), so comments, strings and unit tests do not count.
+//! (`crate::source`), so comments, strings and unit tests do not count. It also runs the ratchets on the shape of
+//! types (`crate::shape`) and on unused dependencies (`crate::deps`), and the gate of the shared crates
+//! (`crate::shared`).
 
 use proc_macro2::{TokenStream, TokenTree};
 
@@ -15,10 +17,33 @@ pub(crate) const MAX_LINES: usize = 1000;
 const MODEL_PUB_FIELDS: usize = 221;
 
 pub(crate) fn check() -> Result<(), String> {
-    let ws = Workspace::load(&root(), &[""])?;
-    let (summary, problems) = review(&ws);
+    let root = root();
+    let ws = Workspace::load(&root, &[""])?;
+    let (summary, mut problems) = review(&ws);
+    let files: Vec<(&str, &str)> = ws
+        .files
+        .iter()
+        .filter(|s| {
+            ["src/", "crates/", "xtask/"]
+                .iter()
+                .any(|top| s.relative.starts_with(top))
+        })
+        .map(|s| (s.relative.as_str(), s.text.as_str()))
+        .collect();
+    let (wide, shape) = crate::shape::check(&files);
+    problems.extend(shape);
+    let metadata = crate::deps::metadata()?;
+    let (unused, deps) = crate::deps::check(&metadata)?;
+    problems.extend(deps);
+    let (shared, gate) = crate::shared::review(&crate::shared::members(&metadata, &root), &ws);
+    problems.extend(gate);
     if problems.is_empty() {
-        println!("{summary}");
+        println!(
+            "{summary}; {wide} types over {} methods or {} fields and {unused} unused dependencies, all known; \
+             {shared} shared crates free of the product",
+            crate::shape::MOST_METHODS,
+            crate::shape::MOST_FIELDS
+        );
         Ok(())
     } else {
         Err(problems.join("\n"))

@@ -28,7 +28,7 @@ pub(crate) fn client(client: Client<'_>) -> ureq::Agent {
         .tls_config(tls)
         .https_only(client.https_only)
         .http_status_as_error(client.status_as_error)
-        .user_agent(format!("{} ({})", ide_product::NAME, client.purpose))
+        .user_agent(format!("{} ({})", ide_core::identity::identity().name, client.purpose))
         .timeout_connect(Some(client.connect))
         .timeout_per_read(Some(client.read))
         .build()
