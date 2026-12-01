@@ -70,7 +70,12 @@ pub(super) fn first_shown(panel: Panel, hidden: &[Panel]) -> Panel {
     if !hidden.contains(&panel) {
         return panel;
     }
-    Panel::ALL.into_iter().find(|p| !hidden.contains(p)).unwrap_or(panel)
+    // A folder's panels come before the workspaces', which a hidden panel does not give way to (E202).
+    let mut candidates = Panel::ALL
+        .into_iter()
+        .filter(|p| *p != Panel::Workspaces)
+        .chain([Panel::Workspaces]);
+    candidates.find(|p| !hidden.contains(p)).unwrap_or(panel)
 }
 
 impl WindowController {
@@ -130,6 +135,7 @@ impl WindowController {
         *state.activity.borrow_mut() = Some(activity);
         *state.panels.borrow_mut() = Some(panels);
         *state.view.borrow_mut() = Some(sidebar_view);
+        self.install_workspaces_panel();
     }
 
     /// Keeps the activity bar, held at its width by `width`, at the interface size, and the sidebar in front as wide as
@@ -210,6 +216,7 @@ impl WindowController {
         if let Some(panels) = self.ivars().sidebar.panels.borrow().as_ref() {
             panels.set_project(self.project().as_deref());
         }
+        self.install_workspaces_panel();
     }
 
     /// The width of the panel beside the activity bar, as the user left it.
@@ -288,6 +295,9 @@ impl WindowController {
 
     /// Shows `panel`, opening the sidebar if it is closed; the panel that already shows stays open (E61).
     pub(crate) fn activate_panel(&self, panel: Panel) {
+        if panel == Panel::Workspaces && !super::workspaces::enabled() {
+            return;
+        }
         let _interval = ide_process::signpost::begin(ide_process::signpost::name!("panel"));
         self.mark_action();
         if !self.panel_open() {
@@ -325,6 +335,7 @@ impl WindowController {
             Some(Panel::Containers) => crate::containers_panel::shown(self),
             Some(Panel::Debug) => crate::debug::shown(self),
             Some(Panel::Ci) => crate::ci_panel::shown(self),
+            Some(Panel::Workspaces) => self.refresh_workspaces_panel(),
             _ => {}
         }
     }

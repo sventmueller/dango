@@ -42,7 +42,14 @@ impl WindowController {
             } else {
                 NSControlStateValueOff
             });
-            return !shown || hidden.len() + 1 < Panel::ALL.len();
+            let panels_hidden = hidden.iter().filter(|p| **p != Panel::Workspaces).count();
+            return !shown || item.tag() == Panel::Workspaces.tag() || panels_hidden + 1 < Panel::ALL.len() - 1;
+        }
+        if action == Some(sel!(ideNewWorkspace:)) {
+            return super::workspaces::enabled();
+        }
+        if action == Some(sel!(ideNextWorkspace:)) || action == Some(sel!(idePreviousWorkspace:)) {
+            return super::workspaces::enabled() && self.context().workspaces().of(self.id()).len() > 1;
         }
         if action == Some(sel!(ideQuickOpen:)) || action == Some(sel!(ideSearchProject:)) {
             return self.has_workspace();

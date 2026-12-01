@@ -13,6 +13,8 @@ use splat_i18n::t;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it")]
 pub enum Panel {
+    /// The folder windows that share one place on screen (E202).
+    Workspaces,
     Files,
     Search,
     Agents,
@@ -27,7 +29,8 @@ pub enum Panel {
 
 impl Panel {
     /// Every panel in the activity bar's order.
-    pub const ALL: [Panel; 9] = [
+    pub const ALL: [Panel; 10] = [
+        Panel::Workspaces,
         Panel::Files,
         Panel::Search,
         Panel::Agents,
@@ -51,6 +54,7 @@ impl Panel {
             Panel::Tests => 7,
             Panel::Containers => 8,
             Panel::Leitstand => 9,
+            Panel::Workspaces => 10,
         }
     }
 
@@ -71,6 +75,7 @@ impl Panel {
             Panel::Tests => t("Tests"),
             Panel::Containers => t("Container"),
             Panel::Leitstand => t("Software Factory"),
+            Panel::Workspaces => t("Arbeitsbereiche"),
         }
     }
 
@@ -86,6 +91,7 @@ impl Panel {
             Panel::Tests => "tests",
             Panel::Containers => "containers",
             Panel::Leitstand => "leitstand",
+            Panel::Workspaces => "workspaces",
         }
     }
 
@@ -101,6 +107,7 @@ impl Panel {
             Panel::Tests => "checklist",
             Panel::Containers => "shippingbox",
             Panel::Leitstand => crate::util::FACTORY_SYMBOL,
+            Panel::Workspaces => "square.stack",
         }
     }
 }

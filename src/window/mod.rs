@@ -33,6 +33,7 @@ mod ticks;
 pub(crate) mod toolbar;
 mod validate;
 mod welcome;
+pub(crate) mod workspaces;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -95,6 +96,7 @@ pub(crate) struct Ivars {
     /// Whether all tabs of the window close at once, whose layout was kept before the first went.
     closing: Cell<bool>,
     ticks: ticks::Ticks,
+    workspace: workspaces::State,
 }
 
 define_class!(
@@ -147,6 +149,7 @@ define_class!(
                     tab.clear_above_sidebar(true);
                 }
                 self.follow_toolbar();
+                self.full_screen_entered();
             });
         }
 
@@ -161,12 +164,20 @@ define_class!(
 
         #[unsafe(method(windowDidExitFullScreen:))]
         fn did_exit_full_screen(&self, _notification: &NSNotification) {
-            guarded((), || self.follow_toolbar());
+            guarded((), || {
+                self.follow_toolbar();
+                self.full_screen_ended();
+            });
         }
 
         #[unsafe(method(windowShouldClose:))]
         fn should_close(&self, window: &NSWindow) -> bool {
             guarded(true, || match self.tab_of_window(window) {
+                Some(_) if workspaces::closes_group_instead(self, window) => false,
+                Some(tab) if self.is_last_tab() && self.keeps_workspace() => {
+                    self.empty_last_tab(&tab);
+                    false
+                }
                 Some(tab) => {
                     let weak = objc2::rc::Weak::from(window);
                     let close: documents::Close = Rc::new(move |_: &WindowController| {
@@ -318,6 +329,21 @@ define_class!(
                     toggle_activity_symbol(self.context(), panel);
                 }
             });
+        }
+
+        #[unsafe(method(ideNewWorkspace:))]
+        fn new_workspace_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || workspaces::ask_for_folder(self));
+        }
+
+        #[unsafe(method(ideNextWorkspace:))]
+        fn next_workspace_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || workspaces::step(self, 1));
+        }
+
+        #[unsafe(method(idePreviousWorkspace:))]
+        fn previous_workspace_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || workspaces::step(self, -1));
         }
 
         #[unsafe(method(ideToggleInspector:))]
@@ -687,6 +713,19 @@ impl WindowController {
         controller
     }
 
+    /// A window for `project` that does not show, as a launch puts back a workspace off screen (E202).
+    pub(crate) fn open_hidden(
+        cx: &Rc<AppContext>,
+        mtm: MainThreadMarker,
+        project: Option<PathBuf>,
+    ) -> Retained<WindowController> {
+        new_tab_button::install();
+        let controller = WindowController::new(cx, mtm, project);
+        agent_choices::refresh(controller.context());
+        crate::session::changed();
+        controller
+    }
+
     /// A window for `project` with its first tab, among the open ones before its folder loads.
     fn new(cx: &Rc<AppContext>, mtm: MainThreadMarker, project: Option<PathBuf>) -> Retained<WindowController> {
         let ivars = Ivars {
@@ -700,6 +739,7 @@ impl WindowController {
             closed: Cell::default(),
             closing: Cell::default(),
             ticks: ticks::Ticks::default(),
+            workspace: workspaces::State::default(),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -733,9 +773,25 @@ impl WindowController {
         *self.ivars().notice.borrow_mut() = Some((note, text.to_string()));
     }
 
-    /// Closes the tabs of the window in front once each of their documents agrees, asked one after the other; one
-    /// that refuses keeps them all. The layout is the one before the first tab closed.
+    /// Closes the window, and with it the other workspaces of its group (E202).
     fn close_window(&self) {
+        if workspaces::closes_app_instead(self) {
+            return workspaces::quit(self);
+        }
+        if !self.close_group() {
+            self.close_window_alone();
+        }
+    }
+
+    /// Closes the window's tabs, but not the other workspaces of its group.
+    fn close_window_alone(&self) {
+        self.close_window_with(Vec::new());
+    }
+
+    /// Closes the tabs of the window in front once each of their documents agrees, asked one after the other; one
+    /// that refuses keeps them all, and `others`, workspaces of its group off screen, close quietly once all agreed.
+    /// The layout is the one before the first tab closed.
+    fn close_window_with(&self, others: Vec<Retained<WindowController>>) {
         self.finish_restoring();
         let Some(current) = self.current_tab() else { return };
         let windows: Vec<Retained<NSWindow>> = current
@@ -750,7 +806,12 @@ impl WindowController {
             .collect();
         let weak: Vec<objc2::rc::Weak<NSWindow>> =
             windows.iter().map(|window| objc2::rc::Weak::from(&**window)).collect();
-        let close: documents::Close = Rc::new(move |controller: &WindowController| controller.close_windows(&weak));
+        let close: documents::Close = Rc::new(move |controller: &WindowController| {
+            for other in &others {
+                other.close_quietly();
+            }
+            controller.close_windows(&weak);
+        });
         if !self.context().leitstand().may_close(self.context(), self, self.mtm())
             || !self.documents_may_close(&documents::ids_of(&documents), Rc::clone(&close))
         {
@@ -763,12 +824,17 @@ impl WindowController {
     fn close_windows(&self, windows: &[objc2::rc::Weak<NSWindow>]) {
         layout::save(self);
         let _closing = FlagGuard::raise(&self.ivars().closing);
+        let _window = FlagGuard::raise(&self.ivars().workspace.closing_window);
         for window in windows.iter().filter_map(objc2::rc::Weak::load) {
             window.close();
         }
     }
 
+    /// Brings the window to the front, as the workspace that shows if it is off screen (E202).
     pub(crate) fn bring_to_front(&self) {
+        if self.is_away() {
+            return workspaces::show(self);
+        }
         if let Some(window) = self.window() {
             window.makeKeyAndOrderFront(None);
         }
@@ -795,6 +861,7 @@ impl WindowController {
         self.save_frame();
         self.ivars().closed.set(true);
         self.folder_closes();
+        self.leave_group();
         main_soon_unregister(self.id());
     }
 

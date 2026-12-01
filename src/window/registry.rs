@@ -42,9 +42,14 @@ pub(crate) fn tree_listed(root: &Path, listings: &[Listing]) {
 /// that shows stays.
 pub(crate) fn toggle_activity_symbol(cx: &AppContext, panel: Panel) {
     let mut hidden = activity_bar::hidden();
+    if panel == Panel::Workspaces {
+        return super::workspaces::set_enabled(cx, hidden.contains(&panel));
+    }
+    // The workspaces' symbol switches workspaces on and off, and does not count among the panels' (E202).
+    let panels_hidden = hidden.iter().filter(|p| **p != Panel::Workspaces).count();
     if hidden.contains(&panel) {
         hidden.retain(|p| *p != panel);
-    } else if hidden.len() + 1 < Panel::ALL.len() {
+    } else if panels_hidden + 1 < Panel::ALL.len() - 1 {
         hidden.push(panel);
     } else {
         return;
@@ -111,14 +116,36 @@ pub(crate) fn for_project(root: &Path) -> Option<Retained<WindowController>> {
         .find(|w| w.project_root().as_deref() == Some(root))
 }
 
-/// What each open window shows, in the order they opened, for the next launch.
+/// What each open window shows, in the order they opened, for the next launch; the workspaces of a group follow one
+/// another in its order, each with its group's place among the groups (E202).
 pub(crate) fn records(cx: &AppContext) -> Vec<crate::session::WindowRecord> {
-    cx.windows()
-        .all()
-        .iter()
-        .filter(|w| !w.ivars().closed.get())
-        .map(|w| w.record())
-        .collect()
+    let open: Vec<Retained<WindowController>> = cx.windows().all().into_iter().filter(|w| !w.is_closed()).collect();
+    let groups = cx.workspaces().all();
+    let mut placed: Vec<u64> = Vec::with_capacity(open.len());
+    let mut records = Vec::with_capacity(open.len());
+    for window in &open {
+        let id = window.id().get();
+        if placed.contains(&id) {
+            continue;
+        }
+        let Some(index) = groups.iter().position(|group| group.contains(id)) else {
+            placed.push(id);
+            records.push(window.record());
+            continue;
+        };
+        let group = &groups[index];
+        for member in group.members() {
+            if let Some(controller) = open.iter().find(|w| w.id().get() == member.id) {
+                placed.push(member.id);
+                let mut record = controller.record();
+                record.group = Some(index);
+                record.name = member.name.clone();
+                record.shown = group.selected() == Some(member.id);
+                records.push(record);
+            }
+        }
+    }
+    records
 }
 
 #[cfg(feature = "selftest")]

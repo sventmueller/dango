@@ -16,6 +16,7 @@ use ide_core::LockIgnoringPoison;
 use ide_core::settings::{Settings, State, keys, remembered};
 use ide_document::recovery::{Pending, Recovery, RecoveryId};
 use objc2::MainThreadMarker;
+use objc2::rc::Retained;
 use serde::{Deserialize, Serialize};
 use splat_i18n::{t, tf};
 
@@ -39,6 +40,15 @@ pub(crate) struct WindowRecord {
     pub(crate) tabs: Vec<TabRecord>,
     /// The tab in front, as an index into `tabs`.
     pub(crate) selected: Option<usize>,
+    /// The group of workspaces the window was one of, by its place among the groups (E202).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<usize>,
+    /// The name the user gave the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) name: Option<String>,
+    /// Whether it was the workspace of its group that showed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) shown: bool,
 }
 
 /// A tab that comes back at the next launch.
@@ -160,9 +170,22 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
         font_size: settings.get(&keys::FONT_SIZE),
         files: Vec::new(),
     };
+    // Workspaces that did not show come back off screen, in their groups, while workspaces are on (E202).
+    let grouping = crate::window::workspaces::enabled();
+    let mut members = Vec::new();
     for window in &windows {
-        restore.window(cx, mtm, window);
+        let hidden = grouping && window.group.is_some() && !window.shown;
+        let controller = restore.window(cx, mtm, window, hidden);
+        if grouping && let Some(group) = window.group {
+            members.push(crate::window::workspaces::Restored {
+                group,
+                shown: window.shown,
+                name: window.name.clone(),
+                controller,
+            });
+        }
     }
+    crate::window::workspaces::put_back(cx, members);
     if !restore.files.is_empty() {
         let files = restore.files;
         main_on_run_loop(move || crate::editor::check_recovered(&files));
@@ -198,17 +221,31 @@ struct Restore {
 impl Restore {
     /// Opens the window of `record`: the folder's tabs, an editor's copy in place of its file, then the
     /// record's other editors and copies, such as untitled ones, in tabs of their own.
-    fn window(&mut self, cx: &Rc<AppContext>, mtm: MainThreadMarker, record: &WindowRecord) {
+    /// A workspace off screen, `hidden`, opens without showing. The window.
+    fn window(
+        &mut self,
+        cx: &Rc<AppContext>,
+        mtm: MainThreadMarker,
+        record: &WindowRecord,
+        hidden: bool,
+    ) -> Retained<WindowController> {
         let shown = record
             .project
             .as_deref()
             .and_then(|root| cx.windows().find(|w| w.project_root().as_deref() == Some(root)));
-        let controller = shown.unwrap_or_else(|| WindowController::open_new(cx, mtm, record.project.clone()));
+        let controller = shown.unwrap_or_else(|| {
+            if hidden {
+                WindowController::open_hidden(cx, mtm, record.project.clone())
+            } else {
+                WindowController::open_new(cx, mtm, record.project.clone())
+            }
+        });
         let layout = self.reopen && record.project.is_some();
         if record.tabs.is_empty() && !layout {
-            return;
+            return controller;
         }
         controller.restore_editor_tabs(|| self.tabs(&controller, record, layout));
+        controller
     }
 
     fn tabs(&mut self, controller: &WindowController, record: &WindowRecord, layout: bool) {
@@ -243,7 +280,8 @@ impl Restore {
             };
             opened.push(id);
         }
-        if controller.tab_ids().is_empty() {
+        // A workspace that had no tab open stays so (E202).
+        if controller.tab_ids().is_empty() && !(layout && crate::window::workspaces::enabled()) {
             controller.open_welcome();
         }
         if let Some(id) = record.selected.and_then(|index| opened.get(index).copied().flatten()) {
@@ -361,6 +399,7 @@ fn plan(
         });
         if gone {
             record.project = None;
+            record.group = None;
         }
         let editors = record.tabs.iter().any(|tab| matches!(tab, TabRecord::Editor { .. }));
         let copied = record
@@ -387,7 +426,7 @@ fn plan(
             None => windows.push(WindowRecord {
                 project,
                 tabs: vec![tab],
-                selected: None,
+                ..WindowRecord::default()
             }),
         }
     }
@@ -435,6 +474,7 @@ mod tests {
             project: project.map(PathBuf::from),
             tabs,
             selected,
+            ..WindowRecord::default()
         }
     }
 
@@ -530,6 +570,35 @@ mod tests {
         let json = serde_json::to_value(&records).unwrap();
         assert_eq!(json[0]["tabs"][1]["kind"], "editor");
         assert_eq!(serde_json::from_value::<Vec<WindowRecord>>(json).unwrap(), records);
+    }
+
+    #[test]
+    fn a_workspace_keeps_its_group_name_and_place_and_an_old_record_reads_without_them() {
+        let record = WindowRecord {
+            project: Some(PathBuf::from("/p/a")),
+            group: Some(1),
+            name: Some("Kunde".into()),
+            shown: true,
+            ..WindowRecord::default()
+        };
+        let text = serde_json::to_string(&record).unwrap();
+        assert_eq!(serde_json::from_str::<WindowRecord>(&text).unwrap(), record);
+        let old: WindowRecord = serde_json::from_str(r#"{"project":"/p/a","tabs":[],"selected":null}"#).unwrap();
+        assert_eq!(old, window(Some("/p/a"), vec![], None));
+    }
+
+    #[test]
+    fn a_workspace_whose_folder_is_gone_leaves_its_group() {
+        let record = WindowRecord {
+            project: Some(PathBuf::from("/gone")),
+            tabs: vec![editor(Some("/gone/a.rs"), "c1")],
+            group: Some(0),
+            ..WindowRecord::default()
+        };
+        let copies = [copy("c1", Some("/gone/a.rs"), Some("/gone"))];
+        let planned = plan(vec![record], &copies, true, folders);
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].group, None);
     }
 
     #[test]

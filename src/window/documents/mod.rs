@@ -318,7 +318,9 @@ impl WindowController {
         if split && !tab.panes.is_split() && self.current_tab().is_some_and(|current| Rc::ptr_eq(&current, &tab)) {
             self.settle_split();
         }
-        if tab.is_empty() {
+        if tab.is_empty() && self.is_last_tab() && self.keeps_workspace() {
+            self.stays_empty(&tab);
+        } else if tab.is_empty() {
             // A closing window has left its tab group already when AppKit tells its delegate.
             let next = self.neighbour(&tab);
             tab.window.close();

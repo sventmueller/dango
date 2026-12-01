@@ -1,0 +1,280 @@
+//! Closing workspaces: the window's close button and "Fenster schließen" close the whole group after one question
+//! about what its workspaces off screen would lose, and quit the app when it is the last window, as Tapa does; removing one from the list closes only it, and the next takes its
+//! place. Closing tabs never closes a workspace: without its last one it stays empty. Workspaces turned off,
+//! every group comes apart into windows of their own.
+
+use std::rc::Rc;
+
+use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadOnly};
+use objc2_app_kit::NSWindow;
+use objc2_foundation::NSRect;
+use splat_i18n::{t, tf};
+
+use ide_ui_common::alert::{Alert, Role, first};
+
+use super::members;
+use crate::context::AppContext;
+use crate::window::WindowController;
+use crate::window::folder::replace::Losses;
+use crate::window::tabs::TabWindow;
+
+/// Whether closing `window`, one of `controller`'s tabs, closes the whole group instead, which then asks first: it
+/// does for a click on the window's close button while the workspace that shows has others off screen, and the app
+/// quits instead when it is the last window (`closes_app_instead`). A close of a
+/// tab by its own button closes only the tab, which AppKit tells apart from the window's only by where the click was.
+pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWindow) -> bool {
+    if !close_button_clicked(window) {
+        return false;
+    }
+    let state = &controller.ivars().workspace;
+    if !state.closing_window.replace(true) {
+        controller.later(|controller| controller.ivars().workspace.closing_window.set(false));
+    }
+    let group = !controller.is_away() && !others(controller).is_empty();
+    if !group && !closes_app_instead(controller) {
+        return false;
+    }
+    if !state.group_close_asked.replace(true) {
+        controller.later(|controller| {
+            controller.close_window();
+            controller.ivars().workspace.group_close_asked.set(false);
+        });
+    }
+    true
+}
+
+/// Whether closing `controller`'s window quits the app instead, as in Tapa: while workspaces are on, closing the
+/// app's last window keeps every workspace, tab and session for the next start, which a quit writes down (E64).
+pub(crate) fn closes_app_instead(controller: &WindowController) -> bool {
+    if !super::enabled() {
+        return false;
+    }
+    let group = controller.context().workspaces().of(controller.id());
+    !controller
+        .context()
+        .windows()
+        .all()
+        .iter()
+        .any(|other| !other.is_closed() && !group.contains(other.id().get()))
+}
+
+/// Quits the app as its menu item does, from a run loop timer: a quit that waits for running processes needs the
+/// main queue free, which a block of it would hold.
+pub(crate) fn quit(controller: &WindowController) {
+    let app = objc2_app_kit::NSApplication::sharedApplication(controller.mtm());
+    let object: &objc2::runtime::NSObject = &app;
+    // SAFETY: `terminate:` takes the sender, here none; the run loop retains the application until the call.
+    unsafe {
+        objc2_foundation::NSObjectNSDelayedPerforming::performSelector_withObject_afterDelay(
+            object,
+            objc2::sel!(terminate:),
+            None,
+            0.0,
+        );
+    }
+}
+
+/// Whether the event AppKit handles now is a click on `window`'s close button.
+fn close_button_clicked(window: &NSWindow) -> bool {
+    use objc2_app_kit::{NSApplication, NSEventType, NSWindowButton};
+    let Some(event) = NSApplication::sharedApplication(window.mtm()).currentEvent() else {
+        return false;
+    };
+    if !matches!(event.r#type(), NSEventType::LeftMouseUp | NSEventType::LeftMouseDown) {
+        return false;
+    }
+    if !event
+        .window(window.mtm())
+        .is_some_and(|own| std::ptr::eq(&*own, window))
+    {
+        return false;
+    }
+    let Some(button) = window.standardWindowButton(NSWindowButton::CloseButton) else {
+        return false;
+    };
+    let point = button.convertPoint_fromView(event.locationInWindow(), None);
+    objc2_foundation::NSPointInRect(point, button.bounds())
+}
+
+/// The workspaces of `controller`'s group but itself.
+pub(super) fn others(controller: &WindowController) -> Vec<Retained<WindowController>> {
+    members(controller)
+        .into_iter()
+        .filter(|member| member.id() != controller.id())
+        .collect()
+}
+
+impl WindowController {
+    /// Closes the workspace that shows with every other of its group: first a question about what the others would
+    /// lose, then its own documents' questions; the others close once all agreed. Whether there were others.
+    pub(in crate::window) fn close_group(&self) -> bool {
+        if self.is_away() {
+            return false;
+        }
+        let others = others(self);
+        if others.is_empty() {
+            return false;
+        }
+        let mut losses = Losses::default();
+        for other in &others {
+            losses.add(Losses::of(other));
+        }
+        let Some(window) = self.window() else { return true };
+        if losses.is_empty() {
+            self.close_window_with(others);
+            return true;
+        }
+        let this = objc2::rc::Weak::from(self);
+        Alert::new(
+            self.mtm(),
+            &tf(
+                "Alle {} Arbeitsbereiche dieses Fensters schließen?",
+                &[&(others.len() + 1).to_string()],
+            ),
+        )
+        .warning()
+        .informative(&losses.detail())
+        .button(t("Alles schließen"), Role::Destructive)
+        .button(t("Abbrechen"), Role::CancelOnEscape)
+        .sheet(&window, move |response| {
+            if first(response)
+                && let Some(this) = this.load()
+            {
+                this.close_window_with(others);
+            }
+        });
+        true
+    }
+
+    /// Whether closing the window's last tab leaves the workspace open without a tab instead of closing it: while
+    /// workspaces are on, unless the window itself closes, by its close button, "Fenster schließen" or removing it.
+    pub(in crate::window) fn keeps_workspace(&self) -> bool {
+        super::enabled()
+            && !self.ivars().workspace.closing_window.get()
+            && !self.is_closed()
+            && !self.context().session().is_quitting()
+    }
+
+    /// Keeps the window of a workspace whose last document closed, without a tab: the sidebar stays, and the next
+    /// document opens there.
+    pub(in crate::window) fn stays_empty(&self, tab: &Rc<TabWindow>) {
+        tab.refresh();
+        self.sync_tab_bar(tab);
+        self.retitle_tabs(None);
+    }
+
+    /// Closes every document of the window's last tab, as its close button asks, and keeps the window empty.
+    pub(in crate::window) fn empty_last_tab(&self, tab: &Rc<TabWindow>) {
+        let ids = crate::window::documents::ids_of(&tab.documents());
+        let close: crate::window::documents::Close = Rc::new(|controller: &WindowController| {
+            for id in controller.tab_ids() {
+                controller.close_tab_now(id);
+            }
+        });
+        if self.documents_may_close(&ids, Rc::clone(&close)) {
+            close(self);
+        }
+    }
+
+    /// Puts an empty tab in the place of `closing`, the window's last tab, which closes with its window, so the
+    /// workspace stays.
+    pub(in crate::window) fn empty_in_place_of(&self, closing: &Rc<TabWindow>) {
+        let replacement = self.new_tab_window();
+        replacement.window.setFrame_display(closing.window.frame(), false);
+        let on_screen = closing.window.isVisible() && !self.is_away();
+        let collapsed = closing.sidebar_collapsed();
+        self.make_current(&replacement);
+        if on_screen {
+            replacement.window.makeKeyAndOrderFront(None);
+            self.fit_sidebar(&replacement, collapsed);
+        }
+        self.stays_empty(&replacement);
+    }
+
+    /// Closes a workspace off screen without asking, as its group closes: unsaved changes are let go.
+    pub(in crate::window) fn close_quietly(&self) {
+        crate::editor::discard_changes(self);
+        let windows: Vec<objc2::rc::Weak<NSWindow>> = self
+            .open_tabs()
+            .iter()
+            .map(|tab| objc2::rc::Weak::from(&*tab.window))
+            .collect();
+        self.close_windows(&windows);
+    }
+
+    /// Removes the workspace from its group: it shows first, so its questions have a window, then closes alone.
+    pub(crate) fn remove_workspace(&self) {
+        if self.is_away() {
+            super::show(self);
+        }
+        self.close_window_alone();
+    }
+
+    /// The window closed: it leaves its group, and the next workspace takes its place when it showed.
+    pub(in crate::window) fn leave_group(&self) {
+        let cx = self.context();
+        let shown = !self.is_away();
+        let place = self.window().map(|window| window.frame());
+        let others: Vec<u64> = others(self).iter().map(|other| other.id().get()).collect();
+        let next = cx.workspaces().update(self.id(), |group| group.remove(self.id().get()));
+        match (next.filter(|_| shown), place) {
+            (Some(next), Some(place)) => {
+                crate::window::deliver(ide_ui_common::window::WindowId::new(next), move |next| {
+                    if next.is_away() {
+                        next.come_back_at(place, None, None);
+                    }
+                    super::refresh(next);
+                    crate::session::changed();
+                });
+            }
+            _ => {
+                if let Some(other) = others.first().and_then(|id| cx.windows().get(*id)) {
+                    super::refresh(&other);
+                }
+            }
+        }
+    }
+}
+
+/// Every group comes apart: its workspaces off screen show as windows of their own, a step aside from the one that
+/// showed.
+pub(super) fn come_apart(cx: &AppContext) {
+    for group in cx.workspaces().clear() {
+        let shown = group.selected().and_then(|id| cx.windows().get(id));
+        let place = shown
+            .as_ref()
+            .and_then(|shown| shown.window())
+            .map(|window| window.frame());
+        let mut offset = 0.0;
+        for member in group.ids().into_iter().filter_map(|id| cx.windows().get(id)) {
+            if !member.is_away() {
+                continue;
+            }
+            offset += CASCADE;
+            let at = place.map(|place| moved(place, offset));
+            if let Some(at) = at.or_else(|| member.window().map(|window| window.frame())) {
+                member.come_back_at(at, None, None);
+            }
+        }
+        if let Some(shown) = shown
+            && let Some(window) = shown.window()
+        {
+            window.makeKeyAndOrderFront(None);
+        }
+    }
+    for window in cx.windows().all() {
+        window.refresh_workspaces_panel();
+    }
+    crate::session::changed();
+}
+
+/// How far each window that comes apart moves off the one before.
+const CASCADE: f64 = 22.0;
+
+fn moved(frame: NSRect, by: f64) -> NSRect {
+    let mut frame = frame;
+    frame.origin.x += by;
+    frame.origin.y -= by;
+    frame
+}

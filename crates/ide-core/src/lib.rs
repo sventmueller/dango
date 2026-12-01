@@ -29,6 +29,7 @@ pub mod sync;
 pub mod testing;
 pub mod thread;
 pub mod timer;
+pub mod workspaces;
 
 pub use cancel::Cancel;
 pub use sync::{IgnoringPoison, LockIgnoringPoison};

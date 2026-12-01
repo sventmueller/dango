@@ -580,6 +580,9 @@ impl TabWindow {
     /// program reports progress.
     pub(crate) fn refresh_accessory(&self) {
         self.show_accessory(&self.documents());
+        if let Some(controller) = self.controller.load() {
+            controller.status_may_have_changed();
+        }
     }
 
     fn show_accessory(&self, documents: &[Rc<Document>]) {

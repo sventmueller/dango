@@ -20,6 +20,7 @@ use crate::window::WindowController;
 #[derive(Default)]
 pub(crate) struct AppContext {
     windows: Registry<Retained<WindowController>>,
+    workspaces: crate::window::workspaces::Groups,
     session: crate::session::Saving,
     navigation: crate::navigation::Navigation,
     new_tab_menu: crate::window::NewTabMenu,
@@ -72,6 +73,10 @@ impl AppContext {
     }
     pub(crate) fn windows(&self) -> &Registry<Retained<WindowController>> {
         &self.windows
+    }
+
+    pub(crate) fn workspaces(&self) -> &crate::window::workspaces::Groups {
+        &self.workspaces
     }
 
     pub(crate) fn session(&self) -> &crate::session::Saving {

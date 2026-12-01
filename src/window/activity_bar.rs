@@ -5,8 +5,8 @@ use ide_core::settings::{Settings, keys};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSLayoutAttribute, NSMenu, NSStackView, NSUserInterfaceLayoutOrientation,
-    NSView,
+    NSAccessibility, NSBox, NSButton, NSColor, NSLayoutAttribute, NSMenu, NSStackView,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
@@ -20,10 +20,14 @@ mod selftest_probe;
 const BUTTON_SIZE: f64 = 32.0;
 /// How far the settings symbol keeps from the bar's bottom: its middle as high as in Tapa, whose 28 pt button keeps 6 pt.
 const SETTINGS_INSET: f64 = 4.0;
+/// How wide the line under the workspaces' symbol is, which sets it apart from the panels of one folder (E202).
+const RULE_WIDTH: f64 = 20.0;
 
 pub(crate) struct ActivityBar {
     view: Retained<NSView>,
     buttons: Vec<(Panel, Retained<NSButton>)>,
+    /// The line under the workspaces' symbol, which goes with it.
+    rule: Retained<NSBox>,
 }
 
 impl ActivityBar {
@@ -55,6 +59,10 @@ impl ActivityBar {
             sized(&button);
             stack.addArrangedSubview(&button);
             buttons.push((panel, button));
+        }
+        let rule = rule(mtm);
+        if let Some(index) = Panel::ALL.iter().position(|panel| *panel == Panel::Workspaces) {
+            stack.insertArrangedSubview_atIndex(&rule, (index + 1).try_into().unwrap_or(1));
         }
         let settings = ui_size::symbol_button(
             mtm,
@@ -91,7 +99,7 @@ impl ActivityBar {
         ui_size::keep(&*above_bottom, ui_size::Aspect::Length, |constraint| {
             constraint.setConstant(-ui_size::scaled(SETTINGS_INSET));
         });
-        let bar = ActivityBar { view, buttons };
+        let bar = ActivityBar { view, buttons, rule };
         bar.leave_out(&hidden());
         bar
     }
@@ -101,6 +109,7 @@ impl ActivityBar {
         for (panel, button) in &self.buttons {
             button.setHidden(hidden.contains(panel));
         }
+        self.rule.setHidden(hidden.contains(&Panel::Workspaces));
     }
 
     pub(crate) fn view(&self) -> &NSView {
@@ -175,6 +184,17 @@ fn symbols_menu(mtm: MainThreadMarker, target: &WindowController) -> Retained<NS
         menu.addItem(&item);
     }
     menu
+}
+
+/// The line under the workspaces' symbol.
+fn rule(mtm: MainThreadMarker) -> Retained<NSBox> {
+    let line = NSBox::new(mtm);
+    line.setBoxType(objc2_app_kit::NSBoxType::Separator);
+    line.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let width = line.widthAnchor().constraintEqualToConstant(RULE_WIDTH);
+    width.setActive(true);
+    ui_size::follow_length(&width, RULE_WIDTH);
+    line
 }
 
 fn sized(button: &NSButton) {

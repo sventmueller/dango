@@ -5,6 +5,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ide_core::settings::{State, remembered};
+use ide_core::workspaces::{Front, Route, route};
 use ide_process::Supervisor;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -61,6 +62,9 @@ define_class!(
                     let back = leitstand.clone();
                     crate::util::main_soon(move || {
                         back.with(|cx| crate::terminal::settings_changed(cx, &names));
+                        if names.iter().any(|name| name == ide_core::settings::keys::HIDDEN_PANELS.declared().name) {
+                            back.with(|cx| crate::window::workspaces::symbols_changed(cx));
+                        }
                         crate::editor::settings_changed(&names);
                         ide_ui_common::ui_size::settings_changed(&names);
                         ide_ui_agent::settings_changed(&names);
@@ -369,8 +373,8 @@ fn remember_open_projects(cx: &AppContext) {
     ide_ui_agent::agent_panel::wait_for_writes(Duration::ZERO);
 }
 
-/// Shows `folder` in its window if one has it open, else in place of the folder of the window in front (E56), else in
-/// an empty window or a new one.
+/// Shows `folder` in its window if one has it open, else as a workspace of the window in front while workspaces are on
+/// (E202) or in place of its folder (E56), else in an empty window or a new one.
 pub(crate) fn open_project(cx: &Rc<AppContext>, mtm: MainThreadMarker, folder: PathBuf) {
     open_project_from(cx, mtm, folder, window::frontmost(mtm));
 }
@@ -388,8 +392,20 @@ pub(crate) fn open_project_from(
     let folder = folder.canonicalize().unwrap_or(folder);
     let _ = State::load_user().note_recent(&folder);
     let shown = window::open_projects(cx).contains(&folder);
-    match target {
-        Some(target) if !shown && target.project().is_some() => target.open_in_place(folder),
+    let front = match &target {
+        None => Front::None,
+        Some(target) if target.project().is_none() => Front::Empty,
+        Some(target) if target.window().is_some_and(|w| w.attachedSheet().is_some()) => Front::Asking,
+        Some(_) => Front::Folder,
+    };
+    match (route(window::workspaces::enabled(), front, shown), target) {
+        (Route::Replace, Some(target)) => target.open_in_place(folder),
+        (Route::Join, Some(target)) => {
+            window::workspaces::join(&target, folder);
+        }
+        (Route::Window, _) if front == Front::Asking => {
+            WindowController::open_new(cx, mtm, Some(folder)).restore_layout();
+        }
         _ => {
             WindowController::open(cx, mtm, Some(folder));
         }

@@ -37,6 +37,15 @@ pub(crate) struct Scenario {
     pub(crate) system_pasteboard: bool,
 }
 
+/// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
+pub(crate) const WITH_WORKSPACES: [&str; 5] = [
+    "probe",
+    "settings-general",
+    "workspaces",
+    "workspaces-restore",
+    "workspaces-full-screen",
+];
+
 const SHORT: Duration = Duration::from_secs(120);
 /// Dozens of git commands, commits and pushes against local remotes, which take minutes under the load of parallel
 /// builds.
@@ -164,6 +173,12 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("export", export::run),
     plain("tabs", tabs::run),
     plain("replace-folder", replace::run),
+    plain("workspaces", workspaces::run),
+    launched("workspaces-restore", workspaces_restore::run, Launches::Quit),
+    Scenario {
+        alone: true,
+        ..plain("workspaces-full-screen", workspaces_full_screen::run)
+    },
     plain("quit", quit::run),
     plain("stored-rules", stored_rules::run),
     plain("preview", preview::run),

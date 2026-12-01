@@ -5,7 +5,7 @@
 
 mod finding;
 pub(super) mod lifecycle;
-mod replace;
+pub(super) mod replace;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -133,6 +133,7 @@ impl WindowController {
     /// Asks again whether the user trusts the folder, for a panel that waits for it.
     pub(crate) fn ask_trust_again(&self) {
         if let Some(root) = self.project_root()
+            && !self.is_away()
             && self.window().is_some_and(|w| w.attachedSheet().is_none())
         {
             self.ask_trust(root);
