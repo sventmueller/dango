@@ -14,7 +14,7 @@ pub(crate) const MAX_LINES: usize = 1000;
 
 /// The public fields the models hold, a ratchet held exactly: a state whose fields anyone may set keeps its rules only
 /// as long as every caller follows them, so models hand out methods for their changes instead.
-const MODEL_PUB_FIELDS: usize = 221;
+const MODEL_PUB_FIELDS: usize = 230;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();

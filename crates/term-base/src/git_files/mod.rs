@@ -1,0 +1,191 @@
+//! git's own files read without running git (E16): where a folder's repository keeps its git folder, through a
+//! worktree's or submodule's `.git` file and `commondir`, and its configuration. A project folder may hold a pipe, a
+//! device, a link or a huge file in place of any of them, so every read is bounded and refuses what is not a regular
+//! file.
+
+pub mod config;
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::small_file::{self, Links};
+
+/// The longest pointer file read, a `.git` file, `commondir`, `gitdir` or `HEAD`; git itself refuses a `.git` file
+/// above this size.
+pub const MAX_POINTER: u64 = 1 << 20;
+
+/// The longest configuration file or `packed-refs` read.
+pub const MAX_FILE: u64 = 16 << 20;
+
+/// Where a repository keeps what git reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// The folder the `.git` entry is in, the top of the working tree.
+    pub root: PathBuf,
+    /// The git folder of this working tree: `.git`, or where its `.git` file points.
+    pub git_dir: PathBuf,
+    /// The git folder shared by all working trees, where `commondir` points; the git folder when it has none.
+    pub common: PathBuf,
+}
+
+/// The text of the pointer file `path`, `None` when there is none; an error when it is a link, a pipe, a device, too
+/// large or not UTF-8.
+pub fn pointer(path: &Path) -> io::Result<Option<String>> {
+    match small_file::read_to_string(path, MAX_POINTER, Links::Refuse) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The folder a `.git` file's `text` points to, read as git reads it: `gitdir: ` and the rest, without the line breaks
+/// at its end and up to a NUL, which ends the path for git. Any other reading could check another folder than the one
+/// git then uses.
+pub fn gitdir_of(text: &str) -> Option<&str> {
+    let path = git_path(text.strip_prefix("gitdir: ")?);
+    (!path.is_empty()).then_some(path)
+}
+
+/// A path written in one of git's files, such as `commondir`, as git takes it: without the line breaks at its end and
+/// up to a NUL.
+pub fn git_path(text: &str) -> &str {
+    let text = text.trim_end_matches(['\n', '\r']);
+    text.split('\0').next().unwrap_or(text)
+}
+
+/// `path` as written in a file in `dir`: absolute, or relative to `dir`.
+pub fn relative_to(dir: &Path, path: &str) -> PathBuf {
+    dir.join(path)
+}
+
+/// The repository whose `.git` is directly in `root`; `None` when there is none or its `.git` file names no folder.
+pub fn at(root: &Path) -> io::Result<Option<Found>> {
+    let dot_git = root.join(".git");
+    let Ok(meta) = std::fs::symlink_metadata(&dot_git) else {
+        return Ok(None);
+    };
+    let git_dir = if meta.is_file() {
+        let text = pointer(&dot_git)?.unwrap_or_default();
+        let Some(target) = gitdir_of(&text) else {
+            return Ok(None);
+        };
+        relative_to(root, target)
+    } else if meta.file_type().is_symlink() && std::fs::metadata(&dot_git).is_ok_and(|target| !target.is_dir()) {
+        // git follows the link and reads the file as a `.git` file, which `pointer` refuses to read through a link.
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "a link to a .git file"));
+    } else {
+        dot_git
+    };
+    let common = match pointer(&git_dir.join("commondir"))? {
+        Some(text) => relative_to(&git_dir, git_path(&text)),
+        None => git_dir.clone(),
+    };
+    Ok(Some(Found {
+        root: root.to_path_buf(),
+        git_dir,
+        common,
+    }))
+}
+
+/// The repository of the nearest folder from `dir` upwards that has a `.git`, as git finds it.
+pub fn find(dir: &Path) -> io::Result<Option<Found>> {
+    for root in dir.ancestors() {
+        if std::fs::symlink_metadata(root.join(".git")).is_ok() {
+            return at(root);
+        }
+    }
+    Ok(None)
+}
+
+/// The text of the configuration or `packed-refs` file `path` of a git folder, `None` when there is none; an error
+/// when it is a link, a pipe, a device, too large or not UTF-8.
+pub fn file(path: &Path) -> io::Result<Option<String>> {
+    match small_file::read_to_string(path, MAX_FILE, Links::Refuse) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::scratch;
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_git_folder_is_found_from_a_folder_below_it() {
+        let dir = scratch("git-files-folder");
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        let found = find(&dir.join("a/b")).unwrap().unwrap();
+        assert_eq!(found.root, dir);
+        assert_eq!(found.git_dir, dir.join(".git"));
+        assert_eq!(found.common, dir.join(".git"));
+    }
+
+    #[test]
+    fn a_worktree_points_to_its_git_folder_and_that_to_the_shared_one() {
+        let dir = scratch("git-files-worktree");
+        write(&dir.join("wt/.git"), "gitdir: ../main/.git/worktrees/wt\n");
+        write(&dir.join("main/.git/worktrees/wt/commondir"), "../..\n");
+        let found = at(&dir.join("wt")).unwrap().unwrap();
+        assert_eq!(found.git_dir, dir.join("wt/../main/.git/worktrees/wt"));
+        assert_eq!(found.common, dir.join("wt/../main/.git/worktrees/wt/../.."));
+        assert!(found.common.join("worktrees").is_dir());
+    }
+
+    #[test]
+    fn an_absolute_gitdir_is_taken_as_it_is() {
+        let dir = scratch("git-files-absolute");
+        let target = dir.join("elsewhere");
+        write(&dir.join("sub/.git"), &format!("gitdir: {}\r\n", target.display()));
+        assert_eq!(at(&dir.join("sub")).unwrap().unwrap().git_dir, target);
+    }
+
+    #[test]
+    fn a_git_file_is_read_as_git_reads_it() {
+        assert_eq!(gitdir_of("gitdir: a/b\r\n"), Some("a/b"));
+        assert_eq!(gitdir_of("gitdir:  a"), Some(" a"));
+        assert_eq!(gitdir_of("gitdir: a\0b\n"), Some("a"));
+        assert_eq!(gitdir_of("gitdir: a\nb\n"), Some("a\nb"));
+        assert_eq!(gitdir_of("gitdir:a"), None);
+        assert_eq!(gitdir_of("gitdir: \n"), None);
+        assert_eq!(git_path("../..\r\n"), "../..");
+    }
+
+    #[test]
+    fn a_git_file_naming_no_folder_is_no_repository() {
+        let dir = scratch("git-files-no-gitdir");
+        write(&dir.join(".git"), "nothing here\n");
+        assert_eq!(at(&dir).unwrap(), None);
+    }
+
+    #[test]
+    fn a_pointer_that_is_a_link_or_a_folder_cannot_be_read() {
+        let dir = scratch("git-files-link");
+        write(&dir.join("real"), "gitdir: x\n");
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
+        assert!(pointer(&dir.join("link")).is_err());
+        std::fs::create_dir_all(dir.join("folder")).unwrap();
+        assert!(pointer(&dir.join("folder")).is_err());
+        assert_eq!(pointer(&dir.join("missing")).unwrap(), None);
+    }
+
+    #[test]
+    fn a_link_to_a_git_file_cannot_be_read_and_a_link_to_a_folder_is_the_git_folder() {
+        let dir = scratch("git-files-dot-git-link");
+        write(&dir.join("real"), "gitdir: x\n");
+        std::fs::create_dir_all(dir.join("w")).unwrap();
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("w/.git")).unwrap();
+        assert!(at(&dir.join("w")).is_err());
+        std::fs::create_dir_all(dir.join("folder")).unwrap();
+        std::fs::create_dir_all(dir.join("v")).unwrap();
+        std::os::unix::fs::symlink(dir.join("folder"), dir.join("v/.git")).unwrap();
+        assert_eq!(at(&dir.join("v")).unwrap().unwrap().git_dir, dir.join("v/.git"));
+    }
+}

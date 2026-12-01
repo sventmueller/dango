@@ -51,13 +51,24 @@ splat-markdown = { path = "../splat/crates/splat-markdown" }
 splat-preview = { path = "../splat/crates/splat-preview" }
 lowspeak = { path = "../lowspeak" }
 splat-render = { path = "../splat/crates/splat-render" }
-# The terminal crates of the sibling Tapa (E14, E199).
-term-base = { path = "../tapa/crates/term-base" }
-term-config = { path = "../tapa/crates/term-config" }
-term-session = { path = "../tapa/crates/term-session" }
-term-suggest = { path = "../tapa/crates/term-suggest" }
-term-ui = { path = "../tapa/crates/term-ui" }
+# The terminal crates, moved here from Tapa with their history (E204); Tapa builds them from here.
+term-base = { path = "crates/term-base" }
+term-config = { path = "crates/term-config" }
+term-process = { path = "crates/term-process" }
+term-remote = { path = "crates/term-remote" }
+term-render = { path = "crates/term-render" }
+term-session = { path = "crates/term-session" }
+term-suggest = { path = "crates/term-suggest" }
+term-ui = { path = "crates/term-ui" }
+term-vim = { path = "crates/term-vim" }
+term-vt = { path = "crates/term-vt" }
 block2 = "0.6.2"
+base64 = "0.23.1"
+memchr = "2"
+objc2-metal = "0.3.2"
+polling = "3"
+toml = "1.2"
+toml_edit = "0.25"
 dispatch2 = "0.3"
 libc = "0.2"
 objc2 = "0.6.5"

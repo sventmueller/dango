@@ -1,0 +1,9 @@
+# pack-refs with: peeled fully-peeled sorted 
+5472 refs/heads/main
+0a85 refs/heads/old-feature
+1f2e refs/remotes/origin/HEAD
+1f2e refs/remotes/origin/main
+77aa refs/remotes/origin/gone
+3c4d refs/remotes/upstream/release/1.0
+9b9b refs/tags/v1.0
+^5472aa
