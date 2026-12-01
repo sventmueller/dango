@@ -1,9 +1,10 @@
 ## Terminal
-- Escribir en el prompt ya no espera al disco: las compleciones, el historial de comandos y los colores de los comandos se preparan en segundo plano, y cada carácter aparece en el siguiente fotograma junto con sus colores. Las teclas llegan a un programa incluso mientras inunda el terminal de salida.
-- Los programas ya no pueden congelar el terminal con imágenes, glifos registrados o modelos 3D: los archivos y las imágenes se cargan en segundo plano con un límite de tiempo, y las animaciones, los glifos y los modelos se mantienen dentro de límites de memoria.
-- Los terminales ocultos devuelven su memoria gráfica, todos los terminales comparten una sola caché de glifos de un cuarto de su tamaño anterior y la salida de texto plano vuelve a ser tan rápida como antes de la 1.0.5.
-- El historial de comandos enmascara secretos como tokens y contraseñas, también en comandos guardados antes.
-- Si un programa envía muchas notificaciones seguidas, se muestran tres de inmediato y después una cada cinco segundos; el punto rojo de su pestaña representa el resto.
+- Cambiar el tamaño de una ventana mientras un terminal está desplazado hacia atrás en su historial ya no hace que Dango se cierre inesperadamente.
+- Un programa que envía más de 64 KB al portapapeles ya no deja allí una parte cortada; Dango ignora toda la solicitud.
+- Se ha corregido un caso poco frecuente en el que un terminal mostraba brevemente una pantalla anterior tras desplazarse o cambiar de tamaño.
 
 ## Pestaña de IA
-- Un clic en un enlace a un archivo en una respuesta lo abre en el editor en lugar de que el Finder informe de un error, para rutas desde la carpeta de la sesión, rutas absolutas y direcciones de archivo, también con un número de línea detrás. Una carpeta se muestra en el Finder y las direcciones web se abren como antes.
+- Iniciar sesión en Codex, o en un servidor MCP a través de Codex, ahora indica si ha funcionado, y un diálogo abierto muestra el nuevo estado.
+
+## Git
+- Dango lee el archivo `.git` de un repositorio exactamente como lo hace Git, como máximo 1 MiB y nunca a través de un enlace, de modo que un repositorio preparado ya no puede hacer que Dango lea gigabytes ni el archivo al que apunta el enlace.

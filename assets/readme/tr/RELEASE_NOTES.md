@@ -1,9 +1,10 @@
 ## Terminal
-- İstemde yazmak artık diski beklemiyor: tamamlamalar, komut geçmişi ve komutların renkleri arka planda hazırlanıyor, her karakter renkleriyle birlikte bir sonraki karede görünüyor. Bir program terminali çıktıyla doldururken bile tuşlar ona ulaşıyor.
-- Programlar artık görsellerle, kayıtlı gliflerle veya 3B modellerle terminali donduramıyor: dosyalar ve görseller arka planda zaman sınırıyla yükleniyor; animasyonlar, glifler ve modeller bellek sınırları içinde kalıyor.
-- Gizli terminaller grafik belleklerini geri veriyor, tüm terminaller önceki boyutunun dörtte biri kadar tek bir glif önbelleğini paylaşıyor ve düz metin çıktısı yeniden 1.0.5 öncesindeki kadar hızlı.
-- Komut geçmişi, daha önce kaydedilmiş komutlarda da belirteç ve parola gibi gizli bilgileri maskeliyor.
-- Bir program art arda çok sayıda bildirim gönderirse üçü hemen, ardından beş saniyede bir tane gösteriliyor; geri kalanını sekmesindeki kırmızı nokta temsil ediyor.
+- Bir terminal geçmişinde geriye kaydırılmışken pencereyi yeniden boyutlandırmak artık Dango’nun çökmesine yol açmıyor.
+- Panoya 64 KB’tan fazla veri gönderen bir program artık orada kesilmiş bir parça bırakmıyor; Dango isteğin tamamını yok sayıyor.
+- Bir terminalin kaydırma veya yeniden boyutlandırmadan sonra kısa bir süre daha eski bir ekran gösterdiği nadir bir durum düzeltildi.
 
 ## AI sekmesi
-- Bir yanıttaki dosya bağlantısına tıklamak, Finder’ın hata bildirmesi yerine dosyayı düzenleyicide açıyor; bu, oturum klasöründen yollar, mutlak yollar ve dosya adresleri için, sonlarında satır numarası olsa da çalışıyor. Klasörler Finder’da gösteriliyor, web adresleri eskisi gibi açılıyor.
+- Codex’e veya Codex üzerinden bir MCP sunucusuna oturum açmak artık başarılı olup olmadığını bildiriyor ve açık bir iletişim kutusu yeni durumu gösteriyor.
+
+## Git
+- Dango bir deponun `.git` dosyasını tam olarak Git gibi okuyor; en fazla 1 MiB ve asla bir bağlantı üzerinden değil. Böylece hazırlanmış bir depo artık Dango’ya gigabaytlarca veri ya da bağlantının gösterdiği dosyayı okutamıyor.

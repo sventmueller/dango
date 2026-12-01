@@ -1,9 +1,10 @@
 ## Terminal
-- Skrivning ved prompten venter ikke længere på disken: fuldførelser, kommandohistorikken og kommandoernes farver forberedes i baggrunden, og hvert tegn vises i det næste billede sammen med sine farver. Taster når frem til et program, selv mens det oversvømmer terminalen med output.
-- Programmer kan ikke længere fastfryse terminalen med billeder, registrerede glyffer eller 3D-modeller: filer og billeder indlæses i baggrunden med en tidsgrænse, og animationer, glyffer og modeller holder sig inden for hukommelsesgrænser.
-- Skjulte terminaler giver deres grafikhukommelse tilbage, alle terminaler deler én glyf-cache på en fjerdedel af den tidligere størrelse, og ren tekstoutput er igen lige så hurtigt som før 1.0.5.
-- Kommandohistorikken maskerer hemmeligheder som tokens og adgangskoder, også i kommandoer, der er gemt tidligere.
-- Sender et program mange notifikationer i træk, vises tre med det samme og derefter én hvert femte sekund; den røde prik på dets fane står for resten.
+- Når et vindue ændrer størrelse, mens en terminal er rullet tilbage i sin historik, går Dango ikke længere ned.
+- Et program, der sender mere end 64 KB til udklipsholderen, efterlader ikke længere en afkortet del der; Dango ignorerer hele anmodningen.
+- Et sjældent tilfælde, hvor en terminal kortvarigt viste en ældre skærm efter rulning eller ændring af størrelse, er rettet.
 
 ## AI-fane
-- Et klik på et link til en fil i et svar åbner den i editoren i stedet for, at Finder melder en fejl, for stier fra sessionens mappe, absolutte stier og filadresser, også med et linjenummer efter. En mappe vises i Finder, og webadresser åbnes som før.
+- Når du logger ind på Codex, eller på en MCP-server via Codex, får du nu besked om, hvorvidt det lykkedes, og en åben dialog viser den nye tilstand.
+
+## Git
+- Dango læser et repositorys `.git`-fil præcis som Git, højst 1 MiB af den og aldrig gennem et link, så et forberedt repository ikke længere kan få Dango til at læse gigabytes eller en fil, som linket peger på.

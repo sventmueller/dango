@@ -1,9 +1,10 @@
 ## Terminal
-- Tastarea la prompt nu mai așteaptă discul: completările, istoricul comenzilor și culorile comenzilor se pregătesc în fundal, iar fiecare caracter apare în cadrul următor împreună cu culorile sale. Tastele ajung la un program chiar și când acesta inundă terminalul cu ieșire.
-- Programele nu mai pot bloca terminalul cu imagini, glife înregistrate sau modele 3D: fișierele și imaginile se încarcă în fundal cu o limită de timp, iar animațiile, glifele și modelele rămân în limitele de memorie.
-- Terminalele ascunse își eliberează memoria grafică, toate terminalele folosesc în comun un singur cache de glife, de un sfert din dimensiunea anterioară, iar ieșirea de text simplu este din nou la fel de rapidă ca înainte de 1.0.5.
-- Istoricul comenzilor maschează secretele, precum tokenurile și parolele, inclusiv în comenzile salvate anterior.
-- Când un program trimite multe notificări la rând, trei apar imediat, apoi câte una la fiecare cinci secunde; pentru restul rămâne punctul roșu de pe fila sa.
+- Redimensionarea unei ferestre în timp ce un terminal este derulat înapoi în istoric nu mai face ca Dango să se închidă neașteptat.
+- Un program care trimite mai mult de 64 KB în clipboard nu mai lasă acolo o parte trunchiată; Dango ignoră întreaga cerere.
+- A fost remediat un caz rar în care un terminal afișa pentru scurt timp un ecran mai vechi după derulare sau redimensionare.
 
 ## Filă IA
-- Un clic pe un link către un fișier dintr-un răspuns îl deschide în editor, în loc ca Finder să raporteze o eroare, pentru căi din dosarul sesiunii, căi absolute și adrese de fișier, chiar și cu un număr de rând după ele. Un dosar este afișat în Finder, iar adresele web se deschid ca înainte.
+- Conectarea la Codex sau, prin Codex, la un server MCP spune acum dacă a reușit, iar un dialog deschis arată noua stare.
+
+## Git
+- Dango citește fișierul `.git` al unui depozit exact ca Git, cel mult 1 MiB din el și niciodată printr-o legătură, astfel încât un depozit pregătit nu mai poate face Dango să citească gigaocteți sau fișierul spre care indică legătura.

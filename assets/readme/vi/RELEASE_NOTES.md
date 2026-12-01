@@ -1,9 +1,10 @@
 ## Terminal
-- Gõ tại dấu nhắc không còn phải chờ ổ đĩa: phần hoàn thành, lịch sử lệnh và màu của lệnh được chuẩn bị ở chế độ nền, và mỗi ký tự xuất hiện trong khung hình kế tiếp cùng màu của nó. Phím bấm vẫn đến được chương trình ngay cả khi nó đang tràn ngập đầu ra vào terminal.
-- Chương trình không còn có thể làm treo terminal bằng hình ảnh, glyph đã đăng ký hay mô hình 3D: tệp và hình ảnh được tải ở chế độ nền với giới hạn thời gian, còn ảnh động, glyph và mô hình nằm trong giới hạn bộ nhớ.
-- Terminal bị ẩn trả lại bộ nhớ đồ họa, mọi terminal dùng chung một bộ nhớ đệm glyph chỉ bằng một phần tư kích thước cũ, và đầu ra văn bản thuần lại nhanh như trước 1.0.5.
-- Lịch sử lệnh che các thông tin bí mật như token và mật khẩu, kể cả trong các lệnh đã lưu trước đó.
-- Khi một chương trình gửi nhiều thông báo liên tiếp, ba thông báo hiện ngay rồi cứ năm giây một thông báo; phần còn lại được biểu thị bằng chấm đỏ trên tab của nó.
+- Thay đổi kích thước cửa sổ khi terminal đang cuộn ngược trong lịch sử không còn khiến Dango gặp sự cố.
+- Chương trình gửi hơn 64 KB vào bảng nhớ tạm không còn để lại phần bị cắt ở đó; Dango bỏ qua toàn bộ yêu cầu.
+- Đã sửa một trường hợp hiếm gặp, trong đó terminal hiển thị thoáng qua một màn hình cũ hơn sau khi cuộn hoặc thay đổi kích thước.
 
 ## Tab AI
-- Nhấp vào liên kết đến một tệp trong câu trả lời sẽ mở tệp đó trong trình soạn thảo thay vì Finder báo lỗi, áp dụng cho đường dẫn từ thư mục của phiên, đường dẫn tuyệt đối và địa chỉ tệp, kể cả khi có số dòng phía sau. Thư mục được hiển thị trong Finder, và địa chỉ web mở như trước.
+- Đăng nhập vào Codex, hoặc vào máy chủ MCP qua Codex, giờ đây cho biết có thành công hay không, và hộp thoại đang mở hiển thị trạng thái mới.
+
+## Git
+- Dango đọc tệp `.git` của kho lưu trữ đúng như Git, tối đa 1 MiB và không bao giờ qua liên kết, nên một kho lưu trữ được chuẩn bị sẵn không còn có thể khiến Dango đọc hàng gigabyte hoặc tệp mà liên kết trỏ tới.

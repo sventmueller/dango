@@ -1,9 +1,10 @@
 ## Terminal
-- Escriure al prompte ja no espera el disc: les complecions, l’historial d’ordres i els colors de les ordres es preparen en segon pla, i cada caràcter apareix al fotograma següent amb els seus colors. Les tecles arriben a un programa fins i tot mentre inunda el terminal de sortida.
-- Els programes ja no poden bloquejar el terminal amb imatges, glifs registrats o models 3D: els fitxers i les imatges es carreguen en segon pla amb un límit de temps, i les animacions, els glifs i els models es mantenen dins dels límits de memòria.
-- Els terminals ocults retornen la seva memòria gràfica, tots els terminals comparteixen una sola memòria cau de glifs a una quarta part de la mida anterior, i la sortida de text pla torna a ser tan ràpida com abans de la 1.0.5.
-- L’historial d’ordres emmascara secrets com ara tokens i contrasenyes, també en ordres desades abans.
-- Si un programa envia moltes notificacions seguides, en mostra tres de cop i després una cada cinc segons; el punt vermell de la seva pestanya representa la resta.
+- Redimensionar una finestra mentre un terminal està desplaçat enrere a l’historial ja no fa que el Dango es tanqui de manera inesperada.
+- Un programa que envia més de 64 KB al porta-retalls ja no hi deixa una part tallada; el Dango ignora tota la sol·licitud.
+- S’ha corregit un cas poc freqüent en què un terminal mostrava breument una pantalla anterior després de desplaçar-se o redimensionar-se.
 
 ## Pestanya d’IA
-- Un clic en un enllaç a un fitxer d’una resposta l’obre a l’editor en lloc que el Finder informi d’un error, per a camins des de la carpeta de la sessió, camins absoluts i adreces de fitxer, també amb un número de línia al darrere. Una carpeta es mostra al Finder, i les adreces web s’obren com abans.
+- Iniciar la sessió a Codex, o a un servidor MCP a través de Codex, ara indica si ha funcionat, i un diàleg obert mostra el nou estat.
+
+## Git
+- El Dango llegeix el fitxer `.git` d’un repositori exactament com ho fa Git, com a màxim 1 MiB i mai a través d’un enllaç, de manera que un repositori preparat ja no pot fer que el Dango llegeixi gigabytes ni el fitxer al qual apunta l’enllaç.
