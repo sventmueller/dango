@@ -329,7 +329,7 @@ Tarvitset:
 
 - macOS 14:n tai uudemman ja Xcode Command Line Tools -paketin (`xcode-select --install`); itse Xcodea ei tarvita.
 - Rustin siinä versiossa, jonka `rust-toolchain.toml` nimeää. Homebrew’n `rust` kääntää tämän Macin suorittimelle; julkaisun universaali käännös tarvitsee rustupin ja kohteet `aarch64-apple-darwin` ja `x86_64-apple-darwin`.
-- Kloonit repositorioista [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) ja [tapa](https://github.com/sventmueller/tapa) tämän viereen (`../splat`, `../lowspeak`, `../tapa`), kukin `main`-haarassaan; työtila ottaa niistä crateja polun kautta, päätteen Tapasta.
+- Kloonit repositorioista [splat](https://github.com/sventmueller/splat) ja [lowspeak](https://github.com/sventmueller/lowspeak) tämän viereen (`../splat`, `../lowspeak`), kukin `main`-haarassaan; työtila ottaa niistä crateja polun kautta.
 - cmaken jokaiseen käännökseen, jossa on sanelu (`make run`, `make build`, `make release`); se kääntää whisper.cpp:n. `make check` kääntää ilman sitä.
 
 | Komento | Mitä se tekee |

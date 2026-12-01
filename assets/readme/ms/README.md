@@ -329,7 +329,7 @@ Anda memerlukan:
 
 - macOS 14 atau lebih baharu dengan Xcode Command Line Tools (`xcode-select --install`); Xcode sendiri tidak diperlukan.
 - Rust seperti yang dinyatakan oleh `rust-toolchain.toml`. `rust` daripada Homebrew membina untuk pemproses Mac ini; binaan universal untuk keluaran memerlukan rustup dengan sasaran `aarch64-apple-darwin` dan `x86_64-apple-darwin`.
-- Salinan [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) dan [tapa](https://github.com/sventmueller/tapa) di sebelah salinan ini (`../splat`, `../lowspeak`, `../tapa`), setiap satu pada branch `main`; ruang kerja mengambil crate daripadanya melalui laluan, terminal daripada Tapa.
+- Salinan [splat](https://github.com/sventmueller/splat) dan [lowspeak](https://github.com/sventmueller/lowspeak) di sebelah salinan ini (`../splat`, `../lowspeak`), setiap satu pada branch `main`; ruang kerja mengambil crate daripadanya melalui laluan.
 - cmake, untuk setiap binaan dengan perencanaan (`make run`, `make build`, `make release`), yang membina whisper.cpp. `make check` membina tanpanya.
 
 | Perintah | Fungsinya |

@@ -329,7 +329,7 @@ Claude अपने सेशन `~/.claude/projects` के अंतर्ग�
 
 - macOS 14 या उसके बाद, Xcode Command Line Tools के साथ (`xcode-select --install`); Xcode खुद ज़रूरी नहीं है।
 - Rust, जैसा `rust-toolchain.toml` बताता है। Homebrew का `rust` इस Mac के प्रोसेसर के लिए बिल्ड करता है; रिलीज़ के यूनिवर्सल बिल्ड के लिए `aarch64-apple-darwin` और `x86_64-apple-darwin` टारगेट के साथ rustup चाहिए।
-- इसके बगल में [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) और [tapa](https://github.com/sventmueller/tapa) के चेकआउट (`../splat`, `../lowspeak`, `../tapa`), हर एक अपनी `main` ब्रांच पर; वर्कस्पेस उनसे पाथ के ज़रिए crate लेता है, टर्मिनल Tapa से।
+- इसके बगल में [splat](https://github.com/sventmueller/splat) और [lowspeak](https://github.com/sventmueller/lowspeak) के चेकआउट (`../splat`, `../lowspeak`), हर एक अपनी `main` ब्रांच पर; वर्कस्पेस उनसे पाथ के ज़रिए crate लेता है।
 - cmake, डिक्टेशन वाले हर बिल्ड के लिए (`make run`, `make build`, `make release`), जो whisper.cpp बिल्ड करता है। `make check` इसके बिना बिल्ड करता है।
 
 | कमांड | यह क्या करता है |

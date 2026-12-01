@@ -329,7 +329,7 @@ Potrebno vam je:
 
 - macOS 14 ili noviji s alatima Xcode Command Line Tools (`xcode-select --install`); sam Xcode nije potreban.
 - Rust kako ga navodi `rust-toolchain.toml`. Homebrewov `rust` gradi za procesor ovog Maca; univerzalna izgradnja izdanja treba rustup s ciljevima `aarch64-apple-darwin` i `x86_64-apple-darwin`.
-- Kopije repozitorija [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak) i [tapa](https://github.com/sventmueller/tapa) pokraj ovoga (`../splat`, `../lowspeak`, `../tapa`), svaka na svojoj grani `main`; radni prostor iz njih preuzima crateove po putanji, a terminal iz aplikacije Tapa.
+- Kopije repozitorija [splat](https://github.com/sventmueller/splat) i [lowspeak](https://github.com/sventmueller/lowspeak) pokraj ovoga (`../splat`, `../lowspeak`), svaka na svojoj grani `main`; radni prostor iz njih preuzima crateove po putanji.
 - cmake, za svaku izgradnju s diktatom (`make run`, `make build`, `make release`), koja gradi whisper.cpp. `make check` gradi bez njega.
 
 | Naredba | Što radi |

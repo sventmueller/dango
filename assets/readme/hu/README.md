@@ -329,7 +329,7 @@ Amire szüksége van:
 
 - macOS 14 vagy újabb az Xcode Command Line Toolsszal (`xcode-select --install`); magára az Xcode-ra nincs szükség.
 - Rust, ahogyan a `rust-toolchain.toml` megadja. A Homebrew `rust` csomagja ennek a Macnek a processzorára fordít; egy kiadás univerzális buildjéhez rustup kell az `aarch64-apple-darwin` és az `x86_64-apple-darwin` céllal.
-- A [splat](https://github.com/sventmueller/splat), a [lowspeak](https://github.com/sventmueller/lowspeak) és a [tapa](https://github.com/sventmueller/tapa) kicsekkolt példánya e mellett (`../splat`, `../lowspeak`, `../tapa`), mindegyik a saját `main` ágán; a munkaterület útvonal alapján vesz át belőlük crate-eket, a terminált a Tapából.
+- A [splat](https://github.com/sventmueller/splat) és a [lowspeak](https://github.com/sventmueller/lowspeak) kicsekkolt példánya e mellett (`../splat`, `../lowspeak`), mindegyik a saját `main` ágán; a munkaterület útvonal alapján vesz át belőlük crate-eket.
 - cmake minden diktálással készülő buildhez (`make run`, `make build`, `make release`), amely lefordítja a whisper.cpp-t. A `make check` nélküle fordít.
 
 | Parancs | Mit csinál |
