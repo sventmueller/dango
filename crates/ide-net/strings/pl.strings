@@ -1,0 +1,10 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Wydanie nie publikuje sumy kontrolnej, względem której można by sprawdzić pobrany plik.";
+"Das installierte Programm startet nicht: {}" = "Zainstalowany program się nie uruchamia: {}";
+"Der Download ist fehlgeschlagen: {}" = "Pobieranie nie powiodło się: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Pobrany plik nie zgadza się ze swoją sumą kontrolną i został odrzucony";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Nie udało się zapisać w folderze narzędzi: {}";
+"Die Installation wurde abgebrochen." = "Instalacja została anulowana.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} działał zbyt długo i został zatrzymany.";
+"{} ist fehlgeschlagen: {}" = "{} – niepowodzenie: {}";
+"{} ist nicht installiert." = "Nie zainstalowano: {}.";

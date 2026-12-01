@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Співпраця";
 "Planen" = "Планування";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Встановлено. Цим програмам ще потрібен вхід: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} запускається лише в довіреному робочому просторі.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Не вдається прочитати {}; файл лишається без змін, щоб не втратити жодної встановленої версії.";

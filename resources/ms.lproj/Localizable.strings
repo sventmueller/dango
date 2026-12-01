@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Kerjasama";
 "Planen" = "Rancang";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Dipasang. App ini masih memerlukan daftar masuk: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} hanya bermula dalam ruang kerja yang dipercayai.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} tidak dapat dibaca dan dibiarkan seperti sedia ada supaya tiada versi terpasang yang hilang.";

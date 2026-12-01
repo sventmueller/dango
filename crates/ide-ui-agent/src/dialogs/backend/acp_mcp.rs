@@ -57,6 +57,28 @@ pub(crate) fn toggle(project: &Path, name: &str, enabled: bool) -> Result<(), Ex
     }
 }
 
+/// `server` as the ACP session hands it over.
+pub(crate) fn handed(server: McpServerSpec) -> ide_acp::mcp::McpServerSpec {
+    ide_acp::mcp::McpServerSpec {
+        name: server.name,
+        transport: match server.transport {
+            McpTransport::Stdio => ide_acp::mcp::McpTransport::Stdio,
+            McpTransport::Http => ide_acp::mcp::McpTransport::Http,
+            McpTransport::Sse => ide_acp::mcp::McpTransport::Sse,
+        },
+        command: server.command,
+        args: server.args,
+        url: server.url,
+        env: server.env,
+        headers: server.headers,
+        origin: match server.origin {
+            McpOrigin::Project => ide_acp::mcp::McpOrigin::Project,
+            McpOrigin::User => ide_acp::mcp::McpOrigin::User,
+        },
+        enabled: server.enabled,
+    }
+}
+
 /// The user's servers `project` does not shadow: as in Claude Code, a project's server wins over the user's server
 /// of the same name.
 fn unshadowed(users: Vec<StoredMcpServer>, project: &[McpServerSpec]) -> Vec<StoredMcpServer> {

@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "İş Birliği";
 "Planen" = "Planla";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Yüklendi. Bu uygulamaların hâlâ giriş yapması gerekiyor: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} yalnızca güvenilen bir çalışma alanında başlar.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} okunamıyor ve yüklü hiçbir sürüm kaybolmasın diye olduğu gibi bırakılıyor.";

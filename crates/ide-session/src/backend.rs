@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_agent_core::AgentSession;
 use ide_core::explain::Explain;
 use ide_thread::{Answer, PermissionOption, PermissionRequest, Thread, UserMessage};
 use serde_json::Value;
@@ -71,10 +72,10 @@ fn unsupported(what: &str) -> String {
 impl Backend {
     pub(crate) fn snapshot(&self) -> Arc<Thread> {
         match self {
-            Backend::Claude(s) => s.shared_snapshot(),
+            Backend::Claude(s) => AgentSession::thread(s),
             Backend::Codex(s) => s.shared_snapshot(),
             Backend::OpenCode(s) => s.shared_snapshot(),
-            Backend::Acp(s) => s.shared_snapshot(),
+            Backend::Acp(s) => AgentSession::thread(s),
             Backend::Own(s) => Arc::new(s.snapshot()),
             #[cfg(any(test, feature = "selftest"))]
             Backend::Script(s) => s.snapshot(),

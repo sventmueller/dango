@@ -1,5 +1,6 @@
 //! Releases an idle Claude CLI while retaining its conversation and composer in the tab.
 
+use ide_acp::AgentSession as _;
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 

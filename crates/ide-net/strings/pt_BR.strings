@@ -1,0 +1,10 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "A versão publicada não informa uma soma de verificação para conferir o download.";
+"Das installierte Programm startet nicht: {}" = "O programa instalado não inicia: {}";
+"Der Download ist fehlgeschlagen: {}" = "Falha no download: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "O download não corresponde à sua soma de verificação e foi descartado";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Não foi possível gravar na pasta de ferramentas: {}";
+"Die Installation wurde abgebrochen." = "A instalação foi cancelada.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} demorou demais e foi interrompido.";
+"{} ist fehlgeschlagen: {}" = "{} falhou: {}";
+"{} ist nicht installiert." = "{} não está instalado.";

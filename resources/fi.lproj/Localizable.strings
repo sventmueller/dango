@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Yhteistyö";
 "Planen" = "Suunnittele";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Asennettu. Nämä apit tarvitsevat vielä kirjautumisen: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} käynnistyy vain luotetussa työtilassa.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Tiedostoa {} ei voi lukea, ja se jätetään ennalleen, jotta mikään asennettu versio ei katoa.";

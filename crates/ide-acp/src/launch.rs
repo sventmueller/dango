@@ -6,9 +6,8 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 use crate::install::Installs;
-use crate::register::Preset;
+use crate::register::{Preset, Untrusted};
 use crate::sandbox::Sandbox;
-use ide_process::tool;
 
 /// Where the program of an agent was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,7 +18,7 @@ pub enum Origin {
     Installed {
         /// The version.
         version: String,
-        /// Whether it was installed as a combination verified with this build.
+        /// Whether it was installed as a combination `make test-integration` verified.
         verified: bool,
     },
     /// Given directly, as in tests.
@@ -46,8 +45,12 @@ pub struct Launch {
     pub resume: Option<String>,
     /// Where the program came from.
     pub origin: Origin,
-    /// The MCP servers handed over when the session opens (E146).
-    pub mcp_servers: Vec<ide_core::mcp_servers::McpServerSpec>,
+    /// The MCP servers handed over when the session opens, only in a trusted workspace.
+    pub mcp_servers: Vec<crate::mcp::McpServerSpec>,
+    /// Whether the workspace is trusted (E22).
+    pub trusted: bool,
+    /// How the agent starts when the workspace is not trusted.
+    pub untrusted: Untrusted,
 }
 
 impl Launch {
@@ -71,38 +74,47 @@ impl Launch {
             resume: None,
             origin: Origin::Given,
             mcp_servers: Vec::new(),
+            trusted: false,
+            untrusted: Untrusted::Refused,
         }
     }
 
-    /// How `preset` starts: its own command on the login shell's PATH, else the version the app installed; nothing
-    /// when it is neither.
-    pub fn of_preset(preset: &Preset, installs: &Installs, env: &[(String, String)], cwd: &Path) -> Option<Launch> {
-        if let Some((name, args)) = preset.on_path
-            && let Some(program) = tool::which(name, tool::var(env, "PATH"))
-        {
-            let mut launch = Launch::new(
-                preset.id,
-                preset.name,
-                program,
-                args.iter().map(|a| (*a).to_string()).collect(),
-                env.to_vec(),
-                cwd,
-            );
-            launch.origin = Origin::OnPath;
+    /// How `preset` starts in the workspace `cwd`: its own command on the login shell's PATH, else the version the
+    /// app installed, never a program inside `cwd` (E22); nothing when it is neither.
+    pub fn of_preset(
+        preset: &Preset,
+        installs: &Installs,
+        env: &[(String, String)],
+        cwd: &Path,
+        trusted: bool,
+    ) -> Option<Launch> {
+        let Some(program) = preset.command(env, cwd) else {
+            let mut launch = Launch::installed(preset.id, preset.name, installs, env, cwd, trusted)?;
+            launch.untrusted = preset.untrusted;
             return Some(launch);
-        }
-        Launch::installed(preset.id, preset.name, installs, env, cwd)
+        };
+        let args = preset.on_path.1.iter().map(|a| (*a).to_string()).collect();
+        let mut launch = Launch::new(preset.id, preset.name, program, args, env.to_vec(), cwd);
+        launch.origin = Origin::OnPath;
+        launch.trusted = trusted;
+        launch.untrusted = preset.untrusted;
+        Some(launch)
     }
 
-    /// How the app's installed version of `agent` starts; nothing when there is none.
+    /// How the app's installed version of `agent` starts in `cwd`; nothing when there is none. It starts only in a
+    /// trusted workspace, as no switch of it to skip the project's configuration is known.
     pub fn installed(
         agent: &str,
         name: &str,
         installs: &Installs,
         env: &[(String, String)],
         cwd: &Path,
+        trusted: bool,
     ) -> Option<Launch> {
         let (installed, program) = installs.current(agent)?;
+        if ide_process::tool::lies_in(&program, cwd) {
+            return None;
+        }
         let mut all = env.to_vec();
         for (key, value) in &installed.env {
             all.retain(|(k, _)| k != key);
@@ -113,7 +125,32 @@ impl Launch {
             version: installed.version,
             verified: installed.verified,
         };
+        launch.trusted = trusted;
         Some(launch)
+    }
+
+    /// Whether the agent may start: in a trusted workspace, or in another when it can skip the project's
+    /// configuration.
+    pub fn may_start(&self) -> bool {
+        self.trusted || self.untrusted != Untrusted::Refused
+    }
+
+    /// The MCP servers to hand over: none in a workspace that is not trusted.
+    pub(crate) fn handed_servers(&self) -> &[crate::mcp::McpServerSpec] {
+        if self.trusted { &self.mcp_servers } else { &[] }
+    }
+
+    /// The environment: the given one, with the variables that skip the project's configuration when the workspace
+    /// is not trusted.
+    pub(crate) fn environment(&self) -> Vec<(String, String)> {
+        let mut env = self.env.clone();
+        if let (false, Untrusted::Env(extra)) = (self.trusted, self.untrusted) {
+            for (key, value) in extra {
+                env.retain(|(k, _)| k != key);
+                env.push(((*key).to_string(), (*value).to_string()));
+            }
+        }
+        env
     }
 
     /// The same launch with `sandbox` switched on.
@@ -135,7 +172,7 @@ impl Launch {
         command
             .args(&self.args)
             .env_clear()
-            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .envs(self.environment())
             .current_dir(&self.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -186,6 +223,48 @@ mod tests {
             launch.session_meta.unwrap()["claudeCode"]["options"]["sandbox"]["enabled"],
             true
         );
+    }
+
+    #[test]
+    fn an_untrusted_workspace_hands_over_no_mcp_server_and_skips_the_projects_configuration() {
+        let mut launch = Launch::new(
+            "opencode",
+            "OpenCode",
+            "/bin/opencode",
+            vec!["acp".into()],
+            Vec::new(),
+            "/w",
+        );
+        launch.mcp_servers.push(crate::mcp::McpServerSpec {
+            name: "project".into(),
+            transport: crate::mcp::McpTransport::Stdio,
+            command: "./mcp".into(),
+            args: Vec::new(),
+            url: String::new(),
+            env: Vec::new(),
+            headers: Vec::new(),
+            origin: crate::mcp::McpOrigin::Project,
+            enabled: true,
+        });
+        assert!(
+            !launch.may_start(),
+            "an agent without a switch starts only when trusted"
+        );
+        launch.untrusted = Untrusted::Env(&[("OPENCODE_DISABLE_PROJECT_CONFIG", "true")]);
+        assert!(launch.may_start());
+        assert!(launch.handed_servers().is_empty());
+        assert!(
+            launch
+                .environment()
+                .contains(&("OPENCODE_DISABLE_PROJECT_CONFIG".into(), "true".into()))
+        );
+        launch.trusted = true;
+        assert_eq!(launch.handed_servers().len(), 1);
+        assert!(launch.environment().is_empty());
+        for preset in crate::register::PRESETS {
+            let refused = preset.untrusted == Untrusted::Refused;
+            assert_eq!(refused, preset.id != "opencode", "{}", preset.id);
+        }
     }
 
     #[test]

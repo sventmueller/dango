@@ -35,4 +35,4 @@ mod net;
 
 pub use download::{DownloadError, download};
 pub use ide_core::Cancel;
-pub use net::{Answer, Download, Http, Net, Service};
+pub use net::{Answer, Download, Http, Net, Offline, Service};

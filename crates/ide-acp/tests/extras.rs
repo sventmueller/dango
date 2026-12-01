@@ -1,6 +1,6 @@
-//! What the overlays ask an ACP session besides the conversation (E146), against the test agent: the MCP servers go
-//! over when the session opens, a question beside the conversation is answered in a fork that stays out of the thread
-//! and runs no tools, and signing out reaches the agent.
+//! What the overlays ask an ACP session besides the conversation (E146), against the test agent: the MCP servers
+//! go over when the session opens, only in a trusted workspace, a question beside the conversation is answered in a
+//! fork that stays out of the thread and runs no tools, and signing out reaches the agent.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -8,14 +8,18 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use ide_acp::mcp::{McpOrigin, McpServerSpec, McpTransport};
 use ide_acp::test_agent::{ASIDE_ANSWER, FORK};
-use ide_acp::{Launch, Session};
-use ide_core::mcp_servers::{McpOrigin, McpServerSpec, McpTransport};
+use ide_acp::{AgentSession, Launch, Session, Untrusted};
 use ide_core::testing::scratch;
 use ide_process::Supervisor;
 use ide_thread::{Thread, ThreadId};
 
 fn ready(cwd: &Path, record: &Path, servers: Vec<McpServerSpec>) -> (Session, Supervisor) {
+    ready_as(cwd, record, servers, true)
+}
+
+fn ready_as(cwd: &Path, record: &Path, servers: Vec<McpServerSpec>, trusted: bool) -> (Session, Supervisor) {
     let mut launch = Launch::new(
         "acp-test-agent",
         "Test Agent",
@@ -28,6 +32,8 @@ fn ready(cwd: &Path, record: &Path, servers: Vec<McpServerSpec>) -> (Session, Su
         cwd,
     );
     launch.mcp_servers = servers;
+    launch.trusted = trusted;
+    launch.untrusted = Untrusted::Env(&[("TEST_UNTRUSTED", "1")]);
     let supervisor = Supervisor::new();
     let thread = Thread::new(ThreadId::from("t"), launch.agent.clone(), launch.cwd.clone());
     let session = Session::start(&supervisor, launch, thread, |_| {}).unwrap();
@@ -78,6 +84,17 @@ fn the_mcp_servers_go_over_when_the_session_opens() {
     assert_eq!(json[0]["name"], "prog");
     assert_eq!(json[0]["command"], "/bin/sh");
     assert_eq!(json[1]["type"], "http");
+    session.stop(Duration::from_millis(500));
+}
+
+#[test]
+fn an_untrusted_workspace_hands_over_no_mcp_server() {
+    let dir = scratch("acp-extras-untrusted");
+    let record = dir.join("record");
+    let (session, _supervisor) = ready_as(&dir, &record, vec![server("prog", McpTransport::Stdio)], false);
+    let sent = recorded(&record);
+    let line = sent.lines().find(|l| l.starts_with("mcpServers: ")).unwrap();
+    assert_eq!(line, "mcpServers: []");
     session.stop(Duration::from_millis(500));
 }
 

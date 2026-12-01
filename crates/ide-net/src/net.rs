@@ -76,7 +76,8 @@ pub trait Net: Send + Sync {
     }
 }
 
-/// The network over HTTPS only, with time limits for connecting and for each read.
+/// The network over HTTPS only, with time limits for connecting and for each read; a redirect cannot leave HTTPS
+/// either.
 pub struct Http {
     agent: ureq::Agent,
 }
@@ -112,6 +113,15 @@ impl Net for Http {
             length: body.content_length(),
             body: Box::new(body.into_reader()),
         })
+    }
+}
+
+/// A network that refuses every request, for self-tests and tests that must never leave the Mac.
+pub struct Offline;
+
+impl Net for Offline {
+    fn get(&self, url: &str, _accept: &str) -> io::Result<Download> {
+        Err(io::Error::other(format!("{url}: offline")))
     }
 }
 
@@ -215,6 +225,7 @@ mod tests {
             Http::new("test").agent.config().https_only(),
             "a redirect cannot leave HTTPS either"
         );
+        assert!(Offline.get("https://example.com/", "*/*").is_err());
     }
 
     #[test]

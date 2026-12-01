@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Spolupráca";
 "Planen" = "Plánovať";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Nainštalované. Tieto aplikácie ešte potrebujú prihlásenie: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} sa spustí iba v dôveryhodnom pracovnom priestore.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} sa nedá prečítať a zostáva bez zmeny, aby sa nestratila žiadna nainštalovaná verzia.";

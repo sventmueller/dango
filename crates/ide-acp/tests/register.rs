@@ -193,10 +193,20 @@ fn an_archive_installs_only_with_its_checksum_and_an_update_can_be_taken_back() 
         "only the current and the previous version stay"
     );
 
-    let launch = Launch::installed("fake", "Fake", &installs, &[("PATH".into(), "/usr/bin".into())], &dir).unwrap();
+    let env = [("PATH".to_string(), "/usr/bin".to_string())];
+    let launch = Launch::installed("fake", "Fake", &installs, &env, &dir.join("project"), true).unwrap();
     assert_eq!(launch.args, ["acp"]);
     assert!(launch.env.contains(&("FAKE".into(), "1".into())));
-    let _ = std::fs::remove_dir_all(&dir);
+    assert!(launch.may_start(), "it starts in a trusted workspace");
+    let untrusted = Launch::installed("fake", "Fake", &installs, &env, &dir.join("project"), false).unwrap();
+    assert!(
+        !untrusted.may_start(),
+        "an agent from the registry has no switch to skip the project's configuration"
+    );
+    assert!(
+        Launch::installed("fake", "Fake", &installs, &env, &dir, true).is_none(),
+        "a program inside the workspace never runs"
+    );
 }
 
 #[test]
@@ -213,5 +223,46 @@ fn a_missing_runtime_is_named_before_anything_is_installed() {
         installer.missing(&gemini),
         Some(InstallError::Runtime("Node.js", Some(20)))
     ));
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_list_of_versions_that_does_not_parse_keeps_every_version_and_stays_as_it_is() {
+    let dir = scratch("install-damaged");
+    let net = Arc::new(FakeNet::default());
+    let installs = Installs::new(dir.join("agents"));
+    let installer = Installer::new(
+        &Supervisor::new(),
+        vec![("PATH".into(), "/usr/bin:/bin".into())],
+        installs.clone(),
+        net.clone(),
+    );
+    let mut sums = HashMap::new();
+    for version in ["1.0.0", "2.0.0", "3.0.0"] {
+        let bytes = archive(&dir, version);
+        sums.insert(version, sha(&bytes));
+        net.files
+            .lock()
+            .unwrap()
+            .insert(format!("https://example.test/agent-{version}.zip"), bytes);
+    }
+    for version in ["1.0.0", "2.0.0"] {
+        installer
+            .install(&plan(version, Some(sums[version].clone()), true), false, &|_| {})
+            .unwrap();
+    }
+    let state = dir.join("agents/fake/state.json");
+    let damaged = br#"{"current": "written by a newer version"}"#;
+    std::fs::write(&state, damaged).unwrap();
+
+    let update = installer.install(&plan("3.0.0", Some(sums["3.0.0"].clone()), true), false, &|_| {});
+    assert!(update.is_err(), "{update:?}");
+    assert!(installs.rollback("fake").is_err());
+    for version in ["1.0.0", "2.0.0"] {
+        assert!(
+            dir.join("agents/fake").join(version).is_dir(),
+            "{version} stays to go back to"
+        );
+    }
+    assert_eq!(std::fs::read(&state).unwrap(), damaged);
+    assert_eq!(std::fs::read(dir.join("agents/fake/state.json.bad")).unwrap(), damaged);
 }

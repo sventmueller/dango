@@ -29,6 +29,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         thread,
         git: _,
         contract,
+        trusted,
     } = launch;
     if let Contract::Order(order) = &contract
         && !same_folder(&folder, &order.worktree)
@@ -48,6 +49,7 @@ pub(crate) fn start(launch: Launch, supervisor: &Supervisor, inbox: &Arc<Inbox>)
         session_id,
         thread,
         contract,
+        trusted,
     };
     match path {
         AgentPath::Claude {
@@ -82,6 +84,7 @@ struct Common {
     session_id: Option<String>,
     thread: Thread,
     contract: Contract,
+    trusted: bool,
 }
 
 /// The agent a new thread names, as the AI tab names it for the same path.
@@ -128,6 +131,7 @@ fn claude(
     launch.resume = common.resume;
     launch.session_id = common.session_id;
     launch.remote_control = remote_control;
+    launch.trusted = common.trusted;
     if let (Some(rewind), Some(session)) = (rewind, launch.resume.clone()) {
         launch.rewind(&session, &rewind);
     }

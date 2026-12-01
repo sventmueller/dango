@@ -1,0 +1,10 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Rilis tidak menerbitkan checksum untuk memverifikasi unduhan.";
+"Das installierte Programm startet nicht: {}" = "Program yang terinstal tidak dapat dimulai: {}";
+"Der Download ist fehlgeschlagen: {}" = "Unduhan gagal: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Unduhan tidak cocok dengan checksum-nya dan telah dibuang";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Folder alat tidak dapat ditulisi: {}";
+"Die Installation wurde abgebrochen." = "Instalasi dibatalkan.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} terlalu lama dan dihentikan.";
+"{} ist fehlgeschlagen: {}" = "{} gagal: {}";
+"{} ist nicht installiert." = "{} belum terinstal.";

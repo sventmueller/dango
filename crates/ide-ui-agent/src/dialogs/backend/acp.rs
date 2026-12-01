@@ -54,7 +54,7 @@ fn failed(error: &ide_acp::SessionError) -> Explained {
 
 impl Backend for Acp {
     fn live(&self) -> bool {
-        self.session.as_ref().is_some_and(ide_acp::Session::is_ready)
+        self.session.as_ref().is_some_and(ide_acp::AgentSession::is_ready)
     }
 
     fn status(&self, done: Done<Vec<StatusSection>>) {

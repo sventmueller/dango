@@ -1,0 +1,10 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Keluaran tidak menerbitkan checksum untuk mengesahkan muat turun.";
+"Das installierte Programm startet nicht: {}" = "Program yang dipasang tidak dapat dimulakan: {}";
+"Der Download ist fehlgeschlagen: {}" = "Muat turun gagal: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Muat turun tidak sepadan dengan checksumnya dan telah dibuang";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Folder alat tidak dapat ditulis: {}";
+"Die Installation wurde abgebrochen." = "Pemasangan dibatalkan.";
+"{} hat zu lange gebraucht und wurde beendet." = "{} mengambil masa terlalu lama dan telah dihentikan.";
+"{} ist fehlgeschlagen: {}" = "{} gagal: {}";
+"{} ist nicht installiert." = "{} belum dipasang.";

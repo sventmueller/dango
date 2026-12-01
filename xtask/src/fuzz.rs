@@ -19,8 +19,10 @@ const SECONDS: u64 = 60;
 const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-lsp", "messages", &["fuzz/ide-lsp/seeds/messages"]),
     ("ide-acp", "updates", &["fuzz/ide-acp/seeds/updates"]),
+    ("ide-acp", "acp_messages", &["fuzz/ide-acp/seeds/acp_messages"]),
     ("ide-git", "diff", &["fuzz/ide-git/seeds/diff"]),
     ("ide-claude", "stream_json", &["crates/ide-claude/tests/fixtures"]),
+    ("ide-claude", "claude_stream", &["fuzz/ide-claude/seeds/claude_stream"]),
     ("ide-agent", "stream", &["crates/ide-agent/tests/fixtures"]),
     ("ide-predict", "answer", &["crates/ide-predict/tests/fixtures"]),
     ("ide-dap", "dap_messages", &["fuzz/ide-dap/seeds/dap_messages"]),

@@ -1,8 +1,10 @@
-//! Agents over the Agent Client Protocol (E4, E5, E19): a session with an agent such as Codex or Gemini CLI that fills
-//! the shared thread model, the register of agents the app knows, and installing them with pinned versions.
+//! Agents over the Agent Client Protocol (E4, E5, E19): a session with an agent such as Antigravity or Gemini CLI that fills
+//! the shared thread model, the register of agents the app knows and the ACP registry, and installing them with
+//! pinned versions on the user's word; an agent's own command on the login shell's PATH goes first.
 //!
-//! The protocol is ACP v1 through the `agent-client-protocol` crate; none of its types leave this crate, so raising
-//! its version touches nothing else. `docs/acp.md` lays down the version choice and how each update changes a thread.
+//! The protocol is ACP v1 through the `agent-client-protocol` crate; none of its types leave this crate, so raising its
+//! version touches nothing else. `docs/acp.md` lays down the version choice and how each update changes a
+//! thread.
 
 #![forbid(unsafe_code)]
 
@@ -11,6 +13,7 @@ mod diff;
 pub mod install;
 pub mod launch;
 pub mod mapping;
+pub mod mcp;
 mod prompt;
 pub mod register;
 pub mod sandbox;
@@ -23,8 +26,12 @@ mod usage;
 pub use capabilities::{
     AuthMethod, Capabilities, Category, ConfigOption, Mode, OptionChoice, OptionValue, SlashCommand, TerminalSignIn,
 };
+pub use ide_agent_core::AgentSession;
 pub use install::{InstallError, Installed, Installer, Installs, Plan};
 pub use launch::Launch;
-pub use register::{Distribution, Entry, Preset, Register};
+pub use register::{Distribution, Entry, Preset, Register, Untrusted};
 pub use sandbox::{Effect, Sandbox};
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub use session::fuzzing;
 pub use session::{Choice, Event, Session, SessionError};

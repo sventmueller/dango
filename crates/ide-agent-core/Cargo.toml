@@ -1,0 +1,24 @@
+[package]
+name = "ide-agent-core"
+version.workspace = true
+description = "What the four agent sessions share: the session trait the driver calls, the lifecycle of an agent's process, events and answers, and the helpers each protocol needs alike"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+ide-core = { path = "../ide-core" }
+ide-process = { path = "../ide-process" }
+ide-thread = { path = "../ide-thread" }
+serde_json = "1.0.154"
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { path = "../ide-core", features = ["testing"] }

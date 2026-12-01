@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Συνεργασία";
 "Planen" = "Σχεδιασμός";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Εγκαταστάθηκε. Αυτές οι εφαρμογές χρειάζονται ακόμη σύνδεση: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "Το {} ξεκινά μόνο σε αξιόπιστο χώρο εργασίας.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Το {} δεν μπορεί να διαβαστεί και μένει ως έχει, ώστε να μη χαθεί καμία εγκατεστημένη έκδοση.";

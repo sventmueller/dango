@@ -27,6 +27,7 @@ mod selftest_probe;
 mod skills;
 mod status;
 
+use ide_acp::AgentSession as _;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -38,12 +39,17 @@ use splat_i18n::{t, tf};
 use crate::tab::AgentTab;
 pub use backend::remove_claude_rule;
 
-/// The MCP servers an ACP session in the trusted folder `cwd` gets when it starts (E146).
+/// The MCP servers an ACP session in the folder `cwd` gets when it starts (E146), the project's only where it is
+/// `trusted` (E22).
 pub(crate) fn mcp_for_launch(
     cwd: &std::path::Path,
     env: &[(String, String)],
-) -> Vec<ide_core::mcp_servers::McpServerSpec> {
-    backend::acp_mcp::servers(cwd, env, true)
+    trusted: bool,
+) -> Vec<ide_acp::mcp::McpServerSpec> {
+    backend::acp_mcp::servers(cwd, env, trusted)
+        .into_iter()
+        .map(backend::acp_mcp::handed)
+        .collect()
 }
 pub(crate) use backend::Done;
 pub(crate) use backend::actions::{Actions, of as actions_of};

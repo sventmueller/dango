@@ -1,6 +1,6 @@
 //! The system frames: session start, status, retries, compaction, hooks, rate limits and notices.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use ide_thread::{
     AgentMessage, EntryKind, ErrorKind, HookOutcome, InfoLevel, Lane, LimitStatus, Notice, RateLimit, Status,
@@ -8,7 +8,7 @@ use ide_thread::{
 };
 
 use super::context::context_used;
-use super::{Mapper, notice, put, seconds};
+use super::{Mapper, epoch_seconds, notice, put};
 use crate::protocol::{Hook, RateLimitInfo, System};
 
 impl Mapper {
@@ -107,7 +107,7 @@ impl Mapper {
                 None,
                 now,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: text.into(),
+                    markdown: text.as_str().into(),
                     streaming: false,
                 }),
             )],
@@ -185,7 +185,7 @@ pub(super) fn rate_limit(info: &RateLimitInfo, now: SystemTime) -> Vec<Update> {
         window: info.rate_limit_type.clone().unwrap_or_else(|| "unknown".into()),
         status,
         utilization: info.utilization,
-        resets_at: info.resets_at.and_then(|s| seconds(s).map(|d| UNIX_EPOCH + d)),
+        resets_at: info.resets_at.and_then(epoch_seconds),
     };
     let mut out = vec![Update::RateLimit(limit.clone())];
     if status != LimitStatus::Allowed {
@@ -228,6 +228,8 @@ fn hook_notice(hook: &Hook, now: SystemTime) -> Update {
 
 #[cfg(test)]
 mod tests {
+    use std::time::UNIX_EPOCH;
+
     use ide_thread::{Thread, ThreadId};
     use serde_json::{Value, json};
 

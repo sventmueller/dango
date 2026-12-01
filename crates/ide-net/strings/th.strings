@@ -1,0 +1,10 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "รีลีสไม่ได้เผยแพร่เช็คซัมที่ใช้ตรวจสอบการดาวน์โหลดได้";
+"Das installierte Programm startet nicht: {}" = "โปรแกรมที่ติดตั้งไม่เริ่มทำงาน: {}";
+"Der Download ist fehlgeschlagen: {}" = "การดาวน์โหลดล้มเหลว: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "ไฟล์ที่ดาวน์โหลดไม่ตรงกับเช็คซัมและถูกละทิ้งแล้ว";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "ไม่สามารถเขียนโฟลเดอร์เครื่องมือได้: {}";
+"Die Installation wurde abgebrochen." = "การติดตั้งถูกยกเลิก";
+"{} hat zu lange gebraucht und wurde beendet." = "{} ใช้เวลานานเกินไปและถูกหยุด";
+"{} ist fehlgeschlagen: {}" = "{} ล้มเหลว: {}";
+"{} ist nicht installiert." = "ยังไม่ได้ติดตั้ง {}";

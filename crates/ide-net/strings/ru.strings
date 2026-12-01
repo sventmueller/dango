@@ -1,0 +1,10 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "В выпуске не опубликована контрольная сумма, по которой можно было бы проверить загрузку.";
+"Das installierte Programm startet nicht: {}" = "Установленная программа не запускается: {}";
+"Der Download ist fehlgeschlagen: {}" = "Ошибка загрузки: {}";
+"Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen" = "Загруженный файл не совпадает с контрольной суммой и удален";
+"Der Ordner für Werkzeuge ließ sich nicht schreiben: {}" = "Не удалось выполнить запись в папку инструментов: {}";
+"Die Installation wurde abgebrochen." = "Установка отменена.";
+"{} hat zu lange gebraucht und wurde beendet." = "{}: превышено время выполнения, процесс остановлен.";
+"{} ist fehlgeschlagen: {}" = "{} — ошибка: {}";
+"{} ist nicht installiert." = "Не установлено: {}.";

@@ -9,12 +9,19 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.10"
-ide-claude = { path = "../../crates/ide-claude" }
+ide-claude = { path = "../../crates/ide-claude", features = ["fuzzing"] }
 ide-thread = { path = "../../crates/ide-thread", features = ["fuzzing"] }
 
 [[bin]]
 name = "stream_json"
 path = "fuzz_targets/stream_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "claude_stream"
+path = "fuzz_targets/claude_stream.rs"
 test = false
 doc = false
 bench = false

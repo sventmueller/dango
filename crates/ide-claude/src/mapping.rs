@@ -109,10 +109,10 @@ struct Totals {
 
 fn tokens_of<'a>(models: impl Iterator<Item = &'a ModelUsage>) -> Tokens {
     models.fold(Tokens::default(), |sum, m| Tokens {
-        input: sum.input + m.input_tokens,
-        output: sum.output + m.output_tokens,
-        cache_read: sum.cache_read + m.cache_read_input_tokens,
-        cache_write: sum.cache_write + m.cache_creation_input_tokens,
+        input: sum.input.saturating_add(m.input_tokens),
+        output: sum.output.saturating_add(m.output_tokens),
+        cache_read: sum.cache_read.saturating_add(m.cache_read_input_tokens),
+        cache_write: sum.cache_write.saturating_add(m.cache_creation_input_tokens),
     })
 }
 
@@ -155,8 +155,12 @@ fn seconds(secs: f64) -> Option<Duration> {
     Duration::try_from_secs_f64(secs).ok()
 }
 
+fn epoch_seconds(secs: f64) -> Option<SystemTime> {
+    seconds(secs).and_then(|d| UNIX_EPOCH.checked_add(d))
+}
+
 fn epoch_millis(ms: f64) -> Option<SystemTime> {
-    seconds(ms / 1000.0).map(|d| UNIX_EPOCH + d)
+    epoch_seconds(ms / 1000.0)
 }
 
 impl Mapper {

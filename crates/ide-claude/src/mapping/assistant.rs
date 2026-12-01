@@ -68,7 +68,9 @@ impl Mapper {
             && !self.streams.get(&lane).is_some_and(|s| &s.message == id)
             && let Some(usage) = &a.message.usage
         {
-            out.push(context_used(usage.context_input() + usage.output_tokens.unwrap_or(0)));
+            out.push(context_used(
+                usage.context_input().saturating_add(usage.output_tokens.unwrap_or(0)),
+            ));
         }
         out
     }

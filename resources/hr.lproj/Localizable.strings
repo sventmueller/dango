@@ -2652,3 +2652,5 @@
 "Zusammenarbeit" = "Suradnja";
 "Planen" = "Planiranje";
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Instalirano. Ove aplikacije još trebaju prijavu: {}";
+"{} startet nur in einem vertrauten Arbeitsbereich." = "{} se pokreće samo u pouzdanom radnom prostoru.";
+"{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} nije moguće pročitati i ostaje nepromijenjeno kako se nijedna instalirana verzija ne bi izgubila.";

@@ -226,10 +226,14 @@ pub struct Launch {
     pub git: Option<ide_git::Git>,
     /// Whom the session works for.
     pub contract: Contract,
+    /// Whether the folder is trusted (E22); Claude starts in an untrusted one without the project's settings and MCP
+    /// servers.
+    pub trusted: bool,
 }
 
 impl Launch {
-    /// A launch of `path` in `folder` with `env` under `contract`, with the path's own model and no checkpoints.
+    /// A launch of `path` in `folder` with `env` under `contract`, with the path's own model and no checkpoints, in an
+    /// untrusted folder.
     pub fn new(path: AgentPath, folder: impl Into<PathBuf>, env: Vec<(String, String)>, contract: Contract) -> Launch {
         Launch {
             path,
@@ -242,6 +246,7 @@ impl Launch {
             thread: None,
             git: None,
             contract,
+            trusted: false,
         }
     }
 }

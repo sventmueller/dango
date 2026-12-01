@@ -1442,6 +1442,7 @@ dependencies = [
  "blocking",
  "futures",
  "ide-acp",
+ "ide-agent-core",
  "ide-core",
  "ide-net",
  "ide-process",
@@ -1460,6 +1461,7 @@ dependencies = [
  "base64 0.23.1",
  "globset",
  "ide-agent",
+ "ide-claude",
  "ide-core",
  "ide-net",
  "ide-process",
@@ -1473,6 +1475,18 @@ dependencies = [
  "serde_json",
  "similar",
  "splat-i18n",
+]
+
+[[package]]
+name = "ide-agent-core"
+version = "1.0.7"
+dependencies = [
+ "base64 0.23.1",
+ "ide-core",
+ "ide-process",
+ "ide-thread",
+ "ide-workspace-hack",
+ "serde_json",
 ]
 
 [[package]]
@@ -1569,8 +1583,8 @@ name = "ide-claude"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-agent-core",
  "ide-core",
- "ide-net",
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
@@ -1804,6 +1818,7 @@ version = "1.0.7"
 dependencies = [
  "ide-acp",
  "ide-agent",
+ "ide-agent-core",
  "ide-claude",
  "ide-codex",
  "ide-core",

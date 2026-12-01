@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use ide_acp::launch::Origin;
 use ide_acp::register::PRESETS;
-use ide_acp::{Event, Installer, Installs, Launch, Plan, Preset, Session, SessionError};
+use ide_acp::{AgentSession, Event, Installer, Installs, Launch, Plan, Preset, Session, SessionError};
 use ide_net::Http;
 use ide_process::Supervisor;
 use ide_process::shell_env::{capture, user_shell};
@@ -132,9 +132,9 @@ fn launch(
     match from {
         From::Path => {
             let none = Installs::new(scratch(&format!("{}-none", preset.id)).keep());
-            let launch = Launch::of_preset(preset, &none, env, project).filter(|l| l.origin == Origin::OnPath);
+            let launch = Launch::of_preset(preset, &none, env, project, true).filter(|l| l.origin == Origin::OnPath);
             if launch.is_none() {
-                let command = preset.on_path.map_or(preset.id, |(name, _)| name);
+                let command = preset.on_path.0;
                 skip(&format!("{command} is not on the login shell's PATH"));
             }
             launch
@@ -156,7 +156,7 @@ fn launch(
                 .install(&plan, true, &|p| eprintln!("{p:?}"))
                 .expect("the pinned version installs");
             eprintln!("installed {} {}", preset.id, installed.version);
-            Launch::installed(preset.id, preset.name, &installs, env, project)
+            Launch::installed(preset.id, preset.name, &installs, env, project, true)
         }
     }
 }

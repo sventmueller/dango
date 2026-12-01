@@ -1,10 +1,10 @@
 //! The events of the Messages API's stream, as Anthropic and the servers that copy its protocol send them and as the
-//! Claude Code CLI passes them on with `--include-partial-messages`: the own agent (`ide-agent`) reads them from the
-//! network, `ide-claude` from the CLI. A missing or null field reads as empty, and an event or block of a type not
+//! Claude Code CLI passes them on with `--include-partial-messages`: this crate reads them from the CLI, the own
+//! agent (`ide-agent`) from the network. A missing or null field reads as empty, and an event or block of a type not
 //! listed here as `Other`, so a server that leaves something out costs that part only.
 //!
 //! ```
-//! use ide_net::api::anthropic::{BlockDelta, Event};
+//! use ide_claude::anthropic::{BlockDelta, Event};
 //!
 //! let event: Event = serde_json::from_str(
 //!     r#"{"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "Hi"}}"#,
@@ -104,9 +104,10 @@ pub struct Usage {
 impl Usage {
     /// All input tokens, cached or not: what the context window holds before the output.
     pub fn context_input(&self) -> u64 {
-        self.input_tokens.unwrap_or(0)
-            + self.cache_creation_input_tokens.unwrap_or(0)
-            + self.cache_read_input_tokens.unwrap_or(0)
+        self.input_tokens
+            .unwrap_or(0)
+            .saturating_add(self.cache_creation_input_tokens.unwrap_or(0))
+            .saturating_add(self.cache_read_input_tokens.unwrap_or(0))
     }
 }
 
@@ -293,6 +294,17 @@ mod tests {
             event(r#"{"type":"error","error":{"type":"overloaded_error","message":"busy"}}"#),
             Event::Error { error } if error["type"] == "overloaded_error"
         ));
+    }
+
+    #[test]
+    fn token_counts_beyond_what_a_count_holds_stop_at_its_most() {
+        let usage = Usage {
+            input_tokens: Some(u64::MAX),
+            output_tokens: Some(1),
+            cache_creation_input_tokens: Some(1),
+            cache_read_input_tokens: Some(1),
+        };
+        assert_eq!(usage.context_input(), u64::MAX);
     }
 
     #[test]

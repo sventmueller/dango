@@ -13,8 +13,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-/// The Messages API's stream events and token counts, which the own agent reads from the network too.
-pub use ide_net::api::anthropic::{BlockDelta, ContentBlock, Event, Usage as ApiUsage};
+/// The Messages API's stream events and token counts.
+pub use crate::anthropic::{BlockDelta, ContentBlock, Event, Usage as ApiUsage};
 pub(crate) use system::TaskUsage;
 pub use system::{
     ApiRetry, BackgroundTask, CompactBoundary, Hook, Init, System, TaskNotification, TaskProgress, TaskStarted,

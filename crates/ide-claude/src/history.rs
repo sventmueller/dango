@@ -56,10 +56,7 @@ impl PastSession {
 pub fn config_dir(env: &[(String, String)]) -> PathBuf {
     env.iter()
         .find(|(name, value)| name == "CLAUDE_CONFIG_DIR" && !value.is_empty())
-        .map_or_else(
-            || ide_core::paths::home().join(".claude"),
-            |(_, value)| PathBuf::from(value),
-        )
+        .map_or_else(|| ide_core::home().join(".claude"), |(_, value)| PathBuf::from(value))
 }
 
 /// The folder name the CLI files the transcripts of `cwd` under: every character but letters and digits becomes `-`.
