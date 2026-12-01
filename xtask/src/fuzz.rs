@@ -23,6 +23,12 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-git", "diff", &["fuzz/ide-git/seeds/diff"]),
     ("ide-claude", "stream_json", &["crates/ide-claude/tests/fixtures"]),
     ("ide-claude", "claude_stream", &["fuzz/ide-claude/seeds/claude_stream"]),
+    ("ide-codex", "codex_messages", &["fuzz/ide-codex/seeds/codex_messages"]),
+    (
+        "ide-opencode",
+        "opencode_events",
+        &["fuzz/ide-opencode/seeds/opencode_events"],
+    ),
     ("ide-agent", "stream", &["crates/ide-agent/tests/fixtures"]),
     ("ide-predict", "answer", &["crates/ide-predict/tests/fixtures"]),
     ("ide-dap", "dap_messages", &["fuzz/ide-dap/seeds/dap_messages"]),

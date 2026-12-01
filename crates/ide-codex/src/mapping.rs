@@ -1,6 +1,6 @@
-//! How the server's notifications change the thread (E147, B2); `docs/codex.md` has the table this follows. Items
-//! are keyed by turn and item id, which Codex keeps unique, so a session continuing a thread another one filled never
-//! overwrites its entries; what the thread model has no place for is ignored, never guessed at.
+//! How the server's notifications change the thread (E147, B2); `docs/codex.md` has the table this
+//! follows. Items are keyed by turn and item id, which Codex keeps unique, so a session continuing a thread another one
+//! filled never overwrites its entries; what the thread model has no place for is ignored, never guessed at.
 
 mod cards;
 mod tasks;
@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
     Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
-    ToolOutput, ToolPatch, Update, UserMessage,
+    ToolPatch, Update, UserMessage,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -32,8 +32,8 @@ enum Open {
     Text,
     /// Reasoning, streaming its summary or, until one comes, its raw text.
     Thought { summary: bool, raw: bool, parts: u64 },
-    /// A tool card, with the command output so far.
-    Tool { output: String },
+    /// A tool card, with the end of the command output so far, which a command that goes to the background starts with.
+    Tool { output: ide_thread::Text },
 }
 
 /// Turns what the server reports into changes of the thread.
@@ -232,7 +232,9 @@ impl Mapper {
             let Some(id) = text(turn, "id") else {
                 continue;
             };
-            let started = number(turn, "startedAt").map_or(at, |s| UNIX_EPOCH + Duration::from_secs(s));
+            let started = number(turn, "startedAt")
+                .and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)))
+                .unwrap_or(at);
             for item in turn.get("items").and_then(Value::as_array).into_iter().flatten() {
                 let item_at = at_ms(item, "startedAtMs", started);
                 let ended = at_ms(item, "completedAtMs", item_at);
@@ -413,7 +415,7 @@ impl Mapper {
             Item::AgentMessage { text, .. } | Item::Plan { text, .. } => {
                 self.open.insert(key.clone(), Open::Text);
                 let entry = EntryKind::AgentMessage(AgentMessage {
-                    markdown: text.into(),
+                    markdown: text.as_str().into(),
                     streaming: true,
                 });
                 vec![put(key, at, entry)]
@@ -441,7 +443,12 @@ impl Mapper {
             tool => match cards::card(tool) {
                 Some(card) => {
                     let ended = card.is_over();
-                    self.open.insert(key.clone(), Open::Tool { output: String::new() });
+                    self.open.insert(
+                        key.clone(),
+                        Open::Tool {
+                            output: ide_thread::Text::new(),
+                        },
+                    );
                     vec![put(key, at, EntryKind::ToolCall(card.call(at, ended)))]
                 }
                 None => Vec::new(),
@@ -526,7 +533,7 @@ impl Mapper {
                 key.clone(),
                 at,
                 EntryKind::AgentMessage(AgentMessage {
-                    markdown: ide_thread::Text::new(),
+                    markdown: Default::default(),
                     streaming: true,
                 }),
             ));
@@ -611,20 +618,10 @@ impl Mapper {
         let Some(Open::Tool { output }) = self.open.get_mut(&key) else {
             return Vec::new();
         };
-        output.push_str(delta);
-        if output.len() > OUTPUT_LIMIT {
-            let mut cut = output.len() - OUTPUT_LIMIT;
-            while !output.is_char_boundary(cut) {
-                cut += 1;
-            }
-            output.drain(..cut);
-        }
+        output.push(delta);
+        output.keep_last(ide_thread::STREAMED_OUTPUT);
         let patch = ToolPatch {
-            output: Some(ToolOutput::Terminal {
-                stdout: output.as_str().into(),
-                stderr: String::new(),
-                interrupted: false,
-            }),
+            appended: Some(delta.to_string()),
             ..ToolPatch::default()
         };
         vec![Update::Tool { key, patch }]
@@ -708,4 +705,22 @@ fn account_updated(params: &Value, caps: &mut Capabilities) -> Vec<Update> {
         Some(other) => Some(Account::Provider(other.to_string())),
     };
     vec![usage::subscription(caps)]
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_thread::{Lane, Thread, ThreadId};
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_turn_started_past_what_the_clock_holds_takes_the_time_it_was_read() {
+        let at = UNIX_EPOCH + Duration::from_secs(9);
+        let thread = json!({"id": "thr_1", "turns": [{"id": "turn-0", "startedAt": u64::MAX, "items": [
+            {"type": "agentMessage", "id": "m0", "text": "Earlier answer"}]}]});
+        let mut read = Thread::new(ThreadId::from("t"), crate::AGENT, "/w");
+        read.apply_all(Mapper::new(7).history(&thread, at));
+        assert_eq!(read.entries(&Lane::Main)[0].at, at);
+    }
 }

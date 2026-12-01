@@ -1,5 +1,5 @@
-//! OpenCode over its own v2 HTTP API (E147, "SDK first, ACP as fallback"): `opencode serve --stdio` on the loopback
-//! interface, a session that fills the shared thread model like an ACP session does, and the management calls
+//! OpenCode over its own v2 HTTP API (E147, "SDK first, ACP as fallback"): `opencode serve --stdio` on the
+//! loopback interface, a session that fills the shared thread model like an ACP session does, and the management calls
 //! OpenCode offers beyond ACP. The API is the one OpenCode 2.2.6 describes in its OpenAPI schema
 //! (`tests/fixtures/openapi-2.2.6.json`); nothing of it leaves this crate but the thread model's types and the small
 //! result types of [`manage`]. An older OpenCode is refused with [`SessionError::Unsupported`], so the app can use
@@ -8,13 +8,12 @@
 //! # Process and framing
 //!
 //! - [`Session::start`] spawns `opencode serve --stdio --port 0` through `ide_process::Supervisor` as `Kind::Agent`,
-//!   in the project folder, with the login shell's environment of [`Launch::env`] (E10). Despite its name, `--stdio`
-//!   does not speak the API on stdio: the server binds a free port of 127.0.0.1, prints one JSON line
+//!   in the project folder, with the login shell's environment of [`Launch::env`] (E10). Despite its name,
+//!   `--stdio` does not speak the API on stdio: the server binds a free port of 127.0.0.1, prints one JSON line
 //!   `{"url":"http://127.0.0.1:<port>"}` on stdout and runs while its stdin stays open. The session keeps stdin open
 //!   for its life; closing it ([`Session::stop`], or the supervisor's graceful step) ends the server, and the end of
 //!   its stdout is how the session learns the process is gone.
-//! - Every request is HTTP/1.1 to that address through the crate's own small client (`http.rs`, which says why not
-//!   `ide-net`): JSON bodies, `Connection: close`, chunked or sized answers. Addresses other than 127.0.0.1 are
+//! - Every request is HTTP/1.1 to that address through the crate's own small client (`http.rs`): JSON bodies, `Connection: close`, chunked or sized answers. Addresses other than 127.0.0.1 are
 //!   refused. Location-scoped operations get the project folder as `?location[directory]=…`, and a new session
 //!   names it as its `location`.
 //! - Errors come as JSON with a `_tag` and a `message` ([`ServerError`]).
@@ -127,7 +126,9 @@
 #![forbid(unsafe_code)]
 
 pub mod capabilities;
-mod diff;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod http;
 pub mod launch;
 pub mod manage;
@@ -135,11 +136,13 @@ pub mod mapping;
 mod prompt;
 mod requests;
 pub mod session;
+#[cfg(any(test, feature = "testing"))]
 pub mod test_server;
 pub mod version;
 
 pub use capabilities::{Agent, AgentMode, Capabilities, Command, Model, ModelRef, Provider};
 pub use http::HttpError;
+pub use ide_agent_core::AgentSession;
 pub use launch::Launch;
 pub use manage::{
     Credential, CredentialKind, FileChange, McpConfig, McpServer, McpStatus, Plugin, PluginSource, PluginState, Revert,

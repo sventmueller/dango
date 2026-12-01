@@ -1,0 +1,9 @@
+/* Arabic interface texts; the keys are the German texts in the code. */
+"Aufwand" = "عمق التفكير";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "يحتاج Codex إلى تسجيل الدخول. سجّل الدخول في الطرفية باستخدام “codex login”.";
+"Codex: {}" = "‏Codex: {}";
+"Diese Version von Codex ist älter als {}." = "هذا الإصدار من Codex أقدم من {}.";
+"Im Projekt arbeiten" = "العمل في المشروع";
+"Modell" = "النموذج";
+"Nur lesen" = "للقراءة فقط";
+"Voller Zugriff" = "وصول كامل";

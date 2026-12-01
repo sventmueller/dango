@@ -8,23 +8,23 @@
 //! A message containing `slow` streams one delta and waits for `turn/interrupt`; `crash` says [`CRASH`] on stderr
 //! and exits mid-turn; `refuse` gets an error answer to `turn/start`; `ask` asks a question; `fail` ends the turn
 //! with an error; `quick` answers at once and completes. With `CODEX_TEST_LOG` set, every line the client sends is
-//! appended to that file.
-//!
-//! As `app-server proxy` it plays the shared server (E148): it says where Remote Control stands after `initialize`,
-//! turns it off on `remoteControl/disable`, and before a turn whose message contains `foreign` starts a thread of
-//! another client that asks for a command. `remote-control start`, `remote-control pair` and `app-server daemon
-//! start` answer as the CLI does; Remote Control's saved choice lives in `CODEX_HOME` as the daemon keeps it.
+//! appended to that file, and with `CODEX_TEST_ARGS` set, the command line. As the shared
+//! daemon, the scenario `taken` reports Remote Control `errored`, as when another app-server holds it.
 
 use std::collections::VecDeque;
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
 
 mod aside;
+mod daemon_log;
 mod manage;
+mod remote;
 mod tasks;
 
 pub use aside::{ASIDE_ANSWER, ASIDE_ASK};
+pub use daemon_log::CodexLog;
+pub use remote::SERVER_NAME;
 
 /// The id of the thread the server opens.
 pub const THREAD: &str = "thr_test";
@@ -40,18 +40,6 @@ pub const CRASH: &str = "the model crashed";
 
 /// What `--version` prints, unless the scenario is `old`.
 pub const VERSION: &str = "codex-cli 0.167.0";
-
-/// The thread another client of the shared server starts.
-pub const PHONE_THREAD: &str = "thr_phone";
-
-/// The name the shared server reports to the phone.
-pub const SERVER_NAME: &str = "Test Mac";
-
-/// The pairing code `remote-control pair` prints.
-pub const PAIRING_CODE: &str = "TEST-1234";
-
-/// The id of the request another client's thread sends.
-pub const PHONE_ASK: u64 = 950;
 
 /// The request ids of the server's requests.
 const COMMAND_ASK: u64 = 900;
@@ -74,13 +62,11 @@ struct Server<W: Write> {
     steps: VecDeque<Step>,
     waiting: Option<u64>,
     exit: bool,
-    /// Whether it plays the shared server.
-    shared: bool,
     /// Whether the client asked for the experimental API.
     experimental: bool,
-    /// Where Remote Control's saved choice lives.
-    home: Option<std::path::PathBuf>,
     work: tasks::Work,
+    shared: bool,
+    home: Option<std::path::PathBuf>,
     /// The thread's goal.
     goal: Option<Value>,
     asides: aside::Asides,
@@ -95,15 +81,9 @@ fn thread(turns: Value, name: Option<&str>) -> Value {
 impl<W: Write> Server<W> {
     fn send(&mut self, message: &Value) {
         if self.shared {
-            // Each message in two frames, as a WebSocket may split one.
-            let text = message.to_string();
-            let half = text.len() / 2;
-            let mut first = crate::ws::frame(crate::ws::TEXT, &text.as_bytes()[..half], false);
-            first[0] &= 0x7F;
-            let _ = self.out.write_all(&first);
             let _ = self.out.write_all(&crate::ws::frame(
-                crate::ws::CONTINUATION,
-                &text.as_bytes()[half..],
+                crate::ws::TEXT,
+                message.to_string().as_bytes(),
                 false,
             ));
         } else {
@@ -189,9 +169,6 @@ impl<W: Write> Server<W> {
             self.note("item/agentMessage/delta", json!({"itemId": "m1", "delta": "Working"}));
             return;
         }
-        if self.shared && text.contains("foreign") {
-            self.foreign();
-        }
         self.failing = text.contains("fail");
         self.steps = if text.contains("quick") {
             message_steps("m1", "Quick.").into()
@@ -203,94 +180,6 @@ impl<W: Write> Server<W> {
             opening()
         };
         self.play();
-    }
-
-    /// Another client of the shared server starts a thread and asks for a command in it.
-    fn foreign(&mut self) {
-        let mut phone = thread(json!([]), None);
-        phone["id"] = json!(PHONE_THREAD);
-        self.note("thread/started", json!({"thread": phone}));
-        self.note(
-            "turn/started",
-            json!({"threadId": PHONE_THREAD, "turn": {"id": "turn-phone", "items": [],
-                                                                             "status": "inProgress"}}),
-        );
-        self.send(
-            &json!({"id": PHONE_ASK, "method": "item/commandExecution/requestApproval", "params": {
-            "threadId": PHONE_THREAD, "turnId": "turn-phone", "itemId": "c9", "command": "rm -rf build",
-            "cwd": "/work", "startedAtMs": 1000}}),
-        );
-    }
-
-    /// Serves the shared server's WebSocket: the upgrade, a ping whose pong the log notes as `{"pong": …}`, then one
-    /// message per text frame, which a client must mask.
-    fn websocket(&mut self, input: impl Read + Send + 'static, log: Option<&std::path::Path>) {
-        let mut input = std::io::BufReader::new(Chunks::of(input));
-        if crate::ws::read_request(&mut input).is_err() {
-            eprintln!("protocol: no WebSocket upgrade");
-            return;
-        }
-        // The real server never answers a connection whose frames came before its answer to the upgrade.
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        if !input.buffer().is_empty() || input.get_mut().arrived() {
-            eprintln!("protocol: frames came before the upgrade was answered");
-            return;
-        }
-        let _ = self.out.write_all(crate::ws::upgrade_answer());
-        let _ = self
-            .out
-            .write_all(&crate::ws::frame(crate::ws::PING, b"stand-in", false));
-        let _ = self.out.flush();
-        let note = |line: &str| {
-            if let Some(path) = log
-                && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path)
-            {
-                let _ = writeln!(file, "{line}");
-            }
-        };
-        loop {
-            let mut pong = |opcode: u8, payload: Vec<u8>| {
-                if opcode == crate::ws::PONG {
-                    note(&json!({"pong": String::from_utf8_lossy(&payload)}).to_string());
-                }
-            };
-            let message = crate::ws::read_message(&mut input, crate::ws::Peer::Client, &mut pong);
-            let text = match message {
-                Ok(Some(text)) => text,
-                Ok(None) => return,
-                Err(error) => {
-                    eprintln!("protocol: {error}");
-                    return;
-                }
-            };
-            note(&text);
-            if let Ok(message) = serde_json::from_str::<Value>(&text) {
-                self.handle(&message);
-            }
-            if self.exit {
-                return;
-            }
-        }
-    }
-
-    /// Where Remote Control stands, as the server says it.
-    fn remote_status(&self) -> Value {
-        let status = if self.shared && remote_enabled(self.home.as_deref()) {
-            "connected"
-        } else {
-            "disabled"
-        };
-        json!({"status": status, "serverName": SERVER_NAME, "installationId": "inst_test", "environmentId": null})
-    }
-
-    fn disable_remote(&mut self, id: &Value) {
-        if !self.experimental {
-            return self.error(id, -32600, "remoteControl/disable requires experimentalApi capability");
-        }
-        save_remote(self.home.as_deref(), false);
-        let status = self.remote_status();
-        self.reply(id, status.clone());
-        self.send(&json!({"method": "remoteControl/status/changed", "params": status}));
     }
 
     /// Ends the turn once its steps are played and nothing waits for the client.
@@ -367,8 +256,7 @@ impl<W: Write> Server<W> {
                 json!({"userAgent": "ide/0.167.0", "codexHome": "/home/.codex", "platformFamily": "unix",
                        "platformOs": "macos"}),
             );
-            let status = self.remote_status();
-            return self.send(&json!({"method": "remoteControl/status/changed", "params": status}));
+            return;
         }
         if !self.initialized {
             return self.error(id, -32600, "Not initialized");
@@ -380,6 +268,8 @@ impl<W: Write> Server<W> {
             return;
         }
         match method {
+            "remoteControl/disable" if self.shared => self.disable_remote(id),
+            "test/foreign" if self.shared => self.foreign(id),
             "thread/start" => self.opened(id, params, false),
             "thread/resume" => self.opened(id, params, true),
             "turn/start" => self.turn_start(id, params),
@@ -393,7 +283,6 @@ impl<W: Write> Server<W> {
                 self.reply(id, json!({}));
                 self.end_turn("interrupted");
             }
-            "remoteControl/disable" => self.disable_remote(id),
             _ if self.manage(id, method, params) => {}
             _ => self.error(id, -32600, &format!("Invalid request: unknown variant `{method}`")),
         }
@@ -408,8 +297,14 @@ impl<W: Write> Server<W> {
             return;
         }
         match (message.get("id"), message["method"].as_str()) {
+            (Some(_), Some("test/no-reply")) => {}
             (Some(id), Some(method)) => self.request(&id.clone(), method, &message["params"]),
-            (None, Some("initialized")) => self.ready = self.initialized,
+            (None, Some("initialized")) => {
+                self.ready = self.initialized;
+                if self.shared {
+                    self.note("remoteControl/status/changed", self.remote_status());
+                }
+            }
             (Some(id), None) => match id.as_u64() {
                 Some(ASIDE_ASK) => self.aside_answered(),
                 Some(id) => self.answered(id, message),
@@ -592,80 +487,20 @@ fn failing() -> VecDeque<Step> {
     .into()
 }
 
-/// The bytes of an input as a thread of its own reads them, so the server can see whether any came early.
-struct Chunks {
-    rx: std::sync::mpsc::Receiver<Vec<u8>>,
-    rest: VecDeque<u8>,
-}
-
-impl Chunks {
-    fn of(mut input: impl Read + Send + 'static) -> Chunks {
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            while let Ok(n @ 1..) = input.read(&mut buf) {
-                if tx.send(buf[..n].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
-        Chunks {
-            rx,
-            rest: VecDeque::new(),
-        }
-    }
-
-    /// Whether bytes came that nobody read yet.
-    fn arrived(&mut self) -> bool {
-        while let Ok(chunk) = self.rx.try_recv() {
-            self.rest.extend(chunk);
-        }
-        !self.rest.is_empty()
-    }
-}
-
-impl Read for Chunks {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if self.rest.is_empty() {
-            match self.rx.recv() {
-                Ok(chunk) => self.rest.extend(chunk),
-                Err(_) => return Ok(0),
-            }
-        }
-        let n = buf.len().min(self.rest.len());
-        for (slot, byte) in buf.iter_mut().zip(self.rest.drain(..n)) {
-            *slot = byte;
-        }
-        Ok(n)
-    }
-}
-
-/// The file of the daemon's saved choices under `home`.
-fn settings(home: &std::path::Path) -> std::path::PathBuf {
-    home.join("app-server-daemon/settings.json")
-}
-
-fn remote_enabled(home: Option<&std::path::Path>) -> bool {
-    home.and_then(|home| std::fs::read(settings(home)).ok())
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|s| s["remoteControlEnabled"].as_bool())
-        .unwrap_or(false)
-}
-
-fn save_remote(home: Option<&std::path::Path>, enabled: bool) {
-    if let Some(home) = home {
-        let _ = std::fs::create_dir_all(home.join("app-server-daemon"));
-        let _ = std::fs::write(settings(home), json!({"remoteControlEnabled": enabled}).to_string());
-    }
-}
-
 /// Runs as `codex` with the command line `args`, without the program, and the scenario and log of the environment:
-/// `--version`, the CLI's Remote Control commands, or the app-server, a server of its own or the shared one through
-/// `proxy`. The answer is the exit code.
+/// `--version` or the app-server. The answer is the exit code.
 pub fn main(args: &[String]) -> i32 {
     let scenario = std::env::var("CODEX_TEST_SCENARIO").unwrap_or_else(|_| "basic".into());
-    let home = std::env::var_os("CODEX_HOME").map(std::path::PathBuf::from);
+    if let Some(path) = std::env::var_os("CODEX_TEST_ARGS")
+        && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path)
+    {
+        // One write per line, since the version check and the server append at the same time.
+        let _ = file.write_all(format!("{}\n", serde_json::json!(args)).as_bytes());
+    }
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Some(code) = remote::command(&words, &scenario) {
+        return code;
+    }
     match words.as_slice() {
         [.., "--version"] => {
             println!(
@@ -677,28 +512,9 @@ pub fn main(args: &[String]) -> i32 {
                 }
             );
         }
-        ["remote-control", "start", ..] => {
-            save_remote(home.as_deref(), true);
-            println!(
-                "{}",
-                json!({"mode": "daemon", "status": "connected", "serverName": SERVER_NAME,
-                       "environmentId": "env_test", "timedOut": false})
-            );
-        }
-        ["remote-control", "pair", ..] => println!(
-            "{}",
-            json!({"pairingCode": "pair_test", "manualPairingCode": PAIRING_CODE, "environmentId": "env_test",
-                   "expiresAt": 2_000_000_000})
-        ),
-        ["app-server", "daemon", "start", ..] => println!("{}", json!({"status": "alreadyRunning"})),
         _ => {
             let log = std::env::var_os("CODEX_TEST_LOG").map(std::path::PathBuf::from);
-            if words.contains(&"proxy") {
-                let mut server = Server::new(std::io::stdout().lock(), &scenario, true, home);
-                server.websocket(std::io::stdin(), log.as_deref());
-            } else {
-                run(std::io::stdin().lock(), std::io::stdout().lock(), &scenario, log);
-            }
+            run(std::io::stdin().lock(), std::io::stdout().lock(), &scenario, log);
         }
     }
     0
@@ -706,7 +522,7 @@ pub fn main(args: &[String]) -> i32 {
 
 /// Plays `scenario` against the client on `input` and `output` until the input ends or a turn asks it to exit.
 pub fn run(input: impl BufRead, output: impl Write, scenario: &str, log: Option<std::path::PathBuf>) {
-    let mut server = Server::new(output, scenario, false, None);
+    let mut server = Server::new(output, scenario);
     for line in input.lines().map_while(Result::ok) {
         if let Some(path) = &log
             && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path)
@@ -723,8 +539,8 @@ pub fn run(input: impl BufRead, output: impl Write, scenario: &str, log: Option<
 }
 
 impl<W: Write> Server<W> {
-    /// A server that writes to `output`; the shared one when `shared`, with Remote Control's choice under `home`.
-    fn new(output: W, scenario: &str, shared: bool, home: Option<std::path::PathBuf>) -> Server<W> {
+    /// A server that writes to `output`.
+    fn new(output: W, scenario: &str) -> Server<W> {
         Server {
             out: output,
             scenario: scenario.to_string(),
@@ -736,10 +552,10 @@ impl<W: Write> Server<W> {
             steps: VecDeque::new(),
             waiting: None,
             exit: false,
-            shared,
             experimental: false,
-            home,
             work: tasks::Work::default(),
+            shared: false,
+            home: None,
             goal: None,
             asides: aside::Asides::default(),
         }

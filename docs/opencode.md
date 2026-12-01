@@ -11,7 +11,8 @@ Dango runs OpenCode through `opencode serve`, the server the OpenCode SDK talks 
 | Tested range | OpenCode `2.2.6` and newer (`ide_opencode::TESTED`); `opencode --version` is read through the supervisor before each start |
 | Fallback | Too old, unreadable or missing: the tab starts `opencode acp` |
 | Thread | Its agent stays `opencode`, so a restored thread opens the same choice; the OpenCode session id (`ses_…`) is the thread's session id and is loaded again on resume |
-| Self-test | The app itself is the server with `IDE_OPENCODE_TEST_SERVER` (`ide_opencode::test_server`); `set_test_opencode` replaces the route, and without it no OpenCode on the Mac starts |
+| Self-test | The app itself is the server with `IDE_OPENCODE_TEST_SERVER` (`ide_opencode::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_opencode` replaces the route, and without it no OpenCode on the Mac starts |
+| Trust | A server for a folder that is not trusted (E22, `Launch::trusted`) starts with `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_CLAUDE_CODE`, so OpenCode reads neither the project's `opencode.json`, `.opencode/` and `AGENTS.md` nor its `.claude/` folder |
 
 Measured on 2.2.6 (C0): `opencode serve --stdio` does not speak the API on stdio. It binds a free port of 127.0.0.1, prints `{"url":…}` and runs while its stdin stays open; the API is a new v2 under `/api/…`, not the v1 routes of the older documentation. The schema the crate is built and tested against is `crates/ide-opencode/tests/fixtures/openapi-2.2.6.json`, fetched from that server.
 

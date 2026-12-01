@@ -68,8 +68,8 @@ impl Session {
     pub fn commands(&self) -> Reply<Vec<Command>> {
         let after: After = Box::new(|result, shared| {
             if let Ok(result) = result {
-                shared.state().caps.learn_commands(result);
-                shared.emit(Event::Capabilities);
+                shared.core.state().caps.learn_commands(result);
+                shared.core.emit(Event::Capabilities);
             }
         });
         let target = format!("/api/command?{}", self.shared.location());

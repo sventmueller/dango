@@ -13,8 +13,8 @@ fn learn_goal() -> After {
         if let Ok(result) = result
             && let Ok(goal) = manage::goal(result.clone())
         {
-            shared.state().goal = goal;
-            shared.emit(Event::Goal);
+            shared.core.state().goal = goal;
+            shared.core.emit(Event::Goal);
         }
     })
 }
@@ -30,12 +30,12 @@ fn set_goal(result: Value) -> Result<Goal, SessionError> {
 impl Shared {
     /// `thread/goal/updated` or `thread/goal/cleared` for this session's thread.
     pub(in crate::session) fn goal_changed(&self, params: &Value) {
-        if text(params, "threadId") != self.state().thread_id.as_deref() {
+        if text(params, "threadId") != self.core.state().thread_id.as_deref() {
             return;
         }
         let goal = manage::goal(params.clone()).ok().flatten();
-        self.state().goal = goal;
-        self.emit(Event::Goal);
+        self.core.state().goal = goal;
+        self.core.emit(Event::Goal);
     }
 }
 
@@ -63,7 +63,7 @@ impl Session {
 
     /// The thread's goal as Codex last reported it; `Event::Goal` says when it changes.
     pub fn goal(&self) -> Option<Goal> {
-        self.shared.state().goal.clone()
+        self.shared.core.state().goal.clone()
     }
 
     /// Reads the thread's goal.
@@ -87,8 +87,8 @@ impl Session {
         let params = json!({"threadId": self.thread_id()?, "origin": "user"});
         let after: After = Box::new(|result, shared| {
             if result.is_ok() {
-                shared.state().goal = None;
-                shared.emit(Event::Goal);
+                shared.core.state().goal = None;
+                shared.core.emit(Event::Goal);
             }
         });
         Ok(self

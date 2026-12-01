@@ -32,6 +32,8 @@ pub enum SessionError {
     UnknownOption(String),
     /// A turn is being started; a message can follow once it runs.
     Busy,
+    /// Too many requests or writes are waiting for the server.
+    Congested,
     /// No answer came in time.
     Timeout,
     /// The session has ended or has not opened its thread yet.
@@ -56,6 +58,7 @@ impl std::fmt::Display for SessionError {
             SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for this answer"),
             SessionError::UnknownOption(id) => write!(f, "codex has no setting {id}"),
             SessionError::Busy => f.write_str("a turn is starting"),
+            SessionError::Congested => f.write_str("the Codex request queue is full"),
             SessionError::Timeout => f.write_str("codex did not answer in time"),
             SessionError::Closed => f.write_str("the session has ended"),
         }
@@ -63,6 +66,43 @@ impl std::fmt::Display for SessionError {
 }
 
 impl std::error::Error for SessionError {}
+
+impl ide_core::explain::Explain for SessionError {
+    fn explain(&self) -> String {
+        use splat_i18n::{t, tf};
+        match self {
+            SessionError::SignIn => {
+                t("Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an.").to_string()
+            }
+            SessionError::Unsupported { tested, .. } => {
+                tf("Diese Version von Codex ist älter als {}.", &[&tested.to_string()])
+            }
+            other => tf("Codex: {}", &[&other.to_string()]),
+        }
+    }
+}
+
+impl ide_agent_core::Failure for SessionError {
+    fn kind(&self) -> ide_agent_core::FailureKind {
+        use ide_agent_core::FailureKind;
+        match self {
+            SessionError::NotFound(_) => FailureKind::NotFound,
+            SessionError::Start(why) => FailureKind::Start(why.clone()),
+            SessionError::Unsupported { .. } => FailureKind::Unsupported,
+            SessionError::SignIn => FailureKind::SignIn(None),
+            _ => FailureKind::Other,
+        }
+    }
+}
+
+impl From<ide_agent_core::StartError> for SessionError {
+    fn from(error: ide_agent_core::StartError) -> SessionError {
+        match error {
+            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
+            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
+        }
+    }
+}
 
 impl SessionError {
     /// Whether the server does not know the method or a field of it: an older Codex, or an experimental method the

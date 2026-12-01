@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "インストールしました。これらのAppはまだサインインが必要です: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} は信頼済みのワークスペースでのみ起動します。";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{}を読み取れません。インストール済みのバージョンが失われないよう、そのままにしてあります。";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPTアプリまたは別のCodexクライアントがこのMacでRemote Controlをすでに使用しています";

@@ -214,9 +214,22 @@ fn interrupted_and_failed_turns_end_with_one_notice_each() {
     assert!(
         kinds
             .iter()
-            .any(|k| matches!(k, EntryKind::Notice(Notice::Info { text, .. }) if text == "interrupted: shutdown"))
+            .any(|k| matches!(k, EntryKind::Notice(Notice::Stopped { reason }) if reason == "shutdown"))
     );
     assert_eq!(thread.status(), Status::Idle);
     assert_eq!(thread.activity(), None);
     assert_eq!(thread.usage().turns.len(), 4);
+}
+
+#[test]
+fn a_time_past_what_the_clock_holds_falls_back_to_when_the_event_came() {
+    let mut mapper = Mapper::new(7);
+    mapper.set_session("ses_1");
+    let mut thread = Thread::new(ThreadId::from("t"), ide_opencode::AGENT, "/w");
+    let at = UNIX_EPOCH + Duration::from_secs(9);
+    let event = serde_json::json!({"type": "session.reasoning.started", "created": 1e22,
+        "data": {"sessionID": "ses_1", "assistantMessageID": "msg_1", "ordinal": 0}});
+    let (updates, _) = mapper.event(&event, &mut Capabilities::default(), at);
+    thread.apply_all(updates);
+    assert_eq!(thread.entries(&Lane::Main)[0].at, at);
 }

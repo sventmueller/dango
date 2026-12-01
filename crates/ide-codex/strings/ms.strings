@@ -1,0 +1,9 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Kedalaman pemikiran";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex memerlukan daftar masuk. Daftar masuk dalam terminal dengan “codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Versi Codex ini lebih lama daripada {}.";
+"Im Projekt arbeiten" = "Bekerja dalam Projek";
+"Modell" = "Model";
+"Nur lesen" = "Baca Sahaja";
+"Voller Zugriff" = "Akses Penuh";

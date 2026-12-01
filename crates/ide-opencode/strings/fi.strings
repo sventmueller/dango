@@ -1,0 +1,7 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Ajattelun syvyys";
+"Diese Version von OpenCode ist älter als {}." = "Tämä OpenCode-versio on vanhempi kuin {}.";
+"Modell" = "Malli";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCodella ei ole vielä mallia. Yhdistä palveluntarjoaja komennolla ”opencode auth login” Päätteessä.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Oletus";

@@ -194,6 +194,93 @@ fn terminals_stream_output_survive_the_parent_turn_and_end_on_exit_or_session_en
 }
 
 #[test]
+fn a_background_commands_output_goes_out_one_delta_at_a_time_and_stays_at_its_end() {
+    let mut run = Run::new();
+    run.note(
+        "item/started",
+        json!({"threadId": "main", "turnId": "t", "item": {
+            "type": "commandExecution", "id": "cmd", "command": "make", "status": "inProgress", "processId": "7"
+        }}),
+    );
+    let updates = run.mapper.background_terminals(
+        "main",
+        &[json!({"itemId": "cmd", "processId": "7", "command": "make"})],
+        UNIX_EPOCH,
+    );
+    run.thread.apply_all(updates);
+    let delta = format!("{}\n", "x".repeat(1023));
+    let mut sent = 0;
+    for _ in 0..1024 {
+        let params = json!({"threadId": "main", "turnId": "t", "itemId": "cmd", "delta": delta});
+        let (updates, _) =
+            run.mapper
+                .notification("item/commandExecution/outputDelta", &params, &mut run.caps, UNIX_EPOCH);
+        sent += updates
+            .iter()
+            .map(|update| match update {
+                ide_thread::Update::BackgroundItem(patch) => {
+                    patch.appended.as_ref().map_or(0, String::len)
+                        + patch
+                            .output
+                            .as_ref()
+                            .and_then(|o| o.text.as_ref())
+                            .map_or(0, ide_thread::Text::len)
+                }
+                _ => 0,
+            })
+            .sum::<usize>();
+        run.thread.apply_all(updates);
+    }
+    assert_eq!(sent, 1024 * 1024, "each delta once, not the output so far with it");
+    let tail = &run.thread.background()[0].output;
+    assert_eq!(tail.text.as_deref().map(str::len), Some(ide_thread::STREAMED_OUTPUT));
+    assert!(tail.truncated);
+    assert_eq!(tail.total_bytes, Some(1024 * 1024));
+}
+
+#[test]
+fn a_commands_output_goes_to_its_card_one_delta_at_a_time_and_stays_at_its_end() {
+    let mut run = Run::new();
+    run.note(
+        "item/started",
+        json!({"threadId": "main", "turnId": "t", "item": {
+            "type": "commandExecution", "id": "cmd", "command": "make", "status": "inProgress"
+        }}),
+    );
+    let delta = format!("{}\n", "x".repeat(1023));
+    let mut sent = 0;
+    for _ in 0..1024 {
+        let params = json!({"threadId": "main", "turnId": "t", "itemId": "cmd", "delta": delta});
+        let (updates, _) =
+            run.mapper
+                .notification("item/commandExecution/outputDelta", &params, &mut run.caps, UNIX_EPOCH);
+        sent += updates
+            .iter()
+            .map(|update| match update {
+                ide_thread::Update::Tool { patch, .. } => {
+                    let stdout = match &patch.output {
+                        Some(ide_thread::ToolOutput::Terminal { stdout, .. }) => stdout.len(),
+                        _ => 0,
+                    };
+                    patch.appended.as_ref().map_or(0, String::len) + stdout
+                }
+                _ => 0,
+            })
+            .sum::<usize>();
+        run.thread.apply_all(updates);
+    }
+    assert_eq!(sent, 1024 * 1024, "each delta once, not the output so far with it");
+    let Some(EntryKind::ToolCall(call)) = run.thread.entries(&Lane::Main).last().map(|entry| &entry.kind) else {
+        panic!("the command's card");
+    };
+    let Some(ide_thread::ToolOutput::Terminal { stdout, .. }) = &call.output else {
+        panic!("{:?}", call.output);
+    };
+    assert_eq!(stdout.len(), ide_thread::STREAMED_OUTPUT);
+    assert!(stdout.ends_with(&delta));
+}
+
+#[test]
 fn early_child_results_are_replayed_only_after_ancestry_is_known_and_stay_final() {
     let mut run = Run::new();
     run.note(

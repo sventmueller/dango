@@ -207,6 +207,7 @@ fn codex(
 ) -> Result<Backend, LaunchError> {
     let mut launch = ide_codex::Launch::new(program, common.env, &common.folder);
     launch.version = version;
+    launch.trusted = common.trusted;
     launch.model = common.model;
     launch.effort = common.effort;
     launch.resume = common.resume;
@@ -240,6 +241,7 @@ fn opencode(
     };
     let mut launch = ide_opencode::Launch::new(program, common.env, &common.folder);
     launch.version = version;
+    launch.trusted = common.trusted;
     launch.model = common.model;
     launch.resume = common.resume;
     launch.agent = choices.mode.clone();

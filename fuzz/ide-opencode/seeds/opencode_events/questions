@@ -1,0 +1,68 @@
+?data: >> List the files
+
+id: evt_0001
+event: session.execution.started
+data: {"id":"evt_0001","created":1700000000100,"type":"session.execution.started","location":{"directory":"/w"},"data":{"sessionID":"ses_1"}}
+
+id: evt_0002
+event: session.step.started
+data: {"id":"evt_0002","created":1700000000200,"type":"session.step.started","location":{"directory":"/w"},"data":{"sessionID":"ses_1","assistantMessageID":"msg_a1","agent":"build","model":{"providerID":"anthropic","id":"claude-sonnet-4"},"started":1}}
+
+id: evt_0003
+event: session.tool.called
+data: {"id":"evt_0003","created":1700000000300,"type":"session.tool.called","location":{"directory":"/w"},"data":{"sessionID":"ses_1","assistantMessageID":"msg_a1","id":"call_shell","tool":"shell","input":{"command":"ls","description":"List files"}}}
+
+id: evt_0004
+event: permission.asked
+data: {"id":"evt_0004","created":1700000000400,"type":"permission.asked","location":{"directory":"/w"},"data":{"id":"per_1","sessionID":"ses_1","action":"shell","resources":["ls"],"save":["ls *"],"metadata":{"command":"ls"},"source":{"type":"tool","messageID":"msg_a1","id":"call_shell"}}}
+
+id: evt_0005
+event: permission.asked
+data: {"id":"evt_0005","created":1700000000500,"type":"permission.asked","location":{"directory":"/w"},"data":{"id":"per_2","sessionID":"ses_1","action":"bash","resources":["git push --force"],"metadata":{"command":"git push --force"}}}
+
+data: >> !0
+
+id: evt_0006
+event: permission.replied
+data: {"id":"evt_0006","created":1700000000600,"type":"permission.replied","location":{"directory":"/w"},"data":{"requestID":"per_2","reply":"reject"}}
+
+id: evt_0007
+event: session.tool.called
+data: {"id":"evt_0007","created":1700000000700,"type":"session.tool.called","location":{"directory":"/w"},"data":{"sessionID":"ses_1","assistantMessageID":"msg_a1","id":"call_q","tool":"question","input":{"questions":[{"question":"Which colour?"}]}}}
+
+id: evt_0008
+event: form.created
+data: {"id":"evt_0008","created":1700000000800,"type":"form.created","location":{"directory":"/w"},"data":{"form":{"id":"frm_1","sessionID":"ses_1","title":"Colour","metadata":{"tool":{"id":"call_q"}},"fields":[{"key":"color","type":"string","title":"Which colour?","options":[{"value":"red","label":"Red","description":"warm"},{"value":"blue","label":"Blue","description":"cold"}]},{"key":"count","type":"integer","title":"How many?"},{"key":"sure","type":"boolean","title":"Sure?"}]}}}
+
+id: evt_0009
+event: form.replied
+data: {"id":"evt_0009","created":1700000000900,"type":"form.replied","location":{"directory":"/w"},"data":{"id":"frm_1","answer":{"color":"red"}}}
+
+id: evt_0010
+event: form.created
+data: {"id":"evt_0010","created":1700000001000,"type":"form.created","location":{"directory":"/w"},"data":{"form":{"id":"frm_2","sessionID":"ses_1","title":"Again","fields":[{"key":"x","type":"string","title":"X?"}]}}}
+
+id: evt_0011
+event: form.cancelled
+data: {"id":"evt_0011","created":1700000001100,"type":"form.cancelled","location":{"directory":"/w"},"data":{"id":"frm_2"}}
+
+id: evt_0012
+event: permission.asked
+data: {"id":"evt_0012","created":1700000001200,"type":"permission.asked","location":{"directory":"/w"},"data":{"id":"per_3","sessionID":"ses_other","action":"read","resources":["a.txt"]}}
+
+id: evt_0013
+event: mcp.status.changed
+data: {"id":"evt_0013","created":1700000001300,"type":"mcp.status.changed","location":{"directory":"/w"},"data":{"server":"docs"}}
+
+id: evt_0014
+event: agent.updated
+data: {"id":"evt_0014","created":1700000001400,"type":"agent.updated","location":{"directory":"/w"},"data":{}}
+
+id: evt_0015
+event: session.execution.interrupted
+data: {"id":"evt_0015","created":1700000001500,"type":"session.execution.interrupted","location":{"directory":"/w"},"data":{"sessionID":"ses_1","reason":"user"}}
+
+id: evt_0016
+event: session.idle
+data: {"id":"evt_0016","created":1700000001600,"type":"session.idle","location":{"directory":"/w"},"data":{"sessionID":"ses_1"}}
+

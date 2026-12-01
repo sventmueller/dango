@@ -8,7 +8,7 @@ use std::time::Duration;
 use ide_thread::{TextEdit, Todo, TodoStatus, ToolKind, ToolOutput, ToolView};
 use serde_json::Value;
 
-use crate::diff;
+use ide_agent_core::diff;
 
 /// What a card shows of a tool's input.
 #[derive(Debug, Clone, PartialEq)]

@@ -3,14 +3,14 @@
 //! session itself, created or resumed with its messages and the requests that still wait.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
+use std::time::SystemTime;
 
 use ide_thread::{Status, Update};
 use serde_json::Value;
 
-use super::{SessionError, Shared, events, lock, now};
+use super::{SessionError, Shared, events, lock};
 use crate::http::{Endpoint, encode};
 use crate::mapping::Mapper;
 
@@ -28,15 +28,15 @@ pub(super) fn open(shared: &Arc<Shared>, url: &Receiver<String>) {
     match handshake(shared, url) {
         Ok(()) => {}
         Err(error @ SessionError::Unsupported { .. }) => {
-            shared.fail(error);
-            shared.stopping.store(true, Ordering::SeqCst);
+            shared.core.fail(error);
+            shared.core.set_stopping();
             shared.close();
-            shared.supervisor.stop(shared.process, Duration::from_millis(500));
+            shared.core.stop(ide_agent_core::END_GRACE);
             // The end of the server's output can come late: a process started meanwhile may hold its pipe open.
             shared.finish();
         }
-        Err(_) if shared.is_ended() => {}
-        Err(error) => shared.fail(error),
+        Err(_) if shared.core.is_ended() => {}
+        Err(error) => shared.core.fail(error),
     }
 }
 
@@ -44,25 +44,25 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     let launch = &shared.launch;
     let version = match launch.version {
         Some(known) => crate::version::check(Some(known))?,
-        None => crate::version::probe(&shared.supervisor, &launch.program, &launch.env)?,
+        None => crate::version::probe(shared.core.supervisor(), &launch.program, &launch.env)?,
     };
-    shared.state().caps.version = Some(version);
+    shared.core.state().caps.version = Some(version);
     let address = url
         .recv_timeout(URL_TIMEOUT)
         .map_err(|_| SessionError::Start("opencode named no address".into()))?;
     let endpoint = Endpoint::new(&address, shared.password.expose()).map_err(SessionError::Http)?;
     *lock(&shared.endpoint) = Some(endpoint);
     let info = shared.request_now("GET", "/api/info", None)?;
-    shared.state().caps.learn_info(&info);
+    shared.core.state().caps.learn_info(&info);
     events::subscribe(shared)?;
     learn_offers(shared)?;
     open_session(shared)?;
     if launch.resume.is_some() {
         waiting_requests(shared)?;
     }
-    shared.emit(super::Event::Capabilities);
-    if !shared.state().caps.signed_in() {
-        shared.fail(SessionError::SignIn);
+    shared.core.emit(super::Event::Capabilities);
+    if !shared.core.state().caps.signed_in() {
+        shared.core.fail(SessionError::SignIn);
     }
     Ok(())
 }
@@ -76,7 +76,7 @@ pub(super) fn learn_offers(shared: &Shared) -> Result<(), SessionError> {
     let default = shared.request_now("GET", &format!("/api/model/default?{location}"), None)?;
     let providers = shared.request_now("GET", &format!("/api/provider?{location}"), None)?;
     let commands = shared.request_now("GET", &format!("/api/command?{location}"), None);
-    let mut state = shared.state();
+    let mut state = shared.core.state();
     state.caps.learn_agents(&agents);
     state.caps.learn_models(&models);
     state.caps.learn_default(&default);
@@ -136,13 +136,13 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
     };
     let id = info.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
     let updates = {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         let state = &mut *state;
         state.caps.learn_session(&info);
         state.mapper.set_session(&id);
         let mut updates = Vec::new();
         if let Some(messages) = &history {
-            updates.extend(state.mapper.history(messages, now()));
+            updates.extend(state.mapper.history(messages, SystemTime::now()));
             if let Some(title) = info.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()) {
                 updates.push(Update::Title(title.to_string()));
             }
@@ -151,13 +151,13 @@ fn open_session(shared: &Arc<Shared>) -> Result<(), SessionError> {
         state.session_id = Some(id);
         updates
     };
-    shared.apply(updates);
+    shared.core.apply(updates);
     Ok(())
 }
 
 /// The thread's head as the opened session sets it.
 fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Update> {
-    let mut updates = mapper.settle(now());
+    let mut updates = mapper.settle(SystemTime::now());
     updates.push(Update::Session(id.to_string()));
     if let Some(model) = caps.effective_model() {
         updates.push(Update::Model(model.id()));
@@ -175,26 +175,26 @@ pub(super) fn waiting_requests(shared: &Arc<Shared>) -> Result<(), SessionError>
     let target = format!("/api/permission/request?{}", shared.location());
     let permissions = shared.request_now("GET", &target, None)?;
     let forms = shared.request_now("GET", &shared.session_path("/form")?, None)?;
-    let own = shared.state().session_id.clone();
+    let own = shared.core.state().session_id.clone();
     let mut updates = Vec::new();
     {
-        let mut state = shared.state();
+        let mut state = shared.core.state();
         for permission in permissions.get("data").and_then(Value::as_array).into_iter().flatten() {
             if permission.get("sessionID").and_then(Value::as_str) != own.as_deref() {
                 continue;
             }
-            if let Some((id, offer, made)) = state.mapper.permission(permission, now()) {
+            if let Some((id, offer, made)) = state.mapper.permission(permission, SystemTime::now()) {
                 state.asks.insert(id, offer);
                 updates.extend(made);
             }
         }
         for form in forms.get("data").and_then(Value::as_array).into_iter().flatten() {
-            if let Some((id, offer, made)) = state.mapper.form(form, now()) {
+            if let Some((id, offer, made)) = state.mapper.form(form, SystemTime::now()) {
                 state.asks.insert(id, offer);
                 updates.extend(made);
             }
         }
     }
-    shared.apply(updates);
+    shared.core.apply(updates);
     Ok(())
 }

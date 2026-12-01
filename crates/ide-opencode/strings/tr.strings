@@ -1,0 +1,7 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Düşünme Derinliği";
+"Diese Version von OpenCode ist älter als {}." = "OpenCode’un bu sürümü {} sürümünden eski.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode’un henüz modeli yok. Terminal’de “opencode auth login” ile bir sağlayıcı bağlayın.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Saptanmış";

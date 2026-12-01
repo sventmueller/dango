@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime};
 use ide_thread::{ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView};
 use serde_json::{Value, json};
 
-use crate::diff;
 use crate::protocol::{CommandAction, FileChange, Item, text};
+use ide_agent_core::diff;
 
 /// What a card shows of a tool item at one point of its life.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +139,7 @@ fn command(
     // Named as Claude Code names its tools, so the cards read the same for every agent.
     let mut card = Card::new("Bash", kind, command.to_string(), input, view, state);
     card.output = output.map(|stdout| ToolOutput::Terminal {
-        stdout: stdout.into(),
+        stdout: stdout.as_str().into(),
         stderr: String::new(),
         interrupted: false,
     });

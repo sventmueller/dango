@@ -1,0 +1,7 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Глубина рассуждений";
+"Diese Version von OpenCode ist älter als {}." = "Эта версия OpenCode старше {}.";
+"Modell" = "Модель";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "У OpenCode еще нет модели. Подключите провайдера командой «opencode auth login» в Терминале.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "По умолчанию";

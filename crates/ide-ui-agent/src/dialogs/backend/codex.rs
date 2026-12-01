@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ide_codex::{Account as CodexAccount, Feedback, GoalUpdate, MergeStrategy, SessionError};
+use ide_codex::{Account as CodexAccount, AgentSession, Feedback, GoalUpdate, MergeStrategy, SessionError};
 use ide_thread::Thread;
 use serde_json::{Map, Value, json};
 use splat_i18n::{t, tf};

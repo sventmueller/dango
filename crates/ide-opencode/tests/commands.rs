@@ -7,7 +7,7 @@
 mod support;
 
 use ide_opencode::test_server::{COMMAND_ANSWER, COMMAND_MESSAGE, FORK, GENERATED, PLUGIN, SAVED_PERMISSION, SESSION};
-use ide_opencode::{PluginSource, PluginState, ServerError, SessionError};
+use ide_opencode::{AgentSession, PluginSource, PluginState, ServerError, SessionError};
 use ide_thread::{EntryKind, ErrorKind, Lane, Notice, Status, Thread};
 use serde_json::json;
 use support::run::{idle, kinds, launch, message, ready, start, wait};

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use ide_core::explain::Explained;
-use ide_opencode::{McpConfig, McpStatus};
+use ide_opencode::{AgentSession, McpConfig, McpStatus};
 use ide_thread::Thread;
 use splat_i18n::t;
 

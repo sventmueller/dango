@@ -6,8 +6,6 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, BufRead, Read};
 
-use base64::Engine;
-
 /// A text frame.
 pub(crate) const TEXT: u8 = 0x1;
 /// A pong, the answer to a ping.
@@ -41,7 +39,7 @@ fn random() -> [u8; 4] {
 /// The request that turns the connection into a WebSocket.
 pub(crate) fn upgrade_request() -> Vec<u8> {
     let key: Vec<u8> = (0..4).flat_map(|_| random()).collect();
-    let key = base64::engine::general_purpose::STANDARD.encode(key);
+    let key = ide_agent_core::attach::base64(&key);
     format!(
         "GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
          Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
@@ -74,6 +72,7 @@ pub(crate) fn read_upgrade(reader: &mut impl BufRead) -> io::Result<()> {
 }
 
 /// Reads a request to upgrade, up to its blank line, as the server's side does.
+#[cfg(any(test, feature = "testing"))]
 pub(crate) fn read_request(reader: &mut impl BufRead) -> io::Result<()> {
     loop {
         let mut line = String::new();
@@ -90,6 +89,7 @@ pub(crate) fn read_request(reader: &mut impl BufRead) -> io::Result<()> {
 }
 
 /// The server's answer that accepts an upgrade; the key's check is left out, as the client does not read it.
+#[cfg(any(test, feature = "testing"))]
 pub(crate) fn upgrade_answer() -> &'static [u8] {
     b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
 }
@@ -177,8 +177,9 @@ pub(crate) enum Peer {
     Client,
 }
 
-/// Reads the next whole text message, joining its continuation frames; `control` hears each ping and pong with its
-/// payload, for the caller to answer a ping with a pong. `None` once the other side closed the connection.
+/// Reads the next whole text message, joining its continuation frames, one not in UTF-8 with replacement characters;
+/// `control` hears each ping and pong with its payload, for the caller to answer a ping with a pong. `None` once the
+/// other side closed the connection.
 pub(crate) fn read_message(
     reader: &mut impl Read,
     from: Peer,
@@ -206,9 +207,13 @@ pub(crate) fn read_message(
                 }
                 message.extend_from_slice(&frame.payload);
                 if frame.fin {
-                    return String::from_utf8(message)
-                        .map(Some)
-                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
+                    return Ok(Some(String::from_utf8(message).unwrap_or_else(|not_utf8| {
+                        ide_core::diag::report(
+                            "codex: a message of the shared server is not UTF-8",
+                            "read with replacement characters",
+                        );
+                        String::from_utf8_lossy(not_utf8.as_bytes()).into_owned()
+                    })));
                 }
             }
             _ => {}
@@ -266,6 +271,24 @@ mod tests {
         );
         assert_eq!(read_message(&mut reader, Peer::Server, &mut heard).unwrap(), None);
         assert_eq!(pings, [(PING, b"hi".to_vec())]);
+    }
+
+    /// One message that is not UTF-8 is read with replacement characters, so it ends neither the connection nor the
+    /// messages after it.
+    #[test]
+    fn a_message_not_in_utf8_is_read_lossily_and_the_next_still_comes() {
+        let mut bytes = frame(TEXT, b"\xff{\"a\":1}", false);
+        bytes.extend(frame(TEXT, b"{\"b\":2}", false));
+        let mut reader = &bytes[..];
+        let mut none = |_: u8, _: Vec<u8>| panic!("no ping");
+        assert_eq!(
+            read_message(&mut reader, Peer::Server, &mut none).unwrap().as_deref(),
+            Some("\u{fffd}{\"a\":1}")
+        );
+        assert_eq!(
+            read_message(&mut reader, Peer::Server, &mut none).unwrap().as_deref(),
+            Some("{\"b\":2}")
+        );
     }
 
     #[test]

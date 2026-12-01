@@ -1,0 +1,9 @@
+/* Spanish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Razonamiento";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex necesita que inicies sesión. Inicia sesión en el terminal con «codex login».";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Esta versión de Codex es anterior a {}.";
+"Im Projekt arbeiten" = "Trabajar en el proyecto";
+"Modell" = "Modelo";
+"Nur lesen" = "Solo lectura";
+"Voller Zugriff" = "Acceso completo";

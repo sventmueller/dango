@@ -302,6 +302,77 @@ impl Capabilities {
         self.default_model.is_some() || !self.models.is_empty()
     }
 
+    /// OpenCode's settings as an ACP agent's: its agents as modes, the model and the model's variants as options.
+    pub fn settings(&self) -> ide_thread::Capabilities {
+        use ide_thread::{Category, ConfigOption, Mode, OptionChoice, OptionValue};
+        use splat_i18n::t;
+        let choice = |value: String, name: String| OptionChoice {
+            value,
+            name,
+            description: None,
+            group: None,
+        };
+        let select = |id: &str, name: &str, category, current: String, choices: Vec<OptionChoice>| ConfigOption {
+            id: id.into(),
+            name: name.into(),
+            description: None,
+            category,
+            value: OptionValue::Select { current, choices },
+        };
+        let mut options = Vec::new();
+        let models: Vec<OptionChoice> = (self.models.iter())
+            .filter(|m| m.enabled)
+            .map(|m| {
+                let id = format!("{}/{}", m.provider, m.model_id);
+                choice(id.clone(), if m.name.is_empty() { id } else { m.name.clone() })
+            })
+            .collect();
+        if !models.is_empty() {
+            let current = (self.effective_model())
+                .map(|m| format!("{}/{}", m.provider, m.model))
+                .unwrap_or_default();
+            options.push(select("model", t("Modell"), Category::Model, current, models));
+        }
+        if !self.variants().is_empty() {
+            // Without a variant OpenCode takes the model's own default, which the picker offers by name.
+            let variants = std::iter::once(choice(String::new(), t("Standard").into()))
+                .chain(self.variants().iter().map(|v| choice(v.clone(), v.clone())))
+                .collect();
+            let current = self.variant().unwrap_or_default().to_string();
+            options.push(select(
+                "effort",
+                t("Aufwand"),
+                Category::ThoughtLevel,
+                current,
+                variants,
+            ));
+        }
+        let modes = (self.modes().into_iter())
+            .map(|agent| Mode {
+                id: agent.id.clone(),
+                name: if agent.name.is_empty() {
+                    agent.id.clone()
+                } else {
+                    agent.name.clone()
+                },
+                description: agent.description.clone(),
+            })
+            .collect();
+        ide_thread::Capabilities {
+            agent: Some((
+                crate::AGENT.to_string(),
+                Some("OpenCode".to_string()),
+                self.server_version.clone().unwrap_or_default(),
+            )),
+            load_session: true,
+            images: self.images(),
+            modes,
+            mode: self.mode().map(str::to_string),
+            options,
+            ..ide_thread::Capabilities::default()
+        }
+    }
+
     /// Learns the agent, model and folder of a `Session.Info`.
     pub(crate) fn learn_session(&mut self, info: &Value) {
         if let Some(agent) = text(info, "agent") {

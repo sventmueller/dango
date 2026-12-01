@@ -1,0 +1,9 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Hĺbka uvažovania";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vyžaduje prihlásenie. Prihláste sa v termináli príkazom „codex login“.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Táto verzia Codex je staršia ako {}.";
+"Im Projekt arbeiten" = "Práca v projekte";
+"Modell" = "Model";
+"Nur lesen" = "Iba na čítanie";
+"Voller Zugriff" = "Plný prístup";

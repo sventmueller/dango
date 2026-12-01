@@ -1,0 +1,9 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Ajattelun syvyys";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vaatii kirjautumisen. Kirjaudu päätteessä komennolla ”codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Tämä Codex-versio on vanhempi kuin {}.";
+"Im Projekt arbeiten" = "Työskentely projektissa";
+"Modell" = "Malli";
+"Nur lesen" = "Vain luku";
+"Voller Zugriff" = "Täysi pääsy";

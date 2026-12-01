@@ -1,0 +1,9 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "思考の深さ";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codexにはサインインが必要です。ターミナルで“codex login”を使ってサインインしてください。";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "このバージョンのCodexは{}より古いです。";
+"Im Projekt arbeiten" = "プロジェクト内で作業";
+"Modell" = "モデル";
+"Nur lesen" = "読み取り専用";
+"Voller Zugriff" = "フルアクセス";

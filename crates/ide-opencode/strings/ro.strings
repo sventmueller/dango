@@ -1,0 +1,7 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profunzimea gândirii";
+"Diese Version von OpenCode ist älter als {}." = "Această versiune de OpenCode este mai veche decât {}.";
+"Modell" = "Model";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode nu are încă niciun model. Conectați un furnizor cu „opencode auth login” în Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Implicit";

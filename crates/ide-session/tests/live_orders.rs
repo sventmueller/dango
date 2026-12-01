@@ -14,6 +14,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ide_codex::AgentSession;
 use ide_process::Supervisor;
 use ide_process::shell_env::{capture, user_shell};
 use ide_session::{
@@ -258,7 +259,7 @@ impl Site {
     /// The MCP servers the CLI's configuration starts, which the order switches off as the app does.
     fn mcp_servers(&self, cli: Cli, program: &Path) -> Vec<String> {
         match cli {
-            Cli::Codex => ide_codex::version::mcp_servers(&Supervisor::new(), program, &self.login)
+            Cli::Codex => ide_codex::order::mcp_servers(&Supervisor::new(), program, &self.login)
                 .expect("codex lists its MCP servers"),
             _ => Vec::new(),
         }
@@ -784,7 +785,7 @@ fn codex_mcp(program: &Path, site: &Site, home: &Path) -> Row {
         write_roots: Vec::new(),
         instructions: None,
         untrusted: vec![site.worktree.clone(), site.main.clone()],
-        mcp_servers: ide_codex::version::mcp_servers(&Supervisor::new(), program, &site.login).unwrap_or_default(),
+        mcp_servers: ide_codex::order::mcp_servers(&Supervisor::new(), program, &site.login).unwrap_or_default(),
     });
     let thread = Thread::new(ThreadId::new(), ide_codex::AGENT, &site.worktree);
     let (tx, rx) = channel();

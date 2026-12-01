@@ -279,7 +279,8 @@ fn a_users_codex_session_takes_any_option_offered_no_rule_and_messages_into_its_
 }
 
 #[test]
-fn a_users_codex_session_joins_the_shared_server_when_asked_and_tells_where_remote_control_stands() {
+fn a_users_codex_session_in_a_trusted_folder_joins_the_shared_server_when_asked_and_tells_where_remote_control_stands()
+{
     let scratch = folder("codex-shared");
     let log = scratch.join("sent.ndjson");
     let mut env = stand_in_env("codex", &log);
@@ -295,7 +296,9 @@ fn a_users_codex_session_joins_the_shared_server_when_asked_and_tells_where_remo
         version: None,
     };
     let mut harness = Harness::new();
-    let (session, watcher) = start(&mut harness, Launch::new(path, &*scratch, env, contract));
+    let mut launch = Launch::new(path, &*scratch, env, contract);
+    launch.trusted = true;
+    let (session, watcher) = start(&mut harness, launch);
     harness.until(watcher, "Remote Control", |s| s.contains(&Signal::RemoteControl));
     let codex = harness.registry.get(session).unwrap().codex().cloned().unwrap();
     let connected = ide_codex::RemoteControl::Connected(ide_codex::test_server::SERVER_NAME.into());

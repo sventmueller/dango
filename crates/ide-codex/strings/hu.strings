@@ -1,0 +1,9 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Gondolkodási mélység";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "A Codexnek bejelentkezés kell. Jelentkezzen be a terminálban a „codex login” paranccsal.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "A Codex ezen verziója régebbi, mint {}.";
+"Im Projekt arbeiten" = "Munka a projektben";
+"Modell" = "Modell";
+"Nur lesen" = "Csak olvasás";
+"Voller Zugriff" = "Teljes hozzáférés";

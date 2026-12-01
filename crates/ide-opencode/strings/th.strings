@@ -1,0 +1,7 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Aufwand" = "ระดับการคิด";
+"Diese Version von OpenCode ist älter als {}." = "OpenCode เวอร์ชันนี้เก่ากว่า {}";
+"Modell" = "โมเดล";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode ยังไม่มีโมเดล เชื่อมต่อผู้ให้บริการด้วย “opencode auth login” ในเทอร์มินัล";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "ค่าเริ่มต้น";

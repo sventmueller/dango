@@ -302,6 +302,9 @@ impl AgentTab {
             ..UserChoices::default()
         });
         let mut start = Launch::new(path, launch.cwd, launch.env, contract);
+        start.trusted = self
+            .controller()
+            .is_some_and(|controller| ide_ui_common::workspace_host::Trust::is_trusted(&controller));
         start.resume = resume;
         start.thread = Some(thread);
         start.git = git;

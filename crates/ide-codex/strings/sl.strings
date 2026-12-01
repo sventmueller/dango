@@ -1,0 +1,9 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Globina razmisleka";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex potrebuje vpis. Vpišite se v terminalu z ukazom »codex login«.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ta različica Codex je starejša od {}.";
+"Im Projekt arbeiten" = "Delo v projektu";
+"Modell" = "Model";
+"Nur lesen" = "Samo branje";
+"Voller Zugriff" = "Poln dostop";

@@ -10,12 +10,13 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 | Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start |
 | Fallback | `codex` missing from the login shell's PATH, too old or unreadable: the tab starts `codex-acp` over ACP |
 | Thread | Its agent stays `codex-acp`, so a restored thread opens the same choice; the Codex thread id is the thread's session id and goes to `thread/resume` |
-| Self-test | The app itself is the server with `IDE_CODEX_TEST_SERVER` (`ide_codex::test_server`); `set_test_codex` replaces the route, and without it no Codex on the Mac starts |
+| Self-test | The app itself is the server with `IDE_CODEX_TEST_SERVER` (`ide_codex::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_codex` replaces the route, and without it no Codex on the Mac starts |
+| Trust | Every private app-server start ends its `-c` overrides with `projects={ "<folder>" = { trust_level = "untrusted" } }` for the workspace's folder, `trusted` only when the folder is trusted (E22, `Launch::trusted`), so an untrusted folder loads no `.codex/` configuration, hooks or MCP servers; a work order's bounds name their untrusted folders there instead |
 
 ## Framing and handshake
 
 - One JSON-RPC 2.0 message per line on stdio, **without** the `"jsonrpc"` member (`wire.rs`). Not `ide-rpc`, which frames with `Content-Length`.
-- `initialize` with `clientInfo` and `capabilities.experimentalApi: true` for user sessions (background terminals and shared Remote Control), `false` for confined work orders, then the notification `initialized`. Requests before that are refused by the server.
+- `initialize` with `clientInfo` (name and version from the app's identity) and `capabilities.experimentalApi: true` for user sessions (background terminals and shared Remote Control), `false` for confined work orders, then the notification `initialized`. Requests before that are refused by the server.
 - Then `account/read`, `thread/start` or `thread/resume` (cwd, model, effort, approval policy, sandbox) and `model/list`.
 
 ## Turns
@@ -93,15 +94,16 @@ The phone reaches only Codex's shared app-server, the daemon `codex app-server d
 
 | Item | Codex |
 |---|---|
-| Shared server | `codex app-server proxy` hands stdio through to the daemon's socket byte for byte (`Launch::shared`). The socket speaks WebSocket (`ws.rs`): the client sends the upgrade, waits for `101`, as the daemon never answers a connection whose frames came earlier, then sends each message as a masked text frame and answers pings; `-c` overrides do not reach the daemon |
+| Shared server | `codex app-server proxy` hands stdio through to the daemon's socket byte for byte (`Launch::shared`), only for a trusted folder and never for a work order, since the daemon keeps its own configuration and takes no trust override. The socket speaks WebSocket (`ws.rs`): the client sends the upgrade, waits for `101`, as the daemon never answers a connection whose frames came earlier, then sends each message as a masked text frame and answers pings; `-c` overrides do not reach the daemon |
 | When | the daemon's saved choice `remoteControlEnabled` in `$CODEX_HOME/app-server-daemon/settings.json` is on (`ide_codex::remote::wanted`); `codex app-server daemon start` makes sure it runs, and if it does not start, the tab keeps a server of its own |
 | On | the phone in the tab's head runs `codex remote-control start --json`, which starts the daemon, turns Remote Control on and saves that; a tab with a server of its own then moves to the daemon once the agent is done, resuming its thread there |
-| State | `remoteControl/status/changed`, sent after `initialize` and on each change: `disabled`, `connecting`, `connected` with the `serverName` the phone shows, `errored` |
+| State | `remoteControl/status/changed`, sent after `initialized` and on each change: `disabled`, `connecting`, `connected` with the `serverName` the phone shows, `errored` |
+| Why errored | `errored` alone does not say why. The session then reads the daemon's last connection attempt from Codex's own log, `logs_2.sqlite` in `$CODEX_HOME` (read-only, on a thread of its own, at 0, 0.5, 2, 5 and 15 s while the status stays `errored`, `remote/daemon_log.rs`): a `409 Conflict` means another app-server of the Mac, such as the ChatGPT app's, holds Remote Control (`remote::Failure::Taken`), which the tab names; anything else stays `Failure::Unknown`, "Codex has no connection to OpenAI" |
 | Pairing | `codex remote-control pair --json`: `manualPairingCode` and `expiresAt`, shown in an alert |
 | Off | `remoteControl/disable`, saved for the daemon's next start; of the experimental API, which `initialize` asks for only on the shared server |
-| Other clients | every connection hears the threads other clients start after it connected (`thread/started` with `parentThreadId`); the session leaves the requests and turns of a thread that is neither its own nor descends from it to that client, unanswered |
+| Other clients | every connection hears the threads other clients start after it connected (`thread/started` with `parentThreadId`); the session keeps its own thread, the threads started from one it keeps, and its subagents' threads, and leaves the notifications and requests of every other thread to that client, unanswered |
 | Process | the daemon is no child of the supervisor. Started by Dango it inherits the login shell's environment (E10, E23); one the Codex app or a terminal started keeps its own, which the commands Codex runs then get (R46) |
-| Self-test | the stand-in answers `app-server proxy` as the shared server over WebSocket, in split frames with a ping, refusing frames that come before its answer to the upgrade, and `remote-control start`, `remote-control pair` and `app-server daemon start` as the CLI, with the saved choice in its `CODEX_HOME` |
+| Self-test | the stand-in answers `app-server proxy` as the shared server over WebSocket with a ping, refusing frames that come before its answer to the upgrade, and `remote-control start`, `remote-control pair` and `app-server daemon start` as the CLI, with the saved choice in its `CODEX_HOME`; the request `test/foreign` makes another client's thread ask for a command, and the scenario `taken` reports `errored` while `test_server::CodexLog` writes the daemon's log with a refused attempt |
 
 ## Schemas
 

@@ -1,6 +1,7 @@
 //! What a session does on the user's command beyond a prompt: OpenCode's own commands, which run as a turn, text
 //! generated aside from the conversation, compacting, renaming, archiving and deleting the session.
 
+use ide_agent_core::AgentSession;
 use ide_thread::{Update, UserMessage};
 use serde_json::{Value, json};
 
@@ -32,7 +33,7 @@ impl Session {
             ..UserMessage::default()
         };
         let updates = {
-            let mut state = self.shared.state();
+            let mut state = self.shared.core.state();
             if state.starting || state.mapper.is_running() {
                 return Err(SessionError::Busy);
             }
@@ -40,7 +41,7 @@ impl Session {
             state.command = crate::mapping::user_key(&updates);
             updates
         };
-        self.shared.apply(updates);
+        self.shared.core.apply(updates);
         let body = json!({"name": name, "text": text});
         drop(
             self.shared
@@ -82,7 +83,7 @@ impl Session {
         let shown = title.to_string();
         let after: After = Box::new(move |result, shared| {
             if result.is_ok() && !shown.is_empty() {
-                shared.apply(vec![Update::Title(shown)]);
+                shared.core.apply(vec![Update::Title(shown)]);
             }
         });
         self.update(json!({"title": title}), Some(after))

@@ -1,0 +1,9 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Глибина міркувань";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex потребує входу. Увійдіть у терміналі командою «codex login».";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ця версія Codex старіша за {}.";
+"Im Projekt arbeiten" = "Робота в проєкті";
+"Modell" = "Модель";
+"Nur lesen" = "Лише читання";
+"Voller Zugriff" = "Повний доступ";

@@ -73,8 +73,8 @@ impl Backend {
     pub(crate) fn snapshot(&self) -> Arc<Thread> {
         match self {
             Backend::Claude(s) => AgentSession::thread(s),
-            Backend::Codex(s) => s.shared_snapshot(),
-            Backend::OpenCode(s) => s.shared_snapshot(),
+            Backend::Codex(s) => AgentSession::thread(s),
+            Backend::OpenCode(s) => AgentSession::thread(s),
             Backend::Acp(s) => AgentSession::thread(s),
             Backend::Own(s) => Arc::new(s.snapshot()),
             #[cfg(any(test, feature = "selftest"))]

@@ -138,7 +138,8 @@ workspace = true
 
 [dependencies]
 ide-acp.workspace = true
-ide-codex.workspace = true
+# Work orders bound their Codex sessions (E193, phase 15 G5).
+ide-codex = { workspace = true, features = ["orders"] }
 ide-opencode.workspace = true
 ide-agent.workspace = true
 # Work orders bound their Claude sessions (E173, phase 15 G5).

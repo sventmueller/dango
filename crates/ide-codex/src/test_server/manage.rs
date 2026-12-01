@@ -150,6 +150,15 @@ impl<W: Write> Server<W> {
         if method == "account/login/start" {
             self.note("account/login/completed", json!({"loginId": "l1", "success": true}));
         }
+        if method == "mcpServer/oauth/login" {
+            let name = params["name"].as_str().unwrap_or_default();
+            let completed = if name == "docs" {
+                json!({"name": name, "success": true})
+            } else {
+                json!({"name": name, "success": false, "error": "no such server"})
+            };
+            self.note("mcpServer/oauthLogin/completed", completed);
+        }
         true
     }
 

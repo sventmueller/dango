@@ -1,0 +1,7 @@
+/* Norwegian Bokmål interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Tenkedybde";
+"Diese Version von OpenCode ist älter als {}." = "Denne versjonen av OpenCode er eldre enn {}.";
+"Modell" = "Modell";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode har ingen modell ennå. Koble til en leverandør med «opencode auth login» i Terminal.";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "Standard";

@@ -1,0 +1,9 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Głębokość myślenia";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex wymaga zalogowania. Zaloguj się w terminalu poleceniem „codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Ta wersja Codex jest starsza niż {}.";
+"Im Projekt arbeiten" = "Praca w projekcie";
+"Modell" = "Model";
+"Nur lesen" = "Tylko odczyt";
+"Voller Zugriff" = "Pełny dostęp";

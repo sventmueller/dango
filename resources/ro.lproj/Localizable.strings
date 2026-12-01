@@ -2654,3 +2654,4 @@
 "Installiert. Diese Apps brauchen noch eine Anmeldung: {}" = "Instalat. Aceste aplicații au încă nevoie de autentificare: {}";
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} pornește doar într-un spațiu de lucru de încredere.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} nu poate fi citit și rămâne neschimbat, ca să nu se piardă nicio versiune instalată.";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplicația ChatGPT sau alt client Codex folosește deja Remote Control pe acest Mac";

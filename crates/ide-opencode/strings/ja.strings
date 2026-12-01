@@ -1,0 +1,7 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Aufwand" = "思考の深さ";
+"Diese Version von OpenCode ist älter als {}." = "このバージョンのOpenCodeは{}より古いです。";
+"Modell" = "モデル";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCodeにはまだモデルがありません。ターミナルで“opencode auth login”を使ってプロバイダを接続してください。";
+"OpenCode: {}" = "OpenCode: {}";
+"Standard" = "デフォルト";

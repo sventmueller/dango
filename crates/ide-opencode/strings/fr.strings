@@ -1,0 +1,7 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Niveau de réflexion";
+"Diese Version von OpenCode ist älter als {}." = "Cette version d’OpenCode est antérieure à {}.";
+"Modell" = "Modèle";
+"OpenCode hat noch kein Modell. Verbinde einen Anbieter mit „opencode auth login“ im Terminal." = "OpenCode n’a pas encore de modèle. Connectez un fournisseur avec « opencode auth login » dans Terminal.";
+"OpenCode: {}" = "OpenCode : {}";
+"Standard" = "Par défaut";

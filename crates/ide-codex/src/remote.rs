@@ -1,7 +1,7 @@
-//! Codex's Remote Control (E148): the phone reaches only Codex's shared app-server, the daemon that
+//! Codex's Remote Control: the phone reaches only Codex's shared app-server, the daemon that
 //! `codex app-server daemon` manages, through OpenAI. A session that joins it through `codex app-server proxy`
 //! (`Launch::shared`) runs on the Mac and in Codex on the phone at once. Remote Control belongs to that daemon, so it
-//! is on or off for every Codex session of the Mac, not for one thread; `docs/codex.md` describes the commands.
+//! is on or off for every Codex session of the Mac, not for one thread.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -12,6 +12,10 @@ use serde_json::Value;
 
 use crate::protocol::text;
 use crate::session::SessionError;
+
+mod daemon_log;
+
+pub(crate) use daemon_log::failure;
 
 /// How long starting the daemon may take; a first start copies the Codex release it runs.
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -29,8 +33,19 @@ pub enum RemoteControl {
     Connecting,
     /// The phone reaches the shared server, under the name it shows for the Mac.
     Connected(String),
-    /// The shared server lost its connection to OpenAI.
-    Failed,
+    /// The shared server has no connection to OpenAI, for this reason.
+    Failed(Failure),
+}
+
+/// Why the shared server has no connection to OpenAI. Its status names no reason; the session reads one from the log
+/// the daemon writes into Codex's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The log names no reason told apart here, or none yet.
+    Unknown,
+    /// OpenAI turns the shared server away because another app-server of the Mac, such as the ChatGPT app's, holds
+    /// its Remote Control.
+    Taken,
 }
 
 impl RemoteControl {
@@ -39,7 +54,7 @@ impl RemoteControl {
         match text(status, "status") {
             Some("connecting") => RemoteControl::Connecting,
             Some("connected") => RemoteControl::Connected(text(status, "serverName").unwrap_or_default().to_string()),
-            Some("errored") => RemoteControl::Failed,
+            Some("errored") => RemoteControl::Failed(Failure::Unknown),
             _ => RemoteControl::Off,
         }
     }
@@ -121,7 +136,8 @@ fn read_pairing(answer: &Value) -> Result<Pairing, SessionError> {
     let expires = answer
         .get("expiresAt")
         .and_then(Value::as_u64)
-        .map_or(UNIX_EPOCH, |at| UNIX_EPOCH + Duration::from_secs(at));
+        .and_then(|at| UNIX_EPOCH.checked_add(Duration::from_secs(at)))
+        .unwrap_or(UNIX_EPOCH);
     Ok(Pairing {
         code: code.to_string(),
         expires,
@@ -163,7 +179,7 @@ fn last_json(out: &str) -> Result<Value, SessionError> {
     out.lines()
         .rev()
         .find_map(|line| serde_json::from_str::<Value>(line.trim()).ok().filter(Value::is_object))
-        .ok_or_else(|| SessionError::Malformed(format!("no answer in {out:?}")))
+        .ok_or_else(|| SessionError::Malformed("the CLI returned no JSON answer".into()))
 }
 
 #[cfg(test)]
@@ -208,7 +224,7 @@ mod tests {
         );
         assert_eq!(
             RemoteControl::read(&json!({"status": "errored", "serverName": "studio"})),
-            RemoteControl::Failed
+            RemoteControl::Failed(Failure::Unknown)
         );
         assert_eq!(RemoteControl::read(&json!({"status": "disabled"})), RemoteControl::Off);
         assert_eq!(

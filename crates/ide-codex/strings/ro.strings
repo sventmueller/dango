@@ -1,0 +1,9 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Aufwand" = "Profunzimea gândirii";
+"Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex necesită autentificare. Autentificați-vă în terminal cu „codex login”.";
+"Codex: {}" = "Codex: {}";
+"Diese Version von Codex ist älter als {}." = "Această versiune de Codex este mai veche decât {}.";
+"Im Projekt arbeiten" = "Lucru în proiect";
+"Modell" = "Model";
+"Nur lesen" = "Doar citire";
+"Voller Zugriff" = "Acces complet";
