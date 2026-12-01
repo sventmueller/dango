@@ -33,7 +33,7 @@ pub enum Refusal {
 
 /// Where the app keeps pasted images: `pasted-images` in its cache folder.
 pub fn default_image_dir() -> PathBuf {
-    term_base::cache_dir().join("pasted-images")
+    ide_core::cache_dir().join("pasted-images")
 }
 
 /// Decides what pasting the PNG `png` does with `foreground` in front, storing it in `dir` when its path is pasted.
@@ -192,7 +192,7 @@ fn escape_c(text: &str, special: &str) -> String {
 mod tests {
     use super::*;
     use crate::foreground::Agent;
-    use term_base::testing::scratch as temporary;
+    use ide_core::testing::scratch as temporary;
 
     #[test]
     fn an_agent_gets_ctrl_v_a_shell_gets_a_path_and_a_remote_session_nothing() {

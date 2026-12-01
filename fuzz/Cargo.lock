@@ -1348,7 +1348,13 @@ dependencies = [
 name = "ide-core"
 version = "1.0.7"
 dependencies = [
+ "block2",
+ "dispatch2",
  "ide-workspace-hack",
+ "libc",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "regex",
  "rustix",
  "serde",
  "serde_json",
@@ -1490,6 +1496,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-process-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-process",
+ "libfuzzer-sys",
+]
+
+[[package]]
 name = "ide-product"
 version = "1.0.7"
 dependencies = [
@@ -1504,7 +1518,6 @@ dependencies = [
  "grep-regex",
  "grep-searcher",
  "ide-core",
- "ide-process",
  "ide-workspace-hack",
  "ignore",
  "notify",
@@ -1542,6 +1555,16 @@ dependencies = [
  "ide-workspace-hack",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ide-vim"
+version = "1.0.7"
+dependencies = [
+ "ide-workspace-hack",
+ "modalkit",
+ "regex",
+ "ropey",
 ]
 
 [[package]]
@@ -3608,48 +3631,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "term-base"
-version = "1.0.7"
-dependencies = [
- "block2",
- "dispatch2",
- "ide-workspace-hack",
- "libc",
- "objc2-core-foundation",
- "objc2-foundation",
- "regex",
- "rustix",
- "serde",
- "serde_json",
- "splat-i18n",
-]
-
-[[package]]
 name = "term-config"
 version = "1.0.7"
 dependencies = [
+ "ide-core",
  "ide-workspace-hack",
  "serde",
- "term-base",
  "toml",
  "toml_edit",
-]
-
-[[package]]
-name = "term-process"
-version = "1.0.7"
-dependencies = [
- "ide-workspace-hack",
- "libc",
- "term-base",
-]
-
-[[package]]
-name = "term-process-fuzz"
-version = "0.0.0"
-dependencies = [
- "libfuzzer-sys",
- "term-process",
 ]
 
 [[package]]
@@ -3657,11 +3646,11 @@ name = "term-remote"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-core",
+ "ide-process",
  "ide-workspace-hack",
  "serde",
  "serde_json",
- "term-base",
- "term-process",
 ]
 
 [[package]]
@@ -3669,6 +3658,7 @@ name = "term-render"
 version = "1.0.7"
 dependencies = [
  "block2",
+ "ide-core",
  "ide-workspace-hack",
  "objc2",
  "objc2-app-kit",
@@ -3678,7 +3668,6 @@ dependencies = [
  "objc2-foundation",
  "objc2-metal",
  "objc2-quartz-core",
- "term-base",
  "term-config",
  "term-session",
 ]
@@ -3688,10 +3677,10 @@ name = "term-session"
 version = "1.0.7"
 dependencies = [
  "base64 0.23.1",
+ "ide-core",
  "ide-workspace-hack",
  "libc",
  "polling",
- "term-base",
  "term-vt",
 ]
 
@@ -3707,13 +3696,13 @@ dependencies = [
 name = "term-suggest"
 version = "1.0.7"
 dependencies = [
+ "ide-core",
  "ide-workspace-hack",
  "libc",
  "memchr",
  "rusqlite",
  "serde",
  "serde_json",
- "term-base",
  "toml",
 ]
 
@@ -3731,6 +3720,8 @@ version = "1.0.7"
 dependencies = [
  "block2",
  "dispatch2",
+ "ide-core",
+ "ide-vim",
  "ide-workspace-hack",
  "libc",
  "objc2",
@@ -3740,13 +3731,11 @@ dependencies = [
  "objc2-quartz-core",
  "splat-decoder",
  "splat-i18n",
- "term-base",
  "term-config",
  "term-remote",
  "term-render",
  "term-session",
  "term-suggest",
- "term-vim",
 ]
 
 [[package]]
@@ -3755,16 +3744,6 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "term-ui",
-]
-
-[[package]]
-name = "term-vim"
-version = "1.0.7"
-dependencies = [
- "ide-workspace-hack",
- "modalkit",
- "regex",
- "ropey",
 ]
 
 [[package]]

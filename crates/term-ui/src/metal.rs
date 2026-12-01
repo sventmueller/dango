@@ -89,10 +89,10 @@ impl Metal {
             self.hidden_since.set(Some(since));
             self.with_renderer(|renderer| renderer.set_visible(false));
             let cooled = HIDDEN.with(|hidden| hidden.borrow_mut().hide(id, place(view), since));
-            term_base::main_after(warm::PARK_AFTER, move || check_parking(id, since));
+            ide_core::main_after(warm::PARK_AFTER, move || check_parking(id, since));
             for view in cooled {
                 if let Some(since) = crate::find(view).and_then(|view| view.ivars().metal.hidden_since.get()) {
-                    term_base::main_soon(move || check_parking(view, since));
+                    ide_core::main_soon(move || check_parking(view, since));
                 }
             }
         }
@@ -201,7 +201,7 @@ fn check_parking(id: u64, since: Instant) {
         .unwrap_or(since + warm::PARK_AFTER);
     let now = Instant::now();
     if now < park_at {
-        term_base::main_after(park_at - now, move || check_parking(id, since));
+        ide_core::main_after(park_at - now, move || check_parking(id, since));
         return;
     }
     metal.hidden_since.set(None);

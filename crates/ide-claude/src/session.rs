@@ -551,7 +551,7 @@ fn spawn_threads(
     std::thread::Builder::new()
         .name("claude-writer".into())
         .spawn(move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
             write_lines(stdin, &rx);
         })?;
     let stderr_reader = tail::collect(stderr, stderr_tail)?;
@@ -560,7 +560,7 @@ fn spawn_threads(
     std::thread::Builder::new()
         .name("claude-reader".into())
         .spawn(move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
             reader.read(stdout);
         })?;
     Ok(())

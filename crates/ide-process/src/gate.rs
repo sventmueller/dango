@@ -226,7 +226,7 @@ fn end_group(group: libc::pid_t) -> bool {
         return false;
     }
     for signal in [libc::SIGTERM, libc::SIGKILL] {
-        if !crate::system::group_exists(group) {
+        if !ide_core::system::group_exists(group) {
             return true;
         }
         // SAFETY: kill only sends a signal. The group number is the gate's, taken when it started; the system reuses

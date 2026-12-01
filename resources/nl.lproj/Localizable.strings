@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "gepauzeerd bij {} %";
 "angehalten" = "gepauzeerd";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Hoofdlettergevoelig";
 "Im Verlauf suchen" = "Zoek in geschiedenis";
 "Nur ganze Wörter" = "Alleen hele woorden";

@@ -9,9 +9,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_core::LockIgnoringPoison;
+use ide_core::lane::Lane;
 use polling::Poller;
-use term_base::LockIgnoringPoison;
-use term_base::lane::Lane;
 use term_vt::Terminal;
 use term_vt::graphics::{LoadRequest, Loaded, Loader, Medium, Pixels};
 
@@ -19,7 +19,7 @@ use term_vt::graphics::{LoadRequest, Loaded, Loader, Medium, Pixels};
 const COOL_DOWN: Duration = Duration::from_secs(30);
 
 /// Each session waits for one load at a time, so this many waiting jobs stand for that many sessions' images.
-static LANE: Lane = Lane::with_start("terminal-loads", 2, 32, term_base::priority::user_initiated);
+static LANE: Lane = Lane::with_start("terminal-loads", 2, 32, ide_core::priority::user_initiated);
 
 static READS: Breaker = Breaker::new();
 static DECODES: Breaker = Breaker::new();
@@ -156,13 +156,12 @@ impl Loads {
         };
         let (sender, poller) = (self.sender.clone(), Arc::clone(&self.poller));
         let job = move || {
-            let answer =
-                term_base::lane::contained(|| request.perform(&watched)).map_or(Answer::Lost(id), Answer::Done);
+            let answer = ide_core::lane::contained(|| request.perform(&watched)).map_or(Answer::Lost(id), Answer::Done);
             let _ = sender.send(answer);
             let _ = poller.notify();
         };
         if let Err(refused) = LANE.try_run(job) {
-            term_base::diag::report("loading an image a program sent", format!("{refused:?}"));
+            ide_core::diag::report("loading an image a program sent", format!("{refused:?}"));
             return Err(id);
         }
         self.waiting = Some(Waiting {
@@ -212,7 +211,7 @@ impl Loads {
                         DECODING => DECODES.trip(),
                         _ => {}
                     }
-                    term_base::diag::report("an image a program sent", "reading or decoding it stalled");
+                    ide_core::diag::report("an image a program sent", "reading or decoding it stalled");
                     terminal.abandon_load(id, stage == DECODING);
                 }
                 None => break,

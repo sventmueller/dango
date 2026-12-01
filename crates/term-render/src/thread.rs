@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use block2::RcBlock;
+use ide_core::LockIgnoringPoison;
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{AnyThread, DefinedClass, Message, define_class, msg_send};
@@ -22,7 +23,6 @@ use objc2_core_foundation::{CFRetained, CFRunLoop, CGRect, CGSize};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop, NSTimer};
 use objc2_metal::{MTLCommandBuffer, MTLDevice, MTLDrawable, MTLTexture};
 use objc2_quartz_core::{CADisplayLink, CAMetalDrawable, CAMetalLayer};
-use term_base::LockIgnoringPoison;
 use term_session::{FrameSink, FrameSource, Snapshot};
 
 use crate::atlases::Atlas;
@@ -307,7 +307,7 @@ fn thread() -> &'static Thread {
     THREAD.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel();
         let started = std::thread::Builder::new().name("term-render".into()).spawn(move || {
-            term_base::priority::set_qos(term_base::priority::Qos::UserInitiated);
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
             let run_loop = CFRunLoop::current().expect("every thread has a run loop");
             let _ = sender.send(Shareable(run_loop));
             // A run loop without a source returns at once; the port keeps it waiting for display links and blocks.
@@ -320,7 +320,7 @@ fn thread() -> &'static Thread {
             }
         });
         if let Err(error) = started {
-            term_base::diag::report("starting the render thread", &error);
+            ide_core::diag::report("starting the render thread", &error);
         }
         let run_loop = receiver
             .recv()
@@ -347,7 +347,7 @@ fn wake(id: u64) {
             return;
         }
     }
-    let block = RcBlock::new(|| term_base::guarded((), serve_wakes));
+    let block = RcBlock::new(|| ide_core::guarded((), serve_wakes));
     // SAFETY: The common modes are a constant of CoreFoundation; the block only touches the render thread's own state
     // and the shared queues, which are behind locks.
     unsafe {
@@ -550,7 +550,7 @@ impl Surface {
             && self.draw(&drawable)
         {
             static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            term_base::startup::mark_once(&FIRST, "first frame");
+            ide_core::startup::mark_once(&FIRST, "first frame");
             self.needs_draw = false;
             PRESENTED.fetch_add(1, Ordering::Relaxed);
             if self
@@ -596,7 +596,7 @@ impl Surface {
     }
 
     fn draw(&mut self, drawable: &ProtocolObject<dyn CAMetalDrawable>) -> bool {
-        let _interval = term_base::signpost::begin(term_base::signpost::name!("terminal frame"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("terminal frame"));
         let (Some(theme), Some(geometry)) = (self.theme.clone(), self.geometry) else {
             return false;
         };
@@ -725,7 +725,7 @@ fn overlay_behind(overlay: &OverlayState, frame: &Snapshot) -> bool {
 /// render thread.
 fn hold_over_later(id: u64) {
     let block = RcBlock::new(move |_: NonNull<NSTimer>| {
-        term_base::guarded((), || {
+        ide_core::guarded((), || {
             let keep = SURFACES.with(|surfaces| {
                 let mut surfaces = surfaces.borrow_mut();
                 let surface = surfaces.get_mut(&id)?;
@@ -763,7 +763,7 @@ fn overlay_of(state: &OverlayState) -> Overlay<'_> {
 /// nothing until then; on the render thread.
 fn release_later(id: u64) {
     let block = RcBlock::new(move |_: NonNull<NSTimer>| {
-        term_base::guarded((), || {
+        ide_core::guarded((), || {
             SURFACES.with(|surfaces| {
                 if let Some(surface) = surfaces.borrow_mut().get_mut(&id) {
                     surface.sweep(Instant::now());
@@ -807,7 +807,7 @@ define_class!(
     impl LinkTarget {
         #[unsafe(method(termRenderTick:))]
         fn tick(&self, _link: &CADisplayLink) {
-            term_base::guarded((), || beat(*self.ivars()));
+            ide_core::guarded((), || beat(*self.ivars()));
         }
     }
 );

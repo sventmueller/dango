@@ -119,7 +119,7 @@ impl Completer {
     /// can; a command still being typed at the end of the text is not marked unknown yet.
     pub(super) fn command_parts(&self, view: &TerminalView, text: &str) -> (Highlight, bool) {
         let folder = view.cwd();
-        let home = term_base::home();
+        let home = ide_core::home();
         let known = |word: &str| self.shell.borrow_mut().knows(word, &folder, &home);
         let mut highlight = term_suggest::highlight(text, &known);
         for span in &mut highlight.spans {
@@ -137,7 +137,7 @@ impl Completer {
 
     /// The completion of `text` the instant stage has from memory, which touches no disk.
     pub(super) fn instant_completion(view: &TerminalView, text: &str) -> Completion {
-        term_suggest::complete(text, &view.cwd(), &term_base::home(), false)
+        term_suggest::complete(text, &view.cwd(), &ide_core::home(), false)
     }
 
     /// The candidates for the word being typed in `text`: the delayed stage's where it answered for this line, else
@@ -184,7 +184,7 @@ impl Completer {
         if !again && asked.as_deref() == Some(text) {
             return;
         }
-        let (folder, home) = (view.cwd(), term_base::home());
+        let (folder, home) = (view.cwd(), ide_core::home());
         let line = text.to_string();
         term_suggest::complete_later(id, line.clone(), folder.clone(), home.clone(), move |completion| {
             let every = term_suggest::complete(&place_line(&line, &completion), &folder, &home, true).candidates;
@@ -193,7 +193,7 @@ impl Completer {
                 completion,
                 every,
             };
-            term_base::main_soon(move || {
+            ide_core::main_soon(move || {
                 if let Some(view) = crate::find(id) {
                     view.ivars().completer.later_came(&view, raw, later);
                 }
@@ -296,7 +296,7 @@ impl FieldPart {
         completer.forget_asked();
         term_suggest::next_later(id, context, move |next| {
             let Some(next) = next else { return };
-            term_base::main_soon(move || {
+            ide_core::main_soon(move || {
                 let Some(view) = crate::find(id) else { return };
                 let part = &view.ivars().field;
                 if let Some(field) = part.with_text("") {

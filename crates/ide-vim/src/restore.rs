@@ -47,6 +47,28 @@ impl Vim {
         self.buffer.set_group(self.group, CursorGroup::new(state, Vec::new()));
     }
 
+    /// Takes `text` as the text, the first `gone` lines of the old one no longer in it, keeping the mode and moving
+    /// the cursor and the selection with the lines they were on, as for a terminal whose history drops its oldest.
+    pub fn replace_lines(&mut self, text: &str, gone: usize) {
+        let up = |cursor: &Cursor| Cursor::new(cursor.y.saturating_sub(gone), cursor.x);
+        let state = match self.buffer.get_leader_state(self.group).clone() {
+            CursorState::Selection(cursor, anchor, shape) => CursorState::Selection(up(&cursor), up(&anchor), shape),
+            CursorState::Location(cursor) => CursorState::Location(up(&cursor)),
+        };
+        let (copy, added_break) = crate::shadow(text);
+        self.added_break = added_break;
+        self.buffer.set_text(copy);
+        let state = match state {
+            CursorState::Selection(cursor, anchor, shape) => {
+                CursorState::Selection(self.clamped(&cursor), self.clamped(&anchor), shape)
+            }
+            CursorState::Location(cursor) => CursorState::Location(self.clamped(&cursor)),
+        };
+        self.buffer.set_group(self.group, CursorGroup::new(state, Vec::new()));
+        self.last_selection = None;
+        self.line_undo = None;
+    }
+
     /// `cursor` within the text as it is now.
     fn clamped(&self, cursor: &Cursor) -> Cursor {
         let line = cursor.y.min(self.buffer.get_lines().saturating_sub(1));

@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "pausad vid {} %";
 "angehalten" = "pausad";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Matcha skiftläge";
 "Im Verlauf suchen" = "Sök i historiken";
 "Nur ganze Wörter" = "Endast hela ord";

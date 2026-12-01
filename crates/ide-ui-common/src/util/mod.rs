@@ -2,7 +2,6 @@
 
 mod appkit;
 mod guard;
-mod lanes;
 mod layout;
 pub mod live;
 mod memory;
@@ -18,7 +17,7 @@ pub use appkit::{
 };
 pub(crate) use guard::UndoGroupGuard;
 pub use guard::{FlagGuard, OnDrop, with_editing};
-pub use lanes::{after_frame, guarded, main_after, main_on_run_loop, main_soon};
+pub use ide_core::main_thread::{after_frame, guarded, main_after, main_on_run_loop, main_soon};
 pub use layout::{activate, auto_layout, center_in, center_y, fixed_size, pin_edges, pin_inset, pin_sides};
 pub use memory::give_back_memory_soon;
 pub use observe::{Observation, observe};

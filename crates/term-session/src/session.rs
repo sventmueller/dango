@@ -9,9 +9,9 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_core::LockIgnoringPoison;
+use ide_core::{ProcessId, Spawner};
 use polling::Poller;
-use term_base::LockIgnoringPoison;
-use term_base::{ProcessId, Spawner};
 
 use crate::event::Event;
 use crate::fair::FairMutex;
@@ -139,7 +139,7 @@ impl Options {
     /// The user's login shell in `cwd`, with shell integration and the defaults.
     pub fn new(cwd: impl Into<PathBuf>) -> Options {
         Options {
-            program: Program::LoginShell(term_base::shell_env::user_shell()),
+            program: Program::LoginShell(ide_core::shell_env::user_shell()),
             cwd: cwd.into(),
             size: Size::default(),
             scrollback: 10_000,
@@ -370,7 +370,7 @@ impl Session {
     ///
     /// use std::sync::Arc;
     ///
-    /// use term_base::{Processes, Spawner};
+    /// use ide_core::{Processes, Spawner};
     /// use term_session::{Event, Options, Program, Session};
     ///
     /// let mut options = Options::new("/tmp");
@@ -395,7 +395,7 @@ impl Session {
         let master = pty.file().try_clone()?;
         let hang_up_master = pty.file().try_clone()?;
         let mut terminal = term_vt::Terminal::new(options.size.grid(), options.scrollback.min(MAX_SCROLLBACK));
-        let product = term_base::identity();
+        let product = ide_core::identity();
         terminal.set_identity(&product.name, &product.version);
         terminal.allow_clipboard_read(options.allow_clipboard_read);
         terminal.set_base_colors(&options.palette.base_colors());
@@ -809,7 +809,7 @@ fn launch(options: &Options, env: &[(String, String)]) -> pty::Launch {
     vars.extend(extra);
     vars.insert("TERM".into(), "xterm-256color".into());
     vars.insert("COLORTERM".into(), "truecolor".into());
-    let product = term_base::identity();
+    let product = ide_core::identity();
     vars.insert("TERM_PROGRAM".into(), product.name.clone());
     vars.insert("TERM_PROGRAM_VERSION".into(), product.version.clone());
     let has_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
@@ -844,9 +844,9 @@ fn hang_up(master: &File, shell: i32, grace: Duration) {
     sys::signal_group(shell, libc::SIGHUP);
     let Some(front) = front else { return };
     sys::signal_group(front, libc::SIGHUP);
-    term_base::thread::detach_or_run("terminal-hang-up", move || {
+    ide_core::thread::detach_or_run("terminal-hang-up", move || {
         for signal in [libc::SIGTERM, libc::SIGKILL] {
-            if term_base::system::group_ends_within(front, grace) {
+            if ide_core::system::group_ends_within(front, grace) {
                 return;
             }
             sys::signal_group(front, signal);
@@ -895,7 +895,7 @@ mod tests {
         assert_eq!(pty.env["PATH"], "/u/bin");
         assert_eq!(pty.env["TERM"], "xterm-256color");
         assert_eq!(pty.env["COLORTERM"], "truecolor");
-        assert_eq!(pty.env["TERM_PROGRAM"], term_base::identity().name);
+        assert_eq!(pty.env["TERM_PROGRAM"], ide_core::identity().name);
         assert_eq!(pty.env["LC_CTYPE"], "UTF-8");
         let with_lang = [("LANG".to_string(), "de_DE.UTF-8".to_string())];
         assert!(!launch(&options, &with_lang).env.contains_key("LC_CTYPE"));

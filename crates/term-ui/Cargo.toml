@@ -11,14 +11,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-term-base.workspace = true
+ide-core.workspace = true
 libc.workspace = true
 term-config.workspace = true
 term-render.workspace = true
 term-session.workspace = true
 term-remote.workspace = true
 term-suggest.workspace = true
-term-vim.workspace = true
+ide-vim.workspace = true
 splat-decoder.workspace = true
 splat-i18n.workspace = true
 block2.workspace = true
@@ -31,7 +31,7 @@ objc2-quartz-core.workspace = true
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-term-base = { workspace = true, features = ["testing"] }
+ide-core = { workspace = true, features = ["testing"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [features]

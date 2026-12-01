@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn names_complete_in_the_folder_with_folders_marked() {
-        let dir = term_base::testing::scratch("suggest-paths");
+        let dir = ide_core::testing::scratch("suggest-paths");
         std::fs::create_dir_all(dir.join("src/bin")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();
         std::fs::write(dir.join(".hidden"), "").unwrap();
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn the_instant_stage_has_only_what_the_delayed_one_listed() {
-        let dir = term_base::testing::scratch("suggest-paths-kept");
+        let dir = ide_core::testing::scratch("suggest-paths-kept");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         let (none, folder) = complete_path_kept("sr", &dir, &dir);
         assert!(none.is_empty(), "not listed yet");

@@ -10,6 +10,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::agent_tree::AgentTree;
 
+pub use ide_core::{Ending, ProcessId};
+
 /// What a process is there for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -44,10 +46,6 @@ pub(crate) enum Origin {
     Registered,
 }
 
-/// The number the supervisor gives a process; never reused while the app runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ProcessId(u64);
-
 /// A running process as the activity view shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it")]
@@ -63,17 +61,6 @@ pub struct ProcessInfo {
     pub started: SystemTime,
     /// How the supervisor knows it.
     pub(crate) origin: Origin,
-}
-
-/// How a process ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ending {
-    /// It exited with this code.
-    Code(i32),
-    /// A signal ended it.
-    Signal(i32),
-    /// Its owner reported it gone, or waiting for it failed.
-    Unknown,
 }
 
 /// A change to the register.
@@ -446,7 +433,10 @@ impl Supervisor {
                     .filter_map(|e| i32::try_from(e.info.pid).ok())
                     .collect()
             };
-            let mut pids: Vec<i32> = groups.iter().flat_map(|&g| crate::system::group_members(g)).collect();
+            let mut pids: Vec<i32> = groups
+                .iter()
+                .flat_map(|&g| ide_core::system::group_members(g))
+                .collect();
             for tree in trees {
                 let mut tree = tree.lock_ignoring_poison();
                 tree.refresh();
@@ -464,7 +454,7 @@ impl Supervisor {
                 ids.iter().all(|id| !register.entries.contains_key(id))
             };
             removed
-                && !groups.iter().any(|&g| crate::system::group_exists(g))
+                && !groups.iter().any(|&g| ide_core::system::group_exists(g))
                 && trees.iter().all(|tree| {
                     let mut tree = tree.lock_ignoring_poison();
                     tree.refresh();
@@ -482,7 +472,7 @@ impl Supervisor {
             let gone: Vec<ProcessId> = register
                 .entries
                 .values()
-                .filter(|e| e.info.origin == Origin::Registered && !crate::system::exists(e.info.pid))
+                .filter(|e| e.info.origin == Origin::Registered && !ide_core::system::exists(e.info.pid))
                 .map(|e| e.info.id)
                 .collect();
             for id in &gone {
@@ -542,7 +532,7 @@ impl Supervisor {
     fn govern(&self) {
         let register = Arc::downgrade(&self.register);
         let started = ide_core::thread::detach("agent-commands", move || {
-            crate::priority::set_qos(crate::priority::Qos::Utility);
+            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             let mut lowered = std::collections::HashSet::new();
             while let Some(register) = register.upgrade() {
                 let agents: Vec<u32> = register
@@ -650,7 +640,7 @@ fn signal_owned(groups: &[libc::pid_t], trees: &[Arc<Mutex<AgentTree>>], signal:
 /// Sends `signal` to each of `groups` that still has members, whether or not its leader is still there.
 fn signal_groups(groups: &[libc::pid_t], signal: i32) {
     for &group in groups {
-        if crate::system::group_exists(group) {
+        if ide_core::system::group_exists(group) {
             // SAFETY: kill only sends a signal. The system reuses no number while a group of that number has members,
             // so a group found just now is the one the process led, unless it emptied and its number was taken
             // again in the moment since, which needs the whole range of process numbers to wrap around.
@@ -666,7 +656,7 @@ mod tests {
     use std::sync::mpsc::channel;
 
     use super::*;
-    use crate::system::{exists, group_exists};
+    use ide_core::system::{exists, group_exists};
 
     const GRACE: Duration = Duration::from_secs(2);
 

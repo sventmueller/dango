@@ -161,7 +161,7 @@ impl FieldPart {
     /// The chips above the field show the folder the shell reported and the branch of its repository.
     fn show_context(&self, view: &TerminalView) {
         let cwd = view.cwd();
-        let (folder, branch) = super::chips::texts(&cwd, &term_base::home(), crate::git::branch(&cwd));
+        let (folder, branch) = super::chips::texts(&cwd, &ide_core::home(), crate::git::branch(&cwd));
         if let Some(field) = self.input() {
             field.show_context(&folder, branch.as_deref());
         }

@@ -6,13 +6,13 @@ mod model;
 
 use std::cell::RefCell;
 
+use ide_vim::{Mode, Note};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSColor, NSEvent, NSEventModifierFlags, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 use term_session::{NamedKey, Point, Scroll, SelectionKind, Session};
-use term_vim::{Mode, Note};
 
 pub(crate) use model::{CopyKey, CopyMode, Step};
 

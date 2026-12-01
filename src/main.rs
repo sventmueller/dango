@@ -83,14 +83,7 @@ fn main() {
     ide_ui_lsp::install(&host::AppHost);
     #[cfg(feature = "dictation")]
     ide_ui_dictation::install(&host::AppHost);
-    let product = ide_core::identity::identity();
-    term_base::set_identity(term_base::Identity {
-        name: product.name.clone(),
-        version: product.version.clone(),
-        bundle_id: product.bundle_id.clone(),
-    });
     ide_core::diag::install(Box::new(|what, detail| diag::report(what, detail)));
-    term_base::diag::install(Box::new(|what, detail| diag::report(what, detail)));
     #[cfg(feature = "selftest")]
     selftest::prepare();
     terminal::install();

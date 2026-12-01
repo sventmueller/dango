@@ -17,11 +17,11 @@ use std::process::ExitStatus;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
+use ide_core::LockIgnoringPoison;
 use std::time::Instant;
-use term_base::LockIgnoringPoison;
 
+use ide_core::{Ending, ProcessId, Spawner};
 use polling::{Event as Interest, Events, Poller};
-use term_base::{Ending, ProcessId, Spawner};
 use term_vt::Scanner;
 
 use crate::event::{Clipboard, Event};
@@ -97,7 +97,7 @@ impl Farewell {
         }
         self.shared.running.store(false, std::sync::atomic::Ordering::Release);
         // A renderer's sink runs here, which must not keep the owner from hearing of the end.
-        let _ = term_base::lane::contained(|| self.shared.wake());
+        let _ = ide_core::lane::contained(|| self.shared.wake());
         self.shared.emit(Event::Exited(ending));
     }
 }
@@ -134,7 +134,7 @@ impl Reader {
         std::thread::Builder::new()
             .name("terminal-reader".into())
             .spawn(move || {
-                term_base::priority::set_qos(term_base::priority::Qos::UserInitiated);
+                ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
                 let mut farewell = Farewell {
                     shared: Arc::clone(&self.shared),
                     spawner,
@@ -142,12 +142,12 @@ impl Reader {
                     said: false,
                 };
                 let mut reader = self;
-                let status = term_base::lane::contained(|| reader.serve()).unwrap_or_else(|| {
-                    term_base::diag::report("a terminal's reader thread", "it panicked, so the session ends");
+                let status = ide_core::lane::contained(|| reader.serve()).unwrap_or_else(|| {
+                    ide_core::diag::report("a terminal's reader thread", "it panicked, so the session ends");
                     None
                 });
-                if term_base::lane::contained(|| reader.finish(status, &mut farewell)).is_none() {
-                    term_base::diag::report("ending a terminal session", "it panicked");
+                if ide_core::lane::contained(|| reader.finish(status, &mut farewell)).is_none() {
+                    ide_core::diag::report("ending a terminal session", "it panicked");
                 }
             })
             .map(drop)
@@ -448,7 +448,7 @@ impl Reader {
             return;
         }
         if std::mem::take(&mut self.packed) {
-            term_base::memory::give_back_soon();
+            ide_core::memory::give_back_soon();
         }
         self.quiet_since = None;
     }

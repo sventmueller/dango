@@ -61,7 +61,7 @@ pub(crate) struct QuickIvars {
     asked: std::cell::Cell<u64>,
     prewarm: ide_core::prewarm::Prewarm,
     /// From the query typed last until its results show.
-    searching: RefCell<Option<ide_process::signpost::Interval>>,
+    searching: RefCell<Option<ide_core::signpost::Interval>>,
 }
 
 define_class!(
@@ -283,7 +283,7 @@ impl QuickOpenPanel {
         };
         let asked = self.ivars().asked.get() + 1;
         self.ivars().asked.set(asked);
-        *self.ivars().searching.borrow_mut() = ide_process::signpost::begin(ide_process::signpost::name!("quick-open"));
+        *self.ivars().searching.borrow_mut() = ide_core::signpost::begin(ide_core::signpost::name!("quick-open"));
         let root = self.ivars().root.clone();
         let symbols = symbol_query(&query).map(str::to_string);
         self.show_mode(symbols.is_some());

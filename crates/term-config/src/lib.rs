@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 
 /// Where the settings live unless the user chose another file: `config.toml` in the data folder.
 pub fn default_path() -> PathBuf {
-    term_base::data_dir().join("config.toml")
+    ide_core::data_dir().join("config.toml")
 }
 
 /// Something in the file that was not understood, which the settings window shows; the rest still applies.
@@ -84,7 +84,7 @@ impl Config {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        term_base::atomic_write::write(path, self.to_toml().as_bytes())
+        ide_core::atomic_write::write(path, self.to_toml().as_bytes())
     }
 }
 
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn saved_settings_read_back_the_same() {
-        let dir = term_base::testing::scratch("config-roundtrip");
+        let dir = ide_core::testing::scratch("config-roundtrip");
         let path = dir.join("config.toml");
         let mut config = Config::default();
         config.font.size = 17.0;
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_gives_the_defaults() {
-        let dir = term_base::testing::scratch("config-missing");
+        let dir = ide_core::testing::scratch("config-missing");
         let (config, warnings) = Config::load(&dir.join("none.toml")).unwrap();
         assert_eq!(config, Config::default());
         assert!(warnings.is_empty());

@@ -82,7 +82,7 @@ pub(super) fn replace(
         return;
     }
     let spawned = crate::util::spawn("ide-replace", move || {
-        ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+        ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
         for path in &closed {
             result.count(path, in_file(path, &options, &with, &only));
         }

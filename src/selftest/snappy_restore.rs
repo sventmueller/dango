@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use ide_process::{Supervisor, system::physical_footprint};
+use ide_core::system::physical_footprint;
+use ide_process::Supervisor;
 use objc2_app_kit::NSAlertSecondButtonReturn;
 use objc2_foundation::NSRange;
 

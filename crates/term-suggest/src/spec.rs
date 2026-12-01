@@ -20,7 +20,7 @@ static GIVEN: OnceLock<PathBuf> = OnceLock::new();
 /// The file is mapped on the disk lane, so that the first key does not open it on the main thread.
 pub fn use_specs(path: PathBuf) {
     let _ = GIVEN.set(path);
-    let _ = term_base::lane::DISK.try_run(|| {
+    let _ = ide_core::lane::DISK.try_run(|| {
         specs();
     });
 }
@@ -39,7 +39,7 @@ fn specs() -> &'static [u8] {
     SPECS.get_or_init(|| {
         let path = source(GIVEN.get().map(PathBuf::as_path));
         map(&path).unwrap_or_else(|error| {
-            term_base::diag::report("reading the command specs", format!("{}: {error}", path.display()));
+            ide_core::diag::report("reading the command specs", format!("{}: {error}", path.display()));
             &[]
         })
     })

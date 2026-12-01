@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "{} % で一時停止";
 "angehalten" = "一時停止中";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "大文字/小文字を区別";
 "Im Verlauf suchen" = "履歴を検索";
 "Nur ganze Wörter" = "単語全体のみ";

@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "{} % पर रुका हुआ";
 "angehalten" = "रुका हुआ";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "अक्षरों का केस मिलाएँ";
 "Im Verlauf suchen" = "इतिहास में खोजें";
 "Nur ganze Wörter" = "केवल संपूर्ण शब्द";

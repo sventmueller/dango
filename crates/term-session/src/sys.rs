@@ -1,5 +1,5 @@
 //! The calls into the C library: the foreground group, process arguments, signals, the PTY's window size and the host
-//! name; what concerns any process is in `term_base::system`.
+//! name; what concerns any process is in `ide_core::system`.
 
 use std::fs::File;
 use std::io;

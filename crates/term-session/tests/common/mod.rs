@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use std::sync::Arc;
 
-use term_base::{Processes, Spawner};
+use ide_core::{Processes, Spawner};
 use term_session::{Event, Mark, Options, Program, Session};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
@@ -113,7 +113,7 @@ pub(crate) fn environment(home: &Path) -> Vec<(String, String)> {
     .collect()
 }
 
-pub(crate) use term_base::testing::scratch as temporary;
+pub(crate) use ide_core::testing::scratch as temporary;
 
 pub(crate) fn command(program: &str, args: &[&str], cwd: &Path) -> Options {
     Options {

@@ -2492,7 +2492,7 @@
 "angehalten bei {} %" = "paused at {} %";
 "angehalten" = "paused";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Match Case";
 "Im Verlauf suchen" = "Search history";
 "Nur ganze Wörter" = "Whole Words Only";

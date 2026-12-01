@@ -44,7 +44,7 @@ impl Shell {
         let refused = self.runnable.add_names(names);
         if refused > 0 && !self.refused {
             self.refused = true;
-            term_base::diag::report(
+            ide_core::diag::report(
                 "keeping the shell's names",
                 format!(
                     "left out {refused} and any more past {} names or {} bytes",

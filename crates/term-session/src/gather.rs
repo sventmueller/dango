@@ -88,12 +88,12 @@ impl Gather {
         let thread = std::thread::Builder::new()
             .name("terminal-gather".into())
             .spawn(move || {
-                term_base::priority::set_qos(term_base::priority::Qos::UserInitiated);
-                let drained = term_base::lane::contained(|| {
+                ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
+                let drained = ide_core::lane::contained(|| {
                     drain(file, &batch_sender, &free_buffers, &poller, &stopping, &shared);
                 });
                 if drained.is_none() {
-                    term_base::diag::report("a terminal's gather stage", "it panicked, so the session ends");
+                    ide_core::diag::report("a terminal's gather stage", "it panicked, so the session ends");
                     breaks.store(true, Ordering::Release);
                     let _ = poller.notify();
                 }

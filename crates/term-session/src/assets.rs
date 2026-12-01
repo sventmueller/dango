@@ -19,7 +19,7 @@ impl Loader for ProgramFiles {
             return self.inner.read(medium, name, offset, size);
         }
         let group = crate::sys::foreground_group(&self.master)?;
-        let directory = term_base::system::working_directory(group)?;
+        let directory = ide_core::system::working_directory(group)?;
         let path = directory.join(name);
         self.inner.read(Medium::File, path.to_str()?, offset, size)
     }

@@ -1,11 +1,11 @@
-//! Copy mode without AppKit (F111): which keys move, select, search, copy or leave, carried out by `term-vim` on a
+//! Copy mode without AppKit (F111): which keys move, select, search, copy or leave, carried out by `ide-vim` on a
 //! copy of the session's rows, and its cursor and selection turned back into rows and cells.
 
 use std::collections::HashMap;
 
+use ide_vim::{Effect, Mode, Note, Vim};
 use term_session::SelectionKind;
 use term_session::session::RowsText;
-use term_vim::{Effect, Mode, Note, Vim};
 
 /// A key as copy mode reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,7 +42,7 @@ pub(crate) enum Step {
     Ignored,
 }
 
-/// A key that `term-vim` waits for after the last one.
+/// A key that `ide-vim` waits for after the last one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Awaiting {
     #[default]

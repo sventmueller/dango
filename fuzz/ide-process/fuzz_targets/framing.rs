@@ -3,5 +3,5 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    term_process::fuzzing::framing(data);
+    ide_process::fuzzing::framing(data);
 });

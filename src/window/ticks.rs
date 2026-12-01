@@ -84,9 +84,7 @@ impl Count {
         self.met.set(self.met.get() + met);
         self.missed.set(self.missed.get() + missed);
         for _ in 0..missed {
-            drop(ide_process::signpost::begin(ide_process::signpost::name!(
-                "missed tick"
-            )));
+            drop(ide_core::signpost::begin(ide_core::signpost::name!("missed tick")));
         }
         !self.open.borrow().is_empty()
     }

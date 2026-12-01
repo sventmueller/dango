@@ -58,7 +58,7 @@ define_class!(
 
         #[unsafe(method(insertText:replacementRange:))]
         fn insert_text(&self, text: &AnyObject, range: NSRange) {
-            let _interval = ide_process::signpost::begin(ide_process::signpost::name!("keystroke"));
+            let _interval = ide_core::signpost::begin(ide_core::signpost::name!("keystroke"));
             if self.guarded(false, || super::vim::insert_text(self, text)) {
                 return;
             }
@@ -207,7 +207,7 @@ define_class!(
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: objc2_foundation::NSSize) {
             let _interval = ide_ui_common::util::live::dragging(self)
-                .then(|| ide_process::signpost::begin(ide_process::signpost::name!("resize")));
+                .then(|| ide_core::signpost::begin(ide_core::signpost::name!("resize")));
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
         }

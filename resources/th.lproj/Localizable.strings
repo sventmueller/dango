@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "หยุดชั่วคราวที่ {} %";
 "angehalten" = "หยุดชั่วคราว";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "ตรงตามตัวพิมพ์เล็ก/ใหญ่";
 "Im Verlauf suchen" = "ค้นหาในประวัติ";
 "Nur ganze Wörter" = "ทั้งคำเท่านั้น";

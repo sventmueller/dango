@@ -176,7 +176,7 @@ fn completion_menu(run: Run) {
         return stop(&run, "the terminal is open");
     };
     term_suggest::warm_spec("git");
-    let (folder, home) = (view.cwd(), term_base::home());
+    let (folder, home) = (view.cwd(), ide_core::home());
     let parsed = move |_: &crate::terminal::TerminalView| {
         term_suggest::complete("git che", &folder, &home, false)
             .candidates

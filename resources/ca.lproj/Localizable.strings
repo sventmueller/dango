@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "en pausa al {} %";
 "angehalten" = "en pausa";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Distingeix majúscules de minúscules";
 "Im Verlauf suchen" = "Cerca a l’historial";
 "Nur ganze Wörter" = "Només paraules senceres";

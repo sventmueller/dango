@@ -2,9 +2,9 @@
 
 use std::path::Path;
 
+use ide_core::signpost;
 use ide_document::Document;
 use ide_document::recovery::{Recovered, RecoveryId};
-use ide_process::signpost;
 use ide_ui_common::alert::warn;
 use objc2::rc::{Retained, Weak};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly};

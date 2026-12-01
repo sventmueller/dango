@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "em pausa a {} %";
 "angehalten" = "em pausa";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Distinguir maiúsculas de minúsculas";
 "Im Verlauf suchen" = "Procurar no histórico";
 "Nur ganze Wörter" = "Apenas palavras inteiras";

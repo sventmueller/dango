@@ -8,7 +8,7 @@ use objc2::rc::Weak;
 use objc2_app_kit::NSTextStorage;
 use objc2_foundation::NSRange;
 
-use ide_process::signpost::name;
+use ide_core::signpost::name;
 use objc2::sel;
 
 use super::EditorTextView;

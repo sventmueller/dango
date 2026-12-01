@@ -1,36 +1,62 @@
-//! What the app knows and keeps without a window: its folders, settings in two layers, the shortcut table, each
-//! project's window tabs with the rules of their panes and the parts features keep beside them, and worker threads
-//! with a limit on what may wait; and what every crate shares: locks that survive a panic, cancelling, threads for one
-//! piece of work, deadlines, the diagnostics hook, files replaced as a whole and answers kept while a file keeps its
-//! stamp.
+//! What the app knows and keeps without a window: its identity and folders, settings in two layers, the shortcut
+//! table, each project's window tabs with the rules of their panes and the parts features keep beside them, and worker
+//! threads with a limit on what may wait; and what every crate shares: locks that survive a panic, cancelling, threads
+//! for one piece of work, deadlines, the diagnostics hook, files replaced as a whole and answers kept while a file
+//! keeps its stamp, the `Spawner` that keeps child processes, thread priorities, signposts, the login shell's
+//! environment, the system's process table, the app's own logs, bounded reads of untrusted files and the main-thread
+//! hops of AppKit callbacks. The terminal's `term-base` merged into it in phase 15 stage 2b (E204).
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 pub mod atomic_write;
 mod cancel;
 pub mod diag;
 pub mod explain;
+pub mod git_files;
 pub mod identity;
 pub mod keymap;
 pub mod lane;
 pub mod layout;
+pub mod log_file;
 pub mod main_guard;
+#[allow(unsafe_code, reason = "dispatch and the run loop take blocks")]
+pub mod main_thread;
 pub mod mcp_servers;
+#[allow(unsafe_code, reason = "hands free pages back through libmalloc")]
+pub mod memory;
 pub mod panes;
+pub mod panic;
 pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 pub mod prewarm;
+#[allow(unsafe_code, reason = "sets a thread's QoS class through libc")]
+pub mod priority;
+pub mod redact;
 pub mod settings;
 pub mod settings_sync;
+#[allow(unsafe_code, reason = "reads the user database through libc")]
+pub mod shell_env;
+#[allow(unsafe_code, reason = "calls os_log and os_signpost")]
+pub mod signpost;
+pub mod small_file;
+pub mod spawner;
 pub mod stamp;
+pub mod startup;
 mod store;
 pub mod sync;
+#[allow(unsafe_code, reason = "asks the kernel about processes through libc")]
+pub mod system;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod thread;
 pub mod timer;
+pub mod unattended;
 pub mod workspaces;
 
 pub use cancel::Cancel;
+pub use identity::{Identity, identity, set_identity};
+pub use main_thread::{guarded, main_after, main_soon};
+pub use paths::{cache_dir, data_dir, home, logs_dir, set_home};
+pub use spawner::{Ending, OnStop, ProcessId, Processes, Spawner};
 pub use sync::{IgnoringPoison, LockIgnoringPoison};

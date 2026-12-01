@@ -143,7 +143,7 @@ impl WindowController {
 
     /// Brings `tab` to the front of its tab group and gives it the sidebar.
     pub(super) fn select(&self, tab: &Rc<TabWindow>) {
-        let _interval = ide_process::signpost::begin(ide_process::signpost::name!("tab"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("tab"));
         if self.restoring_editor_tabs() {
             *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
             return;
@@ -184,7 +184,7 @@ impl WindowController {
             self.list_front_tabs();
             return;
         }
-        let _interval = ide_process::signpost::begin(ide_process::signpost::name!("tab front"));
+        let _interval = ide_core::signpost::begin(ide_core::signpost::name!("tab front"));
         self.mark_action();
         let collapsed = previous
             .as_ref()

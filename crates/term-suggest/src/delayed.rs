@@ -52,7 +52,7 @@ fn pool() -> &'static Pool {
                     }
                 });
             if let Err(error) = spawned {
-                term_base::diag::report("starting a thread of the suggestions", error);
+                ide_core::diag::report("starting a thread of the suggestions", error);
             }
         }
         Pool {
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn the_newest_request_answers_and_stale_ones_are_dropped() {
-        let dir = term_base::testing::scratch("suggest-delayed");
+        let dir = ide_core::testing::scratch("suggest-delayed");
         std::fs::create_dir_all(dir.join(".git/refs/heads")).unwrap();
         std::fs::write(dir.join(".git/refs/heads/main"), "x").unwrap();
         std::fs::write(dir.join(".git/refs/heads/topic"), "x").unwrap();
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn the_next_command_comes_from_the_pool() {
-        let dir = term_base::testing::scratch("suggest-delayed-next");
+        let dir = ide_core::testing::scratch("suggest-delayed-next");
         std::fs::write(dir.join("pnpm-lock.yaml"), "").unwrap();
         let (tx, rx) = mpsc::channel();
         let context = Context {

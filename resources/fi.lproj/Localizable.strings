@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "keskeytetty kohdassa {} %";
 "angehalten" = "keskeytetty";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Huomioi kirjainkoko";
 "Im Verlauf suchen" = "Etsi historiasta";
 "Nur ganze Wörter" = "Vain kokonaiset sanat";

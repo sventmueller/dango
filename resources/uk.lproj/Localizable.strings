@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "призупинено на {} %";
 "angehalten" = "призупинено";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Враховувати регістр";
 "Im Verlauf suchen" = "Пошук в історії прокрутки";
 "Nur ganze Wörter" = "Лише цілі слова";

@@ -25,7 +25,7 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
     ("ide-predict", "answer", &["crates/ide-predict/tests/fixtures"]),
     ("ide-dap", "dap_messages", &["fuzz/ide-dap/seeds/dap_messages"]),
     ("ide-dap", "launch_json", &["fuzz/ide-dap/seeds/launch_json"]),
-    ("term-process", "framing", &["fuzz/term-process/seeds/framing"]),
+    ("ide-process", "framing", &["fuzz/ide-process/seeds/framing"]),
     ("term-session", "scan", &["fuzz/term-session/seeds/scan"]),
     ("term-session", "procargs", &["fuzz/term-session/seeds/procargs"]),
     ("term-session", "terminal", &["fuzz/term-session/seeds/terminal"]),

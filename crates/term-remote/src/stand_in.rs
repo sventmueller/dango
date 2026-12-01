@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn a_stand_in_starts_the_app_in_its_mode_with_the_programs_arguments() {
-        let dir = term_base::testing::scratch("remote-stand-in");
+        let dir = ide_core::testing::scratch("remote-stand-in");
         let app = dir.join("fake app");
         std::fs::write(&app, "#!/bin/sh\nprintf '%s|' \"$@\"\n").unwrap();
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).unwrap();

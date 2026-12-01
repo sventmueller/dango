@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "מושהה ב־{} %";
 "angehalten" = "מושהה";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "התאמת רישיות";
 "Im Verlauf suchen" = "חיפוש בהיסטוריה";
 "Nur ganze Wörter" = "מילים שלמות בלבד";

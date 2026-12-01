@@ -325,7 +325,7 @@ impl ContainersPanel {
         let root = self.root().to_path_buf();
         let path = self.path();
         let spawned = crate::util::spawn("docker-read", move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::Utility);
+            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             let env = environment(path, ENVIRONMENT_WAIT);
             let read = read_all(&env, &context, &root);
             main_soon(move || {

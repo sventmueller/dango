@@ -1,39 +1,11 @@
-//! What every terminal crate shares and nothing of it knows a window: the product's identity and its folders (E3), the
-//! `Spawner` that keeps child processes, threads, lanes and timers, cancelling, signposts, the login shell's
-//! environment, atomic writes, the app's own logs, bounded reads of untrusted files, and the main-thread hops of
-//! AppKit callbacks.
+//! `ide_core` under the paths the terminal crates knew before it took `term-base` in (phase 15 stage 2b, E204), so
+//! the crates Tapa still keeps a copy of build unchanged; it goes in stage 7.
 
-pub mod atomic_write;
-mod cancel;
-pub mod diag;
-pub mod explain;
-pub mod git_files;
-mod identity;
-pub mod lane;
-pub mod log_file;
-pub mod main_guard;
-pub mod main_thread;
-pub mod memory;
-pub mod panic;
-#[cfg(any(test, feature = "testing"))]
-pub mod perf;
-pub mod priority;
-pub mod redact;
-pub mod shell_env;
-pub mod signpost;
-pub mod small_file;
-pub mod spawner;
-pub mod startup;
-mod sync;
-pub mod system;
-#[cfg(any(test, feature = "testing"))]
-pub mod testing;
-pub mod thread;
-pub mod timer;
-pub mod unattended;
-
-pub use cancel::Cancel;
-pub use identity::{Identity, cache_dir, data_dir, home, identity, logs_dir, set_home, set_identity};
-pub use main_thread::{guarded, main_after, main_soon};
-pub use spawner::{Ending, OnStop, ProcessId, Processes, Spawner};
-pub use sync::{IgnoringPoison, LockIgnoringPoison};
+pub use ide_core::{
+    Cancel, Ending, Identity, IgnoringPoison, LockIgnoringPoison, OnStop, ProcessId, Processes, Spawner, atomic_write,
+    cache_dir, data_dir, diag, explain, git_files, guarded, home, identity, lane, log_file, logs_dir, main_after,
+    main_guard, main_soon, main_thread, memory, panic, priority, redact, set_home, set_identity, shell_env, signpost,
+    small_file, spawner, startup, system, thread, timer, unattended,
+};
+#[cfg(feature = "testing")]
+pub use ide_core::{perf, testing};

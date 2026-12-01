@@ -1,14 +1,14 @@
-//! How hard the terminal's threads compete for the processor: reading the PTY and drawing first, compression,
-//! suggestions and git last.
+//! How hard the app's threads compete for the processor: the terminal, agents' streams and language servers' replies
+//! first, indexing, suggestions and git after them, upkeep last. The nice values of processes are `ide_process`'s.
 
 /// How much a thread's work matters to the user right now; a thread nobody sets one for runs at macOS's `default`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Qos {
-    /// Answers the user waits for: the terminal's output and its frames.
+    /// Answers the user waits for: the terminal's output and its frames, an agent's stream, a language server's reply.
     UserInitiated,
-    /// Work whose result shows later: suggestions, git state, waiting for processes.
+    /// Work whose result shows later: indexing, suggestions, git state, watching files, waiting for processes.
     Utility,
-    /// Upkeep nobody waits for, such as compressing cold history.
+    /// Upkeep nobody waits for, such as recovery copies or compressing cold history.
     Background,
 }
 

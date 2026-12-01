@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn a_change_to_the_file_is_heard() {
-        let dir = term_base::testing::scratch("config-watch");
+        let dir = ide_core::testing::scratch("config-watch");
         let path = dir.join("config.toml");
         let (tx, rx) = channel();
         let _watcher = watch(path.clone(), move || {

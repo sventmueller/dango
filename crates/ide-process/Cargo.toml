@@ -12,6 +12,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
+
 [dependencies]
 ide-core.workspace = true
 libc.workspace = true

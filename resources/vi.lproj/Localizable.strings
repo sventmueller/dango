@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "tạm dừng tại {} %";
 "angehalten" = "tạm dừng";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Khớp chữ hoa/thường";
 "Im Verlauf suchen" = "Tìm trong lịch sử";
 "Nur ganze Wörter" = "Chỉ toàn bộ từ";

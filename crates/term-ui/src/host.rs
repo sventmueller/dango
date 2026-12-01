@@ -10,10 +10,10 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use ide_core::{Ending, Spawner};
 use objc2::DefinedClass;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::Sel;
-use term_base::{Ending, Spawner};
 use term_config::Config;
 use term_config::theme::Themes;
 use term_session::Event;

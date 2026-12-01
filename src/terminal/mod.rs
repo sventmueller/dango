@@ -35,7 +35,6 @@ pub(crate) use commands::{
     tick_secure_entry, toggle_input_field, toggle_secure_entry, validate, with_view_items,
 };
 pub(crate) use config::{settings_changed, switch_off};
-pub(crate) use processes::Spawner;
 pub(crate) use progress::{Ring, Tone};
 pub(crate) use signals::came_to_front;
 pub(crate) use state::Terminals;
@@ -78,7 +77,7 @@ impl ide_core::layout::Kind for KeptCli {
 /// shell integration of the app's own terminal before E199 goes.
 pub(crate) fn install() {
     term_suggest::install_programs(&processes::Programs);
-    let old = term_base::cache_dir().join(OLD_FISH_INTEGRATION);
+    let old = ide_core::cache_dir().join(OLD_FISH_INTEGRATION);
     let queued = ide_core::lane::DISK.try_run(move || {
         if let Err(error) = ide_core::atomic_write::remove(&old) {
             crate::diag::report("removing the old fish integration", error);

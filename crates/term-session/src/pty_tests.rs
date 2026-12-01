@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::*;
-use term_base::testing::scratch;
+use ide_core::testing::scratch;
 
 fn launch(program: &str, args: &[&str], cwd: &Path) -> Launch {
     Launch {

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use term_base::{OnStop, ProcessId, Spawner};
+use ide_core::{OnStop, ProcessId, Spawner};
 
 use crate::{Kind, Supervisor};
 

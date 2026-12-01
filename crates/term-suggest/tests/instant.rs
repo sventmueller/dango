@@ -21,7 +21,7 @@ const LINES: &[&str] = &[
 
 #[test]
 fn typing_reads_nothing_from_the_disk_once_the_delayed_stage_has_answered() {
-    let dir = term_base::testing::scratch("suggest-instant-disk");
+    let dir = ide_core::testing::scratch("suggest-instant-disk");
     std::fs::create_dir_all(dir.join("src/bin")).unwrap();
     std::fs::write(dir.join("src/main.rs"), "").unwrap();
     std::fs::write(dir.join("setup.sh"), "").unwrap();

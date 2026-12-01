@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use term_base::git_files::{self, config};
-use term_base::small_file::{self, Links};
+use ide_core::git_files::{self, config};
+use ide_core::small_file::{self, Links};
 
 /// The most names a source gives.
 pub(crate) const MOST: usize = 500;
@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn git_branches_and_remotes_come_from_the_refs_and_the_config() {
-        let repo = term_base::testing::scratch("suggest-files-git");
+        let repo = ide_core::testing::scratch("suggest-files-git");
         std::fs::create_dir_all(repo.join(".git/refs/heads/feature")).unwrap();
         std::fs::create_dir_all(repo.join(".git/refs/remotes/origin")).unwrap();
         std::fs::write(repo.join(".git/refs/heads/main"), "x").unwrap();
@@ -392,14 +392,14 @@ mod tests {
 
     #[test]
     fn named_pipes_in_the_git_folder_give_no_names_without_waiting() {
-        let repo = term_base::testing::scratch("suggest-files-git-fifo");
+        let repo = ide_core::testing::scratch("suggest-files-git-fifo");
         std::fs::create_dir_all(repo.join(".git/refs/heads")).unwrap();
         std::fs::write(repo.join(".git/refs/heads/main"), "x").unwrap();
-        term_base::testing::named_pipe(&repo.join(".git/packed-refs"));
-        term_base::testing::named_pipe(&repo.join(".git/config"));
+        ide_core::testing::named_pipe(&repo.join(".git/packed-refs"));
+        ide_core::testing::named_pipe(&repo.join(".git/config"));
         let linked = repo.join("linked");
         std::fs::create_dir_all(linked.join(".git")).unwrap();
-        term_base::testing::named_pipe(&linked.join(".git/commondir"));
+        ide_core::testing::named_pipe(&linked.join(".git/commondir"));
         let folder = repo.to_path_buf();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || sender.send((git_branches(&folder), git_remotes(&folder), git_branches(&linked))));
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn scripts_targets_recipes_and_hosts_are_read_from_their_files() {
-        let dir = term_base::testing::scratch("suggest-files-project");
+        let dir = ide_core::testing::scratch("suggest-files-project");
         std::fs::write(
             dir.join("package.json"),
             r#"{"scripts":{"dev":"vite","test":"vitest"}}"#,
@@ -469,7 +469,7 @@ mod tests {
 
     #[test]
     fn named_pipes_for_the_project_and_ssh_files_give_no_names_without_waiting() {
-        let dir = term_base::testing::scratch("suggest-files-fifo");
+        let dir = ide_core::testing::scratch("suggest-files-fifo");
         std::fs::create_dir_all(dir.join(".ssh")).unwrap();
         for name in [
             "package.json",
@@ -478,14 +478,14 @@ mod tests {
             ".ssh/config",
             ".ssh/known_hosts",
         ] {
-            term_base::testing::named_pipe(&dir.join(name));
+            ide_core::testing::named_pipe(&dir.join(name));
         }
         assert!(all_in_time(&dir).is_empty());
     }
 
     #[test]
     fn project_and_ssh_files_that_link_to_a_device_are_refused() {
-        let dir = term_base::testing::scratch("suggest-files-zero");
+        let dir = ide_core::testing::scratch("suggest-files-zero");
         std::fs::create_dir_all(dir.join(".ssh")).unwrap();
         for name in [
             "package.json",
@@ -502,7 +502,7 @@ mod tests {
 
     #[test]
     fn cargo_packages_and_binaries_come_from_the_workspace() {
-        let dir = term_base::testing::scratch("suggest-files-cargo");
+        let dir = ide_core::testing::scratch("suggest-files-cargo");
         std::fs::create_dir_all(dir.join("crates/a/src/bin")).unwrap();
         std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\n").unwrap();
         std::fs::write(dir.join("crates/a/Cargo.toml"), "[package]\nname = \"alpha\"\n").unwrap();

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use term_base::git_files::{self, Found};
+use ide_core::git_files::{self, Found};
 
 thread_local! {
     /// The branches the main thread read in this turn of its run loop, by folder.
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn the_branch_is_read_from_head_also_in_a_subfolder_and_a_worktree() {
-        let repo = term_base::testing::scratch("ui-git");
+        let repo = ide_core::testing::scratch("ui-git");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::fs::create_dir_all(repo.join("src/deep")).unwrap();
         std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/feature/x\n").unwrap();
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn the_worktrees_are_read_from_the_common_git_folder() {
-        let repo = term_base::testing::scratch("ui-worktrees");
+        let repo = ide_core::testing::scratch("ui-worktrees");
         let repo = repo.canonicalize().unwrap();
         std::fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
         std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
@@ -158,11 +158,11 @@ mod tests {
 
     #[test]
     fn named_pipes_in_the_git_folder_are_refused_without_waiting() {
-        let repo = term_base::testing::scratch("ui-git-fifo");
+        let repo = ide_core::testing::scratch("ui-git-fifo");
         std::fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
-        term_base::testing::named_pipe(&repo.join(".git/HEAD"));
-        term_base::testing::named_pipe(&repo.join(".git/worktrees/wt/HEAD"));
-        term_base::testing::named_pipe(&repo.join(".git/worktrees/wt/gitdir"));
+        ide_core::testing::named_pipe(&repo.join(".git/HEAD"));
+        ide_core::testing::named_pipe(&repo.join(".git/worktrees/wt/HEAD"));
+        ide_core::testing::named_pipe(&repo.join(".git/worktrees/wt/gitdir"));
         let folder = repo.to_path_buf();
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || sender.send((branch(&folder), worktrees(&folder))));
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_head_that_links_to_a_device_is_refused() {
-        let repo = term_base::testing::scratch("ui-git-zero");
+        let repo = ide_core::testing::scratch("ui-git-zero");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::os::unix::fs::symlink("/dev/zero", repo.join(".git/HEAD")).unwrap();
         assert_eq!(branch(&repo), None);
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_folder_outside_a_repository_has_no_branch() {
-        let dir = term_base::testing::scratch("ui-nogit");
+        let dir = ide_core::testing::scratch("ui-nogit");
         assert_eq!(branch(&dir), None);
     }
 }

@@ -105,7 +105,7 @@ impl Watcher {
             open: open.clone(),
         };
         std::thread::Builder::new().name("ide-watch".into()).spawn(move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::Utility);
+            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             gather.run(&received, on_event);
         })?;
         Ok(Watcher {

@@ -339,7 +339,7 @@ impl BlockOverlay {
             ivars.rule.place(None);
             return;
         };
-        let parts = model::status_parts(&sticky.block, std::time::SystemTime::now(), &term_base::home());
+        let parts = model::status_parts(&sticky.block, std::time::SystemTime::now(), &ide_core::home());
         let mut text = sticky.heading.clone();
         if !parts.is_empty() {
             text = format!("{text}   {}", parts.join(" · "));
@@ -424,7 +424,7 @@ impl BlockOverlay {
             }
             return;
         };
-        let mut parts = model::status_parts(&block.block, std::time::SystemTime::now(), &term_base::home());
+        let mut parts = model::status_parts(&block.block, std::time::SystemTime::now(), &ide_core::home());
         if let Some(started) = block.block.started {
             parts.insert(parts.len().min(2), super::clock(started));
         }

@@ -65,9 +65,9 @@ pub(crate) fn of_terminal(master: &File) -> Foreground {
     let Some(group) = sys::foreground_group(master) else {
         return Foreground::Unknown;
     };
-    let processes: Vec<Vec<String>> = term_base::system::group_members(group)
+    let processes: Vec<Vec<String>> = ide_core::system::group_members(group)
         .into_iter()
-        .filter_map(|pid| sys::arguments(pid).or_else(|| term_base::system::name(pid).map(|name| vec![name])))
+        .filter_map(|pid| sys::arguments(pid).or_else(|| ide_core::system::name(pid).map(|name| vec![name])))
         .collect();
     classify_group(&processes)
 }

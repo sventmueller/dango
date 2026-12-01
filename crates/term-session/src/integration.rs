@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use term_base::LockIgnoringPoison;
+use ide_core::LockIgnoringPoison;
 
 const ZSHENV: &str = include_str!("shell/zshenv.zsh");
 const ZSH: &str = include_str!("shell/integration.zsh");
@@ -30,13 +30,13 @@ const REMOTE: &str = "ssh/remote";
 /// The command ssh runs on another machine for an interactive shell there with the shell integration, started in
 /// `folder` (from the home folder or absolute; empty for the home folder), for a terminal of a remote workspace (E25).
 pub fn remote_shell(folder: &str) -> String {
-    let identity = term_base::identity();
+    let identity = ide_core::identity();
     remote::command_in(&identity.name, &identity.version, folder)
 }
 
 /// Where the app keeps the scripts: `shell-integration` in its cache folder.
 pub(crate) fn default_dir() -> PathBuf {
-    term_base::cache_dir().join("shell-integration")
+    ide_core::cache_dir().join("shell-integration")
 }
 
 /// Writes the scripts into `dir`, leaving files alone that are already current so running shells never read a
@@ -48,7 +48,7 @@ pub(crate) fn install(dir: &Path) -> io::Result<()> {
         if std::fs::read(&path).is_ok_and(|current| current == content.as_bytes()) {
             continue;
         }
-        term_base::atomic_write::write(&path, content.as_bytes())?;
+        ide_core::atomic_write::write(&path, content.as_bytes())?;
     }
     Ok(())
 }
@@ -82,7 +82,7 @@ fn intact(dir: &Path) -> bool {
 }
 
 fn remote_script() -> String {
-    let product = term_base::identity();
+    let product = ide_core::identity();
     remote::command(&product.name, &product.version)
 }
 
@@ -182,7 +182,7 @@ fn launch_shell(shell: &Path, scripts: Option<&Path>, env: &[(String, String)]) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use term_base::testing::scratch as temporary;
+    use ide_core::testing::scratch as temporary;
 
     #[test]
     fn zsh_gets_the_scripts_through_zdotdir_and_keeps_the_users_one_for_later() {

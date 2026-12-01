@@ -2455,7 +2455,7 @@
 "angehalten bei {} %" = "%{} noktasında duraklatıldı";
 "angehalten" = "duraklatıldı";
 
-/* Terminal: texts of Tapa's term-ui and term-base */
+/* Terminal: texts of term-ui */
 "Groß- und Kleinschreibung beachten" = "Büyük/Küçük Harfe Duyarlı";
 "Im Verlauf suchen" = "Geri kaydırma geçmişinde ara";
 "Nur ganze Wörter" = "Yalnızca Tam Sözcükler";

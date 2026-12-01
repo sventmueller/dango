@@ -118,7 +118,7 @@ impl<C: Call> Transport<C> {
         let writer_name = format!("{protocol}-write-{label}");
         let failed = Weak::clone(&transport.me);
         let started = std::thread::Builder::new().name(writer_name.clone()).spawn(move || {
-            ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
             if write_all(output, &queue, &ends, &writer_name).is_err()
                 && let Some(transport) = failed.upgrade()
             {
@@ -129,7 +129,7 @@ impl<C: Call> Transport<C> {
         let read_name = format!("{protocol}-read-{label}");
         let started = started.and_then(|_| {
             std::thread::Builder::new().name(read_name.clone()).spawn(move || {
-                ide_process::priority::set_qos(ide_process::priority::Qos::UserInitiated);
+                ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
                 read_all(input, &reader, &*receiver, &read_name);
             })
         });

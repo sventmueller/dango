@@ -188,7 +188,6 @@ pub(crate) fn prepare() {
         return;
     };
     ide_core::paths::set_home(home.clone());
-    term_base::set_home(home.clone());
     ide_ui_common::util::stall::install_reporting_from(snappy::stall_threshold());
     stacks::install(snappy::stall_threshold());
     if let Ok(name) = std::env::var("IDE_SELFTEST")

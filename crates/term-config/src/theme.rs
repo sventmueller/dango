@@ -137,7 +137,7 @@ const LIGHT_ANSI: [u32; 16] = [
 
 /// The name of the built-in theme of the dark or light appearance, after the product as the app names it (E19).
 pub fn builtin_name(dark: bool) -> String {
-    let product = &term_base::identity().name;
+    let product = &ide_core::identity().name;
     if dark {
         format!("{product} Dark")
     } else {
@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn the_users_folder_wins_and_unknown_names_fall_back() {
-        let dir = term_base::testing::scratch("themes");
+        let dir = ide_core::testing::scratch("themes");
         std::fs::write(dir.join("Dracula"), DRACULA).unwrap();
         std::fs::write(dir.join("Broken.conf"), "nothing").unwrap();
         let themes = Themes::load(&[&dir]);

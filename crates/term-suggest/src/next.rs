@@ -2,10 +2,10 @@
 //! not found, by a typo or by a Homebrew formula from the local Homebrew index, and what the project's state asks
 //! for, such as installing after the lockfile changed. Nothing here touches the network or runs a program.
 
+use ide_core::small_file::{self, Links};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::SystemTime;
-use term_base::small_file::{self, Links};
 
 use crate::rank::Context;
 use crate::sources::{in_path, path_folders};
@@ -130,7 +130,7 @@ fn executables() -> &'static [(String, Vec<String>)] {
     TABLE.get_or_init(|| {
         let cache = std::env::var_os("HOMEBREW_CACHE")
             .map(PathBuf::from)
-            .unwrap_or_else(|| term_base::home().join("Library/Caches/Homebrew"));
+            .unwrap_or_else(|| ide_core::home().join("Library/Caches/Homebrew"));
         executables_in(&cache)
     })
 }
@@ -218,9 +218,9 @@ mod tests {
 
     #[test]
     fn a_named_pipe_in_place_of_homebrews_list_gives_no_programs_without_waiting() {
-        let cache = term_base::testing::scratch("suggest-next-brew-fifo");
+        let cache = ide_core::testing::scratch("suggest-next-brew-fifo");
         std::fs::create_dir_all(cache.join("api/internal")).unwrap();
-        term_base::testing::named_pipe(&cache.join("api/internal/executables.txt"));
+        ide_core::testing::named_pipe(&cache.join("api/internal/executables.txt"));
         let (sender, receiver) = std::sync::mpsc::channel();
         let folder = cache.to_path_buf();
         std::thread::spawn(move || sender.send(executables_in(&folder)));
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn a_typo_is_fixed_to_the_closest_program() {
-        let dir = term_base::testing::scratch("suggest-next-typo");
+        let dir = ide_core::testing::scratch("suggest-next-typo");
         let next = not_found_fix(&failed("FOO=1 gitt status", &dir)).expect("a fix");
         assert_eq!(next.line, "FOO=1 git status");
         assert_eq!(next.reason, Reason::Typo);
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_lockfile_newer_than_the_install_asks_for_an_install() {
-        let dir = term_base::testing::scratch("suggest-next-project");
+        let dir = ide_core::testing::scratch("suggest-next-project");
         let context = Context {
             folder: dir.to_path_buf(),
             ..Context::default()

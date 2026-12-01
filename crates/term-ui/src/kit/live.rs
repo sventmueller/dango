@@ -19,8 +19,8 @@ pub fn dragging(view: &NSView) -> bool {
 /// none is. `f` finds its view again by its id, as the view may be gone by then.
 pub fn after_drag(f: impl FnOnce() + Send + 'static) {
     if NSEvent::pressedMouseButtons() & 1 == 0 {
-        term_base::main_soon(f);
+        ide_core::main_soon(f);
         return;
     }
-    term_base::main_after(POLL, move || after_drag(f));
+    ide_core::main_after(POLL, move || after_drag(f));
 }

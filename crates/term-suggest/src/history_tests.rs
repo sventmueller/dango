@@ -17,7 +17,7 @@ fn entry(line: &str, folder: &str, previous: Option<&str>, started: u64) -> Entr
 
 #[test]
 fn the_history_survives_a_restart() {
-    let dir = term_base::testing::scratch("suggest-history");
+    let dir = ide_core::testing::scratch("suggest-history");
     let path = dir.join("history.sqlite");
     let mut history = History::open(&path);
     history.record(entry("cargo test", "/p", None, now()));
@@ -33,7 +33,7 @@ fn the_history_survives_a_restart() {
 /// lane, after those recorded meanwhile, which are written after them.
 #[test]
 fn the_file_is_read_on_the_disk_lane_and_joins_what_was_recorded_meanwhile() {
-    let dir = term_base::testing::scratch("suggest-history-lane");
+    let dir = ide_core::testing::scratch("suggest-history-lane");
     let path = dir.join("history.sqlite");
     let mut first = History::open(&path);
     for line in ["ls", "pwd", "make"] {
@@ -61,7 +61,7 @@ fn the_file_is_read_on_the_disk_lane_and_joins_what_was_recorded_meanwhile() {
 
 #[test]
 fn the_file_keeps_only_the_newest_and_a_failed_write_says_so() {
-    let dir = term_base::testing::scratch("suggest-history-prune");
+    let dir = ide_core::testing::scratch("suggest-history-prune");
     let mut connection = connect(&dir.join("history.sqlite")).unwrap();
     let batch: Vec<Entry> = (0..10).map(|n| entry(&format!("echo {n}"), "/p", None, n)).collect();
     write(&mut connection, &batch).unwrap();
@@ -261,7 +261,7 @@ fn on_disk(dir: &Path, secret: &str) -> bool {
 /// so that taking it never types the mask.
 #[test]
 fn secrets_are_masked_before_they_are_kept_and_a_suggestion_stops_at_one() {
-    let dir = term_base::testing::scratch("suggest-history-secrets");
+    let dir = ide_core::testing::scratch("suggest-history-secrets");
     let path = dir.join("history.sqlite");
     let export = format!("export GITHUB_TOKEN={TOKEN}");
     let curl = format!("curl -H \"Authorization: Bearer {BEARER}\" https://example.com/api");
@@ -275,7 +275,7 @@ fn secrets_are_masked_before_they_are_kept_and_a_suggestion_stops_at_one() {
     assert!(!on_disk(&dir, BEARER), "the bearer token is in the file");
     let history = History::open(&path);
     assert!(history.settle(SETTLED));
-    let masked = term_base::redact::MASK;
+    let masked = ide_core::redact::MASK;
     assert_eq!(history.search("export", 5), [format!("export GITHUB_TOKEN={masked}")]);
     let here = Context {
         folder: "/p".into(),
@@ -303,7 +303,7 @@ fn secrets_are_masked_before_they_are_kept_and_a_suggestion_stops_at_one() {
 /// it, with nothing of them left in the file's free pages or its log.
 #[test]
 fn commands_an_older_version_stored_unmasked_are_masked_in_the_file() {
-    let dir = term_base::testing::scratch("suggest-history-older");
+    let dir = ide_core::testing::scratch("suggest-history-older");
     let path = dir.join("history.sqlite");
     {
         let mut connection = connect(&path).unwrap();

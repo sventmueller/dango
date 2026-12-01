@@ -19,9 +19,9 @@ pub use appkit::{
     acknowledge, borderless_button, four_colours, hide_from_voiceover, item, label, ns, separator, set_action,
     set_label, set_target, set_title_element, submenu, symbol, symbol_at, symbol_button, tagged, tinted,
 };
+pub use ide_core::{guarded, main_after, main_soon};
 pub use layout::{activate, auto_layout, center_in, center_y, fixed_size, pin_edges, pin_inset, pin_sides};
 pub use observe::{Observation, observe, observe_window_visibility};
-pub use term_base::{guarded, main_after, main_soon};
 
 use std::cell::Cell;
 
