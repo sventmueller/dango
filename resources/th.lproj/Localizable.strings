@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "ไม่มีพรอมต์ก่อนหน้า";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "คำสั่ง “{}” ล้มเหลวด้วยรหัสการออก {} ค้นหาสาเหตุและเสนอวิธีแก้ไข เอาต์พุตของคำสั่งแนบมาด้วยแล้ว";
 "Die Ausgabe des Befehls „{}“ hängt an." = "เอาต์พุตของคำสั่ง “{}” แนบมาด้วยแล้ว";
+"Bei {} angemeldet." = "ลงชื่อเข้าใช้ {} แล้ว";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "ลงชื่อเข้าใช้ {} ไม่สำเร็จ";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "ลงชื่อเข้าใช้ {} ไม่สำเร็จ: {}";

@@ -143,6 +143,7 @@ impl AgentTab {
         match signal {
             Signal::Capabilities => heard.learned = true,
             Signal::RemoteControl => heard.remote = true,
+            Signal::SignIn { server, outcome } => super::dialogs::signed_in(self, server.as_deref(), outcome),
             Signal::ClaudeFailed(ide_claude::SessionError::RewindRejected(why)) => heard.refused = Some(why),
             Signal::ClaudeFailed(error) => heard.problem = source::problem_of(&error),
             Signal::CodexFailed(error) => heard.problem = Some(Problem::Start(crate::codex::explained(&error))),

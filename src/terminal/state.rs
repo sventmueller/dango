@@ -106,7 +106,7 @@ impl Terminals {
         self.shortcuts.replace(shown)
     }
 
-    /// Tapa's own themes, "Tapa Light" and "Tapa Dark".
+    /// The terminal's own light and dark themes, named after the app (`term_config::theme::builtin_name`).
     pub(crate) fn themes(&self) -> Rc<Themes> {
         Rc::clone(self.themes.get_or_init(|| Rc::new(Themes::load(&[]))))
     }

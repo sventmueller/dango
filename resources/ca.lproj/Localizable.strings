@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "No hi ha cap prompt anterior.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "L’ordre “{}” ha fallat amb el codi de sortida {}. Troba’n la causa i suggereix una correcció; la seva sortida s’adjunta.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "La sortida de l’ordre “{}” s’adjunta.";
+"Bei {} angemeldet." = "S’ha iniciat la sessió a {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "No s’ha pogut iniciar la sessió a {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "No s’ha pogut iniciar la sessió a {}: {}";

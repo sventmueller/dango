@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Brak wcześniejszego znaku zachęty.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "Polecenie „{}” nie powiodło się, kod wyjścia {}. Znajdź przyczynę i zaproponuj poprawkę; jego wyjście jest załączone.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "Wyjście polecenia „{}” jest załączone.";
+"Bei {} angemeldet." = "Zalogowano do {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Nie udało się zalogować do {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Nie udało się zalogować do {}: {}";

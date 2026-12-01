@@ -2573,3 +2573,6 @@
 "Kein früherer Prompt." = "No earlier prompt.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "The command “{}” failed with exit code {}. Find the cause and suggest a fix; its output is attached.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "The output of the command “{}” is attached.";
+"Bei {} angemeldet." = "Signed in to {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Signing in to {} failed.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Signing in to {} failed: {}";
