@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Nenhum prompt anterior.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "O comando “{}” falhou com o código de saída {}. Encontre a causa e sugira uma correção; a saída dele está anexada.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "A saída do comando “{}” está anexada.";
+"Bei {} angemeldet." = "Sessão iniciada em {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Falha ao iniciar sessão em {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Falha ao iniciar sessão em {}: {}";

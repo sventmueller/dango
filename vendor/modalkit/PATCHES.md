@@ -29,12 +29,12 @@ changes below again and diff the result against this list.
 - `src/key/mod.rs`: `From<crossterm::event::KeyEvent> for TerminalKey` only with the `crossterm` feature (B124).
 - `src/lib.rs`: `pub use crossterm` only with the `crossterm` feature (B124).
 - `src/editing/completion.rs` and `src/env/vim/command/parse.rs`: no `~` expansion, which needs `shellexpand`'s
-  `tilde`.
+  `tilde`; their tests `test_complete_path_expand_tilde_only` and `test_arg_split_paths_quoted` expect `~` as typed.
 - `src/editing/buffer/mod.rs`: `EditBuffer::get_leader_state` is public.
 - `src/editing/rope/mod.rs`: `EditRope::as_rope` for comparing a copy leaf by leaf and `From<Rope> for EditRope` for a copy that shares the editor's leaves; `aw`/`aW` take the blanks after the word, or before it when none follow (`with_blanks`); `{`, `}`, `(` and `)` are implemented and exclusive.
 - `src/editing/rope/prose.rs` (new): the paragraph and sentence motions after Vim's `findpar()` and `findsent()`.
 - `src/env/vim/keybindings.rs`: `aw` and `aW` pass `false` to `edit_range_end!`, which `EditRope::range` reads as
-  "with the white space around".
+  "with the white space around"; `test_normal_ops` and `test_change_ops` expect that.
 - `src/editing/store/register.rs`: without the `clipboard` feature, `"+` and `"*` live in a register the host keeps in
   step with the system clipboard (`set_system_text`, `take_system_written`), and `unnamed_text`/`set_unnamed_text`
   read and write the unnamed register (E105, E106).

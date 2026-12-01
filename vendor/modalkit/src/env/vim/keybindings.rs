@@ -3190,7 +3190,8 @@ mod tests {
         assert_pop1!(vm, mov, ctx);
         assert_normal!(vm, ctx);
 
-        let mov = range!(RangeType::Word(WordStyle::Little));
+        // Dango: "aw" passes `false`, see its binding.
+        let mov = range!(RangeType::Word(WordStyle::Little), false);
 
         ctx.action.operation = EditAction::Format;
         vm.input_key(key!('g'));
@@ -3288,8 +3289,8 @@ mod tests {
         let mut vm: VimMachine<TerminalKey> = default_vim_keys();
         let mut ctx = mkctx();
 
-        // Change a word around the cursor with "caw".
-        let mov = range!(RangeType::Word(WordStyle::Little));
+        // Change a word around the cursor with "caw"; Dango: "aw" passes `false`, see its binding.
+        let mov = range!(RangeType::Word(WordStyle::Little), false);
         ctx.action.operation = EditAction::Delete(Specifier::Contextual, Specifier::Contextual);
         ctx.persist.insert = Some(InsertStyle::Insert);
         vm.input_key(key!('c'));

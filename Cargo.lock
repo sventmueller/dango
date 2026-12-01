@@ -4616,6 +4616,7 @@ dependencies = [
 name = "term-remote"
 version = "1.0.15"
 dependencies = [
+ "base64 0.23.1",
  "serde",
  "serde_json",
  "term-base",
@@ -4646,8 +4647,8 @@ dependencies = [
 name = "term-session"
 version = "1.0.15"
 dependencies = [
+ "base64 0.23.1",
  "libc",
- "memchr",
  "polling",
  "term-base",
  "term-vt",
@@ -4677,11 +4678,8 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-app-kit",
- "objc2-core-foundation",
  "objc2-core-graphics",
- "objc2-core-text",
  "objc2-foundation",
- "objc2-metal",
  "objc2-quartz-core",
  "splat-decoder",
  "splat-i18n",

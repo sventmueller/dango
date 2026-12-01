@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Nema ranijeg odzivnika.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "Naredba “{}” nije uspjela s izlaznim kodom {}. Pronađi uzrok i predloži ispravak; njezin izlaz je priložen.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "Izlaz naredbe “{}” je priložen.";
+"Bei {} angemeldet." = "Prijavljeni ste u {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Prijava u {} nije uspjela.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Prijava u {} nije uspjela: {}";

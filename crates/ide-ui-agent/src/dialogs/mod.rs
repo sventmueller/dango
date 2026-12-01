@@ -29,7 +29,7 @@ use std::rc::{Rc, Weak};
 use dispatch2::MainThreadBound;
 use ide_ui_common::util::main_soon;
 use objc2::MainThreadMarker;
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::tab::AgentTab;
 pub use backend::remove_claude_rule;
@@ -408,6 +408,25 @@ pub(crate) fn session_ready(tab: &AgentTab) {
     let waiting = tab.dialog.borrow().as_ref().is_some_and(|open| open.waiting.get());
     if waiting {
         tab.refill_dialog();
+    }
+}
+
+/// Tells how a sign-in the tab started ended, to the agent's account or to the MCP server `server`, and fills an open
+/// overlay again, which shows the new state.
+pub(crate) fn signed_in(tab: &AgentTab, server: Option<&str>, outcome: Result<(), Option<String>>) {
+    let text = sign_in_words(server.unwrap_or_else(|| tab.agent.name()), outcome);
+    if let Some(controller) = tab.controller() {
+        ide_ui_common::window::Notices::show_notice(&controller, &text);
+    }
+    tab.refill_dialog();
+}
+
+/// How a sign-in to `name` went, in the user's words.
+fn sign_in_words(name: &str, outcome: Result<(), Option<String>>) -> String {
+    match outcome {
+        Ok(()) => tf("Bei {} angemeldet.", &[name]),
+        Err(Some(why)) => tf("Die Anmeldung bei {} ist fehlgeschlagen: {}", &[name, &why]),
+        Err(None) => tf("Die Anmeldung bei {} ist fehlgeschlagen.", &[name]),
     }
 }
 

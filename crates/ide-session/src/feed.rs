@@ -83,6 +83,13 @@ pub enum Signal {
     /// Remote Control changed: Claude's connection, which `Driver::claude` reads, or where Codex's shared server
     /// stands with it, which `Driver::codex` reads.
     RemoteControl,
+    /// A sign-in the app started ended (Codex): to the agent's account, or to an MCP server.
+    SignIn {
+        /// The MCP server; `None` for the agent's account.
+        server: Option<String>,
+        /// Whether it succeeded, or why not where the agent says.
+        outcome: Result<(), Option<String>>,
+    },
     /// Codex's failure behind the `Failed` just before, typed, such as a missing sign-in.
     CodexFailed(ide_codex::SessionError),
     /// OpenCode's failure behind the `Failed` just before, typed, such as no connected provider.

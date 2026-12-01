@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "前のプロンプトはありません。";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "コマンド“{}”が終了コード {} で失敗しました。原因を見つけて、修正を提案してください。その出力を添付しています。";
 "Die Ausgabe des Befehls „{}“ hängt an." = "コマンド“{}”の出力を添付しています。";
+"Bei {} angemeldet." = "{} にサインインしました。";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "{} へのサインインに失敗しました。";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "{} へのサインインに失敗しました: {}";

@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Ingen tidligere ledetekst.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "Kommandoen «{}» mislyktes med exitkode {}. Finn årsaken og foreslå en løsning; utdataene er vedlagt.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "Utdataene fra kommandoen «{}» er vedlagt.";
+"Bei {} angemeldet." = "Logget på {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Pålogging på {} mislyktes.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Pålogging på {} mislyktes: {}";

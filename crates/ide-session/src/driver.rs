@@ -497,6 +497,7 @@ impl Driver {
             }),
             Inbound::ClaudeFailed(error) => signals.push(Signal::ClaudeFailed(error)),
             Inbound::RemoteControl => signals.push(Signal::RemoteControl),
+            Inbound::SignIn { server, outcome } => signals.push(Signal::SignIn { server, outcome }),
             Inbound::CodexFailed(error) => signals.push(Signal::CodexFailed(error)),
             Inbound::OpenCodeFailed(error) => signals.push(Signal::OpenCodeFailed(error)),
             Inbound::AcpFailed(error) => signals.push(Signal::AcpFailed(error)),

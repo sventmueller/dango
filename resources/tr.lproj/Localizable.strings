@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Önceki istem yok.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "“{}” komutu {} çıkış koduyla başarısız oldu. Nedenini bul ve bir düzeltme öner; çıktısı ekte.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "“{}” komutunun çıktısı ekte.";
+"Bei {} angemeldet." = "{} oturumu açıldı.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "{} oturumu açılamadı.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "{} oturumu açılamadı: {}";

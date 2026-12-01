@@ -781,13 +781,11 @@ mod tests {
 
     #[test]
     fn test_complete_path_expand_tilde_only() {
+        // Dango: no `~` expansion, see Cargo.toml; the word stays as typed.
         let rope = EditRope::from("sp ~");
         let mut cursor = Cursor::new(0, 4);
         let res = complete_path(&rope, &mut cursor);
-        let mut exp =
-            std::env::home_dir().unwrap().to_string_lossy().into_owned() + MAIN_SEPARATOR_STR;
-        parse::escape_string(&mut exp);
-        assert_eq!(res, vec![exp]);
+        assert_eq!(res, vec![String::from("~") + MAIN_SEPARATOR_STR]);
         assert_eq!(cursor.get_x(), 3);
     }
 

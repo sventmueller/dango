@@ -604,8 +604,9 @@ mod tests {
         let arg = arg!("");
         assert_eq!(arg.paths().unwrap(), Vec::<PathBuf>::new());
 
+        // Dango: no `~` expansion, see Cargo.toml.
         let arg = arg!("\"~\"");
-        assert_eq!(arg.paths().unwrap(), vec![std::env::home_dir().unwrap()]);
+        assert_eq!(arg.paths().unwrap(), vec![PathBuf::from("~")]);
 
         let arg = arg!("\"file\"");
         assert_eq!(arg.paths().unwrap(), vec![PathBuf::from("file")]);

@@ -2536,3 +2536,6 @@
 "Kein früherer Prompt." = "Žádná dřívější výzva.";
 "Der Befehl „{}“ ist mit Exit-Code {} fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; seine Ausgabe hängt an." = "Příkaz „{}“ selhal s návratovým kódem {}. Najdi příčinu a navrhni opravu; jeho výstup je přiložen.";
 "Die Ausgabe des Befehls „{}“ hängt an." = "Výstup příkazu „{}“ je přiložen.";
+"Bei {} angemeldet." = "Přihlášeno k {}.";
+"Die Anmeldung bei {} ist fehlgeschlagen." = "Přihlášení k {} se nezdařilo.";
+"Die Anmeldung bei {} ist fehlgeschlagen: {}" = "Přihlášení k {} se nezdařilo: {}";

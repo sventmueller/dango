@@ -104,6 +104,13 @@ pub(crate) enum Inbound {
     ClaudeFailed(ide_claude::SessionError),
     /// Remote Control changed: Claude's connection, or where Codex's shared server stands with it.
     RemoteControl,
+    /// A sign-in the app started ended: to the agent's account, or to the MCP server `server`.
+    SignIn {
+        /// The MCP server; `None` for the agent's account.
+        server: Option<String>,
+        /// Whether it succeeded, or why not where the agent says.
+        outcome: Result<(), Option<String>>,
+    },
     /// Codex reported a failure, typed; `Failed` with its words came just before.
     CodexFailed(ide_codex::SessionError),
     /// OpenCode reported a failure, typed; `Failed` with its words came just before.
@@ -191,7 +198,14 @@ impl Inbox {
             }
             ide_codex::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
             ide_codex::Event::RemoteControl => inbox.push(Inbound::RemoteControl),
-            _ => inbox.push(Inbound::Other),
+            ide_codex::Event::Login { success, error, .. } => inbox.push(Inbound::SignIn {
+                server: None,
+                outcome: if success { Ok(()) } else { Err(error) },
+            }),
+            ide_codex::Event::McpLogin { server, success, error } => inbox.push(Inbound::SignIn {
+                server: Some(server),
+                outcome: if success { Ok(()) } else { Err(error) },
+            }),
         }
     }
 
@@ -281,5 +295,29 @@ mod tests {
         ));
         inbox.push(Inbound::Other);
         assert_eq!(woken.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn codex_sign_ins_reach_the_driver_with_how_they_ended() {
+        let inbox = Inbox::new(SessionId(1), Arc::new(|_: SessionId| {}));
+        let hear = inbox.codex();
+        hear(ide_codex::Event::Login {
+            login_id: None,
+            success: true,
+            error: None,
+        });
+        hear(ide_codex::Event::McpLogin {
+            server: "docs".into(),
+            success: false,
+            error: Some("denied".into()),
+        });
+        let pending = inbox.take();
+        assert!(matches!(
+            pending.inbound.as_slice(),
+            [
+                Inbound::SignIn { server: None, outcome: Ok(()) },
+                Inbound::SignIn { server: Some(server), outcome: Err(Some(why)) },
+            ] if server == "docs" && why == "denied"
+        ));
     }
 }
