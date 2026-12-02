@@ -1,0 +1,25 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annulla";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Nessuno dei due può essere vuoto, iniziare con un trattino o contenere spazi o @.";
+"Benutzer (leer: wie ssh)" = "Utente (vuoto: come ssh)";
+"Entfernter Arbeitsbereich" = "Spazio di lavoro remoto";
+"Frage von {}" = "Domanda da {}";
+"Host oder Benutzer ungültig" = "Host o utente non valido";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Host da ~/.ssh/config o un indirizzo";
+"Im Schlüsselbund sichern" = "Salva nel portachiavi";
+"Neu verbinden" = "Riconnetti";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Cartella lì (vuoto: cartella Inizio)";
+"Passwort (leer: unverändert)" = "Password (vuoto: invariata)";
+"Passwort (optional, im Schlüsselbund)" = "Password (facoltativa, nel portachiavi)";
+"Passwort für {}" = "Password per {}";
+"Port (leer: wie ssh)" = "Porta (vuoto: come ssh)";
+"Schließen" = "Chiudi";
+"Sichern" = "Salva";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminali e agenti vengono eseguiti sul computer che ssh raggiunge così; l’elenco dei file e Git non sono disponibili lì.";
+"Unbekannter Host-Schlüssel bei {}" = "Chiave host sconosciuta su {}";
+"Verbinde mit {} …" = "Connessione a {}…";
+"Verbinden" = "Connetti";
+"Verbindung bearbeiten" = "Modifica connessione";
+"Verbindung zu {} fehlgeschlagen" = "Connessione a {} non riuscita";
+"Verbindung zu {} getrennt" = "Connessione a {} interrotta";

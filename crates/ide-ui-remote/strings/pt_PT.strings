@@ -1,0 +1,25 @@
+/* European Portuguese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancelar";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Nenhum dos dois pode estar vazio, começar por hífen ou conter espaços ou @.";
+"Benutzer (leer: wie ssh)" = "Utilizador (vazio: como no ssh)";
+"Entfernter Arbeitsbereich" = "Espaço de trabalho remoto";
+"Frage von {}" = "Pergunta de {}";
+"Host oder Benutzer ungültig" = "Anfitrião ou utilizador inválido";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Anfitrião de ~/.ssh/config ou um endereço";
+"Im Schlüsselbund sichern" = "Guardar no porta-chaves";
+"Neu verbinden" = "Voltar a ligar";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Pasta lá (vazio: pasta pessoal)";
+"Passwort (leer: unverändert)" = "Palavra-passe (vazio: sem alteração)";
+"Passwort (optional, im Schlüsselbund)" = "Palavra-passe (opcional, no porta-chaves)";
+"Passwort für {}" = "Palavra-passe para {}";
+"Port (leer: wie ssh)" = "Porta (vazio: como no ssh)";
+"Schließen" = "Fechar";
+"Sichern" = "Guardar";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Os terminais e os agentes correm no computador que o ssh alcança assim; a lista de ficheiros e o Git não estão disponíveis lá.";
+"Unbekannter Host-Schlüssel bei {}" = "Chave de anfitrião desconhecida em {}";
+"Verbinde mit {} …" = "A ligar a {}…";
+"Verbinden" = "Ligar";
+"Verbindung bearbeiten" = "Editar ligação";
+"Verbindung zu {} fehlgeschlagen" = "A ligação a {} falhou";
+"Verbindung zu {} getrennt" = "Ligação a {} perdida";

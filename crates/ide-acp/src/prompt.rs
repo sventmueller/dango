@@ -8,6 +8,7 @@ use ide_agent_core::attach::{base64, lines_of, small_text};
 use ide_thread::{Attachment, UserMessage};
 
 use crate::capabilities::Capabilities;
+use crate::launch::Launch;
 
 /// `path` as a `file://` URI.
 pub(crate) fn file_uri(path: &Path) -> String {
@@ -36,8 +37,8 @@ fn link(path: &Path) -> acp::ContentBlock {
     acp::ContentBlock::ResourceLink(acp::ResourceLink::new(name, file_uri(path)))
 }
 
-fn file(path: &Path, lines: Option<(u32, u32)>, caps: &Capabilities) -> Vec<acp::ContentBlock> {
-    let text = caps.embedded_context.then(|| small_text(path)).flatten();
+fn file(full: &Path, path: &Path, lines: Option<(u32, u32)>, caps: &Capabilities) -> Vec<acp::ContentBlock> {
+    let text = caps.embedded_context.then(|| small_text(full)).flatten();
     match (text, lines) {
         (Some(text), Some(range)) => vec![embedded(
             format!("{}#L{}-{}", file_uri(path), range.0, range.1),
@@ -56,7 +57,11 @@ fn file(path: &Path, lines: Option<(u32, u32)>, caps: &Capabilities) -> Vec<acp:
 }
 
 /// The content of the prompt for `message`.
-pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, cwd: &Path) -> Vec<acp::ContentBlock> {
+pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, launch: &Launch) -> Vec<acp::ContentBlock> {
+    let named = |full: &Path| match &launch.there {
+        Some(map) => map.named(full),
+        None => full.to_path_buf(),
+    };
     let mut out = vec![acp::ContentBlock::Text(acp::TextContent::new(message.text.clone()))];
     for attachment in &message.attachments {
         match attachment {
@@ -67,9 +72,12 @@ pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, cwd: &Path) -> 
                 )));
             }
             Attachment::Image { .. } => {}
-            Attachment::File { path, lines } => out.extend(file(&cwd.join(path), *lines, caps)),
+            Attachment::File { path, lines } => {
+                let full = launch.cwd.join(path);
+                out.extend(file(&full, &named(&full), *lines, caps));
+            }
             Attachment::Selection { path, lines, text } => {
-                let full = cwd.join(path);
+                let full = named(&launch.cwd.join(path));
                 if caps.embedded_context {
                     out.push(embedded(
                         format!("{}#L{}-{}", file_uri(&full), lines.0, lines.1),
@@ -78,7 +86,11 @@ pub(crate) fn blocks(message: &UserMessage, caps: &Capabilities, cwd: &Path) -> 
                 } else {
                     out.push(acp::ContentBlock::Text(acp::TextContent::new(format!(
                         "{}:{}-{}\n```\n{text}\n```",
-                        path.display(),
+                        launch
+                            .there
+                            .as_ref()
+                            .map_or_else(|| path.clone(), |map| map.named(path))
+                            .display(),
                         lines.0,
                         lines.1
                     ))));
@@ -127,7 +139,8 @@ mod tests {
             ],
             message_id: None,
         };
-        let plain = blocks(&message, &Capabilities::default(), &dir);
+        let launch = Launch::new("a", "A", "/bin/a", Vec::new(), Vec::new(), dir.to_path_buf());
+        let plain = blocks(&message, &Capabilities::default(), &launch);
         let Some(acp::ContentBlock::Text(outside)) = plain.last() else {
             panic!("{plain:?}")
         };
@@ -139,7 +152,7 @@ mod tests {
             embedded_context: true,
             ..Capabilities::default()
         };
-        let full = blocks(&message, &rich, &dir);
+        let full = blocks(&message, &rich, &launch);
         let acp::ContentBlock::Resource(resource) = &full[1] else {
             panic!("{full:?}")
         };
@@ -148,6 +161,12 @@ mod tests {
         };
         assert_eq!(text.text, "two\nthree");
         assert!(matches!(&full[2], acp::ContentBlock::Image(_)));
+        let remote = Launch {
+            there: Some(ide_core::path_map::PathMap::new(dir.to_path_buf(), "/srv/app")),
+            ..launch
+        };
+        let there = blocks(&message, &Capabilities::default(), &remote);
+        assert!(matches!(&there[1], acp::ContentBlock::ResourceLink(l) if l.uri == "file:///srv/app/a.rs"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -158,7 +177,7 @@ mod tests {
             ..Capabilities::default()
         };
         assert!(matches!(
-            file(Path::new("/dev/zero"), None, &rich).as_slice(),
+            file(Path::new("/dev/zero"), Path::new("/dev/zero"), None, &rich).as_slice(),
             [acp::ContentBlock::ResourceLink(_)]
         ));
     }

@@ -1,0 +1,25 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ยกเลิก";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "ทั้งสองต้องไม่ว่าง ไม่ขึ้นต้นด้วยขีด และไม่มีช่องว่างหรือ @";
+"Benutzer (leer: wie ssh)" = "ผู้ใช้ (ว่าง: ตาม ssh)";
+"Entfernter Arbeitsbereich" = "พื้นที่ทำงานระยะไกล";
+"Frage von {}" = "คำถามจาก {}";
+"Host oder Benutzer ungültig" = "โฮสต์หรือผู้ใช้ไม่ถูกต้อง";
+"Host, aus ~/.ssh/config oder eine Adresse" = "โฮสต์จาก ~/.ssh/config หรือที่อยู่";
+"Im Schlüsselbund sichern" = "บันทึกในพวงกุญแจ";
+"Neu verbinden" = "เชื่อมต่อใหม่";
+"OK" = "ตกลง";
+"Ordner dort (leer: Home-Ordner)" = "โฟลเดอร์ที่นั่น (ว่าง: โฟลเดอร์หลัก)";
+"Passwort (leer: unverändert)" = "รหัสผ่าน (ว่าง: ไม่เปลี่ยน)";
+"Passwort (optional, im Schlüsselbund)" = "รหัสผ่าน (ไม่บังคับ เก็บในพวงกุญแจ)";
+"Passwort für {}" = "รหัสผ่านสำหรับ {}";
+"Port (leer: wie ssh)" = "พอร์ต (ว่าง: ตาม ssh)";
+"Schließen" = "ปิด";
+"Sichern" = "บันทึก";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "เทอร์มินัลและเอเจนต์ทำงานบนคอมพิวเตอร์ที่ ssh เข้าถึงด้วยข้อมูลนี้ ที่นั่นไม่มีรายการไฟล์และ Git";
+"Unbekannter Host-Schlüssel bei {}" = "คีย์โฮสต์ที่ไม่รู้จักที่ {}";
+"Verbinde mit {} …" = "กำลังเชื่อมต่อกับ {}…";
+"Verbinden" = "เชื่อมต่อ";
+"Verbindung bearbeiten" = "แก้ไขการเชื่อมต่อ";
+"Verbindung zu {} fehlgeschlagen" = "เชื่อมต่อกับ {} ไม่สำเร็จ";
+"Verbindung zu {} getrennt" = "การเชื่อมต่อกับ {} ขาดหาย";

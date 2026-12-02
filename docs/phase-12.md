@@ -4,7 +4,7 @@
 
 Umfang: B26 Vim-Modus mit `modalkit` · B27 Test-Explorer · B28 Einstellungen über iCloud abgleichen · B29 Minimap, Sticky Scroll und Emmet · B30 ungesicherte Puffer im Checkpoint · B32 ESLint und Prettier · B33 Docker-Panel · B35 Diagnosen am Zeilenende · B36 Live-Vorschau statischer Seiten.
 
-**Zurückgestellt (Owner, 2026-11-13):** B25 Remote-Entwicklung, B31 Jupyter-Notebooks und B34 Debugger für C# und Java werden in dieser Phase nicht umgesetzt. Ihre ausgearbeiteten Entscheidungen, Risiken und Annahmen stehen im Kapitel [Zurückgestellt](#zurückgestellt) und gelten erst, wenn der Owner sie wieder aufnimmt. B29c Emmet war kurz zurückgestellt und ist wieder im Umfang, als zweiter Nutzer von E140 nach ESLint.
+**Zurückgestellt (Owner, 2026-11-13):** B25 Remote-Entwicklung, B31 Jupyter-Notebooks und B34 Debugger für C# und Java werden in dieser Phase nicht umgesetzt. Ihre ausgearbeiteten Entscheidungen, Risiken und Annahmen stehen im Kapitel [Zurückgestellt](#zurückgestellt) und gelten erst, wenn der Owner sie wieder aufnimmt; B25 ist am 2026-12-02 durch [phase-16.md](phase-16.md) abgelöst. B29c Emmet war kurz zurückgestellt und ist wieder im Umfang, als zweiter Nutzer von E140 nach ESLint.
 
 ## Reihenfolge
 
@@ -440,6 +440,8 @@ Heute kennt Dango `.ipynb` nur als Ziel der Werkzeuge `NotebookRead` und `Notebo
 
 ### B25 Remote-Entwicklung
 
+**Abgelöst durch [phase-16.md](phase-16.md) (2026-12-02).** Der Text bleibt als Vorlage für einen späteren Dienst; was davon gilt, steht am jeweiligen Eintrag. E119 und E120 bleiben zurückgestellt.
+
 #### Linux-Machbarkeit (vorher Stufe 3)
 
 *(C34, F33)* Für Linux baut heute nur `cargo xtask seal check` im GitHub-Workflow. Bekannte macOS-Bindungen der Crates, die der Dienst braucht:
@@ -462,7 +464,7 @@ Ablauf:
 
 #### Host-Baustein (vorher Stufe 4)
 
-#- **E116 Ein asynchroner Baustein für vollständige Vorgänge** *(C32, F5)*. Heute ist die Projektwurzel überall ein `PathBuf`. Prozesse starten über `Supervisor::spawn` mit einem lokalen `Command`, und viele Zugriffe sind synchron auf dem Hauptthread:
+#- **E116 Ein asynchroner Baustein für vollständige Vorgänge** *(C32, F5)*. Heute ist die Projektwurzel überall ein `PathBuf`. Prozesse starten über `Supervisor::spawn` mit einem lokalen `Command`, und viele Zugriffe sind synchron auf dem Hauptthread: *Phase 16: abgelöst durch E207 und E211.*
   - `Settings::in_project` liest `.dango/settings.json`.
   - `Document::open` ist synchron.
   - `paths::project_dir` fragt `exists()`.
@@ -482,7 +484,7 @@ Ablauf:
 - Was nur App-Daten betrifft, bleibt lokal und synchron: Installationen, Stores, Wiederherstellung und die Nutzer-Einstellungen (`Settings::load_user`). Die Stores bekommen aber die Identität aus E122.
 - Der Baustein erfüllt den Teil von E20, der Prozessstarts und Projektzugriffe bündelt. Die Ordnerfreigaben im Stil von splats `grants.rs` für die Store-Ausgabe bleiben offen *(C32)*.
 - Nach dieser Stufe verhält sich die App genau wie vorher. Abgenommen wird mit dem vollen `make ci`.
-- **E122 Ort und Identität getrennt** *(C37, F8)*. `Location` trägt eine Host-ID und den Pfad.
+- **E122 Ort und Identität getrennt** *(C37, F8)*. `Location` trägt eine Host-ID und den Pfad. *Phase 16: geändert durch E209.*
   - Die Host-ID erzeugt der Dienst beim ersten Start. Er legt sie in seinem Zustandsordner auf dem Host ab, je Host und Nutzer. Sie bleibt gleich, wenn sich Alias, Adresse oder Sprungrechner in `~/.ssh/config` ändern. Die Prüfung des Host-Schlüssels bleibt bei `ssh`.
   - Ein Container ist Host-ID plus lokaler Ordner plus Pfad der `devcontainer.json`, nicht die Container-ID. So übersteht er jedes Neuerstellen.
   - Die Identität gilt in:
@@ -495,7 +497,7 @@ Ablauf:
 
 #### Remote-Kern und Remote komplett (vorher Stufe 7 und 8)
 
-- **E115 Modell wie Zed: dauerhafter Dienst, kurzlebige Brücke** *(C35, C36, F7, F22)*.
+- **E115 Modell wie Zed: dauerhafter Dienst, kurzlebige Brücke** *(C35, C36, F7, F22)*. *Phase 16: abgelöst, kein Dienst (E207); Schreiben nach E211.*
   - Auf dem entfernten Rechner läuft ein Dienst ohne Oberfläche mit den Vorgängen aus E116.
   - Er lauscht auf einem Unix-Socket in seinem Zustandsordner unter dem Home (Rechte 0700), nicht im Laufzeitordner. `/run/user/<uid>` fehlt in vielen SSH-Sitzungen und wird mit der letzten Sitzung gelöscht. Die Pfadlänge wird gegen die Grenze von `sun_path` (108 Bytes) geprüft.
   - Beendet systemd-logind Prozesse beim Abmelden (`KillUserProcesses=yes`), sagt Dango das beim Verbinden.
@@ -517,12 +519,12 @@ Ablauf:
   - Ungesicherte Puffer bleiben in der App. Sichern ohne Verbindung schlägt sichtbar fehl, nichts geht verloren.
   - **Versionswechsel:** Ein kleines Protokoll, das sich über Versionen nicht ändert (Hallo, Sitzungen auflisten, beenden), erreicht nach einem App-Update auch den Dienst der alten Version. Die App bietet dann an, ihn zu beenden, und räumt alte Versionen im Cache des Hosts auf.
   - Dateizugriffe einzeln über SSH (Weg von SSHFS) scheiden aus: Projektsuche, Beobachtung und Sprachserver wären über jede Leitung zu langsam.
-- **E126 Eine Brücke je Host mit eigenen Strömen** *(F6)*.
+- **E126 Eine Brücke je Host mit eigenen Strömen** *(F6)*. *Phase 16: abgelöst durch E208.*
   - sshd erlaubt standardmäßig 10 Sitzungen je Verbindung (`MaxSessions`). Deshalb läuft je Host genau eine Brücke, und darin sind alle Vorgänge gebündelt: Dateien, Suche, Sprachserver, Agenten, Weiterleitungen.
   - Jeder Strom hat ein eigenes Fenster für die Flusskontrolle, damit ein großer Lesevorgang den Verkehr des Sprachservers nicht blockiert.
   - Das erweitert `ide-rpc`, das heute nur Anfrage und Antwort mit einer Schreibschlange kennt; die Rahmung bleibt.
   - Terminals (E118) brauchen je eine eigene Sitzung. Lehnt der Host eine weitere ab, öffnet Dango einen zweiten Master und sagt das in der Aktivität.
-- **E117 Verbindung über das `ssh` des Systems** *(C41, F19)*.
+- **E117 Verbindung über das `ssh` des Systems** *(C41, F19)*. *Phase 16: gilt weiter, geändert durch E208.*
   - Kein eigener SSH-Stack. Damit gelten `~/.ssh/config`, ssh-agent, ProxyJump, Hardware-Schlüssel und `known_hosts` unverändert.
   - Der Master läuft im Vordergrund (`ssh -M -N`) unter dem Supervisor (E23), mit `ServerAliveInterval` und eigenem `ControlPath` im Cache-Ordner von Dango. Dango beendet nur Master, die es selbst gestartet hat; einen vorhandenen fremden Master nutzt es nicht.
   - Brücken starten mit `-T -o RemoteCommand=none`. Die Brücke schickt zuerst eine feste Marke, weil Ausgaben aus `.bashrc` sonst den Strom verschmutzen.
@@ -532,7 +534,7 @@ Ablauf:
     - Ein geänderter Host-Schlüssel ist keine Frage: `ssh` bricht ab, Dango zeigt die Meldung und den Befehl `ssh-keygen -R`.
   - Automatisch neu verbinden nur mit `BatchMode=yes`. Braucht die Verbindung eine Eingabe, zeigt das Fenster einen Knopf „Verbinden“.
   - Einstieg: Ablage ▸ „Mit Server verbinden …“ mit den Hosts aus `~/.ssh/config`. Remote-Projekte stehen in der Liste der letzten Projekte mit Host.
-- **E129 Remote-Zustand in der Oberfläche** *(F25)*.
+- **E129 Remote-Zustand in der Oberfläche** *(F25)*. *Phase 16: gilt weiter, Oberfläche nach E217.*
   - Die Toolbar zeigt bei Remote-Fenstern Host und Zustand (verbunden, verbindet, getrennt) mit Text und Symbol, nicht nur über Farbe. Das ergänzt E73.
   - Menü Ablage ▸ Verbindungen: Liste der Hosts mit Zustand, Trennen, Neu verbinden, „Vom Server entfernen“.
   - Nach einem Neustart (E64) kommen Remote-Fenster getrennt zurück, mit „Verbinden“ statt Passwortabfragen beim Start. Das ist eine Ergänzung zu E64.
@@ -542,22 +544,22 @@ Ablauf:
   - Hochgeladen wird bei der ersten Verbindung über die Brücke mit `cat >`, ohne sftp, in den Zustandsordner unter der neutralen Kennung und der Version. Ist der Ordner `noexec`, sagt Dango das. Kein Download vom Server aus, kein eigener Download-Dienst.
   - Prüfung: `make check` bleibt bei macOS. `make ci` baut den Dienst für beide Linux-Ziele und lässt seine Tests in einem Linux-Container laufen (aarch64 nativ, x86_64 emuliert). Das gehört zum Siegel; einen GitHub-Runner, der einen Linux-Job ausführen könnte, gibt es nicht.
   - Neue Voraussetzungen der Entwicklungsumgebung: zig, `cargo-zigbuild`, zwei rustup-Ziele, Docker. Sie kommen mit Stufe 7 nach [development.md](development.md).
-- **E123 Vertrauen auf dem Host** *(C38)*.
+- **E123 Vertrauen auf dem Host** *(C38)*. *Phase 16: geändert durch E209.*
   - Die Zustimmung, den Dienst auf einen Host zu legen, ist kein Projektvertrauen.
   - Projektvertrauen (E22) gilt je `Location` (E122).
   - Vor dem Vertrauen startet der Dienst keine Prozesse im Projekt. Er liest Dateien und die Git-Marken prozesslos mit `splat-git` wie lokal; `splat-git` hat keine macOS-Abhängigkeit, Stufe 3 bestätigt den Linux-Build.
-- **E118 Terminal über eine lokale PTY mit `ssh -tt`, ohne Fortsetzung** *(C42, F20)*.
+- **E118 Terminal über eine lokale PTY mit `ssh -tt`, ohne Fortsetzung** *(C42, F20)*. *Phase 16: gilt weiter, Skripte ohne Dienst (E208).*
   - Das Terminal startet lokal `ssh -tt` über den geteilten Master. Auf dem Host wechselt es in den Projektordner und startet die Login-Shell des Nutzers mit der Shell-Integration (OSC 133, OSC 7). Die Skripte legt der Dienst ab; Argumente und Umgebung je Shell übernimmt er aus `integration.rs`.
   - Die bestehende Sitzung auf `term-vt` bleibt unverändert. Größenänderungen gehen über SSH.
   - Stoppen beendet den lokalen `ssh`-Prozess. sshd schickt der Shell dann SIGHUP; der Dienst kennt ihre PID nicht.
   - Bild-Einfügen folgt E9: Hinweis statt lokalem Pfad (`ssh` ist in `foreground.rs` schon erkannt).
   - Terminals sind ausdrücklich von der Fortsetzung aus E115 ausgenommen: Reißt die Verbindung, endet die Shell. Wer das nicht will, nutzt tmux; die Terminal-Ansicht sagt das beim Abbruch.
-- **E127 Portweiterleitung durch den Dienst** *(C44, F21)*.
+- **E127 Portweiterleitung durch den Dienst** *(C44, F21)*. *Phase 16: geändert durch E216.*
   - Weitergeleitet wird als Strom durch den Dienst (E126), einheitlich für SSH-Host, lokalen Container und Container auf einem SSH-Host. Der Container-Port muss dafür nicht vom Host aus erreichbar sein.
   - Dev-Server, die im entfernten Terminal auf localhost erkannt werden, bekommen zuerst dieselbe Portnummer auf dem Mac. So funktionieren HMR von Vite, OAuth-Weiterleitungen und CORS unverändert. Ist der Port belegt, gibt es einen freien Port, und der Browser-Tab nennt den Unterschied (I7).
   - Die Ports aus `devcontainer.json` (`forwardPorts`) werden zusätzlich angeboten.
   - Weiterleitungen lauschen nur auf 127.0.0.1 und enden beim Trennen und beim Neuerstellen des Containers.
-- **E128 Sprachserver und Debugger auf dem Host** *(F24)*.
+- **E128 Sprachserver und Debugger auf dem Host** *(F24)*. *Phase 16: geändert durch E213 und E216.*
   - URIs und Pfade sind die des Hosts; die App rechnet sie über `Location` um.
   - Dateien außerhalb der Wurzel, etwa aus der Cargo-Registry oder Systemheader, öffnet die App nur lesend über den Dienst.
   - `didChangeWatchedFiles` kommt aus der Beobachtung des Dienstes.
@@ -568,7 +570,7 @@ Ablauf:
   - Docker: `docker` läuft auf dem Host; das Panel zeigt dessen Container.
   - Java-Debuggen: Der Port von `java-debug` liegt auf dem Host. `ide-dap` verbindet sich über einen Strom des Dienstes (E127), nicht über das Netz; R39 wiegt dort schwerer, weil der Port auf allen Schnittstellen des Hosts offen ist.
   - Live-Vorschau: siehe E131.
-- **E121 Agenten laufen auf dem Host, Schlüssel bleiben auf dem Mac.**
+- **E121 Agenten laufen auf dem Host, Schlüssel bleiben auf dem Mac.** *Phase 16: geändert durch E214 und E215.*
   - `claude` und ACP-Agenten startet der Dienst auf dem Host. Dort müssen sie installiert und angemeldet sein; die Anmeldung macht der Nutzer im entfernten Terminal (E21).
   - Der eigene Agent ruft seine Anbieter weiter vom Mac aus auf, mit den Schlüsseln aus dem lokalen Schlüsselbund; nur seine Werkzeuge laufen über den Host.
   - **Checkpoints** *(C45)*: Ein Remote-Checkpoint besteht aus zwei Teilen unter einer gemeinsamen ID:
@@ -576,11 +578,11 @@ Ablauf:
     - den Revisionen der ungesicherten Puffer in der App (B30)
 
     Wiederherstellen setzt beide Seiten zurück. Ein Prompt geht erst raus, wenn der Dienst den Checkpoint bestätigt hat (E34). Ohne Verbindung gibt es keinen Prompt.
-- **E124 Sandbox auf dem Host** *(C39, F29)*. `sandbox-exec` gibt es nur auf macOS.
+- **E124 Sandbox auf dem Host** *(C39, F29)*. `sandbox-exec` gibt es nur auf macOS. *Phase 16: geändert durch E215.*
   - Auf Linux-Hosts ist nur die Shell-Sandbox ausgegraut und sagt „auf diesem Host nicht verfügbar“. Es gibt keinen stillen Rückfall auf unbeschränkte Ausführung. Das ist eine Abweichung von E19 für Remote.
   - Die Grenzen des eigenen Agenten für Datei- und HTTP-Werkzeuge setzt Dangos Code selbst durch; sie gelten weiter.
   - Die Sandbox-Argumente der CLIs (Claude, Codex) gelten, soweit der Agent sie selbst umsetzt. Die Oberfläche zeigt die Wirkung je Host.
-- **E125 Werkzeuge je Ausführungsort** *(C40, F34)*.
+- **E125 Werkzeuge je Ausführungsort** *(C40, F34)*. *Phase 16: geändert durch E213.*
   - Suche und Installation von Sprachservern, Debug-Adaptern und Test-Werkzeugen laufen dort, wo das Projekt liegt: mit der Login-Shell-Umgebung des Hosts, die der Dienst einmal erfasst (wie `src/environment.rs` lokal), und mit einem Werkzeugordner auf dem Host. Das ändert E10 und E93 („in den App-Ordner“) für Remote.
   - Die Nachfrage vor einer Installation nennt den Host.
   - Hat der Host kein Internet, lädt die App das Paket auf dem Mac über `ide-net` mit Prüfsumme und lädt es über die Brücke hoch.

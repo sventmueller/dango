@@ -1,0 +1,25 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "रद्द करें";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "दोनों में से कोई भी खाली नहीं हो सकता, हाइफ़न से शुरू नहीं हो सकता और उसमें स्पेस या @ नहीं हो सकता।";
+"Benutzer (leer: wie ssh)" = "उपयोगकर्ता (खाली: ssh के अनुसार)";
+"Entfernter Arbeitsbereich" = "रिमोट वर्कस्पेस";
+"Frage von {}" = "{} का प्रश्न";
+"Host oder Benutzer ungültig" = "होस्ट या उपयोगकर्ता अमान्य";
+"Host, aus ~/.ssh/config oder eine Adresse" = "~/.ssh/config से होस्ट या कोई पता";
+"Im Schlüsselbund sichern" = "कीचेन में सहेजें";
+"Neu verbinden" = "फिर से कनेक्ट करें";
+"OK" = "ठीक";
+"Ordner dort (leer: Home-Ordner)" = "वहाँ का फ़ोल्डर (खाली: होम फ़ोल्डर)";
+"Passwort (leer: unverändert)" = "पासवर्ड (खाली: अपरिवर्तित)";
+"Passwort (optional, im Schlüsselbund)" = "पासवर्ड (वैकल्पिक, कीचेन में)";
+"Passwort für {}" = "{} के लिए पासवर्ड";
+"Port (leer: wie ssh)" = "पोर्ट (खाली: ssh के अनुसार)";
+"Schließen" = "बंद करें";
+"Sichern" = "सहेजें";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "टर्मिनल और एजेंट उस कंप्यूटर पर चलते हैं जिस तक ssh इस तरह पहुँचता है; वहाँ फ़ाइल सूची और Git उपलब्ध नहीं हैं।";
+"Unbekannter Host-Schlüssel bei {}" = "{} पर अज्ञात होस्ट कुंजी";
+"Verbinde mit {} …" = "{} से कनेक्ट हो रहा है…";
+"Verbinden" = "कनेक्ट करें";
+"Verbindung bearbeiten" = "कनेक्शन संपादित करें";
+"Verbindung zu {} fehlgeschlagen" = "{} से कनेक्शन विफल";
+"Verbindung zu {} getrennt" = "{} से कनेक्शन टूट गया";

@@ -222,7 +222,7 @@ impl Shared {
                 ),
                 None => (
                     method::THREAD_START,
-                    json!({"cwd": self.launch.cwd.to_string_lossy(), "ephemeral": true,
+                    json!({"cwd": self.launch.folder().to_string_lossy(), "ephemeral": true,
                            "approvalPolicy": "never", "sandbox": "read-only"}),
                 ),
             };

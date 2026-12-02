@@ -1,0 +1,25 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Kumoa";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Kumpikaan ei saa olla tyhjä, alkaa yhdysmerkillä tai sisältää välilyöntejä tai @-merkkiä.";
+"Benutzer (leer: wie ssh)" = "Käyttäjä (tyhjä: kuten ssh)";
+"Entfernter Arbeitsbereich" = "Etätyötila";
+"Frage von {}" = "Kysymys kohteelta {}";
+"Host oder Benutzer ungültig" = "Virheellinen palvelin tai käyttäjä";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Palvelin tiedostosta ~/.ssh/config tai osoite";
+"Im Schlüsselbund sichern" = "Tallenna avainnippuun";
+"Neu verbinden" = "Yhdistä uudelleen";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Kansio siellä (tyhjä: kotikansio)";
+"Passwort (leer: unverändert)" = "Salasana (tyhjä: ennallaan)";
+"Passwort (optional, im Schlüsselbund)" = "Salasana (valinnainen, avainnippuun)";
+"Passwort für {}" = "Salasana kohteelle {}";
+"Port (leer: wie ssh)" = "Portti (tyhjä: kuten ssh)";
+"Schließen" = "Sulje";
+"Sichern" = "Tallenna";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Päätteet ja agentit toimivat tietokoneessa, johon ssh näin yhdistää; tiedostoluetteloa ja Gitiä siellä ei ole.";
+"Unbekannter Host-Schlüssel bei {}" = "Tuntematon palvelimen avain kohteessa {}";
+"Verbinde mit {} …" = "Yhdistetään kohteeseen {}…";
+"Verbinden" = "Yhdistä";
+"Verbindung bearbeiten" = "Muokkaa yhteyttä";
+"Verbindung zu {} fehlgeschlagen" = "Yhteys kohteeseen {} epäonnistui";
+"Verbindung zu {} getrennt" = "Yhteys kohteeseen {} katkesi";

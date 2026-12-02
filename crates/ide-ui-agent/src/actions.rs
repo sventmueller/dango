@@ -250,7 +250,9 @@ impl AgentTab {
                 if let Some(data) = pasteboard.dataForType(kind) {
                     let data = data.to_vec();
                     if !is_png(&data) {
-                        self.convert(data);
+                        // Converting can take seconds.
+                        let convert = move || as_png(&data).map(|png| vec![pasted_picture(png)]);
+                        take_later(self, &ide_core::lane::WORK, convert);
                         return true;
                     }
                     taken.push(pasted_picture(data));
@@ -264,30 +266,6 @@ impl AgentTab {
         self.state.borrow_mut().attach(taken);
         self.refresh_chips();
         true
-    }
-
-    /// Attaches the pasted picture `data` as PNG once the decoding service converted it, which can take seconds.
-    fn convert(&self, data: Vec<u8>) {
-        let key = self.key;
-        self.arriving();
-        let queued = ide_core::lane::WORK.ask(
-            move || as_png(&data),
-            move |png| {
-                main_soon(move || {
-                    if let Some(tab) = super::get(key) {
-                        tab.arrived(png.flatten().map(|png| vec![pasted_picture(png)]));
-                    }
-                });
-            },
-        );
-        if queued.is_err() {
-            self.arrived(None);
-        }
-    }
-
-    fn arriving(&self) {
-        self.state.borrow_mut().arriving();
-        self.refresh_chips();
     }
 
     fn arrived(&self, pictures: Option<Vec<Attachment>>) {
@@ -307,22 +285,12 @@ impl AgentTab {
         let (pictures, files): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.into_iter().partition(|path| picture_type(path).is_some());
         if !pictures.is_empty() {
-            let (key, cwd) = (self.key, self.cwd.clone());
+            let cwd = self.cwd.clone();
             let read = move || {
                 let attach = |path: &PathBuf| super::outside::classify(file_attachment(path), &cwd);
-                pictures.iter().map(attach).collect::<Vec<_>>()
+                Some(pictures.iter().map(attach).collect())
             };
-            self.arriving();
-            let queued = ide_core::lane::DISK.ask(read, move |read| {
-                main_soon(move || {
-                    if let Some(tab) = super::get(key) {
-                        tab.arrived(read);
-                    }
-                });
-            });
-            if queued.is_err() {
-                self.arrived(None);
-            }
+            take_later(self, &ide_core::lane::DISK, read);
         }
         let attach = |path: PathBuf| super::outside::classify(Attachment::File { path, lines: None }, &self.cwd);
         files.into_iter().map(attach).collect()
@@ -568,6 +536,27 @@ pub(super) fn file_attachment(path: &Path) -> Attachment {
     Attachment::File {
         path: path.to_path_buf(),
         lines: None,
+    }
+}
+
+/// Attaches the pictures `read` makes on `lane` to `tab` once they are there.
+fn take_later(
+    tab: &AgentTab,
+    lane: &'static ide_core::lane::Lane,
+    read: impl FnOnce() -> Option<Vec<Attachment>> + Send + 'static,
+) {
+    let key = tab.key;
+    tab.state.borrow_mut().arriving();
+    tab.refresh_chips();
+    let queued = lane.ask(read, move |read| {
+        main_soon(move || {
+            if let Some(tab) = super::get(key) {
+                tab.arrived(read.flatten());
+            }
+        });
+    });
+    if queued.is_err() {
+        tab.arrived(None);
     }
 }
 

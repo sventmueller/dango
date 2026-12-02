@@ -1,0 +1,25 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "取消";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "两者都不能为空、以连字符开头或包含空格或 @。";
+"Benutzer (leer: wie ssh)" = "用户(留空:与 ssh 相同)";
+"Entfernter Arbeitsbereich" = "远程工作区";
+"Frage von {}" = "来自 {} 的问题";
+"Host oder Benutzer ungültig" = "主机或用户无效";
+"Host, aus ~/.ssh/config oder eine Adresse" = "~/.ssh/config 中的主机或地址";
+"Im Schlüsselbund sichern" = "存储在钥匙串中";
+"Neu verbinden" = "重新连接";
+"OK" = "好";
+"Ordner dort (leer: Home-Ordner)" = "那里的文件夹(留空:个人文件夹)";
+"Passwort (leer: unverändert)" = "密码(留空:不变)";
+"Passwort (optional, im Schlüsselbund)" = "密码(可选,存储在钥匙串中)";
+"Passwort für {}" = "{} 的密码";
+"Port (leer: wie ssh)" = "端口(留空:与 ssh 相同)";
+"Schließen" = "关闭";
+"Sichern" = "保存";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "终端和代理在 ssh 以此方式连接的电脑上运行;那里没有文件列表和 Git。";
+"Unbekannter Host-Schlüssel bei {}" = "{} 的主机密钥未知";
+"Verbinde mit {} …" = "正在连接到 {}…";
+"Verbinden" = "连接";
+"Verbindung bearbeiten" = "编辑连接";
+"Verbindung zu {} fehlgeschlagen" = "连接到 {} 失败";
+"Verbindung zu {} getrennt" = "与 {} 的连接已断开";

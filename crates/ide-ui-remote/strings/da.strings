@@ -1,0 +1,25 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuller";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Ingen af dem må være tom, begynde med en bindestreg eller indeholde mellemrum eller @.";
+"Benutzer (leer: wie ssh)" = "Bruger (tom: som ssh)";
+"Entfernter Arbeitsbereich" = "Fjernarbejdsområde";
+"Frage von {}" = "Spørgsmål fra {}";
+"Host oder Benutzer ungültig" = "Ugyldig vært eller bruger";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Vært fra ~/.ssh/config eller en adresse";
+"Im Schlüsselbund sichern" = "Gem i nøglering";
+"Neu verbinden" = "Forbind igen";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Mappe dér (tom: hjemmemappe)";
+"Passwort (leer: unverändert)" = "Adgangskode (tom: uændret)";
+"Passwort (optional, im Schlüsselbund)" = "Adgangskode (valgfri, i nøglering)";
+"Passwort für {}" = "Adgangskode til {}";
+"Port (leer: wie ssh)" = "Port (tom: som ssh)";
+"Schließen" = "Luk";
+"Sichern" = "Gem";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminaler og agenter kører på den computer, ssh når på denne måde; fillisten og Git findes ikke dér.";
+"Unbekannter Host-Schlüssel bei {}" = "Ukendt værtsnøgle hos {}";
+"Verbinde mit {} …" = "Forbinder til {}…";
+"Verbinden" = "Opret forbindelse";
+"Verbindung bearbeiten" = "Rediger forbindelse";
+"Verbindung zu {} fehlgeschlagen" = "Forbindelsen til {} mislykkedes";
+"Verbindung zu {} getrennt" = "Forbindelsen til {} blev afbrudt";

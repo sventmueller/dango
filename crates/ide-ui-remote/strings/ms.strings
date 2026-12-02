@@ -1,0 +1,25 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Batal";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Kedua-duanya tidak boleh kosong, bermula dengan sempang atau mengandungi ruang atau @.";
+"Benutzer (leer: wie ssh)" = "Pengguna (kosong: seperti ssh)";
+"Entfernter Arbeitsbereich" = "Ruang Kerja Jauh";
+"Frage von {}" = "Soalan daripada {}";
+"Host oder Benutzer ungültig" = "Hos atau pengguna tidak sah";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Hos daripada ~/.ssh/config atau alamat";
+"Im Schlüsselbund sichern" = "Simpan dalam rantai kunci";
+"Neu verbinden" = "Sambung Semula";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Folder di sana (kosong: folder rumah)";
+"Passwort (leer: unverändert)" = "Kata Laluan (kosong: tidak berubah)";
+"Passwort (optional, im Schlüsselbund)" = "Kata Laluan (pilihan, dalam rantai kunci)";
+"Passwort für {}" = "Kata Laluan untuk {}";
+"Port (leer: wie ssh)" = "Port (kosong: seperti ssh)";
+"Schließen" = "Tutup";
+"Sichern" = "Simpan";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminal dan ejen berjalan pada komputer yang dicapai ssh dengan cara ini; senarai fail dan Git tiada di sana.";
+"Unbekannter Host-Schlüssel bei {}" = "Kunci hos tidak dikenali di {}";
+"Verbinde mit {} …" = "Menyambung ke {}…";
+"Verbinden" = "Sambung";
+"Verbindung bearbeiten" = "Edit Sambungan";
+"Verbindung zu {} fehlgeschlagen" = "Sambungan ke {} gagal";
+"Verbindung zu {} getrennt" = "Sambungan ke {} terputus";

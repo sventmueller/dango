@@ -12,7 +12,7 @@ use crate::session::{Reply, Session, reply};
 impl Session {
     /// The plugins of the marketplaces the project folder sees.
     pub fn plugins(&self) -> Reply<PluginList> {
-        let params = json!({"cwds": [self.shared.launch.cwd.to_string_lossy()]});
+        let params = json!({"cwds": [self.shared.launch.folder().to_string_lossy()]});
         self.shared.call(method::PLUGIN_LIST, params, None, reply::typed)
     }
 

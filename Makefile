@@ -28,7 +28,7 @@ lint: ## The compiler against its pin, one version everywhere, formatting, the w
 	cargo xtask rules
 	cargo deny --frozen check --hide-inclusion-graph bans licenses sources
 	cargo clippy --locked --workspace --all-targets -- -D warnings
-	cargo clippy --locked --package ide-app --package ide-ui-agent --package ide-ui-browser --package ide-ui-debug --package ide-ui-export --package ide-ui-factory --package ide-ui-git --package ide-ui-lsp --package ide-git --package ide-session --all-targets --features ide-app/selftest,ide-ui-agent/selftest,ide-ui-browser/selftest,ide-ui-debug/selftest,ide-ui-export/selftest,ide-ui-factory/selftest,ide-ui-git/selftest,ide-git/selftest,ide-ui-lsp/selftest,ide-session/selftest -- -D warnings
+	cargo clippy --locked --package ide-app --package ide-ui-agent --package ide-ui-browser --package ide-ui-debug --package ide-ui-export --package ide-ui-factory --package ide-ui-git --package ide-ui-lsp --package ide-ui-remote --package ide-git --package ide-session --all-targets --features ide-app/selftest,ide-ui-agent/selftest,ide-ui-browser/selftest,ide-ui-debug/selftest,ide-ui-export/selftest,ide-ui-factory/selftest,ide-ui-git/selftest,ide-git/selftest,ide-ui-lsp/selftest,ide-ui-remote/selftest,ide-session/selftest -- -D warnings
 	cargo clippy --locked --package ide-lsp --package ide-git --package ide-agent --package ide-predict --package ide-dap --package ide-thread --all-targets --features ide-lsp/fuzzing,ide-git/fuzzing,ide-agent/fuzzing,ide-predict/fuzzing,ide-dap/fuzzing,ide-thread/fuzzing -- -D warnings
 
 check: sweep lint ## sweep and lint, then the tests of the crates changed since the upstream branch and of those that depend on them, ALL=1 every test; needs no keychain, no window and no network

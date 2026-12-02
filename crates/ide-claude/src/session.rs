@@ -21,6 +21,7 @@ use std::time::{Duration, SystemTime};
 use ide_agent_core::{AgentSession, Core, END_GRACE, SendFailure, SessionState, WriteError, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
+use ide_core::path_map::PathMap;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{
     Answer as QuestionAnswer, Decision, EntryKind, ErrorKind, Lane, Notice, PermissionRequest, Thread, Update,
@@ -154,6 +155,8 @@ struct Shared {
     sign_in_reported: AtomicBool,
     /// Events that wait until the state lock is released.
     later: Mutex<Vec<Event>>,
+    /// The paths of a workspace on another machine, where the CLI runs.
+    there: Option<PathMap>,
     /// The longest any control request waits for its answer, in place of its own timeout.
     control_timeout: Option<Duration>,
 }
@@ -182,6 +185,7 @@ impl Session {
             next: AtomicU64::new(1),
             sign_in_reported: AtomicBool::new(false),
             later: Mutex::new(Vec::new()),
+            there: launch.there.clone(),
             control_timeout: launch.control_timeout,
         });
         let weak = Arc::downgrade(&shared);
@@ -249,7 +253,7 @@ impl Session {
             return Err(SessionError::Closed);
         }
         let uuid = input::uuid();
-        let line = input::user_frame(&message, &uuid).to_string();
+        let line = input::user_frame(&message, &uuid, self.shared.there.as_ref()).to_string();
         let changes = self
             .shared
             .lock_state()

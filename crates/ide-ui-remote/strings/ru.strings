@@ -1,0 +1,25 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Отменить";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Ни одно из них не может быть пустым, начинаться с дефиса или содержать пробелы или @.";
+"Benutzer (leer: wie ssh)" = "Пользователь (пусто: как в ssh)";
+"Entfernter Arbeitsbereich" = "Удалённая рабочая область";
+"Frage von {}" = "Вопрос от {}";
+"Host oder Benutzer ungültig" = "Недопустимый хост или пользователь";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Хост из ~/.ssh/config или адрес";
+"Im Schlüsselbund sichern" = "Сохранить в связке ключей";
+"Neu verbinden" = "Переподключить";
+"OK" = "ОК";
+"Ordner dort (leer: Home-Ordner)" = "Папка там (пусто: домашняя папка)";
+"Passwort (leer: unverändert)" = "Пароль (пусто: без изменений)";
+"Passwort (optional, im Schlüsselbund)" = "Пароль (необязательно, в связке ключей)";
+"Passwort für {}" = "Пароль для {}";
+"Port (leer: wie ssh)" = "Порт (пусто: как в ssh)";
+"Schließen" = "Закрыть";
+"Sichern" = "Сохранить";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Терминалы и агенты работают на компьютере, к которому так подключается ssh; список файлов и Git там недоступны.";
+"Unbekannter Host-Schlüssel bei {}" = "Неизвестный ключ хоста {}";
+"Verbinde mit {} …" = "Подключение к {}…";
+"Verbinden" = "Подключиться";
+"Verbindung bearbeiten" = "Изменить подключение";
+"Verbindung zu {} fehlgeschlagen" = "Не удалось подключиться к {}";
+"Verbindung zu {} getrennt" = "Подключение к {} прервано";

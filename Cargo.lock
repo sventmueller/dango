@@ -2069,6 +2069,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-ui-remote"
+version = "1.0.8"
+dependencies = [
+ "dispatch2",
+ "ide-core",
+ "ide-ui-common",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-i18n",
+ "term-remote",
+]
+
+[[package]]
 name = "ide-vim"
 version = "1.0.8"
 dependencies = [

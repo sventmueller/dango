@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use ide_core::path_map::PathMap;
 use ide_thread::Rewind;
 
 /// How much the model thinks before it answers.
@@ -29,6 +30,8 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// The folder the agent works in.
     pub cwd: PathBuf,
+    /// The paths of a workspace on another machine, where the agent runs; none on this Mac.
+    pub there: Option<PathMap>,
     /// The model, by alias or full name.
     pub model: Option<String>,
     /// The permission mode; new threads start in `default`, where the agent asks.
@@ -114,6 +117,7 @@ impl Launch {
             executable: executable.into(),
             env,
             cwd: cwd.into(),
+            there: None,
             model: None,
             permission_mode: Some("default".into()),
             effort: None,

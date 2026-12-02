@@ -1,0 +1,25 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "キャンセル";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "どちらも空にできず、ハイフンで始めることも、スペースや @ を含めることもできません。";
+"Benutzer (leer: wie ssh)" = "ユーザ(空欄: ssh の設定どおり)";
+"Entfernter Arbeitsbereich" = "リモートワークスペース";
+"Frage von {}" = "{} からの質問";
+"Host oder Benutzer ungültig" = "ホストまたはユーザが無効です";
+"Host, aus ~/.ssh/config oder eine Adresse" = "~/.ssh/config のホストまたはアドレス";
+"Im Schlüsselbund sichern" = "キーチェーンに保存";
+"Neu verbinden" = "再接続";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "向こうのフォルダ(空欄: ホームフォルダ)";
+"Passwort (leer: unverändert)" = "パスワード(空欄: 変更なし)";
+"Passwort (optional, im Schlüsselbund)" = "パスワード(オプション、キーチェーンに保存)";
+"Passwort für {}" = "{} のパスワード";
+"Port (leer: wie ssh)" = "ポート(空欄: ssh の設定どおり)";
+"Schließen" = "閉じる";
+"Sichern" = "保存";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "ターミナルとエージェントは、ssh がこの設定で接続するコンピュータで動作します。そこではファイルリストと Git は使えません。";
+"Unbekannter Host-Schlüssel bei {}" = "{} のホスト鍵が不明です";
+"Verbinde mit {} …" = "{} に接続中…";
+"Verbinden" = "接続";
+"Verbindung bearbeiten" = "接続を編集";
+"Verbindung zu {} fehlgeschlagen" = "{} への接続に失敗しました";
+"Verbindung zu {} getrennt" = "{} との接続が切れました";

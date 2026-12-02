@@ -26,6 +26,7 @@ pub mod mcp_servers;
 pub mod memory;
 pub mod panes;
 pub mod panic;
+pub mod path_map;
 pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;

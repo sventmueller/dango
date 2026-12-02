@@ -53,16 +53,16 @@ pub fn small_text(path: &Path) -> Option<String> {
 }
 
 /// The file at `full`, shown as `shown`, or its lines `lines`, as fenced text; one too large or not regular is
-/// named by its path instead.
-pub fn file(shown: &Path, full: &Path, lines: Option<(u32, u32)>) -> String {
+/// named as `named` instead.
+pub fn file(shown: &Path, full: &Path, named: &Path, lines: Option<(u32, u32)>) -> String {
     match (small_text(full), lines) {
         (Some(content), Some(range)) => fenced(
             &format!("{}:{}-{}", shown.display(), range.0, range.1),
             &lines_of(&content, range),
         ),
         (Some(content), None) => fenced(&shown.display().to_string(), &content),
-        (None, Some((first, last))) => format!("See lines {first}-{last} of {}.", full.display()),
-        (None, None) => format!("See {}.", full.display()),
+        (None, Some((first, last))) => format!("See lines {first}-{last} of {}.", named.display()),
+        (None, None) => format!("See {}.", named.display()),
     }
 }
 
@@ -87,16 +87,16 @@ mod tests {
         std::fs::write(dir.join("a.rs"), "one\ntwo\nthree\n").unwrap();
         let full = dir.join("a.rs");
         assert_eq!(
-            file(Path::new("a.rs"), &full, Some((2, 3))),
+            file(Path::new("a.rs"), &full, &full, Some((2, 3))),
             "a.rs:2-3\n```\ntwo\nthree\n```"
         );
         assert_eq!(
-            file(Path::new("a.rs"), &full, None),
+            file(Path::new("a.rs"), &full, &full, None),
             "a.rs\n```\none\ntwo\nthree\n\n```"
         );
         let missing = dir.join("missing.rs");
         assert_eq!(
-            file(Path::new("m"), &missing, Some((1, 2))),
+            file(Path::new("m"), &missing, &missing, Some((1, 2))),
             format!("See lines 1-2 of {}.", missing.display())
         );
         assert_eq!(fenced("x", "```"), "x\n````\n```\n````");
@@ -104,7 +104,10 @@ mod tests {
 
     #[test]
     fn only_a_regular_file_is_embedded() {
-        assert_eq!(file(Path::new("null"), Path::new("/dev/null"), None), "See /dev/null.");
+        assert_eq!(
+            file(Path::new("null"), Path::new("/dev/null"), Path::new("/dev/null"), None),
+            "See /dev/null."
+        );
         let dir = ide_core::testing::scratch("attach-regular");
         assert_eq!(small_text(&dir), None);
         let big = dir.join("big.txt");

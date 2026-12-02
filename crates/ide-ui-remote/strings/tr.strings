@@ -1,0 +1,25 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Vazgeç";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "İkisi de boş olamaz, kısa çizgiyle başlayamaz, boşluk veya @ içeremez.";
+"Benutzer (leer: wie ssh)" = "Kullanıcı (boş: ssh gibi)";
+"Entfernter Arbeitsbereich" = "Uzak Çalışma Alanı";
+"Frage von {}" = "{} soruyor";
+"Host oder Benutzer ungültig" = "Geçersiz sunucu veya kullanıcı";
+"Host, aus ~/.ssh/config oder eine Adresse" = "~/.ssh/config içinden sunucu veya bir adres";
+"Im Schlüsselbund sichern" = "Anahtar Zinciri’ne kaydet";
+"Neu verbinden" = "Yeniden Bağlan";
+"OK" = "Tamam";
+"Ordner dort (leer: Home-Ordner)" = "Oradaki klasör (boş: ana klasör)";
+"Passwort (leer: unverändert)" = "Parola (boş: değişmez)";
+"Passwort (optional, im Schlüsselbund)" = "Parola (isteğe bağlı, Anahtar Zinciri’nde)";
+"Passwort für {}" = "{} için parola";
+"Port (leer: wie ssh)" = "Port (boş: ssh gibi)";
+"Schließen" = "Kapat";
+"Sichern" = "Kaydet";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminaller ve aracılar ssh’nin bu şekilde ulaştığı bilgisayarda çalışır; orada dosya listesi ve Git yoktur.";
+"Unbekannter Host-Schlüssel bei {}" = "{} için bilinmeyen sunucu anahtarı";
+"Verbinde mit {} …" = "{} sunucusuna bağlanılıyor…";
+"Verbinden" = "Bağlan";
+"Verbindung bearbeiten" = "Bağlantıyı Düzenle";
+"Verbindung zu {} fehlgeschlagen" = "{} bağlantısı başarısız";
+"Verbindung zu {} getrennt" = "{} bağlantısı kesildi";

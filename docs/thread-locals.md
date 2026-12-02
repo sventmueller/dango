@@ -164,6 +164,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-common/src/workspace_host.rs` | `HOST` | the `WorkspaceHost` the UI crates of both apps reach workspaces through | install-once hook |
 | `crates/ide-ui-debug/src/host.rs` | `HOST` | the debugger's `Host` | install-once hook |
 | `crates/ide-ui-lsp/src/host.rs` | `HOST` | the language servers' `Host` | install-once hook |
+| `crates/ide-ui-remote/src/host.rs` | `HOST` | the remote workspaces' `Host` | install-once hook |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |
 | `crates/ide-ui-export/src/lib.rs` | `HOST` | the export's `Host` | install-once hook |
 | `crates/ide-ui-factory/src/host.rs` | `HOST` | the Leitstand's `Host` | install-once hook |

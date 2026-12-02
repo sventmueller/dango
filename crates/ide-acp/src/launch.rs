@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use ide_core::path_map::PathMap;
 use serde_json::Value;
 
 use crate::install::Installs;
@@ -39,6 +40,8 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// The project folder the session works in.
     pub cwd: PathBuf,
+    /// The paths of a workspace on another machine, where the agent runs; none on this Mac.
+    pub there: Option<PathMap>,
     /// The `_meta` of `session/new`.
     pub(crate) session_meta: Option<Value>,
     /// The agent's id of a session to load instead of starting a new one.
@@ -70,6 +73,7 @@ impl Launch {
             args,
             env,
             cwd: cwd.into(),
+            there: None,
             session_meta: None,
             resume: None,
             origin: Origin::Given,
@@ -129,15 +133,26 @@ impl Launch {
         Some(launch)
     }
 
+    /// The folder as the agent's machine names it.
+    pub(crate) fn folder(&self) -> PathBuf {
+        let there = self.there.as_ref().and_then(|map| map.to_there(&self.cwd));
+        there.unwrap_or_else(|| self.cwd.clone())
+    }
+
     /// Whether the agent may start: in a trusted workspace, or in another when it can skip the project's
     /// configuration.
     pub fn may_start(&self) -> bool {
         self.trusted || self.untrusted != Untrusted::Refused
     }
 
-    /// The MCP servers to hand over: none in a workspace that is not trusted.
+    /// The MCP servers to hand over: none in a workspace that is not trusted, and none to another machine, where their
+    /// programs are not and their variables would be readable.
     pub(crate) fn handed_servers(&self) -> &[crate::mcp::McpServerSpec] {
-        if self.trusted { &self.mcp_servers } else { &[] }
+        if self.trusted && self.there.is_none() {
+            &self.mcp_servers
+        } else {
+            &[]
+        }
     }
 
     /// The environment: the given one, with the variables that skip the project's configuration when the workspace
@@ -260,6 +275,9 @@ mod tests {
         );
         launch.trusted = true;
         assert_eq!(launch.handed_servers().len(), 1);
+        launch.there = Some(PathMap::new("/w", "/srv/app"));
+        assert!(launch.handed_servers().is_empty(), "none to another machine");
+        assert_eq!(launch.folder(), PathBuf::from("/srv/app"));
         assert!(launch.environment().is_empty());
         for preset in crate::register::PRESETS {
             let refused = preset.untrusted == Untrusted::Refused;

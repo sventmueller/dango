@@ -1,0 +1,25 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuler";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Aucun des deux ne peut être vide, commencer par un tiret ni contenir d’espaces ou de @.";
+"Benutzer (leer: wie ssh)" = "Utilisateur (vide : comme ssh)";
+"Entfernter Arbeitsbereich" = "Espace de travail distant";
+"Frage von {}" = "Question de {}";
+"Host oder Benutzer ungültig" = "Hôte ou utilisateur non valide";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Hôte de ~/.ssh/config ou une adresse";
+"Im Schlüsselbund sichern" = "Enregistrer dans le trousseau";
+"Neu verbinden" = "Reconnecter";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Dossier là-bas (vide : dossier de départ)";
+"Passwort (leer: unverändert)" = "Mot de passe (vide : inchangé)";
+"Passwort (optional, im Schlüsselbund)" = "Mot de passe (facultatif, dans le trousseau)";
+"Passwort für {}" = "Mot de passe pour {}";
+"Port (leer: wie ssh)" = "Port (vide : comme ssh)";
+"Schließen" = "Fermer";
+"Sichern" = "Enregistrer";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Les terminaux et les agents tournent sur l’ordinateur que ssh atteint ainsi ; la liste des fichiers et Git n’y sont pas disponibles.";
+"Unbekannter Host-Schlüssel bei {}" = "Clé d’hôte inconnue pour {}";
+"Verbinde mit {} …" = "Connexion à {}…";
+"Verbinden" = "Se connecter";
+"Verbindung bearbeiten" = "Modifier la connexion";
+"Verbindung zu {} fehlgeschlagen" = "Échec de la connexion à {}";
+"Verbindung zu {} getrennt" = "Connexion à {} perdue";

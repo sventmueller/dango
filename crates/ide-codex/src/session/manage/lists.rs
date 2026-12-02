@@ -77,14 +77,14 @@ impl Session {
     pub fn hooks(&self) -> Reply<Vec<Hooks>> {
         let params = match self.session_id() {
             Some(thread) => json!({"threadId": thread}),
-            None => json!({"cwds": [self.shared.launch.cwd.to_string_lossy()]}),
+            None => json!({"cwds": [self.shared.launch.folder().to_string_lossy()]}),
         };
         self.shared.call(method::HOOKS_LIST, params, None, data)
     }
 
     /// The permission profiles Codex offers for the project folder.
     pub fn permission_profiles(&self) -> Reply<Vec<PermissionProfile>> {
-        let params = json!({"cwd": self.shared.launch.cwd.to_string_lossy()});
+        let params = json!({"cwd": self.shared.launch.folder().to_string_lossy()});
         self.shared
             .all_pages(method::PERMISSION_PROFILE_LIST, params, REQUEST_TIMEOUT, data)
     }

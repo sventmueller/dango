@@ -24,6 +24,7 @@ mod integration;
 mod licenses;
 mod perf;
 mod release;
+mod remote_testbed;
 mod rules;
 mod seal;
 mod seed;
@@ -130,6 +131,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    worktrees, which then builds only its own crates; the post-checkout hook in
                                    xtask/hooks runs it for git worktree add, Claude Code's PreToolUse hook with --hook
                                    once per worktree, which it reads from the hook's input
+  remote-testbed up|down           make or remove the folder remote workspaces are tested against (E218), on the machine
+                                   IDE_REMOTE_TESTBED names as <host>:/opt/<name>; up changes nothing that is there
+                                   already, down removes only a folder with the testbed's marker
   rules                            fail for unlisted stateful statics, mem::forget, unguarded blocks, literal sizes,
                                    unseen thread failures, errors as String, and lookups of global state, calls into
                                    std::fs and .recv() calls past their ratchets in the app's AppKit code, for a
@@ -256,6 +260,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),
         "seed" => seed::seed(rest),
+        "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),
     }
 }

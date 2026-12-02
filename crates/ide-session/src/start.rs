@@ -152,6 +152,7 @@ fn claude_launch(
     launch.allow_bypass = true;
     launch.file_checkpoints = true;
     launch.trusted = common.trusted;
+    launch.there = term_remote::registry::path_map(&common.folder);
     launch
 }
 
@@ -192,6 +193,7 @@ fn codex(
     launch.resume = common.resume;
     launch.trusted = common.trusted;
     launch.shared = shared;
+    launch.there = term_remote::registry::path_map(&common.folder);
     if let Some(mode) = ide_codex::MODES
         .iter()
         .find(|m| Some(m.id) == common.choices.mode.as_deref())
@@ -240,6 +242,10 @@ fn acp(
 ) -> Result<Backend, LaunchError> {
     #[cfg(feature = "orders")]
     order::refuse(crate::PathKind::Acp, &common)?;
+    launch.there = term_remote::registry::path_map(&common.folder);
+    if term_remote::registry::bin_for(&common.folder).is_some() {
+        launch.mcp_servers.clear();
+    }
     launch.cwd = common.folder;
     launch.trusted = common.trusted;
     if common.resume.is_some() {

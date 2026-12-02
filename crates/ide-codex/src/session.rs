@@ -572,7 +572,7 @@ impl Session {
     /// The `input` items of `message`, built without the state's lock, as they read files and encode images.
     fn input(&self, message: &UserMessage) -> Vec<Value> {
         let images = self.shared.core.state().caps.images();
-        crate::prompt::input(message, images, &self.shared.launch.cwd)
+        crate::prompt::input(message, images, &self.shared.launch)
     }
 
     fn steer(&self, thread: &str, turn: &str, message: &UserMessage) -> Result<(), SessionError> {
