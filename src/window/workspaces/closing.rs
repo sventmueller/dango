@@ -264,6 +264,7 @@ pub(super) fn come_apart(cx: &AppContext) {
         }
     }
     for window in cx.windows().all() {
+        window.update_title();
         window.refresh_workspaces_panel();
     }
     crate::session::changed();

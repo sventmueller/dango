@@ -74,6 +74,20 @@ fn arrange(folders: [PathBuf; 4]) {
         c_window.close_tab(id);
     }
     workspaces::rename(&b_window, NAME);
+    let named = workspaces::title_bars(&b_window);
+    workspaces::rename(&b_window, "");
+    let reset = workspaces::title_bars(&b_window);
+    workspaces::rename(&b_window, NAME);
+    let folder_name = b.file_name().unwrap_or_default().to_string_lossy();
+    let all_show = |bars: &[(String, String)], name: &str| {
+        let path = crate::app::display_path(b);
+        !bars.is_empty() && bars.iter().all(|(title, below)| title == name && *below == path)
+    };
+    check(
+        "the title bar of every tab follows the workspace's name, an empty one going back to the folder's",
+        all_show(&named, NAME) && all_show(&reset, &folder_name),
+        format!("{named:?} → {reset:?}"),
+    );
     workspaces::show(&b_window);
     let (order, front) = b_window.workspace_folders();
     check(
@@ -132,6 +146,12 @@ fn came_back(folders: [PathBuf; 4]) {
         "the name the user gave a workspace comes back",
         workspaces::name_of(&b_window).as_deref() == Some(NAME),
         format!("{:?}", workspaces::name_of(&b_window)),
+    );
+    let bars = workspaces::title_bars(&b_window);
+    check(
+        "the title bar of every tab shows the name that came back",
+        !bars.is_empty() && bars.iter().all(|(title, _)| title == NAME),
+        format!("{bars:?}"),
     );
     check(
         "a workspace whose tabs all closed comes back with the welcome tab",
