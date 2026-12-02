@@ -1,10 +1,14 @@
-## Terminál
-- Ha egy ablak átméretezésekor egy terminál vissza van görgetve az előzményeiben, a Dango már nem omlik össze.
-- Ha egy program 64 KB-nál többet küld a vágólapra, már nem marad ott levágott rész; a Dango a teljes kérést figyelmen kívül hagyja.
-- Javítva egy ritka eset, amikor egy terminál görgetés vagy átméretezés után rövid ideig egy régebbi képernyőt mutatott.
+## Munkaterületek
+- Egy új oldalsávszimbólum a Fájlok felett felsorolja a munkaterületeket: mappaablakokat, amelyek a képernyőn egy helyen osztoznak. Egy kattintás az egyiket mutatja a másik helyett, miközben a többiben minden fut tovább; húzással átrendezhetők, a helyi menüvel pedig átnevezhetők, megjeleníthetők a Finderben, másolható az útvonaluk vagy eltávolíthatók. A „+” a legutóbbi mappákat kínálja.
+- Amíg a munkaterületek be vannak kapcsolva, a megnyitott mappa az előtérben lévő ablakhoz csatlakozik, és az utolsó lap bezárása megtartja a munkaterületet. A bezárógomb és a ⇧⌘W az egész csoportot bezárja. Indításkor minden csoport a saját sorrendjében és a saját neveivel tér vissza. A Beállítások ▸ Általános kikapcsolja a munkaterületeket, és a csoportokat külön ablakokra bontja.
 
 ## AI-lap
-- A Codexbe, vagy a Codexen keresztül egy MCP-kiszolgálóra való bejelentkezés most jelzi, hogy sikerült-e, és egy nyitott párbeszédablak az új állapotot mutatja.
+- A Codex megkapja a Claude fedőrétegeit: /btw a beszélgetést nem érintő mellékkérdéshez, /plugins piacterekkel, /hooks, /permissions, az automatikus memória a /memory alatt és a használat a /status alatt.
+- A Codex saját parancsai működnek az AI-lapon: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new és /diff.
+- Az OpenCode megkapja a /btw, /skills, /plugins parancsot frissítésekkel, a mentett engedélyeket, a szolgáltatóból való kijelentkezést, saját parancsait a / menüben, valamint a /compact, /fork, /rename, /archive, /delete és /undo parancsot.
+
+## Markdown
+- A formázósáv PDF, HTML és Word exportot kínál, és használható marad, amíg a dokumentum nem szerkeszthető.
 
 ## Git
-- A Dango pontosan úgy olvassa egy tároló `.git` fájlját, mint a Git, legfeljebb 1 MiB-ot belőle, és soha nem hivatkozáson keresztül, így egy előkészített tároló már nem veheti rá a Dangót, hogy gigabájtokat vagy a hivatkozás célfájlját olvassa.
+- Az oldalsáv Git szimbóluma mellette mutatja a változások számát, legfeljebb 9k+ értékig.

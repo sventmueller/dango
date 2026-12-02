@@ -1,10 +1,14 @@
-## Terminal
-- Das Ändern der Fenstergröße, während ein Terminal in seinem Verlauf zurückgescrollt ist, bringt Dango nicht mehr zum Absturz.
-- Schickt ein Programm mehr als 64 KB an die Zwischenablage, bleibt dort kein abgeschnittener Teil mehr zurück; Dango ignoriert die ganze Anfrage.
-- Ein seltener Fall, in dem ein Terminal nach dem Scrollen oder Ändern der Größe kurz einen älteren Bildschirm zeigte, ist behoben.
+## Arbeitsbereiche
+- Ein neues Seitenleisten-Symbol über Dateien listet die Arbeitsbereiche auf: Ordnerfenster, die sich einen Platz auf dem Bildschirm teilen. Ein Klick zeigt einen anstelle des anderen, während alles in den anderen weiterläuft; zum Umordnen ziehen, über das Kontextmenü umbenennen, im Finder zeigen, den Pfad kopieren oder entfernen. „+“ bietet zuletzt geöffnete Ordner an.
+- Solange Arbeitsbereiche aktiv sind, kommt ein geöffneter Ordner zum vordersten Fenster hinzu, und das Schließen des letzten Tabs behält den Arbeitsbereich. Der Schließen-Knopf und ⇧⌘W schließen die ganze Gruppe. Beim Start kehrt jede Gruppe in ihrer Reihenfolge und mit ihren Namen zurück. Einstellungen ▸ Allgemein schaltet Arbeitsbereiche aus und teilt Gruppen in eigene Fenster auf.
 
 ## AI-Tab
-- Die Anmeldung bei Codex oder über Codex bei einem MCP-Server meldet jetzt, ob sie geklappt hat, und ein offener Dialog zeigt den neuen Stand.
+- Codex bekommt die Overlays von Claude: /btw für eine Nebenfrage, die die Unterhaltung nicht berührt, /plugins mit Marktplätzen, /hooks, /permissions, das automatische Gedächtnis in /memory und die Nutzung in /status.
+- Die eigenen Befehle von Codex funktionieren im AI-Tab: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new und /diff.
+- OpenCode bekommt /btw, /skills, /plugins mit Updates, gespeicherte Berechtigungen, das Abmelden bei einem Anbieter, seine eigenen Befehle im /-Menü sowie /compact, /fork, /rename, /archive, /delete und /undo.
+
+## Markdown
+- Die Formatleiste bietet den Export als PDF, HTML und Word an und bleibt bedienbar, solange sich das Dokument nicht bearbeiten lässt.
 
 ## Git
-- Dango liest die `.git`-Datei eines Repositorys genau wie Git, höchstens 1 MiB davon und nie über einen Link, sodass ein präpariertes Repository Dango weder Gigabytes noch eine verlinkte Datei lesen lassen kann.
+- Das Git-Symbol der Seitenleiste zeigt daneben die Anzahl der Änderungen an, bis zu 9k+.

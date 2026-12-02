@@ -1,10 +1,14 @@
-## Pääte
-- Ikkunan koon muuttaminen, kun pääte on vieritetty taaksepäin historiassaan, ei enää kaada Dangoa.
-- Ohjelma, joka lähettää leikepöydälle yli 64 kt, ei enää jätä sinne katkaistua osaa; Dango ohittaa koko pyynnön.
-- Korjattu harvinainen tapaus, jossa pääte näytti vierityksen tai koon muuttamisen jälkeen hetken vanhemman näkymän.
+## Työtilat
+- Uusi sivupalkin symboli Tiedostot-symbolin yläpuolella luettelee työtilat: kansioikkunat, jotka jakavat yhden paikan näytöllä. Napsautus näyttää yhden toisen tilalla, ja kaikki muissa jatkaa toimintaansa; järjestä vetämällä ja käytä kontekstivalikkoa nimeämiseen uudelleen, näyttämiseen Finderissa, polun kopioimiseen tai poistamiseen. ”+” tarjoaa viimeisimmät kansiot.
+- Kun työtilat ovat käytössä, avaamasi kansio liittyy etummaiseen ikkunaan, ja viimeisen välilehden sulkeminen säilyttää työtilan. Sulkupainike ja ⇧⌘W sulkevat koko ryhmän. Käynnistyksessä jokainen ryhmä palaa järjestyksessään ja nimineen. Asetukset ▸ Yleiset poistaa työtilat käytöstä ja jakaa ryhmät omiksi ikkunoikseen.
 
 ## AI-välilehti
-- Kirjautuminen Codexiin tai Codexin kautta MCP-palvelimeen kertoo nyt, onnistuiko se, ja avoin valintaikkuna näyttää uuden tilan.
+- Codex saa samat peittokuvat kuin Claude: /btw sivukysymykseen, joka ei koske keskustelua, /plugins markkinapaikkoineen, /hooks, /permissions, automaattinen muisti kohdassa /memory ja käyttö kohdassa /status.
+- Codexin omat komennot toimivat AI-välilehdellä: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new ja /diff.
+- OpenCode saa /btw, /skills, /plugins päivityksineen, tallennetut luvat, uloskirjautumisen palveluntarjoajasta, omat komentonsa /-valikkoon sekä /compact, /fork, /rename, /archive, /delete ja /undo.
+
+## Markdown
+- Muotoilupalkki tarjoaa viennin PDF-, HTML- ja Word-muodossa ja pysyy käytettävänä, vaikka asiakirjaa ei voi muokata.
 
 ## Git
-- Dango lukee repositorion `.git`-tiedoston täsmälleen kuten Git, enintään 1 MiB ja ei koskaan linkin kautta, joten valmisteltu repositorio ei voi enää saada Dangoa lukemaan gigatavuja tai tiedostoa, johon linkki osoittaa.
+- Sivupalkin Git-symboli näyttää vieressään muutosten määrän, enintään 9k+.
