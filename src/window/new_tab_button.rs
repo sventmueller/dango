@@ -140,18 +140,27 @@ fn controller_of(cx: &crate::context::AppContext, window: &NSWindow) -> Option<R
 
 /// The "+" at the end of `window`'s tab bar, AppKit's own button.
 pub(super) fn plus_button(window: &NSWindow) -> Option<Retained<NSView>> {
-    fn find(view: &NSView) -> Option<Retained<NSView>> {
+    titlebar_view(window, b"NSTabBarNewTabButton", &|_| true)
+}
+
+/// The first of AppKit's views in `window`'s frame whose class's name ends with `class` and that `matches`.
+pub(super) fn titlebar_view(
+    window: &NSWindow,
+    class: &[u8],
+    matches: &dyn Fn(&NSView) -> bool,
+) -> Option<Retained<NSView>> {
+    fn find(view: &NSView, class: &[u8], matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
         // Key-value observing puts a prefix before the class's name.
-        if view.class().name().to_bytes().ends_with(b"NSTabBarNewTabButton") {
+        if view.class().name().to_bytes().ends_with(class) && matches(view) {
             return Some(objc2::Message::retain(view));
         }
-        view.subviews().iter().find_map(|child| find(&child))
+        view.subviews().iter().find_map(|child| find(&child, class, matches))
     }
     // SAFETY: Asking for the superview only reads; the frame view holds the content view while the window shows.
     let frame = window
         .contentView()
         .and_then(|content| unsafe { content.superview() })?;
-    find(&frame)
+    find(&frame, class, matches)
 }
 
 #[cfg(feature = "selftest")]
