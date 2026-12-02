@@ -56,9 +56,9 @@ impl WindowController {
     }
 
     /// Shows the window's tab bar while `tab` is not split, which then shows every document as a tab (E60), and hides
-    /// it while the panes' bars take its place or a workspace has no tab open (E202).
+    /// it while the panes' bars take its place.
     pub(in crate::window) fn sync_tab_bar(&self, tab: &TabWindow) {
-        let visible = !tab.panes.is_split() && !tab.is_empty();
+        let visible = !tab.panes.is_split();
         if tab
             .window
             .tabGroup()

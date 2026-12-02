@@ -177,7 +177,7 @@ define_class!(
             guarded(true, || match self.tab_of_window(window) {
                 Some(_) if workspaces::closes_group_instead(self, window) => false,
                 Some(tab) if self.is_last_tab() && self.keeps_workspace() => {
-                    self.empty_last_tab(&tab);
+                    self.close_last_tab(&tab);
                     false
                 }
                 Some(tab) => {
@@ -883,11 +883,14 @@ impl WindowController {
                 self.select_tab_by_id(id);
                 id
             }
-            None => {
-                let view = welcome::view(self.mtm(), self);
-                self.add_tab(TabKind::Welcome, None, t("Willkommen"), view)
-            }
+            None => self.add_welcome(),
         }
+    }
+
+    /// Opens a welcome page; its number.
+    fn add_welcome(&self) -> TabId {
+        let view = welcome::view(self.mtm(), self);
+        self.add_tab(TabKind::Welcome, None, t("Willkommen"), view)
     }
 }
 

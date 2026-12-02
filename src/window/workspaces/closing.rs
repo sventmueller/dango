@@ -1,6 +1,6 @@
 //! Closing workspaces: the window's close button and "Fenster schließen" close the whole group after one question
 //! about what its workspaces off screen would lose, and quit the app when it is the last window, as Tapa does; removing one from the list closes only it, and the next takes its
-//! place. Closing tabs never closes a workspace: without its last one it stays empty. Workspaces turned off,
+//! place. Closing tabs never closes a workspace: without its last one it shows the welcome tab. Workspaces turned off,
 //! every group comes apart into windows of their own.
 
 use std::rc::Rc;
@@ -147,7 +147,7 @@ impl WindowController {
         true
     }
 
-    /// Whether closing the window's last tab leaves the workspace open without a tab instead of closing it: while
+    /// Whether closing the window's last tab leaves the workspace open with the welcome tab instead of closing it: while
     /// workspaces are on, unless the window itself closes, by its close button, "Fenster schließen" or removing it.
     pub(in crate::window) fn keeps_workspace(&self) -> bool {
         super::enabled()
@@ -156,16 +156,16 @@ impl WindowController {
             && !self.context().session().is_quitting()
     }
 
-    /// Keeps the window of a workspace whose last document closed, without a tab: the sidebar stays, and the next
-    /// document opens there.
-    pub(in crate::window) fn stays_empty(&self, tab: &Rc<TabWindow>) {
-        tab.refresh();
-        self.sync_tab_bar(tab);
+    /// Shows the welcome page in `tab`, a workspace's only one, whose last document closed.
+    pub(in crate::window) fn welcome_in(&self, tab: &Rc<TabWindow>) {
+        self.open_into(tab, tab.panes.active(), || {
+            self.add_welcome();
+        });
         self.retitle_tabs(None);
     }
 
-    /// Closes every document of the window's last tab, as its close button asks, and keeps the window empty.
-    pub(in crate::window) fn empty_last_tab(&self, tab: &Rc<TabWindow>) {
+    /// Closes every document of the window's last tab, as its close button asks, which leaves the welcome page.
+    pub(in crate::window) fn close_last_tab(&self, tab: &Rc<TabWindow>) {
         let ids = crate::window::documents::ids_of(&tab.documents());
         let close: crate::window::documents::Close = Rc::new(|controller: &WindowController| {
             for id in controller.tab_ids() {
@@ -177,9 +177,9 @@ impl WindowController {
         }
     }
 
-    /// Puts an empty tab in the place of `closing`, the window's last tab, which closes with its window, so the
+    /// Puts the welcome tab in the place of `closing`, the window's last tab, which closes with its window, so the
     /// workspace stays.
-    pub(in crate::window) fn empty_in_place_of(&self, closing: &Rc<TabWindow>) {
+    pub(in crate::window) fn welcome_in_place_of(&self, closing: &Rc<TabWindow>) {
         let replacement = self.new_tab_window();
         replacement.window.setFrame_display(closing.window.frame(), false);
         let on_screen = closing.window.isVisible() && !self.is_away();
@@ -189,7 +189,7 @@ impl WindowController {
             replacement.window.makeKeyAndOrderFront(None);
             self.fit_sidebar(&replacement, collapsed);
         }
-        self.stays_empty(&replacement);
+        self.welcome_in(&replacement);
     }
 
     /// Closes a workspace off screen without asking, as its group closes: unsaved changes are let go.
