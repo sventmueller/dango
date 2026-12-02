@@ -71,6 +71,10 @@ impl Walk {
         tab_of(self.key).is_some_and(|tab| tab.probe().press_dialog_switch(label))
     }
 
+    fn choose(self, label: &str, title: &str) -> bool {
+        tab_of(self.key).is_some_and(|tab| tab.probe().choose_in_dialog(label, title))
+    }
+
     fn fill(self, placeholder: &str, text: &str) -> bool {
         tab_of(self.key).is_some_and(|tab| tab.probe().fill_dialog_field(placeholder, text))
     }

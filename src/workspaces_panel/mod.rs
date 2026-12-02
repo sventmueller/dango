@@ -130,7 +130,7 @@ define_class!(
     unsafe impl NSMenuDelegate for WorkspacesPanel {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
-            guarded((), || self.fill_context_menu(menu));
+            guarded((), || self.fill_context_menu(menu, self.ui().table.clickedRow()));
         }
     }
 

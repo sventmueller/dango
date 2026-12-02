@@ -45,9 +45,3 @@ pub use host::{Change, ContextItem, Host, Opened, State, all_views, find, instal
 use host::{forget, host, listener, next_id, option_as_meta, register};
 pub use input::chord_of;
 pub use view::TerminalView;
-
-/// The login shell's environment for an agent working in `folder`, waiting up to `wait` for it: in a remote workspace
-/// with the stand-ins of the programs there as its `PATH` (Tapa's E25).
-pub fn environment_for(folder: &std::path::Path, wait: std::time::Duration) -> Vec<(String, String)> {
-    term_remote::registry::environment(folder, ide_ui_common::workspace_host::environment(wait))
-}

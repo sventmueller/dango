@@ -321,11 +321,13 @@ fn at_acceptance(root: &Path, id: &OrderId, notices: usize) {
             .is_some_and(|(print, valid)| !print.is_empty() && *valid),
         format!("{:?}", seen.evidence),
     );
-    quiet(notices);
-    if seen.evidence.is_none() {
-        return give_up(SCENARIO, "the order has evidence to accept");
-    }
-    acceptance_tab(root.to_path_buf(), id.clone());
+    let (root, id, evidence) = (root.to_path_buf(), id.clone(), seen.evidence.is_some());
+    quiet(notices, move || {
+        if !evidence {
+            return give_up(SCENARIO, "the order has evidence to accept");
+        }
+        acceptance_tab(root, id);
+    });
 }
 
 /// The order's tab at acceptance offers "Bericht öffnen" and "Im Terminal öffnen" in its bar; the panel's row, the
@@ -389,21 +391,32 @@ fn open_terminal(tree: &Path, id: &OrderId, controller: &crate::window::WindowCo
     );
 }
 
-/// Neither a notification nor the activity that keeps the Mac awake reaches past the self-test (R12).
-fn quiet(notices: usize) {
-    let posted = ide_ui_common::notify::posted();
-    check(
-        "the order's notifications are counted but none reaches the user during the self-test",
-        !ide_ui_common::notify::may_post() && posted > notices,
-        format!("{} notifications counted", posted - notices),
-    );
-    let lock = crate::context::app().leitstand().wake_lock();
-    check(
-        "the wake lock is let go while the order waits for acceptance, and no activity kept the Mac awake",
-        lock.asked && !lock.requested && !lock.activity,
-        format!("{lock:?}"),
-    );
+/// Neither a notification nor the activity that keeps the Mac awake reaches past the self-test (R12); the order's
+/// notification and the release of the wake lock come after its evidence, so the checks wait for them.
+fn quiet(notices: usize, then: impl FnOnce() + 'static) {
+    let settled = move || {
+        let lock = crate::context::app().leitstand().wake_lock();
+        ide_ui_common::notify::posted() > notices && !lock.requested
+    };
+    helpers::wait_within(QUIET, settled, move |_| {
+        let posted = ide_ui_common::notify::posted();
+        check(
+            "the order's notifications are counted but none reaches the user during the self-test",
+            !ide_ui_common::notify::may_post() && posted > notices,
+            format!("{} notifications counted", posted - notices),
+        );
+        let lock = crate::context::app().leitstand().wake_lock();
+        check(
+            "the wake lock is let go while the order waits for acceptance, and no activity kept the Mac awake",
+            lock.asked && !lock.requested && !lock.activity,
+            format!("{lock:?}"),
+        );
+        then();
+    });
 }
+
+/// How long the order's notification and the release of its wake lock may take after its evidence.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// G2 from the order's tab: accepts the evidence whole and waits until the order is taken over and its worktree is
 /// gone.

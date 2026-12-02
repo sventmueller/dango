@@ -342,8 +342,25 @@ pub fn installed_presets() -> Vec<(usize, String)> {
     preset_agents()
         .into_iter()
         .enumerate()
-        .filter(|(_, (agent, _))| installed(agent))
+        .filter(|(_, (agent, _))| agent.offered() && installed(agent))
         .map(|(index, (agent, _))| (index, agent.name().to_string()))
+        .collect()
+}
+
+/// The agents of the "+" menu's presets in its order, each with whether it can be opened: it is there or can be
+/// installed.
+pub fn preset_menu_agents() -> Vec<(Agent, bool)> {
+    let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
+    let cwd = &ide_core::home();
+    preset_agents()
+        .into_iter()
+        .map(|(agent, acp)| {
+            let usable = !matches!(
+                ide_session::install::availability(&acp, env, cwd),
+                ide_session::install::Availability::Unavailable(_)
+            );
+            (agent, usable)
+        })
         .collect()
 }
 

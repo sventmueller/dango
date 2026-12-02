@@ -4711,7 +4711,6 @@ dependencies = [
  "splat-decoder",
  "splat-i18n",
  "term-config",
- "term-remote",
  "term-render",
  "term-session",
  "term-suggest",

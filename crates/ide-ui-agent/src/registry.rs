@@ -60,3 +60,49 @@ impl crate::Sessions for Local {
         drop(removed);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use ide_session::{AgentPath, Script, UserChoices};
+
+    use super::*;
+    use crate::Sessions;
+
+    fn scripted() -> Launch {
+        Launch::new(
+            AgentPath::Scripted(Script::new(Vec::new())),
+            std::env::temp_dir(),
+            Vec::new(),
+            UserChoices::default(),
+        )
+    }
+
+    #[test]
+    fn a_session_runs_in_the_registry_until_it_ends() {
+        let local = Local::new();
+        let session = local.start(scripted()).expect("the scripted session");
+        let mut reached = false;
+        assert!(local.with_driver(session, &mut |_| reached = true));
+        assert!(reached, "the driver of a running session is at hand");
+        local.end(session);
+        assert!(
+            !local.with_driver(session, &mut |_| unreachable!("the session ended")),
+            "an ended session has no driver"
+        );
+    }
+
+    #[test]
+    fn quitting_stops_every_session_and_a_flush_without_the_apps_registry_hands_nothing_on() {
+        let local = Local::new();
+        let first = local.start(scripted()).expect("the scripted session");
+        let second = local.start(scripted()).expect("the scripted session");
+        assert_ne!(first, second);
+        local.stop_all();
+        crate::host::tests::installed();
+        flush(first);
+        assert!(
+            local.registry.borrow().get(first).is_some(),
+            "stopping leaves the tabs their sessions"
+        );
+    }
+}

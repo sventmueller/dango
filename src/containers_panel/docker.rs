@@ -126,3 +126,85 @@ pub(crate) fn watch(
     .map_err(DockerError::NoThread)?;
     Ok(id)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc::channel;
+
+    use super::*;
+
+    /// A `docker` in `dir` that answers `ps`, fails `rm` in its own words, and prints two events.
+    fn stand_in(dir: &std::path::Path) -> Vec<(String, String)> {
+        let script = dir.join("docker");
+        std::fs::write(
+            &script,
+            "#!/bin/sh\ncase \"$3\" in\n  ps) echo \"web running in $PWD\" ;;\n  rm) echo 'no such container' >&2; exit 1 ;;\n  \
+             quiet) echo 'said on stdout'; exit 2 ;;\n  events) echo start; echo stop; echo 'daemon gone' >&2 ;;\nesac\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        vec![("PATH".to_string(), dir.to_string_lossy().into_owned())]
+    }
+
+    fn call(verb: &str, cwd: Option<&std::path::Path>) -> ide_docker::Command {
+        ide_docker::Command {
+            args: vec!["--context".into(), "default".into(), verb.into()],
+            cwd: cwd.map(std::path::Path::to_path_buf),
+        }
+    }
+
+    #[test]
+    fn a_call_answers_with_its_output_or_its_own_words_for_a_failure() {
+        let scratch = ide_core::testing::scratch("docker-run");
+        let env = stand_in(&scratch);
+        assert_eq!(
+            run(&call("ps", Some(&scratch)), &env).unwrap(),
+            format!("web running in {}\n", scratch.display())
+        );
+        let failed = run(&call("rm", None), &env).unwrap_err();
+        assert!(matches!(&failed, DockerError::Failed(said) if said == "no such container"));
+        assert_eq!(failed.explain(), "no such container");
+        let quiet = run(&call("quiet", None), &env).unwrap_err();
+        assert_eq!(
+            quiet.explain(),
+            "said on stdout",
+            "without words on stderr the output says why"
+        );
+    }
+
+    #[test]
+    fn without_docker_on_the_path_nothing_runs() {
+        let env = [("PATH".to_string(), "/nonexistent".to_string())];
+        assert!(program(&env).is_none());
+        let missing = run(&call("ps", None), &env).unwrap_err();
+        assert!(matches!(missing, DockerError::Missing));
+        assert_eq!(missing.explain(), t("Docker ist nicht installiert."));
+        assert!(matches!(
+            watch(&call("events", None), &env, |_| {}, |_| {}),
+            Err(DockerError::Missing)
+        ));
+        assert_eq!(
+            DockerError::TimedOut.explain(),
+            t("Docker hat nicht rechtzeitig geantwortet.")
+        );
+    }
+
+    #[test]
+    fn events_arrive_line_by_line_and_the_end_says_why() {
+        let scratch = ide_core::testing::scratch("docker-events");
+        let env = stand_in(&scratch);
+        let (lines, heard) = channel();
+        let (end, ended) = channel();
+        watch(
+            &call("events", None),
+            &env,
+            move |line| drop(lines.send(line.to_string())),
+            move |why| drop(end.send(why)),
+        )
+        .unwrap();
+        let why = ended.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(why, "daemon gone");
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["start", "stop"]);
+    }
+}

@@ -60,3 +60,38 @@ pub fn surface_point(camera: &term_session::ratty::Camera, view: (f64, f64), at:
     let (view, at) = ((view.0 as f32, view.1 as f32), [at.0 as f32, at.1 as f32]);
     surface::unproject(camera, view, view, at).map(|[x, y]| (f64::from(x), f64::from(y)))
 }
+
+#[cfg(test)]
+mod tests {
+    use term_session::ratty::{Camera, CameraKind};
+
+    use super::*;
+
+    fn camera(kind: CameraKind) -> Camera {
+        Camera {
+            kind,
+            ..Camera::default()
+        }
+    }
+
+    #[test]
+    fn a_point_of_the_view_finds_the_terminal_under_it_through_each_camera_and_the_band_twists_it() {
+        let view = (800.0, 400.0);
+        for kind in [CameraKind::Ortho, CameraKind::Persp] {
+            let (x, y) = surface_point(&camera(kind), view, (400.0, 200.0)).expect("the middle shows the terminal");
+            assert!((x - 400.0).abs() < 2.0 && (y - 200.0).abs() < 2.0, "{kind:?}: {x}, {y}");
+        }
+        let (x, y) =
+            surface_point(&camera(CameraKind::Mobius), view, (400.0, 200.0)).expect("the band is in the middle");
+        assert!(
+            (0.0..=800.0).contains(&x) && (0.0..=400.0).contains(&y),
+            "Mobius: {x}, {y}"
+        );
+        assert_eq!(surface_point(&camera(CameraKind::Ortho), view, (2.0, 2.0)), None);
+    }
+
+    #[test]
+    fn a_string_becomes_the_same_ns_string() {
+        assert_eq!(ns("Möbius ∞").to_string(), "Möbius ∞");
+    }
+}

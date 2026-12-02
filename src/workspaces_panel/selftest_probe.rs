@@ -45,6 +45,34 @@ impl WorkspacesPanel {
             .collect()
     }
 
+    /// The context menu of row `row`, as a right click on it opens it.
+    fn context_menu(&self, row: usize) -> Retained<NSMenu> {
+        let menu = NSMenu::new(self.mtm());
+        self.fill_context_menu(&menu, isize::try_from(row).unwrap_or(-1));
+        menu
+    }
+
+    /// The titles of the context menu of row `row`.
+    pub(crate) fn context_items(&self, row: usize) -> Vec<String> {
+        let menu = self.context_menu(row);
+        menu.itemArray()
+            .iter()
+            .filter(|item| !item.isSeparatorItem())
+            .map(|item| item.title().to_string())
+            .collect()
+    }
+
+    /// Chooses `title` in the context menu of row `row`, as the user does; whether it has that item.
+    pub(crate) fn press_context_item(&self, row: usize, title: &str) -> bool {
+        let menu = self.context_menu(row);
+        let index = menu.indexOfItemWithTitle(&ns(title));
+        if index < 0 {
+            return false;
+        }
+        menu.performActionForItemAtIndex(index);
+        true
+    }
+
     /// Whether the title row shows "+".
     pub(crate) fn has_plus(&self) -> bool {
         self.ui().header.arrangedSubviews().count() == 1

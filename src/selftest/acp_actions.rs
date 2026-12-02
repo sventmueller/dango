@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ide_thread::Status;
-use objc2_app_kit::{NSAlertSecondButtonReturn, NSControlStateValueOn};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSControlStateValueOn};
 
 use super::agent::{controller_of, tab_of};
 use super::agent_actions::{index_of, titles};
@@ -15,9 +15,9 @@ use super::{check, finish, give_up, give_up_saying, helpers};
 use ide_ui_agent::{AgentKey, TabMenu};
 
 const NAME: &str = "acp-actions";
-/// The overlays' commands the test agent's capabilities allow (E146), after its own.
-pub(crate) const ACP_LOCAL: [&str; 8] = [
-    "/status", "/export", "/mcp", "/memory", "/config", "/logout", "/btw", "/resume",
+/// The overlays' commands the test agent's capabilities allow (E146) and the work view, after its own.
+pub(crate) const ACP_LOCAL: [&str; 9] = [
+    "/status", "/export", "/mcp", "/memory", "/config", "/logout", "/btw", "/resume", "/tasks",
 ];
 const PROJECT: &str = "acp-actions-project";
 const REGISTRY: &str = include_str!("../../crates/ide-acp/tests/fixtures/registry.json");
@@ -167,7 +167,8 @@ fn permission(root: PathBuf, key: AgentKey) {
     );
 }
 
-/// A missing agent offers its installation; declining downloads nothing, and once it is there it starts again.
+/// A missing agent offers its installation; declining downloads nothing, an installation the network cannot serve
+/// says why, and once the agent is there it starts again.
 fn missing(root: PathBuf) {
     let Some(controller) = controller_of(&root) else {
         return give_up(NAME, "the folder's window is open");
@@ -193,16 +194,35 @@ fn missing(root: PathBuf) {
                     && tab.probe().problem_name() == Some("missing"),
                 format!("{:?}", answered()),
             );
-            ide_ui_agent::set_test_launch(test_launch(&root));
-            tab.retry();
+            answer_when_shown(NSAlertFirstButtonReturn, None);
+            tab.probe().install_agent();
             soon(
-                "the agent starts once it is there",
-                move || tab_of(key).is_some_and(|t| t.probe().is_live()),
-                move || {
-                    check("trying again starts an agent that is there now", true, "");
-                    crashed(root, key);
-                },
+                "an installation the self-test's network cannot serve fails",
+                move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("start")),
+                move || start_when_there(root, key),
             );
+        },
+    );
+}
+
+/// Once the agent is there, trying again starts it.
+fn start_when_there(root: PathBuf, key: AgentKey) {
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the AI tab is open");
+    };
+    check(
+        "an installation that cannot download says why instead of starting",
+        answered().last().map(String::as_str) == Some("OpenCode installieren?"),
+        format!("{:?}", answered()),
+    );
+    ide_ui_agent::set_test_launch(test_launch(&root));
+    tab.retry();
+    soon(
+        "the agent starts once it is there",
+        move || tab_of(key).is_some_and(|t| t.probe().is_live()),
+        move || {
+            check("trying again starts an agent that is there now", true, "");
+            crashed(root, key);
         },
     );
 }

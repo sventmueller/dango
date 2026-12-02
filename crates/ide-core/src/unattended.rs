@@ -19,3 +19,16 @@ pub fn is() -> bool {
 pub fn unset() {
     UNATTENDED.store(false, Ordering::Relaxed);
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn nobody_answers_from_set_until_unset() {
+        super::set();
+        assert!(super::is());
+        super::set();
+        assert!(super::is(), "setting twice keeps it");
+        super::unset();
+        assert!(!super::is());
+    }
+}

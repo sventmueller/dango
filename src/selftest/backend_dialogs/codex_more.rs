@@ -1,7 +1,8 @@
 //! Codex's overlays and commands of E203 against the stand-in app-server: `/btw` on a side thread, the plugins,
-//! the read-only hooks, permissions without rules, a goal set from the command line, and the actions that go to
-//! Codex's methods instead of the model.
+//! the read-only hooks, permissions without rules, a goal set from the command line, the apps, a feature switched
+//! on, the review of a commit, and the actions that go to Codex's methods instead of the model or ask first.
 
+use objc2_app_kit::NSAlertSecondButtonReturn;
 use splat_i18n::t;
 
 use super::{Then, WAIT, Walk};
@@ -80,7 +81,77 @@ fn goal(walk: Walk, then: Then) {
             walk.said(),
         );
         walk.dismiss();
-        actions(walk, then);
+        apps(walk, then);
+    });
+}
+
+fn apps(walk: Walk, then: Then) {
+    walk.open("/apps", "Slack", move || {
+        check(
+            "Codex's /apps lists the apps of every page with whether each is connected",
+            walk.shows("GitHub")
+                && walk.shows("Slack for Codex")
+                && walk.shows(t("Verbunden"))
+                && walk.sent(&[r#""method":"app/list""#]).len() >= 2,
+            walk.said(),
+        );
+        walk.dismiss();
+        features(walk, then);
+    });
+}
+
+fn features(walk: Walk, then: Then) {
+    walk.open("/experimental", "unified exec", move || {
+        let listed = walk.shows("web search request")
+            && walk.shows("beta")
+            && walk.shows(t("Gilt bis zum Ende dieser Sitzung."));
+        let on: &'static [&'static str] = &[
+            r#""method":"experimentalFeature/enablement/set""#,
+            r#""web_search_request":true"#,
+        ];
+        walk.change(
+            (on, "unified exec"),
+            || walk.switch("web search request eingeschaltet"),
+            move |done| {
+                check(
+                    "Codex's /experimental lists its features with their stage, and a switch turns one on for the session",
+                    listed && done,
+                    walk.said(),
+                );
+                walk.dismiss();
+                review(walk, then);
+            },
+        );
+    });
+}
+
+/// `/review` asks for what the chosen target needs, starts the review and closes as it runs in the conversation.
+fn review(walk: Walk, then: Then) {
+    walk.open("/review", t("Review starten"), move || {
+        let chose = walk.choose(t("Prüfen"), t("Ein Commit"));
+        let lacking = walk.press(t("Review starten")) && walk.shows(t("Der Commit fehlt."));
+        let filled = walk.fill(t("SHA des Commits"), "abc1234");
+        let started: &'static [&'static str] = &[r#""method":"review/start""#, r#""type":"commit""#, "abc1234"];
+        let before = walk.sent(started).len();
+        let pressed = walk.press(t("Review starten"));
+        let closed = move || {
+            crate::selftest::agent::tab_of(walk.key).is_some_and(|tab| tab.probe().open_overlay_command().is_none())
+        };
+        helpers::wait_within(
+            WAIT,
+            move || walk.sent(started).len() > before && closed(),
+            move |done| {
+                check(
+                    "Codex's /review names what a commit's review lacks, then starts it and closes",
+                    chose && lacking && filled && pressed && done,
+                    format!(
+                        "{chose} {lacking} {filled} {pressed} {:?}",
+                        walk.sent(&["review/start"])
+                    ),
+                );
+                actions(walk, then);
+            },
+        );
     });
 }
 
@@ -110,9 +181,52 @@ fn actions(walk: Walk, then: Then) {
                         compacted && renamed && walk.sent(&["turn/start", "/compact"]).is_empty(),
                         format!("{compacted} {renamed}"),
                     );
-                    then();
+                    asking(walk, then);
                 },
             );
+        },
+    );
+}
+
+/// Whether a window's notice says `text`.
+fn noticed(text: &str) -> bool {
+    crate::window::open_windows()
+        .iter()
+        .any(|window| window.notice().is_some_and(|notice| notice.contains(text)))
+}
+
+/// Sends `command` after arranging to decline the question it asks.
+fn declining(walk: Walk, command: &str) {
+    helpers::answer_when_shown(NSAlertSecondButtonReturn, None);
+    if let Some(tab) = crate::selftest::agent::tab_of(walk.key) {
+        tab.probe().type_and_send(command);
+    }
+}
+
+/// `/plan` says when this Codex cannot plan first; `/archive` and `/delete` ask first and end nothing declined.
+fn asking(walk: Walk, then: Then) {
+    let Some(tab) = crate::selftest::agent::tab_of(walk.key) else {
+        return crate::selftest::give_up_saying(walk.name, "the AI tab is open", "/plan");
+    };
+    let too_old = t("Diese Codex-Version kann das nicht.");
+    tab.probe().type_and_send("/plan");
+    helpers::wait_within(
+        WAIT,
+        move || noticed(too_old),
+        move |told| {
+            declining(walk, "/archive");
+            declining(walk, "/delete");
+            let asked = helpers::answered();
+            let was_asked = |question: &str| asked.iter().any(|message| message.contains(question));
+            check(
+                "/plan says this Codex cannot plan first, and /archive and /delete end nothing the user declined",
+                told && was_asked(t("Sitzung archivieren?"))
+                    && was_asked(t("Sitzung endgültig löschen?"))
+                    && walk.sent(&["thread/archive"]).is_empty()
+                    && walk.sent(&["thread/delete"]).is_empty(),
+                format!("{told} {asked:?}"),
+            );
+            then();
         },
     );
 }

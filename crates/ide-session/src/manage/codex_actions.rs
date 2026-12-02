@@ -199,7 +199,71 @@ impl Actions for CodexActions {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::mpsc::channel;
+
     use super::*;
+    use crate::agents::Agent;
+
+    /// A tab that keeps the prompts it was sent and the notices it showed.
+    #[derive(Default)]
+    struct Kept {
+        sent: RefCell<Vec<String>>,
+        told: RefCell<Vec<String>>,
+    }
+
+    impl ActionTab for Kept {
+        fn dispatch(&self, message: UserMessage) {
+            self.sent.borrow_mut().push(message.text);
+        }
+        fn notice(&self, text: &str) {
+            self.told.borrow_mut().push(text.to_string());
+        }
+    }
+
+    fn before_start(tab: &Rc<Kept>) -> CodexActions {
+        let tab: Rc<dyn ActionTab> = tab.clone();
+        let place = ActionPlace {
+            agent: Agent::Codex,
+            tab: Rc::downgrade(&tab),
+            thread_id: ThreadId::new(),
+            cwd: PathBuf::from("/p"),
+            forget: |_, _| unreachable!("nothing ended"),
+        };
+        CodexActions::new(None, place)
+    }
+
+    /// What `call` answered at once, the reason in words where it failed.
+    fn at_once<T: Send + 'static>(call: impl FnOnce(Done<T>)) -> Result<T, String> {
+        let (tx, rx) = channel();
+        call(Box::new(move |result: Result<T, Explained>| {
+            let _ = tx.send(result.map_err(|why| why.0));
+        }));
+        rx.try_recv().expect("an answer at once")
+    }
+
+    #[test]
+    fn before_codex_started_the_actions_that_need_it_say_so_and_init_still_asks_for_agents_md() {
+        let tab = Rc::new(Kept::default());
+        let actions = before_start(&tab);
+        let closed = failed(&SessionError::Closed).0;
+        assert_eq!(at_once(|done| actions.compact(done)), Err(closed.clone()));
+        assert_eq!(at_once(|done| actions.rename("notes", done)), Err(closed.clone()));
+        assert_eq!(at_once(|done| actions.archive(done)), Err(closed.clone()));
+        assert_eq!(at_once(|done| actions.delete(done)), Err(closed.clone()));
+        assert_eq!(at_once(|done| actions.fork(done)).err(), Some(closed.clone()));
+        assert_eq!(at_once(|done| actions.plan("first", done)), Err(closed.clone()));
+        assert_eq!(at_once(|done| actions.init(done)), Ok(()));
+        assert_eq!(*tab.sent.borrow(), [INIT]);
+        assert!(tab.told.borrow().is_empty());
+        drop(tab);
+        assert_eq!(
+            at_once(|done| actions.init(done)),
+            Err(closed),
+            "a closed tab takes no prompt"
+        );
+    }
 
     fn mode(name: &str, mode: Option<&str>) -> CollaborationMode {
         CollaborationMode {

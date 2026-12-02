@@ -141,7 +141,7 @@ fn field_has_keys(view: &crate::terminal::TerminalView) -> bool {
 }
 
 /// The text view of the input field of `view`.
-fn field_text(view: &crate::terminal::TerminalView) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
+pub(super) fn field_text(view: &crate::terminal::TerminalView) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
     let pane = pane_of(view)?;
     find_view(&pane, &|candidate| {
         candidate.class().name().to_bytes() == b"TermInputFieldText"

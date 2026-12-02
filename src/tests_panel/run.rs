@@ -237,7 +237,107 @@ pub(crate) fn stop(running: &Running) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+
+    const ENV: [(&str, &str); 1] = [("PATH", "/usr/bin:/bin")];
+
+    /// `script` run by `sh` in `root` as `tool` runs, with its results in `results` where it writes them there.
+    fn command(root: &Path, script: &str, results: Option<PathBuf>) -> ide_test::Command {
+        ide_test::Command {
+            program: "sh".into(),
+            args: vec!["-c".into(), script.into()],
+            cwd: root.to_path_buf(),
+            env: vec![("GREETING".into(), "hello".into())],
+            results,
+            files: vec![(root.join("conf/plugin.txt"), "written first".into())],
+        }
+    }
+
+    /// Reads the run of `tool` in `root` until it ends, as the panel's polls do: every report that changed, in order,
+    /// and the poll that saw the end.
+    fn poll_to_end(running: &mut Running, tool: Tool, root: &Path) -> (Vec<(usize, Report)>, Polled) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut reports = Vec::new();
+        loop {
+            let taken = running.look(tool, root).expect("no poll has the run");
+            assert!(running.look(tool, root).is_none(), "one poll at a time");
+            let mut polled = look(taken);
+            reports.append(&mut polled.reports);
+            if polled.ending.is_some() {
+                return (reports, polled);
+            }
+            running.progress = Some(std::mem::take(&mut polled.progress));
+            assert!(Instant::now() < deadline, "the run did not end");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn env() -> Vec<(String, String)> {
+        ENV.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
+    }
+
+    /// The last report of the test `name` among `reports`, in words.
+    fn last(reports: &[(usize, Report)], name: &str) -> String {
+        let found = reports.iter().rev().find(|(_, report)| report.id.name == name);
+        format!("{:?}", found.map(|(_, report)| report))
+    }
+
+    #[test]
+    fn a_run_is_read_from_its_output_as_it_goes() {
+        let root = ide_core::testing::scratch("tests-run-output");
+        let script = r#"cat conf/plugin.txt; echo " $GREETING"
+echo '     Running unittests src/lib.rs (/t/deps/sample-0123456789abcdef)'
+echo 'running 2 tests'
+echo 'test tests::adds ... ok'
+echo 'test tests::slow ... ignored'
+sleep 0.3"#;
+        let mut running = start(7, &command(&root, script, None), &env(), "cargo test", false).expect("the run");
+        let (reports, ended) = poll_to_end(&mut running, Tool::Cargo, &root);
+        assert_eq!(ended.key, 7);
+        assert_eq!(ended.ending, Some(Ending::Code(0)));
+        assert!(ended.tests.is_none(), "a run lists nothing");
+        let output = ended.output.expect("all it printed");
+        assert!(output.starts_with("written first hello\n"), "{output}");
+        assert!(last(&reports, "tests::adds").contains("Passed"), "{reports:?}");
+        assert!(last(&reports, "tests::slow").contains("Skipped"), "{reports:?}");
+    }
+
+    #[test]
+    fn a_run_with_a_results_file_is_read_from_it_in_whole_lines() {
+        let root = ide_core::testing::scratch("tests-run-file");
+        let results = root.join("results.jsonl");
+        let script = r#"printf '%s\n' '{"Action":"run","Package":"example.com/p","Test":"TestAdds"}' > results.jsonl
+printf '%s' '{"Action":"pass","Package":"example.com/p","Test":"TestAdds"' >> results.jsonl
+sleep 0.3
+printf '%s\n' ',"Elapsed":0}' >> results.jsonl
+sleep 0.3"#;
+        let mut running = start(8, &command(&root, script, Some(results)), &env(), "go test", false).expect("the run");
+        let (reports, ended) = poll_to_end(&mut running, Tool::Go, &root);
+        assert_eq!(ended.ending, Some(Ending::Code(0)));
+        assert!(!ended.restarted);
+        assert!(last(&reports, "TestAdds").contains("Passed"), "{reports:?}");
+    }
+
+    #[test]
+    fn a_listing_names_its_tests_once_it_ended_and_a_run_can_be_stopped() {
+        let root = ide_core::testing::scratch("tests-run-list");
+        let script = r#"echo '     Running unittests src/lib.rs (/t/deps/sample-0123456789abcdef)'
+echo 'tests::adds: test'
+echo 'tests::nested::inner: test'
+sleep 0.3"#;
+        let mut running = start(9, &command(&root, script, None), &env(), "cargo test --list", true).expect("the run");
+        let (reports, ended) = poll_to_end(&mut running, Tool::Cargo, &root);
+        assert!(reports.is_empty(), "a listing reports no outcomes");
+        let names: Vec<String> = ended.tests.expect("the tests").into_iter().map(|t| t.id.name).collect();
+        assert_eq!(names, ["tests::adds", "tests::nested::inner"]);
+
+        let mut endless = start(10, &command(&root, "sleep 30", None), &env(), "endless", false).expect("the run");
+        stop(&endless);
+        let (_, stopped) = poll_to_end(&mut endless, Tool::Cargo, &root);
+        assert_ne!(stopped.ending, Some(Ending::Code(0)), "a stopped run did not pass");
+    }
 
     #[test]
     fn a_program_is_found_on_the_path_a_child_sees() {

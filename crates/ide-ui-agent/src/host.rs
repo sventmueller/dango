@@ -174,8 +174,128 @@ pub fn state() -> Rc<crate::State> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::sync::Mutex;
+
     use super::*;
+
+    /// An app with only what every app has, which keeps what it is told.
+    #[derive(Default)]
+    pub(crate) struct Bare {
+        told: Mutex<Vec<String>>,
+    }
+
+    impl Bare {
+        fn tell(&self, what: String) {
+            self.told.lock().expect("what the app was told").push(what);
+        }
+    }
+
+    impl Host for Bare {
+        fn state(&self) -> Rc<crate::State> {
+            Rc::new(crate::State::default())
+        }
+        fn recent_output(&self, workspace: WorkspaceId) -> Option<(String, String)> {
+            let _ = workspace;
+            None
+        }
+        fn query_files(&self, _: WorkspaceId, query: &str, _: usize, answer: Box<dyn FnOnce(Vec<Hit>) + Send>) {
+            answer(vec![Hit {
+                path: query.to_string(),
+            }]);
+        }
+        fn open_terminal(&self, _: WorkspaceId, cwd: &Path) {
+            self.tell(format!("terminal {}", cwd.display()));
+        }
+        fn remember_claude_rules(&self, cwd: &Path) {
+            self.tell(format!("rules {}", cwd.display()));
+        }
+        fn turn_ended(&self, _: WorkspaceId, cwd: &Path) {
+            self.tell(format!("turn {}", cwd.display()));
+        }
+        fn trust(&self, _: WorkspaceId, folder: &Path) {
+            self.tell(format!("trust {}", folder.display()));
+        }
+        fn post_notice(&self, _: WorkspaceId, key: &str, title: &str, body: &str) {
+            self.tell(format!("notice {key} {title} {body}"));
+        }
+        fn agent_choice(&self, agent: &str) -> AgentChoice {
+            AgentChoice {
+                model: Some(agent.to_string()),
+                ..AgentChoice::default()
+            }
+        }
+        fn remember_choice(&self, agent: &str, choice: AgentChoice) {
+            self.tell(format!("choice {agent} {:?}", choice.model));
+        }
+        #[cfg(feature = "own-agent")]
+        fn agent_diagnostics(&self, _: &Path) -> Arc<dyn ide_agent::Diagnostics> {
+            unreachable!("no own agent in these tests")
+        }
+        #[cfg(feature = "own-agent")]
+        fn show_agent_settings(&self, _: MainThreadMarker) {}
+        #[cfg(feature = "checkpoints")]
+        fn git(&self) -> Option<ide_git::Git> {
+            None
+        }
+        #[cfg(feature = "checkpoints")]
+        fn unsaved_buffers(&self, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+            Vec::new()
+        }
+        #[cfg(feature = "checkpoints")]
+        fn take_back_buffers(&self, _: WorkspaceId, _: Vec<(PathBuf, Vec<u8>)>) {}
+    }
+
+    /// The app of the tests, installed once for the whole process.
+    pub(crate) fn installed() -> &'static (dyn Host + Sync) {
+        static BARE: OnceLock<Bare> = OnceLock::new();
+        install(BARE.get_or_init(Bare::default));
+        host()
+    }
+
+    #[test]
+    fn an_app_without_the_extras_of_one_app_does_without_them() {
+        let app = Bare::default();
+        let workspace = WorkspaceId::new(1);
+        let folder = Path::new("/p");
+        assert_eq!(app.editor_selection(workspace), None);
+        assert!(
+            app.starts_untrusted(),
+            "an untrusted folder starts without its configuration"
+        );
+        assert!(!app.refuses_trust(folder));
+        assert!(app.tab_windows(workspace).is_empty());
+        app.learned_models("codex", &[]);
+        app.show_changes(workspace);
+        app.reread_file(folder);
+        let _ = app.mcp_store();
+        assert!(
+            app.told.lock().expect("what the app was told").is_empty(),
+            "the defaults tell the app nothing"
+        );
+    }
+
+    #[test]
+    fn the_installed_app_is_the_one_the_tabs_reach() {
+        let app = installed();
+        assert!(std::ptr::eq(app, installed()), "installing again keeps the first app");
+        assert_eq!(app.agent_choice("claude").model.as_deref(), Some("claude"));
+        assert_eq!(app.recent_output(WorkspaceId::new(1)), None);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.query_files(
+            WorkspaceId::new(1),
+            "src/lib.rs",
+            5,
+            Box::new(move |hits| drop(tx.send(hits))),
+        );
+        assert_eq!(
+            rx.recv().expect("the hits"),
+            [Hit {
+                path: "src/lib.rs".into()
+            }]
+        );
+        assert!(state().tabs().is_empty(), "the state of a new app has no tabs");
+    }
 
     #[test]
     fn a_choice_keeps_only_what_the_user_picked() {
