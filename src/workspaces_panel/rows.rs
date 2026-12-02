@@ -4,9 +4,10 @@
 use std::path::PathBuf;
 
 use ide_ui_common::ui_size;
+use ide_ui_common::util::{activate, hide_from_voiceover, symbol_at, tinted};
 use ide_ui_common::workspace_host::WindowId;
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
     NSAccessibility, NSColor, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSStackViewGravity,
     NSTableView, NSUserInterfaceLayoutOrientation, NSView,
@@ -24,6 +25,8 @@ const ROW_HEIGHT: f64 = 38.0;
 const ROW_INSET: f64 = 4.0;
 /// The size of a row's status dot.
 const DOT: f64 = 7.0;
+/// The size of the ring around a row's status dot.
+const RING: f64 = 10.0;
 
 /// A workspace as its row shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,12 +106,7 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row, branch: Option<String>) -> 
     cell.addView_inGravity(&lines, NSStackViewGravity::Leading);
     let words = status_words(row.status);
     if let Some((colour, words)) = &words {
-        let dot = NSImageView::new(mtm);
-        dot.setImage(symbol("circle.fill", words).as_deref());
-        ui_size::follow_image_symbol(&dot, DOT);
-        dot.setContentTintColor(Some(colour));
-        dot.setToolTip(Some(&ns(words)));
-        cell.addView_inGravity(&dot, NSStackViewGravity::Trailing);
+        cell.addView_inGravity(&dot(mtm, colour, words), NSStackViewGravity::Trailing);
     }
     cell.setAccessibilityElement(true);
     cell.setAccessibilityRole(Some(crate::util::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
@@ -124,6 +122,30 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row, branch: Option<String>) -> 
     .join(", ");
     cell.setAccessibilityLabel(Some(&ns(&spoken)));
     cell.into_super()
+}
+
+/// The dot of `colour`, which means `words`, with a white ring on the emphasized selection.
+fn dot(mtm: MainThreadMarker, colour: &NSColor, words: &str) -> Retained<NSImageView> {
+    // AppKit draws a template white on the emphasized selection, whatever its tint: the ring needs that, the dot may not.
+    let ring = NSImageView::new(mtm);
+    ring.setImage(symbol("circle.fill", words).as_deref());
+    ui_size::follow_image_symbol(&ring, RING);
+    ring.setContentTintColor(Some(&NSColor::clearColor()));
+    ring.setToolTip(Some(&ns(words)));
+    let dot = NSImageView::new(mtm);
+    let colour = colour.retain();
+    ui_size::keep(&*dot, ui_size::Aspect::Symbol, move |dot: &NSImageView| {
+        let image = symbol_at("circle.fill", "", ui_size::scaled(DOT));
+        dot.setImage(image.map(|image| tinted(&image, &colour)).as_deref());
+    });
+    hide_from_voiceover(&dot);
+    dot.setTranslatesAutoresizingMaskIntoConstraints(false);
+    ring.addSubview(&dot);
+    activate([
+        dot.centerXAnchor().constraintEqualToAnchor(&ring.centerXAnchor()),
+        dot.centerYAnchor().constraintEqualToAnchor(&ring.centerYAnchor()),
+    ]);
+    ring
 }
 
 /// The second line of a row: the folder, shortened at home, and its branch.
