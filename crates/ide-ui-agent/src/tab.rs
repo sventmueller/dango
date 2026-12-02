@@ -1,6 +1,6 @@
 //! One agent tab: its session, the views showing it, and how session events reach them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use ide_ui_common::workspace_host::AgentStatus;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSColor, NSEvent, NSLayoutConstraint, NSStackView, NSView};
+use objc2_app_kit::{NSBitmapImageRep, NSColor, NSEvent, NSLayoutConstraint, NSStackView, NSView};
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
@@ -27,7 +27,7 @@ use super::suggest::Suggestions;
 use super::target::AgentTarget;
 use super::timeline::Timeline;
 use super::{overlay, ui};
-use ide_ui_common::util::{activate, auto_layout, guarded, main_soon};
+use ide_ui_common::util::{FlagGuard, activate, auto_layout, guarded, main_soon};
 use ide_ui_common::workspace_host::{Notices, TabDecor, TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -56,6 +56,8 @@ const FILL_PRIORITY: f32 = 255.0;
 
 pub(crate) struct RootIvars {
     key: AgentKey,
+    /// A picture of the view is being taken, which draws it instead of showing its layer's colour.
+    picturing: Cell<bool>,
 }
 
 define_class!(
@@ -75,6 +77,28 @@ define_class!(
                 NSColor::textBackgroundColor().setFill();
                 objc2_app_kit::NSBezierPath::fillRect(self.bounds());
             });
+        }
+
+        /// A colour of the layer costs nothing; a drawn one costs a backing store of the whole tab, kept while hidden.
+        #[unsafe(method(wantsUpdateLayer))]
+        fn wants_update_layer(&self) -> bool {
+            !self.ivars().picturing.get()
+        }
+
+        #[unsafe(method(updateLayer))]
+        fn update_layer(&self) {
+            guarded((), || {
+                if let Some(layer) = self.layer() {
+                    layer.setBackgroundColor(Some(&NSColor::textBackgroundColor().CGColor()));
+                }
+            });
+        }
+
+        #[unsafe(method(cacheDisplayInRect:toBitmapImageRep:))]
+        fn cache_display(&self, rect: NSRect, bitmap: &NSBitmapImageRep) {
+            let _picturing = FlagGuard::raise(&self.ivars().picturing);
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            let () = unsafe { msg_send![super(self), cacheDisplayInRect: rect, toBitmapImageRep: bitmap] };
         }
 
         /// A click on the composer's card that no control in it took, such as on its margin, goes into its text.
@@ -219,7 +243,10 @@ impl AgentTab {
         let (key, sessions) = agents.admit();
 
         let target = AgentTarget::new(mtm, key);
-        let this = AgentRoot::alloc(mtm).set_ivars(RootIvars { key });
+        let this = AgentRoot::alloc(mtm).set_ivars(RootIvars {
+            key,
+            picturing: Cell::new(false),
+        });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let root: Retained<AgentRoot> = unsafe { msg_send![super(this), init] };
         let header = Header::new(mtm, &target);

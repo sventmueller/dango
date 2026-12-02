@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 
 use ide_core::LockIgnoringPoison;
@@ -70,16 +70,18 @@ pub fn project_folder(cwd: &Path) -> String {
 /// A transcript's summary as it was read, with the length and time of change the file had then.
 type Summaries = HashMap<PathBuf, (u64, SystemTime, Option<PastSession>)>;
 
-/// The summaries read so far, by folder, so that a listing reads only the transcripts that changed since.
-static SUMMARIES: LazyLock<Mutex<HashMap<PathBuf, Summaries>>> = LazyLock::new(Mutex::default);
+/// The summaries read so far, by folder, so that a listing reads only the transcripts that changed since. A folder's
+/// lock is held while its transcripts are read, so listings at the same time read each of them once.
+static SUMMARIES: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<Summaries>>>>> = LazyLock::new(Mutex::default);
 
 /// The sessions saved for `cwd`, most recent first.
 pub fn list(config_dir: &Path, cwd: &Path) -> Vec<PastSession> {
     let folder = config_dir.join("projects").join(project_folder(cwd));
+    let summaries = Arc::clone(SUMMARIES.lock_ignoring_poison().entry(folder.clone()).or_default());
+    let mut known = summaries.lock_ignoring_poison();
     let Ok(entries) = std::fs::read_dir(&folder) else {
         return Vec::new();
     };
-    let mut known = SUMMARIES.lock_ignoring_poison().remove(&folder).unwrap_or_default();
     let mut read = Summaries::new();
     for path in entries
         .filter_map(Result::ok)
@@ -99,7 +101,7 @@ pub fn list(config_dir: &Path, cwd: &Path) -> Vec<PastSession> {
         read.insert(path, (length, modified, summary));
     }
     let mut sessions: Vec<PastSession> = read.values().filter_map(|(_, _, s)| s.clone()).collect();
-    SUMMARIES.lock_ignoring_poison().insert(folder, read);
+    *known = read;
     sessions.sort_by_key(|s| std::cmp::Reverse(s.modified));
     sessions
 }
@@ -490,6 +492,29 @@ mod tests {
         );
         std::fs::remove_file(folder.join("a.jsonl")).unwrap();
         assert_eq!(titles(list(&config, cwd)), [("b".to_string(), None)]);
+    }
+
+    #[test]
+    fn a_listing_takes_what_one_at_the_same_time_read() {
+        let config = scratch("list-together");
+        let cwd = Path::new("/work/together");
+        let folder = config.join("projects").join(project_folder(cwd));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("a.jsonl");
+        std::fs::write(&path, r#"{"type":"custom-title","customTitle":"On disk"}"#).unwrap();
+        let mut session = list(&config, cwd).remove(0);
+        let summaries = Arc::clone(SUMMARIES.lock_ignoring_poison().get(&folder).unwrap());
+        let mut reading = summaries.lock_ignoring_poison();
+        reading.clear();
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| list(&config, cwd));
+            let meta = std::fs::metadata(&path).unwrap();
+            session.title = Some("Read by the first".into());
+            reading.insert(path.clone(), (meta.len(), meta.modified().unwrap(), Some(session)));
+            drop(reading);
+            let titles: Vec<_> = second.join().unwrap().into_iter().map(|s| s.title).collect();
+            assert_eq!(titles, [Some("Read by the first".to_string())]);
+        });
     }
 
     #[test]

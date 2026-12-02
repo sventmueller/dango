@@ -37,6 +37,17 @@ enum Change {
 }
 
 impl Change {
+    /// The folders whose past sessions the change may alter.
+    fn touches(&self) -> Touched {
+        match self {
+            Change::Record { entry, .. } | Change::Upsert(entry) => {
+                entry.cwd.clone().map_or(Touched::All, Touched::One)
+            }
+            Change::Rename(..) | Change::Archive(..) | Change::Remove(_) => Touched::All,
+            Change::Bookmark(..) | Change::ReadBookmarks => Touched::None,
+        }
+    }
+
     fn thread(&self) -> Option<&ThreadId> {
         match self {
             Change::Record { entry, .. } | Change::Upsert(entry) => Some(&entry.id),
@@ -44,6 +55,29 @@ impl Change {
             Change::ReadBookmarks => None,
         }
     }
+}
+
+/// The folders a change may alter the past sessions of.
+#[derive(Debug, PartialEq)]
+enum Touched {
+    None,
+    One(PathBuf),
+    All,
+}
+
+/// Those of `known` whose past sessions `changes` may alter.
+fn touched(changes: &[Change], known: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let touches: Vec<Touched> = changes.iter().map(Change::touches).collect();
+    known
+        .into_iter()
+        .filter(|folder| {
+            touches.iter().any(|touch| match touch {
+                Touched::None => false,
+                Touched::One(cwd) => cwd == folder,
+                Touched::All => true,
+            })
+        })
+        .collect()
 }
 
 /// What the main thread keeps of the index and the bookmarks.
@@ -230,27 +264,29 @@ fn send(state: &crate::State) {
     s.writing.set(true);
     s.unwritten.fetch_add(1, Ordering::SeqCst);
     let (changes, unwritten) = (std::mem::take(&mut *s.waiting.borrow_mut()), s.unwritten.clone());
+    let folders = touched(&changes, s.past.borrow().keys().cloned());
     // The lane drops a job it has no room for, so the changes stay reachable to write them here then.
     let job = Arc::new(Mutex::new(Some(changes)));
     let queued = job.clone();
     let counted = unwritten.clone();
+    let refused = folders.clone();
     let sent = ide_core::lane::DISK.try_run(move || {
         let changes = queued.lock_ignoring_poison().take().unwrap_or_default();
         let marks = ide_core::lane::contained(|| apply(changes)).flatten();
         counted.fetch_sub(1, Ordering::SeqCst);
-        main_soon(move || written(&crate::host::state(), marks));
+        main_soon(move || written(&crate::host::state(), marks, folders));
     });
     if sent.is_err() {
         let changes = job.lock_ignoring_poison().take().unwrap_or_default();
         let marks = apply(changes);
         unwritten.fetch_sub(1, Ordering::SeqCst);
-        written(state, marks);
+        written(state, marks, refused);
     }
 }
 
-/// Takes in a written batch and the bookmarks it read: the panels and the folders' sessions `state` keeps are read
-/// again.
-fn written(state: &crate::State, marks: Option<BTreeSet<String>>) {
+/// Takes in a written batch and the bookmarks it read: the panels and the sessions of `folders`, which the batch may
+/// have altered, are read again.
+fn written(state: &crate::State, marks: Option<BTreeSet<String>>, folders: Vec<PathBuf>) {
     let s = &state.agent_panels.store;
     s.writing.set(false);
     let mut first = false;
@@ -258,7 +294,6 @@ fn written(state: &crate::State, marks: Option<BTreeSet<String>>) {
     if let Some(marks) = marks.filter(|_| !marked_since) {
         first = s.bookmarks.replace(Some(marks)).is_none();
     }
-    let folders: Vec<PathBuf> = s.past.borrow().keys().cloned().collect();
     if first {
         for tab in state.tabs() {
             tab.bookmarks_read(state);
@@ -327,4 +362,25 @@ fn apply(changes: Vec<Change>) -> Option<BTreeSet<String>> {
 /// The index opened once for a batch.
 fn index_of(index: &mut Option<ThreadIndex>) -> &mut ThreadIndex {
     index.get_or_insert_with(|| ThreadIndex::open(&ThreadIndex::default_dir()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_reads_only_the_folders_it_may_have_altered() {
+        let folders = || ["/a", "/b"].map(PathBuf::from);
+        let id = ThreadId::default;
+        let in_a = IndexEntry {
+            cwd: Some("/a".into()),
+            ..IndexEntry::of(
+                &ide_thread::Thread::new(id(), "claude", Path::new("/a")),
+                SystemTime::UNIX_EPOCH,
+            )
+        };
+        assert_eq!(touched(&[Change::Upsert(in_a)], folders()), [PathBuf::from("/a")]);
+        assert_eq!(touched(&[Change::Archive(id(), true)], folders()), folders());
+        assert!(touched(&[Change::Bookmark(id(), true), Change::ReadBookmarks], folders()).is_empty());
+    }
 }

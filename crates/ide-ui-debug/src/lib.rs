@@ -60,11 +60,12 @@ pub fn trust_changed(root: &Path) {
     }
 }
 
-/// `window` closes: its sessions stop, a launched program with them, an attached one let go.
-pub fn window_closed(window: Workspace) {
-    if let Some(panel) = panel::of(&window) {
+/// `window` closes: its sessions stop, a launched program with them, an attached one let go, and its panel goes.
+pub fn window_closed(state: &State, window: Workspace) {
+    if let Some(panel) = state.panels.of(window) {
         panel.end_all();
     }
+    state.panels.detach(window);
 }
 
 /// The Debug menu of the menu bar; `key` gives each command's shortcut.

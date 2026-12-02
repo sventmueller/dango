@@ -55,6 +55,8 @@ pub(crate) struct AgentPanel {
     reading: Cell<u64>,
     agents: agents::Agents,
     held: HeldReload,
+    /// A reading waits, as the panel was out of view or its workspace off the screen.
+    missed: Cell<bool>,
 }
 
 /// The agent panels of every window.
@@ -88,11 +90,16 @@ fn panel_by_key(state: &crate::State, key: usize) -> Option<Rc<AgentPanel>> {
     state.agent_panels.panels.borrow().iter().find(|p| p.id == key).cloned()
 }
 
+/// Lets go of the panel of `controller`'s window, which closes, among those `state` holds.
+pub(crate) fn detach(state: &crate::State, controller: &Workspace) {
+    (state.agent_panels.panels.borrow_mut()).retain(|p| p.controller.is_open() && p.controller != *controller);
+}
+
 /// Puts the Agents panel of the workspace's base path in place of the app's Agents page (`Host::show_agents_panel`).
 pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
-    (state.agent_panels.panels.borrow_mut()).retain(|p| p.controller.is_open() && p.controller != *controller);
+    detach(&state, controller);
     let Some(root) = controller.project_root() else { return };
     let panel = AgentPanel::new(&state, controller, root);
     let accessory = panel.agents.new_session_button();
@@ -108,7 +115,7 @@ pub(crate) fn refresh(state: &crate::State, controller: &Workspace) {
     let Some(panel) = panel_of(state, controller) else {
         return;
     };
-    if panel.held.holds(&panel.sessions) || panel.scheduled.replace(true) {
+    if panel.misses() || panel.scheduled.replace(true) {
         return;
     }
     let key = panel.id;
@@ -196,15 +203,18 @@ impl AgentPanel {
             reading: Cell::new(0),
             agents,
             held: HeldReload::default(),
+            missed: Cell::new(false),
         });
         let weak = Rc::downgrade(&panel);
-        HeldReload::watch(&panel.view, move || {
+        let came = move || {
             if let Some(panel) = weak.upgrade()
-                && panel.held.catch_up(&panel.sessions)
+                && (panel.held.catch_up(&panel.sessions) || panel.missed.get())
             {
                 panel.reload_soon(&crate::host::state());
             }
-        });
+        };
+        HeldReload::watch(&panel.view, came.clone());
+        crate::in_view::watch_view(&panel.view, came, None);
         panel.sessions_source.set_panel(panel.id);
         let scroll = scroll(mtm, &panel.sessions);
         panel.view.addArrangedSubview(&scroll);
@@ -224,8 +234,11 @@ impl AgentPanel {
     }
 
     /// `reload` with the files read on a worker thread, as the transcripts of a folder take long to read; the newest
-    /// reading wins.
+    /// reading wins. A panel out of view reads once it comes into view.
     fn reload_soon(&self, state: &crate::State) {
+        if self.misses() {
+            return;
+        }
         let reading = self.reading.get() + 1;
         self.reading.set(reading);
         let (key, root, archived) = (self.id, self.root.clone(), self.show_archived.get());
@@ -243,6 +256,13 @@ impl AgentPanel {
         if spawned.is_err() {
             self.reload(state);
         }
+    }
+
+    /// Whether a reading waits, because the panel is out of view; it then runs on coming back.
+    fn misses(&self) -> bool {
+        let away = crate::in_view::out_of_view(&self.sessions);
+        self.missed.set(away);
+        away
     }
 
     /// Shows `lists` with the open tabs `state` holds.

@@ -1,14 +1,11 @@
-## Arbeidsområder
-- Et nytt sidepanelsymbol over Filer viser arbeidsområdene: mappevinduer som deler ett sted på skjermen. Et klikk viser ett i stedet for et annet mens alt i de andre fortsetter å kjøre; dra for å endre rekkefølgen, og bruk lokalmenyen til å endre navn, vise i Finder, kopiere banen eller fjerne. «+» tilbyr nylige mapper.
-- Så lenge arbeidsområder er på, blir en mappe du åpner med i det fremste vinduet, og når siste fane lukkes, beholdes arbeidsområdet. Lukkeknappen og ⇧⌘W lukker hele gruppen. Ved oppstart kommer hver gruppe tilbake i sin rekkefølge og med sine navn. Innstillinger ▸ Generelt slår arbeidsområder av og deler gruppene i egne vinduer.
+## Minne
+- Dango trenger mindre minne med flere arbeidsområder og KI-faner: En fane i bakgrunnen beholder ikke lenger sin egen flate i full størrelse, og når et arbeidsområde lukkes, frigis panelene.
+
+## Varsler
+- Varsler kommer for hver fane som ikke er fremst, også mens Dango er den aktive appen. De nevner arbeidsområdet, fanen og hva som skjedde, for KI-faner, terminaler og arbeidsordrer.
 
 ## KI-fane
-- Codex får overleggene Claude har: /btw for et sidespørsmål som ikke berører samtalen, /plugins med markedsplasser, /hooks, /permissions, det automatiske minnet i /memory og bruk i /status.
-- Codex’ egne kommandoer virker i KI-fanen: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new og /diff.
-- OpenCode får /btw, /skills, /plugins med oppdateringer, lagrede tillatelser, utlogging fra en leverandør, egne kommandoer i /-menyen og /compact, /fork, /rename, /archive, /delete og /undo.
+- Å lime inn et stort bilde holder ikke lenger vinduet tilbake; en melding du sender i mellomtiden, går ut med bildet.
 
-## Markdown
-- Formatlinjen tilbyr eksport som PDF, HTML og Word og kan brukes mens dokumentet ikke kan redigeres.
-
-## Git
-- Git-symbolet i sidepanelet viser antall endringer ved siden av seg, opptil 9k+.
+## Arbeidsområder
+- Når du lukker den siste fanen i et arbeidsområde, åpnes velkomstfanen, og en mappe som blir med, beholder gruppens plass på skjermen.
