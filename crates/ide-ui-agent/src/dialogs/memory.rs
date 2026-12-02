@@ -1,5 +1,5 @@
 //! `/memory`: the instruction files the agent reads, opened or made in an editor tab, the folders it keeps memory in,
-//! and automatic memory switched on and off (E146).
+//! and automatic memory switched on and off.
 
 use std::path::{Path, PathBuf};
 
@@ -110,7 +110,7 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
     let path: PathBuf = path.to_path_buf();
     if exists {
         ide_ui_common::workspace_host::Files::open_file(&controller, &path);
-        tab.close_dialog();
+        tab.overlays.close(tab);
         return;
     }
     let opened = path.clone();
@@ -133,5 +133,5 @@ fn open_or_make(tab: &AgentTab, path: &Path, exists: bool) {
             }
         },
     );
-    tab.close_dialog();
+    tab.overlays.close(tab);
 }

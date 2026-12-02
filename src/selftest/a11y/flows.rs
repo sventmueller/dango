@@ -399,7 +399,11 @@ fn prompt(root: PathBuf) {
         return open_folder(root);
     };
     let key = tab.key;
-    let live = move || ide_ui_agent::all().into_iter().any(|t| t.key == key && t.is_live());
+    let live = move || {
+        ide_ui_agent::all()
+            .into_iter()
+            .any(|t| t.key == key && t.probe().is_live())
+    };
     wait_until(live, move |ok| {
         check("the test agent's session opens", ok, "");
         let Some(controller) = window_of(&root) else { return };

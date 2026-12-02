@@ -20,7 +20,7 @@ pub(crate) fn run() {
         let mut tabs = Vec::new();
         for entries in [1000, 10_000, 1000, 1000] {
             let tab = ide_ui_agent::open_replay(&controller).expect("replay tab");
-            tab.feed(&history(entries));
+            tab.probe().feed(&history(entries));
             if entries == 10_000 {
                 append_tools(&tab);
             }
@@ -58,7 +58,7 @@ fn append_tools(tab: &AgentTab) {
     let old = tab.timeline().count();
     let started = Instant::now();
     for n in 0..50 {
-        tab.feed(
+        tab.probe().feed(
             &json!({
                 "type":"assistant", "parent_tool_use_id":null, "uuid":format!("tool-message-{n}"),
                 "message":{"id":format!("tool-message-{n}"),"role":"assistant","content":[
@@ -89,17 +89,17 @@ fn frame(event: Value) -> String {
 }
 
 fn begin(tab: &AgentTab) {
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
     ));
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":"Start\n\n"}}),
     ));
     tab.timeline().scroll_to_end();
 }
 
 fn append(tab: &AgentTab, text: &str) {
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
     ));
 }

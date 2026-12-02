@@ -67,7 +67,9 @@ pub(crate) fn run() {
         soon(
             "the server opens its session",
             move || {
-                tab_of(key).is_some_and(|t| t.is_live() && t.acp_capabilities().is_some_and(|c| !c.modes.is_empty()))
+                tab_of(key).is_some_and(|t| {
+                    t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| !c.modes.is_empty())
+                })
             },
             move || menus(root, key),
         );
@@ -79,9 +81,9 @@ fn menus(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let modes = titles(&tab.menu(TabMenu::Mode));
-    let models = titles(&tab.menu(TabMenu::Model));
-    let slash = titles(&tab.menu(TabMenu::Slash));
+    let modes = titles(&tab.probe().menu(TabMenu::Mode));
+    let models = titles(&tab.probe().menu(TabMenu::Model));
+    let slash = titles(&tab.probe().menu(TabMenu::Slash));
     let sent = std::fs::read_to_string(log()).unwrap_or_default();
     check(
         "the OpenCode choice speaks its HTTP API, every request with the password of this start",
@@ -100,7 +102,7 @@ fn menus(root: PathBuf, key: AgentKey) {
             .all(|c| slash.iter().any(|s| s == c)),
         format!("{modes:?} {models:?} {slash:?}"),
     );
-    tab.type_and_send("list the files");
+    tab.probe().type_and_send("list the files");
     soon(
         "OpenCode asks to run the command",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -157,16 +159,16 @@ fn status(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("/status");
+    tab.probe().type_and_send("/status");
     soon(
         "/status fills",
         move || {
             tab_of(key)
-                .and_then(|t| t.dialog_texts())
+                .and_then(|t| t.probe().dialog_texts())
                 .is_some_and(|t| t.iter().any(|x| x == "HTTP v2"))
         },
         move || {
-            let texts = tab_of(key).and_then(|t| t.dialog_texts()).unwrap_or_default();
+            let texts = tab_of(key).and_then(|t| t.probe().dialog_texts()).unwrap_or_default();
             check(
                 "/status says OpenCode runs over its HTTP API, with its version",
                 texts.iter().any(|t| t.contains("2.2.6")),
@@ -174,7 +176,7 @@ fn status(key: AgentKey) {
             );
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Status);
             if let Some(tab) = tab_of(key) {
-                tab.dismiss_dialog();
+                tab.probe().dismiss_dialog();
             }
             let walk = super::backend_dialogs::Walk { name: NAME, key, log };
             super::backend_dialogs::opencode(walk, move || question(key));
@@ -187,7 +189,7 @@ fn question(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("ask me");
+    tab.probe().type_and_send("ask me");
     soon(
         "OpenCode asks a question",
         move || {
@@ -234,11 +236,13 @@ fn rewind(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let prompts = tab.entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
+    let prompts = tab
+        .probe()
+        .entry_ids(|kind| matches!(kind, ide_thread::EntryKind::UserMessage(_)));
     let Some(&last) = prompts.last().filter(|_| prompts.len() > 1) else {
         return give_up_saying(NAME, "a later prompt is in the conversation", format!("{prompts:?}"));
     };
-    if let Some(menu) = tab.rewind_menu_of(last) {
+    if let Some(menu) = tab.probe().rewind_menu_of(last) {
         menu.performActionForItemAtIndex(0);
     }
     soon(
@@ -260,7 +264,7 @@ fn rewind(key: AgentKey) {
                 .find(|l| l.contains("/revert/stage"))
                 .unwrap_or_default()
                 .to_string();
-            let text = tab_of(key).map(|t| t.composer_text()).unwrap_or_default();
+            let text = tab_of(key).map(|t| t.probe().composer_text()).unwrap_or_default();
             check(
                 "rewinding a later prompt has OpenCode revert before it without its files and gives the prompt back",
                 stage.contains(r#""files":false"#) && text == "ask me",

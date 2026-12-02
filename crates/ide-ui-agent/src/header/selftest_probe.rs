@@ -13,7 +13,7 @@ impl Header {
         tip.filter(|_| !self.remote.isHidden())
     }
 
-    /// The badge beside the title, while it shows.
+    /// The badge over the conversation, while it shows.
     pub(crate) fn badge(&self) -> Option<String> {
         (!self.badge.isHidden()).then(|| self.badge.stringValue().to_string())
     }

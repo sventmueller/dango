@@ -1,4 +1,4 @@
-//! The pieces an overlay's list is made of, the same in every overlay (E146): a section's head, a name with its
+//! The pieces an overlay's list is made of, the same in every overlay: a section's head, a name with its
 //! value, a line of text, a waiting line, and buttons whose action the open overlay keeps.
 
 use objc2::MainThreadMarker;

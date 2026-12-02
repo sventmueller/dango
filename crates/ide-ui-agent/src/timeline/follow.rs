@@ -246,7 +246,7 @@ impl Timeline {
 
     /// Whether some part of the window shows on screen; the display link does not fire while none does, as on a
     /// locked screen, and a glide would stop short of the end.
-    fn on_display(&self) -> bool {
+    pub(super) fn on_display(&self) -> bool {
         self.scroll
             .window()
             .is_some_and(|window| window.occlusionState().contains(NSWindowOcclusionState::Visible))

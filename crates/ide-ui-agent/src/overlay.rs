@@ -2,7 +2,7 @@
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSColor, NSLayoutAttribute, NSStackView, NSTextAlignment, NSView};
+use objc2_app_kit::{NSColor, NSLayoutAttribute, NSStackView, NSTextAlignment, NSTextField, NSView};
 use splat_i18n::{t, tf};
 
 use super::source::Problem;
@@ -18,15 +18,17 @@ fn centered(mtm: MainThreadMarker, views: &[&NSView]) -> Retained<NSStackView> {
     stack
 }
 
-/// What keeps the session from starting, and what the user can do about it.
-/// The states only an ACP agent has: not there, being installed, waiting for a sign-in.
+/// The overlay for a problem, and the line in it that says how far an installation got.
+pub(crate) type Shown = (Retained<NSStackView>, Option<Retained<NSTextField>>);
+
+/// The states only an agent beside Claude has: not there, being installed, waiting for a sign-in, ended on its own.
 fn acp_problem(
     mtm: MainThreadMarker,
     target: &AgentTarget,
     problem: &Problem,
     agent: &str,
-    methods: &[ide_acp::AuthMethod],
-) -> Option<Retained<NSStackView>> {
+    methods: &[ide_thread::AuthMethod],
+) -> Option<Shown> {
     let mut buttons: Vec<Retained<NSView>> = Vec::new();
     let (symbol, title, detail) = match problem {
         Problem::Missing(plan) => {
@@ -41,7 +43,7 @@ fn acp_problem(
                     )));
                     tf(
                         "Weder im PATH der Login-Shell noch von dieser App installiert. Installierbar ist Version {}.",
-                        &[&plan.version],
+                        &[plan.version()],
                     )
                 }
                 None => t("Weder im PATH der Login-Shell noch von dieser App installiert.").to_string(),
@@ -101,7 +103,8 @@ fn acp_problem(
     text.setAlignment(NSTextAlignment::Center);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
     let row = ui::row(mtm, 8.0, &refs);
-    Some(centered(mtm, &[&icon, &heading, &text, &row]))
+    let progress = matches!(problem, Problem::Installing(_)).then(|| text.clone());
+    Some((centered(mtm, &[&icon, &heading, &text, &row]), progress))
 }
 
 pub(crate) fn problem(
@@ -109,18 +112,22 @@ pub(crate) fn problem(
     target: &AgentTarget,
     problem: &Problem,
     agent: &str,
-    methods: &[ide_acp::AuthMethod],
-) -> Retained<NSStackView> {
-    if let Some(view) = acp_problem(mtm, target, problem, agent, methods) {
-        return view;
+    methods: &[ide_thread::AuthMethod],
+) -> Shown {
+    if let Some(shown) = acp_problem(mtm, target, problem, agent, methods) {
+        return shown;
     }
     let (symbol, title, detail) = match problem {
-        Problem::Untrusted => (
+        Problem::Untrusted(why) => (
+            "lock.shield",
+            t("Arbeitsbereich nicht vertraut").to_string(),
+            why.clone(),
+        ),
+        Problem::NotTrusted => (
             "lock.shield",
             t("Ordner nicht vertraut").to_string(),
             tf(
-                "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des \
-                 Projekts.",
+                "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts.",
                 &[agent],
             ),
         ),
@@ -128,8 +135,7 @@ pub(crate) fn problem(
             "lock.shield",
             t("Ordner nicht vertraut").to_string(),
             tf(
-                "{} startet nur in Ordnern, denen du vertraust. Diesem Ordner lässt sich nicht als Ganzes vertrauen, \
-                 weil er weit mehr als ein Projekt enthält; öffne den Projektordner selbst.",
+                "{} startet nur in Ordnern, denen du vertraust. Diesem Ordner lässt sich nicht als Ganzes vertrauen, weil er weit mehr als ein Projekt enthält; öffne den Projektordner selbst.",
                 &[agent],
             ),
         ),
@@ -137,8 +143,7 @@ pub(crate) fn problem(
             "exclamationmark.triangle",
             t("Claude Code nicht gefunden").to_string(),
             t(
-                "Installiere die Claude-Code-CLI, etwa mit „curl -fsSL https://claude.ai/install.sh | bash“, und \
-               versuche es dann erneut.",
+                "Installiere die Claude-Code-CLI, etwa mit „curl -fsSL https://claude.ai/install.sh | bash“, und versuche es dann erneut.",
             )
             .to_string(),
         ),
@@ -147,7 +152,7 @@ pub(crate) fn problem(
             t("Anmeldung nötig").to_string(),
             tf(
                 "Melde dich im Terminal mit „claude“ an; {} liest und speichert keine Zugangsdaten.",
-                &[&ide_core::identity::identity().name],
+                &[&ide_core::identity().name],
             ),
         ),
         Problem::Start(why) => (
@@ -155,13 +160,14 @@ pub(crate) fn problem(
             tf("{} ist nicht gestartet", &[agent]),
             tf("Fehler: {}", &[why]),
         ),
+        #[cfg(feature = "own-agent")]
         Problem::NoModel => (
             "key",
             t("Noch kein Modell").to_string(),
             t("Trag in den Einstellungen unter „Agent“ einen Anbieter mit Schlüssel ein und wähl ein Modell, oder richte Ollama oder LM Studio ein.").to_string(),
         ),
         Problem::Missing(_) | Problem::Installing(_) | Problem::AcpSignIn | Problem::Exited(_) => {
-            return centered(mtm, &[]);
+            return (centered(mtm, &[]), None);
         }
     };
     let icon = ui::icon(mtm, symbol, &title, 30.0, &NSColor::tertiaryLabelColor());
@@ -171,14 +177,23 @@ pub(crate) fn problem(
     let buttons = buttons(mtm, target, problem);
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
     let row = ui::row(mtm, 8.0, &refs);
-    centered(mtm, &[&icon, &heading, &text, &row])
+    (centered(mtm, &[&icon, &heading, &text, &row]), None)
 }
 
-/// What the user can do about `problem`: trust the folder, sign in, open the settings, or try again.
+/// What the user can do about `problem`: trust the workspace, sign in, or try again.
 fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Vec<Retained<NSView>> {
     let mut buttons: Vec<Retained<NSView>> = Vec::new();
     match problem {
-        Problem::Untrusted => {
+        Problem::Untrusted(_) => {
+            buttons.push(ui::view(&ui::button(
+                mtm,
+                t("Arbeitsbereich vertrauen"),
+                target,
+                sel!(ideAgentTrust:),
+                0,
+            )));
+        }
+        Problem::NotTrusted => {
             buttons.push(ui::view(&ui::button(
                 mtm,
                 t("Ordner vertrauen"),
@@ -187,6 +202,16 @@ fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Ve
                 0,
             )));
         }
+        #[cfg(feature = "own-agent")]
+        Problem::NoModel => {
+            for (title, action) in [
+                (t("Einstellungen öffnen"), sel!(ideAgentSettings:)),
+                (t("Erneut versuchen"), sel!(ideAgentRetry:)),
+            ] {
+                buttons.push(ui::view(&ui::button(mtm, title, target, action, 0)));
+            }
+        }
+        Problem::TooBroad => {}
         Problem::SignIn(_) => {
             buttons.push(ui::view(&ui::button(
                 mtm,
@@ -203,15 +228,6 @@ fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Ve
                 0,
             )));
         }
-        Problem::NoModel => {
-            for (title, action) in [
-                (t("Einstellungen öffnen"), sel!(ideAgentSettings:)),
-                (t("Erneut versuchen"), sel!(ideAgentRetry:)),
-            ] {
-                buttons.push(ui::view(&ui::button(mtm, title, target, action, 0)));
-            }
-        }
-        Problem::TooBroad => {}
         Problem::NotFound
         | Problem::Start(_)
         | Problem::Missing(_)

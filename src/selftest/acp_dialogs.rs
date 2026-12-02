@@ -56,7 +56,9 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 }
 
 fn texts(key: AgentKey) -> Vec<String> {
-    tab_of(key).and_then(|tab| tab.dialog_texts()).unwrap_or_default()
+    tab_of(key)
+        .and_then(|tab| tab.probe().dialog_texts())
+        .unwrap_or_default()
 }
 
 fn shows(key: AgentKey, text: &str) -> bool {
@@ -74,13 +76,13 @@ fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl F
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send(command);
+    tab.probe().type_and_send(command);
     soon("the overlay fills", move || shows(key, marker), then);
 }
 
 fn dismiss(key: AgentKey) {
     if let Some(tab) = tab_of(key) {
-        tab.dismiss_dialog();
+        tab.probe().dismiss_dialog();
     }
 }
 
@@ -98,7 +100,9 @@ pub(crate) fn run() {
         let key = tab.key;
         soon(
             "the ACP session opens",
-            move || tab_of(key).is_some_and(|t| t.is_live() && t.acp_capabilities().is_some_and(|c| c.fork)),
+            move || {
+                tab_of(key).is_some_and(|t| t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| c.fork))
+            },
             move || {
                 let sent = recorded();
                 check(
@@ -133,10 +137,10 @@ fn config(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let chosen = tab.choose_in_dialog("Modus", "Code") && tab.press_dialog_button("Übernehmen");
+        let chosen = tab.probe().choose_in_dialog("Modus", "Code") && tab.probe().press_dialog_button("Übernehmen");
         soon(
             "the agent takes the mode",
-            move || tab_of(key).is_some_and(|t| t.pills().1 == "Code"),
+            move || tab_of(key).is_some_and(|t| t.probe().pills().1 == "Code"),
             move || {
                 check(
                     "/config lists the agent's modes and options, and Apply sets one",
@@ -159,7 +163,7 @@ fn mcp(root: PathBuf, key: AgentKey) {
         );
         photo(&root, "agent-dialog-mcp-acp");
         check_shape(key, Function::Mcp);
-        let flipped = tab_of(key).is_some_and(|t| t.press_dialog_switch("docs eingeschaltet"));
+        let flipped = tab_of(key).is_some_and(|t| t.probe().press_dialog_switch("docs eingeschaltet"));
         soon(
             "the server is switched off for the project",
             move || shows(key, "Ausgeschaltet"),
@@ -175,11 +179,11 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let filled = tab.press_dialog_button("Hinzufügen …")
-        && tab.fill_dialog_field("docs", "web")
-        && tab.fill_dialog_field("npx -y docs-mcp", "sh -c web-mcp")
-        && tab.fill_dialog_field("NAME=Wert, NAME2=Wert", "TOKEN=geheim");
-    let added = tab.press_dialog_button("Hinzufügen");
+    let filled = tab.probe().press_dialog_button("Hinzufügen …")
+        && tab.probe().fill_dialog_field("docs", "web")
+        && tab.probe().fill_dialog_field("npx -y docs-mcp", "sh -c web-mcp")
+        && tab.probe().fill_dialog_field("NAME=Wert, NAME2=Wert", "TOKEN=geheim");
+    let added = tab.probe().press_dialog_button("Hinzufügen");
     soon(
         "the user's server is listed",
         move || shows(key, "web"),
@@ -209,10 +213,10 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
 /// the user's new one, without the project's server switched off.
 fn restart(root: PathBuf, key: AgentKey) {
     let before = recorded().matches("mcpServers: ").count();
-    let pressed = tab_of(key).is_some_and(|t| t.press_dialog_button("Sitzung neu starten"));
+    let pressed = tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Sitzung neu starten"));
     soon(
         "the session starts again",
-        move || recorded().matches("mcpServers: ").count() > before && tab_of(key).is_some_and(|t| t.is_live()),
+        move || recorded().matches("mcpServers: ").count() > before && tab_of(key).is_some_and(|t| t.probe().is_live()),
         move || {
             let sent = recorded();
             let last = sent
@@ -269,10 +273,10 @@ fn logout(key: AgentKey) {
     open(key, "/logout", "Abmelden", move || {
         check_shape(key, Function::Account);
         helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-        let pressed = tab_of(key).is_some_and(|t| t.press_dialog_button("Abmelden"));
+        let pressed = tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Abmelden"));
         soon(
             "the agent signs out and the session ends",
-            move || recorded().contains("logout") && tab_of(key).is_some_and(|t| !t.is_live()),
+            move || recorded().contains("logout") && tab_of(key).is_some_and(|t| !t.probe().is_live()),
             move || {
                 check(
                     "/logout asks first, signs out of the agent and ends its sessions",

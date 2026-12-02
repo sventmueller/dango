@@ -19,8 +19,8 @@ pub(crate) fn agents() -> Vec<(Agent, bool)> {
     let presets = AcpAgent::presets()
         .into_iter()
         .zip(ide_ui_agent::preset_menu())
-        .filter(|(agent, _)| agent.offered())
-        .map(|(agent, (_, usable))| (Agent::Acp(agent), usable));
+        .map(|(preset, (_, usable))| (Agent::of_thread(preset.id()), usable))
+        .filter(|(agent, _)| agent.offered());
     let own = (Agent::Own, ide_ui_agent::own_agent::default_choice().is_some());
     std::iter::once((Agent::Claude, true))
         .chain(presets)

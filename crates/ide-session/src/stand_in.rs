@@ -14,6 +14,12 @@ pub fn set_test_program(program: PathBuf) {
     *TEST_PROGRAM.lock_ignoring_poison() = Some(program);
 }
 
+/// Whether `program` is the self-test's stand-in for `claude`, which lives in the self-test's home and so may lie in
+/// the folder an agent is looked for from.
+pub(crate) fn is_test_program(program: &Path) -> bool {
+    TEST_PROGRAM.lock_ignoring_poison().as_deref() == Some(program)
+}
+
 /// The launch every ACP tab gets in the self-test.
 pub(crate) static TEST_LAUNCH: Mutex<Option<Option<ide_acp::Launch>>> = Mutex::new(None);
 

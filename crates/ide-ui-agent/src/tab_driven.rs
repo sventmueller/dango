@@ -1,7 +1,6 @@
-//! An AI tab on a session of the app's registry that it did not start, such as a work order's (B37b, E184): it
-//! shows the session from its feed, wears the order's badge, keeps mode and sandbox as the order set them, and sends
-//! what the user writes into the driver's queue. Closing it leaves the session running. A tab's own session on any
-//! path in the registry reaches it through the same feed, taken in as its events were when the tab ran it itself.
+//! How an agent tab takes in a session of the registry: its own, on any path, or one it did not start, such as a work
+//! order's (E184), which it shows from its feed, wearing the order's badge and keeping mode and sandbox as the order
+//! set them. The feed's first batch is the snapshot; the signals come with it.
 
 use std::rc::Rc;
 
@@ -11,12 +10,13 @@ use ide_thread::Change;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 use super::acp::Agent;
+use super::checkpoint::Checkpoint;
 use super::driven::{Attach, Driven};
 use super::source::{self, Problem, Source};
 use super::tab::AgentTab;
 
-/// Opens an AI tab on the running session `attach` names in `controller`'s window, or brings the window's tab on it
-/// to the front; `None` when the session is gone or has ended. `state` holds the AI tabs.
+/// Opens an agent tab on the running session `attach` names in `controller`'s workspace, or brings the tab on it
+/// to the front; `None` when the session is gone or has ended. `state` holds the agent tabs.
 pub fn attach(controller: &(impl AsWorkspace + ?Sized), state: &crate::State, attach: Attach) -> Option<Rc<AgentTab>> {
     let controller = &controller.as_workspace();
     let open = (state.agent_tabs.tabs.borrow().iter())
@@ -51,7 +51,7 @@ pub fn attach(controller: &(impl AsWorkspace + ?Sized), state: &crate::State, at
     Some(tab)
 }
 
-/// Hands the AI tabs on `session` what its driver published for them, after the runtime's flush of it; a tab on a
+/// Hands the agent tabs on `session` what its driver published for them, after the registry's flush of it; a tab on a
 /// session the registry let go shows it as ended.
 pub fn session_fed(state: &crate::State, session: SessionId) {
     let tabs: Vec<Rc<AgentTab>> = (state.agent_tabs.tabs.borrow().iter())
@@ -71,14 +71,17 @@ impl AgentTab {
 
     /// The registry's session the tab follows.
     pub(crate) fn driven_session(&self) -> Option<SessionId> {
-        self.state.borrow().source().driven().map(Driven::session)
+        self.state.borrow().source().driven().map(Driven::id)
     }
 
     /// The registry's session whose feed the tab takes in: one it follows, or its own.
     fn fed_session(&self) -> Option<SessionId> {
         let state = self.state.borrow();
-        let source = state.source();
-        source.driven().or_else(|| source.tab_session()).map(Driven::session)
+        state
+            .source()
+            .tab_session()
+            .or_else(|| state.source().driven())
+            .map(Driven::id)
     }
 
     /// Takes in what the session's feed holds for the tab: the snapshot first, then the changes since.
@@ -90,6 +93,11 @@ impl AgentTab {
         let Some(driven) = self.state.borrow().source().driven().cloned() else {
             return;
         };
+        self.take_driven_feed(&driven);
+    }
+
+    /// Takes in what a session the tab did not start reported since the last time.
+    fn take_driven_feed(&self, driven: &Driven) {
         let Some(batch) = driven.take() else {
             self.refresh();
             return;
@@ -98,8 +106,8 @@ impl AgentTab {
         let ended = (batch.signals.iter()).any(|signal| matches!(signal, Signal::Ended { .. }));
         for signal in &batch.signals {
             match signal {
-                Signal::Failed { message, .. } => ide_ui_common::diag::report("an order's session", message),
-                Signal::AnswerFailed { message, .. } => ide_ui_common::diag::report("answering a request", message),
+                Signal::Failed { message, .. } => ide_core::diag::report("an order's session", message),
+                Signal::AnswerFailed { message, .. } => ide_core::diag::report("answering a request", message),
                 _ => {}
             }
         }
@@ -140,23 +148,32 @@ impl AgentTab {
     }
 
     /// Notes in `heard` what `signal` of the tab's own session on `path` means, and hands on at once what concerns the
-    /// message the driver took.
+    /// message the driver took and the end of a sign-in.
     fn hear(&self, signal: Signal, path: PathKind, heard: &mut Heard) {
         match signal {
             Signal::Capabilities => heard.learned = true,
-            Signal::RemoteControl => heard.remote = true,
-            Signal::SignIn { server, outcome } => super::dialogs::signed_in(self, server.as_deref(), outcome),
+            Signal::RemoteControl => {
+                heard.remote = true;
+                self.codex_remote.heard();
+            }
             Signal::Failed {
                 kind: FailureKind::RewindRejected(why),
                 ..
             } => heard.refused = Some(why),
-            Signal::Failed { message, kind } => heard.problem = problem_of(self, path, message, &kind),
+            Signal::Failed { message, kind } => heard.problem = self.problem_of(path, message, &kind),
+            Signal::SignIn { server, outcome } => super::dialogs::signed_in(self, server.as_deref(), outcome),
+            #[cfg(feature = "own-agent")]
             Signal::RuleAdded(rule) => crate::own_agent::add_rule(&self.cwd, rule),
+            #[cfg(feature = "checkpoints")]
             Signal::Delivered { turn, sent, checkpoint } => self.went_out(turn, sent.map_err(Explained), checkpoint),
+            #[cfg(not(feature = "checkpoints"))]
+            Signal::Delivered { turn, sent } => self.went_out(turn, sent.map_err(Explained), None),
+            #[cfg(feature = "checkpoints")]
             Signal::CheckpointFinished { started, finished, .. } => {
                 self.state.borrow_mut().checkpoint_finished(&started, &finished);
             }
-            Signal::CheckpointFailed { message, .. } => ide_ui_common::diag::report("checkpoint of a turn", message),
+            #[cfg(feature = "checkpoints")]
+            Signal::CheckpointFailed { message, .. } => ide_core::diag::report("checkpoint of a turn", message),
             Signal::TurnEnded(end) => self.went_out(end.turn, Err(super::driven::gone()), None),
             Signal::Ended { stderr } => {
                 let handed = self.state.borrow().handed_turn();
@@ -169,10 +186,25 @@ impl AgentTab {
         }
     }
 
+    /// What a failure the session on `path` reports, in the words `message`, means for the tab.
+    fn problem_of(&self, path: PathKind, message: String, kind: &FailureKind) -> Option<Problem> {
+        match path {
+            PathKind::Claude | PathKind::Replay => source::problem_of(kind),
+            PathKind::Codex | PathKind::OpenCode => Some(Problem::Start(message)),
+            PathKind::Acp => self.launcher.acp_problem(self, message, kind),
+            #[cfg(feature = "own-agent")]
+            PathKind::Own => {
+                ide_core::diag::report("the own agent", message);
+                None
+            }
+            PathKind::Scripted => None,
+        }
+    }
+
     /// Takes in what the tab's own Claude session, or the recording that plays instead, reported.
     fn take_claude(&self, heard: Heard, thread: std::sync::Arc<ide_thread::Thread>, changes: &[Change]) {
         if let Some(why) = heard.refused {
-            self.rewind_refused(&why);
+            crate::rewind::rewind_refused(self, &why);
             return;
         }
         if heard.learned {
@@ -191,17 +223,16 @@ impl AgentTab {
         }
     }
 
-    /// Takes in what the tab's own session on another path than Claude reported: Codex, OpenCode, ACP or the own
-    /// agent.
+    /// Takes in what the tab's own session on another path than Claude reported: Codex, OpenCode or ACP.
     fn take_other(&self, heard: Heard, thread: std::sync::Arc<ide_thread::Thread>, changes: &[Change]) {
         if heard.learned {
             self.state.borrow_mut().learn();
-            let codex = self.state.borrow().source().codex();
-            if let Some(session) = codex {
-                crate::codex::remember_threads(&session, &self.cwd);
+            let handle = self.state.borrow().source().handle();
+            if let Some(handle) = handle {
+                ide_session::history::remember_threads(&handle, &self.cwd);
             }
             if self.agent.is_acp() {
-                self.acp_apply_choice();
+                crate::acp::acp_apply_choice(self);
                 self.send_queued();
             }
         }
@@ -210,9 +241,6 @@ impl AgentTab {
         }
         self.absorb(thread, changes);
         super::dialogs::requests_changed(self);
-        if heard.remote {
-            self.codex_remote_heard();
-        }
         if heard.learned {
             self.refresh();
             super::dialogs::session_ready(self);
@@ -220,16 +248,16 @@ impl AgentTab {
         } else if heard.remote {
             self.refresh_remote();
         }
-        self.codex_move_if_idle();
         if let Some(stderr) = heard.ended {
-            self.acp_ended(&stderr);
+            self.launcher.acp_ended(self, &stderr);
         }
+        self.codex_remote.move_if_idle(self);
     }
 
     /// The message the driver took for `turn` went out with `checkpoint` taken before it, or did not: the agent
     /// refused it, or the turn or the session ended before it went out. A message that went out before is left alone.
     /// A message of an agent that gives prompts no id keeps the app's own, which the checkpoint is kept under (I6).
-    fn went_out(&self, turn: TurnId, sent: Result<Option<String>, Explained>, checkpoint: Option<ide_git::Checkpoint>) {
+    fn went_out(&self, turn: TurnId, sent: Result<Option<String>, Explained>, checkpoint: Option<Checkpoint>) {
         let Some(message) = self.state.borrow_mut().take_handed(turn) else {
             return;
         };
@@ -238,7 +266,7 @@ impl AgentTab {
             .clone()
             .filter(|_| super::actions::app_ids(&self.agent));
         if sent.is_err() {
-            self.not_sent(&message);
+            self.launcher.not_sent(self, &message);
         }
         self.state.borrow_mut().delivering(&message);
         self.delivered(&message.text, sent.map(|id| id.or(app_id)), checkpoint);
@@ -258,18 +286,4 @@ struct Heard {
     refused: Option<String>,
     /// The end of the agent's error output, once its process ended.
     ended: Option<String>,
-}
-
-/// What a failure the session of `tab` on `path` reports, in the words `message`, means for the tab.
-fn problem_of(tab: &AgentTab, path: PathKind, message: String, kind: &FailureKind) -> Option<Problem> {
-    match path {
-        PathKind::Claude | PathKind::Replay => source::problem_of(kind),
-        PathKind::Codex | PathKind::OpenCode => Some(Problem::Start(message)),
-        PathKind::Acp => tab.acp_problem(message, kind),
-        PathKind::Own => {
-            ide_ui_common::diag::report("the own agent", message);
-            None
-        }
-        PathKind::Scripted => None,
-    }
 }

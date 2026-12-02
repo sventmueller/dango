@@ -95,11 +95,11 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
         }
         TabKind::Agent => {
             let key = key?;
-            ide_ui_agent::of_window(controller)
+            ide_ui_agent::of_workspace(controller)
                 .into_iter()
                 .find(|tab| tab.tab_key() == key)
                 .and_then(|tab| tab.session_id())
-                .and_then(|session| Tab::new(&ide_ui_agent::KeptSession { session }))
+                .and_then(|session| Tab::new(&crate::agent_tab::KeptAgent(ide_ui_agent::KeptSession { session })))
         }
         TabKind::Console => crate::debug::console_of_tab(controller, id)
             .and_then(|(title, history)| Tab::new(&crate::debug::KeptConsole { title, history })),
@@ -299,7 +299,7 @@ impl Documents<'_, '_> {
             crate::site_preview::open(controller, &path);
             return true;
         }
-        if let Some(ide_ui_agent::KeptSession { session }) = tab.read() {
+        if let Some(crate::agent_tab::KeptAgent(ide_ui_agent::KeptSession { session })) = tab.read() {
             return resume_agent(controller, root, &session);
         }
         if tab.read::<crate::terminal::KeptCli>().is_some() {
@@ -317,7 +317,7 @@ fn resume_agent(controller: &WindowController, root: &Path, session: &str) -> bo
     if std::env::var_os("IDE_SELFTEST").is_some() {
         return crate::selftest::replay_agent(controller, session);
     }
-    let open = ide_ui_agent::of_window(controller)
+    let open = ide_ui_agent::of_workspace(controller)
         .iter()
         .any(|tab| tab.session_id().as_deref() == Some(session));
     open || past_session(root, session)

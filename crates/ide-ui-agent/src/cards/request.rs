@@ -29,8 +29,18 @@ use ide_ui_common::util::ns;
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub const ALLOW_ONCE: u8 = 1;
-pub(crate) const ALLOW_ALWAYS: u8 = 2;
-pub(crate) const DENY: u8 = 3;
+#[cfg_attr(
+    not(feature = "selftest"),
+    expect(unreachable_pub, reason = "the self-test re-exports it")
+)]
+/// The tag of allowing always, with the rule the request suggests.
+pub const ALLOW_ALWAYS: u8 = 2;
+#[cfg_attr(
+    not(feature = "selftest"),
+    expect(unreachable_pub, reason = "the self-test re-exports it")
+)]
+/// The tag of refusing.
+pub const DENY: u8 = 3;
 
 /// How much of a rule the button that stores it shows; its tooltip shows all of it.
 const RULE_LENGTH: usize = 48;
@@ -41,7 +51,6 @@ pub(crate) const PLAN_APPROVE: u8 = 1;
 pub const PLAN_REVISE: u8 = 2;
 /// The tag of the button that rejects the plan.
 pub const PLAN_REJECT: u8 = 3;
-
 /// Where "Kommentieren" takes the marked passage from, as its tag says beside the entry.
 pub const PLAN_IN_CARD: u8 = 0;
 /// The tag of "Kommentieren" in the plan's document tab.
@@ -91,7 +100,7 @@ pub(crate) fn edited_input(tool: &str, original: &Value, text: &str) -> Option<V
 }
 
 /// How the request's command throws work away, if it runs a destructive git command, which needs a question every
-/// time (E27): the command of the input, or for an agent that names it only there, of the title.
+/// time: the command of the input, or for an agent that names it only there, of the title.
 pub(crate) fn destructive(request: &PermissionRequest) -> Option<ide_thread::shell::Destructive> {
     match ide_thread::shell::command_of(&request.input) {
         Some(command) => ide_thread::shell::destructive_git(&command),
@@ -193,7 +202,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     if let Some(description) = request.description.as_ref().filter(|d| !repeats(d)) {
         note(description.clone());
     }
-    let reason = destructive(request).map(crate::own_agent::destructive_text);
+    let reason = destructive(request).map(destructive_text);
     if let Some(reason) = reason.as_ref().or(request.reason.as_ref()) {
         note(tf("Grund: {}", &[reason]));
     }
@@ -202,7 +211,7 @@ fn pending_permission(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
     {
         note(tf("Pfad: {}", &[&path]));
     }
-    if ctx.thread.agent() == ide_claude::AGENT {
+    if ctx.thread.agent() == ide_session::agents::CLAUDE {
         if let Some(ToolView::Edit { edits, .. }) = view
             && let [edit] = edits.as_slice()
         {
@@ -714,6 +723,19 @@ fn plan_answers(ctx: &Ctx<'_>, id: EntryId, waiting: bool, noted: bool) -> Retai
     }
     let spacer = ui::spacer(mtm);
     ui::row(mtm, 8.0, &[&approve, &revise, &reject, &spacer])
+}
+
+/// Why a git command in a request cannot be undone, in the user's words.
+fn destructive_text(why: ide_thread::shell::Destructive) -> String {
+    use ide_thread::shell::Destructive;
+    match why {
+        Destructive::ForcePush => t("git push --force überschreibt den Verlauf auf dem Server"),
+        Destructive::ResetHard => t("git reset --hard verwirft nicht gesicherte Änderungen"),
+        Destructive::Clean => t("git clean -f löscht Dateien, die git nicht verfolgt"),
+        Destructive::StashDrop => t("git stash drop löscht einen Stash endgültig"),
+        Destructive::StashClear => t("git stash clear löscht alle Stashes endgültig"),
+    }
+    .to_string()
 }
 
 /// The labels checked in a question that takes several.

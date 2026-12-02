@@ -1,6 +1,6 @@
-//! What the user answers in an AI tab's cards: permissions and their rules, questions, plans, and the background tasks a turn started.
+//! What the user answers in an agent tab's cards: permissions and their rules, questions, plans, and the background tasks a turn started.
 
-use ide_claude::{PermissionAnswer, PlanAnswer};
+use ide_session::{PermissionAnswer, PlanAnswer};
 use ide_thread::{Answer, EntryKind, PermissionOption, RequestState, RuleScope};
 use ide_ui_common::alert::Alert;
 use objc2::rc::Retained;
@@ -31,12 +31,31 @@ pub(super) fn always_rules(options: &[PermissionOption]) -> Vec<(usize, String, 
         .collect()
 }
 
+/// A card that asks the user, or shows a task, by its entry: what the user answers in it.
+pub(crate) struct RequestCard<'a> {
+    tab: &'a AgentTab,
+    id: u64,
+}
+
 impl AgentTab {
+    /// The card of entry `id`, to answer.
+    pub(crate) fn request(&self, id: u64) -> RequestCard<'_> {
+        RequestCard { tab: self, id }
+    }
+
+    /// Stops a subagent or background task by its task id.
+    pub fn stop_task(&self, task: &str) {
+        self.state.borrow().source().stop_task(task);
+    }
+}
+
+impl RequestCard<'_> {
     /// Answers the permission request of entry `id` with the button tagged `what`, offering the rules at `view` when
     /// several would allow it always.
-    pub fn permission(&self, id: u64, what: u8, view: Option<&NSView>) {
+    pub(crate) fn permission(&self, what: u8, view: Option<&NSView>) {
+        let id = self.id;
         let several_rules = || {
-            self.entry(id).is_some_and(|e| match &e.kind {
+            self.tab.entry(id).is_some_and(|e| match &e.kind {
                 EntryKind::PermissionRequest(r) => {
                     r.options
                         .iter()
@@ -47,13 +66,14 @@ impl AgentTab {
                 _ => false,
             })
         };
-        if self.agent.is_acp() && !(what == ALLOW_ALWAYS && several_rules()) {
-            return self.acp_permission(id, what, None);
+        if self.tab.agent.is_acp() && !(what == ALLOW_ALWAYS && several_rules()) {
+            return self.acp_permission(what, None);
         }
-        if self.agent.is_own() {
-            return self.own_permission(id, what);
+        #[cfg(feature = "own-agent")]
+        if self.tab.agent.is_own() {
+            return crate::own::own_permission(self.tab, id, what);
         }
-        let Some(entry) = self.entry(id) else { return };
+        let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::PermissionRequest(request) = &entry.kind else {
             return;
         };
@@ -62,7 +82,7 @@ impl AgentTab {
         }
         let answer = match what {
             ALLOW_ONCE => {
-                let Some(input) = self.edited(id, &request.tool_name, &request.input) else {
+                let Some(input) = self.edited(&request.tool_name, &request.input) else {
                     return;
                 };
                 PermissionAnswer::Allow {
@@ -81,7 +101,7 @@ impl AgentTab {
                 let Some((suggestion, _, _)) = rules.first() else {
                     return;
                 };
-                return self.allow_rule(id, *suggestion);
+                return self.allow_rule(*suggestion);
             }
             DENY => PermissionAnswer::Deny {
                 message: DENIED.to_string(),
@@ -89,15 +109,16 @@ impl AgentTab {
             },
             _ => return,
         };
-        self.settle(id, &request.request_id, answer);
+        self.settle(&request.request_id, answer);
     }
 
     /// The menu of the rules request `id` could store, each with where it would be stored.
     pub(super) fn rule_items(&self, id: ide_thread::EntryId, rules: &[(usize, String, RuleScope)]) -> Retained<NSMenu> {
-        let menu = NSMenu::new(self.mtm);
+        let menu = NSMenu::new(self.tab.mtm);
         for (suggestion, rule, scope) in rules {
             let tag = pack(id, u8::try_from(*suggestion).unwrap_or(0));
-            self.menu_item(
+            crate::menus::menu_item(
+                self.tab,
                 &menu,
                 &tf("{} · {}", &[rule, &scope_name(scope)]),
                 sel!(ideAgentAllowRule:),
@@ -108,42 +129,45 @@ impl AgentTab {
     }
 
     /// Allows request `id` and stores the rule of suggestion `suggestion`.
-    pub(crate) fn allow_rule(&self, id: u64, suggestion: usize) {
-        if self.agent.is_acp() {
-            return self.acp_permission(id, ALLOW_ALWAYS, Some(suggestion));
+    pub(crate) fn allow_rule(&self, suggestion: usize) {
+        let id = self.id;
+        if self.tab.agent.is_acp() {
+            return self.acp_permission(ALLOW_ALWAYS, Some(suggestion));
         }
-        let Some(entry) = self.entry(id) else { return };
+        let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::PermissionRequest(request) = &entry.kind else {
             return;
         };
-        let Some(input) = self.edited(id, &request.tool_name, &request.input) else {
+        let Some(input) = self.edited(&request.tool_name, &request.input) else {
             return;
         };
         let answer = PermissionAnswer::Allow {
             updated_input: Some(input).filter(|i| *i != request.input),
             always: vec![suggestion],
         };
-        crate::host::host().remember_claude_rules(self.cwd());
-        self.settle(id, &request.request_id, answer);
+        crate::host::host().remember_claude_rules(self.tab.cwd());
+        self.settle(&request.request_id, answer);
     }
 
-    pub(super) fn settle(&self, id: u64, request: &str, answer: PermissionAnswer) {
-        let result = self.state.borrow().source().answer(request, answer);
+    pub(super) fn settle(&self, request: &str, answer: PermissionAnswer) {
+        let id = self.id;
+        let result = self.tab.state.borrow().source().answer(request, answer);
         if let Err(error) = result {
-            ide_ui_common::diag::report("answering a permission request", &error);
+            ide_core::diag::report("answering a permission request", &error);
         }
-        self.timeline().inputs().borrow_mut().forget(id);
+        self.tab.timeline().inputs().borrow_mut().forget(id);
     }
 
     /// The input as the user edited it; `None`, after telling them, when the edit is not valid.
-    fn edited(&self, id: u64, tool: &str, original: &serde_json::Value) -> Option<serde_json::Value> {
-        let text = self.timeline().inputs().borrow().editor_text(id);
+    fn edited(&self, tool: &str, original: &serde_json::Value) -> Option<serde_json::Value> {
+        let id = self.id;
+        let text = self.tab.timeline().inputs().borrow().editor_text(id);
         let Some(text) = text else {
             return Some(original.clone());
         };
         let input = edited_input(tool, original, &text);
         if input.is_none() {
-            Alert::new(self.mtm, t("Die geänderte Eingabe ist kein gültiges JSON."))
+            Alert::new(self.tab.mtm, t("Die geänderte Eingabe ist kein gültiges JSON."))
                 .informative(t("Korrigiere sie oder lehne die Anfrage ab."))
                 .run_modal();
         }
@@ -151,8 +175,9 @@ impl AgentTab {
     }
 
     /// Option `option` of question `question` of request `id`; sent once every question has an answer.
-    pub(crate) fn answer(&self, id: u64, question: u8, option: u8) {
-        let Some(entry) = self.entry(id) else { return };
+    pub(crate) fn answer(&self, question: u8, option: u8) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::Question(asked) = &entry.kind else {
             return;
         };
@@ -164,34 +189,38 @@ impl AgentTab {
         else {
             return;
         };
-        self.timeline()
+        self.tab
+            .timeline()
             .inputs()
             .borrow_mut()
             .chosen
             .insert((id, question), label);
-        self.send_answers(id);
+        self.send_answers();
     }
 
     /// The user's own words, or the checked options, for question `question` of request `id`.
-    pub(crate) fn answer_other(&self, id: u64, question: u8) {
-        let text = self.typed(id, question);
+    pub(crate) fn answer_other(&self, question: u8) {
+        let id = self.id;
+        let text = self.typed(question);
         if text.is_empty() {
             objc2_app_kit::NSBeep();
             return;
         }
-        self.timeline()
+        self.tab
+            .timeline()
             .inputs()
             .borrow_mut()
             .chosen
             .insert((id, question), text);
-        if !self.send_answers(id) {
+        if !self.send_answers() {
             objc2_app_kit::NSBeep();
         }
     }
 
     /// The checked options and the typed words of question `question`, joined as the official extension does.
-    fn typed(&self, id: u64, question: u8) -> String {
-        let inputs = self.timeline().inputs().borrow();
+    fn typed(&self, question: u8) -> String {
+        let id = self.id;
+        let inputs = self.tab.timeline().inputs().borrow();
         let mut parts = inputs
             .checks
             .get(&(id, question))
@@ -202,8 +231,9 @@ impl AgentTab {
     }
 
     /// Sends the answers of request `id` once every question has one; false while one is still missing.
-    fn send_answers(&self, id: u64) -> bool {
-        let Some(entry) = self.entry(id) else { return false };
+    fn send_answers(&self) -> bool {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return false };
         let EntryKind::Question(asked) = &entry.kind else {
             return false;
         };
@@ -211,12 +241,20 @@ impl AgentTab {
             return false;
         };
         for question in (0..asked.items.len()).filter_map(|n| u8::try_from(n).ok()) {
-            if self.timeline().inputs().borrow().chosen.contains_key(&(id, question)) {
+            if self
+                .tab
+                .timeline()
+                .inputs()
+                .borrow()
+                .chosen
+                .contains_key(&(id, question))
+            {
                 continue;
             }
-            let text = self.typed(id, question);
+            let text = self.typed(question);
             if !text.is_empty() {
-                self.timeline()
+                self.tab
+                    .timeline()
                     .inputs()
                     .borrow_mut()
                     .chosen
@@ -224,7 +262,7 @@ impl AgentTab {
             }
         }
         let answers: Option<Vec<Answer>> = {
-            let inputs = self.timeline().inputs().borrow();
+            let inputs = self.tab.timeline().inputs().borrow();
             asked
                 .items
                 .iter()
@@ -239,20 +277,21 @@ impl AgentTab {
                 .collect()
         };
         let Some(answers) = answers else {
-            self.timeline().reload_entry(id);
+            self.tab.timeline().reload_entry(id);
             return false;
         };
-        let result = self.state.borrow().source().answer_questions(&request, answers);
+        let result = self.tab.state.borrow().source().answer_questions(&request, answers);
         if let Err(error) = result {
-            ide_ui_common::diag::report("answering a question", &error);
+            ide_core::diag::report("answering a question", &error);
         }
-        self.timeline().inputs().borrow_mut().forget(id);
+        self.tab.timeline().inputs().borrow_mut().forget(id);
         true
     }
 
-    /// Answers plan `id` as its button `what` says: approve, revise with the comments, or reject.
-    pub fn plan(&self, id: u64, what: u8) {
-        let Some(entry) = self.entry(id) else { return };
+    /// Answers plan `id` as its button `what` says: approve, revise with the comment, or reject.
+    pub(crate) fn plan(&self, what: u8) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::PlanApproval(plan) = &entry.kind else {
             return;
         };
@@ -260,60 +299,90 @@ impl AgentTab {
         let answer = match what {
             PLAN_APPROVE => PlanAnswer::Approve,
             PLAN_REJECT => PlanAnswer::Reject,
-            _ => PlanAnswer::Revise(self.plan_feedback(id)),
+            _ => PlanAnswer::Revise(crate::plan::plan_feedback(self.tab, id)),
         };
         super::plan::close_comment();
         let approved = answer == PlanAnswer::Approve;
-        let result = self.state.borrow_mut().answer_plan(&request, answer);
+        let result = self.tab.state.borrow_mut().answer_plan(&request, answer);
         if approved && result.is_ok() {
-            self.plan_approved();
+            self.tab.plan_plus.approved(self.tab);
         }
         match result {
             Ok(changes) if !changes.is_empty() => {
-                let snapshot = self.state.borrow().source().snapshot();
+                let snapshot = self.tab.state.borrow().source().snapshot();
                 if let Some(snapshot) = snapshot {
-                    self.absorb(snapshot, &changes);
+                    self.tab.absorb(snapshot, &changes);
                 }
             }
             Ok(_) => {}
-            Err(error) => ide_ui_common::diag::report("answering a plan", &error),
+            Err(error) => ide_core::diag::report("answering a plan", &error),
         }
-        self.timeline().inputs().borrow_mut().forget(id);
+        self.tab.timeline().inputs().borrow_mut().forget(id);
     }
 
     /// Stops the subagent the card `id` shows.
-    pub(crate) fn stop_task_of(&self, id: u64) {
-        let Some(entry) = self.entry(id) else { return };
+    pub(crate) fn stop_task_of(&self) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::ToolCall(call) = &entry.kind else { return };
         let task = self
+            .tab
             .state
             .borrow()
             .thread()
             .subagent(&call.call_id)
             .and_then(|s| s.task_id.clone());
         if let Some(task) = task {
-            self.stop_task(&task);
+            self.tab.stop_task(&task);
         }
     }
 
-    /// Stops a subagent or background task by its task id.
-    pub fn stop_task(&self, task: &str) {
-        self.state.borrow().source().stop_task(task);
-    }
-
-    pub(crate) fn move_to_background(&self, id: u64) {
-        let Some(entry) = self.entry(id) else { return };
+    pub(crate) fn move_to_background(&self) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
         if let EntryKind::ToolCall(call) = &entry.kind {
-            self.state.borrow().source().background(&call.call_id);
+            self.tab.state.borrow().source().background(&call.call_id);
         }
     }
 
-    pub(crate) fn show_output_of(&self, id: u64) {
-        let Some(entry) = self.entry(id) else { return };
+    pub(crate) fn show_output_of(&self) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
         if let EntryKind::ToolCall(call) = &entry.kind
             && let Some(task) = &call.background_task
         {
-            self.show_background_output(task);
+            self.tab.show_background_output(task);
+        }
+    }
+
+    /// Answers permission request `id` with the option the user's choice stands for: allowing once, allowing
+    /// always (the rule `rule`, when given), refusing.
+    pub(super) fn acp_permission(&self, what: u8, rule: Option<usize>) {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return };
+        let EntryKind::PermissionRequest(request) = &entry.kind else {
+            return;
+        };
+        if request.state != RequestState::Pending {
+            return;
+        }
+        let index = match (what, rule) {
+            (_, Some(rule)) => Some(rule),
+            (ALLOW_ONCE, None) => request.options.iter().position(|o| *o == PermissionOption::AllowOnce),
+            (ALLOW_ALWAYS, None) => request
+                .options
+                .iter()
+                .position(|o| matches!(o, PermissionOption::AllowAlways { .. })),
+            _ => request.options.iter().position(|o| *o == PermissionOption::Deny),
+        };
+        let result = self
+            .tab
+            .state
+            .borrow()
+            .source()
+            .answer_option(&request.request_id, index);
+        if let Err(error) = result {
+            ide_core::diag::report("answering a permission request", &error);
         }
     }
 }

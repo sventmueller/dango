@@ -1,5 +1,5 @@
 //! `/hooks`: the agent's hooks by event, with what each runs and where it lives, added, changed and removed through
-//! the agent's own writer (E146). Hooks of plugins and of the organisation are shown but stay as they are.
+//! the agent's own writer. Hooks of plugins and of the organisation are shown but stay as they are.
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSView};
@@ -56,7 +56,7 @@ fn show(tab: &AgentTab, open: &Open, hooks: &Hooks, blocked: Blocked) {
     open.frame.set_rows(&views);
     let events = hooks.events.clone();
     let add = rows::button(mtm, open, t("Hinzufügen …"), move |tab| {
-        if let Some(open) = tab.dialog.borrow().clone() {
+        if let Some(open) = tab.overlays.current() {
             show_form(tab, &open, &events, None);
         }
     });
@@ -79,7 +79,7 @@ fn hook_row(tab: &AgentTab, open: &Open, hook: &Hook, events: &[HookEvent], bloc
         .or(blocked);
     let (edited, catalog) = (hook.clone(), events.to_vec());
     let edit = rows::button(mtm, open, t("Bearbeiten …"), move |tab| {
-        if let Some(open) = tab.dialog.borrow().clone() {
+        if let Some(open) = tab.overlays.current() {
             show_form(tab, &open, &catalog, Some(&edited));
         }
     });
@@ -147,7 +147,7 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
         open,
         if old.is_some() { t("Sichern") } else { t("Hinzufügen") },
         move |tab| {
-            let Some(open) = tab.dialog.borrow().clone() else {
+            let Some(open) = tab.overlays.current() else {
                 return;
             };
             let Some(draft) = draft(&open, &catalog) else {
@@ -160,7 +160,7 @@ fn show_form(tab: &AgentTab, open: &Open, events: &[HookEvent], old: Option<&Hoo
             }
         },
     );
-    let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.refill_dialog());
+    let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.overlays.refill(tab));
     open.frame.set_buttons(&[ui::view(&cancel), ui::view(&save)]);
 }
 

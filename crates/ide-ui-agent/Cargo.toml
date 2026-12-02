@@ -1,31 +1,27 @@
 [package]
 name = "ide-ui-agent"
 version.workspace = true
-description = "The AI tab with its timeline, composer and status, the Agents panel, and the own agent's settings"
+description = "The agent tab with its timeline, composer and status, the activity of its session and the Agents panel, and behind features the own agent and the checkpoints"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[package.metadata.shared]
 
 [lints]
 workspace = true
 
 [dependencies]
 dispatch2.workspace = true
-ide-acp.workspace = true
-ide-agent.workspace = true
-ide-claude.workspace = true
-ide-codex.workspace = true
-ide-opencode.workspace = true
+ide-agent = { workspace = true, optional = true }
 ide-core.workspace = true
-ide-git.workspace = true
-ide-net.workspace = true
+ide-git = { workspace = true, optional = true }
 ide-process.workspace = true
-ide-project.workspace = true
-ide-session = { workspace = true, features = ["orders", "own-agent"] }
+ide-session.workspace = true
 ide-thread.workspace = true
 ide-ui-common.workspace = true
-ide-ui-dictation = { workspace = true, optional = true }
+term-remote.workspace = true
 splat-file-state.workspace = true
 splat-i18n.workspace = true
 splat-decoder.workspace = true
@@ -39,20 +35,23 @@ objc2-app-kit.workspace = true
 objc2-core-image.workspace = true
 objc2-foundation.workspace = true
 objc2-quartz-core.workspace = true
-objc2-user-notifications.workspace = true
 objc2-web-kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-ide-agent = { workspace = true, features = ["testing"] }
+# Claude's recordings, which the tests of rewinding play.
+ide-claude.workspace = true
 ide-core = { workspace = true, features = ["testing"] }
 # The scripted session, so the tests run a tab's session in a real registry.
 ide-session = { workspace = true, features = ["selftest"] }
 
 [features]
-# What the self-test reads of a tab and the panel and does with them, and the recordings and stubs it plays.
-selftest = ["ide-acp/testing", "ide-agent/testing", "ide-session/selftest"]
-# Dictation into the composer (E13).
-dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine"]
+# The checkpoint of the folder before each prompt, which rewinding brings back (I6); only Dango takes them (phase 15
+# G5).
+checkpoints = ["dep:ide-git", "ide-session/checkpoints"]
+# The app's own agent (E6), which only Dango has (phase 15 G5); its sessions take checkpoints.
+own-agent = ["dep:ide-agent", "ide-session/own-agent", "checkpoints"]
+# What the self-test reads of a tab and the panel and does with them, and the recordings and stand-ins it plays.
+selftest = ["ide-session/selftest", "splat-decoder/selftest", "ide-agent?/testing"]

@@ -1,24 +1,72 @@
-//! Installing an ACP agent on the user's word (E5): what the question before it says, what an installation that
-//! fails or is refused says, and the progress the tab shows meanwhile.
+//! Installing an agent on the user's word, as Dango does (E21): the question before an installation, the progress
+//! meanwhile and the registry fetched on the user's request, on the main thread; where the app keeps its agents and
+//! what an installation does, `ide_session::install` knows. Nothing here reaches the network unless the user asked
+//! for it (F179).
 
+use crate::tab_session::Launcher;
+use ide_core::explain::Explained;
 use std::cell::Cell;
 use std::mem::{Discriminant, discriminant};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ide_acp::install::{InstallError, Progress, Refusal, Source as InstallSource};
-use ide_acp::{Installer, Installs, Plan};
-use ide_net::Http;
-use ide_process::Supervisor;
+use dispatch2::MainThreadBound;
+pub(crate) use ide_session::install::Availability;
+use ide_session::install::{Installed, Plan, Progress};
 use ide_ui_common::alert::{Alert, Role, first};
+use objc2::MainThreadMarker;
 use splat_i18n::{t, tf};
 
 use super::source::Problem;
 use super::tab::AgentTab;
-use ide_ui_common::util::main_soon;
+use ide_ui_common::util::{main_soon, ns};
 
 /// The least time between two reports of the same stage; a download reports every read, thousands for one archive.
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
+
+/// Fetches the registry and keeps it, on the user's request; runs on a thread of its own, then `done` on the main
+/// thread with the number of entries or what went wrong.
+pub fn fetch_register(mtm: MainThreadMarker, done: impl FnOnce(Result<usize, Explained>) + 'static) {
+    let done = MainThreadBound::new(done, mtm);
+    let work = move || {
+        let result = ide_session::install::fetch_register().map_err(Explained);
+        main_soon(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                (done.into_inner(mtm))(result);
+            }
+        });
+    };
+    if let Err(why) = ide_ui_common::util::spawn("acp-register", work) {
+        ide_core::diag::report("fetching the agent registry", &why);
+    }
+}
+
+fn bytes(count: u64) -> String {
+    objc2_foundation::NSByteCountFormatter::new()
+        .stringFromByteCount(i64::try_from(count).unwrap_or(i64::MAX))
+        .to_string()
+}
+
+/// What an installation of `name` has got to, in words.
+pub fn progress_text(name: &str, progress: Progress) -> String {
+    match progress {
+        Progress::Checking => tf("{} wird vorbereitet …", &[name]),
+        Progress::Downloading(count) => tf("{} wird geladen: {}", &[name, &bytes(count)]),
+        Progress::Unpacking => tf("{} wird entpackt …", &[name]),
+        Progress::Installing => tf("{} wird installiert …", &[name]),
+    }
+}
+
+/// Asks before installing `plan` of `agent`; whether the user agreed.
+pub fn confirm_install(mtm: MainThreadMarker, agent: &str, plan: &Plan) -> bool {
+    first(
+        Alert::new(mtm, &tf("{} installieren?", &[agent]))
+            .informative(&plan.describe())
+            .button(t("Installieren"), Role::Plain)
+            .button(t("Abbrechen"), Role::Plain)
+            .run_modal(),
+    )
+}
 
 /// The last stage reported and when.
 type Reported = Cell<Option<(Instant, Discriminant<Progress>)>>;
@@ -37,119 +85,101 @@ fn due(last: &Reported, step: Progress, now: Instant) -> bool {
     true
 }
 
-/// Why the register's entry is not installed.
-pub(super) fn refusal_text(refusal: &Refusal) -> String {
-    match refusal {
-        Refusal::Unversioned(package) => tf(
-            "{} nennt keine feste Version und wird deshalb nicht installiert",
-            &[package],
-        ),
-        Refusal::Nothing { unknown } if unknown.is_empty() => t("Für diesen Mac gibt es keine Ausgabe").to_string(),
-        Refusal::Nothing { unknown } => tf(
-            "Nur als {} erhältlich, was hier nicht unterstützt wird",
-            &[&unknown.join(", ")],
-        ),
-    }
-}
+/// What hears an installation's progress, on the main thread.
+type Heard = Box<dyn Fn(String)>;
 
-/// What installing `plan` would download, for the question before it.
-fn plan_text(plan: &Plan) -> String {
-    let source = match &plan.source {
-        InstallSource::Archive { url, .. } => tf("Archiv von {}", &[url]),
-        InstallSource::Npm { package, version, .. } => tf("npm-Paket {}", &[&format!("{package}@{version}")]),
-        InstallSource::Uv { package, version, .. } => {
-            tf("Python-Paket {} über uv", &[&format!("{package}=={version}")])
-        }
+/// Installs `plan` of `name` on a thread of its own, the user having agreed; `progress` hears each stage in words and
+/// `done` the result, both on the main thread.
+pub fn install_plan(
+    mtm: MainThreadMarker,
+    plan: Plan,
+    name: &str,
+    progress: impl Fn(String) + 'static,
+    done: impl FnOnce(Result<Installed, Explained>) + 'static,
+) {
+    let done = MainThreadBound::new(done, mtm);
+    let progress: Arc<MainThreadBound<Heard>> = Arc::new(MainThreadBound::new(Box::new(progress), mtm));
+    let name = name.to_string();
+    let work = move || {
+        let last = Cell::new(None);
+        let step = move |step: Progress| {
+            if !due(&last, step, Instant::now()) {
+                return;
+            }
+            let text = progress_text(&name, step);
+            let heard = Arc::clone(&progress);
+            main_soon(move || {
+                if let Some(mtm) = MainThreadMarker::new() {
+                    (heard.get(mtm))(text);
+                }
+            });
+        };
+        let result =
+            ide_session::install::install(plan, ide_ui_common::workspace_host::environment, &step).map_err(Explained);
+        main_soon(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                (done.into_inner(mtm))(result);
+            }
+        });
     };
-    let mut lines = vec![
-        tf("Version {}", &[&plan.version]),
-        source,
-        tf(
-            "Ziel: {}",
-            &[&Installs::default_root().join(&plan.id).display().to_string()],
-        ),
-    ];
-    if !plan.verified {
-        lines.push(t("Diese Version wurde mit dieser App nicht erprobt.").to_string());
-    }
-    if !plan.checksum {
-        lines.push(t("Das Register nennt keine Prüfsumme; der Download wird nicht geprüft.").to_string());
-    }
-    lines.join("\n")
-}
-
-fn install_error_text(error: &InstallError) -> String {
-    ide_core::explain::Explain::explain(error)
-}
-
-fn progress_text(name: &str, progress: Progress) -> String {
-    match progress {
-        Progress::Checking => tf("{} wird vorbereitet …", &[name]),
-        Progress::Downloading(bytes) => tf("{} wird geladen: {}", &[name, &super::format::bytes(bytes)]),
-        Progress::Unpacking => tf("{} wird entpackt …", &[name]),
-        Progress::Installing => tf("{} wird installiert …", &[name]),
+    if let Err(why) = ide_ui_common::util::spawn("acp-install", work) {
+        ide_core::diag::report("installing an agent", &why);
     }
 }
 
-/// Asks before installing `plan` of `agent`; whether the user agreed.
-pub fn confirm_install(mtm: objc2::MainThreadMarker, agent: &str, plan: &Plan) -> bool {
-    first(
-        Alert::new(mtm, &tf("{} installieren?", &[agent]))
-            .informative(&plan_text(plan))
-            .button(t("Installieren"), Role::Plain)
-            .button(t("Abbrechen"), Role::Plain)
-            .run_modal(),
-    )
-}
-
-impl AgentTab {
+impl Launcher {
     /// Installs the agent after the user agreed, showing the progress, then starts it.
-    pub fn install_agent(&self) {
+    pub(crate) fn install_agent(&self, tab: &AgentTab) {
         let (Some(agent), Some(Problem::Missing(Some(plan)))) =
-            (self.acp_agent(), self.state.borrow().problem().cloned())
+            (tab.agent.acp_agent(), tab.state.borrow().problem().cloned())
         else {
             return;
         };
-        if !confirm_install(self.mtm, &agent.name, &plan) {
+        if !confirm_install(tab.mtm, agent.name(), &plan) {
             return;
         }
-        let key = self.key;
-        let name = agent.name.clone();
-        self.set_problem(Some(Problem::Installing(progress_text(&name, Progress::Checking))));
-        if let Err(why) = ide_ui_common::util::spawn("acp-install", move || {
-            let env = ide_ui_common::workspace_host::environment(Duration::from_secs(15));
-            let installer = Installer::new(
-                Supervisor::global(),
-                env,
-                Installs::new(Installs::default_root()),
-                Arc::new(Http::new("agent register")),
-            );
-            let shown = name.clone();
-            let last = Cell::new(None);
-            let progress = move |step: Progress| {
-                if !due(&last, step, Instant::now()) {
-                    return;
-                }
-                let text = progress_text(&shown, step);
-                main_soon(move || {
-                    if let Some(tab) = super::get(key)
-                        && matches!(tab.state.borrow().problem(), Some(Problem::Installing(_)))
-                    {
-                        tab.set_problem(Some(Problem::Installing(text)));
-                    }
-                });
-            };
-            let result = installer.install(&plan, true, &progress);
-            main_soon(move || {
-                let Some(tab) = super::get(key) else { return };
-                match result {
-                    Ok(_) => tab.start(),
-                    Err(error) => tab.set_problem(Some(Problem::Start(install_error_text(&error)))),
-                }
-            });
-        }) {
-            self.set_problem(Some(Problem::Start(why.0)));
+        let key = tab.key;
+        tab.set_problem(Some(Problem::Installing(progress_text(
+            agent.name(),
+            Progress::Checking,
+        ))));
+        let progress = move |text: String| {
+            if let Some(tab) = super::get(key) {
+                tab.launcher.install_went(&tab, text);
+            }
+        };
+        install_plan(tab.mtm, *plan, agent.name(), progress, move |result| {
+            let Some(tab) = super::get(key) else { return };
+            match result {
+                Ok(_) => tab.launcher.start(&tab),
+                Err(why) => tab.set_problem(Some(Problem::Start(why.0))),
+            }
+        });
+    }
+
+    /// Shows how far the installation got in the line of its overlay; the tab and the overlay are built again only as
+    /// it starts and ends.
+    fn install_went(&self, tab: &AgentTab, text: String) {
+        let line = self.install_line();
+        if !went(tab.state.borrow_mut().problem_mut(), &text) {
+            return;
         }
+        match line {
+            Some(line) => line.setStringValue(&ns(&text)),
+            None => tab.refresh(),
+        }
+    }
+}
+
+/// Takes the report that an installation got to `text` into `problem`, while that says the agent installs; whether
+/// it did.
+fn went(problem: &mut Option<Problem>, text: &str) -> bool {
+    match problem {
+        Some(Problem::Installing(shown)) => {
+            text.clone_into(shown);
+            true
+        }
+        _ => false,
     }
 }
 
@@ -157,16 +187,29 @@ impl AgentTab {
 mod tests {
     use super::*;
 
-    fn plan(source: InstallSource, verified: bool, checksum: bool) -> Plan {
-        Plan {
-            id: "test-agent".into(),
-            name: "Test".into(),
-            version: "1.2.3".into(),
-            source,
-            verified,
-            checksum,
-            runtime: ide_acp::install::Runtime::None,
+    #[test]
+    fn a_long_installation_builds_the_tab_as_it_starts_only_and_then_sets_its_line() {
+        let mut problem = Some(Problem::Installing(progress_text("Gemini", Progress::Checking)));
+        let mut built = 1;
+        for read in 0..1500u64 {
+            if !went(
+                &mut problem,
+                &progress_text("Gemini", Progress::Downloading(read * 16_384)),
+            ) {
+                built += 1;
+            }
         }
+        assert_eq!(built, 1, "the overlay stays, only its line changes");
+        assert_eq!(
+            problem,
+            Some(Problem::Installing(progress_text(
+                "Gemini",
+                Progress::Downloading(1499 * 16_384)
+            )))
+        );
+        let mut ended = Some(Problem::Start("no network".into()));
+        assert!(!went(&mut ended, "late"), "a report after the end changes nothing");
+        assert_eq!(ended, Some(Problem::Start("no network".into())));
     }
 
     #[test]
@@ -184,87 +227,8 @@ mod tests {
     }
 
     #[test]
-    fn the_question_before_installing_says_what_is_downloaded_and_what_is_not_checked() {
-        let npm = InstallSource::Npm {
-            package: "@acme/agent".into(),
-            version: "1.2.3".into(),
-            integrity: None,
-            bin: None,
-            args: Vec::new(),
-            env: Vec::new(),
-        };
-        let text = plan_text(&plan(npm, false, false));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines[0], "Version 1.2.3");
-        assert_eq!(lines[1], "npm-Paket @acme/agent@1.2.3");
-        assert!(
-            lines[2].starts_with("Ziel: ") && lines[2].ends_with("test-agent"),
-            "{}",
-            lines[2]
-        );
-        assert_eq!(lines[3], "Diese Version wurde mit dieser App nicht erprobt.");
-        assert_eq!(
-            lines[4],
-            "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft."
-        );
-        let uv = InstallSource::Uv {
-            package: "acme".into(),
-            version: "0.9".into(),
-            args: Vec::new(),
-            env: Vec::new(),
-        };
-        let text = plan_text(&plan(uv, true, true));
-        assert_eq!(
-            text.lines().count(),
-            3,
-            "a verified, checked plan has no warnings: {text}"
-        );
-        assert!(text.contains("Python-Paket acme==0.9 über uv"));
-        let archive = InstallSource::Archive {
-            url: "https://example.org/a.tar.gz".into(),
-            sha256: Some("ab".into()),
-            cmd: "agent".into(),
-            args: Vec::new(),
-            env: Vec::new(),
-        };
-        assert!(plan_text(&plan(archive, true, true)).contains("Archiv von https://example.org/a.tar.gz"));
-    }
-
-    #[test]
-    fn refusals_failures_and_progress_of_an_installation_are_worded() {
-        assert_eq!(
-            refusal_text(&Refusal::Unversioned("acme".into())),
-            "acme nennt keine feste Version und wird deshalb nicht installiert"
-        );
-        assert_eq!(
-            refusal_text(&Refusal::Nothing { unknown: Vec::new() }),
-            "Für diesen Mac gibt es keine Ausgabe"
-        );
-        assert_eq!(
-            refusal_text(&Refusal::Nothing {
-                unknown: vec!["docker".into(), "brew".into()]
-            }),
-            "Nur als docker, brew erhältlich, was hier nicht unterstützt wird"
-        );
-        assert_eq!(
-            install_error_text(&InstallError::Runtime("Node", Some(20))),
-            "Node 20 oder neuer wird gebraucht"
-        );
-        assert_eq!(
-            install_error_text(&InstallError::Runtime("uv", None)),
-            "uv wird gebraucht"
-        );
-        assert_eq!(
-            install_error_text(&InstallError::Checksum {
-                expected: "a".into(),
-                actual: "b".into()
-            }),
-            "Der Download stimmt nicht mit seiner Prüfsumme überein und wurde verworfen"
-        );
-        let tool = InstallError::Tool("npm ERR! 404".into());
-        assert_eq!(install_error_text(&tool), tool.to_string());
+    fn the_progress_of_an_installation_is_worded() {
         assert_eq!(progress_text("Codex", Progress::Checking), "Codex wird vorbereitet …");
-        assert_eq!(progress_text("Codex", Progress::Unpacking), "Codex wird entpackt …");
         assert_eq!(progress_text("Codex", Progress::Installing), "Codex wird installiert …");
         assert!(progress_text("Codex", Progress::Downloading(2_000_000)).starts_with("Codex wird geladen: "));
     }

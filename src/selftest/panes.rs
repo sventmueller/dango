@@ -314,7 +314,7 @@ fn behind(root: PathBuf, a: TabId) {
         let alive = shell
             .and_then(crate::terminal::inspect::view)
             .is_some_and(|view| !view.has_exited());
-        let session = ide_ui_agent::of_window(&controller)
+        let session = ide_ui_agent::of_workspace(&controller)
             .iter()
             .any(|tab| tab.session_id().as_deref() == Some(SESSION));
         check(

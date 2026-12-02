@@ -50,8 +50,26 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     if let Some(menu) = &menu {
         menu.performActionForItemAtIndex(1);
     }
+    let thread = tab.thread_id().clone();
+    helpers::wait_until(
+        move || !ide_ui_agent::agent_panel::is_bookmarked(&thread),
+        move |_| helpers::after(PANEL_SETTLE, move || rename_in_panel(root, key, tabs)),
+    );
+}
+
+/// The panel lists its rows again once a bookmark went, so the rename looks the row up only after that.
+const PANEL_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// Renames the session in the panel, then archives it there.
+fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
+    let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
+        return give_up(NAME, "the folder's window and the AI tab are open");
+    };
+    let row_of = |title: &str| row_of_in(&root, title);
     answer_when_shown(NSAlertFirstButtonReturn, Some("Im Panel benannt"));
-    let row = row_of(&tab.title()).unwrap_or(row);
+    let Some(row) = row_of(&tab.title()) else {
+        return give_up_saying(NAME, "the AI panel lists the session", tab.title());
+    };
     if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
         menu.performActionForItemAtIndex(0);
     }
@@ -150,9 +168,9 @@ fn no_model(root: PathBuf, key: AgentKey) {
     let own = own.key;
     soon(
         "the own agent says it has no model",
-        move || tab_of(own).is_some_and(|t| t.problem_name() == Some("no model")),
+        move || tab_of(own).is_some_and(|t| t.probe().problem_name() == Some("no model")),
         move || {
-            let shown = tab_of(own).map(|t| t.problem_texts()).unwrap_or_default();
+            let shown = tab_of(own).map(|t| t.probe().problem_texts()).unwrap_or_default();
             check(
                 "an own-agent tab without a provider says so and offers the settings",
                 shown.iter().any(|t| t == "Noch kein Modell") && shown.iter().any(|t| t == "Einstellungen öffnen"),
@@ -185,20 +203,20 @@ fn signed_out(root: PathBuf, key: AgentKey) {
     };
     soon(
         "the signed-out CLI asks for a sign-in",
-        move || tab_of(new).is_some_and(|t| t.problem_name() == Some("sign in")),
+        move || tab_of(new).is_some_and(|t| t.probe().problem_name() == Some("sign in")),
         move || {
             let Some(tab) = tab_of(new) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let shown = tab.problem_texts();
+            let shown = tab.probe().problem_texts();
             let terminals = controller_of(&root).map_or(0, |c| c.tab_titles().len());
-            let signed = tab.press_problem("claude im Terminal anmelden");
+            let signed = tab.probe().press_problem("claude im Terminal anmelden");
             let opened = controller_of(&root).map_or(0, |c| c.tab_titles().len()) > terminals;
             let _ = std::fs::write(&answer, usual);
-            tab.press_problem("Erneut versuchen");
+            tab.probe().press_problem("Erneut versuchen");
             soon(
                 "the CLI starts once it has a sign-in",
-                move || tab_of(new).is_some_and(|t| t.is_live() && t.problem_name().is_none()),
+                move || tab_of(new).is_some_and(|t| t.probe().is_live() && t.probe().problem_name().is_none()),
                 move || {
                     check(
                         "a CLI without a sign-in says so, signs in in a terminal of the folder and starts again",
@@ -272,7 +290,7 @@ fn reopen(root: PathBuf, key: AgentKey) {
                 stand_in().args().iter().any(|a| *a == format!("--resume={SESSION}"))
                     && ide_ui_agent::all()
                         .iter()
-                        .any(|t| t.session_id().as_deref() == Some(SESSION) && t.is_live())
+                        .any(|t| t.session_id().as_deref() == Some(SESSION) && t.probe().is_live())
             },
             move || {
                 let _ = std::fs::remove_file(stand_in().dir.join("args.txt"));
@@ -287,11 +305,12 @@ fn reopen(root: PathBuf, key: AgentKey) {
                             .iter()
                             .any(|a| *a == format!("--resume={TERMINAL_SESSION}"))
                             && ide_ui_agent::all().iter().any(|t| {
-                                t.is_live()
-                                    && t.entry_ids(
-                                        |k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"),
-                                    )
-                                    .len()
+                                t.probe().is_live()
+                                    && t.probe()
+                                        .entry_ids(
+                                            |k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"),
+                                        )
+                                        .len()
                                         == 1
                             })
                     },
@@ -315,7 +334,8 @@ fn cli_rewind() {
         .into_iter()
         .find(|t| t.session_id().as_deref() == Some(TERMINAL_SESSION));
     let prompt = tab.as_ref().and_then(|t| {
-        t.entry_ids(|k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"))
+        t.probe()
+            .entry_ids(|k| matches!(k, EntryKind::UserMessage(m) if m.text == "Aus dem Terminal"))
             .first()
             .copied()
     });
@@ -324,7 +344,7 @@ fn cli_rewind() {
     };
     let before = answered().len();
     answer_when_shown(NSAlertFirstButtonReturn, None);
-    if let Some(menu) = tab.rewind_menu_of(prompt) {
+    if let Some(menu) = tab.probe().rewind_menu_of(prompt) {
         menu.performActionForItemAtIndex(1);
     }
     soon(
@@ -360,13 +380,13 @@ fn untrusted() {
     let Some(tab) = ide_ui_agent::open_tab(&controller, None) else {
         return give_up(NAME, "the AI tab opens");
     };
-    let shown = tab.problem_texts();
-    let blocked = !tab.is_live() && tab.problem_name() == Some("untrusted");
-    tab.press_problem("Ordner vertrauen");
+    let shown = tab.probe().problem_texts();
+    let blocked = !tab.probe().is_live() && tab.probe().problem_name() == Some("untrusted");
+    tab.probe().press_problem("Ordner vertrauen");
     let key = tab.key;
     soon(
         "the trusted folder's session starts",
-        move || tab_of(key).is_some_and(|t| t.is_live()),
+        move || tab_of(key).is_some_and(|t| t.probe().is_live()),
         move || {
             check(
                 "an untrusted folder's tab starts nothing until the user trusts the folder",

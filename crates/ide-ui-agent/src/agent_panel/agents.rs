@@ -3,8 +3,6 @@
 
 use std::cell::RefCell;
 
-use ide_acp::Installs;
-use ide_acp::register;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -12,7 +10,7 @@ use objc2_app_kit::{NSButton, NSColor, NSMenu, NSMenuItem, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint};
 use splat_i18n::t;
 
-use crate::{AcpAgent, Agent, Availability};
+use crate::{AcpAgent, Agent};
 use ide_ui_common::util::{guarded, item, set_action};
 use ide_ui_common::workspace_host::Workspace;
 
@@ -116,29 +114,20 @@ fn session_menu(target: &Target) -> Retained<NSMenu> {
     if claude_usable() {
         menu.addItem(&item(mtm, "Claude", Some(sel!(ideNewClaudeThread:)), ""));
     }
+    #[cfg(feature = "own-agent")]
     if crate::own_agent::default_choice().is_some() {
         menu.addItem(&item(mtm, t("Eigener Agent"), Some(sel!(ideNewOwnThread:)), ""));
     }
-    let env = &ide_ui_common::workspace_host::environment(std::time::Duration::ZERO)[..];
-    for (n, agent) in AcpAgent::presets().into_iter().enumerate() {
-        if agent.offered()
-            && matches!(
-                crate::availability(&agent, env, &ide_core::home()),
-                Availability::Ready(_)
-            )
-        {
-            let entry = item(mtm, &agent.name, Some(sel!(ideNewAcpThread:)), "");
+    for (n, (agent, _)) in crate::preset_agents().into_iter().enumerate() {
+        if agent.offered() && crate::installed(&agent) {
+            let entry = item(mtm, agent.name(), Some(sel!(ideNewAcpThread:)), "");
             entry.setTag(isize::try_from(n).unwrap_or(-1));
             menu.addItem(&entry);
         }
     }
-    let register = crate::cached_register().map(|(r, _)| r).unwrap_or_default();
-    let installs = Installs::new(Installs::default_root());
-    let installed: Vec<(String, String)> = register
-        .entries
-        .iter()
-        .filter(|e| register::preset(&e.id).is_none() && installs.current(&e.id).is_some())
-        .map(|e| (e.id.clone(), e.name.clone()))
+    let installed: Vec<(String, String)> = AcpAgent::installed_entries()
+        .into_iter()
+        .map(|agent| (agent.id().to_string(), agent.name().to_string()))
         .collect();
     for (n, (_, name)) in installed.iter().enumerate() {
         let entry = item(mtm, name, Some(sel!(ideAgentsOpen:)), "");

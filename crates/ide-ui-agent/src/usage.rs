@@ -4,8 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, SystemTime};
 
-use ide_claude::Session;
-use ide_claude::control::UsageReport;
+use ide_session::{Handle, UsageWindow};
 use ide_thread::Thread;
 
 use ide_ui_common::util::main_soon;
@@ -16,7 +15,7 @@ const FRESH: Duration = Duration::from_secs(120);
 /// The latest answer to `get_usage` with when it came, and whether a question is out.
 #[derive(Default)]
 pub(crate) struct Usage {
-    report: RefCell<Option<(SystemTime, Option<UsageReport>)>>,
+    report: RefCell<Option<(SystemTime, Option<Vec<UsageWindow>>)>>,
     asking: Cell<bool>,
 }
 
@@ -35,11 +34,10 @@ pub(crate) fn windows(cx: &crate::State, thread: &Thread) -> Vec<Window> {
 }
 
 /// `windows` with `report` as the latest answer to `get_usage`.
-fn windows_of(thread: &Thread, report: Option<UsageReport>) -> Vec<Window> {
-    let report = report.filter(|_| thread.agent() == ide_claude::AGENT);
-    let mut windows: Vec<Window> = match report.filter(|r| !r.windows.is_empty()) {
+fn windows_of(thread: &Thread, report: Option<Vec<UsageWindow>>) -> Vec<Window> {
+    let report = report.filter(|_| thread.agent() == ide_session::agents::CLAUDE);
+    let mut windows: Vec<Window> = match report.filter(|r| !r.is_empty()) {
         Some(report) => report
-            .windows
             .iter()
             .map(|w| Window {
                 name: w.name.clone(),
@@ -64,7 +62,7 @@ fn windows_of(thread: &Thread, report: Option<UsageReport>) -> Vec<Window> {
 
 /// Asks `session` for the plan's usage when the last answer `cx` keeps is old; the answer redraws the status line of
 /// every tab.
-pub(crate) fn fetch(cx: &crate::State, session: &Session) {
+pub(crate) fn fetch(cx: &crate::State, session: &Handle) {
     let usage = &cx.usage;
     let stale = usage
         .report
@@ -74,8 +72,7 @@ pub(crate) fn fetch(cx: &crate::State, session: &Session) {
     if !stale || usage.asking.replace(true) {
         return;
     }
-    session.usage().then(move |result| {
-        let report = result.ok();
+    session.usage(move |report| {
         main_soon(move || {
             let cx = crate::host::state();
             *cx.usage.report.borrow_mut() = Some((SystemTime::now(), report));
@@ -96,14 +93,11 @@ mod tests {
 
     #[test]
     fn a_claude_account_report_cannot_override_an_acp_threads_limits() {
-        let report = UsageReport {
-            windows: vec![ide_claude::control::UsageWindow {
-                name: "five_hour".into(),
-                utilization: Some(80.0),
-                ..Default::default()
-            }],
+        let report = vec![UsageWindow {
+            name: "five_hour".into(),
+            utilization: Some(80.0),
             ..Default::default()
-        };
+        }];
         let mut acp = Thread::new(ThreadId::from("acp"), "codex-acp", "/work");
         acp.apply(Update::RateLimit(RateLimit {
             window: "five_hour".into(),
@@ -112,7 +106,7 @@ mod tests {
             resets_at: None,
         }));
         assert_eq!(windows_of(&acp, Some(report.clone()))[0].used, 0.2);
-        let claude = Thread::new(ThreadId::from("claude"), ide_claude::AGENT, "/work");
+        let claude = Thread::new(ThreadId::from("claude"), ide_session::agents::CLAUDE, "/work");
         assert_eq!(windows_of(&claude, Some(report))[0].used, 0.8);
     }
 }

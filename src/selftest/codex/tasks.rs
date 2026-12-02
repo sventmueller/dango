@@ -10,7 +10,7 @@ pub(super) fn run(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("tasks");
+    tab.probe().type_and_send("tasks");
     soon(
         "Codex's child and background terminals reach the UI",
         move || {
@@ -31,13 +31,13 @@ fn lists(key: AgentKey) {
         return give_up(NAME, "the window is open");
     };
     for part in [Part::Subagents, Part::Background] {
-        let (tip, enabled, accent) = tab.work_button(part);
+        let (tip, enabled, accent) = tab.probe().work_button(part);
         check(
             "Codex's work button counts live tasks and can be opened",
             enabled && accent,
             tip,
         );
-        tab.press_work(part);
+        tab.probe().press_work(part);
         let lines = activity::overview_lines(&controller);
         let shown = match part {
             Part::Subagents => lines.iter().any(|l| l.contains("Review the files")),

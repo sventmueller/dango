@@ -266,11 +266,6 @@ fn output_view(
     failed: bool,
 ) -> Retained<NSView> {
     let mtm = ctx.mtm;
-    let color = if failed {
-        NSColor::systemRedColor()
-    } else {
-        NSColor::labelColor()
-    };
     if output.trim().is_empty() {
         return ui::view(&ui::label(
             mtm,
@@ -279,17 +274,13 @@ fn output_view(
             &NSColor::tertiaryLabelColor(),
         ));
     }
-    let total = output.lines().count() + left_out;
-    let open = ctx.is_open(id, Part::Output);
-    let shown = if open { MAX_LINES } else { PREVIEW_LINES };
-    let text = mono_text(ctx, &clip(output, shown, left_out), width, &color);
-    if total <= PREVIEW_LINES {
+    let (shown, more) = shown_output(output, left_out, ctx.is_open(id, Part::Output));
+    let text = mono_text(ctx, &shown, width, &output_color(failed));
+    let Some(more) = more else {
+        if !ctx.nested {
+            crate::timeline::inline::note_text(ctx, &text, Some(shown));
+        }
         return ui::view(&text);
-    }
-    let more = if open {
-        t("Weniger zeigen").to_string()
-    } else {
-        tf("{} weitere Zeilen", &[&(total - PREVIEW_LINES).to_string()])
     };
     let link = ui::link(
         mtm,
@@ -298,9 +289,62 @@ fn output_view(
         sel!(ideAgentToggle:),
         pack(id, Part::Output as u8),
     );
+    if !ctx.nested {
+        crate::timeline::inline::note_text(ctx, &text, Some(shown));
+        crate::timeline::inline::note_more(ctx, &link);
+    }
     let spacer = ui::spacer(mtm);
     let line = ui::row(mtm, 0.0, &[&link, &spacer]);
     ui::view(&ui::column(mtm, 2.0, &[&text, &line]))
+}
+
+fn output_color(failed: bool) -> Retained<NSColor> {
+    if failed {
+        NSColor::systemRedColor()
+    } else {
+        NSColor::labelColor()
+    }
+}
+
+/// The lines of `output` a card shows, open or closed, with `left_out` dropped lines after them; and the title of the
+/// link to the rest where there is more than a closed card shows.
+fn shown_output(output: &str, left_out: usize, open: bool) -> (String, Option<String>) {
+    let total = output.lines().count() + left_out;
+    let shown = clip(output, if open { MAX_LINES } else { PREVIEW_LINES }, left_out);
+    let more = (total > PREVIEW_LINES).then(|| {
+        if open {
+            t("Weniger zeigen").to_string()
+        } else {
+            tf("{} weitere Zeilen", &[&(total - PREVIEW_LINES).to_string()])
+        }
+    });
+    (shown, more)
+}
+
+/// What the box of `call`'s card shows of its output, open or closed: its lines and the title of the link to the
+/// rest; `None` where it shows no lines of it.
+pub(crate) fn output_shown(call: &ToolCall, open: bool) -> Option<(String, Option<String>)> {
+    let output = super::output_str(call.output.as_ref()?);
+    (!output.trim().is_empty()).then(|| shown_output(&output, call.lines_left_out(), open))
+}
+
+/// How the box of `call`'s card shows its output: whether it has one, whether that is empty, whether there is more
+/// than a closed card shows.
+pub(crate) fn output_shape(call: &ToolCall) -> (bool, bool, bool) {
+    let Some(output) = call.output.as_ref().map(super::output_str) else {
+        return (false, true, false);
+    };
+    let more = output.lines().count() + call.lines_left_out() > PREVIEW_LINES;
+    (true, output.trim().is_empty(), more)
+}
+
+/// `lines` of `call`'s output as its card writes them.
+pub(crate) fn output_lines(call: &ToolCall, lines: &str) -> Retained<NSAttributedString> {
+    super::super::markdown::code(
+        lines,
+        &style::mono(style::chat(style::CODE)),
+        &output_color(call.status == ToolStatus::Failed),
+    )
 }
 
 /// The first `lines` lines of `text`, each at most `MAX_LINE` characters, with a note when more were left out,

@@ -194,7 +194,7 @@ define_class!(
             guarded((), || {
                 let Some(stepper) = sender.and_then(|s| s.downcast_ref::<NSStepper>()) else { return };
                 let size = stepper.doubleValue().round();
-                self.store(|settings| settings.set(&ide_ui_agent::CHAT_FONT_SIZE, &size));
+                self.store(|settings| settings.set(&crate::agent_tab::CHAT_FONT_SIZE, &size));
                 if let Some(field) = self.ivars().chat_font_label.borrow().as_ref() {
                     field.setStringValue(&ns(&font_size_text(size)));
                 }
@@ -646,7 +646,7 @@ fn general_view(cx: &AppContext, mtm: MainThreadMarker, controller: &SettingsCon
         Row::new(mtm, t("Fenster:"), &workspaces),
         font_size_row(mtm, controller, settings.get(&keys::FONT_SIZE)),
         interface_font_size_row(mtm, controller, settings.get(&keys::INTERFACE_FONT_SIZE)),
-        chat_font_size_row(mtm, controller, settings.get(&ide_ui_agent::CHAT_FONT_SIZE)),
+        chat_font_size_row(mtm, controller, settings.get(&crate::agent_tab::CHAT_FONT_SIZE)),
         Row::new(mtm, t("Code:"), &format_on_save),
         Row::under(&eslint),
         Row::under(&emmet),

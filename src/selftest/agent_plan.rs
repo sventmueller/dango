@@ -101,9 +101,9 @@ fn note_ids(tab: &AgentTab, id: u64) -> Vec<u64> {
 
 /// Comments `comment` on what is marked in plan `id`'s card or document (`place`), through its popover.
 fn comment_on(tab: &AgentTab, id: u64, place: u8, comment: &str) -> bool {
-    tab.plan_comment(id, place);
+    tab.probe().plan_comment(id, place);
     let typed = plan::type_comment(comment);
-    tab.plan_commit(id);
+    tab.probe().plan_commit(id);
     typed
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn run(root: PathBuf, requests: AgentKey, first: AgentKey, then: fn(P
     let Some(tab) = ide_ui_agent::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.feed(&start_frames());
+    tab.probe().feed(&start_frames());
     tab.timeline().scroll_to_end();
     let waits = plan_state(&tab, "toolu_plan_1") == Some(RequestState::Pending);
     let Some(id) = entry_id(&tab, "toolu_plan_1").filter(|_| waits) else {
@@ -142,7 +142,7 @@ fn in_card(root: PathBuf, key: AgentKey, id: u64, next: Next) {
         selected && typed && comments(&tab, id) == ["Name the file the test reads"],
         format!("{:?}", comments(&tab, id)),
     );
-    tab.open_plan(id);
+    tab.probe().open_plan(id);
     let opened = move || {
         tab_of(key).is_some_and(|tab| plan::card_marks(&tab, id) == Some(1)) && plan::text_of(key, id).is_some()
     };
@@ -160,7 +160,7 @@ fn in_doc(root: PathBuf, key: AgentKey, id: u64, next: Next) {
         format!("{:?}", plan::card_marks(&tab, id)),
     );
     let selected = plan::select(&tab, id, PLAN_IN_DOC, "Lexer::next_line");
-    tab.plan_comment(id, PLAN_IN_DOC);
+    tab.probe().plan_comment(id, PLAN_IN_DOC);
     helpers::wait_until(
         || plan::comment_view().is_some(),
         move |_| {
@@ -171,7 +171,7 @@ fn in_doc(root: PathBuf, key: AgentKey, id: u64, next: Next) {
                 return give_up(NAME, "the AI tab is open");
             };
             plan::type_comment("Is the lexer the right place?");
-            tab.plan_commit(id);
+            tab.probe().plan_commit(id);
             if let Some(text) = plan::text_of(key, id) {
                 text.setSelectedRange(NSRange::new(0, 0));
             }
@@ -204,11 +204,11 @@ fn edit(root: PathBuf, key: AgentKey, id: u64, next: Next) {
     };
     let ids = note_ids(&tab, id);
     if let Some(note) = ids.get(1) {
-        tab.plan_edit_note(*note, &anchor);
+        tab.probe().plan_edit_note(*note, &anchor);
     }
     let current = plan::comment_view().map(|(_, text)| text);
     plan::type_comment("Fix it in the tokenizer instead");
-    tab.plan_commit(id);
+    tab.probe().plan_commit(id);
     let after = comments(&tab, id);
     check(
         "editing a comment starts from its text and changes it",
@@ -217,7 +217,7 @@ fn edit(root: PathBuf, key: AgentKey, id: u64, next: Next) {
         format!("{current:?} → {after:?}"),
     );
     if let Some(note) = ids.get(2) {
-        tab.plan_remove_note(*note);
+        tab.probe().plan_remove_note(*note);
     }
     let seen = plan::inspect(key, id);
     check(
@@ -271,8 +271,8 @@ fn revise(root: PathBuf, key: AgentKey, id: u64, next: Next) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let sent = tab.plan_feedback(id);
-    tab.plan(id, PLAN_REVISE);
+    let sent = tab.probe().plan_feedback(id);
+    tab.probe().plan(id, PLAN_REVISE);
     let state = plan_state(&tab, "toolu_plan_1");
     let back = RequestState::Decided(Decision::Rejected {
         feedback: Some(FEEDBACK.into()),
@@ -290,7 +290,8 @@ fn revise(root: PathBuf, key: AgentKey, id: u64, next: Next) {
             .is_some_and(|s| !s.waiting && s.state == t("Plan zurückgegeben")),
         format!("{seen:?}"),
     );
-    tab.feed(&format!("{}\n{}", sent_back(1, FEEDBACK), plan_frames(2, REVISED)));
+    tab.probe()
+        .feed(&format!("{}\n{}", sent_back(1, FEEDBACK), plan_frames(2, REVISED)));
     tab.timeline().scroll_to_end();
     check(
         "the thread keeps the comments the plan went back with",
@@ -308,14 +309,14 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let visible = tab.inspect().visible;
+    let visible = tab.probe().inspect().visible;
     check(
         "the answered plan's card says it went back with comments",
         visible.iter().any(|v| v == t("Plan mit Kommentaren zurückgegeben")),
         visible.join(" | "),
     );
     if let Some(revised) = entry_id(&tab, "toolu_plan_2") {
-        tab.plan(revised, PLAN_REJECT);
+        tab.probe().plan(revised, PLAN_REJECT);
     }
     let state = plan_state(&tab, "toolu_plan_2");
     check(
@@ -334,7 +335,7 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
                 return give_up(NAME, "the folder's window is open");
             };
             picture(&controller, "agent-plan-answered");
-            let visible = tab_of(key).map(|tab| tab.inspect().visible).unwrap_or_default();
+            let visible = tab_of(key).map(|tab| tab.probe().inspect().visible).unwrap_or_default();
             check(
                 "a rejected plan's card says so",
                 visible.iter().any(|v| v == t("Plan abgelehnt")),
@@ -352,7 +353,7 @@ fn reject(root: PathBuf, key: AgentKey, id: u64, (requests, first, then): Next) 
 
 /// Whether the tab `key` shows a row that reads `text`.
 fn shows(key: AgentKey, text: &str) -> bool {
-    tab_of(key).is_some_and(|tab| tab.inspect().visible.iter().any(|v| v == text))
+    tab_of(key).is_some_and(|tab| tab.probe().inspect().visible.iter().any(|v| v == text))
 }
 
 /// Closing the plan's AI tab takes its document with it, whose answers would go nowhere.

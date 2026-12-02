@@ -13,6 +13,8 @@ use ide_thread::{Thread, ThreadIndex};
 use crate::agents::CODEX_PRESET;
 use crate::handle::{Handle, Inner};
 
+pub use ide_claude::history::PastSession;
+
 /// A past session to continue.
 #[derive(Debug, Clone)]
 pub struct Resume {
@@ -63,6 +65,18 @@ pub fn past_sessions(env: &[(String, String)], cwd: &Path, limit: usize) -> Vec<
     past.sort_by_key(|(_, when)| std::cmp::Reverse(*when));
     past.truncate(limit);
     past
+}
+
+/// Where Claude Code saved the transcript of its session `session` of `cwd`, with the login shell's `env` naming its
+/// folder, when it did. Reads the disk.
+pub fn transcript(env: &[(String, String)], cwd: &Path, session: &str) -> Option<PathBuf> {
+    transcript_in(&config_dir(env), cwd, session)
+}
+
+/// The sessions Claude Code saved for `cwd` from a terminal, as its own session list shows them, with the login
+/// shell's `env` naming its folder; experimental. Reads the disk.
+pub fn cli_sessions(env: &[(String, String)], cwd: &Path) -> Vec<PastSession> {
+    ide_claude::history::list(&config_dir(env), cwd)
 }
 
 /// The session `session` of `cwd` as `past_sessions` lists it, read without listing the others.
@@ -259,6 +273,11 @@ fn change_threads(
     }
     let bytes = serde_json::to_vec(&all).unwrap_or_default();
     ide_core::atomic_write::write(file, &bytes)
+}
+
+/// The Codex threads of `cwd` the running Codex last named, as sessions to continue. Reads the disk.
+pub fn codex_threads(cwd: &Path) -> Vec<(Resume, SystemTime)> {
+    past_threads(cwd)
 }
 
 /// The Codex threads of `cwd` the running Codex last named, newest first, as sessions to continue.

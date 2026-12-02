@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "Μόνο αυτό το έργο, μόνο για μένα";
 "Programm auf diesem Mac" = "Πρόγραμμα σε αυτό το Mac";
 "Projekt (.mcp.json)" = "Έργο (.mcp.json)";
-"Rechte" = "Άδειες";
 "Rechte-Modus beim Start" = "Λειτουργία αδειών κατά την εκκίνηση";
 "Regel hinzufügen" = "Προσθήκη κανόνα";
 "Regeln, was der Agent ohne Frage darf" = "Κανόνες για το τι μπορεί να κάνει ο πράκτορας χωρίς ερώτηση";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "Το {} ξεκινά μόνο σε αξιόπιστο χώρο εργασίας.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "Το {} δεν μπορεί να διαβαστεί και μένει ως έχει, ώστε να μη χαθεί καμία εγκατεστημένη έκδοση.";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "η εφαρμογή ChatGPT ή άλλο πρόγραμμα-πελάτης Codex χρησιμοποιεί ήδη το Remote Control σε αυτό το Mac";
+"Arbeitsbereich nicht vertraut" = "Μη αξιόπιστος χώρος εργασίας";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "Μη αξιόπιστος χώρος εργασίας: οι ρυθμίσεις, οι δεξιότητες, τα hooks και οι διακομιστές MCP του έργου δεν έχουν φορτωθεί.";
+"Arbeitsbereich vertrauen" = "Εμπιστοσύνη στον χώρο εργασίας";
+"Berechtigungen" = "Άδειες";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "Η εφαρμογή ChatGPT ή άλλο πρόγραμμα-πελάτης Codex χρησιμοποιεί το Remote Control σε αυτό το Mac, και το OpenAI επιτρέπει μόνο μία σύνδεση ανά Mac. Κλείστε την εφαρμογή ChatGPT ή απενεργοποιήστε εκεί το Remote Control· στη συνέχεια το Codex συνδέεται μόνο του.";
+"Remote Control ist auf diesem Mac schon belegt" = "Το Remote Control χρησιμοποιείται ήδη σε αυτό το Mac";

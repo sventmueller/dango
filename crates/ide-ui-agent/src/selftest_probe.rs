@@ -6,9 +6,13 @@
 )]
 use super::*;
 
-pub use super::acp::{set_test_launch, set_test_register};
-pub use super::codex::set_test_codex;
-pub use super::opencode::set_test_opencode;
+pub use super::activity::{activity_lines, activity_updated_in_place, activity_view, press_activity};
+
+pub use ide_session::stand_in::{
+    set_test_codex, set_test_launch, set_test_opencode, set_test_program as set_test_claude, set_test_register,
+};
+
+pub use super::rewind_actions::{alerts_seen, answer_alerts};
 
 pub use super::cards::window_name;
 
@@ -19,10 +23,6 @@ pub use super::context_view::{
 pub use super::figures::{asked_for as asked_for_figure, is_dark};
 
 pub use super::format::percent;
-
-pub use super::rewind_actions::{alerts_seen, answer_alerts};
-
-pub use super::source::set_test_program as set_test_claude;
 
 pub use super::tab::{INPUT_INSET, INPUT_WIDTH, SIDE_MARGIN};
 
@@ -51,7 +51,7 @@ pub use super::cards::Part;
 
 pub use super::cards::notice_text;
 
-pub use super::cards::request::ALLOW_ONCE;
+pub use super::cards::request::{ALLOW_ALWAYS, ALLOW_ONCE, DENY};
 
 /// Whether `@terminal` finds a terminal's output in `controller`'s window.
 pub fn terminal_context(controller: &(impl AsWorkspace + ?Sized)) -> bool {
@@ -78,25 +78,25 @@ pub fn notifications_posted() -> usize {
 
 /// How long a session must stay idle before its "finished" notification goes out.
 pub fn finished_notice_delay() -> std::time::Duration {
-    crate::tab_session::FINISHED_SETTLE
+    crate::attention::FINISHED_SETTLE
 }
 
 /// Opens an AI tab in `cwd` titled `title` that plays recordings instead of running `claude`, for the self-test.
 pub fn open_replay_in(controller: &(impl AsWorkspace + ?Sized), cwd: std::path::PathBuf, title: &str) -> Rc<AgentTab> {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
-    let tab = AgentTab::open_replay_in(controller, &state, cwd);
+    let tab = super::tab_probe::open_replay_in(controller, &state, cwd);
     tab.set_custom_title(&state, title);
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
     changed(&state, controller);
     tab
 }
 
-/// Opens an AI tab that plays recordings instead of running `claude`, for the self-test.
+/// Opens an agent tab that plays recordings instead of running `claude`, for the self-test.
 pub fn open_replay(controller: &(impl AsWorkspace + ?Sized)) -> Option<Rc<AgentTab>> {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
-    let tab = AgentTab::open_replay(controller, &state)?;
+    let tab = super::tab_probe::open_replay(controller, &state)?;
     state.agent_tabs.tabs.borrow_mut().push(tab.clone());
     changed(&state, controller);
     Some(tab)

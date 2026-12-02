@@ -39,30 +39,45 @@ impl Stop {
     }
 }
 
-/// Writes down that `by` stopped the turn of the tab `title` in `~/Library/Logs`, as the window's notice fades and the
-/// system log keeps the app's lines only a short while; a stop that ends work nobody meant to end can be traced then.
-pub(crate) fn record(by: Stop, title: &str) {
+/// The log's name in the log folder.
+const LOG: &str = "stops.log";
+/// How large the log grows before it starts anew, its lines so far kept as `stops.log.1`.
+const LOG_BYTES: u64 = 64 * 1024;
+
+/// Writes down that `by` stopped the turn of the `agent` tab with the thread `thread` in `~/Library/Logs`, as the
+/// window's notice fades and the system log keeps the app's lines only a short while; a stop that ends work nobody
+/// meant to end can be traced then. The tab's title stays out, as an agent tab is titled with its first prompt (E17).
+pub(crate) fn record(by: Stop, agent: &str, thread: &str) {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let line = format!("{seconds} {by:?} {title}\n");
+    let line = line(seconds, by, agent, thread);
     let queued = ide_core::lane::DISK.try_run(move || {
-        let dir = ide_core::paths::logs_dir();
-        let written = std::fs::create_dir_all(&dir).and_then(|()| {
-            use std::io::Write;
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(dir.join("stops.log"))?
-                .write_all(line.as_bytes())
-        });
-        if let Err(error) = written {
+        if let Err(error) = write(&ide_core::logs_dir().join(LOG), &line) {
             ide_core::diag::report("writing down a stop", error);
         }
     });
     if queued.is_err() {
         ide_core::diag::report("writing down a stop", "the disk lane is full");
     }
+}
+
+fn line(seconds: u64, by: Stop, agent: &str, thread: &str) -> String {
+    format!("{seconds} {by:?} {agent} {thread}")
+}
+
+/// Adds `line` to the log at `path`, after removing a log an older version wrote: it holds the tabs' titles, for an
+/// agent tab its first prompt, readable by every user, which this version's log never is.
+fn write(path: &std::path::Path, line: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut older = path.as_os_str().to_owned();
+    older.push(".1");
+    for log in [path, std::path::Path::new(&older)] {
+        if std::fs::metadata(log).is_ok_and(|meta| meta.permissions().mode() & 0o077 != 0) {
+            std::fs::remove_file(log)?;
+        }
+    }
+    ide_core::log_file::append(path, line, LOG_BYTES)
 }
 
 /// Whether a key with `code` pressed with `flags` means stop: Esc on its own, or ⌘.
@@ -111,6 +126,28 @@ mod tests {
             !is_stop_key(96, NSEventModifierFlags::empty()),
             "F5 asks for completions too"
         );
+    }
+
+    /// E17: the log names the agent and its thread, not the tab's title, which for an agent tab is its first prompt,
+    /// and a log an older version wrote with titles in it goes.
+    #[test]
+    fn a_stop_is_written_down_without_the_tabs_title_and_for_the_user_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(line(42, Stop::Key, "claude", "t1f-2a-0"), "42 Key claude t1f-2a-0");
+        let dir = ide_core::testing::scratch("agent-stops");
+        let path = dir.join("logs").join(LOG);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "41 Button fix the login bug with my password hunter22\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write(&path, &line(42, Stop::Key, "claude", "t1f-2a-0")).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "42 Key claude t1f-2a-0\n");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        for n in 0..LOG_BYTES / 16 {
+            write(&path, &line(n, Stop::Activity, "codex", "t1")).unwrap();
+        }
+        assert!(std::fs::metadata(&path).unwrap().len() <= LOG_BYTES + 64);
+        assert!(path.with_extension("log.1").exists(), "the log started anew");
     }
 
     #[test]

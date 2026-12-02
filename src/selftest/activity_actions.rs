@@ -36,7 +36,7 @@ pub(crate) fn run() {
             return give_up(NAME, "an AI tab opens");
         };
         let running: String = SUBAGENT.lines().take(RUNNING).map(|line| format!("{line}\n")).collect();
-        tab.feed(&running);
+        tab.probe().feed(&running);
         let key = tab.key;
         let line = format!("printf '\\033]0;%s\\007' {TITLE}; echo {MARKER}; sleep 20 & echo {CHILD}$!\n");
         crate::terminal::open_running(&controller, &root, line, |pid| {

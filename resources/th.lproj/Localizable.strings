@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "โปรเจ็กต์นี้เท่านั้น สำหรับฉันเท่านั้น";
 "Programm auf diesem Mac" = "โปรแกรมบน Mac เครื่องนี้";
 "Projekt (.mcp.json)" = "โปรเจ็กต์ (.mcp.json)";
-"Rechte" = "สิทธิ์";
 "Rechte-Modus beim Start" = "โหมดสิทธิ์เมื่อเริ่ม";
 "Regel hinzufügen" = "เพิ่มกฎ";
 "Regeln, was der Agent ohne Frage darf" = "กฎว่าเอเจนต์ทำอะไรได้โดยไม่ต้องถาม";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} จะเริ่มทำงานในพื้นที่ทำงานที่เชื่อถือได้เท่านั้น";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "อ่าน {} ไม่ได้ จึงคงไว้ตามเดิมเพื่อไม่ให้เวอร์ชันที่ติดตั้งไว้สูญหาย";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "แอป ChatGPT หรือไคลเอนต์ Codex อื่นใช้ Remote Control บน Mac เครื่องนี้อยู่แล้ว";
+"Arbeitsbereich nicht vertraut" = "พื้นที่ทำงานที่ไม่น่าเชื่อถือ";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "พื้นที่ทำงานที่ไม่น่าเชื่อถือ: ยังไม่ได้โหลดการตั้งค่า Skills, hooks และเซิร์ฟเวอร์ MCP ของโปรเจกต์";
+"Arbeitsbereich vertrauen" = "เชื่อถือพื้นที่ทำงาน";
+"Berechtigungen" = "สิทธิ์";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "แอป ChatGPT หรือไคลเอนต์ Codex อื่นกำลังใช้ Remote Control บน Mac เครื่องนี้ และ OpenAI อนุญาตให้เชื่อมต่อได้เพียงหนึ่งรายการต่อ Mac หนึ่งเครื่อง ให้ออกจากแอป ChatGPT หรือปิด Remote Control ในแอปนั้น จากนั้น Codex จะเชื่อมต่อเอง";
+"Remote Control ist auf diesem Mac schon belegt" = "Remote Control ถูกใช้งานอยู่แล้วบน Mac เครื่องนี้";

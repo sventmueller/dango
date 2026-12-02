@@ -1,5 +1,5 @@
 //! `/config` and `/output-style`: the agent's settings in effect with where each comes from, the output style to
-//! choose, and the settings files to open in an editor (E146). Only what the agent's writer takes can be changed
+//! choose, and the settings files to open in an editor. Only what the agent's writer takes can be changed
 //! here; the rest is read-only and opens in its file.
 
 use objc2::rc::Retained;
@@ -53,7 +53,7 @@ fn show(tab: &AgentTab, open: &Open, settings: &Settings) {
             if let Some(controller) = tab.controller() {
                 ide_ui_common::workspace_host::Files::open_file(&controller, &opened);
             }
-            tab.close_dialog();
+            tab.overlays.close(tab);
         });
         rows::block(&button, (!path.exists()).then(|| t("Die Datei gibt es noch nicht.")));
         views.push(rows::labelled(
@@ -83,7 +83,7 @@ fn style_rows(tab: &AgentTab, open: &Open, section: StyleSection) -> Vec<Retaine
     }
     let styles = section.styles;
     let apply = rows::button(mtm, open, t("Übernehmen"), move |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         let Some(style) = open.chosen("style").and_then(|i| styles.get(i).cloned()) else {

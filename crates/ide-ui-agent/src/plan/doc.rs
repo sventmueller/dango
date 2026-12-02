@@ -17,6 +17,7 @@ use super::super::tab::AgentTab;
 use super::super::{style, ui};
 use super::{PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE, PlanNote, locate};
 use crate::AgentKey;
+use crate::acp::AgentLook as _;
 use ide_ui_common::util::{activate, guarded, main_soon, ns, pin_inset};
 use ide_ui_common::workspace_host::{TabDecor, TabKind, Tabs, Workspace};
 
@@ -361,7 +362,7 @@ pub(crate) fn close_all(state: &crate::State, controller: &Workspace, agent: Age
 
 /// Opens plan `id` of `tab` as a document in a tab of its own among the open `docs`, or selects the one already open.
 pub(super) fn open(docs: &PlanDocs, tab: &AgentTab, id: u64) {
-    let (Some(controller), Some(plan)) = (tab.controller(), tab.plan_of(id)) else {
+    let (Some(controller), Some(plan)) = (tab.controller(), crate::plan::plan_of(tab, id)) else {
         return;
     };
     let key = tab_key(tab.key, id);
@@ -370,7 +371,7 @@ pub(super) fn open(docs: &PlanDocs, tab: &AgentTab, id: u64) {
     }
     let doc = PlanDoc::build(tab, id, &plan.plan);
     docs.docs.borrow_mut().push(doc.clone());
-    doc.show(tab, &plan, &tab.plan_notes(id));
+    doc.show(tab, &plan, &crate::plan::plan_notes(tab, id));
     let view: Retained<NSView> = Retained::into_super(doc.root.clone());
     let title = tf("Plan · {}", &[&super::super::format::first_line(&tab.title(), 32)]);
     let Some(tab_id) = controller.add_tab(TabKind::Plan, Some(key), &title, view) else {

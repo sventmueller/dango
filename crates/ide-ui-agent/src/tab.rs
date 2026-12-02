@@ -1,24 +1,23 @@
-//! One AI tab: its session, the views showing it, and how session events reach them.
+//! One agent tab: its session, the views showing it, and how session events reach them.
 
-use ide_acp::AgentSession as _;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use ide_claude::Session;
+use ide_session::Handle;
 use ide_thread::{Change, Status, Thread, ThreadId};
+use ide_ui_common::workspace_host::AgentStatus;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSColor, NSEvent, NSLayoutConstraint, NSResponder, NSStackView, NSView};
+use objc2_app_kit::{NSColor, NSEvent, NSLayoutConstraint, NSStackView, NSView};
 use objc2_foundation::{NSNotificationCenter, NSObjectProtocol, NSRect};
 use splat_i18n::t;
 
 use super::AgentKey;
-use super::acp::Agent;
-use super::checkpoint::Store;
+use super::acp::{Agent, AgentLook};
 use super::composer::Composer;
 use super::header::Header;
 use super::model::State;
@@ -29,7 +28,7 @@ use super::target::AgentTarget;
 use super::timeline::Timeline;
 use super::{overlay, ui};
 use ide_ui_common::util::{activate, auto_layout, guarded, main_soon};
-use ide_ui_common::workspace_host::{AgentStatus, Notices, TabDecor, TabId, TabKind, Tabs, Workspace};
+use ide_ui_common::workspace_host::{Notices, TabDecor, TabId, TabKind, Tabs, Workspace};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -99,7 +98,8 @@ define_class!(
             }
         }
 
-        /// A tab that leaves its window for good was closed: its session ends with it.
+        /// A tab that leaves its window for good was closed: its session ends with it. One whose window went as its
+        /// workspace stayed off screen is still open and keeps its session.
         #[unsafe(method(viewDidMoveToWindow))]
         fn did_move_to_window(&self) {
             guarded((), || {
@@ -109,7 +109,7 @@ define_class!(
                 let key = self.ivars().key;
                 main_soon(move || {
                     let state = crate::host::state();
-                    if state.tab(key).is_some_and(|tab| tab.root.window().is_none()) {
+                    if state.tab(key).is_some_and(|tab| tab.root.window().is_none() && !tab.still_open()) {
                         super::remove(&state, key);
                     }
                 });
@@ -118,9 +118,9 @@ define_class!(
     }
 );
 
-/// An AI tab: one session with an agent, its timeline and its composer.
+/// An agent tab: one session with an agent, its timeline and its composer.
 pub struct AgentTab {
-    /// The tab's number, which the app's registry of AI tabs keeps it under.
+    /// The tab's number, which the app's registry of agent tabs keeps it under.
     pub key: AgentKey,
     /// The agent the tab runs, for good.
     pub(super) agent: Agent,
@@ -136,32 +136,25 @@ pub struct AgentTab {
     pub(super) composer: Composer,
     pub(super) status: StatusLine,
     pub(super) problem_holder: Retained<NSView>,
+    /// The overlay's line that says how far the agent's installation got.
+    pub(super) trust_note: super::tab_trust::TrustNote,
     pub(super) queue_view: Retained<NSStackView>,
     pub(super) suggestions: Suggestions,
     pub(super) state: RefCell<State>,
-    pub(super) store: Store,
-    pub(super) ticking: std::cell::Cell<bool>,
-    /// Counts the times the session's work stopped or started, which tells a pending "finished" notification whether
-    /// the session stayed quiet since.
-    pub(super) quiet_epoch: std::cell::Cell<u64>,
+    /// What the window last read of the session.
+    pub(super) in_window: super::refresh::Shown,
     pub(super) parking: super::tab_parking::Parking,
-    pub(super) plan_plus: RefCell<super::plan_plus::PlanPlus>,
-    /// Where the keyboard focus was before ⌘Esc moved it into the composer.
-    pub(super) previous_focus: RefCell<Option<Weak<NSResponder>>>,
-    /// The overlay open over the tab (E146).
-    pub(super) dialog: RefCell<Option<Rc<super::dialogs::Open>>>,
-    /// How many overlays the tab opened, which tells an answer for the open one from one for an earlier (E97).
-    pub(super) dialogs_opened: std::cell::Cell<u64>,
-    /// The questions asked beside the conversation with `/btw` and their answers, which the next one builds on.
-    pub(super) asides: RefCell<Vec<super::dialogs::model::Aside>>,
+    pub(super) plan_plus: super::plan_plus::PlanPlus,
+    pub(super) attention: super::attention::Attention,
+    pub(super) menus: super::menus::Menus,
+    pub(super) overlays: super::dialogs::Overlays,
     /// The tab itself, for what holds on to it without keeping it open, such as its overlay.
     pub(super) me: RefCell<std::rc::Weak<AgentTab>>,
     /// The tabs that show the output of a background task, by task id.
     pub(super) outputs: RefCell<std::collections::HashMap<String, Weak<super::output_tab::OutputTab>>>,
-    /// What the tab does about Codex's Remote Control that the session cannot say yet (E148).
-    pub(super) codex_remote: RefCell<Option<crate::codex::Turning>>,
-    /// The app's session registry, where the tab runs its session (B37b).
-    pub(super) sessions: Option<Rc<dyn crate::Sessions>>,
+    pub(super) launcher: super::tab_session::Launcher,
+    /// The action in progress while Codex Remote Control starts or moves its thread.
+    pub(super) codex_remote: super::codex::remote::CodexRemote,
     /// Lays the tab out anew when the user changes the text size.
     text_size: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
 }
@@ -176,7 +169,12 @@ impl Drop for AgentTab {
 }
 
 impl AgentTab {
-    /// A new tab in `controller`'s window running `agent`, not started yet; `state` holds the AI tabs.
+    /// Whether the workspace still holds the tab, as it does while the window of a workspace off screen went.
+    fn still_open(&self) -> bool {
+        self.tab_id.get().is_some_and(|tab| self.controller.holds_tab(tab))
+    }
+
+    /// A new tab in the workspace's base path running `agent`, not started yet; `state` holds the agent tabs.
     pub(crate) fn open(
         controller: &Workspace,
         state: &crate::State,
@@ -187,7 +185,7 @@ impl AgentTab {
         AgentTab::open_in(controller, state, agent, cwd, resume)
     }
 
-    /// A new tab in `controller`'s window running `agent` in `cwd`, such as a thread's worktree, not started yet.
+    /// A new tab of the workspace running `agent` in `cwd`, not started yet.
     pub(crate) fn open_in(
         controller: &Workspace,
         state: &crate::State,
@@ -206,7 +204,7 @@ impl AgentTab {
     }
 
     /// A tab in `controller`'s window on `thread` of `agent` in `cwd`, whose session `source` runs; `agents` holds the
-    /// AI tabs and the app's session registry.
+    /// agent tabs and the app's session registry.
     pub(super) fn build(
         controller: &Workspace,
         agents: &crate::State,
@@ -226,23 +224,29 @@ impl AgentTab {
         let root: Retained<AgentRoot> = unsafe { msg_send![super(this), init] };
         let header = Header::new(mtm, &target);
         let timeline = Timeline::new(mtm, key, &target, thread.clone(), cwd.clone());
-        let composer = Composer::new(mtm, key, &target);
-        let status = StatusLine::new(mtm, key, &agents.context_gauges);
-        #[cfg(feature = "dictation")]
-        ide_ui_dictation::register(
-            Rc::new(ComposerField(key)),
-            &composer.text,
-            &composer.mic,
-            &status.dictation,
+        let composer = Composer::new(mtm, key, &target, crate::host::host().dictation(mtm));
+        let status = StatusLine::new(
+            mtm,
+            key,
+            &agents.context_gauges,
+            composer.mic.as_ref().map(|mic| &*mic.line),
         );
+        if let Some(mic) = &composer.mic {
+            let notice = move |text: &str| {
+                let controller = super::get(key).and_then(|tab| tab.controller());
+                controller.inspect(|controller| controller.show_notice(text)).is_some()
+            };
+            crate::host::host().dictate_into(mic, &composer.text, Rc::new(notice));
+        }
         let problem_holder = NSView::new(mtm);
+        let trust_note = super::tab_trust::TrustNote::new(mtm, &target);
         let queue_view = ui::column(mtm, 4.0, &[]);
         let suggestions = Suggestions::new(mtm, &target);
-        // The own agent and ACP agents take the user's last picks once their session runs.
+        // ACP agents take the user's last picks once their session runs.
         let choice = if matches!(agent, Agent::Claude) {
             super::choices::of(agent.id())
         } else {
-            ide_core::settings::AgentChoice::default()
+            crate::AgentChoice::default()
         };
         let state = RefCell::new(State::new(&agent, source, thread, choice));
         let tab = AgentTab {
@@ -250,7 +254,6 @@ impl AgentTab {
             mtm,
             controller: *controller,
             tab_id: std::cell::Cell::new(None),
-            store: Store::new(cwd.clone(), crate::host::host()),
             cwd,
             thread_id,
             target,
@@ -260,22 +263,21 @@ impl AgentTab {
             composer,
             status,
             problem_holder,
+            trust_note,
             queue_view,
             suggestions,
             agent,
             state,
-            ticking: std::cell::Cell::new(false),
-            quiet_epoch: std::cell::Cell::new(0),
+            in_window: super::refresh::Shown::default(),
             parking: super::tab_parking::Parking::default(),
-            plan_plus: RefCell::default(),
-            previous_focus: RefCell::new(None),
-            dialog: RefCell::new(None),
-            dialogs_opened: std::cell::Cell::new(0),
-            asides: RefCell::new(Vec::new()),
+            plan_plus: super::plan_plus::PlanPlus::default(),
+            attention: super::attention::Attention::default(),
+            menus: super::menus::Menus::default(),
+            overlays: super::dialogs::Overlays::default(),
             me: RefCell::new(std::rc::Weak::new()),
             outputs: RefCell::default(),
-            codex_remote: RefCell::new(None),
-            sessions,
+            launcher: super::tab_session::Launcher::new(sessions),
+            codex_remote: super::codex::remote::CodexRemote::default(),
             text_size: RefCell::new(None),
         };
         tab.lay_out();
@@ -304,6 +306,7 @@ impl AgentTab {
             &[
                 &self.queue_view,
                 &self.suggestions.view,
+                self.trust_note.view(),
                 &self.composer.card,
                 &self.status.view,
             ],
@@ -403,13 +406,9 @@ impl AgentTab {
         self.controller.is_open() && self.controller == *controller
     }
 
-    /// The CLI's id for the conversation, once it has one; none for a session of the registry the tab did not start,
-    /// which the layout does not keep and no other tab resumes, as only its order may write in its worktree.
+    /// The agent's id for the conversation, once it has one, which the restored state keeps (`KeptSession`).
     pub fn session_id(&self) -> Option<String> {
         let state = self.state.borrow();
-        if state.source().driven().is_some() {
-            return None;
-        }
         state
             .thread()
             .session()
@@ -422,7 +421,7 @@ impl AgentTab {
         &self.thread_id
     }
 
-    /// The folder the session works in: the window's folder, or a thread's worktree.
+    /// The folder the session works in: the workspace's base path.
     pub fn cwd(&self) -> &Path {
         &self.cwd
     }
@@ -449,7 +448,7 @@ impl AgentTab {
     }
 
     /// The running Claude session, if there is one.
-    pub(crate) fn session(&self) -> Option<Session> {
+    pub(crate) fn session(&self) -> Option<Handle> {
         self.state.borrow().source().session().filter(|s| !s.is_ended())
     }
 
@@ -460,8 +459,7 @@ impl AgentTab {
 
     /// Whether the tab is the one showing in its window.
     pub(crate) fn is_shown(&self) -> bool {
-        self.root.window().is_some_and(|w| ide_ui_common::panel::in_front(&w))
-            && !self.root.isHiddenOrHasHiddenAncestor()
+        self.root.window().is_some_and(|w| crate::in_view::in_front(&w)) && !self.root.isHiddenOrHasHiddenAncestor()
     }
 
     /// Brings the tab and its window to the front.
@@ -476,10 +474,13 @@ impl AgentTab {
 
     /// Resumes presentation and live labels after a background tab comes back into view.
     pub(crate) fn show_pending(&self) {
-        self.parking.hidden_since.take();
+        self.parking.seen();
+        if self.attention.seen() {
+            self.refresh_tab_mark();
+        }
         self.timeline.show_pending();
-        self.start_ticking();
-        self.wake_deferred();
+        self.attention.start_ticking(self);
+        self.parking.wake_deferred(self);
     }
 
     /// Shows the head, the timeline, the composer and the status line at the text size the user chose.
@@ -501,7 +502,7 @@ impl AgentTab {
         let before = self.state.borrow().status();
         let now = snapshot.status();
         if now != Status::Idle || snapshot.background().iter().any(|task| !task.status.is_final()) {
-            self.parking.hidden_since.take();
+            self.parking.seen();
         }
         let delegated_before = delegates(self.state.borrow().thread());
         let delegated_now = delegates(&snapshot);
@@ -521,16 +522,17 @@ impl AgentTab {
             self.status.show(&cx, self.state.borrow().thread());
         }
         if refresh.plans {
-            self.refresh_plan_docs(&cx);
+            crate::plan::refresh_plan_docs(self, &cx);
         }
-        self.plan_plus_moved();
+        self.plan_plus.moved(self);
         if before != now {
-            self.status_moved(before, now);
+            self.attention.status_moved(self, before, now);
         }
         if delegated_before != delegated_now {
             self.refresh_tab_mark();
         }
-        self.work_moved(
+        self.attention.work_moved(
+            self,
             before != Status::Idle || delegated_before,
             now != Status::Idle || delegated_now,
         );
@@ -538,26 +540,32 @@ impl AgentTab {
             self.persist();
         }
         if now != Status::Idle {
-            self.start_ticking();
+            self.attention.start_ticking(self);
         }
         if refresh.overview {
             self.refresh_work();
-            if let Some(controller) = self.controller() {
-                if refresh.sessions {
-                    super::changed(&cx, &controller);
-                } else {
-                    controller.refresh_activity();
-                }
+            if refresh.sessions
+                && let Some(controller) = self.controller()
+            {
+                crate::agent_panel::refresh(&cx, &controller);
             }
+            self.activity_changed();
         }
     }
 
-    /// Records the session in the index the AI panel lists.
+    /// Has the window read again what it shows of the session, its tab's title and mark, where that changed.
+    pub(super) fn activity_changed(&self) {
+        let now = (super::format::first_line(&self.title(), 32), self.agent_status());
+        if self.in_window.moved(now)
+            && let Some(controller) = self.controller()
+        {
+            controller.refresh_activity();
+        }
+    }
+
+    /// Records the session in the thread index, which the past sessions read.
     pub(super) fn persist(&self) {
         let state = self.state.borrow();
-        if state.source().driven().is_some() {
-            return;
-        }
         if state.thread().session().is_none() && state.thread().entries(&ide_thread::Lane::Main).is_empty() {
             return;
         }
@@ -619,47 +627,52 @@ impl AgentTab {
         for view in self.problem_holder.subviews().iter() {
             view.removeFromSuperview();
         }
+        self.launcher.show_install(None);
         if let Some(problem) = &problem {
             let methods = self.state.borrow().acp_caps().cloned().unwrap_or_default().auth_methods;
-            let view = overlay::problem(self.mtm, &self.target, problem, self.agent.name(), &methods);
+            let (view, progress) = overlay::problem(self.mtm, &self.target, problem, self.agent.name(), &methods);
+            self.launcher.show_install(progress.as_deref());
             self.problem_holder.addSubview(&view);
             ide_ui_common::util::pin_edges(&view, &self.problem_holder);
         }
         self.problem_holder.setHidden(problem.is_none());
-        let blocked = matches!(
-            problem,
-            Some(Problem::Untrusted | Problem::TooBroad | Problem::NotFound)
-        );
+        self.trust_note.show(self, problem.as_ref());
+        let blocked = matches!(problem, Some(Problem::Untrusted(_) | Problem::NotFound));
         self.composer.card.setHidden(blocked);
         self.refresh_tab_mark();
     }
 
     pub(super) fn refresh_remote(&self) {
-        if let Some(session) = self.codex_session() {
-            let remote = self.codex_remote_shown(&session);
-            self.header.set_remote(&remote, super::header::Reach::Codex);
+        use super::header::{Reach, Remote};
+
+        if let Some(session) = self.codex_remote.session(self) {
+            self.header.set_remote(&self.codex_remote.shown(&session), Reach::Codex);
             return;
         }
         let remote = self.session().map(|s| s.remote_control()).unwrap_or_default();
-        self.header
-            .set_remote(&super::header::Remote::of_claude(&remote), super::header::Reach::Claude);
+        self.header.set_remote(&Remote::of(&remote), Reach::Claude);
     }
 
     pub(super) fn refresh_tab_mark(&self) {
         let (Some(controller), Some(tab)) = (self.controller(), self.tab_id.get()) else {
             return;
         };
+        if self.attention.wanted() && self.is_shown() && !crate::notify::user_looks_elsewhere(true) {
+            self.attention.seen();
+        }
         controller.set_tab_status(tab, self.agent_status());
     }
 
-    /// What the dot on the tab shows: running while the agent, one of its subagents or its background work runs,
-    /// waiting while it waits for the user, idle otherwise (E71).
+    /// What the tab and the workspace's row in the sidebar show: the session waits for the user, works, could not
+    /// start or ended with an error, finished a turn while the user looked elsewhere, or rests.
     pub fn agent_status(&self) -> AgentStatus {
         let state = self.state.borrow();
         match state.status() {
-            Status::Running => AgentStatus::Running,
             Status::RequiresAction => AgentStatus::Waiting,
+            Status::Running => AgentStatus::Running,
             Status::Idle if delegates(state.thread()) => AgentStatus::Running,
+            Status::Idle if state.problem().is_some() => AgentStatus::Failed,
+            Status::Idle if self.attention.wanted() => AgentStatus::Attention,
             Status::Idle => AgentStatus::Idle,
         }
     }
@@ -671,13 +684,13 @@ impl AgentTab {
         source.end();
     }
 
-    /// Stops the current turn, as `by` asked; background work goes on (E23). The window's foot says what stopped it.
+    /// Stops the current turn, as `by` asked; background work goes on. The window's foot says what stopped it.
     pub fn stop_turn(&self, by: super::Stop) {
         if self.status() == Status::Idle {
             return;
         }
-        ide_ui_common::diag::report("stopping a turn", format!("{by:?}"));
-        super::stop::record(by, &self.title());
+        ide_core::diag::report("stopping a turn", format!("{by:?}"));
+        super::stop::record(by, self.agent.id(), self.thread_id.as_str());
         self.controller.show_notice(by.notice());
         self.state.borrow().source().interrupt();
     }
@@ -701,22 +714,15 @@ impl AgentTab {
 
     /// Moves the keyboard focus to the composer, remembering where it was.
     pub fn focus_composer(&self) {
-        let Some(window) = self.root.window() else { return };
-        let previous = window.firstResponder().map(|r| Weak::from(&*r));
-        *self.previous_focus.borrow_mut() = previous;
-        window.makeFirstResponder(Some(&self.composer.text));
+        if let Some(window) = self.root.window() {
+            self.composer.take_focus(&window);
+        }
     }
 
+    /// Gives the keyboard focus back to where it was before ⌘Esc moved it into the composer.
     pub(crate) fn leave_focus(&self) {
-        let Some(window) = self.root.window() else { return };
-        let previous = self.previous_focus.borrow_mut().take().and_then(|w| w.load());
-        window.makeFirstResponder(previous.as_deref());
-    }
-
-    pub(crate) fn composer_focus(&self, focused: bool) {
-        self.composer.show_focus(focused);
-        if focused {
-            self.offer_selection();
+        if let Some(window) = self.root.window() {
+            self.composer.give_back_focus(&window);
         }
     }
 }
@@ -747,22 +753,10 @@ fn input_constraints(bottom: &NSView, column: &NSView) -> Vec<Retained<NSLayoutC
     ]
 }
 
-/// The composer of the AI tab with this key, as a field that dictation goes into.
-#[cfg(feature = "dictation")]
-struct ComposerField(AgentKey);
-
-#[cfg(feature = "dictation")]
-impl ide_ui_dictation::DictationField for ComposerField {
-    fn notice(&self, text: &str) -> bool {
-        let controller = super::controller_of(self.0);
-        controller.inspect(|controller| controller.show_notice(text)).is_some()
-    }
-}
-
 /// What a session is called before anything names it.
 fn untitled(agent: &Agent) -> String {
     match agent {
-        Agent::Acp(agent) => agent.name.clone(),
-        Agent::Claude | Agent::Own => t("Neue Sitzung").to_string(),
+        Agent::Claude => t("Neue Sitzung").to_string(),
+        other => other.name().to_string(),
     }
 }

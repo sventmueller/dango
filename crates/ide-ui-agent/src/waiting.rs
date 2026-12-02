@@ -1,6 +1,7 @@
 //! Messages sent while the tab's Claude session starts: the timeline shows them at once, the queue row does not, and
 //! the session replaces each with its own entry as the message goes out.
 
+use crate::tab_session::Launcher;
 use std::time::SystemTime;
 
 use ide_thread::{EntryKind, Lane, ThreadId, Update, UserMessage, WAITING_ID};
@@ -8,28 +9,28 @@ use ide_thread::{EntryKind, Lane, ThreadId, Update, UserMessage, WAITING_ID};
 use super::acp::Agent;
 use super::tab::AgentTab;
 
-impl AgentTab {
+impl Launcher {
     /// Whether a message sent now waits for the session to start rather than for a turn to end.
-    pub(super) fn waits_for_start(&self) -> bool {
-        let state = self.state.borrow();
-        matches!(self.agent, Agent::Claude) && !state.running() && !state.source().is_live()
+    pub(super) fn waits_for_start(&self, tab: &AgentTab) -> bool {
+        let state = tab.state.borrow();
+        matches!(tab.agent, Agent::Claude) && !state.running() && !state.source().is_live()
     }
 
     /// Queues `message` for the session that starts and shows it in the timeline at once.
-    pub(super) fn wait_for_start(&self, mut message: UserMessage) {
+    pub(super) fn wait_for_start(&self, tab: &AgentTab, mut message: UserMessage) {
         message.message_id = Some(format!("{WAITING_ID}{}", ThreadId::new()));
-        let mut thread = self.snapshot();
+        let mut thread = tab.snapshot();
         let changes = thread.apply_all(shown(std::slice::from_ref(&message)));
-        self.state.borrow_mut().enqueue(message);
-        self.absorb(thread, &changes);
+        tab.state.borrow_mut().enqueue(message);
+        tab.absorb(thread, &changes);
     }
 
     /// Takes the entry of `message` off the timeline again, as the message did not go out.
-    pub(super) fn not_sent(&self, message: &UserMessage) {
+    pub(super) fn not_sent(&self, tab: &AgentTab, message: &UserMessage) {
         let Some(key) = message.waiting_key() else { return };
-        let mut thread = self.snapshot();
+        let mut thread = tab.snapshot();
         let changes = thread.apply(Update::Remove { key });
-        self.absorb(thread, &changes);
+        tab.absorb(thread, &changes);
     }
 }
 

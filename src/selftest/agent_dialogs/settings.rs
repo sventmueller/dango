@@ -67,7 +67,7 @@ fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl F
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send(command);
+    tab.probe().type_and_send(command);
     soon(
         "the overlay fills from the CLI's listing",
         move || shows(key, marker),
@@ -77,7 +77,7 @@ fn open(key: AgentKey, command: &'static str, marker: &'static str, then: impl F
 
 fn dismiss(key: AgentKey) {
     if let Some(tab) = tab_of(key) {
-        tab.dismiss_dialog();
+        tab.probe().dismiss_dialog();
     }
 }
 
@@ -113,9 +113,9 @@ pub(super) fn permissions_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let filled = tab.fill_dialog_field("Bash(git push *)", "Bash(cargo test *)")
-            && tab.choose_in_dialog("Wirkung", "Verbieten");
-        let added = tab.press_dialog_button("Hinzufügen");
+        let filled = tab.probe().fill_dialog_field("Bash(git push *)", "Bash(cargo test *)")
+            && tab.probe().choose_in_dialog("Wirkung", "Verbieten");
+        let added = tab.probe().press_dialog_button("Hinzufügen");
         soon(
             "Add runs claude edit-permission-rules",
             || !edits("edit-permission-rules").is_empty(),
@@ -137,7 +137,9 @@ pub(super) fn permissions_overlay(root: PathBuf, key: AgentKey) {
 fn permission_remove(root: PathBuf, key: AgentKey) {
     soon(
         "the rules load again after Add",
-        move || shows(key, "Bash(git status)") && tab_of(key).is_some_and(|t| t.press_dialog_button("Entfernen")),
+        move || {
+            shows(key, "Bash(git status)") && tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Entfernen"))
+        },
         move || {
             soon(
                 "Remove runs claude edit-permission-rules",
@@ -171,9 +173,9 @@ fn hooks_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let editing = tab.press_dialog_button("Bearbeiten …");
-        let filled = tab.fill_dialog_field("echo check", "echo changed");
-        let saved = tab.press_dialog_button("Sichern");
+        let editing = tab.probe().press_dialog_button("Bearbeiten …");
+        let filled = tab.probe().fill_dialog_field("echo check", "echo changed");
+        let saved = tab.probe().press_dialog_button("Sichern");
         soon(
             "Save runs claude edit-hook",
             || !edits("edit-hook").is_empty(),
@@ -205,7 +207,7 @@ fn memory_overlay(root: PathBuf, key: AgentKey) {
         );
         photo(&root, "agent-dialog-memory");
         shape(key, Function::Memory);
-        let flipped = tab_of(key).is_some_and(|t| t.press_dialog_switch("Automatisches Gedächtnis"));
+        let flipped = tab_of(key).is_some_and(|t| t.probe().press_dialog_switch("Automatisches Gedächtnis"));
         soon(
             "the switch runs claude edit-memory-settings",
             || !edits("edit-memory-settings").is_empty(),
@@ -241,8 +243,8 @@ fn config_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let chosen = tab.choose_in_dialog("Ausgabestil", "Learning");
-        let applied = tab.press_dialog_button("Übernehmen");
+        let chosen = tab.probe().choose_in_dialog("Ausgabestil", "Learning");
+        let applied = tab.probe().press_dialog_button("Übernehmen");
         soon(
             "Apply sends update_settings and reload_output_styles",
             || !stand_in().requests("reload_output_styles").is_empty(),
@@ -274,7 +276,7 @@ fn skills_overlay(root: PathBuf, key: AgentKey) {
             format!("{:?}", texts(key)),
         );
         photo(&root, "agent-dialog-skills");
-        let flipped = tab_of(key).is_some_and(|t| t.press_dialog_switch("demo eingeschaltet"));
+        let flipped = tab_of(key).is_some_and(|t| t.probe().press_dialog_switch("demo eingeschaltet"));
         soon(
             "the switch runs claude edit-skill-overrides and reload_skills",
             || !stand_in().requests("reload_skills").is_empty(),
@@ -336,13 +338,14 @@ fn plugins_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let searched = tab.fill_dialog_field("Plugin suchen", "lin") && tab.press_dialog_button("Suchen");
+        let searched =
+            tab.probe().fill_dialog_field("Plugin suchen", "lin") && tab.probe().press_dialog_button("Suchen");
         check(
             "a search shows only the offered plugins that match",
             searched && shows(key, "Lints.") && !shows(key, "Else."),
             format!("{:?}", texts(key)),
         );
-        let flipped = tab.press_dialog_switch("demo eingeschaltet");
+        let flipped = tab.probe().press_dialog_switch("demo eingeschaltet");
         soon(
             "the switch runs claude plugin disable",
             || !plugin_runs("disable").is_empty(),
@@ -364,7 +367,7 @@ fn plugin_install(root: PathBuf, key: AgentKey) {
         move || shows(key, "Lints."),
         move || {
             helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-            let pressed = tab_of(key).is_some_and(|t| t.press_dialog_button("Installieren"));
+            let pressed = tab_of(key).is_some_and(|t| t.probe().press_dialog_button("Installieren"));
             soon(
                 "the accepted command goes with the second install",
                 || plugin_runs("install").len() > 1,
@@ -407,7 +410,8 @@ fn aside_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let asked = tab.fill_dialog_field("Was möchtest du wissen?", "Und blau?") && tab.press_dialog_button("Senden");
+        let asked = tab.probe().fill_dialog_field("Was möchtest du wissen?", "Und blau?")
+            && tab.probe().press_dialog_button("Senden");
         soon(
             "the second question goes out",
             || stand_in().requests("side_question").len() > 1,
@@ -443,10 +447,12 @@ fn feedback_overlay(root: PathBuf, key: AgentKey) {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
-        let filled = tab.fill_dialog_field("Kurz, worum es geht", "Absturz")
-            && tab.fill_dialog_field("Was ist passiert, und was hättest du erwartet?", "Es fiel um.");
+        let filled = tab.probe().fill_dialog_field("Kurz, worum es geht", "Absturz")
+            && tab
+                .probe()
+                .fill_dialog_field("Was ist passiert, und was hättest du erwartet?", "Es fiel um.");
         helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-        let pressed = tab.press_dialog_button("Senden …");
+        let pressed = tab.probe().press_dialog_button("Senden …");
         soon(
             "the report says where it went",
             move || shows(key, "r-1"),
@@ -476,14 +482,15 @@ pub(super) fn asking_overlay(first: AgentKey, second: AgentKey) {
     open(first, "/status", "2.1.325", move || {
         let quiet = !shows(first, "Der Agent wartet auf deine Antwort.");
         if let Some(tab) = tab_of(first) {
-            tab.type_and_send("write hello");
+            tab.probe().type_and_send("write hello");
         }
         soon(
             "the overlay says the agent waits",
             move || shows(first, "Der Agent wartet auf deine Antwort."),
             move || {
-                let closed =
-                    tab_of(first).is_some_and(|t| t.press_dialog_button("Zur Anfrage") && t.dialog_texts().is_none());
+                let closed = tab_of(first).is_some_and(|t| {
+                    t.probe().press_dialog_button("Zur Anfrage") && t.probe().dialog_texts().is_none()
+                });
                 check(
                     "a request that arrives while an overlay is open is said there, and its button leads to it",
                     quiet && closed,
@@ -514,9 +521,10 @@ fn logout_overlay(first: AgentKey, second: AgentKey) {
         );
         shape(first, Function::Account);
         helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
-        let pressed = tab_of(first).is_some_and(|t| t.press_dialog_button("Abmelden"));
-        let asks_again =
-            |key: AgentKey| tab_of(key).is_some_and(|t| t.problem_texts().iter().any(|text| text == "Anmeldung nötig"));
+        let pressed = tab_of(first).is_some_and(|t| t.probe().press_dialog_button("Abmelden"));
+        let asks_again = |key: AgentKey| {
+            tab_of(key).is_some_and(|t| t.probe().problem_texts().iter().any(|text| text == "Anmeldung nötig"))
+        };
         soon(
             "every Claude tab asks for signing in again",
             move || asks_again(first) && asks_again(second),
@@ -551,12 +559,12 @@ fn resume_overlay(first: AgentKey, second: AgentKey) {
             shows(second, &listed) && resumes == 1,
             format!("{:?}", texts(second)),
         );
-        let pressed = tab_of(second).is_some_and(|t| t.press_dialog_button("Fortsetzen"));
+        let pressed = tab_of(second).is_some_and(|t| t.probe().press_dialog_button("Fortsetzen"));
         soon(
             "the empty tab gives way to the session continued",
             move || tab_of(second).is_none(),
             move || {
-                let fronted = tab_of(first).is_some_and(|t| t.is_selected());
+                let fronted = tab_of(first).is_some_and(|t| t.probe().is_selected());
                 check(
                     "continuing a session open in another tab brings that tab to the front and closes the empty one",
                     pressed && fronted,

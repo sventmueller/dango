@@ -67,7 +67,7 @@ define_class!(
                         }
                         crate::editor::settings_changed(&names);
                         interface_size_changed(&names);
-                        ide_ui_agent::settings_changed(&names);
+                        crate::agent_tab::settings_changed(&names);
                         if let Some(mtm) = MainThreadMarker::new() {
                             crate::settings_sync::request(mtm);
                         }
@@ -76,7 +76,7 @@ define_class!(
                 let cx = self.context();
                 crate::settings_sync::launched(&cx, mtm);
                 let settings = ide_core::settings::Settings::load_user();
-                ide_ui_agent::set_text_size(settings.get(&ide_ui_agent::CHAT_FONT_SIZE));
+                ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
                 ide_ui_common::ui_size::set(settings.get(&ide_core::settings::keys::INTERFACE_FONT_SIZE));
                 open_initial_windows(&cx, mtm);
                 cx.early_opens().launched.set(true);

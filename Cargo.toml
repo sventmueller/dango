@@ -161,7 +161,8 @@ ide-product.workspace = true
 ide-project.workspace = true
 ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-thread.workspace = true
-ide-ui-agent.workspace = true
+# Dango's own agent and the checkpoints rewinding brings back (phase 15 G5).
+ide-ui-agent = { workspace = true, features = ["own-agent"] }
 ide-ui-browser.workspace = true
 ide-ui-common.workspace = true
 ide-ui-debug.workspace = true
@@ -218,7 +219,7 @@ splat-i18n.workspace = true
 [features]
 selftest = ["ide-acp/testing", "ide-core/testing", "ide-agent/testing", "ide-dap/testing", "ide-predict/testing", "splat-decoder/selftest", "splat-render/selftest", "ide-ui-agent/selftest", "ide-ui-browser/selftest", "ide-ui-debug/selftest", "ide-ui-export/selftest", "ide-ui-factory/selftest", "ide-ui-git/selftest", "ide-ui-lsp/selftest", "term-ui/selftest", "ide-ui-dictation?/selftest", "ide-session/selftest"]
 # Speech to text through lowspeak (E13), which builds whisper.cpp with cmake; only release bundles turn it on.
-dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "dep:lowspeak", "ide-ui-agent/dictation"]
+dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine", "dep:lowspeak"]
 
 # The terminal emulator, ripgrep's searcher and JSON handling are too slow to judge without optimisation.
 [profile.dev.package."*"]

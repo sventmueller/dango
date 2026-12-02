@@ -1,30 +1,28 @@
-//! Where a tab's thread comes from: its own session in the app's session registry, on any path, which a recording
-//! played for the self-test can take the place of, or a session of the registry the tab did not start.
+//! Where a tab's thread comes from: its own session in the registry, on any path, which a recording played for the
+//! self-test can take the place of.
 
-#[cfg(feature = "selftest")]
-use ide_core::LockIgnoringPoison;
-use ide_core::explain::{Explain, Explained};
-use std::path::PathBuf;
+use ide_core::explain::Explained;
 
-use ide_claude::{Capabilities, PermissionAnswer, PlanAnswer, Session, SessionError};
-use ide_process::tool;
-use ide_session::FailureKind;
+pub use ide_session::history::Resume;
+use ide_session::{FailureKind, Handle, Offer, PathKind, PermissionAnswer, PlanAnswer};
 use ide_thread::{Answer, Thread, UserMessage};
 
 use crate::driven::Driven;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
-pub use selftest_probe::*;
-
-pub use ide_session::history::Resume;
+pub(crate) use selftest_probe::*;
 
 /// What keeps a tab from running a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Problem {
-    /// The folder is not trusted (E22).
-    Untrusted,
-    /// The folder is not trusted and holds too much to be trusted as a whole, such as the home folder (E22).
+    /// The agent cannot skip the project's configuration and the workspace is not trusted (E16); the words for the
+    /// user.
+    Untrusted(String),
+    /// The app starts no agent in a folder the user does not trust (`Host::starts_untrusted`), which the overlay
+    /// offers to trust.
+    NotTrusted,
+    /// The app refuses to trust the folder, as it is too broad, such as the home folder.
     TooBroad,
     /// No `claude` on the login shell's PATH.
     NotFound,
@@ -32,13 +30,15 @@ pub(crate) enum Problem {
     SignIn(String),
     /// The process did not start.
     Start(String),
-    /// The ACP agent is neither on the PATH nor installed; how to install it, when it can be.
-    Missing(Option<Box<ide_acp::Plan>>),
-    /// The agent is being installed; how far it got.
+    /// The agent's program is neither on the login shell's PATH outside the workspace nor installed by the app;
+    /// the installation the app offers, if any.
+    Missing(Option<Box<ide_session::install::Plan>>),
+    /// The app installs the agent; how far it got.
     Installing(String),
     /// The ACP agent wants a sign-in before it opens a session.
     AcpSignIn,
     /// The own agent has no endpoint with a key and a model yet.
+    #[cfg(feature = "own-agent")]
     NoModel,
     /// The ACP agent's program ended on its own after its session opened; the last line it wrote to stderr.
     Exited(Option<String>),
@@ -49,35 +49,28 @@ pub(crate) enum Source {
     Idle,
     /// Looking for `claude` and the login shell's environment.
     Starting,
-    /// The tab's own session, which the app's registry runs (B37b): Claude, Codex or OpenCode over their own
-    /// protocols (E147), an agent over ACP or the app's own agent; in the self-test, a played recording.
+    /// The tab's own session, which the app's registry runs: Claude, Codex or OpenCode over their own protocols, an
+    /// agent over ACP; in the self-test, a played recording.
     Session(Driven),
-    /// A session of the app's registry the tab did not start, such as a work order's (E184).
+    /// A session of the registry the tab did not start, such as a work order's (E184).
     Driven(Driven),
 }
 
 impl Source {
     /// The Claude session of the tab's own, for what only Claude Code does.
-    pub(crate) fn session(&self) -> Option<Session> {
-        self.tab_session().and_then(Driven::claude)
+    pub(crate) fn session(&self) -> Option<Handle> {
+        self.handle().filter(|handle| handle.kind() == PathKind::Claude)
+    }
+
+    /// The handle of the tab's own session, on any path, for what only some paths offer.
+    pub(crate) fn handle(&self) -> Option<Handle> {
+        self.tab_session().and_then(Driven::handle)
     }
 
     /// The tab's own session in the registry, or the recording that plays instead.
     pub(crate) fn tab_session(&self) -> Option<&Driven> {
         match self {
             Source::Session(driven) => Some(driven),
-            _ => None,
-        }
-    }
-
-    /// The thread as of the driver's last flush, when there is one.
-    pub(crate) fn snapshot(&self) -> Option<Thread> {
-        self.tab_session().or_else(|| self.driven()).and_then(Driven::snapshot)
-    }
-
-    pub(crate) fn capabilities(&self) -> Option<Capabilities> {
-        match self {
-            Source::Session(driven) | Source::Driven(driven) => driven.capabilities(),
             _ => None,
         }
     }
@@ -95,6 +88,29 @@ impl Source {
         self.tab_session().is_some_and(Driven::is_replay)
     }
 
+    /// The thread as of the driver's last flush, when there is one.
+    pub(crate) fn snapshot(&self) -> Option<Thread> {
+        self.tab_session().or_else(|| self.driven()).and_then(Driven::snapshot)
+    }
+
+    pub(crate) fn capabilities(&self) -> Option<Offer> {
+        match self {
+            Source::Session(driven) | Source::Driven(driven) => driven.offer(),
+            _ => None,
+        }
+    }
+
+    /// What the CLI of the tab's own session offers, such as Claude Code's output styles.
+    pub(crate) fn offer(&self) -> Option<Offer> {
+        self.tab_session().and_then(Driven::offer)
+    }
+
+    /// The own agent's session, when the tab runs one.
+    #[cfg(feature = "own-agent")]
+    pub(crate) fn own_agent(&self) -> Option<ide_agent::Session> {
+        self.tab_session().and_then(Driven::own_agent)
+    }
+
     pub(crate) fn is_live(&self) -> bool {
         match self {
             Source::Session(driven) | Source::Driven(driven) => driven.is_live(),
@@ -102,107 +118,55 @@ impl Source {
         }
     }
 
-    /// The own agent's session, when the tab runs one.
-    pub(crate) fn own_agent(&self) -> Option<ide_agent::Session> {
-        self.tab_session().and_then(Driven::own_agent)
+    /// The modes and settings of a session on another path than Claude, as an ACP agent's.
+    pub(crate) fn acp_capabilities(&self) -> Option<ide_thread::Capabilities> {
+        self.tab_session().and_then(Driven::settings)
     }
 
-    /// The ACP session, when the tab runs one.
-    pub(crate) fn acp(&self) -> Option<ide_acp::Session> {
-        self.tab_session().and_then(Driven::acp)
+    /// Whether the tab runs Codex over its app-server.
+    pub(crate) fn is_codex(&self) -> bool {
+        self.handle().is_some_and(|handle| handle.kind() == PathKind::Codex)
     }
 
-    pub(crate) fn acp_capabilities(&self) -> Option<ide_acp::Capabilities> {
-        if let Some(session) = self.codex() {
-            return Some(session.capabilities().settings());
-        }
-        if let Some(session) = self.opencode() {
-            return Some(session.capabilities().settings());
-        }
-        self.acp().map(|session| session.capabilities())
+    pub(crate) fn authenticate(&self, method: &str) -> Result<(), Explained> {
+        self.handle()
+            .map_or_else(|| Err(ide_session::no_session_to_sign_in()), |s| s.authenticate(method))
+            .map_err(Explained)
     }
 
-    /// The handle of the tab's own session, for what only some paths offer.
-    pub(crate) fn handle(&self) -> Option<ide_session::Handle> {
-        self.tab_session().and_then(Driven::handle)
+    /// Sets the setting `option` of a session on another path than Claude to `value`.
+    pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
+        self.tab_session()
+            .map_or_else(|| Err(crate::driven::gone()), |driven| driven.set_option(option, value))
     }
 
-    /// What the CLI of the tab's own session offers, such as Claude Code's output styles.
-    pub(crate) fn offer(&self) -> Option<ide_session::Offer> {
-        self.tab_session().and_then(Driven::offer)
-    }
-
-    /// The OpenCode session, when the tab runs one over its server.
-    pub(crate) fn opencode(&self) -> Option<ide_opencode::Session> {
-        self.tab_session().and_then(Driven::opencode)
-    }
-
-    /// The Codex session, when the tab runs one over the app-server.
-    pub(crate) fn codex(&self) -> Option<ide_codex::Session> {
-        self.tab_session().and_then(Driven::codex)
-    }
-
-    pub(crate) fn authenticate(&self, method: &str) -> Result<(), ide_acp::SessionError> {
-        self.acp()
-            .map_or(Err(ide_acp::SessionError::Closed), |s| s.authenticate(method))
-    }
-
-    pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), ide_acp::SessionError> {
-        if let Some(session) = self.opencode() {
-            return session
-                .set_option(option, value)
-                .map_err(|e| ide_acp::SessionError::Agent(crate::opencode::explained(&e)));
-        }
-        if let Some(session) = self.codex() {
-            return session
-                .set_option(option, value)
-                .map_err(|e| ide_acp::SessionError::Agent(crate::codex::explained(&e)));
-        }
-        self.acp()
-            .map_or(Err(ide_acp::SessionError::Closed), |s| s.set_option(option, value))
-    }
-
-    pub(crate) fn set_acp_mode(&self, mode: &str) -> Result<(), ide_acp::SessionError> {
-        if let Some(session) = self.opencode() {
-            return session
-                .set_mode(mode)
-                .map_err(|e| ide_acp::SessionError::Agent(crate::opencode::explained(&e)));
-        }
-        if let Some(session) = self.codex() {
-            return session
-                .set_mode(mode)
-                .map_err(|e| ide_acp::SessionError::Agent(crate::codex::explained(&e)));
-        }
-        self.acp()
-            .map_or(Err(ide_acp::SessionError::Closed), |s| s.set_mode(mode))
+    /// Switches a session on another path than Claude to the mode `mode`.
+    pub(crate) fn set_acp_mode(&self, mode: &str) -> Result<(), Explained> {
+        self.tab_session()
+            .map_or_else(|| Err(crate::driven::gone()), |driven| driven.set_mode(mode))
     }
 
     /// Answers the permission request `request` with the option at `option` in its list, or dismisses it.
     pub(crate) fn answer_option(&self, request: &str, option: Option<usize>) -> Result<(), Explained> {
         match self.tab_session() {
             Some(driven) => driven.answer_option(request, option),
-            None => Err(Explained::of(&SessionError::Closed)),
+            None => Err(ide_session::words::gone()),
         }
     }
 
     /// Runs the agent's own command `name` with `text`; none where the source has no way to run commands, so the
     /// command goes to the agent as typed text.
     pub(crate) fn send_command(&self, name: &str, text: &str) -> Option<Result<(), Explained>> {
-        let session = self.opencode()?;
-        Some(
-            session
-                .run_command(name, text)
-                .map_err(|e| Explained(crate::opencode::explained(&e))),
-        )
+        self.handle()?.run_command(name, text)
     }
 
-    /// Sends `message` as a prompt, into the turn that runs for the tab's own Claude session; the CLI's id for it,
-    /// which an ACP agent does not give.
+    /// Sends `message` as a prompt, into the turn that runs for Claude; the CLI's id for it, which an ACP agent does
+    /// not give.
     pub(crate) fn send(&self, message: UserMessage) -> Result<Option<String>, Explained> {
         match self {
             Source::Session(driven) => driven.steer(message),
             Source::Driven(driven) => driven.send(message).map(|()| None),
-            _ => Err(Explained::of(&SessionError::Closed)),
+            _ => Err(ide_session::words::gone()),
         }
     }
 
@@ -212,8 +176,8 @@ impl Source {
         }
     }
 
-    /// Answers the permission request `request`; an order's session takes neither an edited input nor a rule to keep,
-    /// as its bounds decide what it may do (E173).
+    /// Answers the permission request `request`, with an edited input and rules to keep where Claude takes them; an
+    /// order's session takes neither, as its bounds decide what it may do (E173).
     pub(crate) fn answer(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
         if let Some(driven) = self.driven() {
             return match &answer {
@@ -223,7 +187,7 @@ impl Source {
         }
         match self.tab_session().filter(|driven| !driven.is_replay()) {
             Some(driven) => driven.answer_permission_as(request, answer),
-            None => Err(Explained::of(&SessionError::Closed)),
+            None => Err(ide_session::words::gone()),
         }
     }
 
@@ -235,7 +199,7 @@ impl Source {
             .or_else(|| self.tab_session().filter(|driven| !driven.is_replay()))
         {
             Some(driven) => driven.answer_questions(request, answers),
-            None => Err(Explained::of(&SessionError::Closed)),
+            None => Err(ide_session::words::gone()),
         }
     }
 
@@ -247,7 +211,7 @@ impl Source {
         }
         match self.driven().or_else(|| self.tab_session()) {
             Some(driven) => driven.answer_plan(request, answer).map(|()| Vec::new()),
-            None => Err(Explained::of(&SessionError::Closed)),
+            None => Err(ide_session::words::gone()),
         }
     }
 
@@ -259,20 +223,14 @@ impl Source {
 
     pub(crate) fn background(&self, call: &str) {
         if let Some(session) = self.session() {
-            session.background(Some(call)).then(|_| ());
+            session.background(call);
         }
     }
 
     /// Switches the session's permission mode; `refused` gets the CLI's reason when it says no.
     pub(crate) fn set_mode(&self, mode: &str, refused: impl FnOnce(String) + Send + 'static) {
         if let Some(session) = self.session() {
-            session
-                .set_permission_mode(ide_claude::PermissionMode::from(mode))
-                .then(move |answer| {
-                    if let Err(error) = answer {
-                        refused(error.explain());
-                    }
-                });
+            session.set_permission_mode(mode, refused);
         }
     }
 
@@ -284,37 +242,17 @@ impl Source {
 
     pub(crate) fn set_effort(&self, level: &str) {
         if let Some(session) = self.session() {
-            session.set_effort(ide_claude::Effort::from(level)).then(|_| ());
+            session.set_effort(level);
         }
     }
 
-    /// Ends the process: input closed, then the supervisor's signals; the registry does that for the tab's own
+    /// Ends the process: input closed, then the supervisor's signals, which the registry sends for the tab's own
     /// session. A session of the registry the tab did not start runs on; the tab only leaves its feed.
     pub(crate) fn end(&self) {
         if let Some(driven) = self.driven().or_else(|| self.tab_session()) {
             driven.leave();
         }
     }
-}
-
-/// The `claude` executable on the login shell's PATH, else in the places its installers use.
-pub(crate) fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
-    #[cfg(feature = "selftest")]
-    if let Some(program) = TEST_PROGRAM.lock_ignoring_poison().clone() {
-        return Some(program);
-    }
-    tool::which("claude", tool::var(env, "PATH")).or_else(|| {
-        let home = ide_core::paths::home();
-        [
-            home.join(".local/bin"),
-            home.join(".claude/local"),
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-        ]
-        .into_iter()
-        .map(|dir| dir.join("claude"))
-        .find(|candidate| tool::is_executable(candidate))
-    })
 }
 
 /// What a failure Claude Code reports means for the tab.
@@ -324,30 +262,5 @@ pub(crate) fn problem_of(kind: &FailureKind) -> Option<Problem> {
         FailureKind::NotFound => Some(Problem::NotFound),
         FailureKind::Start(why) => Some(Problem::Start(why.clone())),
         _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn claude_is_found_on_the_path_the_login_shell_gives() {
-        let dir = ide_core::testing::scratch("find-claude");
-        let exe = dir.join("claude");
-        std::fs::write(&exe, "#!/bin/sh\n").unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let env = vec![("PATH".to_string(), format!("/nonexistent:{}", dir.display()))];
-        assert_eq!(find_claude(&env), Some(exe.clone()));
-        let overridden = vec![
-            ("PATH".to_string(), "/nonexistent".to_string()),
-            ("PATH".to_string(), dir.display().to_string()),
-        ];
-        assert_eq!(
-            find_claude(&overridden),
-            Some(exe),
-            "the last PATH of the list is the one a child sees"
-        );
     }
 }

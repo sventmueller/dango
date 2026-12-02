@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "仅此项目，仅限我自己";
 "Programm auf diesem Mac" = "此 Mac 上的程序";
 "Projekt (.mcp.json)" = "项目（.mcp.json）";
-"Rechte" = "权限";
 "Rechte-Modus beim Start" = "启动时的权限模式";
 "Regel hinzufügen" = "添加规则";
 "Regeln, was der Agent ohne Frage darf" = "规定智能体无需询问即可执行哪些操作的规则";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} 仅在受信任的工作区中启动。";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "无法读取 {}，它将保持原样，以免丢失任何已安装的版本。";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT App 或另一个 Codex 客户端已在此 Mac 上使用 Remote Control";
+"Arbeitsbereich nicht vertraut" = "工作区未受信任";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "工作区未受信任：未载入项目的设置、技能、钩子和 MCP 服务器。";
+"Arbeitsbereich vertrauen" = "信任工作区";
+"Berechtigungen" = "权限";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "ChatGPT App 或另一个 Codex 客户端正在此 Mac 上使用 Remote Control，而 OpenAI 每台 Mac 只允许一个连接。请退出 ChatGPT App 或在其中关闭 Remote Control；之后 Codex 会自动连接。";
+"Remote Control ist auf diesem Mac schon belegt" = "此 Mac 上的 Remote Control 已被占用";

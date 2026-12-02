@@ -247,6 +247,70 @@ impl Handle {
         });
         true
     }
+
+    /// The agent's own commands where its path lists them apart from its settings, as OpenCode does, each with what
+    /// it does.
+    pub fn commands(&self) -> Option<Vec<(String, String)>> {
+        let Inner::OpenCode(session) = &self.0 else {
+            return None;
+        };
+        let caps = session.capabilities();
+        Some(
+            (caps.commands.iter())
+                .map(|c| (c.name.clone(), c.description.clone().unwrap_or_default()))
+                .collect(),
+        )
+    }
+
+    /// Runs the agent's own command `name` with `text` as a turn; none where the path has no way for commands, so the
+    /// command goes to the agent as typed text.
+    pub fn run_command(&self, name: &str, text: &str) -> Option<Result<(), Explained>> {
+        let Inner::OpenCode(session) = &self.0 else {
+            return None;
+        };
+        Some(session.run_command(name, text).map_err(|error| Explained::of(&error)))
+    }
+
+    /// Has the agent drop the turn `turn` and every later one from the thread it keeps, as Codex and OpenCode do;
+    /// `done` gets the outcome on another thread. False for an agent that keeps no such thread.
+    pub fn revert(&self, turn: &str, done: impl FnOnce(Result<(), Explained>) + Send + 'static) -> bool {
+        match &self.0 {
+            Inner::Codex(session) => {
+                match session.revert(turn) {
+                    Ok(reply) => reply.then(move |result| done(result.map_err(|error| Explained::of(&error)))),
+                    Err(error) => done(Err(Explained::of(&error))),
+                }
+                true
+            }
+            Inner::OpenCode(session) => {
+                let commit = session.clone();
+                session.revert_stage(turn, false).then(move |staged| match staged {
+                    Ok(_) => commit
+                        .revert_commit()
+                        .then(move |result| done(result.map_err(|error| Explained::of(&error)))),
+                    Err(error) => done(Err(Explained::of(&error))),
+                });
+                true
+            }
+            Inner::Claude(_) | Inner::Acp(_) => false,
+        }
+    }
+
+    /// Has Claude Code bring the files back to before the prompt `message` from its own file history; `done` gets
+    /// the files it changed, or why it could not, on another thread. False on the other paths.
+    pub fn rewind_files(&self, message: &str, done: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) -> bool {
+        let Inner::Claude(session) = &self.0 else {
+            return false;
+        };
+        session.rewind_files(message).then(move |result| {
+            done(match result {
+                Ok(rewound) if rewound.can_rewind => Ok(rewound.files_changed),
+                Ok(rewound) => Err(rewound.error.unwrap_or_default()),
+                Err(error) => Err(error.explain()),
+            });
+        });
+        true
+    }
 }
 
 /// What an ACP session that is not there says to a sign-in.

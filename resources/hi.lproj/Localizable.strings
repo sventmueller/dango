@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "सिर्फ़ यह प्रोजेक्ट, सिर्फ़ मेरे लिए";
 "Programm auf diesem Mac" = "इस Mac पर प्रोग्राम";
 "Projekt (.mcp.json)" = "प्रोजेक्ट (.mcp.json)";
-"Rechte" = "अनुमतियाँ";
 "Rechte-Modus beim Start" = "शुरुआत में अनुमति मोड";
 "Regel hinzufügen" = "नियम जोड़ें";
 "Regeln, was der Agent ohne Frage darf" = "एजेंट बिना पूछे क्या कर सकता है, इसके नियम";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} केवल भरोसेमंद वर्कस्पेस में शुरू होता है।";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} पढ़ी नहीं जा सकती और जैसी है वैसी ही रहती है, ताकि कोई इंस्टॉल किया गया संस्करण न खोए।";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT ऐप या कोई दूसरा Codex क्लाइंट इस Mac पर पहले से Remote Control इस्तेमाल कर रहा है";
+"Arbeitsbereich nicht vertraut" = "वर्कस्पेस विश्वसनीय नहीं है";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "वर्कस्पेस विश्वसनीय नहीं है: प्रोजेक्ट की सेटिंग्ज़, स्किल, हुक और MCP सर्वर लोड नहीं हुए हैं।";
+"Arbeitsbereich vertrauen" = "वर्कस्पेस पर भरोसा करें";
+"Berechtigungen" = "अनुमतियाँ";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "ChatGPT ऐप या कोई दूसरा Codex क्लाइंट इस Mac पर Remote Control इस्तेमाल कर रहा है, और OpenAI हर Mac के लिए सिर्फ़ एक कनेक्शन की अनुमति देता है। ChatGPT ऐप बंद करें या उसमें Remote Control बंद करें; इसके बाद Codex अपने आप कनेक्ट हो जाएगा।";
+"Remote Control ist auf diesem Mac schon belegt" = "Remote Control इस Mac पर पहले से इस्तेमाल में है";

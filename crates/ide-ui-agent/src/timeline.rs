@@ -1,12 +1,12 @@
 //! The timeline: one table row per entry of the thread's own lane.
 //!
-//! Only rows in view get a card (E25). A row's height is the measured height of its card once it was built at the
+//! Only rows in view get a card. A row's height is the measured height of its card once it was built at the
 //! current width, else an estimate from the entry; a card that turns out taller or shorter than the table thought
 //! corrects its row afterwards. A plain stack of cards would build all of them; `usesAutomaticRowHeights` would
 //! measure text views before they know their width.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -157,19 +157,12 @@ pub struct Timeline {
     thread: RefCell<Arc<Thread>>,
     rows: RefCell<Vec<EntryId>>,
     pub(super) positions: RefCell<HashMap<EntryId, usize>>,
-    pending: Cell<bool>,
+    figures: RefCell<HashMap<EntryId, Vec<splat_render::js::Key>>>,
     /// Whether a turn of deferred work, the height corrections and the cards built ahead, is asked for.
     deferred: Cell<bool>,
     prefetch_due: Cell<bool>,
     prefetching: Cell<bool>,
-    pending_follow: Cell<bool>,
-    /// The table let go of its rows while out of view, and where it was scrolled to then.
-    parked: Cell<bool>,
-    parked_at: Cell<f64>,
-    /// The rows whose cards changed while the timeline was hidden, so showing it builds only those again; `None` once
-    /// a change other than an append means rebuilding every card in view.
-    behind: RefCell<Option<BTreeSet<usize>>>,
-    figures: RefCell<HashMap<EntryId, Vec<splat_render::js::Key>>>,
+    backlog: backlog::Backlog,
     /// The entries of the rows, in their order.
     list: RefCell<Vec<std::sync::Arc<Entry>>>,
     /// The height published to AppKit for each entry, at the committed width, initially estimated.
@@ -184,7 +177,11 @@ pub struct Timeline {
     /// Rows whose card turned out another height than the table had, with that height.
     pub(super) corrections: RefCell<BTreeMap<usize, Correction>>,
     pub(super) built: Cell<usize>,
-    kept: kept::Kept<Retained<NSView>>,
+    kept: kept::Kept<Retained<crate::row::TimelineRow>, Retained<NSView>>,
+    /// The cards of thoughts and tool calls, which take a new text in place.
+    inline: inline::Cards,
+    /// When the rows of entries that still change were last brought up to date.
+    pacer: RefCell<pace::Pacer>,
     /// Only the conversation shows: no tools, thinking or status lines.
     focus: Cell<bool>,
     follow: Rc<follow::Follow>,
@@ -258,15 +255,11 @@ impl Timeline {
             thread: RefCell::new(thread),
             rows: RefCell::new(rows),
             positions: RefCell::new(positions),
-            pending: Cell::new(false),
+            figures: RefCell::new(HashMap::new()),
             deferred: Cell::new(false),
             prefetch_due: Cell::new(false),
             prefetching: Cell::new(false),
-            pending_follow: Cell::new(false),
-            parked: Cell::new(false),
-            parked_at: Cell::new(0.0),
-            behind: RefCell::new(Some(BTreeSet::new())),
-            figures: RefCell::new(HashMap::new()),
+            backlog: backlog::Backlog::default(),
             list: RefCell::new(list),
             heights: RefCell::new(HashMap::new()),
             width: Cell::new(width),
@@ -277,6 +270,8 @@ impl Timeline {
             corrections: RefCell::new(BTreeMap::new()),
             built: Cell::new(0),
             kept: kept::Kept::default(),
+            inline: inline::Cards::default(),
+            pacer: RefCell::new(pace::Pacer::default()),
             focus: Cell::new(false),
             follow,
             glide: follow::Glide::default(),
@@ -473,8 +468,11 @@ mod tests;
 
 mod append;
 mod apply;
+mod backlog;
 mod follow;
+pub(crate) mod inline;
 mod kept;
+mod pace;
 mod park;
 mod rows;
 #[cfg(feature = "selftest")]

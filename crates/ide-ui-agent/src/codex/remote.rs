@@ -1,17 +1,12 @@
-//! Codex's Remote Control in the AI tab (E148): the phone in the head turns it on through `codex remote-control
-//! start`, after which the session moves to Codex's shared server, the one the phone reaches; its menu pairs a phone
-//! and turns Remote Control off again. Remote Control is the shared server's, so it is on or off for every Codex
-//! session of the Mac.
+//! Remote Control for a native, local Codex tab. The phone reaches Codex's shared daemon.
 
-use std::rc::Weak;
+use std::cell::RefCell;
 
-use dispatch2::MainThreadBound;
-use ide_codex::{AgentSession, RemoteControl};
 use ide_core::explain::Explained;
-use ide_process::Supervisor;
-use ide_ui_common::alert::Alert;
-use ide_ui_common::util::main_soon;
-use objc2::MainThreadMarker;
+use ide_core::main_thread::main_on_run_loop;
+use ide_session::{Handle, PathKind, RemoteControl};
+use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::workspace_host::{Notices, Trust};
 use objc2::rc::Retained;
 use objc2::sel;
 use objc2_app_kit::{NSMenu, NSView};
@@ -19,192 +14,162 @@ use splat_i18n::{t, tf};
 
 use crate::header::Remote;
 use crate::tab::AgentTab;
+use ide_ui_common::util::{main_soon, spawn};
 
-/// The menu's item that pairs a phone.
 const PAIR: isize = 10;
-/// The menu's item that turns Remote Control off.
 const END: isize = 11;
 
-/// What the tab does about Codex's Remote Control that the session cannot say yet.
+/// Remote Control of a tab's Codex session: what the tab is doing about it while Codex's shared daemon starts or moves
+/// the thread there.
+#[derive(Default)]
+pub(crate) struct CodexRemote {
+    turning: RefCell<Option<Turning>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Turning {
-    /// `codex remote-control start` runs.
     On,
-    /// Remote Control is on; the session moves to the shared server once the agent is done.
     Moving,
-    /// Turning it on or off failed, for this reason.
     Failed(String),
 }
 
-/// Lets `launch` join Codex's shared server when the user turned Remote Control on, starting that server unless it
-/// runs; a server that does not start leaves the session a server of its own. This waits for Codex, so it runs off
-/// the main thread.
-pub(crate) fn share(launch: &mut ide_codex::Launch) {
-    if !ide_codex::remote::wanted(&launch.env) {
-        return;
-    }
-    match ide_codex::remote::ensure_daemon(Supervisor::global(), &launch.program, &launch.env) {
-        Ok(()) => launch.shared = true,
-        Err(error) => ide_ui_common::diag::report("starting Codex's shared server", error),
-    }
-}
-
-impl AgentTab {
-    /// The running Codex session over its own protocol, if the tab has one.
-    pub(crate) fn codex_session(&self) -> Option<ide_codex::Session> {
-        self.state.borrow().source().codex().filter(|s| !s.is_ended())
+impl CodexRemote {
+    /// A native Codex session which can run on this Mac's daemon.
+    pub(crate) fn session(&self, tab: &AgentTab) -> Option<Handle> {
+        if crate::remote_transcript::is_remote(&tab.cwd) {
+            return None;
+        }
+        (tab.state.borrow().source().handle()).filter(|handle| handle.kind() == PathKind::Codex && handle.is_ready())
     }
 
-    /// What the head's phone shows for Codex's `session`.
-    pub(crate) fn codex_remote_shown(&self, session: &ide_codex::Session) -> Remote {
-        match self.codex_remote.borrow().as_ref() {
+    pub(crate) fn shown(&self, session: &Handle) -> Remote {
+        match self.turning.borrow().as_ref() {
             Some(Turning::On) => Remote::Connecting,
             Some(Turning::Moving) => Remote::Moving,
             Some(Turning::Failed(why)) => Remote::Failed(why.clone()),
-            None => match session.remote_control() {
-                RemoteControl::Off => Remote::Off,
-                RemoteControl::Connecting => Remote::Connecting,
-                RemoteControl::Connected(_) => Remote::Connected,
-                RemoteControl::Failed(ide_codex::remote::Failure::Taken) => Remote::Failed(
-                    t("Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon")
-                        .to_string(),
-                ),
-                RemoteControl::Failed(ide_codex::remote::Failure::Unknown) => {
-                    Remote::Failed(t("Codex hat keine Verbindung zu OpenAI").to_string())
-                }
-            },
+            None => Remote::of(&session.remote_control()),
         }
     }
 
-    /// The phone in the head of a Codex tab: turns Remote Control on, or offers pairing and its end.
-    pub(crate) fn codex_remote_click(&self, session: &ide_codex::Session, view: &NSView) {
-        match self.codex_remote_shown(session) {
-            Remote::Off | Remote::Failed(_) => self.codex_remote_on(session),
-            Remote::Connected => crate::actions::pop_up(&self.codex_remote_items(), view),
+    pub(crate) fn click(&self, tab: &AgentTab, session: &Handle, view: &NSView) {
+        let taken = self.turning.borrow().is_none() && matches!(session.remote_control(), RemoteControl::Taken(_));
+        match self.shown(session) {
+            Remote::Off | Remote::Failed(_) if !tab.controller.is_trusted() => tab.trust_workspace(),
+            Remote::Failed(_) if taken => self.taken(tab, session),
+            Remote::Off | Remote::Failed(_) => self.on(tab, session),
+            Remote::Connected => crate::actions::pop_up(&self.items(tab), view),
             Remote::Hidden | Remote::Connecting | Remote::Moving => {}
         }
     }
 
-    /// What the phone offers while Remote Control is on: pairing a phone and the end.
-    pub(crate) fn codex_remote_items(&self) -> Retained<NSMenu> {
-        let menu = NSMenu::new(self.mtm);
+    pub(crate) fn items(&self, tab: &AgentTab) -> Retained<NSMenu> {
+        let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);
         let action = sel!(ideAgentRemoteControlAction:);
-        self.menu_item(&menu, t("Handy koppeln …"), action, PAIR);
-        menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(self.mtm));
-        self.menu_item(&menu, t("Remote Control beenden"), action, END);
+        crate::menus::menu_item(tab, &menu, t("Handy koppeln …"), action, PAIR);
+        menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
+        crate::menus::menu_item(tab, &menu, t("Remote Control beenden"), action, END);
         menu
     }
 
-    /// An item of the phone's menu of a Codex tab.
-    pub(crate) fn codex_remote_action(&self, session: &ide_codex::Session, action: isize) {
+    pub(crate) fn action(&self, tab: &AgentTab, session: &Handle, action: isize) {
         match action {
-            PAIR => self.codex_pair(session),
-            END => self.codex_remote_off(session),
+            PAIR => self.pair(tab, session),
+            END => self.off(tab, session),
             _ => {}
         }
     }
 
-    fn codex_remote_on(&self, session: &ide_codex::Session) {
-        *self.codex_remote.borrow_mut() = Some(Turning::On);
-        self.refresh_remote();
-        let launch = session.launch().clone();
-        let tab = self.bound();
-        let spawned = ide_ui_common::util::spawn("codex-remote", move || {
-            let started = ide_codex::remote::start(Supervisor::global(), &launch.program, &launch.env)
-                .map(drop)
-                .map_err(|e| Explained(super::explained(&e)));
-            back(tab, move |tab| tab.codex_remote_started(started));
-        });
-        if let Err(why) = spawned {
-            self.codex_remote_started(Err(why));
+    /// Says how to free the Mac's Remote Control from the app that holds it, as trying again fails until then.
+    fn taken(&self, tab: &AgentTab, session: &Handle) {
+        let answer = Alert::new(tab.mtm, t("Remote Control ist auf diesem Mac schon belegt"))
+            .informative(t("Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst."))
+            .button(t("OK"), Role::Plain)
+            .button(t("Erneut versuchen"), Role::Plain)
+            .run_modal();
+        if !first(answer) {
+            self.on(tab, session);
         }
     }
 
-    /// The tab, for work on another thread that comes back to it on the main thread.
-    fn bound(&self) -> MainThreadBound<Weak<AgentTab>> {
-        MainThreadBound::new(self.me.borrow().clone(), self.mtm)
+    fn on(&self, tab: &AgentTab, session: &Handle) {
+        *self.turning.borrow_mut() = Some(Turning::On);
+        tab.refresh_remote();
+        let session = session.clone();
+        let key = tab.key;
+        if let Err(why) = spawn("codex-remote", move || {
+            let started = session.start_remote();
+            main_soon(move || {
+                if let Some(tab) = crate::get(key) {
+                    tab.codex_remote.started(&tab, started);
+                }
+            });
+        }) {
+            self.started(tab, Err(why));
+        }
     }
 
-    /// `codex remote-control start` has ended: a session of its own moves to the shared server once nothing runs.
-    fn codex_remote_started(&self, started: Result<(), Explained>) {
-        let moving = self.codex_session().is_some_and(|s| !s.launch().shared);
-        *self.codex_remote.borrow_mut() = match started {
+    fn started(&self, tab: &AgentTab, started: Result<(), Explained>) {
+        let moving = tab.controller.is_trusted() && self.session(tab).is_some_and(|session| !session.shares_remote());
+        *self.turning.borrow_mut() = match started {
             Err(why) => Some(Turning::Failed(why.0)),
             Ok(()) if moving => Some(Turning::Moving),
             Ok(()) => None,
         };
-        self.refresh_remote();
-        self.codex_move_if_idle();
+        tab.refresh_remote();
+        self.move_if_idle(tab);
     }
 
-    /// Moves a session waiting for it to Codex's shared server once the agent is done and asks nothing, continuing
-    /// its thread there.
-    pub(crate) fn codex_move_if_idle(&self) {
-        if self.codex_remote.borrow().as_ref() != Some(&Turning::Moving) {
+    /// Changes transport once the current turn and its approvals have ended, preserving the Codex thread.
+    pub(crate) fn move_if_idle(&self, tab: &AgentTab) {
+        if self.turning.borrow().as_ref() != Some(&Turning::Moving) || tab.state.borrow().running() {
             return;
         }
-        if self.state.borrow().thread().status() != ide_thread::Status::Idle {
-            return;
-        }
-        *self.codex_remote.borrow_mut() = None;
-        let source = self.state.borrow_mut().end();
-        source.end();
-        self.start();
-    }
-
-    /// The shared server said where Remote Control stands, which replaces a failure the tab showed.
-    pub(crate) fn codex_remote_heard(&self) {
-        let failed = matches!(self.codex_remote.borrow().as_ref(), Some(Turning::Failed(_)));
-        if failed {
-            *self.codex_remote.borrow_mut() = None;
+        self.turning.borrow_mut().take();
+        if tab.controller.is_trusted() && self.session(tab).is_some() {
+            tab.launcher.start(tab);
+        } else {
+            tab.refresh_remote();
         }
     }
 
-    fn codex_remote_off(&self, session: &ide_codex::Session) {
-        let Ok(reply) = session.disable_remote_control() else {
-            return;
-        };
-        let tab = self.bound();
-        reply.then(move |result| {
-            let Err(error) = result else { return };
-            back(tab, move |tab| {
-                *tab.codex_remote.borrow_mut() = Some(Turning::Failed(super::explained(&error)));
-                tab.refresh_remote();
+    pub(crate) fn heard(&self) {
+        if matches!(self.turning.borrow().as_ref(), Some(Turning::Failed(_))) {
+            self.turning.borrow_mut().take();
+        }
+    }
+
+    fn off(&self, tab: &AgentTab, session: &Handle) {
+        let key = tab.key;
+        session.disable_remote(move |why| {
+            main_soon(move || {
+                if let Some(tab) = crate::get(key) {
+                    *tab.codex_remote.turning.borrow_mut() = Some(Turning::Failed(why));
+                    tab.refresh_remote();
+                }
             });
         });
     }
 
-    /// Asks Codex for a pairing code and shows it, for the user to type into Codex on the phone.
-    fn codex_pair(&self, session: &ide_codex::Session) {
-        let launch = session.launch().clone();
-        let tab = self.bound();
-        let spawned = ide_ui_common::util::spawn("codex-pair", move || {
-            let paired = ide_codex::remote::pair(Supervisor::global(), &launch.program, &launch.env);
-            back(tab, move |tab| {
-                let mtm = tab.mtm;
-                let alert = match paired {
-                    Ok(pairing) => Alert::new(mtm, t("Handy koppeln")).informative(&tf(
-                        "Gib den Code {} in Codex auf dem Handy ein. Er gilt bis {}.",
-                        &[&pairing.code, &crate::format::time_of_day(pairing.expires)],
-                    )),
-                    Err(error) => Alert::new(mtm, t("Koppeln fehlgeschlagen")).informative(&super::explained(&error)),
-                };
-                alert.run_modal();
+    fn pair(&self, tab: &AgentTab, session: &Handle) {
+        let session = session.clone();
+        let key = tab.key;
+        if let Err(why) = spawn("codex-pair", move || {
+            let paired = session.pair_phone();
+            main_on_run_loop(move || {
+                if let Some(tab) = crate::get(key) {
+                    let alert = match paired {
+                        Ok(pairing) => Alert::new(tab.mtm, t("Handy koppeln")).informative(&tf(
+                            "Gib den Code {} in Codex auf dem Handy ein. Er gilt bis {}.",
+                            &[&pairing.code, &crate::format::time_of_day(pairing.expires)],
+                        )),
+                        Err(why) => Alert::new(tab.mtm, t("Koppeln fehlgeschlagen")).informative(&why),
+                    };
+                    alert.run_modal();
+                }
             });
-        });
-        if let Err(why) = spawned {
-            ide_ui_common::diag::report("pairing a phone with Codex", why.0);
+        }) {
+            tab.controller.show_notice(&why.0);
         }
     }
-}
-
-/// Calls `then` with the tab `bound` holds on the main thread, unless the tab closed meanwhile.
-fn back(bound: MainThreadBound<Weak<AgentTab>>, then: impl FnOnce(&AgentTab) + Send + 'static) {
-    main_soon(move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        if let Some(tab) = bound.into_inner(mtm).upgrade() {
-            then(&tab);
-        }
-    });
 }

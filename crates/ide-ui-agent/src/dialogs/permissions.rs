@@ -1,5 +1,5 @@
 //! `/permissions`: the agent's permission rules grouped as Allow, Ask and Deny, with where each lives, the folders it
-//! may work in besides its own, and adding and removing rules through the agent's own writer (E146, E27).
+//! may work in besides its own, and adding and removing rules through the agent's own writer.
 
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
@@ -108,7 +108,7 @@ fn show(tab: &AgentTab, open: &Open, permissions: &Permissions, caps: &Permissio
     ));
     open.frame.set_rows(&views);
     let add = rows::button(mtm, open, t("Hinzufügen"), |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         let rule = open.text("rule");

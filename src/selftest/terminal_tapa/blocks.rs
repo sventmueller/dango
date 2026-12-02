@@ -164,9 +164,9 @@ struct Handed {
 impl Handed {
     fn of(run: &Run) -> Handed {
         agent_tab(run).map_or_else(Handed::default, |tab| Handed {
-            draft: tab.composer_text(),
-            outside: tab.outside_texts(),
-            names: tab.attachment_names(),
+            draft: tab.probe().composer_text(),
+            outside: tab.probe().outside_texts(),
+            names: tab.probe().attachment_names(),
         })
     }
 
@@ -272,7 +272,7 @@ fn context_to_agent(run: Run) {
 
 /// The newest AI tab of the run's window.
 fn agent_tab(run: &Run) -> Option<Rc<ide_ui_agent::AgentTab>> {
-    ide_ui_agent::of_window(&*controller_of(run)?).last().cloned()
+    ide_ui_agent::of_workspace(&*controller_of(run)?).last().cloned()
 }
 
 /// The find bar of `view` while it shows: whether its field has the keyboard, and what its labels say.

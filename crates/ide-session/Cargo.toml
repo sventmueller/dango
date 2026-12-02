@@ -34,7 +34,7 @@ selftest = ["ide-acp/testing", "ide-codex/testing", "ide-opencode/testing"]
 [dependencies]
 ide-acp = { path = "../ide-acp" }
 ide-agent = { path = "../ide-agent", optional = true }
-ide-agent-core = { path = "../ide-agent-core" }
+ide-agent-core.workspace = true
 ide-claude = { path = "../ide-claude" }
 ide-codex = { path = "../ide-codex" }
 ide-core = { path = "../ide-core" }

@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "Csak ez a projekt, csak nekem";
 "Programm auf diesem Mac" = "Program ezen a Macen";
 "Projekt (.mcp.json)" = "Projekt (.mcp.json)";
-"Rechte" = "Engedélyek";
 "Rechte-Modus beim Start" = "Engedélymód induláskor";
 "Regel hinzufügen" = "Szabály hozzáadása";
 "Regeln, was der Agent ohne Frage darf" = "Szabályok arról, mit tehet az ügynök kérdezés nélkül";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "A(z) {} csak megbízható munkaterületen indul el.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} nem olvasható, ezért változatlan marad, hogy egyetlen telepített verzió se vesszen el.";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "a ChatGPT alkalmazás vagy egy másik Codex-kliens már használja a Remote Controlt ezen a Macen";
+"Arbeitsbereich nicht vertraut" = "A munkaterület nem megbízható";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "A munkaterület nem megbízható: a projekt beállításai, skilljei, hookjai és MCP-kiszolgálói nincsenek betöltve.";
+"Arbeitsbereich vertrauen" = "Munkaterület megbízhatónak jelölése";
+"Berechtigungen" = "Engedélyek";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "A ChatGPT alkalmazás vagy egy másik Codex-kliens használja a Remote Controlt ezen a Macen, és az OpenAI Macenként csak egy kapcsolatot enged. Lépjen ki a ChatGPT alkalmazásból, vagy kapcsolja ki benne a Remote Controlt; a Codex ezután magától csatlakozik.";
+"Remote Control ist auf diesem Mac schon belegt" = "A Remote Control már használatban van ezen a Macen";

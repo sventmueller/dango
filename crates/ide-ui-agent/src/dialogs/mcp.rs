@@ -1,5 +1,5 @@
 //! `/mcp`: the agent's MCP servers with their state, switched on and off, connected again, signed in and out,
-//! added and removed (E146). Every agent shows the same rows and form; what its backend cannot do stays greyed with
+//! added and removed. Every agent shows the same rows and form; what its backend cannot do stays greyed with
 //! the reason.
 
 use objc2::rc::Retained;
@@ -82,7 +82,7 @@ fn show(tab: &AgentTab, open: &Open, servers: &[McpServer], caps: &McpCaps) {
     open.frame.set_rows(&views);
     let caps_for_form = caps.clone();
     let add = rows::button(mtm, open, t("Hinzufügen …"), move |tab| {
-        if let Some(open) = tab.dialog.borrow().clone() {
+        if let Some(open) = tab.overlays.current() {
             show_form(tab, &open, &caps_for_form);
         }
     });
@@ -159,7 +159,7 @@ fn sign_button(tab: &AgentTab, open: &Open, server: &McpServer, caps: &McpCaps) 
 /// Starts the sign-in to the server `name`: the browser opens at the agent's address, and a field takes the address
 /// it lands on when the agent cannot catch it itself.
 fn sign_in(tab: &AgentTab, name: &str) {
-    let Some(open) = tab.dialog.borrow().clone() else {
+    let Some(open) = tab.overlays.current() else {
         return;
     };
     let named = name.to_string();
@@ -173,7 +173,7 @@ fn sign_in(tab: &AgentTab, name: &str) {
                 }
                 show_callback(tab, open, &named);
             }
-            Ok(None) => tab.refill_dialog(),
+            Ok(None) => tab.overlays.refill(tab),
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );
@@ -188,14 +188,14 @@ fn show_callback(tab: &AgentTab, open: &Open, name: &str) {
     open.frame.set_rows(&[rows::labelled(mtm, t("Adresse"), &field)]);
     let named = name.to_string();
     let take = rows::button(mtm, open, t("Übernehmen"), move |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         let url = open.text("callback");
         let named = named.clone();
         super::change(tab, move |backend, done| backend.mcp_sign_in_answer(&named, &url, done));
     });
-    let done = rows::button(mtm, open, t("Fertig"), |tab| tab.refill_dialog());
+    let done = rows::button(mtm, open, t("Fertig"), |tab| tab.overlays.refill(tab));
     open.frame.set_buttons(&[ui::view(&done), ui::view(&take)]);
 }
 
@@ -249,9 +249,9 @@ fn show_form(tab: &AgentTab, open: &Open, caps: &McpCaps) {
         ),
         rows::labelled(mtm, t("Gilt für"), &scope),
     ]);
-    let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.refill_dialog());
+    let cancel = rows::button(mtm, open, t("Abbrechen"), |tab| tab.overlays.refill(tab));
     let add = rows::button(mtm, open, t("Hinzufügen"), |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         match draft(&open) {

@@ -39,13 +39,13 @@ pub(super) fn replay_agent(controller: &WindowController, session: &str) -> bool
         "tools": [], "mcp_servers": [], "model": "claude-opus-5-5", "permissionMode": "default",
         "slash_commands": [], "apiKeySource": "none", "claude_code_version": "2.1.319", "output_style": "default",
         "agents": [], "skills": [], "plugins": [], "capabilities": [], "uuid": "51e1f7e5-0000-4000-8000-0000000000b1"});
-    tab.feed(&format!("{init}\n"));
+    tab.probe().feed(&format!("{init}\n"));
     true
 }
 
 /// Whether an AI tab of the window shows the session `session`.
 fn has_session(controller: &WindowController, session: &str) -> bool {
-    ide_ui_agent::of_window(controller)
+    ide_ui_agent::of_workspace(controller)
         .iter()
         .any(|tab| tab.session_id().as_deref() == Some(session))
 }
@@ -339,9 +339,9 @@ fn reopen(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
         "closing the window with its close button saves all its tabs",
         saved.as_ref().is_some_and(|layout| {
             layout.tabs.len() == expected.len()
-                && ide_core::layout::Tab::new(&ide_ui_agent::KeptSession {
+                && ide_core::layout::Tab::new(&crate::agent_tab::KeptAgent(ide_ui_agent::KeptSession {
                     session: SESSION.into(),
-                })
+                }))
                 .is_some_and(|agent| layout.has(&agent))
                 && layout.tabs.iter().any(
                     |tab| matches!(&tab.root, ide_core::layout::Node::Split { children, .. } if children.len() == 2),

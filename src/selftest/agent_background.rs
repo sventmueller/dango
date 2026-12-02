@@ -17,7 +17,7 @@ pub(crate) fn run() {
         let Some(tab) = ide_ui_agent::open_replay(&controller) else {
             return give_up(NAME, "an AI tab opens");
         };
-        tab.feed(&history(40));
+        tab.probe().feed(&history(40));
         begin(&tab);
         let key = tab.key;
         let following = move || tab_of(key).is_some_and(|tab| tab.timeline().is_at_bottom());
@@ -185,17 +185,17 @@ fn frame(event: Value) -> String {
 }
 
 fn begin(tab: &AgentTab) {
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"message_start", "message":{"id":"live", "role":"assistant", "usage":{}}}),
     ));
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"content_block_start", "index":0, "content_block":{"type":"text", "text":"Start\n\n"}}),
     ));
     tab.timeline().scroll_to_end();
 }
 
 fn append(tab: &AgentTab, text: &str) {
-    tab.feed(&frame(
+    tab.probe().feed(&frame(
         json!({"type":"content_block_delta", "index":0, "delta":{"type":"text_delta", "text":text}}),
     ));
 }

@@ -29,11 +29,11 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         .iter()
         .position(|l| l.contains(r#""type":"result""#))
         .map_or(lines.len(), |n| n + 1);
-    tab.feed(&lines[..first_end].join("\n"));
+    tab.probe().feed(&lines[..first_end].join("\n"));
     let key = tab.key;
     let thread = tab.snapshot();
     let (cost, _) = ide_ui_agent::cost_text(thread.usage());
-    let status = tab.inspect().status;
+    let status = tab.probe().inspect().status;
     check(
         "after a turn the status line shows the session's and the turn's cost",
         !cost.is_empty() && thread.usage().last_turn().is_some_and(|t| t.cost_usd.is_some()) && status.contains(&cost),
@@ -44,7 +44,7 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         !ide_ui_agent::context_seen(key).offered,
         "",
     );
-    tab.feed(&lines[first_end..].join("\n"));
+    tab.probe().feed(&lines[first_end..].join("\n"));
     let seen = ide_ui_agent::context_seen(key);
     check("the CLI's answer lets the gauge open the breakdown", seen.offered, "");
     let clicked = ide_ui_agent::click_context(key);
@@ -108,4 +108,17 @@ fn dark(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
             then(root);
         },
     );
+}
+
+/// The plan's usage windows as Claude Code answers `get_usage` on a subscription.
+pub(super) fn usage_windows() -> Vec<ide_session::UsageWindow> {
+    let window = |name: &str, used: f64, resets: &str| ide_session::UsageWindow {
+        name: name.into(),
+        utilization: Some(used),
+        resets_at: Some(resets.into()),
+    };
+    vec![
+        window("five_hour", 42.0, "2026-11-09T22:00:00Z"),
+        window("seven_day", 79.0, "2026-11-12T03:00:00Z"),
+    ]
 }

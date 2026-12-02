@@ -2,9 +2,10 @@
 //! git commands (E27); the plan still goes to the user, and once they approve it the session goes on in
 //! `bypassPermissions`.
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 
-use ide_claude::PermissionAnswer;
+use ide_session::PermissionAnswer;
 use ide_thread::{EntryKind, PermissionRequest, Status, Thread};
 
 use super::tab::AgentTab;
@@ -31,27 +32,27 @@ fn allows(request: &PermissionRequest) -> bool {
     !request.default_to_no && super::cards::request::destructive(request).is_none()
 }
 
-/// What Plan+ keeps between updates of the thread.
+/// What Plan+ keeps between updates of the thread: the requests allowed already, which the thread may still show as
+/// waiting until the session's answer is in, and whether the user approved a plan and the session is not in
+/// `bypassPermissions` yet.
 #[derive(Default)]
 pub(crate) struct PlanPlus {
-    /// The requests allowed already, which the thread may still show as waiting until the session's answer is in.
-    allowed: HashSet<String>,
-    /// The user approved a plan, and the session is not in `bypassPermissions` yet.
-    leaving: bool,
+    allowed: RefCell<HashSet<String>>,
+    leaving: Cell<bool>,
 }
 
-impl AgentTab {
-    /// Allows the requests Plan+ allows, and moves the session on after an approved plan.
-    pub(super) fn plan_plus_moved(&self) {
-        if self.is_driven() {
+impl PlanPlus {
+    /// Allows the requests of `tab` Plan+ allows, and moves the session on after an approved plan.
+    pub(super) fn moved(&self, tab: &AgentTab) {
+        if tab.is_driven() {
             return;
         }
         let (picked, thread) = {
-            let state = self.state.borrow();
+            let state = tab.state.borrow();
             (state.picks().mode().to_string(), state.thread().clone())
         };
-        if self.plan_plus.borrow().leaving {
-            self.leave_plan(&thread);
+        if self.leaving.get() {
+            self.leave_plan(tab, &thread);
         }
         if thread.status() != Status::RequiresAction || !active(&picked, &thread) {
             return;
@@ -60,40 +61,35 @@ impl AgentTab {
             let EntryKind::PermissionRequest(request) = &entry.kind else {
                 continue;
             };
-            if allows(request) && self.plan_plus.borrow_mut().allowed.insert(request.request_id.clone()) {
-                let answer = PermissionAnswer::Allow {
-                    updated_input: None,
-                    always: Vec::new(),
-                };
-                self.settle(entry.id.get(), &request.request_id, answer);
+            if allows(request) && self.allowed.borrow_mut().insert(request.request_id.clone()) {
+                tab.request(entry.id.get())
+                    .settle(&request.request_id, PermissionAnswer::allow());
             }
         }
     }
 
-    /// The user approved a plan: Plan+ ends and the session goes on in `bypassPermissions`.
-    pub(super) fn plan_approved(&self) {
-        let picked_plus = self.state.borrow().picks().mode() == PLAN_PLUS;
-        if !picked_plus || self.is_driven() {
+    /// The user approved a plan in `tab`: Plan+ ends and the session goes on in `bypassPermissions`.
+    pub(super) fn approved(&self, tab: &AgentTab) {
+        let picked_plus = tab.state.borrow().picks().mode() == PLAN_PLUS;
+        if !picked_plus || tab.is_driven() {
             return;
         }
-        self.plan_plus.replace(PlanPlus {
-            leaving: true,
-            ..PlanPlus::default()
-        });
-        self.state.borrow_mut().pick_mode(AFTER_PLAN.to_string());
-        self.switch_mode(AFTER_PLAN);
-        self.refresh_composer();
+        self.allowed.borrow_mut().clear();
+        self.leaving.set(true);
+        tab.state.borrow_mut().pick_mode(AFTER_PLAN.to_string());
+        tab.menus.switch_mode(tab, AFTER_PLAN);
+        tab.refresh_composer();
     }
 
     /// Asks for `bypassPermissions` again when the CLI left plan mode for another mode after the approval; done once
     /// the session runs in it.
-    fn leave_plan(&self, thread: &Thread) {
+    fn leave_plan(&self, tab: &AgentTab, thread: &Thread) {
         match thread.mode() {
-            Some(AFTER_PLAN) => self.plan_plus.borrow_mut().leaving = false,
+            Some(AFTER_PLAN) => self.leaving.set(false),
             Some(PLAN) | None => {}
             Some(_) => {
-                self.plan_plus.borrow_mut().leaving = false;
-                self.switch_mode(AFTER_PLAN);
+                self.leaving.set(false);
+                tab.menus.switch_mode(tab, AFTER_PLAN);
             }
         }
     }

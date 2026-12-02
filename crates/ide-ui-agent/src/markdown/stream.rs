@@ -28,14 +28,16 @@ pub(crate) struct Streaming {
     width: f64,
     /// The text size the blocks were rendered at.
     size: f64,
+    tone: Tone,
 }
 
 impl Streaming {
-    /// The answer `markdown` so far, parsed and rendered `width` wide, with its text.
+    /// The text `markdown` so far, parsed and rendered `width` wide in `tone`, with its text.
     pub(crate) fn start(
         mtm: MainThreadMarker,
         markdown: &str,
         width: f64,
+        tone: Tone,
     ) -> (Streaming, Retained<NSAttributedString>) {
         let mut streaming = Streaming {
             doc: splat_markdown::reader::parse(markdown),
@@ -46,6 +48,7 @@ impl Streaming {
             macros: "".into(),
             width: 0.0,
             size: 0.0,
+            tone,
         };
         let (text, _) = streaming.render_now(mtm, markdown, width);
         (streaming, text)
@@ -118,7 +121,7 @@ impl Streaming {
         let renderer = Renderer {
             mtm,
             size: self.size,
-            tone: Tone::Primary,
+            tone: self.tone,
             dark: self.dark,
             macros: self.macros.clone(),
             width: self.width,

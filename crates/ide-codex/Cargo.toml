@@ -28,7 +28,7 @@ testing = []
 
 [dependencies]
 base64 = "0.23.1"
-ide-agent-core = { path = "../ide-agent-core" }
+ide-agent-core.workspace = true
 ide-core = { path = "../ide-core" }
 ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }

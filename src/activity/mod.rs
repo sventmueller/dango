@@ -497,7 +497,7 @@ impl Activity {
 
     fn update_count(&self) {
         let Some(controller) = self.controller() else { return };
-        let tabs = ide_ui_agent::of_window(&controller);
+        let tabs = ide_ui_agent::of_workspace(&controller);
         let count = count(&tabs, &processes()) + orders::lines(&controller).len();
         for item in self.items() {
             item.setToolTip(Some(&ns(&tf("Was gerade läuft: {}", &[&count.to_string()]))));
@@ -584,7 +584,7 @@ impl Activity {
     /// What runs now, by section, or the session's own list.
     fn sections(&self, controller: &WindowController) -> Vec<(&'static str, Vec<Line>)> {
         let now = SystemTime::now();
-        let tabs = ide_ui_agent::of_window(controller);
+        let tabs = ide_ui_agent::of_workspace(controller);
         match self.ivars().only.get() {
             Some((key, part)) => vec![(part.heading(), session_lines(&tabs, key, part, now))],
             None => vec![
@@ -790,7 +790,11 @@ impl Activity {
 
     fn perform(&self, action: Action) {
         let Some(controller) = self.controller() else { return };
-        let tab = |key: AgentKey| ide_ui_agent::of_window(&controller).into_iter().find(|t| t.key == key);
+        let tab = |key: AgentKey| {
+            ide_ui_agent::of_workspace(&controller)
+                .into_iter()
+                .find(|t| t.key == key)
+        };
         match action {
             Action::ShowTab(key) => {
                 if let Some(tab) = tab(key) {
@@ -825,14 +829,6 @@ impl Activity {
             Action::StopOrder(key) => controller.context().leitstand().stop_turn(&key),
         }
         self.changed();
-    }
-}
-
-/// Opens the list of `part` of the AI tab `key`'s session below `anchor`.
-pub(crate) fn show_tab(controller: &WindowController, key: AgentKey, part: Part, anchor: &NSView) {
-    if let Some(activity) = of(controller) {
-        activity.ivars().only.set(Some((key, part)));
-        activity.open(Some(anchor));
     }
 }
 

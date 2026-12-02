@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "Doar acest proiect, doar pentru mine";
 "Programm auf diesem Mac" = "Program pe acest Mac";
 "Projekt (.mcp.json)" = "Proiect (.mcp.json)";
-"Rechte" = "Permisiuni";
 "Rechte-Modus beim Start" = "Mod de permisiuni la pornire";
 "Regel hinzufügen" = "Adăugați o regulă";
 "Regeln, was der Agent ohne Frage darf" = "Reguli pentru ce poate face agentul fără să întrebe";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} pornește doar într-un spațiu de lucru de încredere.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{} nu poate fi citit și rămâne neschimbat, ca să nu se piardă nicio versiune instalată.";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "aplicația ChatGPT sau alt client Codex folosește deja Remote Control pe acest Mac";
+"Arbeitsbereich nicht vertraut" = "Spațiu de lucru neconsiderat de încredere";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "Spațiu de lucru neconsiderat de încredere: configurările, skillurile, hookurile și serverele MCP ale proiectului nu sunt încărcate.";
+"Arbeitsbereich vertrauen" = "Considerați spațiul de lucru de încredere";
+"Berechtigungen" = "Permisiuni";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "Aplicația ChatGPT sau alt client Codex folosește Remote Control pe acest Mac, iar OpenAI permite o singură conexiune per Mac. Închideți aplicația ChatGPT sau dezactivați Remote Control în ea; apoi Codex se conectează singur.";
+"Remote Control ist auf diesem Mac schon belegt" = "Remote Control este deja folosit pe acest Mac";

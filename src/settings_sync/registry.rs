@@ -5,7 +5,8 @@ use ide_core::settings::{Declared, Sharing};
 /// The settings of each crate and of the app, as their declarations say.
 const SETTINGS: &[&[Declared]] = &[
     ide_core::settings::keys::SETTINGS,
-    ide_ui_agent::SETTINGS,
+    ide_ui_agent::own_agent::SETTINGS,
+    crate::agent_tab::SETTINGS,
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
     #[cfg(feature = "dictation")]

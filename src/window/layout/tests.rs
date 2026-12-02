@@ -2,6 +2,7 @@ use ide_core::layout::{Editor, Kind, Layout, Tab, Untitled, Welcome, WindowTab};
 use ide_dap::kept::{ConsoleKind, ConsoleLine};
 use serde_json::Value;
 
+use crate::agent_tab::KeptAgent;
 use crate::browser::KeptPage;
 use crate::debug::KeptConsole;
 use crate::site_preview::KeptSite;
@@ -20,7 +21,7 @@ const NAMES: &[&str] = &[
     KeptCli::NAME,
     KeptPage::NAME,
     KeptSite::NAME,
-    KeptSession::NAME,
+    KeptAgent::NAME,
     KeptConsole::NAME,
 ];
 
@@ -38,7 +39,7 @@ fn through_its_kind(tab: &Tab) -> Option<Tab> {
         .or_else(|| again::<KeptCli>(tab))
         .or_else(|| again::<KeptPage>(tab))
         .or_else(|| again::<KeptSite>(tab))
-        .or_else(|| again::<KeptSession>(tab))
+        .or_else(|| again::<KeptAgent>(tab))
         .or_else(|| again::<KeptConsole>(tab))
 }
 
@@ -105,8 +106,8 @@ fn the_features_read_what_they_kept() {
         })
     );
     assert_eq!(
-        documents[6].read::<KeptSession>(),
-        Some(KeptSession { session: "abc".into() })
+        documents[6].read::<KeptAgent>(),
+        Some(KeptAgent(KeptSession { session: "abc".into() }))
     );
     let console = documents[7].read::<KeptConsole>().expect("a console");
     assert_eq!(console.title, "shop");

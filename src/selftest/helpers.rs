@@ -554,3 +554,12 @@ pub(crate) fn list_bars(window: &objc2_app_kit::NSWindow) -> Vec<(f64, Vec<Strin
         })
         .collect()
 }
+
+/// What every AI tab shows instead of a running session, for a check that waited in vain.
+pub(crate) fn tabs_said() -> String {
+    let said: Vec<String> = ide_ui_agent::all()
+        .iter()
+        .map(|t| format!("{} {:?}", t.probe().agent_name(), t.probe().problem_texts()))
+        .collect();
+    said.join(" | ")
+}

@@ -231,6 +231,12 @@ pub(super) fn folder_name(path: &Path) -> String {
     )
 }
 
+/// Trusts `folder` as the user asked from a part of `controller`'s window, and tells every part of the windows on it.
+pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
+    crate::project::trust(folder);
+    lifecycle::trust_changed(controller.context(), folder);
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

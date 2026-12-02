@@ -38,7 +38,7 @@ pub(crate) fn run() {
             return give_up(SCENARIO, "the attached AI tab is in the window");
         };
         badge_and_pills(&tab);
-        tab.type_and_send("Bitte auch Semikolons erlauben.");
+        tab.probe().type_and_send("Bitte auch Semikolons erlauben.");
         let probe = tab.clone();
         wait_until(
             move || answered(&probe),
@@ -46,7 +46,7 @@ pub(crate) fn run() {
                 check(
                     "the user's message goes through the order's driver and its answer shows in the attached tab",
                     found,
-                    format!("{:?}", tab.inspect().visible),
+                    format!("{:?}", tab.probe().inspect().visible),
                 );
                 if let Some(window) = controller.window() {
                     window.displayIfNeeded();
@@ -60,21 +60,21 @@ pub(crate) fn run() {
 
 /// The window's AI tab on `session`.
 fn attached(controller: &WindowController, session: SessionId) -> Option<Rc<AgentTab>> {
-    ide_ui_agent::of_window(controller)
+    ide_ui_agent::of_workspace(controller)
         .into_iter()
-        .find(|tab| tab.followed_session() == Some(session))
+        .find(|tab| tab.probe().followed_session() == Some(session))
 }
 
 /// The badge names the order and the role; mode and sandbox stay as the order set them.
 fn badge_and_pills(tab: &AgentTab) {
-    let badge = tab.badge();
+    let badge = tab.probe().badge();
     let wanted = tf("Auftrag {} · {}", &[TITLE, t("Builder")]);
     check(
         "the AI tab of an order's session wears the badge with the order and the role",
         badge.as_deref() == Some(wanted.as_str()),
         format!("{badge:?}"),
     );
-    let (mode, sandbox) = tab.mode_and_sandbox_enabled();
+    let (mode, sandbox) = tab.probe().mode_and_sandbox_enabled();
     check(
         "the mode and sandbox pills of an order's session are locked",
         !mode && !sandbox,

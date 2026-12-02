@@ -1,19 +1,20 @@
 # ide-ui-agent
 
-The AI tab: one agent session per tab with its timeline, composer and status, as the official Claude Code extension shows it, drawn natively; the Agents panel with its sessions; and the own agent's settings (E6). Claude runs through `ide_claude::Session`, other agents over ACP through `ide_acp::Session`, the own agent through `ide_agent::Session`. A tab can also follow a session of the app's `ide_session::Registry` it did not start, such as a work order's (E184): it subscribes to the driver's feed, sends the user's messages into the driver's queue and leaves the session running when it closes. A specification without a session shows as a document with inline comments (E178). The crate knows a window only as a workspace by its id (`ide_ui_common::workspace_host::Workspace`, with Dango's panels, inspector and preview tabs from `ide_ui_common::workbench`) and reaches the app's terminals, editors, settings and activity view through its `Host` (E99).
+The agent tab of both apps (phase 15, E204): one Claude, Codex, OpenCode or ACP session per tab, started in the base path of its workspace, with its timeline, composer, approvals, overlays (`/status`, `/mcp`, `/btw`, `/review`, `/goal` and the others of E146 and E203), action commands, rewinding, plan documents with comments (E178), Plan+, the activity lists of its session and its status; the Agents panel with the folder's sessions, which only Dango shows. Behind the feature `own-agent` it runs Dango's own agent (E6), behind `checkpoints` it takes the checkpoint of the folder before each prompt, which rewinding brings back (I6); without them rewinding brings back the conversation, as the agent allows. Tapa enables no feature.
+
+The crate knows a workspace only by its id and reaches it through the `WorkspaceHost` the app installs (`ide_ui_common::workspace_host`): its base path and trust, its tab bar, the status a tab shows in the sidebar, notices and the login shell's environment. Everything else of the app comes through `Host`: the terminal's recent output, an editor's selection, the files of the base path, what the user picked last for each agent, notifications, and, each with a default that does without it, whether an agent starts in an untrusted workspace, the windows a `@browser` page is looked for in, the Git panel for `/diff`, the Agents panel, the settings' panes, the store of MCP servers an ACP agent gets and dictation into the composer. Every tab runs its session in an `ide_session::Registry`: the app's, which `State::install_sessions` hands over (Dango, whose work orders run there too and whose tabs follow them with `attach`), else one the crate keeps (Tapa). The crate reaches the agents only through `ide_session`, whose `Handle`, `manage`, `agents`, `prepare`, `install`, `history` and `words` hold what one path offers; it names no type of the four connection crates.
+
+An `AgentTab` holds its parts, each with its own state: the timeline, which parks its rows while out of view or off the screen and updates the cards of running entries in place, the composer with its suggestions, the menus and what they offered, the overlays, the launcher of its session, Remote Control of Codex and Claude, parking an idle Claude CLI, the trust note above the composer, Plan+ and the attention it asks for; commands, rewinding, plan documents and the own agent are functions of their modules. The self-test reads and drives a tab through its `Probe`. Formulas and diagrams in answers are drawn by Splat's hidden WebKit renderer and show as code until they are; pictures decode in Splat's sandboxed decoding service.
 
 ```mermaid
 flowchart LR
-    app["app: menu, Agents panel, restored layout"] -->|"open_agent(window, agent)"| tab["AgentTab"]
-    tab -->|"start"| session["Claude, ACP or own session"]
-    session -->|"events, main_soon by tab key"| model["ide_thread::Thread"]
-    model --> timeline["Timeline: cards"]
-    tab -->|"composer: send, mentions"| session
-    tab -->|"WorkspaceHost: add_tab, tint, AgentStatus"| window["the app's window"]
-    tab -->|"Host: terminal, settings, activity view"| host["the app"]
-    app -->|"attach(window, session)"| tab
-    registry["ide_session::Registry: an order's driver"] -->|"session_fed: the feed, snapshot first"| tab
-    tab -->|"Sessions: send into the queue, answer, switch model"| registry
+    app["app: menu, palette, restored workspace"] -->|"open_agent(workspace, agent)"| tab["AgentTab"]
+    tab -->|"start through ide_session::prepare"| registry["ide_session::Registry"]
+    registry -->|"feed: snapshot, changes, signals"| tab
+    tab -->|"WorkspaceHost: add_tab, set_tab_status, is_trusted"| workspace["the app's workspace"]
+    tab -->|"Host: terminal, files, notices, choices, panels"| host["the app"]
+    workspace -->|"AgentStatus"| sidebar["sidebar and tab bar"]
+    orders["Dango: a work order's session"] -->|"attach(workspace, session)"| tab
 ```
 
 The API is documented in [`src/lib.rs`](src/lib.rs).

@@ -73,7 +73,7 @@ fn feed(key: AgentKey, lines: Range<usize>) {
         .map(|line| format!("{line}\n"))
         .collect();
     if let Some(tab) = ide_ui_agent::all().into_iter().find(|tab| tab.key == key) {
-        tab.feed(&frames);
+        tab.probe().feed(&frames);
     }
 }
 

@@ -39,14 +39,6 @@ pub fn tokens(count: u64) -> String {
     }
 }
 
-/// A size in bytes, like `12,3 MB`, in the user's number format.
-pub(crate) fn bytes(count: u64) -> String {
-    let formatter = objc2_foundation::NSByteCountFormatter::new();
-    formatter
-        .stringFromByteCount(i64::try_from(count).unwrap_or(i64::MAX))
-        .to_string()
-}
-
 /// US dollars in the user's number format.
 pub(crate) fn dollars(amount: f64) -> String {
     let formatter = NSNumberFormatter::new();

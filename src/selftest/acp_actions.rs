@@ -70,8 +70,9 @@ pub(crate) fn run() {
             "the ACP session opens with its commands",
             move || {
                 tab_of(key).is_some_and(|t| {
-                    t.is_live()
-                        && t.acp_capabilities()
+                    t.probe().is_live()
+                        && t.probe()
+                            .acp_capabilities()
                             .is_some_and(|c| !c.modes.is_empty() && !c.commands.is_empty())
                 })
             },
@@ -85,7 +86,7 @@ fn menus(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let slash = tab.menu(TabMenu::Slash);
+    let slash = tab.probe().menu(TabMenu::Slash);
     let tip = slash.itemAtIndex(0).and_then(|i| i.toolTip()).map(|t| t.to_string());
     slash.performActionForItemAtIndex(0);
     check(
@@ -96,10 +97,10 @@ fn menus(root: PathBuf, key: AgentKey) {
                 all
             })
             && tip.as_deref() == Some("Review the changes")
-            && tab.composer_text() == "/review ",
-        format!("{:?}, {tip:?}, {:?}", titles(&slash), tab.composer_text()),
+            && tab.probe().composer_text() == "/review ",
+        format!("{:?}, {tip:?}, {:?}", titles(&slash), tab.probe().composer_text()),
     );
-    let model = tab.menu(TabMenu::Model);
+    let model = tab.probe().menu(TabMenu::Model);
     let shown = titles(&model);
     let ticked = index_of(&model, "Fast")
         .and_then(|n| model.itemAtIndex(n))
@@ -115,12 +116,14 @@ fn menus(root: PathBuf, key: AgentKey) {
     if let Some(deep) = index_of(&model, "Deep") {
         model.performActionForItemAtIndex(deep);
     }
-    let mode = tab.menu(TabMenu::Mode);
+    let mode = tab.probe().menu(TabMenu::Mode);
     let modes = titles(&mode);
     mode.performActionForItemAtIndex(1);
     soon(
         "the agent takes the model and mode picked from the menus",
-        move || tab_of(key).is_some_and(|t| t.pills().0 == "Deep" && Some(&t.pills().1) != modes.first()),
+        move || {
+            tab_of(key).is_some_and(|t| t.probe().pills().0 == "Deep" && Some(&t.probe().pills().1) != modes.first())
+        },
         move || {
             check("picking from the menus switches the agent's model and mode", true, "");
             permission(root, key);
@@ -133,7 +136,7 @@ fn permission(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("list the files");
+    tab.probe().type_and_send("list the files");
     soon(
         "the agent asks for permission",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -177,24 +180,24 @@ fn missing(root: PathBuf) {
     let key = tab.key;
     soon(
         "the missing agent says so",
-        move || tab_of(key).is_some_and(|t| t.problem_name() == Some("missing")),
+        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("missing")),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
             answer_when_shown(NSAlertSecondButtonReturn, None);
-            tab.install_agent();
+            tab.probe().install_agent();
             check(
                 "installing asks first, and declining leaves the agent missing",
                 answered().last().map(String::as_str) == Some("OpenCode installieren?")
-                    && tab.problem_name() == Some("missing"),
+                    && tab.probe().problem_name() == Some("missing"),
                 format!("{:?}", answered()),
             );
             ide_ui_agent::set_test_launch(test_launch(&root));
             tab.retry();
             soon(
                 "the agent starts once it is there",
-                move || tab_of(key).is_some_and(|t| t.is_live()),
+                move || tab_of(key).is_some_and(|t| t.probe().is_live()),
                 move || {
                     check("trying again starts an agent that is there now", true, "");
                     crashed(root, key);
@@ -210,18 +213,18 @@ fn crashed(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("please crash");
+    tab.probe().type_and_send("please crash");
     soon(
         "the crashed agent shows as ended",
-        move || tab_of(key).is_some_and(|t| t.problem_name() == Some("exited")),
+        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("exited")),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let shown = tab.problem_texts();
+            let shown = tab.probe().problem_texts();
             check(
                 "an agent that crashes says it was ended, with what it wrote last, and offers to start again",
-                !tab.is_live()
+                !tab.probe().is_live()
                     && shown
                         .iter()
                         .any(|t| t == "Test wurde beendet" || t.ends_with(" wurde beendet"))
@@ -231,14 +234,16 @@ fn crashed(root: PathBuf, key: AgentKey) {
                     && shown.iter().any(|t| t == "Erneut versuchen"),
                 format!("{shown:?}"),
             );
-            tab.type_and_send("list the files again");
-            let queued = tab.queued();
+            tab.probe().type_and_send("list the files again");
+            let queued = tab.probe().queued();
             tab.retry();
             soon(
                 "the prompt typed after the crash goes out once the agent runs again",
                 move || {
                     tab_of(key).is_some_and(|t| {
-                        t.is_live() && t.queued().is_empty() && t.snapshot().pending_requests().len() == 1
+                        t.probe().is_live()
+                            && t.probe().queued().is_empty()
+                            && t.snapshot().pending_requests().len() == 1
                     })
                 },
                 move || {
@@ -260,12 +265,12 @@ fn quit(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     tab.timeline().press_last("Ablehnen", 0);
-    tab.type_and_send("quit now");
+    tab.probe().type_and_send("quit now");
     soon(
         "the agent that quit shows as ended",
-        move || tab_of(key).is_some_and(|t| t.problem_name() == Some("exited")),
+        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("exited")),
         move || {
-            let shown = tab_of(key).map(|t| t.problem_texts()).unwrap_or_default();
+            let shown = tab_of(key).map(|t| t.probe().problem_texts()).unwrap_or_default();
             check(
                 "an agent that ends after a turn without a word says so",
                 shown.iter().any(|t| t == "Das Programm hat sich ohne Meldung beendet."),
@@ -297,13 +302,14 @@ fn dead_start(root: PathBuf) {
         "the agent's death at start shows with its reason",
         move || {
             tab_of(key).is_some_and(|t| {
-                t.problem_texts()
+                t.probe()
+                    .problem_texts()
                     .iter()
                     .any(|s| s.starts_with("Fehler: Das Programm hat sich beim Start beendet"))
             })
         },
         move || {
-            let shown = tab_of(key).map(|t| t.problem_texts()).unwrap_or_default();
+            let shown = tab_of(key).map(|t| t.probe().problem_texts()).unwrap_or_default();
             check(
                 "an agent that dies while starting says so in German with the line it wrote",
                 shown
@@ -312,7 +318,7 @@ fn dead_start(root: PathBuf) {
                 format!("{shown:?}"),
             );
             if let Some(controller) = controller_of(&root) {
-                ide_ui_agent::window_closed(&controller);
+                ide_ui_agent::workspace_closed(&controller);
             }
             helpers::wait_until(
                 || {
@@ -330,7 +336,8 @@ fn dead_start(root: PathBuf) {
 /// Agents only the registry knows: named as it names them, installable where it pins a version this Mac can use,
 /// else unavailable with the reason.
 fn register_agents(root: &std::path::Path) {
-    use ide_ui_agent::{AcpAgent, Availability, agent_name, availability};
+    use ide_session::install::{Availability, availability};
+    use ide_ui_agent::{AcpAgent, agent_name};
     let of = |id: &str| AcpAgent::find(id).map(|agent| availability(&agent, &[], root));
     let names = ["fast-agent", "unpinned-agent"].map(agent_name);
     let uv = of("fast-agent");
@@ -339,7 +346,7 @@ fn register_agents(root: &std::path::Path) {
     check(
         "an agent of the registry is named as the registry names it and offered as it can be had",
         names == ["fast-agent", "Unpinned"]
-            && matches!(&uv, Some(Availability::Installable(plan)) if matches!(plan.source, ide_acp::install::Source::Uv { .. }))
+            && matches!(&uv, Some(Availability::Installable(plan)) if plan.describe().contains("über uv"))
             && matches!(&unpinned, Some(Availability::Unavailable(why)) if why.ends_with("nennt keine feste Version und wird deshalb nicht installiert"))
             && matches!(&docker, Some(Availability::Unavailable(why)) if why == "Nur als docker erhältlich, was hier nicht unterstützt wird"),
         format!("{names:?}, {uv:?}, {unpinned:?}, {docker:?}"),

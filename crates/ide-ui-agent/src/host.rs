@@ -1,71 +1,195 @@
-//! The app as the AI tab and the Agents panel reach it: its terminals, editors, settings, folder trust, worktrees and
-//! activity view, by window id (E99).
+//! The app as the agent tabs reach it beside the workspace: its terminals, editors and files, trust, notifications,
+//! what the user picked last for each agent, and what only one app has, each with a default that does without it:
+//! Dango's Agents panel, settings panes and MCP list, the windows of a workspace's tabs for the browser's page, the Git
+//! panel for `/diff`, dictation, and behind its features the own agent and the checkpoints.
 
-use ide_ui_common::workspace_host::WorkspaceId;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSView;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSTextField, NSTextView, NSView, NSWindow};
+use serde::{Deserialize, Serialize};
 
-use crate::AgentKey;
-use crate::work::Part;
+use ide_session::ModelChoice;
+use ide_session::manage::McpStore;
+use ide_ui_common::workspace_host::WorkspaceId;
 
-/// What the AI tab needs of the app beside the window, which it reaches through `ide_ui_common::workspace_host`.
+/// A file of a workspace that matches what the user typed after `@`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// The path relative to the workspace's base path, with `/` between folders.
+    pub path: String,
+}
+
+/// The model, reasoning effort and permission mode the user picked for an agent, each as the agent names it; unset
+/// leaves the agent's own default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentChoice {
+    /// The model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// How much the model thinks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// What runs without asking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+}
+
+/// A microphone the app puts into a composer: its view beside the text, the button in it, which stands over the send
+/// button, and the line of the status bar that says what dictation does.
+pub struct Dictation {
+    /// The view beside the composer's text.
+    pub view: Retained<NSView>,
+    /// The microphone button within `view`.
+    pub button: Retained<NSView>,
+    /// The line of the status bar.
+    pub line: Retained<NSTextField>,
+    /// What the app keeps of it, which `Host::dictate_into` gets back.
+    pub kept: Box<dyn std::any::Any>,
+}
+
+/// What the agent tabs need of the app beside the workspace, which they reach through `ide_ui_common::workspace_host`.
 pub trait Host {
-    /// The AI tabs' state in the running app.
+    /// The agent tabs' state in the running app.
     fn state(&self) -> Rc<crate::State>;
-    /// The label and recent text of the terminal in view in `window`, else of the one opened last.
-    fn recent_output(&self, window: WorkspaceId) -> Option<(String, String)>;
-    /// The selection of the editor in view in `window`, else of any of its editors that has one: its file, first and
-    /// last line from 1, and text.
-    fn editor_selection(&self, window: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)>;
-    /// The diagnostics the language servers published below `root`, for the own agent (E6).
-    fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
-    /// Asks the quick open index of `window` for the files that match `query`, at most `limit`.
-    fn query_files(
-        &self,
-        window: WorkspaceId,
-        query: &str,
-        limit: usize,
-        answer: Box<dyn FnOnce(Vec<ide_project::Hit>) + Send>,
-    );
-    /// The app's one git, once the login shell's environment is known; waits for it, so worker threads only.
-    fn git(&self) -> Option<ide_git::Git>;
-    /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint (I6).
-    fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;
-    /// Gives the editors of `window` back the unsaved texts a restored checkpoint held, opening the files not open.
-    fn take_back_buffers(&self, window: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>);
-    /// Opens a terminal tab of `window` in `cwd`.
-    fn open_terminal(&self, window: WorkspaceId, cwd: &Path);
-    /// Shows the settings' tab of the own agent.
-    fn show_agent_settings(&self, mtm: MainThreadMarker);
-    /// Shows the settings' tab of the ACP agents.
-    fn show_agents_settings(&self, mtm: MainThreadMarker);
+    /// The label and recent text of the terminal in view in `workspace`, else of the one opened last.
+    fn recent_output(&self, workspace: WorkspaceId) -> Option<(String, String)>;
+    /// The selection of the editor in view in `workspace`, else of any of its editors that has one: its file, first
+    /// and last line from 1, and text; a terminal has none.
+    fn editor_selection(&self, workspace: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
+        let _ = workspace;
+        None
+    }
+    /// Looks for the files below the base path of `workspace` that match `query`, at most `limit`, off the main
+    /// thread.
+    fn query_files(&self, workspace: WorkspaceId, query: &str, limit: usize, answer: Box<dyn FnOnce(Vec<Hit>) + Send>);
+    /// Opens a terminal tab of `workspace` in `cwd`.
+    fn open_terminal(&self, workspace: WorkspaceId, cwd: &Path);
     /// Keeps the permission rules Claude's settings in `cwd` gained, so the settings can show them.
     fn remember_claude_rules(&self, cwd: &Path);
-    /// A thread finished a turn in `cwd`, which may be a worktree whose changes the Git panel reads then (I1).
-    fn turn_ended(&self, window: WorkspaceId, cwd: &Path);
-    /// The user trusts `folder` (E22).
-    fn trust(&self, folder: &Path);
-    /// Opens the activity view's list of `part` of the AI tab `key` below `anchor`.
-    fn show_work(&self, window: WorkspaceId, key: AgentKey, part: Part, anchor: &NSView);
+    /// A session finished a turn in `cwd`, which may be a worktree whose changes the Git state reads then.
+    fn turn_ended(&self, workspace: WorkspaceId, cwd: &Path);
+    /// The user trusts `workspace`, whose agent tab works in `folder`.
+    fn trust(&self, workspace: WorkspaceId, folder: &Path);
+    /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
+    fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str);
+    /// What the user picked last for the agent with the id `agent`.
+    fn agent_choice(&self, agent: &str) -> AgentChoice;
+    /// Keeps `choice` as what the user picked last for the agent with the id `agent`.
+    fn remember_choice(&self, agent: &str, choice: AgentChoice);
+
+    /// Whether an agent starts in a workspace the user does not trust, without the project's configuration (phase
+    /// 15 G4); otherwise the tab offers the trust and starts nothing.
+    fn starts_untrusted(&self) -> bool {
+        true
+    }
+    /// Whether the app refuses to trust `folder` at all, as one too broad to be a project.
+    fn refuses_trust(&self, folder: &Path) -> bool {
+        let _ = folder;
+        false
+    }
+    /// The models the agent with the id `agent` offers, as its CLI just named them, for the settings.
+    fn learned_models(&self, agent: &str, models: &[ModelChoice]) {
+        let _ = (agent, models);
+    }
+    /// Where the MCP servers an ACP agent gets are switched off, and the user's own list of them.
+    fn mcp_store(&self) -> Arc<dyn McpStore> {
+        Arc::new(ide_session::manage::AppFile)
+    }
+    /// The windows of the tabs of `workspace`, in which `@browser` looks for a page.
+    fn tab_windows(&self, workspace: WorkspaceId) -> Vec<Retained<NSWindow>> {
+        let _ = workspace;
+        Vec::new()
+    }
+    /// Shows the changes of `workspace` in its Git panel, for `/diff`.
+    fn show_changes(&self, workspace: WorkspaceId) {
+        let _ = workspace;
+    }
+    /// Shows `page` as the Agents panel of `workspace`, with `accessory` beside the panel's title.
+    fn show_agents_panel(&self, workspace: WorkspaceId, page: &NSView, accessory: &NSView) {
+        let _ = (workspace, page, accessory);
+    }
+    /// Shows the settings' pane of the ACP agents.
+    fn show_agents_settings(&self, mtm: MainThreadMarker) {
+        let _ = mtm;
+    }
     /// The open editor of `path` takes what changed on disk.
-    fn reread_file(&self, path: &Path);
+    fn reread_file(&self, path: &Path) {
+        let _ = path;
+    }
+    /// A microphone for a composer; none where the app has no dictation.
+    fn dictation(&self, mtm: MainThreadMarker) -> Option<Dictation> {
+        let _ = mtm;
+        None
+    }
+    /// Has `dictation` go into the composer's `text`; `notice` shows a text in the tab's workspace, for a dictation
+    /// whose composer closed, and says whether there was one.
+    fn dictate_into(&self, dictation: &Dictation, text: &NSTextView, notice: Rc<dyn Fn(&str) -> bool>) {
+        let _ = (dictation, text, notice);
+    }
+    /// Ends a dictation into `text` as Esc does; whether one ran.
+    fn cancel_dictation(&self, text: &NSTextView) -> bool {
+        let _ = text;
+        false
+    }
+
+    /// The diagnostics the language servers published below `root`, for the own agent (E6).
+    #[cfg(feature = "own-agent")]
+    fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
+    /// Shows the settings' pane of the own agent.
+    #[cfg(feature = "own-agent")]
+    fn show_agent_settings(&self, mtm: MainThreadMarker);
+    /// The app's one git, once the login shell's environment is known; waits for it, so worker threads only.
+    #[cfg(feature = "checkpoints")]
+    fn git(&self) -> Option<ide_git::Git>;
+    /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint (I6).
+    #[cfg(feature = "checkpoints")]
+    fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;
+    /// Gives the editors of `workspace` back the unsaved texts a restored checkpoint held, opening the files not open.
+    #[cfg(feature = "checkpoints")]
+    fn take_back_buffers(&self, workspace: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>);
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
 
-/// Makes `host` the app the AI tabs belong to; once, before the first window opens.
+/// Makes `host` the app the agent tabs belong to; once, before the first agent tab opens.
 pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
 }
 
-pub(crate) fn host() -> &'static (dyn Host + Sync) {
-    *HOST.get().expect("the app installs its host before the first AI tab")
+/// The app the agent tabs belong to.
+pub fn host() -> &'static (dyn Host + Sync) {
+    *HOST
+        .get()
+        .expect("the app installs its host before the first agent tab")
 }
 
-pub(crate) fn state() -> Rc<crate::State> {
+/// The agent tabs' state in the running app.
+pub fn state() -> Rc<crate::State> {
     host().state()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_keeps_only_what_the_user_picked() {
+        let picked = AgentChoice {
+            model: Some("opus".into()),
+            effort: None,
+            mode: Some("plan".into()),
+        };
+        let text = serde_json::to_string(&picked).unwrap();
+        assert_eq!(text, r#"{"model":"opus","mode":"plan"}"#);
+        assert_eq!(serde_json::from_str::<AgentChoice>(&text).unwrap(), picked);
+        assert_eq!(
+            serde_json::from_str::<AgentChoice>("{}").unwrap(),
+            AgentChoice::default()
+        );
+    }
 }

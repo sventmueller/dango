@@ -17,7 +17,6 @@ use objc2_foundation::{NSError, NSString};
 use objc2_web_kit::WKWebView;
 
 use ide_ui_common::util::{main_after, ns};
-use ide_ui_common::workbench::WorkbenchTabs;
 use ide_ui_common::workspace_host::AsWorkspace;
 
 /// How many lines of terminal output go along at most, the latest.
@@ -83,7 +82,7 @@ fn settle(key: u64, selection: Option<String>) {
 pub(crate) fn browser(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnce(Option<Attachment>) + 'static) {
     let controller = &controller.as_workspace();
     let mut found = Vec::new();
-    for window in controller.tab_windows() {
+    for window in crate::host::host().tab_windows(controller.id()) {
         if let Some(content) = window.contentView() {
             web_views(&content, &mut found);
         }

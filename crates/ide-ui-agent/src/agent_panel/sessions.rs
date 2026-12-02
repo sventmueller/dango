@@ -67,7 +67,7 @@ pub(crate) struct Inputs<'a> {
     pub(crate) root: &'a Path,
     pub(crate) tabs: &'a [Rc<AgentTab>],
     pub(crate) archived: bool,
-    pub(crate) terminal: Vec<ide_claude::history::PastSession>,
+    pub(crate) terminal: Vec<ide_session::history::PastSession>,
     /// The Codex threads of the folder begun outside the app, as `thread/list` named them.
     pub(crate) codex: Vec<(Resume, SystemTime)>,
     pub(crate) bookmarks: &'a BTreeSet<String>,
@@ -428,7 +428,7 @@ impl Source {
             Node::Thread { entry, tab: None, .. } => {
                 let Some(session) = entry.session.clone() else { return };
                 let resume = Resume {
-                    transcript: super::transcript(&panel.root, &session),
+                    transcript: ide_session::history::transcript(&super::environment(), &panel.root, &session),
                     session,
                     thread: Some(entry.id.clone()),
                     title: Some(entry.title.clone()).filter(|t| !t.is_empty()),
@@ -436,14 +436,17 @@ impl Source {
                 };
                 crate::open_agent_with(state, &controller, crate::Agent::of_thread(&entry.agent), Some(resume));
             }
-            Node::Past { resume, .. } => match resume.agent.as_deref().and_then(crate::AcpAgent::find) {
-                Some(agent) => {
-                    crate::open_agent_with(state, &controller, crate::Agent::Acp(agent), Some(resume));
-                }
-                None => {
-                    crate::open_agent_with(state, &controller, crate::Agent::Claude, Some(resume));
-                }
-            },
+            Node::Past { resume, .. } => {
+                let agent = match resume.agent.as_deref() {
+                    Some(id @ (ide_session::agents::CODEX_PRESET | ide_session::agents::OPENCODE_PRESET)) => {
+                        crate::Agent::of_thread(id)
+                    }
+                    id => id
+                        .and_then(crate::AcpAgent::find)
+                        .map_or(crate::Agent::Claude, crate::Agent::Acp),
+                };
+                crate::open_agent_with(state, &controller, agent, Some(resume));
+            }
         }
     }
 
@@ -556,8 +559,8 @@ mod tests {
     use std::path::PathBuf;
     use std::time::{Duration, UNIX_EPOCH};
 
-    use ide_claude::history::PastSession;
     use ide_core::testing::Scratch;
+    use ide_session::history::PastSession;
     use ide_thread::{IndexEntry, Status, ThreadId, ThreadIndex};
 
     use super::*;

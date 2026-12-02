@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "هذا المشروع فقط، لي وحدي";
 "Programm auf diesem Mac" = "برنامج على جهاز Mac هذا";
 "Projekt (.mcp.json)" = "المشروع (‎.mcp.json)";
-"Rechte" = "الأذونات";
 "Rechte-Modus beim Start" = "وضع الأذونات عند البدء";
 "Regel hinzufügen" = "إضافة قاعدة";
 "Regeln, was der Agent ohne Frage darf" = "قواعد لما يُسمح للوكيل بفعله دون سؤال";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "لا يبدأ {} إلا في مساحة عمل موثوقة.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "لا يمكن قراءة {} ويبقى كما هو حتى لا تضيع أي نسخة مثبتة.";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "تطبيق ChatGPT أو عميل Codex آخر يستخدم Remote Control على جهاز Mac هذا بالفعل";
+"Arbeitsbereich nicht vertraut" = "مساحة عمل غير موثوق بها";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "مساحة العمل غير موثوق بها: لم يتم تحميل إعدادات المشروع ومهاراته وخطافاته وخوادم MCP الخاصة به.";
+"Arbeitsbereich vertrauen" = "الوثوق بمساحة العمل";
+"Berechtigungen" = "الأذونات";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "يستخدم تطبيق ChatGPT أو عميل Codex آخر Remote Control على جهاز Mac هذا، ولا تسمح OpenAI إلا باتصال واحد لكل جهاز Mac. أنهِ تطبيق ChatGPT أو أوقف Remote Control فيه، وبعدها يتصل Codex من تلقاء نفسه.";
+"Remote Control ist auf diesem Mac schon belegt" = "Remote Control قيد الاستخدام بالفعل على جهاز Mac هذا";

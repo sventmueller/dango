@@ -1,4 +1,4 @@
-//! Small building blocks of the AI tab's cards and bars.
+//! Small building blocks of the agent tab's cards and bars.
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
@@ -202,7 +202,7 @@ fn show_decoded(mtm: MainThreadMarker, view: &NSImageView, data: &[u8], pictures
         },
     );
     if let Err((_, why)) = started {
-        ide_ui_common::diag::report("showing a picture", why.0);
+        ide_core::diag::report("showing a picture", why.0);
     }
 }
 
