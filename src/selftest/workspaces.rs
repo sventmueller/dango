@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use ide_core::layout::{Editor, Layout, Node, Pane, Tab, WindowTab};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSColor, NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::t;
 
 use super::helpers::{self, wait_until, window_of};
@@ -160,6 +160,25 @@ fn keep_tabs_and_place(controller: &WindowController, folder: &Path) {
     }
 }
 
+/// Takes the pictures of `controller`'s window with the red dot in its selected row, plain and emphasized as with the
+/// keyboard.
+fn picture_with_dot(controller: &WindowController) {
+    let (Some(window), Some(tab), Some(panel)) = (
+        controller.window(),
+        controller.selected_tab(),
+        controller.workspaces_panel(),
+    ) else {
+        return;
+    };
+    controller.set_tab_status(tab, Some(&NSColor::systemRedColor()));
+    controller.refresh_workspaces_panel();
+    snapshot(&window, "workspaces-dot");
+    panel.emphasize_shown();
+    snapshot(&window, "workspaces-two");
+    controller.set_tab_status(tab, None);
+    controller.refresh_workspaces_panel();
+}
+
 /// The second folder joined as a workspace at the first one's place, which left the screen.
 fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>) {
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
@@ -189,9 +208,7 @@ fn joined(f: Folders, tabs: Vec<String>, place: Option<objc2_foundation::NSRect>
         listed.len() == 2 && listed[0].starts_with("workspace-a") && listed[1].starts_with("*workspace-b"),
         format!("{listed:?}"),
     );
-    if let Some(window) = b.window() {
-        snapshot(&window, "workspaces-two");
-    }
+    picture_with_dot(&b);
     if let Some(panel) = b.workspaces_panel() {
         panel.click_row(0);
     }

@@ -22,6 +22,15 @@ impl WorkspacesPanel {
             .collect()
     }
 
+    /// Draws the selected row as the list's keyboard focus does, which a self-test's window never has.
+    pub(crate) fn emphasize_shown(&self) {
+        let table = &self.ui().table;
+        table.layoutSubtreeIfNeeded();
+        if let Some(row) = table.rowViewAtRow_makeIfNecessary(table.selectedRow(), true) {
+            row.setEmphasized(true);
+        }
+    }
+
     /// Clicks row `row`, as the user does.
     pub(crate) fn click_row(&self, row: usize) {
         if let Some(target) = self.member_at(isize::try_from(row).unwrap_or(-1)) {
