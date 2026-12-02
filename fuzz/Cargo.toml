@@ -3,3 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["ide-*", "term-*"]
+
+# As in the main workspace: the terminal's Vim model needs the patched modalkit (vendor/modalkit/PATCHES.md).
+[patch.crates-io]
+modalkit = { path = "../vendor/modalkit" }
