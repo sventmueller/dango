@@ -37,8 +37,8 @@ impl AgentTab {
 
     /// The send button: sends, or stops the turn when there is nothing to send.
     pub fn send_or_stop(&self) {
-        let has_text = !self.composer.text().trim().is_empty() || !self.state.borrow().attachments().is_empty();
-        if has_text {
+        let can_send = self.state.borrow().can_send(&self.composer.text());
+        if can_send {
             self.submit();
         } else if self.status() != Status::Idle
             && !super::stop::too_soon_after_send(self.state.borrow().sent_at(), std::time::Instant::now())
@@ -248,13 +248,12 @@ impl AgentTab {
         if taken.is_empty() && !pictures {
             for kind in image_types() {
                 if let Some(data) = pasteboard.dataForType(kind) {
-                    if let Some(png) = as_png(&data.to_vec()) {
-                        taken.push(Attachment::Image {
-                            name: None,
-                            media_type: "image/png".into(),
-                            data: png.into(),
-                        });
+                    let data = data.to_vec();
+                    if !is_png(&data) {
+                        self.convert(data);
+                        return true;
                     }
+                    taken.push(pasted_picture(data));
                     break;
                 }
             }
@@ -267,6 +266,42 @@ impl AgentTab {
         true
     }
 
+    /// Attaches the pasted picture `data` as PNG once the decoding service converted it, which can take seconds.
+    fn convert(&self, data: Vec<u8>) {
+        let key = self.key;
+        self.arriving();
+        let queued = ide_core::lane::WORK.ask(
+            move || as_png(&data),
+            move |png| {
+                main_soon(move || {
+                    if let Some(tab) = super::get(key) {
+                        tab.arrived(png.flatten().map(|png| vec![pasted_picture(png)]));
+                    }
+                });
+            },
+        );
+        if queued.is_err() {
+            self.arrived(None);
+        }
+    }
+
+    fn arriving(&self) {
+        self.state.borrow_mut().arriving();
+        self.refresh_chips();
+    }
+
+    fn arrived(&self, pictures: Option<Vec<Attachment>>) {
+        if pictures.is_none() {
+            ide_core::diag::report("attaching a picture", "it could not be read");
+            objc2_app_kit::NSBeep();
+        }
+        let send = self.state.borrow_mut().arrived(pictures);
+        self.refresh_chips();
+        if send {
+            self.submit();
+        }
+    }
+
     /// The files at `paths` as attachments, but for the pictures, which are read on the disk lane and come later.
     fn take_files(&self, paths: Vec<PathBuf>) -> Vec<Attachment> {
         let (pictures, files): (Vec<PathBuf>, Vec<PathBuf>) =
@@ -277,16 +312,16 @@ impl AgentTab {
                 let attach = |path: &PathBuf| super::outside::classify(file_attachment(path), &cwd);
                 pictures.iter().map(attach).collect::<Vec<_>>()
             };
+            self.arriving();
             let queued = ide_core::lane::DISK.ask(read, move |read| {
                 main_soon(move || {
-                    if let (Some(tab), Some(read)) = (super::get(key), read) {
-                        tab.state.borrow_mut().attach(read);
-                        tab.refresh_chips();
+                    if let Some(tab) = super::get(key) {
+                        tab.arrived(read);
                     }
                 });
             });
             if queued.is_err() {
-                ide_core::diag::report("reading pasted pictures", "the disk lane is full");
+                self.arrived(None);
             }
         }
         let attach = |path: PathBuf| super::outside::classify(Attachment::File { path, lines: None }, &self.cwd);
@@ -536,9 +571,21 @@ pub(super) fn file_attachment(path: &Path) -> Attachment {
     }
 }
 
+fn is_png(data: &[u8]) -> bool {
+    data.starts_with(b"\x89PNG")
+}
+
+fn pasted_picture(png: Vec<u8>) -> Attachment {
+    Attachment::Image {
+        name: None,
+        media_type: "image/png".into(),
+        data: png.into(),
+    }
+}
+
 /// Pasted picture data as PNG, converted by the sandboxed decoding service.
 fn as_png(data: &[u8]) -> Option<Vec<u8>> {
-    if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+    if is_png(data) {
         return Some(data.to_vec());
     }
     splat_decoder::png_of_pasted_tiff(data)

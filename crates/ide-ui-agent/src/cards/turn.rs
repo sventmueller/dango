@@ -106,7 +106,7 @@ fn attachment_row(ctx: &Ctx<'_>, attachments: &[Attachment]) -> Retained<objc2_a
                 Attachment::Image { name, data, .. } => {
                     let name = name.clone().unwrap_or_else(|| t("Bild").to_string());
                     let pictures = ctx.inputs.borrow().pictures.clone();
-                    return ui::picture_tile(ctx.mtm, data, &name, None, Some(&pictures));
+                    return ui::picture_tile(ctx.mtm, data, &name, None, &pictures);
                 }
                 Attachment::File { path, lines } => {
                     let mut name = format::short_path(&path.to_string_lossy(), ctx.cwd);

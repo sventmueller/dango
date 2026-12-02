@@ -36,15 +36,21 @@ pub fn default_image_dir() -> PathBuf {
     ide_core::cache_dir().join("pasted-images")
 }
 
+/// What pasting an image does with `foreground` in front where that needs no file of it.
+pub(crate) fn without_file(foreground: &Foreground) -> Option<PasteAction> {
+    match foreground {
+        Foreground::Agent(_) => Some(PasteAction::SendCtrlV),
+        Foreground::Remote(program) => Some(PasteAction::Refuse(Refusal::Remote(program.clone()))),
+        Foreground::Shell(_) | Foreground::Other(_) | Foreground::Unknown => None,
+    }
+}
+
 /// Decides what pasting the PNG `png` does with `foreground` in front, storing it in `dir` when its path is pasted.
 pub(crate) fn paste_image(foreground: &Foreground, png: &[u8], dir: &Path) -> io::Result<PasteAction> {
-    Ok(match foreground {
-        Foreground::Agent(_) => PasteAction::SendCtrlV,
-        Foreground::Remote(program) => PasteAction::Refuse(Refusal::Remote(program.clone())),
-        Foreground::Shell(_) | Foreground::Other(_) | Foreground::Unknown => {
-            PasteAction::InsertPath(store_png(png, dir)?)
-        }
-    })
+    match without_file(foreground) {
+        Some(action) => Ok(action),
+        None => Ok(PasteAction::InsertPath(store_png(png, dir)?)),
+    }
 }
 
 /// Stores `png` in `dir` under a new name and removes images pasted there more than a day ago.

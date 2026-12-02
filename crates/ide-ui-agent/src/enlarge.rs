@@ -1,6 +1,7 @@
 //! A picture's tile opening the picture large over its tab, which blurs behind it, as VS Code's Claude panel does.
 
 use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -53,7 +54,7 @@ define_class!(
         #[unsafe(method(ideAgentEnlargePicture:))]
         fn open(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(button) = sender.and_then(|s| s.downcast_ref::<NSButton>()) {
+                if let Some(button) = sender.and_then(|s| s.downcast_ref::<PictureButton>()) {
                     show(button);
                 }
             });
@@ -64,6 +65,17 @@ define_class!(
             guarded((), close);
         }
     }
+);
+
+define_class!(
+    // SAFETY: NSButton has no subclassing requirements and `PictureButton` does not implement Drop.
+    #[unsafe(super(NSButton))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDEAgentPictureButton"]
+    #[ivars = Arc<[u8]>]
+    struct PictureButton;
+
+    unsafe impl NSObjectProtocol for PictureButton {}
 );
 
 pub(crate) struct ShadeIvars {
@@ -156,20 +168,22 @@ fn opener(mtm: MainThreadMarker) -> Retained<Opener> {
     })
 }
 
-/// A clear button over a tile's picture, named `name`, that opens the picture large.
-pub(crate) fn button(mtm: MainThreadMarker, name: &str) -> Retained<NSButton> {
-    // SAFETY: A nil target sends the action along the responder chain; `set_action` gives it the opener right after.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(""), None, None, mtm) };
+/// A clear button over a tile's picture, named `name`, that opens the picture of the file `data` large.
+pub(crate) fn button(mtm: MainThreadMarker, name: &str, data: &Arc<[u8]>) -> Retained<NSButton> {
+    let this = PictureButton::alloc(mtm).set_ivars(Arc::clone(data));
+    // SAFETY: NSButton's initializer, called once on the newly allocated object.
+    let button: Retained<PictureButton> = unsafe { msg_send![super(this), init] };
+    button.setTitle(&ns(""));
     set_action(&button, &opener(mtm), sel!(ideAgentEnlargePicture:));
     button.setBordered(false);
     button.setTransparent(true);
     button.setToolTip(Some(&ns(name)));
     set_label(&button, Some(name));
-    button
+    Retained::into_super(button)
 }
 
 /// Opens the picture of the tile `button` lies on over the tab the tile is in.
-fn show(button: &NSButton) {
+fn show(button: &PictureButton) {
     // SAFETY: Asking for the superview only reads; the tile holds the button while it is clicked.
     let Some(tile) = (unsafe { button.superview() }) else {
         return;
@@ -186,6 +200,11 @@ fn show(button: &NSButton) {
         backdrop.as_deref(),
         button.accessibilityLabel().as_deref(),
     );
+    if let Some(view) = picture_view(&shade.ivars().picture) {
+        // The tile's picture has only the pixels of the tile.
+        let fit = splat_decoder::Fit::within(splat_decoder::SHOWN_SIDE);
+        super::ui::show_decoded(button.mtm(), &view, button.ivars(), fit, None);
+    }
     root.addSubview(&shade);
     pin_edges(&shade, &root);
     if let Some(window) = root.window() {
@@ -227,10 +246,14 @@ fn tab_root(view: &NSView) -> Option<Retained<NSView>> {
     None
 }
 
-fn picture_in(view: &NSView) -> Option<Retained<NSImage>> {
+fn picture_view(view: &NSView) -> Option<Retained<NSImageView>> {
     view.subviews()
         .iter()
-        .find_map(|child| child.downcast_ref::<NSImageView>().and_then(|v| v.image()))
+        .find_map(|child| child.downcast::<NSImageView>().ok())
+}
+
+fn picture_in(view: &NSView) -> Option<Retained<NSImage>> {
+    picture_view(view)?.image()
 }
 
 /// What `view` shows now, blurred.

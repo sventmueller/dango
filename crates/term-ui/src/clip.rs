@@ -14,11 +14,11 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSNumber, NSURL};
 use splat_i18n::tf;
-use term_session::{PasteAction, Refusal};
+use term_session::{PasteAction, Refusal, Session};
 
 use super::view::TerminalView;
 use crate::session::Process;
-use ide_ui_common::util::ns;
+use ide_ui_common::util::{main_soon, ns};
 use term_render::constant;
 
 mod rich;
@@ -52,14 +52,14 @@ pub(crate) fn files(pasteboard: &NSPasteboard) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The image on `pasteboard` as PNG data; a TIFF, as screenshots come, turns into PNG in splat's sandboxed decoding
-/// service (E22), and nothing the pasteboard holds is decoded in the app.
-pub(crate) fn png(pasteboard: &NSPasteboard) -> Option<Vec<u8>> {
-    if let Some(data) = pasteboard.dataForType(constant!(NSPasteboardTypePNG)) {
-        return Some(data.to_vec());
-    }
-    let tiff = pasteboard.dataForType(constant!(NSPasteboardTypeTIFF))?;
-    splat_decoder::png_of_pasted_tiff(&tiff.to_vec())
+/// Whether `pasteboard` holds an image.
+fn holds_image(pasteboard: &NSPasteboard) -> bool {
+    pasteboard
+        .availableTypeFromArray(&NSArray::from_slice(&[
+            constant!(NSPasteboardTypePNG),
+            constant!(NSPasteboardTypeTIFF),
+        ]))
+        .is_some()
 }
 
 /// Whether `pasteboard` holds something the terminal takes.
@@ -74,6 +74,43 @@ pub(crate) fn accepts(pasteboard: &NSPasteboard) -> bool {
         .is_some()
 }
 
+/// Says in `view` why an image was not pasted, if it was not; what pasting it did.
+fn tell(view: &TerminalView, pasted: std::io::Result<PasteAction>) -> Option<PasteAction> {
+    match &pasted {
+        Ok(PasteAction::Refuse(Refusal::Remote(program))) => view.notify(&tf(
+            "Kein Bild eingefügt: „{}“ läuft auf einem anderen Rechner, der den Pfad nicht kennt.",
+            &[program],
+        )),
+        Err(error) => view.notify(&tf(
+            "Das Bild ließ sich nicht einfügen: {}",
+            &[&ide_core::explain::Explain::explain(error)],
+        )),
+        Ok(_) => {}
+    }
+    pasted.ok()
+}
+
+/// Pastes the image `tiff` into `view` once splat's sandboxed decoding service (E22) turned it into PNG, which can take
+/// seconds.
+fn convert(view: &TerminalView, tiff: Vec<u8>) {
+    let id = view.id();
+    let queued = ide_core::lane::WORK.ask(
+        move || splat_decoder::png_of_pasted_tiff(&tiff),
+        move |png| {
+            main_soon(move || match (super::find(id), png.flatten()) {
+                (Some(view), Some(png)) => {
+                    view.ivars().process.paste_png(&view, &png);
+                }
+                _ => objc2_app_kit::NSBeep(),
+            });
+        },
+    );
+    if queued.is_err() {
+        ide_core::diag::report("converting a pasted picture", "the work lane is full");
+        objc2_app_kit::NSBeep();
+    }
+}
+
 impl Process {
     pub(crate) fn copy_selection(&self) {
         if let Some(text) = self.selected_text() {
@@ -82,7 +119,7 @@ impl Process {
     }
 
     /// Pastes what `pasteboard` holds: files as their paths, text, else an image as `Session::paste_image` decides,
-    /// which is returned.
+    /// which is returned; a TIFF that has to become a file is pasted later.
     pub(crate) fn paste_from(&self, view: &TerminalView, pasteboard: &NSPasteboard) -> Option<PasteAction> {
         let paths = files(pasteboard);
         if !paths.is_empty() {
@@ -93,21 +130,21 @@ impl Process {
             self.paste_text(view, &text);
             return None;
         }
-        let png = png(pasteboard)?;
-        let dir = term_session::paste::default_image_dir();
-        let pasted = self.with(|session| session.paste_image(&png, &dir))?;
-        match &pasted {
-            Ok(PasteAction::Refuse(Refusal::Remote(program))) => view.notify(&tf(
-                "Kein Bild eingefügt: „{}“ läuft auf einem anderen Rechner, der den Pfad nicht kennt.",
-                &[program],
-            )),
-            Err(error) => view.notify(&tf(
-                "Das Bild ließ sich nicht einfügen: {}",
-                &[&ide_core::explain::Explain::explain(error)],
-            )),
-            Ok(_) => {}
+        if let Some(png) = pasteboard.dataForType(constant!(NSPasteboardTypePNG)) {
+            return self.paste_png(view, &png.to_vec());
         }
-        pasted.ok()
+        let tiff = pasteboard.dataForType(constant!(NSPasteboardTypeTIFF))?;
+        if let Some(action) = self.with(Session::paste_image_without_file)? {
+            return tell(view, Ok(action));
+        }
+        convert(view, tiff.to_vec());
+        None
+    }
+
+    /// Pastes the image `png` as `Session::paste_image` decides, which is returned.
+    fn paste_png(&self, view: &TerminalView, png: &[u8]) -> Option<PasteAction> {
+        let dir = term_session::paste::default_image_dir();
+        tell(view, self.with(|session| session.paste_image(png, &dir))?)
     }
 
     /// Pastes files dropped onto the view as their paths, dropped text, or a dropped image as pasting one does;
@@ -116,7 +153,7 @@ impl Process {
         let paths = files(pasteboard);
         let text = text(pasteboard);
         if paths.is_empty() && text.is_none() {
-            if png(pasteboard).is_none() {
+            if !holds_image(pasteboard) {
                 return false;
             }
             self.paste_from(view, pasteboard);

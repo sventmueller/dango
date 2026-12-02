@@ -1,5 +1,7 @@
 //! Small building blocks of the agent tab's cards and bars.
 
+use std::sync::Arc;
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, Message};
@@ -122,18 +124,24 @@ pub(crate) type Pictures = std::rc::Rc<std::cell::RefCell<std::collections::Hash
 const TILE: f64 = 76.0;
 const TILE_PADDING: f64 = 6.0;
 const TILE_RADIUS: f64 = 10.0;
+/// The pixels that cover a tile on a Retina display.
+const TILE_FIT: splat_decoder::Fit = splat_decoder::Fit {
+    width: 152,
+    height: 152,
+    side: splat_decoder::SHOWN_SIDE,
+};
 
 /// A picture as a tile showing it, named `name`, that opens it large on a click, with `remove` in its corner if it
 /// can be dropped.
 pub(crate) fn picture_tile(
     mtm: MainThreadMarker,
-    data: &[u8],
+    data: &Arc<[u8]>,
     name: &str,
     remove: Option<&NSButton>,
-    pictures: Option<&Pictures>,
+    pictures: &Pictures,
 ) -> Retained<NSView> {
     let view = NSImageView::new(mtm);
-    show_decoded(mtm, &view, data, pictures);
+    show_decoded(mtm, &view, data, TILE_FIT, Some(pictures));
     view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
     view.setAccessibilityElement(false);
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -149,7 +157,7 @@ pub(crate) fn picture_tile(
     let Some(inner) = tile.contentView() else {
         return Retained::into_super(tile);
     };
-    let enlarge = super::enlarge::button(mtm, name);
+    let enlarge = super::enlarge::button(mtm, name, data);
     inner.addSubview(&enlarge);
     pin_edges(&enlarge, &inner);
     if let Some(remove) = remove {
@@ -167,9 +175,15 @@ pub(crate) fn picture_tile(
     Retained::into_super(tile)
 }
 
-/// Puts the picture `data` into `view` once the sandboxed decoding service has turned it into pixels, as the
+/// Puts the picture `data` into `view` with the pixels `fit` asks for once the sandboxed decoding service has turned it into pixels, as the
 /// previews do, so the app decodes no picture an agent or a pasteboard handed it.
-fn show_decoded(mtm: MainThreadMarker, view: &NSImageView, data: &[u8], pictures: Option<&Pictures>) {
+pub(crate) fn show_decoded(
+    mtm: MainThreadMarker,
+    view: &NSImageView,
+    data: &Arc<[u8]>,
+    fit: splat_decoder::Fit,
+    pictures: Option<&Pictures>,
+) {
     let key = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::hash::DefaultHasher::new();
@@ -184,9 +198,9 @@ fn show_decoded(mtm: MainThreadMarker, view: &NSImageView, data: &[u8], pictures
     let pictures = dispatch2::MainThreadBound::new(pictures.cloned(), mtm);
     let started = ide_ui_common::util::spawn_with(
         "agent-picture",
-        (view, pictures, data.to_vec()),
+        (view, pictures, Arc::clone(data)),
         move |(view, pictures, data)| {
-            let decoded = splat_decoder::decode(&data, splat_decoder::SHOWN_SIDE);
+            let decoded = splat_decoder::decode_to(&data, fit);
             ide_ui_common::util::main_soon(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 let Some(image) = decoded.and_then(splat_decoder::image) else {
