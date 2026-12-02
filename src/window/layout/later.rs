@@ -10,6 +10,7 @@ use ide_core::layout::{Editor, Tab, Welcome, WindowTab};
 use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::NSWindowOrderingMode;
+use objc2_foundation::NSRect;
 
 use super::{Document, Documents, restore_tab};
 use crate::context::AppContext;
@@ -26,6 +27,8 @@ pub(in crate::window) struct Waiting {
     /// A tab is being opened, which a save or a finish on demand reaches in the middle of.
     busy: Cell<bool>,
     later: RefCell<Option<Later>>,
+    /// Where the window stands until every tab is open and its tab group settled.
+    place: Cell<Option<NSRect>>,
 }
 
 /// The documents each opened tab of a layout started with, by the tab's index in the layout.
@@ -67,13 +70,28 @@ fn step(cx: &Rc<AppContext>, window: WindowId, round: u64) {
     if open_next(&controller) {
         crate::util::after_frame(move || step(&cx, window, round));
     } else {
-        // The tab group settles the sizes of its windows once more after the last one joined it.
-        crate::util::after_frame(move || {
-            if let Some(controller) = cx.windows().get(window.get()) {
-                controller.reapply_saved_frame();
-            }
-        });
+        settle(&cx, window, round);
     }
+}
+
+/// Holds the window's place a last time once its next frame is committed, as the tab group settles the sizes of its
+/// windows once more after the last one joined it.
+fn settle(cx: &Rc<AppContext>, window: WindowId, round: u64) {
+    let cx = Rc::clone(cx);
+    crate::util::after_frame(move || {
+        if let Some(controller) = cx.windows().get(window.get())
+            && controller.ivars().documents.later.round.get() == round
+        {
+            controller.hold_place();
+            controller.ivars().documents.later.place.set(None);
+        }
+    });
+}
+
+/// Settles `controller`'s window, all of whose tabs opened at once.
+pub(super) fn opened_at_once(controller: &WindowController) {
+    let round = controller.ivars().documents.later.round.get();
+    settle(controller.context(), controller.id(), round);
 }
 
 /// Opens the next waiting tab where the layout had it, behind the tab in front; whether tabs still wait.
@@ -111,8 +129,6 @@ fn open_next(controller: &WindowController) -> bool {
         editor: RefCell::new(editor),
     };
     let mut built = None;
-    // A window added to the tab group takes on its own content's size, and the group follows it.
-    let frame = controller.window().map(|window| window.frame());
     controller.restore_behind(|| {
         let tab = new_tab_at(controller, index);
         if restore_tab(controller, &opener, &saved, &tab).is_some() {
@@ -128,11 +144,7 @@ fn open_next(controller: &WindowController) -> bool {
         controller.settle_restored_tab(&tab);
         controller.list_front_tabs();
     }
-    if let (Some(frame), Some(window)) = (frame, controller.window())
-        && window.frame() != frame
-    {
-        window.setFrame_display(frame, true);
-    }
+    controller.hold_place();
     controller.restoring_later()
 }
 
@@ -241,6 +253,34 @@ impl WindowController {
         let waiting = &self.ivars().documents.later;
         waiting.round.set(waiting.round.get() + 1);
         waiting.later.borrow_mut().take();
+        waiting.place.set(None);
+    }
+
+    /// Keeps the window where it stands while its tabs open.
+    pub(super) fn keep_place(&self) {
+        let place = self.window().map(|window| window.frame());
+        self.ivars().documents.later.place.set(place);
+    }
+
+    /// The window moved to `place`, as a workspace that takes another's does, which tabs still opening leave it at.
+    pub(in crate::window) fn moved_to_place(&self, place: NSRect) {
+        let kept = &self.ivars().documents.later.place;
+        if kept.get().is_some() {
+            kept.set(Some(place));
+        }
+    }
+
+    /// Puts the window back where it stood when its tabs began to open: a window added to the tab group takes on its
+    /// own content's size, and the group follows it.
+    pub(super) fn hold_place(&self) {
+        if let Some(place) = self.ivars().documents.later.place.get()
+            && !self.is_away()
+            && !self.in_full_screen()
+            && let Some(window) = self.window()
+            && window.frame() != place
+        {
+            window.setFrame_display(place, true);
+        }
     }
 
     /// The waiting tabs by their index in the layout, and the documents each opened one started with, for a save.

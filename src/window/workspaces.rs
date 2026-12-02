@@ -314,7 +314,7 @@ impl WindowController {
         !self.is_away() && self.window().is_some_and(|window| window.isVisible())
     }
 
-    fn in_full_screen(&self) -> bool {
+    pub(in crate::window) fn in_full_screen(&self) -> bool {
         self.window().is_some_and(|window| {
             window
                 .styleMask()

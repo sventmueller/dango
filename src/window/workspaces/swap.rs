@@ -143,6 +143,7 @@ impl WindowController {
             .filter(|front| is_open(front))
             .or_else(|| together.first().cloned())?;
         let index = together.iter().position(|tab| Rc::ptr_eq(tab, &front)).unwrap_or(0);
+        self.moved_to_place(place);
         for tab in &together {
             if tab.window.frame() != place {
                 tab.window.setFrame_display(place, false);

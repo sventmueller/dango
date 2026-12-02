@@ -132,6 +132,7 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
         trusted: controller.is_trusted(),
         editor: RefCell::new(editor),
     };
+    controller.keep_place();
     let (firsts, opened, waiting) = restore_front(controller, &opener, &layout, now);
     if let Some(id) = layout.selected.and_then(|index| firsts.get(index).copied().flatten()) {
         controller.select_tab_by_id(id);
@@ -147,7 +148,10 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
         controller.close_tab(welcome);
     }
     controller.settle_restored();
-    if !waiting.is_empty() {
+    controller.hold_place();
+    if waiting.is_empty() {
+        later::opened_at_once(controller);
+    } else {
         let later = later::Later {
             root: root.clone(),
             trusted: opener.trusted,
