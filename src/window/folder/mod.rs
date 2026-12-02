@@ -173,24 +173,25 @@ impl WindowController {
         self.load_project();
     }
 
-    fn update_title(&self) {
+    pub(in crate::window) fn update_title(&self) {
         for tab in self.open_tabs() {
             self.update_title_of(&tab.window);
         }
     }
 
-    /// Names the folder in the title bar of `window`; the tabs name their documents.
+    /// Names the workspace in the title bar of `window`, as its row does, over its folder; the tabs name their documents.
     pub(super) fn update_title_of(&self, window: &NSWindow) {
+        let name = crate::window::workspaces::name_of(self);
         match self.project() {
             Some(path) => {
-                window.setTitle(&ns(&folder_name(&path)));
+                window.setTitle(&ns(&name.unwrap_or_else(|| folder_name(&path))));
                 window.setSubtitle(&ns(&crate::app::display_path(&path)));
                 window.setRepresentedURL(Some(&objc2_foundation::NSURL::fileURLWithPath(&ns(
                     &path.to_string_lossy()
                 ))));
             }
             None => {
-                window.setTitle(&ns(ide_product::NAME));
+                window.setTitle(&ns(name.as_deref().unwrap_or(ide_product::NAME)));
                 window.setSubtitle(&ns(""));
             }
         }

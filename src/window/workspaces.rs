@@ -21,6 +21,8 @@ use splat_i18n::t;
 use super::{Panel, WindowController, activity_bar};
 use crate::context::AppContext;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::title_bars;
 pub(in crate::window) use swap::Away;
 
 /// The groups of windows that share a place, each of more than one window; a window in none is on its own.
@@ -309,9 +311,10 @@ pub(crate) fn symbols_changed(cx: &AppContext) {
     }
 }
 
-/// Lists the group of `controller` anew in the workspaces panel of each of its windows.
+/// Lists the group of `controller` anew in the workspaces panel of each of its windows, and names them anew.
 pub(crate) fn refresh(controller: &WindowController) {
     for member in members(controller) {
+        member.update_title();
         member.refresh_workspaces_panel();
     }
 }

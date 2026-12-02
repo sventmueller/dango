@@ -71,3 +71,12 @@ impl WindowController {
         self.ivars().workspace.after_full_screen.set(Some(target.id()));
     }
 }
+
+/// The title and the second line of the title bar of every tab of `controller`'s window.
+pub(crate) fn title_bars(controller: &WindowController) -> Vec<(String, String)> {
+    controller
+        .open_tabs()
+        .iter()
+        .map(|tab| (tab.window.title().to_string(), tab.window.subtitle().to_string()))
+        .collect()
+}
