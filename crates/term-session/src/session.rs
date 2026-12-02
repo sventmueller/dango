@@ -722,7 +722,21 @@ impl Session {
     pub fn paste_image(&self, png: &[u8], dir: &Path) -> io::Result<PasteAction> {
         let front = self.foreground();
         let action = paste::paste_image(&front, png, dir)?;
-        match &action {
+        self.carry_out(&action, &front);
+        Ok(action)
+    }
+
+    /// Pastes the image on the pasteboard as `paste_image` does where the program in front needs no file of it, and
+    /// what that did; nothing happens where it needs one.
+    pub fn paste_image_without_file(&self) -> Option<PasteAction> {
+        let front = self.foreground();
+        let action = paste::without_file(&front)?;
+        self.carry_out(&action, &front);
+        Some(action)
+    }
+
+    fn carry_out(&self, action: &PasteAction, front: &Foreground) {
+        match action {
             PasteAction::SendCtrlV => {
                 let ctrl_v = Key {
                     code: KeyCode::Char('v'),
@@ -737,11 +751,10 @@ impl Session {
                 self.key(&ctrl_v);
             }
             PasteAction::InsertPath(path) => {
-                self.paste(&paste::quote_path(path, QuoteStyle::for_foreground(&front)));
+                self.paste(&paste::quote_path(path, QuoteStyle::for_foreground(front)));
             }
             PasteAction::Refuse(_) => {}
         }
-        Ok(action)
     }
 
     /// Pastes the quoted paths of files dropped onto the terminal.

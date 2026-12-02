@@ -15,7 +15,6 @@ use objc2_app_kit::{
     NSAppearanceNameDarkAqua, NSBitmapImageRep, NSEventModifierFlags, NSEventType, NSPasteboard, NSPasteboardTypeTIFF,
 };
 use objc2_foundation::{NSData, NSPoint, NSString};
-use term_session::PasteAction;
 
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::terminal::{TerminalView, inspect};
@@ -291,25 +290,24 @@ fn paste_image(id: u64, root: PathBuf) {
     let action = view.paste_image_from(&pasteboard);
     // SAFETY: `releaseGlobally` takes nothing; objc2 leaves it out because of its name.
     let () = unsafe { msg_send![&*pasteboard, releaseGlobally] };
-    let path = match &action {
-        Some(PasteAction::InsertPath(path)) => Some(path.clone()),
-        _ => None,
-    };
-    let stored = path.as_ref().and_then(|path| std::fs::read(path).ok());
-    check(
-        "an image pasted with the shell in front is stored as PNG and its path pasted",
-        stored.is_some_and(|png| png.starts_with(b"\x89PNG")),
-        format!("{action:?}"),
-    );
-    let name = path
-        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
-        .unwrap_or_default();
-    let shown =
-        move |view: &TerminalView| !name.is_empty() && view.visible_lines().iter().any(|line| line.contains(&name));
-    wait(id, Duration::from_secs(5), shown, move |shown| {
-        check("the path lands on the command line", shown, screen(id));
+    let pasted = |view: &TerminalView| pasted_picture(view).is_some_and(|png| png.starts_with(b"\x89PNG"));
+    wait(id, Duration::from_secs(25), pasted, move |pasted| {
+        check(
+            "an image pasted with the shell in front is stored as PNG and its path pasted",
+            action.is_none() && pasted,
+            format!("{action:?} | {}", screen(id)),
+        );
         show_styles(id, root);
     });
+}
+
+/// The saved copy of the picture whose path is on the command line, which may wrap.
+fn pasted_picture(view: &TerminalView) -> Option<Vec<u8>> {
+    let shown: String = view.visible_lines().iter().map(|line| line.trim_end()).collect();
+    let at = shown.rfind("pasted-")?;
+    let (name, _) = shown[at..].split_once(".png")?;
+    let dir = term_session::paste::default_image_dir();
+    std::fs::read(dir.join(format!("{name}.png"))).ok()
 }
 
 fn show_styles(id: u64, root: PathBuf) {

@@ -27,6 +27,7 @@ pub(crate) struct State {
     custom_title: Option<String>,
     queue: Vec<UserMessage>,
     attachments: Vec<Attachment>,
+    arrivals: Arrivals,
     sandbox: bool,
     /// Whether the user connected the thread to Remote Control or ended it; `None` follows their Claude settings.
     remote: Option<bool>,
@@ -95,6 +96,14 @@ struct Turn {
     handed: Option<(ide_session::TurnId, UserMessage)>,
 }
 
+/// The pasted and dropped pictures that are still read or converted.
+#[derive(Default)]
+struct Arrivals {
+    waiting: usize,
+    /// The user sent the message meanwhile, so it goes out once the last one is there.
+    send: bool,
+}
+
 /// The rewind the session started with, until the agent accepted it.
 #[derive(Default)]
 struct Rewind {
@@ -128,6 +137,7 @@ impl State {
             custom_title: None,
             queue: Vec::new(),
             attachments: Vec::new(),
+            arrivals: Arrivals::default(),
             sandbox: false,
             remote: None,
             picks: Picks {
@@ -260,6 +270,33 @@ impl State {
 
     pub(crate) fn attach(&mut self, attachments: impl IntoIterator<Item = Attachment>) {
         self.attachments.extend(attachments);
+    }
+
+    /// Notes that pictures are on their way into the attachments.
+    pub(crate) fn arriving(&mut self) {
+        self.arrivals.waiting += 1;
+    }
+
+    /// How many pastes and drops still wait for their pictures.
+    pub(crate) fn arrivals(&self) -> usize {
+        self.arrivals.waiting
+    }
+
+    /// Attaches the pictures that arrived, `None` when that failed; whether the message the user sent meanwhile goes
+    /// out now. A message whose picture failed stays in the composer.
+    pub(crate) fn arrived(&mut self, pictures: Option<Vec<Attachment>>) -> bool {
+        self.arrivals.waiting = self.arrivals.waiting.saturating_sub(1);
+        match pictures {
+            Some(pictures) => self.attach(pictures),
+            None => self.arrivals.send = false,
+        }
+        self.arrivals.waiting == 0 && std::mem::take(&mut self.arrivals.send)
+    }
+
+    /// Whether the message waits for a picture on its way; it then goes out with `arrived`.
+    pub(crate) fn holds_send(&mut self) -> bool {
+        self.arrivals.send = self.arrivals.waiting > 0;
+        self.arrivals.send
     }
 
     /// Takes the attachments off for the message that goes out.
@@ -555,7 +592,7 @@ impl State {
 
     /// Whether there is something to send with `text` in the composer.
     pub(crate) fn can_send(&self, text: &str) -> bool {
-        !text.trim().is_empty() || !self.attachments.is_empty()
+        !text.trim().is_empty() || !self.attachments.is_empty() || self.arrivals.waiting > 0
     }
 
     /// What the empty composer says.
@@ -794,6 +831,23 @@ mod tests {
         assert_eq!(state.rewind.last_sent.as_ref().map(|m| m.text.as_str()), Some("hi"));
         state.sent(Some("m1".into()), None);
         assert!(state.checkpoints.is_empty() && state.turn.checkpoint.is_none());
+    }
+
+    #[test]
+    fn a_message_sent_before_its_picture_waits_for_it_and_stays_when_it_fails() {
+        let mut state = state();
+        assert!(!state.holds_send(), "nothing is on its way");
+        state.arriving();
+        state.arriving();
+        assert!(state.can_send("") && state.holds_send());
+        assert!(!state.arrived(Some(vec![])), "another picture is on its way");
+        assert!(state.arrived(Some(vec![])));
+        state.arriving();
+        assert!(!state.arrived(Some(vec![])), "nobody sent it");
+        state.arriving();
+        assert!(state.holds_send());
+        assert!(!state.arrived(None), "the picture failed");
+        assert!(!state.holds_send());
     }
 
     #[test]

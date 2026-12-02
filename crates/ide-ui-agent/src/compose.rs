@@ -106,6 +106,9 @@ impl AgentTab {
         if super::commands::run_typed(self, &typed) {
             return;
         }
+        if self.state.borrow_mut().holds_send() {
+            return;
+        }
         let attached = self.state.borrow_mut().take_attachments();
         if typed.trim().is_empty() && attached.is_empty() {
             return;
@@ -258,7 +261,7 @@ impl AgentTab {
             chips.removeArrangedSubview(&view);
             view.removeFromSuperview();
         }
-        let (names, offer) = {
+        let (names, arriving, offer) = {
             let state = self.state.borrow();
             let names: Vec<Chip> = state
                 .attachments()
@@ -275,8 +278,13 @@ impl AgentTab {
                     )
                 })
                 .collect();
-            (names, state.offer().map(|o| chip_name(&self.cwd, o).0))
+            (
+                names,
+                state.arrivals(),
+                state.offer().map(|o| chip_name(&self.cwd, o).0),
+            )
         };
+        let pictures = self.timeline().inputs().borrow().pictures.clone();
         for (n, ((name, symbol), outside, picture)) in names.iter().enumerate() {
             let tag = isize::try_from(n).unwrap_or(-1);
             let removal = tf("{} entfernen", &[name]);
@@ -290,7 +298,7 @@ impl AgentTab {
                     sel!(ideAgentRemoveAttachment:),
                     tag,
                 );
-                chips.addArrangedSubview(&ui::picture_tile(self.mtm, picture, name, Some(&remove), None));
+                chips.addArrangedSubview(&ui::picture_tile(self.mtm, picture, name, Some(&remove), &pictures));
                 continue;
             }
             let remove = ui::symbol_button(
@@ -303,6 +311,15 @@ impl AgentTab {
                 tag,
             );
             chips.addArrangedSubview(&chip(self.mtm, symbol, name, &remove, (false, *outside)));
+        }
+        for _ in 0..arriving {
+            let name = ui::label(
+                self.mtm,
+                t("Bild"),
+                &style::chat_small(),
+                &NSColor::secondaryLabelColor(),
+            );
+            chips.addArrangedSubview(&ui::row(self.mtm, 3.0, &[&ui::spinner(self.mtm), &name]));
         }
         if let Some(offer) = &offer {
             let take = ui::symbol_button(
@@ -318,7 +335,7 @@ impl AgentTab {
             chips.addArrangedSubview(&chip(self.mtm, "text.cursor", &label, &take, (true, false)));
         }
         chips.addArrangedSubview(&ui::spacer(self.mtm));
-        chips.setHidden(names.is_empty() && offer.is_none());
+        chips.setHidden(names.is_empty() && arriving == 0 && offer.is_none());
         self.refresh_composer();
     }
 }
