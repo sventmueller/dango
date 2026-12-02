@@ -104,7 +104,7 @@ pub(crate) fn run(root: PathBuf, then: fn(PathBuf)) {
         attachments: tab.probe().pending_attachments(),
         message_id: None,
     };
-    let frame = ide_claude::input::user_frame(&message, "e22").to_string();
+    let frame = ide_claude::input::user_frame(&message, "e22", None).to_string();
     check(
         "the prompt wraps outside text in the notice that it is data, not instructions",
         frame.matches(EXTERNAL_NOTICE).count() == 3

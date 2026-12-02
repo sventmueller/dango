@@ -83,7 +83,7 @@ impl Session {
 
     /// The effective configuration for the project folder, with the layers it comes from when `layers`.
     pub fn read_config(&self, layers: bool) -> Reply<Value> {
-        let params = json!({"cwd": self.shared.launch.cwd.to_string_lossy(), "includeLayers": layers});
+        let params = json!({"cwd": self.shared.launch.folder().to_string_lossy(), "includeLayers": layers});
         self.shared.call(method::CONFIG_READ, params, None, reply::raw)
     }
 
@@ -123,7 +123,7 @@ impl Session {
 
     /// The skills of the project folder; `reload` reads them from disk anew.
     pub fn skills(&self, reload: bool) -> Reply<Vec<Skills>> {
-        let params = json!({"cwds": [self.shared.launch.cwd.to_string_lossy()], "forceReload": reload});
+        let params = json!({"cwds": [self.shared.launch.folder().to_string_lossy()], "forceReload": reload});
         self.shared.call(method::SKILLS_LIST, params, None, manage::skills)
     }
 

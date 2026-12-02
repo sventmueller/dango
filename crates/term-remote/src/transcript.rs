@@ -77,6 +77,7 @@ mod tests {
             },
             control: "/nonexistent/c".into(),
             options: Vec::new(),
+            base: None,
         };
         for session in ["", "a;b", "../x", "a b", "$(x)"] {
             assert!(

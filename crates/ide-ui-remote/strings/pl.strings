@@ -1,0 +1,25 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Anuluj";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Żadne z nich nie może być puste, zaczynać się od łącznika ani zawierać spacji lub @.";
+"Benutzer (leer: wie ssh)" = "Użytkownik (puste: jak ssh)";
+"Entfernter Arbeitsbereich" = "Zdalny obszar roboczy";
+"Frage von {}" = "Pytanie od {}";
+"Host oder Benutzer ungültig" = "Nieprawidłowy host lub użytkownik";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Host z ~/.ssh/config lub adres";
+"Im Schlüsselbund sichern" = "Zachowaj w pęku kluczy";
+"Neu verbinden" = "Połącz ponownie";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Folder tam (puste: folder domowy)";
+"Passwort (leer: unverändert)" = "Hasło (puste: bez zmian)";
+"Passwort (optional, im Schlüsselbund)" = "Hasło (opcjonalne, w pęku kluczy)";
+"Passwort für {}" = "Hasło do {}";
+"Port (leer: wie ssh)" = "Port (puste: jak ssh)";
+"Schließen" = "Zamknij";
+"Sichern" = "Zachowaj";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminale i agenci działają na komputerze, do którego ssh tak dociera; lista plików i Git nie są tam dostępne.";
+"Unbekannter Host-Schlüssel bei {}" = "Nieznany klucz hosta: {}";
+"Verbinde mit {} …" = "Łączenie z {}…";
+"Verbinden" = "Połącz";
+"Verbindung bearbeiten" = "Edytuj połączenie";
+"Verbindung zu {} fehlgeschlagen" = "Nie udało się połączyć z {}";
+"Verbindung zu {} getrennt" = "Utracono połączenie z {}";

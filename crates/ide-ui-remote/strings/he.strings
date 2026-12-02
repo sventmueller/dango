@@ -1,0 +1,25 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ביטול";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "אף אחד מהם לא יכול להיות ריק, להתחיל במקף או להכיל רווחים או @.";
+"Benutzer (leer: wie ssh)" = "משתמש (ריק: כמו ב‑ssh)";
+"Entfernter Arbeitsbereich" = "סביבת עבודה מרוחקת";
+"Frage von {}" = "שאלה מ‑{}";
+"Host oder Benutzer ungültig" = "מארח או משתמש לא חוקיים";
+"Host, aus ~/.ssh/config oder eine Adresse" = "מארח מ‑~/.ssh/config או כתובת";
+"Im Schlüsselbund sichern" = "שמור במחזיק המפתחות";
+"Neu verbinden" = "חיבור מחדש";
+"OK" = "אישור";
+"Ordner dort (leer: Home-Ordner)" = "התיקייה שם (ריק: תיקיית הבית)";
+"Passwort (leer: unverändert)" = "סיסמה (ריק: ללא שינוי)";
+"Passwort (optional, im Schlüsselbund)" = "סיסמה (אופציונלי, במחזיק המפתחות)";
+"Passwort für {}" = "סיסמה עבור {}";
+"Port (leer: wie ssh)" = "פורט (ריק: כמו ב‑ssh)";
+"Schließen" = "סגירה";
+"Sichern" = "שמירה";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "מסופים וסוכנים פועלים במחשב שאליו ssh מגיע כך; רשימת הקבצים ו‑Git אינם זמינים שם.";
+"Unbekannter Host-Schlüssel bei {}" = "מפתח מארח לא ידוע ב‑{}";
+"Verbinde mit {} …" = "מתחבר אל {}…";
+"Verbinden" = "התחבר";
+"Verbindung bearbeiten" = "ערוך חיבור";
+"Verbindung zu {} fehlgeschlagen" = "החיבור אל {} נכשל";
+"Verbindung zu {} getrennt" = "החיבור אל {} נותק";

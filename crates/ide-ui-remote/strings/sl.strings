@@ -1,0 +1,25 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Prekliči";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Nobeno ne sme biti prazno, se začeti s pomišljajem ali vsebovati presledkov ali @.";
+"Benutzer (leer: wie ssh)" = "Uporabnik (prazno: kot ssh)";
+"Entfernter Arbeitsbereich" = "Oddaljeni delovni prostor";
+"Frage von {}" = "Vprašanje od {}";
+"Host oder Benutzer ungültig" = "Neveljaven gostitelj ali uporabnik";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Gostitelj iz ~/.ssh/config ali naslov";
+"Im Schlüsselbund sichern" = "Shrani v obesek za ključe";
+"Neu verbinden" = "Znova poveži";
+"OK" = "V redu";
+"Ordner dort (leer: Home-Ordner)" = "Mapa tam (prazno: domača mapa)";
+"Passwort (leer: unverändert)" = "Geslo (prazno: nespremenjeno)";
+"Passwort (optional, im Schlüsselbund)" = "Geslo (neobvezno, v obesku za ključe)";
+"Passwort für {}" = "Geslo za {}";
+"Port (leer: wie ssh)" = "Vrata (prazno: kot ssh)";
+"Schließen" = "Zapri";
+"Sichern" = "Shrani";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminali in agenti tečejo na računalniku, do katerega ssh tako dostopa; seznam datotek in Git tam nista na voljo.";
+"Unbekannter Host-Schlüssel bei {}" = "Neznan ključ gostitelja pri {}";
+"Verbinde mit {} …" = "Povezovanje z {}…";
+"Verbinden" = "Poveži";
+"Verbindung bearbeiten" = "Uredi povezavo";
+"Verbindung zu {} fehlgeschlagen" = "Povezava z {} ni uspela";
+"Verbindung zu {} getrennt" = "Povezava z {} je prekinjena";

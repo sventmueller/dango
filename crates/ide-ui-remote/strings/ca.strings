@@ -1,0 +1,25 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancel·la";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Cap dels dos pot estar buit, començar amb un guionet ni contenir espais o @.";
+"Benutzer (leer: wie ssh)" = "Usuari (buit: com ssh)";
+"Entfernter Arbeitsbereich" = "Espai de treball remot";
+"Frage von {}" = "Pregunta de {}";
+"Host oder Benutzer ungültig" = "Amfitrió o usuari no vàlid";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Amfitrió, de ~/.ssh/config o una adreça";
+"Im Schlüsselbund sichern" = "Desa al clauer";
+"Neu verbinden" = "Torna a connectar";
+"OK" = "D’acord";
+"Ordner dort (leer: Home-Ordner)" = "Carpeta allà (buit: carpeta d’inici)";
+"Passwort (leer: unverändert)" = "Contrasenya (buit: sense canvis)";
+"Passwort (optional, im Schlüsselbund)" = "Contrasenya (opcional, al clauer)";
+"Passwort für {}" = "Contrasenya per a {}";
+"Port (leer: wie ssh)" = "Port (buit: com ssh)";
+"Schließen" = "Tanca";
+"Sichern" = "Desa";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Els terminals i els agents s’executen a l’ordinador que ssh hi arriba així; allà no hi ha llista de fitxers ni Git.";
+"Unbekannter Host-Schlüssel bei {}" = "Clau d’amfitrió desconeguda a {}";
+"Verbinde mit {} …" = "S’està connectant a {}…";
+"Verbinden" = "Connecta";
+"Verbindung bearbeiten" = "Edita la connexió";
+"Verbindung zu {} fehlgeschlagen" = "Ha fallat la connexió amb {}";
+"Verbindung zu {} getrennt" = "S’ha perdut la connexió amb {}";

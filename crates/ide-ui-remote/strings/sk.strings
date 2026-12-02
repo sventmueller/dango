@@ -1,0 +1,25 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Zrušiť";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Ani jedno nesmie byť prázdne, začínať pomlčkou ani obsahovať medzery alebo @.";
+"Benutzer (leer: wie ssh)" = "Používateľ (prázdne: ako ssh)";
+"Entfernter Arbeitsbereich" = "Vzdialený pracovný priestor";
+"Frage von {}" = "Otázka od {}";
+"Host oder Benutzer ungültig" = "Neplatný hostiteľ alebo používateľ";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Hostiteľ z ~/.ssh/config alebo adresa";
+"Im Schlüsselbund sichern" = "Uložiť do kľúčenky";
+"Neu verbinden" = "Znova pripojiť";
+"OK" = "Potvrdiť";
+"Ordner dort (leer: Home-Ordner)" = "Priečinok tam (prázdne: domovský priečinok)";
+"Passwort (leer: unverändert)" = "Heslo (prázdne: bez zmeny)";
+"Passwort (optional, im Schlüsselbund)" = "Heslo (voliteľné, v kľúčenke)";
+"Passwort für {}" = "Heslo pre {}";
+"Port (leer: wie ssh)" = "Port (prázdne: ako ssh)";
+"Schließen" = "Zatvoriť";
+"Sichern" = "Uložiť";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminály a agenti bežia na počítači, ku ktorému sa ssh takto pripojí; zoznam súborov a Git tam nie sú.";
+"Unbekannter Host-Schlüssel bei {}" = "Neznámy kľúč hostiteľa pri {}";
+"Verbinde mit {} …" = "Pripája sa k {}…";
+"Verbinden" = "Pripojiť";
+"Verbindung bearbeiten" = "Upraviť pripojenie";
+"Verbindung zu {} fehlgeschlagen" = "Pripojenie k {} zlyhalo";
+"Verbindung zu {} getrennt" = "Pripojenie k {} sa prerušilo";

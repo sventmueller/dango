@@ -25,7 +25,7 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 10] = [
+const APP_UI_CRATES: [&str; 11] = [
     "ide-ui-agent",
     "ide-ui-browser",
     "ide-ui-common",
@@ -36,6 +36,7 @@ const APP_UI_CRATES: [&str; 10] = [
     "ide-ui-git",
     "ide-ui-icons",
     "ide-ui-lsp",
+    "ide-ui-remote",
 ];
 
 /// The folders the rule about discarded threads covers.

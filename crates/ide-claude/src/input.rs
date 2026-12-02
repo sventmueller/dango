@@ -6,31 +6,36 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ide_core::path_map::PathMap;
 use ide_thread::{Attachment, UserMessage};
 use serde_json::{Value, json};
 
 pub use ide_agent_core::attach::base64;
 
 /// The frame that sends `message` as a new prompt, with `uuid` as its id.
-pub fn user_frame(message: &UserMessage, uuid: &str) -> Value {
+pub fn user_frame(message: &UserMessage, uuid: &str, there: Option<&PathMap>) -> Value {
+    let named = |path: &Path| match there {
+        Some(map) => map.named(path),
+        None => path.to_path_buf(),
+    };
     let mut text = message.text.clone();
     let mut blocks = Vec::new();
     for attachment in &message.attachments {
         match attachment {
             Attachment::File { path, lines: None } => {
                 text.push_str(if text.is_empty() { "" } else { " " });
-                text.push_str(&mention(path));
+                text.push_str(&mention(&named(path)));
             }
             Attachment::File {
                 path,
                 lines: Some((first, last)),
             } => blocks.push(json!({
                 "type": "text",
-                "text": format!("The user refers to lines {first}-{last} of {}.", path.display()),
+                "text": format!("The user refers to lines {first}-{last} of {}.", named(path).display()),
             })),
             Attachment::Selection { path, lines, text } => blocks.push(json!({
                 "type": "text",
-                "text": format!("Selected in {}, lines {}-{}:\n```\n{text}\n```", path.display(), lines.0, lines.1),
+                "text": format!("Selected in {}, lines {}-{}:\n```\n{text}\n```", named(path).display(), lines.0, lines.1),
             })),
             Attachment::Image { media_type, data, .. } => blocks.push(json!({
                 "type": "image",
@@ -111,6 +116,25 @@ mod tests {
     }
 
     #[test]
+    fn a_message_to_another_machine_names_paths_as_they_are_there() {
+        let file = |path: &str| Attachment::File {
+            path: PathBuf::from(path),
+            lines: None,
+        };
+        let message = UserMessage {
+            text: "Look".into(),
+            attachments: vec![file("a.rs"), file("/Users/me/copy/b.rs"), file("/Users/me/c.pdf")],
+            message_id: None,
+        };
+        let map = PathMap::new("/Users/me/copy", "/srv/app");
+        let frame = user_frame(&message, "u-1", Some(&map));
+        assert_eq!(
+            frame["message"]["content"][0]["text"],
+            "Look @a.rs @/srv/app/b.rs @c.pdf"
+        );
+    }
+
+    #[test]
     fn a_message_carries_its_text_mentions_selection_and_image() {
         let message = UserMessage {
             text: "Look at this".into(),
@@ -141,7 +165,7 @@ mod tests {
             ],
             message_id: None,
         };
-        let frame = user_frame(&message, "u-1");
+        let frame = user_frame(&message, "u-1", None);
         assert_eq!(frame["type"], "user");
         assert_eq!(frame["uuid"], "u-1");
         assert_eq!(frame["origin"]["kind"], "human");

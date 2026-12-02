@@ -4,14 +4,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use ide_core::path_map::PathMap;
+
 static BINS: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 /// The remote workspaces' folders whose connection is open and whose stand-ins are written.
 static OPEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The folders there of the remote workspaces that know them.
+static MAPS: Mutex<Vec<(PathBuf, PathMap)>> = Mutex::new(Vec::new());
 
 /// Makes `base` a remote workspace's folder whose stand-ins are in `bin`, or, with `None`, a folder of this Mac again.
 pub fn set(base: &Path, bin: Option<&Path>) {
     let Ok(mut bins) = BINS.lock() else { return };
     bins.retain(|(known, _)| known != base);
+    if bin.is_none() {
+        set_there(base, None);
+    }
     if let Some(bin) = bin {
         bins.push((base.to_path_buf(), bin.to_path_buf()));
     }
@@ -23,6 +31,23 @@ pub fn bin_for(folder: &Path) -> Option<PathBuf> {
     bins.iter()
         .find(|(base, _)| folder.starts_with(base))
         .map(|(_, bin)| bin.clone())
+}
+
+/// Notes the absolute folder there that the remote workspace `base` stands for.
+pub fn set_there(base: &Path, there: Option<&Path>) {
+    let Ok(mut maps) = MAPS.lock() else { return };
+    maps.retain(|(known, _)| known != base);
+    if let Some(there) = there {
+        maps.push((base.to_path_buf(), PathMap::new(base, there)));
+    }
+}
+
+/// The paths of the remote workspace `folder` is in, once a look at the machine found its folder there.
+pub fn path_map(folder: &Path) -> Option<PathMap> {
+    let maps = MAPS.lock().ok()?;
+    maps.iter()
+        .find(|(base, _)| folder.starts_with(base))
+        .map(|(_, map)| map.clone())
 }
 
 /// Notes whether the connection of the remote workspace `base` is open, its stand-ins written for it.
@@ -92,7 +117,11 @@ mod tests {
         set_open(base, false);
         assert!(waits_for_connection(base));
         assert!(!waits_for_connection(Path::new("/elsewhere")));
+        set_there(base, Some(Path::new("/srv/project")));
+        let there = path_map(&base.join("sub")).and_then(|map| map.to_there(&base.join("sub")));
+        assert_eq!(there.as_deref(), Some(Path::new("/srv/project/sub")));
         set(base, None);
+        assert_eq!(path_map(base), None);
         assert_eq!(bin_for(base), None);
     }
 }

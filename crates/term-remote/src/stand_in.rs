@@ -1,21 +1,22 @@
 //! Agents of a remote workspace (E25): a folder of stand-ins, one small script per agent program installed there,
 //! comes first in the `PATH` the workspace's agents get. The agent crates find, check and start a stand-in as they
-//! would the program; the stand-in starts the app's executable in a mode that replaces itself with ssh running the
-//! program there, its pipes passed through unchanged.
+//! would the program; the stand-in starts the app's executable in a mode that runs the program there over ssh, its
+//! pipes passed through unchanged.
 
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde::{Deserialize, Serialize};
 
 use crate::script::{agent_script, quote, through_any_shell};
-use crate::{SSH, Target};
+use crate::{SSH, Target, session};
 
 /// The first argument of the app's executable in the stand-in mode.
 pub const MODE: &str = "--remote-stand-in";
+/// The first argument of the app's executable in the mode that runs a terminal's shell there.
+pub const TERMINAL_MODE: &str = "--remote-terminal";
 /// The file beside the stand-ins that says how they reach the other machine.
 pub(crate) const FORWARD: &str = ".forward.json";
 
@@ -29,18 +30,52 @@ pub struct Forward {
     /// Options before all others.
     #[serde(default)]
     pub options: Vec<String>,
+    /// The workspace's folder on this Mac, below which a stand-in started in a subfolder works in the one there.
+    #[serde(default)]
+    pub base: Option<PathBuf>,
 }
 
 impl Forward {
+    /// Writes it into `bin`, where stand-ins and terminals read it.
+    pub fn save(&self, bin: &Path) -> io::Result<()> {
+        std::fs::create_dir_all(bin)?;
+        let bytes = serde_json::to_vec(self).map_err(io::Error::other)?;
+        let new = bin.join(format!("{FORWARD}.new"));
+        std::fs::write(&new, bytes)?;
+        std::fs::rename(new, bin.join(FORWARD))
+    }
+
+    fn read(spec: &str) -> Result<Forward, String> {
+        let bytes = std::fs::read(spec).map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    }
+
+    /// The folder there for a program started in `cwd` on this Mac.
+    fn folder(&self, cwd: &Path) -> String {
+        let base = self.base.as_deref().and_then(|base| base.canonicalize().ok());
+        let rest = match (&base, cwd.canonicalize()) {
+            (Some(base), Ok(cwd)) => cwd.strip_prefix(base).map(Path::to_path_buf).unwrap_or_default(),
+            _ => PathBuf::new(),
+        };
+        if rest.as_os_str().is_empty() {
+            return self.target.folder.clone();
+        }
+        let folder = match self.target.folder.as_str() {
+            "" => "~",
+            "/" => "",
+            folder => folder.trim_end_matches('/'),
+        };
+        format!("{folder}/{}", rest.display())
+    }
+
     /// ssh running `script` in `/bin/sh` there through the master connection, without a terminal; it never asks a
     /// question, so a closed connection fails at once instead of waiting for an answer nobody gives.
     pub fn command(&self, script: &str) -> Command {
         let mut command = Command::new(SSH);
         command
             .args(&self.options)
-            .args(["-T", "-o", "BatchMode=yes", "-S"])
-            .arg(&self.control)
-            .args(["-o", "ControlMaster=no"])
+            .args(["-T", "-o", "BatchMode=yes"])
+            .args(session::shared(&self.control))
             .args(self.target.port_args())
             .args(["--", &self.target.destination(), &through_any_shell(script)])
             .stdin(Stdio::piped())
@@ -60,14 +95,15 @@ pub fn travels(name: &str) -> bool {
 }
 
 /// Writes a stand-in for each of `programs` into `bin`, which starts `app` in the stand-in mode, and the forward they
-/// read beside them; earlier stand-ins go.
+/// read beside them, which stays in place for the terminals that start meanwhile; earlier stand-ins go.
 pub fn write(bin: &Path, app: &Path, forward: &Forward, programs: &[String]) -> io::Result<()> {
-    if bin.exists() {
-        std::fs::remove_dir_all(bin)?;
+    if let Ok(entries) = std::fs::read_dir(bin) {
+        for entry in entries.flatten().filter(|entry| entry.file_name() != FORWARD) {
+            std::fs::remove_file(entry.path())?;
+        }
     }
-    std::fs::create_dir_all(bin)?;
+    forward.save(bin)?;
     let spec = bin.join(FORWARD);
-    std::fs::write(&spec, serde_json::to_vec(forward).map_err(io::Error::other)?)?;
     for program in programs {
         if program.is_empty() || program.contains('/') || program.starts_with('.') {
             continue;
@@ -85,18 +121,15 @@ pub fn write(bin: &Path, app: &Path, forward: &Forward, programs: &[String]) -> 
     Ok(())
 }
 
-/// The stand-in mode: `args` after `MODE` are the forward's file, the program and its arguments. Replaces this
-/// process with ssh running the program in the target's folder there, with the variables of this process that
-/// travel; returns the exit status only when that fails.
+/// The stand-in mode: `args` after `MODE` are the forward's file, the program and its arguments. Runs the program
+/// there over ssh, in the folder there this process works in, with the variables of this process that travel, and
+/// returns its exit status.
 pub fn run(args: &[String]) -> i32 {
     let [spec, program, rest @ ..] = args else {
         eprintln!("stand-in: a stand-in needs its forward and program");
         return 2;
     };
-    let forward: Forward = match std::fs::read(spec)
-        .map_err(|e| e.to_string())
-        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
-    {
+    let forward = match Forward::read(spec) {
         Ok(forward) => forward,
         Err(error) => {
             eprintln!("stand-in: {spec}: {error}");
@@ -104,15 +137,25 @@ pub fn run(args: &[String]) -> i32 {
         }
     };
     let env: Vec<(String, String)> = std::env::vars().filter(|(name, _)| travels(name)).collect();
-    let script = agent_script(&forward.target.folder, program, rest, &env);
-    let mut command = forward.command(&script);
-    command
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
-    let error = command.exec();
-    eprintln!("stand-in: ssh: {error}");
-    127
+    let folder = std::env::current_dir().map_or_else(|_| forward.target.folder.clone(), |cwd| forward.folder(&cwd));
+    let script = agent_script(&folder, program, rest, &env);
+    session::run(&forward, false, &through_any_shell(&script))
+}
+
+/// The terminal mode: `args` after `TERMINAL_MODE` are the forward's file and the command there. Runs it in this
+/// process's terminal and returns its exit status.
+pub fn run_terminal(args: &[String]) -> i32 {
+    let [spec, command] = args else {
+        eprintln!("terminal: a remote terminal needs its forward and command");
+        return 2;
+    };
+    match Forward::read(spec) {
+        Ok(forward) => session::run(&forward, true, command),
+        Err(error) => {
+            eprintln!("terminal: {spec}: {error}");
+            2
+        }
+    }
 }
 
 #[cfg(test)]
@@ -143,6 +186,7 @@ mod tests {
             },
             control: dir.join("c"),
             options: Vec::new(),
+            base: None,
         };
         write(&bin, &app, &forward, &["claude".into(), "../evil".into()]).unwrap();
         assert!(!bin.join("../evil").exists());
@@ -157,5 +201,25 @@ mod tests {
         );
         let read: Forward = serde_json::from_slice(&std::fs::read(bin.join(".forward.json")).unwrap()).unwrap();
         assert_eq!(read, forward);
+    }
+
+    #[test]
+    fn a_program_started_in_a_subfolder_works_in_the_one_there() {
+        let base = ide_core::testing::scratch("remote-folder");
+        std::fs::create_dir_all(base.join("a b/c")).unwrap();
+        let forward = |folder: &str| Forward {
+            target: Target {
+                folder: folder.into(),
+                ..Target::default()
+            },
+            control: "/nonexistent/c".into(),
+            options: Vec::new(),
+            base: Some(base.to_path_buf()),
+        };
+        assert_eq!(forward("/srv/app/").folder(&base.join("a b/c")), "/srv/app/a b/c");
+        assert_eq!(forward("").folder(&base.join("a b")), "~/a b");
+        assert_eq!(forward("/").folder(&base.join("a b")), "/a b");
+        assert_eq!(forward("~/app").folder(&base), "~/app");
+        assert_eq!(forward("/srv/app").folder(Path::new("/tmp")), "/srv/app");
     }
 }

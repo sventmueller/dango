@@ -1,0 +1,25 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Avbryt";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Inget av dem får vara tomt, börja med bindestreck eller innehålla mellanslag eller @.";
+"Benutzer (leer: wie ssh)" = "Användare (tomt: som ssh)";
+"Entfernter Arbeitsbereich" = "Fjärrarbetsyta";
+"Frage von {}" = "Fråga från {}";
+"Host oder Benutzer ungültig" = "Ogiltig värd eller användare";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Värd från ~/.ssh/config eller en adress";
+"Im Schlüsselbund sichern" = "Spara i nyckelring";
+"Neu verbinden" = "Anslut igen";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Mapp där (tomt: hemmapp)";
+"Passwort (leer: unverändert)" = "Lösenord (tomt: oförändrat)";
+"Passwort (optional, im Schlüsselbund)" = "Lösenord (valfritt, i nyckelring)";
+"Passwort für {}" = "Lösenord för {}";
+"Port (leer: wie ssh)" = "Port (tomt: som ssh)";
+"Schließen" = "Stäng";
+"Sichern" = "Spara";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Terminaler och agenter körs på datorn som ssh når på det här sättet; fillistan och Git finns inte där.";
+"Unbekannter Host-Schlüssel bei {}" = "Okänd värdnyckel hos {}";
+"Verbinde mit {} …" = "Ansluter till {}…";
+"Verbinden" = "Anslut";
+"Verbindung bearbeiten" = "Redigera anslutning";
+"Verbindung zu {} fehlgeschlagen" = "Anslutningen till {} misslyckades";
+"Verbindung zu {} getrennt" = "Anslutningen till {} bröts";

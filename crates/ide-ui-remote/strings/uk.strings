@@ -1,0 +1,25 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Скасувати";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Жодне з них не може бути порожнім, починатися з дефіса чи містити пробіли або @.";
+"Benutzer (leer: wie ssh)" = "Користувач (порожньо: як у ssh)";
+"Entfernter Arbeitsbereich" = "Віддалений робочий простір";
+"Frage von {}" = "Запитання від {}";
+"Host oder Benutzer ungültig" = "Недійсний хост або користувач";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Хост із ~/.ssh/config або адреса";
+"Im Schlüsselbund sichern" = "Зберегти у звʼязці ключів";
+"Neu verbinden" = "Перепідключити";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Папка там (порожньо: домашня папка)";
+"Passwort (leer: unverändert)" = "Пароль (порожньо: без змін)";
+"Passwort (optional, im Schlüsselbund)" = "Пароль (необовʼязково, у звʼязці ключів)";
+"Passwort für {}" = "Пароль для {}";
+"Port (leer: wie ssh)" = "Порт (порожньо: як у ssh)";
+"Schließen" = "Закрити";
+"Sichern" = "Зберегти";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Термінали й агенти працюють на компʼютері, до якого так підʼєднується ssh; список файлів і Git там недоступні.";
+"Unbekannter Host-Schlüssel bei {}" = "Невідомий ключ хоста {}";
+"Verbinde mit {} …" = "Підʼєднання до {}…";
+"Verbinden" = "Підʼєднатися";
+"Verbindung bearbeiten" = "Редагувати підключення";
+"Verbindung zu {} fehlgeschlagen" = "Не вдалося підʼєднатися до {}";
+"Verbindung zu {} getrennt" = "Підключення до {} перервано";

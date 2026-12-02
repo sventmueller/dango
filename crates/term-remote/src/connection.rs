@@ -14,10 +14,12 @@ use ide_process::tail::{self, Tail};
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 
 use crate::script::agent_script;
-use crate::{SSH, Target};
+use crate::{SSH, Target, session};
 
 /// How often the connection is looked at while it opens.
 const CHECK_EVERY: Duration = Duration::from_millis(200);
+/// How often an open connection looks whether a session asks for a further master.
+const FURTHER_EVERY: Duration = Duration::from_millis(500);
 /// How much of ssh's own messages is kept, for the reason of an end.
 const MESSAGES: usize = 8 * 1024;
 /// How long a question to a master over its socket may take, as ssh runs every `Match exec` line of the user's
@@ -32,43 +34,52 @@ const UNNAMED_SOCKET: &str = "c";
 
 /// The control socket of a new connection in `dir`, named for this process and this connection: a later start of
 /// the app tells by the name which sockets no running instance owns, and a connection that replaces another in the
-/// same folder never meets the master of the one before. Its path must stay under the 104 bytes macOS allows (R25).
+/// same folder never meets the master of the one before. ssh adds 17 bytes while it opens the socket, and
+/// the path must stay under the 104 macOS allows (R25).
 pub fn control_path(dir: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     dir.join(format!("{SOCKET_PREFIX}{}-{n}", std::process::id()))
 }
 
-/// Ends the masters that the control sockets in the folders below `remote` lead to where the instance of the app
-/// that made them is gone, as a crash leaves them running in their own process group, and removes those sockets;
-/// those of instances that run stay. The unnamed sockets of earlier versions go only where `alone` says no other
-/// instance of the app runs, as they name no owner. Blocks for a few seconds at most per socket; run it off the main
-/// thread.
+/// Ends the masters that the control sockets in `remote` and the folders below it, where earlier versions kept them,
+/// lead to where the instance of the app that made them is gone, as a crash leaves them running in their own process
+/// group, and removes those sockets and the files beside them; those of instances that run stay. The unnamed sockets
+/// of earlier versions go only where `alone` says no other instance of the app runs, as they name no owner. Blocks for
+/// a few seconds at most per socket; run it off the main thread.
 pub fn end_stale(remote: &Path, alone: bool) {
-    let Ok(folders) = std::fs::read_dir(remote) else {
+    let Ok(entries) = std::fs::read_dir(remote) else {
         return;
     };
-    for folder in folders.flatten() {
-        let Ok(entries) = std::fs::read_dir(folder.path()) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let socket = entry.file_type().is_ok_and(|kind| kind.is_socket());
-            if !socket || !left_behind(&entry.file_name().to_string_lossy(), alone) {
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let Ok(below) = std::fs::read_dir(entry.path()) else {
                 continue;
-            }
-            // Without the user's configuration, whose `Match exec` lines would run for nothing.
-            let mut exit = Command::new(SSH);
-            exit.args(["-F", "/dev/null", "-S"])
-                .arg(entry.path())
-                .args(["-O", "exit", "--", "localhost"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            succeeds_within(exit, CONTROL_LIMIT, "ssh -O exit");
-            let _ = std::fs::remove_file(entry.path());
+            };
+            below.flatten().for_each(|entry| end_left_behind(&entry, alone));
+        } else {
+            end_left_behind(&entry, alone);
         }
     }
+}
+
+fn end_left_behind(entry: &std::fs::DirEntry, alone: bool) {
+    let Ok(kind) = entry.file_type() else { return };
+    if kind.is_dir() || !left_behind(&entry.file_name().to_string_lossy(), alone) {
+        return;
+    }
+    if kind.is_socket() {
+        // Without the user's configuration, whose `Match exec` lines would run for nothing.
+        let mut exit = Command::new(SSH);
+        exit.args(["-F", "/dev/null", "-S"])
+            .arg(entry.path())
+            .args(["-O", "exit", "--", "localhost"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        succeeds_within(exit, CONTROL_LIMIT, "ssh -O exit");
+    }
+    let _ = std::fs::remove_file(entry.path());
 }
 
 /// Whether the control socket named `name` belongs to no instance of the app that runs: one named for a process that
@@ -140,6 +151,13 @@ impl Probe {
     }
 }
 
+/// A master beside the first.
+struct Further {
+    control: PathBuf,
+    id: ProcessId,
+    ready: bool,
+}
+
 /// The master connection of one remote workspace.
 pub struct Connection {
     target: Target,
@@ -149,6 +167,9 @@ pub struct Connection {
     options: Vec<String>,
     state: Mutex<State>,
     master: Mutex<Option<ProcessId>>,
+    /// The further masters, for sessions the server refused on the first.
+    more: Mutex<Vec<Further>>,
+    base: Option<PathBuf>,
     /// Counts the openings, so that a watcher of an earlier one stays quiet.
     opening: AtomicU64,
     /// How long a question to the master may take.
@@ -159,15 +180,17 @@ impl Connection {
     /// The connection to `target` through the socket at `control`, which is its own (`control_path`), with `askpass`
     /// the variables that have ssh ask through the app (`askpass::environment`).
     pub fn new(target: Target, control: PathBuf, askpass: Vec<(String, String)>) -> Arc<Connection> {
-        Connection::with_options(target, control, askpass, Vec::new())
+        Connection::with_options(target, control, askpass, Vec::new(), None)
     }
 
-    /// The connection `new` makes, with `options` before ssh's others, such as `-F` and a configuration file.
+    /// The connection `new` makes, with `options` before ssh's others, such as `-F` and a configuration file, of the
+    /// workspace whose folder on this Mac is `base`.
     pub fn with_options(
         target: Target,
         control: PathBuf,
         askpass: Vec<(String, String)>,
         options: Vec<String>,
+        base: Option<PathBuf>,
     ) -> Arc<Connection> {
         Arc::new(Connection {
             target,
@@ -176,6 +199,8 @@ impl Connection {
             options,
             state: Mutex::new(State::Closed),
             master: Mutex::new(None),
+            more: Mutex::new(Vec::new()),
+            base,
             opening: AtomicU64::new(0),
             limit: CONTROL_LIMIT,
         })
@@ -199,14 +224,14 @@ impl Connection {
         }
         let opening = self.opening.fetch_add(1, Ordering::SeqCst) + 1;
         // Only this connection's own master used the socket, and it ended with the opening before.
-        let _ = std::fs::remove_file(&self.control);
+        self.clear_files();
         if let Some(dir) = self.control.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         self.set(State::Connecting, &changed);
         let messages = Arc::new(Mutex::new(Tail::new(MESSAGES)));
         let spawned = Supervisor::global().spawn(
-            self.master_command(),
+            self.master_command(&self.control),
             Kind::Tool,
             format!("ssh {}", self.target.account()),
         );
@@ -240,29 +265,9 @@ impl Connection {
             supervisor.stop(id, Duration::from_millis(500));
             let _ = supervisor.wait(id, CLOSE_LIMIT);
         }
-        let _ = std::fs::remove_file(&self.control);
+        self.end_further();
+        self.clear_files();
         *self.state.lock_ignoring_poison() = State::Closed;
-    }
-
-    /// The options every command through the connection takes: its socket, never a master of its own, the port.
-    pub fn client_options(&self) -> Vec<String> {
-        let mut options = self.options.clone();
-        options.extend([
-            "-S".to_string(),
-            self.control.to_string_lossy().into_owned(),
-            "-o".into(),
-            "ControlMaster=no".into(),
-        ]);
-        options.extend(self.target.port_args());
-        options
-    }
-
-    /// The arguments of `ssh` for a terminal that runs `command` there with a terminal of its own.
-    pub fn terminal_args(&self, command: &str) -> Vec<String> {
-        let mut args = vec!["-t".to_string()];
-        args.extend(self.client_options());
-        args.extend(["--".to_string(), self.target.destination(), command.to_string()]);
-        args
     }
 
     /// `script` run in `/bin/sh` there, without a terminal, its three pipes ready for the caller.
@@ -278,12 +283,14 @@ impl Connection {
             target: self.target.clone(),
             control: self.control.clone(),
             options: self.options.clone(),
+            base: self.base.clone(),
         }
     }
 
     /// The local program and arguments of a terminal: `/bin/sh` waits until the connection is open, saying
-    /// `waiting` once, then hands over to `ssh -t` with `command` for the shell there.
-    pub fn terminal_program(&self, command: &str, waiting: &str) -> (PathBuf, Vec<String>) {
+    /// `waiting` once, then hands over to `app` in the terminal mode with `command` for the shell there and the
+    /// forward saved in `bin`.
+    pub fn terminal_program(&self, command: &str, waiting: &str, app: &Path, bin: &Path) -> (PathBuf, Vec<String>) {
         let quoted = |args: Vec<String>| {
             args.iter()
                 .map(|arg| crate::script::quote(arg))
@@ -300,11 +307,16 @@ impl Connection {
         check.extend(self.target.port_args());
         check.extend(["--".to_string(), self.target.destination()]);
         let script = format!(
-            "w=0;while ! {ssh} {check} 2>/dev/null;do [ $w = 0 ]&&printf '%s\\r\\n' {waiting};w=1;sleep 0.3;done;exec {ssh} {open}",
+            "w=0;while ! {ssh} {check} 2>/dev/null;do [ $w = 0 ]&&printf '%s\\r\\n' {waiting};w=1;sleep 0.3;done;exec {open}",
             ssh = SSH,
             check = quoted(check),
             waiting = crate::script::quote(waiting),
-            open = quoted(self.terminal_args(command)),
+            open = quoted(vec![
+                app.to_string_lossy().into_owned(),
+                crate::stand_in::TERMINAL_MODE.into(),
+                bin.join(crate::stand_in::FORWARD).to_string_lossy().into_owned(),
+                command.to_string(),
+            ]),
         );
         (PathBuf::from("/bin/sh"), vec!["-c".into(), script])
     }
@@ -344,12 +356,12 @@ impl Connection {
         Probe::read(&String::from_utf8_lossy(&output.stdout), programs)
     }
 
-    fn master_command(&self) -> Command {
+    fn master_command(&self, control: &Path) -> Command {
         let mut command = Command::new(SSH);
         command
             .args(&self.options)
             .args(["-M", "-N", "-S"])
-            .arg(&self.control)
+            .arg(control)
             .args([
                 "-o",
                 "ControlPersist=no",
@@ -368,12 +380,12 @@ impl Connection {
         command
     }
 
-    fn control_command(&self, operation: &str) -> Command {
+    fn control_command(&self, control: &Path, operation: &str) -> Command {
         let mut command = Command::new(SSH);
         command
             .args(&self.options)
             .arg("-S")
-            .arg(&self.control)
+            .arg(control)
             .args(["-O", operation])
             .args(self.target.port_args())
             .args(["--", &self.target.destination()])
@@ -383,9 +395,74 @@ impl Connection {
         command
     }
 
-    /// Whether a master answers at the socket within the connection's limit.
-    fn check(&self) -> bool {
-        self.control.exists() && succeeds_within(self.control_command("check"), self.limit, "ssh -O check")
+    /// Whether a master answers at the socket `control` within the connection's limit.
+    fn check(&self, control: &Path) -> bool {
+        control.exists() && succeeds_within(self.control_command(control, "check"), self.limit, "ssh -O check")
+    }
+
+    /// Opens a further master where a session the server refused asked for one (`session`), and notes which of them
+    /// are open; one that does not open, as when the user cancels signing in, is the last.
+    fn follow_further(&self) {
+        let supervisor = Supervisor::global();
+        let mut more = self.more.lock_ignoring_poison();
+        more.retain(|master| {
+            if supervisor.wait(master.id, Duration::ZERO).is_none() {
+                return true;
+            }
+            let _ = std::fs::remove_file(&master.control);
+            if !master.ready {
+                let _ = std::fs::write(session::full(&self.control), "");
+            }
+            false
+        });
+        for master in more.iter_mut().filter(|master| !master.ready) {
+            master.ready = self.check(&master.control);
+        }
+        let wanted = session::wanted(&self.control);
+        let Ok(text) = std::fs::read_to_string(&wanted) else {
+            return;
+        };
+        let _ = std::fs::remove_file(&wanted);
+        let tried = text.trim().parse::<usize>().unwrap_or_default();
+        if more.iter().any(|master| !master.ready) || tried <= more.len() || session::full(&self.control).exists() {
+            return;
+        }
+        let free = (1..session::MASTERS)
+            .map(|n| session::socket(&self.control, n))
+            .find(|control| more.iter().all(|master| master.control != *control));
+        let Some(control) = free else { return };
+        let label = format!("ssh {}", self.target.account());
+        let mut command = self.master_command(&control);
+        command.stderr(Stdio::null());
+        match supervisor.spawn(command, Kind::Tool, label) {
+            Ok(spawned) => more.push(Further {
+                control,
+                id: spawned.id,
+                ready: false,
+            }),
+            Err(error) => ide_core::diag::report("opening a further ssh connection", error),
+        }
+    }
+
+    fn end_further(&self) {
+        let supervisor = Supervisor::global();
+        let more = std::mem::take(&mut *self.more.lock_ignoring_poison());
+        for master in &more {
+            supervisor.stop(master.id, Duration::from_millis(500));
+        }
+        for master in &more {
+            let _ = supervisor.wait(master.id, CLOSE_LIMIT);
+            let _ = std::fs::remove_file(&master.control);
+        }
+    }
+
+    /// Removes the sockets and marks, which only this connection uses.
+    fn clear_files(&self) {
+        for n in 0..session::MASTERS {
+            let _ = std::fs::remove_file(session::socket(&self.control, n));
+        }
+        let _ = std::fs::remove_file(session::wanted(&self.control));
+        let _ = std::fs::remove_file(session::full(&self.control));
     }
 
     fn set(&self, state: State, changed: &impl Fn(&State)) {
@@ -397,22 +474,26 @@ impl Connection {
         let current = || self.opening.load(Ordering::SeqCst) == opening;
         let mut connected = false;
         loop {
-            let wait = if connected { Duration::from_secs(5) } else { CHECK_EVERY };
+            let wait = if connected { FURTHER_EVERY } else { CHECK_EVERY };
             if Supervisor::global().wait(id, wait).is_some() {
                 break;
             }
             if !current() {
                 return;
             }
-            if !connected && self.check() {
+            if !connected && self.check(&self.control) {
                 connected = true;
                 self.set(State::Connected, changed);
+            }
+            if connected {
+                self.follow_further();
             }
         }
         if !current() {
             return;
         }
         *self.master.lock_ignoring_poison() = None;
+        self.end_further();
         let message = last_message(&messages.lock_ignoring_poison().text());
         self.set(
             if connected {
@@ -454,21 +535,6 @@ mod tests {
     #[test]
     fn every_command_goes_through_the_socket_to_the_destination() {
         let connection = connection();
-        assert_eq!(
-            connection.terminal_args("x"),
-            [
-                "-t",
-                "-S",
-                "/tmp/c",
-                "-o",
-                "ControlMaster=no",
-                "-p",
-                "2222",
-                "--",
-                "sven@box",
-                "x"
-            ]
-        );
         let mut local = Command::new("/Users/me/.local/bin/claude");
         local
             .args(["--output-format", "stream-json"])
@@ -477,7 +543,7 @@ mod tests {
         let wrapped = connection.wrap(&local, &["CLAUDE_CODE_ENTRYPOINT"]);
         let args: Vec<String> = wrapped.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
         assert_eq!(
-            &args[..9],
+            &args[..13],
             [
                 "-T",
                 "-o",
@@ -486,12 +552,16 @@ mod tests {
                 "/tmp/c",
                 "-o",
                 "ControlMaster=no",
+                "-o",
+                "ProxyCommand=/usr/bin/false",
+                "-o",
+                "LogLevel=ERROR",
                 "-p",
                 "2222"
             ]
         );
-        assert_eq!(args[10], "sven@box");
-        let encoded = args[11].split("printf %s ").nth(1).unwrap().split('|').next().unwrap();
+        assert_eq!(args[14], "sven@box");
+        let encoded = args[15].split("printf %s ").nth(1).unwrap().split('|').next().unwrap();
         let output = Command::new("/bin/sh")
             .args(["-c", &format!("printf %s {encoded}|base64 -D")])
             .output()
@@ -505,7 +575,12 @@ mod tests {
     #[test]
     fn a_terminal_waits_for_the_connection_then_opens_the_shell_there() {
         let connection = connection();
-        let (program, args) = connection.terminal_program("exec /bin/sh -c 'x'", "Verbinde mit sven@box …");
+        let (program, args) = connection.terminal_program(
+            "exec /bin/sh -c 'x'",
+            "Verbinde mit sven@box …",
+            Path::new("/Applications/The App"),
+            Path::new("/tmp/bin"),
+        );
         assert_eq!(program, PathBuf::from("/bin/sh"));
         assert_eq!(args[0], "-c");
         let script = &args[1];
@@ -514,7 +589,7 @@ mod tests {
             "{script}"
         );
         assert!(
-            script.ends_with(r#"'--' 'sven@box' 'exec /bin/sh -c '\''x'\'''"#),
+            script.ends_with(r#"exec '/Applications/The App' '--remote-terminal' '/tmp/bin/.forward.json' 'exec /bin/sh -c '\''x'\'''"#),
             "{script}"
         );
         assert!(script.contains("'Verbinde mit sven@box …'"));
@@ -537,7 +612,7 @@ mod tests {
         let config = dir.join("config");
         std::fs::write(&config, "Match exec \"sleep 60\"\n  User x\n").unwrap();
         let options = vec!["-F".to_string(), config.to_string_lossy().into_owned()];
-        Connection::with_options(connection().target.clone(), dir.join("c"), Vec::new(), options)
+        Connection::with_options(connection().target.clone(), dir.join("c"), Vec::new(), options, None)
     }
 
     #[test]
@@ -568,7 +643,7 @@ mod tests {
         };
         std::os::unix::net::UnixListener::bind(dir.join("c")).unwrap();
         let started = std::time::Instant::now();
-        assert!(!connection.check());
+        assert!(!connection.check(&connection.control));
         let took = started.elapsed();
         assert!(took < Duration::from_secs(5), "{took:?}");
     }
@@ -588,6 +663,10 @@ mod tests {
         for path in [&ours, &unnamed, &other] {
             UnixListener::bind(path).unwrap();
         }
+        let above = remote.join(format!("{SOCKET_PREFIX}{}-1", gone.id()));
+        let mark = remote.join(format!("{SOCKET_PREFIX}{}-1.more", gone.id()));
+        drop(UnixListener::bind(&above).unwrap());
+        std::fs::write(&mark, "1").unwrap();
         let master = UnixListener::bind(&left).unwrap();
         let asked = std::thread::spawn(move || master.accept().is_ok());
         end_stale(&remote, false);
@@ -597,7 +676,7 @@ mod tests {
         );
         end_stale(&remote, true);
         assert!(asked.join().unwrap(), "ssh asked the master left behind to exit");
-        assert!(!left.exists() && !unnamed.exists());
+        assert!(!left.exists() && !unnamed.exists() && !above.exists() && !mark.exists());
         assert!(
             ours.exists() && other.exists(),
             "this instance's socket and other files stay"

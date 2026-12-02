@@ -1,0 +1,25 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Ακύρωση";
+"Beide dürfen nicht leer sein, nicht mit einem Bindestrich beginnen und keine Leerzeichen oder @ enthalten." = "Κανένα από τα δύο δεν μπορεί να είναι κενό, να αρχίζει με παύλα ή να περιέχει κενά ή @.";
+"Benutzer (leer: wie ssh)" = "Χρήστης (κενό: όπως το ssh)";
+"Entfernter Arbeitsbereich" = "Απομακρυσμένος χώρος εργασίας";
+"Frage von {}" = "Ερώτηση από {}";
+"Host oder Benutzer ungültig" = "Μη έγκυρος κεντρικός υπολογιστής ή χρήστης";
+"Host, aus ~/.ssh/config oder eine Adresse" = "Κεντρικός υπολογιστής από το ~/.ssh/config ή διεύθυνση";
+"Im Schlüsselbund sichern" = "Αποθήκευση στην κλειδοθήκη";
+"Neu verbinden" = "Επανασύνδεση";
+"OK" = "OK";
+"Ordner dort (leer: Home-Ordner)" = "Φάκελος εκεί (κενό: αρχικός φάκελος)";
+"Passwort (leer: unverändert)" = "Συνθηματικό (κενό: χωρίς αλλαγή)";
+"Passwort (optional, im Schlüsselbund)" = "Συνθηματικό (προαιρετικό, στην κλειδοθήκη)";
+"Passwort für {}" = "Συνθηματικό για {}";
+"Port (leer: wie ssh)" = "Θύρα (κενό: όπως το ssh)";
+"Schließen" = "Κλείσιμο";
+"Sichern" = "Αποθήκευση";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht." = "Τα τερματικά και οι πράκτορες εκτελούνται στον υπολογιστή που φτάνει έτσι το ssh· εκεί δεν υπάρχουν λίστα αρχείων και Git.";
+"Unbekannter Host-Schlüssel bei {}" = "Άγνωστο κλειδί κεντρικού υπολογιστή στο {}";
+"Verbinde mit {} …" = "Σύνδεση με {}…";
+"Verbinden" = "Σύνδεση";
+"Verbindung bearbeiten" = "Επεξεργασία σύνδεσης";
+"Verbindung zu {} fehlgeschlagen" = "Η σύνδεση με {} απέτυχε";
+"Verbindung zu {} getrennt" = "Η σύνδεση με {} διακόπηκε";

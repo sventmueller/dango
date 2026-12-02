@@ -22,7 +22,7 @@ pub(crate) fn body(message: &UserMessage, images: bool, cwd: &Path, steer: bool)
                 files.push(file);
             }
             Attachment::Image { .. } => {}
-            Attachment::File { path, lines } => parts.push(file(path, &cwd.join(path), *lines)),
+            Attachment::File { path, lines } => parts.push(file(path, &cwd.join(path), &cwd.join(path), *lines)),
             Attachment::Selection {
                 path,
                 lines,

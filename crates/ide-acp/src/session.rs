@@ -488,7 +488,7 @@ impl Session {
         let (connection, session) = self.ready()?;
         let (blocks, updates) = {
             let mut state = self.shared.core.state();
-            let blocks = prompt::blocks(&message, &state.caps, &self.shared.launch.cwd);
+            let blocks = prompt::blocks(&message, &state.caps, &self.shared.launch);
             (blocks, state.mapper.begin_turn(&message, SystemTime::now()))
         };
         self.shared.core.apply(updates);
@@ -813,7 +813,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
     };
     let opened = match launch.resume.clone().filter(|_| can_load) {
         Some(id) => {
-            let request = acp::LoadSessionRequest::new(id.clone(), launch.cwd.clone())
+            let request = acp::LoadSessionRequest::new(id.clone(), launch.folder())
                 .mcp_servers(servers)
                 .meta(meta);
             let session = acp::SessionId::new(id);
@@ -826,7 +826,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
                 .ok_or("session/load")
         }
         None => {
-            let request = acp::NewSessionRequest::new(launch.cwd.clone())
+            let request = acp::NewSessionRequest::new(launch.folder())
                 .mcp_servers(servers)
                 .meta(meta);
             within(NEW_SESSION, connection.send_request(request).block_task())

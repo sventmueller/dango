@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+use ide_core::path_map::PathMap;
 use serde_json::{Value, json};
 
 /// When Codex asks before it runs a command or changes a file.
@@ -101,6 +102,8 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// The project folder the thread works in.
     pub cwd: PathBuf,
+    /// The paths of a workspace on another machine, where the agent runs; none on this Mac.
+    pub there: Option<PathMap>,
     /// The model to start with; Codex's configured one when `None`.
     pub model: Option<String>,
     /// The reasoning effort to start with, such as `high`.
@@ -136,6 +139,7 @@ impl Launch {
             program: program.into(),
             env,
             cwd: cwd.into(),
+            there: None,
             model: None,
             effort: None,
             approval: None,
@@ -183,11 +187,17 @@ impl Launch {
         self.shared && self.trusted && !self.confined()
     }
 
+    /// The folder as the agent's machine names it.
+    pub(crate) fn folder(&self) -> PathBuf {
+        let there = self.there.as_ref().and_then(|map| map.to_there(&self.cwd));
+        there.unwrap_or_else(|| self.cwd.clone())
+    }
+
     /// The `-c` override of the project folder's trust level, an inline table since a dotted `-c` path is split at
     /// every dot.
     fn trust(&self) -> (String, String) {
         let level = if self.trusted { "trusted" } else { "untrusted" };
-        let folder = toml_string(&self.cwd.to_string_lossy());
+        let folder = toml_string(&self.folder().to_string_lossy());
         (
             "projects".into(),
             format!("{{ {folder} = {{ trust_level = \"{level}\" }} }}"),
@@ -224,7 +234,7 @@ impl Launch {
 
     /// The parameters of `thread/start`, or of `thread/resume` for the thread to resume.
     pub(crate) fn open_params(&self) -> Value {
-        let mut params = json!({"cwd": self.cwd.to_string_lossy()});
+        let mut params = json!({"cwd": self.folder().to_string_lossy()});
         if let Some(id) = &self.resume {
             params["threadId"] = json!(id);
         }

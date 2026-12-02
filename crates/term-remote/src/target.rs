@@ -59,6 +59,18 @@ impl Target {
             .map_or_else(|| self.host.clone(), str::to_string)
     }
 
+    /// The folder there as an absolute path, `home` being the home folder there.
+    pub fn folder_in(&self, home: &str) -> String {
+        let home = home.trim_end_matches('/');
+        let folder = self.folder.trim_end_matches('/');
+        match folder.strip_prefix("~/") {
+            Some(rest) => format!("{home}/{rest}"),
+            None if self.folder.starts_with('/') => if folder.is_empty() { "/" } else { folder }.to_string(),
+            None if folder.is_empty() || folder == "~" => if home.is_empty() { "/" } else { home }.to_string(),
+            None => format!("{home}/{folder}"),
+        }
+    }
+
     /// The port option, where one is set.
     pub(crate) fn port_args(&self) -> Vec<String> {
         self.port
@@ -91,6 +103,23 @@ mod tests {
             ..target("box", None, None)
         };
         assert_eq!(home.folder_name(), "box");
+    }
+
+    #[test]
+    fn the_folder_there_is_absolute_once_the_home_folder_is_known() {
+        let at = |folder: &str| {
+            Target {
+                folder: folder.into(),
+                ..target("box", None, None)
+            }
+            .folder_in("/home/sven")
+        };
+        assert_eq!(at(""), "/home/sven");
+        assert_eq!(at("~"), "/home/sven");
+        assert_eq!(at("~/app/"), "/home/sven/app");
+        assert_eq!(at("app"), "/home/sven/app");
+        assert_eq!(at("/srv/app/"), "/srv/app");
+        assert_eq!(at("/"), "/");
     }
 
     #[test]

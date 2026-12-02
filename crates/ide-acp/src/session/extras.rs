@@ -81,7 +81,7 @@ impl Session {
         let shared = self.shared.clone();
         let question = question.to_string();
         let done: Answered = Box::new(done);
-        let fork = acp::ForkSessionRequest::new(session, self.shared.launch.cwd.clone());
+        let fork = acp::ForkSessionRequest::new(session, self.shared.launch.folder());
         ask(&connection, fork, Some(SETTING), move |result| match result {
             Ok(forked) => {
                 if let Some(side) = shared.core.state().side.as_mut() {
