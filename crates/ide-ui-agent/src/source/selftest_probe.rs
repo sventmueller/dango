@@ -19,7 +19,7 @@ pub(crate) fn replay(sessions: &Rc<dyn Sessions>, thread: Thread) -> Option<Sour
         ide_session::AgentPath::Replay(Box::new(replay)),
         cwd,
         Vec::new(),
-        ide_session::Contract::User(ide_session::UserChoices::default()),
+        ide_session::UserChoices::default(),
     );
     match Driven::start(sessions, launch) {
         Ok((driven, _first)) => Some(Source::Session(driven)),
@@ -35,6 +35,7 @@ pub(super) static TEST_PROGRAM: std::sync::Mutex<Option<PathBuf>> = std::sync::M
 
 /// Starts every Claude tab with `program` instead of the `claude` on the Mac, as the self-test runs a stand-in.
 pub fn set_test_program(program: PathBuf) {
+    ide_session::stand_in::set_test_program(program.clone());
     *TEST_PROGRAM.lock_ignoring_poison() = Some(program);
 }
 

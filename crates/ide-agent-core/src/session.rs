@@ -36,6 +36,12 @@ pub trait AgentSession: Any {
     /// Whether the agent's process has ended.
     fn is_ended(&self) -> bool;
 
+    /// Whether a turn runs that the thread's status does not show yet, as on a path that sets the status from its
+    /// turn's own copy of the thread.
+    fn busy(&self) -> bool {
+        false
+    }
+
     /// Sends `message`: it starts a turn, or goes into the one that runs where the path can; the agent's id for the
     /// message, where the path gives one.
     fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure>;

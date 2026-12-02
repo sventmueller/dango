@@ -6,14 +6,14 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::{Goal, GoalStatus};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend, rest: &str) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage, rest: &str) {
     if !super::needs_session(tab, open, backend) {
         return;
     }

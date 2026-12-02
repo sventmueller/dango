@@ -11,6 +11,7 @@ pub(super) static TEST_REGISTER: std::sync::Mutex<Option<Register>> = std::sync:
 
 /// Uses `register` as the one last fetched, so the self-test needs no network.
 pub fn set_test_register(register: Register) {
+    ide_session::stand_in::set_test_register(register.clone());
     *TEST_REGISTER.lock_ignoring_poison() = Some(register);
 }
 
@@ -20,6 +21,7 @@ pub(super) static TEST_LAUNCH: std::sync::Mutex<Option<Option<Launch>>> = std::s
 /// Starts every ACP tab with `launch`, as the self-test runs its test agent; with `None` no agent is found at all,
 /// so the self-test never starts an agent installed on the Mac.
 pub fn set_test_launch(launch: Option<Launch>) {
+    ide_session::stand_in::set_test_launch(launch.clone());
     *TEST_LAUNCH.lock_ignoring_poison() = Some(launch);
 }
 

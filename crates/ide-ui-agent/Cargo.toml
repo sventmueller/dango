@@ -22,7 +22,7 @@ ide-git.workspace = true
 ide-net.workspace = true
 ide-process.workspace = true
 ide-project.workspace = true
-ide-session.workspace = true
+ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-thread.workspace = true
 ide-ui-common.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }

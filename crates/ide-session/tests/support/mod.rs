@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use ide_process::Supervisor;
 use ide_session::{AgentPath, Batch, Outcome, Registry, SessionId, Signal, SubscriberId, TurnEnd, TurnId};
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// The longest a test waits for anything.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
@@ -168,16 +168,6 @@ pub(crate) fn logged(log: &Path) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// The environment of git without the user's configuration, with `home` as its home folder.
-pub(crate) fn git_env(home: &Path) -> Vec<(String, String)> {
-    vec![
-        ("PATH".into(), "/usr/bin:/bin:/usr/sbin:/sbin".into()),
-        ("HOME".into(), home.to_string_lossy().into_owned()),
-        ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
-        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
-    ]
-}
-
 /// A `claude` in `dir` that answers `initialize`, waits for the prompt and plays `frames`, then, when `after` is
 /// given, waits for one more line and plays `after`; it ends after the frames when `exit`. It writes its arguments
 /// to `args.txt` and every line it reads after `initialize` to `sent.ndjson` beside it.
@@ -245,9 +235,20 @@ pub(crate) fn recorded(name: &str, until: Option<&str>) -> Vec<String> {
         .collect()
 }
 
+/// The environment of git without the user's configuration, with `home` as its home folder.
+pub(crate) fn git_env(home: &Path) -> Vec<(String, String)> {
+    vec![
+        ("PATH".into(), "/usr/bin:/bin:/usr/sbin:/sbin".into()),
+        ("HOME".into(), home.to_string_lossy().into_owned()),
+        ("GIT_CONFIG_GLOBAL".into(), "/dev/null".into()),
+        ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
+    ]
+}
+
+#[cfg(feature = "own-agent")]
 /// What the own agent's stub provider streams for an answer of `text` that ends the turn.
 pub(crate) fn own_answer(text: &str) -> String {
-    let event = |name: &str, value: Value| format!("event: {name}\ndata: {value}\n\n");
+    let event = |name: &str, value: serde_json::Value| format!("event: {name}\ndata: {value}\n\n");
     [
         event("message_start", json!({"type": "message_start", "message": {"model": "m", "usage": {"input_tokens": 5, "output_tokens": 1}}})),
         event("content_block_start", json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})),
@@ -258,6 +259,7 @@ pub(crate) fn own_answer(text: &str) -> String {
     .concat()
 }
 
+#[cfg(feature = "own-agent")]
 /// The own agent working in `project` against the stub provider at `url`, keeping its conversation in `store`.
 pub(crate) fn own_config(project: &Path, url: &str, store: Option<PathBuf>) -> ide_agent::Config {
     let endpoint = ide_agent::Endpoint::new("stub", ide_agent::ProviderKind::AnthropicCompatible, "Stub", url);

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use ide_core::explain::Explained;
 use ide_session::{
-    AnswerError, Batch, Driver, Launch, LaunchError, PathKind, PlanReply, Prompt, SessionId, SubscriberId, TurnId,
+    AnswerError, Batch, Driver, Launch, LaunchError, PathKind, PlanAnswer, Prompt, SessionId, SubscriberId, TurnId,
 };
 use ide_thread::{Answer, Thread, UserMessage};
 
@@ -146,12 +146,28 @@ impl Driven {
 
     /// What Claude Code offers in the session, such as its models.
     pub(crate) fn capabilities(&self) -> Option<ide_claude::Capabilities> {
-        self.with(|driver| driver.claude_capabilities()).flatten()
+        self.with(|driver| {
+            driver
+                .session::<ide_claude::Session>()
+                .map(ide_claude::Session::capabilities)
+        })
+        .flatten()
+    }
+
+    /// The session's handle, for what only some paths offer.
+    pub(crate) fn handle(&self) -> Option<ide_session::Handle> {
+        self.with(|driver| driver.handle()).flatten()
+    }
+
+    /// What the CLI of the session offers, such as Claude Code's output styles.
+    pub(crate) fn offer(&self) -> Option<ide_session::Offer> {
+        self.with(|driver| driver.offer()).flatten()
     }
 
     /// The Claude session behind the driver, for what only Claude Code does.
     pub(crate) fn claude(&self) -> Option<ide_claude::Session> {
-        self.with(|driver| driver.claude().cloned()).flatten()
+        self.with(|driver| driver.session::<ide_claude::Session>().cloned())
+            .flatten()
     }
 
     pub(crate) fn parkable_claude(&self) -> Option<ide_claude::Session> {
@@ -159,24 +175,29 @@ impl Driven {
             if !self.own || !driver.is_ready() || driver.is_working() {
                 return None;
             }
-            driver.claude().filter(|session| session.can_park()).cloned()
+            (driver.session::<ide_claude::Session>())
+                .filter(|session| session.can_park())
+                .cloned()
         })
         .flatten()
     }
 
     /// The Codex session behind the driver, for what only Codex does.
     pub(crate) fn codex(&self) -> Option<ide_codex::Session> {
-        self.with(|driver| driver.codex().cloned()).flatten()
+        self.with(|driver| driver.session::<ide_codex::Session>().cloned())
+            .flatten()
     }
 
     /// The OpenCode session behind the driver, for what only OpenCode does.
     pub(crate) fn opencode(&self) -> Option<ide_opencode::Session> {
-        self.with(|driver| driver.opencode().cloned()).flatten()
+        self.with(|driver| driver.session::<ide_opencode::Session>().cloned())
+            .flatten()
     }
 
     /// The ACP session behind the driver, for what only an ACP agent does.
     pub(crate) fn acp(&self) -> Option<ide_acp::Session> {
-        self.with(|driver| driver.acp().cloned()).flatten()
+        self.with(|driver| driver.session::<ide_acp::Session>().cloned())
+            .flatten()
     }
 
     /// The own agent's session behind the driver, for its profiles and settings.
@@ -267,7 +288,7 @@ impl Driven {
     }
 
     /// Answers the plan `request`.
-    pub(crate) fn answer_plan(&self, request: &str, reply: PlanReply) -> Result<(), Explained> {
+    pub(crate) fn answer_plan(&self, request: &str, reply: PlanAnswer) -> Result<(), Explained> {
         let answered = self.with(|driver| driver.answer_plan(request, reply));
         self.after_answer(request, answered)
     }
@@ -312,7 +333,7 @@ impl Driven {
     }
 
     /// Answers the plan `request` of the recording the session plays; what changed, which the tab takes in itself.
-    pub(crate) fn replay_plan(&self, request: &str, reply: PlanReply) -> Vec<ide_thread::Change> {
+    pub(crate) fn replay_plan(&self, request: &str, reply: PlanAnswer) -> Vec<ide_thread::Change> {
         self.with(|driver| {
             let changes = driver.replay_plan(request, reply);
             driver.take(self.subscriber);

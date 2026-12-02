@@ -4,7 +4,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSSavePanel, NSView};
 use splat_i18n::t;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::Exported;
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -14,7 +14,7 @@ use ide_ui_common::util::ns;
 /// How much of the conversation the overlay shows before the rest.
 const PREVIEW: usize = 4000;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }

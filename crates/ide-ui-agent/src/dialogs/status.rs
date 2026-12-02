@@ -3,11 +3,11 @@
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }

@@ -61,8 +61,8 @@ pub enum FailureKind {
     Unsupported,
     /// The agent speaks another version of the protocol.
     Version(u16),
-    /// The agent refused to rewind the conversation and ended.
-    RewindRejected,
+    /// The agent refused to rewind the conversation and ended; its reason.
+    RewindRejected(String),
     /// Anything else, such as a request of a running session the agent refused.
     Other,
 }

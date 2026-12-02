@@ -30,7 +30,7 @@ impl Harness {
             let _ = tx.lock().map(|tx| tx.send(id));
         });
         let mut registry = Registry::new(Supervisor::new(), wake);
-        let contract = Contract::Order(ide_session::Order {
+        let order = ide_session::Order {
             order: "o-1".into(),
             role: ide_session::Role::Builder,
             worktree: folder.to_path_buf(),
@@ -41,13 +41,13 @@ impl Harness {
             frozen: None,
             repository: None,
             mcp_servers: Vec::new(),
-        });
+        };
         let script = Script {
             turns,
             pace: Duration::ZERO,
         };
-        let rule = ide_session::rule::for_contract(&contract);
-        let launch = Launch::new(AgentPath::Scripted(script), &*folder, Vec::new(), contract);
+        let launch = Launch::ordered(AgentPath::Scripted(script), &*folder, Vec::new(), order);
+        let rule = launch.rule();
         let session = registry.start(launch, rule).unwrap();
         let subscriber = registry.get_mut(session).unwrap().subscribe();
         let link = Link {

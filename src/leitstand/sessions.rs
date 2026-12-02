@@ -17,8 +17,8 @@ use ide_factory::routing::{Agent, RankEntry, Readiness};
 use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
 use ide_session::{
-    AgentPath, Contract, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal,
-    SubscriberId, TurnId,
+    AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal, SubscriberId,
+    TurnId,
 };
 use ide_thread::{BackgroundKind, EntryKind, Lane, LimitStatus, Status, Thread, ToolStatus};
 use splat_i18n::{t, tf};
@@ -217,6 +217,7 @@ fn readiness_of(error: &LaunchError) -> Readiness {
             Readiness::StartFailed(t("Die Sitzung eines Auftrags arbeitet nur in seinem Worktree.").into())
         }
         LaunchError::Start(why) => Readiness::StartFailed(tf("Die Sitzung ist nicht gestartet: {}", &[why])),
+        LaunchError::Untrusted(why) => Readiness::StartFailed(why.clone()),
     }
 }
 
@@ -249,7 +250,11 @@ impl Leitstand {
             Program::Claude(program) => AgentPath::claude(program),
             Program::Codex(program, servers) => {
                 mcp_servers = servers;
-                AgentPath::Codex { program, version: None }
+                AgentPath::Codex {
+                    program,
+                    version: None,
+                    shared: false,
+                }
             }
             Program::Own(config) => AgentPath::Own(config),
             #[cfg(feature = "selftest")]
@@ -257,7 +262,7 @@ impl Leitstand {
             Program::Missing => return self.input(cx, &ready.root, failed(Readiness::NotInstalled)),
             Program::Unready(why) => return self.input(cx, &ready.root, failed(Readiness::StartFailed(why))),
         };
-        let contract = Contract::Order(ide_session::Order {
+        let order = ide_session::Order {
             order: ready.order.0.clone(),
             role: role_of(ready.role),
             worktree: ready.worktree.clone(),
@@ -269,11 +274,11 @@ impl Leitstand {
             frozen: ready.frozen.clone(),
             repository: Some(ready.root.clone()),
             mcp_servers,
-        });
+        };
         let git = ide_git::Git::new(Supervisor::global(), ready.login.clone())
             .unattended(ready.env.clone(), Instant::now() + CHECKPOINT_DEADLINE)
             .bound_to(&ready.root);
-        let mut launch = Launch::new(path, &ready.worktree, ready.env.clone(), contract.clone());
+        let mut launch = Launch::ordered(path, &ready.worktree, ready.env.clone(), order);
         launch.model.clone_from(&ready.entry.model);
         launch.effort.clone_from(&ready.entry.effort);
         launch.resume.clone_from(&ready.resume);
@@ -282,8 +287,9 @@ impl Leitstand {
         let started = {
             let mut sessions = self.sessions.borrow_mut();
             let registry = sessions.registry(&self.back());
+            let rule = launch.rule();
             registry
-                .start(launch, ide_session::rule::for_contract(&contract))
+                .start(launch, rule)
                 .map(|id| (id, registry.get_mut(id).map(Driver::subscribe)))
         };
         match started {
@@ -510,9 +516,9 @@ impl Leitstand {
             }
             Some(ide_session::RequestKind::Permission) => driver.answer_permission(&request.0, false, Some(&text)),
             Some(ide_session::RequestKind::Plan) if refuse => {
-                driver.answer_plan(&request.0, ide_session::PlanReply::Revise(Some(text)))
+                driver.answer_plan(&request.0, ide_session::PlanAnswer::Revise(Some(text)))
             }
-            Some(ide_session::RequestKind::Plan) => driver.answer_plan(&request.0, ide_session::PlanReply::Approve),
+            Some(ide_session::RequestKind::Plan) => driver.answer_plan(&request.0, ide_session::PlanAnswer::Approve),
         };
         if let Err(error) = &answered {
             ide_core::diag::report("answering an order's request", error);
@@ -593,7 +599,7 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
             }
             Signal::Resynced => events.push(SessionEvent::Gap { reconciled: true }),
             Signal::NeedsPause(_) => events.push(SessionEvent::Gap { reconciled: false }),
-            Signal::Failed(why) | Signal::Ended { stderr: why } if !link.started => {
+            Signal::Failed { message: why, .. } | Signal::Ended { stderr: why } if !link.started => {
                 mapped.ended = true;
                 mapped.inputs.push(InputKind::SessionFailed {
                     order: link.order.clone(),

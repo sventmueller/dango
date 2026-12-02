@@ -5,7 +5,7 @@
 use objc2_app_kit::NSTextField;
 use splat_i18n::t;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::{Blocked, ReviewTarget};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -15,7 +15,7 @@ use ide_core::explain::Explained;
 /// The base branch the form offers first.
 const BASE: &str = "main";
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend, rest: &str) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage, rest: &str) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
@@ -114,7 +114,7 @@ fn start(tab: &AgentTab, target: ReviewTarget) {
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );
-    super::backend::of(tab).review(target, Box::new(done));
+    super::manage::of(tab).review(target, Box::new(done));
 }
 
 #[cfg(test)]

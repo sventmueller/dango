@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use ide_claude::{Capabilities, PermissionAnswer, PlanAnswer, Session, SessionError};
 use ide_process::tool;
+use ide_session::FailureKind;
 use ide_thread::{Answer, Thread, UserMessage};
 
 use crate::driven::Driven;
@@ -16,21 +17,7 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
 
-/// A past session to continue.
-#[derive(Debug, Clone)]
-pub struct Resume {
-    /// The CLI's id for it.
-    pub session: String,
-    /// The app's id for its thread, when the index knows it.
-    pub thread: Option<ide_thread::ThreadId>,
-    /// The title it had.
-    pub title: Option<String>,
-    /// The transcript the CLI saved, whose conversation is shown before it continues.
-    pub transcript: Option<PathBuf>,
-    /// The register's id of the agent of a session the app keeps no thread of, such as a Codex thread from outside
-    /// the app; Claude's when none.
-    pub agent: Option<String>,
-}
+pub use ide_session::history::Resume;
 
 /// What keeps a tab from running a session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,12 +114,22 @@ impl Source {
 
     pub(crate) fn acp_capabilities(&self) -> Option<ide_acp::Capabilities> {
         if let Some(session) = self.codex() {
-            return Some(crate::codex::capabilities(&session.capabilities()));
+            return Some(session.capabilities().settings());
         }
         if let Some(session) = self.opencode() {
-            return Some(crate::opencode::capabilities(&session.capabilities()));
+            return Some(session.capabilities().settings());
         }
         self.acp().map(|session| session.capabilities())
+    }
+
+    /// The handle of the tab's own session, for what only some paths offer.
+    pub(crate) fn handle(&self) -> Option<ide_session::Handle> {
+        self.tab_session().and_then(Driven::handle)
+    }
+
+    /// What the CLI of the tab's own session offers, such as Claude Code's output styles.
+    pub(crate) fn offer(&self) -> Option<ide_session::Offer> {
+        self.tab_session().and_then(Driven::offer)
     }
 
     /// The OpenCode session, when the tab runs one over its server.
@@ -244,17 +241,12 @@ impl Source {
 
     /// Answers a plan; what a recording played for the self-test changed, which a session reports as an event.
     pub(crate) fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<Vec<ide_thread::Change>, Explained> {
-        let reply = match answer {
-            PlanAnswer::Approve => ide_session::PlanReply::Approve,
-            PlanAnswer::Revise(feedback) => ide_session::PlanReply::Revise(feedback),
-            PlanAnswer::Reject => ide_session::PlanReply::Reject,
-        };
         #[cfg(feature = "selftest")]
         if let Some(driven) = self.tab_session().filter(|driven| driven.is_replay()) {
-            return Ok(driven.replay_plan(request, reply));
+            return Ok(driven.replay_plan(request, answer));
         }
         match self.driven().or_else(|| self.tab_session()) {
-            Some(driven) => driven.answer_plan(request, reply).map(|()| Vec::new()),
+            Some(driven) => driven.answer_plan(request, answer).map(|()| Vec::new()),
             None => Err(Explained::of(&SessionError::Closed)),
         }
     }
@@ -326,11 +318,11 @@ pub(crate) fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
 }
 
 /// What a failure Claude Code reports means for the tab.
-pub(crate) fn problem_of(error: &SessionError) -> Option<Problem> {
-    match error {
-        SessionError::SignInRequired(why) => Some(Problem::SignIn(why.clone())),
-        SessionError::NotFound(_) => Some(Problem::NotFound),
-        SessionError::Start(why) => Some(Problem::Start(why.clone())),
+pub(crate) fn problem_of(kind: &FailureKind) -> Option<Problem> {
+    match kind {
+        FailureKind::SignIn(why) => Some(Problem::SignIn(why.clone().unwrap_or_default())),
+        FailureKind::NotFound => Some(Problem::NotFound),
+        FailureKind::Start(why) => Some(Problem::Start(why.clone())),
         _ => None,
     }
 }

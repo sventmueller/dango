@@ -1830,12 +1830,15 @@ dependencies = [
  "ide-codex",
  "ide-core",
  "ide-git",
+ "ide-net",
  "ide-opencode",
  "ide-process",
  "ide-session",
  "ide-thread",
  "ide-workspace-hack",
  "serde_json",
+ "splat-i18n",
+ "term-remote",
 ]
 
 [[package]]

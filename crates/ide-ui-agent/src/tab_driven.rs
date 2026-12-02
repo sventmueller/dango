@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use ide_core::explain::Explained;
-use ide_session::{PathKind, SessionId, Signal, TurnId};
+use ide_session::{FailureKind, PathKind, SessionId, Signal, TurnId};
 use ide_thread::Change;
 use ide_ui_common::workspace_host::AsWorkspace;
 
@@ -98,7 +98,7 @@ impl AgentTab {
         let ended = (batch.signals.iter()).any(|signal| matches!(signal, Signal::Ended { .. }));
         for signal in &batch.signals {
             match signal {
-                Signal::Failed(why) => ide_ui_common::diag::report("an order's session", why),
+                Signal::Failed { message, .. } => ide_ui_common::diag::report("an order's session", message),
                 Signal::AnswerFailed { message, .. } => ide_ui_common::diag::report("answering a request", message),
                 _ => {}
             }
@@ -129,8 +129,9 @@ impl AgentTab {
             return;
         }
         let mut heard = Heard::default();
+        let path = own.kind();
         for signal in batch.signals {
-            self.hear(signal, &mut heard);
+            self.hear(signal, path, &mut heard);
         }
         match own.kind() {
             PathKind::Claude | PathKind::Replay => self.take_claude(heard, batch.thread, &batch.changes),
@@ -138,19 +139,18 @@ impl AgentTab {
         }
     }
 
-    /// Notes in `heard` what `signal` of the tab's own session means, and hands on at once what concerns the message
-    /// the driver took.
-    fn hear(&self, signal: Signal, heard: &mut Heard) {
+    /// Notes in `heard` what `signal` of the tab's own session on `path` means, and hands on at once what concerns the
+    /// message the driver took.
+    fn hear(&self, signal: Signal, path: PathKind, heard: &mut Heard) {
         match signal {
             Signal::Capabilities => heard.learned = true,
             Signal::RemoteControl => heard.remote = true,
             Signal::SignIn { server, outcome } => super::dialogs::signed_in(self, server.as_deref(), outcome),
-            Signal::ClaudeFailed(ide_claude::SessionError::RewindRejected(why)) => heard.refused = Some(why),
-            Signal::ClaudeFailed(error) => heard.problem = source::problem_of(&error),
-            Signal::CodexFailed(error) => heard.problem = Some(Problem::Start(crate::codex::explained(&error))),
-            Signal::OpenCodeFailed(error) => heard.problem = Some(Problem::Start(crate::opencode::explained(&error))),
-            Signal::AcpFailed(error) => heard.problem = self.acp_problem(&error),
-            Signal::Failed(why) if self.agent.is_own() => ide_ui_common::diag::report("the own agent", why),
+            Signal::Failed {
+                kind: FailureKind::RewindRejected(why),
+                ..
+            } => heard.refused = Some(why),
+            Signal::Failed { message, kind } => heard.problem = problem_of(self, path, message, &kind),
             Signal::RuleAdded(rule) => crate::own_agent::add_rule(&self.cwd, rule),
             Signal::Delivered { turn, sent, checkpoint } => self.went_out(turn, sent.map_err(Explained), checkpoint),
             Signal::CheckpointFinished { started, finished, .. } => {
@@ -258,4 +258,18 @@ struct Heard {
     refused: Option<String>,
     /// The end of the agent's error output, once its process ended.
     ended: Option<String>,
+}
+
+/// What a failure the session of `tab` on `path` reports, in the words `message`, means for the tab.
+fn problem_of(tab: &AgentTab, path: PathKind, message: String, kind: &FailureKind) -> Option<Problem> {
+    match path {
+        PathKind::Claude | PathKind::Replay => source::problem_of(kind),
+        PathKind::Codex | PathKind::OpenCode => Some(Problem::Start(message)),
+        PathKind::Acp => tab.acp_problem(message, kind),
+        PathKind::Own => {
+            ide_ui_common::diag::report("the own agent", message);
+            None
+        }
+        PathKind::Scripted => None,
+    }
 }

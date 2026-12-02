@@ -4,7 +4,7 @@
 use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::Account;
 use super::{Open, answer, rows};
 use crate::acp::Agent;
@@ -13,7 +13,7 @@ use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     open.frame.set_rows(&[rows::waiting(tab.mtm)]);
     backend.account(Box::new(answer(
         tab.mtm,
@@ -66,7 +66,7 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
                 Err(why) => open.frame.set_notice(Some(&why.0)),
             },
         );
-        super::backend::of(tab).sign_out(Box::new(done));
+        super::manage::of(tab).sign_out(Box::new(done));
     });
     rows::block(&leave, (!account.signed_in).then(|| t("Niemand ist angemeldet.")));
     open.frame.set_buttons(&[ui::view(&leave)]);

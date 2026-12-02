@@ -1,10 +1,10 @@
 //! The requests of the agent: the rule decides each once, and what it leaves to the user, the user answers through
 //! the driver, also without an AI tab (F72).
 
+use ide_agent_core::PlanAnswer;
 use ide_thread::{Answer, EntryKind};
 
 use super::Driver;
-use crate::backend::PlanReply;
 use crate::feed::Signal;
 use crate::rule::{Request, Verdict};
 
@@ -71,11 +71,11 @@ impl Driver {
                             answer: why.clone(),
                         })
                         .collect();
-                    Some(self.backend.questions(&id, answers))
+                    Some(self.backend.answer_questions(&id, answers))
                 }
-                (Request::Plan(_), Verdict::Allow) => Some(self.backend.plan(&id, PlanReply::Approve)),
+                (Request::Plan(_), Verdict::Allow) => Some(self.backend.answer_plan(&id, PlanAnswer::Approve)),
                 (Request::Plan(_), Verdict::Deny(why)) => {
-                    Some(self.backend.plan(&id, PlanReply::Revise(Some(why.clone()))))
+                    Some(self.backend.answer_plan(&id, PlanAnswer::Revise(Some(why.clone()))))
                 }
             };
             let kind = request.kind();
@@ -127,14 +127,16 @@ impl Driver {
         let Some(EntryKind::Question(_)) = self.pending(request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
-        self.backend.questions(request, answers).map_err(AnswerError::Path)
+        self.backend
+            .answer_questions(request, answers)
+            .map_err(AnswerError::Path)
     }
 
     /// Answers the plan `request`.
-    pub fn answer_plan(&mut self, request: &str, reply: PlanReply) -> Result<(), AnswerError> {
+    pub fn answer_plan(&mut self, request: &str, reply: PlanAnswer) -> Result<(), AnswerError> {
         let Some(EntryKind::PlanApproval(_)) = self.pending(request) else {
             return Err(AnswerError::NoRequest(request.into()));
         };
-        self.backend.plan(request, reply).map_err(AnswerError::Path)
+        self.backend.answer_plan(request, reply).map_err(AnswerError::Path)
     }
 }

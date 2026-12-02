@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ide_factory::routing::Agent;
 use ide_factory::{OrderId, SessionKey};
-use ide_session::{AgentPath, Contract, Launch, Script};
+use ide_session::{AgentPath, Launch, Script};
 
 use super::super::Link;
 use super::*;
@@ -15,7 +15,7 @@ impl Leitstand {
     /// Starts a builder's session of the order `order` titled `title` in `folder`, the order's worktree, that plays
     /// `script`; its id.
     pub(crate) fn start_scripted(&self, folder: &Path, order: &str, title: &str, script: Script) -> Option<SessionId> {
-        let contract = Contract::Order(ide_session::Order {
+        let bounds = ide_session::Order {
             order: order.to_string(),
             role: ide_session::Role::Builder,
             worktree: folder.to_path_buf(),
@@ -26,13 +26,12 @@ impl Leitstand {
             frozen: None,
             repository: None,
             mcp_servers: Vec::new(),
-        });
-        let launch = Launch::new(AgentPath::Scripted(script), folder, Vec::new(), contract.clone());
+        };
+        let launch = Launch::ordered(AgentPath::Scripted(script), folder, Vec::new(), bounds);
+        let rule = launch.rule();
         let mut sessions = self.sessions.borrow_mut();
         let registry = sessions.registry(&self.back());
-        let id = registry
-            .start(launch, ide_session::rule::for_contract(&contract))
-            .ok()?;
+        let id = registry.start(launch, rule).ok()?;
         let subscriber = registry.get_mut(id)?.subscribe();
         let link = Link {
             root: folder.to_path_buf(),

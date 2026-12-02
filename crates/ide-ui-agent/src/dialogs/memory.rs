@@ -8,7 +8,7 @@ use objc2_app_kit::{NSView, NSWorkspace};
 use objc2_foundation::NSURL;
 use splat_i18n::t;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::{AutoMemory, Memory};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -16,7 +16,7 @@ use crate::ui;
 use ide_core::explain::Explained;
 use ide_ui_common::util::ns;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
@@ -26,7 +26,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
         open,
         |tab, open, auto: Result<Option<AutoMemory>, Explained>| {
             let auto = auto.ok().flatten();
-            super::backend::of(tab).memory(Box::new(answer(
+            super::manage::of(tab).memory(Box::new(answer(
                 tab.mtm,
                 open,
                 move |tab, open, result: Result<Memory, Explained>| match result {

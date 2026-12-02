@@ -50,7 +50,12 @@ fn wait(what: &'static str, limit: Duration, ready: impl Fn() -> bool + 'static,
         if ok {
             then();
         } else {
-            give_up_saying(NAME, what, "waited in vain");
+            let tabs = ide_ui_agent::all();
+            let said: Vec<String> = tabs
+                .iter()
+                .map(|t| format!("{:?} {:?}", t.problem_name(), t.problem_texts()))
+                .collect();
+            give_up_saying(NAME, what, format!("waited in vain: {said:?}"));
         }
     });
 }

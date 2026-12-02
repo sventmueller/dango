@@ -344,9 +344,10 @@ impl AgentTab {
         let Some(sessions) = self.sessions.clone() else {
             return self.start_failed(Problem::Start(start_problem(LaunchError::Start(String::new()))));
         };
-        let (cwd, env) = (launch.cwd.clone(), launch.env.clone());
-        let contract = ide_session::Contract::User(ide_session::UserChoices::default());
-        let mut start = ide_session::Launch::new(ide_session::AgentPath::Acp(Box::new(launch)), cwd, env, contract);
+        let (cwd, env, trusted) = (launch.cwd.clone(), launch.env.clone(), launch.trusted);
+        let choices = ide_session::UserChoices::default();
+        let mut start = ide_session::Launch::new(ide_session::AgentPath::Acp(Box::new(launch)), cwd, env, choices);
+        start.trusted = trusted;
         start.thread = Some(thread);
         start.git = git;
         match crate::driven::Driven::start(&sessions, start) {

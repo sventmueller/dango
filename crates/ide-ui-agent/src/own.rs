@@ -5,7 +5,7 @@
 use ide_agent::{Approval, Profile, Session};
 use ide_core::explain::Explained;
 use ide_git::Git;
-use ide_session::{AgentPath, Contract, Launch, LaunchError, UserChoices};
+use ide_session::{AgentPath, Launch, LaunchError, UserChoices};
 use ide_thread::{Change, EntryKind, PermissionOption, RequestState};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -178,7 +178,7 @@ impl AgentTab {
             None => AgentPath::Own(Box::new(config)),
         };
         let thread = ide_thread::Thread::new(self.thread_id.clone(), self.agent.id(), &self.cwd);
-        let mut launch = Launch::new(path, &self.cwd, Vec::new(), Contract::User(UserChoices::default()));
+        let mut launch = Launch::new(path, &self.cwd, Vec::new(), UserChoices::default());
         launch.thread = Some(thread);
         launch.git = git;
         let (driven, first) = match Driven::start(&sessions, launch) {

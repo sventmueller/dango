@@ -159,7 +159,7 @@ ide-predict.workspace = true
 ide-process.workspace = true
 ide-product.workspace = true
 ide-project.workspace = true
-ide-session.workspace = true
+ide-session = { workspace = true, features = ["orders", "own-agent"] }
 ide-thread.workspace = true
 ide-ui-agent.workspace = true
 ide-ui-browser.workspace = true

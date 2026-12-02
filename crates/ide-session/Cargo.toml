@@ -1,11 +1,13 @@
 [package]
 name = "ide-session"
 version.workspace = true
-description = "One driver over every agent session, with or without a tab: start, send, answer requests by a rule, checkpoint before each prompt, fan events out to any number of views, and a typed end of each turn"
+description = "One driver over every agent session, with or without a tab: start, send, answer requests by a rule, fan events out to any number of views, a typed end of each turn, and what a tab needs of the agents beside the session"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[package.metadata.shared]
 
 [lints]
 workspace = true
@@ -19,28 +21,36 @@ test = false
 required-features = ["selftest"]
 
 [features]
-# The scripted session (F61), for the self-test and the tests, and the ACP test agent of the stand-in; not in the
-# shipped app.
+# The checkpoint before each prompt and its end after the turn (I6, E34), which only Dango takes (phase 15 G5).
+checkpoints = ["dep:ide-git"]
+# Work orders and their roles, bounds and rule (E173, E193), which only Dango's Leitstand runs (phase 15 G5).
+orders = ["checkpoints", "ide-claude/orders", "ide-codex/orders"]
+# The app's own agent (E6), which only Dango has (phase 15 G5).
+own-agent = ["dep:ide-agent"]
+# The scripted session (F61), for the self-test and the tests, and the stand-ins of the servers and the ACP agent;
+# not in the shipped app.
 selftest = ["ide-acp/testing", "ide-codex/testing", "ide-opencode/testing"]
 
 [dependencies]
-ide-acp = { workspace = true }
-ide-agent = { workspace = true }
-ide-agent-core = { workspace = true }
-# Work orders (E173) bound their Claude sessions.
-ide-claude = { workspace = true, features = ["orders"] }
-# Work orders bound their Codex sessions (E193, phase 15 G5).
-ide-codex = { workspace = true, features = ["orders"] }
-ide-core = { workspace = true }
-ide-git = { workspace = true }
-ide-opencode = { workspace = true }
-ide-process = { workspace = true }
-ide-thread = { workspace = true }
+ide-acp = { path = "../ide-acp" }
+ide-agent = { path = "../ide-agent", optional = true }
+ide-agent-core = { path = "../ide-agent-core" }
+ide-claude = { path = "../ide-claude" }
+ide-codex = { path = "../ide-codex" }
+ide-core = { path = "../ide-core" }
+ide-git = { path = "../ide-git", optional = true }
+ide-net = { path = "../ide-net" }
+ide-opencode = { path = "../ide-opencode" }
+ide-process = { path = "../ide-process" }
+ide-thread = { path = "../ide-thread" }
 serde_json = "1.0.154"
+splat-i18n.workspace = true
+term-remote = { path = "../term-remote" }
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
-# Itself with the scripted session and the stand-ins, for the integration tests.
+# Itself with the scripted session and the stand-ins, for the integration tests; the tests of the features build
+# with them only.
 ide-session = { path = ".", features = ["selftest"] }
-ide-agent = { workspace = true, features = ["testing"] }
-ide-core = { workspace = true, features = ["testing"] }
+ide-agent = { path = "../ide-agent", features = ["testing"] }
+ide-core = { path = "../ide-core", features = ["testing"] }
