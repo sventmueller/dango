@@ -78,6 +78,7 @@ define_class!(
                 let settings = ide_core::settings::Settings::load_user();
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));
                 ide_ui_common::ui_size::set(settings.get(&ide_core::settings::keys::INTERFACE_FONT_SIZE));
+                crate::terminal::follow_clicks(&cx);
                 open_initial_windows(&cx, mtm);
                 cx.early_opens().launched.set(true);
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());

@@ -124,9 +124,53 @@ fn long(root: PathBuf) {
     helpers::after(settled, move || {
         let posted = ide_ui_agent::notifications_posted() - notices;
         check(
-            "a finished session notifies only while another app is in front",
+            "a finished session in view notifies only while another app is in front",
             posted == 0 || ide_ui_common::notify::app_in_background(),
             format!("{posted} posted"),
+        );
+        behind(root);
+    });
+}
+
+/// A session behind another tab finishes: its notification names the workspace, the tab and what happened.
+fn behind(root: PathBuf) {
+    let Some(controller) = controller_of(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
+    let (Some(tab), Some(_front)) = (
+        ide_ui_agent::open_replay(&controller),
+        ide_ui_agent::open_replay(&controller),
+    ) else {
+        return give_up(NAME, "two AI tabs open");
+    };
+    let key = tab.key;
+    let before = controller.context().workspaces().notices().len();
+    tab.probe().feed(&format!(
+        ">> {}",
+        json!({"type": "user", "uuid": "behind-u", "message": {"role": "user", "content": [{"type": "text", "text": "Fix the parser"}]}})
+    ));
+    let ran = tab.status();
+    tab.probe().feed(
+        &json!({"type": "result", "subtype": "success", "is_error": false, "duration_ms": 900, "duration_api_ms": 800,
+                "num_turns": 1, "result": "ok", "stop_reason": "end_turn", "session_id": "51e1f7e5-0000-4000-8000-0000000000fe",
+                "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 20}, "uuid": "behind-r"})
+        .to_string(),
+    );
+    let settled = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);
+    helpers::after(settled, move || {
+        let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
+            return give_up(NAME, "the folder's window and the AI tab are open");
+        };
+        let seen = controller.context().workspaces().notices().split_off(before);
+        let wanted = ide_ui_common::notify::Message {
+            title: crate::window::workspaces::title_of(&controller),
+            subtitle: tab.title(),
+            body: splat_i18n::tf("{} ist fertig.", &["Claude"]),
+        };
+        check(
+            "a session that finishes behind another tab notifies with its workspace, its tab and what happened",
+            seen.contains(&wanted),
+            format!("ran {ran:?}, now {:?}, {seen:?}, wanted {wanted:?}", tab.status()),
         );
         finish(NAME);
     });

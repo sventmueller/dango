@@ -16,6 +16,7 @@ use ide_core::workspaces::Group;
 use ide_ui_common::workspace_host::WindowId;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
+use splat_i18n::t;
 
 use super::{Panel, WindowController, activity_bar};
 use crate::context::AppContext;
@@ -26,6 +27,9 @@ pub(in crate::window) use swap::Away;
 #[derive(Default)]
 pub(crate) struct Groups {
     groups: RefCell<Vec<Group>>,
+    /// What the agent tabs' notifications said.
+    #[cfg(feature = "selftest")]
+    notices: RefCell<Vec<ide_ui_common::notify::Message>>,
 }
 
 impl Groups {
@@ -270,6 +274,15 @@ pub(crate) fn name_of(controller: &WindowController) -> Option<String> {
         .of(controller.id())
         .name(controller.id().get())
         .map(str::to_string)
+}
+
+/// The name `controller`'s workspace shows: the user's, else its folder's.
+pub(crate) fn title_of(controller: &WindowController) -> String {
+    ide_core::workspaces::title(
+        name_of(controller).as_deref(),
+        controller.project().as_deref(),
+        t("Ohne Ordner"),
+    )
 }
 
 /// Turns workspaces on or off for every window and the next start: off, each group's windows come apart into

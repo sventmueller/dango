@@ -14,8 +14,8 @@ use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification, UNNotificationAction,
     UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions,
     UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier, UNNotificationInterruptionLevel,
-    UNNotificationRequest, UNNotificationResponse, UNNotificationSettings, UNNotificationSound,
-    UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse, UNNotificationSettings,
+    UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 
 use crate::util::{guarded, ns};
@@ -32,13 +32,23 @@ fn allowed() -> bool {
     NSBundle::mainBundle().bundleIdentifier().is_some() && std::env::var_os("IDE_SELFTEST").is_none()
 }
 
-/// Whether another app is in front, the only time a session's notification is posted; a tab in the background of
-/// the active app shows its dot instead.
+/// Whether another app is in front.
 pub fn app_in_background() -> bool {
     let Some(mtm) = MainThreadMarker::new() else {
         return false;
     };
     !NSApplication::sharedApplication(mtm).isActive()
+}
+
+/// The texts of a notification.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Message {
+    /// The workspace it comes from.
+    pub title: String,
+    /// The tab it comes from; empty for none.
+    pub subtitle: String,
+    /// What happened.
+    pub body: String,
 }
 
 /// How a notification comes besides its texts.
@@ -75,13 +85,13 @@ pub enum Response {
 }
 
 /// Posts a notification; asks for permission the first time.
-pub fn post(id: &str, title: &str, body: &str) {
-    post_with(id, title, body, &Look::default(), || {});
+pub fn post(id: &str, message: &Message) {
+    post_with(id, message, &Look::default(), || {});
 }
 
 /// Posts a notification as `look` says; `closed` hears, on any thread, that it will not show: at once where posting
 /// is not allowed, else when macOS refuses it or does not allow the app notifications, which it then drops silently.
-pub fn post_with(id: &str, title: &str, body: &str, look: &Look, closed: impl Fn() + Send + Sync + 'static) {
+pub fn post_with(id: &str, message: &Message, look: &Look, closed: impl Fn() + Send + Sync + 'static) {
     NOTIFIED.fetch_add(1, Ordering::Relaxed);
     if !allowed() {
         closed();
@@ -104,7 +114,7 @@ pub fn post_with(id: &str, title: &str, body: &str, look: &Look, closed: impl Fn
             }
         });
     });
-    center.addNotificationRequest_withCompletionHandler(&request(id, title, body, look), Some(&added));
+    center.addNotificationRequest_withCompletionHandler(&request(id, message, look), Some(&added));
     let checked = RcBlock::new(move |settings: std::ptr::NonNull<UNNotificationSettings>| {
         guarded((), || {
             // SAFETY: The center hands live settings for the duration of the call.
@@ -197,7 +207,8 @@ type Clicked = Box<dyn Fn(String, Response) + Send + Sync>;
 
 define_class!(
     // SAFETY: NSObject has no subclassing requirements and `Clicks` does not implement Drop.
-    /// What hears of the user's clicks on the app's notifications, as the notification center's delegate.
+    /// What hears of the user's clicks on the app's notifications and has them show while the app is in front, as the
+    /// notification center's delegate.
     #[unsafe(super(NSObject))]
     #[name = "IDENotificationClicks"]
     #[ivars = Clicked]
@@ -206,6 +217,22 @@ define_class!(
     unsafe impl NSObjectProtocol for Clicks {}
 
     unsafe impl UNUserNotificationCenterDelegate for Clicks {
+        // Without it macOS shows no notification of the app in front.
+        #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+        fn will_present(
+            &self,
+            _center: &UNUserNotificationCenter,
+            _notification: &UNNotification,
+            completion: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+        ) {
+            let shown = guarded(UNNotificationPresentationOptions::empty(), || {
+                UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    | UNNotificationPresentationOptions::Sound
+            });
+            completion.call((shown,));
+        }
+
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn did_receive(
             &self,
@@ -260,10 +287,11 @@ pub fn posted() -> usize {
 }
 
 /// The notification for the tab `id`, shown at once.
-fn request(id: &str, title: &str, body: &str, look: &Look) -> Retained<UNNotificationRequest> {
+fn request(id: &str, message: &Message, look: &Look) -> Retained<UNNotificationRequest> {
     let content = UNMutableNotificationContent::new();
-    content.setTitle(&ns(title));
-    content.setBody(&ns(body));
+    content.setTitle(&ns(&message.title));
+    content.setSubtitle(&ns(&message.subtitle));
+    content.setBody(&ns(&message.body));
     if !look.silent {
         content.setSound(Some(&UNNotificationSound::defaultSound()));
     }
@@ -280,12 +308,25 @@ fn request(id: &str, title: &str, body: &str, look: &Look) -> Retained<UNNotific
 mod tests {
     use super::*;
 
+    fn message(title: &str, subtitle: &str, body: &str) -> Message {
+        Message {
+            title: title.into(),
+            subtitle: subtitle.into(),
+            body: body.into(),
+        }
+    }
+
     #[test]
-    fn a_notification_names_its_tab_and_says_what_happened_at_once() {
-        let request = request("agent-7", "Fix the parser", "Claude ist fertig.", &Look::default());
+    fn a_notification_names_its_workspace_and_tab_and_says_what_happened_at_once() {
+        let request = request(
+            "agent-7",
+            &message("dango", "Fix the parser", "Claude ist fertig."),
+            &Look::default(),
+        );
         let content = request.content();
         assert_eq!(request.identifier().to_string(), "agent-7");
-        assert_eq!(content.title().to_string(), "Fix the parser");
+        assert_eq!(content.title().to_string(), "dango");
+        assert_eq!(content.subtitle().to_string(), "Fix the parser");
         assert_eq!(content.body().to_string(), "Claude ist fertig.");
         assert!(content.sound().is_some());
         assert!(request.trigger().is_none(), "shown at once, not scheduled");
@@ -298,7 +339,7 @@ mod tests {
             passive: true,
             category: Some("osc99:1:Ja".into()),
         };
-        let content = request("terminal-3:t", "Build", "done", &look).content();
+        let content = request("terminal-3:t", &message("dango", "Build", "done"), &look).content();
         assert!(content.sound().is_none());
         assert_eq!(content.interruptionLevel(), UNNotificationInterruptionLevel::Passive);
         assert_eq!(content.categoryIdentifier().to_string(), "osc99:1:Ja");
@@ -309,9 +350,14 @@ mod tests {
         let before = NOTIFIED.load(Ordering::Relaxed);
         let closed = Arc::new(AtomicBool::new(false));
         let heard = Arc::clone(&closed);
-        post_with("agent-8", "Title", "Body", &Look::default(), move || {
-            heard.store(true, Ordering::SeqCst);
-        });
+        post_with(
+            "agent-8",
+            &message("Title", "Tab", "Body"),
+            &Look::default(),
+            move || {
+                heard.store(true, Ordering::SeqCst);
+            },
+        );
         assert!(!allowed());
         assert!(NOTIFIED.load(Ordering::Relaxed) > before);
         assert!(closed.load(Ordering::SeqCst));

@@ -6,6 +6,18 @@
 )]
 use super::*;
 
+impl Groups {
+    /// Keeps what an agent tab's notification said.
+    pub(crate) fn note_notice(&self, message: ide_ui_common::notify::Message) {
+        self.notices.borrow_mut().push(message);
+    }
+
+    /// What the agent tabs' notifications said, oldest first.
+    pub(crate) fn notices(&self) -> Vec<ide_ui_common::notify::Message> {
+        self.notices.borrow().clone()
+    }
+}
+
 impl WindowController {
     /// The folders of the window's group in its order, and the one that shows.
     pub(crate) fn workspace_folders(&self) -> (Vec<Option<PathBuf>>, Option<PathBuf>) {

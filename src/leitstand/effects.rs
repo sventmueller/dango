@@ -108,7 +108,7 @@ impl Leitstand {
             }
             Effect::Notify { order, notice } => {
                 let title = self.info(root, &order).map(|i| i.title).unwrap_or_default();
-                notices::post(&order, &title, notice);
+                notices::post(cx, root, &order, title, notice);
             }
             Effect::WakeLock { hold, running } => power::hold(self, root, hold, running),
             Effect::AddToDay { service, spend, .. } => self.add_to_day(cx, service.as_deref(), &spend),

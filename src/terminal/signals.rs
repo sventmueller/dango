@@ -1,14 +1,14 @@
 //! What the program of a terminal asks of a user who may look elsewhere, shown as Tapa shows it (Tapa's F55, F56,
 //! F63, F225) with the app's own means: the red dot on its tab for the bell and for a notification while the terminal
-//! is not in front (E71), the notification of OSC 9, OSC 777 or OSC 99 posted as an AI tab posts its own while another
-//! app is in front (I9), and the progress of OSC 9;4 as a ring on its tab and a bar on the Dock icon. For OSC 99 a
+//! is not in front (E71), the notification of OSC 9, OSC 777 or OSC 99 with the names of its workspace and tab, posted as an
+//! AI tab posts its own (I9, E206), and the progress of OSC 9;4 as a ring on its tab and a bar on the Dock icon. For OSC 99 a
 //! click, a button and the closing go back to the program where it asked for that; a notification that only the red
 //! dot shows closes once the user looks. A terminal sends a few to macOS at once and then one every few seconds; the
 //! red dot alone shows the rest.
 
 use std::time::{Duration, Instant};
 
-use ide_ui_common::notify::{self, Look, Response};
+use ide_ui_common::notify::{self, Look, Message, Response};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSColor;
@@ -28,8 +28,8 @@ pub(super) fn rang(cx: &AppContext, view: u64) {
     }
 }
 
-/// The program of `view` asked for `notification`: while the terminal is not in front its tab shows the red dot, and
-/// while another app is in front the notification goes to macOS.
+/// The program of `view` asked for `notification`: while the terminal is not in front its tab shows the red dot and
+/// the notification goes to macOS.
 pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
     let Some(found) = find(view) else { return };
     let answers = asked::asks_back(notification);
@@ -41,8 +41,8 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
         return;
     }
     show_dot(cx, view, true);
-    let (title, body) = parts(notification, &heading(&found));
-    let posted = notify::app_in_background() && cx.terminals().allowances().admitted(view, Instant::now());
+    let message = message(cx, view, notification, &heading(&found));
+    let posted = cx.terminals().allowances().admitted(view, Instant::now());
     let identifier = cx.terminals().asks().identifier(view, notification);
     if answers {
         let asked = Asked {
@@ -56,11 +56,10 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
         cx.terminals().asks().keep(identifier.clone(), asked);
     }
     if posted {
-        follow_clicks(cx);
         let look = look(cx, notification);
         let back = cx.leitstand().back();
         let refused = identifier.clone();
-        notify::post_with(&identifier, &title, &body, &look, move || {
+        notify::post_with(&identifier, &message, &look, move || {
             let (back, identifier) = (back.clone(), refused.clone());
             crate::util::main_soon(move || {
                 back.with(|cx| close_shown(cx, &identifier));
@@ -75,12 +74,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
         });
     }
     #[cfg(feature = "selftest")]
-    cx.terminals().note_heard(super::state::Heard {
-        view,
-        title,
-        body,
-        posted,
-    });
+    cx.terminals().note_heard(super::state::Heard { view, message, posted });
 }
 
 /// How `notification` comes: quietly where it asked to or is not urgent, with its buttons where it has any.
@@ -257,18 +251,38 @@ fn heading(view: &TerminalView) -> String {
         .unwrap_or_else(|| ide_ui_common::panel::display_path(&view.cwd()))
 }
 
-/// The notification's title and text: its own title, else `heading`; with no text, the title alone as the text.
-fn parts(notification: &Notification, heading: &str) -> (String, String) {
-    let title = notification.title.clone().unwrap_or_else(|| heading.to_string());
-    if notification.body.is_empty() {
-        return (heading.to_string(), title);
+/// What the notification of `view` says: its workspace, its tab as `heading` names it, and the program's own title and
+/// text.
+fn message(cx: &AppContext, view: u64, notification: &Notification, heading: &str) -> Message {
+    let body = text(notification, heading);
+    match tab_of(cx, view) {
+        Some((controller, _)) => Message {
+            title: crate::window::workspaces::title_of(&controller),
+            subtitle: heading.to_string(),
+            body,
+        },
+        None => Message {
+            title: heading.to_string(),
+            subtitle: String::new(),
+            body,
+        },
     }
-    (title, notification.body.clone())
 }
 
-/// Has a click on a terminal's notification, one of its buttons or its dismissal reach the terminal, once the first
-/// is posted.
-fn follow_clicks(cx: &AppContext) {
+/// The program's title and text in one line; `heading` where it gave neither.
+fn text(notification: &Notification, heading: &str) -> String {
+    let title = notification.title.as_deref().filter(|title| !title.is_empty());
+    match (title, notification.body.as_str()) {
+        (Some(title), "") => title.to_string(),
+        (Some(title), body) => format!("{title}: {body}"),
+        (None, "") => heading.to_string(),
+        (None, body) => body.to_string(),
+    }
+}
+
+/// Has a click on a terminal's notification, one of its buttons or its dismissal reach the terminal, and notifications
+/// show while the app is in front; called once as the app launches, as macOS asks the delegate before it shows one.
+pub(crate) fn follow_clicks(cx: &AppContext) {
     let back = cx.leitstand().back();
     cx.terminals().keep_clicks(move || {
         notify::follow_clicks(move |identifier, response| {
@@ -307,10 +321,11 @@ mod tests {
     }
 
     #[test]
-    fn a_notification_without_title_takes_the_terminals_heading() {
-        let parts = |title, body| parts(&notification(title, body), "~/Repos/dango");
-        assert_eq!(parts(None, "Build done"), ("~/Repos/dango".into(), "Build done".into()));
-        assert_eq!(parts(Some("cargo"), "3 failed"), ("cargo".into(), "3 failed".into()));
-        assert_eq!(parts(Some("Done"), ""), ("~/Repos/dango".into(), "Done".into()));
+    fn a_notification_says_the_programs_title_and_text_in_one_line() {
+        let text = |title, body| text(&notification(title, body), "~/Repos/dango");
+        assert_eq!(text(None, "Build done"), "Build done");
+        assert_eq!(text(Some("cargo"), "3 failed"), "cargo: 3 failed");
+        assert_eq!(text(Some("Done"), ""), "Done");
+        assert_eq!(text(None, ""), "~/Repos/dango");
     }
 }

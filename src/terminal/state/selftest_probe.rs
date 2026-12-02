@@ -10,9 +10,8 @@ use super::*;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heard {
     pub(crate) view: u64,
-    pub(crate) title: String,
-    pub(crate) body: String,
-    /// Whether it went to macOS, as it does only while another app is in front; the tab's red dot shows it either way.
+    pub(crate) message: ide_ui_common::notify::Message,
+    /// Whether it went to macOS, as it does while the terminal has allowance left; the tab's red dot shows it either way.
     pub(crate) posted: bool,
 }
 

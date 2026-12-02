@@ -571,8 +571,18 @@ impl ide_ui_agent::Host for AppHost {
         }
     }
 
-    fn post_notice(&self, _workspace: WorkspaceId, key: &str, title: &str, body: &str) {
-        ide_ui_common::notify::post(key, title, body);
+    fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str) {
+        let mut message = ide_ui_common::notify::Message {
+            title: title.to_string(),
+            subtitle: String::new(),
+            body: body.to_string(),
+        };
+        if let Some(c) = self::window(window_of(workspace)) {
+            message.subtitle = std::mem::replace(&mut message.title, crate::window::workspaces::title_of(&c));
+            #[cfg(feature = "selftest")]
+            c.context().workspaces().note_notice(message.clone());
+        }
+        ide_ui_common::notify::post(key, &message);
     }
 
     fn agent_choice(&self, agent: &str) -> ide_ui_agent::AgentChoice {
