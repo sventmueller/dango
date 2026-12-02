@@ -10,9 +10,9 @@ use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
     NSApplication, NSColor, NSEventType, NSMenu, NSMenuToolbarItem, NSToolbarFlexibleSpaceItemIdentifier,
     NSToolbarItem, NSToolbarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier,
-    NSToolbarSpaceItemIdentifier, NSToolbarToggleSidebarItemIdentifier,
+    NSToolbarSpaceItemIdentifier, NSToolbarToggleSidebarItemIdentifier, NSView, NSWindow,
 };
-use objc2_foundation::{NSArray, NSPoint};
+use objc2_foundation::{NSArray, NSPoint, NSPointInRect};
 use splat_i18n::{t, tf};
 use term_ui::{FieldLook, TerminalView};
 
@@ -32,6 +32,10 @@ pub(crate) const NEW_BROWSER: &str = "ide.newBrowser";
 const FIELD_SYMBOL: &str = "character.textbox";
 /// The point size of the switch's symbol while the field is on.
 const ON_POINTS: f64 = 17.0;
+/// How the name of the class of AppKit's view of a toolbar item ends.
+const ITEM_VIEW: &[u8] = b"NSToolbarItemViewer";
+/// The gap between a button and the menu below it.
+const MENU_GAP: f64 = 4.0;
 
 pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>> {
     let space = || constant!(NSToolbarSpaceItemIdentifier).to_owned();
@@ -283,24 +287,46 @@ pub(crate) fn agent_clicked(controller: &WindowController, button: &NSMenuToolba
     });
 }
 
-/// Shows `menu` below the toolbar where it was clicked, else below the middle of the toolbar of the window in front.
+/// Shows `menu` below the button of the toolbar that was clicked, or at the mouse where that button is not found; else
+/// below the middle of the toolbar of the window in front.
 fn pop_up(controller: &WindowController, menu: &NSMenu) {
     let mtm = controller.mtm();
     let event = NSApplication::sharedApplication(mtm).currentEvent();
     let mouse = event.filter(|event| matches!(event.r#type(), NSEventType::LeftMouseDown | NSEventType::LeftMouseUp));
-    let Some(window) = mouse
-        .as_ref()
-        .and_then(|event| event.window(mtm))
-        .or_else(|| controller.window())
-    else {
+    if let Some((event, window)) = mouse.and_then(|event| event.window(mtm).map(|window| (event, window))) {
+        let point = event.locationInWindow();
+        if let Some(view) = item_view_at(&window, point) {
+            menu.popUpMenuPositioningItem_atLocation_inView(None, below(&view), Some(&view));
+        } else {
+            menu.popUpMenuPositioningItem_atLocation_inView(None, window.convertPointToScreen(point), None);
+        }
         return;
+    }
+    let Some(window) = controller.window() else { return };
+    let layout = window.contentLayoutRect();
+    let top = NSPoint::new(
+        layout.origin.x + layout.size.width / 2.0,
+        layout.origin.y + layout.size.height,
+    );
+    menu.popUpMenuPositioningItem_atLocation_inView(None, window.convertPointToScreen(top), None);
+}
+
+/// AppKit's view of the toolbar item at `point` of `window`.
+fn item_view_at(window: &NSWindow, point: NSPoint) -> Option<Retained<NSView>> {
+    super::new_tab_button::titlebar_view(window, ITEM_VIEW, &|view| {
+        NSPointInRect(view.convertPoint_fromView(point, None), view.bounds())
+    })
+}
+
+/// Where the menu of `view` starts, in its coordinates: below its leading corner.
+fn below(view: &NSView) -> NSPoint {
+    let bounds = view.bounds();
+    let y = if view.isFlipped() {
+        bounds.size.height + MENU_GAP
+    } else {
+        -MENU_GAP
     };
-    let below = window.contentLayoutRect();
-    let x = mouse.as_ref().map_or(below.origin.x + below.size.width / 2.0, |event| {
-        event.locationInWindow().x
-    });
-    let at = window.convertPointToScreen(NSPoint::new(x, below.origin.y + below.size.height));
-    menu.popUpMenuPositioningItem_atLocation_inView(None, at, None);
+    NSPoint::new(bounds.origin.x, bounds.origin.y + y)
 }
 
 #[cfg(feature = "selftest")]

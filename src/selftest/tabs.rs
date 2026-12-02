@@ -321,6 +321,17 @@ fn toolbar_items(controller: &WindowController) {
         agent_action.as_deref() == Some("ideNewAgent:"),
         format!("{agent_action:?}"),
     );
+    let menu = controller
+        .window()
+        .and_then(|window| crate::window::toolbar::agent_menu(&window));
+    check(
+        "the agent button's menu opens right below the button, not below the tab bar's +",
+        menu.is_some_and(|(button, plus, at)| {
+            let gap = button.origin.y - at.y;
+            (0.0..=8.0).contains(&gap) && (at.x - button.origin.x).abs() < 1.0 && at.y > plus.origin.y
+        }),
+        format!("{menu:?}"),
+    );
 }
 
 fn keeping(controller: &WindowController, root: &Path) {
