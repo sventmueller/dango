@@ -1,0 +1,146 @@
+//! Starting an agent beside Claude in the tab: the launch `ide_session::prepare` finds, its installation when it is
+//! missing, its sign-in, and its end.
+
+use super::*;
+#[allow(
+    unused_imports,
+    reason = "the parts moved here use only some of their module's names"
+)]
+use crate::tab_session::Launcher;
+
+impl Launcher {
+    /// Finds how the agent starts on a thread of its own, then starts it: Codex and OpenCode over their own protocols
+    /// where the installed release speaks them, else over ACP.
+    pub(crate) fn start_acp(&self, tab: &AgentTab, thread: Thread) {
+        let key = tab.key;
+        let cwd = tab.cwd.clone();
+        let agent = tab.agent.clone();
+        let trusted = tab.controller.is_trusted();
+        if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
+            let env = crate::environment_for(&cwd, std::time::Duration::from_secs(15));
+            let prepared =
+                ide_session::prepare::prepare(&agent, &env, &cwd, trusted, &*crate::host::host().mcp_store());
+            let git = crate::checkpoint::Git::find();
+            main_soon(move || {
+                if let Some(tab) = crate::get(key) {
+                    tab.launcher.launch_prepared(&tab, prepared, thread, git);
+                }
+            });
+        }) {
+            tab.start_failed(Problem::Start(why.0));
+        }
+    }
+
+    /// The agent's id of the session Codex or OpenCode continue for `thread`: the one a rewind cut, else the thread's,
+    /// else the one the tab was opened to resume.
+    pub(crate) fn sdk_resume(&self, tab: &AgentTab, thread: &Thread) -> Option<String> {
+        let state = tab.state.borrow();
+        state
+            .fork()
+            .map(|fork| fork.session.clone())
+            .filter(|session| !session.is_empty())
+            .or_else(|| thread.session().map(str::to_string))
+            .or_else(|| state.resume().map(|r| r.session.clone()))
+    }
+
+    /// Starts the agent as `prepared` says for `thread` in the app's registry, or shows what it takes when it found no
+    /// launch; in an untrusted workspace without the project's configuration (E16).
+    fn launch_prepared(
+        &self,
+        tab: &AgentTab,
+        prepared: Result<ide_session::prepare::Prepared, Option<Availability>>,
+        thread: Thread,
+        git: crate::checkpoint::Git,
+    ) {
+        let mut prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(missing) => {
+                if tab.agent.acp_agent().is_none() {
+                    return;
+                }
+                let problem = match missing {
+                    Some(Availability::Installable(plan)) => Problem::Missing(Some(Box::new(plan))),
+                    Some(Availability::Unavailable(why)) => Problem::Start(why),
+                    _ => Problem::Missing(None),
+                };
+                tab.start_failed(problem);
+                return;
+            }
+        };
+        let kind = prepared.kind();
+        if kind == PathKind::Acp {
+            let Some(agent) = tab.agent.acp_agent() else { return };
+            prepared = prepared.sandboxed(&agent, tab.state.borrow().sandbox());
+        }
+        let resume = self.sdk_resume(tab, &thread);
+        let Some(sessions) = self.sessions().cloned() else {
+            return tab.start_failed(launch_problem(LaunchError::Start(String::new()), kind));
+        };
+        let mut launch = prepared.launch(resume, thread, tab.controller.is_trusted());
+        git.hand_to(&mut launch);
+        match crate::driven::Driven::start(&sessions, launch) {
+            Ok((driven, first)) => {
+                tab.launcher.run(tab, driven);
+                if let Some(first) = first {
+                    tab.absorb(first.thread, &[ide_thread::Change::Cleared]);
+                }
+            }
+            Err(error) => tab.start_failed(launch_problem(error, kind)),
+        }
+    }
+
+    /// The agent's program ended without the app stopping it: a session that had opened says the agent was ended,
+    /// one that had not says it did not start, each with the last line the agent wrote; either offers to start again.
+    pub(crate) fn acp_ended(&self, tab: &AgentTab, stderr: &str) {
+        let source = {
+            let mut state = tab.state.borrow_mut();
+            let path = state.source().tab_session().map(crate::driven::Driven::kind);
+            if !matches!(path, Some(PathKind::Acp | PathKind::Codex | PathKind::OpenCode)) {
+                return;
+            }
+            state.end()
+        };
+        let opened = source.handle().is_some_and(|handle| handle.session_id().is_some());
+        source.end();
+        tab.set_problem(Some(ended_problem(opened, stderr)));
+    }
+
+    /// Signs in with method `index` of the agent: one the agent runs itself goes through the session; one in a
+    /// terminal opens a terminal with the command on the pasteboard.
+    pub(crate) fn acp_sign_in(&self, tab: &AgentTab, index: usize) {
+        let caps = tab.state.borrow().acp_caps().cloned().unwrap_or_default();
+        let Some(method) = caps.auth_methods.get(index) else {
+            return;
+        };
+        match &method.terminal {
+            None => {
+                let result = tab.state.borrow().source().authenticate(&method.id);
+                if let Err(error) = result {
+                    ide_core::diag::report("signing in to an agent", &error);
+                }
+            }
+            Some(terminal) => {
+                let program = match tab.state.borrow().source() {
+                    Source::Session(driven) if driven.kind() == PathKind::Acp => self.launch_program(tab),
+                    Source::Idle | Source::Starting => self.launch_program(tab),
+                    Source::Session(_) | Source::Driven(_) => None,
+                };
+                let Some(program) = program else { return };
+                let mut parts: Vec<String> = terminal.env.iter().map(|(k, v)| format!("{k}={v}")).collect();
+                parts.push(program);
+                parts.extend(terminal.args.iter().cloned());
+                crate::actions::copy_text(&parts.join(" "));
+                if let Some(controller) = tab.controller() {
+                    crate::host::host().open_terminal(controller.id(), &tab.cwd);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn launch_program(&self, tab: &AgentTab) -> Option<String> {
+        let agent = tab.agent.acp_agent()?;
+        let env = &crate::environment_for(&tab.cwd, std::time::Duration::ZERO)[..];
+        ide_session::prepare::acp_program(&agent, env, &tab.cwd, tab.controller.is_trusted())
+            .map(|program| program.display().to_string())
+    }
+}

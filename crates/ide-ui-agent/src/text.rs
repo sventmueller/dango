@@ -155,12 +155,35 @@ impl CardText {
         view
     }
 
-    /// The live answer keeps its parser, rendered blocks and TextKit storage between updates.
-    pub(crate) fn streaming(mtm: MainThreadMarker, markdown: &str, width: f64) -> Retained<CardText> {
-        let (streaming, text) = super::markdown::Streaming::start(mtm, markdown, width);
+    /// Text that is still arriving, such as the live answer, keeps its parser, rendered blocks and TextKit storage
+    /// between updates.
+    pub(crate) fn streaming(
+        mtm: MainThreadMarker,
+        markdown: &str,
+        width: f64,
+        tone: super::markdown::Tone,
+    ) -> Retained<CardText> {
+        let (streaming, text) = super::markdown::Streaming::start(mtm, markdown, width, tone);
         let view = Self::new(mtm, &text, width, true);
         *view.ivars().streaming.borrow_mut() = Some(streaming);
         view
+    }
+
+    /// Shows `text` instead, keeping as much of the user's selection as it still holds.
+    pub(crate) fn set_text(&self, text: &NSAttributedString) {
+        let storage = self.ivars().storage.borrow();
+        let Some(storage) = storage.as_ref() else { return };
+        let selected = self.selectedRange();
+        with_editing(storage, || storage.setAttributedString(text));
+        let start = selected.location.min(storage.length());
+        self.setSelectedRange(NSRange::new(start, selected.length.min(storage.length() - start)));
+        self.measure();
+        self.invalidateIntrinsicContentSize();
+    }
+
+    /// How tall the text is laid out at its width.
+    pub(crate) fn text_height(&self) -> f64 {
+        self.ivars().height.get()
     }
 
     /// Replaces the affected tail while preserving the user's text selection.

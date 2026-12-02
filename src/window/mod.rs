@@ -12,6 +12,7 @@ pub(crate) mod file_outline;
 mod files;
 mod files_header;
 mod folder;
+pub(crate) use folder::trust_folder;
 mod frame;
 mod full_screen;
 mod inspector;

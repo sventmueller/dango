@@ -5,15 +5,13 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 
+use ide_acp::Installs;
 use ide_acp::install::{Plan, Refusal};
 use ide_acp::launch::Origin;
 use ide_acp::register::{self, Distribution, PRESETS, Preset, Register};
-use ide_acp::{Installer, Installs};
 use ide_net::Http;
-use ide_process::Supervisor;
 use ide_ui_common::alert::Alert;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
@@ -133,7 +131,7 @@ define_class!(
                 let cx = crate::context::app();
                 let shown = &cx.settings().agent_registry.shown;
                 let id = usize::try_from(tag(sender)).ok().and_then(|n| shown.borrow().get(n).cloned());
-                let entry = id.and_then(|id| ide_ui_agent::cached_register().and_then(|(r, _)| r.entry(&id).cloned()));
+                let entry = id.and_then(|id| ide_session::install::cached_register().and_then(|(r, _)| r.entry(&id).cloned()));
                 if let Some(entry) = entry
                     && let Ok(plan) = Plan::of_entry(&entry)
                 {
@@ -206,6 +204,7 @@ fn mark_view(mtm: MainThreadMarker, mark: Mark) -> Retained<NSView> {
 
 /// Installs `plan` after the user agreed, showing how far it got in the tab.
 fn install(cx: &AppContext, mtm: MainThreadMarker, id: &str, name: &str, plan: Plan) {
+    let plan = ide_session::install::Plan::from(plan);
     let progress = &cx.settings().agent_registry.progress;
     if progress.borrow().contains_key(id) || !ide_ui_agent::confirm_install(mtm, name, &plan) {
         return;
@@ -215,39 +214,31 @@ fn install(cx: &AppContext, mtm: MainThreadMarker, id: &str, name: &str, plan: P
         .borrow_mut()
         .insert(id.clone(), tf("{} wird installiert …", &[&name]));
     super::agents_changed(cx);
-    let failed = (id.clone(), name.clone());
-    if let Err(why) = crate::util::spawn("acp-install", move || {
-        let env = crate::environment::wait(Duration::from_secs(15))
-            .map(<[(String, String)]>::to_vec)
-            .unwrap_or_default();
-        let installer = Installer::new(
-            Supervisor::global(),
-            env,
-            installs(),
-            Arc::new(Http::new("agent register")),
-        );
-        let result = installer.install(&plan, true, &|_| {});
-        main_soon(move || {
-            let cx = crate::context::app();
-            cx.settings().agent_registry.progress.borrow_mut().remove(&id);
-            if let Err(error) = result
-                && let Some(mtm) = MainThreadMarker::new()
-            {
-                Alert::new(mtm, &tf("{} wurde nicht installiert", &[&name]))
-                    .informative(&error.to_string())
-                    .run_modal();
-            }
-            super::agents_changed(&cx);
-            refresh_register(&cx);
-        });
-    }) {
-        let (id, name) = failed;
-        progress.borrow_mut().remove(&id);
-        Alert::new(mtm, &tf("{} wurde nicht installiert", &[&name]))
-            .informative(&why.0)
-            .run_modal();
-        super::agents_changed(cx);
-    }
+    let step_id = id.clone();
+    let went = move |text: String| {
+        let cx = crate::context::app();
+        cx.settings()
+            .agent_registry
+            .progress
+            .borrow_mut()
+            .insert(step_id.clone(), text);
+        super::agents_changed(&cx);
+    };
+    let failed = name.clone();
+    ide_ui_agent::install_plan(mtm, plan, &name, went, move |result| {
+        let cx = crate::context::app();
+        cx.settings().agent_registry.progress.borrow_mut().remove(&id);
+        if let Err(error) = result
+            && let Some(mtm) = MainThreadMarker::new()
+        {
+            Alert::new(mtm, &tf("{} wurde nicht installiert", &[&failed]))
+                .informative(&error.0)
+                .run_modal();
+        }
+        ide_ui_agent::agents_changed();
+        super::agents_changed(&cx);
+        refresh_register(&cx);
+    });
 }
 
 /// Fetches the registry on the user's request and keeps it.
@@ -295,7 +286,7 @@ fn preset_state(
     if let Some(progress) = progress.borrow().get(preset.id).cloned() {
         return (Mark::Busy, progress, Vec::new());
     }
-    let launch = ide_ui_agent::launch_of(&AcpAgent::of_preset(preset), env, &ide_core::home());
+    let launch = ide_session::prepare::launch_of(&AcpAgent::of_preset(preset), env, &ide_core::home(), true);
     let installs = installs();
     let mut actions = Vec::new();
     let mut mark = Mark::Ready;
@@ -364,7 +355,10 @@ fn claude_state(env: &[(String, String)]) -> (Mark, String) {
 
 /// What the tab says about the registry, and what it offers.
 fn register_state(progress: &RefCell<HashMap<String, String>>) -> (String, Vec<Action>) {
-    match (progress.borrow().get("").cloned(), ide_ui_agent::cached_register()) {
+    match (
+        progress.borrow().get("").cloned(),
+        ide_session::install::cached_register(),
+    ) {
         (Some(progress), _) => (progress, Vec::new()),
         (None, Some((register, at))) => (
             tf(
@@ -385,7 +379,7 @@ fn register_state(progress: &RefCell<HashMap<String, String>>) -> (String, Vec<A
 
 /// The agents installed from the registry beyond the presets, with their versions.
 fn registry_installed() -> Vec<(String, String)> {
-    let Some((register, _)) = ide_ui_agent::cached_register() else {
+    let Some((register, _)) = ide_session::install::cached_register() else {
         return Vec::new();
     };
     let installs = installs();
@@ -734,7 +728,7 @@ fn register_rows(
 /// Opens the window with the registry's entries.
 fn show_register(cx: &AppContext, target: &AgentsSettings) {
     let mtm = target.mtm();
-    let Some((register, _)) = ide_ui_agent::cached_register() else {
+    let Some((register, _)) = ide_session::install::cached_register() else {
         return;
     };
     let registry = &cx.settings().agent_registry;

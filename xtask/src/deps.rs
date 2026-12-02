@@ -17,7 +17,6 @@ pub(crate) const HACK: &str = "ide-workspace-hack";
 const KNOWN: &[(&str, &str, &str)] = &[
     ("ide-app", "objc2_core_image", "normal"),
     ("ide-app", "objc2_user_notifications", "normal"),
-    ("ide-ui-agent", "objc2_user_notifications", "normal"),
     ("ide-ui-debug", "block2", "normal"),
     ("ide-ui-lsp", "objc2_quartz_core", "normal"),
 ];

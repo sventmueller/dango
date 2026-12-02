@@ -9,11 +9,11 @@ use objc2_foundation::NSSize;
 
 use super::{BOTTOM, Correction, TOP, TRAILING, Timeline};
 use crate::cards::{self, Ctx};
-use crate::row::TimelineRow;
+use crate::row::{Mark, TimelineRow};
 use ide_ui_common::util::{activate, main_soon};
 
 /// How many rows beyond each edge of the screen get their cards built ahead.
-const AHEAD: usize = 8;
+pub(super) const AHEAD: usize = 8;
 
 impl Timeline {
     pub(crate) fn row_height(&self, row: usize) -> f64 {
@@ -33,9 +33,17 @@ impl Timeline {
         height
     }
 
+    /// The row view of `row`: the one its entry had before, so a kept cell goes back into the view it was in.
     pub(crate) fn row_view(&self, row: usize) -> Retained<NSTableRowView> {
         let mark = cards::mark(&self.list.borrow(), row);
-        Retained::into_super(TimelineRow::new(self.mtm, mark))
+        let Some(entry) = self.entry(row) else {
+            return Retained::into_super(TimelineRow::new(self.mtm, mark));
+        };
+        let view = self
+            .kept
+            .row(entry.id, || TimelineRow::new(self.mtm, Mark::default()), in_view);
+        view.set_mark(mark);
+        Retained::into_super(view)
     }
 
     /// The card of `row` in a cell, measured; its row is corrected afterwards when the table had another height.
@@ -50,7 +58,7 @@ impl Timeline {
         }
         let leading = Self::leading(&entry);
         let running = self.live.borrow().len();
-        let card = {
+        let (card, parts) = {
             let thread = self.thread.borrow();
             let expanded = self.expanded.borrow();
             let ctx = Ctx {
@@ -65,9 +73,10 @@ impl Timeline {
                 nested: false,
                 now: SystemTime::now(),
             };
-            let (card, figures) = crate::figures::collect(|| cards::build(&ctx, &entry));
+            let ((card, figures), parts) =
+                super::inline::collect(&self.inputs, || crate::figures::collect(|| cards::build(&ctx, &entry)));
             self.figures.borrow_mut().insert(entry.id, figures);
-            card
+            (card, parts)
         };
         self.built.set(self.built.get() + 1);
         if !self.prefetching.get() {
@@ -93,10 +102,10 @@ impl Timeline {
         let height = measure(&cell, width);
         self.record_height(row, entry.id, width, before, height);
         let cell = Retained::into_super(cell);
+        self.inline.built(&entry, &cell, parts);
         // A running time only advances while its label is listed in `live`, which a card scrolled away leaves.
         if self.live.borrow().len() == running {
-            self.kept
-                .put(&entry, width, height, &cell, |cell| cell.window().is_some());
+            self.kept.put(&entry, width, height, &cell, in_view);
         }
         Some(cell)
     }
@@ -157,7 +166,7 @@ impl Timeline {
     /// screens costs more than a frame to build, so it waits for the scroll as before. While the timeline follows its
     /// end, what streams in is built as it shows, so nothing is built ahead.
     fn prefetch(&self) {
-        if self.pending.get() || self.follows() {
+        if self.backlog.is_waiting() || self.follows() {
             return;
         }
         let range = self.table.rowsInRect(self.table.visibleRect());
@@ -247,6 +256,11 @@ impl Timeline {
             column.setWidth(width);
         }
     }
+}
+
+/// Whether a kept row view or cell is in the table's view.
+fn in_view(row: Option<&Retained<TimelineRow>>, cell: Option<&Retained<NSView>>) -> bool {
+    row.is_some_and(|row| row.window().is_some()) || cell.is_some_and(|cell| cell.window().is_some())
 }
 
 /// The height `cell` needs at `width`.

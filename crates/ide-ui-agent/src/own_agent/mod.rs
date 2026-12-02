@@ -23,8 +23,18 @@ use ide_thread::ThreadId;
 
 use ide_ui_common::util::main_soon;
 
-pub(crate) use words::{destructive_text, load_error};
+pub(crate) use words::load_error;
 pub use words::{provider_error, rule_text};
+
+/// The settings of the own agent, for the app's registry of every setting.
+pub const SETTINGS: &[ide_core::settings::Declared] = &[
+    ENDPOINTS.declared(),
+    MODEL.declared(),
+    EFFORT.declared(),
+    PRICES.declared(),
+    RULES.declared(),
+    ALLOWED.declared(),
+];
 
 /// The endpoints the user added, and the addresses they gave the services, by endpoint id.
 pub(crate) const ENDPOINTS: Key<Vec<Endpoint>> =

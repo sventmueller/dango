@@ -148,7 +148,7 @@ fn timeline(root: PathBuf) {
     let Some(tab) = ide_ui_agent::open_replay(&*controller) else {
         return give_up(NAME, "an AI tab plays a recording");
     };
-    tab.feed(&super::agent_perf::history(CARDS));
+    tab.probe().feed(&super::agent_perf::history(CARDS));
     tab.select();
     check(
         "the AI tab shows 10 000 cards",

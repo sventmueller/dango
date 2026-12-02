@@ -7,7 +7,7 @@
 "Abo: Die Nutzung zählt gegen die Limits des Plans, nicht nach Tokens." = "訂閱：用量計入方案限制，而不是按 Token 計算。";
 "ACP-Register" = "ACP 登錄庫";
 "Adapter installieren …" = "安裝轉接器⋯";
-"Agenten verwalten …" = "管理代理程式⋯";
+"Agenten verwalten …" = "管理代理程式…";
 "Ablage" = "檔案";
 "Adresse von {}" = "{} 的網址";
 "Adresse …" = "網址⋯";
@@ -349,7 +349,7 @@
 "Relativen Pfad kopieren" = "拷貝相對路徑";
 "Schnell öffnen …" = "快速打開⋯";
 "Umbenennen" = "重新命名";
-"Umbenennen …" = "重新命名⋯";
+"Umbenennen …" = "重新命名…";
 "Vertrauen" = "信任";
 "Vertraust du den Dateien in „{}“?" = "你信任「{}」中的檔案嗎？";
 "„{}“ gibt es schon." = "「{}」已存在。";
@@ -1036,7 +1036,7 @@
 "Abgewiesen: Die Sandbox des Threads hat kein Netzwerk." = "已拒絕：此對話的沙盒沒有網路。";
 "Abgewiesen: Dieser Thread darf nur lesen." = "已拒絕：此對話只能讀取。";
 "Abgewiesen: {} liegt außerhalb des Projekts und der Ordner, die die Sandbox erlaubt." = "已拒絕：{} 位於專案及沙盒允許的檔案夾之外。";
-"Anbieter und Modelle …" = "供應商與模型⋯";
+"Anbieter und Modelle …" = "供應商與模型…";
 "Das Konto hat kein Guthaben oder keinen passenden Tarif" = "此帳號沒有餘額，或沒有適用的方案";
 "Das Modell hat die Antwort verweigert ({})." = "模型拒絕回答（{}）。";
 "Das Modell hat die Antwort verweigert." = "模型拒絕回答。";
@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "僅此專案，僅限我自己";
 "Programm auf diesem Mac" = "此 Mac 上的程式";
 "Projekt (.mcp.json)" = "專案（.mcp.json）";
-"Rechte" = "權限";
 "Rechte-Modus beim Start" = "啟動時的權限模式";
 "Regel hinzufügen" = "加入規則";
 "Regeln, was der Agent ohne Frage darf" = "規定代理程式無需詢問即可執行哪些操作的規則";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{} 僅在受信任的工作區中啟動。";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "無法讀取 {}，它會保持原樣，以免遺失任何已安裝的版本。";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT App 或另一個 Codex 用戶端已在此 Mac 上使用 Remote Control";
+"Arbeitsbereich nicht vertraut" = "工作區未受信任";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "工作區未受信任：未載入專案的設定、技能、hooks 和 MCP 伺服器。";
+"Arbeitsbereich vertrauen" = "信任工作區";
+"Berechtigungen" = "權限";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "ChatGPT App 或另一個 Codex 用戶端正在此 Mac 上使用 Remote Control，而 OpenAI 每台 Mac 只允許一個連線。請結束 ChatGPT App 或在其中關閉 Remote Control；之後 Codex 會自動連線。";
+"Remote Control ist auf diesem Mac schon belegt" = "此 Mac 上的 Remote Control 已被佔用";

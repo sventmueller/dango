@@ -44,7 +44,17 @@ const PARTS: &[Part] = &[
         ..Part::NONE
     },
     Part {
-        closed: ide_ui_agent::window_closed,
+        trust_changed: |cx, root| {
+            for controller in cx
+                .windows()
+                .all()
+                .iter()
+                .filter(|w| w.project_root().as_deref() == Some(root))
+            {
+                ide_ui_agent::trust_changed(&controller.handle());
+            }
+        },
+        closed: ide_ui_agent::workspace_closed,
         ..Part::NONE
     },
     Part {

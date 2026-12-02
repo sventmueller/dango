@@ -89,13 +89,13 @@ fn actions(walk: Walk, then: Then) {
     let Some(tab) = crate::selftest::agent::tab_of(walk.key) else {
         return crate::selftest::give_up_saying(walk.name, "the AI tab is open", "/compact");
     };
-    tab.type_and_send("/compact");
+    tab.probe().type_and_send("/compact");
     helpers::wait_within(
         WAIT,
         move || !walk.sent(&[r#""method":"thread/compact/start""#]).is_empty(),
         move |compacted| {
             if let Some(tab) = crate::selftest::agent::tab_of(walk.key) {
-                tab.type_and_send("/rename Shipping notes");
+                tab.probe().type_and_send("/rename Shipping notes");
             }
             helpers::wait_within(
                 WAIT,

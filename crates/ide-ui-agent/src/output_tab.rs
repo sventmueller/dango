@@ -40,7 +40,7 @@ pub(crate) struct OutputIvars {
     file: RefCell<Option<(PathBuf, u64)>>,
     /// The agent's text as shown, which the next one extends.
     text: RefCell<String>,
-    /// The number of the latest read and when it started, while it runs (E97).
+    /// The number of the latest read and when it started, while it runs.
     reads: Cell<u64>,
     reading: Cell<Option<Instant>>,
     /// Whether the next output goes to the end, as when the tab opens.
@@ -108,7 +108,7 @@ struct Look {
     agent_file: Option<PathBuf>,
     streamed: String,
     logs: Vec<PathBuf>,
-    session: Option<ide_claude::Session>,
+    session: Option<ide_session::Handle>,
 }
 
 impl OutputTab {
@@ -138,7 +138,7 @@ impl OutputTab {
     }
 
     /// Reads the output when the tab shows and the last read has answered, then waits for the next turn; it stops once
-    /// the tab or its AI tab is gone, or the task ended and was read.
+    /// the tab or its agent tab is gone, or the task ended and was read.
     fn tick(&self) {
         let Some(agent) = self.ivars().agent.upgrade() else {
             return;
@@ -160,9 +160,7 @@ impl OutputTab {
 
     /// Whether the tab is the one in front of its window: a document tab behind others keeps its window.
     fn is_shown(&self) -> bool {
-        self.window()
-            .is_some_and(|window| ide_ui_common::panel::in_front(&window))
-            && !self.isHiddenOrHasHiddenAncestor()
+        self.window().is_some_and(|window| crate::in_view::in_front(&window)) && !self.isHiddenOrHasHiddenAncestor()
     }
 
     fn look(&self, agent: &AgentTab) -> Look {
@@ -213,8 +211,8 @@ impl OutputTab {
             });
         };
         match look.session.take() {
-            Some(session) => session.task_output(&self.ivars().task).then(move |output| {
-                let text = output.map(|o| o.output).unwrap_or_else(|_| look.streamed.clone());
+            Some(session) => session.task_output(&self.ivars().task, move |output| {
+                let text = output.unwrap_or_else(|| look.streamed.clone());
                 found(text, look);
             }),
             None => found(look.streamed.clone(), look),
@@ -314,7 +312,6 @@ impl OutputTab {
         let controller = self.ivars().agent.upgrade().and_then(|agent| agent.controller());
         if let (Some(path), Some(controller)) = (path, controller) {
             controller.open_file(&path);
-            crate::host::host().reread_file(&path);
         }
     }
 }
@@ -407,7 +404,7 @@ fn text_view(mtm: MainThreadMarker, title: &str) -> (Retained<NSScrollView>, Ret
     text.setRichText(false);
     text.setUsesFindBar(true);
     text.setIncrementalSearchingEnabled(true);
-    let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
+    let size = crate::text_size::current();
     text.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
         (size - 1.0).max(9.0),
         constant!(objc2_app_kit::NSFontWeightRegular),

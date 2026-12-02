@@ -309,9 +309,9 @@ pub(crate) mod selftest {
 
     /// The text in the composer of the window's newest AI tab, then the text it takes along from outside.
     pub(crate) fn agent_draft(controller: &WindowController) -> Option<String> {
-        ide_ui_agent::of_window(controller).last().map(|tab| {
-            let mut draft = tab.composer_text();
-            for outside in tab.outside_texts() {
+        ide_ui_agent::of_workspace(controller).last().map(|tab| {
+            let mut draft = tab.probe().composer_text();
+            for outside in tab.probe().outside_texts() {
                 draft.push('\n');
                 draft.push_str(&outside);
             }
@@ -321,8 +321,8 @@ pub(crate) mod selftest {
 
     /// Whether the window's newest AI tab takes text along from outside.
     pub(crate) fn agent_has_outside(controller: &WindowController) -> bool {
-        ide_ui_agent::of_window(controller)
+        ide_ui_agent::of_workspace(controller)
             .last()
-            .is_some_and(|tab| !tab.outside_texts().is_empty())
+            .is_some_and(|tab| !tab.probe().outside_texts().is_empty())
     }
 }

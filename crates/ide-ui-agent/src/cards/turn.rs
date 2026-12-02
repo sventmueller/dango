@@ -194,7 +194,7 @@ pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool
         ));
     }
     if streaming && !ctx.nested {
-        return ui::view(&CardText::streaming(ctx.mtm, markdown, ctx.width));
+        return ui::view(&CardText::streaming(ctx.mtm, markdown, ctx.width, Tone::Primary));
     }
     if ctx.nested {
         return ui::view(&markdown_text(ctx, markdown, Tone::Primary));
@@ -245,7 +245,13 @@ pub(super) fn thought(ctx: &Ctx<'_>, id: EntryId, thought: &Thought) -> Retained
     if !open {
         return line.into_super();
     }
-    let text = markdown_text(ctx, &thought.text, Tone::Secondary);
+    let text = if thought.streaming && !ctx.nested {
+        let text = CardText::streaming(mtm, &thought.text, ctx.width, Tone::Secondary);
+        crate::timeline::inline::note_text(ctx, &text, None);
+        text
+    } else {
+        markdown_text(ctx, &thought.text, Tone::Secondary)
+    };
     ui::column(mtm, 4.0, &[&line, &text]).into_super()
 }
 

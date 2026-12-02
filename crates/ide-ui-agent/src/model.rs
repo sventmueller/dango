@@ -5,26 +5,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ide_claude::{Capabilities, PlanAnswer};
 use ide_core::explain::Explained;
-use ide_git::Checkpoint;
+use ide_session::{Offer, PlanAnswer};
+
+use crate::checkpoint::Checkpoint;
 use ide_thread::{Attachment, Change, Entry, Lane, Status, Thread, UserMessage};
 use splat_i18n::{t, tf};
 
 use super::acp::Agent;
 use super::rewind::Fork;
 use super::source::{Problem, Resume, Source};
+#[cfg(feature = "own-agent")]
 use crate::own_agent::ModelChoice;
-
-/// What the composer's menus offered, so the picked item's tag can be read.
-#[derive(Default)]
-pub(crate) struct Offered {
-    pub(crate) commands: Vec<String>,
-    pub(crate) models: Vec<String>,
-    pub(crate) efforts: Vec<String>,
-    pub(crate) modes: Vec<String>,
-    pub(crate) past: Vec<Resume>,
-}
 
 /// What an AI tab holds besides its views: its session, the turn in flight, the user's picks and what the next
 /// message takes along.
@@ -44,7 +36,6 @@ pub(crate) struct State {
     /// The checkpoint taken before each user message, by the CLI's id for the message.
     checkpoints: HashMap<String, Checkpoint>,
     turn: Turn,
-    offered: Offered,
     rewind: Rewind,
     /// The editor's selection, offered as context while the composer has the focus.
     offer: Option<Attachment>,
@@ -60,10 +51,11 @@ struct Run {
 /// again with it.
 enum Known {
     /// What the CLI offers.
-    Claude(Capabilities),
-    /// What the ACP agent and its session offer, once they said.
-    Acp(Option<ide_acp::Capabilities>),
+    Claude(Offer),
+    /// What the agent and its session offer, once they said.
+    Acp(Option<ide_thread::Capabilities>),
     /// The endpoint and model of the own agent's session.
+    #[cfg(feature = "own-agent")]
     Own(Option<ModelChoice>),
 }
 
@@ -122,15 +114,11 @@ pub(crate) struct SandboxLook {
 
 impl State {
     /// The state of a tab running `agent` before its session starts, with the user's last picks for the agent.
-    pub(crate) fn new(
-        agent: &Agent,
-        source: Source,
-        thread: Arc<Thread>,
-        choice: ide_core::settings::AgentChoice,
-    ) -> State {
+    pub(crate) fn new(agent: &Agent, source: Source, thread: Arc<Thread>, choice: crate::AgentChoice) -> State {
         let known = match agent {
-            Agent::Claude => Known::Claude(Capabilities::default()),
-            Agent::Acp(_) => Known::Acp(None),
+            Agent::Claude => Known::Claude(Offer::default()),
+            Agent::Codex | Agent::OpenCode | Agent::Acp(_) => Known::Acp(None),
+            #[cfg(feature = "own-agent")]
             Agent::Own => Known::Own(None),
         };
         State {
@@ -158,7 +146,6 @@ impl State {
                 checkpoint: None,
                 handed: None,
             },
-            offered: Offered::default(),
             rewind: Rewind::default(),
             offer: None,
         }
@@ -246,6 +233,10 @@ impl State {
         self.remote = Some(on);
     }
 
+    pub(crate) fn problem_mut(&mut self) -> &mut Option<Problem> {
+        &mut self.problem
+    }
+
     pub(crate) fn problem(&self) -> Option<&Problem> {
         self.problem.as_ref()
     }
@@ -299,15 +290,6 @@ impl State {
         &self.checkpoints
     }
 
-    pub(crate) fn offered(&self) -> &Offered {
-        &self.offered
-    }
-
-    /// What the composer's menus offer, to be set as one of them is built.
-    pub(crate) fn offered_mut(&mut self) -> &mut Offered {
-        &mut self.offered
-    }
-
     pub(crate) fn source(&self) -> &Source {
         &self.run.source
     }
@@ -352,15 +334,7 @@ impl State {
         match &mut self.run.known {
             Known::Claude(caps) => {
                 if let Some(learned) = self.run.source.capabilities() {
-                    let models = learned
-                        .models
-                        .iter()
-                        .map(|m| ide_core::settings::KnownModel {
-                            value: m.value.clone(),
-                            efforts: m.supported_effort_levels.clone(),
-                        })
-                        .collect();
-                    super::choices::remember_claude_models(models);
+                    crate::host::host().learned_models(ide_session::agents::CLAUDE, &learned.models);
                     *caps = learned;
                 }
             }
@@ -369,12 +343,13 @@ impl State {
                     *caps = Some(learned);
                 }
             }
+            #[cfg(feature = "own-agent")]
             Known::Own(_) => {}
         }
     }
 
     /// What the CLI offers, in a Claude tab.
-    pub(crate) fn claude_caps(&self) -> Option<&Capabilities> {
+    pub(crate) fn claude_caps(&self) -> Option<&Offer> {
         match &self.run.known {
             Known::Claude(caps) => Some(caps),
             _ => None,
@@ -382,7 +357,7 @@ impl State {
     }
 
     /// What the ACP agent offers, in an ACP tab once it said.
-    pub(crate) fn acp_caps(&self) -> Option<&ide_acp::Capabilities> {
+    pub(crate) fn acp_caps(&self) -> Option<&ide_thread::Capabilities> {
         match &self.run.known {
             Known::Acp(caps) => caps.as_ref(),
             _ => None,
@@ -390,6 +365,7 @@ impl State {
     }
 
     /// The endpoint and model of the own agent's session.
+    #[cfg(feature = "own-agent")]
     pub(crate) fn own_choice(&self) -> Option<&ModelChoice> {
         match &self.run.known {
             Known::Own(choice) => choice.as_ref(),
@@ -398,6 +374,7 @@ impl State {
     }
 
     /// Picks the endpoint and model the own agent's session runs with; other agents have none.
+    #[cfg(feature = "own-agent")]
     pub(crate) fn pick_own(&mut self, picked: Option<ModelChoice>) {
         if let Known::Own(choice) = &mut self.run.known {
             *choice = picked;
@@ -427,7 +404,7 @@ impl State {
 
     /// What the ACP agent offers, for the picks the user made last for it to be put on its session; once per
     /// session, as soon as it offers modes or options.
-    pub(crate) fn apply_picks(&mut self) -> Option<ide_acp::Capabilities> {
+    pub(crate) fn apply_picks(&mut self) -> Option<ide_thread::Capabilities> {
         let caps = self
             .acp_caps()
             .filter(|caps| !self.picks.applied && (!caps.modes.is_empty() || !caps.options.is_empty()))
@@ -502,6 +479,10 @@ impl State {
 
     /// Notes that the message went out now with `checkpoint` taken before it; `id` is the message's id, the agent's
     /// or the app's own.
+    #[cfg_attr(
+        not(feature = "checkpoints"),
+        expect(unreachable_code, reason = "without the feature no checkpoint exists")
+    )]
     pub(crate) fn sent(&mut self, id: Option<String>, checkpoint: Option<Checkpoint>) {
         if let Some(checkpoint) = checkpoint {
             if let Some(id) = id {
@@ -518,6 +499,7 @@ impl State {
     }
 
     /// Puts `finished` in place of the kept checkpoints whose commit is `started`.
+    #[cfg(feature = "checkpoints")]
     pub(crate) fn checkpoint_finished(&mut self, started: &ide_git::CommitId, finished: &Checkpoint) {
         for kept in self.checkpoints.values_mut() {
             if kept.commit == *started {
@@ -597,7 +579,7 @@ impl State {
             .map(|id| {
                 self.claude_caps()
                     .and_then(|caps| caps.models.iter().find(|m| m.value == id))
-                    .map_or_else(|| model_name(id), |m| m.display_name.clone())
+                    .map_or_else(|| model_name(id), |m| m.name.clone())
             })
             .unwrap_or_else(|| t("Standardmodell").to_string());
         let effort = self
@@ -663,18 +645,7 @@ pub(crate) fn modes() -> [(&'static str, &'static str, &'static str); 6] {
     ]
 }
 
-/// The name of an effort level as the composer shows it.
-pub(crate) fn effort_name(level: &str) -> String {
-    match level {
-        "minimal" => t("Minimal").to_string(),
-        "low" => t("Niedrig").to_string(),
-        "medium" => t("Mittel").to_string(),
-        "high" => t("Hoch").to_string(),
-        "xhigh" => t("Extra hoch").to_string(),
-        "max" => t("Maximal").to_string(),
-        other => other.to_string(),
-    }
-}
+pub(crate) use ide_session::words::effort_name;
 
 /// A model's id as people say it: `claude-opus-5-5` as `Opus 5.5`.
 pub(crate) fn model_name(id: &str) -> String {
@@ -723,7 +694,7 @@ mod tests {
             &Agent::Claude,
             Source::Idle,
             Arc::new(thread),
-            ide_core::settings::AgentChoice::default(),
+            crate::AgentChoice::default(),
         )
     }
 
@@ -743,8 +714,7 @@ mod tests {
         }
 
         fn start(&self, launch: ide_session::Launch) -> Result<ide_session::SessionId, ide_session::LaunchError> {
-            let rule = launch.rule();
-            self.0.borrow_mut().start(launch, rule)
+            self.0.borrow_mut().start(launch, Box::new(ide_session::UserRule))
         }
 
         fn end(&self, session: ide_session::SessionId) {

@@ -85,12 +85,7 @@ fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode:
 
 /// How `agent` starts with the login shell's environment `env` in the workspace `cwd`: its own command on the PATH
 /// outside `cwd` (E22), else the version the app installed, or in the self-test the stand-in it set.
-pub(crate) fn launch_of(
-    agent: &AcpAgent,
-    env: &[(String, String)],
-    cwd: &Path,
-    trusted: bool,
-) -> Option<ide_acp::Launch> {
+pub fn launch_of(agent: &AcpAgent, env: &[(String, String)], cwd: &Path, trusted: bool) -> Option<ide_acp::Launch> {
     let preset = register::preset(agent.id());
     #[cfg(feature = "selftest")]
     if let Some(test) = crate::stand_in::TEST_LAUNCH.lock_ignoring_poison().clone() {

@@ -38,8 +38,7 @@ pub(crate) enum Tone {
     Secondary,
 }
 
-/// `markdown` as text at `size` points, its formulas and diagrams as code. A plan keeps this text, as its comments
-/// point into it.
+/// `markdown` as text at `size` points, its formulas and diagrams as code, as a plan to approve shows it.
 pub(crate) fn render(mtm: MainThreadMarker, markdown: &str, size: f64, tone: Tone) -> Retained<NSAttributedString> {
     build(mtm, markdown, size, tone, None)
 }

@@ -28,7 +28,7 @@ pub(crate) fn start(root: PathBuf, then: fn(PathBuf)) {
         check("an AI tab with a plan opens", false, "");
         return then(root);
     };
-    tab.feed(&start_frames());
+    tab.probe().feed(&start_frames());
     tab.timeline().scroll_to_end();
     let key = tab.key;
     after(SETTLE, move || whole(root, key, then));
@@ -133,7 +133,7 @@ fn in_card(root: PathBuf, key: AgentKey, id: u64, then: fn(PathBuf)) {
             .any(|(quote, said)| !quote.trim().is_empty() && said == CARD),
         format!("{selected} characters selected, to {went}; {notes:?}"),
     );
-    tab.open_plan(id);
+    tab.probe().open_plan(id);
     after(SETTLE, move || passage(root, key, id, then));
 }
 

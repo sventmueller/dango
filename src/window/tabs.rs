@@ -207,7 +207,7 @@ impl Document {
         let four = self.four_colours.borrow().clone();
         let color = match (tint, self.kind) {
             (Some(tint), _) => tint,
-            (None, TabKind::Agent | TabKind::Plan) => ide_ui_agent::Agent::Claude.colour(),
+            (None, TabKind::Agent | TabKind::Plan) => ide_ui_agent::AgentLook::colour(&ide_ui_agent::Agent::Claude),
             (None, _) => NSColor::secondaryLabelColor(),
         };
         let points = ui_size::scaled(ICON_POINTS);

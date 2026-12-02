@@ -10,14 +10,14 @@ pub(super) fn run(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let (font, row) = tab.text_size_seen();
-    let (title, head) = tab.header_size_seen();
+    let (font, row) = tab.probe().text_size_seen();
+    let (title, head) = tab.probe().header_size_seen();
     ide_ui_agent::set_text_size(18.0);
-    let (larger_font, larger_row) = tab.text_size_seen();
-    let (larger_title, larger_head) = tab.header_size_seen();
-    ide_ui_agent::set_text_size(ide_ui_agent::CHAT_FONT_SIZE.default_value());
-    let (back_font, back_row) = tab.text_size_seen();
-    let back_head = tab.header_size_seen();
+    let (larger_font, larger_row) = tab.probe().text_size_seen();
+    let (larger_title, larger_head) = tab.probe().header_size_seen();
+    ide_ui_agent::set_text_size(ide_ui_agent::CHAT_FONT_SIZE);
+    let (back_font, back_row) = tab.probe().text_size_seen();
+    let back_head = tab.probe().header_size_seen();
     check(
         "a larger text size reaches the open AI tab's head at once, and the default gives it back",
         same_size(larger_title, 18.0)

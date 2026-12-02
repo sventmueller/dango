@@ -31,7 +31,7 @@ pub(super) fn squeezed(root: PathBuf) {
     let Some(tab) = ide_ui_agent::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.feed(&squeezed_frame(
+    tab.probe().feed(&squeezed_frame(
         "assistant",
         "msg_sq_1",
         json!([{"type": "tool_use", "id": "toolu_sq", "name": "Bash",
@@ -39,7 +39,7 @@ pub(super) fn squeezed(root: PathBuf) {
     ));
     let key = tab.key;
     helpers::wait_until(
-        move || tab_of(key).is_some_and(|t| t.inspect().rows > 0),
+        move || tab_of(key).is_some_and(|t| t.probe().inspect().rows > 0),
         move |_| squeezed_output(root, key),
     );
 }
@@ -50,7 +50,7 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let output: String = (1..=40).map(|n| format!("line {n} of the output\n")).collect();
-    tab.feed(&squeezed_frame(
+    tab.probe().feed(&squeezed_frame(
         "user",
         "msg_sq_2",
         json!([{"tool_use_id": "toolu_sq", "type": "tool_result", "content": output}]),
@@ -59,7 +59,7 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
         window.layoutIfNeeded();
         window.displayIfNeeded();
     }
-    tab.feed(&squeezed_frame(
+    tab.probe().feed(&squeezed_frame(
         "assistant",
         "msg_sq_3",
         json!([{"type": "thinking", "thinking": "Next step.", "signature": ""}]),
@@ -91,10 +91,10 @@ fn long(root: PathBuf) {
     let notices = ide_ui_agent::notifications_posted();
     let recording = long_session();
     let started = Instant::now();
-    tab.feed(&recording);
+    tab.probe().feed(&recording);
     tab.timeline().scroll_to_end();
     let fed = started.elapsed();
-    let seen = tab.inspect();
+    let seen = tab.probe().inspect();
     check(
         "a thousand entries load in under a second",
         seen.rows == 1000 && fed < Duration::from_secs(1),
@@ -117,7 +117,7 @@ fn long(root: PathBuf) {
         format!(
             "20 jumps in {} ms, {} cards built",
             scrolled.as_millis(),
-            tab.inspect().built
+            tab.probe().inspect().built
         ),
     );
     let settled = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);

@@ -509,10 +509,17 @@ impl ide_ui_agent::Host for AppHost {
         window: WorkspaceId,
         query: &str,
         limit: usize,
-        answer: Box<dyn FnOnce(Vec<ide_project::Hit>) + Send>,
+        answer: Box<dyn FnOnce(Vec<ide_ui_agent::Hit>) + Send>,
     ) {
         if let Some(c) = self::window(window_of(window)) {
-            c.query_files(query, limit, answer);
+            let found = move |hits: Vec<ide_project::Hit>| {
+                answer(
+                    hits.into_iter()
+                        .map(|hit| ide_ui_agent::Hit { path: hit.path })
+                        .collect(),
+                );
+            };
+            c.query_files(query, limit, Box::new(found));
         }
     }
 
@@ -557,24 +564,76 @@ impl ide_ui_agent::Host for AppHost {
         }
     }
 
-    fn trust(&self, folder: &Path) {
-        crate::project::trust(folder);
+    fn trust(&self, workspace: WorkspaceId, folder: &Path) {
+        match self::window(window_of(workspace)) {
+            Some(c) => crate::window::trust_folder(&c, folder),
+            None => crate::project::trust(folder),
+        }
     }
 
-    fn show_work(
-        &self,
-        window: WorkspaceId,
-        key: ide_ui_agent::AgentKey,
-        part: ide_ui_agent::work::Part,
-        anchor: &NSView,
-    ) {
-        if let Some(c) = self::window(window_of(window)) {
-            crate::activity::show_tab(&c, key, part, anchor);
-        }
+    fn post_notice(&self, _workspace: WorkspaceId, key: &str, title: &str, body: &str) {
+        ide_ui_common::notify::post(key, title, body);
+    }
+
+    fn agent_choice(&self, agent: &str) -> ide_ui_agent::AgentChoice {
+        crate::agent_tab::choice(agent)
+    }
+
+    fn remember_choice(&self, agent: &str, choice: ide_ui_agent::AgentChoice) {
+        crate::agent_tab::remember_choice(agent, choice);
+    }
+
+    fn starts_untrusted(&self) -> bool {
+        false
+    }
+
+    fn refuses_trust(&self, folder: &Path) -> bool {
+        crate::agent_tab::refuses_trust(folder)
+    }
+
+    fn learned_models(&self, agent: &str, models: &[ide_session::ModelChoice]) {
+        crate::agent_tab::learned_models(agent, models);
+    }
+
+    fn mcp_store(&self) -> std::sync::Arc<dyn ide_session::manage::McpStore> {
+        std::sync::Arc::new(crate::agent_tab::AppMcpStore)
+    }
+
+    fn tab_windows(&self, window: WorkspaceId) -> Vec<Retained<NSWindow>> {
+        <Self as workbench::WorkbenchHost>::tab_windows(self, window)
+    }
+
+    fn show_changes(&self, window: WorkspaceId) {
+        <Self as workbench::PanelsHost>::activate_panel(self, window, Panel::Git);
+    }
+
+    fn show_agents_panel(&self, window: WorkspaceId, page: &NSView, accessory: &NSView) {
+        <Self as workbench::PanelsHost>::set_panel_page(self, window, Panel::Agents, page);
+        <Self as workbench::PanelsHost>::set_panel_accessory(self, window, Panel::Agents, accessory);
     }
 
     fn reread_file(&self, path: &Path) {
         crate::editor::check_disk_below(path);
+    }
+
+    #[cfg(feature = "dictation")]
+    fn dictation(&self, mtm: MainThreadMarker) -> Option<ide_ui_agent::Dictation> {
+        Some(crate::agent_tab::dictation::mic(mtm))
+    }
+
+    #[cfg(feature = "dictation")]
+    fn dictate_into(
+        &self,
+        dictation: &ide_ui_agent::Dictation,
+        text: &objc2_app_kit::NSTextView,
+        notice: Rc<dyn Fn(&str) -> bool>,
+    ) {
+        crate::agent_tab::dictation::into(dictation, text, notice);
+    }
+
+    #[cfg(feature = "dictation")]
+    fn cancel_dictation(&self, text: &objc2_app_kit::NSTextView) -> bool {
+        crate::agent_tab::dictation::cancel(text)
     }
 }
 

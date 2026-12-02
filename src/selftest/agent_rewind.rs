@@ -18,7 +18,7 @@ pub(super) fn rewind(root: PathBuf) {
     let Some(tab) = ide_ui_agent::open_replay(&controller) else {
         return give_up(NAME, "the AI tab opens");
     };
-    tab.feed(QUESTION);
+    tab.probe().feed(QUESTION);
     let thread = tab.snapshot();
     let main = thread.entries(&ide_thread::Lane::Main);
     let prompts: Vec<(usize, u64, String)> = main
@@ -32,8 +32,8 @@ pub(super) fn rewind(root: PathBuf) {
     let Some((cut, id, text)) = prompts.get(1).cloned() else {
         return give_up_saying(NAME, "the recording has two prompts", format!("{}", prompts.len()));
     };
-    tab.rewind(id, 1);
-    let rows = tab.inspect().rows;
+    tab.probe().rewind(id, 1);
+    let rows = tab.probe().inspect().rows;
     check(
         "rewinding keeps the turns before the prompt",
         rows == cut,
@@ -41,10 +41,14 @@ pub(super) fn rewind(root: PathBuf) {
     );
     check(
         "the rewound prompt goes back into the composer",
-        tab.composer_text() == text,
-        tab.composer_text(),
+        tab.probe().composer_text() == text,
+        tab.probe().composer_text(),
     );
-    check("the rewind waits for the agent to accept it", tab.rewind_pending(), "");
+    check(
+        "the rewind waits for the agent to accept it",
+        tab.probe().rewind_pending(),
+        "",
+    );
     helpers::after(PICTURE_SETTLE, move || {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-rewind");

@@ -20,7 +20,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage, rest: &str
     open.frame.set_rows(&[rows::waiting(tab.mtm)]);
     if !rest.is_empty() {
         let set = answer(tab.mtm, open, |tab, open, result: Result<(), Explained>| match result {
-            Ok(()) => tab.refill_dialog(),
+            Ok(()) => tab.overlays.refill(tab),
             Err(why) => rows::failed(tab, open, &why.0),
         });
         return backend.set_goal(Some(rest), None, Box::new(set));
@@ -49,7 +49,7 @@ fn show(tab: &AgentTab, open: &Open, goal: Option<&Goal>) {
     }
     let field = rows::field(mtm, open, "objective", t("Was soll der Agent erreichen?"));
     let set = rows::button(mtm, open, t("Ziel setzen"), |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         let objective = open.text("objective");

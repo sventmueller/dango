@@ -1,12 +1,11 @@
-//! The size of the AI tab's text, which the user chooses in the settings; the timeline, the composer and the status
-//! line take every size of their text from it.
+//! The size of the agent tab's text, which the user chooses in the settings; the timeline, the composer and the
+//! status line take every size of their text from it.
 
 use std::cell::Cell;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
 use block2::RcBlock;
-use ide_core::settings::{Key, Settings, Sharing};
 use ide_ui_common::util::{guarded, ns};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -15,27 +14,27 @@ use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol};
 use crate::AgentTab;
 use crate::style::BODY;
 
-/// The size of running text in the AI tabs, in points; the other sizes of their text follow it.
-pub const CHAT_FONT_SIZE: Key<f64> = Key::user("chatFontSize", Sharing::Shared, || BODY);
+/// The size of running text in the agent tabs until the app sets the user's, in points.
+pub const CHAT_FONT_SIZE: f64 = BODY;
 
 /// The smallest size the settings offer.
 pub const CHAT_FONT_MIN: f64 = 10.0;
 /// The largest size the settings offer.
 pub const CHAT_FONT_MAX: f64 = 24.0;
 
-/// The notification that tells the open AI tabs that the text size changed.
+/// The notification that tells the open agent tabs that the text size changed.
 const CHANGED: &str = "IDEAgentTextSizeChanged";
 
 thread_local! {
     static SIZE: Cell<f64> = const { Cell::new(BODY) };
 }
 
-/// The text size of the AI tabs; the default until the app sets the user's, as in unit tests.
-pub(crate) fn current() -> f64 {
+/// The text size of the agent tabs; the default until the app sets the user's, as in unit tests.
+pub fn current() -> f64 {
     SIZE.with(Cell::get)
 }
 
-/// Shows the AI tabs' text at `size` points, as the settings have it; the app calls it as it starts.
+/// Shows the agent tabs' text at `size` points, as the settings have it; the app calls it as it starts.
 pub fn set_text_size(size: f64) {
     let size = valid(size);
     if SIZE.with(|shown| shown.replace(size)) != size {
@@ -66,14 +65,7 @@ pub(crate) fn follow(tab: &Rc<AgentTab>) -> Retained<ProtocolObject<dyn NSObject
     }
 }
 
-/// Takes the text size from the settings when the settings `names` that changed include it.
-pub fn settings_changed(names: &[String]) {
-    if names.iter().any(|name| name == CHAT_FONT_SIZE.declared().name) {
-        set_text_size(Settings::load_user().get(&CHAT_FONT_SIZE));
-    }
-}
-
-/// `size`, or the default where a hand-edited settings file holds something the AI tab cannot show.
+/// `size`, or the default where a hand-edited settings file holds something the agent tab cannot show.
 fn valid(size: f64) -> f64 {
     if size.is_finite() {
         size.clamp(CHAT_FONT_MIN, CHAT_FONT_MAX)

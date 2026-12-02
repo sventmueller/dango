@@ -1,36 +1,43 @@
-//! A session of the app's registry (E165) that an AI tab follows: one it did not start, such as a work order's
-//! (docs/phase-13.md, B37b, E184), or its own session on any path, which it starts there. The tab subscribes to the
-//! session's feed, whose first batch is the snapshot, hands the user's messages to the driver and answers requests
-//! through it. On an order's session the runtime hears of each such step and logs it, and closing the tab ends its
-//! feed, never the session; the tab's own session ends with the tab.
+//! A session of the registry that an agent tab follows: its own on any path, which it starts there, or one it did
+//! not start, such as a work order's (E184). The tab subscribes to the session's feed, whose first batch is the
+//! snapshot, hands the user's messages to the driver and answers requests through it. On a session it did not start
+//! the registry's owner hears of each such step, and closing the tab ends its feed, never the session; the tab's own
+//! session ends with the tab.
 
 use std::rc::Rc;
 
 use ide_core::explain::Explained;
 use ide_session::{
-    AnswerError, Batch, Driver, Launch, LaunchError, PathKind, PlanAnswer, Prompt, SessionId, SubscriberId, TurnId,
+    AnswerError, Batch, Driver, Handle, Launch, LaunchError, Offer, PathKind, PermissionAnswer, PlanAnswer, Prompt,
+    SessionId, SubscriberId, TurnId,
 };
 use ide_thread::{Answer, Thread, UserMessage};
 
-/// The app's session registry as an AI tab reaches it, by the session's id; the calls after `end` tell the runtime
-/// what the user did in an order's session, which it records for the order (E184).
+/// The registry as an agent tab reaches it, by the session's id; the calls after `end` tell the registry's owner what
+/// the user did in a session the tab did not start, which Dango records for its order (E184).
 pub trait Sessions {
     /// Runs `f` with the driver of `session`; false, without running it, once the registry let the session go.
     fn with_driver(&self, session: SessionId, f: &mut dyn FnMut(&mut Driver)) -> bool;
-    /// Starts the session `launch` describes for the user, whose requests all go to the user.
+    /// Starts the session `launch` describes, whose requests all go to the user.
     fn start(&self, launch: Launch) -> Result<SessionId, LaunchError>;
-    /// Ends the user's session `session` and lets it go; an order's session is left to its order.
+    /// Ends `session` and lets it go.
     fn end(&self, session: SessionId);
     /// The user wrote a message into `session`, which the driver queued: an intervention.
-    fn intervened(&self, session: SessionId);
-    /// The user switched the model of `session` to `model`; no change of agent (E170).
-    fn model_switched(&self, session: SessionId, model: &str);
-    /// The user answered the request `request` of `session` in the AI tab.
-    fn answered(&self, session: SessionId, request: &str);
+    fn intervened(&self, session: SessionId) {
+        let _ = session;
+    }
+    /// The user switched the model of `session` to `model`.
+    fn model_switched(&self, session: SessionId, model: &str) {
+        let _ = (session, model);
+    }
+    /// The user answered the request `request` of `session` in the agent tab.
+    fn answered(&self, session: SessionId, request: &str) {
+        let _ = (session, request);
+    }
 }
 
-/// What an AI tab attaches to: a running session of the registry, the badge that says whom it works for, and the
-/// title the tab and the AI panel show.
+/// What an agent tab attaches to: a running session of the registry, the badge that says whom it works for, and the
+/// title the tab shows.
 pub struct Attach {
     /// The session.
     pub session: SessionId,
@@ -42,17 +49,17 @@ pub struct Attach {
     pub sessions: Rc<dyn Sessions>,
 }
 
-/// An AI tab's subscription to a session of the registry.
+/// An agent tab's subscription to its session in the registry.
 #[derive(Clone)]
 pub(crate) struct Driven {
     session: SessionId,
     subscriber: SubscriberId,
-    badge: String,
     sessions: Rc<dyn Sessions>,
-    /// Whether the tab started the session for the user, so it ends with the tab and nobody logs what happens in it.
-    own: bool,
+    badge: String,
     /// The path the session takes.
     kind: PathKind,
+    /// Whether the tab started the session for the user, so it ends with the tab and nobody logs what happens in it.
+    own: bool,
 }
 
 impl Driven {
@@ -62,10 +69,10 @@ impl Driven {
         Some(Driven {
             session: attach.session,
             subscriber,
-            badge: attach.badge.clone(),
             sessions: attach.sessions.clone(),
-            own: false,
+            badge: attach.badge.clone(),
             kind,
+            own: false,
         })
     }
 
@@ -80,10 +87,10 @@ impl Driven {
         let driven = Driven {
             session,
             subscriber,
-            badge: String::new(),
             sessions: sessions.clone(),
-            own: true,
+            badge: String::new(),
             kind,
+            own: true,
         };
         let first = driven.take();
         Ok((driven, first))
@@ -102,13 +109,20 @@ impl Driven {
     }
 
     /// The registry's id of the session.
-    pub(crate) fn session(&self) -> SessionId {
+    pub(crate) fn id(&self) -> SessionId {
         self.session
     }
 
     /// The badge over the conversation.
     pub(crate) fn badge(&self) -> &str {
         &self.badge
+    }
+
+    /// Whether the session runs on another path than Claude and has not ended, such as while it opens or waits for
+    /// a sign-in.
+    pub(crate) fn runs_other_path(&self) -> bool {
+        matches!(self.kind, PathKind::Codex | PathKind::OpenCode | PathKind::Acp)
+            && self.with(|driver| !driver.is_ended()).unwrap_or(false)
     }
 
     /// The path the session takes.
@@ -126,7 +140,8 @@ impl Driven {
         self.with(|driver| driver.thread().clone())
     }
 
-    /// Whether the session takes prompts: an order's until it ended, the tab's own while its agent runs.
+    /// Whether the session takes prompts: one the tab did not start until it ended, the tab's own while its agent
+    /// runs.
     pub(crate) fn is_live(&self) -> bool {
         let own = self.own;
         self.with(|driver| {
@@ -145,67 +160,47 @@ impl Driven {
     }
 
     /// What Claude Code offers in the session, such as its models.
-    pub(crate) fn capabilities(&self) -> Option<ide_claude::Capabilities> {
-        self.with(|driver| {
-            driver
-                .session::<ide_claude::Session>()
-                .map(ide_claude::Session::capabilities)
-        })
-        .flatten()
-    }
-
-    /// The session's handle, for what only some paths offer.
-    pub(crate) fn handle(&self) -> Option<ide_session::Handle> {
-        self.with(|driver| driver.handle()).flatten()
-    }
-
-    /// What the CLI of the session offers, such as Claude Code's output styles.
-    pub(crate) fn offer(&self) -> Option<ide_session::Offer> {
+    pub(crate) fn offer(&self) -> Option<Offer> {
         self.with(|driver| driver.offer()).flatten()
     }
 
-    /// The Claude session behind the driver, for what only Claude Code does.
-    pub(crate) fn claude(&self) -> Option<ide_claude::Session> {
-        self.with(|driver| driver.session::<ide_claude::Session>().cloned())
-            .flatten()
+    /// The session's handle, for what only some paths do.
+    pub(crate) fn handle(&self) -> Option<Handle> {
+        self.with(|driver| driver.handle()).flatten()
     }
 
-    pub(crate) fn parkable_claude(&self) -> Option<ide_claude::Session> {
-        self.with(|driver| {
-            if !self.own || !driver.is_ready() || driver.is_working() {
-                return None;
-            }
-            (driver.session::<ide_claude::Session>())
-                .filter(|session| session.can_park())
-                .cloned()
-        })
-        .flatten()
-    }
-
-    /// The Codex session behind the driver, for what only Codex does.
-    pub(crate) fn codex(&self) -> Option<ide_codex::Session> {
-        self.with(|driver| driver.session::<ide_codex::Session>().cloned())
-            .flatten()
-    }
-
-    /// The OpenCode session behind the driver, for what only OpenCode does.
-    pub(crate) fn opencode(&self) -> Option<ide_opencode::Session> {
-        self.with(|driver| driver.session::<ide_opencode::Session>().cloned())
-            .flatten()
-    }
-
-    /// The ACP session behind the driver, for what only an ACP agent does.
-    pub(crate) fn acp(&self) -> Option<ide_acp::Session> {
-        self.with(|driver| driver.session::<ide_acp::Session>().cloned())
-            .flatten()
+    /// The Claude session behind the driver, while it rests and may be closed and resumed later.
+    pub(crate) fn parkable(&self) -> Option<Handle> {
+        if !self.own {
+            return None;
+        }
+        self.with(|driver| driver.parkable()).flatten()
     }
 
     /// The own agent's session behind the driver, for its profiles and settings.
+    #[cfg(feature = "own-agent")]
     pub(crate) fn own_agent(&self) -> Option<ide_agent::Session> {
         self.with(|driver| driver.own().cloned()).flatten()
     }
 
-    /// Hands `message` to the driver's queue, which sends it after the turn that runs and its checkpoint.
+    /// The modes and settings the session offers, as an ACP agent's; `None` on Claude.
+    pub(crate) fn settings(&self) -> Option<ide_thread::Capabilities> {
+        self.with(|driver| driver.settings()).flatten()
+    }
+
+    /// Switches the session to the mode `mode` of its settings.
+    pub(crate) fn set_mode(&self, mode: &str) -> Result<(), Explained> {
+        self.with(|driver| driver.set_mode(mode).map_err(Explained))
+            .unwrap_or_else(|| Err(gone()))
+    }
+
+    /// Sets the setting `option` of its settings to `value`.
+    pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
+        self.with(|driver| driver.set_option(option, value).map_err(Explained))
+            .unwrap_or_else(|| Err(gone()))
+    }
+
+    /// Hands `message` to the driver's queue, which sends it after the turn that runs.
     pub(crate) fn send(&self, message: UserMessage) -> Result<(), Explained> {
         let prompt = Prompt {
             message,
@@ -214,8 +209,7 @@ impl Driven {
         self.prompt(prompt).map(|_| ())
     }
 
-    /// Hands `prompt` to the driver, which sends it once no turn runs, after a checkpoint with its buffers; the turn
-    /// it begins.
+    /// Hands `prompt` to the driver, which sends it once no turn runs; the turn it begins.
     pub(crate) fn prompt(&self, prompt: Prompt) -> Result<TurnId, Explained> {
         match self.with(|driver| driver.send(prompt)) {
             Some(Ok(turn)) => {
@@ -248,29 +242,17 @@ impl Driven {
         self.with(|driver| driver.stop_task(task));
     }
 
-    /// Switches the session's model, which the runtime records as a model switch on an order's session (E184).
+    /// Switches the session's model, where the path can while it runs.
     pub(crate) fn set_model(&self, model: &str) {
         match self.with(|driver| driver.set_model(model)) {
             Some(Ok(())) if !self.own => self.sessions.model_switched(self.session, model),
-            Some(Err(why)) if !self.own => {
-                ide_ui_common::diag::report("switching the model of an order's session", why)
-            }
+            Some(Err(why)) => ide_core::diag::report("switching the model", why),
             _ => {}
         }
     }
 
-    /// Allows the permission request `request` once or refuses it, telling the agent `reason`.
-    pub(crate) fn answer_permission(&self, request: &str, allow: bool, reason: Option<&str>) -> Result<(), Explained> {
-        let answered = self.with(|driver| driver.answer_permission(request, allow, reason));
-        self.after_answer(request, answered)
-    }
-
     /// Answers the permission request `request` with the input the user edited and the rules to keep.
-    pub(crate) fn answer_permission_as(
-        &self,
-        request: &str,
-        answer: ide_claude::PermissionAnswer,
-    ) -> Result<(), Explained> {
+    pub(crate) fn answer_permission_as(&self, request: &str, answer: PermissionAnswer) -> Result<(), Explained> {
         let answered = self.with(|driver| driver.answer_permission_as(request, answer));
         self.after_answer(request, answered)
     }
@@ -293,6 +275,12 @@ impl Driven {
         self.after_answer(request, answered)
     }
 
+    /// Allows the permission request `request` once or refuses it, telling the agent `reason`.
+    pub(crate) fn answer_permission(&self, request: &str, allow: bool, reason: Option<&str>) -> Result<(), Explained> {
+        let answered = self.with(|driver| driver.answer_permission(request, allow, reason));
+        self.after_answer(request, answered)
+    }
+
     fn after_answer(&self, request: &str, answered: Option<Result<(), AnswerError>>) -> Result<(), Explained> {
         match answered {
             Some(Ok(())) => {
@@ -306,7 +294,7 @@ impl Driven {
         }
     }
 
-    /// Leaves the session: the tab's own ends, an order's runs on without the tab's feed.
+    /// Leaves the session: the tab's own ends, one it did not start runs on without the tab's feed.
     pub(crate) fn leave(&self) {
         if self.own {
             self.sessions.end(self.session);
@@ -356,5 +344,5 @@ fn subscribe(sessions: &dyn Sessions, session: SessionId) -> Option<(SubscriberI
 
 /// Why a call did not reach the session: it has ended.
 pub(crate) fn gone() -> Explained {
-    Explained::of(&ide_claude::SessionError::Closed)
+    ide_session::words::gone()
 }

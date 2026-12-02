@@ -505,7 +505,7 @@ fn second_made(root: PathBuf, ok: bool) {
             let tree = tree();
             ide_ui_agent::all()
                 .into_iter()
-                .any(|tab| tab.cwd() == tree && tab.is_live())
+                .any(|tab| tab.cwd() == tree && tab.probe().is_live())
         },
         second_live,
     );
@@ -521,7 +521,7 @@ fn second_live(root: PathBuf, ok: bool) {
         .into_iter()
         .find(|t| t.path == path)
         .map(|t| ide_ui_agent::Agent::of_thread(&t.agent).name().to_string());
-    let name = tab.map(|tab| tab.agent_name()).unwrap_or_default();
+    let name = tab.map(|tab| tab.probe().agent_name()).unwrap_or_default();
     check(
         "a worktree thread runs the ACP agent picked for it, whose session opens in the worktree",
         ok && name == "Codex" && noted.as_deref() == Some("Codex"),

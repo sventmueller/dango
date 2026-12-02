@@ -154,7 +154,7 @@ pub(crate) fn agent_id_of(index: &ThreadIndex, resume: &Resume) -> String {
         .and_then(|id| index.get(id))
         .map(|entry| entry.agent.clone())
         .or_else(|| resume.agent.clone())
-        .unwrap_or_else(|| ide_claude::AGENT.to_string())
+        .unwrap_or_else(|| ide_session::agents::CLAUDE.to_string())
 }
 
 /// Reads the past sessions of `cwd` into `state` in the background, or once more after the reading under way.

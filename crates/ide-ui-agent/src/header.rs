@@ -1,4 +1,4 @@
-//! The head of the AI tab: the session's title, then Remote Control, the focus view, the session's subagents and
+//! The head of the agent tab: the session's title, then Remote Control, the focus view, the session's subagents and
 //! background processes, bookmark, history and a new session.
 
 use objc2::rc::Retained;
@@ -76,7 +76,7 @@ pub(crate) enum Remote {
     Off,
     /// It connects.
     Connecting,
-    /// Codex's is on, and the session moves to the shared server once the agent is done (E148).
+    /// The current turn must finish before the session moves to the daemon.
     Moving,
     /// The phone reaches the session.
     Connected,
@@ -85,14 +85,15 @@ pub(crate) enum Remote {
 }
 
 impl Remote {
-    /// The button for Claude's `remote`.
-    pub(crate) fn of_claude(remote: &ide_claude::RemoteControl) -> Remote {
+    /// The button for the session's `remote`.
+    pub(crate) fn of(remote: &ide_session::RemoteControl) -> Remote {
+        use ide_session::RemoteControl;
         match remote {
-            ide_claude::RemoteControl::Unavailable => Remote::Hidden,
-            ide_claude::RemoteControl::Off => Remote::Off,
-            ide_claude::RemoteControl::Connecting => Remote::Connecting,
-            ide_claude::RemoteControl::Connected(_) => Remote::Connected,
-            ide_claude::RemoteControl::Failed(why) => Remote::Failed(why.clone()),
+            RemoteControl::Unavailable => Remote::Hidden,
+            RemoteControl::Off => Remote::Off,
+            RemoteControl::Connecting => Remote::Connecting,
+            RemoteControl::Connected(_) => Remote::Connected,
+            RemoteControl::Failed(why) | RemoteControl::Taken(why) => Remote::Failed(why.clone()),
         }
     }
 }
@@ -102,7 +103,7 @@ impl Remote {
 pub(crate) enum Reach {
     /// Claude's, for this session, on the phone and on claude.ai.
     Claude,
-    /// Codex's, for every Codex session of the Mac, in Codex on the phone (E148).
+    /// Codex's, for every Codex session of the Mac, in Codex on the phone.
     Codex,
 }
 
@@ -227,7 +228,7 @@ impl Header {
         header
     }
 
-    /// Shows the title, the badge and every button at the text size the user chose for the AI tab, with the room and
+    /// Shows the title, the badge and every button at the text size the user chose for the agent tab, with the room and
     /// height around them in proportion.
     pub(crate) fn text_size_changed(&self) {
         self.title.setFont(Some(&style::bold(style::chat(style::BODY))));
@@ -335,14 +336,14 @@ impl Header {
         }
     }
 
+    pub(crate) fn set_title(&self, title: &str) {
+        self.title.setStringValue(&ns(title));
+    }
+
     /// Shows `badge` beside the title, such as "Auftrag CSV-Export · Builder", or none.
     pub(crate) fn set_badge(&self, badge: Option<&str>) {
         self.badge.setStringValue(&ns(badge.unwrap_or_default()));
         self.badge.setHidden(badge.is_none());
-    }
-
-    pub(crate) fn set_title(&self, title: &str) {
-        self.title.setStringValue(&ns(title));
     }
 
     /// Marks the focus view as on or off.

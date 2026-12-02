@@ -116,360 +116,364 @@ fn sandbox_effect() -> String {
     t("Dateien, Webabrufe und Befehle bleiben im Projekt und den erlaubten Ordnern, ohne Netzwerk").to_string()
 }
 
-impl AgentTab {
-    /// Starts the session on a thread of its own, as it waits for the login shell's environment and reads a stored
-    /// conversation: anew, or from the store when the thread is opened again. The model is the tab's choice, the
-    /// stored thread's, else the default for new threads.
-    pub(super) fn start_own(&self) {
-        let chosen = self
-            .state
-            .borrow()
-            .own_choice()
-            .cloned()
-            .or_else(|| picked_model(self.agent.id()));
-        let (key, cwd, thread_id) = (self.key, self.cwd.clone(), self.thread_id.clone());
-        let sandbox = self.state.borrow().sandbox();
-        let diagnostics = crate::host::host().agent_diagnostics(&cwd);
-        if let Err(why) = ide_ui_common::util::spawn("own-agent-start", move || {
-            let store = own_agent::store_path(&thread_id);
-            let stored = store.exists().then(|| ide_agent::store::load(&store));
-            let choice = chosen
-                .or_else(|| {
-                    let stored = stored.as_ref()?.as_ref().ok()?;
-                    (!stored.model.is_empty()).then(|| ModelChoice {
-                        endpoint: stored.endpoint.clone(),
-                        model: stored.model.clone(),
-                    })
+/// Starts the session on a thread of its own, as it waits for the login shell's environment and reads a stored
+/// conversation: anew, or from the store when the thread is opened again. The model is the tab's choice, the
+/// stored thread's, else the default for new threads.
+pub(crate) fn start_own(tab: &AgentTab) {
+    let chosen = tab
+        .state
+        .borrow()
+        .own_choice()
+        .cloned()
+        .or_else(|| picked_model(tab.agent.id()));
+    let (key, cwd, thread_id) = (tab.key, tab.cwd.clone(), tab.thread_id.clone());
+    let sandbox = tab.state.borrow().sandbox();
+    let diagnostics = crate::host::host().agent_diagnostics(&cwd);
+    if let Err(why) = ide_ui_common::util::spawn("own-agent-start", move || {
+        let store = own_agent::store_path(&thread_id);
+        let stored = store.exists().then(|| ide_agent::store::load(&store));
+        let choice = chosen
+            .or_else(|| {
+                let stored = stored.as_ref()?.as_ref().ok()?;
+                (!stored.model.is_empty()).then(|| ModelChoice {
+                    endpoint: stored.endpoint.clone(),
+                    model: stored.model.clone(),
                 })
-                .or_else(own_agent::default_choice);
-            let prepared = choice.clone().map(|choice| {
-                let config = own_agent::config(thread_id, &cwd, &choice, sandbox, diagnostics)?;
-                let stored = stored.transpose().map_err(|e| Explained(own_agent::load_error(&e)))?;
-                Ok((config, stored))
-            });
-            let git = crate::host::host().git();
-            main_soon(move || {
-                if let Some(tab) = super::get(key) {
-                    tab.launch_own(choice, prepared, git);
-                }
-            });
-        }) {
-            self.start_failed(Problem::Start(why.0));
-        }
-    }
-
-    /// Starts the session `prepared` describes in the app's registry: its configuration, and the conversation its
-    /// store kept, which it continues; the registry takes the checkpoint before each message with `git` (I6).
-    fn launch_own(&self, choice: Option<ModelChoice>, prepared: Option<Result<Prepared, Explained>>, git: Option<Git>) {
-        let (config, stored) = match prepared {
-            Some(Ok(prepared)) => prepared,
-            Some(Err(Explained(why))) => {
-                return self.start_failed(Problem::Start(why));
-            }
-            None => {
-                return self.start_failed(Problem::NoModel);
-            }
-        };
-        let Some(sessions) = self.sessions.clone() else {
-            return self.start_failed(Problem::Start(String::new()));
-        };
-        let path = match stored {
-            Some(stored) => AgentPath::OwnStored(Box::new(config), Box::new(stored)),
-            None => AgentPath::Own(Box::new(config)),
-        };
-        let thread = ide_thread::Thread::new(self.thread_id.clone(), self.agent.id(), &self.cwd);
-        let mut launch = Launch::new(path, &self.cwd, Vec::new(), UserChoices::default());
-        launch.thread = Some(thread);
-        launch.git = git;
-        let (driven, first) = match Driven::start(&sessions, launch) {
-            Ok(started) => started,
-            Err(LaunchError::Start(why)) => return self.start_failed(Problem::Start(why)),
-            Err(other) => return self.start_failed(Problem::Start(other.to_string())),
-        };
-        let session = driven.own_agent();
-        if let Some(session) = &session {
-            apply_choice(session, &super::choices::of(self.agent.id()));
-        }
-        let snapshot = session
-            .map(|s| std::sync::Arc::new(s.snapshot()))
-            .or(first.map(|batch| batch.thread));
-        self.state.borrow_mut().pick_own(choice);
-        self.run_session(driven);
-        if let Some(snapshot) = snapshot {
-            self.absorb(snapshot, &[Change::Cleared]);
-        }
-    }
-
-    /// The pills, the placeholder and the send button, as the state is.
-    pub(super) fn refresh_own_composer(&self) {
-        self.refresh_own_pills();
-        let state = self.state.borrow();
-        let placeholder = if state.is_sending() {
-            t("Sicherungspunkt wird angelegt …").to_string()
-        } else {
-            t("⌘Esc zum Fokussieren oder Verlassen").to_string()
-        };
-        self.composer.set_placeholder(&placeholder);
-        drop(state);
-        self.refresh_send(&self.composer.text());
-    }
-
-    /// The model, mode and sandbox pills, and the warning of a thread that allows everything without a sandbox.
-    fn refresh_own_pills(&self) {
-        let state = self.state.borrow();
-        let model = state
-            .thread()
-            .model()
-            .map(str::to_string)
-            .or_else(|| state.own_choice().map(|c| c.model.clone()))
-            .unwrap_or_else(|| t("Kein Modell").to_string());
-        let pill = match state.thread().effort() {
-            Some(effort) => tf("{} · {}", &[&model, effort]),
-            None => model,
-        };
-        self.composer.model.setTitle(&ns(&pill));
-        self.composer.model.setEnabled(true);
-        let policy = state.source().own_agent().map(|session| session.policy());
-        let (profile, approval) = policy
-            .as_ref()
-            .map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
-        let (title, symbol) = if profile == Profile::Ask {
-            (t("Nur fragen").to_string(), "eye")
-        } else {
-            approvals()
-                .iter()
-                .find(|(a, _, _)| *a == approval)
-                .map_or((t("Manuell").to_string(), "hand.raised"), |(_, name, symbol)| {
-                    ((*name).to_string(), *symbol)
-                })
-        };
-        self.composer.mode.setTitle(&ns(&title));
-        self.composer.mode.setEnabled(true);
-        self.composer
-            .mode
-            .setImage(ide_ui_common::util::symbol(symbol, &title).as_deref());
-        let (symbol, tint, tip) = if state.sandbox() {
-            (
-                "checkmark.shield.fill",
-                NSColor::systemGreenColor(),
-                tf("Sandbox an: {}", &[&sandbox_effect()]),
-            )
-        } else {
-            (
-                "shield.slash",
-                NSColor::secondaryLabelColor(),
-                tf("Sandbox aus; eingeschaltet gilt: {}", &[&sandbox_effect()]),
-            )
-        };
-        self.composer.sandbox.setEnabled(true);
-        self.composer
-            .sandbox
-            .setImage(ide_ui_common::util::symbol(symbol, &tip).as_deref());
-        self.composer.sandbox.setContentTintColor(Some(&tint));
-        self.composer.sandbox.setToolTip(Some(&ns(&tip)));
-    }
-
-    /// The model pill's menu: the endpoint's models as last loaded, then the effort levels.
-    pub(super) fn own_model_items(&self) -> Retained<NSMenu> {
-        let menu = NSMenu::new(self.mtm);
-        menu.setAutoenablesItems(false);
-        let choice = self.state.borrow().own_choice().cloned();
-        let mut offered = Vec::new();
-        for endpoint in own_agent::endpoints().into_iter().filter(own_agent::usable) {
-            let models = own_agent::models(&endpoint.id);
-            let current = choice
-                .as_ref()
-                .filter(|c| c.endpoint == endpoint.id)
-                .map(|c| c.model.clone());
-            let shown: Vec<String> = if models.is_empty() {
-                current.clone().into_iter().collect()
-            } else {
-                models.iter().map(|m| m.id.clone()).collect()
-            };
-            if shown.is_empty() {
-                continue;
-            }
-            let heading = self.menu_item(&menu, &endpoint.name, sel_pick_model(), -1);
-            heading.setEnabled(false);
-            for model in shown {
-                let tag = isize::try_from(offered.len()).unwrap_or(-1);
-                let entry = self.menu_item(&menu, &model, sel_pick_model(), tag);
-                if current.as_deref() == Some(model.as_str()) {
-                    entry.setState(objc2_app_kit::NSControlStateValueOn);
-                }
-                offered.push(format!("{}\u{1f}{model}", endpoint.id));
-            }
-            menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(self.mtm));
-        }
-        let effort = self.state.borrow().thread().effort().map(str::to_string);
-        let heading = self.menu_item(&menu, t("Denktiefe"), sel_pick_effort(), -1);
-        heading.setEnabled(false);
-        let mut efforts = vec![String::new()];
-        efforts.extend(own_agent::EFFORTS.iter().map(|e| (*e).to_string()));
-        for (n, level) in efforts.iter().enumerate() {
-            let title = if level.is_empty() {
-                t("Wie der Anbieter")
-            } else {
-                level.as_str()
-            };
-            let entry = self.menu_item(&menu, title, sel_pick_effort(), isize::try_from(n).unwrap_or(-1));
-            if effort.as_deref().unwrap_or("") == level {
-                entry.setState(objc2_app_kit::NSControlStateValueOn);
-            }
-        }
-        {
-            let mut state = self.state.borrow_mut();
-            state.offered_mut().models = offered;
-            state.offered_mut().efforts = efforts;
-        }
-        menu
-    }
-
-    pub(super) fn own_pick_model(&self, index: usize) {
-        let Some(picked) = self.state.borrow().offered().models.get(index).cloned() else {
-            return;
-        };
-        let Some((endpoint, model)) = picked.split_once('\u{1f}') else {
-            return;
-        };
-        let choice = ModelChoice {
-            endpoint: endpoint.to_string(),
-            model: model.to_string(),
-        };
-        let same_endpoint = self
-            .state
-            .borrow()
-            .own_choice()
-            .is_some_and(|c| c.endpoint == choice.endpoint);
-        self.state.borrow_mut().pick_own(Some(choice.clone()));
-        super::choices::remember(self.agent.id(), |remembered| remembered.model = Some(picked.clone()));
-        let session = self.state.borrow().source().own_agent();
-        match session {
-            Some(session) if same_endpoint => {
-                let listed = own_agent::models(endpoint).into_iter().find(|m| m.id == model);
-                session.set_model(
-                    model,
-                    listed.as_ref().and_then(|m| m.price),
-                    listed.and_then(|m| m.context),
-                );
-                self.refresh_composer();
-            }
-            _ => self.restart_own(),
-        }
-    }
-
-    pub(super) fn own_pick_effort(&self, index: usize) {
-        let Some(level) = self.state.borrow().offered().efforts.get(index).cloned() else {
-            return;
-        };
-        if let Some(session) = self.state.borrow().source().own_agent() {
-            session.set_effort(Some(level.as_str()).filter(|l| !l.is_empty()));
-        }
-        super::choices::remember(self.agent.id(), |choice| {
-            choice.effort = Some(level.clone()).filter(|l| !l.is_empty());
+            })
+            .or_else(own_agent::default_choice);
+        let prepared = choice.clone().map(|choice| {
+            let config = own_agent::config(thread_id, &cwd, &choice, sandbox, diagnostics)?;
+            let stored = stored.transpose().map_err(|e| Explained(own_agent::load_error(&e)))?;
+            Ok((config, stored))
         });
-        self.refresh_composer();
+        let git = crate::host::host().git();
+        main_soon(move || {
+            if let Some(tab) = super::get(key) {
+                crate::own::launch_own(&tab, choice, prepared, git);
+            }
+        });
+    }) {
+        tab.start_failed(Problem::Start(why.0));
     }
+}
 
-    /// Starts the session again, as another endpoint or the sandbox needs; the conversation goes on from its store.
-    fn restart_own(&self) {
-        if self.state.borrow().status() != ide_thread::Status::Idle {
-            return;
+/// Starts the session `prepared` describes in the app's registry: its configuration, and the conversation its
+/// store kept, which it continues; the registry takes the checkpoint before each message with `git` (I6).
+pub(crate) fn launch_own(
+    tab: &AgentTab,
+    choice: Option<ModelChoice>,
+    prepared: Option<Result<Prepared, Explained>>,
+    git: Option<Git>,
+) {
+    let (config, stored) = match prepared {
+        Some(Ok(prepared)) => prepared,
+        Some(Err(Explained(why))) => {
+            return tab.start_failed(Problem::Start(why));
         }
-        let source = self.state.borrow_mut().end();
-        source.end();
-        self.start();
+        None => {
+            return tab.start_failed(Problem::NoModel);
+        }
+    };
+    let Some(sessions) = tab.launcher.sessions().cloned() else {
+        return tab.start_failed(Problem::Start(String::new()));
+    };
+    let path = match stored {
+        Some(stored) => AgentPath::OwnStored(Box::new(config), Box::new(stored)),
+        None => AgentPath::Own(Box::new(config)),
+    };
+    let thread = ide_thread::Thread::new(tab.thread_id.clone(), tab.agent.id(), &tab.cwd);
+    let mut launch = Launch::new(path, &tab.cwd, Vec::new(), UserChoices::default());
+    launch.thread = Some(thread);
+    launch.git = git;
+    let (driven, first) = match Driven::start(&sessions, launch) {
+        Ok(started) => started,
+        Err(LaunchError::Start(why)) => return tab.start_failed(Problem::Start(why)),
+        Err(other) => return tab.start_failed(Problem::Start(other.to_string())),
+    };
+    let session = driven.own_agent();
+    if let Some(session) = &session {
+        apply_choice(session, &super::choices::of(tab.agent.id()));
     }
+    let snapshot = session
+        .map(|s| std::sync::Arc::new(s.snapshot()))
+        .or(first.map(|batch| batch.thread));
+    tab.state.borrow_mut().pick_own(choice);
+    tab.launcher.run(tab, driven);
+    if let Some(snapshot) = snapshot {
+        tab.absorb(snapshot, &[Change::Cleared]);
+    }
+}
 
-    /// The mode pill's menu: the profile, then how much runs without asking.
-    pub(super) fn own_mode_items(&self) -> Retained<NSMenu> {
-        let menu = NSMenu::new(self.mtm);
-        menu.setAutoenablesItems(false);
-        let policy = self.state.borrow().source().own_agent().map(|session| session.policy());
-        let (profile, approval) = policy.map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
-        let mut modes = Vec::new();
-        for (n, (item, title, symbol)) in [
-            (Profile::Ask, t("Nur fragen"), "eye"),
-            (Profile::Write, t("Schreiben"), "square.and.pencil"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let entry = self.menu_item(&menu, title, sel_pick_mode(), isize::try_from(n).unwrap_or(-1));
-            entry.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
-            if item == profile {
+/// The pills, the placeholder and the send button, as the state is.
+pub(crate) fn refresh_own_composer(tab: &AgentTab) {
+    crate::own::refresh_own_pills(tab);
+    let state = tab.state.borrow();
+    let placeholder = if state.is_sending() {
+        t("Sicherungspunkt wird angelegt …").to_string()
+    } else {
+        t("⌘Esc zum Fokussieren oder Verlassen").to_string()
+    };
+    tab.composer.set_placeholder(&placeholder);
+    drop(state);
+    tab.refresh_send(&tab.composer.text());
+}
+
+/// The model, mode and sandbox pills, and the warning of a thread that allows everything without a sandbox.
+pub(crate) fn refresh_own_pills(tab: &AgentTab) {
+    let state = tab.state.borrow();
+    let model = state
+        .thread()
+        .model()
+        .map(str::to_string)
+        .or_else(|| state.own_choice().map(|c| c.model.clone()))
+        .unwrap_or_else(|| t("Kein Modell").to_string());
+    let pill = match state.thread().effort() {
+        Some(effort) => tf("{} · {}", &[&model, effort]),
+        None => model,
+    };
+    tab.composer.model.setTitle(&ns(&pill));
+    tab.composer.model.setEnabled(true);
+    let policy = state.source().own_agent().map(|session| session.policy());
+    let (profile, approval) = policy
+        .as_ref()
+        .map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
+    let (title, symbol) = if profile == Profile::Ask {
+        (t("Nur fragen").to_string(), "eye")
+    } else {
+        approvals()
+            .iter()
+            .find(|(a, _, _)| *a == approval)
+            .map_or((t("Manuell").to_string(), "hand.raised"), |(_, name, symbol)| {
+                ((*name).to_string(), *symbol)
+            })
+    };
+    tab.composer.mode.setTitle(&ns(&title));
+    tab.composer.mode.setEnabled(true);
+    tab.composer
+        .mode
+        .setImage(ide_ui_common::util::symbol(symbol, &title).as_deref());
+    let (symbol, tint, tip) = if state.sandbox() {
+        (
+            "checkmark.shield.fill",
+            NSColor::systemGreenColor(),
+            tf("Sandbox an: {}", &[&sandbox_effect()]),
+        )
+    } else {
+        (
+            "shield.slash",
+            NSColor::secondaryLabelColor(),
+            tf("Sandbox aus; eingeschaltet gilt: {}", &[&sandbox_effect()]),
+        )
+    };
+    tab.composer.sandbox.setEnabled(true);
+    tab.composer
+        .sandbox
+        .setImage(ide_ui_common::util::symbol(symbol, &tip).as_deref());
+    tab.composer.sandbox.setContentTintColor(Some(&tint));
+    tab.composer.sandbox.setToolTip(Some(&ns(&tip)));
+}
+
+/// The model pill's menu: the endpoint's models as last loaded, then the effort levels.
+pub(crate) fn own_model_items(tab: &AgentTab) -> Retained<NSMenu> {
+    let menu = NSMenu::new(tab.mtm);
+    menu.setAutoenablesItems(false);
+    let choice = tab.state.borrow().own_choice().cloned();
+    let mut offered = Vec::new();
+    for endpoint in own_agent::endpoints().into_iter().filter(own_agent::usable) {
+        let models = own_agent::models(&endpoint.id);
+        let current = choice
+            .as_ref()
+            .filter(|c| c.endpoint == endpoint.id)
+            .map(|c| c.model.clone());
+        let shown: Vec<String> = if models.is_empty() {
+            current.clone().into_iter().collect()
+        } else {
+            models.iter().map(|m| m.id.clone()).collect()
+        };
+        if shown.is_empty() {
+            continue;
+        }
+        let heading = crate::menus::menu_item(tab, &menu, &endpoint.name, sel_pick_model(), -1);
+        heading.setEnabled(false);
+        for model in shown {
+            let tag = isize::try_from(offered.len()).unwrap_or(-1);
+            let entry = crate::menus::menu_item(tab, &menu, &model, sel_pick_model(), tag);
+            if current.as_deref() == Some(model.as_str()) {
                 entry.setState(objc2_app_kit::NSControlStateValueOn);
             }
-            modes.push(if item == Profile::Ask { "ask" } else { "write" }.to_string());
+            offered.push(format!("{}\u{1f}{model}", endpoint.id));
         }
-        menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(self.mtm));
-        for (item, title, symbol) in approvals() {
-            let entry = self.menu_item(
-                &menu,
-                title,
-                sel_pick_mode(),
-                isize::try_from(modes.len()).unwrap_or(-1),
+        menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
+    }
+    let effort = tab.state.borrow().thread().effort().map(str::to_string);
+    let heading = crate::menus::menu_item(tab, &menu, t("Denktiefe"), sel_pick_effort(), -1);
+    heading.setEnabled(false);
+    let mut efforts = vec![String::new()];
+    efforts.extend(own_agent::EFFORTS.iter().map(|e| (*e).to_string()));
+    for (n, level) in efforts.iter().enumerate() {
+        let title = if level.is_empty() {
+            t("Wie der Anbieter")
+        } else {
+            level.as_str()
+        };
+        let entry = crate::menus::menu_item(tab, &menu, title, sel_pick_effort(), isize::try_from(n).unwrap_or(-1));
+        if effort.as_deref().unwrap_or("") == level {
+            entry.setState(objc2_app_kit::NSControlStateValueOn);
+        }
+    }
+    {
+        let mut menus = tab.menus.offered_mut();
+        menus.models = offered;
+        menus.efforts = efforts;
+    }
+    menu
+}
+
+pub(crate) fn own_pick_model(tab: &AgentTab, index: usize) {
+    let Some(picked) = tab.menus.offered().models.get(index).cloned() else {
+        return;
+    };
+    let Some((endpoint, model)) = picked.split_once('\u{1f}') else {
+        return;
+    };
+    let choice = ModelChoice {
+        endpoint: endpoint.to_string(),
+        model: model.to_string(),
+    };
+    let same_endpoint = tab
+        .state
+        .borrow()
+        .own_choice()
+        .is_some_and(|c| c.endpoint == choice.endpoint);
+    tab.state.borrow_mut().pick_own(Some(choice.clone()));
+    super::choices::remember(tab.agent.id(), |remembered| remembered.model = Some(picked.clone()));
+    let session = tab.state.borrow().source().own_agent();
+    match session {
+        Some(session) if same_endpoint => {
+            let listed = own_agent::models(endpoint).into_iter().find(|m| m.id == model);
+            session.set_model(
+                model,
+                listed.as_ref().and_then(|m| m.price),
+                listed.and_then(|m| m.context),
             );
-            entry.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
-            entry.setEnabled(profile == Profile::Write);
-            if item == approval {
-                entry.setState(objc2_app_kit::NSControlStateValueOn);
-            }
-            modes.push(ide_agent::session::mode_id(item).to_string());
+            tab.refresh_composer();
         }
-        self.state.borrow_mut().offered_mut().modes = modes;
-        menu
+        _ => crate::own::restart_own(tab),
     }
+}
 
-    pub(super) fn own_pick_mode(&self, index: usize) {
-        let Some(mode) = self.state.borrow().offered().modes.get(index).cloned() else {
-            return;
-        };
-        if let Some(session) = self.state.borrow().source().own_agent() {
-            match mode.as_str() {
-                "ask" => session.set_profile(Profile::Ask),
-                "write" => session.set_profile(Profile::Write),
-                "edits" => session.set_approval(Approval::Edits),
-                "all" => session.set_approval(Approval::All),
-                _ => session.set_approval(Approval::Manual),
-            }
-            let policy = session.policy();
-            super::choices::remember(self.agent.id(), |choice| {
-                choice.mode = Some(mode_of(policy.profile, policy.approval));
-            });
-        }
-        self.refresh_composer();
+pub(crate) fn own_pick_effort(tab: &AgentTab, index: usize) {
+    let Some(level) = tab.menus.offered().efforts.get(index).cloned() else {
+        return;
+    };
+    if let Some(session) = tab.state.borrow().source().own_agent() {
+        session.set_effort(Some(level.as_str()).filter(|l| !l.is_empty()));
     }
+    super::choices::remember(tab.agent.id(), |choice| {
+        choice.effort = Some(level.clone()).filter(|l| !l.is_empty());
+    });
+    tab.refresh_composer();
+}
 
-    /// The sandbox switch: it takes effect with the next tool call, also in a running turn.
-    pub(super) fn own_toggle_sandbox(&self) {
-        let on = self.state.borrow_mut().toggle_sandbox();
-        if let Some(session) = self.state.borrow().source().own_agent() {
-            session.set_sandbox(on);
-        }
-        self.refresh_composer();
+/// Starts the session again, as another endpoint or the sandbox needs; the conversation goes on from its store.
+pub(crate) fn restart_own(tab: &AgentTab) {
+    if tab.state.borrow().status() != ide_thread::Status::Idle {
+        return;
     }
+    let source = tab.state.borrow_mut().end();
+    source.end();
+    tab.launcher.start(tab);
+}
 
-    /// Answers permission request `id`: allowing once, allowing always with the rule it offers, or refusing.
-    pub(super) fn own_permission(&self, id: u64, what: u8) {
-        let Some(entry) = self.entry(id) else { return };
-        let EntryKind::PermissionRequest(request) = &entry.kind else {
-            return;
-        };
-        if request.state != RequestState::Pending {
-            return;
+/// The mode pill's menu: the profile, then how much runs without asking.
+pub(crate) fn own_mode_items(tab: &AgentTab) -> Retained<NSMenu> {
+    let menu = NSMenu::new(tab.mtm);
+    menu.setAutoenablesItems(false);
+    let policy = tab.state.borrow().source().own_agent().map(|session| session.policy());
+    let (profile, approval) = policy.map_or((Profile::Write, Approval::Manual), |p| (p.profile, p.approval));
+    let mut modes = Vec::new();
+    for (n, (item, title, symbol)) in [
+        (Profile::Ask, t("Nur fragen"), "eye"),
+        (Profile::Write, t("Schreiben"), "square.and.pencil"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let entry = crate::menus::menu_item(tab, &menu, title, sel_pick_mode(), isize::try_from(n).unwrap_or(-1));
+        entry.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
+        if item == profile {
+            entry.setState(objc2_app_kit::NSControlStateValueOn);
         }
-        let wanted = |option: &PermissionOption| match what {
-            ALLOW_ONCE => *option == PermissionOption::AllowOnce,
-            ALLOW_ALWAYS => matches!(option, PermissionOption::AllowAlways { .. }),
-            _ => *option == PermissionOption::Deny,
-        };
-        let option = request.options.iter().position(wanted);
-        let session = self.state.borrow().source().tab_session().cloned();
-        let result = session.map(|driven| driven.answer_option(&request.request_id, option));
-        if let Some(Err(error)) = result {
-            ide_ui_common::diag::report("answering a permission request", &error);
+        modes.push(if item == Profile::Ask { "ask" } else { "write" }.to_string());
+    }
+    menu.addItem(&objc2_app_kit::NSMenuItem::separatorItem(tab.mtm));
+    for (item, title, symbol) in approvals() {
+        let entry = crate::menus::menu_item(
+            tab,
+            &menu,
+            title,
+            sel_pick_mode(),
+            isize::try_from(modes.len()).unwrap_or(-1),
+        );
+        entry.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
+        entry.setEnabled(profile == Profile::Write);
+        if item == approval {
+            entry.setState(objc2_app_kit::NSControlStateValueOn);
         }
+        modes.push(ide_agent::session::mode_id(item).to_string());
+    }
+    tab.menus.offered_mut().modes = modes;
+    menu
+}
+
+pub(crate) fn own_pick_mode(tab: &AgentTab, index: usize) {
+    let Some(mode) = tab.menus.offered().modes.get(index).cloned() else {
+        return;
+    };
+    if let Some(session) = tab.state.borrow().source().own_agent() {
+        match mode.as_str() {
+            "ask" => session.set_profile(Profile::Ask),
+            "write" => session.set_profile(Profile::Write),
+            "edits" => session.set_approval(Approval::Edits),
+            "all" => session.set_approval(Approval::All),
+            _ => session.set_approval(Approval::Manual),
+        }
+        let policy = session.policy();
+        super::choices::remember(tab.agent.id(), |choice| {
+            choice.mode = Some(mode_of(policy.profile, policy.approval));
+        });
+    }
+    tab.refresh_composer();
+}
+
+/// The sandbox switch: it takes effect with the next tool call, also in a running turn.
+pub(crate) fn own_toggle_sandbox(tab: &AgentTab) {
+    let on = tab.state.borrow_mut().toggle_sandbox();
+    if let Some(session) = tab.state.borrow().source().own_agent() {
+        session.set_sandbox(on);
+    }
+    tab.refresh_composer();
+}
+
+/// Answers permission request `id`: allowing once, allowing always with the rule it offers, or refusing.
+pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) {
+    let Some(entry) = tab.entry(id) else { return };
+    let EntryKind::PermissionRequest(request) = &entry.kind else {
+        return;
+    };
+    if request.state != RequestState::Pending {
+        return;
+    }
+    let wanted = |option: &PermissionOption| match what {
+        ALLOW_ONCE => *option == PermissionOption::AllowOnce,
+        ALLOW_ALWAYS => matches!(option, PermissionOption::AllowAlways { .. }),
+        _ => *option == PermissionOption::Deny,
+    };
+    let option = request.options.iter().position(wanted);
+    let session = tab.state.borrow().source().tab_session().cloned();
+    let result = session.map(|driven| driven.answer_option(&request.request_id, option));
+    if let Some(Err(error)) = result {
+        ide_ui_common::diag::report("answering a permission request", &error);
     }
 }
 
@@ -503,7 +507,7 @@ fn mode_of(profile: Profile, approval: Approval) -> String {
 }
 
 /// Puts a new session on the reasoning effort and mode the user picked last for the own agent.
-fn apply_choice(session: &Session, choice: &ide_core::settings::AgentChoice) {
+fn apply_choice(session: &Session, choice: &crate::AgentChoice) {
     if let Some(effort) = &choice.effort {
         session.set_effort(Some(effort.as_str()));
     }

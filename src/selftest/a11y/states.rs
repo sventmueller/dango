@@ -207,9 +207,9 @@ fn ai(root: PathBuf) {
         return give_up(name(), "an AI tab opens");
     };
     let key = tab.key;
-    tab.feed(EDIT);
+    tab.probe().feed(EDIT);
     let running: String = SUBAGENT.lines().take(RUNNING).map(|line| format!("{line}\n")).collect();
-    tab.feed(&running);
+    tab.probe().feed(&running);
     tab.timeline().scroll_to_end();
     settled(root, move |root| ai_tab(root, key));
 }

@@ -1816,7 +1816,6 @@
 "Nur dieses Projekt, nur für mich" = "이 프로젝트만, 나만";
 "Programm auf diesem Mac" = "이 Mac의 프로그램";
 "Projekt (.mcp.json)" = "프로젝트(.mcp.json)";
-"Rechte" = "권한";
 "Rechte-Modus beim Start" = "시작 시 권한 모드";
 "Regel hinzufügen" = "규칙 추가";
 "Regeln, was der Agent ohne Frage darf" = "에이전트가 묻지 않고 할 수 있는 작업에 대한 규칙";
@@ -2655,3 +2654,9 @@
 "{} startet nur in einem vertrauten Arbeitsbereich." = "{}은(는) 신뢰할 수 있는 작업 공간에서만 시작됩니다.";
 "{} ist unlesbar und bleibt unverändert, damit keine installierte Version verloren geht." = "{}을(를) 읽을 수 없어 그대로 둡니다. 설치된 버전이 사라지지 않게 하기 위해서입니다.";
 "Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac schon" = "ChatGPT 앱 또는 다른 Codex 클라이언트가 이 Mac에서 이미 Remote Control을 사용 중입니다";
+"Arbeitsbereich nicht vertraut" = "신뢰하지 않는 작업 공간";
+"Arbeitsbereich nicht vertraut: Einstellungen, Skills, Hooks und MCP-Server des Projekts sind nicht geladen." = "신뢰하지 않는 작업 공간: 프로젝트의 설정, 스킬, 훅, MCP 서버를 불러오지 않았습니다.";
+"Arbeitsbereich vertrauen" = "작업 공간 신뢰";
+"Berechtigungen" = "권한";
+"Die ChatGPT-App oder ein anderer Codex-Client nutzt Remote Control auf diesem Mac, und OpenAI lässt je Mac nur eine Verbindung zu. Beende die ChatGPT-App oder schalte Remote Control dort aus; Codex verbindet sich danach von selbst." = "ChatGPT 앱 또는 다른 Codex 클라이언트가 이 Mac에서 Remote Control을 사용 중이며, OpenAI는 Mac당 하나의 연결만 허용합니다. ChatGPT 앱을 종료하거나 그 앱에서 Remote Control을 끄세요. 그러면 Codex가 자동으로 연결됩니다.";
+"Remote Control ist auf diesem Mac schon belegt" = "이 Mac에서 Remote Control이 이미 사용 중입니다";

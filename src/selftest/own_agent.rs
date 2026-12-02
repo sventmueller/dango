@@ -314,7 +314,7 @@ fn open(root: PathBuf) {
         let key = tab.key;
         soon(
             "the own agent's session starts",
-            move || tab_of(key).is_some_and(|t| t.is_live()),
+            move || tab_of(key).is_some_and(|t| t.probe().is_live()),
             move || send(root, key),
         );
     });
@@ -324,7 +324,7 @@ fn send(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let (model, mode, sandbox) = tab.pills();
+    let (model, mode, sandbox) = tab.probe().pills();
     check(
         "the pills show the model, the approval mode and the sandbox",
         model == MODEL && mode == "Manuell" && sandbox.starts_with("Sandbox aus"),
@@ -334,7 +334,7 @@ fn send(root: PathBuf, key: AgentKey) {
         controller.open_file(&root.join(NOTES));
         set_notes(&root, UNSAVED);
     }
-    tab.type_and_send("Mach die Antwort 42");
+    tab.probe().type_and_send("Mach die Antwort 42");
     soon(
         "the edit waits for approval",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -363,7 +363,7 @@ fn approve(root: PathBuf, key: AgentKey) {
         format!("{} {:?}", asked.tool_name, asked.options),
     );
     picture(&controller, "own-agent-permission");
-    tab.permission(id, ide_ui_agent::ALLOW_ONCE, None);
+    tab.probe().permission(id, ide_ui_agent::ALLOW_ONCE);
     soon(
         "the turn ends",
         move || tab_of(key).is_some_and(|t| t.snapshot().status() == Status::Idle),
@@ -444,21 +444,21 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(prompt) = prompt else {
         return give_up(NAME, "the prompt has the app's id");
     };
-    let choices = tab.rewind_titles(prompt);
+    let choices = tab.probe().rewind_titles(prompt);
     check(
         "the own agent's prompt offers the code rewind",
-        tab.checkpoint_count() == 1 && choices == ["Code auf den Stand vor dieser Nachricht"],
-        format!("{} / {}", tab.checkpoint_count(), choices.join(", ")),
+        tab.probe().checkpoint_count() == 1 && choices == ["Code auf den Stand vor dieser Nachricht"],
+        format!("{} / {}", tab.probe().checkpoint_count(), choices.join(", ")),
     );
     let lib = root.join("src/lib.rs");
     soon(
         "the turn's checkpoint is finished",
-        move || tab_of(key).is_some_and(|t| t.finished_checkpoints() == 1),
+        move || tab_of(key).is_some_and(|t| t.probe().finished_checkpoints() == 1),
         move || {
             ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn]);
             set_notes(&root, "typed after the prompt\n");
             if let Some(tab) = tab_of(key) {
-                tab.rewind(prompt, 2);
+                tab.probe().rewind(prompt, 2);
             }
             soon(
                 "the code is back as before the prompt",
@@ -511,9 +511,9 @@ fn close_and_reopen(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
     let thread_id = tab.thread_id().clone();
-    tab.pick_mode_id("edits");
+    tab.probe().pick_mode_id("edits");
     tab.toggle_sandbox();
-    let (_, _, sandbox) = tab.pills();
+    let (_, _, sandbox) = tab.probe().pills();
     check(
         "the sandbox switch says what it limits",
         sandbox.starts_with("Sandbox an"),
@@ -544,7 +544,7 @@ fn reopen(root: PathBuf, thread_id: ide_thread::ThreadId) {
     let key = tab.key;
     soon(
         "the stored thread opens again",
-        move || tab_of(key).is_some_and(|t| t.is_live() && !t.snapshot().entries(&Lane::Main).is_empty()),
+        move || tab_of(key).is_some_and(|t| t.probe().is_live() && !t.snapshot().entries(&Lane::Main).is_empty()),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
@@ -556,7 +556,7 @@ fn reopen(root: PathBuf, thread_id: ide_thread::ThreadId) {
                 thread.title() == "Mach die Antwort 42" && matches!(edits, Some((ToolStatus::Completed, _))),
                 format!("{} / {edits:?}", thread.title()),
             );
-            let (_, mode, _) = tab.pills();
+            let (_, mode, _) = tab.probe().pills();
             check(
                 "the thread opens again in the approval mode picked last",
                 mode == splat_i18n::t("Änderungen erlauben"),
@@ -575,7 +575,7 @@ fn compact(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("/compact");
+    tab.probe().type_and_send("/compact");
     soon(
         "the thread is compacted",
         move || {

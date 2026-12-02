@@ -19,7 +19,7 @@ mod settings;
 
 const NAME: &str = "agent-dialogs";
 /// The commands whose overlays Dango offers in a Claude tab (E146), in the menu's order.
-pub(super) const LOCAL: [&str; 14] = [
+pub(super) const LOCAL: [&str; 15] = [
     "/status",
     "/export",
     "/mcp",
@@ -34,6 +34,7 @@ pub(super) const LOCAL: [&str; 14] = [
     "/bug",
     "/btw",
     "/resume",
+    "/tasks",
 ];
 const EXPORTED: &str = "> Hallo\n\nHallo! Wie kann ich helfen?\n";
 
@@ -54,7 +55,9 @@ fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnc
 }
 
 fn texts(key: AgentKey) -> Vec<String> {
-    tab_of(key).and_then(|tab| tab.dialog_texts()).unwrap_or_default()
+    tab_of(key)
+        .and_then(|tab| tab.probe().dialog_texts())
+        .unwrap_or_default()
 }
 
 fn shows(key: AgentKey, text: &str) -> bool {
@@ -90,11 +93,11 @@ pub(crate) fn run() {
         let Some(tab) = ide_ui_agent::open_tab(&*controller, None) else {
             return give_up(NAME, "the AI tab opens");
         };
-        tab.keep_remote_control_off();
+        tab.probe().keep_remote_control_off();
         let key = tab.key;
         soon(
             "the session starts with the stand-in",
-            move || tab_of(key).is_some_and(|t| t.is_live()) && !stand_in().requests("initialize").is_empty(),
+            move || tab_of(key).is_some_and(|t| t.probe().is_live()) && !stand_in().requests("initialize").is_empty(),
             move || status_overlay(root, key),
         );
     });
@@ -105,14 +108,14 @@ fn status_overlay(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let slash = super::agent_actions::titles(&tab.menu(TabMenu::Slash));
+    let slash = super::agent_actions::titles(&tab.probe().menu(TabMenu::Slash));
     check(
         "the / menu offers the overlays' commands next to the CLI's",
         slash.iter().any(|t| t == "/status") && slash.iter().any(|t| t == "/export"),
         format!("{slash:?}"),
     );
-    tab.type_and_send("/status");
-    let opened = tab.dialog_texts().is_some() && tab.composer_text().is_empty();
+    tab.probe().type_and_send("/status");
+    let opened = tab.probe().dialog_texts().is_some() && tab.probe().composer_text().is_empty();
     soon(
         "the status overlay fills from the CLI's answer",
         move || shows(key, "2.1.325"),
@@ -128,11 +131,11 @@ fn status_overlay(root: PathBuf, key: AgentKey) {
             }
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Status);
             if let Some(tab) = tab_of(key) {
-                tab.press_escape();
+                tab.probe().press_escape();
                 check(
                     "Esc closes the overlay and gives the focus back to the composer",
-                    tab.dialog_texts().is_none() && tab.composer_has_focus(),
-                    format!("{:?}", tab.dialog_texts()),
+                    tab.probe().dialog_texts().is_none() && tab.composer_has_focus(),
+                    format!("{:?}", tab.probe().dialog_texts()),
                 );
             }
             export_overlay(root, key);
@@ -145,7 +148,7 @@ fn export_overlay(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("/export");
+    tab.probe().type_and_send("/export");
     soon(
         "the export overlay shows the conversation",
         move || shows(key, "Wie kann ich helfen?"),
@@ -153,7 +156,7 @@ fn export_overlay(root: PathBuf, key: AgentKey) {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let pressed = tab.press_dialog_button("Kopieren");
+            let pressed = tab.probe().press_dialog_button("Kopieren");
             let copied = NSPasteboard::generalPasteboard()
                 .stringForType(ide_ui_common::constant!(NSPasteboardTypeString))
                 .map(|s| s.to_string());
@@ -172,7 +175,7 @@ fn export_overlay(root: PathBuf, key: AgentKey) {
 fn export_save(root: PathBuf, key: AgentKey) {
     let file = ide_core::paths::home().join("exported").join("conversation.txt");
     let _ = std::fs::remove_file(&file);
-    let pressed = tab_of(key).is_some_and(|tab| tab.press_dialog_button("Sichern …"));
+    let pressed = tab_of(key).is_some_and(|tab| tab.probe().press_dialog_button("Sichern …"));
     let probe = file.clone();
     helpers::wait_until(
         move || probe.is_file(),
@@ -184,7 +187,7 @@ fn export_save(root: PathBuf, key: AgentKey) {
                 format!("pressed {pressed}, written {written}: {text:?}"),
             );
             if let Some(tab) = tab_of(key) {
-                tab.dismiss_dialog();
+                tab.probe().dismiss_dialog();
             }
             mcp_overlay(root, key);
         },
@@ -208,7 +211,7 @@ fn mcp_overlay(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("/mcp");
+    tab.probe().type_and_send("/mcp");
     soon(
         "the MCP overlay lists the servers",
         move || shows(key, "broken"),
@@ -226,19 +229,19 @@ fn mcp_overlay(root: PathBuf, key: AgentKey) {
                 picture(&controller, "agent-dialog-mcp");
             }
             super::dialog_shapes::check_shape(key, super::dialog_shapes::Function::Mcp);
-            let searched = tab_of(key).is_some_and(|t| t.search_dialog("broken"));
+            let searched = tab_of(key).is_some_and(|t| t.probe().search_dialog("broken"));
             check(
                 "⌘F searches the overlay and leaves only the rows that match",
                 searched && shows(key, "broken") && !shows(key, "remote"),
                 format!("{:?}", texts(key)),
             );
             if let Some(tab) = tab_of(key) {
-                tab.search_dialog("");
+                tab.probe().search_dialog("");
             }
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let flipped = tab.press_dialog_switch("docs eingeschaltet");
+            let flipped = tab.probe().press_dialog_switch("docs eingeschaltet");
             soon(
                 "the switch sends mcp_toggle",
                 move || !stand_in().requests("mcp_toggle").is_empty(),
@@ -262,7 +265,7 @@ fn mcp_reconnect(root: PathBuf, key: AgentKey) {
         move || shows(key, "Neu verbinden"),
         move || {
             if let Some(tab) = tab_of(key) {
-                tab.press_dialog_button("Neu verbinden");
+                tab.probe().press_dialog_button("Neu verbinden");
             }
             soon(
                 "Reconnect sends mcp_reconnect",
@@ -288,10 +291,10 @@ fn mcp_add(root: PathBuf, key: AgentKey) {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let opened = tab.press_dialog_button("Hinzufügen …");
-            let filled =
-                tab.fill_dialog_field("docs", "web") && tab.fill_dialog_field("npx -y docs-mcp", "npx -y web-mcp");
-            let added = tab.press_dialog_button("Hinzufügen");
+            let opened = tab.probe().press_dialog_button("Hinzufügen …");
+            let filled = tab.probe().fill_dialog_field("docs", "web")
+                && tab.probe().fill_dialog_field("npx -y docs-mcp", "npx -y web-mcp");
+            let added = tab.probe().press_dialog_button("Hinzufügen");
             let args = stand_in().dir.join("sub-1.args");
             soon(
                 "Add runs claude mcp add-json",
@@ -322,7 +325,7 @@ fn mcp_remove(root: PathBuf, key: AgentKey) {
         move || {
             helpers::answer_when_shown(objc2_app_kit::NSAlertFirstButtonReturn, None);
             if let Some(tab) = tab_of(key) {
-                tab.press_dialog_button("Entfernen");
+                tab.probe().press_dialog_button("Entfernen");
             }
             let args = stand_in().dir.join("sub-2.args");
             soon(
@@ -337,7 +340,7 @@ fn mcp_remove(root: PathBuf, key: AgentKey) {
                         args.clone(),
                     );
                     if let Some(tab) = tab_of(key) {
-                        tab.dismiss_dialog();
+                        tab.probe().dismiss_dialog();
                     }
                     settings::permissions_overlay(root, key);
                 },
@@ -354,7 +357,7 @@ fn refused(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("/status");
+    tab.probe().type_and_send("/status");
     soon(
         "the refused request offers the terminal",
         move || shows(key, "Im Terminal öffnen"),
@@ -378,21 +381,21 @@ fn two_tabs(root: PathBuf, first: AgentKey) {
     let Some(second) = ide_ui_agent::open_tab(&*controller, None) else {
         return give_up(NAME, "a second AI tab opens");
     };
-    second.keep_remote_control_off();
+    second.probe().keep_remote_control_off();
     let second = second.key;
     soon(
         "the second tab's session starts",
-        move || tab_of(second).is_some_and(|t| t.is_live()),
+        move || tab_of(second).is_some_and(|t| t.probe().is_live()),
         move || {
             if let Some(tab) = tab_of(second) {
-                tab.type_and_send("/status");
+                tab.probe().type_and_send("/status");
             }
             soon(
                 "the second tab's overlay fills",
                 move || shows(second, "2.1.325"),
                 move || {
                     if let Some(tab) = tab_of(second) {
-                        tab.dismiss_dialog();
+                        tab.probe().dismiss_dialog();
                     }
                     check(
                         "two tabs each keep their own overlay",

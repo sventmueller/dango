@@ -227,190 +227,199 @@ fn rect_of(view: &NSTextView, range: NSRange) -> NSRect {
     rect
 }
 
-impl AgentTab {
-    fn plan_of(&self, id: u64) -> Option<PlanApproval> {
-        match &self.entry(id)?.kind {
-            EntryKind::PlanApproval(plan) => Some(plan.clone()),
-            _ => None,
+pub(crate) fn plan_of(tab: &AgentTab, id: u64) -> Option<PlanApproval> {
+    match &tab.entry(id)?.kind {
+        EntryKind::PlanApproval(plan) => Some(plan.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn plan_notes(tab: &AgentTab, id: u64) -> Vec<PlanNote> {
+    tab.timeline()
+        .inputs()
+        .borrow()
+        .plan_notes
+        .get(&id)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Opens plan `id` as a document in a tab of its own, or selects the one already open.
+pub(crate) fn open_plan(tab: &AgentTab, id: u64) {
+    doc::open(&crate::host::state().plan.docs, tab, id);
+}
+
+/// Asks for a comment on what is marked in plan `id`'s card or document (`place`), or on the whole plan when
+/// nothing is.
+pub(crate) fn plan_comment(tab: &AgentTab, id: u64, place: u8) {
+    crate::plan::plan_comment_in(tab, &crate::host::state(), id, place);
+}
+
+/// `plan_comment` with the plans' documents and question `state` holds.
+pub(crate) fn plan_comment_in(tab: &AgentTab, state: &crate::State, id: u64, place: u8) {
+    let text = match place {
+        PLAN_IN_DOC => doc::text_in(&state.plan.docs, tab.key, id),
+        PLAN_IN_CARD => tab.timeline().inputs().borrow().plan_text.get(&id).cloned(),
+        _ => None,
+    };
+    let Some(text) = text else { return };
+    let selected = text.selectedRange();
+    let string = text.string();
+    if selected.length > 0 && selected.location + selected.length <= string.length() {
+        let quote = string.substringWithRange(selected).to_string();
+        if !quote.trim().is_empty() {
+            let rect = rect_of(&text, selected);
+            let asking = asking(tab, id, None, selected.location, quote, "");
+            return ask::open(&state.plan.ask, tab.mtm, tab.key, asking, &text, rect);
         }
     }
+    let asking = asking(tab, id, None, 0, String::new(), "");
+    ask::open(&state.plan.ask, tab.mtm, tab.key, asking, &text, text.visibleRect());
+}
 
-    fn plan_notes(&self, id: u64) -> Vec<PlanNote> {
-        self.timeline()
-            .inputs()
-            .borrow()
-            .plan_notes
-            .get(&id)
-            .cloned()
-            .unwrap_or_default()
+/// What the comment popover on plan `id` asks: comment `note` or a new one on `quote` at `location`.
+fn asking<'a>(
+    tab: &'a AgentTab,
+    id: u64,
+    note: Option<u64>,
+    location: usize,
+    quote: String,
+    current: &'a str,
+) -> ask::Asking<'a> {
+    ask::Asking {
+        target: &tab.target,
+        entry: id,
+        note,
+        location,
+        quote,
+        current,
+        whole: t("Kommentar zum ganzen Plan"),
     }
+}
 
-    /// Opens plan `id` as a document in a tab of its own, or selects the one already open.
-    pub fn open_plan(&self, id: u64) {
-        doc::open(&crate::host::state().plan.docs, self, id);
+/// The plan comment `note` is on, and the comment.
+pub(crate) fn find_note(tab: &AgentTab, note: u64) -> Option<(u64, PlanNote)> {
+    let inputs = tab.timeline().inputs().borrow();
+    inputs
+        .plan_notes
+        .iter()
+        .find_map(|(id, notes)| notes.iter().find(|n| n.id == note).map(|n| (*id, n.clone())))
+}
+
+/// Asks again for the comment `note`, from the control `anchor` that edits it.
+pub(crate) fn plan_edit_note(tab: &AgentTab, note: u64, anchor: &NSView) {
+    let Some((id, note)) = crate::plan::find_note(tab, note) else {
+        return;
+    };
+    let asking = asking(tab, id, Some(note.id), note.location, note.quote, &note.comment);
+    let state = crate::host::state();
+    ask::open(&state.plan.ask, tab.mtm, tab.key, asking, anchor, anchor.bounds());
+}
+
+/// Takes what was typed into the comment popover of plan `id`.
+pub(crate) fn plan_commit(tab: &AgentTab, id: u64) {
+    let state = crate::host::state();
+    let Some(asked) = ask::take(&state.plan.ask, tab.key, id) else {
+        return;
+    };
+    match asked.note {
+        Some(note) => crate::plan::edit_plan_note(tab, &state, note, &asked.comment),
+        None => crate::plan::add_plan_note(tab, &state, id, asked.location, &asked.quote, &asked.comment),
     }
+}
 
-    /// Asks for a comment on what is marked in plan `id`'s card or document (`place`), or on the whole plan when
-    /// nothing is.
-    pub fn plan_comment(&self, id: u64, place: u8) {
-        self.plan_comment_in(&crate::host::state(), id, place);
+/// Comments `comment` on the passage `quote` at `location` of plan `id`, or on the whole plan when `quote` is
+/// empty; `state` holds the plans' documents and gives the comment its id.
+pub(crate) fn add_plan_note(
+    tab: &AgentTab,
+    state: &crate::State,
+    id: u64,
+    location: usize,
+    quote: &str,
+    comment: &str,
+) {
+    if comment.trim().is_empty() || crate::plan::plan_of(tab, id).is_none() {
+        return;
     }
-
-    /// `plan_comment` with the plans' documents and question `state` holds.
-    fn plan_comment_in(&self, state: &crate::State, id: u64, place: u8) {
-        let text = match place {
-            PLAN_IN_DOC => doc::text_in(&state.plan.docs, self.key, id),
-            PLAN_IN_CARD => self.timeline().inputs().borrow().plan_text.get(&id).cloned(),
-            _ => None,
-        };
-        let Some(text) = text else { return };
-        let selected = text.selectedRange();
-        let string = text.string();
-        if selected.length > 0 && selected.location + selected.length <= string.length() {
-            let quote = string.substringWithRange(selected).to_string();
-            if !quote.trim().is_empty() {
-                let rect = rect_of(&text, selected);
-                let asking = self.asking(id, None, selected.location, quote, "");
-                return ask::open(&state.plan.ask, self.mtm, self.key, asking, &text, rect);
-            }
-        }
-        let asking = self.asking(id, None, 0, String::new(), "");
-        ask::open(&state.plan.ask, self.mtm, self.key, asking, &text, text.visibleRect());
-    }
-
-    /// What the comment popover on plan `id` asks: comment `note` or a new one on `quote` at `location`.
-    fn asking<'a>(
-        &'a self,
-        id: u64,
-        note: Option<u64>,
-        location: usize,
-        quote: String,
-        current: &'a str,
-    ) -> ask::Asking<'a> {
-        ask::Asking {
-            target: &self.target,
-            entry: id,
-            note,
+    {
+        let inputs = tab.timeline().inputs();
+        let mut inputs = inputs.borrow_mut();
+        let notes = inputs.plan_notes.entry(id).or_default();
+        notes.push(PlanNote {
+            id: next_note(&state.plan.notes),
             location,
-            quote,
-            current,
-            whole: t("Kommentar zum ganzen Plan"),
-        }
+            quote: quote.to_string(),
+            comment: comment.trim().to_string(),
+        });
+        sort(notes);
     }
+    crate::plan::plan_changed(tab, state, id);
+}
 
-    /// The plan comment `note` is on, and the comment.
-    fn find_note(&self, note: u64) -> Option<(u64, PlanNote)> {
-        let inputs = self.timeline().inputs().borrow();
-        inputs
-            .plan_notes
-            .iter()
-            .find_map(|(id, notes)| notes.iter().find(|n| n.id == note).map(|n| (*id, n.clone())))
+/// Gives the comment `note` the text `comment`; an empty one removes it. `state` holds the plans' documents.
+pub(crate) fn edit_plan_note(tab: &AgentTab, state: &crate::State, note: u64, comment: &str) {
+    if comment.trim().is_empty() {
+        return crate::plan::plan_remove_note_in(tab, state, note);
     }
-
-    /// Asks again for the comment `note`, from the control `anchor` that edits it.
-    pub fn plan_edit_note(&self, note: u64, anchor: &NSView) {
-        let Some((id, note)) = self.find_note(note) else {
-            return;
-        };
-        let asking = self.asking(id, Some(note.id), note.location, note.quote, &note.comment);
-        let state = crate::host::state();
-        ask::open(&state.plan.ask, self.mtm, self.key, asking, anchor, anchor.bounds());
+    let Some((id, _)) = crate::plan::find_note(tab, note) else {
+        return;
+    };
+    if let Some(found) = tab
+        .timeline()
+        .inputs()
+        .borrow_mut()
+        .plan_notes
+        .get_mut(&id)
+        .and_then(|notes| notes.iter_mut().find(|n| n.id == note))
+    {
+        found.comment = comment.trim().to_string();
     }
+    crate::plan::plan_changed(tab, state, id);
+}
 
-    /// Takes what was typed into the comment popover of plan `id`.
-    pub fn plan_commit(&self, id: u64) {
-        let state = crate::host::state();
-        let Some(asked) = ask::take(&state.plan.ask, self.key, id) else {
-            return;
-        };
-        match asked.note {
-            Some(note) => self.edit_plan_note(&state, note, &asked.comment),
-            None => self.add_plan_note(&state, id, asked.location, &asked.quote, &asked.comment),
-        }
+/// Deletes the comment `note` from its plan.
+pub(crate) fn plan_remove_note(tab: &AgentTab, note: u64) {
+    crate::plan::plan_remove_note_in(tab, &crate::host::state(), note);
+}
+
+/// `plan_remove_note` with the plans' documents `state` holds.
+pub(crate) fn plan_remove_note_in(tab: &AgentTab, state: &crate::State, note: u64) {
+    let Some((id, _)) = crate::plan::find_note(tab, note) else {
+        return;
+    };
+    if let Some(notes) = tab.timeline().inputs().borrow_mut().plan_notes.get_mut(&id) {
+        notes.retain(|n| n.id != note);
     }
+    crate::plan::plan_changed(tab, state, id);
+}
 
-    /// Comments `comment` on the passage `quote` at `location` of plan `id`, or on the whole plan when `quote` is
-    /// empty; `state` holds the plans' documents and gives the comment its id.
-    fn add_plan_note(&self, state: &crate::State, id: u64, location: usize, quote: &str, comment: &str) {
-        if comment.trim().is_empty() || self.plan_of(id).is_none() {
-            return;
-        }
-        {
-            let inputs = self.timeline().inputs();
-            let mut inputs = inputs.borrow_mut();
-            let notes = inputs.plan_notes.entry(id).or_default();
-            notes.push(PlanNote {
-                id: next_note(&state.plan.notes),
-                location,
-                quote: quote.to_string(),
-                comment: comment.trim().to_string(),
-            });
-            sort(notes);
-        }
-        self.plan_changed(state, id);
+/// Selects and shows the passage of the comment `note` in its plan's document among those `state` holds.
+pub(crate) fn plan_show_note(tab: &AgentTab, state: &crate::State, note: u64) {
+    if let Some((id, note)) = crate::plan::find_note(tab, note) {
+        doc::reveal(&state.plan.docs, tab.key, id, &note);
     }
+}
 
-    /// Gives the comment `note` the text `comment`; an empty one removes it. `state` holds the plans' documents.
-    fn edit_plan_note(&self, state: &crate::State, note: u64, comment: &str) {
-        if comment.trim().is_empty() {
-            return self.plan_remove_note_in(state, note);
-        }
-        let Some((id, _)) = self.find_note(note) else { return };
-        if let Some(found) = self
-            .timeline()
-            .inputs()
-            .borrow_mut()
-            .plan_notes
-            .get_mut(&id)
-            .and_then(|notes| notes.iter_mut().find(|n| n.id == note))
-        {
-            found.comment = comment.trim().to_string();
-        }
-        self.plan_changed(state, id);
+/// What answering plan `id` with "Mit Kommentaren überarbeiten lassen" tells the agent.
+pub(crate) fn plan_feedback(tab: &AgentTab, id: u64) -> Option<String> {
+    let general = tab.timeline().inputs().borrow().field_text(id, 0);
+    feedback(&crate::plan::plan_notes(tab, id), general.as_deref())
+}
+
+/// Shows plan `id`'s comments again in its card and its document among those `state` holds.
+pub(crate) fn plan_changed(tab: &AgentTab, state: &crate::State, id: u64) {
+    tab.timeline().reload_entry(id);
+    if let Some(plan) = crate::plan::plan_of(tab, id) {
+        doc::show(&state.plan.docs, tab, id, &plan, &crate::plan::plan_notes(tab, id));
     }
+}
 
-    /// Deletes the comment `note` from its plan.
-    pub fn plan_remove_note(&self, note: u64) {
-        self.plan_remove_note_in(&crate::host::state(), note);
-    }
-
-    /// `plan_remove_note` with the plans' documents `state` holds.
-    fn plan_remove_note_in(&self, state: &crate::State, note: u64) {
-        let Some((id, _)) = self.find_note(note) else { return };
-        if let Some(notes) = self.timeline().inputs().borrow_mut().plan_notes.get_mut(&id) {
-            notes.retain(|n| n.id != note);
-        }
-        self.plan_changed(state, id);
-    }
-
-    /// Selects and shows the passage of the comment `note` in its plan's document among those `state` holds.
-    pub(crate) fn plan_show_note(&self, state: &crate::State, note: u64) {
-        if let Some((id, note)) = self.find_note(note) {
-            doc::reveal(&state.plan.docs, self.key, id, &note);
-        }
-    }
-
-    /// What answering plan `id` with "Mit Kommentaren überarbeiten lassen" tells the agent.
-    pub fn plan_feedback(&self, id: u64) -> Option<String> {
-        let general = self.timeline().inputs().borrow().field_text(id, 0);
-        feedback(&self.plan_notes(id), general.as_deref())
-    }
-
-    /// Shows plan `id`'s comments again in its card and its document among those `state` holds.
-    fn plan_changed(&self, state: &crate::State, id: u64) {
-        self.timeline().reload_entry(id);
-        if let Some(plan) = self.plan_of(id) {
-            doc::show(&state.plan.docs, self, id, &plan, &self.plan_notes(id));
-        }
-    }
-
-    /// Brings the open plan documents of this tab among those `state` holds up to date with the thread.
-    pub(super) fn refresh_plan_docs(&self, state: &crate::State) {
-        let docs = &state.plan.docs;
-        for id in doc::open_entries(docs, self.key) {
-            if let Some(plan) = self.plan_of(id) {
-                doc::show(docs, self, id, &plan, &self.plan_notes(id));
-            }
+/// Brings the open plan documents of this tab among those `state` holds up to date with the thread.
+pub(crate) fn refresh_plan_docs(tab: &AgentTab, state: &crate::State) {
+    let docs = &state.plan.docs;
+    for id in doc::open_entries(docs, tab.key) {
+        if let Some(plan) = crate::plan::plan_of(tab, id) {
+            doc::show(docs, tab, id, &plan, &crate::plan::plan_notes(tab, id));
         }
     }
 }
@@ -456,7 +465,7 @@ fn keyboard_target_in(state: &crate::State, controller: &Workspace) -> Option<(R
         .plan_text
         .keys()
         .copied()
-        .filter(|id| tab.plan_of(*id).is_some_and(|plan| plan.request_id.is_some()))
+        .filter(|id| crate::plan::plan_of(&tab, *id).is_some_and(|plan| plan.request_id.is_some()))
         .max()?;
     Some((tab, waiting, PLAN_IN_CARD))
 }
@@ -465,7 +474,7 @@ fn keyboard_target_in(state: &crate::State, controller: &Workspace) -> Option<(R
 pub fn comment_from_keyboard(controller: &(impl AsWorkspace + ?Sized)) {
     let state = crate::host::state();
     if let Some((tab, id, place)) = keyboard_target_in(&state, &controller.as_workspace()) {
-        tab.plan_comment_in(&state, id, place);
+        crate::plan::plan_comment_in(&tab, &state, id, place);
     }
 }
 

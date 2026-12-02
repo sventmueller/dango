@@ -1,15 +1,35 @@
 //! Which parts of the app observe a change; streaming text only invalidates its timeline row.
 
+use std::cell::RefCell;
+
 use ide_thread::{Change, EntryKind, Field, Lane, Thread};
+use ide_ui_common::workspace_host::AgentStatus;
 
 #[derive(Default)]
 pub(super) struct Refresh {
     pub(crate) controls: bool,
     pub(crate) status: bool,
     pub(crate) plans: bool,
+    /// Whether the lists of the session's work, subagents and background work, may have changed.
     pub(crate) overview: bool,
-    /// Whether the agents panel builds its session list again; a new title arrives with the write of the index.
+    /// Whether the Agents panel builds its session list again; a new title arrives with the write of the index.
     pub(crate) sessions: bool,
+}
+
+/// What the window shows of a session, its tab's title and mark, as the window last read it; it reads it again only
+/// once that changed.
+#[derive(Default)]
+pub(super) struct Shown(RefCell<Option<(String, AgentStatus)>>);
+
+impl Shown {
+    /// Whether `now` differs from what the window read last, which it becomes.
+    pub(super) fn moved(&self, now: (String, AgentStatus)) -> bool {
+        let moved = self.0.borrow().as_ref() != Some(&now);
+        if moved {
+            *self.0.borrow_mut() = Some(now);
+        }
+        moved
+    }
 }
 
 impl Refresh {
@@ -32,10 +52,7 @@ impl Refresh {
                     refresh.overview = true;
                     refresh.sessions |= *field == Field::Session;
                 }
-                Change::Usage => {
-                    refresh.status = true;
-                    refresh.overview = true;
-                }
+                Change::Usage => refresh.status = true,
                 Change::Subagent(_) | Change::Background => refresh.overview = true,
                 Change::Inserted {
                     lane: Lane::Main, id, ..
@@ -67,7 +84,7 @@ mod tests {
     use ide_thread::{AgentMessage, ThreadId, Update};
 
     #[test]
-    fn streamed_text_does_not_refresh_controls_plans_status_or_other_sessions() {
+    fn streamed_text_does_not_refresh_controls_plans_status_or_the_work() {
         let mut thread = Thread::new(ThreadId::from("t"), "test", "/tmp");
         thread.apply(Update::Put {
             lane: Lane::Main,
@@ -83,14 +100,33 @@ mod tests {
             text: " world".into(),
         });
         let refresh = Refresh::of(&thread, &changes);
-        assert!(!refresh.controls && !refresh.status && !refresh.plans && !refresh.overview && !refresh.sessions);
+        assert!(!refresh.controls && !refresh.status && !refresh.plans && !refresh.overview);
         let refresh = Refresh::of(&thread, &[Change::Header(Field::Model)]);
-        assert!(refresh.controls && !refresh.sessions);
-        let refresh = Refresh::of(&thread, &[Change::Usage]);
-        assert!(refresh.status && refresh.overview && !refresh.controls && !refresh.sessions);
+        assert!(refresh.controls);
         let refresh = Refresh::of(&thread, &[Change::Header(Field::Activity)]);
-        assert!(refresh.overview && !refresh.sessions);
-        let refresh = Refresh::of(&thread, &[Change::Header(Field::Session)]);
-        assert!(refresh.sessions);
+        assert!(refresh.overview && !refresh.controls && !refresh.sessions);
+        assert!(Refresh::of(&thread, &[Change::Header(Field::Session)]).sessions);
+    }
+
+    #[test]
+    fn usage_and_background_output_only_touch_the_status_line() {
+        let thread = Thread::new(ThreadId::from("t"), "test", "/tmp");
+        let refresh = Refresh::of(&thread, &[Change::Usage]);
+        assert!(refresh.status && !refresh.overview && !refresh.controls);
+        let refresh = Refresh::of(&thread, &[Change::BackgroundOutput]);
+        assert!(!refresh.status && !refresh.overview && !refresh.controls);
+        assert!(Refresh::of(&thread, &[Change::Background]).overview);
+    }
+
+    #[test]
+    fn the_window_reads_a_working_session_again_only_when_its_title_or_mark_changed() {
+        let shown = Shown::default();
+        let asked = (0..10_000)
+            .filter(|_| shown.moved(("Fix the build".into(), AgentStatus::Running)))
+            .count();
+        assert_eq!(asked, 1);
+        assert!(shown.moved(("Fix the build".into(), AgentStatus::Waiting)));
+        assert!(shown.moved(("Fix the tests".into(), AgentStatus::Waiting)));
+        assert!(!shown.moved(("Fix the tests".into(), AgentStatus::Waiting)));
     }
 }

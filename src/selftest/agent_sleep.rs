@@ -29,7 +29,8 @@ done
 pub(crate) fn run() {
     helpers::open_project(NAME, NAME, &[("editor.txt", "another tab\n")], |controller| {
         let root = helpers::root(NAME);
-        let program = root.join("fake-claude");
+        // A `claude` inside the workspace never runs (E22), so the stand-in lives beside it.
+        let program = ide_core::paths::home().join("agent-sleep-claude");
         if std::fs::write(&program, CLI)
             .and_then(|()| std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)))
             .is_err()
@@ -42,10 +43,10 @@ pub(crate) fn run() {
         };
         let key = tab.key;
         helpers::wait_until(
-            move || tab_of(key).is_some_and(|tab| tab.is_live() && tab.session_id().is_some()),
+            move || tab_of(key).is_some_and(|tab| tab.probe().is_live() && tab.session_id().is_some()),
             move |ready| {
                 if !ready {
-                    return give_up(NAME, "Claude initialized");
+                    return super::give_up_saying(NAME, "Claude initialized", super::helpers::tabs_said());
                 }
                 park(root, key);
             },
@@ -66,13 +67,13 @@ fn park(root: PathBuf, key: AgentKey) {
     };
     let before = physical_footprint(process.pid);
     controller.open_file(&root.join("editor.txt"));
-    tab.check_parking_for_selftest();
+    tab.probe().check_parking_for_selftest();
     helpers::wait_until(
         move || {
             Supervisor::global()
                 .wait(process.id, std::time::Duration::ZERO)
                 .is_some()
-                && tab_of(key).is_some_and(|tab| tab.is_parked_for_selftest())
+                && tab_of(key).is_some_and(|tab| tab.probe().is_parked_for_selftest())
         },
         move |parked| {
             check(

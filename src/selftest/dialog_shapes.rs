@@ -58,8 +58,10 @@ fn mcp(tokens: &[&str]) -> bool {
 
 /// Checks the open overlay of `key` against the reference of `function`.
 pub(crate) fn check_shape(key: AgentKey, function: Function) {
-    let controls = tab_of(key).and_then(|t| t.dialog_controls()).unwrap_or_default();
-    let modal = tab_of(key).is_some_and(|t| t.dialog_is_modal());
+    let controls = tab_of(key)
+        .and_then(|t| t.probe().dialog_controls())
+        .unwrap_or_default();
+    let modal = tab_of(key).is_some_and(|t| t.probe().dialog_is_modal());
     check(
         match function {
             Function::Status => "/status shows the controls every agent's /status shows, in a modal group",

@@ -8,7 +8,7 @@ use super::*;
 
 /// The configuration folder of Claude Code, where it keeps its sessions.
 pub fn claude_config_dir() -> std::path::PathBuf {
-    config_dir()
+    ide_session::history::config_dir(&environment())
 }
 
 /// The quiet texts of the session rows of `controller`'s panel, for the self-test.

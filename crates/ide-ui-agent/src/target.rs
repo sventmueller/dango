@@ -1,4 +1,4 @@
-//! The Objective-C side of an AI tab: the timeline's data source and delegate, the composer's delegate, and the
+//! The Objective-C side of an agent tab: the timeline's data source and delegate, the composer's delegate, and the
 //! target of every control in the tab. Each call finds the tab by its key and hands over.
 
 use objc2::rc::Retained;
@@ -108,56 +108,47 @@ define_class!(
             });
         }
 
-        #[unsafe(method(ideAgentRewind:))]
-        fn rewind(&self, sender: Option<&AnyObject>) {
-            let view = sender.and_then(|s| s.downcast_ref::<NSView>()).map(NSView::retain);
-            self.on_entry(sender, |tab, id, _| tab.rewind_menu(id, view.as_deref()));
-        }
 
-        #[unsafe(method(ideAgentRewindPick:))]
-        fn rewind_pick(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.rewind(id, what));
-        }
 
         #[unsafe(method(ideAgentPermission:))]
         fn permission(&self, sender: Option<&AnyObject>) {
             let view = sender.and_then(|s| s.downcast_ref::<NSView>()).map(NSView::retain);
-            self.on_entry(sender, |tab, id, what| tab.permission(id, what, view.as_deref()));
+            self.on_entry(sender, |tab, id, what| tab.request(id).permission(what, view.as_deref()));
         }
 
         #[unsafe(method(ideAgentAllowRule:))]
         fn allow_rule(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.allow_rule(id, usize::from(what)));
+            self.on_entry(sender, |tab, id, what| tab.request(id).allow_rule(usize::from(what)));
         }
 
         #[unsafe(method(ideAgentAnswer:))]
         fn answer(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.answer(id, what >> 4, what & 0xf));
+            self.on_entry(sender, |tab, id, what| tab.request(id).answer(what >> 4, what & 0xf));
         }
 
         #[unsafe(method(ideAgentAnswerOther:))]
         fn answer_other(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.answer_other(id, what));
+            self.on_entry(sender, |tab, id, what| tab.request(id).answer_other(what));
         }
 
         #[unsafe(method(ideAgentPlan:))]
         fn plan(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.plan(id, what));
+            self.on_entry(sender, |tab, id, what| tab.request(id).plan(what));
         }
 
-        #[unsafe(method(ideAgentPlanOpen:))]
-        fn plan_open(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.open_plan(id));
-        }
 
-        #[unsafe(method(ideAgentPlanComment:))]
-        fn plan_comment(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, place| tab.plan_comment(id, place));
-        }
 
-        #[unsafe(method(ideAgentPlanCommit:))]
-        fn plan_commit(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.plan_commit(id));
+
+
+
+
+        #[unsafe(method(ideAgentPlanShowNote:))]
+        fn plan_show_note(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let (Some((state, tab)), Ok(note)) = (self.found(), usize::try_from(tag(sender))) {
+                    crate::plan::plan_show_note(&tab, &state, note as u64);
+                }
+            });
         }
 
         #[unsafe(method(ideAgentPlanCancel:))]
@@ -165,43 +156,71 @@ define_class!(
             guarded((), super::plan::close_comment);
         }
 
+        #[unsafe(method(ideAgentPlanComment:))]
+        fn plan_comment(&self, sender: Option<&AnyObject>) {
+            self.on_entry(sender, crate::plan::plan_comment);
+        }
+
+        #[unsafe(method(ideAgentPlanCommit:))]
+        fn plan_commit(&self, sender: Option<&AnyObject>) {
+            self.on_entry(sender, |tab, id, _| crate::plan::plan_commit(tab, id));
+        }
+
         #[unsafe(method(ideAgentPlanEditNote:))]
         fn plan_edit_note(&self, sender: Option<&AnyObject>) {
             let anchor = sender.and_then(|s| s.downcast_ref::<NSView>()).map(|v| v.retain());
             self.on_index(sender, |tab, note| {
                 if let Some(anchor) = &anchor {
-                    tab.plan_edit_note(note as u64, anchor);
+                    crate::plan::plan_edit_note(tab, note as u64, anchor);
                 }
             });
         }
 
-        #[unsafe(method(ideAgentPlanRemoveNote:))]
-        fn plan_remove_note(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, |tab, note| tab.plan_remove_note(note as u64));
+        #[unsafe(method(ideAgentPlanOpen:))]
+        fn plan_open(&self, sender: Option<&AnyObject>) {
+            self.on_entry(sender, |tab, id, _| crate::plan::open_plan(tab, id));
         }
 
-        #[unsafe(method(ideAgentPlanShowNote:))]
-        fn plan_show_note(&self, sender: Option<&AnyObject>) {
+        #[unsafe(method(ideAgentPlanRemoveNote:))]
+        fn plan_remove_note(&self, sender: Option<&AnyObject>) {
+            self.on_index(sender, |tab, note| crate::plan::plan_remove_note(tab, note as u64));
+        }
+
+        #[unsafe(method(ideAgentRewind:))]
+        fn rewind(&self, sender: Option<&AnyObject>) {
+            let view = sender.and_then(|s| s.downcast_ref::<NSView>()).map(NSView::retain);
+            self.on_entry(sender, |tab, id, _| crate::rewind_actions::rewind_menu(tab, id, view.as_deref()));
+        }
+
+        #[unsafe(method(ideAgentRewindPick:))]
+        fn rewind_pick(&self, sender: Option<&AnyObject>) {
+            self.on_entry(sender, crate::rewind_actions::rewind);
+        }
+
+        /// Opens the settings of the own agent, where an app has one.
+        #[unsafe(method(ideAgentSettings:))]
+        fn open_settings(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let (Some((state, tab)), Ok(note)) = (self.found(), usize::try_from(tag(sender))) {
-                    tab.plan_show_note(&state, note as u64);
+                #[cfg(feature = "own-agent")]
+                if let Some(mtm) = objc2::MainThreadMarker::new() {
+                    crate::host::host().show_agent_settings(mtm);
                 }
             });
         }
 
         #[unsafe(method(ideAgentStopTask:))]
         fn stop_task(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.stop_task_of(id));
+            self.on_entry(sender, |tab, id, _| tab.request(id).stop_task_of());
         }
 
         #[unsafe(method(ideAgentBackground:))]
         fn background(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.move_to_background(id));
+            self.on_entry(sender, |tab, id, _| tab.request(id).move_to_background());
         }
 
         #[unsafe(method(ideAgentShowOutput:))]
         fn show_output(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, _| tab.show_output_of(id));
+            self.on_entry(sender, |tab, id, _| tab.request(id).show_output_of());
         }
 
         #[unsafe(method(ideAgentOpenPath:))]
@@ -215,10 +234,6 @@ define_class!(
             self.on_tab(|tab| tab.sign_in(index));
         }
 
-        #[unsafe(method(ideAgentInstall:))]
-        fn install(&self, _sender: Option<&AnyObject>) {
-            self.on_tab(AgentTab::install_agent);
-        }
 
         #[unsafe(method(ideAgentSend:))]
         fn send(&self, _sender: Option<&AnyObject>) {
@@ -232,37 +247,37 @@ define_class!(
 
         #[unsafe(method(ideAgentSlash:))]
         fn slash(&self, sender: Option<&AnyObject>) {
-            self.on_menu(sender, AgentTab::slash_menu);
+            self.on_menu(sender, |tab, view| tab.menus.slash(tab, view));
         }
 
         #[unsafe(method(ideAgentPickCommand:))]
         fn pick_command(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::pick_command);
+            self.on_index(sender, |tab, index| tab.menus.pick_command(tab, index));
         }
 
         #[unsafe(method(ideAgentModelMenu:))]
         fn model_menu(&self, sender: Option<&AnyObject>) {
-            self.on_menu(sender, AgentTab::model_menu);
+            self.on_menu(sender, |tab, view| tab.menus.model(tab, view));
         }
 
         #[unsafe(method(ideAgentPickModel:))]
         fn pick_model(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::pick_model);
+            self.on_index(sender, |tab, index| tab.menus.pick_model(tab, index));
         }
 
         #[unsafe(method(ideAgentPickEffort:))]
         fn pick_effort(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::pick_effort);
+            self.on_index(sender, |tab, index| tab.menus.pick_effort(tab, index));
         }
 
         #[unsafe(method(ideAgentModeMenu:))]
         fn mode_menu(&self, sender: Option<&AnyObject>) {
-            self.on_menu(sender, AgentTab::mode_menu);
+            self.on_menu(sender, |tab, view| tab.menus.mode(tab, view));
         }
 
         #[unsafe(method(ideAgentPickMode:))]
         fn pick_mode(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::pick_mode);
+            self.on_index(sender, |tab, index| tab.menus.pick_mode(tab, index));
         }
 
         #[unsafe(method(ideAgentSandbox:))]
@@ -287,17 +302,12 @@ define_class!(
 
         #[unsafe(method(ideAgentHistory:))]
         fn history(&self, sender: Option<&AnyObject>) {
-            guarded((), || {
-                let view = sender.and_then(|s| s.downcast_ref::<NSView>());
-                if let (Some((state, tab)), Some(view)) = (self.found(), view) {
-                    tab.history_menu(&state, view);
-                }
-            });
+            self.on_menu(sender, |tab, view| tab.menus.history(tab, view));
         }
 
         #[unsafe(method(ideAgentOpenPast:))]
         fn open_past(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::open_past);
+            self.on_index(sender, |tab, index| tab.menus.open_past(tab, index));
         }
 
         #[unsafe(method(ideAgentNewSession:))]
@@ -312,7 +322,7 @@ define_class!(
 
         #[unsafe(method(ideAgentSuggest:))]
         fn suggest(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::pick_suggestion);
+            self.on_index(sender, |tab, index| tab.suggestions.pick(tab, index));
         }
 
         #[unsafe(method(ideAgentUseSelection:))]
@@ -340,7 +350,7 @@ define_class!(
         #[unsafe(method(ideAgentRemoteControlAction:))]
         fn remote_control_action(&self, sender: Option<&AnyObject>) {
             let action = tag(sender);
-            self.on_tab(|tab| tab.remote_control_action(action));
+            self.on_tab(|tab| tab.menus.remote_action(tab, action));
         }
 
         #[unsafe(method(ideAgentFocusView:))]
@@ -358,7 +368,7 @@ define_class!(
 
         #[unsafe(method(ideAgentTrust:))]
         fn trust(&self, _sender: Option<&AnyObject>) {
-            self.on_tab(AgentTab::trust_folder);
+            self.on_tab(AgentTab::trust_workspace);
         }
 
         #[unsafe(method(ideAgentRetry:))]
@@ -366,14 +376,11 @@ define_class!(
             self.on_tab(AgentTab::retry);
         }
 
-        #[unsafe(method(ideAgentSettings:))]
-        fn open_settings(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(mtm) = objc2::MainThreadMarker::new() {
-                    crate::host::host().show_agent_settings(mtm);
-                }
-            });
+        #[unsafe(method(ideAgentInstall:))]
+        fn install(&self, _sender: Option<&AnyObject>) {
+            self.on_tab(|tab| tab.launcher.install_agent(tab));
         }
+
     }
 );
 

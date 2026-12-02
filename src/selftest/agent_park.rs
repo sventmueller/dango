@@ -21,7 +21,7 @@ pub(super) fn lets_go(tab: &AgentTab) {
 pub(super) fn builds_again(key: AgentKey, then: impl FnOnce() + 'static) {
     let shown = move || {
         tab_of(key).is_some_and(|tab| {
-            tab.timeline().rows_in_table() == tab.timeline().count() && !tab.inspect().visible.is_empty()
+            tab.timeline().rows_in_table() == tab.timeline().count() && !tab.probe().inspect().visible.is_empty()
         })
     };
     helpers::wait_until(shown, move |ok| {
@@ -29,7 +29,7 @@ pub(super) fn builds_again(key: AgentKey, then: impl FnOnce() + 'static) {
             (
                 tab.timeline().rows_in_table(),
                 tab.timeline().count(),
-                tab.inspect().visible.len(),
+                tab.probe().inspect().visible.len(),
             )
         });
         check(

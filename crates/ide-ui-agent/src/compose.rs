@@ -1,6 +1,8 @@
 //! What the composer does with what the user types: `@` mentions with completion, the editor's selection offered
 //! as context, the chips of attachments, and sending or queueing the message.
 
+mod suggesting;
+
 use ide_thread::{Attachment, Status, UserMessage};
 use objc2::runtime::Sel;
 use objc2::sel;
@@ -97,11 +99,11 @@ impl AgentTab {
             .is_some_and(|(item, range)| self.composer.text().get(range) == Some(item.insert.as_str()));
         if typed_in_full {
             self.suggestions.hide();
-        } else if self.accept_suggestion() {
+        } else if self.suggestions.accept(self) {
             return;
         }
         let typed = self.composer.text().trim_end().to_string();
-        if self.run_typed(&typed) {
+        if super::commands::run_typed(self, &typed) {
             return;
         }
         let attached = self.state.borrow_mut().take_attachments();
@@ -164,7 +166,7 @@ impl AgentTab {
     /// the session is not there yet.
     pub(crate) fn dispatch(&self, message: UserMessage) {
         if self.is_driven() {
-            self.deliver(message, None);
+            self.deliver(message);
             return;
         }
         let (busy, into_turn) = {
@@ -176,17 +178,17 @@ impl AgentTab {
             )
         };
         if into_turn {
-            self.deliver(message, None);
+            self.deliver(message);
             return;
         }
         if busy {
-            if self.waits_for_start() {
-                self.wait_for_start(message);
+            if self.launcher.waits_for_start(self) {
+                self.launcher.wait_for_start(self, message);
             } else {
                 self.state.borrow_mut().enqueue(message);
             }
             self.refresh_queue();
-            self.resume_parked();
+            self.parking.resume(self);
             return;
         }
         self.send_message(message);
@@ -197,7 +199,7 @@ impl AgentTab {
         self.composer.fit();
         let text = self.composer.text();
         self.refresh_send(&text);
-        self.update_suggestions(&text);
+        self.suggestions.update(self, &text);
     }
 
     /// Commands of the composer's text view: arrows and Tab steer an open completion list, Esc closes it or, with
@@ -213,12 +215,11 @@ impl AgentTab {
             return true;
         }
         if open && command == sel!(insertTab:) {
-            return self.accept_suggestion();
+            return self.suggestions.accept(self);
         }
         // A text view turns Esc into `complete:` unless the key bindings say `cancelOperation:`.
         if command == sel!(cancelOperation:) || command == sel!(complete:) {
-            #[cfg(feature = "dictation")]
-            if ide_ui_dictation::cancel_in(&self.composer.text) {
+            if self.composer.mic.is_some() && crate::host::host().cancel_dictation(&self.composer.text) {
                 return true;
             }
             if open {
@@ -229,103 +230,6 @@ impl AgentTab {
             return true;
         }
         false
-    }
-
-    /// Offers completions for the mention at the caret: the terminal, the browser and the project's files.
-    fn update_suggestions(&self, text: &str) {
-        let caret = byte_offset(text, self.composer.text.selectedRange().location);
-        if let Some((range, query)) = slash_typing(text, caret) {
-            let items = matching_commands(self.known_commands(), &query)
-                .into_iter()
-                .map(|(name, detail)| Item {
-                    label: format!("/{name}"),
-                    insert: format!("/{name}"),
-                    detail,
-                    symbol: "slash.circle",
-                })
-                .collect();
-            self.suggestions.ask();
-            self.suggestions.show(items, range);
-            return;
-        }
-        let Some((range, query)) = mention::typing(text, caret) else {
-            self.suggestions.hide();
-            return;
-        };
-        let lower = query.to_lowercase();
-        let mut special = Vec::new();
-        for (word, symbol, detail) in [
-            (mention::TERMINAL, "terminal", t("Ausgabe des Terminals")),
-            (mention::BROWSER, "globe", t("Seite des Browser-Tabs")),
-        ] {
-            if word.starts_with(&lower) {
-                special.push(Item {
-                    label: format!("@{word}"),
-                    detail: detail.to_string(),
-                    insert: format!("@{word}"),
-                    symbol,
-                });
-            }
-        }
-        self.suggestions.show(special.clone(), range.clone());
-        let Some(controller) = self.controller() else { return };
-        if query.is_empty() {
-            return;
-        }
-        let asked = self.suggestions.ask();
-        let key = self.key;
-        let answer = move |hits: Vec<ide_project::Hit>| {
-            let files: Vec<(String, String)> = hits
-                .into_iter()
-                .map(|hit| {
-                    let name = hit.path.rsplit('/').next().unwrap_or(&hit.path).to_string();
-                    (name, hit.path)
-                })
-                .collect();
-            main_soon(move || {
-                let Some(tab) = super::get(key) else { return };
-                if !tab.suggestions.is_current(asked) {
-                    return;
-                }
-                let mut items = special;
-                items.extend(files.into_iter().map(|(name, path)| Item {
-                    label: name,
-                    insert: mention::written(&path),
-                    detail: path,
-                    symbol: "doc.text",
-                }));
-                tab.suggestions.show(items, range);
-            });
-        };
-        crate::host::host().query_files(controller.id(), &query, super::suggest::SHOWN, Box::new(answer));
-    }
-
-    /// Replaces the typed mention with the chosen completion; whether one was open.
-    pub(super) fn accept_suggestion(&self) -> bool {
-        if !self.suggestions.is_shown() {
-            return false;
-        }
-        let Some((item, range)) = self.suggestions.chosen() else {
-            self.suggestions.hide();
-            return false;
-        };
-        self.suggestions.hide();
-        let text = self.composer.text();
-        if range.end > text.len() {
-            return true;
-        }
-        let replaced = utf16_range(&text, range);
-        let insert = ns(&format!("{} ", item.insert));
-        // SAFETY: The replacement is a string and the range lies inside the text, as `insertText` asks.
-        unsafe { self.composer.text.insertText_replacementRange(&insert, replaced) };
-        true
-    }
-
-    /// The completion clicked in the list.
-    pub(crate) fn pick_suggestion(&self, index: usize) {
-        self.suggestions.choose(index);
-        self.accept_suggestion();
-        self.focus_composer();
     }
 
     /// Offers the selection of the editor as context, as the composer gets the focus.
@@ -364,10 +268,14 @@ impl AgentTab {
                         Attachment::Image { data, .. } => Some(data.clone()),
                         _ => None,
                     };
-                    (self.chip_name(a), matches!(a, Attachment::External { .. }), picture)
+                    (
+                        chip_name(&self.cwd, a),
+                        matches!(a, Attachment::External { .. }),
+                        picture,
+                    )
                 })
                 .collect();
-            (names, state.offer().map(|o| self.chip_name(o).0))
+            (names, state.offer().map(|o| chip_name(&self.cwd, o).0))
         };
         for (n, ((name, symbol), outside, picture)) in names.iter().enumerate() {
             let tag = isize::try_from(n).unwrap_or(-1);
@@ -394,7 +302,7 @@ impl AgentTab {
                 sel!(ideAgentRemoveAttachment:),
                 tag,
             );
-            chips.addArrangedSubview(&self.chip(symbol, name, &remove, (false, *outside)));
+            chips.addArrangedSubview(&chip(self.mtm, symbol, name, &remove, (false, *outside)));
         }
         if let Some(offer) = &offer {
             let take = ui::symbol_button(
@@ -407,66 +315,65 @@ impl AgentTab {
                 0,
             );
             let label = tf("Auswahl: {}", &[offer]);
-            chips.addArrangedSubview(&self.chip("text.cursor", &label, &take, (true, false)));
+            chips.addArrangedSubview(&chip(self.mtm, "text.cursor", &label, &take, (true, false)));
         }
         chips.addArrangedSubview(&ui::spacer(self.mtm));
         chips.setHidden(names.is_empty() && offer.is_none());
         self.refresh_composer();
     }
+}
 
-    fn chip_name(&self, attachment: &Attachment) -> (String, &'static str) {
-        match attachment {
-            Attachment::Image { name, .. } => (name.clone().unwrap_or_else(|| t("Bild").to_string()), "photo"),
-            Attachment::File { path, lines } => {
-                let mut name = format::short_path(&path.to_string_lossy(), &self.cwd);
-                if let Some((a, b)) = lines {
-                    name.push_str(&format!(":{a}–{b}"));
-                }
-                (name, "doc.text")
+fn chip_name(cwd: &std::path::Path, attachment: &Attachment) -> (String, &'static str) {
+    match attachment {
+        Attachment::Image { name, .. } => (name.clone().unwrap_or_else(|| t("Bild").to_string()), "photo"),
+        Attachment::File { path, lines } => {
+            let mut name = format::short_path(&path.to_string_lossy(), cwd);
+            if let Some((a, b)) = lines {
+                name.push_str(&format!(":{a}–{b}"));
             }
-            Attachment::Selection { path, lines, .. } => (
-                format!(
-                    "{}:{}–{}",
-                    format::short_path(&path.to_string_lossy(), &self.cwd),
-                    lines.0,
-                    lines.1
-                ),
-                "text.cursor",
-            ),
-            Attachment::External { label, .. } => (label.clone(), "globe"),
+            (name, "doc.text")
         }
+        Attachment::Selection { path, lines, .. } => (
+            format!(
+                "{}:{}–{}",
+                format::short_path(&path.to_string_lossy(), cwd),
+                lines.0,
+                lines.1
+            ),
+            "text.cursor",
+        ),
+        Attachment::External { label, .. } => (label.clone(), "globe"),
     }
+}
 
-    /// A chip: offered rather than attached, or with the mark of outside text.
-    fn chip(
-        &self,
-        symbol: &str,
-        name: &str,
-        button: &NSButton,
-        (offered, outside): (bool, bool),
-    ) -> objc2::rc::Retained<objc2_app_kit::NSBox> {
-        let mtm = self.mtm;
-        let tone = if offered {
-            NSColor::secondaryLabelColor()
-        } else {
-            NSColor::labelColor()
-        };
-        let icon = ui::icon(mtm, symbol, name, style::chat(10.0), &NSColor::secondaryLabelColor());
-        let label = ui::label(mtm, name, &style::chat_small(), &tone);
-        let line = if outside {
-            ui::row(mtm, 3.0, &[&icon, &label, &super::outside::marker(mtm), button])
-        } else {
-            ui::row(mtm, 3.0, &[&icon, &label, button])
-        };
-        let border = if offered {
-            NSColor::controlAccentColor().colorWithAlphaComponent(0.6)
-        } else if outside {
-            NSColor::systemOrangeColor().colorWithAlphaComponent(0.6)
-        } else {
-            NSColor::separatorColor()
-        };
-        ui::framed(mtm, &line, &border, None, 5.0, ui::insets(2.0, 5.0, 2.0, 4.0))
-    }
+/// A chip: offered rather than attached, or with the mark of outside text.
+fn chip(
+    mtm: objc2::MainThreadMarker,
+    symbol: &str,
+    name: &str,
+    button: &NSButton,
+    (offered, outside): (bool, bool),
+) -> objc2::rc::Retained<objc2_app_kit::NSBox> {
+    let tone = if offered {
+        NSColor::secondaryLabelColor()
+    } else {
+        NSColor::labelColor()
+    };
+    let icon = ui::icon(mtm, symbol, name, style::chat(10.0), &NSColor::secondaryLabelColor());
+    let label = ui::label(mtm, name, &style::chat_small(), &tone);
+    let line = if outside {
+        ui::row(mtm, 3.0, &[&icon, &label, &super::outside::marker(mtm), button])
+    } else {
+        ui::row(mtm, 3.0, &[&icon, &label, button])
+    };
+    let border = if offered {
+        NSColor::controlAccentColor().colorWithAlphaComponent(0.6)
+    } else if outside {
+        NSColor::systemOrangeColor().colorWithAlphaComponent(0.6)
+    } else {
+        NSColor::separatorColor()
+    };
+    ui::framed(mtm, &line, &border, None, 5.0, ui::insets(2.0, 5.0, 2.0, 4.0))
 }
 
 #[cfg(test)]
@@ -509,7 +416,7 @@ mod tests {
         );
         assert!(
             !reaches_turn(Status::Running, true, true),
-            "a checkpoint is being taken"
+            "the message before is still being sent"
         );
         assert!(
             !reaches_turn(Status::RequiresAction, false, true),

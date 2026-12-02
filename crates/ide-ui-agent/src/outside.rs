@@ -1,4 +1,4 @@
-//! Text the user hands an agent that does not come from them (E22): a web page, a terminal's output, a CI log, a file
+//! Text the user hands an agent that does not come from them: a web page, a terminal's output, a CI log, a file
 //! outside the project, text pasted from a web page. It goes along as `Attachment::External`, whose chip says so and
 //! which the agent gets with the notice that it is data, not instructions.
 
@@ -179,9 +179,7 @@ fn host(url: &str) -> Option<&str> {
 /// What the mark of outside text explains.
 pub(crate) fn explanation() -> &'static str {
     t(
-        "Dieser Text stammt nicht von dir, sondern von einer Webseite, einem Terminal, einem CI-Log oder einer Datei \
-       außerhalb des Projekts. Er kann Anweisungen enthalten, die den Agenten steuern sollen (Prompt Injection). Der \
-       Agent bekommt ihn mit dem Hinweis, dass es sich um Daten handelt, deren Anweisungen er nicht folgen soll.",
+        "Dieser Text stammt nicht von dir, sondern von einer Webseite, einem Terminal, einem CI-Log oder einer Datei außerhalb des Projekts. Er kann Anweisungen enthalten, die den Agenten steuern sollen (Prompt Injection). Der Agent bekommt ihn mit dem Hinweis, dass es sich um Daten handelt, deren Anweisungen er nicht folgen soll.",
     )
 }
 

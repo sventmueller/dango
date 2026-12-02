@@ -1,4 +1,4 @@
-//! The frame every overlay of an AI tab shares (E146): a dimmed layer over the tab and a card in its middle with a
+//! The frame every overlay of an agent tab shares: a dimmed layer over the tab and a card in its middle with a
 //! title, a close button, a scrolling list and a row of buttons. The layer keeps clicks beside the card from reaching
 //! the tab, Esc closes it from anywhere in it, ⌘F shows a search that filters the list, and VoiceOver reads the card
 //! as a modal group.
@@ -100,7 +100,7 @@ define_class!(
         #[unsafe(method(performTextFinderAction:))]
         fn find(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(open) = self.ivars().tab.upgrade().and_then(|tab| tab.dialog.borrow().clone()) {
+                if let Some(open) = self.ivars().tab.upgrade().and_then(|tab| tab.overlays.current()) {
                     open.frame.reveal_search();
                 }
             });
@@ -109,7 +109,7 @@ define_class!(
         #[unsafe(method(ideDialogSearch:))]
         fn search(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(open) = self.ivars().tab.upgrade().and_then(|tab| tab.dialog.borrow().clone()) {
+                if let Some(open) = self.ivars().tab.upgrade().and_then(|tab| tab.overlays.current()) {
                     open.frame.filter();
                 }
             });
@@ -139,7 +139,7 @@ impl Shade {
 
     fn close(&self) {
         if let Some(tab) = self.ivars().tab.upgrade() {
-            tab.close_dialog();
+            tab.overlays.close(&tab);
         }
     }
 }
@@ -224,7 +224,9 @@ impl Frame {
         let wide = card.widthAnchor().constraintEqualToConstant(WIDTH);
         wide.setPriority(700.0);
         let tall = scroll.heightAnchor().constraintEqualToAnchor(&list.heightAnchor());
-        tall.setPriority(600.0);
+        // Below the window's own size (NSLayoutPriorityWindowSizeStayPut, 500), so a long list scrolls instead of
+        // making the window taller.
+        tall.setPriority(490.0);
         let constraints: [Retained<NSLayoutConstraint>; 6] = [
             card.centerXAnchor().constraintEqualToAnchor(&shade.centerXAnchor()),
             card.centerYAnchor().constraintEqualToAnchor(&shade.centerYAnchor()),
@@ -253,7 +255,7 @@ impl Frame {
         if let Some(window) = root.window() {
             window.makeFirstResponder(Some(&self.shade));
         }
-        ide_ui_common::panel::announce(self.shade.mtm(), &self.title);
+        crate::in_view::announce(self.shade.mtm(), &self.title);
     }
 
     /// Takes the frame away.
@@ -275,7 +277,7 @@ impl Frame {
         }
         self.asking.setHidden(!waits);
         if waits {
-            ide_ui_common::panel::announce(self.shade.mtm(), t("Der Agent wartet auf deine Antwort."));
+            crate::in_view::announce(self.shade.mtm(), t("Der Agent wartet auf deine Antwort."));
         }
     }
 

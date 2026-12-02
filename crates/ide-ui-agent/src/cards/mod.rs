@@ -13,6 +13,7 @@ pub(crate) mod request;
 mod subagent;
 pub(crate) use subagent::status_text;
 mod tool;
+pub(crate) use tool::{output_lines, output_shape, output_shown};
 mod turn;
 
 use std::cell::RefCell;
@@ -87,6 +88,10 @@ pub(crate) fn unpack(tag: isize) -> Option<(u64, u8)> {
 /// What the user typed into cards that wait for an answer; kept when a card is built again.
 #[derive(Default)]
 pub struct Inputs {
+    /// The parts of the card being built that take a new text in place, while one is built.
+    pub(crate) noted: Option<crate::timeline::inline::Parts>,
+    /// The comments on a plan, kept after it is answered so its document still shows them.
+    pub plan_notes: HashMap<u64, Vec<super::plan::PlanNote>>,
     /// The editable input of a permission request, in its scroll view.
     pub(crate) editors: HashMap<u64, Retained<NSScrollView>>,
     /// Free text: a question's own answer, a plan's comment.
@@ -95,8 +100,6 @@ pub struct Inputs {
     pub(crate) checks: HashMap<(u64, u8), Vec<Retained<NSButton>>>,
     /// The option chosen for each question of a request that asks several.
     pub(crate) chosen: HashMap<(u64, u8), String>,
-    /// The comments on a plan, kept after it is answered so its document still shows them.
-    pub plan_notes: HashMap<u64, Vec<super::plan::PlanNote>>,
     /// The text of a waiting plan's card, where the user marks the passage to comment on.
     pub plan_text: HashMap<u64, Retained<NSTextView>>,
     /// Pictures the decoding service turned into pixels, by their bytes, so a card built again shows them at once.
@@ -422,19 +425,27 @@ pub(crate) fn is_auth(notice: &Notice) -> bool {
 
 /// The lines of a tool's output, as text.
 pub(crate) fn output_text(output: &ToolOutput) -> String {
+    output_str(output).into_owned()
+}
+
+/// `output_text` without a copy where the output is one text already.
+pub(crate) fn output_str(output: &ToolOutput) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
     match output {
-        ToolOutput::Text(text) => text.clone(),
+        ToolOutput::Text(text) => Cow::Borrowed(text),
         ToolOutput::Terminal { stdout, stderr, .. } => match (stdout.trim_end(), stderr.trim_end()) {
-            (out, "") => out.to_string(),
-            ("", err) => err.to_string(),
-            (out, err) => format!("{out}\n{err}"),
+            (out, "") => Cow::Borrowed(out),
+            ("", err) => Cow::Borrowed(err),
+            (out, err) => Cow::Owned(format!("{out}\n{err}")),
         },
-        ToolOutput::Diff { hunks, .. } => hunks
-            .iter()
-            .flat_map(|h| h.lines.iter())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n"),
+        ToolOutput::Diff { hunks, .. } => Cow::Owned(
+            hunks
+                .iter()
+                .flat_map(|h| h.lines.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
     }
 }
 
@@ -456,12 +467,12 @@ mod tests {
 
     #[test]
     fn a_tag_carries_the_entry_and_what_to_do() {
-        let tag = pack(ide_thread_entry(42), Part::Output as u8);
+        let tag = pack(thread_entry(42), Part::Output as u8);
         assert_eq!(unpack(tag), Some((42, Part::Output as u8)));
         assert_eq!(Part::from_tag(Part::Output as u8), Some(Part::Output));
     }
 
-    fn ide_thread_entry(n: u64) -> EntryId {
+    fn thread_entry(n: u64) -> EntryId {
         let mut thread = Thread::new(ide_thread::ThreadId::from("t"), "claude", "/w");
         let mut id = None;
         for i in 0..n {

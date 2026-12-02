@@ -115,7 +115,7 @@ fn line_range(spec: &str) -> Option<(u32, u32)> {
 
 /// `text` with the line ranges of file mentions taken out and handed over as attachments, since the CLI's own
 /// mentions name whole files; a whole file stays a mention, which the CLI reads itself. A file outside the project
-/// goes along as outside text (E22) and its mention as a plain path, so the agent does not read it unmarked.
+/// goes along as outside text and its mention as a plain path, so the agent does not read it unmarked.
 pub(crate) fn resolve_files(text: &str, cwd: &Path) -> (String, Vec<Attachment>) {
     let mut out = String::new();
     let mut attachments = Vec::new();

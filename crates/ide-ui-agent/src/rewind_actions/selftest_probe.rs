@@ -13,6 +13,7 @@ pub(crate) struct RewindAlerts {
 }
 
 /// The answer the self-test set up in `answers` for `alert`, which counts as seen then.
+#[cfg(feature = "checkpoints")]
 pub(super) fn answer_from(answers: &RewindAlerts, alert: &Alert) -> Option<objc2_app_kit::NSModalResponse> {
     let mut alerts = answers.alerts.borrow_mut();
     let answer = alerts.0.pop_front();

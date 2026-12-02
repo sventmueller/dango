@@ -62,7 +62,7 @@ fn show(tab: &AgentTab, open: &Open) {
     ]);
     open.frame.set_notice(None);
     let go = rows::button(mtm, open, t("Review starten"), |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         match target(&open) {
@@ -102,7 +102,7 @@ fn target_of(chosen: usize, base: &str, commit: &str, custom: &str) -> Result<Re
 
 /// Starts the review of `target`; the overlay closes once it runs, as it shows in the conversation.
 fn start(tab: &AgentTab, target: ReviewTarget) {
-    let Some(open) = tab.dialog.borrow().clone() else {
+    let Some(open) = tab.overlays.current() else {
         return;
     };
     open.frame.set_notice(Some(t("Wird ausgeführt …")));
@@ -110,7 +110,7 @@ fn start(tab: &AgentTab, target: ReviewTarget) {
         tab.mtm,
         &open,
         |tab, open, result: Result<(), Explained>| match result {
-            Ok(()) => tab.close_dialog(),
+            Ok(()) => tab.overlays.close(tab),
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );

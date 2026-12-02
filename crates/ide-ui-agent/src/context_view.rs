@@ -1,5 +1,5 @@
-//! What fills an AI tab's context window, row by row as Claude's own `/context` view breaks it down, in a popover
-//! that opens from the status line's gauge; and the cost texts of the status line and the AI panel (I3). The
+//! What fills an agent tab's context window, row by row as Claude's own `/context` view breaks it down, in a popover
+//! that opens from the status line's gauge; and the cost texts of the status line and the session list. The
 //! breakdown is experimental with Claude (E21): while the CLI has given none, the gauge opens nothing.
 
 use std::cell::{OnceCell, RefCell};
@@ -37,7 +37,7 @@ thread_local! {
     static OPENER: OnceCell<Retained<Opener>> = const { OnceCell::new() };
 }
 
-/// The context gauges of the AI tabs and the breakdown on view.
+/// The context gauges of the agent tabs and the breakdown on view.
 #[derive(Default)]
 pub(crate) struct ContextGauges {
     /// The gauge of each tab, by the tab's key.
@@ -116,7 +116,7 @@ pub(crate) fn gauge(
     button
 }
 
-/// The AI tab `gauge` belongs to, from its tag.
+/// The agent tab `gauge` belongs to, from its tag.
 fn key_of(gauge: &NSButton) -> AgentKey {
     AgentKey(u64::try_from(gauge.tag()).unwrap_or(0))
 }
@@ -177,7 +177,7 @@ fn show(key: AgentKey, anchor: &NSView) {
     if !breakdown.exact
         && let Some(session) = tab.session()
     {
-        drop(session.context_usage(ide_claude::control::ContextCount::Exact));
+        session.refresh_context();
     }
 }
 
@@ -605,7 +605,7 @@ pub fn cost_text(usage: &Usage) -> (String, Option<String>) {
 }
 
 /// What the status line says about spending: on a subscription the plan's usage windows `cx` knows instead of
-/// dollars, else the cost (E57).
+/// dollars, else the cost.
 pub(crate) fn spend_text(cx: &crate::State, thread: &ide_thread::Thread) -> (String, Option<String>) {
     let usage = thread.usage();
     if !usage.subscription {

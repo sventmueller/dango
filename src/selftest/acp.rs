@@ -53,7 +53,7 @@ fn wait(what: &'static str, limit: Duration, ready: impl Fn() -> bool + 'static,
             let tabs = ide_ui_agent::all();
             let said: Vec<String> = tabs
                 .iter()
-                .map(|t| format!("{:?} {:?}", t.problem_name(), t.problem_texts()))
+                .map(|t| format!("{:?} {:?}", t.probe().problem_name(), t.probe().problem_texts()))
                 .collect();
             give_up_saying(NAME, what, format!("waited in vain: {said:?}"));
         }
@@ -85,7 +85,9 @@ pub(crate) fn run() {
         soon(
             "the ACP session opens",
             move || {
-                tab_of(key).is_some_and(|t| t.is_live() && t.acp_capabilities().is_some_and(|c| !c.modes.is_empty()))
+                tab_of(key).is_some_and(|t| {
+                    t.probe().is_live() && t.probe().acp_capabilities().is_some_and(|c| !c.modes.is_empty())
+                })
             },
             move || ready(root, key),
         );
@@ -99,16 +101,16 @@ fn ready(root: PathBuf, key: AgentKey) {
     };
     check(
         "the tab runs the agent it was opened with",
-        tab.agent_name() == "Gemini",
-        tab.agent_name(),
+        tab.probe().agent_name() == "Gemini",
+        tab.probe().agent_name(),
     );
-    let caps = tab.acp_capabilities().unwrap_or_default();
+    let caps = tab.probe().acp_capabilities().unwrap_or_default();
     check(
         "the agent's modes and model reach the tab",
         caps.modes.len() == 2 && caps.model().is_some_and(|m| m.current_value() == "fast"),
         format!("{:?} / {:?}", caps.modes, caps.model()),
     );
-    let (model, mode, sandbox) = tab.pills();
+    let (model, mode, sandbox) = tab.probe().pills();
     check(
         "the pills show the agent's model and mode",
         model == "Fast" && mode == "Ask",
@@ -120,7 +122,7 @@ fn ready(root: PathBuf, key: AgentKey) {
         sandbox,
     );
     for part in [crate::activity::Part::Subagents, crate::activity::Part::Background] {
-        let (tip, enabled, _) = tab.work_button(part);
+        let (tip, enabled, _) = tab.probe().work_button(part);
         check(
             "the head's subagent and background buttons are unavailable for an agent that reports neither",
             !enabled && tip.starts_with("Gemini meldet keine"),
@@ -128,7 +130,7 @@ fn ready(root: PathBuf, key: AgentKey) {
         );
     }
     picture(&controller, "acp-ready");
-    tab.type_and_send("list the files");
+    tab.probe().type_and_send("list the files");
     soon(
         "the agent asks for permission",
         move || tab_of(key).is_some_and(|t| t.snapshot().pending_requests().len() == 1),
@@ -155,7 +157,7 @@ fn permission(root: PathBuf, key: AgentKey) {
             return give_up(NAME, "the folder's window and the AI tab are open");
         };
         picture(&controller, "acp-permission");
-        tab.permission(id, ide_ui_agent::ALLOW_ONCE, None);
+        tab.probe().permission(id, ide_ui_agent::ALLOW_ONCE);
         soon(
             "the turn ends after the permission",
             move || {
@@ -194,7 +196,7 @@ fn done(root: PathBuf, key: AgentKey) {
         matches!(&edit, Some((_, Some(ToolOutput::Diff { .. })))),
         format!("{edit:?}"),
     );
-    let seen = tab.inspect();
+    let seen = tab.probe().inspect();
     check(
         "the agent's plan, title and cost show",
         seen.title == "Listing files" && seen.status.iter().any(|s| s.contains('$')),
@@ -235,8 +237,8 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let edited = root.join(ide_acp::test_agent::EDITED.0);
     check(
         "a checkpoint was taken before the ACP prompt",
-        tab.checkpoint_count() == 1,
-        format!("{}", tab.checkpoint_count()),
+        tab.probe().checkpoint_count() == 1,
+        format!("{}", tab.probe().checkpoint_count()),
     );
     check(
         "the agent's edit is in the folder",
@@ -250,7 +252,7 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     let Some(prompt) = prompt else {
         return give_up(NAME, "the ACP prompt has the app's id");
     };
-    let choices = tab.rewind_titles(prompt);
+    let choices = tab.probe().rewind_titles(prompt);
     check(
         "an ACP prompt offers only the code rewind",
         choices == ["Code auf den Stand vor dieser Nachricht"],
@@ -258,13 +260,13 @@ fn code_rewind(root: PathBuf, key: AgentKey) {
     );
     soon(
         "the turn's checkpoint is finished",
-        move || tab_of(key).is_some_and(|t| t.finished_checkpoints() == 1),
+        move || tab_of(key).is_some_and(|t| t.probe().finished_checkpoints() == 1),
         move || {
             let readme = root.join("README.md");
             let _ = std::fs::write(&readme, "# Changed by hand\n");
             ide_ui_agent::answer_alerts(&[NSAlertFirstButtonReturn, NSAlertFirstButtonReturn]);
             if let Some(tab) = tab_of(key) {
-                tab.rewind(prompt, 2);
+                tab.probe().rewind(prompt, 2);
             }
             soon(
                 "the agent's edit is taken back",
@@ -291,11 +293,11 @@ fn options(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.choose_option("model", "deep");
-    tab.choose_mode("code");
+    tab.probe().choose_option("model", "deep");
+    tab.probe().choose_mode("code");
     soon(
         "the agent takes the new model and mode",
-        move || tab_of(key).is_some_and(|t| t.pills().0 == "Deep" && t.pills().1 == "Code"),
+        move || tab_of(key).is_some_and(|t| t.probe().pills().0 == "Deep" && t.probe().pills().1 == "Code"),
         move || {
             check("the pills follow the agent's model and mode", true, "");
             let Some(tab) = tab_of(key) else {
@@ -304,7 +306,9 @@ fn options(root: PathBuf, key: AgentKey) {
             tab.toggle_sandbox();
             soon(
                 "the session starts again with the sandbox",
-                move || tab_of(key).is_some_and(|t| t.is_live() && t.pills().2.starts_with("Sandbox an")),
+                move || {
+                    tab_of(key).is_some_and(|t| t.probe().is_live() && t.probe().pills().2.starts_with("Sandbox an"))
+                },
                 move || {
                     check("the sandbox restarts the agent with its switch", true, "");
                     remembered(root, key);
@@ -325,7 +329,10 @@ fn remembered(root: PathBuf, key: AgentKey) {
     let other = second.key;
     soon(
         "a new session takes the model and mode picked last",
-        move || tab_of(other).is_some_and(|t| t.is_live() && t.pills().0 == "Deep" && t.pills().1 == "Code"),
+        move || {
+            tab_of(other)
+                .is_some_and(|t| t.probe().is_live() && t.probe().pills().0 == "Deep" && t.probe().pills().1 == "Code")
+        },
         move || {
             check(
                 "a new session of the agent starts with the model and mode picked last",
@@ -346,7 +353,7 @@ fn cancel(root: PathBuf, key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    tab.type_and_send("go slow");
+    tab.probe().type_and_send("go slow");
     soon(
         "the slow turn streams",
         move || {
@@ -468,7 +475,7 @@ fn sign_in(root: PathBuf) {
     let key = tab.key;
     soon(
         "the agent asks for a sign-in",
-        move || tab_of(key).is_some_and(|t| t.problem_name() == Some("sign in")),
+        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("sign in")),
         move || {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
@@ -479,7 +486,7 @@ fn sign_in(root: PathBuf) {
             }
             soon(
                 "the session opens after the sign-in",
-                move || tab_of(key).is_some_and(|t| t.is_live()),
+                move || tab_of(key).is_some_and(|t| t.probe().is_live()),
                 move || {
                     check("signing in opens the session", true, "");
                     usage(root, 0);
@@ -505,10 +512,10 @@ fn usage(root: PathBuf, index: usize) {
     let key = tab.key;
     soon(
         "the usage agent opens",
-        move || tab_of(key).is_some_and(|t| t.is_live()),
+        move || tab_of(key).is_some_and(|t| t.probe().is_live()),
         move || {
             if let Some(tab) = tab_of(key) {
-                tab.type_and_send("report usage");
+                tab.probe().type_and_send("report usage");
             }
             soon(
                 "the usage response arrives",
@@ -517,7 +524,7 @@ fn usage(root: PathBuf, index: usize) {
                     let Some(tab) = tab_of(key) else {
                         return give_up(NAME, "the AI tab is open");
                     };
-                    let status = tab.inspect().status.join(" | ");
+                    let status = tab.probe().inspect().status.join(" | ");
                     let credit = index == 2;
                     check(
                         "ACP token reports stand on the left like the context, original cost units on the right",
@@ -560,12 +567,12 @@ fn missing(root: PathBuf) {
     let key = tab.key;
     soon(
         "a missing agent says so",
-        move || tab_of(key).is_some_and(|t| t.problem_name() == Some("missing")),
+        move || tab_of(key).is_some_and(|t| t.probe().problem_name() == Some("missing")),
         move || {
             let Some(tab) = tab_of(key) else {
                 return give_up(NAME, "the AI tab is open");
             };
-            let (_, _, sandbox) = tab.pills();
+            let (_, _, sandbox) = tab.probe().pills();
             check(
                 "an agent without a sandbox says so",
                 sandbox.contains("keine Sandbox"),
@@ -576,7 +583,7 @@ fn missing(root: PathBuf) {
                     return give_up(NAME, "the folder's window is open");
                 };
                 picture(&controller, "acp-missing");
-                ide_ui_agent::window_closed(&controller);
+                ide_ui_agent::workspace_closed(&controller);
                 end();
             });
         },

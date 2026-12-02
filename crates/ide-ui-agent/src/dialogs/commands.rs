@@ -18,6 +18,10 @@ pub(crate) enum Route {
     /// OpenCode over its own server.
     OpenCode,
     /// The app's own agent.
+    #[cfg_attr(
+        all(not(feature = "own-agent"), not(test)),
+        expect(dead_code, reason = "only an app with the own agent takes this route")
+    )]
     Own,
 }
 
@@ -89,7 +93,7 @@ fn dialog_named(name: &str, rest: &str) -> Option<Dialog> {
 }
 
 /// The overlays' commands `route` offers in the `/` menu; for ACP those its capabilities `acp` allow.
-fn offered_overlays(route: Route, acp: Option<&ide_acp::Capabilities>) -> Vec<&'static str> {
+fn offered_overlays(route: Route, acp: Option<&ide_thread::Capabilities>) -> Vec<&'static str> {
     const ALL: [&str; 14] = [
         "status",
         "export",
@@ -211,7 +215,7 @@ fn description(name: &str, route: Route) -> &'static str {
 pub(crate) fn resolve(
     typed: &str,
     route: Route,
-    acp: Option<&ide_acp::Capabilities>,
+    acp: Option<&ide_thread::Capabilities>,
     agent_commands: &[(String, String)],
 ) -> Typed {
     let Some(line) = typed.trim().strip_prefix('/') else {
@@ -253,7 +257,7 @@ pub(crate) fn resolve(
 /// overlays' and the actions', without the aliases. Where names meet, the side `resolve` takes is the one shown.
 pub(crate) fn menu(
     route: Route,
-    acp: Option<&ide_acp::Capabilities>,
+    acp: Option<&ide_thread::Capabilities>,
     mut agent_commands: Vec<(String, String)>,
 ) -> Vec<(String, String)> {
     let table = offered_overlays(route, acp)
@@ -340,9 +344,9 @@ mod tests {
     fn an_acp_agent_offers_the_overlays_its_capabilities_allow() {
         let none = listed(&[]);
         assert_eq!(resolve("/btw why", Route::Acp, None, &none), Typed::Text);
-        let caps = ide_acp::Capabilities {
+        let caps = ide_thread::Capabilities {
             fork: true,
-            ..ide_acp::Capabilities::default()
+            ..ide_thread::Capabilities::default()
         };
         assert_eq!(
             resolve("/btw why", Route::Acp, Some(&caps), &none),

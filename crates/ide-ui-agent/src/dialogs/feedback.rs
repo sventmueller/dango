@@ -1,5 +1,5 @@
 //! `/bug` and `/feedback`: a report to the agent's maker. Before anything leaves the Mac the user sees what goes and
-//! to whom, as the agent's backend words it (R12).
+//! to whom, as the agent's backend words it.
 
 use objc2_app_kit::NSTextField;
 use splat_i18n::t;
@@ -46,7 +46,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     ]);
     open.frame.set_notice(None);
     let send = rows::button(mtm, open, t("Senden …"), move |tab| {
-        let Some(open) = tab.dialog.borrow().clone() else {
+        let Some(open) = tab.overlays.current() else {
             return;
         };
         let description = open.text("description");

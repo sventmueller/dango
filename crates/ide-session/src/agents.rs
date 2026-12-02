@@ -54,7 +54,7 @@ pub struct AcpAgent {
 
 impl AcpAgent {
     /// The agent `preset` describes.
-    pub(crate) fn of_preset(preset: &Preset) -> AcpAgent {
+    pub fn of_preset(preset: &Preset) -> AcpAgent {
         AcpAgent {
             id: preset.id.to_string(),
             name: preset.name.to_string(),
@@ -113,6 +113,25 @@ impl AcpAgent {
             .collect()
     }
 
+    /// The agents of the "+" menu's presets in the register's order, offered for new sessions or not, each with the
+    /// ACP agent that tells whether it can be installed: Codex and OpenCode run over their own protocols but stand
+    /// among the presets, as their ACP adapters are their fallback (E147).
+    pub fn menu() -> Vec<(Agent, AcpAgent)> {
+        PRESETS
+            .iter()
+            .filter(|p| p.id != CLAUDE_ACP)
+            .map(|preset| {
+                let acp = AcpAgent::of_preset(preset);
+                let agent = match preset.id {
+                    CODEX_PRESET => Agent::Codex,
+                    OPENCODE_PRESET => Agent::OpenCode,
+                    _ => Agent::Acp(acp.clone()),
+                };
+                (agent, acp)
+            })
+            .collect()
+    }
+
     /// Every agent that runs only over ACP, offered for new sessions or not, in the menu's order.
     pub fn known() -> Vec<AcpAgent> {
         PRESETS
@@ -164,11 +183,18 @@ pub enum Agent {
     OpenCode,
     /// Another agent over ACP, such as Antigravity.
     Acp(AcpAgent),
+    /// The app's own agent (E6).
+    #[cfg(feature = "own-agent")]
+    Own,
 }
 
 impl Agent {
     /// The agent a thread names: Claude, Codex, OpenCode, an agent the register knows, else Claude.
     pub fn of_thread(agent: &str) -> Agent {
+        #[cfg(feature = "own-agent")]
+        if agent == ide_agent::session::AGENT_ID {
+            return Agent::Own;
+        }
         match agent {
             CLAUDE => Agent::Claude,
             CODEX_PRESET | CODEX => Agent::Codex,
@@ -184,6 +210,8 @@ impl Agent {
             Agent::Codex => CODEX_PRESET,
             Agent::OpenCode => OPENCODE_PRESET,
             Agent::Acp(agent) => &agent.id,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => ide_agent::session::AGENT_ID,
         }
     }
 
@@ -194,18 +222,35 @@ impl Agent {
             Agent::Codex => "Codex",
             Agent::OpenCode => "OpenCode",
             Agent::Acp(agent) => &agent.name,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => splat_i18n::t("Eigener Agent"),
         }
     }
 
     /// Whether the composer shows what the agent offers, as for an ACP agent, instead of Claude's fixed lists.
     pub fn is_acp(&self) -> bool {
-        !matches!(self, Agent::Claude)
+        match self {
+            Agent::Claude => false,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => false,
+            _ => true,
+        }
+    }
+
+    /// Whether it is the app's own agent.
+    pub fn is_own(&self) -> bool {
+        #[cfg(feature = "own-agent")]
+        return matches!(self, Agent::Own);
+        #[cfg(not(feature = "own-agent"))]
+        false
     }
 
     /// The register's entry of the agent, for Codex and OpenCode their ACP adapter; none for Claude.
     pub(crate) fn preset(&self) -> Option<&'static Preset> {
         match self {
             Agent::Claude => None,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => None,
             other => register::preset(other.id()),
         }
     }
@@ -221,6 +266,8 @@ impl Agent {
         match self {
             Agent::Acp(agent) => Some(agent.clone()),
             Agent::Claude => None,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => None,
             other => other.preset().map(AcpAgent::of_preset),
         }
     }
@@ -233,6 +280,10 @@ impl Agent {
 
     /// Where the agent's program is, as `installed` finds it: on the PATH, else the version the app installed.
     pub fn program(&self, env: &[(String, String)], base: &Path) -> Option<PathBuf> {
+        #[cfg(feature = "own-agent")]
+        if matches!(self, Agent::Own) {
+            return None;
+        }
         let path = ide_process::tool::var(env, "PATH");
         // A remote workspace runs only the programs there, which its stand-ins on the PATH stand for (phase 15 G4).
         if let Some(bin) = term_remote::registry::bin_for(base) {
@@ -241,15 +292,17 @@ impl Agent {
                 Agent::Codex => "codex",
                 Agent::OpenCode => "opencode",
                 Agent::Acp(_) => self.preset()?.on_path.0,
+                #[cfg(feature = "own-agent")]
+                Agent::Own => return None,
             };
             return Some(bin.join(name)).filter(|program| ide_process::tool::is_executable(program));
         }
         let installs = crate::install::installs();
         match self {
-            Agent::Claude => {
-                crate::prepare::find_claude(env).filter(|program| !ide_process::tool::lies_in(program, base))
-            }
-            Agent::Codex => ide_process::tool::which_outside("codex", path, base)
+            Agent::Claude => crate::prepare::find_claude(env)
+                .filter(|program| !ide_process::tool::lies_in(program, base) || is_test_program(program)),
+            Agent::Codex => test_codex(base)
+                .or_else(|| ide_process::tool::which_outside("codex", path, base))
                 .or_else(|| self.preset().and_then(|p| p.program(env, base, &installs))),
             Agent::OpenCode => self.preset().and_then(|p| p.program(env, base, &installs)),
             Agent::Acp(agent) => match self.preset() {
@@ -259,6 +312,8 @@ impl Agent {
                     .map(|(_, program)| program)
                     .filter(|p| !ide_process::tool::lies_in(p, base)),
             },
+            #[cfg(feature = "own-agent")]
+            Agent::Own => None,
         }
     }
 
@@ -267,6 +322,8 @@ impl Agent {
         match self {
             Agent::Acp(agent) => register::preset(&agent.id).is_none_or(|p| p.offered),
             Agent::Claude | Agent::Codex | Agent::OpenCode => true,
+            #[cfg(feature = "own-agent")]
+            Agent::Own => true,
         }
     }
 
@@ -292,6 +349,28 @@ pub fn set_offer(offer: std::collections::BTreeMap<String, bool>) {
 /// The name shown for the agent a thread names, as the session list reads it.
 pub fn agent_name(agent: &str) -> String {
     Agent::of_thread(agent).name().to_string()
+}
+
+/// The self-test's stand-in for Codex's app-server, which counts as Codex being there.
+#[cfg(feature = "selftest")]
+fn test_codex(base: &Path) -> Option<PathBuf> {
+    crate::stand_in::test_codex(base).map(|launch| launch.program)
+}
+
+#[cfg(not(feature = "selftest"))]
+fn test_codex(_: &Path) -> Option<PathBuf> {
+    None
+}
+
+/// Whether `program` is the self-test's stand-in for `claude`.
+#[cfg(feature = "selftest")]
+fn is_test_program(program: &Path) -> bool {
+    crate::stand_in::is_test_program(program)
+}
+
+#[cfg(not(feature = "selftest"))]
+fn is_test_program(_: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]

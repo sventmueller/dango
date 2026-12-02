@@ -9,10 +9,8 @@ impl Timeline {
         self.kept.clear();
         let following = self.follows();
         if !self.is_visible() {
-            if !self.pending.replace(true) {
-                self.pending_follow.set(following);
-            }
-            *self.behind.borrow_mut() = None;
+            self.backlog.hold(following);
+            self.backlog.lose_rows();
             return;
         }
         self.corrections.borrow_mut().clear();

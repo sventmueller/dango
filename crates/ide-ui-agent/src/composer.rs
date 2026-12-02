@@ -79,7 +79,7 @@ define_class!(
             let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
             guarded((), || {
                 if accepted && let Some(tab) = super::get(self.ivars().key) {
-                    tab.composer_focus(true);
+                    tab.composer.focused(&tab, true);
                 }
             });
             accepted
@@ -91,7 +91,7 @@ define_class!(
             let resigned: bool = unsafe { msg_send![super(self), resignFirstResponder] };
             guarded((), || {
                 if resigned && let Some(tab) = super::get(self.ivars().key) {
-                    tab.composer_focus(false);
+                    tab.composer.focused(&tab, false);
                 }
             });
             resigned
@@ -153,9 +153,10 @@ pub(crate) struct Composer {
     pub(crate) send: Retained<NSButton>,
     /// Whether the send button shows a running turn and something to send, once it was set.
     send_look: std::cell::Cell<Option<(bool, bool)>>,
-    /// The microphone, which dictates into the text view.
-    #[cfg(feature = "dictation")]
-    pub(crate) mic: ide_ui_dictation::Mic,
+    /// Where the keyboard focus was before ⌘Esc moved it into the composer.
+    previous_focus: std::cell::RefCell<Option<objc2::rc::Weak<objc2_app_kit::NSResponder>>>,
+    /// The microphone, which dictates into the text view, where the app has dictation.
+    pub(crate) mic: Option<crate::Dictation>,
 }
 
 /// The composer's card around `column`, which VoiceOver reads as the input.
@@ -188,7 +189,12 @@ fn pill(mtm: MainThreadMarker, target: &AgentTarget, action: objc2::runtime::Sel
 }
 
 impl Composer {
-    pub(crate) fn new(mtm: MainThreadMarker, key: AgentKey, target: &AgentTarget) -> Composer {
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        key: AgentKey,
+        target: &AgentTarget,
+        mic: Option<crate::Dictation>,
+    ) -> Composer {
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(400.0, MIN_TEXT));
         let text = text_view(mtm, key, target, frame);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
@@ -214,22 +220,20 @@ impl Composer {
         editor.addSubview(&placeholder);
         editor.addSubview(&scroll);
         placeholder.setTranslatesAutoresizingMaskIntoConstraints(false);
-        #[cfg(feature = "dictation")]
-        let mic = ide_ui_dictation::mic(mtm, 13.0);
-        #[cfg(feature = "dictation")]
-        let trailing = {
-            editor.addSubview(&mic.view);
-            mic.view.setTranslatesAutoresizingMaskIntoConstraints(false);
-            activate([
-                mic.view
-                    .trailingAnchor()
-                    .constraintLessThanOrEqualToAnchor(&editor.trailingAnchor()),
-                mic.view.topAnchor().constraintEqualToAnchor(&editor.topAnchor()),
-            ]);
-            (mic.view.leadingAnchor(), -6.0)
+        let trailing = match &mic {
+            Some(mic) => {
+                editor.addSubview(&mic.view);
+                mic.view.setTranslatesAutoresizingMaskIntoConstraints(false);
+                activate([
+                    mic.view
+                        .trailingAnchor()
+                        .constraintLessThanOrEqualToAnchor(&editor.trailingAnchor()),
+                    mic.view.topAnchor().constraintEqualToAnchor(&editor.topAnchor()),
+                ]);
+                (mic.view.leadingAnchor(), -6.0)
+            }
+            None => (editor.trailingAnchor(), 0.0),
         };
-        #[cfg(not(feature = "dictation"))]
-        let trailing = (editor.trailingAnchor(), 0.0);
         activate([
             scroll.leadingAnchor().constraintEqualToAnchor(&editor.leadingAnchor()),
             scroll.topAnchor().constraintEqualToAnchor(&editor.topAnchor()),
@@ -262,11 +266,12 @@ impl Composer {
             ],
         );
         let card = card(mtm, &ui::column(mtm, 8.0, &[&chips, &editor, &footer]));
-        #[cfg(feature = "dictation")]
-        mic.button
-            .centerXAnchor()
-            .constraintEqualToAnchor(&parts.send.centerXAnchor())
-            .setActive(true);
+        if let Some(mic) = &mic {
+            mic.button
+                .centerXAnchor()
+                .constraintEqualToAnchor(&parts.send.centerXAnchor())
+                .setActive(true);
+        }
         Composer {
             card,
             text,
@@ -279,7 +284,7 @@ impl Composer {
             sandbox: parts.sandbox,
             send: parts.send,
             send_look: std::cell::Cell::new(None),
-            #[cfg(feature = "dictation")]
+            previous_focus: std::cell::RefCell::new(None),
             mic,
         }
     }
@@ -305,7 +310,7 @@ impl Composer {
         }
     }
 
-    /// Takes the text size the user chose for the AI tabs.
+    /// Takes the text size the user chose for the agent tabs.
     pub(crate) fn text_size_changed(&self) {
         self.text.setFont(Some(&style::chat_body()));
         self.placeholder.setFont(Some(&style::chat_body()));
@@ -341,6 +346,28 @@ impl Composer {
     }
 
     /// The border of the card, in the system's accent colour while the composer has the keyboard focus.
+    /// Moves the keyboard focus in `window` to the text, remembering where it was.
+    pub(crate) fn take_focus(&self, window: &objc2_app_kit::NSWindow) {
+        let previous = window.firstResponder().map(|r| objc2::rc::Weak::from(&*r));
+        *self.previous_focus.borrow_mut() = previous;
+        window.makeFirstResponder(Some(&self.text));
+    }
+
+    /// Gives the keyboard focus in `window` back to where it was before the composer took it.
+    pub(crate) fn give_back_focus(&self, window: &objc2_app_kit::NSWindow) {
+        let previous = self.previous_focus.borrow_mut().take().and_then(|w| w.load());
+        window.makeFirstResponder(previous.as_deref());
+    }
+
+    /// The text of `tab` got the keyboard focus or lost it: the card shows it, and the editor's selection is offered
+    /// as context while it has it.
+    pub(crate) fn focused(&self, tab: &crate::tab::AgentTab, focused: bool) {
+        self.show_focus(focused);
+        if focused {
+            tab.offer_selection();
+        }
+    }
+
     pub(crate) fn show_focus(&self, focused: bool) {
         let color = if focused {
             NSColor::controlAccentColor()

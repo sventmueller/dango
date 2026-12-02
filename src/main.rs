@@ -3,6 +3,7 @@
 
 mod about;
 mod activity;
+mod agent_tab;
 mod app;
 mod browser;
 mod ci_panel;

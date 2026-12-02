@@ -90,7 +90,7 @@ fn continue_session(tab: &AgentTab, resume: Resume) {
             && state.thread().entries(&Lane::Main).is_empty()
             && state.status() == ide_thread::Status::Idle
     };
-    tab.close_dialog();
+    tab.overlays.close(tab);
     if crate::open_agent(&controller, tab.agent.clone(), Some(resume)).is_some()
         && untouched
         && let Some(id) = tab.tab_id.get()

@@ -230,7 +230,7 @@ impl StoredRules {
         }
         let this = objc2::Message::retain(self);
         let file = crate::app::display_path(&row.scope.file(&row.project));
-        ide_ui_agent::remove_claude_rule(self.mtm(), row.project, row.scope, row.rule, move |removed| {
+        ide_ui_agent::remove_claude_rule(self.mtm(), row.project, scope_of(row.scope), row.rule, move |removed| {
             if let Err(why) = removed {
                 Alert::new(this.mtm(), t("Die Regel ließ sich nicht entfernen."))
                     .informative(&format!("{file}\n{}", why.0))
@@ -238,6 +238,14 @@ impl StoredRules {
             }
             this.reload();
         });
+    }
+}
+
+/// `scope` as the session layer's management names it.
+fn scope_of(scope: ide_claude::rules::Scope) -> ide_session::manage::model::Scope {
+    match scope {
+        ide_claude::rules::Scope::Local => ide_session::manage::model::Scope::Local,
+        ide_claude::rules::Scope::Project => ide_session::manage::model::Scope::Project,
     }
 }
 

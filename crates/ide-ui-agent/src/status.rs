@@ -98,14 +98,17 @@ pub(crate) struct StatusLine {
     cost: Retained<NSTextField>,
     activity: Retained<NSTextField>,
     problem: Retained<NSTextField>,
-    /// What dictation into the composer does.
-    #[cfg(feature = "dictation")]
-    pub(crate) dictation: Retained<NSTextField>,
 }
 
 impl StatusLine {
-    /// The status line of the AI tab with `key`, whose context gauge joins the tabs' `gauges`.
-    pub(crate) fn new(mtm: MainThreadMarker, key: AgentKey, gauges: &super::context_view::ContextGauges) -> StatusLine {
+    /// The status line of the agent tab with `key`, whose context gauge joins the tabs' `gauges`, with the line of
+    /// the composer's dictation where the app has one.
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        key: AgentKey,
+        gauges: &super::context_view::ContextGauges,
+        dictation: Option<&NSTextField>,
+    ) -> StatusLine {
         let ring = ContextRing::new(mtm);
         let small = |color: Retained<NSColor>| {
             let label = ui::label(mtm, "", &style::chat_small(), &color);
@@ -117,12 +120,11 @@ impl StatusLine {
         let activity = small(NSColor::secondaryLabelColor());
         let problem = ui::label(mtm, "", &style::chat_small(), &NSColor::systemRedColor());
         let spacer = ui::spacer(mtm);
-        #[cfg(feature = "dictation")]
-        let dictation = ide_ui_dictation::line(mtm);
         // What the session holds and does on the left, what it costs or how much of the plan is used on the right.
         let view = ui::row(mtm, 6.0, &[&ring, &context, &activity, &problem, &spacer, &cost]);
-        #[cfg(feature = "dictation")]
-        view.insertArrangedSubview_atIndex(&dictation, 3);
+        if let Some(line) = dictation {
+            view.insertArrangedSubview_atIndex(line, 3);
+        }
         view.setAccessibilityElement(true);
         view.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
         view.setAccessibilityLabel(Some(&ns(t("Status"))));
@@ -135,12 +137,10 @@ impl StatusLine {
             cost,
             activity,
             problem,
-            #[cfg(feature = "dictation")]
-            dictation,
         }
     }
 
-    /// Takes the text size the user chose for the AI tabs.
+    /// Takes the text size the user chose for the agent tabs.
     pub(crate) fn text_size_changed(&self) {
         for label in [&self.context, &self.cost, &self.activity, &self.problem] {
             label.setFont(Some(&style::chat_small()));
