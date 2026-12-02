@@ -3,17 +3,18 @@
 //! answer, background work and files it writes in the session's folder, and ends the way the script says.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{
-    AgentMessage, Answer, BackgroundItem, BackgroundKind, BackgroundPatch, Change, Decision, EntryKind, ErrorKind,
-    Lane, Notice, OutputTail, PermissionOption, PermissionRequest, PlanApproval, Question, QuestionItem, RequestState,
+    AgentMessage, Answer, BackgroundItem, BackgroundKind, BackgroundPatch, Decision, EntryKind, ErrorKind, Lane,
+    Notice, OutputTail, PermissionOption, PermissionRequest, PlanApproval, Question, QuestionItem, RequestState,
     Status, TaskStatus, Thread, ToolCall, ToolKind, ToolPatch, ToolStatus, Update, UserMessage,
 };
 use serde_json::{Value, json};
 
-use crate::backend::PlanReply;
+use ide_agent_core::{AgentSession, PermissionAnswer, PlanAnswer, SendFailure};
+use ide_core::{IgnoringPoison, LockIgnoringPoison};
 
 /// What a scripted session plays, turn by turn; a prompt past the last turn gets one that just succeeds.
 #[derive(Debug, Clone, PartialEq)]
@@ -106,18 +107,30 @@ pub enum End {
     Crash(String),
 }
 
-/// What the session reports.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Event {
-    Changed(Vec<Change>),
-    Ended { stderr: String },
+/// A failure of the scripted session, which has none.
+#[derive(Debug)]
+pub(crate) enum Never {}
+
+impl ide_core::explain::Explain for Never {
+    fn explain(&self) -> String {
+        match *self {}
+    }
 }
+
+impl ide_agent_core::Failure for Never {
+    fn kind(&self) -> ide_agent_core::FailureKind {
+        match *self {}
+    }
+}
+
+/// What the session reports: only `Changed` and `Ended`.
+pub(crate) type Event = ide_agent_core::Event<Never>;
 
 #[derive(Debug)]
 enum Reply {
     Permission { allow: bool, reason: Option<String> },
     Answers(Vec<Answer>),
-    Plan(PlanReply),
+    Plan(PlanAnswer),
 }
 
 struct State {
@@ -161,7 +174,7 @@ fn put(key: &str, entry: EntryKind) -> Update {
 
 impl Shared {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock_ignoring_poison()
     }
 
     fn key(&self, prefix: &str) -> String {
@@ -200,7 +213,7 @@ impl Shared {
                 state.waiting = None;
                 return Some(reply);
             }
-            state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+            state = self.changed.wait(state).ignoring_poison();
         }
     }
 
@@ -220,7 +233,7 @@ impl Shared {
     fn hang(&self) {
         let mut state = self.state();
         while !(state.cancelled || state.ended) {
-            state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+            state = self.changed.wait(state).ignoring_poison();
         }
     }
 
@@ -465,9 +478,9 @@ fn plan_step(shared: &Shared, plan: &str) -> bool {
         return false;
     };
     let (decision, goes_on) = match reply {
-        PlanReply::Approve => (Decision::Approved, true),
-        PlanReply::Revise(feedback) => (Decision::Rejected { feedback, stop: false }, true),
-        PlanReply::Reject => (
+        PlanAnswer::Approve => (Decision::Approved, true),
+        PlanAnswer::Revise(feedback) => (Decision::Rejected { feedback, stop: false }, true),
+        PlanAnswer::Reject => (
             Decision::Rejected {
                 feedback: None,
                 stop: true,
@@ -533,14 +546,6 @@ impl Session {
         }
     }
 
-    pub(crate) fn snapshot(&self) -> Arc<Thread> {
-        Arc::clone(&self.shared.state().thread)
-    }
-
-    pub(crate) fn is_ended(&self) -> bool {
-        self.shared.state().ended
-    }
-
     /// Plays the next turn of the script for `message`.
     pub(crate) fn send(&self, message: UserMessage) -> Result<(), String> {
         let turn = {
@@ -559,7 +564,7 @@ impl Session {
         };
         let title = ide_thread::title_from(&message.text);
         let mut updates = vec![put(&self.shared.key("user"), EntryKind::UserMessage(message))];
-        if self.snapshot().title().is_empty() && !title.is_empty() {
+        if self.thread().title().is_empty() && !title.is_empty() {
             updates.push(Update::Title(title));
         }
         updates.push(Update::Status(Status::Running));
@@ -621,12 +626,50 @@ impl Session {
         let reason = reason.map(str::to_string);
         self.shared.reply(request, Reply::Permission { allow, reason })
     }
+}
 
-    pub(crate) fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), String> {
+impl AgentSession for Session {
+    fn thread(&self) -> Arc<Thread> {
+        Arc::clone(&self.shared.state().thread)
+    }
+
+    fn is_ready(&self) -> bool {
+        !self.is_ended()
+    }
+
+    fn is_ended(&self) -> bool {
+        self.shared.state().ended
+    }
+
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
+        self.send(message).map(|()| None).map_err(SendFailure::Failed)
+    }
+
+    fn cancel(&self) {
+        Session::cancel(self);
+    }
+
+    fn stop(&self, _grace: Duration) {
+        Session::stop(self);
+    }
+
+    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), String> {
+        answer.choice(request)?;
+        match answer {
+            PermissionAnswer::Allow { .. } => self.answer(&request.request_id, true, None),
+            PermissionAnswer::Deny { message, .. } => self.answer(&request.request_id, false, Some(&message)),
+        }
+    }
+
+    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), String> {
         self.shared.reply(request, Reply::Answers(answers))
     }
 
-    pub(crate) fn answer_plan(&self, request: &str, reply: PlanReply) -> Result<(), String> {
-        self.shared.reply(request, Reply::Plan(reply))
+    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), String> {
+        self.shared.reply(request, Reply::Plan(answer))
+    }
+
+    fn stop_task(&self, task: &str) -> bool {
+        Session::stop_task(self, task)
     }
 }

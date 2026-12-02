@@ -96,7 +96,7 @@ impl ide_agent_core::Failure for SessionError {
             SessionError::NotFound(_) => FailureKind::NotFound,
             SessionError::Start(why) => FailureKind::Start(why.clone()),
             SessionError::SignInRequired(why) => FailureKind::SignIn(Some(why.clone())),
-            SessionError::RewindRejected(_) => FailureKind::RewindRejected,
+            SessionError::RewindRejected(why) => FailureKind::RewindRejected(why.clone()),
             _ => FailureKind::Other,
         }
     }

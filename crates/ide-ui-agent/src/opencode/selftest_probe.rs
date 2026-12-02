@@ -10,6 +10,7 @@ static TEST_OPENCODE: std::sync::Mutex<Option<ide_opencode::Launch>> = std::sync
 
 /// Starts every OpenCode tab's server with `launch`, as the self-test runs its stand-in.
 pub fn set_test_opencode(launch: Option<ide_opencode::Launch>) {
+    ide_session::stand_in::set_test_opencode(launch.clone());
     *TEST_OPENCODE.lock_ignoring_poison() = launch;
 }
 

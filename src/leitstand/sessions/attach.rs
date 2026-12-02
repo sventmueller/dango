@@ -119,7 +119,7 @@ impl Leitstand {
     /// Starts the user's session `launch` describes, which an AI tab runs, in the registry of the orders' sessions;
     /// no order links it, so the factory never hears of it.
     fn start_user_session(&self, launch: Launch) -> Result<SessionId, LaunchError> {
-        let rule = ide_session::rule::for_contract(&launch.contract);
+        let rule = launch.rule();
         let mut sessions = self.sessions.borrow_mut();
         sessions.registry(&self.back()).start(launch, rule)
     }

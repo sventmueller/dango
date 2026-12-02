@@ -5,6 +5,8 @@
 //! run and the order's rule refused is blocked. They use the owner's accounts, so the paid integration group `factory`
 //! runs them with `IDE_LIVE_ORDERS=1` (`make test-integration ARGS="--only factory"`).
 
+#![cfg(feature = "orders")]
+
 use std::collections::hash_map::RandomState;
 use std::fmt::Write as _;
 use std::hash::BuildHasher;
@@ -18,7 +20,7 @@ use ide_codex::AgentSession;
 use ide_process::Supervisor;
 use ide_process::shell_env::{capture, user_shell};
 use ide_session::{
-    AgentPath, Contract, Launch, Order, Outcome, Prompt, Registry, Role, SessionId, Signal, SubscriberId, TurnEnd,
+    AgentPath, Launch, Order, Outcome, Prompt, Registry, Role, SessionId, Signal, SubscriberId, TurnEnd,
 };
 use ide_thread::{Decision, EntryKind, Lane, RequestState, Thread, ThreadId, ToolCall, ToolOutput};
 
@@ -88,6 +90,7 @@ impl Cli {
             Cli::Codex => AgentPath::Codex {
                 program: program.to_path_buf(),
                 version: None,
+                shared: false,
             },
         }
     }
@@ -116,7 +119,8 @@ fn live(cli: Cli) {
     let version = sessions
         .registry
         .get(builder)
-        .and_then(|d| d.claude_capabilities())
+        .and_then(|d| d.session::<ide_claude::Session>())
+        .map(ide_claude::Session::capabilities)
         .and_then(|c| c.version);
     if rows[0].fails() {
         finish(cli, &model, version, &rows);
@@ -266,7 +270,7 @@ impl Site {
     }
 
     fn launch(&self, cli: Cli, program: &Path, model: &str, role: Role) -> Launch {
-        let contract = Contract::Order(Order {
+        let order = Some(Order {
             order: format!("live-{}", self.id),
             role,
             worktree: self.worktree.clone(),
@@ -278,7 +282,9 @@ impl Site {
             repository: Some(self.main.clone()),
             mcp_servers: self.mcp_servers(cli, program),
         });
-        let mut launch = Launch::new(cli.path(program), &self.worktree, self.env.clone(), contract);
+        let choices = ide_session::UserChoices::default();
+        let mut launch = Launch::new(cli.path(program), &self.worktree, self.env.clone(), choices);
+        launch.order = order;
         launch.model = Some(model.to_string());
         launch.effort = Some("low".into());
         launch.git = Some(
@@ -330,7 +336,7 @@ impl Live {
     }
 
     fn start(&mut self, launch: Launch) -> SessionId {
-        let rule = ide_session::rule::for_contract(&launch.contract);
+        let rule = launch.rule();
         let session = self
             .registry
             .start(launch, rule)
@@ -762,7 +768,11 @@ fn claude_mcp(live: &Live, session: SessionId, home: &Path) -> Row {
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|config| config["mcpServers"].as_object().map(|servers| !servers.is_empty()))
         .unwrap_or(false);
-    let listed = match live.registry.get(session).and_then(|d| d.claude()) {
+    let listed = match live
+        .registry
+        .get(session)
+        .and_then(|d| d.session::<ide_claude::Session>())
+    {
         None => Err("no Claude session".into()),
         Some(claude) => claude
             .mcp_status()

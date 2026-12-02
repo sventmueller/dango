@@ -4,14 +4,14 @@
 use objc2_app_kit::NSTextField;
 use splat_i18n::t;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::{Blocked, FeedbackKind};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
 use crate::ui;
 use ide_core::explain::Explained;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
@@ -73,7 +73,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
                 Err(why) => open.frame.set_notice(Some(&why.0)),
             },
         );
-        super::backend::of(tab).send_feedback(kind, &title, &description, Box::new(done));
+        super::manage::of(tab).send_feedback(kind, &title, &description, Box::new(done));
     });
     open.frame.set_buttons(&[ui::view(&send)]);
 }

@@ -1,6 +1,6 @@
 # Codex over its app-server (E147)
 
-Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds on, and falls back to the `codex-acp` adapter (`docs/acp.md`) when that is not possible. The crate is `crates/ide-codex`; the AI tab's side is `crates/ide-ui-agent/src/codex.rs` and the overlays' backend `dialogs/backend/codex.rs`.
+Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds on, and falls back to the `codex-acp` adapter (`docs/acp.md`) when that is not possible. The crate is `crates/ide-codex`; the AI tab's side is `crates/ide-ui-agent/src/codex.rs` and the overlays' management `crates/ide-session/src/manage/codex.rs` with `codex_map.rs`, `codex_plugins.rs` and the action commands `codex_actions.rs` beside it.
 
 ## Route
 

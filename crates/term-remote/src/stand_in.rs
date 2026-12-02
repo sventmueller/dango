@@ -15,7 +15,7 @@ use crate::script::{agent_script, quote, through_any_shell};
 use crate::{SSH, Target};
 
 /// The first argument of the app's executable in the stand-in mode.
-pub const MODE: &str = "--tapa-remote";
+pub const MODE: &str = "--remote-stand-in";
 /// The file beside the stand-ins that says how they reach the other machine.
 pub(crate) const FORWARD: &str = ".forward.json";
 
@@ -90,7 +90,7 @@ pub fn write(bin: &Path, app: &Path, forward: &Forward, programs: &[String]) -> 
 /// travel; returns the exit status only when that fails.
 pub fn run(args: &[String]) -> i32 {
     let [spec, program, rest @ ..] = args else {
-        eprintln!("tapa: a stand-in needs its forward and program");
+        eprintln!("stand-in: a stand-in needs its forward and program");
         return 2;
     };
     let forward: Forward = match std::fs::read(spec)
@@ -99,7 +99,7 @@ pub fn run(args: &[String]) -> i32 {
     {
         Ok(forward) => forward,
         Err(error) => {
-            eprintln!("tapa: {spec}: {error}");
+            eprintln!("stand-in: {spec}: {error}");
             return 2;
         }
     };
@@ -111,7 +111,7 @@ pub fn run(args: &[String]) -> i32 {
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
     let error = command.exec();
-    eprintln!("tapa: ssh: {error}");
+    eprintln!("stand-in: ssh: {error}");
     127
 }
 

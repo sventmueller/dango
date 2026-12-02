@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::{t, tf};
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::{Blocked, MarketChange, Plugin, PluginCaps, PluginChange, PluginStep, Plugins, Scope};
 use super::permissions::scope_name;
 use super::{Open, answer, rows};
@@ -19,7 +19,7 @@ use ide_core::explain::Explained;
 /// How many offered plugins a search shows.
 const SHOWN: usize = 25;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     open.frame.set_rows(&[rows::waiting(tab.mtm)]);
     backend.plugins(Box::new(answer(
         tab.mtm,
@@ -33,7 +33,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
 
 fn show(tab: &AgentTab, open: &Open, plugins: &Rc<Plugins>, query: &str) {
     let mtm = tab.mtm;
-    let caps = super::backend::of(tab).plugin_caps();
+    let caps = super::manage::of(tab).plugin_caps();
     open.clear_fields();
     let mut views: Vec<Retained<NSView>> = vec![rows::section(mtm, t("Installiert"))];
     if plugins.installed.is_empty() {
@@ -77,7 +77,7 @@ fn install_scopes(caps: &PluginCaps) -> Vec<(Scope, Blocked)> {
     if !caps.scopes.is_empty() {
         return caps.scopes.clone();
     }
-    let why = caps.install.or_else(super::backend::cannot);
+    let why = caps.install.or_else(ide_session::manage::cannot);
     Scope::ALL.iter().map(|scope| (*scope, why)).collect()
 }
 
@@ -264,5 +264,5 @@ fn install(tab: &AgentTab, id: &str, scope: Scope, update: bool, accept: Option<
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );
-    super::backend::of(tab).plugin_install(&id, scope, update, accept, Box::new(done));
+    super::manage::of(tab).plugin_install(&id, scope, update, accept, Box::new(done));
 }

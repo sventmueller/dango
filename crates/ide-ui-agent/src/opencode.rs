@@ -5,10 +5,9 @@
 
 use std::path::Path;
 
-use ide_acp::capabilities::{Category, ConfigOption, Mode, OptionChoice, OptionValue};
 #[cfg(not(feature = "selftest"))]
 use ide_process::Supervisor;
-use ide_session::{AgentPath, Contract, Launch, LaunchError, UserChoices};
+use ide_session::{AgentPath, Launch, LaunchError, UserChoices};
 use ide_thread::Thread;
 use splat_i18n::{t, tf};
 
@@ -49,85 +48,6 @@ pub(crate) fn launch_for(
     }
 }
 
-fn choice(value: String, name: String, description: Option<String>) -> OptionChoice {
-    OptionChoice {
-        value,
-        name,
-        description,
-        group: None,
-    }
-}
-
-/// OpenCode's settings as an ACP agent's: its agents as modes, the model and the model's variants as options.
-pub(crate) fn capabilities(caps: &ide_opencode::Capabilities) -> ide_acp::Capabilities {
-    let mut acp = ide_acp::Capabilities {
-        agent: Some((
-            ide_opencode::AGENT.to_string(),
-            Some("OpenCode".to_string()),
-            caps.server_version.clone().unwrap_or_default(),
-        )),
-        load_session: true,
-        images: caps.images(),
-        ..ide_acp::Capabilities::default()
-    };
-    acp.modes = caps
-        .modes()
-        .into_iter()
-        .map(|agent| Mode {
-            id: agent.id.clone(),
-            name: if agent.name.is_empty() {
-                agent.id.clone()
-            } else {
-                agent.name.clone()
-            },
-            description: agent.description.clone(),
-        })
-        .collect();
-    acp.mode = caps.mode().map(str::to_string);
-    let models: Vec<OptionChoice> = caps
-        .models
-        .iter()
-        .filter(|m| m.enabled)
-        .map(|m| {
-            let id = format!("{}/{}", m.provider, m.model_id);
-            choice(id.clone(), if m.name.is_empty() { id } else { m.name.clone() }, None)
-        })
-        .collect();
-    if !models.is_empty() {
-        let current = caps
-            .effective_model()
-            .map(|m| format!("{}/{}", m.provider, m.model))
-            .unwrap_or_default();
-        acp.options.push(ConfigOption {
-            id: "model".into(),
-            name: t("Modell").into(),
-            description: None,
-            category: Category::Model,
-            value: OptionValue::Select {
-                current,
-                choices: models,
-            },
-        });
-    }
-    if !caps.variants().is_empty() {
-        // Without a variant OpenCode takes the model's own default, which the picker offers by name.
-        let variants: Vec<OptionChoice> = std::iter::once(choice(String::new(), t("Standard").into(), None))
-            .chain(caps.variants().iter().map(|v| choice(v.clone(), v.clone(), None)))
-            .collect();
-        acp.options.push(ConfigOption {
-            id: "effort".into(),
-            name: t("Aufwand").into(),
-            description: None,
-            category: Category::ThoughtLevel,
-            value: OptionValue::Select {
-                current: caps.variant().unwrap_or_default().to_string(),
-                choices: variants,
-            },
-        });
-    }
-    acp
-}
-
 /// `error` in the user's words.
 pub(crate) fn explained(error: &ide_opencode::SessionError) -> String {
     match error {
@@ -163,7 +83,7 @@ impl AgentTab {
             program: launch.program,
             version: launch.version,
         };
-        let mut start = Launch::new(path, launch.cwd, launch.env, Contract::User(UserChoices::default()));
+        let mut start = Launch::new(path, launch.cwd, launch.env, UserChoices::default());
         start.trusted = self
             .controller()
             .is_some_and(|controller| ide_ui_common::workspace_host::Trust::is_trusted(&controller));

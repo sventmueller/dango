@@ -3,12 +3,13 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
-use ide_core::explain::Explain;
+use ide_agent_core::{Event, Failure, FailureKind};
+use ide_core::LockIgnoringPoison;
 use ide_thread::Change;
 
-use crate::id::{SessionId, TurnId};
+use crate::id::SessionId;
 use crate::registry::Wake;
 
 /// Above this many distinct invalidations a view redraws from the snapshot instead (C71).
@@ -64,8 +65,13 @@ impl Coalesced {
 pub(crate) enum Inbound {
     /// The path learned what the agent offers anew.
     Capabilities,
-    /// The path reports a failure, in its own words.
-    Failed(String),
+    /// The path reports a failure.
+    Failed {
+        /// Its words for the user.
+        message: String,
+        /// What it means.
+        kind: FailureKind,
+    },
     /// The process ended.
     Ended {
         /// The end of its error output.
@@ -77,50 +83,21 @@ pub(crate) enum Inbound {
     Resumed,
     /// Reconciling with the server after a gap ended.
     Resynced(Result<(), String>),
-    /// The checkpoint before the prompt of `turn` was taken, or not.
-    Checkpointed {
-        /// The turn.
-        turn: TurnId,
-        /// The checkpoint, or why there is none.
-        result: Result<ide_git::Checkpoint, String>,
-    },
-    /// Recording the end of `turn` in its checkpoint failed.
-    FinishFailed {
-        /// The turn.
-        turn: TurnId,
-        /// Why.
-        message: String,
-    },
-    /// The end of `turn` is recorded in its checkpoint.
-    Finished {
-        /// The turn.
-        turn: TurnId,
-        /// The commit of the checkpoint taken before the turn.
-        started: ide_git::CommitId,
-        /// The checkpoint with the end recorded.
-        finished: ide_git::Checkpoint,
-    },
-    /// Claude Code reported a failure, typed; `Failed` with its words came just before.
-    ClaudeFailed(ide_claude::SessionError),
-    /// Remote Control changed: Claude's connection, or where Codex's shared server stands with it.
+    /// Remote Control changed.
     RemoteControl,
-    /// A sign-in the app started ended: to the agent's account, or to the MCP server `server`.
+    /// A sign-in ended: to the agent's account, or to the MCP server `server`.
     SignIn {
         /// The MCP server; `None` for the agent's account.
         server: Option<String>,
         /// Whether it succeeded, or why not where the agent says.
         outcome: Result<(), Option<String>>,
     },
-    /// Codex reported a failure, typed; `Failed` with its words came just before.
-    CodexFailed(ide_codex::SessionError),
-    /// OpenCode reported a failure, typed; `Failed` with its words came just before.
-    OpenCodeFailed(ide_opencode::SessionError),
-    /// An ACP agent reported a failure, typed; `Failed` with its words came just before.
-    AcpFailed(ide_acp::SessionError),
+    /// A checkpoint worker reported.
+    #[cfg(feature = "checkpoints")]
+    Checkpoint(crate::checkpoint::Report),
     /// The user stored a rule of the own agent for the project, which the app keeps.
+    #[cfg(feature = "own-agent")]
     RuleAdded(ide_agent::Rule),
-    /// Anything the driver does not act on, such as an MCP server's state; it only wakes the driver.
-    Other,
 }
 
 #[derive(Debug, Default)]
@@ -148,7 +125,7 @@ impl Inbox {
     }
 
     fn with(&self, f: impl FnOnce(&mut Pending)) {
-        f(&mut self.pending.lock().unwrap_or_else(PoisonError::into_inner));
+        f(&mut self.pending.lock_ignoring_poison());
         self.poke();
     }
 
@@ -170,110 +147,33 @@ impl Inbox {
     /// Everything that came, emptied; what comes from now on asks for another hop.
     pub(crate) fn take(&self) -> Pending {
         self.scheduled.store(false, Ordering::SeqCst);
-        std::mem::take(&mut *self.pending.lock().unwrap_or_else(PoisonError::into_inner))
+        std::mem::take(&mut *self.pending.lock_ignoring_poison())
     }
 
-    pub(crate) fn claude(self: &Arc<Self>) -> impl Fn(ide_claude::Event) + Send + Sync + 'static {
+    /// What a session on any path tells its events to.
+    pub(crate) fn sink<E: Failure>(self: &Arc<Self>) -> impl Fn(Event<E>) + Send + Sync + 'static {
         let inbox = self.clone();
         move |event| match event {
-            ide_claude::Event::Changed(changes) => inbox.changed(changes),
-            ide_claude::Event::Capabilities => inbox.push(Inbound::Capabilities),
-            ide_claude::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.explain()));
-                inbox.push(Inbound::ClaudeFailed(error));
-            }
-            ide_claude::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
-            ide_claude::Event::RemoteControl => inbox.push(Inbound::RemoteControl),
-            ide_claude::Event::StreamGap
-            | ide_claude::Event::StreamResumed
-            | ide_claude::Event::McpChanged(_)
-            | ide_claude::Event::Login { .. }
-            | ide_claude::Event::Goal
-            | ide_claude::Event::McpLogin { .. } => inbox.push(Inbound::Other),
-        }
-    }
-
-    pub(crate) fn codex(self: &Arc<Self>) -> impl Fn(ide_codex::Event) + Send + Sync + 'static {
-        let inbox = self.clone();
-        move |event| match event {
-            ide_codex::Event::Changed(changes) => inbox.changed(changes),
-            ide_codex::Event::Capabilities => inbox.push(Inbound::Capabilities),
-            ide_codex::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.explain()));
-                inbox.push(Inbound::CodexFailed(error));
-            }
-            ide_codex::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
-            ide_codex::Event::RemoteControl => inbox.push(Inbound::RemoteControl),
-            ide_codex::Event::Goal => inbox.push(Inbound::Capabilities),
-            ide_codex::Event::Login { success, error, .. } => inbox.push(Inbound::SignIn {
+            Event::Changed(changes) => inbox.changed(changes),
+            Event::Capabilities | Event::Goal => inbox.push(Inbound::Capabilities),
+            Event::Failed(error) => inbox.push(Inbound::Failed {
+                message: error.explain(),
+                kind: error.kind(),
+            }),
+            Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
+            Event::RemoteControl => inbox.push(Inbound::RemoteControl),
+            Event::StreamGap => inbox.push(Inbound::Gap),
+            Event::StreamResumed => inbox.push(Inbound::Resumed),
+            // What a server's new state is, the overlay that lists the servers reads itself.
+            Event::McpChanged(_) => {}
+            Event::Login { success, error, .. } => inbox.push(Inbound::SignIn {
                 server: None,
                 outcome: if success { Ok(()) } else { Err(error) },
             }),
-            ide_codex::Event::McpLogin { server, success, error } => inbox.push(Inbound::SignIn {
+            Event::McpLogin { server, success, error } => inbox.push(Inbound::SignIn {
                 server: Some(server),
                 outcome: if success { Ok(()) } else { Err(error) },
             }),
-            ide_codex::Event::StreamGap | ide_codex::Event::StreamResumed | ide_codex::Event::McpChanged(_) => {
-                inbox.push(Inbound::Other)
-            }
-        }
-    }
-
-    pub(crate) fn opencode(self: &Arc<Self>) -> impl Fn(ide_opencode::Event) + Send + Sync + 'static {
-        let inbox = self.clone();
-        move |event| match event {
-            ide_opencode::Event::Changed(changes) => inbox.changed(changes),
-            ide_opencode::Event::Capabilities => inbox.push(Inbound::Capabilities),
-            ide_opencode::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.explain()));
-                inbox.push(Inbound::OpenCodeFailed(error));
-            }
-            ide_opencode::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
-            ide_opencode::Event::StreamGap => inbox.push(Inbound::Gap),
-            ide_opencode::Event::StreamResumed => inbox.push(Inbound::Resumed),
-            ide_opencode::Event::McpChanged(_)
-            | ide_opencode::Event::RemoteControl
-            | ide_opencode::Event::Goal
-            | ide_opencode::Event::Login { .. }
-            | ide_opencode::Event::McpLogin { .. } => inbox.push(Inbound::Other),
-        }
-    }
-
-    pub(crate) fn acp(self: &Arc<Self>) -> impl Fn(ide_acp::Event) + Send + Sync + 'static {
-        let inbox = self.clone();
-        move |event| match event {
-            ide_acp::Event::Changed(changes) => inbox.changed(changes),
-            ide_acp::Event::Capabilities => inbox.push(Inbound::Capabilities),
-            ide_acp::Event::Failed(error) => {
-                inbox.push(Inbound::Failed(error.explain()));
-                inbox.push(Inbound::AcpFailed(error));
-            }
-            ide_acp::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
-            ide_acp::Event::RemoteControl
-            | ide_acp::Event::StreamGap
-            | ide_acp::Event::StreamResumed
-            | ide_acp::Event::McpChanged(_)
-            | ide_acp::Event::Login { .. }
-            | ide_acp::Event::Goal
-            | ide_acp::Event::McpLogin { .. } => inbox.push(Inbound::Other),
-        }
-    }
-
-    pub(crate) fn own(self: &Arc<Self>) -> impl Fn(ide_agent::Event) + Send + Sync + 'static {
-        let inbox = self.clone();
-        move |event| match event {
-            ide_agent::Event::Changed(changes) => inbox.changed(changes),
-            ide_agent::Event::Failed(why) => inbox.push(Inbound::Failed(why)),
-            ide_agent::Event::RuleAdded(rule) => inbox.push(Inbound::RuleAdded(rule)),
-        }
-    }
-
-    #[cfg(any(test, feature = "selftest"))]
-    pub(crate) fn script(self: &Arc<Self>) -> impl Fn(crate::script::Event) + Send + Sync + 'static {
-        let inbox = self.clone();
-        move |event| match event {
-            crate::script::Event::Changed(changes) => inbox.changed(changes),
-            crate::script::Event::Ended { stderr } => inbox.push(Inbound::Ended { stderr }),
         }
     }
 }
@@ -314,31 +214,7 @@ mod tests {
             pending.inbound.as_slice(),
             [Inbound::Capabilities, Inbound::Gap]
         ));
-        inbox.push(Inbound::Other);
+        inbox.push(Inbound::RemoteControl);
         assert_eq!(woken.lock().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn codex_sign_ins_reach_the_driver_with_how_they_ended() {
-        let inbox = Inbox::new(SessionId(1), Arc::new(|_: SessionId| {}));
-        let hear = inbox.codex();
-        hear(ide_codex::Event::Login {
-            login_id: None,
-            success: true,
-            error: None,
-        });
-        hear(ide_codex::Event::McpLogin {
-            server: "docs".into(),
-            success: false,
-            error: Some("denied".into()),
-        });
-        let pending = inbox.take();
-        assert!(matches!(
-            pending.inbound.as_slice(),
-            [
-                Inbound::SignIn { server: None, outcome: Ok(()) },
-                Inbound::SignIn { server: Some(server), outcome: Err(Some(why)) },
-            ] if server == "docs" && why == "denied"
-        ));
     }
 }

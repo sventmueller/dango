@@ -7,7 +7,7 @@ use objc2_app_kit::{NSColor, NSView, NSWorkspace};
 use objc2_foundation::NSURL;
 use splat_i18n::{t, tf};
 
-use super::backend::{self, Backend};
+use super::manage::{self, Manage};
 use super::model::{McpCaps, McpDraft, McpServer, McpState, Scope, Transport};
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -15,7 +15,7 @@ use crate::ui;
 use ide_core::explain::Explained;
 use ide_ui_common::util::ns;
 
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
@@ -177,7 +177,7 @@ fn sign_in(tab: &AgentTab, name: &str) {
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );
-    backend::of(tab).mcp_sign_in(name, Box::new(done));
+    manage::of(tab).mcp_sign_in(name, Box::new(done));
 }
 
 fn show_callback(tab: &AgentTab, open: &Open, name: &str) {

@@ -1,6 +1,6 @@
-//! The driver over the scripted session (F61): an order's turn in its worktree with a checkpoint and the order's
-//! rule, every kind of turn end, background work, the fan-out to a slow subscriber at a high event rate (C71),
-//! steering, stopping before a prompt went out, and the end of a session nobody follows.
+//! The driver over the scripted session: a user's turn with its requests, every kind of turn end, background work,
+//! the fan-out to a slow subscriber at a high event rate, steering, stopping a turn the agent began by itself, and
+//! the end of a session nobody follows.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -8,58 +8,37 @@ mod support;
 
 use std::time::Duration;
 
-use ide_session::rule::{NO_PLANS, OUTSIDE_ORDER};
 use ide_session::{
-    AgentPath, Contract, End, Launch, Order, Outcome, Prompt, Registry, RequestKind, Role, Script, ScriptTurn,
-    SendError, SessionId, Signal, Step, UserChoices, UserRule, Verdict,
+    AgentPath, End, Launch, Outcome, Prompt, Registry, RequestKind, Script, ScriptTurn, SendError, SessionId, Signal,
+    Step, UserChoices, UserRule,
 };
-use ide_thread::{Answer, Decision, EntryKind, Lane, Notice, RequestState, Status, UserMessage};
+use ide_thread::{Answer, EntryKind, Lane, Notice, Status, UserMessage};
 use serde_json::json;
-use support::{Harness, failed_with, folder, git_env, waiting};
+use support::{Harness, failed_with, folder};
 
-fn order(worktree: &std::path::Path) -> Order {
-    Order {
-        order: "o-7".into(),
-        role: Role::Builder,
-        worktree: worktree.to_path_buf(),
-        build_dir: None,
-        read_roots: Vec::new(),
-        allowed_domains: Vec::new(),
-        refuse_outside: true,
-        frozen: None,
-        repository: None,
-        mcp_servers: Vec::new(),
-    }
-}
-
-/// git for the checkpoints of a repository it makes in `worktree`, with a home folder of its own in `scratch`.
-fn repository(scratch: &std::path::Path, worktree: &std::path::Path) -> ide_git::Git {
-    std::fs::create_dir_all(worktree).unwrap();
-    std::fs::create_dir_all(scratch.join("home")).unwrap();
-    let git = ide_git::Git::new(&ide_process::Supervisor::new(), git_env(&scratch.join("home")));
-    git.init(worktree).unwrap();
-    git
-}
-
-fn scripted(harness: &mut Harness, folder: &std::path::Path, turns: Vec<ScriptTurn>, contract: Contract) -> SessionId {
+fn scripted(harness: &mut Harness, folder: &std::path::Path, turns: Vec<ScriptTurn>) -> SessionId {
     let script = Script {
         turns,
         pace: Duration::ZERO,
     };
-    let rule = ide_session::rule::for_contract(&contract);
-    let launch = Launch::new(AgentPath::Scripted(script), folder, Vec::new(), contract);
-    harness.registry.start(launch, rule).unwrap()
+    let launch = Launch::new(AgentPath::Scripted(script), folder, Vec::new(), UserChoices::default());
+    harness.registry.start(launch, Box::new(UserRule)).unwrap()
 }
 
-fn user() -> Contract {
-    Contract::User(UserChoices::default())
+/// The requests that waited for the user, in order.
+fn waited(signals: &[Signal]) -> Vec<(String, RequestKind)> {
+    signals
+        .iter()
+        .filter_map(|s| match s {
+            Signal::Waiting { request, kind } => Some((request.clone(), *kind)),
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
-fn an_order_runs_in_its_worktree_after_a_checkpoint_and_its_rule_answers_what_lies_outside() {
-    let scratch = folder("order");
-    let worktree = scratch.join("wt");
-    let git = repository(&scratch, &worktree);
+fn a_users_turn_writes_in_its_folder_and_leaves_each_request_to_the_user() {
+    let scratch = folder("user-turn");
     let turn = ScriptTurn::new(
         vec![
             Step::Say("Reading.".into()),
@@ -69,31 +48,32 @@ fn an_order_runs_in_its_worktree_after_a_checkpoint_and_its_rule_answers_what_li
             },
             Step::Ask {
                 tool: "Bash".into(),
-                input: json!({"command": "git push origin main"}),
+                input: json!({"command": "ls"}),
             },
             Step::Question("Which name?".into()),
-            Step::Plan("1. Rename it".into()),
             Step::Say("Done.".into()),
         ],
         End::Succeed,
     );
     let mut harness = Harness::new();
-    let contract = Contract::Order(order(&worktree));
-    let rule = ide_session::rule::for_contract(&contract);
-    let script = Script {
-        turns: vec![turn],
-        pace: Duration::ZERO,
-    };
-    let mut launch = Launch::new(AgentPath::Scripted(script), &worktree, Vec::new(), contract);
-    launch.git = Some(git.clone());
-    let session = harness.registry.start(launch, rule).unwrap();
+    let session = scripted(&mut harness, &scratch, vec![turn]);
     let watcher = harness.follow(session);
-    let driver = harness.registry.get_mut(session).unwrap();
-    let first = driver.send(Prompt::new("Build it")).unwrap();
-    harness.until(watcher, "the question", |s| waiting(s).is_some());
-    let question = waiting(&harness.signals(watcher)).unwrap();
+    let first = harness
+        .registry
+        .get_mut(session)
+        .unwrap()
+        .send(Prompt::new("Build it"))
+        .unwrap();
+    harness.until(watcher, "the permission request", |s| !waited(s).is_empty());
+    let (permission, kind) = waited(&harness.signals(watcher))[0].clone();
+    assert_eq!(kind, RequestKind::Permission);
     let driver = harness.registry.get_mut(session).unwrap();
     assert!(driver.waits_for_user());
+    driver.answer_permission(&permission, true, None).unwrap();
+    harness.until(watcher, "the question", |s| waited(s).len() == 2);
+    let (question, kind) = waited(&harness.signals(watcher))[1].clone();
+    assert_eq!(kind, RequestKind::Question);
+    let driver = harness.registry.get_mut(session).unwrap();
     assert!(
         driver.answer_permission(&question, true, None).is_err(),
         "a question takes no permission"
@@ -105,51 +85,18 @@ fn an_order_runs_in_its_worktree_after_a_checkpoint_and_its_rule_answers_what_li
     driver.answer_questions(&question, vec![answer]).unwrap();
     let end = harness.end_of(watcher, first);
     assert_eq!(end.outcome, Outcome::Succeeded);
-    let checkpoint = end.checkpoint.expect("a checkpoint before the prompt");
-    assert_eq!(checkpoint.thread.as_str(), "o-7-builder");
     assert_eq!(
-        std::fs::read_to_string(worktree.join("src/lib.rs")).unwrap(),
+        std::fs::read_to_string(scratch.join("src/lib.rs")).unwrap(),
         "pub fn f() {}\n"
     );
     let signals = harness.signals(watcher);
-    let decided: Vec<&Verdict> = signals
-        .iter()
-        .filter_map(|s| match s {
-            Signal::Decided { verdict, .. } => Some(verdict),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        decided,
-        [&Verdict::Deny(OUTSIDE_ORDER.into()), &Verdict::Deny(NO_PLANS.into())]
+    assert!(
+        !signals.iter().any(|s| matches!(s, Signal::Decided { .. })),
+        "the user's rule decides nothing"
     );
-    let waited: Vec<RequestKind> = signals
-        .iter()
-        .filter_map(|s| match s {
-            Signal::Waiting { kind, .. } => Some(*kind),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(waited, [RequestKind::Question]);
     let started = signals.iter().position(|s| *s == Signal::TurnStarted(first)).unwrap();
     let ended = signals.iter().position(|s| matches!(s, Signal::TurnEnded(_))).unwrap();
     assert!(started < ended);
-    let thread = harness.registry.get(session).unwrap().thread().clone();
-    let denied = thread.entries(&Lane::Main).iter().any(|e| {
-        matches!(&e.kind, EntryKind::PermissionRequest(r)
-            if matches!(&r.state, RequestState::Decided(Decision::Denied { message: Some(m) }) if m == OUTSIDE_ORDER))
-    });
-    assert!(denied, "the agent hears why");
-    let second = harness
-        .registry
-        .get_mut(session)
-        .unwrap()
-        .send(Prompt::new("Again"))
-        .unwrap();
-    assert_eq!(harness.end_of(watcher, second).outcome, Outcome::Succeeded);
-    let checkpoints = ide_git::Checkpoints::open(&git, &worktree).unwrap();
-    let thread = ide_git::CheckpointThread::new("o-7-builder").unwrap();
-    assert_eq!(checkpoints.list(Some(&thread)).unwrap().len(), 2);
 }
 
 #[test]
@@ -162,7 +109,7 @@ fn every_kind_of_turn_end_is_typed() {
         ScriptTurn::new(vec![Step::Say("Working".into())], End::Crash("the agent died".into())),
     ];
     let mut harness = Harness::new();
-    let session = scripted(&mut harness, &scratch, turns, user());
+    let session = scripted(&mut harness, &scratch, turns);
     let watcher = harness.follow(session);
     let send = |harness: &mut Harness, text: &str| {
         harness
@@ -210,7 +157,7 @@ fn background_work_counts_until_it_is_stopped_and_stopping_the_session_cancels_w
         ScriptTurn::new(Vec::new(), End::Hang),
     ];
     let mut harness = Harness::new();
-    let session = scripted(&mut harness, &scratch, turns, user());
+    let session = scripted(&mut harness, &scratch, turns);
     let watcher = harness.follow(session);
     let first = harness
         .registry
@@ -248,12 +195,7 @@ fn a_slow_subscriber_at_a_high_event_rate_gets_every_control_event_in_order_and_
         chunks: 20_000,
     });
     let mut harness = Harness::new();
-    let session = scripted(
-        &mut harness,
-        &scratch,
-        vec![ScriptTurn::new(steps, End::Succeed)],
-        user(),
-    );
+    let session = scripted(&mut harness, &scratch, vec![ScriptTurn::new(steps, End::Succeed)]);
     let fast = harness.follow(session);
     let slow = harness.registry.get_mut(session).unwrap().subscribe();
     assert!(
@@ -316,7 +258,7 @@ fn a_view_that_joins_mid_run_writes_into_the_queue_stops_one_task_and_leaves_wit
         ScriptTurn::new(vec![Step::Say("Semicolons too.".into())], End::Succeed),
     ];
     let mut harness = Harness::new();
-    let session = scripted(&mut harness, &scratch, turns, user());
+    let session = scripted(&mut harness, &scratch, turns);
     let runtime = harness.follow(session);
     let first = harness
         .registry
@@ -331,7 +273,7 @@ fn a_view_that_joins_mid_run_writes_into_the_queue_stops_one_task_and_leaves_wit
         "a view that joins starts with the snapshot"
     );
     let driver = harness.registry.get_mut(session).unwrap();
-    assert!(driver.claude_capabilities().is_none());
+    assert!(driver.offer().is_none());
     assert!(
         driver.set_model("claude-opus-5-5").is_err(),
         "the scripted session keeps its model"
@@ -361,11 +303,11 @@ fn says(registry: &Registry, session: SessionId, text: &str) -> bool {
 }
 
 #[test]
-fn steering_reaches_the_user_s_agent_at_once_and_waits_for_the_turn_in_an_order() {
+fn steering_reaches_the_user_s_agent_at_once() {
     let scratch = folder("steer");
     let mut harness = Harness::new();
     let answer = ScriptTurn::new(vec![Step::Say("Steered.".into())], End::Succeed);
-    let users = scripted(&mut harness, &scratch, vec![answer], user());
+    let users = scripted(&mut harness, &scratch, vec![answer]);
     let watcher = harness.follow(users);
     harness.until(watcher, "the open session", |s| s.contains(&Signal::Ready));
     let driver = harness.registry.get_mut(users).unwrap();
@@ -377,73 +319,30 @@ fn steering_reaches_the_user_s_agent_at_once_and_waits_for_the_turn_in_an_order(
         "no turn of the driver"
     );
 
-    let worktree = scratch.join("wt");
-    std::fs::create_dir_all(&worktree).unwrap();
-    let hanging = ScriptTurn::new(Vec::new(), End::Hang);
-    let orders = scripted(
-        &mut harness,
-        &worktree,
-        vec![hanging],
-        Contract::Order(order(&worktree)),
-    );
-    let runtime = harness.follow(orders);
-    let first = harness
-        .registry
-        .get_mut(orders)
-        .unwrap()
-        .send(Prompt::new("Build it"))
-        .unwrap();
-    harness.until(runtime, "the hanging turn", |s| s.contains(&Signal::TurnStarted(first)));
-    let driver = harness.registry.get_mut(orders).unwrap();
-    assert_eq!(driver.steer(message("And the docs")), Ok(None));
-    assert_eq!(driver.queued(), 1, "an order's session holds it for the turn's end");
-    driver.stop_turn();
-    assert_eq!(harness.end_of(runtime, first).outcome, Outcome::Cancelled);
-    harness.until(runtime, "the steered prompt's turn", |s| {
-        s.iter().filter(|s| matches!(s, Signal::TurnEnded(_))).count() == 2
-    });
-    let last = (harness.signals(runtime).into_iter()).rev().find_map(|s| match s {
-        Signal::TurnEnded(end) => Some(end.outcome),
-        _ => None,
-    });
-    assert_eq!(last, Some(Outcome::Succeeded));
-    let driver = harness.registry.get_mut(orders).unwrap();
+    let driver = harness.registry.get_mut(users).unwrap();
     driver.stop();
     assert_eq!(driver.steer(message("Still there?")), Err(SendError::Ended));
 }
 
 #[test]
-fn stopping_while_the_checkpoint_is_taken_also_stops_a_turn_the_agent_began_by_itself() {
-    let scratch = folder("stop-checkpointing");
-    let worktree = scratch.join("wt");
-    let git = repository(&scratch, &worktree);
+fn stopping_also_stops_a_turn_the_agent_began_by_itself() {
+    let scratch = folder("stop-own-turn");
     let own = ScriptTurn::new(vec![Step::Say("On my own.".into())], End::Hang);
-    let script = Script {
-        turns: vec![own],
-        pace: Duration::ZERO,
-    };
-    let mut launch = Launch::new(AgentPath::Scripted(script), &worktree, Vec::new(), user());
-    launch.git = Some(git);
     let mut harness = Harness::new();
-    let session = harness.registry.start(launch, Box::new(UserRule)).unwrap();
+    let session = scripted(&mut harness, &scratch, vec![own]);
     let watcher = harness.follow(session);
     harness.until(watcher, "the open session", |s| s.contains(&Signal::Ready));
     let driver = harness.registry.get_mut(session).unwrap();
     driver.steer(message("Carry on")).unwrap();
-    let turn = driver.send(Prompt::new("Then this")).unwrap();
-    driver.stop_turn();
-    assert_eq!(harness.end_of(watcher, turn).outcome, Outcome::Cancelled);
+    harness.until_state("the agent's own turn", |r| {
+        r.get(session).unwrap().thread().status() != Status::Idle
+    });
+    harness.registry.get_mut(session).unwrap().stop_turn();
     harness.until_state("the agent's own turn to stop", |r| {
         let thread = r.get(session).unwrap().thread();
         thread.status() == Status::Idle
             && (thread.entries(&Lane::Main).iter()).any(|e| matches!(e.kind, EntryKind::Notice(Notice::Interrupted)))
     });
-    let thread = harness.registry.get(session).unwrap().thread().clone();
-    let prompts = (thread.entries(&Lane::Main).iter())
-        .filter(|e| matches!(e.kind, EntryKind::UserMessage(_)))
-        .count();
-    assert_eq!(prompts, 1, "the stopped prompt never went out");
-    assert!(!harness.signals(watcher).contains(&Signal::TurnStarted(turn)));
 }
 
 #[test]
@@ -451,7 +350,7 @@ fn a_session_nobody_follows_any_more_is_stopped_and_let_go() {
     let scratch = folder("ownerless");
     let mut harness = Harness::new();
     let hanging = ScriptTurn::new(Vec::new(), End::Hang);
-    let session = scripted(&mut harness, &scratch, vec![hanging], user());
+    let session = scripted(&mut harness, &scratch, vec![hanging]);
     let runtime = harness.follow(session);
     let tab = harness.follow(session);
     let turn = harness

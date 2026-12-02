@@ -1,8 +1,7 @@
-//! What the driver offers the user's session beyond an order's (B37b), against the stand-ins of each path: the
-//! message's id and the checkpoint a prompt went out after, the checkpoint's end, Claude's answers with an edited
-//! input and rules to keep, answers by any option a request offers, messages into the running turn, Codex's shared
-//! server and its Remote Control, a rewind at launch, the typed failure of each path, and the own agent continuing a
-//! stored conversation.
+//! What the driver offers the user's session, against the stand-ins of each path: the message's id a prompt went out
+//! with, Claude's answers with an edited input and rules to keep, answers by any option a request offers, messages
+//! into the running turn, the workspace's trust on the command line, a rewind at launch, and the typed failure of
+//! each path.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
@@ -10,18 +9,15 @@ mod support;
 
 use ide_claude::PermissionAnswer;
 use ide_session::{
-    AgentPath, AnswerError, Contract, Driver, Launch, Outcome, Prompt, Registry, SessionId, Signal, SubscriberId,
+    AgentPath, AnswerError, Driver, FailureKind, Launch, Outcome, Prompt, Registry, SessionId, Signal, SubscriberId,
     TurnId, UserChoices, UserRule,
 };
 use ide_thread::{EntryKind, Lane, PermissionOption, RuleScope, UserMessage};
 use serde_json::json;
-use support::{
-    Harness, claude, claude_args, claude_read, folder, git_env, logged, own_answer, own_config, recorded, stand_in,
-    stand_in_env, waiting,
-};
+use support::{Harness, claude, claude_args, claude_read, folder, logged, recorded, stand_in, stand_in_env, waiting};
 
-fn user() -> Contract {
-    Contract::User(UserChoices::default())
+fn user() -> UserChoices {
+    UserChoices::default()
 }
 
 /// Starts the user's session `launch` describes and follows it.
@@ -80,24 +76,23 @@ fn heard_until(launch: Launch, done: impl Fn(&Signal) -> bool) -> Vec<Signal> {
     harness.signals(watcher)
 }
 
-/// Asserts that a failure in the path's words came before the typed one `typed` holds for.
-fn typed_after_words(signals: &[Signal], typed: impl Fn(&Signal) -> bool) {
-    let words = signals.iter().position(|s| matches!(s, Signal::Failed(_)));
-    let typed = signals.iter().position(typed);
-    assert!(matches!((words, typed), (Some(w), Some(t)) if w < t), "{signals:?}");
+/// Asserts that a failure of the kind `typed` holds for came, in the path's words.
+fn failed(signals: &[Signal], typed: impl Fn(&FailureKind) -> bool) {
+    let came =
+        (signals.iter()).any(|s| matches!(s, Signal::Failed { message, kind } if !message.is_empty() && typed(kind)));
+    assert!(came, "{signals:?}");
+}
+
+/// Whether `signal` tells a failure.
+fn a_failure(signal: &Signal) -> bool {
+    matches!(signal, Signal::Failed { .. })
 }
 
 #[test]
-fn claude_hands_on_the_message_id_and_the_checkpoint_and_records_the_turn_s_end_in_it() {
+fn claude_hands_on_the_message_id() {
     let scratch = folder("claude-delivered");
-    let worktree = scratch.join("wt");
-    std::fs::create_dir_all(&worktree).unwrap();
-    std::fs::create_dir_all(scratch.join("home")).unwrap();
-    let git = ide_git::Git::new(&ide_process::Supervisor::new(), git_env(&scratch.join("home")));
-    git.init(&worktree).unwrap();
     let (path, env) = claude(&scratch, &recorded("api_retry.ndjson", None), &[], false);
-    let mut launch = Launch::new(path, &worktree, env, user());
-    launch.git = Some(git);
+    let launch = Launch::new(path, &*scratch, env, user());
     let mut harness = Harness::new();
     let (session, watcher) = start(&mut harness, launch);
     let turn = send(&mut harness, session, "Fix the build\nand test it");
@@ -107,23 +102,46 @@ fn claude_hands_on_the_message_id_and_the_checkpoint_and_records_the_turn_s_end_
         Signal::Delivered {
             turn: t,
             sent: Ok(Some(id)),
-            checkpoint: Some(checkpoint),
-        } if t == turn => Some((id, checkpoint)),
+            ..
+        } if t == turn => Some(id),
         _ => None,
     });
-    let (id, checkpoint) = delivered.expect("the prompt went out with its id, after its checkpoint");
-    assert_eq!(checkpoint.label, "Fix the build…", "labelled as the AI tab labels it");
-    assert_eq!(end.checkpoint.as_ref(), Some(&checkpoint));
+    let id = delivered.expect("the prompt went out with its id");
     harness.until_state("the message on the wire", |_| claude_read(&scratch).contains(&id));
-    harness.until(watcher, "the turn's end in its checkpoint", |s| {
-        s.iter()
-            .any(|s| matches!(s, Signal::CheckpointFinished { turn: t, .. } if *t == turn))
-    });
-    let started = harness.signals(watcher).into_iter().find_map(|s| match s {
-        Signal::CheckpointFinished { turn: t, started, .. } if t == turn => Some(started),
-        _ => None,
-    });
-    assert_eq!(started, Some(checkpoint.commit));
+}
+
+#[test]
+fn an_untrusted_workspace_starts_claude_and_codex_without_the_projects_configuration() {
+    for trusted in [false, true] {
+        let scratch = folder(&format!("claude-trust-{trusted}"));
+        let (path, env) = claude(&scratch, &recorded("api_retry.ndjson", None), &[], false);
+        let mut launch = Launch::new(path, &*scratch, env, user());
+        launch.trusted = trusted;
+        let mut harness = Harness::new();
+        let (session, watcher) = start(&mut harness, launch);
+        let turn = send(&mut harness, session, "Hello");
+        harness.end_of(watcher, turn);
+        let args = claude_args(&scratch);
+        for flag in ["--setting-sources=user", "--strict-mcp-config"] {
+            assert_eq!(args.iter().any(|a| a == flag), !trusted, "{flag} in {args:?}");
+        }
+    }
+    let scratch = folder("codex-untrusted");
+    let log = scratch.join("sent.ndjson");
+    let args = scratch.join("args.ndjson");
+    let mut env = stand_in_env("codex", &log);
+    env.push(("CODEX_TEST_ARGS".into(), args.to_string_lossy().into_owned()));
+    let path = AgentPath::Codex {
+        program: stand_in(),
+        version: None,
+        shared: false,
+    };
+    let mut harness = Harness::new();
+    let (session, watcher) = start(&mut harness, Launch::new(path, &*scratch, env, user()));
+    harness.until(watcher, "the open session", |s| s.contains(&Signal::Ready));
+    let started = std::fs::read_to_string(&args).unwrap();
+    assert!(started.contains(r#"trust_level = \"untrusted\""#), "{started}");
+    harness.registry.get_mut(session).unwrap().stop();
 }
 
 /// The signals of a Claude session that plays `frames` after its prompt, resuming `s-old` at a rewind when `rewind`,
@@ -149,9 +167,7 @@ fn claude_failure(name: &str, frames: Vec<String>, rewind: bool) -> (Vec<Signal>
     let mut harness = Harness::new();
     let (session, watcher) = start(&mut harness, launch);
     send(&mut harness, session, "Reply with the single word three.");
-    harness.until(watcher, "Claude's typed failure", |s| {
-        s.iter().any(|s| matches!(s, Signal::ClaudeFailed(_)))
-    });
+    harness.until(watcher, "Claude's typed failure", |s| s.iter().any(a_failure));
     (harness.signals(watcher), claude_args(&scratch))
 }
 
@@ -166,14 +182,10 @@ fn claude_rewinds_at_launch_and_reports_a_refused_rewind_and_a_missing_sign_in_t
     ] {
         assert!(args.iter().any(|a| a == wanted), "{wanted} in {args:?}");
     }
-    typed_after_words(&signals, |s| {
-        matches!(s, Signal::ClaudeFailed(ide_claude::SessionError::RewindRejected(_)))
-    });
+    failed(&signals, |kind| matches!(kind, FailureKind::RewindRejected(_)));
     let (signals, args) = claude_failure("claude-signed-out", recorded("recorded_signed_out.ndjson", None), false);
     assert!(!args.iter().any(|a| a.starts_with("--resume")), "{args:?}");
-    typed_after_words(&signals, |s| {
-        matches!(s, Signal::ClaudeFailed(ide_claude::SessionError::SignInRequired(_)))
-    });
+    failed(&signals, |kind| matches!(kind, FailureKind::SignIn(Some(_))));
 }
 
 #[test]
@@ -225,6 +237,7 @@ fn a_users_codex_session_takes_any_option_offered_no_rule_and_messages_into_its_
     let path = AgentPath::Codex {
         program: stand_in(),
         version: None,
+        shared: false,
     };
     let mut harness = Harness::new();
     let launch = Launch::new(path, &*scratch, stand_in_env("codex", &log), user());
@@ -279,6 +292,46 @@ fn a_users_codex_session_takes_any_option_offered_no_rule_and_messages_into_its_
 }
 
 #[test]
+fn every_path_tells_its_failure_in_words_and_typed() {
+    let scratch = folder("typed-failures");
+    let mut env = stand_in_env("codex", &scratch.join("codex.ndjson"));
+    env.push(("CODEX_TEST_SCENARIO".into(), "signin".into()));
+    let codex = AgentPath::Codex {
+        program: stand_in(),
+        version: None,
+        shared: false,
+    };
+    let signals = heard_until(Launch::new(codex, &*scratch, env, user()), a_failure);
+    failed(&signals, |kind| *kind == FailureKind::SignIn(None));
+
+    let mut env = stand_in_env("opencode", &scratch.join("opencode.ndjson"));
+    env.push((ide_opencode::test_server::SCENARIO_VARIABLE.into(), "nomodel".into()));
+    let opencode = AgentPath::OpenCode {
+        program: stand_in(),
+        version: None,
+    };
+    let signals = heard_until(Launch::new(opencode, &*scratch, env, user()), a_failure);
+    failed(&signals, |kind| *kind == FailureKind::SignIn(None));
+
+    let env = vec![
+        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+        ("SESSION_STAND_IN".to_string(), "acp".to_string()),
+    ];
+    let acp = ide_acp::Launch::new(
+        "acp-test-agent",
+        "Test Agent",
+        stand_in(),
+        vec!["auth".into()],
+        env,
+        &*scratch,
+    );
+    let mut launch = Launch::new(AgentPath::Acp(Box::new(acp)), &*scratch, Vec::new(), user());
+    launch.trusted = true;
+    let signals = heard_until(launch, a_failure);
+    failed(&signals, |kind| *kind == FailureKind::SignIn(None));
+}
+
+#[test]
 fn a_users_codex_session_in_a_trusted_folder_joins_the_shared_server_when_asked_and_tells_where_remote_control_stands()
 {
     let scratch = folder("codex-shared");
@@ -287,109 +340,21 @@ fn a_users_codex_session_in_a_trusted_folder_joins_the_shared_server_when_asked_
     let home = scratch.join("codex-home");
     env.push(("CODEX_HOME".into(), home.to_string_lossy().into_owned()));
     ide_codex::remote::start(&ide_process::Supervisor::new(), &stand_in(), &env).unwrap();
-    let contract = Contract::User(UserChoices {
-        shared: true,
-        ..UserChoices::default()
-    });
     let path = AgentPath::Codex {
         program: stand_in(),
         version: None,
+        shared: true,
     };
     let mut harness = Harness::new();
-    let mut launch = Launch::new(path, &*scratch, env, contract);
+    let mut launch = Launch::new(path, &*scratch, env, user());
     launch.trusted = true;
     let (session, watcher) = start(&mut harness, launch);
     harness.until(watcher, "Remote Control", |s| s.contains(&Signal::RemoteControl));
-    let codex = harness.registry.get(session).unwrap().codex().cloned().unwrap();
+    let driver = harness.registry.get(session).unwrap();
+    let codex = driver.session::<ide_codex::Session>().cloned().unwrap();
     let connected = ide_codex::RemoteControl::Connected(ide_codex::test_server::SERVER_NAME.into());
     harness.until_state("the phone's connection", |_| codex.remote_control() == connected);
     let shared = (logged(&log).iter())
         .any(|l| l["method"] == "initialize" && l["params"]["capabilities"]["experimentalApi"] == true);
     assert!(shared, "the session went through the shared server");
-}
-
-#[test]
-fn every_path_follows_its_failure_in_words_with_the_typed_error() {
-    let scratch = folder("typed-failures");
-    let mut env = stand_in_env("codex", &scratch.join("codex.ndjson"));
-    env.push(("CODEX_TEST_SCENARIO".into(), "signin".into()));
-    let codex = AgentPath::Codex {
-        program: stand_in(),
-        version: None,
-    };
-    let signals = heard_until(Launch::new(codex, &*scratch, env, user()), |s| {
-        matches!(s, Signal::CodexFailed(_))
-    });
-    typed_after_words(&signals, |s| {
-        matches!(s, Signal::CodexFailed(ide_codex::SessionError::SignIn))
-    });
-
-    let mut env = stand_in_env("opencode", &scratch.join("opencode.ndjson"));
-    env.push((ide_opencode::test_server::SCENARIO_VARIABLE.into(), "nomodel".into()));
-    let opencode = AgentPath::OpenCode {
-        program: stand_in(),
-        version: None,
-    };
-    let signals = heard_until(Launch::new(opencode, &*scratch, env, user()), |s| {
-        matches!(s, Signal::OpenCodeFailed(_))
-    });
-    typed_after_words(&signals, |s| {
-        matches!(s, Signal::OpenCodeFailed(ide_opencode::SessionError::SignIn))
-    });
-
-    let env = vec![
-        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
-        ("SESSION_STAND_IN".to_string(), "acp".to_string()),
-    ];
-    let mut acp = ide_acp::Launch::new(
-        "acp-test-agent",
-        "Test Agent",
-        stand_in(),
-        vec!["auth".into()],
-        env,
-        &*scratch,
-    );
-    acp.trusted = true;
-    let launch = Launch::new(AgentPath::Acp(Box::new(acp)), &*scratch, Vec::new(), user());
-    let signals = heard_until(launch, |s| matches!(s, Signal::AcpFailed(_)));
-    typed_after_words(&signals, |s| {
-        matches!(s, Signal::AcpFailed(ide_acp::SessionError::SignIn))
-    });
-}
-
-#[test]
-fn the_own_agent_continues_a_conversation_its_caller_read_from_the_store() {
-    use ide_agent::stub::{Answer, Stub};
-    let scratch = folder("own-stored");
-    let project = scratch.join("project");
-    std::fs::create_dir_all(&project).unwrap();
-    let project = project.canonicalize().unwrap();
-    let store = scratch.join("thread.json");
-    let answers = vec![
-        Answer::events(&own_answer("First answer.")),
-        Answer::events(&own_answer("Second answer.")),
-    ];
-    let stub = Stub::script(answers).unwrap();
-    let mut harness = Harness::new();
-    let config = own_config(&project, &stub.url(), Some(store.clone()));
-    let launch = Launch::new(AgentPath::Own(Box::new(config)), &project, Vec::new(), user());
-    let (first, watcher) = start(&mut harness, launch);
-    let turn = send(&mut harness, first, "Build it");
-    assert_eq!(harness.end_of(watcher, turn).outcome, Outcome::Succeeded);
-    harness.registry.remove(first);
-    let stored = ide_agent::store::load(&store).unwrap();
-    let config = own_config(&project, &stub.url(), Some(store));
-    let path = AgentPath::OwnStored(Box::new(config), Box::new(stored));
-    let (second, watcher) = start(&mut harness, Launch::new(path, &project, Vec::new(), user()));
-    harness.until_state("the stored conversation shown again", |r| {
-        says(r, second, "First answer.")
-    });
-    let turn = send(&mut harness, second, "Again");
-    assert_eq!(harness.end_of(watcher, turn).outcome, Outcome::Succeeded);
-    harness.until_state("the second answer shown", |r| says(r, second, "Second answer."));
-    let asked = stub.seen().last().map(|seen| seen.body.clone()).unwrap_or_default();
-    assert!(
-        asked.contains("Build it") && asked.contains("First answer."),
-        "the conversation goes on: {asked}"
-    );
 }

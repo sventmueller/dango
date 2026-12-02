@@ -1,52 +1,53 @@
-//! One driver over every agent session (docs/phase-13.md, B37a, E165): it starts a session of any of the five paths,
-//! sends prompts after a checkpoint, answers requests by a rule it is handed, fans the session's events out to any
-//! number of views and ends every turn with a typed result. It knows no AppKit; the app hands it the hop to the main
-//! thread.
+//! One driver over every agent session (docs/phase-13.md, B37a, E165), with or without a tab: it starts a session of
+//! any of the four paths, sends prompts, answers requests by a rule it is handed, fans the session's events out to any number of views and ends every turn with a
+//! typed result. It knows no AppKit; the app hands it the hop to the main thread. Each path's session implements
+//! `ide_agent_core::AgentSession`, which the driver calls without asking which path it drives; a view reaches what
+//! only some paths offer through neutral types of this crate, never through the session crates: a session's
+//! [`Handle`], the overlays' [`manage`]ment, the [`agents`] a tab can run and [`prepare`] to start them, [`install`]
+//! for those the app installs, the past sessions of a folder ([`history`]) and the app's [`words`] for what the agents
+//! name only in English.
 //!
 //! # Starting
 //!
 //! A [`Launch`] names the [`AgentPath`] (Claude with its Remote Control and a rewind of the session it resumes,
-//! Codex, OpenCode, an ACP preset, the own agent, or, for the tests, the scripted session and a played recording of
-//! Claude), the folder, the environment (the app filters it for an order, E186), model, effort, the session to
-//! resume, git for checkpoints and the [`Contract`]: the user's [`UserChoices`], as the AI tab makes them, or an
-//! [`Order`] with its [`Role`], worktree, build folder, readable folders and allowed domains.
-//! [`Registry::start`] starts it under a [`SessionId`] the app keeps in its context, with a [`RequestRule`];
-//! [`rule::for_contract`] gives the contract's own.
+//! Codex, OpenCode, an ACP preset found on the PATH, or, for the tests, the scripted session and a played recording
+//! of Claude), the folder, the login shell's environment, model, effort, the session to resume, the user's
+//! [`UserChoices`] and whether the workspace is trusted. [`Registry::start`] starts it under a [`SessionId`] the app
+//! keeps in its context, with a [`RequestRule`], normally [`UserRule`].
 //!
-//! An order's bounds per path (E173):
+//! A workspace that is not trusted (E22) starts each path without the project's configuration, hooks and MCP
+//! servers:
 //!
-//! | Path | Builder | Readers |
-//! |---|---|---|
-//! | Claude | `ide_claude::OrderBounds`: `dontAsk` (or `default` without O1, where `reset --hard` and `clean` ask), edits allowed in worktree and build folder, git beyond the worktree denied, sandbox with `failIfUnavailable` and no unsandboxed commands, both read blocks, `network.allowedDomains`, no MCP, no web tools, no bypass; only user settings plus the frozen folder's `CLAUDE.md` files and deny and ask rules | the same without edit rules, the writing tools denied and both folders closed to commands' writes |
-//! | Codex | `ide_codex::Confinement`: a server of its own, `never`, `workspace-write` with the build folder as write root, no network, apps, plugins, web search, MCP and subagents off; no project `AGENTS.md` or `.codex/`, the frozen `AGENTS.md` as developer instructions | `read-only` |
-//! | Own agent | `ide_agent::Policy::order`: sandbox on, nothing asks but destructive git, which with O1 runs when it discards only the worktree's own work; rules files from the frozen folder | the "Nur fragen" profile |
-//! | OpenCode, ACP | refused: [`LaunchError::NoRole`] (C48, C72) | refused |
+//! | Path | Untrusted |
+//! |---|---|
+//! | Claude | `--setting-sources=user --strict-mcp-config` |
+//! | Codex | the folder's `projects.<folder>.trust_level` set to `untrusted`, so no `.codex/` configuration loads |
+//! | OpenCode | `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_DISABLE_CLAUDE_CODE` |
+//! | ACP | no MCP servers handed over; OpenCode as above; every other agent is refused with [`LaunchError::Untrusted`] |
 //!
-//! An allow-list of domains is refused with [`LaunchError::Unsupported`] on Codex and the own agent, which can only
-//! switch the network off (C59).
+//! # What only Dango builds (phase 15 G5)
+//!
+//! Three features, off by default, add what only Dango's app uses: `checkpoints` takes a checkpoint before each
+//! prompt (I6, E34) with `Launch::git` and the prompt's unsaved buffers and hands it on in `Signal::Delivered`,
+//! `Signal::CheckpointFinished` and `TurnEnd`; `orders` (with `checkpoints`) runs a session for a work order in its
+//! bounds (`order`, E173), with `Launch::order`, `Launch::rule` and `OrderRule`; `own-agent` adds the app's own
+//! agent (E6) as `AgentPath::Own` with `Driver::own` and `Signal::RuleAdded`.
 //!
 //! # Driving
 //!
-//! [`Driver::send`] queues a [`Prompt`]; it goes out when no turn runs, after the checkpoint
-//! (`ide_git::Checkpoints`, thread `<order>-<role>` for an order, the thread's id otherwise). For an order, a
-//! failed checkpoint fails the turn instead. [`Driver::stop_turn`], [`Driver::stop_background`],
-//! [`Driver::clear_queue`] and [`Driver::stop`] stop what they say; [`Driver::stop_task`] stops one subagent or
-//! background item and [`Driver::set_model`] switches the model where the path can while it runs (E184). Requests go to the rule once: [`Verdict::Allow`],
-//! [`Verdict::Deny`] with a reason the agent reads where the path carries one, or [`Verdict::User`], after which the
-//! user answers through [`Driver::answer_permission`], [`Driver::answer_questions`] and [`Driver::answer_plan`].
-//! The user's session takes more, as the AI tab drives it (B37b): [`Driver::steer`] hands a message to the turn that
-//! runs at once, without a checkpoint (an order's session queues it instead), [`Driver::answer_permission_as`] takes
-//! Claude's answer with an edited input and suggestions to keep as rules, never one for destructive git (E27, E33),
-//! [`Driver::stop_turn`] also stops a turn the agent began by itself, and [`Driver::claude`] reaches what only Claude
-//! Code offers, such as its overlays (E146), Remote Control and its usage. [`Driver::codex`], [`Driver::opencode`],
-//! [`Driver::acp`] and [`Driver::own`] do the same for the other paths: overlays, models, modes, management, Codex's
-//! Remote Control and the own agent's profiles; [`Driver::answer_option`] answers with any option a request offers,
-//! such as allowing for the whole session. A user's Codex session joins Codex's shared server when
-//! [`UserChoices::shared`] says so (E148), and the own agent continues a conversation its caller read from the store
-//! ([`AgentPath::OwnStored`]). A gap in OpenCode's stream holds neither prompts nor the end of a turn: OpenCode takes
-//! no order, and the user's session goes on and is reconciled once the stream is back.
-//! [`OrderRule`] refuses what reaches beyond an order's bounds (or leaves it to the user without O1), leaves
-//! questions to the user and refuses plans.
+//! [`Driver::send`] queues a [`Prompt`]; it goes out when no turn runs. [`Driver::stop_turn`],
+//! [`Driver::stop_background`], [`Driver::clear_queue`] and [`Driver::stop`] stop what they say;
+//! [`Driver::stop_task`] stops one subagent or background item and [`Driver::set_model`] switches the model where
+//! the path can while it runs. Requests go to the rule once: [`Verdict::Allow`], [`Verdict::Deny`] with a reason the
+//! agent reads where the path carries one, or [`Verdict::User`], after which the user answers through
+//! [`Driver::answer_permission`], [`Driver::answer_questions`] and [`Driver::answer_plan`]. [`Driver::steer`] hands
+//! a message to the turn that runs at once, [`Driver::answer_permission_as`] takes Claude's answer with an edited
+//! input and suggestions to keep as rules, never one for destructive git, [`Driver::stop_turn`] also stops a turn
+//! the agent began by itself, and [`Driver::handle`] hands out the session's [`Handle`] for what only some paths offer,
+//! such as Claude Code's Remote Control and its usage. [`Driver::settings`], [`Driver::set_mode`] and
+//! [`Driver::set_option`] reach the modes and settings of the other paths as an ACP agent's;
+//! [`Driver::answer_option`] answers with any option a request offers, such as allowing for the whole session. A gap in OpenCode's stream holds neither prompts nor the end of a turn: the session goes on and is
+//! reconciled once the stream is back.
 //!
 //! # Events
 //!
@@ -54,54 +55,73 @@
 //! thread; there the app calls [`Registry::flush`]. Each subscriber ([`Driver::subscribe`]) has a feed: control
 //! events ([`Signal`]) complete and in order, invalidations coalesced, a redraw from the snapshot after a backlog of
 //! more than 4096; a new subscriber's first [`Batch`] is the snapshot. `flush` returns the subscribers whose feed
-//! just filled, which [`Driver::take`] empties; [`Driver::unsubscribe`] ends a feed. The owners of a session, the
-//! order's runtime and the AI tab, each follow it; once nobody does, the next flush stops it and the registry lets it
-//! go.
+//! just filled, which [`Driver::take`] empties; [`Driver::unsubscribe`] ends a feed. Once nobody follows a session,
+//! the next flush stops it and the registry lets it go.
 //!
-//! [`Signal::Delivered`] says that a prompt went out, with the agent's id of the message, which rewinding names,
-//! and the checkpoint taken before it (labelled as the AI tab labels it for the user's session);
-//! [`Signal::CheckpointFinished`] hands on the checkpoint once the end of its turn is recorded.
-//! [`Signal::ClaudeFailed`], [`Signal::CodexFailed`], [`Signal::OpenCodeFailed`] and [`Signal::AcpFailed`] follow each
-//! `Failed` of their path with the typed error; [`Signal::RemoteControl`] tells that Remote Control changed, Claude's or Codex's, and
-//! [`Signal::RuleAdded`] hands on a rule the user stored with the own agent.
+//! [`Signal::Delivered`] says that a prompt went out, with the agent's id of the message, which rewinding names.
+//! [`Signal::Failed`] carries a path's failure in its words and
+//! as a [`FailureKind`], such as a missing sign-in; [`Signal::RemoteControl`] tells that the agent's Remote Control
+//! status changed, and [`Signal::SignIn`] how a sign-in the app started ended, to the agent's account or to an MCP
+//! server.
 //!
 //! Every turn ends with [`Signal::TurnEnded`]: its [`TurnId`], an [`Outcome`] (succeeded, failed with the path's
-//! words, cancelled, connection lost), its checkpoint and how much work still runs (E189). Every path ends a turn in
-//! `Idle`, failed ones too; the outcome comes from the last interruption or error in the turn that no output of the
-//! agent follows, and from the process's end.
+//! words, cancelled, connection lost) and how much work still runs. Every path ends a turn in `Idle`, failed ones
+//! too; the outcome comes from the last typed notice of an interruption, a stop of the agent's server or an error in
+//! the turn that no output of the agent follows, and from the process's end.
 //!
 //! When OpenCode's event stream breaks off, [`Signal::StreamGap`] follows; once it is back, the driver reads
 //! messages, waiting requests and usage from the server again ([`Signal::Resynced`]), or, when that fails, reports
-//! [`Signal::NeedsPause`], after which [`Driver::resync`] tries again (C62).
+//! [`Signal::NeedsPause`], after which [`Driver::resync`] tries again.
 //!
-//! The scripted session (feature `selftest`, F61) plays a [`Script`] per prompt, writes files in the folder and
-//! asks for permissions, so self-tests can run an order without an agent's CLI. A played recording of Claude
-//! (`AgentPath::Replay`) takes no prompts; `Driver::feed` plays lines into it and hands what changed to the
-//! subscribers at once, and `Driver::replay_plan` answers its plans.
+//! The scripted session (feature `selftest`) plays a [`Script`] per prompt, writes files in the folder and asks for
+//! permissions, so self-tests can run without an agent's CLI. A played recording of Claude (`AgentPath::Replay`)
+//! takes no prompts; `Driver::feed` plays lines into it and hands what changed to the subscribers at once, and
+//! `Driver::replay_plan` answers its plans.
 
 #![forbid(unsafe_code)]
 
+pub mod agents;
 mod backend;
+#[cfg(feature = "checkpoints")]
 mod checkpoint;
 mod driver;
 mod feed;
+mod handle;
+pub mod history;
 mod id;
 mod inbox;
+pub mod install;
 pub mod launch;
+pub mod manage;
+#[cfg(feature = "orders")]
+pub mod order;
+#[cfg(feature = "own-agent")]
+mod own;
+pub mod prepare;
 mod registry;
 pub mod rule;
 #[cfg(any(test, feature = "selftest"))]
 pub mod script;
+#[cfg(feature = "selftest")]
+pub mod stand_in;
 mod start;
 pub mod turn;
+pub mod words;
 
-pub use backend::PlanReply;
 pub use driver::{AnswerError, Driver, Prompt, SendError, StreamState};
 pub use feed::{Batch, Signal};
+pub use handle::{Handle, ModelChoice, Offer, Pairing, RemoteControl, UsageWindow, no_session_to_sign_in};
 pub use id::{SessionId, SubscriberId, TurnId};
-pub use launch::{AgentPath, Contract, Launch, LaunchError, Order, PathKind, Role, UserChoices};
+pub use ide_agent_core::{AgentSession, Choice, FailureKind, PermissionAnswer, PlanAnswer};
+pub use launch::{AgentPath, Launch, LaunchError, PathKind, UserChoices};
+#[cfg(feature = "orders")]
+pub use order::{Order, OrderRule, Role};
 pub use registry::{Registry, Wake};
-pub use rule::{OrderRule, Request, RequestKind, RequestRule, UserRule, Verdict};
+pub use rule::{Request, RequestKind, RequestRule, UserRule, Verdict};
 #[cfg(any(test, feature = "selftest"))]
 pub use script::{End, Script, ScriptTurn, Step};
 pub use turn::{Outcome, TurnEnd};
+
+/// The login shell's environment as the app knows it, waiting up to the given time for it; empty while it is not
+/// known.
+pub type Environment = fn(std::time::Duration) -> Vec<(String, String)>;

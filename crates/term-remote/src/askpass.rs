@@ -13,9 +13,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 /// The socket the helper asks at.
-pub const SOCKET_VAR: &str = "TAPA_ASKPASS_SOCKET";
+pub const SOCKET_VAR: &str = "IDE_ASKPASS_SOCKET";
 /// Which connection asks, so that another program on the Mac cannot pose as one.
-pub const TOKEN_VAR: &str = "TAPA_ASKPASS_TOKEN";
+pub const TOKEN_VAR: &str = "IDE_ASKPASS_TOKEN";
 
 /// The longest question or answer taken, far beyond any ssh asks.
 const MOST: u64 = 16 * 1024;

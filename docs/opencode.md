@@ -1,6 +1,6 @@
 # OpenCode over its v2 HTTP API (E147)
 
-Dango runs OpenCode through `opencode serve`, the server the OpenCode SDK talks to, and falls back to `opencode acp` (`docs/acp.md`) when that is not possible. The crate is `crates/ide-opencode`; the AI tab's side is `crates/ide-ui-agent/src/opencode.rs` and the overlays' backend `dialogs/backend/opencode.rs`.
+Dango runs OpenCode through `opencode serve`, the server the OpenCode SDK talks to, and falls back to `opencode acp` (`docs/acp.md`) when that is not possible. The crate is `crates/ide-opencode`; the AI tab's side is `crates/ide-ui-agent/src/opencode.rs` and the overlays' management `crates/ide-session/src/manage/opencode.rs` with `opencode_lists.rs` and the action commands `opencode_actions.rs` beside it.
 
 ## Route
 

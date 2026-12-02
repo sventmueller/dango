@@ -4,7 +4,7 @@ use ide_ui_common::workspace_host::{Notices, Trust};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use ide_session::{AgentPath, Contract, Launch, LaunchError, UserChoices};
+use ide_session::{AgentPath, FailureKind, Launch, LaunchError, UserChoices};
 use ide_thread::{Change, Status, Thread};
 use splat_i18n::tf;
 
@@ -149,12 +149,11 @@ impl AgentTab {
             remote_control: state.remote(),
             rewind,
         };
-        let contract = Contract::User(UserChoices {
+        let choices = UserChoices {
             mode: Some(super::plan_plus::wire(picks.mode()).to_string()),
             sandbox: state.sandbox(),
-            shared: false,
-        });
-        let mut launch = Launch::new(path, &self.cwd, env, contract);
+        };
+        let mut launch = Launch::new(path, &self.cwd, env, choices);
         launch.model = picks.model().map(str::to_string);
         launch.effort = picks.effort().map(str::to_string);
         launch.resume = resume;
@@ -165,11 +164,11 @@ impl AgentTab {
     }
 
     /// What an ACP session's failure means for the tab; failures of a running session's requests are only logged.
-    pub(super) fn acp_problem(&self, error: &ide_acp::SessionError) -> Option<Problem> {
+    pub(super) fn acp_problem(&self, message: String, kind: &FailureKind) -> Option<Problem> {
         let ready = self.state.borrow().source().is_live();
-        let problem = acp_problem_of(self.agent.name(), ready, error);
+        let problem = acp_problem_of(self.agent.name(), ready, message.clone(), kind);
         if problem.is_none() {
-            ide_ui_common::diag::report("a request to the agent", error);
+            ide_ui_common::diag::report("a request to the agent", &message);
         }
         problem
     }
@@ -251,14 +250,14 @@ pub(crate) const FINISHED_SETTLE: Duration = Duration::from_secs(3);
 
 /// What the failure `error` of the ACP agent `name` means for its tab, with `ready` once the session runs; `None` for
 /// a failed request of a running session.
-fn acp_problem_of(name: &str, ready: bool, error: &ide_acp::SessionError) -> Option<Problem> {
-    match error {
-        ide_acp::SessionError::SignIn => Some(Problem::AcpSignIn),
-        ide_acp::SessionError::Version(v) => Some(Problem::Start(tf(
+fn acp_problem_of(name: &str, ready: bool, message: String, kind: &FailureKind) -> Option<Problem> {
+    match kind {
+        FailureKind::SignIn(_) => Some(Problem::AcpSignIn),
+        FailureKind::Version(v) => Some(Problem::Start(tf(
             "{} spricht die Protokollversion {}, diese App Version 1",
             &[name, &v.to_string()],
         ))),
-        other if !ready => Some(Problem::Start(ide_core::explain::Explain::explain(other))),
+        _ if !ready => Some(Problem::Start(message)),
         _ => None,
     }
 }
@@ -284,7 +283,6 @@ fn tick(key: AgentKey) {
 
 #[cfg(test)]
 mod tests {
-    use ide_acp::SessionError;
     use ide_thread::{BackgroundItem, BackgroundKind, OutputTail, SubagentPatch, TaskStatus, Thread, ThreadId, Update};
 
     use super::*;
@@ -327,10 +325,10 @@ mod tests {
     #[test]
     fn a_sign_in_or_a_foreign_protocol_stops_the_tab_even_while_running() {
         assert_eq!(
-            acp_problem_of("Gemini", true, &SessionError::SignIn),
+            acp_problem_of("Gemini", true, String::new(), &FailureKind::SignIn(None)),
             Some(Problem::AcpSignIn)
         );
-        let Some(Problem::Start(why)) = acp_problem_of("Gemini", true, &SessionError::Version(2)) else {
+        let Some(Problem::Start(why)) = acp_problem_of("Gemini", true, String::new(), &FailureKind::Version(2)) else {
             panic!("a version mismatch is a start problem");
         };
         assert!(why.contains("Gemini") && why.contains('2'), "{why}");
@@ -338,12 +336,12 @@ mod tests {
 
     #[test]
     fn other_failures_stop_only_a_tab_that_is_still_starting() {
-        let error = SessionError::Agent("boom".into());
+        let boom = || "boom".to_string();
         assert_eq!(
-            acp_problem_of("Gemini", false, &error),
+            acp_problem_of("Gemini", false, boom(), &FailureKind::Other),
             Some(Problem::Start("boom".into()))
         );
-        assert_eq!(acp_problem_of("Gemini", true, &error), None);
-        assert_eq!(acp_problem_of("Gemini", true, &SessionError::Closed), None);
+        assert_eq!(acp_problem_of("Gemini", true, boom(), &FailureKind::Other), None);
+        assert_eq!(acp_problem_of("Gemini", true, boom(), &FailureKind::NotFound), None);
     }
 }

@@ -1,9 +1,13 @@
 //! One session's driver (E165). It lives on the main thread, as an AI tab does; its session reports on threads of its
 //! own into the driver's inbox, and the app's hop to the main thread has it take the inbox in (`flush`). It holds the
-//! prompts that wait, takes the checkpoint before each one, answers requests by its rule, ends every turn with a
-//! typed result and fans everything out to its subscribers.
+//! prompts that wait, takes the checkpoint before each one where the feature `checkpoints` is on, answers requests by
+//! its rule, ends every turn with a typed result and fans everything out to its subscribers.
 
+#[cfg(feature = "checkpoints")]
+mod checkpoints;
 mod claude;
+#[cfg(feature = "orders")]
+mod orders;
 mod paths;
 mod requests;
 
@@ -13,16 +17,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use ide_agent_core::SendFailure;
 use ide_process::Supervisor;
 use ide_thread::{EntryId, Status, Thread, UserMessage};
 use serde_json::Value;
 
-use crate::backend::{Backend, SendFailure};
-use crate::checkpoint::Checkpointer;
+use crate::backend::{Backend, GRACE};
 use crate::feed::{Batch, Feeds, Signal};
 use crate::id::{SessionId, SubscriberId, TurnId};
 use crate::inbox::{Inbound, Inbox};
-use crate::launch::{Contract, Launch, LaunchError, PathKind};
+use crate::launch::{Launch, LaunchError, PathKind};
 use crate::registry::Wake;
 use crate::rule::RequestRule;
 use crate::turn::{self, Outcome, TurnEnd};
@@ -37,6 +41,7 @@ pub struct Prompt {
     /// A JSON schema the final answer follows (C63); only Codex takes one.
     pub schema: Option<Value>,
     /// Unsaved editor contents by path, which the checkpoint before the prompt keeps.
+    #[cfg(feature = "checkpoints")]
     pub buffers: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -92,6 +97,10 @@ pub enum StreamState {
 /// Where a turn stands before it ends.
 enum Phase {
     /// The checkpoint before its prompt is being taken.
+    #[cfg_attr(
+        not(feature = "checkpoints"),
+        expect(dead_code, reason = "only taken with checkpoints")
+    )]
     Checkpointing(Prompt),
     /// The session was still starting the turn before; the prompt goes out with the next flush.
     Retrying(Prompt),
@@ -111,9 +120,11 @@ struct Open {
     cancel: bool,
     /// Whether `Signal::TurnStarted` went out for it.
     announced: bool,
-    checkpoint: Option<ide_git::Checkpoint>,
     /// How often the path refused its prompt as still busy with the turn before.
     busy: u32,
+    /// The checkpoint taken before its prompt.
+    #[cfg(feature = "checkpoints")]
+    checkpoint: Option<ide_git::Checkpoint>,
 }
 
 impl Open {
@@ -125,8 +136,9 @@ impl Open {
             running_seen: false,
             cancel: false,
             announced: false,
-            checkpoint: None,
             busy: 0,
+            #[cfg(feature = "checkpoints")]
+            checkpoint: None,
         }
     }
 }
@@ -148,13 +160,16 @@ pub struct Driver {
     id: SessionId,
     kind: PathKind,
     folder: PathBuf,
-    contract: Contract,
     backend: Backend,
     inbox: Arc<Inbox>,
     thread: Arc<Thread>,
     feeds: Feeds,
     rule: Box<dyn RequestRule>,
-    checkpointer: Option<Checkpointer>,
+    /// The work order the session works on; the user's session when `None`.
+    #[cfg(feature = "orders")]
+    order: Option<crate::order::Order>,
+    #[cfg(feature = "checkpoints")]
+    checkpointer: Option<crate::checkpoint::Checkpointer>,
     next_turn: u64,
     open: Option<Open>,
     queue: VecDeque<(TurnId, Prompt)>,
@@ -185,28 +200,33 @@ impl Driver {
         let inbox = Inbox::new(id, wake);
         let kind = launch.path.kind();
         let folder = launch.folder.clone();
-        let contract = launch.contract.clone();
+        #[cfg(feature = "orders")]
+        let order = launch.order.clone();
+        #[cfg(feature = "checkpoints")]
         let git = launch.git.clone();
         let backend = crate::start::start(launch, supervisor, &inbox)?;
         let thread = backend.snapshot();
+        #[cfg(feature = "checkpoints")]
         let checkpointer = git.map(|git| {
-            let name = match contract.order() {
-                Some(order) => order.checkpoint_thread(),
-                None => thread.id().to_string(),
-            };
-            Checkpointer::new(git, folder.clone(), name)
+            #[cfg(feature = "orders")]
+            let name = (order.as_ref()).map_or_else(|| thread.id().to_string(), crate::order::Order::checkpoint_thread);
+            #[cfg(not(feature = "orders"))]
+            let name = thread.id().to_string();
+            crate::checkpoint::Checkpointer::new(git, folder.clone(), name)
         });
         inbox.poke();
         Ok(Driver {
             id,
             kind,
             folder,
-            contract,
             backend,
             inbox,
             thread,
             feeds: Feeds::default(),
             rule,
+            #[cfg(feature = "orders")]
+            order,
+            #[cfg(feature = "checkpoints")]
             checkpointer,
             next_turn: 0,
             open: None,
@@ -238,11 +258,6 @@ impl Driver {
         &self.folder
     }
 
-    /// Whom the session works for.
-    pub fn contract(&self) -> &Contract {
-        &self.contract
-    }
-
     /// The thread as of the last flush.
     pub fn thread(&self) -> &Thread {
         &self.thread
@@ -263,7 +278,7 @@ impl Driver {
         self.ended || self.stopping
     }
 
-    /// The turn that runs, from its checkpoint to its end.
+    /// The turn that runs, from its prompt, or the checkpoint before it, to its end.
     pub fn turn(&self) -> Option<TurnId> {
         self.open.as_ref().map(|open| open.turn)
     }
@@ -294,7 +309,8 @@ impl Driver {
         !self.is_ended() && (self.open.is_some() || !self.queue.is_empty() || self.running_work() > 0)
     }
 
-    /// Hands `prompt` over: it goes out once the session takes prompts and no turn runs, after the checkpoint.
+    /// Hands `prompt` over: it goes out once the session takes prompts and no turn runs, after the checkpoint where
+    /// one is taken.
     pub fn send(&mut self, prompt: Prompt) -> Result<TurnId, SendError> {
         if self.is_ended() {
             return Err(SendError::Ended);
@@ -311,11 +327,11 @@ impl Driver {
         Ok(turn)
     }
 
-    /// Stops the turn that runs; background work goes on (E23). A prompt still waiting for its checkpoint does not
-    /// go out. For the user, it also stops a turn the agent began by itself, as an AI tab does, also while a prompt
-    /// waits for its checkpoint.
+    /// Stops the turn that runs; background work goes on (E23). A prompt still waiting for its checkpoint, or one the
+    /// session was still busy for, does not go out. For the user, it also stops a turn the agent began by itself, as
+    /// an agent tab does.
     pub fn stop_turn(&mut self) {
-        let user = matches!(self.contract, Contract::User(_));
+        let user = self.for_user();
         let Some(open) = self.open.as_mut() else {
             if user {
                 self.backend.cancel();
@@ -380,9 +396,12 @@ impl Driver {
         self.backend.set_model(model)
     }
 
-    /// What Claude Code offers, such as the models a view lets the user switch to; `None` on the other paths.
-    pub fn claude_capabilities(&self) -> Option<ide_claude::Capabilities> {
-        self.backend.claude_capabilities()
+    /// What the agent's own CLI offers, such as the models a view lets the user switch to; `None` on the paths whose
+    /// sessions offer their settings as an ACP agent's.
+    pub fn offer(&self) -> Option<crate::Offer> {
+        self.backend
+            .get::<ide_claude::Session>()
+            .map(|session| crate::Offer::of_claude(session.capabilities()))
     }
 
     /// Ends the session and its process; the turn that runs and the prompts that wait end as cancelled.
@@ -391,7 +410,7 @@ impl Driver {
             return;
         }
         self.stopping = true;
-        self.backend.stop();
+        self.backend.stop(GRACE);
         let mut signals = Vec::new();
         if self.open.is_some() {
             self.end_turn(Outcome::Cancelled, &mut signals);
@@ -462,7 +481,7 @@ impl Driver {
     fn take_in(&mut self, inbound: Inbound, signals: &mut Vec<Signal>) {
         match inbound {
             Inbound::Capabilities => signals.push(Signal::Capabilities),
-            Inbound::Failed(message) => signals.push(Signal::Failed(message)),
+            Inbound::Failed { message, kind } => signals.push(Signal::Failed { message, kind }),
             Inbound::Ended { stderr } => {
                 self.ended = true;
                 signals.push(Signal::Ended { stderr });
@@ -484,25 +503,12 @@ impl Driver {
                 self.stream = StreamState::Paused(message.clone());
                 signals.push(Signal::NeedsPause(message));
             }
-            Inbound::Checkpointed { turn, result } => self.checkpointed(turn, result, signals),
-            Inbound::FinishFailed { turn, message } => signals.push(Signal::CheckpointFailed { turn, message }),
-            Inbound::Finished {
-                turn,
-                started,
-                finished,
-            } => signals.push(Signal::CheckpointFinished {
-                turn,
-                started,
-                finished,
-            }),
-            Inbound::ClaudeFailed(error) => signals.push(Signal::ClaudeFailed(error)),
             Inbound::RemoteControl => signals.push(Signal::RemoteControl),
             Inbound::SignIn { server, outcome } => signals.push(Signal::SignIn { server, outcome }),
-            Inbound::CodexFailed(error) => signals.push(Signal::CodexFailed(error)),
-            Inbound::OpenCodeFailed(error) => signals.push(Signal::OpenCodeFailed(error)),
-            Inbound::AcpFailed(error) => signals.push(Signal::AcpFailed(error)),
+            #[cfg(feature = "checkpoints")]
+            Inbound::Checkpoint(report) => self.checkpoint_report(report, signals),
+            #[cfg(feature = "own-agent")]
             Inbound::RuleAdded(rule) => signals.push(Signal::RuleAdded(rule)),
-            Inbound::Other => {}
         }
     }
 
@@ -511,7 +517,10 @@ impl Driver {
             return;
         }
         let inbox = self.inbox.clone();
-        self.stream = if self.backend.resync(move |result| inbox.push(Inbound::Resynced(result))) {
+        self.stream = if self
+            .backend
+            .resync(Box::new(move |result| inbox.push(Inbound::Resynced(result))))
+        {
             StreamState::Resyncing
         } else {
             StreamState::Live
@@ -547,12 +556,12 @@ impl Driver {
 
     fn end_turn(&mut self, outcome: Outcome, signals: &mut Vec<Signal>) {
         let Some(open) = self.open.take() else { return };
-        if let (Some(checkpoint), Some(checkpointer)) = (&open.checkpoint, &self.checkpointer) {
-            checkpointer.finish(open.turn, checkpoint.clone(), self.inbox.clone());
-        }
+        #[cfg(feature = "checkpoints")]
+        self.finish_checkpoint(&open);
         let end = TurnEnd {
             turn: open.turn,
             outcome,
+            #[cfg(feature = "checkpoints")]
             checkpoint: open.checkpoint,
             running_work: turn::running_work(&self.thread),
         };
@@ -561,57 +570,25 @@ impl Driver {
     }
 
     /// Starts the next prompt that waits, when no turn runs and the session takes prompts. A gap in the stream holds
-    /// nothing: only OpenCode's stream breaks off, and OpenCode takes no order, while the user's session goes on as
-    /// the AI tab always ran it, reconciled once the stream is back (C62).
+    /// nothing: only OpenCode's stream breaks off, and OpenCode takes no order, while the user's session goes on and
+    /// is reconciled once the stream is back (C62).
     fn advance(&mut self, signals: &mut Vec<Signal>) {
         if self.open.is_some() || self.queue.is_empty() || !self.is_ready() {
             return;
         }
-        let Some((turn, mut prompt)) = self.queue.pop_front() else {
+        let Some((turn, prompt)) = self.queue.pop_front() else {
             return;
         };
-        match self.checkpointer.clone() {
-            Some(checkpointer) => {
-                let label = match self.contract {
-                    Contract::User(_) => claude::label(&prompt.message.text),
-                    Contract::Order(_) => first_line(&prompt.message.text, 80),
-                };
-                let buffers = std::mem::take(&mut prompt.buffers);
-                checkpointer.create(turn, label, buffers, self.inbox.clone());
-                self.open = Some(Open::new(turn, Phase::Checkpointing(prompt)));
-            }
-            None => {
-                self.open = Some(Open::new(turn, Phase::Running));
-                self.deliver(prompt, None, signals);
-            }
-        }
-    }
-
-    fn checkpointed(&mut self, turn: TurnId, result: Result<ide_git::Checkpoint, String>, signals: &mut Vec<Signal>) {
-        let prompt = match self.open.as_mut() {
-            Some(open) if open.turn == turn && matches!(open.phase, Phase::Checkpointing(_)) => {
-                match std::mem::replace(&mut open.phase, Phase::Running) {
-                    Phase::Checkpointing(prompt) | Phase::Retrying(prompt) => prompt,
-                    Phase::Running => return,
-                }
-            }
-            _ => return,
+        #[cfg(feature = "checkpoints")]
+        let Some(prompt) = self.checkpoint(turn, prompt) else {
+            return;
         };
-        match result {
-            Ok(checkpoint) => self.deliver(prompt, Some(checkpoint), signals),
-            Err(message) if self.contract.order().is_some() => {
-                let why = format!("no checkpoint before the prompt: {message}");
-                self.end_turn(Outcome::Failed(why), signals);
-            }
-            Err(message) => {
-                signals.push(Signal::CheckpointFailed { turn, message });
-                self.deliver(prompt, None, signals);
-            }
-        }
+        self.open = Some(Open::new(turn, Phase::Running));
+        self.deliver(prompt, signals);
     }
 
     /// Sends the prompt of the open turn; a session still starting the turn before gets it with the next flush.
-    fn deliver(&mut self, prompt: Prompt, checkpoint: Option<ide_git::Checkpoint>, signals: &mut Vec<Signal>) {
+    fn deliver(&mut self, prompt: Prompt, signals: &mut Vec<Signal>) {
         if self.open.is_none() {
             return;
         }
@@ -619,7 +596,6 @@ impl Driver {
         let sent = self.backend.send(prompt.message.clone(), prompt.schema.clone());
         let working = self.backend.busy() || self.backend.snapshot().status() != Status::Idle;
         let Some(open) = self.open.as_mut() else { return };
-        open.checkpoint = checkpoint;
         let sent = match sent {
             Err(SendFailure::Busy) => {
                 open.phase = Phase::Retrying(prompt);
@@ -640,6 +616,7 @@ impl Driver {
         signals.push(Signal::Delivered {
             turn: open.turn,
             sent: sent.clone(),
+            #[cfg(feature = "checkpoints")]
             checkpoint: open.checkpoint.clone(),
         });
         if let Err(message) = sent {
@@ -674,8 +651,15 @@ impl Driver {
         let Phase::Retrying(prompt) = std::mem::replace(&mut open.phase, Phase::Running) else {
             return;
         };
-        let checkpoint = open.checkpoint.take();
-        self.deliver(prompt, checkpoint, signals);
+        self.deliver(prompt, signals);
+    }
+}
+
+#[cfg(not(feature = "orders"))]
+impl Driver {
+    /// Whether the session works for the user rather than an order; without orders, always.
+    fn for_user(&self) -> bool {
+        true
     }
 }
 
@@ -684,15 +668,10 @@ fn cancelled(turn: TurnId, thread: &Thread) -> Signal {
     Signal::TurnEnded(TurnEnd {
         turn,
         outcome: Outcome::Cancelled,
+        #[cfg(feature = "checkpoints")]
         checkpoint: None,
         running_work: turn::running_work(thread),
     })
-}
-
-/// The first line of `text`, cut to `most` characters, as a checkpoint's label.
-fn first_line(text: &str, most: usize) -> String {
-    let line = text.lines().next().unwrap_or_default();
-    line.chars().take(most).collect()
 }
 
 #[cfg(test)]

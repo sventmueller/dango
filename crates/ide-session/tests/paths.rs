@@ -1,46 +1,25 @@
 //! The driver over the real sessions of each path, against the stand-ins of the session crates and a scripted
-//! `claude`: every kind of turn end, requests answered by the user and by an order's rule, the order's launch on the
-//! wire, a lost completion event of OpenCode (C62), and the paths that take no role in orders (C48, C72).
+//! `claude`: every kind of turn end, requests answered by the user, a schema for Codex's answer, a lost completion
+//! event of OpenCode (C62), and an ACP agent that cannot start in an untrusted workspace.
 
 #![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 
-use std::path::{Path, PathBuf};
-
 use ide_session::rule::UserRule;
 use ide_session::{
-    AgentPath, AnswerError, Contract, Launch, LaunchError, Order, Outcome, PathKind, Prompt, Registry, Role, SessionId,
-    Signal, StreamState, UserChoices, Verdict,
+    AgentPath, AnswerError, Launch, LaunchError, Outcome, Prompt, Registry, SessionId, Signal, StreamState, UserChoices,
 };
 use ide_thread::{EntryKind, Lane};
 use serde_json::{Value, json};
-use support::{
-    Harness, claude, failed_with, folder, logged, own_answer, own_config, recorded, stand_in, stand_in_env, waiting,
-};
+use support::{Harness, claude, failed_with, folder, logged, recorded, stand_in, stand_in_env, waiting};
 
-fn user() -> Contract {
-    Contract::User(UserChoices::default())
-}
-
-fn order(worktree: &Path, build: Option<PathBuf>) -> Order {
-    Order {
-        order: "o-1".into(),
-        role: Role::Builder,
-        worktree: worktree.to_path_buf(),
-        build_dir: build,
-        read_roots: Vec::new(),
-        allowed_domains: Vec::new(),
-        refuse_outside: true,
-        frozen: None,
-        repository: None,
-        mcp_servers: Vec::new(),
-    }
+fn user() -> UserChoices {
+    UserChoices::default()
 }
 
 fn start(harness: &mut Harness, launch: Launch) -> SessionId {
-    let rule = ide_session::rule::for_contract(&launch.contract);
-    harness.registry.start(launch, rule).unwrap()
+    harness.registry.start(launch, Box::new(UserRule)).unwrap()
 }
 
 fn send(harness: &mut Harness, session: SessionId, prompt: Prompt) -> ide_session::TurnId {
@@ -54,7 +33,7 @@ fn allow_until_end(
     watcher: ide_session::SubscriberId,
     turn: ide_session::TurnId,
 ) -> Outcome {
-    let mut answered = 0;
+    let mut answered = waits(&harness.signals(watcher));
     loop {
         harness.until(watcher, "a request or the end", |s| {
             support::ended(s, turn).is_some() || waits(s) > answered
@@ -97,6 +76,7 @@ fn codex_ends_each_kind_of_turn_and_the_user_answers_its_requests() {
     let path = AgentPath::Codex {
         program: stand_in(),
         version: None,
+        shared: false,
     };
     let mut harness = Harness::new();
     let session = start(
@@ -122,55 +102,32 @@ fn codex_ends_each_kind_of_turn_and_the_user_answers_its_requests() {
 }
 
 #[test]
-fn a_codex_order_runs_on_a_server_of_its_own_with_no_approvals_and_its_rule_refuses_what_asks() {
-    let scratch = folder("codex-order");
+fn a_codex_prompt_carries_the_schema_of_its_answer() {
+    let scratch = folder("codex-schema");
     let log = scratch.join("sent.ndjson");
-    let build = scratch.join("build");
     let path = AgentPath::Codex {
         program: stand_in(),
         version: None,
+        shared: false,
     };
-    let contract = Contract::Order(order(&scratch, Some(build.clone())));
     let mut harness = Harness::new();
     let session = start(
         &mut harness,
-        Launch::new(path, &*scratch, stand_in_env("codex", &log), contract),
+        Launch::new(path, &*scratch, stand_in_env("codex", &log), user()),
     );
     let watcher = harness.follow(session);
     let first = send(&mut harness, session, Prompt::new("list the files"));
-    assert_eq!(harness.end_of(watcher, first).outcome, Outcome::Succeeded);
-    let denied = harness
-        .signals(watcher)
-        .iter()
-        .filter(|s| {
-            matches!(
-                s,
-                Signal::Decided {
-                    verdict: Verdict::Deny(_),
-                    ..
-                }
-            )
-        })
-        .count();
-    assert_eq!(denied, 2, "the command and the edit asked, and the order refused both");
+    assert_eq!(
+        allow_until_end(&mut harness, session, watcher, first),
+        Outcome::Succeeded
+    );
     let mut prompt = Prompt::new("answer as JSON");
     prompt.schema = Some(json!({"type": "object", "properties": {"verdict": {"type": "string"}}}));
     let second = send(&mut harness, session, prompt);
-    harness.end_of(watcher, second);
+    allow_until_end(&mut harness, session, watcher, second);
     let sent = logged(&log);
-    let opened = sent.iter().find(|l| l["method"] == "thread/start").unwrap();
-    assert_eq!(opened["params"]["approvalPolicy"], "never");
-    assert_eq!(opened["params"]["sandbox"], "workspace-write");
     let turns: Vec<&Value> = sent.iter().filter(|l| l["method"] == "turn/start").collect();
     assert_eq!(turns.len(), 2);
-    for turn in &turns {
-        assert_eq!(turn["params"]["approvalPolicy"], "never");
-        assert_eq!(
-            turn["params"]["sandboxPolicy"],
-            json!({"type": "workspaceWrite", "writableRoots": [build.to_string_lossy()], "networkAccess": false,
-                   "excludeTmpdirEnvVar": true, "excludeSlashTmp": true})
-        );
-    }
     assert!(turns[0]["params"].get("outputSchema").is_none());
     assert_eq!(turns[1]["params"]["outputSchema"]["type"], "object");
 }
@@ -202,10 +159,10 @@ fn opencode_reports_a_lost_completion_event_ends_the_users_turn_and_reads_the_se
     let driver = harness.registry.get(session).unwrap();
     assert_eq!(*driver.stream(), StreamState::Live);
     assert!(
-        driver.opencode().is_some(),
+        driver.session::<ide_opencode::Session>().is_some(),
         "an OpenCode session offers what only OpenCode has"
     );
-    assert!(driver.codex().is_none() && driver.acp().is_none() && driver.own().is_none());
+    assert!(driver.session::<ide_codex::Session>().is_none() && driver.session::<ide_acp::Session>().is_none());
     let answered =
         driver.thread().entries(&Lane::Main).iter().any(
             |e| matches!(&e.kind, EntryKind::AgentMessage(m) if m.markdown == ide_opencode::test_server::GAP_ANSWER),
@@ -223,49 +180,20 @@ fn opencode_reports_a_lost_completion_event_ends_the_users_turn_and_reads_the_se
 }
 
 #[test]
-fn opencode_acp_and_paths_without_an_allow_list_take_no_order_and_start_nothing() {
-    let scratch = folder("refused");
+fn an_acp_agent_that_cannot_skip_the_projects_configuration_starts_nothing_untrusted() {
+    let scratch = folder("acp-untrusted");
     let mut registry = Harness::new().registry;
-    let refused = |registry: &mut Registry, path: AgentPath, order: Order| {
-        let contract = Contract::Order(order);
-        let rule = ide_session::rule::for_contract(&contract);
-        registry
-            .start(Launch::new(path, &*scratch, Vec::new(), contract), rule)
-            .err()
-    };
-    let missing = PathBuf::from("/nonexistent/agent");
-    let opencode = AgentPath::OpenCode {
-        program: missing.clone(),
-        version: None,
-    };
-    assert_eq!(
-        refused(&mut registry, opencode, order(&scratch, None)),
-        Some(LaunchError::NoRole(PathKind::OpenCode))
+    let env = vec![
+        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+        ("SESSION_STAND_IN".to_string(), "acp".to_string()),
+    ];
+    let acp = ide_acp::Launch::new("gemini", "Gemini CLI", stand_in(), Vec::new(), env, &*scratch);
+    let launch = Launch::new(AgentPath::Acp(Box::new(acp)), &*scratch, Vec::new(), user());
+    let refused = registry.start(launch, Box::new(UserRule)).err();
+    assert!(
+        matches!(&refused, Some(LaunchError::Untrusted(why)) if why.contains("Gemini CLI")),
+        "{refused:?}"
     );
-    let acp = ide_acp::Launch::new("gemini", "Gemini CLI", &missing, Vec::new(), Vec::new(), &*scratch);
-    assert_eq!(
-        refused(&mut registry, AgentPath::Acp(Box::new(acp)), order(&scratch, None)),
-        Some(LaunchError::NoRole(PathKind::Acp))
-    );
-    let mut online = order(&scratch, None);
-    online.allowed_domains = vec!["crates.io".into()];
-    let codex = AgentPath::Codex {
-        program: missing.clone(),
-        version: None,
-    };
-    assert!(matches!(
-        refused(&mut registry, codex, online),
-        Some(LaunchError::Unsupported {
-            path: PathKind::Codex,
-            ..
-        })
-    ));
-    let elsewhere = order(&scratch.join("other"), None);
-    let claude = AgentPath::claude(missing);
-    assert!(matches!(
-        refused(&mut registry, claude, elsewhere),
-        Some(LaunchError::Folder { .. })
-    ));
     assert!(registry.is_empty());
 }
 
@@ -308,68 +236,38 @@ fn claude_ends_each_kind_of_turn() {
 }
 
 #[test]
-fn a_claude_order_starts_without_questions_mcp_or_bypass_and_with_its_sandbox() {
-    let scratch = folder("claude-order");
-    let frames = recorded("api_retry.ndjson", None);
-    let (path, env) = claude(&scratch, &frames, &[], false);
+fn codex_tells_how_a_sign_in_it_started_ended() {
+    let scratch = folder("codex-sign-in");
+    let path = AgentPath::Codex {
+        program: stand_in(),
+        version: None,
+        shared: false,
+    };
+    let env = stand_in_env("codex", &scratch.join("codex.ndjson"));
     let mut harness = Harness::new();
-    let contract = Contract::Order(order(&scratch, Some(scratch.join("build"))));
-    let session = start(&mut harness, Launch::new(path, &*scratch, env, contract));
+    let session = start(&mut harness, Launch::new(path, &*scratch, env, user()));
     let watcher = harness.follow(session);
-    let turn = send(&mut harness, session, Prompt::new("Build it"));
-    assert_eq!(harness.end_of(watcher, turn).outcome, Outcome::Succeeded);
-    let args = std::fs::read_to_string(scratch.join("args.txt")).unwrap();
-    let args: Vec<&str> = args.lines().collect();
-    assert!(args.contains(&"--permission-mode=dontAsk"), "{args:?}");
-    assert!(args.contains(&"--strict-mcp-config"));
-    assert!(!args.iter().any(|a| a.contains("dangerously")));
-    let settings = args.iter().find_map(|a| a.strip_prefix("--settings=")).unwrap();
-    let settings: Value = serde_json::from_str(settings).unwrap();
-    assert_eq!(settings["sandbox"]["allowUnsandboxedCommands"], false);
-    assert!(
-        args.iter()
-            .any(|a| a.starts_with("--disallowedTools=") && a.contains("Bash(git push:*)"))
-    );
-}
-
-#[test]
-fn the_own_agent_works_on_an_order_under_the_orders_policy_and_ends_its_turns_typed() {
-    use ide_agent::stub::{Answer, Stub};
-    let scratch = folder("own");
-    let project = scratch.join("project");
-    std::fs::create_dir_all(&project).unwrap();
-    let project = project.canonicalize().unwrap();
-    let refused = json!({"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}});
-    let stub = Stub::script(vec![Answer::events(&own_answer("Done.")), Answer::json(401, &refused)]).unwrap();
-    let config = own_config(&project, &stub.url(), None);
-    let mut elsewhere = order(&scratch, None);
-    elsewhere.order = "o-2".into();
-    let mut harness = Harness::new();
-    let contract = Contract::Order(elsewhere);
-    let launch = Launch::new(
-        AgentPath::Own(Box::new(config.clone())),
-        &*scratch,
-        Vec::new(),
-        contract.clone(),
-    );
-    let rule = ide_session::rule::for_contract(&contract);
-    assert!(matches!(
-        harness.registry.start(launch, rule),
-        Err(LaunchError::Folder { .. })
-    ));
-    let contract = Contract::Order(order(&project, Some(scratch.join("build"))));
-    let launch = Launch::new(AgentPath::Own(Box::new(config)), &project, Vec::new(), contract);
-    let session = start(&mut harness, launch);
-    let driver = harness.registry.get(session).unwrap();
-    assert!(driver.own().is_some() && driver.opencode().is_none());
-    let watcher = harness.follow(session);
-    let first = send(&mut harness, session, Prompt::new("Build it"));
-    assert_eq!(harness.end_of(watcher, first).outcome, Outcome::Succeeded);
-    assert_eq!(
-        harness.registry.get(session).unwrap().thread().mode(),
-        Some(ide_agent::session::mode_id(ide_agent::Approval::All))
-    );
-    let second = send(&mut harness, session, Prompt::new("Again"));
-    assert!(matches!(harness.end_of(watcher, second).outcome, Outcome::Failed(_)));
-    let _ = UserRule;
+    harness.until(watcher, "the open thread", |s| s.contains(&Signal::Ready));
+    let codex = harness
+        .registry
+        .get(session)
+        .unwrap()
+        .session::<ide_codex::Session>()
+        .unwrap()
+        .clone();
+    codex.mcp_login("docs").wait().unwrap();
+    codex.mcp_login("gone").wait().unwrap();
+    codex.login(&ide_codex::Login::ChatGpt).wait().unwrap();
+    let signed = |server: Option<&str>, outcome: Result<(), Option<String>>| Signal::SignIn {
+        server: server.map(str::to_string),
+        outcome,
+    };
+    let wanted = [
+        signed(Some("docs"), Ok(())),
+        signed(Some("gone"), Err(Some("no such server".into()))),
+        signed(None, Ok(())),
+    ];
+    harness.until(watcher, "the ends of the sign-ins", |s| {
+        wanted.iter().all(|w| s.contains(w))
+    });
 }

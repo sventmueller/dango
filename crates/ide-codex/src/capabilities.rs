@@ -194,7 +194,40 @@ impl Capabilities {
         self.account.is_some() || !self.requires_openai_auth
     }
 
-    /// Codex's settings as an ACP agent's: its approval presets as modes, the model and the model's efforts as options.
+    /// The collaboration modes Codex lists as an option, under the app's words for those it knows (E203).
+    fn collaboration_option(&self) -> Option<ide_thread::ConfigOption> {
+        use ide_thread::{Category, ConfigOption, OptionChoice, OptionValue};
+        use splat_i18n::t;
+        let choices: Vec<OptionChoice> = (self.collaboration_modes.iter())
+            .filter_map(|m| {
+                let value = m.mode.clone()?;
+                let name = match value.as_str() {
+                    "plan" => t("Planen").to_string(),
+                    "default" => t("Standard").to_string(),
+                    _ => m.name.clone(),
+                };
+                Some(OptionChoice {
+                    value,
+                    name,
+                    description: None,
+                    group: None,
+                })
+            })
+            .collect();
+        (!choices.is_empty()).then(|| ConfigOption {
+            id: "collaboration".into(),
+            name: t("Zusammenarbeit").into(),
+            description: None,
+            category: Category::Other("collaboration".into()),
+            value: OptionValue::Select {
+                current: self.collaboration.clone().unwrap_or_else(|| "default".into()),
+                choices,
+            },
+        })
+    }
+
+    /// Codex's settings as an ACP agent's: its approval presets as modes, the model, the model's efforts and the
+    /// collaboration modes as options.
     pub fn settings(&self) -> ide_thread::Capabilities {
         use ide_thread::{Category, ConfigOption, Mode as Choice, OptionChoice, OptionValue};
         use splat_i18n::t;
@@ -241,6 +274,7 @@ impl Capabilities {
         let options = [
             select("model", t("Modell"), Category::Model, &self.model, models),
             select("effort", t("Aufwand"), Category::ThoughtLevel, &self.effort, efforts),
+            self.collaboration_option(),
         ];
         ide_thread::Capabilities {
             agent: Some((
@@ -310,6 +344,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn the_collaboration_option_is_offered_only_when_codex_lists_modes() {
+        use ide_thread::OptionValue;
+        let option = |caps: &Capabilities| caps.settings().options.into_iter().find(|o| o.id == "collaboration");
+        let mut caps = Capabilities::default();
+        assert!(option(&caps).is_none());
+        caps.collaboration_modes = serde_json::from_value(serde_json::json!([
+            {"name": "Plan", "mode": "plan", "reasoning_effort": "medium"},
+            {"name": "Pair", "mode": "pair"},
+            {"name": "Nameless"}]))
+        .expect("modes");
+        caps.collaboration = Some("plan".into());
+        let OptionValue::Select { current, choices } = option(&caps).expect("the option").value else {
+            panic!("a select");
+        };
+        assert_eq!(current, "plan");
+        let names: Vec<_> = choices.iter().map(|c| (c.value.as_str(), c.name.as_str())).collect();
+        assert_eq!(names, [("plan", "Planen"), ("pair", "Pair")]);
+        caps.collaboration = None;
+        let current = option(&caps).map(|o| o.value);
+        assert!(matches!(current, Some(OptionValue::Select { current, .. }) if current == "default"));
+    }
 
     #[test]
     fn the_thread_answer_sets_model_effort_and_the_mode_it_matches() {

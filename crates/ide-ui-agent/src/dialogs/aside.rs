@@ -5,7 +5,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 use splat_i18n::t;
 
-use super::backend::Backend;
+use super::manage::Manage;
 use super::model::Aside;
 use super::{Open, answer, rows};
 use crate::tab::AgentTab;
@@ -13,7 +13,7 @@ use crate::ui;
 use ide_core::explain::Explained;
 
 /// Shows the questions so far and asks `question` when there is one.
-pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend, question: &str) {
+pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Manage, question: &str) {
     if !super::needs_session(tab, open, backend) {
         return;
     }
@@ -24,7 +24,7 @@ pub(super) fn fill(tab: &AgentTab, open: &Open, backend: &dyn Backend, question:
     }
 }
 
-fn ask(tab: &AgentTab, open: &Open, backend: &dyn Backend, question: &str) {
+fn ask(tab: &AgentTab, open: &Open, backend: &dyn Manage, question: &str) {
     show(tab, open, Some(question));
     let before = tab.asides.borrow().clone();
     backend.aside(
@@ -85,7 +85,7 @@ fn show(tab: &AgentTab, open: &Open, asking: Option<&str>) {
         if question.is_empty() {
             return;
         }
-        let backend = super::backend::of(tab);
+        let backend = super::manage::of(tab);
         ask(tab, &open, &*backend, &question);
     });
     send.setKeyEquivalent(&ide_ui_common::util::ns("\r"));

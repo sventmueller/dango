@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use ide_agent_core::FailureKind;
 use ide_thread::{Change, Thread};
 
 use crate::id::{SubscriberId, TurnId};
@@ -50,7 +51,7 @@ pub enum Signal {
     Resynced,
     /// Reconciling after a gap failed; the thread may lag behind the agent until `Driver::resync` succeeds (C62).
     NeedsPause(String),
-    /// A prompt that waited went out, after its checkpoint, or the path refused it.
+    /// A prompt that waited went out, after its checkpoint where one is taken, or the path refused it.
     Delivered {
         /// The turn it began.
         turn: TurnId,
@@ -58,9 +59,11 @@ pub enum Signal {
         /// when it refused the prompt.
         sent: Result<Option<String>, String>,
         /// The checkpoint taken before it.
+        #[cfg(feature = "checkpoints")]
         checkpoint: Option<ide_git::Checkpoint>,
     },
     /// The checkpoint before a turn's prompt, or its end, could not be recorded.
+    #[cfg(feature = "checkpoints")]
     CheckpointFailed {
         /// The turn.
         turn: TurnId,
@@ -68,6 +71,7 @@ pub enum Signal {
         message: String,
     },
     /// The end of a turn is recorded in the checkpoint taken before it.
+    #[cfg(feature = "checkpoints")]
     CheckpointFinished {
         /// The turn.
         turn: TurnId,
@@ -76,12 +80,17 @@ pub enum Signal {
         /// The checkpoint with the end recorded, which restoring takes.
         finished: ide_git::Checkpoint,
     },
-    /// The path reports a failure, such as a missing sign-in, in its own words.
-    Failed(String),
-    /// Claude Code's failure behind the `Failed` just before, typed, such as a refused rewind.
-    ClaudeFailed(ide_claude::SessionError),
-    /// Remote Control changed: Claude's connection, which `Driver::claude` reads, or where Codex's shared server
-    /// stands with it, which `Driver::codex` reads.
+    /// The user stored a rule of the own agent for the project, for the app to keep.
+    #[cfg(feature = "own-agent")]
+    RuleAdded(ide_agent::Rule),
+    /// The path reports a failure, such as a missing sign-in.
+    Failed {
+        /// Its words for the user.
+        message: String,
+        /// What it means for the one who started the session.
+        kind: FailureKind,
+    },
+    /// Remote Control changed: Claude's connection or that of Codex's shared server.
     RemoteControl,
     /// A sign-in the app started ended (Codex): to the agent's account, or to an MCP server.
     SignIn {
@@ -90,14 +99,6 @@ pub enum Signal {
         /// Whether it succeeded, or why not where the agent says.
         outcome: Result<(), Option<String>>,
     },
-    /// Codex's failure behind the `Failed` just before, typed, such as a missing sign-in.
-    CodexFailed(ide_codex::SessionError),
-    /// OpenCode's failure behind the `Failed` just before, typed, such as no connected provider.
-    OpenCodeFailed(ide_opencode::SessionError),
-    /// An ACP agent's failure behind the `Failed` just before, typed, such as a sign-in it wants.
-    AcpFailed(ide_acp::SessionError),
-    /// The user stored a rule of the own agent for the project, for the app to keep.
-    RuleAdded(ide_agent::Rule),
     /// The agent's process ended.
     Ended {
         /// The end of its error output.

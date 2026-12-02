@@ -2638,7 +2638,7 @@
 "Verwaltet" = "受管理";
 "Was soll der Agent erreichen?" = "代理程式應達成什麼？";
 "Welcher Anbieter abgemeldet werden soll, ist unklar. Melde dich mit „opencode auth logout“ im Terminal ab." = "不清楚要登出哪個供應商。請在「終端機」中使用「opencode auth logout」登出。";
-"Wird aktualisiert …" = "正在更新⋯";
+"Wird aktualisiert …" = "正在更新…";
 "Worauf soll der Review achten?" = "審查應關注什麼？";
 "Wählbar in der config.toml" = "可在 config.toml 中選擇";
 "Zeigt Subagenten und Hintergrundprozesse" = "顯示子代理程式和背景程序";

@@ -10,6 +10,7 @@ static TEST_CODEX: std::sync::Mutex<Option<ide_codex::Launch>> = std::sync::Mute
 
 /// Starts every Codex tab's app-server with `launch`, as the self-test runs its stand-in.
 pub fn set_test_codex(launch: Option<ide_codex::Launch>) {
+    ide_session::stand_in::set_test_codex(launch.clone());
     *TEST_CODEX.lock_ignoring_poison() = launch;
 }
 

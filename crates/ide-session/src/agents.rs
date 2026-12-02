@@ -1,0 +1,330 @@
+//! The agents a tab can run (E5): Claude through its own CLI, Codex and OpenCode over their own protocols where the
+//! installed release speaks them, else their ACP adapter, and the agents over ACP the register knows or the app
+//! installed; whether each one's program is on the login shell's PATH outside the workspace (E22), and which of them
+//! new tabs offer.
+
+use std::path::{Path, PathBuf};
+
+use ide_acp::register::{self, PRESETS, Preset};
+use ide_acp::{Effect, Sandbox};
+use ide_core::LockIgnoringPoison;
+
+/// The id Claude's threads name as their agent.
+pub const CLAUDE: &str = ide_claude::AGENT;
+
+/// The id the threads of Codex's own app-server name as their agent.
+pub const CODEX: &str = ide_codex::AGENT;
+
+/// The id of the preset whose agent Codex is.
+pub const CODEX_PRESET: &str = "codex-acp";
+
+/// The id of the preset whose agent OpenCode is.
+pub const OPENCODE_PRESET: &str = "opencode";
+
+/// The preset of Claude over ACP, which no tab runs: Claude runs through its own CLI.
+const CLAUDE_ACP: &str = "claude-acp";
+
+/// What switching an agent's sandbox on limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandboxEffect {
+    /// No sandbox for this agent.
+    None,
+    /// Shell commands are sandboxed; the agent's own file tools are not.
+    ShellCommands,
+    /// Commands and edits may write only inside the project; the network is off.
+    WorkspaceWrite,
+    /// Writes are limited to the project; reading anywhere and the network stay open.
+    ProjectWritesOnly,
+}
+
+/// An agent spoken to over ACP, as `ide_acp`'s register describes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcpAgent {
+    /// The register's id, which threads name as their agent.
+    id: String,
+    /// The name shown.
+    name: String,
+    /// Its colour as `#RRGGBB`, where it has one.
+    colour: Option<String>,
+    /// How its sandbox is switched on.
+    sandbox: Sandbox,
+    /// What its sandbox limits.
+    effect: Effect,
+}
+
+impl AcpAgent {
+    /// The agent `preset` describes.
+    pub(crate) fn of_preset(preset: &Preset) -> AcpAgent {
+        AcpAgent {
+            id: preset.id.to_string(),
+            name: preset.name.to_string(),
+            colour: preset.colour.map(str::to_string),
+            sandbox: preset.sandbox.clone(),
+            effect: preset.effect,
+        }
+    }
+
+    /// The agent with the register id `id`: one this build knows, else an entry of the registry last fetched.
+    pub fn find(id: &str) -> Option<AcpAgent> {
+        if let Some(preset) = register::preset(id) {
+            return Some(AcpAgent::of_preset(preset));
+        }
+        let (register, _) = crate::install::cached_register()?;
+        let entry = register.entry(id)?;
+        Some(AcpAgent::of_entry(entry))
+    }
+
+    /// The agent a registry entry describes, without a sandbox the app knows how to switch on.
+    pub(crate) fn of_entry(entry: &ide_acp::Entry) -> AcpAgent {
+        AcpAgent {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            colour: None,
+            sandbox: Sandbox::Unavailable,
+            effect: Effect::None,
+        }
+    }
+
+    /// The agents of the registry last fetched that the app installed, beside the presets.
+    pub fn installed_entries() -> Vec<AcpAgent> {
+        let Some((register, _)) = crate::install::cached_register() else {
+            return Vec::new();
+        };
+        let installs = crate::install::installs();
+        register
+            .entries
+            .iter()
+            .filter(|e| register::preset(&e.id).is_none() && installs.current(&e.id).is_some())
+            .map(AcpAgent::of_entry)
+            .collect()
+    }
+
+    /// The name shown.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The agents of the menu that run only over ACP, in its order, those offered for new sessions: not Claude,
+    /// Codex and OpenCode, which are agents of their own.
+    pub fn presets() -> Vec<AcpAgent> {
+        AcpAgent::known()
+            .into_iter()
+            .filter(|agent| Agent::Acp(agent.clone()).offered())
+            .collect()
+    }
+
+    /// Every agent that runs only over ACP, offered for new sessions or not, in the menu's order.
+    pub fn known() -> Vec<AcpAgent> {
+        PRESETS
+            .iter()
+            .filter(|p| ![CLAUDE_ACP, CODEX_PRESET, OPENCODE_PRESET].contains(&p.id))
+            .map(AcpAgent::of_preset)
+            .collect()
+    }
+
+    /// The register's id.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Its colour as `#RRGGBB`, where it has one.
+    pub fn colour(&self) -> Option<&str> {
+        self.colour.as_deref()
+    }
+
+    /// Whether it has a sandbox the app can switch on.
+    pub fn sandbox_available(&self) -> bool {
+        self.sandbox.is_available()
+    }
+
+    /// What its sandbox limits.
+    pub fn effect(&self) -> SandboxEffect {
+        match self.effect {
+            Effect::None => SandboxEffect::None,
+            Effect::ShellCommands => SandboxEffect::ShellCommands,
+            Effect::WorkspaceWrite => SandboxEffect::WorkspaceWrite,
+            Effect::ProjectWritesOnly => SandboxEffect::ProjectWritesOnly,
+        }
+    }
+
+    /// How its sandbox is switched on.
+    pub(crate) fn sandbox(&self) -> &Sandbox {
+        &self.sandbox
+    }
+}
+
+/// Which agent a tab runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Agent {
+    /// Claude through its own CLI (E21).
+    Claude,
+    /// Codex over its app server, else its ACP adapter `codex-acp`.
+    Codex,
+    /// OpenCode over its HTTP API, else `opencode acp`.
+    OpenCode,
+    /// Another agent over ACP, such as Antigravity.
+    Acp(AcpAgent),
+}
+
+impl Agent {
+    /// The agent a thread names: Claude, Codex, OpenCode, an agent the register knows, else Claude.
+    pub fn of_thread(agent: &str) -> Agent {
+        match agent {
+            CLAUDE => Agent::Claude,
+            CODEX_PRESET | CODEX => Agent::Codex,
+            OPENCODE_PRESET => Agent::OpenCode,
+            other => AcpAgent::find(other).map_or(Agent::Claude, Agent::Acp),
+        }
+    }
+
+    /// The id threads name.
+    pub fn id(&self) -> &str {
+        match self {
+            Agent::Claude => CLAUDE,
+            Agent::Codex => CODEX_PRESET,
+            Agent::OpenCode => OPENCODE_PRESET,
+            Agent::Acp(agent) => &agent.id,
+        }
+    }
+
+    /// The name shown.
+    pub fn name(&self) -> &str {
+        match self {
+            Agent::Claude => "Claude",
+            Agent::Codex => "Codex",
+            Agent::OpenCode => "OpenCode",
+            Agent::Acp(agent) => &agent.name,
+        }
+    }
+
+    /// Whether the composer shows what the agent offers, as for an ACP agent, instead of Claude's fixed lists.
+    pub fn is_acp(&self) -> bool {
+        !matches!(self, Agent::Claude)
+    }
+
+    /// The register's entry of the agent, for Codex and OpenCode their ACP adapter; none for Claude.
+    pub(crate) fn preset(&self) -> Option<&'static Preset> {
+        match self {
+            Agent::Claude => None,
+            other => register::preset(other.id()),
+        }
+    }
+
+    /// The command the agent's register entry looks for on the PATH; none for Claude and for an agent the register
+    /// does not know.
+    pub fn command_name(&self) -> Option<&'static str> {
+        self.preset().map(|preset| preset.on_path.0)
+    }
+
+    /// The agent as an ACP agent, for its sandbox and the words of its modes; none for Claude.
+    pub fn acp_agent(&self) -> Option<AcpAgent> {
+        match self {
+            Agent::Acp(agent) => Some(agent.clone()),
+            Agent::Claude => None,
+            other => other.preset().map(AcpAgent::of_preset),
+        }
+    }
+
+    /// Whether the agent's program is on the login shell's PATH in `env` outside the workspace at `base`: Claude's
+    /// own CLI, `codex` or its adapter, `opencode`, an ACP agent's command (E22).
+    pub fn installed(&self, env: &[(String, String)], base: &Path) -> bool {
+        self.program(env, base).is_some()
+    }
+
+    /// Where the agent's program is, as `installed` finds it: on the PATH, else the version the app installed.
+    pub fn program(&self, env: &[(String, String)], base: &Path) -> Option<PathBuf> {
+        let path = ide_process::tool::var(env, "PATH");
+        // A remote workspace runs only the programs there, which its stand-ins on the PATH stand for (phase 15 G4).
+        if let Some(bin) = term_remote::registry::bin_for(base) {
+            let name = match self {
+                Agent::Claude => "claude",
+                Agent::Codex => "codex",
+                Agent::OpenCode => "opencode",
+                Agent::Acp(_) => self.preset()?.on_path.0,
+            };
+            return Some(bin.join(name)).filter(|program| ide_process::tool::is_executable(program));
+        }
+        let installs = crate::install::installs();
+        match self {
+            Agent::Claude => {
+                crate::prepare::find_claude(env).filter(|program| !ide_process::tool::lies_in(program, base))
+            }
+            Agent::Codex => ide_process::tool::which_outside("codex", path, base)
+                .or_else(|| self.preset().and_then(|p| p.program(env, base, &installs))),
+            Agent::OpenCode => self.preset().and_then(|p| p.program(env, base, &installs)),
+            Agent::Acp(agent) => match self.preset() {
+                Some(preset) => preset.program(env, base, &installs),
+                None => installs
+                    .current(&agent.id)
+                    .map(|(_, program)| program)
+                    .filter(|p| !ide_process::tool::lies_in(p, base)),
+            },
+        }
+    }
+
+    /// Whether new tabs offer the agent unless the settings say otherwise; an agent from the registry always.
+    pub fn offered_by_default(&self) -> bool {
+        match self {
+            Agent::Acp(agent) => register::preset(&agent.id).is_none_or(|p| p.offered),
+            Agent::Claude | Agent::Codex | Agent::OpenCode => true,
+        }
+    }
+
+    /// Whether new tabs offer the agent, as the settings have it (`set_offer`).
+    pub fn offered(&self) -> bool {
+        OFFER
+            .lock_ignoring_poison()
+            .get(self.id())
+            .copied()
+            .unwrap_or_else(|| self.offered_by_default())
+    }
+}
+
+/// Which agents new tabs offer, by id, where the settings depart from what the app gives them.
+static OFFER: std::sync::Mutex<std::collections::BTreeMap<String, bool>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Has new tabs offer the agents as `offer` says, by id; an agent it leaves out keeps what the app gives it.
+pub fn set_offer(offer: std::collections::BTreeMap<String, bool>) {
+    *OFFER.lock_ignoring_poison() = offer;
+}
+
+/// The name shown for the agent a thread names, as the session list reads it.
+pub fn agent_name(agent: &str) -> String {
+    Agent::of_thread(agent).name().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_names_its_agent_by_the_registers_id() {
+        assert_eq!(Agent::of_thread(CLAUDE), Agent::Claude);
+        let codex = Agent::of_thread("codex-acp");
+        assert_eq!(codex, Agent::Codex);
+        assert_eq!(Agent::of_thread(CODEX), Agent::Codex, "a thread of Codex's own server");
+        assert_eq!(Agent::of_thread("opencode"), Agent::OpenCode);
+        assert!(codex.is_acp() && !Agent::Claude.is_acp());
+        assert_eq!((codex.id(), codex.name()), ("codex-acp", "Codex"));
+        assert_eq!(agent_name("gemini"), "Gemini");
+        assert_eq!(Agent::of_thread("antigravity-acp").command_name(), Some("agy"));
+        assert!(
+            AcpAgent::presets()
+                .iter()
+                .all(|a| !["claude-acp", "codex-acp", "opencode", "gemini"].contains(&a.id())),
+            "Claude, Codex and OpenCode are agents of their own, and Gemini is not offered"
+        );
+    }
+
+    #[test]
+    fn an_agent_of_the_registry_has_no_sandbox_the_app_switches_on() {
+        let entry = AcpAgent::of_entry(&ide_acp::Entry {
+            id: "someone".into(),
+            name: "Someone".into(),
+            ..ide_acp::Entry::default()
+        });
+        assert!(!entry.sandbox_available());
+        assert_eq!((entry.effect(), entry.colour()), (SandboxEffect::None, None));
+    }
+}

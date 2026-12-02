@@ -1,11 +1,11 @@
 //! The overlays of an AI tab for the agent's configuration (E146): `/status`, `/export`, `/mcp` and the others the
 //! CLI shows only as terminal dialogs. Each function has one overlay for every agent, built from the neutral data in
-//! `model`; the agent's backend fetches and writes, and says what it can do (`backend`).
+//! `ide_session::manage::model`; the agent's management in `ide_session::manage` fetches and writes, and says what it
+//! can do (`manage`).
 
 mod account;
 mod apps;
 mod aside;
-mod backend;
 mod commands;
 mod config;
 mod export;
@@ -14,9 +14,9 @@ mod feedback;
 mod frame;
 mod goal;
 mod hooks;
+mod manage;
 mod mcp;
 mod memory;
-pub(crate) mod model;
 mod permissions;
 mod plugins;
 mod resume;
@@ -37,24 +37,11 @@ use objc2::MainThreadMarker;
 use splat_i18n::{t, tf};
 
 use crate::tab::AgentTab;
-pub use backend::remove_claude_rule;
-
-/// The MCP servers an ACP session in the folder `cwd` gets when it starts (E146), the project's only where it is
-/// `trusted` (E22).
-pub(crate) fn mcp_for_launch(
-    cwd: &std::path::Path,
-    env: &[(String, String)],
-    trusted: bool,
-) -> Vec<ide_acp::mcp::McpServerSpec> {
-    backend::acp_mcp::servers(cwd, env, trusted)
-        .into_iter()
-        .map(backend::acp_mcp::handed)
-        .collect()
-}
-pub(crate) use backend::Done;
-pub(crate) use backend::actions::{Actions, of as actions_of};
 pub(crate) use commands::{Action as CommandAction, Route, Typed, menu, resolve};
 use frame::Frame;
+pub(crate) use ide_session::manage::model;
+pub use manage::remove_claude_rule;
+pub(crate) use manage::{Actions, Done, actions_of, mcp_for_launch};
 pub(crate) use rows::confirm;
 
 /// An overlay.
@@ -283,7 +270,7 @@ impl AgentTab {
         open.frame
             .set_asking(!self.state.borrow().thread().pending_requests().is_empty());
         *self.dialog.borrow_mut() = Some(open.clone());
-        let backend = backend::of(self);
+        let backend = manage::of(self);
         match dialog {
             Dialog::Status => status::fill(self, &open, &*backend),
             Dialog::Export => export::fill(self, &open, &*backend),
@@ -325,7 +312,7 @@ impl AgentTab {
 }
 
 /// Runs a change through the tab's backend; the overlay loads again once it is done, or says why not.
-pub(crate) fn change(tab: &AgentTab, act: impl FnOnce(&dyn backend::Backend, backend::Done<()>)) {
+pub(crate) fn change(tab: &AgentTab, act: impl FnOnce(&dyn manage::Manage, manage::Done<()>)) {
     let Some(open) = tab.dialog.borrow().clone() else {
         return;
     };
@@ -338,12 +325,12 @@ pub(crate) fn change(tab: &AgentTab, act: impl FnOnce(&dyn backend::Backend, bac
             Err(why) => open.frame.set_notice(Some(&why.0)),
         },
     );
-    act(&*backend::of(tab), Box::new(done));
+    act(&*manage::of(tab), Box::new(done));
 }
 
 /// Whether the overlay `open` can ask `backend` now: with its session running. Otherwise it says so and offers to
 /// start the session, after which it fills itself (`session_ready`).
-pub(crate) fn needs_session(tab: &AgentTab, open: &Open, backend: &dyn backend::Backend) -> bool {
+pub(crate) fn needs_session(tab: &AgentTab, open: &Open, backend: &dyn manage::Manage) -> bool {
     if backend.live() {
         return true;
     }

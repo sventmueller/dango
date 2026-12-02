@@ -743,7 +743,7 @@ mod tests {
         }
 
         fn start(&self, launch: ide_session::Launch) -> Result<ide_session::SessionId, ide_session::LaunchError> {
-            let rule = ide_session::rule::for_contract(&launch.contract);
+            let rule = launch.rule();
             self.0.borrow_mut().start(launch, rule)
         }
 
@@ -764,7 +764,7 @@ mod tests {
             ide_session::AgentPath::Scripted(ide_session::Script::new(Vec::new())),
             std::env::temp_dir(),
             Vec::new(),
-            ide_session::Contract::User(ide_session::UserChoices::default()),
+            ide_session::UserChoices::default(),
         );
         let (driven, _) = crate::driven::Driven::start(sessions, launch).unwrap();
         Source::Session(driven)
