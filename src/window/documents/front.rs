@@ -256,7 +256,7 @@ impl WindowController {
     /// A window tab closes: its documents go with it; the window goes with its last tab.
     pub(in crate::window) fn tab_closes(&self, tab: &Rc<TabWindow>) {
         if self.ivars().documents.tabs.borrow().len() == 1 && self.keeps_workspace() {
-            self.empty_in_place_of(tab);
+            self.welcome_in_place_of(tab);
         }
         let last = self.ivars().documents.tabs.borrow().len() == 1;
         if last {

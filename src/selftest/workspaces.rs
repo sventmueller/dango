@@ -1,7 +1,7 @@
 //! The `workspaces` scenario (E202): the workspaces' symbol stands first with its line under it; a second folder opened
 //! as the user does joins the window as a workspace, which takes the first one's place while that one leaves the screen
 //! with its tabs in their order and what runs in them; the panel lists both, shows another on a click, renames and
-//! orders them; a folder that had tabs and a place of its own opens them without the window moving; closing all of a workspace's tabs keeps it open without a tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
+//! orders them; a folder that had tabs and a place of its own opens them without the window moving; closing all of a workspace's tabs keeps it open with the welcome tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
 //! whole group; switched off, a group comes apart into windows of their own; and a switch in full screen waits for it
 //! to end.
 
@@ -237,7 +237,7 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     }
     let probe = f.a.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|a| a.tab_titles().is_empty()),
+        move || window_of(&probe).is_some_and(|a| only_welcome(&a)),
         move |kept| tabs_closed(f, kept),
     );
 }
@@ -298,14 +298,18 @@ fn tabs_closed(f: Folders, kept: bool) {
     };
     let (folders, front) = a.workspace_folders();
     check(
-        "closing every tab of a workspace keeps it on screen and in its group, without a tab",
+        "closing every tab of a workspace keeps it on screen and in its group, with the welcome tab",
         kept && shown(&a) && folders.len() == 2 && front.as_deref() == Some(&*f.a),
         format!("tabs {:?}, {folders:?}, showing {front:?}", a.tab_titles()),
     );
     if let Some(window) = a.window() {
-        snapshot(&window, "workspaces-empty");
+        snapshot(&window, "workspaces-welcome");
     }
     tab_closed_by(f, Closing::OwnButton);
+}
+
+fn only_welcome(controller: &WindowController) -> bool {
+    controller.tab_titles() == [t("Willkommen")]
 }
 
 /// How the last tab of a workspace goes.
@@ -317,25 +321,34 @@ enum Closing {
     Dropped,
 }
 
-/// Opens a terminal in the empty workspace and closes its tab `how`; the workspace stays without a tab either way.
+/// Leaves the workspace a terminal as its only tab and closes that tab `how`; the welcome tab takes its place either way.
 fn tab_closed_by(f: Folders, how: Closing) {
     let Some(a) = window_of(&f.a) else {
         return give_up(SCENARIO, "the workspace stays");
     };
+    let welcome = a.tab_ids();
     crate::terminal::open_tab(&a, None);
+    for id in welcome {
+        a.close_tab(id);
+    }
+    check(
+        "the terminal is the workspace's only tab",
+        a.tab_titles().len() == 1 && !only_welcome(&a),
+        format!("{:?}", a.tab_titles()),
+    );
     match how {
         Closing::OwnButton => a.close_front_tab_window(),
         Closing::Dropped => a.drop_front_tab_window(),
     }
     let probe = f.a.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|a| a.tab_titles().is_empty() && shown(&a)),
+        move || window_of(&probe).is_some_and(|a| only_welcome(&a) && shown(&a)),
         move |kept| {
             let folders = window_of(&f.a).map(|a| a.workspace_folders().0.len());
             check(
                 match how {
-                    Closing::OwnButton => "closing the last tab by its own button keeps the workspace without a tab",
-                    Closing::Dropped => "a last tab whose window closes leaves the workspace without a tab",
+                    Closing::OwnButton => "closing the last tab by its own button opens the welcome tab",
+                    Closing::Dropped => "a last tab whose window closes gives way to the welcome tab",
                 },
                 kept && folders == Some(2),
                 format!("{folders:?} workspaces"),

@@ -280,8 +280,7 @@ impl Restore {
             };
             opened.push(id);
         }
-        // A workspace that had no tab open stays so (E202).
-        if controller.tab_ids().is_empty() && !(layout && crate::window::workspaces::enabled()) {
+        if controller.tab_ids().is_empty() {
             controller.open_welcome();
         }
         if let Some(id) = record.selected.and_then(|index| opened.get(index).copied().flatten()) {

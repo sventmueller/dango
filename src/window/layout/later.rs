@@ -82,7 +82,7 @@ fn settle(cx: &Rc<AppContext>, window: WindowId, round: u64) {
         if let Some(controller) = cx.windows().get(window.get())
             && controller.ivars().documents.later.round.get() == round
         {
-            controller.hold_place();
+            hold_place(&controller);
             controller.ivars().documents.later.place.set(None);
         }
     });
@@ -144,7 +144,7 @@ fn open_next(controller: &WindowController) -> bool {
         controller.settle_restored_tab(&tab);
         controller.list_front_tabs();
     }
-    controller.hold_place();
+    hold_place(controller);
     controller.restoring_later()
 }
 
@@ -207,6 +207,34 @@ fn new_tab_at(controller: &WindowController, index: usize) -> Rc<TabWindow> {
     tab
 }
 
+/// Keeps the window where it stands while its tabs open.
+pub(super) fn keep_place(controller: &WindowController) {
+    let place = controller.window().map(|window| window.frame());
+    controller.ivars().documents.later.place.set(place);
+}
+
+/// Puts the window back where it stood when its tabs began to open: a window added to the tab group takes on its
+/// own content's size, and the group follows it.
+pub(super) fn hold_place(controller: &WindowController) {
+    if let Some(place) = controller.ivars().documents.later.place.get()
+        && !controller.is_away()
+        && !controller.in_full_screen()
+        && let Some(window) = controller.window()
+        && window.frame() != place
+    {
+        window.setFrame_display(place, true);
+    }
+}
+
+impl Waiting {
+    /// The window moved to `place`, as a workspace that takes another's does, which tabs still opening leave it at.
+    pub(in crate::window) fn moved_to_place(&self, place: NSRect) {
+        if self.place.get().is_some() {
+            self.place.set(Some(place));
+        }
+    }
+}
+
 impl WindowController {
     /// Whether saved tabs of the window still wait to open.
     pub(crate) fn restoring_later(&self) -> bool {
@@ -254,33 +282,6 @@ impl WindowController {
         waiting.round.set(waiting.round.get() + 1);
         waiting.later.borrow_mut().take();
         waiting.place.set(None);
-    }
-
-    /// Keeps the window where it stands while its tabs open.
-    pub(super) fn keep_place(&self) {
-        let place = self.window().map(|window| window.frame());
-        self.ivars().documents.later.place.set(place);
-    }
-
-    /// The window moved to `place`, as a workspace that takes another's does, which tabs still opening leave it at.
-    pub(in crate::window) fn moved_to_place(&self, place: NSRect) {
-        let kept = &self.ivars().documents.later.place;
-        if kept.get().is_some() {
-            kept.set(Some(place));
-        }
-    }
-
-    /// Puts the window back where it stood when its tabs began to open: a window added to the tab group takes on its
-    /// own content's size, and the group follows it.
-    pub(super) fn hold_place(&self) {
-        if let Some(place) = self.ivars().documents.later.place.get()
-            && !self.is_away()
-            && !self.in_full_screen()
-            && let Some(window) = self.window()
-            && window.frame() != place
-        {
-            window.setFrame_display(place, true);
-        }
     }
 
     /// The waiting tabs by their index in the layout, and the documents each opened one started with, for a save.

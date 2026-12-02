@@ -1,12 +1,13 @@
 //! The `workspaces-restore` scenario (E202, E64), run twice in one home: the first launch sets up three workspaces in
-//! one window, the second one renamed and showing, the third one without a tab, the fourth untrusted, and closes the app's last window with
+//! one window, the second one renamed and showing, the third one with its tabs closed, the fourth untrusted, and closes the app's last window with
 //! its close button, which quits as in Tapa; the second checks that the group comes back exactly so: its order, the
-//! name, the workspace that shows on screen with the others off screen, the one without a tab still without, and the
+//! name, the workspace that shows on screen with the others off screen, the one whose tabs closed with the welcome tab, and the
 //! untrusted one asking whether to trust its folder only once it shows.
 
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadMarker;
+use splat_i18n::t;
 
 use super::helpers::{self, wait_until, window_of};
 use super::{check, finish, finish_by, give_up};
@@ -82,7 +83,7 @@ fn arrange(folders: [PathBuf; 4]) {
     );
     let probe = c.clone();
     wait_until(
-        move || window_of(&probe).is_some_and(|c| c.tab_titles().is_empty()),
+        move || window_of(&probe).is_some_and(|c| c.tab_titles() == [t("Willkommen")]),
         move |_| {
             let Some(b_window) = window_of(&folders[1]) else {
                 return give_up(SCENARIO, "the middle workspace is open");
@@ -133,8 +134,8 @@ fn came_back(folders: [PathBuf; 4]) {
         format!("{:?}", workspaces::name_of(&b_window)),
     );
     check(
-        "a workspace left without a tab comes back without one",
-        c_window.tab_titles().is_empty(),
+        "a workspace whose tabs all closed comes back with the welcome tab",
+        c_window.tab_titles() == [t("Willkommen")],
         format!("{:?}", c_window.tab_titles()),
     );
     let rows = b_window

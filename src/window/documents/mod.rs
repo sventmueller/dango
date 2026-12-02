@@ -207,7 +207,7 @@ impl WindowController {
     }
 
     /// Runs `open`, which opens a document, so that the document shows in `pane` of `tab`.
-    pub(super) fn open_into(&self, tab: &Rc<TabWindow>, pane: PaneId, open: impl FnOnce()) {
+    pub(in crate::window) fn open_into(&self, tab: &Rc<TabWindow>, pane: PaneId, open: impl FnOnce()) {
         self.open_at(Target::Into(tab.clone(), pane), open);
     }
 
@@ -319,7 +319,7 @@ impl WindowController {
             self.settle_split();
         }
         if tab.is_empty() && self.is_last_tab() && self.keeps_workspace() {
-            self.stays_empty(&tab);
+            self.welcome_in(&tab);
         } else if tab.is_empty() {
             // A closing window has left its tab group already when AppKit tells its delegate.
             let next = self.neighbour(&tab);
