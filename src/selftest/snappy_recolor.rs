@@ -68,7 +68,7 @@ pub(super) fn delete(view: &EditorTextView, range: NSRange) {
     unsafe { text_view.doCommandBySelector(objc2::sel!(deleteBackward:)) };
 }
 
-/// Checks that the longest main thread step since `measure` took at most `EXTRA` more than a plain keystroke's.
+/// Checks that the longest main thread step since `measure` stays within the run's bound and, in a timed run, took at most `EXTRA` more than a plain keystroke's.
 pub(super) fn no_longer(name: &'static str, done: bool, plain: Duration) {
     let worst = stall::take_worst();
     // A text whose plain keystroke TextKit already holds above a frame keeps the bound of such parts.
@@ -78,9 +78,11 @@ pub(super) fn no_longer(name: &'static str, done: bool, plain: Duration) {
         super::snappy::appkit_budget()
     };
     record(name, &[worst]);
+    // Only a timed run's single steps compare; in a debug or coverage build both are noise, and the bound holds alone.
+    let beside_plain = !super::snappy::timed_run() || worst <= plain + EXTRA;
     check(
         name,
-        done && worst <= plain + EXTRA && worst < bound,
+        done && beside_plain && worst < bound,
         format!(
             "coloured through: {done}, the longest step took {} ms, a plain keystroke's {} ms",
             worst.as_millis(),
