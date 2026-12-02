@@ -1,10 +1,14 @@
-## Terminal
-- Å endre størrelse på et vindu mens en terminal er rullet tilbake i historikken sin, får ikke lenger Dango til å krasje.
-- Et program som sender mer enn 64 KB til utklippstavlen, etterlater ikke lenger en avkuttet del der; Dango ignorerer hele forespørselen.
-- Et sjeldent tilfelle der en terminal kort viste en eldre skjerm etter rulling eller endring av størrelse, er rettet.
+## Arbeidsområder
+- Et nytt sidepanelsymbol over Filer viser arbeidsområdene: mappevinduer som deler ett sted på skjermen. Et klikk viser ett i stedet for et annet mens alt i de andre fortsetter å kjøre; dra for å endre rekkefølgen, og bruk lokalmenyen til å endre navn, vise i Finder, kopiere banen eller fjerne. «+» tilbyr nylige mapper.
+- Så lenge arbeidsområder er på, blir en mappe du åpner med i det fremste vinduet, og når siste fane lukkes, beholdes arbeidsområdet. Lukkeknappen og ⇧⌘W lukker hele gruppen. Ved oppstart kommer hver gruppe tilbake i sin rekkefølge og med sine navn. Innstillinger ▸ Generelt slår arbeidsområder av og deler gruppene i egne vinduer.
 
 ## KI-fane
-- Pålogging på Codex, eller på en MCP-tjener via Codex, sier nå om den lyktes, og en åpen dialog viser den nye tilstanden.
+- Codex får overleggene Claude har: /btw for et sidespørsmål som ikke berører samtalen, /plugins med markedsplasser, /hooks, /permissions, det automatiske minnet i /memory og bruk i /status.
+- Codex’ egne kommandoer virker i KI-fanen: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new og /diff.
+- OpenCode får /btw, /skills, /plugins med oppdateringer, lagrede tillatelser, utlogging fra en leverandør, egne kommandoer i /-menyen og /compact, /fork, /rename, /archive, /delete og /undo.
+
+## Markdown
+- Formatlinjen tilbyr eksport som PDF, HTML og Word og kan brukes mens dokumentet ikke kan redigeres.
 
 ## Git
-- Dango leser `.git`-filen i et repository nøyaktig slik Git gjør, maksimalt 1 MiB av den og aldri gjennom en lenke, slik at et preparert repository ikke lenger kan få Dango til å lese gigabyte eller en fil lenken peker til.
+- Git-symbolet i sidepanelet viser antall endringer ved siden av seg, opptil 9k+.

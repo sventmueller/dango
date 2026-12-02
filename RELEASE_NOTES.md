@@ -1,10 +1,14 @@
-## Terminal
-- Resizing a window while a terminal is scrolled back in its history no longer crashes Dango.
-- A program that sends more than 64 KB to the clipboard no longer leaves a cut-off part of it there; Dango ignores the whole request.
-- A rare case in which a terminal briefly showed an older screen after scrolling or resizing is fixed.
+## Workspaces
+- A new sidebar symbol above Files lists workspaces: folder windows that share one place on screen. A click shows one in place of the other while everything in the others keeps running; drag to reorder, and use the context menu to rename, reveal, copy the path or remove. "+" offers recent folders.
+- While workspaces are on, a folder you open joins the window in front, and closing the last tab keeps the workspace. The close button and ⇧⌘W close the whole group. At launch every group comes back in its order with its names. Settings ▸ General turns workspaces off and splits groups into windows of their own.
 
 ## AI tab
-- Signing in to Codex, or to an MCP server through Codex, now says whether it worked, and an open dialog shows the new state.
+- Codex gets the overlays Claude has: /btw for a side question that does not touch the conversation, /plugins with marketplaces, /hooks, /permissions, the automatic memory in /memory and usage in /status.
+- Codex's own commands work in the AI tab: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new and /diff.
+- OpenCode gets /btw, /skills, /plugins with updates, saved permissions, signing out of a provider, its own commands in the / menu, and /compact, /fork, /rename, /archive, /delete and /undo.
+
+## Markdown
+- The format bar offers export as PDF, HTML and Word, and stays usable while the document cannot be edited.
 
 ## Git
-- Dango reads a repository's `.git` file exactly as Git does, at most 1 MiB of it and never through a link, so a prepared repository can no longer make Dango read gigabytes or a file the link points to.
+- The sidebar's Git symbol shows the number of changes beside it, up to 9k+.

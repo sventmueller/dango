@@ -1,10 +1,14 @@
-## Terminal
-- Mengubah ukuran jendela saat terminal digulir mundur di riwayatnya tidak lagi membuat Dango mogok.
-- Program yang mengirim lebih dari 64 KB ke papan klip tidak lagi meninggalkan bagian yang terpotong di sana; Dango mengabaikan seluruh permintaan.
-- Kasus langka ketika terminal sebentar menampilkan layar lama setelah digulir atau diubah ukurannya telah diperbaiki.
+## Ruang Kerja
+- Simbol bilah samping baru di atas File mencantumkan ruang kerja: jendela folder yang berbagi satu tempat di layar. Satu klik menampilkan satu ruang kerja menggantikan yang lain sementara semua yang ada di lainnya tetap berjalan; seret untuk mengurutkan ulang, dan gunakan menu konteks untuk mengubah nama, menampilkan di Finder, menyalin path, atau menghapus. “+” menawarkan folder terbaru.
+- Selama ruang kerja aktif, folder yang Anda buka bergabung ke jendela terdepan, dan menutup tab terakhir mempertahankan ruang kerja. Tombol tutup dan ⇧⌘W menutup seluruh grup. Saat diluncurkan, setiap grup kembali dengan urutan dan namanya. Pengaturan ▸ Umum menonaktifkan ruang kerja dan memecah grup menjadi jendela tersendiri.
 
 ## Tab AI
-- Masuk ke Codex, atau ke server MCP melalui Codex, kini memberi tahu apakah berhasil, dan dialog yang terbuka menampilkan status baru.
+- Codex mendapatkan overlay yang dimiliki Claude: /btw untuk pertanyaan sampingan yang tidak menyentuh percakapan, /plugins dengan marketplace, /hooks, /permissions, memori otomatis di /memory, dan penggunaan di /status.
+- Perintah milik Codex bekerja di tab AI: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new, dan /diff.
+- OpenCode mendapatkan /btw, /skills, /plugins dengan pembaruan, izin tersimpan, keluar dari penyedia, perintahnya sendiri di menu /, serta /compact, /fork, /rename, /archive, /delete, dan /undo.
+
+## Markdown
+- Bilah format menawarkan ekspor sebagai PDF, HTML, dan Word, dan tetap dapat digunakan selagi dokumen tidak dapat diedit.
 
 ## Git
-- Dango membaca file `.git` sebuah repositori persis seperti Git, paling banyak 1 MiB dan tidak pernah melalui tautan, sehingga repositori yang sudah disiapkan tidak bisa lagi membuat Dango membaca gigabita atau file yang dituju tautan.
+- Simbol Git di bilah samping menampilkan jumlah perubahan di sampingnya, hingga 9k+.
