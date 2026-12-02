@@ -20,15 +20,15 @@ use std::cell::RefCell;
 
 use ide_core::settings::{Locked, SearchEngine, Settings, keys};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::runtime::{AnyObject, Bool, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAnimatablePropertyContainer, NSAnimationContext, NSButton, NSColor, NSControlStateValueOff,
-    NSControlStateValueOn, NSFontAttributeName, NSPopUpButton, NSStepper, NSStringDrawing, NSTabViewController,
-    NSTabViewControllerTabStyle, NSTabViewItem, NSTextField, NSView, NSViewController, NSWindow, NSWindowStyleMask,
-    NSWorkspace,
+    NSControlStateValueOn, NSFontAttributeName, NSImage, NSPopUpButton, NSStepper, NSStringDrawing,
+    NSTabViewController, NSTabViewControllerTabStyle, NSTabViewItem, NSTextField, NSView, NSViewController, NSWindow,
+    NSWindowStyleMask, NSWorkspace,
 };
-use objc2_foundation::{NSDictionary, NSObjectProtocol, NSString};
+use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use self::form::Row;
@@ -519,6 +519,31 @@ fn toolbar_width(titles: &[&str]) -> f64 {
     items + 2.0 * TOOLBAR_MARGIN
 }
 
+/// The edge length of the box the settings toolbar scales an image other than an SF Symbol to.
+const TOOLBAR_IMAGE: f64 = 32.0;
+/// The size at which the app's own symbol is as large and as bold as the toolbar's SF Symbols.
+const OWN_SYMBOL: f64 = 20.0;
+
+/// The image `name` of a toolbar item, the app's own symbol in a box the toolbar does not scale up.
+fn toolbar_image(name: &str, description: &str) -> Option<Retained<NSImage>> {
+    if !ide_ui_common::util::is_own_symbol(name) {
+        return symbol(name, description);
+    }
+    let own = ide_ui_common::util::symbol_at(name, description, OWN_SYMBOL)?;
+    let size = own.size();
+    let origin = NSPoint::new((TOOLBAR_IMAGE - size.width) / 2.0, (TOOLBAR_IMAGE - size.height) / 2.0);
+    let draw = block2::RcBlock::new(move |_: NSRect| -> Bool {
+        guarded(Bool::NO, || {
+            own.drawInRect(NSRect::new(origin, size));
+            Bool::YES
+        })
+    });
+    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(TOOLBAR_IMAGE, TOOLBAR_IMAGE), false, &draw);
+    image.setTemplate(true);
+    image.setAccessibilityDescription(Some(&ns(description)));
+    Some(image)
+}
+
 /// Adds `page` as a tab whose content is at least `width` wide; a narrower view keeps its size, centred.
 fn add_tab(tabs: &NSTabViewController, page: &Page, width: f64) {
     let mtm = tabs.mtm();
@@ -546,7 +571,7 @@ fn add_tab(tabs: &NSTabViewController, page: &Page, width: f64) {
     controller.setTitle(Some(&ns(page.title)));
     let item = NSTabViewItem::tabViewItemWithViewController(&controller);
     item.setLabel(&ns(page.title));
-    item.setImage(symbol(page.image, page.title).as_deref());
+    item.setImage(toolbar_image(page.image, page.title).as_deref());
     tabs.addTabViewItem(&item);
 }
 
