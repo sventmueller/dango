@@ -1,6 +1,5 @@
 //! Selecting, copying and pasting: smart selection by double click, copying with formatting, a picture dropped from
-//! elsewhere, the sheet before a multi-line paste, and Secure Keyboard Entry from the app menu, after which the
-//! scenario ends.
+//! elsewhere, the sheet before a multi-line paste, and Secure Keyboard Entry from the app menu.
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -15,7 +14,7 @@ use term_session::{Foreground, Point};
 
 use super::super::check;
 use super::{
-    Run, after_prompt, command, empty_line, end, inspect, menu_item, pasteboard_text, pasted_text, screen, stop, wait,
+    Run, after_prompt, command, empty_line, inspect, menu_item, pasteboard_text, pasted_text, screen, stop, wait,
 };
 use crate::terminal::TerminalView;
 use crate::util::constant;
@@ -244,5 +243,5 @@ fn secure_entry(run: Run) {
             term_ui::secure::active()
         ),
     );
-    end(&run);
+    super::modes::copy_mode(run);
 }

@@ -238,35 +238,43 @@ fn pointer(id: u64, root: PathBuf) {
             .any(|line| line == "https://example.com/docs")
     };
     wait(id, Duration::from_secs(5), printed, move |_| {
-        let Some(view) = inspect::view(id) else {
-            return give_up(NAME, "the terminal is open");
-        };
-        let line = view
-            .visible_lines()
-            .iter()
-            .position(|line| line == "https://example.com/docs");
-        let (none, command) = (NSEventModifierFlags::empty(), NSEventModifierFlags::Command);
-        let seen = line.map(|line| {
-            let on_link = view.cell_center(term_session::Point { line, column: 10 });
-            let off_link = view.cell_center(term_session::Point { line, column: 60 });
-            view.mouse(NSEventType::MouseMoved, on_link, none);
-            let plain = view.hand();
-            view.modifiers(0x37, command);
-            let pressed = view.hand();
-            view.mouse(NSEventType::MouseMoved, off_link, command);
-            let away = view.hand();
-            view.mouse(NSEventType::MouseMoved, on_link, command);
-            let back = view.hand();
-            view.modifiers(0x37, none);
-            [plain, pressed, away, back, view.hand()]
-        });
-        check(
-            "⌘ over a link shows the pointing hand, without ⌘ or off the link the I-beam",
-            seen == Some([false, true, false, true, false]),
-            format!("plain, ⌘, ⌘ off the link, ⌘ back, released: {seen:?}"),
-        );
-        paste_image(id, root);
+        helpers::after(LAID_OUT, move || hover(id, root));
     });
+}
+
+/// Time for the view to lay out the line it just printed before the pointer moves over it; nothing reports when it is.
+const LAID_OUT: Duration = Duration::from_millis(300);
+
+/// Moves the pointer over the printed link and off it, with and without ⌘.
+fn hover(id: u64, root: PathBuf) {
+    let Some(view) = inspect::view(id) else {
+        return give_up(NAME, "the terminal is open");
+    };
+    let line = view
+        .visible_lines()
+        .iter()
+        .position(|line| line == "https://example.com/docs");
+    let (none, command) = (NSEventModifierFlags::empty(), NSEventModifierFlags::Command);
+    let seen = line.map(|line| {
+        let on_link = view.cell_center(term_session::Point { line, column: 10 });
+        let off_link = view.cell_center(term_session::Point { line, column: 60 });
+        view.mouse(NSEventType::MouseMoved, on_link, none);
+        let plain = view.hand();
+        view.modifiers(0x37, command);
+        let pressed = view.hand();
+        view.mouse(NSEventType::MouseMoved, off_link, command);
+        let away = view.hand();
+        view.mouse(NSEventType::MouseMoved, on_link, command);
+        let back = view.hand();
+        view.modifiers(0x37, none);
+        [plain, pressed, away, back, view.hand()]
+    });
+    check(
+        "⌘ over a link shows the pointing hand, without ⌘ or off the link the I-beam",
+        seen == Some([false, true, false, true, false]),
+        format!("plain, ⌘, ⌘ off the link, ⌘ back, released: {seen:?}"),
+    );
+    paste_image(id, root);
 }
 
 fn paste_image(id: u64, root: PathBuf) {

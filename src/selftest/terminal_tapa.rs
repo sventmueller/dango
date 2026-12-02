@@ -3,10 +3,13 @@
 //! field from the View menu with its suggestion, completion menu, colours and Return; command blocks with their exit
 //! codes, the prompt jumps, selecting a block, copying its output and handing it to an agent; the find bar;
 //! notifications and progress of a terminal behind another tab; smart selection and copying with formatting; the
-//! sheet before a multi-line paste; and Secure Keyboard Entry. It puts back every setting it switched.
+//! sheet before a multi-line paste; Secure Keyboard Entry; copy mode, the input field with Vim's keys and the 3D view;
+//! and the palette Tapa's command palette and quick open stand on. It puts back every setting it switched.
 
 mod blocks;
 mod field;
+mod modes;
+mod palette;
 mod selection;
 mod signals;
 
@@ -34,8 +37,9 @@ const NAME: &str = "terminal-tapa";
 const PROJECT: &str = "terminal-tapa-project";
 
 /// The settings the scenario switches, each with the value it starts from, which is Tapa's default.
-const SWITCHED: [(Key<bool>, bool); 4] = [
+const SWITCHED: [(Key<bool>, bool); 5] = [
     (keys::TERMINAL_INPUT_FIELD, false),
+    (keys::TERMINAL_INPUT_VIM, false),
     (keys::TERMINAL_SUGGESTIONS, true),
     (keys::TERMINAL_BLOCKS, false),
     (keys::TERMINAL_PASTE_PROTECTION, true),

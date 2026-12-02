@@ -10,16 +10,14 @@ use splat_i18n::t;
 use super::ThreadTree;
 use crate::util::ns;
 use crate::window::WindowController;
-use ide_ui_agent::{AcpAgent, Agent};
+use ide_ui_agent::Agent;
 
 /// The agents a worktree thread can run, in the order of the "In eigenem Worktree" menu, and whether each can be
 /// opened now, as the agents of the "+" menu are: the own agent once it has a model. The menu, its check and the
 /// start all read this list.
 pub(crate) fn agents() -> Vec<(Agent, bool)> {
-    let presets = AcpAgent::presets()
+    let presets = ide_ui_agent::preset_menu_agents()
         .into_iter()
-        .zip(ide_ui_agent::preset_menu())
-        .map(|(preset, (_, usable))| (Agent::of_thread(preset.id()), usable))
         .filter(|(agent, _)| agent.offered());
     let own = (Agent::Own, ide_ui_agent::own_agent::default_choice().is_some());
     std::iter::once((Agent::Claude, true))

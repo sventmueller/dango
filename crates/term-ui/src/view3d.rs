@@ -62,3 +62,6 @@ impl TerminalView {
         self.ivars().screen.refresh(self, true);
     }
 }
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

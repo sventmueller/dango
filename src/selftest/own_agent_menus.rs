@@ -28,8 +28,8 @@ pub(crate) fn run(_root: PathBuf, key: AgentKey, model: &'static str) {
     };
     let slash = tab.probe().menu(TabMenu::Slash);
     check(
-        "the own agent's slash menu offers compacting",
-        titles(&slash) == ["/compact"],
+        "the own agent's slash menu offers compacting and the work view",
+        titles(&slash) == ["/compact", "/tasks"],
         format!("{:?}", titles(&slash)),
     );
     let menu = tab.probe().menu(TabMenu::Model);

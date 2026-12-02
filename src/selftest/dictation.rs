@@ -213,7 +213,7 @@ fn composer() {
         return give_up(SCENARIO, "an AI tab opens");
     };
     tab.focus_composer();
-    tab.type_in_composer("Bitte ");
+    tab.probe().type_in_composer("Bitte ");
     let Some(target) = focused_text().as_deref().and_then(dictation::target_of) else {
         return give_up(SCENARIO, "the composer has a microphone");
     };
@@ -242,9 +242,11 @@ fn composer() {
             picture("dictation-composer-listening");
             dictation::menu(mtm);
             wait_until(
-                move || super::agent::tab_of(key).is_some_and(|t| t.composer_text() == "Bitte prüfe das"),
+                move || super::agent::tab_of(key).is_some_and(|t| t.probe().composer_text() == "Bitte prüfe das"),
                 move |ok| {
-                    let text = super::agent::tab_of(key).map(|t| t.composer_text()).unwrap_or_default();
+                    let text = super::agent::tab_of(key)
+                        .map(|t| t.probe().composer_text())
+                        .unwrap_or_default();
                     check("the text goes in at the composer's cursor", ok, format!("{text:?}"));
                     escape_recording(target, key);
                 },
@@ -294,7 +296,9 @@ fn escape_transcription(target: Target, key: AgentKey) {
                 move |_| {
                     escape();
                     helpers::after(DROPPED_TEXT, move || {
-                        let text = super::agent::tab_of(key).map(|t| t.composer_text()).unwrap_or_default();
+                        let text = super::agent::tab_of(key)
+                            .map(|t| t.probe().composer_text())
+                            .unwrap_or_default();
                         let seen = dictation::seen(target);
                         check(
                             "Esc while it transcribes drops the text",

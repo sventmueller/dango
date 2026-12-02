@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadMarker;
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::t;
 
 use super::helpers::{self, wait_until, window_of};
@@ -166,16 +167,7 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
         now.len() == 2,
         format!("{now:?}"),
     );
-    workspaces::rename(&a, "Kunde");
-    let renamed = rows(&a);
-    workspaces::rename(&a, " ");
-    let reset = rows(&a);
-    check(
-        "a workspace takes a name of its own, and an empty one goes back to the folder's",
-        renamed.first().is_some_and(|row| row.starts_with("*Kunde"))
-            && reset.first().is_some_and(|row| row.starts_with("*workspace-a")),
-        format!("{renamed:?} → {reset:?}"),
-    );
+    from_context_menu(&a, &f.a);
     let moved = a.workspaces_panel().is_some_and(|panel| panel.drop_row(0, 2));
     let (folders, _) = a.workspace_folders();
     check(
@@ -190,6 +182,50 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     wait_until(
         move || window_of(&probe).is_some_and(|a| a.tab_titles().is_empty()),
         move |kept| tabs_closed(f, kept),
+    );
+}
+
+/// A row's context menu renames the workspace, an empty name going back to the folder's, and copies its path.
+fn from_context_menu(a: &WindowController, folder: &Path) {
+    let Some(panel) = a.workspaces_panel() else {
+        return check("the window has the workspaces panel", false, "");
+    };
+    let items = panel.context_items(0);
+    check(
+        "a row's context menu renames, reveals, copies the path and removes",
+        items
+            == [
+                t("Arbeitsbereich umbenennen …"),
+                t("Im Finder zeigen"),
+                t("Pfad kopieren"),
+                t("Arbeitsbereich entfernen"),
+            ]
+            && panel.context_items(9).is_empty(),
+        format!("{items:?}"),
+    );
+    let rename = t("Arbeitsbereich umbenennen …");
+    helpers::answer_when_shown(NSAlertFirstButtonReturn, Some("Kunde"));
+    let named = panel.press_context_item(0, rename);
+    let renamed = rows(a);
+    helpers::answer_when_shown(NSAlertFirstButtonReturn, Some(" "));
+    let emptied = panel.press_context_item(0, rename);
+    let reset = rows(a);
+    check(
+        "a workspace takes a name of its own from its context menu, and an empty one goes back to the folder's",
+        named
+            && emptied
+            && renamed.first().is_some_and(|row| row.starts_with("*Kunde"))
+            && reset.first().is_some_and(|row| row.starts_with("*workspace-a")),
+        format!("{renamed:?} → {reset:?}"),
+    );
+    let copied = panel.press_context_item(0, t("Pfad kopieren"));
+    // SAFETY: The constant is a static string AppKit defines.
+    let text =
+        unsafe { NSPasteboard::generalPasteboard().stringForType(NSPasteboardTypeString) }.map(|text| text.to_string());
+    check(
+        "a row's context menu copies the workspace's folder",
+        copied && text.as_deref() == Some(&*folder.to_string_lossy()),
+        format!("{text:?}"),
     );
 }
 

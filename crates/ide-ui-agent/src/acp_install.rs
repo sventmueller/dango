@@ -101,21 +101,14 @@ pub fn install_plan(
     let progress: Arc<MainThreadBound<Heard>> = Arc::new(MainThreadBound::new(Box::new(progress), mtm));
     let name = name.to_string();
     let work = move || {
-        let last = Cell::new(None);
-        let step = move |step: Progress| {
-            if !due(&last, step, Instant::now()) {
-                return;
-            }
-            let text = progress_text(&name, step);
+        let result = install_reporting(plan, &name, |text| {
             let heard = Arc::clone(&progress);
             main_soon(move || {
                 if let Some(mtm) = MainThreadMarker::new() {
                     (heard.get(mtm))(text);
                 }
             });
-        };
-        let result =
-            ide_session::install::install(plan, ide_ui_common::workspace_host::environment, &step).map_err(Explained);
+        });
         main_soon(move || {
             if let Some(mtm) = MainThreadMarker::new() {
                 (done.into_inner(mtm))(result);
@@ -125,6 +118,17 @@ pub fn install_plan(
     if let Err(why) = ide_ui_common::util::spawn("acp-install", work) {
         ide_core::diag::report("installing an agent", &why);
     }
+}
+
+/// Installs `plan` of `name` on the calling thread; `heard` hears each stage worth reporting, in words.
+fn install_reporting(plan: Plan, name: &str, heard: impl Fn(String)) -> Result<Installed, Explained> {
+    let last = Cell::new(None);
+    let step = |step: Progress| {
+        if due(&last, step, Instant::now()) {
+            heard(progress_text(name, step));
+        }
+    };
+    ide_session::install::install(plan, ide_ui_common::workspace_host::environment, &step).map_err(Explained)
 }
 
 impl Launcher {
@@ -224,6 +228,21 @@ mod tests {
         assert!(!due(&last, Progress::Unpacking, start + PROGRESS_EVERY / 2));
         assert!(due(&last, Progress::Unpacking, start + PROGRESS_EVERY));
         assert!(due(&last, Progress::Installing, start + PROGRESS_EVERY));
+    }
+
+    #[test]
+    fn an_installation_says_it_prepares_and_why_it_cannot_go_on() {
+        let scratch = ide_core::testing::scratch("ui-agent-install");
+        ide_session::stand_in::set_test_installs(scratch.to_path_buf(), Vec::new());
+        let gemini = crate::AcpAgent::find("gemini").expect("the preset");
+        let env = [("PATH".to_string(), "/nonexistent".to_string())];
+        let Availability::Installable(plan) = ide_session::install::availability(&gemini, &env, &scratch) else {
+            panic!("a preset that is not there can be installed");
+        };
+        let heard = std::cell::RefCell::new(Vec::new());
+        let result = install_reporting(plan, "Gemini", |text| heard.borrow_mut().push(text));
+        assert!(result.is_err(), "no npm on the self-test's PATH");
+        assert_eq!(heard.into_inner(), ["Gemini wird vorbereitet …"]);
     }
 
     #[test]

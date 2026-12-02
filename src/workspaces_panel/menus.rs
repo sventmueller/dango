@@ -55,10 +55,9 @@ pub(super) fn new_workspace_menu(panel: &WorkspacesPanel) -> Retained<NSMenu> {
 }
 
 impl WorkspacesPanel {
-    /// Fills a row's context menu for the row clicked; on no row it stays empty.
-    pub(super) fn fill_context_menu(&self, menu: &NSMenu) {
+    /// Fills a row's context menu for the row `row`, the one clicked; on no row it stays empty.
+    pub(super) fn fill_context_menu(&self, menu: &NSMenu, row: isize) {
         menu.removeAllItems();
-        let row = self.ui().table.clickedRow();
         let Some(target) = self.member_at(row) else { return };
         let mtm = self.mtm();
         let has_folder = target.project().is_some();

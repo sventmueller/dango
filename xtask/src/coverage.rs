@@ -26,7 +26,7 @@ const FILE_GOAL: f64 = 50.0;
 /// The line coverage, in percent to one decimal, that `cargo test` alone reaches in the app crate's `src/` outside its
 /// self-test, whose logic otherwise only the window self-tests run. A ratchet held like the others: `--check` fails
 /// below it and names the value to raise it to above it.
-const APP_UNIT_FLOOR: f64 = 14.6;
+const APP_UNIT_FLOOR: f64 = 15.2;
 
 /// Where the profiles of `cargo test` wait while the self-test alone is reported.
 const UNIT_PROFILES: &str = "unit-profiles";

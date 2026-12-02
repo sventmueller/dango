@@ -116,3 +116,150 @@ pub trait AgentSession: Any {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use ide_thread::{PermissionOption, RequestState, ThreadId};
+
+    use super::*;
+
+    /// A path that offers only the calls every session must take, and takes answers by option.
+    struct Plain {
+        thread: Arc<Thread>,
+        options: Mutex<Vec<(String, Choice)>>,
+    }
+
+    impl AgentSession for Plain {
+        fn thread(&self) -> Arc<Thread> {
+            Arc::clone(&self.thread)
+        }
+        fn is_ready(&self) -> bool {
+            true
+        }
+        fn is_ended(&self) -> bool {
+            false
+        }
+        fn submit(&self, _message: UserMessage) -> Result<Option<String>, SendFailure> {
+            Ok(None)
+        }
+        fn cancel(&self) {}
+        fn stop(&self, _grace: Duration) {}
+        fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
+            self.options
+                .lock()
+                .expect("the answers")
+                .push((request.to_string(), choice));
+            Ok(())
+        }
+    }
+
+    /// The defaults alone, which answer by option too.
+    struct Bare(Arc<Thread>);
+
+    impl AgentSession for Bare {
+        fn thread(&self) -> Arc<Thread> {
+            Arc::clone(&self.0)
+        }
+        fn is_ready(&self) -> bool {
+            false
+        }
+        fn is_ended(&self) -> bool {
+            true
+        }
+        fn submit(&self, _message: UserMessage) -> Result<Option<String>, SendFailure> {
+            Err(SendFailure::Busy)
+        }
+        fn cancel(&self) {}
+        fn stop(&self, _grace: Duration) {}
+    }
+
+    fn thread() -> Arc<Thread> {
+        Arc::new(Thread::new(ThreadId::new(), "acp", std::path::Path::new("/p")))
+    }
+
+    fn request(options: Vec<PermissionOption>) -> PermissionRequest {
+        PermissionRequest {
+            request_id: "r1".into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: None,
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: Value::Null,
+            options,
+            default_to_no: false,
+            state: RequestState::Pending,
+        }
+    }
+
+    #[test]
+    fn a_permission_answer_goes_out_as_the_option_it_picks() {
+        let session = Plain {
+            thread: thread(),
+            options: Mutex::new(Vec::new()),
+        };
+        let asked = request(vec![PermissionOption::Deny, PermissionOption::AllowOnce]);
+        assert_eq!(session.answer_permission(&asked, PermissionAnswer::allow()), Ok(()));
+        let refused = PermissionAnswer::Deny {
+            message: "no".into(),
+            interrupt: false,
+        };
+        assert_eq!(session.answer_permission(&asked, refused), Ok(()));
+        assert_eq!(
+            *session.options.lock().expect("the answers"),
+            [
+                ("r1".to_string(), Choice::Option(1)),
+                ("r1".to_string(), Choice::Option(0))
+            ]
+        );
+        assert!(
+            session
+                .answer_permission(&request(Vec::new()), PermissionAnswer::allow())
+                .is_err(),
+            "nothing to allow once with"
+        );
+        assert!(
+            Arc::ptr_eq(&session.thread(), &session.thread),
+            "the thread is shared, not copied"
+        );
+    }
+
+    #[test]
+    fn what_a_path_does_not_offer_is_refused_in_words() {
+        let session = Bare(thread());
+        assert!(!session.busy() && !session.takes_schema());
+        assert!(!session.is_ready() && session.is_ended());
+        assert_eq!(
+            session.submit_with_schema(UserMessage::default(), Value::Null),
+            Err(SendFailure::Failed(unsupported("schema for its answer")))
+        );
+        assert_eq!(
+            session.answer_permission(&request(vec![PermissionOption::AllowOnce]), PermissionAnswer::allow()),
+            Err(unsupported("answer by the request's options"))
+        );
+        assert_eq!(
+            session.answer_questions("q1", Vec::new()),
+            Err(unsupported("answers to questions"))
+        );
+        assert_eq!(
+            session.answer_plan("p1", PlanAnswer::Approve),
+            Err(unsupported("plans"))
+        );
+        assert!(!session.stop_task("task-1"));
+        assert_eq!(session.set_model("opus"), Err(unsupported("switch of the model")));
+        assert_eq!(session.settings(), None);
+        assert_eq!(session.set_mode("plan"), Err(unsupported("modes")));
+        assert_eq!(session.set_option("effort", "high"), Err(unsupported("settings")));
+        assert!(
+            !session.resync(Box::new(|_| {})),
+            "a stream that cannot break off has nothing to read again"
+        );
+        assert_eq!(session.submit(UserMessage::default()), Err(SendFailure::Busy));
+        session.cancel();
+        session.stop(Duration::ZERO);
+        assert_eq!(unsupported("modes"), "this agent takes no modes");
+    }
+}
