@@ -39,7 +39,7 @@ pub(crate) struct Terminals {
     /// Whether a menu put the shortcuts on the terminal's items since they were last all taken off.
     shortcuts: Cell<bool>,
     dock: OnceCell<Retained<DockProgress>>,
-    /// What hears of clicks on the terminals' notifications, once the first was posted; none outside a bundle.
+    /// What hears of clicks on the app's notifications, from launch on; none outside a bundle.
     clicks: OnceCell<Option<Retained<Clicks>>>,
     asks: Asks,
     allowances: Allowances,

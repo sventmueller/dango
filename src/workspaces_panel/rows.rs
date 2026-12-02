@@ -45,11 +45,7 @@ pub(super) fn of(controller: &WindowController) -> Vec<Row> {
             let folder = member.project();
             Row {
                 id: member.id(),
-                title: ide_core::workspaces::title(
-                    workspaces::name_of(member).as_deref(),
-                    folder.as_deref(),
-                    t("Ohne Ordner"),
-                ),
+                title: workspaces::title_of(member),
                 folder,
                 status: member.workspace_status(),
                 shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),

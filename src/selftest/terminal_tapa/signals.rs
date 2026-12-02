@@ -59,21 +59,26 @@ pub(super) fn behind(run: Run, other: TabId) {
     });
 }
 
-/// Both notifications were heard, posted while the app is not in front, and put the red dot on the terminal's tab.
+/// Both notifications were heard, posted with the names of the workspace and the tab, and put the red dot on the terminal's tab.
 fn notified(run: &Run, hidden: bool, before: (usize, usize)) {
     let heard = heard_since(run, before.0);
     let posted = crate::terminal::notifications_posted() - before.1;
     let shown = signals(run);
-    let said = |title: Option<&str>, body: &str| {
-        heard
-            .iter()
-            .any(|heard| heard.body == body && title.is_none_or(|title| heard.title == title) && heard.posted)
+    let workspace = controller_of(run).map(|c| crate::window::workspaces::title_of(&c));
+    let said = |body: &str| {
+        heard.iter().any(|heard| {
+            let message = &heard.message;
+            message.body == body
+                && workspace.as_deref() == Some(message.title.as_str())
+                && !message.subtitle.is_empty()
+                && heard.posted
+        })
     };
     check(
         "OSC 9 and OSC 777 from a terminal behind another tab become notifications and put the red dot on its tab",
         hidden
-            && said(None, "tapa-osc9")
-            && said(Some("tapa-title"), "tapa-osc777")
+            && said("tapa-osc9")
+            && said("tapa-title: tapa-osc777")
             && posted >= 2
             && shown.as_ref().is_some_and(|shown| shown.waits && shown.red_dot),
         format!("behind {hidden}, {posted} posted, {heard:?}, tab {shown:?}"),

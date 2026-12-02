@@ -36,7 +36,7 @@ pub(crate) use commands::{
 };
 pub(crate) use config::{settings_changed, switch_off};
 pub(crate) use progress::{Ring, Tone};
-pub(crate) use signals::came_to_front;
+pub(crate) use signals::{came_to_front, follow_clicks};
 pub(crate) use state::Terminals;
 #[cfg(feature = "selftest")]
 pub(crate) use term_ui::inspect;

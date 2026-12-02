@@ -200,11 +200,12 @@ pub(crate) fn unsaved_below(root: &Path) -> Vec<PathBuf> {
 /// none is left unsaved.
 pub(crate) fn save_below(root: &Path, then: Box<dyn FnOnce(bool)>) {
     let below = |view: &Retained<EditorTextView>| view.document().path().is_some_and(|p| p.starts_with(root));
-    let views: Vec<_> = unsaved(&crate::context::app()).into_iter().filter(below).collect();
+    let cx = crate::context::app();
+    let views: Vec<_> = unsaved(&cx).into_iter().filter(below).collect();
     let then = Cell::new(Some(then));
     let root = root.to_path_buf();
     let done: Again = Rc::new(move |_| {
-        let left = unsaved(&crate::context::app())
+        let left = unsaved(&cx)
             .iter()
             .any(|view| view.document().path().is_some_and(|p| p.starts_with(&root)));
         if let Some(then) = then.take() {
