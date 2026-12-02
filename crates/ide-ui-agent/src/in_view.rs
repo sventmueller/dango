@@ -14,7 +14,7 @@ use objc2_foundation::NSObjectProtocol;
 pub(crate) use ide_ui_common::panel::{announce, in_front};
 use ide_ui_common::util::guarded;
 
-fn out_of_view(view: &NSView) -> bool {
+pub(crate) fn out_of_view(view: &NSView) -> bool {
     view.isHiddenOrHasHiddenAncestor() || !view.window().is_some_and(|window| in_front(&window))
 }
 

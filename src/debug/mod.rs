@@ -42,7 +42,7 @@ pub(crate) fn trust_changed(root: &Path) {
 
 /// The window of `controller` closes: its sessions stop, a launched program with them, an attached one let go.
 pub(crate) fn window_closed(controller: &WindowController) {
-    ide_ui_debug::window_closed(controller.handle());
+    ide_ui_debug::window_closed(controller.context().debug(), controller.handle());
 }
 
 /// The Debug menu of the menu bar; `key` gives each command's shortcut.

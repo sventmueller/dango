@@ -75,6 +75,17 @@ pub fn edges(controller: &(impl AsWorkspace + ?Sized)) -> Option<Vec<(f64, f64)>
     Some(rows)
 }
 
+/// The titles of the session rows in `controller`'s panel as they are, without the reload of [`inspect`].
+pub fn shown_titles(controller: &(impl AsWorkspace + ?Sized)) -> Vec<String> {
+    let controller = &controller.as_workspace();
+    let state = crate::host::state();
+    let rows = panel_of(&state, controller).map(|panel| panel.sessions_source.rows());
+    rows.unwrap_or_default()
+        .into_iter()
+        .map(|(_, _, title)| title)
+        .collect()
+}
+
 /// What the self-test reads from the agents panel of `controller`'s window.
 pub fn inspect(controller: &(impl AsWorkspace + ?Sized)) -> Option<Inspection> {
     let controller = &controller.as_workspace();

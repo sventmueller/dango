@@ -38,7 +38,8 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
-pub(crate) const WITH_WORKSPACES: [&str; 5] = [
+pub(crate) const WITH_WORKSPACES: [&str; 6] = [
+    "memory",
     "probe",
     "settings-general",
     "workspaces",
@@ -258,6 +259,10 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     timed("snappy-scroll", snappy_scroll::run),
     timed("snappy-tabs", snappy_input::tabs),
     timed("snappy-restore", snappy_restore::run),
+    Scenario {
+        alone: true,
+        ..limited("memory", memory::run, Duration::from_secs(300))
+    },
     timed("snappy-launch", snappy_launch::run),
     timed("snappy-recolor", snappy_recolor::run),
     timed("snappy-recolor-markdown", snappy_recolor_markdown::run),

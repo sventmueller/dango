@@ -1,14 +1,11 @@
-## Arbejdsområder
-- Et nyt symbol i indholdsoversigten over Arkiver viser arbejdsområderne: mappevinduer, der deler ét sted på skærmen. Et klik viser det ene i stedet for det andet, mens alt i de andre kører videre; træk for at ændre rækkefølgen, og brug lokalmenuen til at omdøbe, vise i Finder, kopiere stien eller fjerne. “+” tilbyder seneste mapper.
-- Så længe arbejdsområder er slået til, kommer en mappe, du åbner, med i det forreste vindue, og når den sidste fane lukkes, bevares arbejdsområdet. Lukkeknappen og ⇧⌘W lukker hele gruppen. Ved start vender hver gruppe tilbage i sin rækkefølge og med sine navne. Indstillinger ▸ Generelt slår arbejdsområder fra og deler grupper op i egne vinduer.
+## Hukommelse
+- Dango bruger mindre hukommelse med flere arbejdsområder og AI-faner: En fane i baggrunden beholder ikke længere sin egen flade i fuld størrelse, og når et arbejdsområde lukkes, frigives dets paneler.
+
+## Notifikationer
+- Notifikationer kommer for hver fane, der ikke er forrest, også mens Dango er den aktive app. De nævner arbejdsområdet, fanen og hvad der skete, for AI-faner, terminaler og arbejdsordrer.
 
 ## AI-fane
-- Codex får de overlays, Claude har: /btw til et sidespørgsmål, der ikke berører samtalen, /plugins med markedspladser, /hooks, /permissions, den automatiske hukommelse i /memory og forbrug i /status.
-- Codex’ egne kommandoer virker i AI-fanen: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new og /diff.
-- OpenCode får /btw, /skills, /plugins med opdateringer, gemte tilladelser, log ud fra en udbyder, sine egne kommandoer i /-menuen samt /compact, /fork, /rename, /archive, /delete og /undo.
+- At indsætte et stort billede holder ikke længere vinduet tilbage; en besked, du sender imens, sendes med sit billede.
 
-## Markdown
-- Formatlinjen tilbyder eksport som PDF, HTML og Word og kan bruges, mens dokumentet ikke kan redigeres.
-
-## Git
-- Git-symbolet i indholdsoversigten viser antallet af ændringer ved siden af, op til 9k+.
+## Arbejdsområder
+- Når du lukker et arbejdsområdes sidste fane, åbnes velkomstfanen, og en mappe, der kommer til, beholder gruppens plads på skærmen.

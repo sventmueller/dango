@@ -1,14 +1,11 @@
-## Không gian làm việc
-- Một biểu tượng mới của thanh bên phía trên Tệp liệt kê các không gian làm việc: cửa sổ thư mục dùng chung một vị trí trên màn hình. Một lần nhấp hiển thị cái này thay cho cái kia trong khi mọi thứ ở các cái còn lại vẫn chạy; kéo để sắp xếp lại, và dùng menu ngữ cảnh để đổi tên, hiện trong Finder, sao chép đường dẫn hoặc xóa. “+” đề xuất các thư mục gần đây.
-- Khi không gian làm việc đang bật, thư mục bạn mở sẽ gia nhập cửa sổ trên cùng, và đóng tab cuối cùng vẫn giữ không gian làm việc. Nút đóng và ⇧⌘W đóng cả nhóm. Khi khởi chạy, mỗi nhóm trở lại theo thứ tự và tên của nó. Cài đặt ▸ Cài đặt chung tắt không gian làm việc và tách các nhóm thành cửa sổ riêng.
+## Bộ nhớ
+- Dango cần ít bộ nhớ hơn khi có nhiều không gian làm việc và tab AI: tab chạy nền không còn giữ bề mặt kích thước đầy đủ riêng, và việc đóng một không gian làm việc sẽ giải phóng các bảng của nó.
+
+## Thông báo
+- Thông báo đến cho mọi tab không ở phía trước, cả khi Dango là ứng dụng đang hoạt động. Thông báo nêu không gian làm việc, tab và điều đã xảy ra, cho tab AI, terminal và lệnh công việc.
 
 ## Tab AI
-- Codex có các lớp phủ mà Claude có: /btw cho câu hỏi phụ không đụng đến cuộc hội thoại, /plugins cùng các chợ, /hooks, /permissions, bộ nhớ tự động trong /memory và mức sử dụng trong /status.
-- Các lệnh riêng của Codex hoạt động trong tab AI: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new và /diff.
-- OpenCode có /btw, /skills, /plugins kèm cập nhật, quyền đã lưu, đăng xuất khỏi nhà cung cấp, các lệnh riêng trong menu / và /compact, /fork, /rename, /archive, /delete và /undo.
+- Dán một hình ảnh lớn không còn làm cửa sổ bị dừng; tin nhắn bạn gửi trong lúc đó sẽ đi kèm hình ảnh.
 
-## Markdown
-- Thanh định dạng cho phép xuất ra PDF, HTML và Word, và vẫn dùng được khi tài liệu không thể chỉnh sửa.
-
-## Git
-- Biểu tượng Git của thanh bên hiển thị số thay đổi bên cạnh, tối đa 9k+.
+## Không gian làm việc
+- Đóng tab cuối cùng của một không gian làm việc sẽ mở tab chào mừng, và thư mục tham gia giữ nguyên vị trí của nhóm trên màn hình.

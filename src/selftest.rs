@@ -100,6 +100,7 @@ mod lsp_actions;
 mod lsp_commands;
 mod lsp_diagnostics;
 mod lsp_navigation;
+mod memory;
 mod minimap;
 mod own_agent;
 mod own_agent_menus;

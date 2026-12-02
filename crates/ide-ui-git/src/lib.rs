@@ -56,6 +56,11 @@ pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
     panel::GitPanel::attach(controller);
 }
 
+/// The window's folder closes: its Git panel goes.
+pub fn window_closed(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
+    state.panels.detach(controller.as_workspace());
+}
+
 /// Opens the row of the worktree at `tree` in the window's Git panel, so its changed files and their diffs are at
 /// hand, as the Leitstand's "Diff zeigen" asks (E175).
 pub fn reveal_tree(state: &State, controller: &(impl AsWorkspace + ?Sized), tree: &Path) {

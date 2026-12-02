@@ -480,7 +480,7 @@ fn switch_off(f: Folders) {
 }
 
 /// A switch in full screen waits for full screen to end, then shows the target in its place; full screen itself is
-/// told by its notification, as `window_commands` does, since the self-test's displays have no spaces of their own.
+/// told by its notification, as `window_commands` does.
 fn full_screen(f: Folders) {
     open(&f.a);
     let probe = f.a.clone();
@@ -493,6 +493,10 @@ fn full_screen(f: Folders) {
             let Some(b) = workspaces::members(&a).into_iter().find(|member| member.id() != a.id()) else {
                 return give_up(SCENARIO, "the first folder joins a group");
             };
+            if let Some(window) = b.window() {
+                // The switch has the target take full screen, which would make the app the frontmost one.
+                window.setCollectionBehavior(objc2_app_kit::NSWindowCollectionBehavior::FullScreenNone);
+            }
             a.switch_after_full_screen(&b);
             if let Some(window) = a.window() {
                 // SAFETY: A notification the window posts itself, with the window as its object.

@@ -158,6 +158,12 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
     item
 }
 
+/// The window of `controller` closed: its activity object goes.
+pub(crate) fn window_closed(controller: &WindowController) {
+    let mut all = controller.context().activities().activities.borrow_mut();
+    all.retain(|a| (a.ivars().controller.load()).is_some_and(|c| !std::ptr::eq(&*c, controller)));
+}
+
 /// Hears from the supervisor when processes start or end, once for the app.
 fn watch_supervisor() {
     static WATCH: Once = Once::new();

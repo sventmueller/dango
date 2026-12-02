@@ -547,12 +547,14 @@ fn works(tab: &AgentTab) -> bool {
     thread.status() != ide_thread::Status::Idle || tab::delegates(&thread)
 }
 
-/// Ends the sessions of a workspace that closes.
+/// Ends the sessions of a workspace that closes and lets go of its Agents panel.
 pub fn workspace_closed(controller: &(impl AsWorkspace + ?Sized)) {
     let state = host::state();
-    for tab in state.tabs_of(&controller.as_workspace()) {
+    let workspace = controller.as_workspace();
+    for tab in state.tabs_of(&workspace) {
         remove(&state, tab.key);
     }
+    agent_panel::detach(&state, &workspace);
 }
 
 /// Ends every session as the app quits; their processes get the supervisor's grace.

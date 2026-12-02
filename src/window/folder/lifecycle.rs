@@ -32,7 +32,7 @@ const PARTS: &[Part] = &[
     Part {
         attached: ide_ui_git::attach,
         trust_changed: |_, root| ide_ui_git::trust_changed(root),
-        ..Part::NONE
+        closed: |controller| ide_ui_git::window_closed(controller.context().git(), controller),
     },
     Part {
         attached: crate::ci_panel::attach,

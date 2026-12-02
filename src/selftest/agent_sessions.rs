@@ -154,7 +154,70 @@ fn leave(root: PathBuf, key: AgentKey) {
         format!("{shown:?}"),
     );
     picture(&controller, "agent-actions");
-    no_model(root, key);
+    out_of_view(root, key, Away::Panel);
+}
+
+/// How the AI panel goes out of view: another panel shows, or the window leaves the screen as that of a workspace away.
+#[derive(Clone, Copy, PartialEq)]
+enum Away {
+    Panel,
+    Window,
+}
+
+/// A panel out of view leaves its list as it was and lists what changed once it comes back.
+fn out_of_view(root: PathBuf, key: AgentKey, away: Away) {
+    let Some(controller) = controller_of(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
+    let (before, after) = match away {
+        Away::Panel => ("Im Panel benannt", "Nachgeholt"),
+        Away::Window => ("Nachgeholt", "Nochmals nachgeholt"),
+    };
+    let (Some(row), Some(window)) = (row_of_in(&root, before), controller.window()) else {
+        return give_up(NAME, "the AI panel lists the session");
+    };
+    match away {
+        Away::Panel => controller.activate_panel(Panel::Files),
+        Away::Window => window.orderOut(None),
+    }
+    answer_when_shown(NSAlertFirstButtonReturn, Some(after));
+    if let Some(menu) = ide_ui_agent::agent_panel::session_menu(&controller, row) {
+        menu.performActionForItemAtIndex(0);
+    }
+    let lists = move |root: &PathBuf| {
+        controller_of(root).is_some_and(|c| {
+            let titles = ide_ui_agent::agent_panel::shown_titles(&c);
+            titles.iter().any(|t| t == after)
+        })
+    };
+    helpers::after(PANEL_SETTLE, move || {
+        let renamed = tab_of(key).is_some_and(|t| t.title() == after);
+        check(
+            "a session renamed while the AI panel is out of view leaves its list as it was",
+            renamed && !lists(&root),
+            format!("renamed {renamed}"),
+        );
+        match (away, controller_of(&root)) {
+            (Away::Panel, Some(controller)) => controller.activate_panel(Panel::Agents),
+            _ => window.makeKeyAndOrderFront(None),
+        }
+        let shown = root.clone();
+        soon(
+            "the AI panel lists what changed once it comes back",
+            move || lists(&shown),
+            move || {
+                check(
+                    "the AI panel lists what changed once it comes back",
+                    true,
+                    String::new(),
+                );
+                match away {
+                    Away::Panel => out_of_view(root, key, Away::Window),
+                    Away::Window => no_model(root, key),
+                }
+            },
+        );
+    });
 }
 
 /// An own-agent tab without a provider says what is missing and leads to the settings.

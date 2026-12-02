@@ -867,6 +867,7 @@ impl WindowController {
         self.save_frame();
         self.ivars().closed.set(true);
         self.folder_closes();
+        crate::activity::window_closed(self);
         self.leave_group();
         main_soon_unregister(self.id());
     }

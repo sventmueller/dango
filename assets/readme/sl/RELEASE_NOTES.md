@@ -1,14 +1,11 @@
-## Delovni prostori
-- Nov simbol stranske vrstice nad Datotekami našteva delovne prostore: okna map, ki si delijo eno mesto na zaslonu. S klikom se prikaže eden namesto drugega, medtem ko vse v drugih teče naprej; povlecite za spremembo vrstnega reda, v kontekstnem meniju pa lahko preimenujete, pokažete v Finderju, kopirate pot ali odstranite. „+“ ponuja nedavne mape.
-- Dokler so delovni prostori vklopljeni, se odprta mapa pridruži sprednjemu oknu, z zaprtjem zadnjega zavihka pa delovni prostor ostane. Gumb za zapiranje in ⇧⌘W zapreta celotno skupino. Ob zagonu se vsaka skupina vrne s svojim vrstnim redom in imeni. Nastavitve ▸ Splošno izklopijo delovne prostore in skupine razdelijo v lastna okna.
+## Pomnilnik
+- Dango z več delovnimi prostori in zavihki AI potrebuje manj pomnilnika: zavihek v ozadju ne hrani več lastne površine v polni velikosti, zaprtje delovnega prostora pa sprosti njegove plošče.
+
+## Obvestila
+- Obvestila prihajajo za vsak zavihek, ki ni spredaj, tudi ko je Dango aktivna aplikacija. Navedejo delovni prostor, zavihek in kaj se je zgodilo, za zavihke AI, terminale in delovne naloge.
 
 ## Zavihek AI
-- Codex dobi prekrivanja, ki jih ima Claude: /btw za stransko vprašanje, ki se pogovora ne dotakne, /plugins s tržnicami, /hooks, /permissions, samodejni pomnilnik v /memory in porabo v /status.
-- Codexovi lastni ukazi delujejo v zavihku AI: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new in /diff.
-- OpenCode dobi /btw, /skills, /plugins s posodobitvami, shranjena dovoljenja, odjavo pri ponudniku, lastne ukaze v meniju / ter /compact, /fork, /rename, /archive, /delete in /undo.
+- Lepljenje velike slike ne zadržuje več okna; sporočilo, poslano medtem, odide s svojo sliko.
 
-## Markdown
-- Vrstica za oblikovanje ponuja izvoz kot PDF, HTML in Word ter ostane uporabna, medtem ko dokumenta ni mogoče urejati.
-
-## Git
-- Simbol Git v stranski vrstici ob sebi kaže število sprememb, do 9k+.
+## Delovni prostori
+- Zaprtje zadnjega zavihka delovnega prostora odpre zavihek dobrodošlice, mapa, ki se pridruži, pa ohrani mesto skupine na zaslonu.

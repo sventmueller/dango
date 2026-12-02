@@ -1,14 +1,11 @@
-## Spații de lucru
-- Un simbol nou al barei laterale, deasupra Fișierelor, listează spațiile de lucru: ferestre de dosar care împart un singur loc pe ecran. Un clic îl arată pe unul în locul altuia, în timp ce tot ce se află în celelalte rămâne în funcțiune; trageți pentru a reordona și folosiți meniul contextual pentru a redenumi, a afișa în Finder, a copia calea sau a elimina. „+” oferă dosarele recente.
-- Cât timp spațiile de lucru sunt activate, un dosar pe care îl deschideți se alătură ferestrei din față, iar închiderea ultimei file păstrează spațiul de lucru. Butonul de închidere și ⇧⌘W închid întregul grup. La pornire, fiecare grup revine în ordinea și cu numele lui. Configurări ▸ General dezactivează spațiile de lucru și împarte grupurile în ferestre proprii.
+## Memorie
+- Dango are nevoie de mai puțină memorie cu mai multe spații de lucru și file IA: o filă din fundal nu mai păstrează o suprafață proprie la dimensiune completă, iar închiderea unui spațiu de lucru îi eliberează panourile.
+
+## Notificări
+- Notificările vin pentru fiecare filă care nu este în față, și când Dango este aplicația activă. Ele indică spațiul de lucru, fila și ce s-a întâmplat, pentru file IA, terminale și ordine de lucru.
 
 ## Filă IA
-- Codex primește suprapunerile pe care le are Claude: /btw pentru o întrebare laterală care nu atinge conversația, /plugins cu piețe, /hooks, /permissions, memoria automată din /memory și utilizarea din /status.
-- Comenzile proprii ale Codex funcționează în fila IA: /review, /goal, /apps, /experimental, /compact, /fork, /rename, /init, /archive, /delete, /plan, /new și /diff.
-- OpenCode primește /btw, /skills, /plugins cu actualizări, permisiunile salvate, deconectarea de la un furnizor, comenzile proprii în meniul / și /compact, /fork, /rename, /archive, /delete și /undo.
+- Lipirea unei imagini mari nu mai blochează fereastra; un mesaj trimis între timp pleacă împreună cu imaginea lui.
 
-## Markdown
-- Bara de formatare oferă exportul ca PDF, HTML și Word și rămâne utilizabilă cât timp documentul nu poate fi editat.
-
-## Git
-- Simbolul Git al barei laterale arată alături numărul de modificări, până la 9k+.
+## Spații de lucru
+- Închiderea ultimei file a unui spațiu de lucru deschide fila de bun venit, iar un dosar care se alătură păstrează locul grupului pe ecran.
