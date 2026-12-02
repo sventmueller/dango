@@ -1,12 +1,15 @@
 //! The `workspaces` scenario (E202): the workspaces' symbol stands first with its line under it; a second folder opened
 //! as the user does joins the window as a workspace, which takes the first one's place while that one leaves the screen
 //! with its tabs in their order and what runs in them; the panel lists both, shows another on a click, renames and
-//! orders them; closing all of a workspace's tabs keeps it open without a tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
+//! orders them; a folder that had tabs and a place of its own opens them without the window moving; closing all of a workspace's tabs keeps it open without a tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
 //! whole group; switched off, a group comes apart into windows of their own; and a switch in full screen waits for it
 //! to end.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use ide_core::layout::{Editor, Layout, Node, Pane, Tab, WindowTab};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSPasteboard, NSPasteboardTypeString};
 use splat_i18n::t;
@@ -16,6 +19,9 @@ use super::{check, finish, give_up, snapshot};
 use crate::window::{self, Panel, WindowController, workspaces};
 
 const SCENARIO: &str = "workspaces";
+/// The files the second folder's tabs show.
+const TABS: [&str; 3] = ["main.rs", "two.rs", "three.rs"];
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Clone)]
 struct Folders {
@@ -95,12 +101,63 @@ fn first(f: Folders) {
     }
     let tabs = a.tab_titles();
     let place = a.screen_frame();
+    keep_tabs_and_place(&a, &f.b);
     open(&f.b);
     let b = f.b.clone();
+    let frames = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&frames);
+    seen.borrow_mut().extend(window_of(&b).and_then(|w| w.screen_frame()));
     wait_until(
-        move || window_of(&b).is_some_and(|w| shown(&w)),
-        move |_| joined(f, tabs, place),
+        move || {
+            window_of(&b).is_some_and(|w| {
+                seen.borrow_mut().extend(w.screen_frame());
+                shown(&w) && w.tab_titles().len() == TABS.len()
+            })
+        },
+        move |opened| {
+            // The tab group settles its windows' sizes within the frames after the last tab joined it.
+            helpers::after(SETTLE, move || {
+                let b = window_of(&f.b).and_then(|w| w.screen_frame());
+                frames.borrow_mut().extend(b);
+                check(
+                    "the window stays where it is while the tabs of a folder with a place of its own open",
+                    opened && place.is_some() && frames.borrow().iter().all(|frame| Some(*frame) == place),
+                    format!("opened {opened}, {place:?}, then {:?}", frames.borrow()),
+                );
+                joined(f, tabs, place);
+            });
+        },
     );
+}
+
+/// Gives `folder` the tabs it had when it closed and a saved frame that differs from `controller`'s window.
+fn keep_tabs_and_place(controller: &WindowController, folder: &Path) {
+    let tab = |name: &str| {
+        let path = folder.join(name);
+        let _ = std::fs::write(&path, "// tab\n");
+        Tab::new(&Editor { path }).map(|tab| WindowTab {
+            root: Node::Pane(Pane {
+                documents: vec![tab],
+                selected: 0,
+            }),
+        })
+    };
+    let layout = Layout {
+        tabs: TABS.into_iter().filter_map(tab).collect(),
+        selected: Some(0),
+    };
+    let saved = ide_core::layout::save(folder, &layout);
+    check("the second folder has saved tabs", saved.is_ok(), format!("{saved:?}"));
+    if let Some(window) = controller.window() {
+        let place = window.frame();
+        let mut other = place;
+        other.origin.x += 60.0;
+        other.size.width -= 140.0;
+        other.size.height -= 90.0;
+        window.setFrame_display(other, false);
+        window.saveFrameUsingName(&crate::util::ns(&format!("ProjectWindow {}", folder.display())));
+        window.setFrame_display(place, false);
+    }
 }
 
 /// The second folder joined as a workspace at the first one's place, which left the screen.

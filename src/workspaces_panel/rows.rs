@@ -142,11 +142,11 @@ fn detail(row: &Row, branch: Option<&str>) -> String {
     }
 }
 
-/// The dot's colour and what it means, as a tab's dot has them: red waits for the user, blue works.
+/// The dot's colour and what it means, as a tab's dot has them: red waits for the user, green works.
 fn status_words(status: Status) -> Option<(Retained<NSColor>, &'static str)> {
     match status {
         Status::Quiet => None,
-        Status::Working => Some((NSColor::systemBlueColor(), t("Arbeitet"))),
+        Status::Working => Some((NSColor::systemGreenColor(), t("Arbeitet"))),
         Status::Waiting => Some((NSColor::systemRedColor(), t("Wartet auf dich"))),
     }
 }

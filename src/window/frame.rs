@@ -48,15 +48,6 @@ impl WindowController {
     /// Puts the window where it was for this folder, else where the window saved last was, a step aside if a window
     /// is there, else at its default size in the middle; a frame no screen shows any more moves onto the main one.
     /// The sidebar gets the width it had.
-    /// Puts the window back to the frame saved for its folder, after tabs that joined later resized the tab group.
-    pub(in crate::window) fn reapply_saved_frame(&self) {
-        if let Some(window) = self.window()
-            && window.setFrameUsingName(&ns(&self.frame_name()))
-        {
-            keep_on_screen(&window);
-        }
-    }
-
     pub(super) fn restore_frame(&self, window: &NSWindow) {
         let name = self.frame_name();
         if !window.setFrameUsingName(&ns(&name)) {
