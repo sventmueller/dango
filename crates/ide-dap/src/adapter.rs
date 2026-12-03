@@ -88,6 +88,12 @@ pub(crate) enum Transport {
     },
     /// Streams the caller connected.
     Streams(Box<dyn Read + Send>, Box<dyn Write + Send>),
+    /// A client of a remote workspace's connection that runs the adapter there (E216): it speaks on the client's
+    /// standard streams, or `listens` on a Unix socket there whose path the client prints first.
+    There {
+        command: std::process::Command,
+        listens: bool,
+    },
     /// The scripted adapter, on threads of its own.
     #[cfg(any(test, feature = "testing"))]
     Fake(Box<fake::Script>),
@@ -100,6 +106,8 @@ pub struct Adapter {
     pub(crate) label: String,
     pub(crate) transport: Transport,
     pub(crate) record: Option<PathBuf>,
+    /// The server the adapter runs on, for an adapter of a remote workspace.
+    pub(crate) there: Option<std::sync::Arc<dyn crate::There>>,
 }
 
 impl Adapter {
@@ -122,6 +130,7 @@ impl Adapter {
                 port: None,
             },
             record: None,
+            there: None,
         }
     }
 
@@ -154,6 +163,7 @@ impl Adapter {
             label: label.to_string(),
             transport: Transport::Streams(Box::new(from_adapter), Box::new(to_adapter)),
             record: None,
+            there: None,
         }
     }
 
@@ -165,6 +175,7 @@ impl Adapter {
             label: "fake".to_string(),
             transport: Transport::Fake(Box::new(script)),
             record: None,
+            there: None,
         }
     }
 

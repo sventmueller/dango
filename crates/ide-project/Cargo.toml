@@ -1,6 +1,6 @@
 [package]
 name = "ide-project"
-version.workspace = true
+version = "1.0.0"
 description = "A project folder without a window: its tree, changes on disk, quick open, search and whether it is trusted"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,11 +12,19 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Entry points for the fuzz targets in `fuzz/`.
+fuzzing = []
+# Prettier as a formatter (E133) (phase 15 G5).
+prettier = []
+# Project search and replace with ripgrep's crates (phase 15 G5).
+search = ["dep:grep-matcher", "dep:grep-regex", "dep:grep-searcher"]
+
 [dependencies]
 ide-core = { path = "../ide-core" }
-grep-matcher = "0.1.10"
-grep-regex = "0.1.15"
-grep-searcher = "0.1.18"
+grep-matcher = { version = "0.1.10", optional = true }
+grep-regex = { version = "0.1.15", optional = true }
+grep-searcher = { version = "0.1.18", optional = true }
 ignore = "0.4.35"
 notify = { version = "9.0.0", default-features = false, features = ["macos_fsevent"] }
 splat-i18n.workspace = true

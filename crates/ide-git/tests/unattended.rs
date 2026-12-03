@@ -115,19 +115,22 @@ fn a_redirected_worktree_points_the_orchestrators_git_nowhere_else() {
     let bound = Git::new(&Supervisor::new(), scratch.environment())
         .unattended(scratch.environment(), deadline)
         .bound_to(repository.root());
-    let found = bound.discover(copy.root()).unwrap();
+    let found = bound.discover(copy.root(), ide_git::Policy::Trusted).unwrap();
     assert_eq!(found.git_dir(), admin, "found through the shared git folder's records");
     found.diff_since_as_text("HEAD~1").unwrap();
     assert!(
         matches!(
-            bound.discover(&scratch.path("planted")),
+            bound.discover(&scratch.path("planted"), ide_git::Policy::Trusted),
             Err(Error::NotARepository { .. })
         ),
         "a bound git finds nothing outside its repository"
     );
     let loose = Git::new(&Supervisor::new(), scratch.environment()).unattended(scratch.environment(), deadline);
     assert!(
-        matches!(loose.discover(copy.root()), Err(Error::NotARepository { .. })),
+        matches!(
+            loose.discover(copy.root(), ide_git::Policy::Trusted),
+            Err(Error::NotARepository { .. })
+        ),
         "a git folder inside the worktree is not taken"
     );
 

@@ -46,6 +46,33 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
     }
 }
 
+/// The label and program of the server of `view` once it runs, for the self-test.
+pub fn server_program(view: &dyn Editor) -> Option<(String, std::path::PathBuf)> {
+    let root = view.project_root()?;
+    let id = view.lsp().borrow().slot?;
+    let slot = slot(&crate::host::state(), &root, id)?;
+    let state = slot.state.borrow();
+    match &*state {
+        State::Running(server) => Some((server.label().to_string(), server.program().to_path_buf())),
+        _ => None,
+    }
+}
+
+/// Installs the missing main server of `view` without asking, as the status bar's button does, for the self-test.
+pub fn install_main(view: &dyn Editor) {
+    let Some(root) = view.project_root() else {
+        return;
+    };
+    let Some(id) = view.lsp().borrow().slot else {
+        return;
+    };
+    if let Some(slot) = slot(&crate::host::state(), &root, id)
+        && matches!(&*slot.state.borrow(), State::Missing(_))
+    {
+        crate::install::install_now(&root, &slot);
+    }
+}
+
 /// How long the server of `view` has reported no work, for the self-test; `None` while it works, before it reported
 /// any, or when it does not run.
 pub fn quiet_for(view: &dyn Editor) -> Option<std::time::Duration> {

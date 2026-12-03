@@ -1,0 +1,10 @@
+/* European Portuguese interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "O documento ainda não tem um ficheiro.";
+"Das Dokument ist schreibgeschützt." = "O documento é só de leitura.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "O ficheiro contém dados binários e nunca é guardado.";
+"Die Datei ist auf dem Server schreibgeschützt." = "O ficheiro é só de leitura no servidor.";
+"Die Datei ist schreibgeschützt." = "O ficheiro é só de leitura.";
+"Die Datei wurde inzwischen außerhalb geändert." = "O ficheiro foi entretanto alterado noutro local.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "A codificação do ficheiro é desconhecida; nunca é guardado.";
+"Die Stelle liegt außerhalb des Textes: {}" = "A posição está fora do texto: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "O ficheiro é uma cópia do servidor e não há nenhuma ligação aberta a ele.";

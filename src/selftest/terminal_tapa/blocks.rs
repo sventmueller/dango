@@ -48,7 +48,7 @@ fn failing(run: Run) {
 
 /// The exit code of the block whose command is `line` among those `view` shows, once it ended.
 fn exit_code(view: &TerminalView, line: &str) -> Option<i32> {
-    let shown = view.with_session(term_session::Session::blocks_view)?;
+    let shown = view.with_session(ide_terminal::Session::blocks_view)?;
     shown
         .blocks
         .iter()

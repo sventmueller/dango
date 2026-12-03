@@ -1,0 +1,13 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Mégsem";
+"Alle einklappen" = "Összes összecsukása";
+"Daneben öffnen" = "Megnyitás mellette";
+"Darunter öffnen" = "Megnyitás alatta";
+"Dateien" = "Fájlok";
+"Im Bereich {}: {}" = "{}. ablaktáblában: {}";
+"In neuem Tab öffnen" = "Megnyitás új lapon";
+"Leerer Bereich" = "Üres ablaktábla";
+"Neue Datei …" = "Új fájl…";
+"Neuer Ordner …" = "Új mappa…";
+"OK" = "OK";
+"Löschen" = "Törlés";

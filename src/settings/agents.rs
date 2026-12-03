@@ -587,7 +587,7 @@ fn fill(group: &NSStackView, lines: &[Retained<NSView>]) {
 
 /// `content` in a scroll view that is as tall as it, up to `MAX_HEIGHT`.
 fn scrolling(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
-    let document = ide_ui_agent::agent_panel::flipped(mtm);
+    let document = ide_ui_common::util::flipped(mtm);
     document.addSubview(content);
     content.setTranslatesAutoresizingMaskIntoConstraints(false);
     let scroll = NSScrollView::new(mtm);
@@ -752,7 +752,7 @@ fn show_register(cx: &AppContext, target: &AgentsSettings) {
         })
         .clone();
     let rows = register_rows(registry, target, &register);
-    let document = ide_ui_agent::agent_panel::flipped(mtm);
+    let document = ide_ui_common::util::flipped(mtm);
     document.addSubview(&rows);
     pin_inset(
         &rows,

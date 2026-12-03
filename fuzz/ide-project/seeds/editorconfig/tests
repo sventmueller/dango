@@ -1,0 +1,8 @@
+sub/deploy.yml
+[*.yml]
+INDENT_SIZE = Unset
+trim_trailing_whitespace = TRUE
+tab_width = 99
+[*]
+indent_style = tab
+charset = latin1

@@ -1,6 +1,6 @@
 [package]
 name = "ide-opencode"
-version.workspace = true
+version = "1.0.0"
 description = "OpenCode over its own v2 HTTP API (E147): the server process, its event stream, the management calls and the mapping onto the thread model"
 edition.workspace = true
 rust-version.workspace = true

@@ -1,17 +1,19 @@
 [package]
 name = "ide-ui-git"
-version.workspace = true
-description = "The Git panel, the diff tab, the branch toolbar item, commit messages and worktree threads"
+version = "1.0.0"
+description = "The Git panel, the diff tab, the branch toolbar item and, as features, commit messages and worktree threads"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.shared]
+
 [lints]
 workspace = true
 
 [dependencies]
-ide-agent.workspace = true
+ide-agent = { workspace = true, optional = true }
 ide-core.workspace = true
 ide-git.workspace = true
 ide-process.workspace = true
@@ -22,12 +24,24 @@ block2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, optional = true }
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
 ide-agent = { workspace = true, features = ["testing"] }
+ide-core = { workspace = true, features = ["testing"] }
 
 [features]
+# The check for secrets before a commit or a push (phase 15 G5).
+secrets = ["ide-git/secrets"]
+# The commit message a model writes (E88; phase 15 G5).
+messages = ["secrets", "dep:ide-agent", "dep:serde_json"]
+# The section of the threads' worktrees (I1; phase 15 G5).
+worktrees = ["secrets", "ide-git/orders"]
 # What the self-test reads of the panel and the diff tab and does with them.
 selftest = ["ide-git/selftest"]
+
+# The tabs hold views, which belong to the main thread, and the test harness never runs a test on it.
+[[test]]
+name = "host_defaults"
+harness = false

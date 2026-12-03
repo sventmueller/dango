@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adresse etter pålogging";
 "Agenten" = "Agenter";
 "Agenten verwalten …" = "Administrer agenter…";
-"Aktivität" = "Aktivitet";
 "Aktualisieren" = "Oppdater";
 "Alle meine Projekte" = "Alle prosjektene mine";
 "Alle {} Zeilen zeigen" = "Vis alle {} linjer";
@@ -235,7 +234,6 @@
 "Gedacht" = "Tenkt";
 "Gedacht · {}" = "Tenkt · {}";
 "Gedächtnis und Anweisungen" = "Minne og instruksjoner";
-"Gerade läuft nichts." = "Ingenting kjører akkurat nå.";
 "Gestoppt" = "Stoppet";
 "Gestoppt in der Aktivität" = "Stoppet i Aktivitet";
 "Gestoppt mit Esc" = "Stoppet med Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program på denne Macen";
 "Projekt" = "Prosjekt";
 "Projekt (.mcp.json)" = "Prosjekt (.mcp.json)";
-"Prozesse" = "Prosesser";
 "Prüfen" = "Gjennomgå";
 "Reasoning: {}" = "Tenker: {}";
 "Regel" = "Regel";

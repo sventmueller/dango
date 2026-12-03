@@ -30,11 +30,22 @@ impl Repository {
     /// The repository's working trees, the main one first.
     pub fn worktrees(&self) -> Result<Vec<Worktree>> {
         let output = self.git().ok(self.call(["worktree", "list", "--porcelain", "-z"]))?;
-        Ok(parse(&output.stdout))
+        let mut worktrees = parse(&output.stdout);
+        if let Some(server) = self.git().server() {
+            // A worktree outside the folder there keeps its path there; no file of the copy stands for it.
+            for worktree in &mut worktrees {
+                if let Some(here) = server.here(&worktree.path) {
+                    worktree.path = here;
+                }
+            }
+        }
+        Ok(worktrees)
     }
 
-    /// Adds a working tree at `path` on a new branch `branch` that starts at `start`, or at HEAD, and returns it.
+    /// Adds a working tree at `path` on a new branch `branch` that starts at `start`, or at HEAD, and returns it under
+    /// this repository's policy.
     pub fn add_worktree(&self, path: &Path, branch: &str, start: Option<&str>) -> Result<Repository> {
+        worktrees_here(self)?;
         self.check_branch_name(branch)?;
         let mut args: Vec<OsString> = ["worktree", "add", "-b", branch, "--"].map(OsString::from).to_vec();
         args.push(path.as_os_str().to_os_string());
@@ -51,7 +62,7 @@ impl Repository {
                 None => crate::run::failure(&output),
             });
         }
-        self.git().discover(path)
+        self.git().discover(path, self.policy())
     }
 
     /// Removes the working tree at `path`; one with changes or untracked files gives `Error::LocalChanges`, and
@@ -63,6 +74,7 @@ impl Repository {
     /// Removes the linked working tree at `path` without git reading its `.git`, which a builder may have pointed
     /// elsewhere (E192): its folder, once the shared git folder's records name it as a worktree, then those records.
     /// Working trees whose folders are gone are forgotten either way.
+    #[cfg(feature = "orders")]
     pub(crate) fn remove_recorded_worktree(&self, path: &Path) -> Result<()> {
         let recorded = path
             .canonicalize()
@@ -87,6 +99,7 @@ impl Repository {
     }
 
     pub(crate) fn remove_worktree_with(&self, path: &Path, force: bool) -> Result<()> {
+        worktrees_here(self)?;
         let mut args: Vec<OsString> = ["worktree", "remove"].map(OsString::from).to_vec();
         if force {
             args.push("--force".into());
@@ -118,18 +131,33 @@ impl Repository {
     /// Whether the working tree at `path` has changes or untracked files, as `git worktree remove` counts them.
     fn has_changes(&self, path: &Path) -> Result<bool> {
         let pinned = if self.is_unattended() {
-            self.git().discover(path)?.pinned()
+            self.git().discover(path, self.policy())?.pinned()
         } else {
             Vec::new()
         };
-        let call =
-            crate::run::Call::new(path, ["status", "--porcelain", "-z", "--ignore-submodules=none"]).envs(&pinned);
+        let call = crate::run::Call::new(
+            path,
+            ["status", "--porcelain", "-z", "--ignore-submodules=none"],
+            self.policy(),
+        )
+        .envs(&pinned);
         let output = self.git().run(call)?;
         Ok(output.code == 0 && !output.stdout.is_empty())
     }
 }
 
-fn parse(output: &[u8]) -> Vec<Worktree> {
+/// Fails for a repository on a server, where worktrees wait for a later stage (E215).
+fn worktrees_here(repo: &Repository) -> Result<()> {
+    if repo.git().is_there() {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "worktrees of a remote workspace are not offered yet",
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn parse(output: &[u8]) -> Vec<Worktree> {
     let mut worktrees = Vec::new();
     let mut current: Option<Worktree> = None;
     for field in output.split(|&b| b == 0) {

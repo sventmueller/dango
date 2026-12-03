@@ -4,7 +4,7 @@
 use super::tests::apply;
 use super::*;
 
-/// The editor around a Vim, as `src/editor/vim.rs` drives it.
+/// The editor around a Vim, as `crates/ide-ui-editor/src/vim.rs` drives it.
 struct Editor {
     vim: Vim,
     text: String,

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Cím a bejelentkezés után";
 "Agenten" = "Ügynökök";
 "Agenten verwalten …" = "Ügynökök kezelése…";
-"Aktivität" = "Tevékenység";
 "Aktualisieren" = "Frissítés";
 "Alle meine Projekte" = "Az összes projektem";
 "Alle {} Zeilen zeigen" = "Mind a(z) {} sor megjelenítése";
@@ -235,7 +234,6 @@
 "Gedacht" = "Végiggondolva";
 "Gedacht · {}" = "Végiggondolva · {}";
 "Gedächtnis und Anweisungen" = "Memória és utasítások";
-"Gerade läuft nichts." = "Jelenleg semmi sem fut.";
 "Gestoppt" = "Leállítva";
 "Gestoppt in der Aktivität" = "Leállítva a Tevékenységben";
 "Gestoppt mit Esc" = "Leállítva az Esc billentyűvel";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program ezen a Macen";
 "Projekt" = "Projekt";
 "Projekt (.mcp.json)" = "Projekt (.mcp.json)";
-"Prozesse" = "Folyamatok";
 "Prüfen" = "Ellenőrzés";
 "Reasoning: {}" = "Gondolkodás: {}";
 "Regel" = "Szabály";

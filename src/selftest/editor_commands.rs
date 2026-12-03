@@ -15,7 +15,7 @@ use ide_lsp::lsp_types::{
 };
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
     NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertThirdButtonReturn, NSApplication, NSTextField, NSView,
 };
@@ -91,7 +91,7 @@ fn line_start(view: &EditorTextView, line: usize) -> usize {
 }
 
 fn unit(view: &EditorTextView) -> String {
-    view.ivars().indent.borrow().clone()
+    editor::indent_unit(view)
 }
 
 pub(crate) fn run() {

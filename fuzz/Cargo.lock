@@ -1212,7 +1212,7 @@ checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
 
 [[package]]
 name = "ide-acp"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "agent-client-protocol",
  "blocking",
@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "ide-agent-core"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "ide-core",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "ide-claude"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "ide-agent-core",
@@ -1306,7 +1306,7 @@ dependencies = [
 
 [[package]]
 name = "ide-codex"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "ide-agent-core",
@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "ide-core"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1373,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "ide-document"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1388,11 +1388,12 @@ dependencies = [
 
 [[package]]
 name = "ide-git"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-process",
  "ide-workspace-hack",
+ "libc",
  "serde",
  "serde_json",
  "splat-i18n",
@@ -1435,8 +1436,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-mirror"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "ide-core",
+ "ide-process",
+ "ide-remote",
+ "ide-workspace-hack",
+ "ignore",
+ "serde",
+ "serde_json",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "ide-mirror-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-mirror",
+ "libfuzzer-sys",
+]
+
+[[package]]
 name = "ide-net"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -1450,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "ide-opencode"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "base64 0.23.1",
  "ide-agent-core",
@@ -1494,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "ide-process"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1518,7 +1542,7 @@ dependencies = [
 
 [[package]]
 name = "ide-project"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "grep-matcher",
  "grep-regex",
@@ -1531,6 +1555,45 @@ dependencies = [
  "serde_json",
  "splat-i18n",
  "unicode-normalization",
+]
+
+[[package]]
+name = "ide-project-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-project",
+ "libfuzzer-sys",
+]
+
+[[package]]
+name = "ide-remote"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "ide-core",
+ "ide-process",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-restore"
+version = "1.0.0"
+dependencies = [
+ "ide-core",
+ "ide-remote",
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-restore-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-restore",
+ "libfuzzer-sys",
 ]
 
 [[package]]
@@ -1554,8 +1617,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-suggest"
+version = "1.0.0"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "libc",
+ "memchr",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "ide-suggest-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-suggest",
+ "libfuzzer-sys",
+]
+
+[[package]]
+name = "ide-terminal"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "ide-core",
+ "ide-vt",
+ "ide-workspace-hack",
+ "libc",
+ "polling",
+]
+
+[[package]]
+name = "ide-terminal-config"
+version = "1.0.0"
+dependencies = [
+ "ide-core",
+ "ide-workspace-hack",
+ "serde",
+]
+
+[[package]]
+name = "ide-terminal-fuzz-targets"
+version = "0.0.0"
+dependencies = [
+ "ide-terminal",
+ "libfuzzer-sys",
+]
+
+[[package]]
 name = "ide-thread"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1565,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-common"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1581,8 +1695,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-ui-terminal"
+version = "1.0.0"
+dependencies = [
+ "block2",
+ "ide-core",
+ "ide-suggest",
+ "ide-terminal",
+ "ide-terminal-config",
+ "ide-ui-common",
+ "ide-ui-terminal-render",
+ "ide-vim",
+ "ide-workspace-hack",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "splat-decoder",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-ui-terminal-fuzz"
+version = "0.0.0"
+dependencies = [
+ "ide-ui-terminal",
+ "libfuzzer-sys",
+]
+
+[[package]]
+name = "ide-ui-terminal-render"
+version = "1.0.0"
+dependencies = [
+ "block2",
+ "ide-core",
+ "ide-terminal",
+ "ide-terminal-config",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-text",
+ "objc2-foundation",
+ "objc2-metal",
+ "objc2-quartz-core",
+]
+
+[[package]]
 name = "ide-vim"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "ide-workspace-hack",
  "modalkit",
@@ -1591,8 +1755,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-vt"
+version = "1.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "ide-workspace-hack",
+ "libc",
+ "memchr",
+ "miniz_oxide 0.9.1",
+ "read-fonts",
+ "regex",
+ "serde_json",
+ "unicode-width",
+]
+
+[[package]]
 name = "ide-workspace-hack"
-version = "1.0.10"
+version = "1.0.0"
 dependencies = [
  "aho-corasick",
  "base64 0.23.1",
@@ -1649,7 +1828,6 @@ dependencies = [
  "syn 3.0.10",
  "thiserror",
  "toml_datetime",
- "toml_edit",
  "toml_parser",
  "toml_writer",
  "ureq",
@@ -3550,124 +3728,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "term-config"
-version = "1.0.10"
-dependencies = [
- "ide-core",
- "ide-workspace-hack",
- "serde",
- "toml",
- "toml_edit",
-]
-
-[[package]]
-name = "term-render"
-version = "1.0.10"
-dependencies = [
- "block2",
- "ide-core",
- "ide-workspace-hack",
- "objc2",
- "objc2-app-kit",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-text",
- "objc2-foundation",
- "objc2-metal",
- "objc2-quartz-core",
- "term-config",
- "term-session",
-]
-
-[[package]]
-name = "term-session"
-version = "1.0.10"
-dependencies = [
- "base64 0.23.1",
- "ide-core",
- "ide-workspace-hack",
- "libc",
- "polling",
- "term-vt",
-]
-
-[[package]]
-name = "term-session-fuzz"
-version = "0.0.0"
-dependencies = [
- "libfuzzer-sys",
- "term-session",
-]
-
-[[package]]
-name = "term-suggest"
-version = "1.0.10"
-dependencies = [
- "ide-core",
- "ide-workspace-hack",
- "libc",
- "memchr",
- "rusqlite",
- "serde",
- "serde_json",
- "toml",
-]
-
-[[package]]
-name = "term-suggest-fuzz"
-version = "0.0.0"
-dependencies = [
- "libfuzzer-sys",
- "term-suggest",
-]
-
-[[package]]
-name = "term-ui"
-version = "1.0.10"
-dependencies = [
- "block2",
- "ide-core",
- "ide-ui-common",
- "ide-vim",
- "ide-workspace-hack",
- "libc",
- "objc2",
- "objc2-app-kit",
- "objc2-core-graphics",
- "objc2-foundation",
- "objc2-quartz-core",
- "splat-decoder",
- "splat-i18n",
- "term-config",
- "term-render",
- "term-session",
- "term-suggest",
-]
-
-[[package]]
-name = "term-ui-fuzz"
-version = "0.0.0"
-dependencies = [
- "libfuzzer-sys",
- "term-ui",
-]
-
-[[package]]
-name = "term-vt"
-version = "1.0.10"
-dependencies = [
- "base64 0.23.1",
- "ide-workspace-hack",
- "libc",
- "memchr",
- "miniz_oxide 0.9.1",
- "read-fonts",
- "regex",
- "serde_json",
- "unicode-width",
-]
-
-[[package]]
 name = "textwrap"
 version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3793,21 +3853,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "toml_edit"
-version = "0.25.21+spec-1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
-dependencies = [
- "indexmap 2.14.2",
- "serde_core",
- "serde_spanned",
- "toml_datetime",
- "toml_parser",
- "toml_writer",
- "winnow",
 ]
 
 [[package]]

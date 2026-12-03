@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSBackgroundStyle, NSBezierPath, NSColor, NSTableCellView, NSTableRowView,
-    NSTableViewSelectionHighlightStyle, NSUserInterfaceLayoutDirection, NSView,
+    NSAccessibility, NSBackgroundStyle, NSBezierPath, NSColor, NSOutlineView, NSTableCellView, NSTableRowView,
+    NSTableViewSelectionHighlightStyle, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutDirection, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 
 use ide_ui_common::ui_size::scaled;
-use ide_ui_common::util::guarded;
+use ide_ui_common::util::{guarded, ns};
 
 /// The width of one lane.
 const LANE: f64 = 12.0;
@@ -22,7 +22,7 @@ const LINE_WIDTH: f64 = 1.5;
 pub(crate) use ide_git::panel::GraphRow;
 
 /// The colour of lane colour `index`: the accent colour first, then system colours that keep their contrast in
-/// light and dark mode (E66).
+/// light and dark mode.
 fn lane_color(index: usize) -> Retained<NSColor> {
     match index % 8 {
         0 => NSColor::controlAccentColor(),
@@ -138,6 +138,8 @@ pub(crate) fn lane() -> f64 {
 }
 
 /// How far a selection keeps from the list's edges, and how round its corners are, as the source list draws it.
+/// The identifier the outline keeps row views under for reuse.
+const ROW_ID: &str = "git.row";
 const SELECTION_INSET: f64 = 10.0;
 const SELECTION_RADIUS: f64 = 5.0;
 /// How far a selection reaches past a cell that begins closer to the edge than `SELECTION_INSET`.
@@ -167,14 +169,14 @@ define_class!(
         fn set_selected(&self, selected: bool) {
             // SAFETY: The superclass's own setter, with its signature.
             let _: () = unsafe { msg_send![super(self), setSelected: selected] };
-            self.restyle();
+            guarded((), || self.restyle());
         }
 
         #[unsafe(method(setEmphasized:))]
         fn set_emphasized(&self, emphasized: bool) {
             // SAFETY: The superclass's own setter, with its signature.
             let _: () = unsafe { msg_send![super(self), setEmphasized: emphasized] };
-            self.restyle();
+            guarded((), || self.restyle());
         }
 
         #[unsafe(method(drawBackgroundInRect:))]
@@ -198,9 +200,19 @@ define_class!(
 );
 
 impl GraphRowView {
-    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<GraphRowView> {
-        // SAFETY: NSView's designated initializer, called once on the newly allocated object.
-        unsafe { msg_send![GraphRowView::alloc(mtm), initWithFrame: NSRect::ZERO] }
+    /// A row view for `outline`: one it keeps for reuse, else a new one.
+    pub(crate) fn kept(outline: &NSOutlineView) -> Retained<NSTableRowView> {
+        let identifier = ns(ROW_ID);
+        // SAFETY: Without an owner no nib is loaded; the outline only hands back a view it keeps for reuse.
+        let kept = unsafe { outline.makeViewWithIdentifier_owner(&identifier, None) }
+            .and_then(|view| view.downcast::<NSTableRowView>().ok());
+        kept.unwrap_or_else(|| {
+            // SAFETY: NSView's designated initializer, called once on the newly allocated object.
+            let row: Retained<GraphRowView> =
+                unsafe { msg_send![GraphRowView::alloc(outline.mtm()), initWithFrame: NSRect::ZERO] };
+            row.setIdentifier(Some(&identifier));
+            Retained::into_super(row)
+        })
     }
 
     /// Redraws the selection and hands the cells the background they stand on, which AppKit does only for a row with

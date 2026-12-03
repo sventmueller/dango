@@ -1,0 +1,13 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annulla";
+"Alle einklappen" = "Comprimi tutto";
+"Daneben öffnen" = "Apri a lato";
+"Darunter öffnen" = "Apri sotto";
+"Dateien" = "File";
+"Im Bereich {}: {}" = "Nell’area {}: {}";
+"In neuem Tab öffnen" = "Apri in un nuovo pannello";
+"Leerer Bereich" = "Area vuota";
+"Neue Datei …" = "Nuovo file…";
+"Neuer Ordner …" = "Nuova cartella…";
+"OK" = "OK";
+"Löschen" = "Elimina";

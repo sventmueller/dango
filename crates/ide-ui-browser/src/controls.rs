@@ -63,7 +63,7 @@ impl Controls {
         row.setSpacing(ide_ui_common::style::space::XXS);
         row.setEdgeInsets(NSEdgeInsets {
             top: 5.0,
-            left: 8.0,
+            left: super::host::host().leading_inset(),
             bottom: 5.0,
             right: 8.0,
         });

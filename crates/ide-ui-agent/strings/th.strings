@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "ที่อยู่หลังจากลงชื่อเข้า";
 "Agenten" = "เอเจนต์";
 "Agenten verwalten …" = "จัดการเอเจนต์…";
-"Aktivität" = "กิจกรรม";
 "Aktualisieren" = "รีเฟรช";
 "Alle meine Projekte" = "โปรเจ็กต์ทั้งหมดของฉัน";
 "Alle {} Zeilen zeigen" = "แสดงทั้ง {} บรรทัด";
@@ -235,7 +234,6 @@
 "Gedacht" = "คิดแล้ว";
 "Gedacht · {}" = "คิดแล้ว · {}";
 "Gedächtnis und Anweisungen" = "ความจำและคำชี้แจง";
-"Gerade läuft nichts." = "ไม่มีสิ่งใดทำงานอยู่";
 "Gestoppt" = "หยุดแล้ว";
 "Gestoppt in der Aktivität" = "หยุดในกิจกรรม";
 "Gestoppt mit Esc" = "หยุดด้วย Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "โปรแกรมบน Mac เครื่องนี้";
 "Projekt" = "โปรเจ็กต์";
 "Projekt (.mcp.json)" = "โปรเจ็กต์ (.mcp.json)";
-"Prozesse" = "กระบวนการ";
 "Prüfen" = "ตรวจทาน";
 "Reasoning: {}" = "การคิด: {}";
 "Regel" = "กฎ";

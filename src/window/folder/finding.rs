@@ -1,10 +1,9 @@
 //! Finding in a window's folder: Open Quickly, the project search, the call and type hierarchies, and the files panel's
 //! tree they reveal into.
 
-use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 
-use crate::window::{Panel, WindowController, files::FileTree, quick_open::QuickOpenPanel};
+use crate::window::{Panel, WindowController, quick_open::QuickOpenPanel};
 
 impl WindowController {
     pub(in crate::window) fn show_quick_open(&self, query: &str) {
@@ -60,10 +59,5 @@ impl WindowController {
         if let Some(quick_open) = workspace.as_ref().and_then(|p| p.quick_open()) {
             quick_open.query(query, limit, answer);
         }
-    }
-
-    /// The outline view of the folder tree, for its context menu.
-    pub(in crate::window) fn file_tree_view(&self) -> Option<Retained<objc2_app_kit::NSOutlineView>> {
-        self.ivars().folder.files.borrow().as_ref().map(FileTree::outline)
     }
 }

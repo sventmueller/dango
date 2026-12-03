@@ -330,6 +330,7 @@
 - ‏macOS 14 ואילך עם Xcode Command Line Tools (`xcode-select --install`); אין צורך ב-Xcode עצמו.
 - ‏Rust כפי ש-`rust-toolchain.toml` מציין. ה-`rust` של Homebrew בונה למעבד של Mac זה; הבנייה האוניברסלית של גרסה דורשת rustup עם היעדים `aarch64-apple-darwin` ו-`x86_64-apple-darwin`.
 - עותקים של [splat](https://github.com/sventmueller/splat) ושל [lowspeak](https://github.com/sventmueller/lowspeak) לצד העותק הזה (‎`../splat`, ‎`../lowspeak`), כל אחד ב-Branch `main` שלו; ה-Workspace לוקח מהם Crates לפי נתיב.
+- אין צורך בעותק של [tapa](https://github.com/sventmueller/tapa) לצד זה (`../tapa`); אם יש כזה, `make check` בודק גם ש-Tapa עדיין נבנה עם ה-crates ששתי האפליקציות חולקות.
 - ‏cmake, לכל בנייה עם הכתבה (`make run`, `make build`, `make release`), שבונה את whisper.cpp. `make check` בונה בלעדיו.
 
 | פקודה | מה היא עושה |

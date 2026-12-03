@@ -1,32 +1,51 @@
-//! The branch beside the window's title: a pull-down with what the Git panel's branch popup offers, hidden where git
-//! does not run.
+//! The branch in the window's toolbar: a pull-down with what the Git panel's branch popup offers, with a new
+//! worktree where the app offers one, hidden where git does not run.
 
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::NSObjectProtocol;
-use objc2::{MainThreadOnly, sel};
-use objc2_app_kit::{NSBezelStyle, NSMenuItem, NSPopUpButton, NSToolbarItem};
-use objc2_foundation::{NSCopying, NSPoint, NSRect, NSSize};
+use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{NSBezelStyle, NSMenu, NSMenuDelegate, NSMenuItem, NSPopUpButton, NSToolbarItem};
+use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::model::Phase;
 use super::panel::GitPanel;
-use ide_ui_common::util::{ns, symbol};
+use ide_ui_common::util::{guarded, ns, symbol};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
-
-/// The identifier of the branch's toolbar item.
-pub const TOOLBAR_ID: &str = "ide.branch";
 
 pub(super) struct Shown {
     item: Weak<NSToolbarItem>,
     popup: Weak<NSPopUpButton>,
     controller: Workspace,
+    /// What fills the pull-down's branches as it opens, which the menu holds weakly.
+    _menu: Retained<BranchMenu>,
 }
 
-/// The toolbar item of `controller`'s window, filled from its Git panel once that read the repository.
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and `BranchMenu` does not implement Drop.
+    /// The delegate of a toolbar's branch pull-down: lists the branches of its workspace's panel as it opens.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDEGitBranchMenu"]
+    #[ivars = Workspace]
+    pub(super) struct BranchMenu;
+
+    unsafe impl NSObjectProtocol for BranchMenu {}
+
+    unsafe impl NSMenuDelegate for BranchMenu {
+        #[unsafe(method(menuNeedsUpdate:))]
+        fn menu_needs_update(&self, menu: &NSMenu) {
+            guarded((), || fill(*self.ivars(), menu));
+        }
+    }
+);
+
+/// The toolbar item of `controller`'s window, filled from the workspace's Git panel once that read the repository; a
+/// panel that reads on demand reads it for the item if nothing else asked for it yet, without building its views.
 pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSToolbarItem> {
     let controller = &controller.as_workspace();
     let mtm = controller.mtm();
-    let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), &ns(TOOLBAR_ID));
+    let item = NSToolbarItem::initWithItemIdentifier(NSToolbarItem::alloc(mtm), &ns(crate::host::style().toolbar_id));
     let popup = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(mtm),
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(120.0, 24.0)),
@@ -38,15 +57,25 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
     item.setView(Some(&popup));
     item.setLabel(&ns(t("Branch")));
     item.setToolTip(Some(&ns(t("Branch wechseln oder anlegen"))));
-    let state = crate::host::state();
-    state.toolbar_items.borrow_mut().push(Shown {
+    // SAFETY: NSObject's initializer, called once on the newly allocated object.
+    let menu: Retained<BranchMenu> = unsafe { msg_send![super(BranchMenu::alloc(mtm).set_ivars(*controller)), init] };
+    if let Some(own) = popup.menu() {
+        own.setDelegate(Some(ProtocolObject::from_ref(&*menu)));
+    }
+    crate::host::state().toolbar_items.borrow_mut().push(Shown {
         item: Weak::from(&*item),
         popup: Weak::from(&*popup),
         controller: *controller,
+        _menu: menu,
     });
-    match state.panels.of(*controller) {
-        Some(panel) => panel.refresh_toolbar_in(&state),
-        None => set_hidden(&item, true),
+    set_hidden(&item, true);
+    let panel = if crate::host::style().on_demand {
+        GitPanel::attach(controller)
+    } else {
+        super::panel::of(controller)
+    };
+    if let Some(panel) = panel {
+        panel.refresh_toolbar();
     }
     item
 }
@@ -60,16 +89,48 @@ fn set_hidden(item: &NSToolbarItem, hidden: bool) {
     }
 }
 
-impl GitPanel {
-    /// Puts the branch and the branch popup's choices into the toolbar items of the panel's window.
-    pub(crate) fn refresh_toolbar(&self) {
-        self.refresh_toolbar_in(&crate::host::state());
-    }
+/// Whether the branch of `controller`'s workspace shows in the toolbar of a window in front on screen.
+pub(crate) fn shows_branch(controller: Workspace) -> bool {
+    crate::host::state()
+        .toolbar_items
+        .borrow()
+        .iter()
+        .filter(|shown| shown.controller == controller)
+        .filter_map(|shown| shown.popup.load())
+        .any(|popup| {
+            popup
+                .window()
+                .is_some_and(|window| ide_ui_common::util::window_in_front(&window))
+        })
+}
 
-    /// Puts the branch and the branch popup's choices into the toolbar items of the panel's window that `state` keeps.
-    fn refresh_toolbar_in(&self, state: &crate::host::State) {
+/// Puts the branches of `controller`'s panel below the head of the pull-down `menu` that is about to open; it stays as
+/// it is while they are the same, as AppKit asks again while an item is being chosen.
+fn fill(controller: Workspace, menu: &NSMenu) {
+    let Some(panel) = super::panel::of(&controller) else {
+        return;
+    };
+    let items = panel.branch_items();
+    let look = |item: &NSMenuItem| (item.title().to_string(), item.state(), item.isEnabled());
+    let wanted: Vec<_> = items.iter().map(|item| look(item)).collect();
+    let shown: Vec<_> = menu.itemArray().iter().skip(1).map(|item| look(&item)).collect();
+    if shown == wanted {
+        return;
+    }
+    while menu.numberOfItems() > 1 {
+        menu.removeItemAtIndex(1);
+    }
+    for item in &items {
+        menu.addItem(item);
+    }
+}
+
+impl GitPanel {
+    /// Puts the branch into the toolbar items of the panel's workspace; their choices come as they open.
+    pub(crate) fn refresh_toolbar(&self) {
         let Some(controller) = self.controller() else { return };
         let shown: Vec<(Retained<NSToolbarItem>, Retained<NSPopUpButton>)> = {
+            let state = crate::host::state();
             let mut shown = state.toolbar_items.borrow_mut();
             shown.retain(|s| s.item.load().is_some() && s.controller.is_open());
             shown
@@ -92,26 +153,17 @@ impl GitPanel {
             };
             (state.phase == Phase::Ready, title)
         };
-        let choices: Vec<Retained<NSMenuItem>> = if ready {
-            self.ui().branch.itemArray().to_vec()
-        } else {
-            Vec::new()
-        };
         for (item, popup) in shown {
             set_hidden(&item, !ready);
             if !ready {
                 continue;
             }
-            popup.removeAllItems();
             let Some(menu) = popup.menu() else { continue };
+            menu.removeAllItems();
             let head = NSMenuItem::new(self.mtm());
             head.setTitle(&ns(&title));
             head.setImage(symbol("arrow.triangle.branch", t("Branch")).as_deref());
             menu.addItem(&head);
-            for choice in &choices {
-                let copy: Retained<NSMenuItem> = choice.copy();
-                menu.addItem(&copy);
-            }
             ide_ui_common::util::set_label(&popup, Some(&tf("{}: {}", &[t("Branch"), &title])));
         }
     }

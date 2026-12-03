@@ -1,0 +1,13 @@
+/* Traditional Chinese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "取消";
+"Alle einklappen" = "全部收合";
+"Daneben öffnen" = "在旁邊打開";
+"Darunter öffnen" = "在下方打開";
+"Dateien" = "檔案";
+"Im Bereich {}: {}" = "在窗格 {} 中：{}";
+"In neuem Tab öffnen" = "在新標籤頁中打開";
+"Leerer Bereich" = "空白窗格";
+"Neue Datei …" = "新增檔案…";
+"Neuer Ordner …" = "新增檔案夾…";
+"OK" = "好";
+"Löschen" = "刪除";

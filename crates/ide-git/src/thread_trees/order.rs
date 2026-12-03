@@ -191,7 +191,7 @@ pub fn remove(
     let copy = tree
         .path
         .is_dir()
-        .then(|| main.git().discover(&tree.path).ok())
+        .then(|| main.git().discover(&tree.path, main.policy()).ok())
         .flatten()
         .filter(|copy| copy.common_dir() == main.common_dir());
     let checkpoints = Checkpoints::for_repository(copy.as_ref().unwrap_or(main));

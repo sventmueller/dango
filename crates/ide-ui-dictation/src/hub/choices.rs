@@ -1,34 +1,41 @@
-//! The dictation choices in the app's own settings (E103): mode, models, language, post-processing, microphone and
-//! vocabulary, which lowspeak's pipeline reads at the start of each dictation. Lowspeak's own choices are taken over
-//! once, when the user agrees.
+//! The dictation choices as an app's settings keep them: mode, models, language, post-processing, microphone and
+//! vocabulary, which lowspeak's pipeline takes from the app's `Host` at the start of each dictation.
 
-use ide_core::settings::{Key, Settings};
 use lowspeak::config::settings::{ChosenMicrophone, Settings as Engine};
 use lowspeak::config::vocabulary;
 use lowspeak::dictation::Choices;
 use lowspeak::models::{Language, LocalModel, OnlineModel, PostProcessingMode, TranscriptionMode};
 use serde::{Deserialize, Serialize};
 
-/// The choices as the settings file keeps them: lowspeak's stored names, so a name a later lowspeak drops falls back
-/// to its default instead of making the whole entry unreadable.
+/// The choices under lowspeak's stored names, so a name a later lowspeak drops falls back to its default instead of
+/// making the whole entry unreadable.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-pub(crate) struct Stored {
-    pub(crate) mode: String,
-    pub(crate) local_model: String,
-    pub(crate) online_model: String,
-    pub(crate) language: String,
-    pub(crate) post_processing: String,
+pub struct Stored {
+    /// `online` or `local`.
+    pub mode: String,
+    /// The local Whisper or Parakeet model.
+    pub local_model: String,
+    /// The online model of OpenAI or Groq.
+    pub online_model: String,
+    /// The spoken language, `auto` to detect it.
+    pub language: String,
+    /// What a language model does with the text afterwards.
+    pub post_processing: String,
+    /// The chosen input device; `None` for the system's default.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) microphone: Option<Microphone>,
-    pub(crate) vocabulary: Vec<String>,
+    pub microphone: Option<Microphone>,
+    /// Words the transcription spells as written here.
+    pub vocabulary: Vec<String>,
 }
 
 /// A chosen input device: CoreAudio's UID and the name shown while it is not connected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Microphone {
-    pub(crate) id: String,
-    pub(crate) name: String,
+pub struct Microphone {
+    /// CoreAudio's UID.
+    pub id: String,
+    /// The device's name.
+    pub name: String,
 }
 
 impl Default for Stored {
@@ -37,17 +44,8 @@ impl Default for Stored {
     }
 }
 
-/// The app's dictation choices.
-pub(crate) const DICTATION: Key<Stored> = Key::user("dictation", ide_core::settings::Sharing::Shared, Stored::default);
-
-/// Lowspeak's choices were offered for taking over and the user answered; the offer does not come again.
-pub(crate) const LOWSPEAK_OFFERED: Key<bool> =
-    Key::user("dictationLowspeakOffered", ide_core::settings::Sharing::PerMac, || {
-        false
-    });
-
 /// Lowspeak's defaults, which are the app's until the user chooses.
-pub(crate) fn defaults() -> Choices {
+pub fn defaults() -> Choices {
     Choices {
         settings: Engine {
             mode: TranscriptionMode::Online,
@@ -106,48 +104,9 @@ impl From<&Stored> for Choices {
     }
 }
 
-/// The choices in `settings`.
-pub fn in_settings(settings: &Settings) -> Choices {
-    Choices::from(&settings.get(&DICTATION))
-}
-
-/// The app's choices as the settings file has them now.
-pub fn current() -> Choices {
-    in_settings(&Settings::load_user())
-}
-
-/// Changes the app's choices with `change` and writes them.
-pub fn change(change: impl FnOnce(&mut Choices)) -> std::io::Result<()> {
-    let mut settings = Settings::load_user();
-    let mut choices = in_settings(&settings);
-    change(&mut choices);
-    settings.set(&DICTATION, &Stored::from(&choices))
-}
-
-/// Whether Lowspeak's choices wait to be offered: the user never answered, and Lowspeak has some other than its
-/// defaults, which are the app's too.
-pub fn lowspeak_offer(settings: &Settings, lowspeak: &Choices) -> bool {
-    !settings.get(&LOWSPEAK_OFFERED) && *lowspeak != defaults()
-}
-
-/// Answers the offer: `take` copies Lowspeak's choices into the app's settings.
-pub fn answer_offer(settings: &mut Settings, lowspeak: &Choices, take: bool) -> std::io::Result<()> {
-    if take {
-        settings.set(&DICTATION, &Stored::from(lowspeak))?;
-    }
-    settings.set(&LOWSPEAK_OFFERED, &true)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A folder of its own and the settings file in it.
-    fn scratch(name: &str) -> (ide_core::testing::Scratch, std::path::PathBuf) {
-        let dir = ide_core::testing::scratch(&format!("dictation-choices-{name}"));
-        let path = dir.join("settings.json");
-        (dir, path)
-    }
 
     fn lowspeaks() -> Choices {
         let mut choices = defaults();
@@ -164,43 +123,30 @@ mod tests {
 
     #[test]
     fn nothing_stored_gives_lowspeaks_defaults_and_what_is_stored_comes_back() {
-        let (_dir, path) = scratch("roundtrip");
-        let mut settings = Settings::load(path.clone());
-        assert_eq!(in_settings(&settings), defaults());
-        settings.set(&DICTATION, &Stored::from(&lowspeaks())).unwrap();
-        assert_eq!(in_settings(&Settings::load(path)), lowspeaks());
+        assert_eq!(Choices::from(&Stored::default()), defaults());
+        assert_eq!(Choices::from(&Stored::from(&lowspeaks())), lowspeaks());
     }
 
     #[test]
-    fn an_unknown_name_falls_back_alone_and_the_vocabulary_is_cleaned() {
-        let (_dir, path) = scratch("unknown");
-        std::fs::write(
-            &path,
-            r#"{"dictation": {"mode": "local", "localModel": "telepathy", "language": "de",
-                "vocabulary": ["Postgres", "postgres", "<x>"]}}"#,
-        )
-        .unwrap();
-        let choices = in_settings(&Settings::load(path));
+    fn an_unknown_or_empty_name_falls_back_alone_and_the_vocabulary_is_cleaned() {
+        let choices = Choices::from(&Stored {
+            mode: "local".into(),
+            local_model: "telepathy".into(),
+            online_model: String::new(),
+            language: "de".into(),
+            post_processing: String::new(),
+            microphone: Some(Microphone {
+                id: String::new(),
+                name: "Headset".into(),
+            }),
+            vocabulary: vec!["Postgres".into(), "postgres".into(), "<x>".into()],
+        });
         assert_eq!(choices.settings.mode, TranscriptionMode::Local);
         assert_eq!(choices.settings.local_model, LocalModel::LargeV3Turbo);
+        assert_eq!(choices.settings.online_model, defaults().settings.online_model);
         assert_eq!(choices.settings.language, Language::De);
+        assert_eq!(choices.settings.post_processing, defaults().settings.post_processing);
+        assert_eq!(choices.microphone, None);
         assert_eq!(choices.vocabulary, ["Postgres", "x"]);
-    }
-
-    #[test]
-    fn lowspeaks_choices_are_offered_once_and_only_when_they_differ_from_the_defaults() {
-        let (_dir, path) = scratch("offer");
-        let mut settings = Settings::load(path.clone());
-        assert!(!lowspeak_offer(&settings, &defaults()));
-        assert!(lowspeak_offer(&settings, &lowspeaks()));
-        answer_offer(&mut settings, &lowspeaks(), false).unwrap();
-        assert!(!lowspeak_offer(&settings, &lowspeaks()));
-        assert_eq!(in_settings(&settings), defaults());
-
-        let (_dir, path) = scratch("offer-taken");
-        let mut settings = Settings::load(path);
-        answer_offer(&mut settings, &lowspeaks(), true).unwrap();
-        assert!(!lowspeak_offer(&settings, &lowspeaks()));
-        assert_eq!(in_settings(&settings), lowspeaks());
     }
 }

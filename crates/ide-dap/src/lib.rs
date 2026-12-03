@@ -22,6 +22,9 @@
 //! [`current_program`] take that decision as an argument and refuse without it. With the feature `testing`,
 //! `fake::Script` is an adapter without a process, for tests and the self-test.
 //!
+//! In a remote workspace the adapter and the program run on the server and the paths cross both ways ([`There`],
+//! [`prepare_there`], E216); the panel and the breakpoints stay here.
+//!
 //! [`model`] is what the app's debugger panel decides without a window (E98): its sessions, the selected frame,
 //! breakpoints, the inspector, consoles and which commands can run, with the effects the controller carries out.
 //! [`kept`] is what a project keeps of it between launches, in its layout file beside the window tabs.
@@ -56,6 +59,7 @@ pub mod replay;
 mod session;
 #[cfg(test)]
 mod stub_tests;
+mod there;
 mod types;
 
 pub use adapter::{Adapter, AdapterKind, free_port};
@@ -69,6 +73,7 @@ pub use launch::{ConfigError, Entry, LaunchConfig, LaunchError, Variables, launc
 pub use prepare::{StartError, prepare, start};
 pub use processes::{Process, processes};
 pub use session::{Event, Session, Setup, TerminalAnswer, stop_all, wait};
+pub use there::{There, current_program_there, prepare_there, processes_there, test_program_there};
 pub(crate) use types::Breakpoint;
 pub use types::{
     Capabilities, End, EndReason, EvaluateContext, Evaluation, ExceptionFilter, FrameId, Output, OutputCategory,

@@ -211,14 +211,14 @@ impl PredictionSettings {
         let chosen = provider::chosen();
         let index = Choice::ALL.iter().position(|c| *c == chosen.choice).unwrap_or(0);
         views.provider.selectItemAtIndex(isize::try_from(index).unwrap_or(0));
-        let remote = chosen.local().filter(|local| !model::loopback(&local.url));
+        let remote = chosen.local().filter(|local| !model::loopback(local.url()));
         views.about.setStringValue(&ns(&match (chosen.choice, remote) {
             (Choice::Off, _) => t("Ohne Anbieter macht der Editor keine Vorschläge beim Tippen.").to_string(),
             (Choice::Copilot, _) => t(
                 "Der Code geht an GitHub. Copilot braucht ein Abo; die kostenlose Stufe hat ein Kontingent.",
             )
             .to_string(),
-            (_, Some(local)) => tf("Der Code geht an {}.", &[&local.url]),
+            (_, Some(local)) => tf("Der Code geht an {}.", &[local.url()]),
             (Choice::Ollama | Choice::LmStudio, None) => t(
                 "Ein Fill-in-the-Middle-Modell auf diesem Mac: Der Code verlässt den Mac nicht. Tempo und Qualität hängen vom Modell ab.",
             )
@@ -227,12 +227,10 @@ impl PredictionSettings {
         let local = chosen.local().cloned();
         views.url.setEnabled(local.is_some());
         views.model.setEnabled(local.is_some());
-        views
-            .url
-            .setStringValue(&ns(local.as_ref().map_or("", |l| l.url.as_str())));
+        views.url.setStringValue(&ns(local.as_ref().map_or("", |l| l.url())));
         views
             .model
-            .setStringValue(&ns(local.as_ref().map_or("", |l| l.model.as_str())));
+            .setStringValue(&ns(local.as_ref().map_or("", |l| l.model())));
         views.exclude.setStringValue(&ns(&chosen.exclude.join(", ")));
         views.off_for.setStringValue(&ns(&if chosen.off_for.is_empty() {
             t("Alle an; die Statusleiste des Editors schaltet eine Sprache aus.").to_string()
@@ -307,7 +305,7 @@ impl PredictionSettings {
     fn fill_model_note(&self) {
         let Some(views) = self.ivars().views.get() else { return };
         let chosen = provider::chosen();
-        let model = chosen.local().map(|l| l.model.clone()).unwrap_or_default();
+        let model = chosen.local().map(|l| l.model().to_string()).unwrap_or_default();
         let note = if chosen.local().is_none() {
             String::new()
         } else if model.trim().is_empty() {
@@ -348,10 +346,10 @@ impl PredictionSettings {
 
     fn store_local(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let local = Local {
-            url: views.url.stringValue().to_string().trim().to_string(),
-            model: views.model.stringValue().to_string().trim().to_string(),
-        };
+        let local = Local::new(
+            views.url.stringValue().to_string().trim(),
+            views.model.stringValue().to_string().trim(),
+        );
         let key = match provider::chosen().choice {
             Choice::Ollama => &model::OLLAMA,
             Choice::LmStudio => &model::LM_STUDIO,
@@ -389,8 +387,8 @@ impl PredictionSettings {
         let choice = chosen.choice;
         let started = crate::util::spawn("prediction-models", move || {
             let models = match choice {
-                Choice::Ollama => ide_predict::fim::Ollama::models(&local.url),
-                _ => ide_predict::fim::LmStudio::models(&local.url),
+                Choice::Ollama => ide_predict::fim::Ollama::models(local.url()),
+                _ => ide_predict::fim::LmStudio::models(local.url()),
             };
             crate::util::main_soon(move || {
                 let Some(this) = crate::context::app().settings().prediction.shown.borrow().clone() else {

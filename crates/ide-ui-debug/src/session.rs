@@ -5,7 +5,7 @@
 use ide_core::explain::Explained;
 use ide_ui_common::{
     workbench::Inspector,
-    workspace_host::{Notices, Tabs, Trust},
+    workspace_host::{Notices, Tabs},
 };
 use std::time::Duration;
 
@@ -21,6 +21,7 @@ use super::console::ConsoleTab;
 use super::controller::Link;
 use super::model::session::{Caps, Origin, Session as Shown};
 use super::panel::{DebugPanel, with_panel};
+use super::there::Place;
 use ide_ui_common::util::main_soon;
 
 /// Where a session's events go, on the thread its adapter reports on.
@@ -42,7 +43,7 @@ const ATTACH_TAG: isize = -2;
 impl DebugPanel {
     /// Whether a session can start now: in a trusted folder, while no other is being started.
     pub(crate) fn can_start(&self) -> bool {
-        self.controller().is_some_and(|c| c.is_trusted()) && self.ivars().links.borrow().starting.is_none()
+        Place::of(self).allowed() && self.ivars().links.borrow().starting.is_none()
     }
 
     /// Whether the window has a debug console.
@@ -75,11 +76,20 @@ impl DebugPanel {
     /// Reads the configurations of `launch.json` and offers them with "debug the current program" and attaching.
     pub(crate) fn load_configurations(&self) {
         self.ivars().configured.set(true);
-        let trusted = self.controller().is_some_and(|c| c.is_trusted());
-        let variables = ide_dap::Variables {
-            workspace_folder: self.root().to_path_buf(),
-            env: ide_ui_common::workspace_host::environment(std::time::Duration::ZERO),
-            ..ide_dap::Variables::default()
+        let trusted = Place::of(self).allowed();
+        // In a remote workspace the configurations name the folder there, and no variable of this Mac goes there.
+        let variables = match Place::of(self).server() {
+            Some(server) => ide_dap::Variables {
+                workspace_folder: server
+                    .there(self.root())
+                    .map_or_else(|| self.root().to_path_buf(), |folder| folder.components().collect()),
+                ..ide_dap::Variables::default()
+            },
+            None => ide_dap::Variables {
+                workspace_folder: self.root().to_path_buf(),
+                env: ide_ui_common::workspace_host::environment(std::time::Duration::ZERO),
+                ..ide_dap::Variables::default()
+            },
         };
         let (entries, problem) = match ide_dap::launch_configs(self.root(), trusted, &variables) {
             Ok(entries) => (entries, None),
@@ -176,18 +186,37 @@ impl DebugPanel {
         let name = file
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        self.begin(name, Origin::Launched, move |adapters, root, trusted, cancel, line| {
-            ide_dap::current_program(adapters, root, trusted, &file, &language, cancel, line)
+        self.begin(
+            name,
+            Origin::Launched,
+            move |adapters, root, server, trusted, cancel, line| {
+                match server {
+                    Some(server) => {
+                        ide_dap::current_program_there(adapters, server, trusted, root, &file, &language, cancel, line)
+                    }
+                    None => ide_dap::current_program(adapters, root, trusted, &file, &language, cancel, line),
+                }
                 .map_err(|e| Explained::of(&e))
-        });
+            },
+        );
     }
 
     /// Debugs one test of the Tests panel (B27), named `name`, with what `program` needs to run.
     pub(crate) fn debug_test(&self, name: String, program: ide_dap::TestProgram) {
         let title = name.clone();
-        self.begin(name, Origin::Launched, move |adapters, _root, trusted, cancel, line| {
-            ide_dap::test_program(adapters, trusted, &title, &program, cancel, line).map_err(|e| Explained::of(&e))
-        });
+        self.begin(
+            name,
+            Origin::Launched,
+            move |adapters, _root, server, trusted, cancel, line| {
+                match server {
+                    Some(server) => {
+                        ide_dap::test_program_there(adapters, server, trusted, &title, &program, cancel, line)
+                    }
+                    None => ide_dap::test_program(adapters, trusted, &title, &program, cancel, line),
+                }
+                .map_err(|e| Explained::of(&e))
+            },
+        );
     }
 
     pub(crate) fn start_config(&self, config: LaunchConfig) {
@@ -195,7 +224,7 @@ impl DebugPanel {
             Request::Launch => Origin::Launched,
             Request::Attach => Origin::Attached,
         };
-        self.begin(config.name.clone(), origin, move |_, _, _, _, _| Ok(config));
+        self.begin(config.name.clone(), origin, move |_, _, _, _, _, _| Ok(config));
     }
 
     /// Starts a session named `name` with the configuration `make` returns, off the main thread.
@@ -206,6 +235,7 @@ impl DebugPanel {
         make: impl FnOnce(
             &Adapters,
             &std::path::Path,
+            Option<&std::sync::Arc<dyn ide_dap::There>>,
             bool,
             &ide_lsp::Cancel,
             &mut dyn FnMut(&str),
@@ -214,12 +244,16 @@ impl DebugPanel {
         + 'static,
     ) {
         let (panel, root) = (self.id(), self.root().to_path_buf());
-        let trusted = self.controller().is_some_and(|c| c.is_trusted());
+        let (trusted, server) = (Place::of(self).allowed(), Place::of(self).server());
         self.launch(name, origin, move |setup, cancel, line, events| {
             let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
             let adapters = Adapters::new(Supervisor::global(), env);
-            let config = make(&adapters, &root, trusted, cancel, line)?;
-            let (adapter, config) = ide_dap::prepare(&adapters, &root, trusted, config, cancel, line).map_err(|e| {
+            let config = make(&adapters, &root, server.as_ref(), trusted, cancel, line)?;
+            let prepared = match &server {
+                Some(server) => ide_dap::prepare_there(&adapters, server, trusted, &root, config, cancel, line),
+                None => ide_dap::prepare(&adapters, &root, trusted, config, cancel, line),
+            };
+            let (adapter, config) = prepared.map_err(|e| {
                 if matches!(&e, StartError::Missing(m) if m.install == Some(ide_dap::Install::JsDebug)) {
                     main_soon(move || with_panel(panel, DebugPanel::offer_js_debug));
                 }
@@ -242,7 +276,11 @@ impl DebugPanel {
         + 'static,
     ) {
         if !self.can_start() {
-            if self.controller().is_some_and(|c| !c.is_trusted()) {
+            if Place::of(self).is_remote() && !Place::of(self).allowed() {
+                self.tell(t(
+                    "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst.",
+                ));
+            } else if !Place::of(self).allowed() {
                 self.tell(t(
                     "Debuggen startet Programme des Ordners und geht erst, wenn du ihm vertraust.",
                 ));
@@ -509,6 +547,7 @@ impl DebugPanel {
             Event::Ended(end) => {
                 self.forget_values();
                 self.ended(id, &end);
+                Place::of(self).ended_there();
                 Vec::new()
             }
             Event::BreakpointsSet {
@@ -610,11 +649,15 @@ impl DebugPanel {
 
     /// Lets the user pick a running process to attach to, in a sheet with a list; `then` gets its number.
     pub(crate) fn pick_process(&self, then: impl FnOnce(&DebugPanel, u32) + 'static) {
-        let panel = self.id();
+        let (panel, server) = (self.id(), Place::of(self).server());
         self.ivars().links.borrow_mut().picking = Some(Box::new(then));
         let listed = ide_ui_common::util::spawn("debug-processes", move || {
             let env = ide_ui_common::workspace_host::environment(ENVIRONMENT_WAIT);
-            let found = ide_dap::processes(Supervisor::global(), &env).unwrap_or_default();
+            let found = match server {
+                Some(server) => ide_dap::processes_there(&Adapters::new(Supervisor::global(), env), server.as_ref()),
+                None => ide_dap::processes(Supervisor::global(), &env),
+            }
+            .unwrap_or_default();
             main_soon(move || with_panel(panel, |p| super::sheets::show_processes(p, found)));
         });
         if let Err(why) = listed {

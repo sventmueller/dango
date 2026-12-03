@@ -330,6 +330,7 @@ Gerekenler:
 - Xcode Command Line Tools (`xcode-select --install`) ile macOS 14 veya üstü; Xcode’un kendisi gerekmez.
 - `rust-toolchain.toml` dosyasının belirttiği Rust. Homebrew’un `rust`’ı bu Mac’in işlemcisi için derler; bir sürümün evrensel derlemesi `aarch64-apple-darwin` ve `x86_64-apple-darwin` hedefleriyle rustup gerektirir.
 - Bu deponun yanında [splat](https://github.com/sventmueller/splat) ve [lowspeak](https://github.com/sventmueller/lowspeak) kopyaları (`../splat`, `../lowspeak`), her biri kendi `main` dalında; çalışma alanı onlardan crate’leri yol üzerinden alır.
+- Bunun yanında bir [tapa](https://github.com/sventmueller/tapa) checkout’u (`../tapa`) gerekmez; varsa `make check`, Tapa’nın iki uygulamanın paylaştığı crate’lerle hâlâ derlendiğini de denetler.
 - Dikte içeren her derleme (`make run`, `make build`, `make release`) için whisper.cpp’yi derleyen cmake. `make check` onsuz derler.
 
 | Komut | Ne yapar |

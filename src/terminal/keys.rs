@@ -5,9 +5,9 @@
 use std::ptr::NonNull;
 
 use block2::RcBlock;
+use ide_terminal_config::Chord;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSEvent, NSEventMask, NSWindow};
-use term_config::Chord;
 
 use super::commands::{self, Command};
 use crate::context::AppContext;
@@ -33,7 +33,7 @@ pub(crate) fn watch(cx: &AppContext) {
 /// Runs the terminal command whose shortcut `event` is, if the keyboard focus of `window` is in a terminal's pane;
 /// whether it did. The self-test's key presses go to the window past the monitor, so it reaches the shortcuts here.
 pub(crate) fn run_shortcut(cx: &AppContext, window: &NSWindow, event: &NSEvent) -> bool {
-    let Some(chord) = term_ui::chord_of(event) else {
+    let Some(chord) = ide_ui_terminal::chord_of(event) else {
         return false;
     };
     let named = cx

@@ -2,7 +2,7 @@
 //! shares, the system's monospaced face, ⌥ as Meta, and Tapa's switches with Tapa's defaults.
 
 use ide_core::settings::{Key, Settings, keys};
-use term_config::Config;
+use ide_terminal_config::Config;
 
 use crate::context::AppContext;
 
@@ -61,7 +61,7 @@ pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
         return;
     }
     cx.terminals().reload_config();
-    for view in term_ui::all_views() {
+    for view in ide_ui_terminal::all_views() {
         view.apply_config();
     }
 }

@@ -76,6 +76,40 @@ pub(crate) fn now(context: &AppContext) -> Rc<AgentChoices> {
     })
 }
 
+/// What the menus of `controller`'s window offer now: in a remote workspace the agents installed on its machine,
+/// whose stand-ins its connection wrote, without the own agent and threads in worktrees, which need the files here
+/// (E215); elsewhere [`now`].
+pub(crate) fn for_window(controller: &super::WindowController) -> Rc<AgentChoices> {
+    let choices = now(controller.context());
+    match crate::window::remote_of(controller) {
+        Some(remote) => Rc::new(there(&choices, &ide_ui_agent::agents(&remote.base))),
+        None => choices,
+    }
+}
+
+/// `choices` as a remote workspace whose machine has the agents `installed` offers them.
+fn there(choices: &AgentChoices, installed: &[ide_ui_agent::Agent]) -> AgentChoices {
+    let has = |name: &str| installed.iter().any(|agent| agent.name() == name);
+    AgentChoices {
+        unknown: choices.unknown,
+        claude: installed.contains(&Agent::Claude),
+        own: false,
+        presets: choices
+            .presets
+            .iter()
+            .map(|(name, _)| (name.clone(), has(name)))
+            .collect(),
+        installed_presets: choices
+            .presets
+            .iter()
+            .enumerate()
+            .filter(|(_, (name, _))| has(name))
+            .map(|(index, (name, _))| (index, name.clone()))
+            .collect(),
+        worktree: Vec::new(),
+    }
+}
+
 /// Reads the agents again on a thread of its own, for the menus' next opening.
 pub(crate) fn refresh(context: &AppContext) {
     let cache = &context.agent_choices();
@@ -100,5 +134,31 @@ pub(crate) fn refresh(context: &AppContext) {
     if let Err(why) = started {
         cache.reading.set(false);
         crate::diag::report("reading the agents", why);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_remote_workspace_offers_the_agents_of_its_machine_and_nothing_that_needs_the_files_here() {
+        let here = AgentChoices {
+            unknown: false,
+            claude: true,
+            own: true,
+            presets: vec![("Codex".into(), true), ("Gemini".into(), true)],
+            installed_presets: vec![(0, "Codex".into()), (1, "Gemini".into())],
+            worktree: vec![(Agent::Claude, true, true)],
+        };
+        let there = there(&here, &[Agent::Codex]);
+        assert!(!there.claude, "Claude is on this Mac only");
+        assert!(!there.own);
+        assert_eq!(
+            there.presets,
+            [("Codex".to_string(), true), ("Gemini".to_string(), false)]
+        );
+        assert_eq!(there.installed_presets, [(0, "Codex".to_string())]);
+        assert!(there.worktree.is_empty());
     }
 }

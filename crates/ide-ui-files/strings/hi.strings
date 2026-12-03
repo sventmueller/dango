@@ -1,0 +1,13 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "रद्द करें";
+"Alle einklappen" = "सभी फ़ोल्ड करें";
+"Daneben öffnen" = "बगल में खोलें";
+"Darunter öffnen" = "नीचे खोलें";
+"Dateien" = "फ़ाइलें";
+"Im Bereich {}: {}" = "फलक {} में : {}";
+"In neuem Tab öffnen" = "नए टैब में खोलें";
+"Leerer Bereich" = "खाली फलक";
+"Neue Datei …" = "नई फ़ाइल…";
+"Neuer Ordner …" = "नया फ़ोल्डर…";
+"OK" = "ठीक";
+"Löschen" = "डिलीट करें";

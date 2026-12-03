@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use dispatch2::MainThreadBound;
 use ide_core::main_soon;
+use ide_remote::Target;
 use ide_ui_common::alert::{Alert, Role, first};
 use ide_ui_common::util::ns;
 use objc2::MainThreadOnly;
@@ -12,7 +13,6 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSComboBox, NSSecureTextField, NSTextField, NSView, NSWindow};
 use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
-use term_remote::Target;
 
 use crate::host::host;
 use crate::remote::Shared;
@@ -48,7 +48,7 @@ pub(crate) fn ask(
     };
     let alert = Alert::new(mtm, heading)
         .informative(t(
-            "Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; Dateiliste und Git gibt es dort nicht.",
+            "Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht.",
         ))
         .accessory(&stack)
         .button(action, Role::Plain)

@@ -42,7 +42,7 @@ fn repository(scratch: &std::path::Path, worktree: &std::path::Path) -> ide_git:
     std::fs::create_dir_all(worktree).unwrap();
     std::fs::create_dir_all(scratch.join("home")).unwrap();
     let git = ide_git::Git::new(&ide_process::Supervisor::new(), git_env(&scratch.join("home")));
-    git.init(worktree).unwrap();
+    git.init(worktree, ide_git::Policy::Trusted).unwrap();
     git
 }
 
@@ -459,7 +459,7 @@ fn claude_hands_on_the_message_id_and_the_checkpoint_and_records_the_turn_s_end_
     std::fs::create_dir_all(&worktree).unwrap();
     std::fs::create_dir_all(scratch.join("home")).unwrap();
     let git = ide_git::Git::new(&ide_process::Supervisor::new(), git_env(&scratch.join("home")));
-    git.init(&worktree).unwrap();
+    git.init(&worktree, ide_git::Policy::Trusted).unwrap();
     let (path, env) = claude(&scratch, &recorded("api_retry.ndjson", None), &[], false);
     let mut launch = Launch::new(path, &worktree, env, UserChoices::default());
     launch.git = Some(git);

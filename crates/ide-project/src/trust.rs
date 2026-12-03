@@ -35,6 +35,8 @@ struct Stored {
 pub struct TrustStore {
     file: PathBuf,
     home: PathBuf,
+    /// The folders of remote workspaces on this Mac, which nothing on this Mac may run in (E209).
+    remote: PathBuf,
 }
 
 enum Read {
@@ -46,7 +48,10 @@ enum Read {
 impl TrustStore {
     /// The store in the app's data folder.
     pub fn open() -> TrustStore {
-        TrustStore::in_dir(&ide_core::paths::data_dir(), &ide_core::paths::home())
+        TrustStore {
+            remote: ide_core::paths::cache_dir().join("remote"),
+            ..TrustStore::in_dir(&ide_core::paths::data_dir(), &ide_core::paths::home())
+        }
     }
 
     /// The store in `dir` for the home folder `home`, for tests.
@@ -54,6 +59,7 @@ impl TrustStore {
         TrustStore {
             file: dir.join(FILE),
             home: canonical(home),
+            remote: dir.join("remote"),
         }
     }
 
@@ -68,6 +74,9 @@ impl TrustStore {
             return false;
         }
         let folder = canonical(folder);
+        if self.is_remote(&folder) {
+            return false;
+        }
         roots.iter().map(|root| canonical(root)).any(|root| {
             // Older versions stored such folders; they hold whatever lands in them, so they no longer count.
             !too_broad(&root, &self.home) && folder.starts_with(root)
@@ -76,7 +85,14 @@ impl TrustStore {
 
     /// Whether `folder` holds too much to trust as a whole, so [`TrustStore::trust`] refuses it.
     pub fn refuses(&self, folder: &Path) -> bool {
-        too_broad(&canonical(folder), &self.home)
+        let folder = canonical(folder);
+        too_broad(&folder, &self.home) || self.is_remote(&folder)
+    }
+
+    /// Whether the canonical `folder` stands for a remote workspace, whose programs run on the other machine only.
+    fn is_remote(&self, folder: &Path) -> bool {
+        let remote = canonical(&self.remote);
+        folder.starts_with(&remote) || remote.starts_with(folder)
     }
 
     /// Trusts `folder` and everything below it; refuses a folder that is [`too_broad`].
@@ -89,6 +105,15 @@ impl TrustStore {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("{} holds too much to trust as a whole", folder.display()),
+            ));
+        }
+        if self.is_remote(&folder) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is a remote workspace's, which runs nothing on this Mac",
+                    folder.display()
+                ),
             ));
         }
         self.change(|roots| {
@@ -248,6 +273,21 @@ mod tests {
         }
         store.trust(&projects.join("alias")).unwrap();
         assert_eq!(store.list().len(), 1);
+    }
+
+    #[test]
+    fn a_remote_workspaces_folder_and_those_above_it_are_never_trusted() {
+        let (store, _projects, base) = setup("trust-remote");
+        let remote = base.join("data/remote/0123456789abcdef/project");
+        std::fs::create_dir_all(&remote).unwrap();
+        assert!(store.refuses(&remote));
+        assert!(store.trust(&remote).is_err());
+        assert!(
+            store.trust(&base.join("data")).is_err(),
+            "a folder above would trust it too"
+        );
+        assert!(!store.is_trusted(&remote.join("src")));
+        assert!(store.list().is_empty());
     }
 
     #[test]

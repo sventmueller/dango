@@ -45,6 +45,8 @@ mod panes;
 mod paste_cli;
 mod preview;
 mod probe_app;
+mod remote;
+mod remote_offline;
 mod tabs;
 mod terminal;
 mod terminal_tapa;

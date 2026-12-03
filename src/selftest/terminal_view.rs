@@ -479,7 +479,7 @@ fn mouse_program(id: u64, root: PathBuf) {
             let Some(view) = inspect::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
-            let at = |line, column| view.cell_center(term_session::Point { line, column });
+            let at = |line, column| view.cell_center(ide_terminal::Point { line, column });
             press_button(&view, 1, at(1, 3));
             press_button(&view, 2, at(1, 4));
             press_button(&view, 3, at(1, 5));
@@ -522,7 +522,7 @@ fn history_wheel(id: u64, root: PathBuf) {
             let Some(view) = inspect::view(id) else {
                 return give_up(NAME, "the terminal is open");
             };
-            let at = view.cell_center(term_session::Point { line: 3, column: 3 });
+            let at = view.cell_center(ide_terminal::Point { line: 3, column: 3 });
             wheel_until(
                 id,
                 6,
@@ -658,7 +658,7 @@ fn select_words(id: u64, root: PathBuf) {
                 .iter()
                 .position(|line| line == "tv-word other-word");
             let seen = line.map(|line| {
-                let at = |column| view.cell_center(term_session::Point { line, column });
+                let at = |column| view.cell_center(ide_terminal::Point { line, column });
                 click(&view, at(2), NSEventModifierFlags::empty(), 2);
                 let word = view.selection();
                 click(&view, at(12), NSEventModifierFlags::Shift, 1);
@@ -688,7 +688,7 @@ fn typed(view: &TerminalView) -> Option<String> {
 fn saved_picture(line: &str) -> Option<PathBuf> {
     let path = PathBuf::from(line.trim().trim_matches('\''));
     let png = std::fs::read(&path).ok()?;
-    (path.starts_with(term_session::paste::default_image_dir()) && png.starts_with(b"\x89PNG")).then_some(path)
+    (path.starts_with(ide_terminal::paste::default_image_dir()) && png.starts_with(b"\x89PNG")).then_some(path)
 }
 
 /// Nothing is not welcome; a dropped picture goes in as the path of its saved copy, as a pasted one does.
@@ -785,7 +785,7 @@ fn links(id: u64, root: PathBuf) {
                 .iter()
                 .position(|line| line == printed)
                 .unwrap_or(0);
-            let at = |column| view.cell_center(term_session::Point { line, column });
+            let at = |column| view.cell_center(ide_terminal::Point { line, column });
             let command = NSEventModifierFlags::Command;
             let tabs = controller.tab_ids();
             view.mouse(NSEventType::LeftMouseDown, at(8), command);

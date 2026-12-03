@@ -87,7 +87,7 @@ pub(crate) struct Leases {
 /// equal matches; `answer` hears what was found each time a server answers, on the main thread, until the next search
 /// of the folder.
 pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer: impl Fn(SymbolAnswer) + 'static) {
-    if !crate::host::is_trusted(folder) {
+    if !super::serves(folder) {
         answer(SymbolAnswer {
             symbols: vec![],
             indexing: false,
@@ -141,13 +141,18 @@ pub fn search_symbols(folder: &Path, query: &str, active: Option<&Path>, answer:
     ask(&state, folder);
 }
 
-/// Surveys `folder` off the main thread and queues the servers it needs.
+/// Surveys `folder` off the main thread and queues the servers it needs; in a remote workspace's copy only those that
+/// run there (E213).
 fn start_survey(state: &LspState, folder: &Path) {
     let custom = custom_servers();
+    let copy = crate::host::copy_of(folder).is_some();
     let folder = folder.to_path_buf();
     let failed = folder.clone();
     if let Err(why) = ide_ui_common::util::spawn("lsp-symbol-survey", move || {
-        let plan = ide_lsp::symbol_search::survey(&folder, &custom);
+        let mut plan = ide_lsp::symbol_search::survey(&folder, &custom);
+        if copy {
+            plan.retain(|planned| ide_lsp::runs_in_copy(&planned.language));
+        }
         main_soon(move || surveyed(&crate::host::state(), &folder, plan));
     }) {
         ide_ui_common::diag::report("surveying a folder for symbol search", why);

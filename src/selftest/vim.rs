@@ -17,7 +17,7 @@ use objc2_foundation::{NSPoint, NSRange};
 
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, snapshot};
-use crate::editor::{self, EditorTextView};
+use crate::editor::{self, EditorTextView, EditorWindow};
 use crate::util::ns;
 use crate::window;
 

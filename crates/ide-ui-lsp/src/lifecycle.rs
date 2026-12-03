@@ -2,8 +2,8 @@
 
 use super::{
     Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, complete, decorate, events, host, hover,
-    language_of, lease, next_id, outline, project_symbols, registry, servers_of, signature, slot, status, text,
-    trusted_root, version, workspace, workspace_or_new,
+    language_of, lease, next_id, outline, project_symbols, registry, servers_of, serving_root, signature, slot, status,
+    text, version, workspace, workspace_or_new,
 };
 use ide_core::settings::Settings;
 use ide_document::Change;
@@ -40,7 +40,7 @@ pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
         status::refresh_in(state, view);
         return;
     };
-    let Some(root) = trusted_root(view) else {
+    let Some(root) = serving_root(view) else {
         status::refresh_in(state, view);
         return;
     };
@@ -68,7 +68,12 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
     if !path.starts_with(&workspace.root) {
         return;
     }
-    for companion in ide_lsp::companions(path, &workspace.root, emmet_on()) {
+    let copy = host::copy_of(&workspace.root).is_some();
+    let companions = ide_lsp::companions(path, &workspace.root, emmet_on());
+    for companion in companions
+        .into_iter()
+        .filter(|companion| !copy || ide_lsp::runs_in_copy(companion))
+    {
         let root = ide_lsp::root(&companion, path, &workspace.root);
         let (slot, _) = slot_at(state, workspace, &companion, root);
         view.lsp()
@@ -134,14 +139,21 @@ pub(super) fn slot_at(
     (slot, true)
 }
 
-/// Looks for the slot's server off the main thread and starts it when found.
+/// Looks for the slot's server off the main thread and starts it when found; in a remote workspace's copy only one of
+/// the app's tools folder, whose program alone the supervisor then lets through the copy's fence (E213, E215).
 pub(super) fn find(folder: &Path, slot: &Slot) {
     let (folder, id, language, root) = (folder.to_path_buf(), slot.id, slot.language.clone(), slot.root.clone());
+    let copy = host::copy_of(&folder);
     if let Err(why) = ide_ui_common::util::spawn("lsp-find", move || {
         let registry = registry();
-        let found = registry
-            .find(&language, &root, &folder)
-            .map(|launch| registry.config(&launch, &root));
+        let found = match &copy {
+            Some(copy) => registry.in_copy(&language, &root, copy).inspect(|config| {
+                Supervisor::global().let_server_through(&copy.folder, config.program());
+            }),
+            None => registry
+                .find(&language, &root, &folder)
+                .map(|launch| registry.config(&launch, &root)),
+        };
         main_soon(move || found_server(&folder, id, found));
     }) {
         *slot.state.borrow_mut() = State::Failed(why.0);
@@ -260,6 +272,27 @@ pub fn files_changed(
                 Err(error) => ide_ui_common::diag::report("telling the language server about changed files", error),
             }
         }
+    }
+}
+
+/// The watcher of the window of `folder` missed what changed (`WatchEvent::Rescan`): its servers hear of every file
+/// below it as changed, as they hear of single changes (F3 in docs/phase-16.md); the files are listed off the main
+/// thread.
+pub fn rescanned(folder: &Path) {
+    let root = folder.to_path_buf();
+    let listed = ide_core::thread::detach("listing files for the language servers", move || {
+        let Some(files) = ide_project::file_list::files(&root, &ide_core::Cancel::new()) else {
+            return;
+        };
+        let changes: BTreeMap<PathBuf, ide_project::FileChange> = files
+            .iter()
+            .map(|file| (root.join(file), ide_project::FileChange::Changed))
+            .collect();
+        let changes = std::sync::Arc::new(changes);
+        main_soon(move || files_changed(&root, &changes));
+    });
+    if let Err(unstarted) = listed {
+        ide_ui_common::diag::report("listing files for the language servers", unstarted.error);
     }
 }
 

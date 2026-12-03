@@ -13,7 +13,7 @@ use ide_ui_common::util::{guarded, main_soon};
 /// Whether macOS has an answer about the microphone yet.
 pub(super) fn undecided() -> bool {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return false;
     }
     macos_undecided()

@@ -337,7 +337,7 @@ fn scrolling(mtm: MainThreadMarker, list: &NSStackView) -> Retained<NSScrollView
     scroll.setAutohidesScrollers(true);
     scroll.setDrawsBackground(false);
     scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let document = crate::agent_panel::flipped(mtm);
+    let document = ide_ui_common::util::flipped(mtm);
     document.setTranslatesAutoresizingMaskIntoConstraints(false);
     document.addSubview(list);
     scroll.setDocumentView(Some(&document));

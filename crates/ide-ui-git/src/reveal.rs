@@ -1,5 +1,5 @@
-//! A commit shown from outside the panel, as blame's popover asks (E86): its row in the history (E74), read further
-//! back page by page when it is older than what the panel shows, and what it changed in one file.
+//! A commit shown from outside the panel, as a blame popover asks: its row in the history, read further back page by
+//! page when it is older than what the panel shows, and what it changed in one file.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -8,12 +8,9 @@ use ide_git::CommitId;
 use objc2_foundation::NSIndexSet;
 
 use super::model::{RowKey, Section};
-use super::panel::{self, GitPanel, with_panel};
+use super::panel::{GitPanel, with_panel};
 use ide_ui_common::util::main_after;
-use ide_ui_common::{
-    workbench::{Panel, Panels},
-    workspace_host::AsWorkspace,
-};
+use ide_ui_common::workspace_host::AsWorkspace;
 
 /// How many further pages a reveal reads before it gives up on a commit.
 const MAX_PAGES: usize = 20;
@@ -24,8 +21,8 @@ const POLL: Duration = Duration::from_millis(150);
 /// Opens the Git panel of `controller` with the commit `hash` selected in its history.
 pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) {
     let controller = &controller.as_workspace();
-    controller.activate_panel(Panel::Git);
-    if let Some(panel) = panel::of(controller) {
+    crate::host::host().show_panel(controller.id());
+    if let Some(panel) = GitPanel::attach(controller) {
         reveal(&panel, hash.clone(), 0);
     }
 }
@@ -42,11 +39,11 @@ fn reveal(panel: &GitPanel, hash: CommitId, pages: usize) {
         return;
     }
     let shown = panel.read().model.commits.len();
-    if pages >= MAX_PAGES || shown < panel.history_limit() && pages > 0 {
+    if pages >= MAX_PAGES || shown < panel.read().history_limit() && pages > 0 {
         objc2_app_kit::NSBeep();
         return;
     }
-    panel.read_more();
+    panel.history().read_more(panel);
     wait(panel.id(), hash, pages + 1, shown, Instant::now() + PAGE_WAIT);
 }
 
@@ -65,7 +62,8 @@ fn wait(id: u64, hash: CommitId, pages: usize, before: usize, until: Instant) {
 
 fn select(panel: &GitPanel, hash: &CommitId) {
     panel.state().collapsed.remove(&Section::Commits);
-    let outline = &panel.ui().outline;
+    let Some(ui) = panel.ui() else { return };
+    let outline = &ui.outline;
     let section = panel.item_for(&RowKey::Section(Section::Commits));
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     unsafe { outline.expandItem(Some(&section)) };

@@ -1,4 +1,4 @@
-//! What the app keeps of its terminals (E97): the registry of views, which term-ui reaches through its host, the
+//! What the app keeps of its terminals (E97): the registry of views, which ide-ui-terminal reaches through its host, the
 //! settings and themes they draw with, the command history, the key monitor of their shortcuts, the Dock icon's
 //! progress bar, and for each view its tab, its dev server banner, what its shell reported last, which the
 //! suggestions weigh (Tapa's E8), and the dot and the progress its program asked for.
@@ -9,14 +9,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ide_suggest::{Context, Entry, History};
+use ide_terminal::event::Progress;
+use ide_terminal_config::Config;
+use ide_terminal_config::theme::Themes;
 use ide_ui_common::notify::Clicks;
 use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
-use term_config::Config;
-use term_config::theme::Themes;
-use term_session::event::Progress;
-use term_suggest::{Context, Entry, History};
 
 use super::allowance::Allowances;
 use super::asked::Asks;
@@ -29,7 +29,7 @@ use crate::window::TabId;
 /// The terminals of every window.
 #[derive(Default)]
 pub(crate) struct Terminals {
-    views: Rc<term_ui::State>,
+    views: Rc<ide_ui_terminal::State>,
     config: RefCell<Option<Rc<Config>>>,
     themes: OnceCell<Rc<Themes>>,
     history: RefCell<Kept>,
@@ -76,7 +76,7 @@ struct Shell {
 }
 
 impl Terminals {
-    pub(crate) fn views(&self) -> &Rc<term_ui::State> {
+    pub(crate) fn views(&self) -> &Rc<ide_ui_terminal::State> {
         &self.views
     }
 
@@ -91,7 +91,7 @@ impl Terminals {
     /// Makes the terminal's settings anew from the user's.
     pub(crate) fn reload_config(&self) -> Rc<Config> {
         let settings = ide_core::settings::Settings::load_user();
-        term_ui::set_option_as_meta(settings.get(&ide_core::settings::keys::OPTION_AS_META));
+        ide_ui_terminal::set_option_as_meta(settings.get(&ide_core::settings::keys::OPTION_AS_META));
         let config = Rc::new(super::config::of(&settings));
         *self.config.borrow_mut() = Some(Rc::clone(&config));
         config
@@ -106,16 +106,16 @@ impl Terminals {
         self.shortcuts.replace(shown)
     }
 
-    /// The terminal's own light and dark themes, named after the app (`term_config::theme::builtin_name`).
+    /// The terminal's own light and dark themes, named after the app (`ide_terminal_config::theme::builtin_name`).
     pub(crate) fn themes(&self) -> Rc<Themes> {
         Rc::clone(self.themes.get_or_init(|| Rc::new(Themes::load(&[]))))
     }
 
     /// Keeps view `view`, which shows in tab `tab` with `banner` above it and starts in `folder`.
     pub(super) fn add(&self, view: u64, tab: TabId, banner: &DevServerBanner, folder: PathBuf) {
-        let branch = term_ui::git::branch(&folder);
+        let branch = ide_ui_terminal::git::branch(&folder);
         let mut shells = self.shells.borrow_mut();
-        shells.retain(|id, _| term_ui::find(*id).is_some());
+        shells.retain(|id, _| ide_ui_terminal::find(*id).is_some());
         shells.insert(
             view,
             Shell {
@@ -168,7 +168,7 @@ impl Terminals {
             .borrow()
             .iter()
             .filter(|(id, shell)| {
-                shell.waits && term_ui::find(**id).is_some_and(|view| view.window_id().get() == window)
+                shell.waits && ide_ui_terminal::find(**id).is_some_and(|view| view.window_id().get() == window)
             })
             .map(|(id, _)| *id)
             .collect()
@@ -179,7 +179,8 @@ impl Terminals {
         let mut shells = self.shells.borrow_mut();
         let mut had_progress = false;
         shells.retain(|id, shell| {
-            let closes = shell.tab == tab && term_ui::find(*id).is_none_or(|view| view.window_id().get() == window);
+            let closes =
+                shell.tab == tab && ide_ui_terminal::find(*id).is_none_or(|view| view.window_id().get() == window);
             had_progress |= closes && shell.progress.is_some();
             !closes
         });
@@ -192,7 +193,7 @@ impl Terminals {
             .shells
             .borrow()
             .iter()
-            .filter(|(id, _)| term_ui::find(**id).is_some())
+            .filter(|(id, _)| ide_ui_terminal::find(**id).is_some())
             .filter_map(|(_, shell)| shell.progress.map(Ring::of))
             .collect();
         DockProgress::show(&self.dock, mtm, Ring::combined(&rings));
@@ -220,7 +221,7 @@ impl Terminals {
     /// The shell of `view` works in `folder` now.
     pub(super) fn moved(&self, view: u64, folder: PathBuf) {
         if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
-            shell.branch = term_ui::git::branch(&folder);
+            shell.branch = ide_ui_terminal::git::branch(&folder);
             shell.folder = folder;
         }
     }
@@ -228,7 +229,7 @@ impl Terminals {
     /// The shell of `view` prompts again, perhaps on another branch.
     pub(super) fn prompted(&self, view: u64) {
         if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
-            shell.branch = term_ui::git::branch(&shell.folder);
+            shell.branch = ide_ui_terminal::git::branch(&shell.folder);
         }
     }
 
@@ -324,16 +325,21 @@ impl Terminals {
     }
 
     /// The view in tab `tab` of the window `window`, unless it shows a command that does not open again.
-    pub(super) fn kept_in(&self, window: u64, tab: TabId) -> Option<Retained<term_ui::TerminalView>> {
+    pub(super) fn kept_in(&self, window: u64, tab: TabId) -> Option<Retained<ide_ui_terminal::TerminalView>> {
         self.in_tab(window, tab, |shell| !shell.passing).into_iter().next()
     }
 
     /// The views in tab `tab` of the window `window`.
-    pub(super) fn shown_in(&self, window: u64, tab: TabId) -> Vec<Retained<term_ui::TerminalView>> {
+    pub(super) fn shown_in(&self, window: u64, tab: TabId) -> Vec<Retained<ide_ui_terminal::TerminalView>> {
         self.in_tab(window, tab, |_| true)
     }
 
-    fn in_tab(&self, window: u64, tab: TabId, wanted: impl Fn(&Shell) -> bool) -> Vec<Retained<term_ui::TerminalView>> {
+    fn in_tab(
+        &self,
+        window: u64,
+        tab: TabId,
+        wanted: impl Fn(&Shell) -> bool,
+    ) -> Vec<Retained<ide_ui_terminal::TerminalView>> {
         let ids: Vec<u64> = self
             .shells
             .borrow()
@@ -342,7 +348,7 @@ impl Terminals {
             .map(|(id, _)| *id)
             .collect();
         ids.into_iter()
-            .filter_map(term_ui::find)
+            .filter_map(ide_ui_terminal::find)
             .filter(|view| view.window_id().get() == window)
             .collect()
     }

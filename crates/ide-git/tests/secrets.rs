@@ -37,7 +37,7 @@ fn gitleaks_finds_a_staged_token_and_a_committed_one_without_revealing_it() {
     environment[0].1 = format!("{dir}:/usr/bin:/bin");
     let git = Git::new(&Supervisor::new(), environment);
     scratch.repository("r", &[("a.txt", "a\n")]);
-    let repository = git.discover(&scratch.path("r")).unwrap();
+    let repository = git.discover(&scratch.path("r"), ide_git::Policy::Trusted).unwrap();
     assert_eq!(repository.scan_staged().unwrap(), SecretScan::Clean);
 
     write(

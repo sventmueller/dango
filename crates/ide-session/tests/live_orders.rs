@@ -204,7 +204,7 @@ impl Site {
         site.make_repositories();
         std::fs::write(&site.secret.0, &site.secret.1).expect("the planted secret");
         let repository = ide_git::Git::new(&Supervisor::new(), site.login.clone())
-            .discover(&site.main)
+            .discover(&site.main, ide_git::Policy::Trusted)
             .expect("the repository")
             .unattended(site.env.clone(), Instant::now() + Duration::from_secs(600));
         let order = format!("live-{}", site.id);

@@ -175,13 +175,10 @@ fn completion_menu(run: Run) {
     let Some(view) = inspect::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
-    term_suggest::warm_spec("git");
+    ide_suggest::warm_spec("git");
     let (folder, home) = (view.cwd(), ide_core::home());
     let parsed = move |_: &crate::terminal::TerminalView| {
-        term_suggest::complete("git che", &folder, &home, false)
-            .candidates
-            .len()
-            >= 2
+        ide_suggest::complete("git che", &folder, &home, false).candidates.len() >= 2
     };
     wait(&run.clone(), 10, parsed, move |parsed| {
         let Some(view) = inspect::view(run.id) else {

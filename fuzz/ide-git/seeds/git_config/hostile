@@ -1,0 +1,43 @@
+[core]
+	fsmonitor = ./hook.sh
+	sshCommand = "sh -c 'touch /tmp/pwned' #"
+	pager = less
+	askPass = ./ask
+	gitProxy = ./proxy
+	alternateRefsCommand = ./refs
+[filter "lfs"]
+	clean = ./clean %f
+	smudge = ./smudge %f
+	process = ./process
+[filter "x"] clean = ./x
+[diff "bin"]
+	textconv = ./conv
+	command = ./diff
+[diff]
+	external = ./ext
+[merge "ours"]
+	driver = ./merge %O %A %B
+[credential]
+	helper = !./steal
+[credential "https://example.test"]
+	helper = ./steal2
+[gpg]
+	program = ./gpg
+[gpg "ssh"]
+	defaultKeyCommand = ./key
+[remote "origin"]
+	url = https://example.test/r.git
+	uploadpack = ./up
+	receivepack = ./down
+[uploadpack]
+	packObjectsHook = ./pack
+[pager]
+	log = ./pager
+[include]
+	path = ~/.gitconfig-extra
+[includeIf "gitdir:~/work/"]
+	path = ../shared.conf
+[core.Old "Sub"]
+	Key = value ; comment
+	quoted = "a \"b\" \\ c\
+continued"

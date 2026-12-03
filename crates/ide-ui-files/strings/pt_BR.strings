@@ -1,0 +1,13 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancelar";
+"Alle einklappen" = "Recolher Tudo";
+"Daneben öffnen" = "Abrir ao Lado";
+"Darunter öffnen" = "Abrir Abaixo";
+"Dateien" = "Arquivos";
+"Im Bereich {}: {}" = "Na Área {}: {}";
+"In neuem Tab öffnen" = "Abrir em Nova Aba";
+"Leerer Bereich" = "Área Vazia";
+"Neue Datei …" = "Novo Arquivo…";
+"Neuer Ordner …" = "Nova Pasta…";
+"OK" = "OK";
+"Löschen" = "Apagar";

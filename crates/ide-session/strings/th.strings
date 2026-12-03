@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "การเปลี่ยนแปลงมีผลทันที";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ผ่าน ACP ไม่มีการลงชื่อเข้าเซิร์ฟเวอร์";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ผ่าน ACP ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ใหม่ได้";
+"Eigener Agent" = "เอเจนต์ในตัว";

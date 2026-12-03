@@ -188,7 +188,7 @@ impl WindowController {
 
     /// The menu of new tabs, filled as when the "+" opens it.
     pub(crate) fn new_tab_menu(&self) -> Retained<objc2_app_kit::NSMenu> {
-        let menu = tabs::new_tab_menu(self.mtm(), &super::agent_choices::now(self.context()));
+        let menu = tabs::new_tab_menu(self.mtm(), &super::agent_choices::for_window(self));
         tabs::fill_new_tab_menu(self, &menu);
         menu
     }

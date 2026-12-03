@@ -11,6 +11,7 @@ use splat_file_state::{FileFormat, Fingerprint, Stamp};
 use crate::disk::{self, FileContent, ReadOnly};
 use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between};
 use crate::merge::{self, Conflict, Reconciliation};
+use crate::store::Checksum;
 #[cfg(test)]
 use crate::syntax::BracketPair;
 use crate::syntax::{Fold, Language, LineEdit, Span, Styled, Syntax};
@@ -114,6 +115,8 @@ struct OnDisk {
     revision: Option<Revision>,
     stamp: Stamp,
     fingerprint: Fingerprint,
+    /// The SHA-256 of the bytes, which a server compares with its file before a save replaces it (E211).
+    checksum: Checksum,
     /// The file is gone.
     removed: bool,
     /// Tells this version from every other one the app has read or written, in this run or an earlier one.
@@ -140,6 +143,8 @@ pub struct Document {
     format: FileFormat,
     line_endings: LineEndings,
     read_only: Option<ReadOnly>,
+    /// The file is in the copy of a remote workspace, whose server a save writes it on (E211).
+    copy: bool,
     disk: Option<OnDisk>,
     dirty: bool,
     syntax: Syntax,
@@ -172,94 +177,6 @@ impl Snapshot {
     pub fn revision(&self) -> Revision {
         self.revision
     }
-}
-
-/// What a save does when another program changed the file since the document last read or wrote it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChangedOnDisk {
-    /// Refuses to save.
-    Refuse,
-    /// Saves over the other program's change.
-    Overwrite,
-}
-
-/// Why a save did not happen.
-#[derive(Debug)]
-pub enum SaveError {
-    /// The document has no file yet.
-    NoPath,
-    /// The document may not be saved.
-    ReadOnly(ReadOnly),
-    /// Another program changed the file since the document last read or wrote it.
-    ChangedOnDisk,
-    /// The volume refused.
-    Io(io::Error),
-}
-
-impl std::fmt::Display for SaveError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SaveError::NoPath => formatter.write_str("the document has no file"),
-            SaveError::ReadOnly(why) => write!(formatter, "the document is read-only: {why:?}"),
-            SaveError::ChangedOnDisk => formatter.write_str("the file changed on disk"),
-            SaveError::Io(error) => write!(formatter, "{error}"),
-        }
-    }
-}
-
-impl std::error::Error for SaveError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            SaveError::Io(error) => Some(error),
-            SaveError::NoPath | SaveError::ReadOnly(_) | SaveError::ChangedOnDisk => None,
-        }
-    }
-}
-
-/// A save under way, with the text it writes, so the writing can happen on another thread while editing goes on.
-#[derive(Debug, Clone)]
-pub struct SaveJob {
-    path: PathBuf,
-    text: Text,
-    format: FileFormat,
-    revision: Revision,
-    /// What the file held when the document last looked, unless the save may overwrite whatever is there.
-    known: Option<(Stamp, Fingerprint)>,
-}
-
-impl SaveJob {
-    /// Writes the file: in place of the old one, through symbolic links, with the old one's permissions. Refuses with
-    /// `ChangedOnDisk` if another program changed the file since the document last looked.
-    pub fn run(self) -> Result<Saved, SaveError> {
-        if let Some((stamp, fingerprint)) = self.known {
-            let now = disk::stamp(&self.path);
-            if now.is_reached() && now != stamp {
-                let bytes = std::fs::read(&self.path).map_err(SaveError::Io)?;
-                if Fingerprint::of(&bytes) != fingerprint {
-                    return Err(SaveError::ChangedOnDisk);
-                }
-            }
-        }
-        let bytes = disk::encode(self.format, &self.text.to_string());
-        let stamp = disk::write(&self.path, &bytes).map_err(SaveError::Io)?;
-        Ok(Saved {
-            path: self.path,
-            text: self.text,
-            revision: self.revision,
-            stamp,
-            fingerprint: Fingerprint::of(&bytes),
-        })
-    }
-}
-
-/// A save that wrote its file, for `Document::end_save`.
-#[derive(Debug, Clone)]
-pub struct Saved {
-    path: PathBuf,
-    text: Text,
-    revision: Revision,
-    stamp: Stamp,
-    fingerprint: Fingerprint,
 }
 
 /// What the document knows of its file, to look at the file from another thread.
@@ -346,28 +263,37 @@ impl Document {
             revision: Some(Revision::FIRST),
             stamp: content.stamp,
             fingerprint: content.fingerprint,
+            checksum: content.checksum,
             removed: false,
             generation: fresh_generation(),
             agrees: agreeing(&text, true),
         };
-        Document::build(text, Some(path), content.format, content.read_only, Some(disk))
+        let mut document = Document::build(text, Some(path), content.format, content.read_only, Some(disk));
+        document.copy = content.copy;
+        document
     }
 
     /// A document brought back after a crash: its text, its file if it had one, and the text that file held then.
     pub(crate) fn recovered(text: &str, path: Option<PathBuf>, format: FileFormat, base: Option<&str>) -> Document {
         let disk = path.as_ref().map(|_| {
             let base = base.unwrap_or(text);
+            let bytes = disk::encode(format, base);
             OnDisk {
                 base: Text::new(base),
                 revision: None,
                 stamp: Stamp::UNREACHABLE,
-                fingerprint: Fingerprint::of(&disk::encode(format, base)),
+                fingerprint: Fingerprint::of(&bytes),
+                checksum: Checksum::of(&bytes),
                 removed: false,
                 generation: fresh_generation(),
                 agrees: (0, 0),
             }
         });
+        let copy = path
+            .as_deref()
+            .is_some_and(|path| ide_core::copy_mark::writable_there(path).is_some());
         let mut document = Document::build(Text::new(text), path, format, None, disk);
+        document.copy = copy;
         document.dirty = true;
         document
     }
@@ -388,6 +314,7 @@ impl Document {
             path,
             format,
             read_only,
+            copy: false,
             disk,
             dirty: false,
             language_chosen: false,
@@ -435,6 +362,11 @@ impl Document {
     /// Why the document may not be edited, if it may not.
     pub fn read_only(&self) -> Option<ReadOnly> {
         self.read_only
+    }
+
+    /// Whether its file is in the copy of a remote workspace, which only a save through the server's store writes.
+    pub fn is_copy(&self) -> bool {
+        self.copy
     }
 
     /// Makes the document read-only at the user's request, or editable again. A document whose text differs from
@@ -613,80 +545,6 @@ impl Document {
         }
     }
 
-    /// Starts a save to the document's file, doing as `changed` says if another program changed the file since the
-    /// document last read or wrote it.
-    pub fn begin_save(&self, changed: ChangedOnDisk) -> Result<SaveJob, SaveError> {
-        if let Some(why) = self.read_only {
-            return Err(SaveError::ReadOnly(why));
-        }
-        let path = self.path.clone().ok_or(SaveError::NoPath)?;
-        let known = self
-            .disk
-            .as_ref()
-            .filter(|disk| changed == ChangedOnDisk::Refuse && !disk.removed)
-            .map(|disk| (disk.stamp, disk.fingerprint));
-        Ok(self.job(path, known))
-    }
-
-    /// Starts a save to `path`, which becomes the document's file once the save ends; whatever is there is replaced.
-    pub fn begin_save_as(&self, path: PathBuf) -> Result<SaveJob, SaveError> {
-        match self.read_only {
-            Some(why) if why.is_lossy() => Err(SaveError::ReadOnly(why)),
-            _ => Ok(self.job(path, None)),
-        }
-    }
-
-    fn job(&self, path: PathBuf, known: Option<(Stamp, Fingerprint)>) -> SaveJob {
-        SaveJob {
-            path,
-            text: self.text.clone(),
-            format: self.format,
-            revision: self.revision,
-            known,
-        }
-    }
-
-    /// Takes note of a save that wrote its file; edits made while it wrote stay unsaved. A save of an older revision
-    /// than the one known to be in the file, which finished after a newer save took note, changes nothing.
-    pub fn end_save(&mut self, saved: Saved) {
-        let newer = self.disk.as_ref().and_then(|disk| disk.revision);
-        if self.path.as_ref() == Some(&saved.path) && newer.is_some_and(|newer| newer > saved.revision) {
-            return;
-        }
-        if self.path.as_ref() != Some(&saved.path) {
-            self.path = Some(saved.path);
-            if self.read_only == Some(ReadOnly::Protected) {
-                self.read_only = None;
-            }
-            self.redetect_language();
-        }
-        self.disk = Some(OnDisk {
-            base: saved.text,
-            revision: Some(saved.revision),
-            stamp: saved.stamp,
-            fingerprint: saved.fingerprint,
-            removed: false,
-            generation: fresh_generation(),
-            agrees: agreeing(&self.text, saved.revision == self.revision),
-        });
-        self.refresh_dirty();
-    }
-
-    /// Saves to the document's file and waits for it; see `begin_save`.
-    pub fn save(&mut self) -> Result<(), SaveError> {
-        let saved = self.begin_save(ChangedOnDisk::Refuse)?.run()?;
-        self.end_save(saved);
-        Ok(())
-    }
-
-    /// Saves to `path`, which becomes the document's file, and waits for it.
-    #[cfg(test)]
-    pub(crate) fn save_as(&mut self, path: PathBuf) -> Result<(), SaveError> {
-        let saved = self.begin_save_as(path)?.run()?;
-        self.end_save(saved);
-        Ok(())
-    }
-
     /// What to look at the file with, for a document that has one.
     pub fn disk_probe(&self) -> Option<DiskProbe> {
         let path = self.path.clone()?;
@@ -778,15 +636,17 @@ impl Document {
             revision: same.then_some(self.revision),
             stamp: disk.stamp,
             fingerprint: disk.fingerprint,
+            checksum: disk.checksum,
             removed: false,
             generation: fresh_generation(),
             agrees: agreeing(&self.text, same),
         });
+        self.copy = disk.copy;
         self.format = disk.format;
         self.read_only = match (disk.read_only, self.read_only) {
             (Some(why), _) if why.is_lossy() => Some(why),
             (_, Some(ReadOnly::Requested)) => Some(ReadOnly::Requested),
-            (Some(ReadOnly::Protected), _) => Some(ReadOnly::Protected),
+            (Some(why), _) if why.is_permission() => Some(why),
             _ => None,
         };
         self.line_endings = LineEndings::of(&self.text);
@@ -878,5 +738,8 @@ fn detect(path: Option<&Path>, text: &Text) -> Option<Language> {
     Language::detect(path, &first_line)
 }
 
+mod save;
 #[cfg(test)]
 mod tests;
+
+pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved};

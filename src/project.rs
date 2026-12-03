@@ -1,165 +1,144 @@
 //! A window's folder: its tree, kept current by the file system watcher, quick open and whether the user trusts it.
 
-use ide_core::LockIgnoringPoison;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use ide_core::LockIgnoringPoison;
 use ide_core::settings::{Settings, keys};
-use ide_project::{Entry, QuickOpen, Tree, TreeOptions, TrustStore, WatchEvent, Watcher};
+use ide_project::{QuickOpen, RescanReason, TreeOptions, TrustStore, WatchEvent, Watcher};
+use ide_ui_files::{Folder, Follower};
 
 use crate::util::main_soon;
 
-/// A folder of the tree with its entries as last read, `None` once the tree no longer follows it.
-pub(crate) type Listing = (PathBuf, Option<Arc<[Entry]>>);
-
 pub(crate) struct Project {
-    root: PathBuf,
-    /// Locked only off the main thread, by the watcher and the disk lane, which read the disk while they hold it.
-    tree: Arc<Mutex<Tree>>,
+    /// The tree with its watcher, which the window's file list shows.
+    folder: Rc<Folder>,
     quick_open: Option<Arc<QuickOpen>>,
-    _watcher: Option<Watcher>,
+    /// What hears the watcher's reports, which a rescan asked for by the app reaches too.
+    heard: Option<Heard>,
 }
+
+/// What hears the watcher's reports.
+type Heard = Arc<Mutex<dyn FnMut(WatchEvent) + Send>>;
+
+/// What hears of paths someone else changed in a remote workspace's copy (E210).
+pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 
 impl Project {
     /// Starts reading the top of `root` and watching it; folders read reach `crate::window::tree_listed`, changed
     /// folders `crate::window::tree_changed` and the project search, changed files `ide_ui_lsp::files_changed`, every
     /// change `ide_ui_git::changed` and `crate::ci_panel::changed`, and a change in `.git` the editors' change marks,
-    /// all on the main thread.
-    pub(crate) fn open(root: &Path) -> std::io::Result<Project> {
+    /// all on the main thread; a missed change reaches the language servers too. In a remote workspace `copy` hears
+    /// of changed files, so that what someone else changed in the copy is set right.
+    pub(crate) fn open(root: &Path, copy: Option<CopyHook>) -> std::io::Result<Project> {
         let options = TreeOptions {
             show_ignored: Settings::load_user().get(&keys::SHOW_IGNORED_FILES),
         };
-        let tree = Tree::new(root, options)?;
-        let root = tree.root().to_path_buf();
-        let tree = Arc::new(Mutex::new(tree));
-        let quick_open = match QuickOpen::start(&root, |_| ()) {
-            Ok(quick_open) => Some(Arc::new(quick_open)),
-            Err(error) => {
-                crate::diag::report("quick open index", error);
-                None
-            }
-        };
-        let watcher = {
-            let tree = tree.clone();
-            let quick_open = quick_open.clone();
-            let window_root = root.clone();
-            Watcher::start(&root, move |event| {
-                if let Some(quick_open) = &quick_open {
-                    quick_open.changed(&event);
-                }
-                {
-                    let mut tree = tree.lock_ignoring_poison();
-                    let changed = tree.apply(&event);
-                    if !changed.is_empty() {
-                        let (root, listings) = (window_root.clone(), listings(&tree, changed));
-                        // Queued while the lock is held, so the main thread gets the readings in the order they
-                        // were made.
-                        main_soon(move || crate::window::tree_changed(&root, &listings));
-                    }
-                }
-                if let WatchEvent::Changed(changes) = &event
-                    && !changes.files.is_empty()
-                {
-                    let (root, files) = (window_root.clone(), Arc::new(changes.files.clone()));
-                    main_soon(move || {
-                        ide_ui_lsp::files_changed(&root, &files);
-                        if let Some(mtm) = objc2::MainThreadMarker::new() {
-                            let paths: Vec<std::path::PathBuf> = files.keys().cloned().collect();
-                            crate::site_preview::files_changed(mtm, &root, &paths);
-                        }
-                    });
-                }
-                let root = window_root.clone();
-                main_soon(move || {
-                    ide_ui_git::changed(&root);
-                    crate::ci_panel::changed(&root);
-                });
-                let (git, files) = match &event {
-                    WatchEvent::Changed(changes) => (
-                        changes.git_changed,
-                        !changes.dirs.is_empty() || !changes.subtrees.is_empty(),
-                    ),
-                    WatchEvent::Rescan(_) => (true, true),
-                };
-                if git {
-                    let root = window_root.clone();
-                    main_soon(move || crate::editor::git_changed(&root));
-                }
-                if files {
-                    let root = window_root.clone();
-                    main_soon(move || crate::window::files_changed_on_disk(&root));
-                }
-            })
-        };
-        let watcher = watcher
-            .inspect_err(|error| crate::diag::report("file watcher", error))
-            .ok();
-        let project = Project {
-            root,
-            tree,
+        let mut quick_open = None;
+        let mut heard = None;
+        let folder = Folder::open(root, options, crate::window::tree_listed, |root, follower| {
+            quick_open = QuickOpen::start(root, |_| ())
+                .inspect_err(|error| crate::diag::report("quick open index", error))
+                .ok()
+                .map(Arc::new);
+            let handler: Heard = Arc::new(Mutex::new(hearing(root, follower, quick_open.clone(), copy)));
+            heard = Some(handler.clone());
+            Watcher::start(root, move |event| (handler.lock_ignoring_poison())(event))
+        })?;
+        Ok(Project {
+            folder: Rc::new(folder),
             quick_open,
-            _watcher: watcher,
-        };
-        project.expand(&project.root);
-        Ok(project)
+            heard,
+        })
+    }
+
+    /// Reads the whole folder again, as after missed changes, such as when a remote workspace's copy changed more at
+    /// once than a watcher reports one by one (E210).
+    pub(crate) fn rescan(&self) {
+        let Some(heard) = self.heard.clone() else { return };
+        let started = ide_core::thread::detach("rescanning a folder", move || {
+            (heard.lock_ignoring_poison())(WatchEvent::Rescan(RescanReason::Overflow));
+        });
+        if let Err(unstarted) = started {
+            crate::diag::report("rescanning a folder", unstarted.error);
+        }
     }
 
     pub(crate) fn root(&self) -> &Path {
-        &self.root
+        self.folder.root()
+    }
+
+    /// The folder as the file list reads it.
+    pub(crate) fn folder(&self) -> &Rc<Folder> {
+        &self.folder
     }
 
     pub(crate) fn quick_open(&self) -> Option<&QuickOpen> {
         self.quick_open.as_deref()
     }
 
-    /// Reads the folder `dir` unless the tree holds it, and hands its entries to `crate::window::tree_listed`.
-    pub(crate) fn expand(&self, dir: &Path) {
-        let dir = dir.to_path_buf();
-        self.on_disk(move |tree| {
-            // A folder that cannot be read lists as none.
-            let _ = tree.expand(&dir);
-            vec![dir]
-        });
-    }
-
-    /// Forgets `dir` and every folder below it, after what was asked before.
-    pub(crate) fn collapse(&self, dir: &Path) {
-        let dir = dir.to_path_buf();
-        self.on_disk(move |tree| {
-            tree.collapse(&dir);
-            Vec::new()
-        });
-    }
-
     /// Lists with `options` from now on, and hands the folders that changed to `crate::window::tree_listed`.
     pub(crate) fn set_options(&self, options: TreeOptions) {
-        self.on_disk(move |tree| tree.set_options(options));
-    }
-
-    /// Runs `work` with the tree on the disk lane and hands the folders it names, as they are then, to the main thread.
-    fn on_disk(&self, work: impl FnOnce(&mut Tree) -> Vec<PathBuf> + Send + 'static) {
-        let (tree, root) = (self.tree.clone(), self.root.clone());
-        let queued = ide_core::lane::DISK.try_run(move || {
-            let mut tree = tree.lock_ignoring_poison();
-            let dirs = work(&mut tree);
-            if !dirs.is_empty() {
-                let listings = listings(&tree, dirs);
-                main_soon(move || crate::window::tree_listed(&root, &listings));
-            }
-        });
-        if queued.is_err() {
-            crate::diag::report("reading a folder", "the disk lane is full");
-        }
+        self.folder.set_options(options);
     }
 }
 
-fn listings(tree: &Tree, dirs: Vec<PathBuf>) -> Vec<Listing> {
-    dirs.into_iter()
-        .map(|dir| {
-            let entries = tree.listed(&dir);
-            (dir, entries)
-        })
-        .collect()
+/// What hears the reports of the watcher of `root`, whose tree follows through `follower`, and tells the app what
+/// changed.
+fn hearing(
+    root: &Path,
+    follower: Follower,
+    quick_open: Option<Arc<QuickOpen>>,
+    copy: Option<CopyHook>,
+) -> impl FnMut(WatchEvent) + Send + 'static {
+    let window_root = root.to_path_buf();
+    move |event| {
+        if let Some(quick_open) = &quick_open {
+            quick_open.changed(&event);
+        }
+        if let (Some(copy), WatchEvent::Changed(changes)) = (&copy, &event) {
+            copy(&changes.files.keys().cloned().collect::<Vec<_>>());
+        }
+        let root = window_root.clone();
+        follower.apply(&event, move |listings| crate::window::tree_changed(&root, listings));
+        if let WatchEvent::Changed(changes) = &event
+            && !changes.files.is_empty()
+        {
+            let (root, files) = (window_root.clone(), Arc::new(changes.files.clone()));
+            main_soon(move || {
+                ide_ui_lsp::files_changed(&root, &files);
+                if let Some(mtm) = objc2::MainThreadMarker::new() {
+                    let paths: Vec<std::path::PathBuf> = files.keys().cloned().collect();
+                    crate::site_preview::files_changed(mtm, &root, &paths);
+                }
+            });
+        }
+        let root = window_root.clone();
+        main_soon(move || {
+            ide_ui_git::changed(&root);
+            crate::ci_panel::changed(&root);
+        });
+        let (git, files) = match &event {
+            WatchEvent::Changed(changes) => (
+                changes.git_changed,
+                !changes.dirs.is_empty() || !changes.subtrees.is_empty(),
+            ),
+            WatchEvent::Rescan(_) => (true, true),
+        };
+        if git {
+            let root = window_root.clone();
+            main_soon(move || crate::editor::git_changed(&root));
+        }
+        if files {
+            let root = window_root.clone();
+            main_soon(move || crate::window::files_changed_on_disk(&root));
+        }
+        if let WatchEvent::Rescan(_) = &event {
+            let root = window_root.clone();
+            main_soon(move || ide_ui_lsp::rescanned(&root));
+        }
+    }
 }
 
 /// Whether the user trusts `folder` or a folder above it.

@@ -1,0 +1,13 @@
+mirror	git@example.test:r.git (fetch)
+mirror	git@example.test:r.git (push)
+origin	https://example.test/r.git (fetch)
+origin	https://example.test/r.git (push)
+To /tmp/bare.git
+*	refs/heads/main:refs/heads/main	[new branch]
+!	refs/heads/x:refs/heads/x	[rejected] (fetch first)
+Done
+remote: Enumerating objects: 8, done.Receiving objects:  45% (9/20), 1.20 MiB | 3.00 MiB/sReceiving objects: 100% (20/20), done.
+error: Your local changes to the following files would be overwritten by merge:
+	a.txt
+	src/main.rs
+Please commit your changes or stash them before you merge.

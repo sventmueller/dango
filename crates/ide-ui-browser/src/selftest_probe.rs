@@ -8,6 +8,6 @@ use super::*;
 
 pub use super::dialogs::answer_asking;
 
-pub use super::tabs::{Seen, address_field, fill_login, front_view, inspect, proceed};
+pub use super::tabs::{Seen, address_field, fill_login, front_view, inspect, proceed, read_front_page};
 
 pub use super::web::open_popups_unasked;

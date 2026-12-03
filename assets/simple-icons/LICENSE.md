@@ -42,3 +42,6 @@ names and logos remain trademarks of their owners:
 - JavaScript logo, by Chris Williams, MIT, source https://github.com/voodootikigod/logo.js
 - OpenJDK Duke, by Oracle and/or its affiliates, BSD 3-Clause, source https://hg.openjdk.java.net/duke/duke
 - Markdown mark, by Dustin Curtis, CC0 1.0, source https://github.com/dcurtis/markdown-mark
+- Neovim logo, by Jason Long, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), source https://neovim.io
+- Yarn logo, by the Yarn contributors, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), source https://github.com/yarnpkg/assets
+- Deno logo, by the Deno authors, MIT, source https://deno.com/brand

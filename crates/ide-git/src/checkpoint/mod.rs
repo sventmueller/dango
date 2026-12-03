@@ -7,10 +7,15 @@
 //! shows them. A folder outside any repository gets a git object store of its own under
 //! `ide_core::paths::data_dir()/checkpoints/`, so the same code and API serve both.
 //!
+//! A git running on the server of a remote workspace (phase 16 stage 7a) takes them there: the refs in the repository
+//! there, or the store below `${XDG_STATE_HOME:-~/.local/state}/ide-checkpoints/` there, and a restore changes the
+//! files there and has the copy follow before it returns.
+//!
 //! Who changed what is told by turns: [`Checkpoints::create`] before the agent starts, [`Checkpoints::finish`] when
 //! its turn ends. What changed between one turn's end and the next turn's start, or since the last end, is the
 //! user's, and [`Checkpoints::restore`] reports those files instead of overwriting them.
 
+mod disk;
 mod restore;
 mod space;
 
@@ -22,6 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::diff::FileDiff;
 use crate::error::{Error, Result};
 use crate::id::CommitId;
+use crate::neutral::Policy;
 use crate::repo::Repository;
 use crate::run::{Call, Git};
 use crate::staging::apply_hunks;
@@ -149,6 +155,7 @@ impl Checkpoints {
             index: repository.index_file(),
             keeps_index: false,
             repository: true,
+            policy: repository.policy(),
         };
         Checkpoints {
             space,
@@ -156,8 +163,12 @@ impl Checkpoints {
         }
     }
 
-    /// The checkpoints of `folder`, which is in no repository, kept in a store of its own under `store`.
+    /// The checkpoints of `folder`, which is in no repository, kept in a store of its own under `store`; for a git
+    /// running on a server, in the store there instead.
     pub fn for_folder(git: &Git, folder: &Path, store: &Path) -> Result<Checkpoints> {
+        if let Some(server) = git.server() {
+            return Checkpoints::for_folder_there(git, server.as_ref(), folder);
+        }
         let folder = folder.canonicalize()?;
         let git_dir = store.join(store_name(&folder));
         if !git_dir.join("HEAD").is_file() {
@@ -183,6 +194,31 @@ impl Checkpoints {
             index: git_dir.join("index"),
             keeps_index: true,
             repository: false,
+            policy: Policy::Trusted,
+        };
+        Ok(Checkpoints {
+            space,
+            max_file_size: DEFAULT_MAX_FILE_SIZE,
+        })
+    }
+
+    /// The checkpoints of a folder of a remote workspace's copy that is in no repository there, kept in a store there.
+    fn for_folder_there(git: &Git, server: &dyn crate::there::Server, folder: &Path) -> Result<Checkpoints> {
+        let there = server.there(folder).ok_or_else(|| Error::OutsideFolder {
+            path: folder.to_path_buf(),
+        })?;
+        let git_dir = disk::store_there(server, folder, &store_name(&there), FOLDER_EXCLUDES)?;
+        let space = Space {
+            git: git.clone(),
+            env: vec![
+                ("GIT_DIR".into(), git_dir.clone().into()),
+                ("GIT_WORK_TREE".into(), folder.into()),
+            ],
+            root: folder.to_path_buf(),
+            index: git_dir.join("index"),
+            keeps_index: true,
+            repository: false,
+            policy: Policy::Trusted,
         };
         Ok(Checkpoints {
             space,
@@ -192,7 +228,7 @@ impl Checkpoints {
 
     /// The checkpoints of the repository `folder` is in, or of the folder itself in the app's store.
     pub fn open(git: &Git, folder: &Path) -> Result<Checkpoints> {
-        match git.discover(folder) {
+        match git.discover(folder, Policy::Trusted) {
             Ok(repository) => Ok(Checkpoints::for_repository(&repository)),
             Err(Error::NotARepository { .. }) => Checkpoints::for_folder(git, folder, &Checkpoints::default_store()),
             Err(error) => Err(error),
@@ -397,7 +433,12 @@ fn create_store(git: &Git, store: &Path, git_dir: &Path, folder: &Path) -> Resul
     std::fs::create_dir_all(store)?;
     let partial = git_dir.with_extension(format!("{}.partial", std::process::id()));
     let _ = std::fs::remove_dir_all(&partial);
-    git.ok(Call::new(store, ["init", "--bare", "--quiet", "--initial-branch=main"]).args([&partial]))?;
+    git.ok(Call::new(
+        store,
+        ["init", "--bare", "--quiet", "--initial-branch=main"],
+        Policy::Trusted,
+    )
+    .args([&partial]))?;
     for (key, value) in [
         ("core.bare", "false"),
         ("core.autocrlf", "false"),
@@ -429,6 +470,7 @@ fn store_config<'a>(store: &'a Path, git_dir: &Path, args: &[&OsStr]) -> Call<'a
     Call::new(
         store,
         [OsStr::new("--git-dir"), git_dir.as_os_str(), OsStr::new("config")],
+        Policy::Trusted,
     )
     .args(args.iter().copied())
 }

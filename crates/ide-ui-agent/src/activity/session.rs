@@ -4,10 +4,10 @@
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{BackgroundItem, Subagent, TaskStatus, Thread};
-use objc2_app_kit::NSColor;
+use ide_ui_activity::model::{Action, Line, Tint};
 use splat_i18n::{t, tf};
 
-use super::{Action, Line, background_symbol, task_status};
+use super::{background_symbol, on_tab, task_status};
 use crate::AgentKey;
 use crate::format::{elapsed, tokens};
 use crate::work::Part;
@@ -46,25 +46,21 @@ pub(super) fn subagent_line(key: AgentKey, sub: &Subagent, now: SystemTime, inde
     if let Some(tool) = &sub.last_tool {
         parts.push(tf("zuletzt {}", &[tool]));
     }
-    let mut buttons = vec![(t("Zeigen"), Action::Reveal(key, sub.key.clone()))];
-    if let Some(task) = sub
+    let tint = if sub.status.is_final() {
+        Tint::Tertiary
+    } else {
+        Tint::Secondary
+    };
+    let line = Line::new("person.2", tint, &sub.description, parts.join(" · "))
+        .indented(indent)
+        .button(t("Zeigen"), reveal(key, sub.key.clone()));
+    match sub
         .task_id
         .clone()
         .filter(|_| sub.cancellable && !sub.status.is_final())
     {
-        buttons.push((t("Stopp"), Action::StopTask(key, task)));
-    }
-    Line {
-        symbol: "person.2",
-        tint: if sub.status.is_final() {
-            NSColor::tertiaryLabelColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        },
-        title: sub.description.clone(),
-        detail: parts.join(" · "),
-        indent,
-        buttons,
+        Some(task) => line.button(t("Stopp"), stop_task(key, task)),
+        None => line,
     }
 }
 
@@ -84,20 +80,38 @@ pub(super) fn background_line(key: AgentKey, item: &BackgroundItem, now: SystemT
     {
         parts.push(last.trim().to_string());
     }
-    let mut buttons = vec![(t("Ausgabe zeigen"), Action::ShowOutput(key, item.id.clone()))];
-    if !ended {
-        buttons.push((t("Stopp"), Action::StopTask(key, item.id.clone())));
+    let tint = if item.ambient || ended {
+        Tint::Tertiary
+    } else {
+        Tint::Secondary
+    };
+    let line = Line::new(background_symbol(&item.kind), tint, &item.label, parts.join(" · "))
+        .indented(indent)
+        .button(t("Ausgabe zeigen"), show_output(key, item.id.clone()));
+    if ended {
+        line
+    } else {
+        line.button(t("Stopp"), stop_task(key, item.id.clone()))
     }
-    Line {
-        symbol: background_symbol(&item.kind),
-        tint: if item.ambient || ended {
-            NSColor::tertiaryLabelColor()
-        } else {
-            NSColor::secondaryLabelColor()
-        },
-        title: item.label.clone(),
-        detail: parts.join(" · "),
-        indent,
-        buttons,
-    }
+}
+
+fn reveal(key: AgentKey, sub: String) -> Action {
+    Action::new(format!("reveal:{}:{sub}", key.get()), move || {
+        on_tab(key, |tab| {
+            tab.select();
+            tab.timeline().reveal(&sub);
+        });
+    })
+}
+
+fn stop_task(key: AgentKey, task: String) -> Action {
+    Action::new(format!("stop-task:{}:{task}", key.get()), move || {
+        on_tab(key, |tab| tab.stop_task(&task));
+    })
+}
+
+fn show_output(key: AgentKey, task: String) -> Action {
+    Action::new(format!("show-output:{}:{task}", key.get()), move || {
+        on_tab(key, |tab| tab.show_background_output(&task));
+    })
 }

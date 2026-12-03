@@ -222,6 +222,14 @@ pub fn label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     NSTextField::labelWithString(&ns(text), mtm)
 }
 
+/// The head of a section, in small capitals as the sidebar's sections read.
+pub fn section_label(mtm: MainThreadMarker, title: &str) -> Retained<NSTextField> {
+    let label = NSTextField::labelWithString(&ns(&title.to_uppercase()), mtm);
+    label.setFont(Some(&crate::style::bold(10.0)));
+    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    label
+}
+
 /// The characters AppKit expects as the key equivalent for the key `name` of a shortcut.
 fn key_equivalent(name: &str) -> String {
     let function = name

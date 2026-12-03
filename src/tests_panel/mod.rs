@@ -14,7 +14,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::{t, tf};
 
-use crate::editor::EditorTextView;
+use crate::editor::{EditorTextView, EditorWindow};
 use crate::window::{Panel, WindowController};
 pub(crate) use panel::{TestsPanel, state_symbol};
 
@@ -38,7 +38,8 @@ pub(crate) fn attach(controller: &WindowController) {
     let Some(root) = controller.project_root() else { return };
     window_closed(controller);
     let panels = &controller.context().tests_panels();
-    let panel = TestsPanel::new(controller.mtm(), panels.next_id(), controller.id(), root);
+    let remote = crate::window::remote_of(controller);
+    let panel = TestsPanel::new(controller.mtm(), panels.next_id(), controller.id(), root, remote);
     let (page, header) = panel.build();
     controller.set_panel_page(Panel::Tests, &page);
     controller.set_panel_accessory(Panel::Tests, &header);

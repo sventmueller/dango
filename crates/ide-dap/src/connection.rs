@@ -74,6 +74,8 @@ fn error_of(error: SendError) -> Error {
 pub(crate) struct Connection {
     transport: Arc<Transport<Waiting>>,
     recorder: Option<Arc<Recorder>>,
+    /// The server of an adapter there, whose paths the connection translates in both directions (E216).
+    there: Option<Arc<dyn crate::There>>,
 }
 
 impl Connection {
@@ -84,14 +86,20 @@ impl Connection {
         handler: Arc<dyn Handler>,
         name: &str,
         record: Option<File>,
+        there: Option<Arc<dyn crate::There>>,
     ) -> io::Result<Arc<Connection>> {
         let recorder = record.map(|file| Arc::new(Recorder(Mutex::new(file))));
         let dispatch = Dispatch {
             handler,
             recorder: recorder.clone(),
+            there: there.clone(),
         };
         let transport = Transport::start(input, output, Arc::new(dispatch), "dap", name)?;
-        Ok(Arc::new(Connection { transport, recorder }))
+        Ok(Arc::new(Connection {
+            transport,
+            recorder,
+            there,
+        }))
     }
 
     /// Sends a request; `answer` hears the body, an error or the timeout exactly once. When this returns an error,
@@ -99,10 +107,13 @@ impl Connection {
     pub(crate) fn request(
         &self,
         command: &str,
-        arguments: Value,
+        mut arguments: Value,
         timeout: Duration,
         answer: Answer,
     ) -> Result<RequestId, Error> {
+        if let Some(there) = &self.there {
+            crate::there::paths::outgoing(there.as_ref(), &mut arguments);
+        }
         let transport = &self.transport;
         let seq = transport.next_id();
         let message = Message::Request {
@@ -138,16 +149,24 @@ impl Connection {
 struct Dispatch {
     handler: Arc<dyn Handler>,
     recorder: Option<Arc<Recorder>>,
+    there: Option<Arc<dyn crate::There>>,
 }
 
 impl ide_rpc::Receiver<Waiting> for Dispatch {
     fn receive(&self, transport: &Arc<Transport<Waiting>>, body: &[u8]) {
-        let message = match protocol::parse(body) {
+        let mut message = match protocol::parse(body) {
             Ok(message) => message,
             Err(error) => return ide_core::diag::report("dap: undecodable message", error),
         };
         if let Some(recorder) = &self.recorder {
             recorder.write("adapter", &message.to_json());
+        }
+        if let Some(there) = &self.there {
+            let content = match &mut message {
+                Message::Event { body, .. } | Message::Response { body, .. } => body,
+                Message::Request { arguments, .. } => arguments,
+            };
+            crate::there::paths::incoming(there.as_ref(), content);
         }
         match message {
             Message::Event { event, body, .. } => contained(|| self.handler.event(&event, body)),
@@ -275,7 +294,7 @@ mod tests {
         let (client_in, to_client) = std::io::pipe().unwrap();
         let (from_client, client_out) = std::io::pipe().unwrap();
         let handler = Arc::new(Recorded::default());
-        let connection = Connection::start(client_in, client_out, handler.clone(), "test", None).unwrap();
+        let connection = Connection::start(client_in, client_out, handler.clone(), "test", None, None).unwrap();
         let peer = Peer {
             from_client: BufReader::new(from_client),
             to_client: Some(to_client),

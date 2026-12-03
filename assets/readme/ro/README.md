@@ -330,6 +330,7 @@ Aveți nevoie de:
 - macOS 14 sau o versiune ulterioară cu Xcode Command Line Tools (`xcode-select --install`); Xcode în sine nu este necesar.
 - Rust așa cum îl indică `rust-toolchain.toml`. `rust` din Homebrew compilează pentru procesorul acestui Mac; compilarea universală a unei versiuni necesită rustup cu țintele `aarch64-apple-darwin` și `x86_64-apple-darwin`.
 - Copii ale [splat](https://github.com/sventmueller/splat) și [lowspeak](https://github.com/sventmueller/lowspeak) lângă aceasta (`../splat`, `../lowspeak`), fiecare pe ramura sa `main`; workspace-ul preia crate-uri din ele prin cale.
+- O copie a [tapa](https://github.com/sventmueller/tapa) lângă aceasta (`../tapa`) nu este necesară; dacă există, `make check` verifică și că Tapa încă se compilează cu crate-urile comune celor două aplicații.
 - cmake, pentru fiecare compilare cu dictare (`make run`, `make build`, `make release`), care compilează whisper.cpp. `make check` compilează fără.
 
 | Comandă | Ce face |

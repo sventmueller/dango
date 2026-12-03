@@ -25,7 +25,7 @@ pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
     if let Some(program) = crate::stand_in::TEST_PROGRAM.lock_ignoring_poison().clone() {
         // A remote workspace's stand-in starts the stand-in the self-test puts on the machine there.
         let remote =
-            tool::which("claude", tool::var(env, "PATH")).filter(|found| term_remote::registry::is_stand_in(found));
+            tool::which("claude", tool::var(env, "PATH")).filter(|found| ide_remote::registry::is_stand_in(found));
         return Some(remote.unwrap_or(program));
     }
     tool::which("claude", tool::var(env, "PATH")).or_else(|| {
@@ -64,7 +64,7 @@ fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_codex::Launc
 /// v2 API (E22); none to take `opencode acp`. This runs `opencode --version`, so it runs off the main thread.
 fn opencode_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_opencode::Launch> {
     // On another machine OpenCode's server would need a port forwarded and its password there; ACP needs neither (phase 15 G4).
-    if term_remote::registry::bin_for(cwd).is_some() {
+    if ide_remote::registry::bin_for(cwd).is_some() {
         return None;
     }
     #[cfg(feature = "selftest")]
@@ -159,7 +159,7 @@ pub fn prepare(
     if matches!(agent, Agent::Codex)
         && let Some(mut launch) = codex_launch(env, cwd)
     {
-        if trusted && term_remote::registry::bin_for(cwd).is_none() {
+        if trusted && ide_remote::registry::bin_for(cwd).is_none() {
             share(&mut launch);
         }
         return found(Way::Codex(launch));

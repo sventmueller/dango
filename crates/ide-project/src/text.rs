@@ -1,7 +1,5 @@
 //! Positions in text as AppKit counts them, in UTF-16 code units.
 
-use std::ops::Range;
-
 /// The UTF-16 columns of ascending byte `offsets` into `line`, which may hold invalid UTF-8: each run of invalid bytes
 /// counts as the one replacement character a lossy conversion puts there.
 pub(crate) fn columns(line: &[u8], offsets: &[usize]) -> Vec<usize> {
@@ -27,26 +25,6 @@ pub(crate) fn columns(line: &[u8], offsets: &[usize]) -> Vec<usize> {
     }
     found.resize(offsets.len(), column);
     found
-}
-
-/// The UTF-16 ranges covering the characters at the ascending `positions` of `text`, neighbours merged.
-pub(crate) fn char_ranges(text: &str, positions: &[usize]) -> Vec<Range<usize>> {
-    let mut ranges: Vec<Range<usize>> = Vec::new();
-    let mut wanted = positions.iter().peekable();
-    let mut column = 0;
-    for (index, c) in text.chars().enumerate() {
-        let Some(&&position) = wanted.peek() else { break };
-        let width = c.len_utf16();
-        if position == index {
-            wanted.next();
-            match ranges.last_mut() {
-                Some(last) if last.end == column => last.end += width,
-                _ => ranges.push(column..column + width),
-            }
-        }
-        column += width;
-    }
-    ranges
 }
 
 /// The byte index in `text` where the UTF-16 `column` falls, moved back to the start of a character it splits.
@@ -78,11 +56,6 @@ mod tests {
         assert_eq!(columns(broken, &[0, 1, 3, 4]), [0, 1, 2, 3]);
         let shown = String::from_utf8_lossy(broken);
         assert_eq!(width(&shown), 3);
-    }
-
-    #[test]
-    fn neighbouring_characters_merge_into_one_range() {
-        assert_eq!(char_ranges("ab😀cd", &[0, 1, 2, 4]), [0..4, 5..6]);
     }
 
     #[test]

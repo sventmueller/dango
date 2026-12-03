@@ -8,8 +8,9 @@ use objc2::MainThreadOnly;
 use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSMenuItem};
 use splat_i18n::{t, tf};
 
-use super::model::Task;
+use super::model::{State, Task};
 use super::panel::{GitPanel, with_panel};
+use super::ui::Ui;
 use ide_ui_common::util::{item, main_soon, ns, separator, set_target};
 
 /// How often progress reaches the main thread at most, unless git moves to another phase.
@@ -17,6 +18,8 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The tag of the menu item that asks for a new branch.
 pub(crate) const NEW_BRANCH_TAG: isize = 1;
+/// The tag of the menu item that asks for a new worktree.
+pub(crate) const NEW_WORKTREE_TAG: isize = 2;
 
 /// Hands git's progress to the panel `id`, at most every `PROGRESS_INTERVAL`.
 pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
@@ -31,26 +34,60 @@ pub(crate) fn sink(id: u64) -> impl FnMut(&Progress) {
         }
         last = Some((now, progress.phase.clone()));
         let progress = progress.clone();
-        main_soon(move || with_panel(id, |panel| panel.show_progress(&progress)));
+        main_soon(move || {
+            with_panel(id, |panel| {
+                if panel.read().busy.is_some()
+                    && let Some(ui) = panel.ui()
+                {
+                    ui.show_progress(&progress);
+                }
+            });
+        });
     }
 }
 
 impl GitPanel {
-    /// The branch popup with local branches, remote ones without a local branch, and "New Branch"; the distance to
-    /// the upstream; which remote operations make sense.
+    /// The branch popup with the branches the panel read; the distance to the upstream; which remote operations make
+    /// sense.
     pub(crate) fn update_header(&self) {
-        let ui = self.ui();
-        let state = self.read();
-        let mtm = self.mtm();
+        let Some(ui) = self.ui() else { return };
         let popup = &ui.branch;
         popup.removeAllItems();
         let Some(menu) = popup.menu() else { return };
+        for item in self.branch_items() {
+            menu.addItem(&item);
+        }
+        menu.setAutoenablesItems(false);
+        let state = self.read();
+        let current = state.branch.head.clone();
+        let selected = current
+            .as_deref()
+            .and_then(|name| popup.itemArray().iter().find(|i| i.title().to_string() == name));
+        match selected {
+            Some(item) => popup.selectItem(Some(&item)),
+            None => popup.selectItemAtIndex(0),
+        }
+        let detached = current.is_none();
+        let ahead_behind = state.branch.ahead_behind;
+        drop(state);
+        ui.show_distance(ahead_behind);
+        ui.pull.setEnabled(!detached);
+        ui.push.setEnabled(!detached);
+        self.refresh_toolbar();
+    }
+
+    /// What the branch popup and the toolbar's pull-down offer: local branches, remote ones without a local branch,
+    /// "New Branch" and, where the app offers it, "New Worktree".
+    pub(crate) fn branch_items(&self) -> Vec<objc2::rc::Retained<NSMenuItem>> {
+        let state = self.read();
+        let mtm = self.mtm();
+        let mut items = Vec::new();
         let current = state.branch.head.clone();
         if current.is_none() {
             let short = state.branch.commit.as_ref().map_or("", ide_git::CommitId::short);
             let detached = item(mtm, &tf("Losgelöst bei {}", &[short]), None, "");
             detached.setEnabled(false);
-            menu.addItem(&detached);
+            items.push(detached);
         }
         let locals: Vec<&str> = state
             .branches
@@ -65,7 +102,7 @@ impl GitPanel {
             names.insert(0, head);
         }
         for name in &names {
-            menu.addItem(&self.branch_item(name, name));
+            items.push(self.branch_item(name, name, current.as_deref()));
         }
         let local: HashSet<&str> = locals.iter().copied().collect();
         let remotes: Vec<&str> = state
@@ -76,49 +113,54 @@ impl GitPanel {
             .filter(|name| name.split_once('/').is_none_or(|(_, short)| !local.contains(short)))
             .collect();
         if !remotes.is_empty() {
-            menu.addItem(&separator(mtm));
+            items.push(separator(mtm));
             let header = item(mtm, t("Remote-Branches"), None, "");
             header.setEnabled(false);
-            menu.addItem(&header);
+            items.push(header);
             for name in remotes {
-                menu.addItem(&self.branch_item(name, name));
+                items.push(self.branch_item(name, name, current.as_deref()));
             }
         }
-        menu.addItem(&separator(mtm));
+        items.push(separator(mtm));
         let new = item(mtm, t("Neuer Branch …"), Some(objc2::sel!(ideGitBranch:)), "");
         new.setTag(NEW_BRANCH_TAG);
         set_target(&new, self);
-        menu.addItem(&new);
-        menu.setAutoenablesItems(false);
-        let selected = current
-            .as_deref()
-            .and_then(|name| popup.itemArray().iter().find(|i| i.title().to_string() == name));
-        match selected {
-            Some(item) => popup.selectItem(Some(&item)),
-            None => popup.selectItemAtIndex(0),
+        items.push(new);
+        if crate::host::style().new_worktrees {
+            let tree = item(mtm, t("Neuer Worktree …"), Some(objc2::sel!(ideGitBranch:)), "");
+            tree.setTag(NEW_WORKTREE_TAG);
+            tree.setEnabled(state.branch.commit.is_some());
+            set_target(&tree, self);
+            items.push(tree);
         }
-        let detached = current.is_none();
-        let ahead_behind = state.branch.ahead_behind;
-        drop(state);
-        self.update_distance(ahead_behind);
-        ui.pull.setEnabled(!detached);
-        ui.push.setEnabled(!detached);
-        self.refresh_toolbar();
+        items
     }
 
-    fn branch_item(&self, title: &str, name: &str) -> objc2::rc::Retained<NSMenuItem> {
+    fn branch_item(&self, title: &str, name: &str, current: Option<&str>) -> objc2::rc::Retained<NSMenuItem> {
         let entry = item(self.mtm(), title, Some(objc2::sel!(ideGitBranch:)), "");
         // SAFETY: A menu item can represent an object of any type.
         unsafe { entry.setRepresentedObject(Some(&ns(name))) };
         set_target(&entry, self);
-        if self.read().branch.head.as_deref() == Some(name) {
+        if current == Some(name) {
             entry.setState(NSControlStateValueOn);
         }
         entry
     }
 
-    fn update_distance(&self, ahead_behind: Option<(u32, u32)>) {
-        let distance = &self.ui().distance;
+    /// Disables what may not start while something runs and shows the progress row for it.
+    pub(crate) fn update_busy(&self) {
+        if let Some(ui) = self.ui() {
+            ui.show_busy(&self.read());
+        }
+        #[cfg(feature = "messages")]
+        self.update_message_controls();
+    }
+}
+
+impl Ui {
+    /// How far the branch is ahead of its upstream and behind it, while it is either.
+    fn show_distance(&self, ahead_behind: Option<(u32, u32)>) {
+        let distance = &self.distance;
         match ahead_behind {
             Some((ahead, behind)) if ahead > 0 || behind > 0 => {
                 distance.setStringValue(&ns(&format!("↑{ahead} ↓{behind}")));
@@ -135,38 +177,37 @@ impl GitPanel {
     }
 
     /// Disables what may not start while something runs and shows the progress row for it.
-    pub(crate) fn update_busy(&self) {
-        let ui = self.ui();
-        let busy = self.read().busy.as_ref().map(|b| (b.task, b.cancel.is_some()));
+    pub(crate) fn show_busy(&self, state: &State) {
+        let busy = state.busy.as_ref().map(|b| (b.task, b.cancel.is_some()));
         let idle = busy.is_none();
-        let detached = self.read().branch.head.is_none();
+        let detached = state.branch.head.is_none();
         let stepping = matches!(
-            self.read().operation,
+            state.operation,
             Some(Operation::Rebase | Operation::CherryPick | Operation::Revert)
         );
-        ui.fetch.setEnabled(idle);
-        ui.commit.setEnabled(idle && !stepping);
-        let stash_conflict = self.read().stash_apply.is_some();
-        ui.banner
+        self.fetch.setEnabled(idle);
+        self.commit.setEnabled(idle && !stepping);
+        let stash_conflict = state.stash_apply.is_some();
+        self.banner
             .resume
-            .setEnabled(idle && (stash_conflict || self.read().model.conflicts.is_empty()));
-        ui.banner.abort.setEnabled(idle);
-        ui.pull.setEnabled(idle && !detached);
-        ui.push.setEnabled(idle && !detached);
-        ui.branch.setEnabled(idle);
-        ui.progress_row.setHidden(idle);
-        self.update_message_controls();
+            .setEnabled(idle && (stash_conflict || state.model.conflicts.is_empty()));
+        self.banner.abort.setEnabled(idle);
+        self.pull.setEnabled(idle && !detached);
+        self.push.setEnabled(idle && !detached);
+        self.branch.setEnabled(idle);
+        self.progress_row.setHidden(idle);
         let Some((task, cancellable)) = busy else {
             // SAFETY: A nil sender is what AppKit's own callers pass.
-            unsafe { ui.progress.stopAnimation(None) };
+            unsafe { self.progress.stopAnimation(None) };
             return;
         };
-        ui.cancel.setHidden(!cancellable);
-        ui.progress.setIndeterminate(true);
+        self.cancel.setHidden(!cancellable);
+        self.progress.setIndeterminate(true);
         // SAFETY: A nil sender is what AppKit's own callers pass.
-        unsafe { ui.progress.startAnimation(None) };
+        unsafe { self.progress.startAnimation(None) };
         let text = match task {
             Task::Commit => t("Commit läuft …"),
+            #[cfg(feature = "secrets")]
             Task::Scan => t("Suche nach Secrets …"),
             Task::Fetch => t("Fetch läuft …"),
             Task::Pull => t("Pull läuft …"),
@@ -174,42 +215,37 @@ impl GitPanel {
             Task::Switch => t("Branch wird gewechselt …"),
             Task::Continue => t("Wird fortgesetzt …"),
             Task::Abort => t("Wird abgebrochen …"),
-            Task::TakeOver => t("Worktree wird übernommen …"),
             Task::Stash => t("Stash läuft …"),
-            Task::Message => "",
+            Task::Worktree => t("Worktree wird angelegt …"),
+            #[cfg(feature = "worktrees")]
+            Task::TakeOver => t("Worktree wird übernommen …"),
+            #[cfg(feature = "messages")]
+            Task::Message => state.message.progress.as_str(),
         };
-        let progress = self.read().message.progress.clone();
-        let text = if task == Task::Message { progress.as_str() } else { text };
-        ui.progress_label.setStringValue(&ns(text));
-        ide_ui_common::util::set_label(&ui.progress_label, Some(text));
+        self.progress_label.setStringValue(&ns(text));
+        ide_ui_common::util::set_label(&self.progress_label, Some(text));
     }
 
-    pub(crate) fn show_progress(&self, progress: &Progress) {
-        if self.read().busy.is_none() {
-            return;
-        }
-        let ui = self.ui();
+    /// Shows how far git got with what runs.
+    fn show_progress(&self, progress: &Progress) {
         match progress.percent {
             Some(percent) => {
-                ui.progress.setIndeterminate(false);
-                ui.progress.setDoubleValue(f64::from(percent));
-                ui.progress_label
+                self.progress.setIndeterminate(false);
+                self.progress.setDoubleValue(f64::from(percent));
+                self.progress_label
                     .setStringValue(&ns(&format!("{} {percent} %", progress.phase)));
             }
             None => {
-                ui.progress.setIndeterminate(true);
-                ui.progress_label.setStringValue(&ns(&progress.phase));
+                self.progress.setIndeterminate(true);
+                self.progress_label.setStringValue(&ns(&progress.phase));
             }
         }
     }
 
     /// Shows the banner while a merge, rebase or stash apply waits, saying how many conflicts are left.
-    pub(crate) fn update_banner(&self) {
-        let banner = &self.ui().banner;
-        let (operation, stash, open) = {
-            let state = self.read();
-            (state.operation, state.stash_apply.clone(), state.model.conflicts.len())
-        };
+    pub(crate) fn show_banner(&self, state: &State) {
+        let banner = &self.banner;
+        let (operation, stash, open) = (state.operation, state.stash_apply.as_ref(), state.model.conflicts.len());
         let left = match open {
             1 => t("1 Konflikt ist noch offen.").to_string(),
             n => tf("{} Konflikte sind noch offen.", &[&n.to_string()]),
@@ -229,9 +265,9 @@ impl GitPanel {
             banner.detail.setStringValue(&ns(&detail));
             banner
                 .detail
-                .setPreferredMaxLayoutWidth(self.ui().text_width(super::ui::BANNER_INSET));
+                .setPreferredMaxLayoutWidth(self.text_width(super::ui::BANNER_INSET));
             banner.view.setHidden(false);
-            self.update_busy();
+            self.show_busy(state);
             return;
         }
         let Some(operation) = operation else {
@@ -248,23 +284,22 @@ impl GitPanel {
         banner.detail.setStringValue(&ns(&detail));
         banner
             .detail
-            .setPreferredMaxLayoutWidth(self.ui().text_width(super::ui::BANNER_INSET));
+            .setPreferredMaxLayoutWidth(self.text_width(super::ui::BANNER_INSET));
         banner.view.setHidden(false);
-        self.update_busy();
+        self.show_busy(state);
     }
 
     /// The placeholder shows while the message is empty and says what an empty message does when amending.
-    pub(crate) fn update_placeholder(&self) {
-        let ui = self.ui();
-        let amend = ui.amend.state() == NSControlStateValueOn;
+    pub(crate) fn show_placeholder(&self) {
+        let amend = self.amend.state() == NSControlStateValueOn;
         let text = if amend {
             t("Nachricht (leer: bisherige behalten)")
         } else {
             t("Nachricht (⌘↩ zum Committen)")
         };
-        ui.placeholder.setStringValue(&ns(text));
-        ui.placeholder.setHidden(!ui.message.text().is_empty());
-        ui.message.setAccessibilityPlaceholderValue(Some(&ns(text)));
+        self.placeholder.setStringValue(&ns(text));
+        self.placeholder.setHidden(!self.message.text().is_empty());
+        self.message.setAccessibilityPlaceholderValue(Some(&ns(text)));
     }
 }
 

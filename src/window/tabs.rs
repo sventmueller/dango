@@ -562,7 +562,7 @@ impl TabWindow {
                 .as_ref()
                 .and_then(|view| view.document().path().map(crate::editor::display_name))
                 .unwrap_or_default();
-            self.format_bar.show(&controller, subject.as_deref(), &title);
+            self.format_bar.show(subject.as_deref(), &title);
             self.panes.settle(&controller, subject.is_some());
         }
         let documents = self.documents();

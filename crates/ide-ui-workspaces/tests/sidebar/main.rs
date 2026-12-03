@@ -1,0 +1,23 @@
+//! The sidebar of workspaces as the user and the app drive it: its rows, their switches and menus, renaming in place,
+//! dragging rows into another order, the panel in the list's place and the settings button at its foot. AppKit makes
+//! views on the main thread alone, which the test harness never runs a test on, so this test has a `main` of its own.
+
+mod fixture;
+mod menus;
+mod panels;
+mod rename;
+mod reorder;
+mod rows;
+
+use objc2::MainThreadMarker;
+use objc2_app_kit::NSApplication;
+
+fn main() {
+    let mtm = MainThreadMarker::new().expect("a test without the harness runs on the main thread");
+    let _ = NSApplication::sharedApplication(mtm);
+    rows::run(mtm);
+    panels::run(mtm);
+    menus::run(mtm);
+    rename::run(mtm);
+    reorder::run(mtm);
+}

@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSEvent, NSLineBreakMode, NSPopover, NSPopoverBehavior, NSScrollView, NSTextField, NSTextInputClient, NSView,
     NSViewController,
 };
-use objc2_foundation::{NSPoint, NSRange, NSRect, NSRectEdge, NSSize};
+use objc2_foundation::{NSPoint, NSRect, NSRectEdge, NSSize};
 
 use super::{server_of, text};
 use crate::editor::Editor;
@@ -36,18 +36,9 @@ pub(crate) struct State {
     shown: String,
 }
 
-/// The rectangle of `range`'s first line in `view`'s coordinates; TextKit 2 answers this for input methods.
+/// The rectangle of `range`'s first line in `view`'s coordinates.
 pub fn rect_of(view: &dyn Editor, range: Range<usize>) -> Option<NSRect> {
-    let window = view.window()?;
-    // SAFETY: A range within the text; no actual range is asked for.
-    let screen = unsafe {
-        view.firstRectForCharacterRange_actualRange(
-            NSRange::new(range.start, range.end - range.start),
-            std::ptr::null_mut(),
-        )
-    };
-    let in_window = window.convertRectFromScreen(screen);
-    Some(view.convertRect_fromView(in_window, None))
+    ide_ui_common::text_view::rect_of(view, range)
 }
 
 /// The character under `point` of the view, if the point is on one.

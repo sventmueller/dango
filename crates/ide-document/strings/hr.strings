@@ -1,0 +1,10 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "Dokument još nema datoteku.";
+"Das Dokument ist schreibgeschützt." = "Dokument je samo za čitanje.";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "Datoteka sadrži binarne podatke i nikad se ne sprema.";
+"Die Datei ist auf dem Server schreibgeschützt." = "Datoteka je na poslužitelju samo za čitanje.";
+"Die Datei ist schreibgeschützt." = "Datoteka je samo za čitanje.";
+"Die Datei wurde inzwischen außerhalb geändert." = "Datoteka je u međuvremenu promijenjena izvan aplikacije.";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Kodiranje datoteke nije poznato; datoteka se nikad ne sprema.";
+"Die Stelle liegt außerhalb des Textes: {}" = "Mjesto je izvan teksta: {}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Datoteka je kopija s poslužitelja i nijedna veza s njim nije otvorena.";

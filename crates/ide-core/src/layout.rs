@@ -9,6 +9,7 @@ use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use crate::panes::layout as panes;
 use crate::paths;
 use crate::store::{Migration, Store};
 
@@ -130,150 +131,16 @@ impl Kind for Untitled {
 }
 
 /// Documents behind one another in a part of a window tab, one of them in front (E145).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Pane {
-    /// The documents, in the order of the pane's tab bar.
-    pub documents: Vec<Tab>,
-    /// The index of the document in front.
-    #[serde(default)]
-    pub selected: usize,
-}
+pub type Pane = panes::Pane<Tab>;
 
 /// How a window tab is divided: a pane, or parts side by side or one above the other.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Node {
-    /// One pane.
-    Pane(Pane),
-    /// Parts next to one another.
-    Split {
-        /// Left to right when true, top to bottom when false.
-        side_by_side: bool,
-        /// The parts.
-        children: Vec<Node>,
-        /// Each part's share of the width or height, adding up to 1.
-        shares: Vec<f64>,
-    },
-}
-
-impl Node {
-    /// A pane holding the one document `tab`.
-    pub(crate) fn single(tab: Tab) -> Node {
-        Node::Pane(Pane {
-            documents: vec![tab],
-            selected: 0,
-        })
-    }
-
-    /// The panes, left to right and top to bottom.
-    pub(crate) fn panes(&self) -> Vec<&Pane> {
-        fn walk<'a>(node: &'a Node, into: &mut Vec<&'a Pane>) {
-            match node {
-                Node::Pane(pane) => into.push(pane),
-                Node::Split { children, .. } => children.iter().for_each(|child| walk(child, into)),
-            }
-        }
-        let mut panes = Vec::new();
-        walk(self, &mut panes);
-        panes
-    }
-
-    /// The node without empty panes, without splits of fewer than two parts, with a split inside a split of the same
-    /// direction merged into it, and with shares that add up to 1; `None` when no document is left.
-    pub(crate) fn normalised(self) -> Option<Node> {
-        match self {
-            Node::Pane(mut pane) => {
-                if pane.documents.is_empty() {
-                    return None;
-                }
-                pane.selected = pane.selected.min(pane.documents.len() - 1);
-                Some(Node::Pane(pane))
-            }
-            Node::Split {
-                side_by_side,
-                children,
-                shares,
-            } => normalised_split(side_by_side, children, shares),
-        }
-    }
-}
-
-fn normalised_split(side_by_side: bool, children: Vec<Node>, shares: Vec<f64>) -> Option<Node> {
-    let even = 1.0 / children.len().max(1) as f64;
-    let usable = shares.len() == children.len() && shares.iter().all(|share| share.is_finite() && *share > 0.0);
-    let mut parts: Vec<(Node, f64)> = Vec::new();
-    for (index, child) in children.into_iter().enumerate() {
-        let share = if usable { shares[index] } else { even };
-        match child.normalised() {
-            Some(Node::Split {
-                side_by_side: inner,
-                children,
-                shares,
-            }) if inner == side_by_side => {
-                parts.extend(
-                    children
-                        .into_iter()
-                        .zip(shares)
-                        .map(|(node, part)| (node, part * share)),
-                );
-            }
-            Some(node) => parts.push((node, share)),
-            None => {}
-        }
-    }
-    if parts.len() < 2 {
-        return parts.pop().map(|(node, _)| node);
-    }
-    let total: f64 = parts.iter().map(|(_, share)| share).sum();
-    let (children, shares) = parts.into_iter().map(|(node, share)| (node, share / total)).unzip();
-    Some(Node::Split {
-        side_by_side,
-        children,
-        shares,
-    })
-}
+pub type Node = panes::Node<Tab>;
 
 /// A window tab and how its documents are divided into panes.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WindowTab {
-    /// The panes.
-    pub root: Node,
-}
-
-impl WindowTab {
-    /// A window tab with the one document `tab`.
-    pub(crate) fn single(tab: Tab) -> WindowTab {
-        WindowTab {
-            root: Node::single(tab),
-        }
-    }
-
-    /// The documents, pane by pane in reading order.
-    pub fn documents(&self) -> Vec<&Tab> {
-        self.root.panes().into_iter().flat_map(|pane| &pane.documents).collect()
-    }
-}
+pub type WindowTab = panes::WindowTab<Tab>;
 
 /// The window tabs of a project's window, in the order of its tab bar, and the one in front.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[expect(missing_docs, reason = "the names say it")]
-pub struct Layout {
-    pub tabs: Vec<WindowTab>,
-    /// The index of the window tab in front.
-    pub selected: Option<usize>,
-}
-
-impl Layout {
-    /// Whether a window tab shows `tab`.
-    pub fn has(&self, tab: &Tab) -> bool {
-        self.tabs.iter().any(|window_tab| window_tab.documents().contains(&tab))
-    }
-
-    /// How many documents the window tabs show.
-    pub fn document_count(&self) -> usize {
-        self.tabs.iter().map(|window_tab| window_tab.documents().len()).sum()
-    }
-}
+pub type Layout = panes::Layout<Tab>;
 
 /// The file that keeps the layout of the project at `root`, named by [`paths::project_key`].
 pub fn file_of(root: &Path) -> PathBuf {

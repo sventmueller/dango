@@ -4,14 +4,14 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
-use ide_core::settings::SearchEngine;
+use ide_core::search_engine::SearchEngine;
 
 /// Where typed text leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Address {
     /// A page at this URL.
     Url(String),
-    /// A local file; the browser opens it only inside the window's folder.
+    /// A local file; the browser opens it only inside the workspace's folder.
     File(PathBuf),
 }
 
@@ -95,6 +95,19 @@ pub(crate) fn scheme_of(url: &str) -> Option<String> {
 /// it refuses rather than handing to the system.
 pub(crate) fn is_web_scheme(scheme: &str) -> bool {
     matches!(scheme, "http" | "https" | "about" | "data" | "blob")
+}
+
+/// Whether "open in the default browser" may hand `url` to another app: a web page, or a file, which where `pages_only`
+/// must be HTML, as that never runs as a program the way a script of the workspace opened by its default app would.
+pub(crate) fn opens_externally(url: &str, pages_only: bool) -> bool {
+    match scheme_of(url).as_deref() {
+        Some("http" | "https") => true,
+        Some("file") if !pages_only => true,
+        Some("file") => file_path(url)
+            .and_then(|path| path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()))
+            .is_some_and(|extension| matches!(extension.as_str(), "html" | "htm" | "xhtml")),
+        _ => false,
+    }
 }
 
 /// The path a `file:` URL or a typed absolute path names.
@@ -345,6 +358,23 @@ mod tests {
             file_path("~/site/index.html"),
             home.map(|home| home.join("site/index.html"))
         );
+    }
+
+    #[test]
+    fn only_web_pages_and_html_files_open_in_another_app_unless_every_file_may() {
+        for url in [
+            "https://example.org/",
+            "http://localhost:5173/",
+            "file:///work/site/index.html",
+        ] {
+            assert!(opens_externally(url, true) && opens_externally(url, false), "{url}");
+        }
+        for url in ["file:///work/run.command", "file:///work/tool.app"] {
+            assert!(!opens_externally(url, true) && opens_externally(url, false), "{url}");
+        }
+        for url in ["mailto:a@example.org", "data:text/html,hi"] {
+            assert!(!opens_externally(url, true) && !opens_externally(url, false), "{url}");
+        }
     }
 
     #[test]

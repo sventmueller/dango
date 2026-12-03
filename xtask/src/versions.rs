@@ -1,6 +1,8 @@
 //! The one version of the project (docs/development.md, "Builds"): `version` in `[workspace.package]` of the root
-//! `Cargo.toml`, which every member inherits. `cargo xtask versions`, a step of `make lint`, fails for any place that
-//! holds another; `deploy` raises it in the manifest and in the lock files, and the seal's fingerprint leaves it out.
+//! `Cargo.toml`, which every member inherits but the shared crates and the workspace-hack, which Tapa builds too: they
+//! keep a fixed version of their own, so a release of Dango leaves Tapa's lock file alone (A5 in docs/phase-15.md). `cargo xtask versions`, a step of
+//! `make lint`, fails for any place that holds another; `deploy` raises it in the manifest and in the lock files, and
+//! the seal's fingerprint leaves it out.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -131,13 +133,18 @@ pub(crate) fn read(dir: &Path) -> Result<String, String> {
     }
 }
 
-/// The names of the workspace's members in `dir`, none where there is no manifest.
+/// The names of the workspace's members in `dir` that carry the project's version, those with a fixed one left out;
+/// none where there is no manifest.
 pub(crate) fn members(sh: &mut dyn Shell, dir: &Path) -> Result<BTreeSet<String>, String> {
     if !dir.join(MANIFEST).exists() {
         return Ok(BTreeSet::new());
     }
     let metadata = metadata(sh, dir, &[])?;
-    Ok(packages(&metadata)?.into_iter().map(|package| package.name).collect())
+    Ok(packages(&metadata)?
+        .into_iter()
+        .filter(|package| !package.fixed)
+        .map(|package| package.name)
+        .collect())
 }
 
 fn metadata(sh: &mut dyn Shell, dir: &Path, extra: &[&str]) -> Result<String, String> {
@@ -170,6 +177,8 @@ struct Package {
     name: String,
     version: String,
     manifest: String,
+    /// Whether it keeps a fixed version: a shared crate, marked `[package.metadata.shared]` (G8), or the workspace-hack.
+    fixed: bool,
 }
 
 fn packages(metadata: &str) -> Result<Vec<Package>, String> {
@@ -183,6 +192,7 @@ fn packages(metadata: &str) -> Result<Vec<Package>, String> {
             name: package["name"].as_str().unwrap_or_default().to_string(),
             version: package["version"].as_str().unwrap_or_default().to_string(),
             manifest: package["manifest_path"].as_str().unwrap_or_default().to_string(),
+            fixed: !package["metadata"]["shared"].is_null() || package["name"].as_str() == Some(crate::deps::HACK),
         })
         .collect())
 }
@@ -214,18 +224,16 @@ pub(crate) fn check() -> Result<(), String> {
     let members = packages(&metadata(sh, &dir, &["--locked"]).map_err(|e| {
         format!("{e}\nCargo.lock does not match the manifests: run cargo metadata once and commit Cargo.lock")
     })?)?;
-    let names: BTreeSet<String> = members.iter().map(|package| package.name.clone()).collect();
+    let names: BTreeSet<String> = members
+        .iter()
+        .filter(|package| !package.fixed)
+        .map(|package| package.name.clone())
+        .collect();
     let mut manifests = BTreeSet::new();
     for package in &members {
         manifests.insert(crate::source::relative(&dir, Path::new(&package.manifest)));
-        let (own, inherited) = package_version(&files::read_to_string(&package.manifest)?);
-        if own || !inherited {
-            problems.push(format!(
-                "{}: set version.workspace = true instead of a version of its own",
-                package.manifest
-            ));
-        }
-        if package.version != version {
+        problems.extend(version_rule(package, &files::read_to_string(&package.manifest)?));
+        if !package.fixed && package.version != version {
             problems.push(format!(
                 "{} has version {}, not {version}",
                 package.name, package.version
@@ -246,12 +254,33 @@ pub(crate) fn check() -> Result<(), String> {
     problems.extend(others(sh, &dir, &manifests, &version)?);
     if problems.is_empty() {
         println!(
-            "{version} everywhere: {} members, their lock entries and the tag v{version}",
-            members.len()
+            "{version} everywhere: {} members, their lock entries and the tag v{version}; {} crates Tapa builds \
+             with a fixed version",
+            names.len(),
+            members.len() - names.len()
         );
         Ok(())
     } else {
         Err(problems.join("\n"))
+    }
+}
+
+/// What is wrong with how `package`'s `manifest` names its version: a shared crate and the workspace-hack keep a fixed
+/// one, every other member inherits the workspace's.
+fn version_rule(package: &Package, manifest: &str) -> Option<String> {
+    let (own, inherited) = package_version(manifest);
+    if package.fixed && (!own || inherited) {
+        Some(format!(
+            "{}: a crate Tapa builds keeps a fixed version of its own instead of version.workspace (A5)",
+            package.manifest
+        ))
+    } else if !package.fixed && (own || !inherited) {
+        Some(format!(
+            "{}: set version.workspace = true instead of a version of its own",
+            package.manifest
+        ))
+    } else {
+        None
     }
 }
 
@@ -261,7 +290,8 @@ fn others(sh: &mut dyn Shell, dir: &Path, members: &BTreeSet<String>, version: &
     let git = |sh: &mut dyn Shell, args: &[&str]| sh.stdout(Command::new("git").arg("-C").arg(dir).args(args));
     let mut problems = Vec::new();
     for manifest in git(sh, &["ls-files", "--", "*Cargo.toml", ":!:vendor/**"])?.lines() {
-        if members.contains(manifest) {
+        // The index still lists a manifest deleted but not yet staged as deleted.
+        if members.contains(manifest) || !dir.join(manifest).exists() {
             continue;
         }
         if package_version(&files::read_to_string(dir.join(manifest))?).0 {
@@ -352,6 +382,38 @@ mod tests {
             neutral(MANIFEST, MANIFEST_TEXT, &app())
         );
         assert_ne!(neutral(MANIFEST, MANIFEST_TEXT, &app()), MANIFEST_TEXT);
+    }
+
+    #[test]
+    fn a_shared_crate_keeps_a_fixed_version_and_every_other_member_inherits() {
+        let package = |fixed| Package {
+            name: "x".into(),
+            version: "1.0.0".into(),
+            manifest: "crates/x/Cargo.toml".into(),
+            fixed,
+        };
+        let fixed = "[package]\nname = \"x\"\nversion = \"1.0.0\"\n";
+        let inherited = "[package]\nname = \"x\"\nversion.workspace = true\n";
+        assert_eq!(version_rule(&package(true), fixed), None);
+        assert_eq!(version_rule(&package(false), inherited), None);
+        assert!(version_rule(&package(true), inherited).is_some_and(|problem| problem.contains("(A5)")));
+        assert!(version_rule(&package(false), fixed).is_some_and(|problem| problem.contains("version.workspace")));
+    }
+
+    #[test]
+    fn the_shared_crates_and_the_hack_keep_a_fixed_version() {
+        let metadata = r#"{"packages": [
+            {"name": "app", "version": "0.3.4", "manifest_path": "/r/Cargo.toml", "metadata": null},
+            {"name": "ide-a", "version": "1.0.0", "manifest_path": "/r/crates/ide-a/Cargo.toml",
+             "metadata": {"shared": {}}},
+            {"name": "ide-workspace-hack", "version": "1.0.0", "manifest_path": "/r/crates/h/Cargo.toml",
+             "metadata": null}
+        ]}"#;
+        let packages = packages(metadata).unwrap();
+        assert_eq!(
+            packages.iter().map(|p| (p.name.as_str(), p.fixed)).collect::<Vec<_>>(),
+            [("app", false), ("ide-a", true), ("ide-workspace-hack", true)]
+        );
     }
 
     #[test]

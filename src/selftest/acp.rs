@@ -121,7 +121,10 @@ fn ready(root: PathBuf, key: AgentKey) {
         sandbox.contains("Schreiben nur im Projekt"),
         sandbox,
     );
-    for part in [crate::activity::Part::Subagents, crate::activity::Part::Background] {
+    for part in [
+        ide_ui_agent::work::Part::Subagents,
+        ide_ui_agent::work::Part::Background,
+    ] {
         let (tip, enabled, _) = tab.probe().work_button(part);
         check(
             "the head's subagent and background buttons are unavailable for an agent that reports neither",
@@ -202,8 +205,8 @@ fn done(root: PathBuf, key: AgentKey) {
         seen.title == "Listing files" && seen.status.iter().any(|s| s.contains('$')),
         format!("{} | {}", seen.title, seen.status.join(" | ")),
     );
-    let (activity, _) = crate::activity::inspect(&controller);
-    crate::activity::close(&controller);
+    let (activity, _) = ide_ui_activity::inspect(controller.handle().id());
+    ide_ui_activity::close();
     check(
         "the activity view lists the ACP session",
         activity.iter().any(|l| l.starts_with("Listing files")),

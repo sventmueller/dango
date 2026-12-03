@@ -330,6 +330,7 @@
 - نظام macOS 14 أو أحدث مع Xcode Command Line Tools (`xcode-select --install`)؛ ولا حاجة إلى Xcode نفسه.
 - لغة Rust كما يحددها `rust-toolchain.toml`. يبني `rust` من Homebrew لمعالج هذا الـ Mac؛ أما البناء الشامل للإصدار فيحتاج إلى rustup مع الأهداف `aarch64-apple-darwin` و`x86_64-apple-darwin`.
 - نسختان من [splat](https://github.com/sventmueller/splat) و[lowspeak](https://github.com/sventmueller/lowspeak) بجانب هذه النسخة (‎`../splat` و‎`../lowspeak`)، كل منهما على الفرع `main`؛ إذ تأخذ مساحة العمل حزم crates منهما عبر المسار.
+- لا حاجة إلى نسخة من [tapa](https://github.com/sventmueller/tapa) بجوار هذا المستودع (`../tapa`)؛ وإن وُجدت، يتحقق `make check` أيضًا من أن Tapa ما زال يُبنى مع الحزم التي يتشاركها التطبيقان.
 - أداة cmake، لكل بناء يتضمن الإملاء (`make run` و`make build` و`make release`)، إذ تبني whisper.cpp. أما `make check` فيبني من دونها.
 
 | الأمر | ما يفعله |

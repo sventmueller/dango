@@ -330,6 +330,7 @@ Claude เก็บเซสชันของตัวเองไว้ใต�
 - macOS 14 ขึ้นไปพร้อม Xcode Command Line Tools (`xcode-select --install`) ไม่จำเป็นต้องมี Xcode
 - Rust ตามที่ `rust-toolchain.toml` ระบุ `rust` ของ Homebrew จะบิลด์สำหรับโปรเซสเซอร์ของ Mac เครื่องนี้ ส่วนการบิลด์แบบ Universal ของรุ่นเผยแพร่ต้องใช้ rustup พร้อมเป้าหมาย `aarch64-apple-darwin` และ `x86_64-apple-darwin`
 - สำเนาของ [splat](https://github.com/sventmueller/splat) และ [lowspeak](https://github.com/sventmueller/lowspeak) ที่อยู่ข้างสำเนานี้ (`../splat`, `../lowspeak`) แต่ละรายการอยู่บน Branch `main` ของตัวเอง Workspace จะนำ Crate จากสำเนาเหล่านี้มาใช้ตามพาธ
+- ไม่จำเป็นต้องมี checkout ของ [tapa](https://github.com/sventmueller/tapa) อยู่ข้างกัน (`../tapa`) ถ้ามี `make check` จะตรวจด้วยว่า Tapa ยังบิลด์ได้กับ crate ที่ทั้งสองแอปใช้ร่วมกัน
 - cmake สำหรับทุกบิลด์ที่มีการป้อนตามคำบอก (`make run`, `make build`, `make release`) ซึ่งจะบิลด์ whisper.cpp ส่วน `make check` บิลด์โดยไม่ต้องใช้
 
 | คำสั่ง | สิ่งที่ทำ |

@@ -33,11 +33,12 @@ impl Repository {
     /// The operation this working tree is in the middle of; `None` also for `git am`, which the app does not drive.
     pub fn operation(&self) -> Result<Option<Operation>> {
         let dir = self.git_dir();
-        if dir.join("rebase-merge").is_dir() {
+        let files = self.git().files();
+        if files.is_dir(&dir.join("rebase-merge")) {
             return Ok(Some(Operation::Rebase));
         }
-        if dir.join("rebase-apply").is_dir() {
-            let am = dir.join("rebase-apply/applying").exists();
+        if files.is_dir(&dir.join("rebase-apply")) {
+            let am = files.exists(&dir.join("rebase-apply/applying"));
             return Ok((!am).then_some(Operation::Rebase));
         }
         for (head, operation) in [

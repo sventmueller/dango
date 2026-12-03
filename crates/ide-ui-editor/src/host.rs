@@ -1,0 +1,283 @@
+//! The app as the editors reach it: their state and settings, the copies of unsaved text, the unsaved mark of a tab and
+//! what else follows an editor; the rest of a workspace they reach through `ide_ui_common::workspace_host`. What an app
+//! with a debugger, tests and a navigation history adds is in [`Tools`].
+
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use ide_document::Change;
+use ide_document::recovery::Recovery;
+use ide_ui_common::text_view::EditorSerial;
+use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
+use objc2::rc::Retained;
+use objc2_app_kit::{NSColor, NSMenu, NSMenuItem, NSView, NSWindow};
+use objc2_foundation::NSRect;
+
+use crate::view::EditorTextView;
+use crate::{State, display_name};
+
+/// The settings every app's editors read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Settings {
+    /// The size of the code font in points.
+    pub font_size: f64,
+    /// Whether editors take Vim's keys (E105).
+    pub vim_mode: bool,
+    /// Whether Vim's unnamed register is the system pasteboard.
+    pub vim_clipboard: bool,
+    /// Whether spaces, tabs and line ends show.
+    pub show_whitespace: bool,
+    /// Whether long lines wrap at the editor's width in a new editor; Markdown wraps always.
+    pub wrap: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            font_size: 13.0,
+            vim_mode: false,
+            vim_clipboard: false,
+            show_whitespace: false,
+            wrap: false,
+        }
+    }
+}
+
+/// How an app's editor tabs look.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Style {
+    /// The kind of the editors' tabs.
+    pub tab: TabKind,
+    /// The kind of the tabs that compare a file with its editor.
+    pub comparison: TabKind,
+    /// A file opens in one tab whatever path led to it: its tab's key is its canonical path, else the path as given.
+    pub canonical_paths: bool,
+    /// Every Markdown editor has the format bar above its text and room for a view beside it; else the app's window
+    /// holds one bar and shows the preview in a pane of its own.
+    pub own_format_bar: bool,
+    /// The text view takes no inset from the window's bars, which an editor below them would keep as an offset.
+    pub fixed_insets: bool,
+    /// The context menu of a Markdown document builds its Format menu anew and offers Splat; else it copies the menu
+    /// bar's, with its shortcuts.
+    pub splat_in_context_menu: bool,
+    /// Lines whose colours are painted after TextKit drew them are marked for drawing again, as a change of rendering
+    /// attributes alone leaves their drawing as it was; it costs a redraw of those lines on every keystroke.
+    pub redraw_painted_lines: bool,
+}
+
+/// Why no copy of unsaved text can be written now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoCopies {
+    /// The key they are sealed with has not come yet; it is asked for again later.
+    Waiting,
+    /// There is none for the session, for this reason.
+    Never(String),
+}
+
+/// What wants the editor of a file that is still being read.
+pub type Then = Box<dyn FnOnce(&EditorTextView)>;
+
+/// What the editors need of the app beyond the workspace they are a tab of.
+pub trait Host {
+    /// The editors' state in the running app.
+    fn state(&self) -> Rc<State>;
+    /// How the app's editor tabs look.
+    fn style(&self) -> Style;
+    /// The editors' settings as the user chose them.
+    fn settings(&self) -> Settings;
+    /// Keeps the user's choice of Vim's keys.
+    fn set_vim_mode(&self, on: bool);
+    /// Keeps the user's choice of showing whitespace.
+    fn set_show_whitespace(&self, on: bool);
+    /// Where the copies of unsaved text against a crash go and how they are sealed, without waiting for a key; asked
+    /// once for the session, unless the answer is [`NoCopies::Waiting`].
+    fn copies(&self) -> Result<Recovery, NoCopies>;
+    /// Shows on `tab` whether its text has unsaved changes.
+    fn set_tab_dirty(&self, workspace: WorkspaceId, tab: TabId, dirty: bool);
+    /// An editor wrote `path`, as the file list and the Git panel follow; `renamed` when it is the document's new name.
+    fn saved(&self, workspace: WorkspaceId, path: &Path, renamed: bool);
+    /// The user opened `path` in `editor`, as a Markdown file's preview beside it follows when the user wants that.
+    fn opened(&self, _workspace: WorkspaceId, _editor: EditorSerial, _path: &Path) {}
+    /// The text of `editor`, whose file is `path`, changed, which a preview beside it follows.
+    fn edited(&self, _editor: EditorSerial, _path: Option<&Path>) {}
+    /// "Vorschau daneben ein-/ausblenden" in the document of `editor`.
+    fn toggle_preview(&self, _workspace: WorkspaceId, _editor: EditorSerial) {}
+    /// Whether a preview beside `editor` shows.
+    fn preview_shown(&self, _editor: EditorSerial) -> bool {
+        false
+    }
+    /// The editor `editor` is about to close, as its preview goes with it.
+    fn closing(&self, _editor: EditorSerial) {}
+    /// The title of the editor tab of `path`.
+    fn tab_title(&self, path: &Path) -> String {
+        display_name(path)
+    }
+    /// Runs `then` with the editor of `path` once the app restored it, if it is restoring that tab; gives it back
+    /// otherwise.
+    fn when_restored(&self, _workspace: WorkspaceId, _path: &Path, then: Then) -> Result<(), Then> {
+        Err(then)
+    }
+    /// Adds `view` as the workspace's preview tab, which the next one replaces unless the user edits or keeps it.
+    fn add_preview_tab(
+        &self,
+        workspace: WorkspaceId,
+        key: Option<String>,
+        title: &str,
+        view: Retained<NSView>,
+    ) -> Option<TabId> {
+        let workspace = Workspace::new(workspace);
+        let replaced = crate::opening::take_preview(&workspace);
+        let added = workspace.add_tab(self.style().tab, key.clone(), title, view);
+        if let Some(old) = replaced {
+            workspace.close_tab(old);
+        }
+        if let (Some(added), Some(key)) = (added, key) {
+            self.state().previews.borrow_mut().insert(workspace.id(), (added, key));
+        }
+        added
+    }
+    /// What the app's debugger, tests and history do in an editor.
+    fn tools(&self) -> &dyn Tools {
+        &NoTools
+    }
+    /// What writes `path` on the server of the remote workspace whose copy it is in (E211); `None` for a file of this
+    /// Mac.
+    fn store(&self, _path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
+        None
+    }
+}
+
+/// How the debugger marks the lines of one editor, gathered once per drawing; lines count from 0.
+pub trait LineMarks {
+    /// Whether the program is paused at `line`.
+    fn is_paused(&self, line: usize) -> bool;
+    /// Draws the breakpoint of `line` in `rect`; whether there is one that fills it.
+    fn draw(&self, line: usize, rect: NSRect) -> bool;
+    /// Draws the arrow of the paused line in `rect`.
+    fn draw_paused_arrow(&self, rect: NSRect);
+}
+
+/// The symbol of a test beside its line.
+pub struct TestMark {
+    /// The SF Symbol.
+    pub symbol: &'static str,
+    /// What it says.
+    pub description: &'static str,
+    /// Its colour.
+    pub color: Retained<NSColor>,
+}
+
+/// What a debugger, a test panel, a navigation history and other tools of an app do in an editor; lines count from 0.
+pub trait Tools {
+    /// The cursor of `view` moved, or with `focus` the view took the keyboard.
+    fn moved(&self, _view: &EditorTextView, _focus: bool) {}
+    /// `change` was made in the text of `view`, as the breakpoints of its file follow.
+    fn changed(&self, _view: &EditorTextView, _change: &Change) {}
+    /// How the debugger marks the lines of `view`.
+    fn line_marks(&self, _view: &EditorTextView) -> Option<Box<dyn LineMarks>> {
+        None
+    }
+    /// The debugger's menu for the number of `line`.
+    fn gutter_menu(&self, _view: &EditorTextView, _line: usize) -> Option<Retained<NSMenu>> {
+        None
+    }
+    /// The entries of the test at `line` for that menu.
+    fn test_items(&self, _view: &EditorTextView, _line: usize) -> Vec<Retained<NSMenuItem>> {
+        Vec::new()
+    }
+    /// Runs the test at `line`, or debugs it; whether there is one.
+    fn run_test(&self, _view: &EditorTextView, _line: usize, _debugging: bool) -> bool {
+        false
+    }
+    /// The mark of the test at `line`.
+    fn test_mark(&self, _view: &EditorTextView, _line: usize) -> Option<TestMark> {
+        None
+    }
+    /// Sets or clears the breakpoint of `line`; whether it did.
+    fn toggle_breakpoint(&self, _view: &EditorTextView, _line: usize) -> bool {
+        false
+    }
+    /// The line the program is paused at in `view`.
+    fn paused_line(&self, _view: &EditorTextView) -> Option<usize> {
+        None
+    }
+    /// Draws the band of the paused line.
+    fn draw_paused_line(&self, _view: &EditorTextView) {}
+    /// Whether execution stopped in the file of `view`.
+    fn is_paused(&self, _view: &EditorTextView) -> bool {
+        false
+    }
+    /// Shows the debugger's value at UTF-16 offset `index`; whether a value was shown.
+    fn hover(&self, _view: &EditorTextView, _index: usize) -> bool {
+        false
+    }
+    /// The new editor `view` is complete, as its debugger's VoiceOver rotor follows.
+    fn attached(&self, _view: &EditorTextView) {}
+    /// Whether the app's menu item `item` applies to `view`; `None` for items that are not the app's.
+    fn validate(&self, _view: &EditorTextView, _item: &NSMenuItem) -> Option<bool> {
+        None
+    }
+    /// Opens the page that `view` edits in the app's browser.
+    fn open_page(&self, _view: &EditorTextView) {}
+    /// Whether the user trusts the folder `root`.
+    fn is_trusted(&self, _root: &Path) -> bool {
+        false
+    }
+    /// The settings of edit prediction changed, or the account they show.
+    fn prediction_changed(&self) {}
+    /// Shows the settings of edit prediction.
+    fn show_prediction_settings(&self) {}
+    /// The settings window, for a sheet.
+    fn settings_window(&self) -> Option<Retained<NSWindow>> {
+        None
+    }
+}
+
+/// An app without such tools.
+struct NoTools;
+
+impl Tools for NoTools {}
+
+static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
+
+/// Makes `host` the app the editors belong to; once, before the first editor opens.
+pub fn install(host: &'static (dyn Host + Sync)) {
+    let _ = HOST.set(host);
+}
+
+pub(crate) fn host() -> &'static (dyn Host + Sync) {
+    *HOST
+        .get()
+        .expect("the app installs its editor host before the first editor")
+}
+
+pub(crate) fn tools() -> &'static dyn Tools {
+    host().tools()
+}
+
+pub(crate) fn style() -> Style {
+    host().style()
+}
+
+/// "Vorschau daneben ein-/ausblenden" in the document of `view`.
+pub(crate) fn toggle_preview(view: &EditorTextView) {
+    if let Some(workspace) = view.workspace() {
+        host().toggle_preview(workspace.id(), view.serial());
+    }
+}
+
+/// The editors' state in the running app.
+pub(crate) fn state() -> Rc<State> {
+    host().state()
+}
+
+/// The editors' settings, or the defaults while no app installed a host, as in the crate's tests.
+pub(crate) fn settings() -> Settings {
+    HOST.get().map(|host| host.settings()).unwrap_or_default()
+}
+
+/// The text of `view` changed.
+pub(crate) fn edited(view: &EditorTextView) {
+    host().edited(view.serial(), view.document().path());
+}

@@ -8,12 +8,14 @@ use super::*;
 impl TestsPanel {
     /// Finds the folder's tools on the disk lane, then hands the panel to `then`.
     pub(super) fn find_tools(&self, then: impl FnOnce(&TestsPanel) + Send + 'static) {
-        if !crate::project::is_trusted(self.root()) {
-            self.say(t("Tests nur in vertrauten Ordnern"));
+        if !self.may_run(false) {
             return;
         }
         let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
-        let path = ide_process::tool::var(&env, "PATH").map(str::to_string);
+        // The programs a remote workspace has are on its server's PATH, which no folder of this Mac shows (E216).
+        let path = ide_process::tool::var(&env, "PATH")
+            .map(str::to_string)
+            .filter(|_| self.ivars().remote.is_none());
         let root = self.root().to_path_buf();
         let id = self.id();
         let then = std::sync::Arc::new(std::sync::Mutex::new(Some(then)));
@@ -49,7 +51,11 @@ impl TestsPanel {
         self.ivars().next_run.set(key + 1);
         self.ivars().starting.set(self.ivars().starting.get() + 1);
         let id = self.id();
-        let start = move || run::start(key, &command, &env, &label, listing);
+        let there = self.there();
+        let start = move || match &there {
+            Some(there) => run::start_there(key, &command, there, &label, listing),
+            None => run::start(key, &command, &env, &label, listing),
+        };
         let job = std::sync::Arc::new(std::sync::Mutex::new(Some(start)));
         let queued = {
             let job = job.clone();

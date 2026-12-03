@@ -28,6 +28,8 @@ pub trait Passwords: Send + Sync {
 pub trait Host {
     /// The remote workspace whose questions come with `token`, if the app still holds it.
     fn by_token(&self, token: &str) -> Option<Rc<Remote>>;
+    /// The remote workspace `folder` on this Mac belongs to, if it belongs to one.
+    fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>>;
     /// The window that shows the workspace whose folder on this Mac is `base`, else the one in front.
     fn window_of(&self, base: &Path) -> Option<Retained<NSWindow>>;
     /// The window in front.
@@ -44,6 +46,11 @@ pub trait Host {
     fn ssh_hosts(&self) -> Vec<String>;
     /// Options before ssh's others, as the self-test gives it a configuration of its own.
     fn ssh_options(&self) -> Vec<String>;
+    /// The copy of `remote`'s files changed: `files` changed or went, and with `rescan` so many that whatever read the
+    /// copy reads it again (E210).
+    fn copy_changed(&self, _remote: &Rc<Remote>, _files: &[std::path::PathBuf], _rescan: bool) {}
+    /// Whether `remote` may run programs on its server changed or became known (E209): its Git panel looks again.
+    fn runs_there_changed(&self, _remote: &Rc<Remote>) {}
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();

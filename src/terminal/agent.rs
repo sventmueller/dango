@@ -1,11 +1,11 @@
 //! A terminal's current block for an agent (I8, E22): its command line and output go to a new AI tab as text from
 //! outside, with a draft that asks about them, as a failed CI job's log does.
 
+use ide_terminal::Session;
+use ide_terminal::session::BlockPart;
+use ide_ui_terminal::TerminalView;
 use objc2_app_kit::NSBeep;
 use splat_i18n::tf;
-use term_session::Session;
-use term_session::session::BlockPart;
-use term_ui::TerminalView;
 
 use crate::window::WindowController;
 

@@ -1,0 +1,20 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Agent" = "סוכן";
+"Agent-Befehl" = "פקודת סוכן";
+"Aktivität" = "פעילות";
+"Debug-Adapter" = "מתאם ניפוי באגים";
+"Dev-Server" = "שרת פיתוח";
+"Gerade läuft nichts." = "שום דבר לא פועל כרגע.";
+"Git" = "Git";
+"Prüfstation" = "שער";
+"Sprachserver" = "שרת שפה";
+"Stopp" = "עצירה";
+"Terminal" = "המסוף";
+"Test" = "בדיקה";
+"Was gerade läuft: {}" = "מה פועל כרגע: {}";
+"Werkzeug" = "כלי";
+"Zeigen" = "הצגה";
+"{} h" = "{} שע׳";
+"{} min" = "{} דק׳";
+"{} s" = "{} שנ׳";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -1,6 +1,6 @@
 [package]
 name = "ide-claude"
-version.workspace = true
+version = "1.0.0"
 description = "The Claude CLI connection: stream-json frames, control requests and their mapping onto the thread model"
 edition.workspace = true
 rust-version.workspace = true

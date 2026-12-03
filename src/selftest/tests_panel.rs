@@ -160,7 +160,9 @@ fn debugged() {
     wait_within(
         RUN,
         move || {
-            let sessions = controller().map(|c| crate::debug::activity(&c)).unwrap_or_default();
+            let sessions = controller()
+                .map(|c| ide_ui_debug::activity(c.handle()))
+                .unwrap_or_default();
             let found = sessions.iter().any(|(_, name, _)| name.contains("TestPass"));
             *polled.borrow_mut() = sessions;
             found

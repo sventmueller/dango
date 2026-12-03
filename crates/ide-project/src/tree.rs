@@ -78,6 +78,8 @@ pub struct Tree {
     root: PathBuf,
     options: TreeOptions,
     rules: IncrementalIgnore,
+    /// What git alone ignores, read once a change is asked about.
+    git_rules: Option<IncrementalIgnore>,
     loaded: HashMap<PathBuf, Arc<[Entry]>>,
 }
 
@@ -90,6 +92,7 @@ impl Tree {
         }
         Ok(Tree {
             rules: rules::matcher(&root),
+            git_rules: None,
             root,
             options,
             loaded: HashMap::new(),
@@ -172,8 +175,47 @@ impl Tree {
         self.reload(stale)
     }
 
+    /// Whether `event` may change what `git status` reports: a change in `.git`, of the ignore rules, or of an entry
+    /// git does not ignore; a build writes into an ignored folder such as `target` all the time.
+    pub fn concerns_git(&mut self, event: &WatchEvent) -> bool {
+        let WatchEvent::Changed(changes) = event else {
+            return true;
+        };
+        if changes.git_changed || changes.rules_changed || changes.files.len() >= crate::watch::MAX_FILES {
+            return true;
+        }
+        let named: Vec<&Path> = changes
+            .files
+            .keys()
+            .chain(&changes.subtrees)
+            .map(PathBuf::as_path)
+            .collect();
+        if named.iter().any(|path| !self.git_ignores(path)) {
+            return true;
+        }
+        // A folder can change without naming the entry that did, as when one inside it changed its own metadata.
+        changes
+            .dirs
+            .iter()
+            .any(|dir| !self.git_ignores(dir) && !named.iter().any(|path| path.parent() == Some(dir)))
+    }
+
+    fn git_ignores(&mut self, path: &Path) -> bool {
+        let Ok(relative) = path.strip_prefix(&self.root) else {
+            return false;
+        };
+        let is_dir = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+        !relative.as_os_str().is_empty()
+            && self
+                .git_rules
+                .get_or_insert_with(|| rules::git_matcher(&self.root))
+                .matched(relative, is_dir)
+                .is_ignore()
+    }
+
     fn reload_all(&mut self) -> Vec<PathBuf> {
         self.rules = rules::matcher(&self.root);
+        self.git_rules = None;
         let dirs = self.loaded.keys().cloned().collect();
         self.reload(dirs)
     }
@@ -493,6 +535,44 @@ mod tests {
         };
         assert!(tree.apply(&WatchEvent::Changed(changes)).contains(&root.join("docs/a")));
         assert_eq!(names(tree.children(&root.join("docs/a")).unwrap()), ["new.txt"]);
+    }
+
+    #[test]
+    fn only_a_change_git_does_not_ignore_concerns_git() {
+        let root = project("tree-concerns-git");
+        let mut tree = Tree::new(&root, TreeOptions::default()).unwrap();
+        let changed = |files: &[&str], dir: &str| {
+            WatchEvent::Changed(Changes {
+                files: files
+                    .iter()
+                    .map(|file| (root.join(file), crate::FileChange::Changed))
+                    .collect(),
+                dirs: BTreeSet::from([if dir.is_empty() {
+                    root.to_path_buf()
+                } else {
+                    root.join(dir)
+                }]),
+                ..Changes::default()
+            })
+        };
+        assert!(!tree.concerns_git(&changed(&["target/out.bin"], "target")));
+        assert!(!tree.concerns_git(&changed(&["debug.log", "excluded.txt"], "")));
+        assert!(!tree.concerns_git(&changed(&["src/gen.rs"], "src")));
+        assert!(
+            tree.concerns_git(&changed(&["secret/key"], "secret")),
+            "`.ignore` is no rule of git's"
+        );
+        assert!(tree.concerns_git(&changed(&["src/main.rs", "src/gen.rs"], "src")));
+        assert!(
+            tree.concerns_git(&changed(&[], "src")),
+            "a change in a folder that names no entry"
+        );
+        let in_git = Changes {
+            git_changed: true,
+            ..Changes::default()
+        };
+        assert!(tree.concerns_git(&WatchEvent::Changed(in_git)));
+        assert!(tree.concerns_git(&WatchEvent::Rescan(crate::RescanReason::Dropped)));
     }
 
     #[test]

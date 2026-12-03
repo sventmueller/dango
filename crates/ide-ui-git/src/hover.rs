@@ -54,6 +54,7 @@ define_class!(
     unsafe impl NSObjectProtocol for HoverCell {}
 
     unsafe impl NSViewToolTipOwner for HoverCell {
+        // SAFETY: The protocol's method with its signature; the body reads neither the view nor the raw user data.
         #[unsafe(method_id(view:stringForToolTip:point:userData:))]
         unsafe fn tool_tip(
             &self,

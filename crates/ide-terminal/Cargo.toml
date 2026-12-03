@@ -1,0 +1,29 @@
+[package]
+name = "ide-terminal"
+version = "1.0.0"
+description = "Terminal sessions: the shell in a PTY, its screen, keys and mouse as bytes, shell integration and what runs in front"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+# Entry points for the fuzz targets in `fuzz/`, which reach parts that are not public.
+[features]
+fuzzing = ["ide-vt/fuzzing"]
+
+[dependencies]
+ide-core.workspace = true
+base64.workspace = true
+ide-vt.workspace = true
+libc.workspace = true
+polling.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+ide-vt.workspace = true

@@ -1,0 +1,13 @@
+/* Japanese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "キャンセル";
+"Alle einklappen" = "すべて折りたたむ";
+"Daneben öffnen" = "横に開く";
+"Darunter öffnen" = "下に開く";
+"Dateien" = "ファイル";
+"Im Bereich {}: {}" = "ペイン{}内: {}";
+"In neuem Tab öffnen" = "新規タブで開く";
+"Leerer Bereich" = "空のペイン";
+"Neue Datei …" = "新規ファイル…";
+"Neuer Ordner …" = "新規フォルダ…";
+"OK" = "OK";
+"Löschen" = "削除";

@@ -28,20 +28,20 @@ pub(crate) struct TerminalHost(crate::leitstand::Back);
 impl TerminalHost {
     /// Installs the terminal views' host once the app context exists, before any window opens.
     pub(crate) fn install(back: crate::leitstand::Back) {
-        term_ui::install(Box::leak(Box::new(TerminalHost(back))));
+        ide_ui_terminal::install(Box::leak(Box::new(TerminalHost(back))));
     }
 }
 
-impl term_ui::Host for TerminalHost {
-    fn state(&self) -> Rc<term_ui::State> {
+impl ide_ui_terminal::Host for TerminalHost {
+    fn state(&self) -> Rc<ide_ui_terminal::State> {
         self.try_state().unwrap_or_default()
     }
 
-    fn try_state(&self) -> Option<Rc<term_ui::State>> {
+    fn try_state(&self) -> Option<Rc<ide_ui_terminal::State>> {
         self.0.with(|cx| cx.terminals().views().clone())
     }
 
-    fn opened(&self, window: ide_ui_common::workspace_host::WindowId, what: term_ui::Opened) {
+    fn opened(&self, window: ide_ui_common::workspace_host::WindowId, what: ide_ui_terminal::Opened) {
         self.0.with(|cx| crate::terminal::opened(cx, window, what));
     }
 
@@ -49,15 +49,15 @@ impl term_ui::Host for TerminalHost {
         std::sync::Arc::new(ide_process::Supervisor::global().clone())
     }
 
-    fn config(&self) -> Rc<term_config::Config> {
+    fn config(&self) -> Rc<ide_terminal_config::Config> {
         self.0.with(|cx| cx.terminals().config()).unwrap_or_default()
     }
 
-    fn themes(&self) -> Rc<term_config::theme::Themes> {
+    fn themes(&self) -> Rc<ide_terminal_config::theme::Themes> {
         self.0.with(|cx| cx.terminals().themes()).unwrap_or_default()
     }
 
-    fn changed(&self, view: u64, change: term_ui::Change) {
+    fn changed(&self, view: u64, change: ide_ui_terminal::Change) {
         self.0.with(|cx| crate::terminal::changed(cx, view, change));
     }
 
@@ -65,7 +65,7 @@ impl term_ui::Host for TerminalHost {
         self.0.with(|cx| cx.terminals().suggest(view, prefix)).flatten()
     }
 
-    fn context(&self, view: u64) -> Option<term_suggest::Context> {
+    fn context(&self, view: u64) -> Option<ide_suggest::Context> {
         self.0.with(|cx| cx.terminals().context(view)).flatten()
     }
 
@@ -73,7 +73,7 @@ impl term_ui::Host for TerminalHost {
         crate::terminal::switch_off(path);
     }
 
-    fn context_items(&self, _view: u64) -> Vec<term_ui::ContextItem> {
+    fn context_items(&self, _view: u64) -> Vec<ide_ui_terminal::ContextItem> {
         crate::terminal::context_items()
     }
 }
@@ -82,6 +82,50 @@ impl term_ui::Host for TerminalHost {
 impl ide_ui_dictation::Host for AppHost {
     fn state(&self) -> Rc<ide_ui_dictation::State> {
         context().dictation().clone()
+    }
+
+    fn choices(&self) -> lowspeak::dictation::Choices {
+        crate::dictation::current()
+    }
+
+    fn with_fn(&self) -> bool {
+        ide_core::settings::Settings::load_user().get(&crate::dictation::DICTATE_WITH_FN)
+    }
+
+    fn permission_asked(&self) -> bool {
+        crate::dictation::permission_asked()
+    }
+
+    fn remember_permission_asked(&self) {
+        crate::dictation::remember_permission_asked();
+    }
+
+    fn shortcut(&self) -> String {
+        crate::dictation::shortcut()
+    }
+
+    fn secrets(&self) -> std::sync::Arc<dyn ide_ui_dictation::Secrets> {
+        crate::dictation::secrets()
+    }
+
+    fn selftest(&self) -> bool {
+        crate::dictation::selftest()
+    }
+}
+
+impl ide_ui_activity::Host for AppHost {
+    fn state(&self) -> Rc<ide_ui_activity::State> {
+        context().activity().clone()
+    }
+
+    fn sections(&self, workspace: Option<WorkspaceId>) -> Vec<ide_ui_activity::model::Section> {
+        workspace
+            .and_then(|workspace| self::window(window_of(workspace)))
+            .map_or_else(Vec::new, |c| crate::activity::sections(&c))
+    }
+
+    fn count(&self, workspace: WorkspaceId) -> usize {
+        self::window(window_of(workspace)).map_or(0, |c| crate::activity::count(&c))
     }
 }
 
@@ -297,7 +341,7 @@ impl workspace_host::NoticesHost for AppHost {
 impl workspace_host::FilesHost for AppHost {
     fn open_file(&self, window: WorkspaceId, path: &Path) {
         if let Some(c) = self::window(window_of(window)) {
-            c.open_file(path);
+            crate::remote::open_via_copy(&c, path, |c, path| c.open_file(path));
         }
     }
 }
@@ -392,20 +436,7 @@ impl ide_ui_debug::Host for AppHost {
         let Some(c) = self::window(window_of(window)) else {
             return;
         };
-        c.open_file(path);
-        // The keyboard focus stays where it is, such as in the list of frames the user goes through.
-        crate::editor::with_opened(&c, path, move |editor| {
-            let at = {
-                let document = editor.document();
-                let text = document.text();
-                let byte = text.offset(line, 0, ide_document::Unit::Utf16).ok();
-                byte.and_then(|byte| text.byte_to_utf16(byte).ok())
-            };
-            if let Some(at) = at {
-                editor.setSelectedRange(objc2_foundation::NSRange::new(at, 0));
-                editor.scrollRangeToVisible(objc2_foundation::NSRange::new(at, 0));
-            }
-        });
+        crate::remote::open_via_copy(&c, path, move |c, path| reveal_line_in(c, path, line));
     }
 
     fn open_running(&self, window: WorkspaceId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>) {
@@ -414,11 +445,64 @@ impl ide_ui_debug::Host for AppHost {
             None => then(None),
         }
     }
+
+    fn server(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_dap::There>> {
+        crate::debug::server_of(root)
+    }
+
+    fn runs_there(&self, root: &Path) -> Option<bool> {
+        crate::debug::runs_there(root)
+    }
+
+    fn ask_run_there(&self, root: &Path) {
+        ide_ui_remote::ask_run_there(root);
+    }
+
+    fn ran_there(&self, root: &Path) {
+        ide_ui_remote::sync_in(root, ide_ui_remote::Trigger::CommandEnd);
+    }
+}
+
+/// Opens `path` in `c`'s window with the caret at the start of `line`.
+fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
+    c.open_file(path);
+    // The keyboard focus stays where it is, such as in the list of frames the user goes through.
+    crate::editor::with_opened(c, path, move |editor| {
+        let at = {
+            let document = editor.document();
+            let text = document.text();
+            let byte = text.offset(line, 0, ide_document::Unit::Utf16).ok();
+            byte.and_then(|byte| text.byte_to_utf16(byte).ok())
+        };
+        if let Some(at) = at {
+            editor.setSelectedRange(objc2_foundation::NSRange::new(at, 0));
+            editor.scrollRangeToVisible(objc2_foundation::NSRange::new(at, 0));
+        }
+    });
 }
 
 impl ide_ui_git::Host for AppHost {
     fn state(&self) -> Rc<ide_ui_git::State> {
         context().git().clone()
+    }
+
+    fn style(&self) -> ide_ui_git::Style {
+        ide_ui_git::Style {
+            toolbar_id: crate::window::toolbar::BRANCH,
+            runs_untrusted: false,
+            on_demand: false,
+            keeps_views: None,
+            untracked: ide_git::Untracked::All,
+            header_always: false,
+            stacked_commit_row: false,
+            explanation_width: 200.0,
+            diff_tab: TabKind::Diff,
+            new_worktrees: false,
+        }
+    }
+
+    fn diff_font_size(&self) -> f64 {
+        ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE)
     }
 
     fn unsaved_below(&self, root: &Path) -> Vec<PathBuf> {
@@ -431,6 +515,38 @@ impl ide_ui_git::Host for AppHost {
 
     fn check_disk_below(&self, root: &Path) {
         crate::editor::check_disk_below(root);
+    }
+
+    fn panel_ready(&self, window: WorkspaceId) {
+        workbench::PanelsHost::parts_ready(self, window);
+    }
+
+    fn place(&self, root: &Path) -> ide_git::Where {
+        ide_ui_remote::git_place(root)
+    }
+
+    fn ask_run_there(&self, root: &Path) {
+        ide_ui_remote::ask_run_there(root);
+    }
+
+    fn head_moved(&self, root: &Path) {
+        crate::editor::git_changed(root);
+    }
+
+    fn show_panel(&self, window: WorkspaceId) {
+        workbench::PanelsHost::activate_panel(self, window, Panel::Git);
+    }
+
+    fn set_change_count(&self, window: WorkspaceId, count: usize) {
+        workbench::PanelsHost::set_symbol_count(self, window, Panel::Git, count);
+    }
+
+    fn add_preview_tab(&self, window: WorkspaceId, kind: TabKind, key: &str, title: &str, view: Retained<NSView>) {
+        workbench::WorkbenchHost::add_preview_tab(self, window, kind, Some(key.to_string()), title, view);
+    }
+
+    fn keep_tab(&self, window: WorkspaceId, tab: TabId) {
+        workbench::WorkbenchHost::keep_tab(self, window, tab);
     }
 
     fn select_thread_in(&self, folder: &Path) -> bool {
@@ -479,6 +595,7 @@ impl ide_ui_agent::Host for AppHost {
     }
 
     fn editor_selection(&self, window: WorkspaceId) -> Option<(PathBuf, (u32, u32), String)> {
+        use crate::editor::EditorWindow as _;
         let controller = self::window(window_of(window))?;
         let mut editors: Vec<_> = crate::editor::all_editors()
             .into_iter()
@@ -527,6 +644,10 @@ impl ide_ui_agent::Host for AppHost {
         ide_ui_git::git()
     }
 
+    fn git_server(&self, folder: &Path) -> Option<std::sync::Arc<dyn ide_git::Server>> {
+        ide_ui_remote::git_server_of(folder)
+    }
+
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         crate::editor::unsaved_buffers(root)
             .into_iter()
@@ -560,8 +681,13 @@ impl ide_ui_agent::Host for AppHost {
 
     fn turn_ended(&self, window: WorkspaceId, cwd: &Path) {
         if let Some(c) = self::window(window_of(window)) {
+            crate::remote::sync(&c, ide_ui_remote::Trigger::AgentTool);
             crate::worktrees::turn_ended(&c, cwd);
         }
+    }
+
+    fn tool_ended(&self, _window: WorkspaceId, cwd: &Path) {
+        ide_ui_remote::sync_in(cwd, ide_ui_remote::Trigger::AgentTool);
     }
 
     fn trust(&self, workspace: WorkspaceId, folder: &Path) {
@@ -696,5 +822,22 @@ impl ide_ui_lsp::Host for AppHost {
 
     fn display_path(&self, path: &Path) -> String {
         crate::app::display_path(path)
+    }
+
+    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
+        ide_ui_remote::store_of(path)
+    }
+
+    fn copy_of(&self, folder: &Path) -> Option<ide_lsp::InCopy> {
+        let (folder, platform) = ide_ui_remote::copy_of(folder)?;
+        Some(ide_lsp::InCopy {
+            folder,
+            system: platform.as_ref().map(|platform| platform.system.clone()),
+            machine: platform.map(|platform| platform.machine),
+        })
+    }
+
+    fn prettier_there(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_ui_lsp::FormatThere>> {
+        crate::remote::prettier_there(root)
     }
 }

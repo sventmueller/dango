@@ -1,5 +1,6 @@
-//! Language servers for the editors of a window (E10): started only in folders the user trusts (E22), through the
-//! supervisor with the login shell's environment (E23), and told about every edit without making typing wait (E25).
+//! Language servers for the editors of a window (E10): started only in folders the user trusts (E22), or restricted to
+//! the servers of the app's tools folder in a remote workspace's copy (E213), through the supervisor with the login
+//! shell's environment (E23), and told about every edit without making typing wait (E25).
 //! A missing server is offered for installation in the editor's status bar, never installed silently. The crate
 //! reaches an editor only through its `Editor` trait and the app through its `Host` (E144).
 //!
@@ -30,13 +31,14 @@ pub mod inlay;
 mod install;
 mod lease;
 mod lifecycle;
-pub use lifecycle::{changed, closed, files_changed, opened, saved, trust_changed, window_closed};
+pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
 use lifecycle::{end_later, find, refresh_slot, slot_at, views_of};
 mod markdown;
 mod navigate;
 mod outline;
 mod prettier;
 pub use outline::scopes as symbol_scopes;
+pub use prettier::FormatThere;
 #[cfg(feature = "selftest")]
 pub use status::note_of as status_note;
 mod project_symbols;
@@ -67,9 +69,10 @@ pub use actions::{Kind as ActionKind, bulb_line, place_bulb};
 pub(crate) use agent::AgentDiagnostics;
 pub use agent::agent_diagnostics;
 pub use decorate::{
-    Painted, Severity, follow, follow_squiggles, line_marks, line_messages, paint, paint_due, paint_tokens, text_range,
+    Painted, Severity, follow, follow_squiggles, line_marks, line_messages, paint, paint_due, paint_tokens,
 };
 pub use host::{Host, State as LspState, install};
+pub use ide_ui_common::text_view::{EditorSerial, new_serial, text_range};
 
 /// The semantic tokens of an editor's language server state, by position.
 pub fn painted(state: &ViewState) -> &[Painted] {
@@ -253,16 +256,6 @@ pub(crate) fn next_id(state: &LspState) -> u64 {
     let id = next.get();
     next.set(id + 1);
     id
-}
-
-/// The number that tells an editor apart from every other one while the app runs, which callbacks from other threads
-/// carry instead of the view.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct EditorSerial(u64);
-
-/// A serial no editor had before.
-pub fn new_serial() -> EditorSerial {
-    EditorSerial(next_id(&host::state()))
 }
 
 impl ViewState {
@@ -449,10 +442,16 @@ fn slot(state: &LspState, root: &Path, id: u64) -> Option<Rc<Slot>> {
         .cloned()
 }
 
-/// The window folder of `view`, if the user trusts it.
-fn trusted_root(view: &dyn Editor) -> Option<PathBuf> {
+/// The window folder of `view`, if servers may start for it: the user trusts it, or it is a remote workspace's copy,
+/// whose servers run restricted (E213).
+fn serving_root(view: &dyn Editor) -> Option<PathBuf> {
     let root = view.project_root()?;
-    crate::host::is_trusted(&root).then_some(root)
+    serves(&root).then_some(root)
+}
+
+/// Whether servers may start for the window folder `folder`, as `serving_root` says.
+fn serves(folder: &Path) -> bool {
+    crate::host::is_trusted(folder) || crate::host::copy_of(folder).is_some()
 }
 
 /// The slot `view` belongs to and the running server in it.
@@ -663,6 +662,7 @@ mod tests {
             install: Some(ide_lsp::Install::RustAnalyzer),
             missing,
             hint: None,
+            in_copy: false,
         };
         let (text, action) = missing_text(&missing(None));
         assert_eq!(action, status::Action::Install);
@@ -680,12 +680,31 @@ mod tests {
             install: None,
             missing: None,
             hint: Some("brew install lua-language-server"),
+            in_copy: false,
         };
         let (text, action) = missing_text(&missing);
         assert_eq!(action, status::Action::None);
         assert!(text.contains("brew install lua-language-server"), "{text}");
         let custom = NotFound { hint: None, ..missing };
         assert!(missing_text(&custom).0.contains("lua-language-server"));
+    }
+
+    #[test]
+    fn a_server_that_does_not_run_on_a_remote_copy_says_so_without_offering_anything() {
+        let off = NotFound {
+            language: Language::Python,
+            program: "basedpyright-langserver".into(),
+            install: Some(ide_lsp::Install::Npm {
+                package: "basedpyright",
+                program: "basedpyright-langserver",
+            }),
+            missing: None,
+            hint: None,
+            in_copy: true,
+        };
+        let (text, action) = missing_text(&off);
+        assert_eq!(action, status::Action::None);
+        assert!(text.contains("Python") && !text.contains("basedpyright"), "{text}");
     }
 
     #[test]

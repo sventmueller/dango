@@ -4,8 +4,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use ide_terminal::event::Notification;
 use ide_ui_common::notify::Category;
-use term_session::event::Notification;
 
 /// What starts the identifier of a terminal's notification, followed by its view's id; a new one replaces the last.
 pub(super) const PREFIX: &str = "terminal-";

@@ -12,6 +12,14 @@ impl WindowController {
         if let Some(editor) = action.and_then(|action| self.editor_for_action(action)) {
             return editor.validateMenuItem(item);
         }
+        // The main menu's items serve every window, so the reason goes again where the files are on this Mac.
+        if action.is_some_and(|action| needs_files(action, item.tag())) {
+            let remote = crate::window::remote_of(self).is_some();
+            item.setToolTip(remote.then(|| crate::util::ns(crate::remote::unavailable())).as_deref());
+            if remote {
+                return false;
+            }
+        }
         if action == Some(sel!(idePlanComment:)) {
             return ide_ui_agent::plan::keyboard_target(self).is_some();
         }
@@ -19,10 +27,10 @@ impl WindowController {
             return crate::containers_panel::validate(self, item);
         }
         if action == Some(sel!(ideShowSessionSubagents:)) {
-            return ide_ui_agent::can_show_work(self, crate::activity::Part::Subagents);
+            return ide_ui_agent::can_show_work(self, ide_ui_agent::work::Part::Subagents);
         }
         if action == Some(sel!(ideShowSessionBackground:)) {
-            return ide_ui_agent::can_show_work(self, crate::activity::Part::Background);
+            return ide_ui_agent::can_show_work(self, ide_ui_agent::work::Part::Background);
         }
         if action == Some(sel!(ideShowPanel:)) {
             let current = self.shown_panel();
@@ -55,16 +63,17 @@ impl WindowController {
             return self.has_workspace();
         }
         if action == Some(sel!(ideProjectSymbols:)) {
+            // A remote workspace's copy is never trusted, but its language servers run restricted (E213).
             return self
                 .project_root()
-                .is_some_and(|root| crate::project::is_trusted(&root));
+                .is_some_and(|root| crate::project::is_trusted(&root) || crate::window::remote_of(self).is_some());
         }
         if let Some(action) = action.filter(|action| browser_commands().contains(action)) {
             return crate::browser::validate(self, action);
         }
         if action == Some(sel!(ideNewWorktreeThread:)) {
             let index = usize::try_from(item.tag()).unwrap_or(usize::MAX);
-            let usable = super::agent_choices::now(self.context())
+            let usable = super::agent_choices::for_window(self)
                 .worktree
                 .get(index)
                 .is_some_and(|(_, usable, _)| *usable);
@@ -72,7 +81,7 @@ impl WindowController {
         }
         if action == Some(sel!(ideNewAcpThread:)) {
             let index = usize::try_from(item.tag()).unwrap_or(usize::MAX);
-            return super::agent_choices::now(self.context())
+            return super::agent_choices::for_window(self)
                 .presets
                 .get(index)
                 .is_some_and(|(_, usable)| *usable);
@@ -91,6 +100,15 @@ impl WindowController {
         }
         true
     }
+}
+
+/// Whether the command `action` of the menu item tagged `tag` needs more of the workspace's files than a remote
+/// workspace's read-only copy gives (E215).
+fn needs_files(action: Sel, tag: isize) -> bool {
+    if action == sel!(ideShowPanel:) {
+        return Panel::from_tag(tag).is_some_and(|panel| !crate::remote::offers(panel));
+    }
+    action == sel!(ideNewWorktreeThread:)
 }
 
 impl WindowController {

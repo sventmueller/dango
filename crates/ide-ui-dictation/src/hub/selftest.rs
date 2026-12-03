@@ -166,3 +166,16 @@ pub fn answer_microphone_twice(granted: bool, answered: impl FnOnce(bool) + Send
 pub fn engine_choices() -> lowspeak::dictation::Choices {
     with_hub(&state(), |hub| hub.engine().choices()).unwrap_or_else(super::choices::defaults)
 }
+
+/// Keeps `key` as the app's own, in the self-test's memory, so a dictation asks no question.
+pub fn give_key(key: &str) -> bool {
+    super::keys().is_some_and(|keys| keys.save(key).is_ok())
+}
+
+/// Whether the app keeps a key for each provider, in their order.
+pub fn keys_kept() -> Vec<(&'static str, bool)> {
+    super::PROVIDERS
+        .iter()
+        .map(|provider| (provider.display_name(), super::has_key(*provider)))
+        .collect()
+}

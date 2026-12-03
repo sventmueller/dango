@@ -120,6 +120,19 @@ pub fn program(file: &Path, root: &Path, path: Option<&str>) -> Option<(PathBuf,
         .map(|found| (found, root.to_path_buf()))
 }
 
+/// A `/bin/sh` script that formats its standard input as `prettier --stdin-filepath "$2"` does, for the file `$2` of
+/// the project at `$1` on a server where the project's files are (E216): with the nearest `node_modules/.bin/prettier`
+/// as [`program`] picks it, else `prettier` on the `PATH` there, which exits 127 when there is none.
+pub const THERE: &str = r#"r=${1%/};f=$2;d=$(dirname "$f")
+while :;do
+if [ -x "$d/node_modules/.bin/prettier" ];then cd "$d"&&exec ./node_modules/.bin/prettier --stdin-filepath "$f";fi
+[ "$d" = "$r" ]&&break
+case $d in "$r"/*) d=$(dirname "$d");; *) break;; esac
+done
+command -v prettier >/dev/null 2>&1||{ echo "[error] Prettier is not installed on the server" >&2;exit 127;}
+cd "$r"&&exec prettier --stdin-filepath "$f"
+"#;
+
 /// What a run of `prettier --stdin-filepath` ended with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -209,6 +222,65 @@ mod tests {
             Some((bare.join("bin/prettier"), bare.to_path_buf()))
         );
         assert_eq!(program(&bare.join("a.ts"), &bare, Some("/nowhere")), None);
+    }
+
+    #[test]
+    fn the_script_for_a_server_takes_the_nearest_local_program_else_the_one_on_the_path() {
+        let root = project(&[("apps/web/src/a.ts", ""), ("bin/prettier", "")]);
+        let fake = |dir: &str, said: &str| {
+            let file = root.join(dir).join("prettier");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, format!("#!/bin/sh\necho {said} \"$PWD\" \"$@\"\n")).unwrap();
+            std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        };
+        fake("bin", "path");
+        let run = |path: &str| {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", THERE, "sh"])
+                .arg(&root)
+                .arg(root.join("apps/web/src/a.ts"))
+                .env("PATH", path)
+                .output()
+                .unwrap();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).trim().to_string(),
+            )
+        };
+        let path = format!("{}:/usr/bin:/bin", root.join("bin").display());
+        let file = root.join("apps/web/src/a.ts");
+        assert_eq!(
+            run(&path),
+            (
+                Some(0),
+                format!("path {} --stdin-filepath {}", root.display(), file.display())
+            )
+        );
+        fake("apps/web/node_modules/.bin", "local");
+        assert_eq!(
+            run(&path),
+            (
+                Some(0),
+                format!(
+                    "local {} --stdin-filepath {}",
+                    root.join("apps/web").display(),
+                    file.display()
+                )
+            )
+        );
+        let slashed = std::process::Command::new("/bin/sh")
+            .args(["-c", THERE, "sh"])
+            .arg(format!("{}/", root.display()))
+            .arg(&file)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&slashed.stdout).starts_with("local "),
+            "a root named with a slash at its end: {slashed:?}"
+        );
+        std::fs::remove_file(root.join("apps/web/node_modules/.bin/prettier")).unwrap();
+        assert_eq!(run("/usr/bin:/bin").0, Some(127));
     }
 
     #[test]

@@ -1,0 +1,150 @@
+//! Editor reactions to settings, matched against their declarations at the serialization boundary, and the zoom of an
+//! editor's text.
+
+use ide_core::settings::keys;
+use objc2::DefinedClass;
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
+
+use super::opening::set_font_size;
+use super::{EditorTextView, State, all_editors, blame, line_diagnostics, minimap, sticky, vim, whitespace};
+
+/// The smallest size the settings offer for the code.
+pub const FONT_MIN: f64 = 8.0;
+/// The largest size the settings offer for the code.
+pub const FONT_MAX: f64 = 36.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Minimap,
+    StickyLines,
+    LineDiagnostics,
+    Whitespace,
+    Blame,
+    Vim,
+}
+
+impl Change {
+    const ALL: [Change; 6] = [
+        Self::Minimap,
+        Self::StickyLines,
+        Self::LineDiagnostics,
+        Self::Whitespace,
+        Self::Blame,
+        Self::Vim,
+    ];
+
+    fn named(name: &str) -> Option<Self> {
+        [
+            (keys::MINIMAP.declared().name, Self::Minimap),
+            (keys::STICKY_SCROLL_LINES.declared().name, Self::StickyLines),
+            (keys::DIAGNOSTICS_AT_LINE_END.declared().name, Self::LineDiagnostics),
+            (keys::SHOW_WHITESPACE.declared().name, Self::Whitespace),
+            (keys::BLAME_AT_LINE_END.declared().name, Self::Blame),
+            (keys::VIM_MODE.declared().name, Self::Vim),
+        ]
+        .into_iter()
+        .find_map(|(key, change)| (key == name).then_some(change))
+    }
+}
+
+/// Follows the settings `names`, as the app wrote them, in every open editor.
+pub fn apply(names: &[String]) {
+    let cx = &crate::state();
+    if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
+        follow_font_size(cx);
+    }
+    for change in names.iter().filter_map(|name| Change::named(name)) {
+        follow(cx, change);
+    }
+    settle(cx);
+}
+
+/// Follows every setting of the editor, as after a change whose names are not known.
+pub fn apply_all() {
+    let cx = &crate::state();
+    follow_font_size(cx);
+    for change in Change::ALL {
+        follow(cx, change);
+    }
+    settle(cx);
+}
+
+fn follow_font_size(cx: &State) {
+    let size = crate::host::settings().font_size;
+    for view in cx.editors().live() {
+        set_font_size(&view, size);
+    }
+}
+
+fn follow(cx: &State, change: Change) {
+    match change {
+        Change::Minimap => minimap::forget(cx),
+        Change::StickyLines => sticky::forget(cx),
+        Change::LineDiagnostics => line_diagnostics::forget(cx),
+        Change::Whitespace => whitespace::forget(cx),
+        Change::Blame => blame::forget(),
+        Change::Vim => {
+            cx.editor().vim.forget();
+            for view in cx.editors().live() {
+                vim::attach(&view);
+            }
+        }
+    }
+}
+
+fn settle(cx: &State) {
+    for view in cx.editors().live() {
+        minimap::follow_setting(cx, &view);
+        sticky::refresh(&view);
+        line_diagnostics::refresh(&view);
+    }
+}
+
+/// The open editor that `responder`, the view with the keyboard, belongs to: its text or a field of its find bar.
+fn around(responder: &NSView) -> Option<Retained<EditorTextView>> {
+    all_editors()
+        .into_iter()
+        .find(|editor| match editor.enclosingScrollView() {
+            Some(scroll) => responder.isDescendantOf(&scroll),
+            None => responder.isDescendantOf(editor),
+        })
+}
+
+/// Whether `responder` is in an editor.
+pub fn holds(responder: &NSView) -> bool {
+    around(responder).is_some()
+}
+
+/// Shows the text of the editor around `responder` `change` points larger, within the settings' range, or at the
+/// settings' size again for a change of 0; the settings stay as they are.
+pub fn zoom(responder: &NSView, change: f64) {
+    let Some(view) = around(responder) else { return };
+    let size = if change == 0.0 {
+        crate::host::settings().font_size
+    } else {
+        (view.ivars().font_size.get() + change).clamp(FONT_MIN, FONT_MAX)
+    };
+    set_font_size(&view, size);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialized_names_keep_their_editor_reactions() {
+        for (name, expected) in [
+            ("minimap", Change::Minimap),
+            ("stickyScrollLines", Change::StickyLines),
+            ("diagnosticsAtLineEnd", Change::LineDiagnostics),
+            ("showWhitespace", Change::Whitespace),
+            ("blameAtLineEnd", Change::Blame),
+            ("vimMode", Change::Vim),
+        ] {
+            assert_eq!(Change::named(name), Some(expected));
+        }
+        assert_eq!(Change::named("fontSize"), None);
+        assert_eq!(Change::named(""), None);
+    }
+}

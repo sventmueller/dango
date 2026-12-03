@@ -1,0 +1,13 @@
+/* Czech interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Zrušit";
+"Alle einklappen" = "Sbalit vše";
+"Daneben öffnen" = "Otevřít vedle";
+"Darunter öffnen" = "Otevřít pod";
+"Dateien" = "Soubory";
+"Im Bereich {}: {}" = "V oblasti {}: {}";
+"In neuem Tab öffnen" = "Otevřít v novém panelu";
+"Leerer Bereich" = "Prázdná oblast";
+"Neue Datei …" = "Nový soubor…";
+"Neuer Ordner …" = "Nová složka…";
+"OK" = "OK";
+"Löschen" = "Smazat";

@@ -10,6 +10,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::agent_tree::AgentTree;
 
+mod fence;
+
 pub use ide_core::{Ending, ProcessId};
 
 /// What a process is there for.
@@ -121,6 +123,7 @@ struct Register {
     kept: HashMap<ProcessId, Ending>,
     /// Whether a thread lowers the commands agents run.
     governed: bool,
+    fences: fence::Fences,
 }
 
 type Shared = (Mutex<Register>, Condvar);
@@ -216,6 +219,9 @@ impl Supervisor {
     }
 
     fn start(&self, mut command: Command, kind: Kind, label: String, awaited: bool) -> io::Result<Spawned> {
+        if let Some(refused) = self.register.0.lock_ignoring_poison().fences.refusal(&command, kind) {
+            return Err(refused);
+        }
         command.process_group(0);
         let mut child = command.spawn()?;
         let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());

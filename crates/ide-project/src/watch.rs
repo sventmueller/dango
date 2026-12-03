@@ -24,7 +24,7 @@ const QUEUE: usize = 4096;
 const MAX_DIRS: usize = 10_000;
 
 /// Files one report names; beyond them only their folders are reported.
-const MAX_FILES: usize = 10_000;
+pub(crate) const MAX_FILES: usize = 10_000;
 
 /// How a file changed, as far as it can be told once the report is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +74,6 @@ pub enum WatchEvent {
 
 /// Watches a project folder and everything below it until dropped.
 pub struct Watcher {
-    #[cfg(test)]
     root: PathBuf,
     open: Arc<AtomicBool>,
     _stream: RecommendedWatcher,
@@ -108,12 +107,24 @@ impl Watcher {
             ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
             gather.run(&received, on_event);
         })?;
+        crate::file_list::watch(&root);
         Ok(Watcher {
-            #[cfg(test)]
             root,
             open,
             _stream: stream,
         })
+    }
+
+    /// [`start`](Watcher::start), but the file system's root and the home folder itself are refused, as a stream over
+    /// either reports every change on the Mac or in all of the user's files.
+    pub fn start_narrow(root: &Path, on_event: impl FnMut(WatchEvent) + Send + 'static) -> io::Result<Watcher> {
+        if is_too_wide(&root.canonicalize()?) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the root or home folder is not watched",
+            ));
+        }
+        Watcher::start(root, on_event)
     }
 
     /// The watched folder with links resolved, as the paths in reports start.
@@ -123,9 +134,17 @@ impl Watcher {
     }
 }
 
+/// Whether `root`, with links resolved, is `/` or the home folder.
+pub(crate) fn is_too_wide(root: &Path) -> bool {
+    let home = ide_core::home();
+    let home = home.canonicalize().unwrap_or(home);
+    root.parent().is_none() || root == home
+}
+
 impl Drop for Watcher {
     fn drop(&mut self) {
         self.open.store(false, Ordering::Relaxed);
+        crate::file_list::unwatch(&self.root);
     }
 }
 
@@ -137,6 +156,7 @@ struct Gather {
 
 impl Gather {
     fn run(self, received: &Receiver<notify::Result<notify::Event>>, mut on_event: impl FnMut(WatchEvent)) {
+        let mut index_rules = None;
         while let Ok(first) = received.recv() {
             let mut batch = Batch::default();
             batch.add(&self.root, first);
@@ -160,6 +180,7 @@ impl Gather {
                 return;
             }
             if let Some(event) = batch.finish() {
+                crate::file_list::saw(&self.root, &event, &mut index_rules);
                 ide_core::lane::contained(|| on_event(event));
             }
             if ended {
@@ -380,6 +401,20 @@ mod tests {
         }
         assert_eq!(batch.finish(), Some(WatchEvent::Rescan(RescanReason::Overflow)));
         assert_eq!(Batch::default().finish(), None);
+    }
+
+    #[test]
+    fn a_narrow_watcher_refuses_the_root_and_the_home_folder() {
+        for wide in [PathBuf::from("/"), ide_core::home(), ide_core::home().join(".")] {
+            let started = Watcher::start_narrow(&wide, |_| {});
+            assert_eq!(
+                started.err().map(|error| error.kind()),
+                Some(io::ErrorKind::InvalidInput),
+                "{}",
+                wide.display()
+            );
+        }
+        assert!(!is_too_wide(&ide_core::home().join("project")));
     }
 
     /// Merges reports until `done` holds for what arrived so far, or fails after five seconds.

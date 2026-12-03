@@ -330,6 +330,7 @@ Bạn cần:
 - macOS 14 trở lên với Xcode Command Line Tools (`xcode-select --install`); không cần chính Xcode.
 - Rust theo phiên bản mà `rust-toolchain.toml` nêu. `rust` của Homebrew biên dịch cho bộ xử lý của máy Mac này; bản build universal của một bản phát hành cần rustup với các target `aarch64-apple-darwin` và `x86_64-apple-darwin`.
 - Bản checkout của [splat](https://github.com/sventmueller/splat) và [lowspeak](https://github.com/sventmueller/lowspeak) nằm cạnh bản này (`../splat`, `../lowspeak`), mỗi bản ở nhánh `main` của nó; workspace lấy crate từ chúng theo đường dẫn.
+- Không cần bản checkout của [tapa](https://github.com/sventmueller/tapa) bên cạnh bản này (`../tapa`); nếu có, `make check` cũng kiểm tra rằng Tapa vẫn build được với các crate mà hai ứng dụng dùng chung.
 - cmake, cho mọi bản build có đọc chính tả (`make run`, `make build`, `make release`), để biên dịch whisper.cpp. `make check` biên dịch mà không cần nó.
 
 | Lệnh | Tác dụng |

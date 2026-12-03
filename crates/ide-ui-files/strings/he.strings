@@ -1,0 +1,13 @@
+/* Hebrew interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ביטול";
+"Alle einklappen" = "קיפול הכול";
+"Daneben öffnen" = "פתיחה לצד";
+"Darunter öffnen" = "פתיחה מתחת";
+"Dateien" = "קבצים";
+"Im Bereich {}: {}" = "באזור {}: {}";
+"In neuem Tab öffnen" = "פתיחה בכרטיסיה חדשה";
+"Leerer Bereich" = "אזור ריק";
+"Neue Datei …" = "קובץ חדש…";
+"Neuer Ordner …" = "תיקיה חדשה…";
+"OK" = "אישור";
+"Löschen" = "מחיקה";

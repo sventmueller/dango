@@ -3,6 +3,7 @@
 
 mod editor;
 mod rotor;
+mod there;
 
 use std::path::Path;
 
@@ -19,6 +20,7 @@ pub(crate) use editor::{
 };
 pub(crate) use ide_ui_debug::gutter::{draw as draw_gutter_mark, draw_paused_arrow};
 pub(crate) use rotor::{Rotors, attach as attach_rotor};
+pub(crate) use there::{runs_there, server_of};
 
 /// Puts the debugger of the window's folder in place, with the breakpoints and watches the project kept.
 pub(crate) fn attach(controller: &WindowController) {
@@ -83,21 +85,6 @@ pub(crate) fn console_of_tab(controller: &WindowController, id: TabId) -> Option
 /// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
 pub(crate) fn reopen_console(controller: &WindowController, title: &str, history: Vec<ConsoleLine>) -> bool {
     ide_ui_debug::reopen_console(controller.handle(), title, history)
-}
-
-/// The debug sessions of `controller`'s window for the activity view: id, name and how it stands.
-pub(crate) fn activity(controller: &WindowController) -> Vec<(u64, String, String)> {
-    ide_ui_debug::activity(controller.handle())
-}
-
-/// Shows the debug panel of `controller`'s window, as the activity view's "Zeigen" does.
-pub(crate) fn show(controller: &WindowController) {
-    ide_ui_debug::show(controller.handle());
-}
-
-/// Stops the session `id` of `controller`'s window, as the activity view's "Stopp" does.
-pub(crate) fn stop(controller: &WindowController, id: u64) {
-    ide_ui_debug::stop(controller.handle(), id);
 }
 
 pub(crate) use editor::{forget_values, refresh_editors};

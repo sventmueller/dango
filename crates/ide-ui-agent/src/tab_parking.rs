@@ -203,7 +203,7 @@ impl Parking {
     /// Starts the CLI of a restored tab that waited for it, once the tab is in front and, in a remote workspace, its
     /// connection is open; the connection wakes it again when it opens.
     pub(crate) fn wake_deferred(&self, tab: &AgentTab) {
-        if self.deferred.get() && tab.is_shown() && !term_remote::registry::waits_for_connection(&tab.cwd) {
+        if self.deferred.get() && tab.is_shown() && !ide_remote::registry::waits_for_connection(&tab.cwd) {
             tab.launcher.start(tab);
         }
     }
@@ -215,7 +215,7 @@ impl Parking {
             return;
         }
         let Some(process) = self.process.get() else {
-            if self.deferred.get() && !term_remote::registry::waits_for_connection(&tab.cwd) {
+            if self.deferred.get() && !ide_remote::registry::waits_for_connection(&tab.cwd) {
                 tab.launcher.start(tab);
             }
             return;

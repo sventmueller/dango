@@ -286,7 +286,7 @@ impl Agent {
         }
         let path = ide_process::tool::var(env, "PATH");
         // A remote workspace runs only the programs there, which its stand-ins on the PATH stand for (phase 15 G4).
-        if let Some(bin) = term_remote::registry::bin_for(base) {
+        if let Some(bin) = ide_remote::registry::bin_for(base) {
             let name = match self {
                 Agent::Claude => "claude",
                 Agent::Codex => "codex",

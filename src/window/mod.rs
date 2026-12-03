@@ -10,9 +10,9 @@ mod documents;
 mod editor_commands;
 pub(crate) mod file_outline;
 mod files;
-mod files_header;
+pub(crate) use files::FilesHost;
 mod folder;
-pub(crate) use folder::trust_folder;
+pub(crate) use folder::{remote_of, rescan_folder, trust_folder};
 mod frame;
 mod full_screen;
 mod inspector;
@@ -57,13 +57,12 @@ pub(crate) use documents::{holds_tab, rekey_tab};
 pub(crate) use ide_ui_common::workspace_host::TabId;
 use ide_ui_common::workspace_host::WindowId;
 pub(crate) use new_tab_button::NewTabMenu;
-pub(crate) use notice::announce;
 pub(crate) use progress_ring::tone_color;
 #[cfg(feature = "selftest")]
 pub(crate) use registry::open_windows;
 pub(crate) use registry::{
-    deliver, for_project, frontmost, open_projects, records, save_layouts, show_ignored_files, toggle_activity_symbol,
-    tree_changed, tree_listed,
+    deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
+    toggle_activity_symbol, tree_changed, tree_listed,
 };
 pub(crate) use search::SearchPanel;
 pub(crate) use search::{HierarchyPanels, SearchPanels};
@@ -73,7 +72,7 @@ pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
 #[cfg(feature = "selftest")]
 pub(crate) use sidebar::ACTIVITY_WIDTH;
 #[cfg(feature = "selftest")]
-pub(crate) use sidebar::{PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE};
+pub(crate) use sidebar::{PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE, enabled_symbols};
 use tabs::Document;
 pub(crate) use tabs::TabKind;
 #[cfg(feature = "selftest")]
@@ -131,6 +130,7 @@ define_class!(
                 }
                 ide_ui_agent::show_pending(self);
                 self.tabs_came_forward();
+                crate::remote::sync(self, ide_ui_remote::Trigger::Focus);
             });
         }
 
@@ -598,12 +598,12 @@ define_class!(
 
         #[unsafe(method(ideShowSessionSubagents:))]
         fn show_session_subagents_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_agent::show_work(self, crate::activity::Part::Subagents));
+            guarded((), || ide_ui_agent::show_work(self, ide_ui_agent::work::Part::Subagents));
         }
 
         #[unsafe(method(ideShowSessionBackground:))]
         fn show_session_background_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_agent::show_work(self, crate::activity::Part::Background));
+            guarded((), || ide_ui_agent::show_work(self, ide_ui_agent::work::Part::Background));
         }
 
         #[unsafe(method(idePlanComment:))]
@@ -867,7 +867,13 @@ impl WindowController {
         self.save_frame();
         self.ivars().closed.set(true);
         self.folder_closes();
-        crate::activity::window_closed(self);
+        // A remote workspace that closes while the app runs on is gone, with its connection and its folders here.
+        if let Some(remote) = crate::window::remote_of(self)
+            && !self.context().session().is_quitting()
+        {
+            remote.forget();
+        }
+        ide_ui_activity::workspace_closed(self.context().activity(), self.handle().id());
         self.leave_group();
         main_soon_unregister(self.id());
     }

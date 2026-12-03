@@ -3,12 +3,16 @@
 //! the description is written last. A text without one, left by a crash during the first copy of a document, comes back
 //! as an untitled document, since nothing says where it belongs. Copies that cannot be read go to `damaged/` beside the
 //! others, where they stay for a person to look at.
+//!
+//! With a [`Sealer`] every file of a copy is sealed, so neither text nor path lies on disk in plain text; a file another
+//! key sealed counts as damaged.
 
 use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -108,19 +112,46 @@ impl Recovered {
     }
 }
 
-/// The folder of the copies.
-#[derive(Debug, Clone)]
+/// Seals the files of the copies and opens them again.
+pub trait Sealer: Send + Sync {
+    /// `plain` sealed.
+    fn seal(&self, plain: &[u8]) -> io::Result<Vec<u8>>;
+
+    /// What [`seal`](Sealer::seal) sealed; an error for anything else.
+    fn open(&self, sealed: &[u8]) -> io::Result<Vec<u8>>;
+}
+
+/// The folder of the copies and what seals them, if anything.
+#[derive(Clone)]
 pub struct Recovery {
     dir: PathBuf,
+    sealer: Option<Arc<dyn Sealer>>,
+}
+
+impl std::fmt::Debug for Recovery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Recovery")
+            .field("dir", &self.dir)
+            .field("sealed", &self.sealer.is_some())
+            .finish()
+    }
 }
 
 impl Recovery {
-    /// Copies in `dir`.
+    /// Copies in `dir` as plain files.
     pub(crate) fn new(dir: PathBuf) -> Recovery {
-        Recovery { dir }
+        Recovery { dir, sealer: None }
     }
 
-    /// Copies in the app's data folder, `recovery/` under `ide_core::paths::data_dir()`.
+    /// Copies in `dir`, each file sealed by `sealer`.
+    pub fn sealed(dir: PathBuf, sealer: Arc<dyn Sealer>) -> Recovery {
+        Recovery {
+            dir,
+            sealer: Some(sealer),
+        }
+    }
+
+    /// Copies in the app's data folder as plain files, `recovery/` under `ide_core::paths::data_dir()`.
     pub fn in_data_dir() -> Recovery {
         Recovery::new(ide_core::paths::data_dir().join("recovery"))
     }
@@ -134,6 +165,29 @@ impl Recovery {
         self.dir.join(format!("{}.{kind}", id.0))
     }
 
+    fn write(&self, id: &RecoveryId, kind: &str, plain: &[u8]) -> io::Result<()> {
+        let file = self.file(id, kind);
+        match &self.sealer {
+            Some(sealer) => disk::write(&file, &sealer.seal(plain)?)?,
+            None => disk::write(&file, plain)?,
+        };
+        Ok(())
+    }
+
+    fn read(&self, id: &RecoveryId, kind: &str) -> io::Result<Vec<u8>> {
+        let bytes = fs::read(self.file(id, kind))?;
+        match &self.sealer {
+            Some(sealer) => sealer
+                .open(&bytes)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error)),
+            None => Ok(bytes),
+        }
+    }
+
+    fn read_text(&self, id: &RecoveryId, kind: &str) -> io::Result<String> {
+        String::from_utf8(self.read(id, kind)?).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    }
+
     /// Stores `snapshot` as the copy `id`, with `title` for an untitled document and the folder of the window that
     /// shows it. The text the file held is written only when it differs from the one the copy already has.
     pub fn store(
@@ -144,11 +198,11 @@ impl Recovery {
         project: Option<&Path>,
     ) -> io::Result<()> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir)?;
-        disk::write(&self.file(id, TEXT), snapshot.text.to_string().as_bytes())?;
+        self.write(id, TEXT, snapshot.text.to_string().as_bytes())?;
         let stored_base = self.description(id).ok().and_then(|description| description.base);
         let base = match &snapshot.base {
             Some((text, generation)) if stored_base != Some(*generation) || !self.file(id, BASE).exists() => {
-                disk::write(&self.file(id, BASE), text.to_string().as_bytes())?;
+                self.write(id, BASE, text.to_string().as_bytes())?;
                 Some(*generation)
             }
             Some((_, generation)) => Some(*generation),
@@ -171,12 +225,11 @@ impl Recovery {
             project: project.map(Path::to_path_buf),
         };
         let json = serde_json::to_vec_pretty(&description).map_err(io::Error::other)?;
-        disk::write(&self.file(id, DESCRIPTION), &json)?;
-        Ok(())
+        self.write(id, DESCRIPTION, &json)
     }
 
     fn description(&self, id: &RecoveryId) -> io::Result<Description> {
-        let json = fs::read(self.file(id, DESCRIPTION))?;
+        let json = self.read(id, DESCRIPTION)?;
         serde_json::from_slice(&json).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     }
 
@@ -227,7 +280,7 @@ impl Recovery {
     /// Reads the copy `id` back; a text without a description comes back untitled, if it is UTF-8.
     pub fn restore(&self, id: &RecoveryId) -> io::Result<Recovered> {
         if !self.file(id, DESCRIPTION).exists() {
-            let text = fs::read_to_string(self.file(id, TEXT))?;
+            let text = self.read_text(id, TEXT)?;
             return Ok(Recovered {
                 pending: self.orphan(id.clone()),
                 text,
@@ -236,9 +289,9 @@ impl Recovery {
             });
         }
         let description = self.description(id)?;
-        let text = fs::read_to_string(self.file(id, TEXT))?;
+        let text = self.read_text(id, TEXT)?;
         let base = match description.base {
-            Some(_) => Some(fs::read_to_string(self.file(id, BASE))?),
+            Some(_) => Some(self.read_text(id, BASE)?),
             None => None,
         };
         let format = FileFormat {
@@ -432,6 +485,84 @@ mod tests {
         assert_eq!(fs::read_dir(recovery.dir()).unwrap().count(), 0);
     }
 
+    /// Shifts each byte by its number behind a byte that names it, the least a [`Sealer`] can do.
+    struct Shifted(u8);
+
+    impl Sealer for Shifted {
+        fn seal(&self, plain: &[u8]) -> io::Result<Vec<u8>> {
+            let shifted = plain.iter().map(|byte| byte.wrapping_add(self.0));
+            Ok(std::iter::once(self.0).chain(shifted).collect())
+        }
+
+        fn open(&self, sealed: &[u8]) -> io::Result<Vec<u8>> {
+            match sealed.split_first() {
+                Some((number, shifted)) if *number == self.0 => {
+                    Ok(shifted.iter().map(|byte| byte.wrapping_sub(self.0)).collect())
+                }
+                _ => Err(io::Error::other("another sealer")),
+            }
+        }
+    }
+
+    #[test]
+    fn no_file_of_a_copy_holds_its_text_path_or_title_in_plain_text() {
+        let dir = scratch("recovery-sealed");
+        let path = dir.join("geheime-notizen.txt");
+        fs::write(&path, "der alte Stand der Datei\n").unwrap();
+        let mut document = Document::open(&path).unwrap();
+        document
+            .apply(Edit {
+                range_utf16: 0..0,
+                text: "Kennwort hunter2 ".into(),
+            })
+            .unwrap();
+        let recovery = Recovery::sealed(dir.join("recovery"), Arc::new(Shifted(5)));
+        let id = RecoveryId::new();
+        recovery
+            .store(
+                &id,
+                &document.snapshot(),
+                Some("Notizen"),
+                Some(Path::new("/projekte/geheim")),
+            )
+            .unwrap();
+        let mut files = 0;
+        for entry in fs::read_dir(recovery.dir()).unwrap() {
+            let bytes = fs::read(entry.unwrap().path()).unwrap();
+            files += 1;
+            for plain in [
+                "hunter2",
+                "der alte Stand",
+                "geheime-notizen",
+                "Notizen",
+                "/projekte/geheim",
+                "version",
+            ] {
+                assert!(
+                    !bytes.windows(plain.len()).any(|part| part == plain.as_bytes()),
+                    "{plain} lies on disk in plain text"
+                );
+            }
+        }
+        assert_eq!(files, 3, "text, base and description");
+        let back = recovery.restore(&id).unwrap();
+        assert_eq!(back.text(), "Kennwort hunter2 der alte Stand der Datei\n");
+        assert_eq!(back.pending.title.as_deref(), Some("Notizen"));
+
+        let other = Recovery::sealed(recovery.dir().to_path_buf(), Arc::new(Shifted(6)));
+        assert!(other.pending().unwrap().is_empty(), "another key opens nothing");
+        assert_eq!(other.damaged().unwrap(), std::slice::from_ref(&id));
+        assert_eq!(
+            other.restore(&id).err().map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidData)
+        );
+        let plain = Recovery::new(recovery.dir().to_path_buf());
+        assert!(
+            plain.pending().unwrap().is_empty(),
+            "without its sealer a copy says nothing"
+        );
+    }
+
     #[test]
     fn a_text_without_its_description_comes_back_untitled_if_it_decodes() {
         let dir = scratch("recovery-partial");
@@ -446,7 +577,7 @@ mod tests {
         fs::remove_file(recovery.file(&id, DESCRIPTION)).unwrap();
         fs::write(recovery.dir().join("not an id.json"), "{}").unwrap();
         let undecodable = RecoveryId::new();
-        fs::write(recovery.file(&undecodable, TEXT), b"Gr\xFC\xDFe").unwrap();
+        recovery.write(&undecodable, TEXT, b"Gr\xFC\xDFe").unwrap();
         let pending = recovery.pending().unwrap();
         assert_eq!(pending.len(), 2);
         assert!(pending.iter().all(|p| p.path.is_none() && p.project.is_none()));

@@ -1,8 +1,13 @@
-//! The Git panel of the sidebar and the diff tab. git runs only in folders the user trusts (E22), always off the main
-//! thread; destructive operations, such as discarding or deleting a stash entry, ask first (E27).
+//! The Git panel of a workspace, the diff tab and the branch item of the toolbar.
+//!
+//! The panel is a view the app places ([`panel_view`]), with the buttons of its title row ([`panel_accessory`]); it lays
+//! out at the width it gets and opens diffs as tabs of the workspace. git runs off the main thread; where the user does
+//! not trust the workspace it runs neutralised or not at all, as the app's [`Style`] says. Destructive operations, such
+//! as discarding or deleting a stash entry, ask first.
 
 mod commands;
 mod commit_field;
+mod composer;
 mod diff;
 mod diff_view;
 mod graph;
@@ -10,6 +15,8 @@ mod history;
 mod host;
 mod hover;
 mod kept;
+mod list;
+#[cfg(feature = "messages")]
 pub mod message;
 mod model;
 mod ops;
@@ -18,107 +25,143 @@ mod panel;
 pub mod probe;
 mod progress;
 mod refresh;
+mod remote;
 mod reveal;
 mod rows;
+#[cfg(feature = "secrets")]
+mod secrets;
 mod sheets;
-pub use sheets::confirm_delete;
 mod stashes;
-use ide_git::panel as text;
 mod toolbar;
+#[cfg(feature = "worktrees")]
 mod trees;
 mod ui;
 mod work;
+#[cfg(feature = "worktrees")]
 pub mod worktrees;
 
 /// The settings this crate declares, for the app's registry of every setting.
+#[cfg(feature = "messages")]
 pub const SETTINGS: &[ide_core::settings::Declared] =
     &[message::source::MODEL.declared(), message::source::CONSENT.declared()];
 
 use std::path::Path;
 
+use ide_git::panel as text;
 use ide_ui_common::workspace_host::AsWorkspace;
+use objc2::rc::Retained;
+use objc2_app_kit::NSView;
 
 pub use commands::menu;
-pub use host::{Host, State, install};
+pub use host::{Host, State, Style, install};
 #[cfg(feature = "selftest")]
 pub use reveal::selected_commit;
 pub use reveal::{reveal_commit, show_commit_diff};
+pub use sheets::confirm_delete;
 pub use text::ago;
-pub use toolbar::{TOOLBAR_ID, toolbar_item};
+pub use toolbar::toolbar_item;
 #[cfg(feature = "selftest")]
 pub use toolbar::{choose as toolbar_choose, seen as toolbar_seen};
 pub use ui::empty_state;
 pub use work::git;
 
-/// Puts the Git panel of the window's folder in place.
-pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
-    let controller = &controller.as_workspace();
-    panel::GitPanel::attach(controller);
+/// The view of the workspace's Git panel, built the first time it shows and again after it stayed out of view for a
+/// while, which lets it go; `None` once the workspace closed.
+pub fn panel_view(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
+    let workspace = &workspace.as_workspace();
+    panel::GitPanel::attach(workspace).map(|panel| panel.built_ui().page.clone())
 }
 
-/// The window's folder closes: its Git panel goes.
-pub fn window_closed(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
-    state.panels.detach(controller.as_workspace());
+/// The buttons at the end of the title row of the workspace's Git panel, while [`panel_view`] has it built.
+pub fn panel_accessory(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
+    let ui = panel::of(workspace)?.ui()?;
+    Some(Retained::into_super(ui.header.clone()))
 }
 
-/// Opens the row of the worktree at `tree` in the window's Git panel, so its changed files and their diffs are at
+/// Lets go of the workspace's Git panel, as when the workspace closes or its panel stays shut; the next
+/// [`panel_view`] builds it anew.
+pub fn detach(state: &State, workspace: &(impl AsWorkspace + ?Sized)) {
+    state.panels.detach(workspace.as_workspace());
+}
+
+/// Something changed below `root` on disk, in the working tree or in `.git`: the panels on view, or whose branch
+/// shows in a toolbar on screen, read git again; the others once they show.
+pub fn changed(root: &Path) {
+    for panel in panel::for_root(root) {
+        panel.watch().changed(&panel);
+    }
+}
+
+/// The workspace's tab group came on screen with the branch in its toolbar: its panel reads git if something changed
+/// while it was away.
+pub fn shown(workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = panel::of(workspace) {
+        panel.watch().read_if_unread(&panel);
+    }
+}
+
+/// Opens the row of the worktree at `tree` in the workspace's Git panel, so its changed files and their diffs are at
 /// hand, as the Leitstand's "Diff zeigen" asks (E175).
-pub fn reveal_tree(state: &State, controller: &(impl AsWorkspace + ?Sized), tree: &Path) {
-    let controller = &controller.as_workspace();
-    let Some(panel) = state.panels.of(*controller) else {
+#[cfg(feature = "worktrees")]
+pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree: &Path) {
+    let Some(panel) = state.panels.of(workspace.as_workspace()) else {
         return;
     };
+    let Some(ui) = panel.ui() else { return };
     let item = panel.item_for(&model::RowKey::Worktree(tree.to_path_buf()));
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     let row = unsafe {
-        panel.ui().outline.expandItem(Some(&item));
-        panel.ui().outline.rowForItem(Some(&item))
+        ui.outline.expandItem(Some(&item));
+        ui.outline.rowForItem(Some(&item))
     };
     if row >= 0 {
-        panel.ui().outline.scrollRowToVisible(row);
+        ui.outline.scrollRowToVisible(row);
     }
 }
 
-/// Something changed below `root` on disk, in the working tree or in `.git`.
-pub fn changed(root: &Path) {
-    for panel in panel::for_root(root) {
-        panel.schedule_refresh();
+/// Makes a worktree for a thread of the agent `agent` titled `title` in the workspace's repository and opens the thread
+/// there (I1).
+#[cfg(feature = "worktrees")]
+pub fn create_tree(workspace: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
+    if let Some(panel) = panel::of(workspace) {
+        panel.create_tree(title, agent);
     }
 }
 
-/// Whether the window's folder is a repository with a commit, as its Git panel read it last.
-pub fn has_commit(controller: &(impl AsWorkspace + ?Sized)) -> bool {
-    let controller = &controller.as_workspace();
-    panel::of(controller).is_some_and(|panel| {
+/// Whether the workspace's base path is a repository with a commit, as its Git panel read it last.
+pub fn has_commit(workspace: &(impl AsWorkspace + ?Sized)) -> bool {
+    panel::of(workspace).is_some_and(|panel| {
         let state = panel.read();
         state.phase == model::Phase::Ready && state.branch.commit.is_some()
     })
 }
 
-/// Makes a worktree for a thread of the agent `agent` titled `title` in the window's repository and opens the thread
-/// there (I1).
-pub fn create_tree(controller: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
-    let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
-        panel.create_tree(title, agent);
-    }
+/// Where git runs for the repository at `root`, as the app places it (E212); on the main thread.
+pub fn place(root: &Path) -> ide_git::Where {
+    host::installed().map_or(ide_git::Where::Here, |host| host.place(root))
 }
 
-/// Reads git again for the window's Git panel, as after a change it made.
-pub fn refresh(controller: &(impl AsWorkspace + ?Sized)) {
-    let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
+/// Reads git again for the workspace's Git panel, as after a change it made.
+pub fn refresh(workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = panel::of(workspace) {
         panel.start_refresh();
     }
 }
 
-/// The user trusts `root` now, so git may start there.
-pub fn trust_changed(root: &Path) {
+/// The user's trust in the workspace changed: its repository is found again under the new policy.
+pub fn trust_changed(workspace: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = panel::of(workspace) {
+        panel.trust_changed();
+    }
+}
+
+/// The user's trust in the workspaces whose base path is `root` changed, as [`trust_changed`] says for one.
+pub fn trust_changed_in(root: &Path) {
     for panel in panel::for_root(root) {
-        panel.start_refresh();
+        panel.trust_changed();
     }
 }
 
-/// What the self-test reads from and does with a window's Git panel, through the code its controls run.
+/// What the self-test reads from and does with a workspace's Git panel, through the code its controls run.
 #[cfg(feature = "selftest")]
 pub mod selftest;

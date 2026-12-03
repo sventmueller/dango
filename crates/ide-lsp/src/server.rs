@@ -200,6 +200,11 @@ impl Server {
         &self.inner().config.label
     }
 
+    /// The program it runs.
+    pub fn program(&self) -> &Path {
+        &self.inner().config.program
+    }
+
     /// The project root.
     pub fn root(&self) -> &Path {
         &self.inner().config.root

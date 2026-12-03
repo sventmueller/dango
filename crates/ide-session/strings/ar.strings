@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "تسري التغييرات فورًا.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "لا يتيح ACP تسجيل الدخول إلى خادم.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "لا يستطيع ACP إعادة الاتصال بخادم.";
+"Eigener Agent" = "الوكيل المدمج";

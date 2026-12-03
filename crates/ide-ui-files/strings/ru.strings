@@ -1,0 +1,13 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Отменить";
+"Alle einklappen" = "Свернуть все";
+"Daneben öffnen" = "Открыть сбоку";
+"Darunter öffnen" = "Открыть снизу";
+"Dateien" = "Файлы";
+"Im Bereich {}: {}" = "В области {}: {}";
+"In neuem Tab öffnen" = "Открыть в новой вкладке";
+"Leerer Bereich" = "Пустая область";
+"Neue Datei …" = "Новый файл…";
+"Neuer Ordner …" = "Новая папка…";
+"OK" = "ОК";
+"Löschen" = "Удалить";

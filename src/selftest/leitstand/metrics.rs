@@ -77,7 +77,7 @@ fn script() -> Script {
 
 fn commit(root: &Path) -> Result<(), String> {
     let git = fixture_git()?;
-    let repo = git.init(root).map_err(|e| e.to_string())?;
+    let repo = git.init(root, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
         "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n[commit]\n\tgpgsign = false\n",

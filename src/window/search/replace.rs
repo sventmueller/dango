@@ -4,9 +4,10 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ide_core::explain::Explain;
-use ide_document::{Document, Edit, EditError, ReadOnly, SaveError};
+use ide_document::{Document, Edit, EditError, ReadOnly, SaveError, Store};
 use ide_project::{Replacement, SearchError, SearchOptions, replacements};
 use objc2::rc::Retained;
 
@@ -58,16 +59,29 @@ impl Explain for Failure {
     }
 }
 
-/// Replaces in `files` the matches of `options` with `with`, in the editors of `cx` where one shows a file; `done` runs
-/// on the main thread once every file is done.
+/// What a replacement replaces with what, and where the files it saves go.
+pub(super) struct How {
+    pub(super) options: SearchOptions,
+    pub(super) with: String,
+    pub(super) only: Only,
+    /// The server of a remote workspace, which its closed files are saved to.
+    pub(super) store: Option<Arc<dyn Store>>,
+}
+
+/// Replaces in `files` as `how` says, in the editors of `cx` where one shows a file; `done` runs on the main thread
+/// once every file is done.
 pub(super) fn replace(
     cx: &crate::context::AppContext,
     files: Vec<PathBuf>,
-    options: SearchOptions,
-    with: String,
-    only: Only,
+    how: How,
     done: impl FnOnce(Done) + Send + 'static,
 ) {
+    let How {
+        options,
+        with,
+        only,
+        store,
+    } = how;
     let mut result = Done::default();
     let mut closed = Vec::new();
     let editors = with_files(cx.editors().live());
@@ -84,7 +98,7 @@ pub(super) fn replace(
     let spawned = crate::util::spawn("ide-replace", move || {
         ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
         for path in &closed {
-            result.count(path, in_file(path, &options, &with, &only));
+            result.count(path, in_file(path, &options, &with, &only, store.clone()));
         }
         main_soon(move || done(result));
     });
@@ -141,8 +155,14 @@ fn in_editor(view: &EditorTextView, options: &SearchOptions, with: &str, only: &
     Ok(count)
 }
 
-/// Replaces in a file no editor shows and saves it.
-fn in_file(path: &Path, options: &SearchOptions, with: &str, only: &Only) -> Result<usize, Failure> {
+/// Replaces in a file no editor shows and saves it, through `store` where it has one.
+fn in_file(
+    path: &Path,
+    options: &SearchOptions,
+    with: &str,
+    only: &Only,
+    store: Option<Arc<dyn Store>>,
+) -> Result<usize, Failure> {
     let mut document = Document::open(path).map_err(Failure::Open)?;
     let text = document.text().to_string();
     let found = chosen(replacements(&text, options, with).map_err(Failure::Search)?, only);
@@ -157,7 +177,7 @@ fn in_file(path: &Path, options: &SearchOptions, with: &str, only: &Only) -> Res
             })
             .map_err(Failure::Edit)?;
     }
-    document.save().map_err(Failure::Save)?;
+    document.save_through(store).map_err(Failure::Save)?;
     Ok(found.len())
 }
 
@@ -177,7 +197,7 @@ mod tests {
     fn a_closed_file_gets_every_match_replaced_and_saved() {
         let scratch = Scratch::new("replace-all");
         let path = file(&scratch, "cat\r\nCat cat\r\n");
-        let count = in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All).unwrap();
+        let count = in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All, None).unwrap();
         assert_eq!(count, 3);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "dog\r\ndog dog\r\n");
     }
@@ -188,7 +208,10 @@ mod tests {
         let path = file(&scratch, "cat\ncat cat\n");
         let match_columns = 4..7;
         let only = Only::Line(2, vec![match_columns]);
-        assert_eq!(in_file(&path, &SearchOptions::new("cat"), "dog", &only).unwrap(), 1);
+        assert_eq!(
+            in_file(&path, &SearchOptions::new("cat"), "dog", &only, None).unwrap(),
+            1
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "cat\ncat dog\n");
     }
 
@@ -198,7 +221,7 @@ mod tests {
         let path = file(&scratch, "nothing\n");
         let before = std::fs::metadata(&path).unwrap().modified().unwrap();
         assert_eq!(
-            in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All).unwrap(),
+            in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All, None).unwrap(),
             0
         );
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), before);
@@ -218,6 +241,6 @@ mod tests {
     fn a_missing_file_is_a_problem_not_a_panic() {
         let scratch = Scratch::new("replace-missing");
         let path = scratch.path().join("gone.txt");
-        assert!(in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All).is_err());
+        assert!(in_file(&path, &SearchOptions::new("cat"), "dog", &Only::All, None).is_err());
     }
 }

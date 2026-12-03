@@ -1,8 +1,8 @@
-//! The Git panel of one window as AppKit sees it: the data source and delegate of its list, and the actions of its
-//! buttons and menus, which go on to the panel's operations.
+//! The Git panel of one workspace as AppKit sees it: the data source and delegate of its list, and the actions of its
+//! buttons and menus, which go on to the panel's parts: its list, the commit message, the reading of git, the
+//! history, the stash and the remote.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -14,11 +14,17 @@ use objc2_app_kit::{
     NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
     NSOutlineViewDelegate, NSTableColumn, NSTableRowView, NSTextDelegate, NSTextView, NSTextViewDelegate, NSView,
 };
-use objc2_foundation::{NSDateFormatter, NSNotification, NSObjectProtocol, NSUndoManager};
+use objc2_foundation::{NSNotification, NSObjectProtocol, NSUndoManager};
 
-use super::model::{Read, RowKey, State, Task};
+use super::composer::Composer;
+use super::history::History;
+use super::list::List;
+use super::model::{RowKey, State, Task};
+use super::refresh::Watch;
+use super::remote::Remote;
+use super::stashes::Stashes;
 use super::ui::Ui;
-use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
+use ide_ui_common::panel::{RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
@@ -26,24 +32,17 @@ use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
 pub(crate) struct PanelIvars {
     id: u64,
     controller: Workspace,
-    /// The window's folder, which may lie below the repository's root.
+    /// The workspace's base path, which may lie below the repository's root.
     root: PathBuf,
-    ui: OnceCell<Ui>,
+    /// The views, from the first time the panel shows until it stayed out of view for as long as the app's style says.
+    ui: RefCell<Option<Rc<Ui>>>,
     state: RefCell<State>,
-    /// The objects that stand for rows in the outline view, which keeps no reference of its own; the same object
-    /// for a key for as long as the row exists, so the view keeps it open and selected.
-    items: RowItems<RowKey>,
-    /// The cells built for rows, kept while the rows show the same.
-    cells: KeptCells<RowKey>,
-    /// Writes the times of commits in their tooltips.
-    dates: OnceCell<Retained<NSDateFormatter>>,
-    /// The keys below each row the outline asked for, kept until the state changes.
-    children: RefCell<HashMap<Option<RowKey>, Rc<[RowKey]>>>,
-    /// The state changed while the page was out of view, so the list reloads when it comes into view.
-    stale: Cell<bool>,
-    /// The commit message's own undo, apart from the window's, so that a message a model wrote is one step to take
-    /// back (E88).
-    undo: Retained<NSUndoManager>,
+    list: List,
+    composer: Composer,
+    watch: Watch,
+    history: History,
+    stashes: Stashes,
+    remote: Remote,
 }
 
 define_class!(
@@ -120,14 +119,14 @@ define_class!(
             _column: Option<&NSTableColumn>,
             item: &AnyObject,
         ) -> Option<Retained<NSView>> {
-            guarded(None, || self.kept_row_view(&key_of(item)?))
+            guarded(None, || self.list().cell(self, &key_of(item)?))
         }
 
         #[unsafe(method_id(outlineView:rowViewForItem:))]
         fn row_view_for(&self, view: &NSOutlineView, item: &AnyObject) -> Option<Retained<NSTableRowView>> {
             guarded(None, || match key_of(item)? {
                 RowKey::Section(_) => None,
-                _ => Some(Retained::into_super(super::graph::GraphRowView::new(view.mtm()))),
+                _ => Some(super::graph::GraphRowView::kept(view)),
             })
         }
 
@@ -138,19 +137,19 @@ define_class!(
 
         #[unsafe(method(outlineViewItemDidCollapse:))]
         fn did_collapse(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, false));
+            guarded((), || self.list().note_expansion(self, notification, false));
         }
 
         #[unsafe(method(outlineViewItemDidExpand:))]
         fn did_expand(&self, notification: &NSNotification) {
-            guarded((), || self.note_expansion(notification, true));
+            guarded((), || self.list().note_expansion(self, notification, true));
         }
     }
 
     unsafe impl NSMenuDelegate for GitPanel {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
-            guarded((), || self.fill_menu(menu));
+            guarded((), || self.list().fill_menu(self, menu));
         }
     }
 
@@ -158,7 +157,10 @@ define_class!(
         #[unsafe(method(textDidChange:))]
         fn text_did_change(&self, _notification: &NSNotification) {
             guarded((), || {
-                self.update_placeholder();
+                if let Some(ui) = self.ui() {
+                    ui.show_placeholder();
+                }
+                #[cfg(feature = "messages")]
                 self.message_edited();
             });
         }
@@ -167,7 +169,7 @@ define_class!(
     unsafe impl NSTextViewDelegate for GitPanel {
         #[unsafe(method_id(undoManagerForTextView:))]
         fn undo_manager_for(&self, _view: &NSTextView) -> Option<Retained<NSUndoManager>> {
-            Some(self.ivars().undo.clone())
+            Some(self.composer().undo())
         }
     }
 
@@ -201,7 +203,7 @@ define_class!(
         fn continue_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if self.read().stash_apply.is_some() {
-                    self.finish_stash_conflict();
+                    self.stashes().finish_conflict(self);
                 } else {
                     self.continue_operation();
                 }
@@ -212,7 +214,7 @@ define_class!(
         fn abort_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if self.read().stash_apply.is_some() {
-                    self.abort_stash_conflict();
+                    self.stashes().abort_conflict(self);
                 } else {
                     self.abort_operation();
                 }
@@ -228,112 +230,146 @@ define_class!(
             });
         }
 
+        #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitTakeOver:))]
         fn take_over_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.take_over(&self.keys_for(sender)));
         }
 
+        #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitOpenThread:))]
         fn open_thread_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.open_thread(&self.keys_for(sender)));
         }
 
+        #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitShowOrder:))]
         fn show_order_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.show_order(&self.keys_for(sender)));
         }
 
+        #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitKeepBranch:))]
         fn keep_branch_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.keep_branch(&self.keys_for(sender)));
         }
 
+        #[cfg(feature = "worktrees")]
         #[unsafe(method(ideGitRemoveTree:))]
         fn remove_tree_action(&self, sender: Option<&AnyObject>) {
             guarded((), || self.remove_tree(&self.keys_for(sender)));
         }
 
-        #[unsafe(method(ideGitCopyHash:))]
-        fn copy_hash_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.run_history_action(objc2::sel!(ideGitCopyHash:), &self.keys_for(sender)));
-        }
-
-        #[unsafe(method(ideGitCopyMessage:))]
-        fn copy_message_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.run_history_action(objc2::sel!(ideGitCopyMessage:), &self.keys_for(sender)));
-        }
-
-        #[unsafe(method(ideGitBranchHere:))]
-        fn branch_here_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.run_history_action(objc2::sel!(ideGitBranchHere:), &self.keys_for(sender)));
-        }
-
-        #[unsafe(method(ideGitCommitPush:))]
-        fn commit_push_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.commit_then(Some(Task::Push)));
-        }
-
-        #[unsafe(method(ideGitCommitSync:))]
-        fn commit_sync_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.commit_then(Some(Task::Pull)));
-        }
-
-        #[unsafe(method(ideGitStash:))]
-        fn stash_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.ask_stash());
-        }
-
-        #[unsafe(method(ideGitStashStaged:))]
-        fn stash_staged_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.stash_staged());
-        }
-
-        #[unsafe(method(ideGitApplyStash:))]
-        fn apply_stash_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.apply_stash(&self.keys_for(sender), ide_git::Unstash::Apply));
-        }
-
-        #[unsafe(method(ideGitPopStash:))]
-        fn pop_stash_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.apply_stash(&self.keys_for(sender), ide_git::Unstash::Pop));
-        }
-
-        #[unsafe(method(ideGitDropStash:))]
-        fn drop_stash_action(&self, sender: Option<&AnyObject>) {
-            guarded((), || self.drop_stash(&self.keys_for(sender)));
-        }
-
+        #[cfg(feature = "messages")]
         #[unsafe(method(ideGitMessage:))]
         fn message_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.generate_message());
         }
 
+        #[cfg(feature = "messages")]
         #[unsafe(method(ideGitUndoMessage:))]
         fn undo_message_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.undo_message());
         }
 
+        #[cfg(feature = "messages")]
         #[unsafe(method(ideGitShowSent:))]
         fn show_sent_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.show_sent());
         }
 
+        #[unsafe(method(ideGitCopyHash:))]
+        fn copy_hash_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.history().run_action(self, objc2::sel!(ideGitCopyHash:), &keys);
+            });
+        }
+
+        #[unsafe(method(ideGitCopyMessage:))]
+        fn copy_message_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.history().run_action(self, objc2::sel!(ideGitCopyMessage:), &keys);
+            });
+        }
+
+        #[unsafe(method(ideGitBranchHere:))]
+        fn branch_here_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.history().run_action(self, objc2::sel!(ideGitBranchHere:), &keys);
+            });
+        }
+
+        #[unsafe(method(ideGitCommitPush:))]
+        fn commit_push_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.composer().commit(self, Some(Task::Push)));
+        }
+
+        #[unsafe(method(ideGitCommitSync:))]
+        fn commit_sync_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.composer().commit(self, Some(Task::Pull)));
+        }
+
+        #[unsafe(method(ideGitStash:))]
+        fn stash_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.stashes().ask(self));
+        }
+
+        #[unsafe(method(ideGitStashStaged:))]
+        fn stash_staged_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.stashes().stash_staged(self));
+        }
+
+        #[unsafe(method(ideGitApplyStash:))]
+        fn apply_stash_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.stashes().apply(self, &keys, ide_git::Unstash::Apply);
+            });
+        }
+
+        #[unsafe(method(ideGitPopStash:))]
+        fn pop_stash_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.stashes().apply(self, &keys, ide_git::Unstash::Pop);
+            });
+        }
+
+        #[unsafe(method(ideGitDropStash:))]
+        fn drop_stash_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let keys = self.keys_for(sender);
+                self.stashes().delete(self, &keys);
+            });
+        }
+
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
             guarded(false, || {
-                let keys = self.read().menu_keys.clone();
+                let keys = self.list().menu_keys();
                 item.action().is_none_or(|action| self.can(action, &keys))
             })
         }
 
         #[unsafe(method(ideGitRowClicked:))]
         fn clicked(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.preview_row(self.ui().outline.clickedRow()));
+            guarded((), || {
+                if let Some(ui) = self.ui() {
+                    self.list().preview(self, ui.outline.clickedRow());
+                }
+            });
         }
 
         #[unsafe(method(ideGitRowDoubleClicked:))]
         fn double_clicked(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.activate_row(self.ui().outline.clickedRow()));
+            guarded((), || {
+                if let Some(ui) = self.ui() {
+                    self.list().activate(self, ui.outline.clickedRow());
+                }
+            });
         }
 
         #[unsafe(method(ideGitStageAll:))]
@@ -348,27 +384,31 @@ define_class!(
 
         #[unsafe(method(ideGitCommit:))]
         fn commit_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.commit());
+            guarded((), || self.composer().commit(self, None));
         }
 
         #[unsafe(method(ideGitAmend:))]
         fn amend_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.update_placeholder());
+            guarded((), || {
+                if let Some(ui) = self.ui() {
+                    ui.show_placeholder();
+                }
+            });
         }
 
         #[unsafe(method(ideGitFetch:))]
         fn fetch_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.remote(Task::Fetch));
+            guarded((), || self.remote().run(self, Task::Fetch));
         }
 
         #[unsafe(method(ideGitPull:))]
         fn pull_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.remote(Task::Pull));
+            guarded((), || self.remote().run(self, Task::Pull));
         }
 
         #[unsafe(method(ideGitPush:))]
         fn push_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.remote(Task::Push));
+            guarded((), || self.remote().run(self, Task::Push));
         }
 
         #[unsafe(method(ideGitCancel:))]
@@ -377,6 +417,7 @@ define_class!(
                 if let Some(cancel) = self.state().busy.as_ref().and_then(|b| b.cancel.clone()) {
                     cancel.cancel();
                 }
+                #[cfg(feature = "messages")]
                 self.cancel_message();
             });
         }
@@ -410,6 +451,11 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideGitRunThere:))]
+        fn run_there_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || crate::host::host().ask_run_there(self.root()));
+        }
+
         #[unsafe(method(ideGitShowOutput:))]
         fn show_output_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.show_problem_output());
@@ -422,17 +468,17 @@ define_class!(
     }
 );
 
-/// Runs `f` with the panel `id`, if its window is still open.
+/// Runs `f` with the panel `id`, if its workspace is still open.
 pub(crate) fn with_panel(id: u64, f: impl FnOnce(&GitPanel)) {
     crate::host::state().panels.with(id, f);
 }
 
-/// The panels of windows that show `root`.
+/// The panels of workspaces whose base path is `root`.
 pub(crate) fn for_root(root: &Path) -> Vec<Retained<GitPanel>> {
     crate::host::state().panels.for_root(root)
 }
 
-/// The panel of `controller`'s window.
+/// The panel of `controller`'s workspace.
 pub(crate) fn of(controller: &(impl AsWorkspace + ?Sized)) -> Option<Retained<GitPanel>> {
     let controller = &controller.as_workspace();
     crate::host::state().panels.of(*controller)
@@ -449,25 +495,22 @@ impl WorkspacePart for GitPanel {
 }
 
 impl GitPanel {
-    /// The Git panel `id` of `controller`'s window for the folder `root`, with its views built.
-    pub(super) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf, id: u64) -> Retained<GitPanel> {
+    pub(super) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf) -> Retained<GitPanel> {
         let ivars = PanelIvars {
-            id,
+            id: crate::host::state().panels.next_id(),
             controller: *controller,
             root,
-            ui: OnceCell::new(),
+            ui: RefCell::new(None),
             state: RefCell::new(State::default()),
-            items: RowItems::default(),
-            cells: KeptCells::default(),
-            dates: OnceCell::new(),
-            children: RefCell::new(HashMap::new()),
-            stale: Cell::new(false),
-            undo: NSUndoManager::new(mtm),
+            list: List::default(),
+            composer: Composer::new(mtm),
+            watch: Watch::default(),
+            history: History::default(),
+            stashes: Stashes::default(),
+            remote: Remote::default(),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
-        let panel: Retained<GitPanel> = unsafe { msg_send![super(GitPanel::alloc(mtm).set_ivars(ivars)), init] };
-        let _ = panel.ivars().ui.set(Ui::new(mtm, &panel));
-        panel
+        unsafe { msg_send![super(GitPanel::alloc(mtm).set_ivars(ivars)), init] }
     }
 
     pub(crate) fn id(&self) -> u64 {
@@ -478,50 +521,103 @@ impl GitPanel {
         &self.ivars().root
     }
 
-    pub(crate) fn ui(&self) -> &Ui {
-        self.ivars().ui.get().expect("the panel builds its views in `new`")
+    pub(crate) fn list(&self) -> &List {
+        &self.ivars().list
+    }
+
+    pub(crate) fn composer(&self) -> &Composer {
+        &self.ivars().composer
+    }
+
+    pub(crate) fn watch(&self) -> &Watch {
+        &self.ivars().watch
+    }
+
+    pub(crate) fn history(&self) -> &History {
+        &self.ivars().history
+    }
+
+    pub(crate) fn stashes(&self) -> &Stashes {
+        &self.ivars().stashes
+    }
+
+    pub(crate) fn remote(&self) -> &Remote {
+        &self.ivars().remote
+    }
+
+    /// The views, while they are built.
+    pub(crate) fn ui(&self) -> Option<Rc<Ui>> {
+        self.ivars().ui.borrow().clone()
+    }
+
+    /// The views, built now if they are not, showing what the panel read; they go once they stayed out of view for
+    /// as long as the app's style says.
+    pub(crate) fn built_ui(&self) -> Rc<Ui> {
+        if let Some(ui) = self.ui() {
+            return ui;
+        }
+        let ui = Rc::new(Ui::new(self.mtm(), self));
+        self.composer().restore(&ui);
+        *self.ivars().ui.borrow_mut() = Some(ui.clone());
+        if let Some(unused) = crate::host::style().keeps_views {
+            let id = self.id();
+            let away = move || with_panel(id, GitPanel::drop_ui);
+            ide_ui_common::panel::watch_view(&ui.page, || {}, Some((unused, Box::new(away))));
+        }
+        ui.show_placeholder();
+        self.show_phase();
+        ui
+    }
+
+    /// Lets go of the views, which stayed out of view; what the panel read stays, and the commit message with it.
+    fn drop_ui(&self) {
+        let Some(ui) = self.ivars().ui.borrow_mut().take() else {
+            return;
+        };
+        self.composer().keep(&ui);
+        ui.page.removeFromSuperview();
+        ui.header.removeFromSuperview();
+        self.list().release();
+        self.watch().release();
+        ide_core::memory::give_back_soon();
     }
 
     pub(crate) fn state(&self) -> std::cell::RefMut<'_, State> {
         let state = self.ivars().state.borrow_mut();
-        self.ivars().children.borrow_mut().clear();
+        self.list().invalidate();
         state
     }
 
-    /// Whether the page is out of view, where the list waits with reloading until it comes back.
+    /// Whether the page is out of view or not built, where the list waits with reloading until it comes back.
     pub(super) fn out_of_view(&self) -> bool {
-        let page = &self.ui().page;
-        page.window().is_none() || page.isHiddenOrHasHiddenAncestor()
+        self.ui()
+            .is_none_or(|ui| ui.page.window().is_none() || ui.page.isHiddenOrHasHiddenAncestor())
     }
 
-    /// Notes whether the list waits to reload until the page comes into view.
-    pub(super) fn set_stale(&self, stale: bool) {
-        self.ivars().stale.set(stale);
+    /// Whether the panel shows something on screen: its page in a visible window, or the branch in the toolbar of one.
+    pub(crate) fn on_view(&self) -> bool {
+        let page_shows = self.ui().is_some_and(|ui| {
+            !ui.page.isHiddenOrHasHiddenAncestor() && ui.page.window().is_some_and(|window| window.isVisible())
+        });
+        page_shows || crate::toolbar::shows_branch(self.ivars().controller)
     }
 
-    /// The page came into view: the list catches up with what changed while it was away.
+    /// The page came into view: the list catches up with what changed while it was away, git is read where it changed
+    /// meanwhile, and the commits' ages are said again from now on.
     fn came_into_view(&self) {
-        if self.ivars().stale.get() && !self.out_of_view() {
-            self.reload_outline();
+        if self.out_of_view() {
+            return;
         }
+        self.list().catch_up(self);
+        self.watch().came_into_view(self);
     }
 
     pub(crate) fn read(&self) -> std::cell::Ref<'_, State> {
         self.ivars().state.borrow()
     }
 
-    /// The commit message's undo.
-    pub(crate) fn message_undo(&self) -> &NSUndoManager {
-        &self.ivars().undo
-    }
-
     pub(crate) fn controller(&self) -> Option<Workspace> {
         Workspace::open(self.ivars().controller.id())
-    }
-
-    /// How many commits the graph reads.
-    pub(crate) fn history_limit(&self) -> usize {
-        self.read().history_limit()
     }
 
     pub(crate) fn repo(&self) -> Option<Repository> {
@@ -529,60 +625,23 @@ impl GitPanel {
     }
 
     /// The rows below `item`, the sections for the top.
-    pub(crate) fn children(&self, item: Option<&AnyObject>) -> Rc<[RowKey]> {
-        let parent = match item {
-            None => None,
-            Some(item) => match key_of(item) {
-                Some(key) => Some(key),
-                None => return Rc::from([]),
-            },
-        };
-        if let Some(found) = self.ivars().children.borrow().get(&parent) {
-            return found.clone();
-        }
-        let found: Rc<[RowKey]> = self.read().children(parent.as_ref()).into();
-        self.ivars().children.borrow_mut().insert(parent, found.clone());
-        found
+    fn children(&self, item: Option<&AnyObject>) -> Rc<[RowKey]> {
+        self.list().children(item, |parent| self.read().children(parent))
     }
 
     /// The object that stands for `key`, the same one for as long as its row exists.
     pub(crate) fn item_for(&self, key: &RowKey) -> Retained<RowItem> {
-        self.ivars().items.item(self.mtm(), key)
+        self.list().item(self.mtm(), key)
     }
 
-    /// Lets go of the items and cells of rows the panel no longer has, after the outline view read the rows anew.
-    pub(super) fn forget_gone_items(&self) {
-        let live = self.read().all_keys();
-        self.ivars().items.keep(|key| live.contains(key));
-        self.ivars().cells.keep(|key| live.contains(key));
+    /// The keys of the list's selected rows.
+    pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
+        self.ui().map_or_else(Vec::new, |ui| ui.outline.selected_keys())
     }
 
-    /// The cells built for rows.
-    pub(crate) fn cells(&self) -> &KeptCells<RowKey> {
-        &self.ivars().cells
-    }
-
-    /// The formatter of the day and time in the user's format.
-    pub(crate) fn dates(&self) -> &NSDateFormatter {
-        self.ivars().dates.get_or_init(|| {
-            let formatter = NSDateFormatter::new();
-            formatter.setDateStyle(objc2_foundation::NSDateFormatterStyle::LongStyle);
-            formatter.setTimeStyle(objc2_foundation::NSDateFormatterStyle::ShortStyle);
-            formatter
-        })
-    }
-
-    fn note_expansion(&self, notification: &NSNotification, expanded: bool) {
-        let Some(info) = notification.userInfo() else { return };
-        let Some(key) = info.objectForKey(&ns("NSObject")).and_then(|item| key_of(&item)) else {
-            return;
-        };
-        let read = self.state().expansion(key, expanded);
-        match read {
-            Some(Read::CommitChanges(hash)) => self.read_changes(&hash),
-            Some(Read::StashChanges(hash)) => self.read_stash_changes(&hash),
-            None => {}
-        }
+    /// What the action that `sender` sent acts on: the rows of the context menu, the row of a button, or the selection.
+    fn keys_for(&self, sender: Option<&AnyObject>) -> Vec<RowKey> {
+        self.list().keys_for(self, sender)
     }
 }
 

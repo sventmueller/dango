@@ -1,0 +1,20 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Agentkommando";
+"Aktivität" = "Aktivitet";
+"Debug-Adapter" = "Felsökningsadapter";
+"Dev-Server" = "Dev-server";
+"Gerade läuft nichts." = "Inget körs just nu.";
+"Git" = "Git";
+"Prüfstation" = "Grind";
+"Sprachserver" = "Språkserver";
+"Stopp" = "Stoppa";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Vad som körs: {}";
+"Werkzeug" = "Verktyg";
+"Zeigen" = "Visa";
+"{} h" = "{} tim";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

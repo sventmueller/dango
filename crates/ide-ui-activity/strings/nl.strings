@@ -1,0 +1,20 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Agentcommando";
+"Aktivität" = "Activiteit";
+"Debug-Adapter" = "Debugadapter";
+"Dev-Server" = "Ontwikkelserver";
+"Gerade läuft nichts." = "Er draait nu niets.";
+"Git" = "Git";
+"Prüfstation" = "Gate";
+"Sprachserver" = "Taalserver";
+"Stopp" = "Stop";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Wat er nu draait: {}";
+"Werkzeug" = "Tool";
+"Zeigen" = "Toon";
+"{} h" = "{} u";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -24,6 +24,7 @@ mod panel;
 mod rows;
 mod session;
 mod sheets;
+mod there;
 mod ui;
 
 use std::path::Path;
@@ -52,7 +53,8 @@ pub fn of(window: Workspace) -> Option<Retained<DebugPanel>> {
     panel::of(&window)
 }
 
-/// The user trusts `root` now: its configurations are read again if they were, and sessions may start.
+/// The user trusts `root` now, or lets its remote workspace run programs on its server: its configurations are read
+/// again if they were, and sessions may start.
 pub fn trust_changed(root: &Path) {
     if let Some(panel) = panel::for_root(root) {
         panel.configure_again();

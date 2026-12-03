@@ -1,0 +1,13 @@
+/* Norwegian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Avbryt";
+"Alle einklappen" = "Skjul alle";
+"Daneben öffnen" = "Åpne ved siden av";
+"Darunter öffnen" = "Åpne nedenfor";
+"Dateien" = "Filer";
+"Im Bereich {}: {}" = "I rute {}: {}";
+"In neuem Tab öffnen" = "Åpne i ny fane";
+"Leerer Bereich" = "Tom rute";
+"Neue Datei …" = "Ny fil…";
+"Neuer Ordner …" = "Ny mappe…";
+"OK" = "OK";
+"Löschen" = "Slett";

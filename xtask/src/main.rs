@@ -19,6 +19,7 @@ mod deps;
 mod displays;
 mod focus;
 mod fuzz;
+mod ghostty_vt;
 mod icon;
 mod integration;
 mod licenses;
@@ -90,13 +91,17 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    the pinned nightly; needs rustup and cargo-fuzz. properties (also part of all) runs
                                    the property tests with PROPTEST_CASES cases, 10000 by default, and a fresh seed
                                    it prints, or PROPTEST_RNG_SEED
+  ghostty-vt                       build the pinned libghostty-vt into ~/.cache/ghostty-vt for ide-terminal-fuzz's
+                                   comparison of ide-vt with Ghostty, which is skipped without it; needs zig, git and
+                                   network
   coverage [--check] [--strict]    line coverage of cargo test and the offline selftest scenarios, instrumented with
                                    rustup's toolchain and cargo-llvm-cov, into target/coverage/, with cargo test
                                    alone and the self-test alone beside it per crate, folder and file; --check fails below
                                    90 % in total or 50 % in any file, or when cargo test alone covers the app crate other
                                    than its floor; --strict when a test or scenario failed
-  ci                               cargo fmt, then cargo deny's advisories, check, coverage --check --strict, perf and
-                                   fuzz for 20 s per target, fail-fast; a complete run seals the working tree's content
+  ci                               cargo fmt, then cargo deny's advisories, check, Tapa's make check in ../tapa if it is
+                                   there (it may change nothing there), coverage --check --strict, perf and fuzz for
+                                   20 s per target, fail-fast; a complete run seals the working tree's content
                                    in the local ref refs/ci-seals/<green|red>/<fp>; refuses while the screen is locked
   seal fingerprint [--head]        the fingerprint of the working tree's content (or HEAD's): its git tree without
                                    the version in Cargo.toml and the lock files, with the commits and changes of
@@ -110,13 +115,15 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    upload the draft, push main, its green seal if any and the version tag, then publish
                                    the release
   thread-locals                    fail for a thread-local that docs/thread-locals.md does not allow to stay
-  versions                         fail unless every member inherits the version of [workspace.package], the lock files
-                                   lock them at it, no other manifest or crate names one of its own and its tag exists
+  versions                         fail unless every member inherits the version of [workspace.package] but the shared
+                                   crates and the workspace-hack, which keep a fixed one (A5), the lock files lock them
+                                   at it, no other manifest or crate names one of its own and its tag exists
   toolchain                        fail when rustc is not the version rust-toolchain.toml pins or a package's
                                    rust-version is not its minor version
   structure                        fail for a Rust file over 1000 lines or a model.rs that uses objc2 (E98), a type
                                    over 100 methods or 30 fields or a dependency no code uses past their ratchets,
-                                   and a shared crate that reaches ide-product, an app's name or an unshared crate
+                                   a shared crate that reaches ide-product, an app's name or an unshared crate, and
+                                   any member that depends on a crate of ../tapa
   sweep [--dry-run]                remove from the build folders cargo's build-dir shares between all workspaces what no
                                    build read lately: every unit of a worktree that is gone, a unit its workspace's
                                    builds have not read for 7 days, every unit of a workspace unread for 30 days, then
@@ -206,6 +213,7 @@ fn task(args: &[String]) -> Result<(), String> {
             }
         }),
         "fuzz" => fuzz::fuzz(rest),
+        "ghostty-vt" => ghostty_vt::build(rest),
         "coverage" => coverage::coverage(rest),
         "ci" => ci::ci(rest),
         "seal" => seal::seal(rest),
@@ -237,25 +245,15 @@ fn task(args: &[String]) -> Result<(), String> {
             flags(rest, [])?;
             compile_icon()
         }
-        "thread-locals" => {
+        "thread-locals" | "structure" | "rules" | "toolchain" | "versions" => {
             flags(rest, [])?;
-            thread_locals::check()
-        }
-        "structure" => {
-            flags(rest, [])?;
-            structure::check()
-        }
-        "rules" => {
-            flags(rest, [])?;
-            rules::check()
-        }
-        "toolchain" => {
-            flags(rest, [])?;
-            toolchain::check()
-        }
-        "versions" => {
-            flags(rest, [])?;
-            versions::check()
+            match task.as_str() {
+                "thread-locals" => thread_locals::check(),
+                "structure" => structure::check(),
+                "rules" => rules::check(),
+                "toolchain" => toolchain::check(),
+                _ => versions::check(),
+            }
         }
         "sweep" => sweep::sweep(rest),
         "test-affected" => affected::test_affected(rest),

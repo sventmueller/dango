@@ -47,7 +47,9 @@ fn write_hook(root: &Path, body: &str) -> Result<(), String> {
 }
 
 fn stage(root: &Path, file: &str) -> Result<(), String> {
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.stage(&[file]).map_err(|e| e.to_string())
 }
 

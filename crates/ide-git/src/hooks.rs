@@ -10,6 +10,15 @@ use crate::run::{Call, Git, Output};
 
 /// Runs `call` with a trace of its hooks; the second value names the first hook that failed.
 pub(crate) fn run(git: &Git, call: Call<'_>) -> Result<(Output, Option<String>)> {
+    if git.is_there() {
+        // The trace file lies on the server, beside the job, and comes back with its output.
+        let output = git.run(call.traced())?;
+        let failed = output
+            .trace
+            .as_deref()
+            .and_then(|trace| failed_hook(&String::from_utf8_lossy(trace)));
+        return Ok((output, failed));
+    }
     let dir = ide_process::private_dir::PrivateDir::new("ide-git-trace")?;
     let trace = dir.path().join("trace.json");
     let output = git.run(call.env("GIT_TRACE2_EVENT", &trace))?;

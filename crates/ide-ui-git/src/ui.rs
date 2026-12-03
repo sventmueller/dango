@@ -24,15 +24,15 @@ use ide_ui_common::util::{activate, borderless_button, label, ns, pin_edges, pin
 /// How far the panel's content keeps from the sidebar's edges: as far as the panel's title.
 pub(super) const MARGIN: f64 = 8.0;
 const MESSAGE_HEIGHT: f64 = 62.0;
-/// How far the button that asks a model for the message keeps from the message box's corner.
-const AI_INSET: f64 = 4.0;
 /// The room beside the text of a problem: its symbol, the button that closes it and the spacing around them.
 const PROBLEM_INSET: f64 = 52.0;
 /// The room the conflict banner keeps around its text.
 pub(crate) const BANNER_INSET: f64 = 16.0;
+/// How far a borderless button sets its title in from its own edge.
+const LINK_BEARING: f64 = 2.0;
 pub(crate) struct Ui {
     pub(crate) page: Retained<NSView>,
-    /// Ahead and behind with the remote buttons, which the panel's title row shows.
+    /// The ahead/behind count with fetch, pull and push, at the end of the panel's title row.
     pub(crate) header: Retained<NSStackView>,
     empty: Retained<NSView>,
     content: Retained<NSStackView>,
@@ -46,14 +46,18 @@ pub(crate) struct Ui {
     pub(crate) progress_label: Retained<NSTextField>,
     pub(crate) cancel: Retained<NSButton>,
     pub(crate) banner: Banner,
+    /// The note that git runs neutralised, while the user does not trust the workspace.
+    pub(crate) untrusted: Retained<NSView>,
     problem_row: Retained<NSStackView>,
     problem_label: Retained<NSTextField>,
     problem_output: Retained<NSButton>,
     pub(crate) message: Retained<CommitTextView>,
     pub(crate) placeholder: Retained<NSTextField>,
     /// Asks a model for the commit message (E88).
+    #[cfg(feature = "messages")]
     pub(crate) ai: Retained<NSButton>,
-    pub(crate) ai_box: AiBox,
+    #[cfg(feature = "messages")]
+    pub(crate) ai_box: super::message::AiBox,
     pub(crate) amend: Retained<NSButton>,
     pub(crate) commit: Retained<NSButton>,
     pub(crate) outline: Retained<GitOutlineView>,
@@ -72,21 +76,27 @@ impl Ui {
             page.addSubview(view);
             pin_edges(view, &page);
         }
-        let (branch_row, branch) = branch_row(mtm);
         let (header, distance, [fetch, pull, push]) = header(mtm, panel);
+        let (branch_row, branch) = branch_row(mtm);
+        let untrusted = untrusted_row(mtm, panel);
         let (progress_row, progress, progress_label, cancel) = progress_row(mtm, panel);
         let banner = Banner::new(mtm, panel);
         let (problem_row, problem_label, problem_output) = problem_row(mtm, panel);
-        let (message_box, message, placeholder, ai) = message_box(mtm, panel);
-        let ai_box = AiBox::new(mtm, panel);
+        let (message_box, message, placeholder) = message_box(mtm, panel);
+        #[cfg(feature = "messages")]
+        let ai = super::message::button(mtm, panel, &message_box);
+        #[cfg(feature = "messages")]
+        let ai_box = super::message::AiBox::new(mtm, panel);
         let (commit_row, amend, commit) = commit_row(mtm, panel);
         let (list, outline) = outline(mtm, panel);
         for (view, inset) in [
             (&*branch_row as &NSView, MARGIN),
+            (&untrusted, MARGIN),
             (&progress_row, MARGIN),
             (&banner.view, MARGIN),
             (&problem_row, MARGIN),
             (&message_box, MARGIN),
+            #[cfg(feature = "messages")]
             (&ai_box.view, MARGIN),
             (&commit_row, MARGIN),
             (&list, 0.0),
@@ -101,9 +111,11 @@ impl Ui {
         progress_row.setHidden(true);
         banner.view.setHidden(true);
         problem_row.setHidden(true);
-        ai_box.view.setHidden(true);
+        untrusted.setHidden(true);
         content.setHidden(true);
-        header.setHidden(true);
+        header.setHidden(!crate::host::style().header_always);
+        #[cfg(feature = "messages")]
+        ai_box.view.setHidden(true);
         Ui {
             page,
             header,
@@ -119,12 +131,15 @@ impl Ui {
             progress_label,
             cancel,
             banner,
+            untrusted,
             problem_row,
             problem_label,
             problem_output,
             message,
             placeholder,
+            #[cfg(feature = "messages")]
             ai,
+            #[cfg(feature = "messages")]
             ai_box,
             amend,
             commit,
@@ -136,7 +151,8 @@ impl Ui {
     pub(crate) fn show_phase(&self, panel: &GitPanel, phase: &Phase) {
         let mtm = panel.mtm();
         self.content.setHidden(*phase != Phase::Ready);
-        self.header.setHidden(*phase != Phase::Ready);
+        self.header
+            .setHidden(*phase != Phase::Ready && !crate::host::style().header_always);
         self.empty.setHidden(*phase == Phase::Ready);
         for subview in self.empty.subviews().iter() {
             subview.removeFromSuperview();
@@ -157,6 +173,14 @@ impl Ui {
                 Some((t("Ordner vertrauen …"), sel!(ideGitTrust:))),
             ),
             Phase::NoGit => ("exclamationmark.triangle", t("Git fehlt"), &missing, None),
+            Phase::WaitsForServer => (
+                "server.rack",
+                t("Auf dem Server ausführen?"),
+                t(
+                    "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut.",
+                ),
+                Some((t("Auf dem Server ausführen …"), sel!(ideGitRunThere:))),
+            ),
             Phase::NotRepository => (
                 "arrow.triangle.branch",
                 t("Kein Git-Repository"),
@@ -231,65 +255,6 @@ fn follow_wrap_width(label: &NSTextField, page: &NSView, inset: f64) {
             label.setPreferredMaxLayoutWidth(text_width(&page, inset));
         }
     });
-}
-
-/// What follows a message a model wrote (E101): the note that it needs checking, writing it again, taking it back, and
-/// the request that went out.
-pub(crate) struct AiBox {
-    pub(crate) view: Retained<NSStackView>,
-    /// The note and the buttons that stay until the user's first own change.
-    pub(crate) written: Retained<NSStackView>,
-    pub(crate) sent: Retained<NSButton>,
-}
-
-impl AiBox {
-    fn new(mtm: MainThreadMarker, panel: &GitPanel) -> AiBox {
-        let icon = NSImageView::new(mtm);
-        ui_size::follow_symbol_image(&icon, "sparkles", "");
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-        ide_ui_common::util::hide_from_voiceover(&icon);
-        let note = NSTextField::wrappingLabelWithString(&ns(t("Von AI erstellt, bitte prüfen")), mtm);
-        ui_size::set_font(&note, &ide_ui_common::style::small_system());
-        note.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        note.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let line = NSStackView::new(mtm);
-        line.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&line, ide_ui_common::style::space::XS);
-        line.addArrangedSubview(&icon);
-        line.addArrangedSubview(&note);
-        let link = |title: &str, action: Sel| {
-            let button = borderless_button(mtm, title, Some(panel), action);
-            ui_size::set_font(&button, &ide_ui_common::style::small_system());
-            button.setContentTintColor(Some(&NSColor::controlAccentColor()));
-            button.setContentCompressionResistancePriority_forOrientation(
-                100.0,
-                NSLayoutConstraintOrientation::Horizontal,
-            );
-            button
-        };
-        let again = link(t("Neu erzeugen"), sel!(ideGitMessage:));
-        let undo = link(t("Widerrufen"), sel!(ideGitUndoMessage:));
-        let sent = link(t("Gesendeten Inhalt zeigen"), sel!(ideGitShowSent:));
-        let buttons = NSStackView::new(mtm);
-        buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        ui_size::follow_spacing(&buttons, ide_ui_common::style::space::L);
-        buttons.addArrangedSubview(&again);
-        buttons.addArrangedSubview(&undo);
-        let written = NSStackView::new(mtm);
-        written.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        written.setAlignment(NSLayoutAttribute::Leading);
-        ui_size::follow_spacing(&written, ide_ui_common::style::space::XXS);
-        written.addArrangedSubview(&line);
-        written.addArrangedSubview(&buttons);
-        let view = NSStackView::new(mtm);
-        view.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        view.setAlignment(NSLayoutAttribute::Leading);
-        ui_size::follow_spacing(&view, ide_ui_common::style::space::XXS);
-        view.addArrangedSubview(&written);
-        view.addArrangedSubview(&sent);
-        view.setAccessibilityLabel(Some(&ns(t("Commit-Nachricht von AI"))));
-        AiBox { view, written, sent }
-    }
 }
 
 /// The note that a merge or rebase stopped at conflicts, with what carries it on or abandons it.
@@ -368,6 +333,7 @@ impl Banner {
 
 type Header = (Retained<NSStackView>, Retained<NSTextField>, [Retained<NSButton>; 3]);
 
+/// The branch's popup across the panel's width.
 fn branch_row(mtm: MainThreadMarker) -> (Retained<NSStackView>, Retained<NSPopUpButton>) {
     let popup = NSPopUpButton::initWithFrame_pullsDown(
         NSPopUpButton::alloc(mtm),
@@ -453,6 +419,50 @@ fn progress_row(
     (row, progress, text, cancel)
 }
 
+/// The note that git runs without the repository's hooks, filters and helpers, with the way to trust the workspace.
+fn untrusted_row(mtm: MainThreadMarker, panel: &GitPanel) -> Retained<NSView> {
+    let icon = NSImageView::new(mtm);
+    ui_size::follow_symbol_image(&icon, "lock.shield", "");
+    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    ide_ui_common::util::hide_from_voiceover(&icon);
+    icon.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
+    let text = label(mtm, t("Arbeitsbereich nicht vertraut"));
+    ui_size::set_font(&text, &ide_ui_common::style::small_system());
+    text.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    text.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    text.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
+    let trust = borderless_button(mtm, t("Arbeitsbereich vertrauen"), Some(panel), sel!(ideGitTrust:));
+    ui_size::set_font(&trust, &ide_ui_common::style::small_system());
+    trust.setContentTintColor(Some(&NSColor::controlAccentColor()));
+    trust.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
+    let row = NSView::new(mtm);
+    for part in [&*icon as &NSView, &text, &trust] {
+        part.setTranslatesAutoresizingMaskIntoConstraints(false);
+        row.addSubview(part);
+    }
+    let gap = text
+        .leadingAnchor()
+        .constraintEqualToAnchor_constant(&icon.trailingAnchor(), ide_ui_common::style::space::S);
+    ui_size::follow_length(&gap, ide_ui_common::style::space::S);
+    activate([
+        icon.leadingAnchor().constraintEqualToAnchor(&row.leadingAnchor()),
+        icon.centerYAnchor().constraintEqualToAnchor(&text.centerYAnchor()),
+        gap,
+        text.topAnchor().constraintEqualToAnchor(&row.topAnchor()),
+        text.trailingAnchor()
+            .constraintLessThanOrEqualToAnchor(&row.trailingAnchor()),
+        trust
+            .leadingAnchor()
+            .constraintEqualToAnchor_constant(&text.leadingAnchor(), -LINK_BEARING),
+        trust.topAnchor().constraintEqualToAnchor(&text.bottomAnchor()),
+        trust
+            .trailingAnchor()
+            .constraintLessThanOrEqualToAnchor(&row.trailingAnchor()),
+        trust.bottomAnchor().constraintEqualToAnchor(&row.bottomAnchor()),
+    ]);
+    row
+}
+
 fn problem_row(
     mtm: MainThreadMarker,
     panel: &GitPanel,
@@ -498,12 +508,7 @@ fn problem_row(
 fn message_box(
     mtm: MainThreadMarker,
     panel: &GitPanel,
-) -> (
-    Retained<NSView>,
-    Retained<CommitTextView>,
-    Retained<NSTextField>,
-    Retained<NSButton>,
-) {
+) -> (Retained<NSView>, Retained<CommitTextView>, Retained<NSTextField>) {
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(220.0, MESSAGE_HEIGHT));
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setBorderType(NSBorderType::BezelBorder);
@@ -544,34 +549,7 @@ fn message_box(
             .topAnchor()
             .constraintEqualToAnchor_constant(&container.topAnchor(), 5.0),
     ]);
-    let ai = ui_size::symbol_button(
-        mtm,
-        "sparkles",
-        t("Commit-Nachricht erzeugen"),
-        ide_ui_common::style::symbol::SMALL,
-        Some(panel),
-        sel!(ideGitMessage:),
-    );
-    ai.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-    container.addSubview(&ai);
-    ai.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let corner = [
-        (
-            ai.trailingAnchor()
-                .constraintEqualToAnchor_constant(&container.trailingAnchor(), -AI_INSET),
-            -AI_INSET,
-        ),
-        (
-            ai.topAnchor()
-                .constraintEqualToAnchor_constant(&container.topAnchor(), AI_INSET),
-            AI_INSET,
-        ),
-    ];
-    for (constraint, base) in corner {
-        ui_size::follow_length(&constraint, base);
-        constraint.setActive(true);
-    }
-    (container, text, placeholder, ai)
+    (container, text, placeholder)
 }
 
 fn commit_row(
@@ -607,17 +585,21 @@ fn commit_row(
     more.setToolTip(Some(&ns(t("Weitere Commit-Aktionen"))));
     if let Some(menu) = more.menu() {
         menu.addItem(&ide_ui_common::util::item(mtm, "", None, ""));
-        for (title, action) in [
+        let entries: &[(&str, Option<Sel>)] = &[
             (t("Committen und pushen"), Some(sel!(ideGitCommitPush:))),
             (t("Committen und synchronisieren"), Some(sel!(ideGitCommitSync:))),
             ("", None),
             (t("Stash …"), Some(sel!(ideGitStash:))),
             (t("Nur Vorgemerktes stashen"), Some(sel!(ideGitStashStaged:))),
+            #[cfg(feature = "messages")]
             ("", None),
+            #[cfg(feature = "messages")]
             (t("Commit-Nachricht erzeugen"), Some(sel!(ideGitMessage:))),
+            #[cfg(feature = "messages")]
             (t("Gesendeten Inhalt zeigen"), Some(sel!(ideGitShowSent:))),
-        ] {
-            let Some(action) = action else {
+        ];
+        for (title, action) in entries {
+            let Some(action) = *action else {
                 menu.addItem(&ide_ui_common::util::separator(mtm));
                 continue;
             };
@@ -626,13 +608,40 @@ fn commit_row(
             menu.addItem(&entry);
         }
     }
-    let row = NSStackView::new(mtm);
-    row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-    ui_size::follow_spacing(&row, ide_ui_common::style::space::XXS);
-    row.addView_inGravity(&amend, NSStackViewGravity::Leading);
-    row.addView_inGravity(&commit, NSStackViewGravity::Trailing);
-    row.addView_inGravity(&more, NSStackViewGravity::Trailing);
+    let row = if crate::host::style().stacked_commit_row {
+        stacked(mtm, &amend, &commit, &more)
+    } else {
+        let row = NSStackView::new(mtm);
+        row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+        ui_size::follow_spacing(&row, ide_ui_common::style::space::XXS);
+        row.addView_inGravity(&amend, NSStackViewGravity::Leading);
+        row.addView_inGravity(&commit, NSStackViewGravity::Trailing);
+        row.addView_inGravity(&more, NSStackViewGravity::Trailing);
+        row
+    };
     (row, amend, commit)
+}
+
+/// The amend checkbox above the commit button and its menu, as a narrow sidebar has no room for the checkbox's whole
+/// title beside them.
+fn stacked(mtm: MainThreadMarker, amend: &NSButton, commit: &NSButton, more: &NSPopUpButton) -> Retained<NSStackView> {
+    commit.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
+    let buttons = NSStackView::new(mtm);
+    buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    ui_size::follow_spacing(&buttons, ide_ui_common::style::space::XS);
+    buttons.addArrangedSubview(commit);
+    buttons.addArrangedSubview(more);
+    let row = NSStackView::new(mtm);
+    row.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+    row.setAlignment(NSLayoutAttribute::Leading);
+    ui_size::follow_spacing(&row, ide_ui_common::style::space::M);
+    row.addArrangedSubview(amend);
+    row.addArrangedSubview(&buttons);
+    buttons
+        .widthAnchor()
+        .constraintEqualToAnchor(&row.widthAnchor())
+        .setActive(true);
+    row
 }
 
 fn outline(mtm: MainThreadMarker, panel: &GitPanel) -> (Retained<NSScrollView>, Retained<GitOutlineView>) {
@@ -701,7 +710,7 @@ pub fn empty_state(
     ui_size::set_system_font(&explanation, ide_ui_common::style::BODY);
     explanation.setTextColor(Some(&NSColor::secondaryLabelColor()));
     explanation.setAlignment(NSTextAlignment::Center);
-    explanation.setPreferredMaxLayoutWidth(200.0);
+    explanation.setPreferredMaxLayoutWidth(crate::host::style().explanation_width);
     stack.addArrangedSubview(&explanation);
     if let Some((title, action)) = button {
         // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.

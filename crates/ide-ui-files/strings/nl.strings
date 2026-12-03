@@ -1,0 +1,13 @@
+/* Dutch interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuleer";
+"Alle einklappen" = "Klap alles in";
+"Daneben öffnen" = "Open ernaast";
+"Darunter öffnen" = "Open eronder";
+"Dateien" = "Bestanden";
+"Im Bereich {}: {}" = "In deelvenster {}: {}";
+"In neuem Tab öffnen" = "Open in nieuw tabblad";
+"Leerer Bereich" = "Leeg deelvenster";
+"Neue Datei …" = "Nieuw bestand…";
+"Neuer Ordner …" = "Nieuwe map…";
+"OK" = "OK";
+"Löschen" = "Verwijder";

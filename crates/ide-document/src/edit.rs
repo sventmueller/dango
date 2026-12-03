@@ -55,6 +55,35 @@ impl Change {
     pub fn new_utf16(&self) -> Range<usize> {
         self.utf16.start..self.utf16.start + self.text_utf16
     }
+
+    /// Moves `range` of UTF-16 offsets along with the edit; `false` when the edit touched it.
+    pub fn carry(&self, range: &mut Range<usize>) -> bool {
+        let old = &self.utf16;
+        if range.end <= old.start {
+            return true;
+        }
+        if range.start >= old.end {
+            range.start = range.start - (old.end - old.start) + self.text_utf16;
+            range.end = range.end - (old.end - old.start) + self.text_utf16;
+            return true;
+        }
+        let new_end = old.start + self.text_utf16;
+        range.start = range.start.min(old.start);
+        range.end = if range.end <= old.end {
+            new_end
+        } else {
+            range.end - (old.end - old.start) + self.text_utf16
+        };
+        false
+    }
+}
+
+/// `edits`, UTF-16 ranges of one text that do not overlap, in the order to make them: from the end, and of two at
+/// one place the later one first, so they end up in the order given.
+pub fn back_to_front(edits: Vec<(Range<usize>, String)>) -> Vec<(Range<usize>, String)> {
+    let mut numbered: Vec<(usize, (Range<usize>, String))> = edits.into_iter().enumerate().collect();
+    numbered.sort_by_key(|(index, (range, _))| std::cmp::Reverse((range.start, *index)));
+    numbered.into_iter().map(|(_, edit)| edit).collect()
 }
 
 /// Why an edit was not made.
@@ -218,5 +247,12 @@ mod tests {
                 "from the end"
             );
         }
+    }
+
+    #[test]
+    fn edits_go_from_the_last_to_the_first() {
+        let edits = vec![(0..1, "a".into()), (5..6, "b".into()), (5..5, "c".into())];
+        let order: Vec<String> = back_to_front(edits).into_iter().map(|(_, text)| text).collect();
+        assert_eq!(order, ["c", "b", "a"]);
     }
 }

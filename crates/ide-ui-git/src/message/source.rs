@@ -294,7 +294,7 @@ mod tests {
             ("GIT_CONFIG_NOSYSTEM".into(), "1".into()),
         ];
         let git = Git::new(&Supervisor::new(), environment);
-        let repo = git.init(&root.join("r")).unwrap();
+        let repo = git.init(&root.join("r"), ide_git::Policy::Trusted).unwrap();
         std::fs::write(repo.root().join("a.txt"), "checked line\n").unwrap();
         let request = repo.message_request().unwrap();
         let RequestScan::Clean(checked) = repo.scan_request(request).unwrap() else {

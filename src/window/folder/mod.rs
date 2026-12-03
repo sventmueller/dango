@@ -22,13 +22,16 @@ use splat_i18n::t;
 use super::files::FileTree;
 use super::quick_open::QuickOpenPanel;
 use super::{Panel, SearchPanel, WindowController};
-use crate::project::{Listing, Project};
+use crate::project::Project;
 use crate::util::ns;
+use ide_ui_files::Listing;
 
 /// The window's folder and what reads it.
 pub(super) struct State {
     /// The folder the window shows, as it was asked to.
     project: RefCell<Option<PathBuf>>,
+    /// The machine of a remote workspace, whose folder on this Mac `project` is (E25).
+    remote: RefCell<Option<Rc<ide_ui_remote::Remote>>>,
     /// The folder once it is read.
     workspace: RefCell<Option<Rc<Project>>>,
     files: RefCell<Option<FileTree>>,
@@ -44,6 +47,7 @@ impl State {
     pub(super) fn new(project: Option<PathBuf>) -> State {
         State {
             project: RefCell::new(project),
+            remote: RefCell::default(),
             workspace: RefCell::default(),
             files: RefCell::default(),
             search: RefCell::default(),
@@ -65,18 +69,29 @@ impl WindowController {
             quick_open.close();
         }
         *state.files.borrow_mut() = None;
+        ide_ui_files::detach(self.context().files(), self);
         *state.workspace.borrow_mut() = None;
+        let remote = self
+            .project()
+            .and_then(|root| self.context().remotes().of_folder(&root));
+        let before = state.remote.replace(remote);
+        if let Some(before) =
+            before.filter(|before| !crate::window::remote_of(self).is_some_and(|now| Rc::ptr_eq(&now, before)))
+        {
+            before.forget();
+        }
         let Some(root) = self.project() else { return };
-        let project = match Project::open(&root) {
+        let copy = crate::window::remote_of(self).map(|remote| remote.watcher_hook());
+        let project = match Project::open(&root, copy) {
             Ok(project) => Rc::new(project),
             Err(error) => {
                 crate::diag::report("opening a folder", error);
                 return;
             }
         };
-        let tree = FileTree::new(self.mtm(), self, project.clone());
+        let tree = ide_ui_files::attach(self.context().files(), self, project.folder().clone());
         let search = SearchPanel::new(self.mtm(), self, project.root());
-        self.set_files_page(&tree.page(), &tree.header_buttons(self.mtm()));
+        self.set_files_page(&tree.page(), &tree.buttons());
         if let Some(page) = search.page() {
             self.set_panel_page(Panel::Search, page);
         }
@@ -87,6 +102,7 @@ impl WindowController {
         *state.search.borrow_mut() = Some(search);
         *state.workspace.borrow_mut() = Some(project);
         self.folder_attached();
+        super::sidebar::follow_remote(self);
         if !crate::project::is_trusted(&root) {
             self.ask_trust(root);
         }
@@ -94,6 +110,10 @@ impl WindowController {
 
     /// The sheet that asks whether the folder may run what it configures itself (E22).
     fn ask_trust(&self, root: PathBuf) {
+        // What a remote workspace starts runs on its machine; nothing of it may run on this Mac (E209).
+        if crate::window::remote_of(self).is_some() {
+            return;
+        }
         let Some(window) = self.window() else { return };
         if crate::project::too_broad(&root) {
             let message = splat_i18n::tf("„{}“ lässt sich nicht als Ganzes vertrauen", &[&folder_name(&root)]);
@@ -173,7 +193,7 @@ impl WindowController {
         self.load_project();
     }
 
-    pub(in crate::window) fn update_title(&self) {
+    pub(crate) fn update_title(&self) {
         for tab in self.open_tabs() {
             self.update_title_of(&tab.window);
         }
@@ -182,6 +202,12 @@ impl WindowController {
     /// Names the workspace in the title bar of `window`, as its row does, over its folder; the tabs name their documents.
     pub(super) fn update_title_of(&self, window: &NSWindow) {
         let name = crate::window::workspaces::name_of(self);
+        if let Some(remote) = crate::window::remote_of(self) {
+            window.setTitle(&ns(&name.unwrap_or_else(|| remote.target().folder_name())));
+            window.setSubtitle(&ns(&remote.place(None)));
+            window.setRepresentedURL(None);
+            return;
+        }
         match self.project() {
             Some(path) => {
                 window.setTitle(&ns(&name.unwrap_or_else(|| folder_name(&path))));
@@ -217,11 +243,6 @@ impl WindowController {
     pub(super) fn quick_open_panel(&self) -> Option<Retained<QuickOpenPanel>> {
         self.ivars().folder.quick_open.borrow().clone()
     }
-
-    /// Runs `f` with the folder's tree, if the window shows a folder.
-    pub(super) fn with_file_tree<T>(&self, f: impl FnOnce(&FileTree) -> T) -> Option<T> {
-        self.ivars().folder.files.borrow().as_ref().map(f)
-    }
 }
 
 /// The name of the folder at `path`, which its window bears.
@@ -236,6 +257,19 @@ pub(super) fn folder_name(path: &Path) -> String {
 pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
     crate::project::trust(folder);
     lifecycle::trust_changed(controller.context(), folder);
+}
+
+/// Reads the folder of `controller`'s window again as a whole, as a remote workspace's copy changed more at once than
+/// its watcher reports (E210).
+pub(crate) fn rescan_folder(controller: &WindowController) {
+    if let Some(project) = controller.ivars().folder.workspace.borrow().as_ref() {
+        project.rescan();
+    }
+}
+
+/// The machine of the remote workspace `controller`'s window shows, if it shows one (E25).
+pub(crate) fn remote_of(controller: &WindowController) -> Option<Rc<ide_ui_remote::Remote>> {
+    controller.ivars().folder.remote.borrow().clone()
 }
 
 #[cfg(test)]

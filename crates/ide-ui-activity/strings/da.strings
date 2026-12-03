@@ -1,0 +1,20 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Agentkommando";
+"Aktivität" = "Aktivitet";
+"Debug-Adapter" = "Debug-adapter";
+"Dev-Server" = "Dev-server";
+"Gerade läuft nichts." = "Intet kører lige nu.";
+"Git" = "Git";
+"Prüfstation" = "Gate";
+"Sprachserver" = "Sprogserver";
+"Stopp" = "Stop";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Hvad der kører nu: {}";
+"Werkzeug" = "Værktøj";
+"Zeigen" = "Vis";
+"{} h" = "{} t";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -2,7 +2,7 @@
 //! OSC 9;4 from a terminal behind another tab, shown as the red dot and the ring on its tab and the bar on the Dock
 //! icon, until the next prompt ends the progress and the keyboard in the terminal takes the dot away.
 
-use term_session::event::{Progress, ProgressState};
+use ide_terminal::event::{Progress, ProgressState};
 
 use super::super::{check, helpers};
 use super::{Run, bring_back, controller_of, inspect, stop, wait};

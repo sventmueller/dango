@@ -1,6 +1,6 @@
 [package]
 name = "ide-vim"
-version.workspace = true
+version = "1.0.0"
 description = "Vim's modes, keys, motions and operators on a shadow copy of an editor's text, without AppKit"
 edition.workspace = true
 rust-version.workspace = true

@@ -36,6 +36,12 @@ pub enum Error {
         /// What git said.
         output: String,
     },
+    /// A remote workspace's server has no credentials the remote accepts; git there signs in as the server's user
+    /// (E212).
+    NoCredentialsThere {
+        /// What git said.
+        output: String,
+    },
     /// The remote could not be reached.
     Network {
         /// What git said.
@@ -137,6 +143,13 @@ pub enum Error {
         /// What it was.
         what: String,
     },
+    /// In an untrusted workspace, a configuration file git would read could not be checked, so git did not run.
+    UncheckedConfig {
+        /// The file.
+        path: PathBuf,
+        /// Why it could not be checked.
+        why: &'static str,
+    },
     /// Reading or writing a file failed.
     Io(io::Error),
 }
@@ -149,6 +162,7 @@ impl fmt::Display for Error {
             Error::BareRepository { path } => write!(f, "{} is a bare repository", path.display()),
             Error::UnsafeRepository { path, .. } => write!(f, "git does not trust {}", path.display()),
             Error::AuthFailed { .. } => write!(f, "the remote did not accept the credentials"),
+            Error::NoCredentialsThere { .. } => write!(f, "the server has no credentials the remote accepts"),
             Error::Network { .. } => write!(f, "the remote could not be reached"),
             Error::Conflicts { paths, .. } => write!(f, "conflicts in {} files", paths.len()),
             Error::LocalChanges { .. } => write!(f, "local changes would be overwritten"),
@@ -173,6 +187,7 @@ impl fmt::Display for Error {
                 None => write!(f, "{command} was ended: {}", output.trim()),
             },
             Error::Unexpected { what } => write!(f, "unexpected output from git: {what}"),
+            Error::UncheckedConfig { path, why } => write!(f, "{}: {why}", path.display()),
             Error::Io(error) => error.fmt(f),
         }
     }
@@ -226,6 +241,10 @@ mod tests {
                 "the remote did not accept the credentials",
             ),
             (Error::Network { output: output() }, "the remote could not be reached"),
+            (
+                Error::NoCredentialsThere { output: output() },
+                "the server has no credentials the remote accepts",
+            ),
             (
                 Error::Conflicts {
                     paths: vec![path(), path()],

@@ -1,0 +1,20 @@
+/* Brazilian Portuguese interface texts; the keys are the German texts in the code. */
+"Agent" = "Agente";
+"Agent-Befehl" = "Comando do agente";
+"Aktivität" = "Atividade";
+"Debug-Adapter" = "Adaptador de depuração";
+"Dev-Server" = "Servidor de Desenvolvimento";
+"Gerade läuft nichts." = "Nada em execução.";
+"Git" = "Git";
+"Prüfstation" = "Gate";
+"Sprachserver" = "Servidor de linguagem";
+"Stopp" = "Parar";
+"Terminal" = "Terminal";
+"Test" = "Teste";
+"Was gerade läuft: {}" = "O que está em execução: {}";
+"Werkzeug" = "Ferramenta";
+"Zeigen" = "Mostrar";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

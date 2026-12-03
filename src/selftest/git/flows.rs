@@ -113,7 +113,7 @@ fn switched_back(root: PathBuf, ok: bool) {
 fn diverge(root: &Path, theirs: (&str, &str), mine: (&str, &str), message: &str) -> Result<(), String> {
     let git = fixture_git()?;
     let remote = git
-        .discover(&root.with_file_name("git-remote"))
+        .discover(&root.with_file_name("git-remote"), ide_git::Policy::Trusted)
         .map_err(|e| e.to_string())?;
     // Pushes move the remote's branch without its index, which would otherwise undo them in the commit.
     remote.unstage_all().map_err(|e| e.to_string())?;
@@ -122,7 +122,9 @@ fn diverge(root: &Path, theirs: (&str, &str), mine: (&str, &str), message: &str)
     remote
         .commit(&format!("Remote {}", theirs.0), CommitOptions::default())
         .map_err(|e| e.to_string())?;
-    let local = git.discover(root).map_err(|e| e.to_string())?;
+    let local = git
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     write(root, mine.0, mine.1)?;
     local.stage(&[mine.0]).map_err(|e| e.to_string())?;
     local

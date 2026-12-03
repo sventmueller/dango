@@ -2,7 +2,7 @@
 //! goes to the nearest row left when its own goes, never back to the popover's start.
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use ide_ui_agent::AgentKey;
 use objc2::Message;
@@ -11,7 +11,6 @@ use objc2_app_kit::{NSAccessibility, NSButton, NSView, NSWindow};
 use splat_i18n::t;
 
 use super::states::SUBAGENT;
-use super::window_of;
 use crate::selftest::check;
 use crate::selftest::helpers::wait_until;
 
@@ -32,9 +31,8 @@ fn buttons(view: &NSView, found: &mut Vec<Retained<NSButton>>) {
 type Labelled = (Retained<NSButton>, String);
 
 /// The popover's window and buttons.
-fn shown(root: &Path) -> Option<(Retained<NSWindow>, Vec<Labelled>)> {
-    let controller = window_of(root)?;
-    let view = crate::activity::popover_view(&controller)?;
+fn shown() -> Option<(Retained<NSWindow>, Vec<Labelled>)> {
+    let view = ide_ui_activity::content()?;
     let mut found = Vec::new();
     buttons(&view, &mut found);
     let labelled = found
@@ -48,8 +46,8 @@ fn shown(root: &Path) -> Option<(Retained<NSWindow>, Vec<Labelled>)> {
 }
 
 /// What VoiceOver calls the button with the focus, and how many buttons the popover has.
-fn focus(root: &Path) -> (String, usize) {
-    let Some((window, buttons)) = shown(root) else {
+fn focus() -> (String, usize) {
+    let Some((window, buttons)) = shown() else {
         return (String::new(), 0);
     };
     let responder = window.firstResponder();
@@ -80,7 +78,7 @@ fn feed(key: AgentKey, lines: Range<usize>) {
 /// With the focus on the background shell's Stop, the subagent above it ends: the focus stays on the shell's row.
 /// Then the shell stops: the focus goes to the nearest row left, the session's.
 pub(crate) fn rows_change(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
-    let shell = shown(&root).and_then(|(window, buttons)| {
+    let shell = shown().and_then(|(window, buttons)| {
         let (button, _) = buttons
             .into_iter()
             .find(|(_, label)| label.starts_with(t("Stopp")) && label.contains("countdown"))?;
@@ -94,13 +92,12 @@ pub(crate) fn rows_change(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
         );
         return then(root);
     }
-    let (_, before) = focus(&root);
+    let (_, before) = focus();
     feed(key, SUBAGENT_ENDS);
-    let probe = root.clone();
     wait_until(
-        move || focus(&probe).1 < before,
+        move || focus().1 < before,
         move |_| {
-            let (label, after) = focus(&root);
+            let (label, after) = focus();
             check(
                 "the activity popover keeps the focus on its row as rows above it go",
                 after < before && label.contains("countdown"),
@@ -111,11 +108,10 @@ pub(crate) fn rows_change(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
                 .find(|tab| tab.key == key)
                 .map(|tab| tab.title());
             feed(key, SHELL_STOPS);
-            let probe = root.clone();
             wait_until(
-                move || focus(&probe).1 < after,
+                move || focus().1 < after,
                 move |_| {
-                    let (label, left) = focus(&root);
+                    let (label, left) = focus();
                     let session = title.as_deref().is_some_and(|title| label.contains(title));
                     check(
                         "the activity popover moves the focus to the nearest row left when its row goes",

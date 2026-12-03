@@ -8,16 +8,23 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::changed::{ChangedFile, name_status};
 use crate::diff::{Change, FileDiff, diff_args, literal_args, parse};
 use crate::error::{Error, Result};
 use crate::id::CommitId;
-use crate::integrate::{ChangedFile, name_status};
 use crate::path::{from_bytes, nul_fields, relative};
 use crate::repo::Repository;
+use crate::run::Git;
 use crate::said::{Said, overwritten_paths};
 
 /// The file in the git folder that remembers an apply waiting at its conflicts.
 const APPLY_STATE: &str = "ide-stash-apply.json";
+
+/// The name that file had in an earlier version of the app.
+const EARLIER_APPLY_STATE: &str = "term-stash-apply.json";
+
+/// The largest such file read.
+const MAX_APPLY_STATE: u64 = 16 << 20;
 
 /// One entry of the stash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,19 +93,7 @@ impl Repository {
             .ok(self.call(["stash", "list", "-z", "--format=%H%x1f%ct%x1f%gs"]))?;
         Ok(nul_fields(&output.stdout)
             .enumerate()
-            .filter_map(|(index, record)| {
-                let text = String::from_utf8_lossy(record);
-                let mut fields = text.splitn(3, '\u{1f}');
-                let hash = CommitId::from_git(fields.next()?.trim());
-                let time = fields.next()?.parse().unwrap_or(0);
-                let message = fields.next().unwrap_or("").to_string();
-                (!hash.as_str().is_empty()).then_some(Stash {
-                    index,
-                    hash,
-                    message,
-                    time,
-                })
-            })
+            .filter_map(|(index, record)| parse_stash(index, record))
             .collect())
     }
 
@@ -135,7 +130,7 @@ impl Repository {
             before: self.snapshot()?,
             brought: self.untracked_of(&stash.hash)?,
         };
-        self.write_apply_state(&state)?;
+        write_apply_state(self.git(), self.git_dir(), &state)?;
         let command = match how {
             Unstash::Apply => "apply",
             Unstash::Pop => "pop",
@@ -144,14 +139,14 @@ impl Repository {
             .git()
             .run(self.call(["stash", command, "--quiet", name.as_str()]).unlimited())?;
         if output.code == 0 {
-            self.clear_apply_state()?;
+            clear_apply_state(self.git(), self.git_dir())?;
             return Ok(Applied::Clean);
         }
         let conflicts = self.unmerged_paths()?;
         if !conflicts.is_empty() {
             return Ok(Applied::Conflicts(conflicts));
         }
-        self.clear_apply_state()?;
+        clear_apply_state(self.git(), self.git_dir())?;
         let said = output.said();
         if Said::LocalChanges.in_text(&said) {
             return Err(Error::LocalChanges {
@@ -164,16 +159,13 @@ impl Repository {
 
     /// The apply that waits at its conflicts, if one does.
     pub fn stash_apply(&self) -> Result<Option<StashApply>> {
-        let path = self.git_dir().join(APPLY_STATE);
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let Some(text) = apply_state_text(self.git(), self.git_dir())? else {
+            return Ok(None);
         };
         match serde_json::from_str::<StashApply>(&text) {
             Ok(state) if state.head == self.head()? => Ok(Some(state)),
             _ => {
-                self.clear_apply_state()?;
+                clear_apply_state(self.git(), self.git_dir())?;
                 Ok(None)
             }
         }
@@ -185,7 +177,7 @@ impl Repository {
         if !conflicts.is_empty() {
             self.stage(&conflicts)?;
         }
-        self.clear_apply_state()
+        clear_apply_state(self.git(), self.git_dir())
     }
 
     /// The files `stash` changed against the commit it was made on, its untracked files as added ones.
@@ -262,7 +254,7 @@ impl Repository {
             let Ok(inside) = relative(self.root(), path) else {
                 continue;
             };
-            match std::fs::remove_file(self.root().join(inside)) {
+            match self.git().files().remove_file(&self.root().join(inside)) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
                 _ => {}
             }
@@ -271,7 +263,7 @@ impl Repository {
             self.git()
                 .ok(self.call(["stash", "apply", "--index", "--quiet", before.as_str()]))?;
         }
-        self.clear_apply_state()
+        clear_apply_state(self.git(), self.git_dir())
     }
 
     /// The index and tracked files as a commit that no ref keeps, or `None` when they match HEAD.
@@ -293,19 +285,50 @@ impl Repository {
             .ok(self.call(["ls-tree", "-r", "-z", "--name-only", tree.as_str()]))?;
         Ok(nul_fields(&output.stdout).map(from_bytes).collect())
     }
+}
 
-    fn write_apply_state(&self, state: &StashApply) -> Result<()> {
-        let text = serde_json::to_string(state).map_err(|e| Error::Unexpected { what: e.to_string() })?;
-        std::fs::write(self.git_dir().join(APPLY_STATE), text)?;
-        Ok(())
-    }
-
-    fn clear_apply_state(&self) -> Result<()> {
-        match std::fs::remove_file(self.git_dir().join(APPLY_STATE)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
+fn apply_state_text(git: &Git, git_dir: &Path) -> Result<Option<String>> {
+    for name in [APPLY_STATE, EARLIER_APPLY_STATE] {
+        let path = git_dir.join(name);
+        match git.files().read_small(&path, MAX_APPLY_STATE) {
+            Ok(text) => return Ok(Some(text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
     }
+    Ok(None)
+}
+
+fn write_apply_state(git: &Git, git_dir: &Path, state: &StashApply) -> Result<()> {
+    let text = serde_json::to_string(state).map_err(|e| Error::Unexpected { what: e.to_string() })?;
+    git.files().write(&git_dir.join(APPLY_STATE), text.as_bytes())?;
+    Ok(())
+}
+
+fn clear_apply_state(git: &Git, git_dir: &Path) -> Result<()> {
+    for name in [APPLY_STATE, EARLIER_APPLY_STATE] {
+        if let Err(error) = git.files().remove_file(&git_dir.join(name))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(error.into());
+        }
+    }
+    Ok(())
+}
+
+/// The entry at `index` of the stash from its `record` of `git stash list -z --format=%H%x1f%ct%x1f%gs`.
+pub(crate) fn parse_stash(index: usize, record: &[u8]) -> Option<Stash> {
+    let text = String::from_utf8_lossy(record);
+    let mut fields = text.splitn(3, '\u{1f}');
+    let hash = CommitId::from_git(fields.next()?.trim());
+    let time = fields.next()?.parse().unwrap_or(0);
+    let message = fields.next().unwrap_or("").to_string();
+    (!hash.as_str().is_empty()).then_some(Stash {
+        index,
+        hash,
+        message,
+        time,
+    })
 }
 
 #[cfg(test)]

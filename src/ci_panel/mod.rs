@@ -47,6 +47,9 @@ pub(crate) fn client_of(controller: &WindowController) -> Option<ide_ci::Client>
 
 /// The window shows its CI panel, or the panel's symbol again: a panel that waited for that starts reading.
 pub(crate) fn shown(controller: &WindowController) {
+    if let Some(remote) = crate::window::remote_of(controller).filter(|remote| !remote.runs_there()) {
+        remote.ask_run_there();
+    }
     if let Some(panel) = panel::of(controller) {
         panel.wake();
     }

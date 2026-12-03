@@ -17,6 +17,7 @@ mod explain;
 pub mod merge;
 pub mod recovery;
 pub mod spacing;
+pub mod store;
 pub mod syntax;
 mod text;
 pub mod typing;
@@ -26,6 +27,7 @@ pub use document::{
     ChangedOnDisk, DiskCheck, DiskProbe, Document, LineEnding, LineEndings, Outcome, Revision, SaveError, SaveJob,
     Saved, Snapshot,
 };
-pub use edit::{Change, Edit, EditError};
+pub use edit::{Change, Edit, EditError, back_to_front};
 pub use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
+pub use store::{Checksum, New, Store, StoreError};
 pub use text::{Point, PositionError, Text, Unit};

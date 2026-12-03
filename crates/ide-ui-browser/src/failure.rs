@@ -31,7 +31,7 @@ pub(crate) enum Failure {
     Insecure,
     /// A scheme the browser does not open.
     Unsupported,
-    /// A local file outside the window's folder.
+    /// A local file outside the workspace's folder.
     OutsideProject,
     /// The page's web content process ended.
     Crashed,

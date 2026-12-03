@@ -21,11 +21,11 @@ use crate::window::TabId;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use ide_terminal::{Foreground, Session};
+use ide_ui_terminal::{all_views, find};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use splat_i18n::{t, tf};
-use term_session::{Foreground, Session};
-use term_ui::{all_views, find};
 
 use crate::util::main_soon;
 use crate::window::{TabKind, WindowController};
@@ -35,12 +35,12 @@ pub(crate) use commands::{
     tick_secure_entry, toggle_input_field, toggle_secure_entry, validate, with_view_items,
 };
 pub(crate) use config::{settings_changed, switch_off};
+#[cfg(feature = "selftest")]
+pub(crate) use ide_ui_terminal::inspect;
+pub(crate) use ide_ui_terminal::{TerminalView, set_option_as_meta};
 pub(crate) use progress::{Ring, Tone};
 pub(crate) use signals::{came_to_front, follow_clicks};
 pub(crate) use state::Terminals;
-#[cfg(feature = "selftest")]
-pub(crate) use term_ui::inspect;
-pub(crate) use term_ui::{TerminalView, set_option_as_meta};
 
 /// How long a new terminal waits for the login shell's environment, which the app reads once at launch.
 const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
@@ -76,7 +76,7 @@ impl ide_core::layout::Kind for KeptCli {
 /// Readies the terminal crates as the app starts: the suggestions' programs run through the supervisor, and the
 /// shell integration of the app's own terminal before E199 goes.
 pub(crate) fn install() {
-    term_suggest::install_programs(&processes::Programs);
+    ide_suggest::install_programs(&processes::Programs);
     let old = ide_core::cache_dir().join(OLD_FISH_INTEGRATION);
     let queued = ide_core::lane::DISK.try_run(move || {
         if let Err(error) = ide_core::atomic_write::remove(&old) {
@@ -138,6 +138,11 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
     let mtm = controller.mtm();
     let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
     let (view, root) = TerminalView::new(mtm, window, cwd.clone());
+    // A remote workspace's shell runs on its machine, never on this Mac (E209).
+    if let Some(remote) = crate::window::remote_of(controller).filter(|remote| cwd.starts_with(&remote.base)) {
+        view.set_remote();
+        view.set_program(crate::remote::terminal_program(&remote));
+    }
     let banner = dev_server::DevServerBanner::new(mtm, controller);
     let content = dev_server::above(mtm, &banner, &root);
     let restored = controller.restoring_editor_tabs();
@@ -255,6 +260,15 @@ fn start(view: &TerminalView) {
     });
     if let Err(error) = waiting {
         view.notify(&tf("Das Terminal konnte nicht starten: {}", &[&error.to_string()]));
+    }
+}
+
+/// Starts the shells of `controller`'s terminals again that ended, as those of a remote workspace do with its
+/// connection.
+pub(crate) fn restart_ended(controller: &WindowController) {
+    let Some(env) = crate::environment::get() else { return };
+    for view in of_window(controller).iter().filter(|view| view.has_exited()) {
+        view.restart(env);
     }
 }
 

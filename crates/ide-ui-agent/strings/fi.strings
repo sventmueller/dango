@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Osoite kirjautumisen jälkeen";
 "Agenten" = "Agentit";
 "Agenten verwalten …" = "Hallitse agentteja…";
-"Aktivität" = "Toiminta";
 "Aktualisieren" = "Päivitä";
 "Alle meine Projekte" = "Kaikki projektini";
 "Alle {} Zeilen zeigen" = "Näytä kaikki {} riviä";
@@ -235,7 +234,6 @@
 "Gedacht" = "Ajatteli";
 "Gedacht · {}" = "Ajatteli · {}";
 "Gedächtnis und Anweisungen" = "Muisti ja ohjeet";
-"Gerade läuft nichts." = "Mitään ei ole käynnissä.";
 "Gestoppt" = "Pysäytetty";
 "Gestoppt in der Aktivität" = "Pysäytetty Toiminnassa";
 "Gestoppt mit Esc" = "Pysäytetty Esc-näppäimellä";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Ohjelma tässä Macissa";
 "Projekt" = "Projekti";
 "Projekt (.mcp.json)" = "Projekti (.mcp.json)";
-"Prozesse" = "Prosessit";
 "Prüfen" = "Katselmoi";
 "Reasoning: {}" = "Ajattelu: {}";
 "Regel" = "Sääntö";

@@ -23,6 +23,8 @@ pub enum StartError {
     NeedsProcess,
     /// The adapter is not installed.
     Missing(Missing),
+    /// The adapter is not installed on the server of a remote workspace (E216).
+    MissingThere(Missing),
     /// Building the program the configuration names failed.
     Build(CurrentError),
     /// The adapter process could not be started or reached.
@@ -35,6 +37,7 @@ impl fmt::Display for StartError {
             StartError::Untrusted => f.write_str("the folder is not trusted"),
             StartError::NeedsProcess => f.write_str("pick a process to attach to"),
             StartError::Missing(missing) => missing.fmt(f),
+            StartError::MissingThere(missing) => write!(f, "on the server: {missing}"),
             StartError::Build(error) => error.fmt(f),
             StartError::Io(error) => write!(f, "the debug adapter could not be started: {error}"),
         }
@@ -46,7 +49,9 @@ impl std::error::Error for StartError {
         match self {
             StartError::Build(error) => Some(error),
             StartError::Io(error) => Some(error),
-            StartError::Untrusted | StartError::NeedsProcess | StartError::Missing(_) => None,
+            StartError::Untrusted | StartError::NeedsProcess | StartError::Missing(_) | StartError::MissingThere(_) => {
+                None
+            }
         }
     }
 }
@@ -119,7 +124,7 @@ fn fill_in(adapters: &Adapters, root: &Path, config: &mut LaunchConfig) {
 
 /// Builds a Go program with its real source paths: a `-trimpath` in `GOFLAGS`, which Go reads from its own settings
 /// too, leaves Delve unable to place any breakpoint, and a flag on the command line wins over `GOFLAGS`.
-fn keep_paths(arguments: &mut serde_json::Map<String, serde_json::Value>) {
+pub(crate) fn keep_paths(arguments: &mut serde_json::Map<String, serde_json::Value>) {
     const FLAG: &str = "-trimpath=false";
     match arguments.get_mut("buildFlags") {
         None => {

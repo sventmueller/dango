@@ -27,8 +27,7 @@ fn offer_takeover(provider: ApiProvider, keys: &Keys) {
     );
     let answer = Alert::new(mtm, &message)
         .informative(&tf(
-            "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt \
-             Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab.",
+            "{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab.",
             &[name, name],
         ))
         .button(t("Übernehmen"), Role::Plain)
@@ -59,8 +58,7 @@ fn offer_takeover(provider: ApiProvider, keys: &Keys) {
 pub(super) fn enter(provider: ApiProvider, keys: &Keys, problem: Option<&str>) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let explanation = tf(
-        "Lowspeak transkribiert online mit {}. {} braucht dafür einen eigenen Schlüssel und legt ihn im \
-         Schlüsselbund ab.",
+        "Lowspeak transkribiert online mit {}. {} braucht dafür einen eigenen Schlüssel und legt ihn im Schlüsselbund ab.",
         &[provider.display_name(), &ide_core::identity::identity().name],
     );
     let informative = match problem {

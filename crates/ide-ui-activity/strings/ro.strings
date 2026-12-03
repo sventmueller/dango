@@ -1,0 +1,20 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Comanda agentului";
+"Aktivität" = "Activitate";
+"Debug-Adapter" = "Adaptor de depanare";
+"Dev-Server" = "Server de dezvoltare";
+"Gerade läuft nichts." = "Nimic nu rulează în acest moment.";
+"Git" = "Git";
+"Prüfstation" = "Control";
+"Sprachserver" = "Server de limbaj";
+"Stopp" = "Opriți";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Ce rulează acum: {}";
+"Werkzeug" = "Instrument";
+"Zeigen" = "Afișați";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

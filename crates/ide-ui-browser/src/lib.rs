@@ -1,15 +1,17 @@
 //! The browser tab (E17): a `WKWebView` below a navigation row, which also previews a project's dev server (I7).
 //!
-//! What pages may do, decided here: every tab of the app shares one persistent website data store, so logins to a
-//! dev server survive a restart. Pages get no way into the app (no script message handlers), open other apps'
-//! schemes never and local files only inside the window's folder, read-only. Pop-ups and `target=_blank` open as tabs,
+//! What pages may do, decided here: every tab of the app shares WebKit's default website data store, so logins to a
+//! dev server survive a restart as in Safari; the app itself keeps nothing of the pages. Pages get no way into the
+//! app (no script message handlers) and open other apps' schemes never. A local file opens only inside its workspace;
+//! what its page may read there, whether it runs JavaScript in a workspace the user does not trust and which files
+//! another app may open are the app's `Limits`, the strictest by default. Pop-ups and `target=_blank` open as tabs,
 //! downloads ask where to save, uploads take only what the user picks, camera and microphone stay off. A certificate
 //! macOS does not trust can be accepted only for a development server (see `trust`), HTTP logins are asked for and
 //! kept in memory until the app quits. A login from macOS AutoFill goes only into the main frame of the host it was
 //! asked for (see `autofill`).
 //!
-//! The crate knows windows only by their ids; the app adds and closes their tabs and holds the browser's `State`
-//! through `Host` (E99).
+//! The crate knows workspaces only by their ids (`ide_ui_common::workspace_host`); the app adds and closes their tabs and
+//! holds the browser's `State` through `Host` (E99).
 
 mod address;
 mod autofill;
@@ -24,7 +26,7 @@ mod trust;
 mod view;
 mod web;
 
-pub use host::{Host, State, install};
+pub use host::{FilesRead, Host, Keys, Limits, State, install};
 pub use tabs::{open_restored_page, open_restored_tab, open_tab, perform, reload_matching, url_of_tab, urls, validate};
 pub use trust::may_accept;
 pub use view::Loader;

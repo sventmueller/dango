@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "Muutokset tulevat voimaan heti.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP:n kautta palvelimeen ei voi kirjautua.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP:n kautta palvelinta ei voi yhdistää uudelleen.";
+"Eigener Agent" = "Oma agentti";

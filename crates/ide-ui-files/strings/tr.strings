@@ -1,0 +1,13 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Vazgeç";
+"Alle einklappen" = "Tümünü Katla";
+"Daneben öffnen" = "Yanda Aç";
+"Darunter öffnen" = "Altta Aç";
+"Dateien" = "Dosyalar";
+"Im Bereich {}: {}" = "{}. Bölmede: {}";
+"In neuem Tab öffnen" = "Yeni Sekmede Aç";
+"Leerer Bereich" = "Boş Bölme";
+"Neue Datei …" = "Yeni Dosya…";
+"Neuer Ordner …" = "Yeni Klasör…";
+"OK" = "Tamam";
+"Löschen" = "Sil";

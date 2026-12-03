@@ -44,6 +44,14 @@ impl Explain for StartError {
                 (Some(command), None) => tf("{} fehlt. Installiere es mit: {}", &[missing.program, command]),
                 (None, None) => tf("{} fehlt.", &[missing.program]),
             },
+            StartError::MissingThere(missing) => match (&missing.command, missing.needs) {
+                (_, Some(needs)) => tf("{} fehlt auf dem Server; es braucht {}.", &[missing.program, needs]),
+                (Some(command), None) => tf(
+                    "{} fehlt auf dem Server. Installiere es dort mit: {}",
+                    &[missing.program, command],
+                ),
+                (None, None) => tf("{} fehlt auf dem Server.", &[missing.program]),
+            },
             StartError::Build(error) => error.explain(),
             StartError::Io(error) => tf("Der Debug-Adapter konnte nicht starten: {}", &[&error.explain()]),
         }

@@ -2,12 +2,14 @@
 //! statics that bypass the app context unless docs/thread-locals.md lists them (E97), state handed along rather than
 //! looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from `style.rs`, no thread whose
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
-//! that end early only through `give_up` or `skip`, and no more calls that may wait on the main thread (E197). They read the syntax
+//! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), and no
+//! write into a remote workspace's copy past `ide-mirror` (E207). They read the syntax
 //! trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of tests and the self-test count as
 //! the compiler sees them.
 
 mod blocking;
 mod callbacks;
+mod copy_writes;
 mod endings;
 mod errors;
 mod lookups;
@@ -25,18 +27,25 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 11] = [
+const APP_UI_CRATES: [&str; 18] = [
+    "ide-ui-activity",
     "ide-ui-agent",
     "ide-ui-browser",
     "ide-ui-common",
     "ide-ui-debug",
     "ide-ui-dictation",
+    "ide-ui-editor",
     "ide-ui-export",
     "ide-ui-factory",
+    "ide-ui-files",
     "ide-ui-git",
     "ide-ui-icons",
     "ide-ui-lsp",
+    "ide-ui-preview",
     "ide-ui-remote",
+    "ide-ui-terminal",
+    "ide-ui-terminal-render",
+    "ide-ui-workspaces",
 ];
 
 /// The folders the rule about discarded threads covers.
@@ -45,15 +54,15 @@ const WORKSPACE: [&str; 3] = ["src", "crates", "xtask"];
 /// How many times the app's production code may look the app context up through `context::app()`, `try_app()`,
 /// `AppContext::get` or `AppContext::of_delegate`, or call a function that does, instead of being handed it or a
 /// window id (E97, E143); a ratchet: lower it whenever the count drops, it never rises.
-const APP_LOOKUPS: usize = 206;
+const APP_LOOKUPS: usize = 134;
 
 /// How many times the UI crates' production code may look their state up through their host's `state()` or call a
 /// function that does, instead of being handed it, a ratchet like `APP_LOOKUPS` (E143).
-const STATE_LOOKUPS: usize = 306;
+const STATE_LOOKUPS: usize = 430;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 87;
+const FS_CALLS: usize = 98;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
@@ -75,6 +84,7 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     let mut blocking = blocking::Blocking::default();
     for source in &ws.files {
         problems.extend(hooked(source, ws, threads::Discarded::default()).problems);
+        problems.extend(hooked(source, ws, copy_writes::CopyWrites::default()).problems);
         if !in_app(&source.relative) {
             continue;
         }
@@ -242,14 +252,14 @@ mod tests {
 
     #[test]
     fn the_harness_of_the_self_test_is_left_to_itself() {
-        assert!(in_app("src/editor/mod.rs") && in_app("crates/ide-ui-git/src/panel.rs"));
+        assert!(in_app("src/window/mod.rs") && in_app("crates/ide-ui-git/src/panel.rs"));
         assert!(!in_app("src/selftest.rs") && !in_app("src/selftest/probe.rs") && !in_app("crates/ide-git/src/lib.rs"));
     }
 
     #[test]
     fn only_the_listed_ui_crates_count_as_app_code() {
         assert!(in_app("crates/ide-ui-common/src/style.rs") && in_app("crates/ide-ui-lsp/src/lib.rs"));
-        assert!(!in_app("crates/ide-ui-terminal/src/lib.rs"));
+        assert!(in_app("crates/ide-ui-terminal/src/lib.rs") && !in_app("crates/ide-terminal/src/lib.rs"));
         assert!(!in_app("crates/ide-ui-gitx/src/lib.rs"));
         for name in APP_UI_CRATES {
             assert!(

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adresa nakon prijave";
 "Agenten" = "Agenti";
 "Agenten verwalten …" = "Upravljaj agentima…";
-"Aktivität" = "Aktivnost";
 "Aktualisieren" = "Osvježi";
 "Alle meine Projekte" = "Svi moji projekti";
 "Alle {} Zeilen zeigen" = "Prikaži sve retke ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "Razmislio";
 "Gedacht · {}" = "Razmislio · {}";
 "Gedächtnis und Anweisungen" = "Memorija i upute";
-"Gerade läuft nichts." = "Trenutačno ništa ne radi.";
 "Gestoppt" = "Zaustavljeno";
 "Gestoppt in der Aktivität" = "Zaustavljeno u Aktivnosti";
 "Gestoppt mit Esc" = "Zaustavljeno tipkom Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program na ovom Macu";
 "Projekt" = "Projekt";
 "Projekt (.mcp.json)" = "Projekt (.mcp.json)";
-"Prozesse" = "Procesi";
 "Prüfen" = "Pregledaj";
 "Reasoning: {}" = "Razmišljanje: {}";
 "Regel" = "Pravilo";

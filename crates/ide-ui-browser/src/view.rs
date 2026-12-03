@@ -3,6 +3,8 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::c_void;
 use std::path::PathBuf;
+use std::ptr::NonNull;
+use std::rc::Rc;
 
 use block2::DynBlock;
 use objc2::rc::{Retained, Weak};
@@ -20,18 +22,20 @@ use objc2_foundation::{
 use objc2_web_kit::{
     WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
     WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy, WKOpenPanelParameters,
-    WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWindowFeatures,
+    WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
+    WKWindowFeatures,
 };
 use splat_i18n::t;
 
 use super::address::{self, Address};
 use super::controls::Controls;
 use super::failure::{Failure, FailurePage};
+use super::host::State;
 use super::notice::Notice;
 use super::{autofill, dialogs, downloads, host, tabs, trust, web};
 use ide_ui_common::constant;
 use ide_ui_common::util::{activate, guarded, item, ns, pin_sides, set_target};
-use ide_ui_common::workspace_host::{TabId, Tabs, Workspace, WorkspaceId};
+use ide_ui_common::workspace_host::{TabId, Tabs, Trust, Workspace, WorkspaceId};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -53,7 +57,7 @@ struct Parts {
     controls: Controls,
     failure: FailurePage,
     notice: Notice,
-    /// Items that are never shown and only give the tab its shortcuts from the keymap.
+    /// Items that are never shown and only give the tab its shortcuts.
     shortcuts: Retained<NSMenu>,
 }
 
@@ -68,8 +72,10 @@ pub(crate) enum Wake {
 }
 
 pub(crate) struct Ivars {
-    /// The id of the window the tab lives in.
-    window: WorkspaceId,
+    /// The browser's state, which lists the tab.
+    browser: Rc<State>,
+    /// The id of the workspace the tab belongs to.
+    workspace: WorkspaceId,
     key: String,
     tab: Cell<Option<TabId>>,
     /// Built when the tab first shows, or when it is asked to do something.
@@ -90,8 +96,10 @@ define_class!(
     #[ivars = Ivars]
     pub(crate) struct BrowserView;
 
+    // SAFETY: NSObjectProtocol asks nothing of a subclass of NSObject.
     unsafe impl NSObjectProtocol for BrowserView {}
 
+    // SAFETY: The method below has the selector's signature, as AppKit calls it on the main thread.
     unsafe impl NSControlTextEditingDelegate for BrowserView {
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn do_command(&self, _control: &NSControl, _view: &NSTextView, command: Sel) -> bool {
@@ -99,8 +107,10 @@ define_class!(
         }
     }
 
+    // SAFETY: The protocol's methods are all optional and none is implemented here.
     unsafe impl NSTextFieldDelegate for BrowserView {}
 
+    // SAFETY: The method below has the selector's signature, as AppKit calls it on the main thread.
     unsafe impl NSMenuItemValidation for BrowserView {
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
@@ -108,22 +118,29 @@ define_class!(
         }
     }
 
+    // SAFETY: Each method below has its selector's signature and calls every completion handler exactly once.
     unsafe impl WKNavigationDelegate for BrowserView {
-        #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+        #[unsafe(method(webView:decidePolicyForNavigationAction:preferences:decisionHandler:))]
         fn decide_action(
             &self,
             _web: &WKWebView,
             action: &WKNavigationAction,
-            handler: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+            preferences: &WKWebpagePreferences,
+            handler: &DynBlock<dyn Fn(WKNavigationActionPolicy, NonNull<WKWebpagePreferences>)>,
         ) {
             let decision = guarded(web::Decision::Cancel, || {
-                let decision = web::decide_action(action, self.project_root().as_deref());
-                if let web::Decision::NewTab(url) = &decision {
-                    tabs::open_tab_beside(self, url);
+                let decision = web::decide_action(action, self.project_root().as_deref(), self.page_folder().as_deref());
+                match &decision {
+                    web::Decision::NewTab(url) => tabs::open_tab_beside(self, url),
+                    web::Decision::LoadFile(path) => tabs::go_later(self, Address::File(path.clone())),
+                    _ if host::host().limits().scripts_need_trust => {
+                        web::limit_scripts(action, preferences, self.is_trusted());
+                    }
+                    _ => {}
                 }
                 decision
             });
-            handler.call((web::action_policy(&decision),));
+            handler.call((web::action_policy(&decision), NonNull::from(preferences)));
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -139,7 +156,7 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn action_became_download(&self, _web: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(&host::state().downloads, self.mtm())));
+            guarded((), || web::adopt_download(download, &downloads::delegate(&self.browser().downloads, self.mtm())));
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
@@ -149,7 +166,7 @@ define_class!(
             _response: &WKNavigationResponse,
             download: &WKDownload,
         ) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(&host::state().downloads, self.mtm())));
+            guarded((), || web::adopt_download(download, &downloads::delegate(&self.browser().downloads, self.mtm())));
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
@@ -186,6 +203,7 @@ define_class!(
         }
     }
 
+    // SAFETY: Each method below has its selector's signature and calls every completion handler exactly once.
     unsafe impl WKUIDelegate for BrowserView {
         #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
         fn create_web_view(
@@ -407,15 +425,16 @@ impl Drop for BrowserView {
 }
 
 impl BrowserView {
-    /// A tab's view in `window`, named `key` in the tab bar. A pop-up must use the configuration
+    /// A tab's view in `workspace`, named `key` in the tab bar. A pop-up must use the configuration
     /// WebKit hands over; other tabs get a new one.
     pub(crate) fn new(
+        browser: &Rc<State>,
         mtm: MainThreadMarker,
-        window: WorkspaceId,
+        workspace: WorkspaceId,
         configuration: Option<&WKWebViewConfiguration>,
         key: String,
     ) -> Retained<BrowserView> {
-        let this = Self::unbuilt(mtm, window, key, None);
+        let this = Self::unbuilt(browser, mtm, workspace, key, None);
         let own;
         let configuration = match configuration {
             Some(configuration) => configuration,
@@ -428,15 +447,16 @@ impl BrowserView {
         this
     }
 
-    /// A tab's view in `window` that shows `asked` and builds its page only once it first shows, then does `wake`.
+    /// A tab's view in `workspace` that shows `asked` and builds its page only once it first shows, then does `wake`.
     pub(crate) fn waiting(
+        browser: &Rc<State>,
         mtm: MainThreadMarker,
-        window: WorkspaceId,
+        workspace: WorkspaceId,
         key: String,
         asked: Address,
         wake: Wake,
     ) -> Retained<BrowserView> {
-        let this = Self::unbuilt(mtm, window, key, Some(asked));
+        let this = Self::unbuilt(browser, mtm, workspace, key, Some(asked));
         *this.ivars().waiting.borrow_mut() = Some(wake);
         let view = Weak::from(&*this);
         ide_ui_common::panel::when_first_shown(&this, move || {
@@ -448,13 +468,15 @@ impl BrowserView {
     }
 
     fn unbuilt(
+        browser: &Rc<State>,
         mtm: MainThreadMarker,
-        window: WorkspaceId,
+        workspace: WorkspaceId,
         key: String,
         asked: Option<Address>,
     ) -> Retained<BrowserView> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            window,
+            browser: browser.clone(),
+            workspace,
             key,
             tab: Cell::new(None),
             parts: OnceCell::new(),
@@ -550,19 +572,19 @@ impl BrowserView {
         }
     }
 
-    /// The tab's shortcuts from the keymap, as items of a menu that `performKeyEquivalent:` asks, so they match keys
+    /// The tab's shortcuts, as items of a menu that `performKeyEquivalent:` asks, so they match keys
     /// as the menu bar does, but only while the tab shows.
     fn shortcuts(&self, mtm: MainThreadMarker) -> Retained<NSMenu> {
-        let (keymap, _) = ide_core::keymap::Keymap::load(&ide_core::keymap::Keymap::user_path());
+        let keys = host::host().keys();
         let menu = NSMenu::new(mtm);
-        for (command, title, action) in [
-            ("browser.focusAddress", t("Adresse"), sel!(ideBrowserFocusAddress:)),
-            ("browser.reload", t("Neu laden"), sel!(ideBrowserReload:)),
-            ("browser.back", t("Zurück"), sel!(ideBrowserBack:)),
-            ("browser.forward", t("Vorwärts"), sel!(ideBrowserForward:)),
+        for (key, title, action) in [
+            (keys.focus_address, t("Adresse"), sel!(ideBrowserFocusAddress:)),
+            (keys.reload, t("Neu laden"), sel!(ideBrowserReload:)),
+            (keys.back, t("Zurück"), sel!(ideBrowserBack:)),
+            (keys.forward, t("Vorwärts"), sel!(ideBrowserForward:)),
         ] {
-            let Some(key) = keymap.key(command) else { continue };
-            let entry = item(mtm, title, Some(action), key);
+            let Some(key) = key else { continue };
+            let entry = item(mtm, title, Some(action), &key);
             set_target(&entry, self);
             menu.addItem(&entry);
         }
@@ -588,8 +610,13 @@ impl BrowserView {
         self.ivars().tab.set(Some(id));
     }
 
-    pub(crate) fn window_id(&self) -> WorkspaceId {
-        self.ivars().window
+    /// The browser's state, which lists the tab.
+    pub(crate) fn browser(&self) -> &Rc<State> {
+        &self.ivars().browser
+    }
+
+    pub(crate) fn workspace_id(&self) -> WorkspaceId {
+        self.ivars().workspace
     }
 
     pub(crate) fn web_view(&self) -> Retained<WKWebView> {
@@ -605,7 +632,23 @@ impl BrowserView {
     }
 
     fn project_root(&self) -> Option<PathBuf> {
-        Workspace::new(self.window_id()).project_root()
+        Workspace::new(self.workspace_id()).project_root()
+    }
+
+    fn is_trusted(&self) -> bool {
+        Workspace::new(self.workspace_id()).is_trusted()
+    }
+
+    /// The folder the file page that shows may read, which `web::load_file` granted it.
+    fn page_folder(&self) -> Option<PathBuf> {
+        let limits = host::host().limits();
+        let root = self.project_root()?;
+        if limits.files_read == host::FilesRead::Workspace {
+            return Some(root);
+        }
+        let parts = self.ivars().parts.get()?;
+        let path = address::file_path(&web::state(&parts.web).url?)?;
+        web::read_access(&path, &root, &limits)
     }
 
     /// The address of the page, or of what was asked for while there is none or it failed.
@@ -628,7 +671,7 @@ impl BrowserView {
         }
     }
 
-    /// Shows `address`: a web page, a file of the window's folder, or the reason it does not.
+    /// Shows `address`: a web page, a file of the workspace's folder, or the reason it does not.
     pub(crate) fn go(&self, address: Address) {
         self.ivars().waiting.take();
         let parts = self.parts();
@@ -640,10 +683,14 @@ impl BrowserView {
                     self.show_failure(Failure::Unsupported, Some(url.clone()));
                 }
             }
-            Address::File(path) => match self.project_root().filter(|root| address::is_inside(path, root)) {
-                Some(root) => web::load_file(&parts.web, path, &root),
-                None => self.show_failure(Failure::OutsideProject, self.asked_url()),
-            },
+            Address::File(path) => {
+                let loaded = self
+                    .project_root()
+                    .is_some_and(|root| web::load_file(&parts.web, path, &root, &host::host().limits()));
+                if !loaded {
+                    self.show_failure(Failure::OutsideProject, self.asked_url());
+                }
+            }
         }
         self.refresh();
     }
@@ -702,7 +749,7 @@ impl BrowserView {
     fn field_command(&self, command: Sel) -> bool {
         let field = &self.parts().controls.field;
         if command == sel!(insertNewline:) {
-            let engine = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::SEARCH_ENGINE);
+            let engine = host::host().search_engine();
             if let Some(address) = address::resolve(&field.stringValue().to_string(), engine) {
                 self.go(address);
                 if let Some(window) = self.window() {
@@ -752,8 +799,8 @@ impl BrowserView {
         let Some(url) = self.current_url().and_then(|url| NSURL::URLWithString(&ns(&url))) else {
             return;
         };
-        let scheme = url.scheme().map(|s| s.to_string().to_ascii_lowercase());
-        if matches!(scheme.as_deref(), Some("http" | "https" | "file")) {
+        let text = url.absoluteString().map(|s| s.to_string()).unwrap_or_default();
+        if address::opens_externally(&text, host::host().limits().only_pages_open_outside) {
             NSWorkspace::sharedWorkspace().openURL(&url);
         }
     }
@@ -871,10 +918,10 @@ impl BrowserView {
         controls.forward.setEnabled(state.forward);
         controls.reload.setEnabled(state.loading || url.is_some());
         controls.set_loading(state.loading);
+        let pages_only = host::host().limits().only_pages_open_outside;
         let external = url
             .as_deref()
-            .and_then(address::scheme_of)
-            .is_some_and(|scheme| matches!(scheme.as_str(), "http" | "https" | "file"));
+            .is_some_and(|url| address::opens_externally(url, pages_only));
         controls.external.setEnabled(external);
         let web_page = url
             .as_deref()
@@ -898,9 +945,9 @@ impl BrowserView {
         if self.window().is_none() {
             return;
         }
-        let window = Workspace::new(self.window_id());
-        if window.is_open() {
-            window.set_tab_title(tab, &title);
+        let workspace = Workspace::new(self.workspace_id());
+        if workspace.is_open() {
+            workspace.set_tab_title(tab, &title);
             *self.ivars().title.borrow_mut() = title;
         }
     }

@@ -281,7 +281,7 @@ fn toolbar_items(controller: &WindowController) {
         .unwrap_or_default();
     let order = [
         crate::navigation::TOOLBAR_ID,
-        ide_ui_git::TOOLBAR_ID,
+        crate::window::toolbar::BRANCH,
         "ide.quickOpen",
         "ide.activity",
         crate::window::toolbar::SPLIT,

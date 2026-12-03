@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Διεύθυνση μετά τη σύνδεση";
 "Agenten" = "Πράκτορες";
 "Agenten verwalten …" = "Διαχείριση πρακτόρων…";
-"Aktivität" = "Δραστηριότητα";
 "Aktualisieren" = "Ανανέωση";
 "Alle meine Projekte" = "Όλα τα έργα μου";
 "Alle {} Zeilen zeigen" = "Εμφάνιση και των {} γραμμών";
@@ -235,7 +234,6 @@
 "Gedacht" = "Σκέφτηκε";
 "Gedacht · {}" = "Σκέφτηκε · {}";
 "Gedächtnis und Anweisungen" = "Μνήμη και οδηγίες";
-"Gerade läuft nichts." = "Δεν εκτελείται τίποτα αυτήν τη στιγμή.";
 "Gestoppt" = "Σταμάτησε";
 "Gestoppt in der Aktivität" = "Διακόπηκε στη Δραστηριότητα";
 "Gestoppt mit Esc" = "Διακόπηκε με Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Πρόγραμμα σε αυτό το Mac";
 "Projekt" = "Έργο";
 "Projekt (.mcp.json)" = "Έργο (.mcp.json)";
-"Prozesse" = "Διεργασίες";
 "Prüfen" = "Αξιολόγηση";
 "Reasoning: {}" = "Σκέψη: {}";
 "Regel" = "Κανόνας";

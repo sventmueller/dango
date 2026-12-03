@@ -674,10 +674,7 @@ fn status_says_secret(view: &EditorTextView, says: bool) -> bool {
 fn consent() {
     let Some(view) = main_view() else { return };
     let mut settings = ide_core::settings::Settings::load_user();
-    let remote = predict::model::Local {
-        url: "http://192.0.2.1:11434".into(),
-        model: "qwen2.5-coder:1.5b".into(),
-    };
+    let remote = predict::model::Local::new("http://192.0.2.1:11434", "qwen2.5-coder:1.5b");
     let stored = settings
         .set(&predict::model::PROVIDER, &predict::model::Choice::Ollama)
         .and_then(|()| settings.set(&predict::model::OLLAMA, &remote));

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Адрес после входа";
 "Agenten" = "Агенты";
 "Agenten verwalten …" = "Управлять агентами…";
-"Aktivität" = "Активность";
 "Aktualisieren" = "Обновить";
 "Alle meine Projekte" = "Все мои проекты";
 "Alle {} Zeilen zeigen" = "Показать все строки ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "Рассуждения";
 "Gedacht · {}" = "Рассуждения · {}";
 "Gedächtnis und Anweisungen" = "Память и инструкции";
-"Gerade läuft nichts." = "Сейчас ничего не выполняется.";
 "Gestoppt" = "Остановлено";
 "Gestoppt in der Aktivität" = "Остановлено в разделе «Активность»";
 "Gestoppt mit Esc" = "Остановлено клавишей Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Программа на этом Mac";
 "Projekt" = "Проект";
 "Projekt (.mcp.json)" = "Проект (.mcp.json)";
-"Prozesse" = "Процессы";
 "Prüfen" = "Проверить";
 "Reasoning: {}" = "Рассуждения: {}";
 "Regel" = "Правило";

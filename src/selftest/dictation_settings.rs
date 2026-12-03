@@ -13,7 +13,6 @@ use super::helpers::wait_until;
 use super::settings_pages::{act, control};
 use crate::settings::dictation::LOCAL;
 use crate::util::ns;
-use ide_ui_dictation::choices;
 use ide_ui_dictation::selftest as dictation;
 
 const MODEL: LocalModel = LocalModel::Tiny;
@@ -28,8 +27,8 @@ pub(crate) fn run() {
     let lowspeak = ide_ui_dictation::lowspeak_choices();
     check(
         "the settings offer Lowspeak's choices once and take them over",
-        offered && took && !still_offered && choices::current() == lowspeak,
-        format!("{offered} {took} {still_offered}: {:?}", choices::current()),
+        offered && took && !still_offered && crate::dictation::current() == lowspeak,
+        format!("{offered} {took} {still_offered}: {:?}", crate::dictation::current()),
     );
     set_each();
 }
@@ -73,7 +72,7 @@ fn set_each() {
         choose(sel!(ideDictationMicrophone:), 0),
         type_terms(),
     ];
-    let stored = choices::current();
+    let stored = crate::dictation::current();
     let engine = dictation::engine_choices();
     let settings = stored.settings;
     let expected = settings.mode == TranscriptionMode::Local

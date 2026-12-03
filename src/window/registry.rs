@@ -10,8 +10,8 @@ use objc2_app_kit::NSWindow;
 
 use super::{Panel, WindowController, activity_bar, layout};
 use crate::context::AppContext;
-use crate::project::Listing;
 use crate::util::main_soon;
+use ide_ui_files::Listing;
 
 /// Runs `f` with the controller of the window with `id` once the main queue gets to it, unless the window closed
 /// in the meantime; the way back for answers from other threads (Review C11).
@@ -99,8 +99,13 @@ pub(crate) fn open_projects(cx: &AppContext) -> Vec<PathBuf> {
 
 /// The project window in front: the main window, else the first on screen.
 pub(crate) fn frontmost(mtm: MainThreadMarker) -> Option<Retained<WindowController>> {
+    frontmost_in(&AppContext::get(mtm), mtm)
+}
+
+/// `frontmost` among the windows of `cx`.
+pub(crate) fn frontmost_in(cx: &AppContext, mtm: MainThreadMarker) -> Option<Retained<WindowController>> {
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-    let mut controllers = AppContext::get(mtm).windows().all();
+    let mut controllers = cx.windows().all();
     controllers.retain(|w| !w.ivars().closed.get());
     let mut order: Vec<Retained<NSWindow>> = app.mainWindow().into_iter().collect();
     order.extend(app.orderedWindows().iter());
@@ -135,12 +140,12 @@ pub(crate) fn records(cx: &AppContext) -> Vec<crate::session::WindowRecord> {
         };
         let group = &groups[index];
         for member in group.members() {
-            if let Some(controller) = open.iter().find(|w| w.id().get() == member.id) {
-                placed.push(member.id);
+            if let Some(controller) = open.iter().find(|w| w.id().get() == member.id()) {
+                placed.push(member.id());
                 let mut record = controller.record();
                 record.group = Some(index);
-                record.name = member.name.clone();
-                record.shown = group.selected() == Some(member.id);
+                record.name = member.name();
+                record.shown = group.selected() == Some(member.id());
                 records.push(record);
             }
         }

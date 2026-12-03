@@ -12,6 +12,9 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec
         .filter(|s| s.controller == *controller)
         .filter_map(|s| Some((s.item.load()?, s.popup.load()?)))
         .map(|(item, popup)| {
+            if let Some(menu) = popup.menu() {
+                fill(*controller, &menu);
+            }
             let hidden = if item.respondsToSelector(sel!(isHidden)) {
                 item.isHidden()
             } else {
@@ -40,6 +43,7 @@ pub fn choose(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let Some(menu) = popup.and_then(|popup| popup.menu()) else {
         return false;
     };
+    fill(*controller, &menu);
     let found = menu
         .itemArray()
         .iter()

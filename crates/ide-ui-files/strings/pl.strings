@@ -1,0 +1,13 @@
+/* Polish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Anuluj";
+"Alle einklappen" = "Zwiń wszystko";
+"Daneben öffnen" = "Otwórz obok";
+"Darunter öffnen" = "Otwórz poniżej";
+"Dateien" = "Pliki";
+"Im Bereich {}: {}" = "W okienku {}: {}";
+"In neuem Tab öffnen" = "Otwórz w nowej karcie";
+"Leerer Bereich" = "Puste okienko";
+"Neue Datei …" = "Nowy plik…";
+"Neuer Ordner …" = "Nowy folder…";
+"OK" = "OK";
+"Löschen" = "Usuń";

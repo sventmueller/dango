@@ -19,9 +19,8 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use ide_core::settings::Key;
 use lowspeak::audio::recorder::StartError;
-use lowspeak::dictation::{Dictation, Event, Failure, Target, texts_for_locale};
+use lowspeak::dictation::{Choices, Dictation, Event, Failure, Target, texts_for_locale};
 use lowspeak::i18n::Texts;
 use lowspeak::models::ApiProvider;
 use lowspeak::transcription::error::TranscriptionError;
@@ -37,24 +36,14 @@ use splat_i18n::{t, tf};
 
 pub use controls::Mic;
 use desk::{Act, Desk, Phase};
+pub use engine::EngineError;
 pub use fn_key::{FnState, ask_permission as ask_fn_permission, fn_state, setting_changed as fn_setting_changed};
-pub use keys::PROVIDERS;
+pub use keys::{KeyError, PROVIDERS, Refused, Secrets};
 pub use models::{cancel_download, download, download_failed, downloading, installed};
 
-use crate::{DictationField, written_shortcut};
+use crate::DictationField;
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, main_after, main_soon, ns};
-
-/// The settings this crate declares, for the app's registry of every setting.
-pub const SETTINGS: &[ide_core::settings::Declared] = &[
-    choices::DICTATION.declared(),
-    choices::LOWSPEAK_OFFERED.declared(),
-    DICTATE_WITH_FN.declared(),
-];
-
-/// Dictating with fn while Lowspeak does not run (E13); macOS's Accessibility permission is asked for only after the
-/// first dictation.
-pub const DICTATE_WITH_FN: Key<bool> = Key::user("dictationWithFn", ide_core::settings::Sharing::Shared, || true);
 
 /// How long a note under a field stays, such as why a dictation failed.
 const NOTE: Duration = Duration::from_secs(8);
@@ -110,12 +99,35 @@ pub struct State {
     hub: RefCell<Option<Hub>>,
     fn_key: RefCell<fn_key::FnKey>,
     models: RefCell<models::Downloads>,
+    /// What to call once the keychain answered for a provider's key.
+    awaited: RefCell<HashMap<ApiProvider, Box<dyn FnOnce()>>>,
 }
 
 /// The app dictation runs in, as far as it needs it.
 pub trait Host {
     /// The dictations of the running app.
     fn state(&self) -> Rc<State>;
+    /// The choices as the app's settings hold them now; lowspeak's threads ask at the start of each dictation.
+    fn choices(&self) -> Choices;
+    /// Whether fn dictates, as the settings say.
+    fn with_fn(&self) -> bool;
+    /// Whether the app asked macOS for the Accessibility permission, in an earlier run or this one.
+    fn permission_asked(&self) -> bool;
+    /// Keeps that the app asked macOS for the Accessibility permission; asking again is the user's choice in the
+    /// settings.
+    fn remember_permission_asked(&self);
+    /// The shortcut of the dictation's action, as macOS writes shortcuts; empty without one.
+    fn shortcut(&self) -> String;
+    /// Where the app keeps the dictation's keys; the self-test's are in memory.
+    fn secrets(&self) -> Arc<dyn Secrets>;
+    /// Whether a recording too short to transcribe leaves the note that no speech was recognized.
+    fn notes_too_short(&self) -> bool {
+        false
+    }
+    /// Whether the self-test drives the app, which then plays a microphone and an engine instead of lowspeak's.
+    fn selftest(&self) -> bool {
+        false
+    }
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
@@ -123,6 +135,17 @@ static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
 /// Makes `host` the app the dictations belong to; once, before the first field registers.
 pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
+}
+
+fn host() -> &'static (dyn Host + Sync) {
+    *HOST
+        .get()
+        .expect("the app installs its host before the first dictation")
+}
+
+/// Whether the self-test plays the microphone and the engine.
+fn in_selftest() -> bool {
+    cfg!(feature = "selftest") && HOST.get().is_some_and(|host| host.selftest())
 }
 
 fn state() -> Rc<State> {
@@ -145,7 +168,7 @@ impl Hub {
             places: HashMap::new(),
             next: 1,
             notes: 0,
-            keys: Arc::new(keys::Keys::new(secret_store())),
+            keys: Arc::new(keys::Keys::new(host().secrets())),
             dictation: None,
             asked: HashSet::new(),
             retries: HashMap::new(),
@@ -200,14 +223,6 @@ impl Hub {
             shortcut: self.shortcut.clone(),
         }
     }
-}
-
-/// The keychain under the app's identity; the self-test keeps keys in memory instead.
-fn secret_store() -> Arc<dyn ide_secrets::SecretStore> {
-    if cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some() {
-        return Arc::new(ide_secrets::Memory::default());
-    }
-    Arc::new(ide_secrets::Keychain::of_app())
 }
 
 define_class!(
@@ -307,7 +322,7 @@ pub fn register(field: Rc<dyn DictationField>, text: &NSTextView, mic: &Mic, lin
         let target = hub.next;
         hub.next += 1;
         if hub.shortcut.is_empty() {
-            hub.shortcut = shortcut();
+            hub.shortcut = host().shortcut();
         }
         mic.set_field(isize::try_from(target).unwrap_or(-1));
         hub.places.insert(
@@ -344,10 +359,33 @@ pub fn menu_item(mtm: MainThreadMarker, key: &str) -> Retained<NSMenuItem> {
     item
 }
 
-/// The shortcut of the menu item, as macOS writes shortcuts.
-fn shortcut() -> String {
-    let (keymap, _) = ide_core::keymap::Keymap::load(&ide_core::keymap::Keymap::user_path());
-    keymap.key("dictation.toggle").map(written_shortcut).unwrap_or_default()
+/// The shortcut changed in the settings; the tooltips of fields registered from now on show it.
+pub fn shortcut_changed() {
+    with_hub(&state(), |hub| hub.shortcut.clear());
+}
+
+/// The menu action and its shortcut: the field with the focus starts or ends; without one, a recording elsewhere ends.
+pub fn toggle(mtm: MainThreadMarker) {
+    toggle_focused(mtm, Via::Menu);
+}
+
+/// What the menu action would do now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MenuState {
+    /// A dictation records, which the action would end.
+    pub recording: bool,
+    /// The action can run: a recording runs, or the field with the focus takes dictation.
+    pub enabled: bool,
+}
+
+/// What the menu action would do now.
+pub fn menu_state(mtm: MainThreadMarker) -> MenuState {
+    let state = state();
+    let recording = with_hub(&state, |hub| hub.desk.recording()).flatten().is_some();
+    MenuState {
+        recording,
+        enabled: recording || focused(&state, mtm).is_some(),
+    }
 }
 
 /// Esc in `view`: ends its recording without text and drops its transcriptions; whether it had any.
@@ -400,14 +438,13 @@ fn validate(mtm: MainThreadMarker, item: &NSMenuItem) -> bool {
     if item.action() != Some(sel!(ideToggleDictation:)) {
         return true;
     }
-    let state = state();
-    let recording = with_hub(&state, |hub| hub.desk.recording()).flatten();
-    item.setTitle(&ns(if recording.is_some() {
+    let MenuState { recording, enabled } = menu_state(mtm);
+    item.setTitle(&ns(if recording {
         t("Diktat beenden")
     } else {
         t("Diktat starten")
     }));
-    recording.is_some() || focused(&state, mtm).is_some()
+    enabled
 }
 
 /// A start or a stop for the field `target`.
@@ -455,7 +492,11 @@ fn begin(state: &State, target: Target, via: Via) {
         return;
     }
     let question = with_hub(state, |hub| {
-        let missing = hub.engine().missing_key();
+        // A key the keychain has not given yet is no missing key; the dictation reads it off the main thread.
+        let missing = hub
+            .engine()
+            .missing_key()
+            .filter(|provider| !hub.keys.pending(*provider));
         keys::question(missing, &mut hub.asked, engine::lowspeak_has_key)
     })
     .flatten();
@@ -498,6 +539,10 @@ fn run(state: &State, acts: Vec<Act>) {
             Act::Insert(target, text) => insert(state, target, &text),
             Act::Failed(target, failure) => note(state, target, describe(&failure), true),
             Act::NoSpeech(target) => note(state, target, t("Keine Sprache erkannt").to_string(), false),
+            Act::TooShort(target) if host().notes_too_short() => {
+                note(state, target, t("Keine Sprache erkannt").to_string(), false);
+            }
+            Act::TooShort(target) => show(state, target),
             Act::LimitReached(target) => {
                 note(
                     state,
@@ -655,8 +700,7 @@ fn texts() -> &'static Texts {
 fn describe(failure: &Failure) -> String {
     match failure {
         Failure::Microphone(StartError::PermissionDenied) => tf(
-            "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & \
-             Sicherheit > Mikrofon.",
+            "{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon.",
             &[&ide_core::identity::identity().name],
         ),
         Failure::Transcription(TranscriptionError::NoApiKey(provider)) => tf(
@@ -674,14 +718,43 @@ fn describe(failure: &Failure) -> String {
     }
 }
 
-/// The app's dictation keys, for the settings.
+/// The app's dictation keys; `None` while the hub is in use further up.
+fn keys() -> Option<Arc<keys::Keys>> {
+    with_hub(&state(), |hub| Arc::clone(&hub.keys))
+}
+
+/// Whether the app keeps a key for `provider`, for the settings.
 pub fn has_key(provider: ApiProvider) -> bool {
-    with_hub(&state(), |hub| hub.keys.has(provider)).unwrap_or(false)
+    keys().is_some_and(|keys| keys.has(provider))
+}
+
+/// Whether the keychain has not answered for the key of `provider` yet; asks it, without waiting.
+pub fn key_loading(provider: ApiProvider) -> bool {
+    keys().is_some_and(|keys| keys.pending(provider))
+}
+
+/// Calls `then` on the main thread once the keychain answered for the key of `provider`, also when asked several times
+/// meanwhile.
+pub fn when_key_loaded(provider: ApiProvider, then: impl FnOnce() + 'static) {
+    let state = state();
+    let Some(keys) = with_hub(&state, |hub| Arc::clone(&hub.keys)) else {
+        return;
+    };
+    if state.awaited.borrow_mut().insert(provider, Box::new(then)).is_none() {
+        keys.when_known(provider, move || main_soon(move || key_loaded(provider)));
+    }
+}
+
+fn key_loaded(provider: ApiProvider) {
+    let then = state().awaited.borrow_mut().remove(&provider);
+    if let Some(then) = then {
+        then();
+    }
 }
 
 /// Asks for a key for `provider` and keeps it.
 pub fn enter_key(provider: ApiProvider) {
-    if let Some(keys) = with_hub(&state(), |hub| Arc::clone(&hub.keys)) {
+    if let Some(keys) = keys() {
         ask::enter(provider, &keys, None);
     }
 }
@@ -693,14 +766,14 @@ pub fn lowspeak_has_key(provider: ApiProvider) -> bool {
 
 /// Offers to take Lowspeak's key for `provider` over, or to enter one instead.
 pub fn take_over_key(provider: ApiProvider) {
-    if let Some(keys) = with_hub(&state(), |hub| Arc::clone(&hub.keys)) {
+    if let Some(keys) = keys() {
         ask::ask(keys::Question::TakeOver(provider), &keys);
     }
 }
 
 /// Deletes the app's key for `provider` from the keychain.
-pub fn remove_key(provider: ApiProvider) -> Result<(), keys::KeyError> {
-    with_hub(&state(), |hub| hub.keys.remove(provider)).unwrap_or(Err(keys::KeyError::Busy))
+pub fn remove_key(provider: ApiProvider) -> Result<(), KeyError> {
+    keys().map_or(Err(KeyError::Busy), |keys| keys.remove(provider))
 }
 
 /// Lowspeak's choices as its menu left them, for the settings to offer taking them over.

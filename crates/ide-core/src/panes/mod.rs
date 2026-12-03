@@ -1,8 +1,9 @@
 //! The panes of a window tab as a tree without a window (E98, E145): parts side by side or one above the other,
 //! nested as deep as the user splits, each holding documents behind one another with one of them in front, the pane
 //! commands act on, the one that fills the tab for now, and the rules of splitting, closing and moving documents. The
-//! app's views mirror it, keyed by the ids it hands out; `D` is the id of a document.
+//! app's views mirror it, keyed by the ids it hands out; `D` is the id of a document, such as a terminal's session.
 
+pub mod layout;
 mod stored;
 #[cfg(test)]
 mod tests;

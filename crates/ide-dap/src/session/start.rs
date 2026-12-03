@@ -48,20 +48,34 @@ pub(super) fn connect(inner: &Arc<Inner>, adapter: Adapter) -> io::Result<()> {
                 }
             }
             stop::watch_adapter(inner, process);
-            Connection::start(reader, writer, handler, &name, record)?
+            Connection::start(reader, writer, handler, &name, record, inner.there.clone())?
         }
-        Transport::Streams(reader, writer) => Connection::start(reader, writer, handler, &name, record)?,
+        Transport::There { command, listens } => {
+            let (process, (reader, writer), socket) = super::there::spawn(inner, command, listens)?;
+            {
+                let mut shared = inner.lock();
+                shared.adapter = Some(process);
+                if let Some(socket) = socket {
+                    shared.reach = Reach::There(socket);
+                }
+            }
+            stop::watch_adapter(inner, process);
+            Connection::start(reader, writer, handler, &name, record, inner.there.clone())?
+        }
+        Transport::Streams(reader, writer) => {
+            Connection::start(reader, writer, handler, &name, record, inner.there.clone())?
+        }
         #[cfg(any(test, feature = "testing"))]
         Transport::Fake(script) => {
             let (reader, writer) = fake::start(*script)?;
-            Connection::start(reader, writer, handler, &name, record)?
+            Connection::start(reader, writer, handler, &name, record, inner.there.clone())?
         }
     };
     inner.lock().connection = Some(connection);
     Ok(())
 }
 
-type Streams = (ProcessId, Box<dyn Read + Send>, Box<dyn Write + Send>);
+pub(super) type Streams = (ProcessId, Box<dyn Read + Send>, Box<dyn Write + Send>);
 
 /// Starts the adapter process through the supervisor and returns the streams it speaks on.
 fn spawn(
@@ -129,8 +143,10 @@ pub(crate) fn dial(port: u16, alive: impl Fn() -> bool) -> io::Result<TcpStream>
     }
 }
 
-/// The arguments of `initialize`, as a client that runs programs in its own terminal tabs and takes child sessions.
+/// The arguments of `initialize`, as a client that runs programs in its own terminal tabs and takes child sessions;
+/// a program on a server runs in the adapter's console, as no terminal tab here would start it there.
 fn initialize_arguments(inner: &Inner) -> Value {
+    let terminals = inner.there.is_none();
     json!({
         "clientID": ide_product::COMMAND,
         "clientName": ide_product::NAME,
@@ -141,7 +157,7 @@ fn initialize_arguments(inner: &Inner) -> Value {
         "pathFormat": "path",
         "supportsVariableType": true,
         "supportsVariablePaging": false,
-        "supportsRunInTerminalRequest": true,
+        "supportsRunInTerminalRequest": terminals,
         "supportsStartDebuggingRequest": true,
         "supportsInvalidatedEvent": true,
         "supportsProgressReporting": false,

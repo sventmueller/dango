@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adreça després d’iniciar la sessió";
 "Agenten" = "Agents";
 "Agenten verwalten …" = "Gestiona els agents…";
-"Aktivität" = "Activitat";
 "Aktualisieren" = "Actualitza";
 "Alle meine Projekte" = "Tots els meus projectes";
 "Alle {} Zeilen zeigen" = "Mostra les {} línies";
@@ -235,7 +234,6 @@
 "Gedacht" = "Ha pensat";
 "Gedacht · {}" = "Ha pensat · {}";
 "Gedächtnis und Anweisungen" = "Memòria i instruccions";
-"Gerade läuft nichts." = "Ara no s’executa res.";
 "Gestoppt" = "Aturat";
 "Gestoppt in der Aktivität" = "Aturat a Activitat";
 "Gestoppt mit Esc" = "Aturat amb Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Programa en aquest Mac";
 "Projekt" = "Projecte";
 "Projekt (.mcp.json)" = "Projecte (.mcp.json)";
-"Prozesse" = "Processos";
 "Prüfen" = "Revisa";
 "Reasoning: {}" = "Pensament: {}";
 "Regel" = "Regla";

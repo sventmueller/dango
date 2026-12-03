@@ -1,0 +1,26 @@
+/* European Portuguese interface texts; the keys are the German texts in the code. */
+"API-Schlüssel für {}" = "Chave da API para {}";
+"Abgebrochen" = "Cancelado";
+"Das Diktat ist gerade beschäftigt." = "O ditado está ocupado neste momento.";
+"Das Feld des Diktats ist nicht mehr offen. Der Text liegt in der Zwischenablage." = "O campo do ditado já não está aberto. O texto está no clipboard.";
+"Das ist kein Schlüssel von OpenAI (sk-…) oder Groq (gsk_…)." = "Esta não é uma chave da OpenAI (sk-…) nem do Groq (gsk_…).";
+"Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "O modelo local não está instalado. Descarregue-o em Definições, em Ditado.";
+"Die Aufnahme hat ihre Höchstdauer erreicht." = "A gravação atingiu a duração máxima.";
+"Diktat beenden" = "Parar ditado";
+"Diktat starten" = "Iniciar ditado";
+"Höre zu …" = "A ouvir…";
+"Kein API-Schlüssel für {}. Trage ihn in den Einstellungen unter Diktat ein." = "Nenhuma chave da API para {}. Introduza uma em Definições, em Ditado.";
+"Keine Sprache erkannt" = "Nenhuma fala reconhecida";
+"Lowspeak hat einen Schlüssel für {}. Für {} übernehmen?" = "O Lowspeak tem uma chave para {}. Usá-la também para {}?";
+"Lowspeak hat keinen Schlüssel mehr." = "O Lowspeak já não tem uma chave.";
+"Lowspeak meldet: {}" = "O Lowspeak indica: {}";
+"Lowspeak transkribiert online mit {}. {} braucht dafür einen eigenen Schlüssel und legt ihn im Schlüsselbund ab." = "O Lowspeak transcreve online com {}. {} precisa de uma chave própria para isso e guarda-a no Porta-chaves.";
+"Lowspeaks Schlüssel ließ sich nicht lesen. Gib den Schlüssel selbst ein." = "Não foi possível ler a chave do Lowspeak. Introduza a chave.";
+"Nicht jetzt" = "Agora não";
+"Selbst eingeben …" = "Introduzir manualmente…";
+"Sichern" = "Guardar";
+"Transkribiere …" = "A transcrever…";
+"{} bietet {} nicht mehr an. Wähle in den Einstellungen unter Diktat ein anderes Modell." = "{} já não oferece {}. Escolha outro modelo em Definições, em Ditado.";
+"{} hat keinen Zugriff auf das Mikrofon. Erlaube ihn in den Systemeinstellungen unter Datenschutz & Sicherheit > Mikrofon." = "{} não tem acesso ao microfone. Permita-o em Definições do Sistema > Privacidade e segurança > Microfone.";
+"{} liest ihn dafür einmal, und macOS fragt nach. Wähle dort „Erlauben“, nicht „Immer erlauben“: So bleibt Lowspeaks Eintrag, wie er ist. {} legt den Schlüssel in einem eigenen Eintrag ab." = "{} lê-a uma vez para isso, e o macOS pergunta antes. Escolha “Permitir”, não “Permitir sempre”: assim o item do Lowspeak fica como está. {} guarda a chave num item próprio.";
+"Übernehmen" = "Usar chave";

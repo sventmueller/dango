@@ -2,13 +2,16 @@
 //! leave the user's index, HEAD, branches and stash alone.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::diff::{FileDiff, diff_args, parse};
 use crate::error::{Error, Result};
 use crate::id::CommitId;
+use crate::neutral::Policy;
 use crate::path::{bytes, from_bytes, nul_fields, relative};
 use crate::run::{Call, Git, Output};
+
+use super::disk::{Disk, Entry, TemporaryIndex};
 
 /// A working tree checkpoints are taken of, with the git folder that keeps them.
 #[derive(Debug, Clone)]
@@ -24,6 +27,8 @@ pub(super) struct Space {
     pub(super) keeps_index: bool,
     /// Whether this is a repository with a HEAD and an index of the user's.
     pub(super) repository: bool,
+    /// How git treats the repository.
+    pub(super) policy: Policy,
 }
 
 /// The state of the working tree at one moment.
@@ -46,29 +51,21 @@ pub(super) struct Parts {
     pub(super) after: Option<String>,
 }
 
-/// An index file of one snapshot's own, in a folder of its own that goes with its lock file when dropped.
-struct TemporaryIndex {
-    path: PathBuf,
-    _dir: ide_process::private_dir::PrivateDir,
-}
-
-impl TemporaryIndex {
-    fn new() -> Result<TemporaryIndex> {
-        let dir = ide_process::private_dir::PrivateDir::new("ide-git-index")?;
-        Ok(TemporaryIndex {
-            path: dir.path().join("index"),
-            _dir: dir,
-        })
-    }
-}
-
 impl Space {
+    /// Where the working tree and its git folder are: on this Mac, or on the server git runs on.
+    pub(super) fn disk(&self) -> Disk {
+        match self.git.server() {
+            Some(server) => Disk::There(server.clone()),
+            None => Disk::Here,
+        }
+    }
+
     pub(super) fn call<I, S>(&self, args: I) -> Call<'_>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        Call::new(&self.root, args).envs(&self.env)
+        Call::new(&self.root, args, self.policy).envs(&self.env)
     }
 
     fn indexed<'a, I, S>(&'a self, index: &TemporaryIndex, args: I) -> Call<'a>
@@ -76,7 +73,7 @@ impl Space {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        self.call(args).env("GIT_INDEX_FILE", &index.path)
+        self.call(args).env("GIT_INDEX_FILE", index.path())
     }
 
     fn ok(&self, call: Call<'_>) -> Result<Output> {
@@ -86,29 +83,34 @@ impl Space {
     /// The working tree as it is: tracked files with their changes and untracked files that are not ignored, except
     /// those larger than `max_file_size`, which are listed as skipped.
     pub(super) fn snapshot(&self, max_file_size: u64) -> Result<Snapshot> {
-        let temporary = TemporaryIndex::new()?;
-        if self.index.exists() {
-            std::fs::copy(&self.index, &temporary.path)?;
-        }
+        let disk = self.disk();
+        let temporary = disk.temporary_index(&self.index, true)?;
         self.ok(self.indexed(&temporary, ["add", "--update"]))?;
         let others = self.ok(self.indexed(&temporary, ["ls-files", "-z", "--others", "--exclude-standard"]))?;
         let mut added = Vec::new();
         let mut skipped = Vec::new();
+        let mut candidates = Vec::new();
         for field in nul_fields(&others.stdout) {
-            let path = from_bytes(field);
             // A folder with a repository of its own is listed with a slash and not looked into.
             if field.ends_with(b"/") {
-                skipped.push(path);
-                continue;
+                skipped.push(from_bytes(field));
+            } else {
+                candidates.push(from_bytes(field));
             }
-            match std::fs::symlink_metadata(self.root.join(&path)) {
-                Ok(meta) if meta.file_type().is_symlink() || (meta.is_file() && meta.len() <= max_file_size) => {
-                    added.extend_from_slice(field);
-                    added.push(0);
+        }
+        let entries = disk.entries(&self.root, &candidates)?;
+        for (path, entry) in candidates.into_iter().zip(entries) {
+            match entry {
+                Some(Entry::Link) => {}
+                Some(Entry::File(size)) if size <= max_file_size => {}
+                Some(_) => {
+                    skipped.push(path);
+                    continue;
                 }
-                Ok(_) => skipped.push(path),
-                Err(_) => {}
+                None => continue,
             }
+            added.extend_from_slice(bytes(&path));
+            added.push(0);
         }
         if !added.is_empty() {
             let call = self.indexed(&temporary, ["update-index", "--add", "--remove", "-z", "--stdin"]);
@@ -116,9 +118,7 @@ impl Space {
         }
         let worktree = self.ok(self.indexed(&temporary, ["write-tree"]))?.text();
         if self.keeps_index {
-            let replacement = self.index.with_extension("next");
-            std::fs::copy(&temporary.path, &replacement)?;
-            std::fs::rename(&replacement, &self.index)?;
+            disk.replace_index(&temporary, &self.index)?;
         }
         let index = if self.repository { self.index_tree()? } else { None };
         Ok(Snapshot {
@@ -130,10 +130,7 @@ impl Space {
 
     /// The user's index as a tree, from a copy; `None` while it holds conflicts, which no tree can.
     fn index_tree(&self) -> Result<Option<String>> {
-        let temporary = TemporaryIndex::new()?;
-        if self.index.exists() {
-            std::fs::copy(&self.index, &temporary.path)?;
-        }
+        let temporary = self.disk().temporary_index(&self.index, true)?;
         let output = self.git.run(self.indexed(&temporary, ["write-tree"]))?;
         Ok((output.code == 0).then(|| output.text()))
     }
@@ -154,7 +151,7 @@ impl Space {
             info.extend_from_slice(bytes(&path));
             info.push(0);
         }
-        let temporary = TemporaryIndex::new()?;
+        let temporary = self.disk().temporary_index(&self.index, false)?;
         self.ok(self
             .indexed(&temporary, ["update-index", "-z", "--index-info"])
             .input(info))?;
@@ -295,7 +292,7 @@ impl Space {
         if paths.is_empty() {
             return Ok(());
         }
-        let temporary = TemporaryIndex::new()?;
+        let temporary = self.disk().temporary_index(&self.index, false)?;
         self.ok(self.indexed(&temporary, ["read-tree", tree]))?;
         let mut input = Vec::new();
         for path in paths {
@@ -351,21 +348,8 @@ impl Space {
         Ok(())
     }
 
-    /// Removes `path` from the working tree, and the folders it leaves empty.
-    pub(super) fn remove(&self, path: &Path) -> Result<()> {
-        let full = self.root.join(path);
-        match std::fs::remove_file(&full) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error.into()),
-        }
-        let mut dir = full.parent();
-        while let Some(current) = dir {
-            if current == self.root || !current.starts_with(&self.root) || std::fs::remove_dir(current).is_err() {
-                break;
-            }
-            dir = current.parent();
-        }
-        Ok(())
+    /// Removes `paths` from the working tree, and the folders they leave empty.
+    pub(super) fn remove(&self, paths: &[PathBuf]) -> Result<()> {
+        self.disk().remove(&self.root, paths)
     }
 }

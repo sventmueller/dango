@@ -551,6 +551,11 @@ impl AgentTab {
         if refresh.plans {
             crate::plan::refresh_plan_docs(self, &cx);
         }
+        if refresh.tool_ended
+            && let Some(controller) = self.controller()
+        {
+            crate::host::host().tool_ended(controller.id(), &self.cwd);
+        }
         self.plan_plus.moved(self);
         if before != now {
             self.attention.status_moved(self, before, now);

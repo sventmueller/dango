@@ -53,6 +53,8 @@ pub enum Command {
     Rename,
     /// Move the row to the Trash.
     Trash,
+    /// Delete the row on the server of a remote workspace, which has no Trash.
+    Delete,
 }
 
 /// A line of the context menu.
@@ -111,6 +113,8 @@ pub enum Effect {
     Copy(String),
     /// Move the paths to the Trash.
     MoveToTrash(Vec<PathBuf>),
+    /// Delete the paths on the server once the user confirms, as [`Model::delete_question`] asks.
+    Delete(Vec<PathBuf>),
     /// Ask for a name, prefilled with `current`, under `title`.
     AskName {
         /// What the name is for.
@@ -152,6 +156,9 @@ pub struct Model {
     clicked: Option<PathBuf>,
     /// Every selected row when the menu opened on one of several selected rows, as in the Finder; empty otherwise.
     selection: Vec<PathBuf>,
+    /// The folder is the copy of a remote workspace, whose files are made, renamed and deleted on the server, which
+    /// has no Trash (E211).
+    remote: bool,
 }
 
 impl Model {
@@ -162,7 +169,19 @@ impl Model {
             rows: HashMap::new(),
             clicked: None,
             selection: Vec::new(),
+            remote: false,
         }
+    }
+
+    /// Makes the panel's folder the copy of a remote workspace, whose files are deleted there and not moved to a
+    /// Trash, or one of this Mac again.
+    pub fn set_remote(&mut self, remote: bool) {
+        self.remote = remote;
+    }
+
+    /// Whether the panel's folder is the copy of a remote workspace.
+    pub fn remote(&self) -> bool {
+        self.remote
     }
 
     /// What the tree last read of `path`.
@@ -225,7 +244,11 @@ impl Model {
             item(t("Relativen Pfad kopieren"), Command::CopyRelativePath, true),
             MenuEntry::Separator,
             item(t("Umbenennen …"), Command::Rename, row && !several),
-            item(t("In den Papierkorb legen"), Command::Trash, row),
+            if self.remote {
+                item(t("Löschen …"), Command::Delete, row)
+            } else {
+                item(t("In den Papierkorb legen"), Command::Trash, row)
+            },
         ];
         if file && path.is_some_and(is_page) {
             entries.insert(1, item(t("Im Browser-Tab öffnen"), Command::OpenInBrowserTab, true));
@@ -267,6 +290,27 @@ impl Model {
                 title: t("Umbenennen"),
             },
             Command::Trash => Effect::MoveToTrash(outermost(targets)),
+            Command::Delete => Effect::Delete(outermost(targets)),
+        })
+    }
+
+    /// The question before deleting `paths` on a server, which has no Trash, and what it adds.
+    pub fn delete_question(paths: &[PathBuf]) -> (String, &'static str) {
+        let question = match paths {
+            [one] => tf("„{}“ auf dem Server löschen?", &[&file_name(one)]),
+            several => tf("{} Objekte auf dem Server löschen?", &[&several.len().to_string()]),
+        };
+        (
+            question,
+            t("Dort gibt es keinen Papierkorb; das Löschen lässt sich nicht widerrufen."),
+        )
+    }
+
+    /// What follows deleting `path` on the server: only a failure is said.
+    pub fn deleted(path: &Path, result: io::Result<()>) -> Option<Effect> {
+        result.err().map(|error| Effect::Fail {
+            message: tf("„{}“ wurde nicht gelöscht.", &[&file_name(path)]),
+            detail: error.explain(),
         })
     }
 
@@ -598,6 +642,36 @@ mod tests {
             MenuEntry::Item { command, enabled, .. } if *command == wanted => Some(*enabled),
             _ => None,
         })
+    }
+
+    #[test]
+    fn a_remote_copy_deletes_there_after_a_question_instead_of_trashing() {
+        let mut model = model();
+        model.set_remote(true);
+        let entries = model.open_menu(Some(Path::new("/p/a.rs")), Some(Kind::File), &[]);
+        for command in [Command::NewFile, Command::NewFolder, Command::Rename, Command::Delete] {
+            assert_eq!(enabled(&entries, command), Some(true), "{command:?}");
+        }
+        assert_eq!(enabled(&entries, Command::Trash), None);
+        assert_eq!(
+            model.command(Command::Delete, Some(Kind::File)),
+            Some(Effect::Delete(vec![PathBuf::from("/p/a.rs")]))
+        );
+        let (one, why) = Model::delete_question(&[PathBuf::from("/p/a.rs")]);
+        assert!(one.contains("a.rs") && !why.is_empty());
+        let (several, _) = Model::delete_question(&[PathBuf::from("/p/a"), PathBuf::from("/p/b")]);
+        assert!(several.contains('2'));
+        assert!(Model::deleted(Path::new("/p/a.rs"), Ok(())).is_none());
+        let entries = model.open_menu(None, None, &[]);
+        assert_eq!(
+            enabled(&entries, Command::Delete),
+            Some(false),
+            "the folder itself stays"
+        );
+        model.set_remote(false);
+        let entries = model.open_menu(Some(Path::new("/p/a.rs")), Some(Kind::File), &[]);
+        assert_eq!(enabled(&entries, Command::Delete), None);
+        assert_eq!(enabled(&entries, Command::Trash), Some(true));
     }
 
     #[test]

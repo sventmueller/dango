@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adresse après la connexion";
 "Agenten" = "Agents";
 "Agenten verwalten …" = "Gérer les agents…";
-"Aktivität" = "Activité";
 "Aktualisieren" = "Actualiser";
 "Alle meine Projekte" = "Tous mes projets";
 "Alle {} Zeilen zeigen" = "Afficher les {} lignes";
@@ -235,7 +234,6 @@
 "Gedacht" = "A réfléchi";
 "Gedacht · {}" = "A réfléchi · {}";
 "Gedächtnis und Anweisungen" = "Mémoire et instructions";
-"Gerade läuft nichts." = "Rien n’est en cours.";
 "Gestoppt" = "Arrêté";
 "Gestoppt in der Aktivität" = "Arrêté dans Activité";
 "Gestoppt mit Esc" = "Arrêté avec Échap";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Programme sur ce Mac";
 "Projekt" = "Projet";
 "Projekt (.mcp.json)" = "Projet (.mcp.json)";
-"Prozesse" = "Processus";
 "Prüfen" = "Relire";
 "Reasoning: {}" = "Réflexion : {}";
 "Regel" = "Règle";

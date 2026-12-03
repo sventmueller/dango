@@ -1,0 +1,13 @@
+/* Danish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuller";
+"Alle einklappen" = "Fold alle ind";
+"Daneben öffnen" = "Åbn ved siden af";
+"Darunter öffnen" = "Åbn nedenunder";
+"Dateien" = "Arkiver";
+"Im Bereich {}: {}" = "I rude {}: {}";
+"In neuem Tab öffnen" = "Åbn i ny fane";
+"Leerer Bereich" = "Tom rude";
+"Neue Datei …" = "Nyt arkiv…";
+"Neuer Ordner …" = "Ny mappe…";
+"OK" = "OK";
+"Löschen" = "Slet";

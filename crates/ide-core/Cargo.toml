@@ -1,6 +1,6 @@
 [package]
 name = "ide-core"
-version.workspace = true
+version = "1.0.0"
 description = "Identity, folders, settings, shortcuts, worker threads, main-thread hops, the login shell's environment and the process table, without a window"
 edition.workspace = true
 rust-version.workspace = true

@@ -329,3 +329,125 @@ fn renaming_or_deleting_a_symlink_acts_on_the_link_and_keeps_its_target() {
     assert_eq!(read(&dir.join("target.rs")), "target\n");
     assert_eq!(read(&outside.join("away.rs")), "away\n");
 }
+
+/// A server that keeps its files in the folder itself and notes every change it was asked for.
+struct Server {
+    lane: ide_core::lane::Lane,
+    log: std::sync::Mutex<Vec<String>>,
+}
+
+impl Server {
+    fn note(&self, what: String) {
+        self.log.lock().unwrap().push(what);
+    }
+}
+
+fn name(path: &Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+impl Store for Server {
+    fn lane(&self) -> &ide_core::lane::Lane {
+        &self.lane
+    }
+
+    fn write(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        _expected: Option<ide_document::Checksum>,
+    ) -> Result<(), ide_document::StoreError> {
+        self.note(format!("write {}", name(path)));
+        Ok(std::fs::write(path, bytes)?)
+    }
+
+    fn create(&self, path: &Path, new: New<'_>) -> std::io::Result<()> {
+        self.note(format!("create {}", name(path)));
+        match new {
+            New::Folder => std::fs::create_dir(path),
+            New::File(bytes) => std::fs::write(path, bytes),
+        }
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        self.note(format!("rename {} {}", name(from), name(to)));
+        std::fs::rename(from, to)
+    }
+
+    fn delete(&self, path: &Path) -> std::io::Result<()> {
+        self.note(format!("delete {}", name(path)));
+        std::fs::remove_file(path)
+    }
+
+    fn holds(&self, path: &Path) -> bool {
+        path.exists()
+    }
+}
+
+/// Editors of a remote workspace's copy, whose files change only on its server.
+struct Remote {
+    mock: Mock,
+    server: Arc<Server>,
+}
+
+impl Editors for Remote {
+    fn version(&self, path: &Path) -> Option<i32> {
+        self.mock.version(path)
+    }
+
+    fn edit(&mut self, path: &Path, edits: &[TextEdit]) -> Option<Result<(), StepError>> {
+        self.mock.edit(path, edits)
+    }
+
+    fn moved(&mut self, from: &Path, to: &Path) {
+        self.mock.moved(from, to);
+    }
+
+    fn trash(&mut self, path: &Path) -> Result<(), StepError> {
+        panic!("{} went to the Trash, which a server has none of", path.display());
+    }
+
+    fn store(&self, _path: &Path) -> Option<Arc<dyn Store>> {
+        Some(self.server.clone())
+    }
+}
+
+#[test]
+fn in_a_remote_copy_every_file_change_goes_through_its_server() {
+    let dir = scratch("remote");
+    let (closed, moved) = (dir.join("closed.rs"), dir.join("moved.rs"));
+    std::fs::write(&closed, "old\n").unwrap();
+    let (made, gone) = (dir.join("new/deep/made.rs"), dir.join("gone.rs"));
+    std::fs::write(&gone, "").unwrap();
+    let mut editors = Remote {
+        mock: Mock::default(),
+        server: Arc::new(Server {
+            lane: ide_core::lane::Lane::new("test-remote-edits", 1, 8),
+            log: std::sync::Mutex::new(Vec::new()),
+        }),
+    };
+    let delete = DocumentChangeOperation::Op(ResourceOp::Delete(lsp_types::DeleteFile {
+        uri: uri(&gone),
+        options: None,
+    }));
+    let edit = operations(vec![
+        change(&closed, None, vec![replace(0, 3, "new")]),
+        rename(&closed, &moved),
+        create(&made),
+        delete,
+    ]);
+    apply(dir.path(), &edit, &mut editors).unwrap();
+    assert_eq!(read(&moved), "new\n");
+    assert!(made.is_file() && !gone.exists());
+    assert_eq!(
+        *editors.server.log.lock().unwrap(),
+        [
+            "write closed.rs",
+            "rename closed.rs moved.rs",
+            "create new",
+            "create deep",
+            "create made.rs",
+            "delete gone.rs",
+        ]
+    );
+}

@@ -75,7 +75,7 @@ fn a_secret_only_in_unstaged_changes_is_found_with_its_file_and_line() {
         return;
     };
     scratch.repository("r", &[("config.env", "one\ntwo\nthree\n")]);
-    let repository = git.discover(&scratch.path("r")).unwrap();
+    let repository = git.discover(&scratch.path("r"), ide_git::Policy::Trusted).unwrap();
     assert!(matches!(repository.scan_staged().unwrap(), ide_git::SecretScan::Clean));
     write(
         repository.root(),
@@ -109,7 +109,7 @@ fn the_checked_text_stays_as_checked_when_the_file_changes_after() {
         return;
     };
     scratch.repository("r", &[("a.txt", "a\n")]);
-    let repository = git.discover(&scratch.path("r")).unwrap();
+    let repository = git.discover(&scratch.path("r"), ide_git::Policy::Trusted).unwrap();
     write(repository.root(), "a.txt", "checked line\n");
     let request = repository.message_request().unwrap();
     let built = request.text().to_string();

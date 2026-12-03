@@ -198,7 +198,7 @@ impl SearchPanel {
                 .ivars()
                 .controller
                 .load()
-                .map(|controller| crate::editor::unsaved_texts(controller.context(), &root))
+                .map(|controller| crate::editor::unsaved_texts(controller.context().editor(), &root))
                 .unwrap_or_default(),
             root,
             options,
@@ -444,9 +444,17 @@ impl SearchPanel {
         let Some(controller) = self.ivars().controller.load() else {
             return;
         };
+        // A remote workspace's closed files change on its server (E211).
+        let store = crate::window::remote_of(&controller).map(|remote| remote.store());
         let with = views.replace.stringValue().to_string();
         let id = self.ivars().id;
-        replace::replace(controller.context(), files, self.options(), with, only, move |done| {
+        let how = replace::How {
+            options: self.options(),
+            with,
+            only,
+            store,
+        };
+        replace::replace(controller.context(), files, how, move |done| {
             if let Some(panel) = panel(crate::context::app().search_panels(), id) {
                 panel.replaced(&done);
             }

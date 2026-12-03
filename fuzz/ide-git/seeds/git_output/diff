@@ -1,0 +1,32 @@
+diff --git a/a.txt b/b.txt
+similarity index 100%
+rename from a.txt
+rename to b.txt
+diff --git a/name with spaces.txt b/name with spaces.txt
+index b77b4eb..4482a09 100644
+--- a/name with spaces.txt	
++++ b/name with spaces.txt	
+@@ -1,2 +1,3 @@
+ x
+ y
++changed
+diff --git a/src/main.rs b/src/main.rs
+index 1b7c1e7..e2f19a2 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,3 +1,4 @@
+ fn main() {
+-    println!("hi");
++    println!("hello");
+ }
++// end
+diff --git a/a.txt b/a.txt
+index 4cb29ea..fa220f8 100644
+--- a/a.txt
++++ b/a.txt
+@@ -1,3 +1,5 @@
++zero
+ one
+ two
+ three
++four

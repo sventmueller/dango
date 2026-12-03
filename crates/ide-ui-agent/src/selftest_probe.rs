@@ -6,13 +6,14 @@
 )]
 use super::*;
 
-pub use super::activity::{activity_lines, activity_updated_in_place, activity_view, press_activity};
-
 pub use ide_session::stand_in::{
     set_test_codex, set_test_launch, set_test_opencode, set_test_program as set_test_claude, set_test_register,
 };
 
 pub use super::rewind_actions::{alerts_seen, answer_alerts};
+
+#[cfg(feature = "checkpoints")]
+pub use super::checkpoint::{checkpoint_folder, finish_folder_checkpoint, forget_folder_checkpoints, rewind_folder};
 
 pub use super::cards::window_name;
 

@@ -106,7 +106,7 @@ fn place(
 fn side(mtm: MainThreadMarker, notes: &NSStackView, hint: &str) -> Retained<NSView> {
     let side = NSView::new(mtm);
     let scroll = NSScrollView::new(mtm);
-    let document = crate::agent_panel::flipped(mtm);
+    let document = ide_ui_common::util::flipped(mtm);
     scroll.setDocumentView(Some(&document));
     scroll.setHasVerticalScroller(true);
     scroll.setDrawsBackground(false);

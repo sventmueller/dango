@@ -1,0 +1,20 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Agent" = "เอเจนต์";
+"Agent-Befehl" = "คำสั่งของเอเจนต์";
+"Aktivität" = "กิจกรรม";
+"Debug-Adapter" = "อะแดปเตอร์ดีบัก";
+"Dev-Server" = "เซิร์ฟเวอร์ Dev";
+"Gerade läuft nichts." = "ไม่มีสิ่งใดทำงานอยู่";
+"Git" = "Git";
+"Prüfstation" = "ด่านตรวจ";
+"Sprachserver" = "เซิร์ฟเวอร์ภาษา";
+"Stopp" = "หยุด";
+"Terminal" = "เทอร์มินัล";
+"Test" = "การทดสอบ";
+"Was gerade läuft: {}" = "สิ่งที่กำลังทำงาน: {}";
+"Werkzeug" = "เครื่องมือ";
+"Zeigen" = "แสดง";
+"{} h" = "{} ชม.";
+"{} min" = "{} นาที";
+"{} s" = "{} วินาที";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -26,7 +26,7 @@ const FILE_GOAL: f64 = 50.0;
 /// The line coverage, in percent to one decimal, that `cargo test` alone reaches in the app crate's `src/` outside its
 /// self-test, whose logic otherwise only the window self-tests run. A ratchet held like the others: `--check` fails
 /// below it and names the value to raise it to above it.
-const APP_UNIT_FLOOR: f64 = 15.2;
+const APP_UNIT_FLOOR: f64 = 17.2;
 
 /// Where the profiles of `cargo test` wait while the self-test alone is reported.
 const UNIT_PROFILES: &str = "unit-profiles";
@@ -35,8 +35,10 @@ const UNIT_PROFILES: &str = "unit-profiles";
 /// cold, while `inlay-hints` reaches most of its code on a fixture.
 const NOT_MEASURED: &[&str] = &["inlay-repo"];
 
-/// Folders under a counted source folder whose files are not counted.
-const NOT_COUNTED: &[&str] = &["tests", "benches", "examples", "fuzz"];
+/// Folders under a counted source folder whose files are not counted. `off` holds what a crate builds in place of its
+/// features when they are off, as Tapa builds `ide-ui-editor`; the workspace's build, which the run instruments, turns
+/// them on.
+const NOT_COUNTED: &[&str] = &["tests", "benches", "examples", "fuzz", "off"];
 
 /// What one counted file's lines came to.
 #[derive(Clone, Debug, PartialEq)]
@@ -825,10 +827,19 @@ mod tests {
     #[test]
     fn files_group_by_crate_and_app_folder() {
         assert_eq!(group("crates/ide-git/src/lib.rs"), "crates/ide-git");
-        assert_eq!(group("src/editor/mod.rs"), "src/editor");
+        assert_eq!(group("src/window/mod.rs"), "src/window");
         assert_eq!(group("src/selftest/git/stash.rs"), "src/selftest");
         assert_eq!(group("src/menu.rs"), "src");
         assert_eq!(group("xtask/src/main.rs"), "xtask");
+    }
+
+    #[test]
+    fn the_stand_ins_a_crate_builds_without_its_features_are_not_counted() {
+        let src = Path::new("crates/ide-ui-editor/src");
+        assert!(!is_counted(src, &src.join("off/lsp.rs")));
+        assert!(!is_counted(src, &src.join("tests/a.rs")));
+        assert!(is_counted(src, &src.join("lsp.rs")));
+        assert!(is_counted(src, &src.join("offset/a.rs")));
     }
 
     #[test]

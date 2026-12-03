@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "変更はすぐに反映されます。";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP経由ではサーバにサインインできません。";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP経由ではサーバに再接続できません。";
+"Eigener Agent" = "内蔵エージェント";

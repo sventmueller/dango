@@ -34,7 +34,7 @@ pub(crate) fn run() {
 
 fn repository(git: &Git, root: &Path) -> Result<Repository, String> {
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let repo = git.init(root).map_err(|e| e.to_string())?;
+    let repo = git.init(root, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
         "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n",

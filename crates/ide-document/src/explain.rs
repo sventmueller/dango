@@ -11,6 +11,8 @@ impl Explain for ReadOnly {
             ReadOnly::Binary => t("Die Datei enthält Binärdaten und wird nie gesichert."),
             ReadOnly::Undecodable => t("Die Kodierung der Datei ist unbekannt; sie wird nie gesichert."),
             ReadOnly::Protected => t("Die Datei ist schreibgeschützt."),
+            ReadOnly::Copy => t("Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen."),
+            ReadOnly::ProtectedThere => t("Die Datei ist auf dem Server schreibgeschützt."),
             ReadOnly::Requested => t("Das Dokument ist schreibgeschützt."),
         }
         .to_string()

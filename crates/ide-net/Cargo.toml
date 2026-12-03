@@ -1,6 +1,6 @@
 [package]
 name = "ide-net"
-version.workspace = true
+version = "1.0.0"
 description = "The one way onto the network: HTTPS against the system's certificates, downloads with digest, progress and cancelling"
 edition.workspace = true
 rust-version.workspace = true

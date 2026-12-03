@@ -359,12 +359,18 @@ fn settings() {
         super::agent::appearance(&controller, constant!(objc2_app_kit::NSAppearanceNameAqua));
     }
     crate::settings::show_dictation(mtm);
-    let lines = crate::settings::dictation_keys();
-    check(
-        "the settings tell the key taken over from the one Lowspeak still keeps",
-        lines == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"],
-        lines.join(" | "),
-    );
+    let expected = || crate::settings::dictation_keys() == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"];
+    wait_until(expected, |ok| {
+        check(
+            "the settings tell the key taken over from the one Lowspeak still keeps",
+            ok,
+            crate::settings::dictation_keys().join(" | "),
+        );
+        settings_pictures();
+    });
+}
+
+fn settings_pictures() {
     helpers::wait_for(crate::settings::window, move |window| {
         if let Some(window) = window {
             snapshot(&window, "dictation-settings");

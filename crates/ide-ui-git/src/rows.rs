@@ -20,7 +20,7 @@ use ide_ui_common::ui_size::{font_like, scaled, system};
 use ide_ui_common::util::{activate, center_y, label, ns, symbol_button};
 
 const SECTION_HEIGHT: f64 = 26.0;
-/// The height of a file's or a commit's row, the same as in the folder tree.
+/// The height of a worktree's row, whose text has two lines.
 const TREE_HEIGHT: f64 = 36.0;
 const ACTION_POINTS: f64 = 12.0;
 
@@ -76,12 +76,14 @@ define_class!(
         fn outline_cell_frame(&self, row: isize) -> NSRect {
             // SAFETY: The superclass's implementation, with this method's signature.
             let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, false);
-            match self.key_at(row) {
-                Some(RowKey::Commit(_)) => NSRect::ZERO,
-                _ if self.levelForRow(row) > 0 => self.toward_leading(frame, false),
-                _ => frame,
-            }
+            ide_ui_common::util::guarded(frame, || {
+                let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, false);
+                match self.key_at(row) {
+                    Some(RowKey::Commit(_)) => NSRect::ZERO,
+                    _ if self.levelForRow(row) > 0 => self.toward_leading(frame, false),
+                    _ => frame,
+                }
+            })
         }
 
         /// The rows moved along with the triangles: a section's files begin where its triangle does, the graph's
@@ -93,17 +95,7 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, true);
-            let frame = if self.levelForRow(row) <= 0 {
-                frame
-            } else {
-                match self.key_at(row) {
-                    Some(RowKey::Commit(_) | RowKey::CommitFile(..) | RowKey::More) => self.under_chevron(frame, row),
-                    Some(RowKey::File(..)) => self.flush_with_chevron(frame, row),
-                    _ => self.toward_leading(frame, true),
-                }
-            };
-            self.far_edge_at_margin(frame)
+            ide_ui_common::util::guarded(frame, || self.placed_cell(frame, row))
         }
 
         #[unsafe(method(keyDown:))]
@@ -123,7 +115,7 @@ fn guarded_key(view: &GitOutlineView, event: &NSEvent) -> bool {
         let code = event.keyCode();
         let command = event.modifierFlags().contains(NSEventModifierFlags::Command);
         if RETURN_KEYS.contains(&code) {
-            panel.activate_row(view.selectedRow());
+            panel.list().activate(&panel, view.selectedRow());
         } else if code == SPACE_KEY {
             panel.toggle_stage(panel.selected_keys());
         } else if code == DELETE_KEY && command {
@@ -139,6 +131,21 @@ impl GitOutlineView {
     pub(crate) fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<GitOutlineView> {
         // SAFETY: NSOutlineView's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![GitOutlineView::alloc(mtm), initWithFrame: frame] }
+    }
+
+    /// The first column's cell `frame` of `row` moved along with the triangles.
+    fn placed_cell(&self, frame: NSRect, row: isize) -> NSRect {
+        let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, true);
+        let frame = if self.levelForRow(row) <= 0 {
+            frame
+        } else {
+            match self.key_at(row) {
+                Some(RowKey::Commit(_) | RowKey::CommitFile(..) | RowKey::More) => self.under_chevron(frame, row),
+                Some(RowKey::File(..) | RowKey::Rest(_)) => self.flush_with_chevron(frame, row),
+                _ => self.toward_leading(frame, true),
+            }
+        };
+        self.far_edge_at_margin(frame)
     }
 
     fn key_at(&self, row: isize) -> Option<RowKey> {
@@ -229,160 +236,167 @@ impl GitOutlineView {
         let object: Retained<AnyObject> = source.into();
         object.downcast::<GitPanel>().ok()
     }
-}
 
-impl GitPanel {
-    pub(crate) fn row_view(&self, key: &RowKey) -> Option<Retained<NSView>> {
-        let state = self.read();
-        let mtm = self.mtm();
-        match key {
-            RowKey::Section(section) => Some(section_cell(mtm, self, *section, state.model.len(*section))),
-            RowKey::File(section, path) => {
-                let row = state.model.file(*section, path)?.clone();
-                drop(state);
-                Some(self.file_cell(mtm, *section, &row))
-            }
-            RowKey::Commit(hash) => {
-                drop(state);
-                self.commit_cell(mtm, hash)
-            }
-            RowKey::CommitFile(hash, path) => {
-                drop(state);
-                self.commit_file_cell(mtm, hash, path)
-            }
-            RowKey::More => {
-                let lanes = state.model.last_lanes();
-                drop(state);
-                Some(self.more_cell(mtm, lanes))
-            }
-            RowKey::Worktree(path) => {
-                let tree = state.model.tree(path)?.clone();
-                drop(state);
-                Some(self.tree_cell(mtm, &tree))
-            }
-            RowKey::WorktreeFile(tree, file) => {
-                let change = state.model.tree(tree)?.changed.iter().find(|f| f.path == *file)?.change;
-                drop(state);
-                Some(self.tree_file_cell(mtm, tree, file, change))
-            }
-            RowKey::Stash(hash) => {
-                drop(state);
-                self.stash_cell(mtm, hash)
-            }
-            RowKey::StashFile(hash, file) => {
-                drop(state);
-                self.stash_file_cell(mtm, hash, file)
-            }
-        }
-    }
-
-    fn file_cell(&self, mtm: MainThreadMarker, section: Section, row: &FileRow) -> Retained<NSView> {
-        let cell = HoverCell::new(mtm);
-        let (text, name) = file_text(mtm, row.path(), row.mark == Mark::Deleted);
-        let letter = letter_label(mtm, row.mark);
-        for view in [&*text as &NSView, &letter] {
-            cell.addSubview(view);
-            center_y(view, &cell);
-        }
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&name)) };
-        let gap = scaled(4.0);
-        activate([
-            text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
-            letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
-        ]);
-        let panel = objc2::rc::Weak::from(self);
-        let build = move || Some(panel.load()?.row_actions(mtm, section).into_super());
-        cell.set_actions(build, &text, &letter, gap, gap);
-        let described = describe(section, row);
-        cell.setToolTip(Some(&ns(&described)));
-        cell.setAccessibilityLabel(Some(&ns(&described)));
-        let custom = self.accessibility_actions(section, row);
-        cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
-        cell.into_super().into_super()
-    }
-
-    /// The buttons a file row shows on hover.
-    fn row_actions(&self, mtm: MainThreadMarker, section: Section) -> Retained<NSStackView> {
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        stack.setSpacing(scaled(ide_ui_common::style::space::XXS));
-        for (name, title, action) in file_actions(section) {
-            let button: Retained<NSButton> = symbol_button(mtm, name, title, scaled(ACTION_POINTS), Some(self), action);
-            button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-            stack.addArrangedSubview(&button);
-        }
-        stack
-    }
-
-    /// The row's actions for VoiceOver, which reaches no hover buttons.
-    fn accessibility_actions(&self, section: Section, row: &FileRow) -> Vec<Retained<NSAccessibilityCustomAction>> {
-        let mut actions: Vec<(&str, Sel)> = vec![];
-        if section != Section::Conflicts {
-            actions.push((t("Diff zeigen"), sel!(ideGitDiff:)));
-        }
-        actions.extend(
-            file_actions(section)
-                .into_iter()
-                .map(|(_, title, action)| (title, action)),
-        );
-        let key = RowKey::File(section, row.path().to_path_buf());
-        actions
-            .into_iter()
-            .map(|(title, action)| {
-                let id = self.id();
-                let key = key.clone();
-                let handler = RcBlock::new(move || -> Bool {
-                    ide_ui_common::util::guarded((), || {
-                        with_panel(id, |p| p.run_row_action(action, vec![key.clone()]))
-                    });
-                    Bool::YES
-                });
-                NSAccessibilityCustomAction::initWithName_handler(
-                    NSAccessibilityCustomAction::alloc(),
-                    &ns(title),
-                    Some(&handler),
-                )
-            })
+    /// The keys of the selected rows.
+    pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
+        (0..self.numberOfRows())
+            .filter(|row| self.isRowSelected(*row))
+            .filter_map(|row| self.itemAtRow(row))
+            .filter_map(|item| super::panel::key_of(&item))
             .collect()
     }
 
-    /// Runs the row action `action` on `keys`, as its button or menu item would.
-    pub(crate) fn run_row_action(&self, action: Sel, keys: Vec<RowKey>) {
-        if action == sel!(ideGitStage:) {
-            self.stage(keys);
-        } else if action == sel!(ideGitUnstage:) {
-            self.unstage(keys);
-        } else if action == sel!(ideGitDiscard:) {
-            self.discard(keys);
-        } else if action == sel!(ideGitOpen:) {
-            self.open(keys);
-        } else if action == sel!(ideGitResolve:) {
-            self.resolve(keys);
-        } else if action == sel!(ideGitDiff:)
-            && let Some(key) = keys.first()
-        {
-            self.show_diff(key, false);
-        } else if action == sel!(ideGitTakeOver:) {
-            self.take_over(&keys);
-        } else if action == sel!(ideGitOpenThread:) {
-            self.open_thread(&keys);
-        } else if action == sel!(ideGitKeepBranch:) {
-            self.keep_branch(&keys);
-        } else if action == sel!(ideGitShowOrder:) {
-            self.show_order(&keys);
-        } else if action == sel!(ideGitRemoveTree:) {
-            self.remove_tree(&keys);
-        } else if action == sel!(ideGitApplyStash:) {
-            self.apply_stash(&keys, ide_git::Unstash::Apply);
-        } else if action == sel!(ideGitPopStash:) {
-            self.apply_stash(&keys, ide_git::Unstash::Pop);
-        } else if action == sel!(ideGitDropStash:) {
-            self.drop_stash(&keys);
-        } else {
-            self.run_history_action(action, &keys);
+    /// The row `row`, or the selection when `row` is part of it or none.
+    pub(crate) fn keys_around(&self, row: isize) -> Vec<RowKey> {
+        if row >= 0 && !self.isRowSelected(row) {
+            return self.key_at(row).into_iter().collect();
+        }
+        self.selected_keys()
+    }
+
+    /// Opens `item` when it is closed, else closes it.
+    pub(crate) fn toggle(&self, item: &AnyObject) {
+        // SAFETY: The item came from this outline view, which knows it.
+        unsafe {
+            if self.isItemExpanded(Some(item)) {
+                self.collapseItem(Some(item));
+            } else {
+                self.expandItem(Some(item));
+            }
         }
     }
+}
+
+/// The cell of the row of `key`, built anew.
+pub(crate) fn cell(panel: &GitPanel, key: &RowKey) -> Option<Retained<NSView>> {
+    let state = panel.read();
+    let mtm = panel.mtm();
+    match key {
+        RowKey::Section(section) => Some(section_cell(mtm, panel, *section, state.model.len(*section))),
+        RowKey::File(section, path) => {
+            let row = state.model.file(*section, path)?.clone();
+            drop(state);
+            Some(file_cell(panel, mtm, *section, &row))
+        }
+        RowKey::Commit(hash) => {
+            drop(state);
+            super::history::commit_cell(panel, mtm, hash)
+        }
+        RowKey::CommitFile(hash, path) => {
+            drop(state);
+            super::history::commit_file_cell(panel, mtm, hash, path)
+        }
+        RowKey::More => {
+            let lanes = state.model.last_lanes();
+            drop(state);
+            Some(super::history::more_cell(mtm, lanes))
+        }
+        #[cfg(feature = "worktrees")]
+        RowKey::Worktree(path) => {
+            let tree = state.model.tree(path)?.clone();
+            drop(state);
+            Some(panel.tree_cell(mtm, &tree))
+        }
+        #[cfg(feature = "worktrees")]
+        RowKey::WorktreeFile(tree, file) => {
+            let change = state.model.tree(tree)?.changed.iter().find(|f| f.path == *file)?.change;
+            drop(state);
+            Some(panel.tree_file_cell(mtm, tree, file, change))
+        }
+        #[cfg(not(feature = "worktrees"))]
+        RowKey::Worktree(_) | RowKey::WorktreeFile(..) => None,
+        RowKey::Rest(section) => Some(rest_cell(mtm, state.model.left_out(*section))),
+        RowKey::Stash(hash) => {
+            drop(state);
+            super::stashes::entry_cell(panel, mtm, hash)
+        }
+        RowKey::StashFile(hash, file) => {
+            drop(state);
+            super::stashes::file_cell(panel, mtm, hash, file)
+        }
+    }
+}
+
+fn file_cell(panel: &GitPanel, mtm: MainThreadMarker, section: Section, row: &FileRow) -> Retained<NSView> {
+    let cell = HoverCell::new(mtm);
+    let (text, name) = file_text(mtm, row.path(), row.mark == Mark::Deleted);
+    let letter = letter_label(mtm, row.mark);
+    for view in [&*text as &NSView, &letter] {
+        cell.addSubview(view);
+        center_y(view, &cell);
+    }
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&name)) };
+    let gap = scaled(4.0);
+    activate([
+        text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
+        letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
+    ]);
+    let weak = objc2::rc::Weak::from(panel);
+    let build = move || Some(file_buttons(&*weak.load()?, mtm, section).into_super());
+    cell.set_actions(build, &text, &letter, gap, gap);
+    let described = describe(section, row);
+    cell.setToolTip(Some(&ns(&described)));
+    cell.setAccessibilityLabel(Some(&ns(&described)));
+    let custom = file_custom_actions(panel.id(), section, row);
+    cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
+    cell.into_super().into_super()
+}
+
+/// The buttons a file row shows on hover.
+fn file_buttons(panel: &GitPanel, mtm: MainThreadMarker, section: Section) -> Retained<NSStackView> {
+    let stack = NSStackView::new(mtm);
+    stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    stack.setSpacing(scaled(ide_ui_common::style::space::XXS));
+    for (name, title, action) in file_actions(section) {
+        let button: Retained<NSButton> = symbol_button(mtm, name, title, scaled(ACTION_POINTS), Some(panel), action);
+        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        stack.addArrangedSubview(&button);
+    }
+    stack
+}
+
+/// The file row's actions for VoiceOver, which reaches no hover buttons, on the panel `id`.
+fn file_custom_actions(id: u64, section: Section, row: &FileRow) -> Vec<Retained<NSAccessibilityCustomAction>> {
+    let mut actions: Vec<(&str, Sel)> = vec![];
+    if section != Section::Conflicts {
+        actions.push((t("Diff zeigen"), sel!(ideGitDiff:)));
+    }
+    actions.extend(
+        file_actions(section)
+            .into_iter()
+            .map(|(_, title, action)| (title, action)),
+    );
+    let key = RowKey::File(section, row.path().to_path_buf());
+    let entries: Vec<(&str, Option<Sel>)> = actions
+        .into_iter()
+        .map(|(title, action)| (title, Some(action)))
+        .collect();
+    custom_actions(id, &key, &entries)
+}
+
+/// The menu entries of `key` as actions on the panel `id` for VoiceOver, which reaches no context menu.
+pub(super) fn custom_actions(
+    id: u64,
+    key: &RowKey,
+    entries: &[(&str, Option<Sel>)],
+) -> Vec<Retained<NSAccessibilityCustomAction>> {
+    entries
+        .iter()
+        .filter_map(|(title, action)| Some((*title, (*action)?)))
+        .map(|(title, action)| {
+            let key = key.clone();
+            let handler = RcBlock::new(move || -> Bool {
+                ide_ui_common::util::guarded((), || with_panel(id, |p| p.run_row_action(action, vec![key.clone()])));
+                Bool::YES
+            });
+            NSAccessibilityCustomAction::initWithName_handler(
+                NSAccessibilityCustomAction::alloc(),
+                &ns(title),
+                Some(&handler),
+            )
+        })
+        .collect()
 }
 
 /// The symbol, title and action of each button of a file row.
@@ -423,6 +437,20 @@ pub(super) fn mark_color(mark: Mark) -> Retained<NSColor> {
         Mark::Renamed | Mark::Copied => NSColor::systemBlueColor(),
         Mark::Conflict => NSColor::systemPurpleColor(),
     }
+}
+
+/// The row below a section's files that counts the ones the list leaves out.
+fn rest_cell(mtm: MainThreadMarker, left_out: usize) -> Retained<NSView> {
+    let cell = NSTableCellView::new(mtm);
+    let rest = label(mtm, &tf("… und {} weitere Dateien", &[&left_out.to_string()]));
+    rest.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    rest.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
+    cell.addSubview(&rest);
+    center_y(&rest, &cell);
+    activate([rest.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor())]);
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&rest)) };
+    cell.into_super()
 }
 
 fn section_cell(mtm: MainThreadMarker, panel: &GitPanel, section: Section, count: usize) -> Retained<NSView> {
@@ -483,201 +511,8 @@ fn section_cell(mtm: MainThreadMarker, panel: &GitPanel, section: Section, count
     cell.into_super()
 }
 
-impl GitPanel {
-    /// What a click, the context menu or a key acts on: the clicked row, and the whole selection when it includes it.
-    pub(crate) fn keys_for(&self, sender: Option<&AnyObject>) -> Vec<RowKey> {
-        if sender.is_some_and(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>().is_some()) {
-            return self.read().menu_keys.clone();
-        }
-        let outline = &self.ui().outline;
-        let row = sender
-            .and_then(|s| s.downcast_ref::<NSView>())
-            .map_or(-1, |view| outline.rowForView(view));
-        self.keys_around(row)
-    }
-
-    /// The row `row`, or the selection when `row` is part of it or none.
-    fn keys_around(&self, row: isize) -> Vec<RowKey> {
-        let outline = &self.ui().outline;
-        if row >= 0 && !outline.isRowSelected(row) {
-            return outline
-                .itemAtRow(row)
-                .and_then(|i| super::panel::key_of(&i))
-                .into_iter()
-                .collect();
-        }
-        self.selected_keys()
-    }
-
-    pub(crate) fn selected_keys(&self) -> Vec<RowKey> {
-        let outline = &self.ui().outline;
-        (0..outline.numberOfRows())
-            .filter(|row| outline.isRowSelected(*row))
-            .filter_map(|row| outline.itemAtRow(row))
-            .filter_map(|item| super::panel::key_of(&item))
-            .collect()
-    }
-
-    /// A single click: a file shows its diff in the preview tab, unless the click adds to the selection.
-    pub(crate) fn preview_row(&self, row: isize) {
-        let outline = &self.ui().outline;
-        let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
-            return;
-        };
-        let modifiers = objc2_app_kit::NSApplication::sharedApplication(self.mtm())
-            .currentEvent()
-            .map(|event| event.modifierFlags());
-        let extends = modifiers.is_some_and(|flags| {
-            flags.intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
-        });
-        if extends {
-            return;
-        }
-        match super::panel::key_of(&item) {
-            Some(
-                key @ (RowKey::File(..) | RowKey::WorktreeFile(..) | RowKey::CommitFile(..) | RowKey::StashFile(..)),
-            ) => {
-                self.show_diff(&key, true);
-            }
-            Some(RowKey::Commit(_) | RowKey::Stash(_)) => self.toggle(&item),
-            Some(RowKey::More) => self.read_more(),
-            _ => {}
-        }
-    }
-
-    /// Opens `item` when it is closed, else closes it.
-    fn toggle(&self, item: &AnyObject) {
-        let outline = &self.ui().outline;
-        // SAFETY: The item came from this outline view, which knows it.
-        unsafe {
-            if outline.isItemExpanded(Some(item)) {
-                outline.collapseItem(Some(item));
-            } else {
-                outline.expandItem(Some(item));
-            }
-        }
-    }
-
-    /// Return or a double click: a file shows its diff, a section opens or closes.
-    pub(crate) fn activate_row(&self, row: isize) {
-        let outline = &self.ui().outline;
-        let Some(item) = (row >= 0).then(|| outline.itemAtRow(row)).flatten() else {
-            return;
-        };
-        match super::panel::key_of(&item) {
-            Some(key @ RowKey::File(Section::Conflicts, _)) => self.open(vec![key]),
-            Some(key @ (RowKey::File(..) | RowKey::CommitFile(..) | RowKey::StashFile(..))) => {
-                self.show_diff(&key, false)
-            }
-            Some(RowKey::WorktreeFile(tree, file)) => self.show_tree_diff(&tree, &file, false),
-            Some(RowKey::Section(_) | RowKey::Worktree(_) | RowKey::Commit(_) | RowKey::Stash(_)) => self.toggle(&item),
-            Some(RowKey::More) => self.read_more(),
-            None => {}
-        }
-    }
-
-    /// Space: stages what is unstaged and unstages what is staged; on a section's row, all of its files, as the
-    /// section's button does.
-    pub(crate) fn toggle_stage(&self, keys: Vec<RowKey>) {
-        match keys.as_slice() {
-            [RowKey::Section(Section::Changes)] => return self.stage_all(),
-            [RowKey::Section(Section::Staged)] => return self.unstage_all(),
-            _ => {}
-        }
-        let (staged, other): (Vec<RowKey>, Vec<RowKey>) = keys
-            .into_iter()
-            .partition(|k| matches!(k, RowKey::File(Section::Staged, _)));
-        if !other.is_empty() {
-            self.stage(other);
-        }
-        if !staged.is_empty() {
-            self.unstage(staged);
-        }
-    }
-
-    /// Reloads the list, keeping which sections are closed and which rows are selected; only the rows that changed,
-    /// when the last refresh changed nothing else.
-    pub(crate) fn reload_outline(&self) {
-        let only = self.state().reload_only.take();
-        let away = self.out_of_view();
-        self.set_stale(away);
-        if away {
-            return;
-        }
-        let outline = &self.ui().outline;
-        if let Some(keys) = only {
-            for key in keys {
-                // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-                unsafe { outline.reloadItem(Some(&self.item_for(&key))) };
-            }
-            return;
-        }
-        let selected = self.selected_keys();
-        self.cells().keep_shown();
-        ide_ui_common::panel::reload(outline);
-        let (sections, collapsed) = {
-            let state = self.read();
-            (state.model.sections(), state.collapsed.clone())
-        };
-        for section in sections.into_iter().filter(|s| !collapsed.contains(s)) {
-            let item = self.item_for(&RowKey::Section(section));
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
-        let (open, commits, stashes): (Vec<_>, Vec<_>, Vec<_>) = {
-            let state = self.read();
-            let shown = |hash: &&ide_git::CommitId| state.model.commit(hash).is_some();
-            let stashed = |hash: &&ide_git::CommitId| state.model.stash(hash).is_some();
-            (
-                state.open_trees.iter().cloned().collect(),
-                state.open_commits.iter().filter(shown).cloned().collect(),
-                state.open_stashes.iter().filter(stashed).cloned().collect(),
-            )
-        };
-        let keys = open
-            .into_iter()
-            .map(RowKey::Worktree)
-            .chain(commits.into_iter().map(RowKey::Commit))
-            .chain(stashes.into_iter().map(RowKey::Stash));
-        for key in keys {
-            let item = self.item_for(&key);
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            unsafe { outline.expandItem(Some(&item)) };
-        }
-        let rows = objc2_foundation::NSMutableIndexSet::new();
-        for key in &selected {
-            // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-            let row = unsafe { outline.rowForItem(Some(&self.item_for(key))) };
-            if let Ok(row) = usize::try_from(row) {
-                rows.addIndex(row);
-            }
-        }
-        outline.selectRowIndexes_byExtendingSelection(&rows, false);
-        self.forget_gone_items();
-    }
-
-    /// The context menu for the clicked row, or the selection it belongs to.
-    pub(crate) fn fill_menu(&self, menu: &objc2_app_kit::NSMenu) {
-        menu.removeAllItems();
-        menu.setAutoenablesItems(false);
-        let keys = self.keys_around(self.ui().outline.clickedRow());
-        let entries = menu_entries(&keys, &self.read().model);
-        self.state().menu_keys = keys;
-        let mtm = self.mtm();
-        for (title, action) in entries {
-            let Some(action) = action else {
-                menu.addItem(&ide_ui_common::util::separator(mtm));
-                continue;
-            };
-            let entry = ide_ui_common::util::item(mtm, title, Some(action), "");
-            ide_ui_common::util::set_target(&entry, self);
-            menu.addItem(&entry);
-        }
-    }
-}
-
 /// The menu for `keys`: file actions that fit every one of them, or a section's "all" action.
-fn menu_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<(&'static str, Option<Sel>)> {
+pub(crate) fn menu_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<(&'static str, Option<Sel>)> {
     let files: Vec<(Section, &FileRow)> = keys
         .iter()
         .filter_map(|k| match k {
@@ -692,6 +527,7 @@ fn menu_entries(keys: &[RowKey], model: &super::model::Model) -> Vec<(&'static s
             Section::Conflicts | Section::Stashes | Section::Worktrees | Section::Commits => vec![],
         };
     }
+    #[cfg(feature = "worktrees")]
     if let [RowKey::Worktree(path) | RowKey::WorktreeFile(path, _)] = keys {
         let ordered =
             matches!(keys, [RowKey::Worktree(_)]) && model.tree(path).is_some_and(|state| state.tree.order.is_some());
@@ -740,17 +576,20 @@ pub(super) fn file_text(
     path: &std::path::Path,
     deleted: bool,
 ) -> (Retained<NSStackView>, Retained<objc2_app_kit::NSTextField>) {
-    let icon = ide_ui_icons::image_view(mtm, path, false);
-    ide_ui_icons::show_scaled(&icon, path, false, scaled(1.0));
+    // git names an untracked folder it lists as one entry with a slash at the end, as `git status` shows it.
+    let folder_row = path.as_os_str().as_encoded_bytes().ends_with(b"/");
+    let icon = ide_ui_icons::image_view(mtm, path, folder_row);
+    ide_ui_icons::show_scaled(&icon, path, folder_row, scaled(1.0));
     icon.widthAnchor()
         .constraintEqualToConstant(scaled(16.0))
         .setActive(true);
-    let name = label(
-        mtm,
-        &path
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-    );
+    let mut shown = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    if folder_row {
+        shown.push('/');
+    }
+    let name = label(mtm, &shown);
     name.setFont(Some(&system(ide_ui_common::style::BODY)));
     name.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
     if deleted {
@@ -774,6 +613,19 @@ pub(super) fn file_text(
         text.addArrangedSubview(view);
     }
     (text, name)
+}
+
+/// The mark of a file a commit or stash entry changed in `change`'s way.
+pub(super) fn change_mark(change: ide_git::Change) -> Mark {
+    use ide_git::Change;
+    match change {
+        Change::Added => Mark::Added,
+        Change::Deleted => Mark::Deleted,
+        Change::Renamed { .. } => Mark::Renamed,
+        Change::Copied { .. } => Mark::Copied,
+        Change::Unmerged => Mark::Conflict,
+        Change::Modified => Mark::Modified,
+    }
 }
 
 /// A file's status letter in its colour.

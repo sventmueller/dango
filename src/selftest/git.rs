@@ -61,10 +61,10 @@ pub(super) fn fixture_git() -> Result<Git, String> {
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     let remote = folder.with_file_name("git-remote");
     std::fs::create_dir_all(&remote).map_err(|e| e.to_string())?;
-    let upstream = git.init(&remote).map_err(|e| e.to_string())?;
+    let upstream = git.init(&remote, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     let user = "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n";
     append(
         &upstream.git_dir().join("config"),
@@ -681,7 +681,7 @@ fn untrusted(root: PathBuf, ok: bool) {
         snapshot(&window, "git-untrusted");
     }
     crate::project::trust(&root);
-    ide_ui_git::trust_changed(&root);
+    ide_ui_git::trust_changed_in(&root);
     wait_for(root, |c| phase_is(c, "NotRepository"), not_a_repository);
 }
 

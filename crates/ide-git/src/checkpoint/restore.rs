@@ -102,10 +102,9 @@ impl Checkpoints {
                 written.push(path);
             }
         }
-        for path in &removed {
-            self.space.remove(path)?;
-        }
+        self.space.remove(&removed)?;
         self.space.write_paths(&target.worktree, &written)?;
+        self.space.disk().follow();
         let head_moved = self.space.repository && self.space.head()? != checkpoint.base;
         let index_restored = match (&target.index, options.index && self.space.repository && !head_moved) {
             (Some(index), true) => {

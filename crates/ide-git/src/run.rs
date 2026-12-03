@@ -1,27 +1,32 @@
 //! One git process per call, through the supervisor, with the user's environment, limits on what it may print, and an
 //! end that can be waited for, cancelled or timed out.
 
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
+use ide_core::LockIgnoringPoison;
+use ide_core::git_files::Found;
 use ide_process::pipes::{Pipes, Stream};
 use ide_process::tail::Tail;
 use ide_process::tool;
 use ide_process::{Ending, Kind, ProcessId, Spawned, Supervisor};
 
 use crate::error::{Error, Result};
+use crate::neutral::{self, Policy, UserConfig};
 use crate::repo::Anchor;
 use crate::said::Said;
+use crate::there::{Server, Where};
 
 /// How much of standard error is kept.
-const STDERR_LIMIT: usize = 64 * 1024;
+pub(crate) const STDERR_LIMIT: usize = 64 * 1024;
 
 /// How much of standard output is read before the call fails; diffs and patches are useless when cut.
-const STDOUT_LIMIT: usize = 256 * 1024 * 1024;
+pub(crate) const STDOUT_LIMIT: usize = 256 * 1024 * 1024;
 
 /// The limit for commands that only read or write the local repository.
 pub(crate) const LOCAL_TIMEOUT: Duration = Duration::from_secs(300);
@@ -90,8 +95,6 @@ pub struct Git {
 #[derive(Clone)]
 struct Inner {
     program: Option<PathBuf>,
-    /// The login shell's PATH, which programs are looked up on.
-    path: Option<String>,
     environment: Vec<(OsString, OsString)>,
     supervisor: Supervisor,
     /// `-c` settings before every git command.
@@ -100,7 +103,22 @@ struct Inner {
     deadline: Option<Instant>,
     /// The repository an unattended git finds repositories through, never through a worktree's `.git` file.
     anchor: Option<Anchor>,
+    /// The submodules each index records, by git folder, while the index is unchanged.
+    gitlinks: Arc<Mutex<Gitlinks>>,
+    /// The server every command runs on, for a remote workspace (E212).
+    server: Option<Arc<dyn Server>>,
+    /// Whether a command there may use this Mac's ssh agent, as the user chose for it.
+    forward_agent: bool,
 }
+
+/// The submodules each index records, as of its stamp, by git folder.
+type Gitlinks = HashMap<PathBuf, (IndexStamp, Vec<PathBuf>)>;
+
+/// When an index last changed and how large it is, `None` when there is none.
+type IndexStamp = Option<(SystemTime, u64)>;
+
+/// The most indexes whose submodules are remembered.
+const GITLINKS_KEPT: usize = 64;
 
 /// The settings of git for the orchestrator (E192): no hooks, since a builder could plant them or point
 /// `core.hooksPath` at its worktree; no fsmonitor, which runs a program the repository names; no credential helper;
@@ -140,13 +158,64 @@ impl Git {
         Git {
             inner: Arc::new(Inner {
                 program,
-                path,
                 environment,
                 supervisor: supervisor.clone(),
                 settings: Vec::new(),
                 deadline: None,
                 anchor: None,
+                gitlinks: Arc::default(),
+                server: None,
+                forward_agent: false,
             }),
+        }
+    }
+
+    /// The same git running every command on `server`, in the folder there that a path of the copy stands for (E212).
+    pub fn there(&self, server: Arc<dyn Server>) -> Git {
+        let mut inner = Inner::clone(&self.inner);
+        inner.server = Some(server);
+        inner.anchor = None;
+        inner.gitlinks = Arc::default();
+        Git { inner: Arc::new(inner) }
+    }
+
+    /// The git for a folder at `place`: this one, the same running on the server, or none while the user has not let
+    /// the workspace run anything there (E209).
+    pub fn at(&self, place: &Where) -> Option<Git> {
+        match place {
+            Where::Here => Some(self.clone()),
+            Where::There(server) => Some(self.there(server.clone())),
+            Where::Waits => None,
+        }
+    }
+
+    /// Whether this git runs on a server, from [`Git::there`].
+    pub fn is_there(&self) -> bool {
+        self.inner.server.is_some()
+    }
+
+    /// The server this git runs on.
+    pub(crate) fn server(&self) -> Option<&Arc<dyn Server>> {
+        self.inner.server.as_ref()
+    }
+
+    /// The same git whose commands there may use this Mac's ssh agent, which the user chose for one push (E212).
+    pub fn forwarding_agent(&self) -> Git {
+        let mut inner = Inner::clone(&self.inner);
+        inner.forward_agent = true;
+        Git { inner: Arc::new(inner) }
+    }
+
+    /// Whether commands there may use this Mac's ssh agent.
+    pub(crate) fn forwards_agent(&self) -> bool {
+        self.inner.forward_agent
+    }
+
+    /// Where the files this crate reads itself are: on this Mac, or on the server.
+    pub(crate) fn files(&self) -> crate::files::Files<'_> {
+        match &self.inner.server {
+            Some(server) => crate::files::Files::There(server),
+            None => crate::files::Files::Here,
         }
     }
 
@@ -159,16 +228,17 @@ impl Git {
     /// explicitly, so a `.git` file changed afterwards points it nowhere else; [`Git::bound_to`] also keeps the
     /// finding itself away from a worktree's `.git` file.
     pub fn unattended(&self, environment: Vec<(String, String)>, deadline: Instant) -> Git {
-        let path = tool::var(&environment, "PATH").map(str::to_string);
         Git {
             inner: Arc::new(Inner {
                 program: self.inner.program.clone(),
-                path,
                 environment: prepared(environment),
                 supervisor: self.inner.supervisor.clone(),
                 settings: UNATTENDED.to_vec(),
                 deadline: Some(deadline),
                 anchor: self.inner.anchor.clone(),
+                gitlinks: self.inner.gitlinks.clone(),
+                server: self.inner.server.clone(),
+                forward_agent: false,
             }),
         }
     }
@@ -192,26 +262,42 @@ impl Git {
         self.inner.anchor.as_ref()
     }
 
+    /// Whether this git on this Mac leaves `dir` alone: a folder of a remote workspace's copy, whose git runs on its
+    /// server (E212) and where the supervisor would start nothing anyway (E215).
+    pub(crate) fn refuses_here(&self, dir: &Path) -> bool {
+        !self.is_there() && self.inner.supervisor.is_fenced(dir)
+    }
+
+    /// When every call of this git fails with `Error::TimedOut`.
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        self.inner.deadline
+    }
+
     /// Whether this git runs without hooks, from [`Git::unattended`].
     pub fn is_unattended(&self) -> bool {
         !self.inner.settings.is_empty()
     }
 
-    /// The git program in use, if one was found.
+    /// The git program in use, if one was found; `git` on the server's `PATH` for a git there.
     pub fn program(&self) -> Option<&Path> {
+        if self.is_there() {
+            return Some(Path::new("git"));
+        }
         self.inner.program.as_deref()
     }
 
     /// git's version, such as `git version 2.50.1`; `GitMissing` when git cannot run.
     pub fn version(&self) -> Result<String> {
         let dir = std::env::temp_dir();
-        let output = self.ok(Call::new(&dir, ["--version"]))?;
+        let output = self.ok(Call::new(&dir, ["--version"], Policy::Untrusted))?;
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
     /// The program called `name` on the login shell's PATH.
+    #[cfg(feature = "secrets")]
     pub(crate) fn find(&self, name: &str) -> Option<PathBuf> {
-        tool::which(name, self.inner.path.as_deref())
+        let path = self.inner.environment.iter().find(|(name, _)| name == "PATH");
+        tool::which(name, path.and_then(|(_, path)| path.to_str()))
     }
 
     /// Runs `call` and fails unless git exits with 0.
@@ -226,6 +312,13 @@ impl Git {
 
     /// Runs `call` to its end; the exit code is the caller's to judge.
     pub(crate) fn run(&self, mut call: Call<'_>) -> Result<Output> {
+        if let Some(server) = &self.inner.server {
+            if call.policy == Policy::Untrusted {
+                let neutral = crate::neutral::there::environment(server, call.dir)?;
+                call.env.extend(neutral);
+            }
+            return self.run_there(server, call);
+        }
         let program = self.inner.program.as_ref().ok_or(Error::GitMissing)?;
         if !self.inner.settings.is_empty() {
             let mut args: Vec<OsString> = self
@@ -237,7 +330,56 @@ impl Git {
             args.append(&mut call.args);
             call.args = args;
         }
+        if call.policy == Policy::Untrusted {
+            let neutral = neutral::environment(call.dir, &self.inner.environment, |at| self.users(at), &|found| {
+                self.gitlinks(found)
+            })?;
+            call.env.extend(neutral);
+        }
         self.run_program(program, call)
+    }
+
+    /// The user's system and global configuration as git reads it in `dir`, where conditional includes may apply.
+    fn users(&self, dir: &Path) -> UserConfig {
+        let read = |scope: &str| {
+            let call = Call::new(dir, ["config", "--includes", "-z", "--list", scope], Policy::Trusted)
+                .envs(&neutral::fixed_environment());
+            self.run(call)
+                .ok()
+                .filter(|output| output.code == 0)
+                .map(|output| output.stdout)
+        };
+        UserConfig::parse(&[read("--system"), read("--global")])
+    }
+
+    /// The submodules the index of `found` records, as paths below its working tree; git's own reading of the index
+    /// with the settings that hold whatever the repository configures, as `ls-files` runs nothing else.
+    fn gitlinks(&self, found: &Found) -> Result<Vec<PathBuf>> {
+        let stamp = std::fs::metadata(found.git_dir.join("index"))
+            .ok()
+            .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
+        if let Some((known, links)) = self.inner.gitlinks.lock_ignoring_poison().get(&found.git_dir)
+            && *known == stamp
+            && stamp.is_some()
+        {
+            return Ok(links.clone());
+        }
+        let call =
+            Call::new(&found.root, ["ls-files", "--stage", "-z"], Policy::Trusted).envs(&neutral::fixed_environment());
+        let output = self.run(call)?;
+        if output.code != 0 {
+            return Err(Error::UncheckedConfig {
+                path: found.git_dir.join("index"),
+                why: "an index git cannot list, so its submodules cannot be checked",
+            });
+        }
+        let links = neutral::gitlinks(&output.stdout);
+        let mut known = self.inner.gitlinks.lock_ignoring_poison();
+        if known.len() >= GITLINKS_KEPT {
+            known.clear();
+        }
+        known.insert(found.git_dir.clone(), (stamp, links.clone()));
+        Ok(links)
     }
 
     /// Runs another program the same way, such as gitleaks.
@@ -357,6 +499,7 @@ impl Git {
             stderr,
             command,
             dir: call.dir.to_path_buf(),
+            trace: None,
         })
     }
 
@@ -377,18 +520,21 @@ impl Git {
 
 /// One git command: its arguments, folder, extra environment, input, limits and listeners.
 pub(crate) struct Call<'a> {
-    args: Vec<OsString>,
-    dir: &'a Path,
-    env: Vec<(OsString, OsString)>,
-    input: Option<Vec<u8>>,
-    timeout: Option<Duration>,
-    cancel: Option<&'a Cancel>,
-    progress: Option<&'a mut dyn FnMut(&str)>,
+    pub(crate) args: Vec<OsString>,
+    pub(crate) dir: &'a Path,
+    pub(crate) env: Vec<(OsString, OsString)>,
+    pub(crate) input: Option<Vec<u8>>,
+    pub(crate) timeout: Option<Duration>,
+    pub(crate) cancel: Option<&'a Cancel>,
+    pub(crate) progress: Option<&'a mut dyn FnMut(&str)>,
+    pub(crate) policy: Policy,
+    /// Whether git's trace2 events come back with the output, for a git there whose trace file is there.
+    pub(crate) trace: bool,
 }
 
 impl<'a> Call<'a> {
-    /// `git <args>` in `dir`, with the local time limit.
-    pub(crate) fn new<I, S>(dir: &'a Path, args: I) -> Call<'a>
+    /// `git <args>` in `dir` under `policy`, with the local time limit.
+    pub(crate) fn new<I, S>(dir: &'a Path, args: I, policy: Policy) -> Call<'a>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
@@ -401,6 +547,8 @@ impl<'a> Call<'a> {
             timeout: Some(LOCAL_TIMEOUT),
             cancel: None,
             progress: None,
+            policy,
+            trace: false,
         }
     }
 
@@ -439,6 +587,12 @@ impl<'a> Call<'a> {
         self
     }
 
+    /// Has the trace2 events of a git there come back with its output.
+    pub(crate) fn traced(mut self) -> Call<'a> {
+        self.trace = true;
+        self
+    }
+
     /// Stops the call when `cancel` is requested.
     pub(crate) fn cancel(mut self, cancel: &'a Cancel) -> Call<'a> {
         self.cancel = Some(cancel);
@@ -460,6 +614,8 @@ pub(crate) struct Output {
     pub(crate) stderr: String,
     pub(crate) command: String,
     pub(crate) dir: PathBuf,
+    /// The trace2 events of a git there that was asked for them.
+    pub(crate) trace: Option<Vec<u8>>,
 }
 
 impl Output {
@@ -522,7 +678,7 @@ fn next_look(call: &Call<'_>, deadline: Option<Instant>, stopped: bool) -> Optio
 
 /// The login shell's environment without what would point git elsewhere, plus what keeps git from waiting for a
 /// person who is not there.
-fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsString)> {
+pub(crate) fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsString)> {
     let mut prepared: Vec<(OsString, OsString)> = environment
         .into_iter()
         .filter(|(name, _)| !REPOSITORY_VARIABLES.contains(&name.as_str()) && !OWN_VARIABLES.contains(&name.as_str()))
@@ -543,7 +699,7 @@ fn prepared(environment: Vec<(String, String)>) -> Vec<(OsString, OsString)> {
 }
 
 /// What the activity view shows, such as `git status`.
-fn label(program: &Path, args: &[OsString]) -> String {
+pub(crate) fn label(program: &Path, args: &[OsString]) -> String {
     let name = program
         .file_name()
         .map_or_else(|| "git".into(), |n| n.to_string_lossy().into_owned());
@@ -632,235 +788,4 @@ impl Errors {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_environment_loses_repository_pointers_and_gains_no_prompts() {
-        let prepared = prepared(vec![
-            ("PATH".into(), "/usr/bin".into()),
-            ("GIT_DIR".into(), "/elsewhere".into()),
-            ("LANGUAGE".into(), "de".into()),
-            ("GIT_TERMINAL_PROMPT".into(), "1".into()),
-            ("SSH_AUTH_SOCK".into(), "/tmp/agent".into()),
-        ]);
-        let get = |name: &str| {
-            prepared
-                .iter()
-                .find(|(k, _)| k == name)
-                .map(|(_, v)| v.to_string_lossy().into_owned())
-        };
-        assert_eq!(get("GIT_DIR"), None);
-        assert_eq!(get("LANGUAGE"), None);
-        assert_eq!(get("GIT_TERMINAL_PROMPT").as_deref(), Some("0"));
-        assert_eq!(get("SSH_AUTH_SOCK").as_deref(), Some("/tmp/agent"));
-        assert_eq!(prepared.iter().filter(|(k, _)| k == "GIT_TERMINAL_PROMPT").count(), 1);
-    }
-
-    #[test]
-    fn the_label_names_the_subcommand() {
-        let args: Vec<OsString> = ["-c", "core.quotepath=false", "--no-optional-locks", "status", "-z"]
-            .iter()
-            .map(OsString::from)
-            .collect();
-        assert_eq!(label(Path::new("/usr/bin/git"), &args), "git status");
-    }
-
-    #[test]
-    fn output_beyond_the_limit_is_flagged() {
-        let mut out = Limited::new(4);
-        out.push(b"0123456789");
-        assert!(out.overflow);
-        assert_eq!(out.kept, b"0123");
-        let mut out = Limited::new(4);
-        out.push(b"0123");
-        assert_eq!((out.kept.as_slice(), out.overflow), (&b"0123"[..], false));
-    }
-
-    #[test]
-    fn what_is_kept_past_the_limit_has_no_gap() {
-        let mut out = Limited::new(6);
-        for chunk in [&b"0123"[..], b"456789", b"ab"] {
-            out.push(chunk);
-        }
-        assert!(out.overflow);
-        assert_eq!(
-            out.kept, b"012345",
-            "the start of the output, not pieces from either side of a gap"
-        );
-    }
-
-    #[test]
-    fn standard_error_is_split_at_carriage_returns_and_line_ends() {
-        let mut errors = Errors::new(1024);
-        let mut segments = Vec::new();
-        let mut progress = |s: &str| segments.push(s.to_string());
-        for chunk in [&b"Counting:  50% (1/2)\rCount"[..], b"ing: 100% (2/2), done.\nlast"] {
-            errors.push(chunk, Some(&mut progress));
-        }
-        errors.finish(Some(&mut progress));
-        assert_eq!(
-            segments,
-            ["Counting:  50% (1/2)", "Counting: 100% (2/2), done.", "last"]
-        );
-        assert_eq!(
-            errors.tail.text(),
-            "Counting:  50% (1/2)\rCounting: 100% (2/2), done.\nlast"
-        );
-    }
-
-    #[test]
-    fn a_call_without_cancel_or_limit_waits_as_long_as_it_takes() {
-        let dir = std::env::temp_dir();
-        let cancel = Cancel::new();
-        let unlimited = Call::new(&dir, ["status"]).unlimited();
-        assert_eq!(next_look(&unlimited, None, false), None);
-        let cancellable = Call::new(&dir, ["fetch"]).unlimited().cancel(&cancel);
-        assert_eq!(next_look(&cancellable, None, false), Some(CANCEL_LOOK));
-        let limited = Call::new(&dir, ["status"]);
-        let soon = Instant::now() + Duration::from_secs(1);
-        assert!(next_look(&limited, Some(soon), false).is_some_and(|d| d <= Duration::from_secs(1) && d > CANCEL_LOOK));
-        assert_eq!(next_look(&limited, Some(Instant::now()), false), Some(Duration::ZERO));
-        assert_eq!(
-            next_look(&cancellable, None, true),
-            None,
-            "a stopped call only waits for the end"
-        );
-    }
-
-    fn shell() -> Git {
-        Git::new(&Supervisor::new(), vec![("PATH".into(), "/usr/bin:/bin".into())])
-    }
-
-    #[test]
-    fn a_call_feeds_its_input_and_reads_both_outputs_on_the_calling_thread() {
-        let dir = std::env::temp_dir();
-        let mut heard = Vec::new();
-        let mut progress = |s: &str| heard.push(s.to_string());
-        let call = Call::new(&dir, ["-c", "cat; echo 'half\rdone' >&2; exit 3"])
-            .input(b"given".to_vec())
-            .progress(&mut progress);
-        let output = shell().run_program(Path::new("/bin/sh"), call).unwrap();
-        assert_eq!((output.code, output.stdout.as_slice()), (3, &b"given"[..]));
-        assert_eq!(output.stderr, "half\rdone\n");
-        assert_eq!(heard, ["half", "done"]);
-    }
-
-    #[test]
-    fn a_call_past_its_limit_is_stopped() {
-        let dir = std::env::temp_dir();
-        let mut call = Call::new(&dir, ["-c", "sleep 30"]);
-        call.timeout = Some(Duration::from_millis(200));
-        let started = Instant::now();
-        let result = shell().run_program(Path::new("/bin/sh"), call);
-        assert!(matches!(result, Err(Error::TimedOut)), "{result:?}");
-        assert!(started.elapsed() < Duration::from_secs(5));
-    }
-
-    #[test]
-    fn a_cancelled_call_ends_soon() {
-        let dir = std::env::temp_dir();
-        let cancel = Cancel::new();
-        let later = cancel.clone();
-        let canceller = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            later.cancel();
-        });
-        let started = Instant::now();
-        let result = shell().run_program(
-            Path::new("/bin/sh"),
-            Call::new(&dir, ["-c", "sleep 30"]).unlimited().cancel(&cancel),
-        );
-        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
-        assert!(started.elapsed() < Duration::from_secs(5));
-        canceller.join().unwrap();
-    }
-
-    /// Ends the sleeper whose number `text` holds, which a test's script left behind.
-    fn kill(text: &str) {
-        let pid = text.trim();
-        if !pid.is_empty() {
-            let dir = std::env::temp_dir();
-            let _ = shell().run_program(Path::new("/bin/kill"), Call::new(&dir, ["-9", pid]));
-        }
-    }
-
-    #[test]
-    fn a_call_whose_grandchild_keeps_its_pipes_open_ends_soon_after_git() {
-        let dir = std::env::temp_dir();
-        let started = Instant::now();
-        let output = shell()
-            .run_program(
-                Path::new("/bin/sh"),
-                Call::new(&dir, ["-c", "sleep 30 & echo $!; echo done >&2"]).unlimited(),
-            )
-            .unwrap();
-        let elapsed = started.elapsed();
-        kill(&output.text());
-        assert_eq!(output.code, 0);
-        assert_eq!(output.stderr, "done\n");
-        assert!(elapsed < AFTERMATH + Duration::from_secs(5), "{elapsed:?}");
-    }
-
-    #[test]
-    fn a_stopped_call_gives_up_pipes_a_grandchild_in_another_process_group_holds() {
-        let scratch = ide_core::testing::scratch("git-grandchild");
-        std::fs::create_dir_all(scratch.path()).unwrap();
-        let pidfile = scratch.join("pid");
-        let script = r#"/usr/bin/perl -e 'setpgrp(0, 0); open(my $f, ">", $ARGV[0]) or die; print $f $$; close $f; sleep 30' "$0" & wait"#;
-        let cancel = Cancel::new();
-        let later = cancel.clone();
-        let written = pidfile.clone();
-        let canceller = std::thread::spawn(move || {
-            let until = Instant::now() + Duration::from_secs(10);
-            while !std::fs::read_to_string(&written).is_ok_and(|pid| !pid.is_empty()) && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            later.cancel();
-        });
-        let started = Instant::now();
-        let arg = pidfile.to_string_lossy().into_owned();
-        let result = shell().run_program(
-            Path::new("/bin/sh"),
-            Call::new(scratch.path(), ["-c", script, arg.as_str()])
-                .unlimited()
-                .cancel(&cancel),
-        );
-        let elapsed = started.elapsed();
-        canceller.join().unwrap();
-        kill(&std::fs::read_to_string(&pidfile).unwrap_or_default());
-        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
-        assert!(elapsed < Duration::from_secs(10) + AFTERMATH, "{elapsed:?}");
-    }
-
-    #[test]
-    fn failures_are_sorted_by_what_git_said() {
-        let output = |stderr: &str| Output {
-            code: 128,
-            stdout: Vec::new(),
-            stderr: stderr.into(),
-            command: "git fetch".into(),
-            dir: PathBuf::from("/r"),
-        };
-        assert!(matches!(
-            failure(&output(
-                "fatal: could not read Username for 'https://x': terminal prompts disabled"
-            )),
-            Error::AuthFailed { .. }
-        ));
-        assert!(matches!(
-            failure(&output("ssh: Could not resolve hostname x")),
-            Error::Network { .. }
-        ));
-        assert!(matches!(
-            failure(&output(
-                "fatal: not a git repository (or any of the parent directories): .git"
-            )),
-            Error::NotARepository { .. }
-        ));
-        assert!(matches!(
-            failure(&output("fatal: something else")),
-            Error::Failed { code: Some(128), .. }
-        ));
-    }
-}
+mod tests;

@@ -11,7 +11,7 @@ use objc2_app_kit::{NSImage, NSMenuItem, NSToolbarItem, NSToolbarItemGroup, NSTo
 use objc2_foundation::{NSArray, NSObjectProtocol, NSRange};
 use splat_i18n::t;
 
-use crate::editor::EditorTextView;
+use crate::editor::{EditorTextView, EditorWindow};
 use crate::util::{OnDrop, guarded, ns, symbol};
 use crate::window::WindowController;
 

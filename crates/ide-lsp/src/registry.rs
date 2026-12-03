@@ -4,7 +4,9 @@
 //! Only for trusted folders. Finding and starting a server runs code the project controls: `rustup` honours the
 //! project's toolchain file, gopls and rust-analyzer run the project's build files, and the TypeScript server may be
 //! the project's own `node_modules/.bin/tsc`. The caller decides about trust before it calls anything here; for an
-//! untrusted folder it must not.
+//! untrusted folder it must not. A remote workspace's copy, which is never trusted, has its own way in `copy`.
+
+mod copy;
 
 use ide_core::LockIgnoringPoison;
 use std::collections::HashMap;
@@ -21,6 +23,9 @@ use crate::language::{Common, CustomServer, Language};
 use crate::rpc::{Connection, Handler, Responder};
 use crate::server::ServerConfig;
 use ide_process::tool::{self, Helper};
+
+pub use copy::{InCopy, runs_in_copy};
+pub(crate) use copy::{rust_src, toolchain};
 
 /// How long a helper such as `go env` or `rustup which` may take.
 const HELPER_TIMEOUT: Duration = Duration::from_secs(20);
@@ -70,6 +75,10 @@ pub enum Install {
     /// The ESLint server, built with npm from a fixed tag of `microsoft/vscode-eslint` whose archive has a known
     /// digest (E132, R38).
     Eslint,
+    /// The source of the Rust standard library for the toolchain the login shell's `rustc` names, from
+    /// static.rust-lang.org with the digest published beside it, which rust-analyzer needs on a remote workspace's
+    /// copy (E213).
+    RustSrc,
     /// A package from npm, with `npm install` into the tools folder.
     Npm {
         /// The package, such as `@vtsls/language-server`.
@@ -121,6 +130,8 @@ pub struct NotFound {
     pub missing: Option<&'static str>,
     /// The command the user installs the server with, when the app cannot.
     pub hint: Option<&'static str>,
+    /// Its server does not run on a remote workspace's copy (E213).
+    pub in_copy: bool,
 }
 
 impl NotFound {
@@ -131,6 +142,7 @@ impl NotFound {
             install,
             missing: None,
             hint: None,
+            in_copy: false,
         }
     }
 }

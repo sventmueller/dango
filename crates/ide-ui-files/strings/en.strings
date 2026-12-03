@@ -1,0 +1,13 @@
+/* English interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancel";
+"Alle einklappen" = "Fold All";
+"Daneben öffnen" = "Open to the Side";
+"Darunter öffnen" = "Open Below";
+"Dateien" = "Files";
+"Im Bereich {}: {}" = "In Pane {}: {}";
+"In neuem Tab öffnen" = "Open in New Tab";
+"Leerer Bereich" = "Empty Pane";
+"Neue Datei …" = "New File…";
+"Neuer Ordner …" = "New Folder…";
+"OK" = "OK";
+"Löschen" = "Delete";

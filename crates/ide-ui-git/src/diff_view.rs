@@ -145,7 +145,7 @@ pub(crate) struct Ui {
 
 impl Ui {
     pub(crate) fn new(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Ui {
-        let size = ide_core::settings::Settings::load_user().get(&ide_core::settings::keys::FONT_SIZE);
+        let size = crate::host::host().diff_font_size();
         let regular = ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular);
         let font = NSFont::monospacedSystemFontOfSize_weight(size, regular);
         let number_font = NSFont::monospacedDigitSystemFontOfSize_weight((size - 1.0).max(9.0), regular);

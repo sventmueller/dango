@@ -2,8 +2,8 @@
 //! tabs show it (Tapa's F56): filled as far as the work is, red after an error, yellow while paused, and turning
 //! while the program does not know how far it is.
 
+use ide_terminal::event::{Progress, ProgressState};
 use splat_i18n::{t, tf};
-use term_session::event::{Progress, ProgressState};
 
 /// What a ring or a bar shows of a program's progress.
 #[derive(Debug, Clone, Copy, PartialEq)]

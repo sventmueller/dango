@@ -4,14 +4,18 @@
 
 use std::path::{Path, PathBuf};
 
-/// A larger `.editorconfig` is left out.
-const MAX_FILE: u64 = 1 << 20;
+/// A larger `.editorconfig` is left out; compiling its globs grows with the square of a glob's length, so a file of
+/// many long hostile ones would hold the editor that opens a file.
+const MAX_FILE: u64 = 64 << 10;
 
-/// Steps one glob may take against one path, so that a hostile pattern cannot hold the caller.
+/// Steps the globs of one file may take against one path, so that hostile patterns cannot hold the caller.
 const MATCH_BUDGET: usize = 100_000;
 
+/// The longest glob a section may have; a longer one matches nothing, as matching recurses once per character.
+const MAX_GLOB: usize = 1024;
+
 /// The widest indentation or tab a file may ask for.
-const MAX_WIDTH: usize = 32;
+pub(crate) const MAX_WIDTH: usize = 32;
 
 /// What a level of indentation is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,12 +182,26 @@ impl Properties {
 
 /// One parsed `.editorconfig`.
 #[derive(Debug, Default)]
-struct File {
+pub(crate) struct File {
     root: bool,
     sections: Vec<(String, Vec<(String, String)>)>,
 }
 
-fn parse(text: &str) -> File {
+impl File {
+    /// Sets in `properties` what the sections that cover the file at `relative` set, a later section winning.
+    pub(crate) fn apply(&self, relative: &str, properties: &mut Properties) {
+        let mut budget = MATCH_BUDGET;
+        for (glob, pairs) in &self.sections {
+            if section_matches(glob, relative, &mut budget) {
+                for (key, value) in pairs {
+                    properties.set(key, value);
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn parse(text: &str) -> File {
     let mut file = File::default();
     for line in text.lines() {
         let line = line.trim();
@@ -235,20 +253,14 @@ pub fn for_file(path: &Path) -> Properties {
             continue;
         };
         let relative = relative.to_string_lossy().replace('\\', "/");
-        for (glob, pairs) in &file.sections {
-            if section_matches(glob, &relative) {
-                for (key, value) in pairs {
-                    properties.set(key, value);
-                }
-            }
-        }
+        file.apply(&relative, &mut properties);
     }
     properties
 }
 
 /// Whether a section's `glob` covers the file at `relative`, a path below the `.editorconfig`'s folder with `/`
 /// between names. A glob without a `/` matches the file's name in any folder; one with a `/` matches from the folder.
-fn section_matches(glob: &str, relative: &str) -> bool {
+fn section_matches(glob: &str, relative: &str, budget: &mut usize) -> bool {
     let (glob, subject) = if glob.contains('/') {
         (glob.strip_prefix('/').unwrap_or(glob), relative)
     } else {
@@ -258,8 +270,7 @@ fn section_matches(glob: &str, relative: &str) -> bool {
         return false;
     };
     let subject: Vec<char> = subject.chars().collect();
-    let mut budget = MATCH_BUDGET;
-    matches(&pattern, &subject, &mut budget)
+    matches(&pattern, None, &subject, budget)
 }
 
 #[derive(Debug, Clone)]
@@ -281,6 +292,9 @@ enum Token {
 
 fn compile(glob: &str) -> Option<Vec<Token>> {
     let chars: Vec<char> = glob.chars().collect();
+    if chars.len() > MAX_GLOB {
+        return None;
+    }
     let mut at = 0;
     let tokens = sequence(&chars, &mut at, false)?;
     (at == chars.len()).then_some(tokens)
@@ -397,41 +411,71 @@ fn braces(chars: &[char], start: usize) -> Option<(Token, usize)> {
     Some((Token::Either(alternatives), at + 1))
 }
 
-fn matches(pattern: &[Token], subject: &[char], budget: &mut usize) -> bool {
+/// The tokens to match once those at hand matched: `tokens`, then what follows them.
+struct Then<'a> {
+    tokens: &'a [Token],
+    then: Option<&'a Then<'a>>,
+}
+
+/// Whether `subject` is `pattern` followed by `then`.
+fn matches(pattern: &[Token], then: Option<&Then<'_>>, subject: &[char], budget: &mut usize) -> bool {
     if *budget == 0 {
         return false;
     }
     *budget -= 1;
     let Some((token, rest)) = pattern.split_first() else {
-        return subject.is_empty();
+        return match then {
+            Some(next) => matches(next.tokens, next.then, subject, budget),
+            None => subject.is_empty(),
+        };
     };
     match token {
-        Token::Char(c) => subject.first() == Some(c) && matches(rest, &subject[1..], budget),
-        Token::One => subject.first().is_some_and(|&c| c != '/') && matches(rest, &subject[1..], budget),
+        Token::Char(c) => subject.first() == Some(c) && matches(rest, then, &subject[1..], budget),
+        Token::One => subject.first().is_some_and(|&c| c != '/') && matches(rest, then, &subject[1..], budget),
         Token::Class(negated, ranges) => {
             subject
                 .first()
                 .is_some_and(|&c| c != '/' && ranges.iter().any(|&(low, high)| (low..=high).contains(&c)) != *negated)
-                && matches(rest, &subject[1..], budget)
+                && matches(rest, then, &subject[1..], budget)
         }
         Token::Star => {
             let reach = subject.iter().position(|&c| c == '/').unwrap_or(subject.len());
-            (0..=reach).any(|skip| matches(rest, &subject[skip..], budget))
+            (0..=reach).any(|skip| matches(rest, then, &subject[skip..], budget))
         }
-        Token::Stars => (0..=subject.len()).any(|skip| matches(rest, &subject[skip..], budget)),
-        Token::Either(alternatives) => alternatives.iter().any(|alternative| {
-            let mut joined = alternative.clone();
-            joined.extend_from_slice(rest);
-            matches(&joined, subject, budget)
-        }),
+        Token::Stars => (0..=subject.len()).any(|skip| matches(rest, then, &subject[skip..], budget)),
+        Token::Either(alternatives) => {
+            let after = Then { tokens: rest, then };
+            alternatives
+                .iter()
+                .any(|alternative| matches(alternative, Some(&after), subject, budget))
+        }
         Token::Number(low, high) => {
-            let sign = usize::from(subject.first() == Some(&'-'));
-            let digits = subject[sign..].iter().take_while(|c| c.is_ascii_digit()).count();
-            (1..=digits).any(|length| {
-                let text: String = subject[..sign + length].iter().collect();
-                text.parse::<i64>().is_ok_and(|n| (*low..=*high).contains(&n))
-                    && matches(rest, &subject[sign + length..], budget)
-            })
+            let negative = subject.first() == Some(&'-');
+            let sign = usize::from(negative);
+            let mut value: i64 = 0;
+            for (at, digit) in subject
+                .iter()
+                .enumerate()
+                .skip(sign)
+                .map_while(|(at, c)| Some((at, c.to_digit(10)?)))
+            {
+                let digit = i64::from(digit);
+                let next = value.checked_mul(10).and_then(|v| {
+                    if negative {
+                        v.checked_sub(digit)
+                    } else {
+                        v.checked_add(digit)
+                    }
+                });
+                let Some(next) = next else {
+                    return false;
+                };
+                value = next;
+                if (*low..=*high).contains(&value) && matches(rest, then, &subject[at + 1..], budget) {
+                    return true;
+                }
+            }
+            false
         }
     }
 }
@@ -440,6 +484,11 @@ fn matches(pattern: &[Token], subject: &[char], budget: &mut usize) -> bool {
 mod tests {
     use super::*;
     use crate::testing::{scratch, write};
+
+    fn section_matches(glob: &str, relative: &str) -> bool {
+        let mut budget = MATCH_BUDGET;
+        super::section_matches(glob, relative, &mut budget)
+    }
 
     #[test]
     fn globs_follow_the_specification() {
@@ -483,6 +532,40 @@ mod tests {
     }
 
     #[test]
+    fn a_file_of_hostile_sections_gives_up_in_time() {
+        let nested = format!("{}a{}{}z", "{".repeat(100), ",a}".repeat(100), "{a,b}".repeat(100));
+        let stars = format!("{}z", "*{a,b}".repeat(150));
+        let numbers = format!("{}{}z", "*".repeat(40), "{1..2}".repeat(100));
+        let sections = format!("[{nested}]\nindent_size = 2\n[{stars}]\nindent_size = 3\n[{numbers}]\ntab_width = 4\n");
+        let file = parse(&sections.repeat(10));
+        for name in [format!("{}x", "a".repeat(250)), format!("{}x", "1".repeat(250))] {
+            let started = std::time::Instant::now();
+            let mut properties = Properties::default();
+            file.apply(&name, &mut properties);
+            assert!(properties.is_empty());
+            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        }
+    }
+
+    #[test]
+    fn a_glob_longer_than_any_file_needs_matches_nothing_and_keeps_the_stack() {
+        for glob in [
+            format!("{}z", "**".repeat(60_000)),
+            format!("{}z", "{,}".repeat(60_000)),
+        ] {
+            assert!(!section_matches(&glob, "a.rs"));
+        }
+        assert!(!section_matches(&format!("{}.rs", "*".repeat(MAX_GLOB)), "a.rs"));
+        let deepest = [
+            format!("{}z", "{,}".repeat((MAX_GLOB - 1) / 3)),
+            format!("{}z", "**".repeat(MAX_GLOB / 2 - 1)),
+        ];
+        for glob in deepest {
+            assert!(glob.len() <= MAX_GLOB && !section_matches(&glob, "a.rs"));
+        }
+    }
+
+    #[test]
     fn nearer_files_and_later_sections_win_up_to_the_root() {
         let top = scratch("editorconfig");
         write(&top, ".editorconfig", "[*]\nindent_style = tab\ncharset = latin1\n");
@@ -516,6 +599,21 @@ mod tests {
         assert_eq!(nested.trim_trailing_whitespace, Some(true));
         assert_eq!(nested.tab_width, None, "a width beyond the limit is left out");
         assert!(for_file(&top.join("elsewhere/x.rs")).indent_style == Some(IndentStyle::Tab));
+        let _ = std::fs::remove_dir_all(top);
+    }
+
+    #[test]
+    fn a_file_larger_than_any_editorconfig_needs_is_left_out() {
+        let top = scratch("editorconfig-large");
+        write(&top, "small/.editorconfig", "root = true\n[*]\nindent_style = tab\n");
+        let padding = "# a comment line that only takes room in the file\n".repeat(2000);
+        write(
+            &top,
+            "large/.editorconfig",
+            &format!("root = true\n[*]\nindent_style = tab\n{padding}"),
+        );
+        assert_eq!(for_file(&top.join("small/a.rs")).indent_style, Some(IndentStyle::Tab));
+        assert_eq!(for_file(&top.join("large/a.rs")).indent_style, None);
         let _ = std::fs::remove_dir_all(top);
     }
 

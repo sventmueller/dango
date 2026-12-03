@@ -1,7 +1,8 @@
-//! Closing workspaces: the window's close button and "Fenster schließen" close the whole group after one question
-//! about what its workspaces off screen would lose, and quit the app when it is the last window, as Tapa does; removing one from the list closes only it, and the next takes its
-//! place. Closing tabs never closes a workspace: without its last one it shows the welcome tab. Workspaces turned off,
-//! every group comes apart into windows of their own.
+//! Closing workspaces, as `ide_workspaces::closing` decides under Dango's policy: the window's close button and
+//! "Fenster schließen" close the whole window with all its workspaces after one question about what those off screen
+//! would lose, and quit the app when it is the last window, as Tapa does; removing one from the list closes only it,
+//! and the next takes its place. Closing tabs never closes a workspace: without its last one it shows the welcome tab.
+//! Workspaces turned off, every window's workspaces come apart into windows of their own.
 
 use std::rc::Rc;
 
@@ -12,8 +13,9 @@ use objc2_foundation::NSRect;
 use splat_i18n::{t, tf};
 
 use ide_ui_common::alert::{Alert, Role, first};
+use ide_workspaces::closing::{self as rules, LastTabClosed};
 
-use super::members;
+use super::{POLICY, members};
 use crate::context::AppContext;
 use crate::window::WindowController;
 use crate::window::folder::replace::Losses;
@@ -31,8 +33,11 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
     if !state.closing_window.replace(true) {
         controller.later(|controller| controller.ivars().workspace.closing_window.set(false));
     }
-    let group = !controller.is_away() && !others(controller).is_empty();
-    if !group && !closes_app_instead(controller) {
+    if !rules::closes_whole_window(
+        controller.is_away(),
+        others(controller).len(),
+        closes_app_instead(controller),
+    ) {
         return false;
     }
     if !state.group_close_asked.replace(true) {
@@ -47,16 +52,14 @@ pub(crate) fn closes_group_instead(controller: &WindowController, window: &NSWin
 /// Whether closing `controller`'s window quits the app instead, as in Tapa: while workspaces are on, closing the
 /// app's last window keeps every workspace, tab and session for the next start, which a quit writes down (E64).
 pub(crate) fn closes_app_instead(controller: &WindowController) -> bool {
-    if !super::enabled() {
-        return false;
-    }
     let group = controller.context().workspaces().of(controller.id());
-    !controller
+    let others_shown = controller
         .context()
         .windows()
         .all()
         .iter()
-        .any(|other| !other.is_closed() && !group.contains(other.id().get()))
+        .any(|other| !other.is_closed() && !group.contains(other.id().get()));
+    rules::window(&POLICY, super::enabled(), false, others_shown) == rules::Window::Quit
 }
 
 /// Quits the app as its menu item does, from a run loop timer: a quit that waits for running processes needs the
@@ -150,10 +153,9 @@ impl WindowController {
     /// Whether closing the window's last tab leaves the workspace open with the welcome tab instead of closing it: while
     /// workspaces are on, unless the window itself closes, by its close button, "Fenster schließen" or removing it.
     pub(in crate::window) fn keeps_workspace(&self) -> bool {
-        super::enabled()
-            && !self.ivars().workspace.closing_window.get()
-            && !self.is_closed()
-            && !self.context().session().is_quitting()
+        let closing =
+            self.ivars().workspace.closing_window.get() || self.is_closed() || self.context().session().is_quitting();
+        rules::last_tab(&POLICY, super::enabled(), closing) == LastTabClosed::Welcome
     }
 
     /// Shows the welcome page in `tab`, a workspace's only one, whose last document closed.

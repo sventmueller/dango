@@ -192,7 +192,7 @@ fn open_file_link(id: u64, root: PathBuf) {
         let terminal_tab = controller.selected_tab();
         let line = view.visible_lines().iter().position(|line| line == "README.md:1:3");
         if let Some(line) = line {
-            let at = view.cell_center(term_session::Point { line, column: 2 });
+            let at = view.cell_center(ide_terminal::Point { line, column: 2 });
             view.mouse(NSEventType::LeftMouseDown, at, NSEventModifierFlags::Command);
             view.mouse(NSEventType::LeftMouseUp, at, NSEventModifierFlags::Command);
         }
@@ -255,8 +255,8 @@ fn hover(id: u64, root: PathBuf) {
         .position(|line| line == "https://example.com/docs");
     let (none, command) = (NSEventModifierFlags::empty(), NSEventModifierFlags::Command);
     let seen = line.map(|line| {
-        let on_link = view.cell_center(term_session::Point { line, column: 10 });
-        let off_link = view.cell_center(term_session::Point { line, column: 60 });
+        let on_link = view.cell_center(ide_terminal::Point { line, column: 10 });
+        let off_link = view.cell_center(ide_terminal::Point { line, column: 60 });
         view.mouse(NSEventType::MouseMoved, on_link, none);
         let plain = view.hand();
         view.modifiers(0x37, command);
@@ -306,7 +306,7 @@ fn pasted_picture(view: &TerminalView) -> Option<Vec<u8>> {
     let shown: String = view.visible_lines().iter().map(|line| line.trim_end()).collect();
     let at = shown.rfind("pasted-")?;
     let (name, _) = shown[at..].split_once(".png")?;
-    let dir = term_session::paste::default_image_dir();
+    let dir = ide_terminal::paste::default_image_dir();
     std::fs::read(dir.join(format!("{name}.png"))).ok()
 }
 
@@ -354,7 +354,7 @@ fn pictures(id: u64, root: PathBuf) {
             move || background() != light,
             move |_| {
                 let dark = picture("terminal-dark");
-                let brightness = |rgb: Option<term_session::Rgb>| {
+                let brightness = |rgb: Option<ide_terminal::Rgb>| {
                     rgb.map_or(0, |c| u32::from(c.r) + u32::from(c.g) + u32::from(c.b))
                 };
                 check(
@@ -475,7 +475,7 @@ fn autoscroll(id: u64, root: PathBuf) {
     let Some(view) = inspect::view(id) else {
         return give_up(NAME, "the terminal is open");
     };
-    let start = view.cell_center(term_session::Point { line: 3, column: 2 });
+    let start = view.cell_center(ide_terminal::Point { line: 3, column: 2 });
     let above = NSPoint::new(start.x, -60.0);
     view.mouse(NSEventType::LeftMouseDown, start, NSEventModifierFlags::empty());
     view.mouse(NSEventType::LeftMouseDragged, above, NSEventModifierFlags::empty());

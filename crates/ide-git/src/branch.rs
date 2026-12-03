@@ -260,7 +260,7 @@ impl Repository {
     }
 }
 
-fn parse_branch(line: &str) -> Option<Branch> {
+pub(crate) fn parse_branch(line: &str) -> Option<Branch> {
     let fields: Vec<&str> = line.splitn(9, '\0').collect();
     let [full_name, name, commit, head, upstream, track, symref, time, subject] = fields[..] else {
         return None;

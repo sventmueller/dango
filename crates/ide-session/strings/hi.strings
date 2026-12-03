@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "बदलाव तुरंत लागू होते हैं।";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP के ज़रिए किसी सर्वर में साइन इन नहीं होता।";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP के ज़रिए सर्वर से फिर से कनेक्ट नहीं किया जा सकता।";
+"Eigener Agent" = "बिल्ट-इन एजेंट";

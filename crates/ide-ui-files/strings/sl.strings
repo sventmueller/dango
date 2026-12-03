@@ -1,0 +1,13 @@
+/* Slovenian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Prekliči";
+"Alle einklappen" = "Strni vse";
+"Daneben öffnen" = "Odpri ob strani";
+"Darunter öffnen" = "Odpri spodaj";
+"Dateien" = "Datoteke";
+"Im Bereich {}: {}" = "V območju {}: {}";
+"In neuem Tab öffnen" = "Odpri v novem zavihku";
+"Leerer Bereich" = "Prazno območje";
+"Neue Datei …" = "Nova datoteka …";
+"Neuer Ordner …" = "Nova mapa …";
+"OK" = "V redu";
+"Löschen" = "Izbriši";

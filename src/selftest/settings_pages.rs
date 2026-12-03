@@ -113,10 +113,7 @@ fn prepare(root: &Path, elsewhere: &Path, url: &str) {
     );
     own_agent::add_rule(root, Rule::Edits);
     let mut settings = Settings::load_user();
-    let local = |model: &str| Local {
-        url: url.to_string(),
-        model: model.to_string(),
-    };
+    let local = |model: &str| Local::new(url, model);
     let stored = [
         settings.set(&ide_ui_git::message::source::CONSENT, &vec![werkbank.id.clone()]),
         settings.set(&predict::OLLAMA, &local("")),
@@ -785,7 +782,7 @@ fn prediction(f: Fixture) {
             let kept = Settings::load_user().get(&predict::OLLAMA);
             check(
                 "the model picked is kept and the note goes",
-                typed && kept.model == OLLAMA_MODEL && local().is_some_and(|l| l.note.is_empty()),
+                typed && kept.model() == OLLAMA_MODEL && local().is_some_and(|l| l.note.is_empty()),
                 format!("{kept:?}"),
             );
             let excluded = enter(sel!(idePredictionExclude:), "*.pem, .env* ,");
@@ -811,7 +808,7 @@ fn unreachable_server(f: Fixture) {
             let kept = Settings::load_user().get(&predict::OLLAMA);
             check(
                 "a new server address is kept, and a server that does not answer says so",
-                changed && said && kept.url == gone && local().is_some_and(|l| l.url == gone),
+                changed && said && kept.url() == gone && local().is_some_and(|l| l.url == gone),
                 local().map(|l| l.note).unwrap_or_default(),
             );
             enter(sel!(idePredictionLocal:), &f.url);

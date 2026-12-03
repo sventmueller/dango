@@ -89,7 +89,7 @@ fn make_project() -> Result<PathBuf, String> {
     let folder = ide_core::paths::home().join("a11y-project");
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(&folder).map_err(|e| e.to_string())?;
+    let repo = git.init(&folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
         &format!(

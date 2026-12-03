@@ -58,7 +58,7 @@ fn fields(line: &str, n: usize) -> Option<(Vec<&str>, &str)> {
 }
 
 /// The processes of `uid` without `own`, from the listings `pid uid name` and `pid command`.
-fn parse(names: &str, commands: &str, uid: u32, own: u32) -> Vec<Process> {
+pub(crate) fn parse(names: &str, commands: &str, uid: u32, own: u32) -> Vec<Process> {
     let commands: std::collections::HashMap<u32, &str> = commands
         .lines()
         .filter_map(|line| {

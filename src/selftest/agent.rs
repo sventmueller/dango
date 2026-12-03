@@ -12,9 +12,9 @@ use objc2_foundation::{NSRect, NSSize};
 use serde_json::json;
 
 use super::{check, give_up, helpers, snapshot};
-use crate::activity::Part;
 use crate::util::constant;
 use crate::window::{self, Panel, WindowController};
+use ide_ui_agent::work::Part;
 use ide_ui_agent::{AgentKey, AgentTab};
 
 const SUBAGENT: &str = include_str!("../../crates/ide-claude/tests/fixtures/recorded_subagent_background.ndjson");
@@ -552,7 +552,7 @@ fn activity(root: PathBuf, key: AgentKey) {
     let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
         return give_up(NAME, "the folder's window and the AI tab are open");
     };
-    let (lines, tooltip) = crate::activity::inspect(&controller);
+    let (lines, tooltip) = ide_ui_activity::inspect(controller.handle().id());
     check(
         "the activity popover lists the background shell",
         lines.iter().any(|l| l.contains("30-tick")),
@@ -568,12 +568,10 @@ fn activity(root: PathBuf, key: AgentKey) {
     );
     let key = tab.key;
     helpers::after(DRAWN, move || {
-        if let Some(controller) = controller_of(&root) {
-            if let Some(view) = crate::activity::popover_view(&controller) {
-                view_picture(&view, "agent-activity");
-            }
-            crate::activity::close(&controller);
+        if let Some(view) = ide_ui_activity::content() {
+            view_picture(&view, "agent-activity");
         }
+        ide_ui_activity::close();
         panel(root, key);
     });
 }
@@ -848,8 +846,8 @@ fn terminal(root: PathBuf, first: AgentKey) {
         tab.is_some(),
         format!("{shells:?} → {tab:?}"),
     );
-    let (lines, _) = crate::activity::inspect(&controller);
-    crate::activity::close(&controller);
+    let (lines, _) = ide_ui_activity::inspect(controller.handle().id());
+    ide_ui_activity::close();
     check(
         "the activity view shows a terminal's tab",
         lines
@@ -876,38 +874,36 @@ fn overview(root: PathBuf, key: AgentKey) {
         return give_up(NAME, "the AI tab is open");
     };
     first.show_work(Part::All, None);
-    let overview = ide_ui_agent::activity_lines().unwrap_or_default();
+    let overview = ide_ui_activity::lines().unwrap_or_default();
     check(
         "the session's overview lists its subagents and tasks",
         overview.iter().any(|l| l.contains("list files")) && overview.iter().any(|l| l.contains("review code")),
         overview.join(" | "),
     );
     helpers::after(DRAWN, move || {
-        if let Some(controller) = controller_of(&root) {
-            if let Some(view) = crate::activity::popover_view(&controller) {
-                view_picture(&view, "agent-tasks");
-            }
-            crate::activity::close(&controller);
+        if let Some(view) = ide_ui_activity::content() {
+            view_picture(&view, "agent-tasks");
         }
+        ide_ui_activity::close();
         work_lists(root, key);
     });
 }
 
 /// The head's lists of the session's subagents and of its background processes, each of its own kind.
 fn work_lists(root: PathBuf, key: AgentKey) {
-    let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
-        return give_up(NAME, "the folder's window and the AI tab are open");
+    let Some(tab) = tab_of(key) else {
+        return give_up(NAME, "the AI tab is open");
     };
     tab.show_work(Part::Subagents, None);
-    let subagents = ide_ui_agent::activity_lines().unwrap_or_default();
+    let subagents = ide_ui_activity::lines().unwrap_or_default();
     check(
         "the subagent list holds the session's subagents and no shell",
         subagents.iter().any(|l| l.contains("list files")) && !subagents.iter().any(|l| l.contains("30-tick")),
         subagents.join(" | "),
     );
-    crate::activity::close(&controller);
+    ide_ui_activity::close();
     tab.show_work(Part::Background, None);
-    let background = ide_ui_agent::activity_lines().unwrap_or_default();
+    let background = ide_ui_activity::lines().unwrap_or_default();
     check(
         "the background list keeps the stopped shell, as stopped, and no subagent",
         background
@@ -923,12 +919,10 @@ fn work_lists(root: PathBuf, key: AgentKey) {
         format!("{tip:?}, enabled {enabled}, accent {accent}"),
     );
     helpers::after(DRAWN, move || {
-        if let Some(controller) = controller_of(&root) {
-            if let Some(view) = crate::activity::popover_view(&controller) {
-                view_picture(&view, "agent-background-list");
-            }
-            crate::activity::close(&controller);
+        if let Some(view) = ide_ui_activity::content() {
+            view_picture(&view, "agent-background-list");
         }
+        ide_ui_activity::close();
         browser(root);
     });
 }

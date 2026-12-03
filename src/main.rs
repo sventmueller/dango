@@ -12,6 +12,8 @@ mod containers_panel;
 mod context;
 mod debug;
 mod diag;
+#[cfg(feature = "dictation")]
+mod dictation;
 mod editor;
 mod environment;
 mod feedback;
@@ -25,6 +27,7 @@ mod navigation;
 mod preview;
 mod project;
 mod quit;
+mod remote;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod session;
@@ -36,7 +39,6 @@ mod tests_panel;
 mod updates;
 mod util;
 mod window;
-mod workspaces_panel;
 mod worktrees;
 
 use objc2::MainThreadMarker;
@@ -48,6 +50,17 @@ use splat_i18n as i18n;
 pub(crate) use ide_ui_icons as file_icon;
 
 fn main() {
+    // A remote workspace's stand-ins start the app this way to run an agent program there, its terminals to run their
+    // shell there, and ssh as the askpass helper with its question as the only argument (E25).
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some(ide_remote::stand_in::MODE) => std::process::exit(ide_remote::stand_in::run(&args[2..])),
+        Some(ide_remote::stand_in::TERMINAL_MODE) => std::process::exit(ide_remote::stand_in::run_terminal(&args[2..])),
+        Some(prompt) if std::env::var_os(ide_remote::askpass::SOCKET_VAR).is_some() => {
+            std::process::exit(ide_remote::askpass::helper(prompt))
+        }
+        _ => {}
+    }
     let bundle_id = NSBundle::mainBundle().bundleIdentifier().map(|id| id.to_string());
     ide_core::identity::set_identity(identity::of_app(bundle_id));
     // The self-test's ACP agent is this program, started by the self-test with this variable instead of a window.
@@ -80,6 +93,7 @@ fn main() {
     ide_ui_debug::install(&host::AppHost);
     ide_ui_export::install(&host::AppHost);
     ide_ui_git::install(&host::AppHost);
+    ide_ui_activity::install(&host::AppHost);
     ide_ui_agent::install(&host::AppHost);
     ide_ui_browser::install(&host::AppHost);
     ide_ui_lsp::install(&host::AppHost);

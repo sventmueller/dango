@@ -836,11 +836,11 @@ fn restarted(root: PathBuf, ok: bool) {
         shown && front_tab == Some(splat_i18n::tf("Debug-Konsole: {}", &["main.rs"])),
         format!("{front_tab:?}"),
     );
-    let listed = crate::debug::activity(&controller);
-    crate::debug::show(&controller);
+    let listed = ide_ui_debug::activity(controller.handle());
+    ide_ui_debug::show(controller.handle());
     let panel = controller.inspect().panel;
     if let Some((id, _, _)) = listed.first() {
-        crate::debug::stop(&controller, *id);
+        ide_ui_debug::stop(controller.handle(), *id);
     }
     check(
         "the activity view lists the session, shows the debug panel and stops the session",

@@ -1,7 +1,7 @@
 //! The sheets of the Git panel and the diff tab: confirmations, git's output, findings of the secrets check and the
 //! name of a new branch.
 
-use ide_git::{Finding, PullMode};
+use ide_git::PullMode;
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
@@ -23,7 +23,7 @@ pub(crate) fn confirm(window: &NSWindow, message: &str, info: &str, action: &str
         .sheet(window, agreed(then));
 }
 
-/// Asks before something is deleted for good; the destructive button is not the default, Return cancels (E101).
+/// Asks before something is deleted for good; the destructive button is not the default, Return cancels.
 pub fn confirm_delete(window: &NSWindow, message: &str, info: &str, action: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), message)
         .warning()
@@ -91,6 +91,7 @@ pub(crate) fn stash_options(window: &NSWindow, then: impl FnOnce(String, bool) +
 
 /// Asks once whether `provider`, which is not on this Mac, may get the request for a commit message, and says what
 /// goes there (E101); `then` runs when the user allows it.
+#[cfg(feature = "messages")]
 pub(crate) fn consent(window: &NSWindow, provider: &str, then: impl FnOnce() + 'static) {
     Alert::new(window.mtm(), &tf("Änderungen an {} senden?", &[provider]))
         .informative(&tf(
@@ -111,7 +112,13 @@ pub(crate) fn output(window: &NSWindow, message: &str, text: &str) {
 }
 
 /// Lists possible secrets before a commit or push; `then` learns whether the user goes on anyway.
-pub(crate) fn secrets(window: &NSWindow, findings: &[Finding], action: &str, then: impl FnOnce(bool) + 'static) {
+#[cfg(feature = "secrets")]
+pub(crate) fn secrets(
+    window: &NSWindow,
+    findings: &[ide_git::Finding],
+    action: &str,
+    then: impl FnOnce(bool) + 'static,
+) {
     let lines: Vec<String> = findings
         .iter()
         .map(|f| {
@@ -147,8 +154,7 @@ pub(crate) fn pull_mode(window: &NSWindow, then: impl FnOnce(Option<PullMode>) +
         t("Lokaler und entfernter Branch sind auseinandergelaufen"),
     )
     .informative(t(
-        "Zusammenführen legt einen Merge-Commit an; Rebase setzt deine Commits auf die neuen des Remotes. \
-             Beides verwirft nichts.",
+        "Zusammenführen legt einen Merge-Commit an; Rebase setzt deine Commits auf die neuen des Remotes. Beides verwirft nichts.",
     ))
     .button(t("Zusammenführen"), Role::Plain)
     .button(t("Rebase"), Role::Plain)
@@ -162,14 +168,14 @@ pub(crate) fn pull_mode(window: &NSWindow, then: impl FnOnce(Option<PullMode>) +
     });
 }
 
-/// Asks for the name of a new branch that starts where `info` says; `then` gets it unless the user cancels or leaves
-/// it empty.
-pub(crate) fn branch_name(window: &NSWindow, info: &str, then: impl FnOnce(String) + 'static) {
+/// Asks, under `title`, for the name of a new branch that starts where `info` says; `then` gets it unless the user
+/// cancels or leaves it empty.
+pub(crate) fn branch_name(window: &NSWindow, title: &str, info: &str, then: impl FnOnce(String) + 'static) {
     let mtm = window.mtm();
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
     field.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(260.0, 24.0)));
     field.setPlaceholderString(Some(&ns(t("feature/name"))));
-    let alert = Alert::new(mtm, t("Neuer Branch"))
+    let alert = Alert::new(mtm, title)
         .informative(info)
         .button(t("Anlegen"), Role::Plain)
         .button(t("Abbrechen"), Role::Plain)

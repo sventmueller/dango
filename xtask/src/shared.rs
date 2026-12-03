@@ -1,6 +1,7 @@
 //! The gate of G8 in docs/phase-15.md: a crate whose Cargo.toml has the table `[package.metadata.shared]` is one that
 //! Tapa builds too (E204). It may not depend on `ide-product`, name either app in its code, or depend outside a
-//! feature on a workspace crate that is not shared, so no way back to copies opens.
+//! feature on a workspace crate that is not shared, so no way back to copies opens; a shared crate keeps a fixed version
+//! (`crate::versions`). No member at all depends on a crate of `../tapa`, so the repositories depend one way only.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -26,11 +27,14 @@ pub(crate) struct Member {
     pub(crate) shared: bool,
     /// Its normal and build dependencies that are not optional, by package name.
     pub(crate) required: Vec<String>,
+    /// Its dependencies of any kind whose path lies in the sibling checkout `../tapa`, by package name.
+    pub(crate) from_tapa: Vec<String>,
 }
 
 /// The members of the workspace in `metadata`, whose root is `root`.
 pub(crate) fn members(metadata: &Value, root: &Path) -> Vec<Member> {
     let packages = metadata["packages"].as_array().cloned().unwrap_or_default();
+    let tapa = root.parent().unwrap_or(root).join("tapa");
     packages
         .iter()
         .map(|package| {
@@ -45,11 +49,25 @@ pub(crate) fn members(metadata: &Value, root: &Path) -> Vec<Member> {
                         .collect()
                 })
                 .unwrap_or_default();
+            let from_tapa = package["dependencies"]
+                .as_array()
+                .map(|all| {
+                    all.iter()
+                        .filter(|d| {
+                            d["path"]
+                                .as_str()
+                                .is_some_and(|path| Path::new(path).starts_with(&tapa))
+                        })
+                        .filter_map(|d| d["name"].as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
             Member {
                 name: package["name"].as_str().unwrap_or_default().to_string(),
                 dir,
                 shared: !package["metadata"]["shared"].is_null(),
                 required,
+                from_tapa,
             }
         })
         .collect()
@@ -60,6 +78,14 @@ pub(crate) fn review(members: &[Member], ws: &Workspace) -> (usize, Vec<String>)
     let mut problems = Vec::new();
     let shared: BTreeSet<&str> = members.iter().filter(|m| m.shared).map(|m| m.name.as_str()).collect();
     let in_workspace: BTreeSet<&str> = members.iter().map(|m| m.name.as_str()).collect();
+    for member in members {
+        problems.extend(member.from_tapa.iter().map(|dependency| {
+            format!(
+                "{}: depends on {dependency} in ../tapa; Tapa builds from Dango, never the other way (E204, G11)",
+                member.name
+            )
+        }));
+    }
     for member in members.iter().filter(|m| m.shared) {
         for dependency in &member.required {
             if dependency == PRODUCT {
@@ -82,7 +108,7 @@ pub(crate) fn review(members: &[Member], ws: &Workspace) -> (usize, Vec<String>)
         let prefix = if member.dir.is_empty() {
             "src/".to_string()
         } else {
-            format!("{}/src/", member.dir)
+            format!("{}/", member.dir)
         };
         for source in ws.files.iter().filter(|s| s.relative.starts_with(&prefix)) {
             let mut names = Names::default();
@@ -192,6 +218,7 @@ mod tests {
             dir: format!("crates/{name}"),
             shared,
             required: required.iter().map(ToString::to_string).collect(),
+            from_tapa: Vec::new(),
         }
     }
 
@@ -212,12 +239,16 @@ mod tests {
                 {"name": "ide-b", "kind": null, "optional": false},
                 {"name": "ide-c", "kind": null, "optional": true},
                 {"name": "ide-d", "kind": "dev", "optional": false},
-                {"name": "ide-e", "kind": "build", "optional": false}
+                {"name": "ide-e", "kind": "build", "optional": false},
+                {"name": "term-f", "kind": "dev", "optional": false, "path": "/tapa/crates/term-f"},
+                {"name": "ide-g", "kind": null, "optional": false, "path": "/r/crates/ide-g"}
             ]},
             {"name": "ide-app", "manifest_path": "/r/Cargo.toml", "metadata": null, "dependencies": []}
         ]});
         let members = members(&metadata, Path::new("/r"));
-        assert_eq!(members[0], member("ide-a", true, &["ide-b", "ide-e"]));
+        let mut expected = member("ide-a", true, &["ide-b", "ide-e", "ide-g"]);
+        expected.from_tapa = vec!["term-f".into()];
+        assert_eq!(members[0], expected);
         assert_eq!((members[1].dir.as_str(), members[1].shared), ("", false));
     }
 
@@ -239,10 +270,26 @@ mod tests {
     }
 
     #[test]
+    fn no_member_depends_on_a_crate_of_tapa() {
+        let mut app = member("ide-app", false, &[]);
+        app.from_tapa = vec!["term-x".into()];
+        let (_, problems) = review(&[app], &snippets(&[]));
+        assert_eq!(
+            problems,
+            ["ide-app: depends on term-x in ../tapa; Tapa builds from Dango, never the other way (E204, G11)"]
+        );
+    }
+
+    #[test]
     fn an_app_name_in_code_fails_but_not_in_comments_tests_or_crates_of_one_app() {
         let code = "//! Dango's own\nconst A: &str = \"Tapa\";\nfn f() { json!({\"agent\": \"dango/1\"}); }\n\
                     fn tapa_theme() {}\n#[cfg(test)]\nmod tests { const T: &str = \"Dango\"; }\n";
-        let ws = snippets(&[("crates/ide-a/src/lib.rs", code), ("crates/ide-b/src/lib.rs", code)]);
+        let ws = snippets(&[
+            ("crates/ide-a/src/lib.rs", code),
+            ("crates/ide-a/tests/it.rs", "const T: &str = \"Tapa\";\n"),
+            ("crates/ide-a/build.rs", "fn main() { let _ = \"dango\"; }\n"),
+            ("crates/ide-b/src/lib.rs", code),
+        ]);
         let (_, problems) = review(&[member("ide-a", true, &[]), member("ide-b", false, &[])], &ws);
         assert_eq!(
             problems,
@@ -250,6 +297,7 @@ mod tests {
                 "crates/ide-a/src/lib.rs:2: a shared crate names the app Tapa; take it from ide_core::identity (G2, G8)",
                 "crates/ide-a/src/lib.rs:3: a shared crate names the app Dango; take it from ide_core::identity (G2, G8)",
                 "crates/ide-a/src/lib.rs:4: a shared crate names the app Tapa; take it from ide_core::identity (G2, G8)",
+                "crates/ide-a/build.rs:1: a shared crate names the app Dango; take it from ide_core::identity (G2, G8)",
             ]
         );
     }

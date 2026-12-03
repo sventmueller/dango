@@ -330,6 +330,7 @@ Claude 将自己的会话保存在 `~/.claude/projects` 下；Dango 会读取它
 - macOS 14 或更高版本，并安装 Xcode Command Line Tools（`xcode-select --install`）；不需要 Xcode 本身。
 - `rust-toolchain.toml` 所指定的 Rust。Homebrew 的 `rust` 只为这台 Mac 的处理器构建；正式版的通用构建需要带有目标 `aarch64-apple-darwin` 和 `x86_64-apple-darwin` 的 rustup。
 - [splat](https://github.com/sventmueller/splat) 和 [lowspeak](https://github.com/sventmueller/lowspeak) 的检出副本，放在本仓库旁边（`../splat`、`../lowspeak`），各自位于自己的 `main` 分支；工作区按路径从它们引入 crate。
+- 不需要在本仓库旁边检出 [tapa](https://github.com/sventmueller/tapa)（`../tapa`）；如果有，`make check` 还会检查 Tapa 是否仍能用两个应用共享的 crate 构建。
 - cmake，用于每个包含听写的构建（`make run`、`make build`、`make release`），以构建 whisper.cpp。`make check` 不需要它。
 
 | 命令 | 作用 |

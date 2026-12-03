@@ -1,0 +1,20 @@
+/* Traditional Chinese interface texts; the keys are the German texts in the code. */
+"Agent" = "代理程式";
+"Agent-Befehl" = "代理程式指令";
+"Aktivität" = "活動";
+"Debug-Adapter" = "除錯轉接器";
+"Dev-Server" = "開發伺服器";
+"Gerade läuft nichts." = "目前沒有正在執行的項目。";
+"Git" = "Git";
+"Prüfstation" = "關卡";
+"Sprachserver" = "語言伺服器";
+"Stopp" = "停止";
+"Terminal" = "終端機";
+"Test" = "測試";
+"Was gerade läuft: {}" = "正在執行的項目：{}";
+"Werkzeug" = "工具";
+"Zeigen" = "顯示";
+"{} h" = "{} 小時";
+"{} min" = "{} 分鐘";
+"{} s" = "{} 秒";
+"{} · {} · PID {}" = "{} · {} · PID {}";

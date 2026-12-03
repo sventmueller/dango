@@ -226,7 +226,7 @@ fn ai_tab(root: PathBuf, key: AgentKey) {
 fn agents_panel(root: PathBuf, key: AgentKey) {
     walk("the AI panel misses nothing");
     let Some(controller) = window_of(&root) else { return };
-    let (lines, _) = crate::activity::inspect(&controller);
+    let (lines, _) = ide_ui_activity::inspect(controller.handle().id());
     check(
         "the activity popover lists what runs",
         !lines.is_empty(),
@@ -240,8 +240,7 @@ const TICKS: Duration = Duration::from_millis(2500);
 
 fn activity(root: PathBuf, key: AgentKey) {
     walk("the activity popover misses nothing");
-    let Some(controller) = window_of(&root) else { return };
-    let button = crate::activity::popover_view(&controller).and_then(|view| first_button(&view));
+    let button = ide_ui_activity::content().and_then(|view| first_button(&view));
     let Some((button, window)) = button.and_then(|b| b.window().map(|w| (b, w))) else {
         check(
             "the activity popover keeps the focus while its rows update",
@@ -252,16 +251,15 @@ fn activity(root: PathBuf, key: AgentKey) {
     };
     let focused = window.makeFirstResponder(Some(&button));
     let address = Retained::as_ptr(&button) as usize;
-    let before = crate::activity::updated_in_place();
+    let before = ide_ui_activity::updated_in_place();
     after(TICKS, move || {
-        let Some(controller) = window_of(&root) else { return };
-        let now = crate::activity::popover_view(&controller).and_then(|view| first_button(&view));
+        let now = ide_ui_activity::content().and_then(|view| first_button(&view));
         let kept = now.as_ref().is_some_and(|button| {
             let same = Retained::as_ptr(button) as usize == address;
             let responder = button.window().and_then(|w| w.firstResponder());
             same && responder.is_some_and(|r| Retained::as_ptr(&r).cast::<AnyObject>() as usize == address)
         });
-        let updates = crate::activity::updated_in_place() - before;
+        let updates = ide_ui_activity::updated_in_place() - before;
         check(
             "the activity popover keeps the focus while its rows update",
             focused && kept && updates > 0,
@@ -281,7 +279,7 @@ fn first_button(view: &NSView) -> Option<Retained<NSButton>> {
 
 fn terminal_tab(root: PathBuf) {
     let Some(controller) = window_of(&root) else { return };
-    crate::activity::close(&controller);
+    ide_ui_activity::close();
     crate::terminal::open_tab(&controller, None);
     let id = crate::terminal::inspect::latest().map_or(0, |(id, _)| id);
     when(

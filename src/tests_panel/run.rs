@@ -12,6 +12,10 @@ use ide_core::LockIgnoringPoison;
 use ide_process::{Ending, Kind, ProcessId, Supervisor};
 use ide_test::{Reading, Report, Test, Tool};
 
+pub(crate) use there::{There, start_there};
+
+mod there;
+
 /// A started run: its process and what it printed so far.
 pub(crate) struct Running {
     /// The panel's name for the run.
@@ -27,6 +31,9 @@ pub(crate) struct Running {
     pub(crate) reports: Vec<Option<Report>>,
     /// The board's revision of the run's tool right after the run's reports were last applied.
     pub(crate) applied: Option<u64>,
+    /// What keeps a run on a remote workspace's server going, which ends it there once dropped (E216).
+    #[expect(dead_code, reason = "held for its drop, which ends the run there")]
+    pub(crate) there: Option<there::Kept>,
 }
 
 /// How far a run's output or results file was read.
@@ -111,6 +118,7 @@ pub(crate) fn start(
         progress: Some(Progress::default()),
         reports: Vec::new(),
         applied: None,
+        there: None,
     })
 }
 

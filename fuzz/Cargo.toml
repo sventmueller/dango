@@ -2,7 +2,7 @@
 # the app's because only the nightly that cargo-fuzz needs builds it.
 [workspace]
 resolver = "3"
-members = ["ide-*", "term-*"]
+members = ["ide-*"]
 
 # As in the main workspace: the terminal's Vim model needs the patched modalkit (vendor/modalkit/PATCHES.md).
 [patch.crates-io]

@@ -349,7 +349,7 @@ mod tests {
             ("src/selftest/lsp.rs", lsp),
             ("src/selftest/lsp_commands.rs", commands),
             ("src/selftest/own.rs", own),
-            ("src/editor/elsewhere.rs", "fn a() { return finish(NAME); }\n"),
+            ("src/menu/elsewhere.rs", "fn a() { return finish(NAME); }\n"),
         ]));
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].starts_with("src/selftest/lsp_commands.rs:3: done after return"));
@@ -367,6 +367,6 @@ mod tests {
     #[test]
     fn only_the_scenario_files_are_covered() {
         assert!(covers("src/selftest.rs") && covers("src/selftest/git/flows.rs"));
-        assert!(!covers("src/editor/saving.rs") && !covers("src/editor/selftest_probe.rs"));
+        assert!(!covers("src/menu/mod.rs") && !covers("src/menu/selftest_probe.rs"));
     }
 }

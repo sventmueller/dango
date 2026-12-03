@@ -1,0 +1,13 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Скасувати";
+"Alle einklappen" = "Згорнути все";
+"Daneben öffnen" = "Відкрити поруч";
+"Darunter öffnen" = "Відкрити знизу";
+"Dateien" = "Файли";
+"Im Bereich {}: {}" = "В області {}: {}";
+"In neuem Tab öffnen" = "Відкрити в новій вкладці";
+"Leerer Bereich" = "Порожня область";
+"Neue Datei …" = "Новий файл…";
+"Neuer Ordner …" = "Нова папка…";
+"OK" = "OK";
+"Löschen" = "Видалити";

@@ -1,0 +1,13 @@
+/* Thai interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "ยกเลิก";
+"Alle einklappen" = "ยุบทั้งหมด";
+"Daneben öffnen" = "เปิดไว้ด้านข้าง";
+"Darunter öffnen" = "เปิดไว้ด้านล่าง";
+"Dateien" = "ไฟล์";
+"Im Bereich {}: {}" = "ในบานหน้าต่าง {}: {}";
+"In neuem Tab öffnen" = "เปิดในแถบใหม่";
+"Leerer Bereich" = "บานหน้าต่างว่าง";
+"Neue Datei …" = "ไฟล์ใหม่…";
+"Neuer Ordner …" = "โฟลเดอร์ใหม่…";
+"OK" = "ตกลง";
+"Löschen" = "ลบ";

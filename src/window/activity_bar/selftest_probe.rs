@@ -37,6 +37,15 @@ impl ActivityBar {
             .collect()
     }
 
+    /// The panels whose symbol can be clicked.
+    pub(crate) fn enabled(&self) -> Vec<Panel> {
+        self.buttons
+            .iter()
+            .filter(|(_, button)| button.isEnabled())
+            .map(|(panel, _)| *panel)
+            .collect()
+    }
+
     /// Whether the line under the workspaces' symbol shows.
     pub(crate) fn rule_shown(&self) -> bool {
         !self.rule.isHidden()

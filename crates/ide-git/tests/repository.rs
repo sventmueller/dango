@@ -16,7 +16,10 @@ use ide_git::{
 fn a_folder_inside_a_repository_finds_its_root_and_git_folders() {
     let scratch = Scratch::new("discover");
     let repository = scratch.repository("r", &[("src/main.rs", "fn main() {}\n")]);
-    let found = scratch.git().discover(&repository.root().join("src/main.rs")).unwrap();
+    let found = scratch
+        .git()
+        .discover(&repository.root().join("src/main.rs"), ide_git::Policy::Trusted)
+        .unwrap();
     assert_eq!(found.root(), scratch.path("r"));
     assert_eq!(found.git_dir(), scratch.path("r/.git"));
     assert_eq!(found.common_dir(), scratch.path("r/.git"));
@@ -30,14 +33,21 @@ fn a_folder_outside_any_repository_and_a_bare_repository_are_told_apart() {
     std::fs::create_dir_all(scratch.path("plain")).unwrap();
     let git = scratch.git();
     assert!(matches!(
-        git.discover(&scratch.path("plain")),
+        git.discover(&scratch.path("plain"), ide_git::Policy::Trusted),
         Err(Error::NotARepository { .. })
     ));
     scratch.raw(&scratch.dir, &["init", "--quiet", "--bare", "bare.git"]);
     assert!(matches!(
-        git.discover(&scratch.path("bare.git")),
+        git.discover(&scratch.path("bare.git"), ide_git::Policy::Trusted),
         Err(Error::BareRepository { .. })
     ));
+    assert!(
+        matches!(
+            git.discover(&scratch.path("bare.git"), ide_git::Policy::Untrusted),
+            Err(Error::NotARepository { .. })
+        ),
+        "an untrusted folder's bare repository is only taken when named explicitly"
+    );
 }
 
 #[test]
@@ -45,11 +55,11 @@ fn init_makes_a_plain_folder_a_repository_without_commits() {
     let scratch = Scratch::new("init");
     std::fs::create_dir_all(scratch.path("plain")).unwrap();
     let git = scratch.git();
-    let repository = git.init(&scratch.path("plain")).unwrap();
+    let repository = git.init(&scratch.path("plain"), ide_git::Policy::Trusted).unwrap();
     assert_eq!(repository.root(), scratch.path("plain"));
     assert!(repository.head().unwrap().is_none());
     assert!(matches!(
-        git.init(&scratch.path("missing")),
+        git.init(&scratch.path("missing"), ide_git::Policy::Trusted),
         Err(Error::NotARepository { .. })
     ));
 }
@@ -223,7 +233,10 @@ fn a_remote_branch_is_switched_to_through_a_tracking_branch() {
     let upstream = scratch.repository("up", &[("a.txt", "a\n")]);
     scratch.raw(upstream.root(), &["branch", "topic"]);
     scratch.raw(&scratch.dir, &["clone", "--quiet", "up", "down"]);
-    let down = scratch.git().discover(&scratch.path("down")).unwrap();
+    let down = scratch
+        .git()
+        .discover(&scratch.path("down"), ide_git::Policy::Trusted)
+        .unwrap();
     down.switch_branch("origin/topic").unwrap();
     assert_eq!(down.current_branch().unwrap().as_deref(), Some("topic"));
     let topic = down

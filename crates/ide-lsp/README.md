@@ -1,6 +1,6 @@
 # ide-lsp
 
-Language servers for the editor: the JSON-RPC client, the languages with their servers (Go, Rust, TypeScript, common servers on the PATH and the user's own), finding a project's server and installing a missing one. The client runs on the transport of `ide-rpc` with threads of its own, so no call blocks and no async runtime runs beside AppKit's run loop; every position counts UTF-16 code units whatever the server chose. Servers run only for folders the user trusts.
+Language servers for the editor: the JSON-RPC client, the languages with their servers (Go, Rust, TypeScript, common servers on the PATH and the user's own), finding a project's server and installing a missing one. The client runs on the transport of `ide-rpc` with threads of its own, so no call blocks and no async runtime runs beside AppKit's run loop; every position counts UTF-16 code units whatever the server chose. Servers run only for folders the user trusts; a remote workspace's copy, which is never trusted, gets only the servers of the app's tools folder, found in a neutral folder and started without build scripts, proc macros, the project's toolchain or plugins (`Registry::in_copy`, E213).
 
 ```mermaid
 flowchart TB

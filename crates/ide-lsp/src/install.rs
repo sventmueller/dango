@@ -1,6 +1,8 @@
 //! Installing a missing server into the app's tools folder, after the user agreed: gopls with `go install`,
 //! rust-analyzer from a pinned GitHub release with a checked digest, vtsls and the other npm servers with
-//! `npm install`.
+//! `npm install`, and the standard library's source for rust-analyzer on a remote workspace's copy (`rust_src`).
+
+mod rust_src;
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -64,6 +66,7 @@ impl Installer {
             Install::RustAnalyzer => self.rust_analyzer(&pinned_asset(&asset_name())?, cancel, progress)?,
             Install::Npm { package, program } => self.npm(package, program, cancel, progress)?,
             Install::Eslint => self.eslint(cancel, progress)?,
+            Install::RustSrc => self.rust_src(cancel, progress)?,
         };
         progress(Progress::Step(Step::Done));
         Ok(path)

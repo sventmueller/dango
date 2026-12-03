@@ -1,0 +1,41 @@
+[package]
+name = "ide-ui-workspaces"
+version = "1.0.0"
+description = "The workspaces on screen: a window's sidebar of workspaces, the workspaces panel of a folder window, and swapping their tab groups"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-terminal.workspace = true
+ide-ui-common.workspace = true
+dispatch2.workspace = true
+ide-ui-icons.workspace = true
+ide-ui-terminal.workspace = true
+ide-workspaces.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+objc2-quartz-core.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
+[features]
+# What the self-test reads of the workspaces panel and does with it.
+selftest = []
+
+# AppKit makes views on the main thread alone, which the test harness never runs a test on.
+[[test]]
+name = "sidebar"
+path = "tests/sidebar/main.rs"
+harness = false

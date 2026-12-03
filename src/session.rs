@@ -28,9 +28,7 @@ use crate::window::{TabId, WindowController};
 /// How long the record waits after a change, so that a burst of changes writes it once.
 const SETTLE: Duration = Duration::from_secs(1);
 
-/// The windows open now, in the order they opened.
-const OPEN_WINDOWS: ide_core::settings::StateKey<Vec<WindowRecord>> =
-    ide_core::settings::StateKey::new("openWindows", Vec::new);
+mod stored;
 
 /// What a window shows, as the next launch puts it back.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,20 +47,14 @@ pub(crate) struct WindowRecord {
     /// Whether it was the workspace of its group that showed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) shown: bool,
+    /// The machine of a remote workspace, whose folder on this Mac `project` is (E25).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) remote: Option<ide_remote::Target>,
 }
 
-/// A tab that comes back at the next launch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum TabRecord {
-    Welcome,
-    /// An editor: its file, if it has one, and the name of its copy against a crash, which exists while its text is
-    /// unsaved.
-    Editor {
-        path: Option<PathBuf>,
-        recovery: String,
-    },
-}
+/// A tab that comes back at the next launch: the welcome tab, or an editor with its file, if it has one, and the name
+/// of its copy against a crash, which exists while its text is unsaved.
+pub(crate) use ide_restore::SavedDocument as TabRecord;
 
 /// Where writing down the record stands.
 #[derive(Default)]
@@ -101,9 +93,8 @@ pub(crate) fn remember(cx: &AppContext) {
     }
     crate::window::save_layouts(cx);
     let windows = crate::window::records(cx);
-    cx.session().write_soon("remembering the windows", move || {
-        State::load_user().set(&OPEN_WINDOWS, &windows)
-    });
+    cx.session()
+        .write_soon("remembering the windows", move || stored::write(&windows));
 }
 
 impl Saving {
@@ -149,8 +140,8 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
         Vec::new()
     });
     let settings = Settings::load_user();
-    let state = State::load_user();
-    let mut records = state.get(&OPEN_WINDOWS);
+    let mut state = State::load_user();
+    let mut records = stored::load(&mut state);
     if records.is_empty() {
         records = state
             .get(&remembered::OPEN_PROJECTS)
@@ -162,6 +153,8 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
             .collect();
     }
     let reopen = settings.get(&keys::REOPEN_PROJECTS);
+    // Each remote workspace's machine comes back first, which makes its folder here and is held by its window.
+    let remotes = reconnect(cx, &mut records, reopen);
     let windows = plan(records, &pending, reopen, Path::is_dir);
     let mut restore = Restore {
         reopen,
@@ -186,11 +179,32 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
         }
     }
     crate::window::workspaces::put_back(cx, members);
+    drop(remotes);
     if !restore.files.is_empty() {
         let files = restore.files;
         main_on_run_loop(move || crate::editor::check_recovered(&files));
     }
     windows.len()
+}
+
+/// The machines of the remote workspaces of `records`, connecting, if the windows come back; else the records forget
+/// them, as their folders here hold nothing to keep.
+fn reconnect(cx: &AppContext, records: &mut [WindowRecord], reopen: bool) -> Vec<Rc<ide_ui_remote::Remote>> {
+    let mut remotes = Vec::new();
+    for record in records.iter_mut() {
+        let (Some(target), Some(base)) = (record.remote.take(), record.project.clone()) else {
+            continue;
+        };
+        if !reopen {
+            record.project = None;
+            continue;
+        }
+        let remote = cx.remotes().at(target, base);
+        remote.connect();
+        record.remote = Some(remote.target());
+        remotes.push(remote);
+    }
+    remotes
 }
 
 fn set_aside_damaged(recovery: &Recovery) {

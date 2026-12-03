@@ -1,0 +1,10 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Das Dokument hat noch keine Datei." = "该文稿还没有文件。";
+"Das Dokument ist schreibgeschützt." = "该文稿为只读。";
+"Die Datei enthält Binärdaten und wird nie gesichert." = "该文件包含二进制数据，永远不会被保存。";
+"Die Datei ist auf dem Server schreibgeschützt." = "该文件在服务器上为只读。";
+"Die Datei ist schreibgeschützt." = "该文件为只读。";
+"Die Datei wurde inzwischen außerhalb geändert." = "该文件在此期间已在外部被更改。";
+"Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "该文件的编码未知，永远不会被保存。";
+"Die Stelle liegt außerhalb des Textes: {}" = "位置超出文本范围：{}";
+"Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "此文件是服务器上文件的副本，且与服务器之间没有打开的连接。";

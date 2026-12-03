@@ -124,76 +124,12 @@ impl Repository {
 
     /// Fetches, reporting progress to `progress` until done or `cancel` is requested.
     pub fn fetch(&self, options: &FetchOptions, progress: &mut dyn FnMut(&Progress), cancel: &Cancel) -> Result<()> {
-        let mut args = vec!["fetch", "--progress"];
-        if options.prune {
-            args.push("--prune");
-        }
-        if options.all {
-            args.push("--all");
-        } else if let Some(remote) = &options.remote {
-            args.push(word(remote)?);
-        }
-        let mut messages = Vec::new();
-        let (output, _) = self.remote_call(&args, progress, &mut messages, cancel)?;
-        if output.code == 0 {
-            Ok(())
-        } else {
-            Err(crate::run::failure(&output))
-        }
+        with_credentials(self, fetch_with(self, options, progress, cancel))
     }
 
     /// Pulls into the current branch, fast-forward only unless `options` say rebase.
     pub fn pull(&self, options: &PullOptions, progress: &mut dyn FnMut(&Progress), cancel: &Cancel) -> Result<()> {
-        let mut args = vec!["pull", "--progress"];
-        args.extend(match options.mode {
-            PullMode::FastForwardOnly => ["--no-rebase", "--ff-only"],
-            PullMode::Rebase => ["--rebase", "--no-autostash"],
-            PullMode::Merge => ["--no-rebase", "--ff"],
-        });
-        if let Some(remote) = &options.remote {
-            args.push(word(remote)?);
-            if let Some(branch) = &options.branch {
-                args.push(word(branch)?);
-            }
-        }
-        let mut messages = Vec::new();
-        let (output, failed_hook) = self.remote_call(&args, progress, &mut messages, cancel)?;
-        if output.code == 0 {
-            return Ok(());
-        }
-        if let Some(hook) = failed_hook {
-            return Err(Error::HookFailed {
-                hook,
-                output: output.said(),
-            });
-        }
-        let said = output.said();
-        if Said::NotFastForward.in_text(&said) {
-            return Err(Error::NotFastForward { output: said });
-        }
-        if options.remote.is_none()
-            && !matches!(
-                crate::run::failure(&output),
-                Error::AuthFailed { .. } | Error::Network { .. }
-            )
-            && self.lacks_upstream()?
-        {
-            return Err(Error::NoUpstream { output: said });
-        }
-        if Said::LocalChanges.in_text(&said) {
-            return Err(Error::LocalChanges {
-                paths: overwritten_paths(&said),
-                output: said,
-            });
-        }
-        let conflicts = self.unmerged_paths()?;
-        if !conflicts.is_empty() {
-            return Err(Error::Conflicts {
-                paths: conflicts,
-                output: said,
-            });
-        }
-        Err(crate::run::failure(&output))
+        with_credentials(self, pull_with(self, options, progress, cancel))
     }
 
     /// Pushes, failing with `Error::PushRejected` when the remote refuses a ref.
@@ -203,7 +139,7 @@ impl Repository {
         progress: &mut dyn FnMut(&Progress),
         cancel: &Cancel,
     ) -> Result<PushOutcome> {
-        self.push_with(options, false, progress, cancel)
+        with_credentials(self, self.push_with(options, false, progress, cancel))
     }
 
     pub(crate) fn push_with(
@@ -280,6 +216,96 @@ impl Repository {
     }
 }
 
+/// `result` with a refused sign-in of a git there named as the server's missing credentials (E212).
+fn with_credentials<T>(repo: &Repository, result: Result<T>) -> Result<T> {
+    match result {
+        Err(Error::AuthFailed { output }) if repo.git().is_there() => Err(Error::NoCredentialsThere { output }),
+        other => other,
+    }
+}
+
+fn pull_with(
+    repo: &Repository,
+    options: &PullOptions,
+    progress: &mut dyn FnMut(&Progress),
+    cancel: &Cancel,
+) -> Result<()> {
+    let mut args = vec!["pull", "--progress"];
+    args.extend(match options.mode {
+        PullMode::FastForwardOnly => ["--no-rebase", "--ff-only"],
+        PullMode::Rebase => ["--rebase", "--no-autostash"],
+        PullMode::Merge => ["--no-rebase", "--ff"],
+    });
+    if let Some(remote) = &options.remote {
+        args.push(word(remote)?);
+        if let Some(branch) = &options.branch {
+            args.push(word(branch)?);
+        }
+    }
+    let mut messages = Vec::new();
+    let (output, failed_hook) = repo.remote_call(&args, progress, &mut messages, cancel)?;
+    if output.code == 0 {
+        return Ok(());
+    }
+    if let Some(hook) = failed_hook {
+        return Err(Error::HookFailed {
+            hook,
+            output: output.said(),
+        });
+    }
+    let said = output.said();
+    if Said::NotFastForward.in_text(&said) {
+        return Err(Error::NotFastForward { output: said });
+    }
+    if options.remote.is_none()
+        && !matches!(
+            crate::run::failure(&output),
+            Error::AuthFailed { .. } | Error::Network { .. }
+        )
+        && repo.lacks_upstream()?
+    {
+        return Err(Error::NoUpstream { output: said });
+    }
+    if Said::LocalChanges.in_text(&said) {
+        return Err(Error::LocalChanges {
+            paths: overwritten_paths(&said),
+            output: said,
+        });
+    }
+    let conflicts = repo.unmerged_paths()?;
+    if !conflicts.is_empty() {
+        return Err(Error::Conflicts {
+            paths: conflicts,
+            output: said,
+        });
+    }
+    Err(crate::run::failure(&output))
+}
+
+fn fetch_with(
+    repo: &Repository,
+    options: &FetchOptions,
+    progress: &mut dyn FnMut(&Progress),
+    cancel: &Cancel,
+) -> Result<()> {
+    let mut args = vec!["fetch", "--progress"];
+    if options.prune {
+        args.push("--prune");
+    }
+    if options.all {
+        args.push("--all");
+    } else if let Some(remote) = &options.remote {
+        args.push(word(remote)?);
+    }
+    let mut messages = Vec::new();
+    let (output, _) = repo.remote_call(&args, progress, &mut messages, cancel)?;
+    if output.code == 0 {
+        Ok(())
+    } else {
+        Err(crate::run::failure(&output))
+    }
+}
+
 /// `name` as an argument that git cannot take for an option.
 pub(crate) fn word(name: &str) -> Result<&str> {
     if name.is_empty() || name.starts_with('-') {
@@ -327,7 +353,7 @@ pub(crate) fn parse_progress(segment: &str) -> Option<Progress> {
     })
 }
 
-fn parse_remotes(text: &str) -> Vec<Remote> {
+pub(crate) fn parse_remotes(text: &str) -> Vec<Remote> {
     let mut remotes: Vec<Remote> = Vec::new();
     for line in text.lines() {
         let Some((name, rest)) = line.split_once('\t') else {
@@ -356,7 +382,7 @@ fn parse_remotes(text: &str) -> Vec<Remote> {
     remotes
 }
 
-fn parse_push(text: &str) -> Vec<PushedRef> {
+pub(crate) fn parse_push(text: &str) -> Vec<PushedRef> {
     text.lines()
         .filter_map(|line| {
             let mut fields = line.splitn(3, '\t');

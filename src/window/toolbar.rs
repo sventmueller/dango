@@ -3,7 +3,7 @@
 //! the terminal in front and is greyed without one; left of those Open Quickly and the activity, which is
 //! `crate::activity`'s. The branch stays left, after back and forward and the title.
 
-use ide_process::Kind;
+use ide_ui_terminal::{FieldLook, TerminalView};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadOnly, sel};
@@ -13,8 +13,7 @@ use objc2_app_kit::{
     NSToolbarSpaceItemIdentifier, NSToolbarToggleSidebarItemIdentifier, NSView, NSWindow,
 };
 use objc2_foundation::{NSArray, NSPoint, NSPointInRect};
-use splat_i18n::{t, tf};
-use term_ui::{FieldLook, TerminalView};
+use splat_i18n::t;
 
 use super::WindowController;
 use super::agent_choices::AgentChoices;
@@ -28,6 +27,8 @@ pub(crate) const FIELD: &str = "ide.inputField";
 pub(crate) const NEW_TERMINAL: &str = "ide.newTerminal";
 pub(crate) const NEW_AGENT: &str = "ide.newAgent";
 pub(crate) const NEW_BROWSER: &str = "ide.newBrowser";
+/// The branch, with what its menu offers.
+pub(crate) const BRANCH: &str = "ide.branch";
 /// The input field's switch: a box with a character, as Tapa shows it.
 const FIELD_SYMBOL: &str = "character.textbox";
 /// The point size of the switch's symbol while the field is on.
@@ -44,7 +45,7 @@ pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>
         constant!(NSToolbarToggleSidebarItemIdentifier).to_owned(),
         constant!(NSToolbarSidebarTrackingSeparatorItemIdentifier).to_owned(),
         ns(crate::navigation::TOOLBAR_ID),
-        ns(ide_ui_git::TOOLBAR_ID),
+        ns(BRANCH),
         constant!(NSToolbarFlexibleSpaceItemIdentifier).to_owned(),
         ns(QUICK_OPEN),
         ns(ACTIVITY),
@@ -63,6 +64,7 @@ pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>
 pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<NSToolbarItem>> {
     let item = match id {
         ACTIVITY => crate::activity::toolbar_item(controller),
+        BRANCH => ide_ui_git::toolbar_item(controller),
         QUICK_OPEN => quick_open(controller),
         SPLIT => button(
             controller,
@@ -95,7 +97,6 @@ pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<N
         NEW_AGENT => agent_button(controller),
         NEW_BROWSER => button(controller, id, "globe", t("Neuer Browser-Tab"), sel!(ideNewBrowser:)),
         _ if id == crate::navigation::TOOLBAR_ID => crate::navigation::toolbar_item(controller),
-        _ if id == ide_ui_git::TOOLBAR_ID => ide_ui_git::toolbar_item(controller),
         _ => return None,
     };
     Some(item)
@@ -231,7 +232,7 @@ fn agent_button(controller: &WindowController) -> Retained<NSToolbarItem> {
     let menu = NSMenu::new(mtm);
     menu.setAutoenablesItems(false);
     // AppKit never opens an empty menu, so it would never ask the delegate to fill it.
-    super::tabs::add_agents(mtm, &menu, &super::agent_choices::now(controller.context()));
+    super::tabs::add_agents(mtm, &menu, &super::agent_choices::for_window(controller));
     super::new_tab_button::aim(&menu, controller);
     menu.setDelegate(Some(ProtocolObject::from_ref(controller)));
     item.setMenu(&menu);
@@ -242,7 +243,7 @@ fn agent_button(controller: &WindowController) -> Retained<NSToolbarItem> {
 /// opening, as the "+" menu does.
 pub(crate) fn agents_menu_opens(controller: &WindowController, menu: &NSMenu) {
     let mtm = controller.mtm();
-    let choices = super::agent_choices::now(controller.context());
+    let choices = super::agent_choices::for_window(controller);
     let fresh = NSMenu::new(mtm);
     super::tabs::add_agents(mtm, &fresh, &choices);
     super::tabs::fill_new_tab_menu(controller, &fresh);
@@ -272,7 +273,7 @@ fn shape(menu: &NSMenu) -> Vec<(String, bool)> {
 
 /// A click on `button`, the agent button: opens the only agent on offer in a new tab, else shows the button's menu.
 pub(crate) fn agent_clicked(controller: &WindowController, button: &NSMenuToolbarItem) {
-    let Some(agent) = only_agent(&super::agent_choices::now(controller.context())) else {
+    let Some(agent) = only_agent(&super::agent_choices::for_window(controller)) else {
         return pop_up(controller, &button.menu());
     };
     controller.at_end(|| {
@@ -334,41 +335,9 @@ mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
 
-/// What a process is there for, as the activity view names it.
-pub(crate) fn kind_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Terminal => t("Terminal"),
-        Kind::LanguageServer => t("Sprachserver"),
-        Kind::Agent => t("Agent"),
-        Kind::DevServer => t("Dev-Server"),
-        Kind::Git => t("Git"),
-        Kind::DebugAdapter => t("Debug-Adapter"),
-        Kind::Tool => t("Werkzeug"),
-        Kind::Test => t("Test"),
-        Kind::AgentCommand => t("Agent-Befehl"),
-        Kind::Gate => t("Prüfstation"),
-    }
-}
-
-/// A running time like `12 s`, `3 min` or `2 h`.
-pub(crate) fn duration(seconds: u64) -> String {
-    match seconds {
-        0..60 => tf("{} s", &[&seconds.to_string()]),
-        60..3600 => tf("{} min", &[&(seconds / 60).to_string()]),
-        _ => tf("{} h", &[&(seconds / 3600).to_string()]),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{AgentChoices, OnlyAgent, duration, only_agent};
-
-    #[test]
-    fn running_times_read_in_the_largest_whole_unit() {
-        assert_eq!(duration(5), "5 s");
-        assert_eq!(duration(125), "2 min");
-        assert_eq!(duration(7300), "2 h");
-    }
+    use super::{AgentChoices, OnlyAgent, only_agent};
 
     #[test]
     fn a_click_on_the_agent_button_opens_the_only_agent_that_can_start() {

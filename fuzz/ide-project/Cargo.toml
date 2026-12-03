@@ -1,0 +1,27 @@
+[package]
+name = "ide-project-fuzz"
+version = "0.0.0"
+description = "Fuzz targets of ide-project; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-project = { path = "../../crates/ide-project", features = ["fuzzing"] }
+
+[[bin]]
+name = "editorconfig"
+path = "fuzz_targets/editorconfig.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ignore_rules"
+path = "fuzz_targets/ignore_rules.rs"
+test = false
+doc = false
+bench = false

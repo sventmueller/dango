@@ -14,11 +14,15 @@
 
 #![forbid(unsafe_code)]
 
+mod bounded;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Mutex;
 
 use ide_core::LockIgnoringPoison;
+
+pub use bounded::{Bounded, Read, keychain_lane};
 
 /// errSecItemNotFound.
 const NOT_FOUND: i32 = -25300;

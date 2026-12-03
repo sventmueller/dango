@@ -29,6 +29,8 @@ pub const LABEL: f64 = 12.0;
 pub const PAGE_HEADING: f64 = 15.0;
 /// The size of the quick open field.
 pub const FIELD_LARGE: f64 = 17.0;
+/// The size of the search field of the terminal's command palette.
+pub const FIELD_SEARCH: f64 = 20.0;
 /// The size of the code a device login asks to type in.
 pub const LOGIN_CODE: f64 = 24.0;
 /// The size of the welcome tab's title.

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Адреса після входу";
 "Agenten" = "Агенти";
 "Agenten verwalten …" = "Керувати агентами…";
-"Aktivität" = "Активність";
 "Aktualisieren" = "Оновити";
 "Alle meine Projekte" = "Усі мої проєкти";
 "Alle {} Zeilen zeigen" = "Показати всі рядки ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "Обміркувано";
 "Gedacht · {}" = "Обміркувано · {}";
 "Gedächtnis und Anweisungen" = "Памʼять та інструкції";
-"Gerade läuft nichts." = "Зараз нічого не виконується.";
 "Gestoppt" = "Зупинено";
 "Gestoppt in der Aktivität" = "Зупинено в розділі «Активність»";
 "Gestoppt mit Esc" = "Зупинено клавішею Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Програма на цьому Mac";
 "Projekt" = "Проєкт";
 "Projekt (.mcp.json)" = "Проєкт (.mcp.json)";
-"Prozesse" = "Процеси";
 "Prüfen" = "Перевірити";
 "Reasoning: {}" = "Міркування: {}";
 "Regel" = "Правило";

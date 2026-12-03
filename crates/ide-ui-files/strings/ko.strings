@@ -1,0 +1,13 @@
+/* Korean interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "취소";
+"Alle einklappen" = "모두 접기";
+"Daneben öffnen" = "옆에 열기";
+"Darunter öffnen" = "아래에 열기";
+"Dateien" = "파일";
+"Im Bereich {}: {}" = "분할 창 {}: {}";
+"In neuem Tab öffnen" = "새로운 탭에서 열기";
+"Leerer Bereich" = "빈 분할 창";
+"Neue Datei …" = "새로운 파일…";
+"Neuer Ordner …" = "새로운 폴더…";
+"OK" = "확인";
+"Löschen" = "삭제";

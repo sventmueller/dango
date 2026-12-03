@@ -19,7 +19,8 @@ pub use super::hover::shown_text as hover_text;
 mod probe;
 
 pub use probe::{
-    companion_running, install_companions, language_name, marks_of, quiet_for, server_running, token_count,
+    companion_running, install_companions, install_main, language_name, marks_of, quiet_for, server_program,
+    server_running, token_count,
 };
 
 pub use super::rename::rename_to;

@@ -25,7 +25,7 @@ use ide_ui_common::ui_size;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::{
     workbench::{Inspector, Panels},
-    workspace_host::{Trust, Workspace},
+    workspace_host::Workspace,
 };
 
 /// A row whose rows below a list asks for, `None` for the top, in the inspector (`true`) or the panel's list.
@@ -235,11 +235,7 @@ define_class!(
 
         #[unsafe(method(ideDebugTrust:))]
         fn trust_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || {
-                if let Some(controller) = self.controller() {
-                    controller.ask_trust_again();
-                }
-            });
+            guarded((), || crate::there::Place::of(self).ask_to_allow());
         }
     }
 );

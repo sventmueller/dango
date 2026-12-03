@@ -31,7 +31,8 @@ pub(crate) fn attach(controller: &WindowController) {
     let Some(root) = controller.project_root() else { return };
     window_closed(controller);
     let panels = &controller.context().containers_panels();
-    let panel = ContainersPanel::new(controller.mtm(), panels.next_id(), controller.id(), root);
+    let remote = crate::window::remote_of(controller);
+    let panel = ContainersPanel::new(controller.mtm(), panels.next_id(), controller.id(), root, remote);
     let (page, header) = panel.build();
     controller.set_panel_page(Panel::Containers, &page);
     controller.set_panel_accessory(Panel::Containers, &header);
@@ -52,6 +53,13 @@ const PRELOAD_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
 pub(crate) fn shown(controller: &WindowController) {
     if let Some(panel) = of(controller) {
         panel.start();
+    }
+}
+
+/// The user let the remote workspace `root` run programs on its server: its panels read Docker there (E216).
+pub(crate) fn trust_changed(cx: &crate::context::AppContext, root: &std::path::Path) {
+    for panel in cx.containers_panels().for_root(root) {
+        panel.refresh();
     }
 }
 
@@ -131,7 +139,11 @@ impl Command {
     fn applies(self, panel: &ContainersPanel, row: Option<&Row>) -> bool {
         let reach = panel.ivars().reach.borrow().clone();
         let board = panel.ivars().board.borrow();
-        self.applies_to(&reach, &board, crate::project::is_trusted(panel.root()), row)
+        let trusted = match panel.remote() {
+            Some(remote) => remote.runs_there(),
+            None => crate::project::is_trusted(panel.root()),
+        };
+        self.applies_to(&reach, &board, trusted, row)
     }
 
     /// Whether it applies to `row`, which may be no row, while Docker answers as `reach` says and lists `board`, in
@@ -257,7 +269,7 @@ pub(crate) fn perform(controller: &WindowController, tag: isize) {
                 .container(&id)
                 .and_then(ide_docker::Container::url);
             if let Some(url) = url {
-                crate::browser::open_tab(controller, Some(&url));
+                crate::remote::open_page(controller, &url);
             }
         }
         (Command::Up | Command::Down | Command::Pull, Some(Node::Project(_, Some(file)))) => {

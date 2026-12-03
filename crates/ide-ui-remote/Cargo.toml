@@ -1,6 +1,6 @@
 [package]
 name = "ide-ui-remote"
-version.workspace = true
+version = "1.0.0"
 description = "Workspaces on another machine: their connection, the sheet that asks for the machine and ssh's questions"
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,11 @@ workspace = true
 
 [dependencies]
 ide-core.workspace = true
+ide-document.workspace = true
+ide-git.workspace = true
 ide-ui-common.workspace = true
-term-remote.workspace = true
+ide-remote.workspace = true
+ide-mirror.workspace = true
 splat-i18n.workspace = true
 dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
@@ -23,6 +26,15 @@ objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 ide-workspace-hack.workspace = true
 
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
 [features]
 # What the self-test reads of the sheets and answers them with.
 selftest = []
+
+# AppKit makes sheets on the main thread alone, which the test harness never runs a test on.
+[[test]]
+name = "sheets"
+path = "tests/sheets/main.rs"
+harness = false

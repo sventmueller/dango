@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Alamat setelah masuk";
 "Agenten" = "Agen";
 "Agenten verwalten …" = "Kelola Agen…";
-"Aktivität" = "Aktivitas";
 "Aktualisieren" = "Segarkan";
 "Alle meine Projekte" = "Semua proyek saya";
 "Alle {} Zeilen zeigen" = "Tampilkan Semua {} Baris";
@@ -235,7 +234,6 @@
 "Gedacht" = "Dipikirkan";
 "Gedacht · {}" = "Dipikirkan · {}";
 "Gedächtnis und Anweisungen" = "Memori dan Instruksi";
-"Gerade läuft nichts." = "Tidak ada yang berjalan.";
 "Gestoppt" = "Dihentikan";
 "Gestoppt in der Aktivität" = "Dihentikan di Aktivitas";
 "Gestoppt mit Esc" = "Dihentikan dengan Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program di Mac ini";
 "Projekt" = "Proyek";
 "Projekt (.mcp.json)" = "Proyek (.mcp.json)";
-"Prozesse" = "Proses";
 "Prüfen" = "Tinjau";
 "Reasoning: {}" = "Berpikir: {}";
 "Regel" = "Aturan";
