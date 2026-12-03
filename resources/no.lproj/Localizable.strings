@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} mangler på tjeneren.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Feilsøking starter programmer på tjeneren og fungerer først når du tillater kjøring der.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tester, Prettier, containere og feilsøkeren kjører da på tjeneren, med prosjektets konfigurasjon, hooks og skript der. Tillat dette bare for en tjener og mappe du stoler på; en annen spør på nytt.";
+"Ordner auf entferntem Rechner öffnen …" = "Åpne mappe på ekstern datamaskin…";

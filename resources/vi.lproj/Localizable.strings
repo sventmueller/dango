@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Thiếu {} trên máy chủ.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Gỡ lỗi khởi chạy chương trình trên máy chủ và chỉ hoạt động sau khi bạn cho phép chạy ở đó.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Khi đó Git, kiểm thử, Prettier, container và trình gỡ lỗi chạy trên máy chủ, với cấu hình, hook và script của dự án ở đó. Chỉ cho phép điều này với máy chủ và thư mục bạn tin cậy; máy chủ hoặc thư mục khác sẽ hỏi lại.";
+"Ordner auf entferntem Rechner öffnen …" = "Mở thư mục trên máy tính từ xa…";

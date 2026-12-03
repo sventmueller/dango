@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} non è presente sul server.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Il debug avvia programmi sul server e funziona solo dopo che hai consentito l’esecuzione lì.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, i test, Prettier, i container e il debugger verranno quindi eseguiti sul server, con la configurazione, gli hook e gli script del progetto lì presenti. Consentilo solo per un server e una cartella di cui ti fidi; qualsiasi altro lo chiederà di nuovo.";
+"Ordner auf entferntem Rechner öffnen …" = "Apri cartella su un computer remoto…";

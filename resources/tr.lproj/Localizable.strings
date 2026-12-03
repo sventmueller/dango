@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Sunucuda eksik: {}.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Hata ayıklama sunucuda programlar başlatır ve yalnızca orada çalıştırmaya izin verdiğinizde çalışır.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testler, Prettier, konteynerler ve hata ayıklayıcı bu durumda sunucuda, oradaki projenin yapılandırması, hook’ları ve betikleriyle çalışır. Buna yalnızca güvendiğiniz bir sunucu ve klasör için izin verin; başka biri yeniden sorar.";
+"Ordner auf entferntem Rechner öffnen …" = "Uzak Bilgisayarda Klasör Aç…";

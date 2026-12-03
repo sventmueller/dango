@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} tidak ditemukan di server.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Debugging menjalankan program di server dan baru berfungsi setelah Anda mengizinkan eksekusi di sana.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tes, Prettier, kontainer, dan debugger lalu berjalan di server, dengan konfigurasi, hook, dan skrip proyek di sana. Izinkan ini hanya untuk server dan folder yang Anda percayai; yang lain akan bertanya lagi.";
+"Ordner auf entferntem Rechner öffnen …" = "Buka Folder di Komputer Jarak Jauh…";

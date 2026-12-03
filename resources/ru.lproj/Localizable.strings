@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "На сервере отсутствует: {}.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Отладка запускает программы на сервере и работает только после того, как вы разрешите там выполнение.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Тогда Git, тесты, Prettier, контейнеры и отладчик будут выполняться на сервере с конфигурацией, хуками и скриптами проекта, которые там находятся. Разрешайте это только для сервера и папки, которым доверяете; любой другой спросит снова.";
+"Ordner auf entferntem Rechner öffnen …" = "Открыть папку на удаленном компьютере…";

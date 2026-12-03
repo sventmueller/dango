@@ -135,6 +135,12 @@ fn file_menu(delegate: &AppDelegate, mtm: MainThreadMarker, keys: &Keys) -> Reta
             entry(t("Neuer Tab …"), sel!(ideNewTab:), "tab.new"),
             entry(t("Neues Terminal"), sel!(ideNewTerminal:), "terminal.new"),
             entry(t("Ordner öffnen …"), sel!(ideOpenFolder:), "project.open"),
+            item(
+                mtm,
+                t("Ordner auf entferntem Rechner öffnen …"),
+                Some(sel!(ideOpenRemoteFolder:)),
+                "",
+            ),
             recent_item,
             entry(t("Schnell öffnen …"), sel!(ideQuickOpen:), "project.quickOpen"),
             separator(mtm),

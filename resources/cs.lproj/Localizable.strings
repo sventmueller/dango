@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Na serveru chybí {}.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Ladění spouští programy na serveru a funguje teprve tehdy, když tam spouštění povolíte.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testy, Prettier, kontejnery a ladicí program pak poběží na serveru s konfigurací, hooky a skripty projektu tam. Povolte to jen pro server a složku, kterým důvěřujete; jiný se zeptá znovu.";
+"Ordner auf entferntem Rechner öffnen …" = "Otevřít složku na vzdáleném počítači…";

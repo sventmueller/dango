@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "서버에 {}이(가) 없습니다.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "디버그는 서버에서 프로그램을 시작하므로 서버에서 실행을 허용해야 사용할 수 있습니다.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "그러면 Git, 테스트, Prettier, 컨테이너, 디버거가 서버에서 그곳에 있는 프로젝트의 설정, 훅, 스크립트로 실행됩니다. 신뢰하는 서버와 폴더에만 허용하십시오. 다른 서버나 폴더에서는 다시 묻습니다.";
+"Ordner auf entferntem Rechner öffnen …" = "원격 컴퓨터의 폴더 열기…";

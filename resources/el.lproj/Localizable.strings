@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Λείπει το {} στον διακομιστή.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Η αποσφαλμάτωση εκκινεί προγράμματα στον διακομιστή και λειτουργεί μόνο αφού επιτρέψετε την εκτέλεση εκεί.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Το Git, οι δοκιμές, το Prettier, τα containers και ο αποσφαλματωτής θα εκτελούνται τότε στον διακομιστή, με τη διαμόρφωση, τα hooks και τα σενάρια του έργου εκεί. Επιτρέψτε το μόνο για διακομιστή και φάκελο που εμπιστεύεστε· κάθε άλλος θα ρωτήσει ξανά.";
+"Ordner auf entferntem Rechner öffnen …" = "Άνοιγμα φακέλου σε απομακρυσμένο υπολογιστή…";

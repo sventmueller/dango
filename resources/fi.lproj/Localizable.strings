@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} puuttuu palvelimelta.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Virheenjäljitys käynnistää ohjelmia palvelimella ja toimii vasta, kun sallit suorittamisen siellä.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testit, Prettier, säiliöt ja debuggeri suoritetaan silloin palvelimella projektin siellä olevilla asetuksilla, hookeilla ja skripteillä. Salli tämä vain palvelimelle ja kansiolle, joihin luotat; muut kysyvät uudelleen.";
+"Ordner auf entferntem Rechner öffnen …" = "Avaa kansio etätietokoneella…";
