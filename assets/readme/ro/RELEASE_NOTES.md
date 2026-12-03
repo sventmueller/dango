@@ -1,2 +1,2 @@
-## Spații de lucru la distanță
-- „Deschideți un dosar pe un computer la distanță…” din meniul Fișier, sub „Deschideți un dosar…”, deschide un dosar pe o altă mașină prin SSH, chiar și cu spațiile de lucru dezactivate; atunci se deschide într-o fereastră proprie.
+## Editor
+- Culorile pe care un server de limbaj le dă numelor, de exemplu funcțiilor și tipurilor în Go, Rust sau TypeScript, apar imediat ce sosesc, nu doar după derulare.

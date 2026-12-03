@@ -1,2 +1,2 @@
-## Entfernte Arbeitsbereiche
-- „Ordner auf entferntem Rechner öffnen …“ im Ablage-Menü, unter „Ordner öffnen …“, öffnet einen Ordner auf einem anderen Rechner über SSH, auch bei ausgeschalteten Arbeitsbereichen; dann öffnet er in einem eigenen Fenster.
+## Editor
+- Die Farben, die ein Sprachserver Namen gibt, etwa Funktionen und Typen in Go, Rust oder TypeScript, erscheinen sofort, nicht erst nach dem Scrollen.

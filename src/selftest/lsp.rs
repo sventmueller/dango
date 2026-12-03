@@ -259,6 +259,25 @@ fn diagnosed(waited: Waited) {
         "",
     );
     picture("lsp-diagnostics");
+    poll(
+        ANSWER,
+        || main_view().is_some_and(|v| ide_ui_lsp::token_count(&*v) > 0),
+        coloured,
+    );
+}
+
+/// The server's colours show on screen as soon as they come, not only once the lines are laid out anew.
+fn coloured(waited: Waited) {
+    let Some(view) = main_view() else { return };
+    let (namespace, variable) = (shown_colour(&view, "util::double", 4), shown_colour(&view, "total", 5));
+    let apart = namespace
+        .zip(variable)
+        .map(|(a, b)| a.iter().zip(b).map(|(x, y)| u32::from(x.abs_diff(y))).sum::<u32>());
+    check(
+        "the server's colours show without scrolling",
+        waited.ok && apart.is_some_and(|d| d > 60),
+        format!("{waited}: util {namespace:?}, total {variable:?}"),
+    );
     let Some(at) = offset_of(&view, "double", 0, 2) else {
         return;
     };
@@ -267,6 +286,22 @@ fn diagnosed(waited: Waited) {
         || main_view().is_some_and(|v| ide_ui_lsp::hover_text(&*v).is_some()),
         hovered,
     );
+}
+
+/// The colour the text of `needle`'s first `length` code units shows in on a real capture of the window.
+fn shown_colour(view: &EditorTextView, needle: &str, length: usize) -> Option<[u8; 3]> {
+    let start = offset_of(view, needle, 0, 0)?;
+    let rect = ide_ui_lsp::rect_of(view, start..start + length)?;
+    let window = view.window()?;
+    let path = super::picture_path("lsp-colours").unwrap_or_else(|| std::env::temp_dir().join("lsp-colours.png"));
+    window.displayIfNeeded();
+    let number = window.windowNumber().to_string();
+    if !super::capture(&["-o", "-l", &number], &path) {
+        return None;
+    }
+    super::editor_scroll::picture::Picture::load(&path, view)
+        .ok()?
+        .ink_colour(view, rect, 60)
 }
 
 fn hovered(waited: Waited) {

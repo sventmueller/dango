@@ -1,2 +1,2 @@
-## Remote workspaces
-- “Open Folder on Remote Computer…” in the File menu, below “Open Folder…”, opens a folder on another machine over SSH, also with workspaces turned off; it then opens in a window of its own.
+## Editor
+- The colours a language server gives names, such as functions and types in Go, Rust or TypeScript, show as soon as they arrive, not only after scrolling.

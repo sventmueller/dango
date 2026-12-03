@@ -204,19 +204,28 @@ fn redraw_in(editor: &EditorTextView, view: &NSView, rect: NSRect) {
     }
 }
 
+/// Has the lines of the UTF-16 range `range` draw again, whose colours changed after TextKit drew them.
+#[cfg(feature = "lsp")]
+pub(crate) fn redraw_utf16(view: &EditorTextView, range: &Range<usize>) {
+    redraw(view, &lines_of(view, range));
+}
+
 /// Gives the UTF-16 range `range` the colours of the lexing again, which a language server's then paint over.
 pub(crate) fn repaint(view: &EditorTextView, range: &Range<usize>) {
-    let lines = {
-        let document = view.document();
-        let text = document.text();
-        let line = |utf16: usize| {
-            text.utf16_to_byte(utf16.min(text.len_utf16()))
-                .map_or(0, |byte| text.line_of(byte))
-        };
-        line(range.start)..line(range.end) + 1
-    };
+    let lines = lines_of(view, range);
     let _ = view.ivars().paint.unpainted.borrow_mut().take_in(&lines);
     let _ = paint_shown(view, lines);
+}
+
+/// The lines the UTF-16 range `range` touches.
+fn lines_of(view: &EditorTextView, range: &Range<usize>) -> Range<usize> {
+    let document = view.document();
+    let text = document.text();
+    let line = |utf16: usize| {
+        text.utf16_to_byte(utf16.min(text.len_utf16()))
+            .map_or(0, |byte| text.line_of(byte))
+    };
+    line(range.start)..line(range.end) + 1
 }
 
 fn layout_of(view: &EditorTextView) -> Option<(Retained<NSTextLayoutManager>, Retained<NSTextContentStorage>)> {

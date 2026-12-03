@@ -1,2 +1,2 @@
-## Espaces de travail distants
-- « Ouvrir un dossier sur un ordinateur distant… » dans le menu Fichier, sous « Ouvrir un dossier… », ouvre un dossier sur une autre machine via SSH, même lorsque les espaces de travail sont désactivés ; il s’ouvre alors dans sa propre fenêtre.
+## Éditeur
+- Les couleurs qu’un serveur de langage donne aux noms, comme les fonctions et les types en Go, Rust ou TypeScript, s’affichent dès leur arrivée, et plus seulement après un défilement.

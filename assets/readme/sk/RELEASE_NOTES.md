@@ -1,2 +1,2 @@
-## Vzdialené pracovné priestory
-- „Otvoriť priečinok na vzdialenom počítači…“ v ponuke Súbor pod „Otvoriť priečinok…“ otvorí priečinok na inom počítači cez SSH, aj keď sú pracovné priestory vypnuté; vtedy sa otvorí vo vlastnom okne.
+## Editor
+- Farby, ktoré jazykový server dáva názvom, napríklad funkciám a typom v Go, Ruste alebo TypeScripte, sa zobrazia hneď, ako prídu, nie až po posunutí.

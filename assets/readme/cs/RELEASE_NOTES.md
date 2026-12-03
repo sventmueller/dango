@@ -1,2 +1,2 @@
-## Vzdálené pracovní prostory
-- „Otevřít složku na vzdáleném počítači…“ v nabídce Soubor pod „Otevřít složku…“ otevře složku na jiném počítači přes SSH, i když jsou pracovní prostory vypnuté; pak se otevře ve vlastním okně.
+## Editor
+- Barvy, které jazykový server dává názvům, například funkcím a typům v Go, Rustu nebo TypeScriptu, se zobrazí hned, jak dorazí, a ne až po posunutí.

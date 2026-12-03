@@ -239,6 +239,7 @@ pub(crate) fn set_tokens(view: &dyn Editor, tokens: &SemanticTokens) {
     };
     view.lsp().borrow_mut().tokens = painted;
     paint(view);
+    view.redraw_text(&view.visible_utf16());
     view.redraw_minimap();
 }
 

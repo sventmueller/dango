@@ -1,2 +1,2 @@
-## Espais de treball remots
-- «Obre una carpeta en un ordinador remot…» al menú Arxiu, sota «Obre una carpeta…», obre una carpeta en una altra màquina per SSH, també amb els espais de treball desactivats; aleshores s’obre en una finestra pròpia.
+## Editor
+- Els colors que un servidor de llenguatge dona als noms, com ara funcions i tipus a Go, Rust o TypeScript, es mostren tan bon punt arriben, no només després de desplaçar-se.

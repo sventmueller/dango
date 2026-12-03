@@ -41,6 +41,8 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn paint_found(&self);
     /// Gives the UTF-16 range `range` the editor's own colours again, which the server's then paint over.
     fn paint_under_server(&self, range: &Range<usize>);
+    /// Draws the text of the UTF-16 range `range` anew, whose colours changed after TextKit drew it.
+    fn redraw_text(&self, range: &Range<usize>);
     /// Draws the line numbers anew, which show the diagnostics.
     fn redraw_gutter(&self);
     /// The diagnostics changed; the line ends show them anew.

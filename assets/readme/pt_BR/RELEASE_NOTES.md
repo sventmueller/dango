@@ -1,2 +1,2 @@
-## Espaços de Trabalho Remotos
-- “Abrir Pasta em Computador Remoto…” no menu Arquivo, abaixo de “Abrir Pasta…”, abre uma pasta em outra máquina via SSH, também com os espaços de trabalho desativados; nesse caso ela abre em uma janela própria.
+## Editor
+- As cores que um servidor de linguagem dá aos nomes, como funções e tipos em Go, Rust ou TypeScript, aparecem assim que chegam, não só depois de rolar.

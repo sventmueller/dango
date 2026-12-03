@@ -3,7 +3,7 @@
 //! real capture of the window must show each fold placeholder, inset after one, caret and selection the editor puts
 //! on screen at its place, and nothing of the kind where it puts none.
 
-mod picture;
+pub(super) mod picture;
 
 use std::path::PathBuf;
 use std::time::Duration;
