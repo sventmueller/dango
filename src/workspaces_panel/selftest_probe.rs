@@ -22,6 +22,11 @@ impl WorkspacesPanel {
             .collect()
     }
 
+    /// What each row's dot shows, as the panel holds it now.
+    pub(crate) fn row_statuses(&self) -> Vec<workspaces::Status> {
+        self.ivars().rows.borrow().iter().map(|row| row.status).collect()
+    }
+
     /// Draws the selected row as the list's keyboard focus does, which a self-test's window never has.
     pub(crate) fn emphasize_shown(&self) {
         let table = &self.ui().table;

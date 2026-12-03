@@ -166,6 +166,7 @@ impl WindowController {
         if let Some((tab, document)) = self.find_document(id) {
             document.set_status(color);
             tab.refresh();
+            self.status_may_have_changed();
         }
     }
 
