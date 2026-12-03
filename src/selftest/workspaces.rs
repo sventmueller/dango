@@ -170,13 +170,26 @@ fn picture_with_dot(controller: &WindowController) {
     ) else {
         return;
     };
+    let shown = |panel: &crate::workspaces_panel::WorkspacesPanel| {
+        let statuses = panel.row_statuses();
+        panel
+            .row_texts()
+            .iter()
+            .position(|text| text.starts_with('*'))
+            .and_then(|row| statuses.get(row).copied())
+    };
     controller.set_tab_status(tab, Some(&NSColor::systemRedColor()));
-    controller.refresh_workspaces_panel();
+    let waiting = shown(&panel);
     snapshot(&window, "workspaces-dot");
     panel.emphasize_shown();
     snapshot(&window, "workspaces-two");
     controller.set_tab_status(tab, None);
-    controller.refresh_workspaces_panel();
+    let quiet = shown(&panel);
+    check(
+        "a tab's dot reaches its workspace's row at once, red when it comes and gone when it goes",
+        waiting == Some(workspaces::Status::Waiting) && quiet == Some(workspaces::Status::Quiet),
+        format!("{waiting:?}, then {quiet:?}"),
+    );
 }
 
 /// The second folder joined as a workspace at the first one's place, which left the screen.
