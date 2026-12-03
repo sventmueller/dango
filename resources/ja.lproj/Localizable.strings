@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "サーバに{}がありません。";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "デバッグはサーバ上でプログラムを起動するため、サーバでの実行を許可するまで使えません。";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git、テスト、Prettier、コンテナ、デバッガはサーバ上で、そこにあるプロジェクトの設定、フック、スクリプトを使って実行されます。信頼できるサーバとフォルダの場合にのみ許可してください。ほかのサーバやフォルダでは改めて確認されます。";
+"Ordner auf entferntem Rechner öffnen …" = "リモートコンピュータのフォルダを開く…";

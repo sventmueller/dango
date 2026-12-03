@@ -201,6 +201,16 @@ define_class!(
             guarded((), || ask_for_folder(&self.context(), self.mtm()));
         }
 
+        #[unsafe(method(ideOpenRemoteFolder:))]
+        fn open_remote_folder(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                let cx = self.context();
+                let front = window::frontmost_in(&cx, self.mtm())
+                    .unwrap_or_else(|| WindowController::open(&cx, self.mtm(), None));
+                window::workspaces::ask_for_machine(&front);
+            });
+        }
+
         #[unsafe(method(ideNewWindow:))]
         fn new_window(&self, _sender: Option<&AnyObject>) {
             guarded((), || {

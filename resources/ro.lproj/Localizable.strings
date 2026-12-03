@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Lipsește {} pe server.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Depanarea pornește programe pe server și funcționează doar după ce permiteți rularea acolo.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testele, Prettier, containerele și depanatorul vor rula atunci pe server, cu configurația, hookurile și scripturile proiectului de acolo. Permiteți acest lucru doar pentru un server și un dosar în care aveți încredere; oricare altul va întreba din nou.";
+"Ordner auf entferntem Rechner öffnen …" = "Deschideți un dosar pe un computer la distanță…";

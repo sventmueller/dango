@@ -1,6 +1,5 @@
 [package]
 name = "ide-project-fuzz"
-version = "0.0.0"
 description = "Fuzz targets of ide-project; `make fuzz` runs them with the nightly cargo-fuzz needs"
 edition = "2024"
 publish = false

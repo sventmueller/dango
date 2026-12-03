@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Falta {} no servidor.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "A depuração inicia programas no servidor e só funciona depois de permitir a execução lá.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "O Git, os testes, o Prettier, os contentores e o depurador passam então a ser executados no servidor, com a configuração, os hooks e os scripts do projeto que lá estão. Permita isto apenas para um servidor e uma pasta em que confia; qualquer outro voltará a perguntar.";
+"Ordner auf entferntem Rechner öffnen …" = "Abrir pasta num computador remoto…";

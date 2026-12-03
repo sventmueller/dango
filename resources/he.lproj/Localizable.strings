@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} חסר בשרת.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "ניפוי באגים מפעיל תוכניות בשרת ופועל רק לאחר שתתיר הרצה שם.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "‏Git, הבדיקות, Prettier, הקונטיינרים ומנפה השגיאות ירוצו אז בשרת, עם התצורה, ה-hooks והסקריפטים של הפרויקט שם. אפשר/י זאת רק לשרת ולתיקיה שאת/ה סומך/ת עליהם; כל שרת או תיקיה אחרים ישאלו שוב.";
+"Ordner auf entferntem Rechner öffnen …" = "פתיחת תיקיה במחשב מרוחק…";

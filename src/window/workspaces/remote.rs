@@ -30,8 +30,9 @@ pub(crate) fn ask_for_machine(controller: &WindowController) {
         });
 }
 
-/// Opens a remote workspace on `target`'s machine in `front`'s group, after the one that shows, with a terminal there,
-/// and connects it; a workspace that works there already comes forward instead.
+/// Opens a remote workspace on `target`'s machine in `front`'s group, after the one that shows, or in a window of its
+/// own while workspaces are off, with a terminal there, and connects it; a workspace that works there already comes
+/// forward instead.
 fn open_remote(front: &WindowController, target: Target) -> Retained<WindowController> {
     let cx = Rc::clone(front.context());
     if let Some(open) = cx
@@ -43,11 +44,16 @@ fn open_remote(front: &WindowController, target: Target) -> Retained<WindowContr
     }
     let remote = cx.remotes().create(target);
     remote.connect();
-    let controller = WindowController::new(&cx, front.mtm(), Some(remote.base.clone()));
-    crate::window::refresh_agent_choices(&cx);
-    cx.workspaces()
-        .update(front.id(), |group| group.add(controller.id().get(), None));
-    super::show(&controller);
+    let controller = if super::enabled() {
+        let controller = WindowController::new(&cx, front.mtm(), Some(remote.base.clone()));
+        crate::window::refresh_agent_choices(&cx);
+        cx.workspaces()
+            .update(front.id(), |group| group.add(controller.id().get(), None));
+        super::show(&controller);
+        controller
+    } else {
+        WindowController::open_new(&cx, front.mtm(), Some(remote.base.clone()))
+    };
     let welcome: Vec<_> = controller
         .documents()
         .into_iter()

@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "Brakuje na serwerze: {}.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Debugowanie uruchamia programy na serwerze i działa dopiero wtedy, gdy zezwolisz tam na uruchamianie.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testy, Prettier, kontenery i debuger będą wtedy działać na serwerze, z konfiguracją, hookami i skryptami projektu, które tam są. Zezwalaj na to tylko dla serwera i folderu, którym ufasz; każdy inny zapyta ponownie.";
+"Ordner auf entferntem Rechner öffnen …" = "Otwórz folder na zdalnym komputerze…";

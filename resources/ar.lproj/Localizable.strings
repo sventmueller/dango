@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} غير موجود على الخادم.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "يشغّل التصحيح برامج على الخادم، ولا يعمل إلا بعد أن تسمح بالتشغيل هناك.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "ستعمل عندها Git والاختبارات وPrettier والحاويات ومصحح الأخطاء على الخادم بإعدادات المشروع وخطافاته ونصوصه البرمجية هناك. اسمح بذلك فقط لخادم ومجلد تثق بهما؛ وأي خادم أو مجلد آخر سيسأل مرة أخرى.";
+"Ordner auf entferntem Rechner öffnen …" = "فتح مجلد على كمبيوتر بعيد…";

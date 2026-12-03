@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} सर्वर पर नहीं मिला।";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "डीबगिंग सर्वर पर प्रोग्राम शुरू करती है और तभी काम करती है जब आप वहाँ चलाने की अनुमति दें।";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "तब Git, टेस्ट, Prettier, कंटेनर और डीबगर सर्वर पर, वहाँ के प्रोजेक्ट के कॉन्फ़िगरेशन, हुक और स्क्रिप्ट के साथ चलेंगे। इसकी अनुमति केवल उसी सर्वर और फ़ोल्डर के लिए दें जिन पर आप भरोसा करते हैं; कोई दूसरा फिर से पूछेगा।";
+"Ordner auf entferntem Rechner öffnen …" = "रिमोट कंप्यूटर पर फ़ोल्डर खोलें…";

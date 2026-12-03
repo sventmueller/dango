@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "ไม่พบ {} บนเซิร์ฟเวอร์";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "การดีบักจะเริ่มโปรแกรมบนเซิร์ฟเวอร์ และใช้ได้เมื่อคุณอนุญาตให้เรียกใช้ที่นั่นแล้วเท่านั้น";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "จากนั้น Git การทดสอบ Prettier คอนเทนเนอร์ และตัวดีบักจะทำงานบนเซิร์ฟเวอร์ ด้วยการกำหนดค่า Hook และสคริปต์ของโปรเจกต์ที่อยู่ที่นั่น อนุญาตเฉพาะเซิร์ฟเวอร์และโฟลเดอร์ที่คุณเชื่อถือเท่านั้น เซิร์ฟเวอร์หรือโฟลเดอร์อื่นจะถามอีกครั้ง";
+"Ordner auf entferntem Rechner öffnen …" = "เปิดโฟลเดอร์บนคอมพิวเตอร์ระยะไกล…";

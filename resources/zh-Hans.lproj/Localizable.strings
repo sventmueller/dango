@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "服务器上缺少 {}。";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "调试会在服务器上启动程序，只有在你允许在服务器上运行后才可用。";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "之后 Git、测试、Prettier、容器和调试器会在服务器上运行，使用那里的项目配置、钩子和脚本。仅对你信任的服务器和文件夹允许此操作；其他服务器或文件夹会再次询问。";
+"Ordner auf entferntem Rechner öffnen …" = "打开远程电脑上的文件夹…";

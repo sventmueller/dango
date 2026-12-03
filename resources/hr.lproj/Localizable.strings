@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} nedostaje na poslužitelju.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Otklanjanje pogrešaka pokreće programe na poslužitelju i radi tek kada ondje dopustite pokretanje.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, testovi, Prettier, kontejneri i program za ispravljanje pogrešaka tada se izvode na poslužitelju, s konfiguracijom, hookovima i skriptama projekta ondje. Dopustite to samo za poslužitelj i mapu kojima vjerujete; svaki drugi ponovno pita.";
+"Ordner auf entferntem Rechner öffnen …" = "Otvori mapu na udaljenom računalu…";

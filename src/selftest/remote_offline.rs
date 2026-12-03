@@ -1,6 +1,7 @@
 //! The `remote-offline` scenario (E25, E202): what a remote workspace does in a window without its machine. "+" of the
 //! workspaces panel opens one on a machine no name resolves to, beside the folder, and its row's context menu
-//! disconnects, connects again and edits where it connects to; the `remote` scenario covers a machine that answers.
+//! disconnects, connects again and edits where it connects to. With workspaces off, the File menu opens one in a window
+//! of its own. The `remote` scenario covers a machine that answers.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -9,6 +10,7 @@ use ide_remote::State;
 use ide_ui_remote::Remote;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::NSApplication;
 use splat_i18n::t;
 
 use super::helpers::{self, wait_until, window_of};
@@ -119,7 +121,58 @@ fn failed(controller: &WindowController, remote: &Rc<Remote>) {
         move || failed_with_sheet(&probe, &window),
         move |_| {
             end_sheets(&controller);
-            finish(SCENARIO);
+            alone();
+        },
+    );
+}
+
+/// With workspaces off, the File menu opens a remote folder in a window of its own, since no panel offers it then.
+fn alone() {
+    let cx = crate::context::app();
+    workspaces::set_enabled(&cx, false);
+    let title = t("Ordner auf entferntem Rechner öffnen …");
+    let file = MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).mainMenu())
+        .and_then(|main| main.itemWithTitle(&crate::util::ns(t("Ablage"))))
+        .and_then(|item| item.submenu());
+    let index = file
+        .as_ref()
+        .map_or(-1, |menu| menu.indexOfItemWithTitle(&crate::util::ns(title)));
+    check("the File menu opens a folder on a remote computer", index >= 0, title);
+    if let Some(menu) = file.filter(|_| index >= 0) {
+        menu.performActionForItemAtIndex(index);
+    }
+    let machine = ["other.invalid", "", "dev", "", "/srv/alone"];
+    let filled = cx.remotes().fill_shown(Some(&machine));
+    check("it asks for the machine in a sheet", filled, machine[0]);
+    let opened = || {
+        window::open_windows()
+            .into_iter()
+            .find(|w| remote_of(w).is_some_and(|r| r.target().destination().contains("other.invalid")))
+    };
+    wait_until(
+        move || opened().is_some(),
+        move |ok| {
+            let Some(controller) = opened().filter(|_| ok) else {
+                return give_up(SCENARIO, "the remote folder opens with workspaces off");
+            };
+            check(
+                "with workspaces off it opens in a window of its own, in no group",
+                crate::context::app().workspaces().all().is_empty()
+                    && controller.window().is_some_and(|w| w.isVisible()),
+                format!("{} groups", crate::context::app().workspaces().all().len()),
+            );
+            let Some(remote) = remote_of(&controller) else {
+                return give_up(SCENARIO, "the window works on the remote machine");
+            };
+            let window = controller.clone();
+            wait_until(
+                move || failed_with_sheet(&remote, &window),
+                move |_| {
+                    end_sheets(&controller);
+                    finish(SCENARIO);
+                },
+            );
         },
     );
 }

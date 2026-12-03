@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} est introuvable sur le serveur.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Le débogage lance des programmes sur le serveur et ne fonctionne qu’une fois que vous y autorisez l’exécution.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, les tests, Prettier, les conteneurs et le débogueur s’exécutent alors sur le serveur, avec la configuration, les hooks et les scripts du projet qui s’y trouvent. N’autorisez cela que pour un serveur et un dossier de confiance ; tout autre redemandera.";
+"Ordner auf entferntem Rechner öffnen …" = "Ouvrir un dossier sur un ordinateur distant…";

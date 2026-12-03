@@ -2737,3 +2737,4 @@
 "{} fehlt auf dem Server." = "{} ontbreekt op de server.";
 "Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst." = "Debuggen start programma’s op de server en werkt pas als je uitvoeren daar toestaat.";
 "Git, Tests, Prettier, Container und der Debugger laufen dann auf dem Server, mit der Konfiguration, den Hooks und den Skripten des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git, tests, Prettier, containers en de debugger draaien dan op de server, met de configuratie, hooks en scripts van het project daar. Sta dit alleen toe voor een server en map die je vertrouwt; een andere vraagt het opnieuw.";
+"Ordner auf entferntem Rechner öffnen …" = "Open map op externe computer…";
