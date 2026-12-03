@@ -1,9 +1,12 @@
-//! Workspaces (E202): folder windows that share one place on screen, of which one shows, listed in the sidebar's
-//! workspaces panel. Each is a window controller of its own with its tab group; a switch brings one group back at the
-//! place of the one that shows and takes that one off screen, as Tapa does, so what runs in either keeps running.
-//! While the workspaces symbol is hidden, the windows are on their own as before.
+//! Workspaces (E202): windows hold workspaces, workspaces hold tabs. A workspace is a folder window controller with its
+//! own tab group; the workspaces of one window share its place on screen, of which one shows, listed in the sidebar's
+//! workspaces panel. A switch brings one tab group back at the place of the one that shows and takes that one off
+//! screen, as Tapa does, so what runs in either keeps running. The model of `ide_workspaces` decides; while the
+//! workspaces symbol is hidden, every workspace has a window of its own as before.
 
 mod closing;
+mod panel;
+mod remote;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod swap;
@@ -12,8 +15,10 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use ide_core::workspaces::Group;
-use ide_ui_common::workspace_host::WindowId;
+use ide_ui_common::workspace_host::{WindowId, WorkspaceId};
+use ide_ui_workspaces::panel::WorkspacesPanel;
+use ide_workspaces::windows::{Window, Windows};
+use ide_workspaces::{LastTab, Policy, Trust};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use splat_i18n::t;
@@ -21,57 +26,56 @@ use splat_i18n::t;
 use super::{Panel, WindowController, activity_bar};
 use crate::context::AppContext;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
+pub(crate) use ide_ui_workspaces::panel::Status;
+pub(crate) use remote::ask_for_machine;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::title_bars;
 pub(in crate::window) use swap::Away;
 
-/// The groups of windows that share a place, each of more than one window; a window in none is on its own.
+/// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome
+/// tab, the last window quits the app while workspaces are on, they can be turned off, and trust is kept per folder
+/// (E202, E22).
+pub(crate) const POLICY: Policy = Policy {
+    pinned_first: false,
+    last_tab: LastTab::Stays,
+    last_window_quits: true,
+    switchable: true,
+    trust: Trust::PerFolder,
+};
+
+/// The windows of more than one workspace, each a place they share; a workspace in none has a window of its own.
 #[derive(Default)]
 pub(crate) struct Groups {
-    groups: RefCell<Vec<Group>>,
+    windows: RefCell<Windows>,
     /// What the agent tabs' notifications said.
     #[cfg(feature = "selftest")]
     notices: RefCell<Vec<ide_ui_common::notify::Message>>,
 }
 
 impl Groups {
-    /// The group of window `id`, else one of it alone.
-    pub(crate) fn of(&self, id: WindowId) -> Group {
-        self.groups
-            .borrow()
-            .iter()
-            .find(|group| group.contains(id.get()))
-            .cloned()
-            .unwrap_or_else(|| Group::of(id.get()))
+    /// The window of workspace `id`, else one of it alone.
+    pub(crate) fn of(&self, id: WindowId) -> Window {
+        self.windows.borrow().of(id.get())
     }
 
-    /// Every group of more than one window.
-    pub(crate) fn all(&self) -> Vec<Group> {
-        self.groups.borrow().clone()
+    /// Every window of more than one workspace.
+    pub(crate) fn all(&self) -> Vec<Window> {
+        self.windows.borrow().all().to_vec()
     }
 
-    /// Changes the group of window `id`, one of it alone if it has none; a group left with one window or none ends.
-    fn update<R>(&self, id: WindowId, change: impl FnOnce(&mut Group) -> R) -> R {
-        let mut groups = self.groups.borrow_mut();
-        let index = match groups.iter().position(|group| group.contains(id.get())) {
-            Some(index) => index,
-            None => {
-                groups.push(Group::of(id.get()));
-                groups.len() - 1
-            }
-        };
-        let answer = change(&mut groups[index]);
-        groups.retain(|group| group.len() > 1);
-        answer
+    /// Changes the window of workspace `id`, one of it alone if it has none; a window left with one workspace or none
+    /// is one of its own again.
+    fn update<R>(&self, id: WindowId, change: impl FnOnce(&mut Window) -> R) -> R {
+        self.windows.borrow_mut().update(id.get(), change)
     }
 
-    /// Puts the groups back as a launch found them.
-    fn set(&self, groups: Vec<Group>) {
-        *self.groups.borrow_mut() = groups.into_iter().filter(|group| group.len() > 1).collect();
+    /// Puts the windows back as a launch found them.
+    fn set(&self, windows: Vec<Window>) {
+        self.windows.borrow_mut().set(windows);
     }
 
-    fn clear(&self) -> Vec<Group> {
-        std::mem::take(&mut *self.groups.borrow_mut())
+    fn clear(&self) -> Vec<Window> {
+        self.windows.borrow_mut().clear()
     }
 }
 
@@ -88,16 +92,7 @@ pub(in crate::window) struct State {
     /// The state its documents last reported, so that the workspaces panel follows only a change: none, working,
     /// or waiting for the user.
     status: Cell<Status>,
-    panel: RefCell<Option<Retained<crate::workspaces_panel::WorkspacesPanel>>>,
-}
-
-/// What a workspace's documents report, as its row shows it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Status {
-    #[default]
-    Quiet,
-    Working,
-    Waiting,
+    panel: RefCell<Option<Retained<WorkspacesPanel>>>,
 }
 
 /// How long after full screen began a switch that waited for it asks to leave it again.
@@ -105,7 +100,7 @@ const FULL_SCREEN_SETTLE: std::time::Duration = std::time::Duration::from_millis
 
 /// Whether workspaces are on: their symbol shows in the activity bar.
 pub(crate) fn enabled() -> bool {
-    !activity_bar::hidden().contains(&Panel::Workspaces)
+    POLICY.enabled(!activity_bar::hidden().contains(&Panel::Workspaces))
 }
 
 /// The windows of `controller`'s group, in its order.
@@ -117,6 +112,22 @@ pub(crate) fn members(controller: &WindowController) -> Vec<Retained<WindowContr
         .into_iter()
         .filter_map(|id| cx.windows().get(id))
         .filter(|member| !member.is_closed())
+        .collect()
+}
+
+/// The rows of the workspaces panel of `controller`'s window, in its order.
+pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::panel::Row> {
+    let selected = controller.context().workspaces().of(controller.id()).selected();
+    members(controller)
+        .iter()
+        .map(|member| ide_ui_workspaces::panel::Row {
+            id: WorkspaceId::new(member.id().get()),
+            title: title_of(member),
+            folder: member.project().filter(|_| crate::window::remote_of(member).is_none()),
+            remote: crate::window::remote_of(member).map(|remote| crate::remote::row(&remote)),
+            status: member.workspace_status(),
+            shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
+        })
         .collect()
 }
 
@@ -190,7 +201,7 @@ pub(crate) fn join(front: &WindowController, folder: PathBuf) -> Retained<Window
 
 /// Lets the user pick a folder and opens it as a workspace of `controller`'s group.
 pub(crate) fn ask_for_folder(controller: &WindowController) {
-    if let Some(folder) = crate::workspaces_panel::choose_folder(controller.mtm()) {
+    if let Some(folder) = ide_ui_workspaces::panel::choose_folder(controller.mtm()) {
         crate::app::open_project_from(
             controller.context(),
             controller.mtm(),
@@ -219,7 +230,7 @@ pub(crate) fn put_back(cx: &AppContext, restored: Vec<Restored>) {
     let mut fronts = Vec::new();
     for index in indices {
         let members: Vec<&Restored> = restored.iter().filter(|member| member.group == index).collect();
-        let mut group = Group::default();
+        let mut group = Window::default();
         for member in &members {
             group.push(member.controller.id().get(), member.name.clone());
         }
@@ -275,12 +286,11 @@ pub(crate) fn name_of(controller: &WindowController) -> Option<String> {
         .workspaces()
         .of(controller.id())
         .name(controller.id().get())
-        .map(str::to_string)
 }
 
 /// The name `controller`'s workspace shows: the user's, else its folder's.
 pub(crate) fn title_of(controller: &WindowController) -> String {
-    ide_core::workspaces::title(
+    ide_workspaces::windows::title(
         name_of(controller).as_deref(),
         controller.project().as_deref(),
         t("Ohne Ordner"),
@@ -398,12 +408,12 @@ impl WindowController {
     /// Lists the group anew in this window's workspaces panel.
     pub(crate) fn refresh_workspaces_panel(&self) {
         if let Some(panel) = self.workspaces_panel() {
-            panel.refresh(self);
+            panel.refresh();
         }
     }
 
     /// The workspaces panel of the window.
-    pub(crate) fn workspaces_panel(&self) -> Option<Retained<crate::workspaces_panel::WorkspacesPanel>> {
+    pub(crate) fn workspaces_panel(&self) -> Option<Retained<WorkspacesPanel>> {
         self.ivars().workspace.panel.borrow().clone()
     }
 
@@ -414,26 +424,10 @@ impl WindowController {
             .workspace
             .panel
             .borrow_mut()
-            .get_or_insert_with(|| crate::workspaces_panel::WorkspacesPanel::new(self.mtm(), self))
+            .get_or_insert_with(|| WorkspacesPanel::new(self.mtm(), Rc::new(panel::Owner(objc2::rc::Weak::from(self)))))
             .clone();
         self.set_panel_page(Panel::Workspaces, panel.view());
         self.set_panel_accessory(Panel::Workspaces, panel.header());
-        panel.refresh(self);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_group_of_one_window_is_not_kept() {
-        let groups = Groups::default();
-        let one = WindowId::new(1);
-        assert_eq!(groups.of(one).ids(), [1]);
-        groups.update(one, |group| group.add(2, None));
-        assert_eq!(groups.of(WindowId::new(2)).ids(), [1, 2]);
-        groups.update(one, |group| group.remove(2));
-        assert!(groups.all().is_empty());
+        panel.refresh();
     }
 }

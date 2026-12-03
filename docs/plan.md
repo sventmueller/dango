@@ -9,7 +9,7 @@ Spezialisierter Editor für Vibecoder. Vorgaben: 100 % Rust auf nativem AppKit (
 - **E1 AppKit durchgehend** *(bestätigt, mit Diagrammen/Formeln)*. Editor, AI-Antworten und Markdown-Vorschau nativ in TextKit. WebKit an zwei Stellen: sichtbar im Browser-Tab (E17), unsichtbar als Renderer, der Mermaid/Graphviz/ PlantUML/LaTeX zu Bildern macht (splats `src/editor/js.rs` + `resources/js`, ~14 MB).
 - **E2 Version 1 ohne App Sandbox** *(bestätigt)*: Developer ID, Hardened Runtime, notarisiertes DMG, Sparkle, zusätzlich Homebrew Cask. Kindprozesse erben einen Sandbox; Terminal, Agenten, git und LSP wären damit unbrauchbar.
 - **E3 Seitenleiste VS-Code-Stil** *(deine Wahl)*: senkrechte Symbolspalte (`NSButton`s, SF Symbols; Badges entfallen, E69), Panel im Sidebar-Split-Item (Systemmaterial, ab macOS 26 Liquid Glass). Sonst HIG: Unified Toolbar, Systemfarben, Dark Mode, Erhöhter Kontrast, Rechts-nach-links, VoiceOver, volle Tastaturbedienung, Standardmenüs, Einstellungen (⌘,). *Review:* Code-Ansichten (Editor, Terminal, Diff, Zeilennummern) bleiben auch bei arabischer/hebräischer Oberfläche links-nach-rechts.
-- **E14 Abhängigkeiten als Pfad** *(bestätigt)* `../splat`, `../lowspeak`, `../tapa` (seit E199 seine Terminal-Crates, vorher nur `crates/term-vt`), dazu lowspeaks Profile (`opt-level 3` für Abhängigkeiten). Eingriffe in beide Repos auf eigenem Branch, abgesichert durch deren Testsuites. *Review:* lowspeak hängt hinter dem Cargo-Feature `dictation`, damit nicht jeder Build whisper.cpp/cmake/CoreML zahlt.
+- **E14 Abhängigkeiten als Pfad** *(bestätigt)* `../splat`, `../lowspeak`, `../tapa` (seit E199 seine Terminal-Crates, vorher nur `crates/term-vt`), dazu lowspeaks Profile (`opt-level 3` für Abhängigkeiten). Eingriffe in beide Repos auf eigenem Branch, abgesichert durch deren Testsuites. *Review:* lowspeak hängt hinter dem Cargo-Feature `dictation`, damit nicht jeder Build whisper.cpp/cmake/CoreML zahlt. *Seit E204 (phase-15 Stufe 1) ist `../tapa` keine Abhängigkeit mehr: die Terminal-Crates leben in Dango, und Tapa baut die gemeinsamen Crates von hier.*
 - **E15 i18n über `splat_i18n`** *(bestätigt: Übersetzung gesammelt in Phase 10)*. Deutsche Texte als Schlüssel, `resources/<35>.lproj/Localizable.strings`. *Review:* Die splat-Crates bringen ~114 eigene Schlüssel mit (nicht 47). Vollständigkeitstest existiert ab Phase 0, Pflicht ab Release. lowspeak-Fehler über lowspeaks eigene 35-Sprachen-Texte (`lowspeak::i18n::texts`) in der Oberflächensprache, keine Doppelpflege. Mehrzahlformen über getrennte Schlüssel je Zahlklasse, weil `tf` nur der Reihe nach `{}` ersetzt.
 - **E16 macOS 14+, Universal Binary** *(bestätigt)*, Toolchain 1.99.1, Edition 2024, Lints von splat, keine Telemetrie.
 - **E18 Produktname austauschbar** *(gewünscht)*. Anzeigename, DMG-/Cask-Name und URL-Schema aus `product.toml`; `build.rs` reicht sie als Konstanten in den Code, Texte setzen den Namen per Platzhalter ein, Crates tragen den Präfix `ide-`. *Review:* Bundle-ID, Schlüsselbund-Dienst, Defaults-Domäne und Datenordner bekommen von Anfang an eine neutrale, dauerhafte Kennung — dann kostet eine Umbenennung auch nach dem Release keine Datenübernahme. Name: **Dango** (vorher Arbeitstitel Vibeedit; alte Projektordner `.vibeedit` werden weiter gelesen). *Abweichung (umgesetzt):* Kein `product.toml` und kein `build.rs`; Name, Bundle-ID, URL-Schema, Cask-Name und die übrigen Kennungen stehen als Konstanten in `crates/ide-product/src/lib.rs`, das App, Crates und xtask gleichermaßen einbinden – eine Stelle zum Ändern, ohne Build-Skript. *Verschärfung (E204, G2 in [phase-15.md](phase-15.md)):* App und reine Dango-Crates dürfen `ide-product` einbinden, gemeinsame Crates nie; sie lesen Name und Kennungen aus der Identität, die die App beim Start an `ide_core::identity` übergibt.
@@ -55,39 +55,53 @@ vibeedit/
   (kein product.toml, kein build.rs: Produktkonstanten in crates/ide-product, E18; die clang-Laufzeit für
    whisper.cpp bindet lowspeaks build.rs ein, docs/dictation.md)
   .cargo/config.toml    MACOSX_DEPLOYMENT_TARGET=14.0, LOWSPEAK_LOG_DIR, xtask-Alias
-  crates/               alles ohne Fenster, mit `cargo test` prüfbar, ohne Netz
-    ide-product        Anzeigename, Kennungen, URL-Schema, Cask-Name (E18)
-    ide-core           Einstellungen (2 Ebenen), Pfade, Login-Shell-Umgebung, Kürzeltabelle, Hintergrund-Threads
-    ide-process        Supervisor (E23): Prozessgruppen, Ausgabegrenzen, Beenden, Aktivitätsquelle
+  crates/               alles ohne Fenster, mit `cargo test` prüfbar, ohne Netz; (g) = mit Tapa geteilt (E204,
+                        `[package.metadata.shared]`, feste Version 1.0.0), Tapa baut sie aus `../dango/crates`
+    ide-product        Anzeigename, Kennungen, URL-Schema, Cask-Name (E18); nur App und reine Dango-Crates
+    ide-core (g)       Identität, Pfade, Einstellungen (2 Ebenen), Kürzeltabelle, Bereiche (`panes`), Lanes und
+                       Hintergrund-Threads, Login-Shell-Umgebung, `guarded`/`main_soon`, `Spawner`
+    ide-process (g)    Supervisor (E23): Prozessgruppen, Ausgabegrenzen, Beenden, Aktivitätsquelle, Reaper
+    ide-net (g)        einziger Weg ins Netz: HTTPS, Downloads mit Prüfsumme, Fortschritt, Abbruch
+    ide-document (g)   Dokumentmodell (E24), Zeilen-Lexerzustand (E7), Wiederherstellungskopien über Versiegler
+    ide-project (g)    Ordnerbaum, .gitignore, .editorconfig, Beobachtung, Schnellöffnen, Projektsuche,
+                       Projektvertrauen (E22)
+    ide-git (g)        git-Aufrufe unter `Policy`, Diff/Abschnitte, Checkpoints (I6, Feature `checkpoints`)
+    ide-thread (g)     gemeinsames Thread-Modell (E4), Verlauf auf Platte
+    ide-agent-core (g) was die vier Agent-Sitzungen teilen: Prozess, Ereignisse, Ende
+    ide-claude, ide-codex, ide-opencode, ide-acp (g)
+                       die Anschlüsse (E21, E147): Claude, Codex, OpenCode, ACP mit Register und Installation
+    ide-session (g)    ein Treiber über alle Agent-Sitzungen (E165); `own-agent`, `checkpoints`, `orders` als Features
+    ide-workspaces (g) Fenster, Arbeitsbereiche und Tabs ohne AppKit, Unterschiede der Apps als `Policy` (G6)
+    ide-restore (g)    was die Wiederherstellung von Fenstern und Arbeitsbereichen hält, über den `Sealer` der App
+    ide-vim (g)        Vim-Modell auf einer Schattenkopie des Textes (E104–E106)
+    ide-vt, ide-terminal, ide-terminal-config, ide-suggest, ide-remote (g)
+                       das Terminal (aus Tapa, E199, E204): VT-Kern, PTY-Sitzungen mit Shell-Integration,
+                       Einstellungswerte, Vorschläge, ssh für entfernte Arbeitsbereiche
+    ide-terminal-fuzz (g) nur Tests: Vergleich von ide-vt mit libghostty-vt (`make ghostty-vt`)
     ide-rpc            Transport unter ide-lsp und ide-dap: Frames, Anfragen mit Frist, Antwortpflicht
-    ide-net            einziger Weg ins Netz: HTTPS, Downloads mit Prüfsumme, Fortschritt, Abbruch
     ide-secrets        Schlüsselbund für CI-Token, Anbieter- und Diktatschlüssel
-    ide-document       Dokumentmodell (E24), Zeilen-Lexerzustand (E7)
-    ide-project        Ordnerbaum, .gitignore, Beobachtung, Schnellöffnen, Projektsuche, Projektvertrauen (E22)
     ide-lsp            JSON-RPC-Client, Server-Register, Sondierung und Installation
-    ide-git            git-Aufrufe, Diff/Abschnitte, Checkpoints (I6)
     ide-ci             GitHub-/GitLab-API, Remote-Erkennung, Anmeldung
-    ide-thread         gemeinsames Thread-Modell (E4), Verlauf auf Platte
-    ide-claude         Claude-Anschluss (E21): Nachrichten, Steuerbefehle, Abbildung aufs Thread-Modell
-    ide-acp            ACP-Anschluss, Register, Installation
     ide-agent          eigener Agent: Anbieter-Clients, Werkzeuge, Regeln, Sandbox-Profil
     ide-predict, ide-dap  Vorhersage-Anbieter (B4), Debug Adapter Protocol (B1)
-    ide-ui-common      AppKit-Helfer, Diagnose, Farbregeln (E66), Arbeitsbereich-Handle und Register; Grundlage der UI-Crates (E99), mit Tapa geteilt (E204)
-    ide-ui-icons, ide-ui-export, ide-ui-browser, ide-ui-dictation, ide-ui-debug, ide-ui-git, ide-ui-agent,
-    ide-ui-remote,
-    ide-ui-lsp         vom App-Crate abgetrennte Oberflächenteile (E99); Zustand nur über ihren `Host`, Fenster
-                       nur über `ide_ui_common::workspace_host` (Handle nach Id, `WorkspaceHost`; Dangos Mehr über
-                       `workbench`, phase-15 G6); `ide-ui-lsp` erreicht den
-                       Editor nur über seine Schnittstelle `Editor` (E144)
-  ../tapa/crates/       das Terminal seit E199 (ersetzt `ide-terminal` und `ide-ui-terminal`): `term-ui` (Ansicht,
-                       Eingabefeld, Suche, Blöcke, `Host`), `term-session` (PTY, Shell-Integration, Paste-Regeln,
-                       Prozessbaum), `term-config`, `term-suggest` (Verlauf, Specs), `term-base` (Identität,
-                       `Spawner`) und was sie mitbringen; Dangos Prüfungen sehen sie nicht (R73)
-  src/                  AppKit: main, app, menu, settings/, window/, sidebar/, editor/, preview/, activity/, diff/;
-                        `host.rs` setzt `WorkspaceHost`, `WorkbenchHost`, die `Host`s der UI-Crates und den von `term-ui` um;
-                        worktrees/, debug/ (mit den Teilen im Editor), browser.rs und util/ halten die App-Seite ihrer
-                        UI-Crates, terminal/ die von Tapas Terminal (E199), alle übrigen erreicht der Code über ihren
-                        eigenen Pfad
+    ide-test, ide-docker  Tests finden, ausführen, debuggen; Docker und Compose
+    ide-factory        Leitstand: Aufträge, Zustandsmaschine, Grenzen, Gates (E173)
+    ide-workspace-hack ein Feature-Satz je Abhängigkeit (E194); auch Tapa baut ihn, feste Version 1.0.0
+    ide-ui-common (g)  AppKit-Helfer, Diagnose, Farbregeln (E66), Arbeitsbereich-Handle (`workspace_host`) und
+                       Register; Dangos Mehr in `workbench` (G6); Grundlage der UI-Crates (E99)
+    ide-ui-terminal, ide-ui-terminal-render (g)
+                       Ansicht des Terminals mit Eingabefeld, Zeichnen mit Metal
+    ide-ui-agent, ide-ui-activity, ide-ui-editor, ide-ui-files, ide-ui-preview, ide-ui-git, ide-ui-browser,
+    ide-ui-icons, ide-ui-dictation, ide-ui-remote, ide-ui-workspaces (g)
+                       gemeinsame Oberflächenteile; Dango-Eigenes hinter Features (G5: `lsp`, `prediction`, `blame`,
+                       `minimap`, `sticky`, `export` im Editor, `own-agent`, `checkpoints` im Agent-Tab)
+    ide-ui-debug, ide-ui-export, ide-ui-factory, ide-ui-lsp
+                       Oberflächenteile nur für Dango; `ide-ui-lsp` erreicht den Editor nur über `Editor` (E144)
+                       Alle UI-Crates: Zustand nur über ihren `Host`, Fenster nur über
+                       `ide_ui_common::workspace_host` (E99, phase-15 G6)
+  src/                  AppKit: main, app, menu, settings/, window/, editor.rs, preview.rs, activity.rs, debug/,
+                        leitstand_ui/, worktrees/; `host.rs` setzt `WorkspaceHost`, `WorkbenchHost` und die `Host`s
+                        der UI-Crates um, terminal/ die App-Seite des Terminals
   resources/<35>.lproj  Localizable.strings, InfoPlist.strings
   xtask/                bundle, sign, universal, dmg, notarize, Sparkle, Cask, Acknowledgements
   docs/development.md  ACCESSIBILITY.md  README.md
@@ -96,7 +110,7 @@ vibeedit/
 ## Wiederverwendung
 - **splat** (`/Users/Sven/Repos/splat`): `splat-i18n` (`install`, `t`, `tf`, `n`); `splat-markdown` (`reader::parse`, `code::tokens`, `palette::color`); `splat-preview` (`layout::layout`, `NoImages`); `splat-git` (`find`, `Repository::head_version`, `diff::changes`); `splat-file-state` (Kodierung, Format, `Stamp`); `splat-editor-state::lanes`. Muster: `src/editor/controller/window.rs` (Split-View, Toolbar), `sidebar.rs` + `outline.rs` (`NSOutlineView`, `RowItems`), `changes.rs` (Änderungsbalken), `toolbar.rs`, `views.rs` (`text_system_2`), `src/util/appkit.rs` + `lanes.rs` (`guarded`, `main_soon`, `ns`, `item`, `editing`), `xtask/src/bundle.rs`, `tests/translations.rs`.
 - **lowspeak** (`/Users/Sven/Repos/lowspeak`): `audio::recorder::{Recorder, request_mic_permission}`, `transcription::{service::run, local::LocalTranscriber, model_store::Disk, shutdown}`, `hotkey::Hotkey`, `config::settings::Settings::load_from`, `config::vocabulary::parse`, `i18n::texts`; Signatur/Notarisierung aus `xtask/src`.
-- **tapa** (`/Users/Sven/Repos/tapa`), seit E199: das Terminal aus `term-ui` (`TerminalView`, `Host`, `inspect` für die Selbsttests), `term-session`, `term-config`, `term-suggest` (`History`, `Programs`) und `term-base` (`set_identity`, `Spawner`); Muster für Menüs und Kürzel der Terminal-Befehle in Tapas `src/menu/mod.rs`.
+- **tapa** (`/Users/Sven/Repos/tapa`): seit E204 keine Abhängigkeit mehr, sondern Abnehmer: Tapa baut die gemeinsamen Crates (g) aus `../dango/crates`, Dangos `make check` prüft das mit `cargo check`, `make ci` mit Tapas `make check` (phase-15 G11). Bis Phase 15 nahm Dango das Terminal aus Tapas `term-*` (E199); Muster für Menüs und Kürzel der Terminal-Befehle in Tapas `src/menu/mod.rs`.
 
 ## Oberfläche
 - **Fenster:** `NSSplitViewController` mit Sidebar-Item (Symbolspalte + Panel) und Inhalts-Item (Tableiste + Tab); seit E60 je Tab ein `NSWindow` in der Tabgruppe des Ordners. Toolbar: Seitenleiste, Zurück/Vor, Projektname, Branch, Schnell öffnen, Aktivität (Zähler im Tooltip); siehe E73 und E201.
@@ -169,7 +183,7 @@ Getroffen nach der Freigabe des Plans; sie ergänzen die Entscheidungen oben und
 - **E31 Erfolgreiche Hooks** erscheinen als eine eingeklappte Zeile pro Antwort. *Geändert durch E200:* Sie erscheinen gar nicht mehr.
 - **E32 Nach dem Zurückspulen** bleibt die ursprüngliche Sitzung als eigener Verlaufseintrag erhalten.
 - **E33 „Immer erlauben“** gibt es bei zerstörerischen Git-Befehlen nicht (E27).
-- **E34 Prompt nach dem Checkpoint:** Ein Prompt geht erst nach dem Checkpoint (I6) raus; die Eingabe zeigt „Sicherungspunkt wird angelegt …“. *Für entfernte Arbeitsbereiche ergänzt durch E215 (Prompts ohne Checkpoint bis Stufe 7a) in [phase-16.md](phase-16.md).*
+- **E34 Prompt nach dem Checkpoint:** Ein Prompt geht erst nach dem Checkpoint (I6) raus; die Eingabe zeigt „Sicherungspunkt wird angelegt …“. *Für entfernte Arbeitsbereiche gilt das seit Stufe 7a von [phase-16.md](phase-16.md) ebenso, der Checkpoint entsteht auf dem Server; vor dem Ja „Auf dem Server ausführen“ (E209) geht ein Prompt dort ohne Checkpoint hinaus.*
 - **E35 Register-Vorgaben** gelten erst nach `make test-integration` als erprobt; bis dahin fragt jede Installation.
 - **E36 Eigener Agent, OpenAI** über Chat Completions; eine Anbindung für OpenAI, OpenRouter, Ollama, LM Studio und kompatible Endpunkte.
 - **E37 Keine eingebauten Preise** für OpenAI und Gemini; Kosten erst mit vom Nutzer eingetragenem Preis.

@@ -1,6 +1,6 @@
 [package]
 name = "ide-thread"
-version.workspace = true
+version = "1.0.0"
 description = "The one thread model every agent connection fills: entries, subagents, background work and a persisted index"
 edition.workspace = true
 rust-version.workspace = true

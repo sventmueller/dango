@@ -1,0 +1,6 @@
+[submodule "lib"]
+	path = vendor/lib
+	url = ../lib.git
+[submodule "Other Thing"]
+	path = "other thing"
+	url = https://example.test/o.git

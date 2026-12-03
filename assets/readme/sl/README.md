@@ -330,6 +330,7 @@ Potrebujete:
 - macOS 14 ali novejši z orodji Xcode Command Line Tools (`xcode-select --install`); sam Xcode ni potreben.
 - Rust, kot ga navaja `rust-toolchain.toml`. Homebrewov `rust` gradi za procesor tega Maca; univerzalna gradnja izdaje potrebuje rustup s ciljema `aarch64-apple-darwin` in `x86_64-apple-darwin`.
 - Kopije [splat](https://github.com/sventmueller/splat) in [lowspeak](https://github.com/sventmueller/lowspeak) poleg te (`../splat`, `../lowspeak`), obe na svoji veji `main`; delovni prostor iz njih jemlje crate po poti.
+- Checkout [tapa](https://github.com/sventmueller/tapa) poleg tega (`../tapa`) ni potreben; če obstaja, `make check` preveri tudi, da se Tapa še vedno zgradi s crate-i, ki si jih delita obe aplikaciji.
 - cmake, za vsako gradnjo z narekovanjem (`make run`, `make build`, `make release`), ki zgradi whisper.cpp. `make check` gradi brez njega.
 
 | Ukaz | Kaj naredi |

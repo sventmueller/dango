@@ -127,7 +127,7 @@ define_class!(
                 let serial = sender
                     .and_then(|s| s.downcast_ref::<NSButton>())
                     .map_or(0, |button| button.tag());
-                if let Some(view) = u64::try_from(serial).ok().map(crate::EditorSerial).and_then(editor::find_editor) {
+                if let Some(view) = u64::try_from(serial).ok().map(crate::EditorSerial::new).and_then(editor::find_editor) {
                     open(&editor::state(), &*view, Kind::Fixes);
                 }
             });
@@ -638,7 +638,7 @@ fn make_bulb(actions: &CodeActions, view: &dyn Editor) -> Retained<NSButton> {
     );
     ide_ui_common::util::set_label(&bulb, Some(label));
     bulb.setContentTintColor(Some(&NSColor::systemYellowColor()));
-    bulb.setTag(isize::try_from(view.lsp().borrow().serial.0).unwrap_or(0));
+    bulb.setTag(isize::try_from(view.lsp().borrow().serial.get()).unwrap_or(0));
     bulb
 }
 

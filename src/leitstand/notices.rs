@@ -35,7 +35,7 @@ pub(super) fn post(cx: &AppContext, root: &Path, order: &OrderId, title: String,
         return;
     }
     let workspace = window.map_or_else(
-        || ide_core::workspaces::title(None, Some(root), t("Ohne Ordner")),
+        || ide_workspaces::windows::title(None, Some(root), t("Ohne Ordner")),
         |window| workspaces::title_of(&window),
     );
     let message = Message {

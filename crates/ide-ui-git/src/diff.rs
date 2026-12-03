@@ -1,11 +1,11 @@
 //! The diff tab: one file's staged or unstaged changes, read only, with buttons that stage, unstage or discard a single
-//! hunk (E11); or, without buttons, what a thread's worktree changed in a file since its branch left the base (I1) or
-//! what a commit of the history or an entry of the stash changed in it.
+//! hunk; or, without buttons, what a commit of the history or an entry of the stash changed in it. A single
+//! click in the panel shows it in one preview tab that the next single click replaces, a double click keeps it.
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
 
-use ide_git::{Change, CommitId, DiffSource, Error, FileDiff, FileState, LineKind, StatusOptions};
+use ide_git::{Change, CommitId, DiffSource, FileDiff, FileState, LineKind};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -17,12 +17,12 @@ use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::diff_view::{self, Row, Ui};
+use super::sheets;
 use super::text::{Problem, problem};
-use super::{sheets, work};
+use super::work::{self, At};
 use ide_ui_common::constant;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::workbench::WorkbenchTabs;
-use ide_ui_common::workspace_host::{AsWorkspace, Files, TabKind, Tabs, Workspace};
+use ide_ui_common::workspace_host::{AsWorkspace, Files, Tabs, Workspace};
 
 /// What a hunk button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +39,10 @@ pub(crate) enum Fixed {
     Commit(CommitId),
     /// What a stash entry changed: its commit and its name, such as `stash@{0}`.
     Stash(CommitId, String),
+    /// What a thread's worktree changed since the commit, which moves as its branch and the base do, and the thread's
+    /// title.
+    #[cfg(feature = "worktrees")]
+    Since(RefCell<CommitId>, String),
 }
 
 #[derive(Default)]
@@ -54,15 +58,12 @@ pub(crate) struct State {
 pub(crate) struct DiffIvars {
     id: u64,
     controller: Workspace,
-    /// The window's folder, whose Git panel learns of changes made here.
+    /// The workspace's base path, whose Git panel learns of changes made here.
     window_root: PathBuf,
     repo_root: PathBuf,
     /// The file, relative to the repository's root.
     path: PathBuf,
     staged: bool,
-    /// The commit a worktree's changes are shown against, which moves as its branch and the base do, and the thread's
-    /// title; `None` for the index's sides.
-    since: Option<(RefCell<CommitId>, String)>,
     /// The commit or stash entry whose change of the file shows.
     commit: Option<Fixed>,
     ui: OnceCell<Ui>,
@@ -102,7 +103,7 @@ define_class!(
                         diff,
                         index,
                         self.ivars().staged,
-                        self.ivars().since.is_some() || self.ivars().commit.is_some(),
+                        self.ivars().commit.is_some(),
                     )),
                     (Row::Line(hunk, line), Some(column)) => {
                         let line = diff.hunks.get(hunk)?.lines.get(line)?;
@@ -182,6 +183,7 @@ fn with_tab(id: u64, f: impl FnOnce(&DiffTab)) {
 /// Keeps the worktree diff tabs of `controller`'s window in step with `trees` as the Git panel read them: a tab whose
 /// worktree is gone or whose file it no longer changes, as after taking its work over, closes; the others compare
 /// against where the branch and the base meet now.
+#[cfg(feature = "worktrees")]
 pub(crate) fn follow_trees(
     state: &crate::host::State,
     controller: &(impl AsWorkspace + ?Sized),
@@ -191,7 +193,9 @@ pub(crate) fn follow_trees(
     let mut gone = Vec::new();
     for tab in state.diff_tabs.live() {
         let ivars = tab.ivars();
-        let Some((base, _)) = &ivars.since else { continue };
+        let Some(Fixed::Since(base, _)) = &ivars.commit else {
+            continue;
+        };
         if ivars.controller != *controller {
             continue;
         }
@@ -208,7 +212,7 @@ pub(crate) fn follow_trees(
     }
 }
 
-/// Reads the diffs of the tabs of the window that shows `window_root` again.
+/// Reads the diffs of the tabs of the workspace whose base path is `window_root` again.
 pub(crate) fn refresh_for(state: &crate::host::State, window_root: &Path) {
     for tab in state.diff_tabs.live() {
         if tab.ivars().window_root == window_root {
@@ -223,7 +227,7 @@ pub(crate) fn key(path: &Path, staged: bool) -> String {
 }
 
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
-/// in the window's preview tab and leaves an open tab as it is, else an open preview tab is kept.
+/// in the workspace's preview tab and leaves an open tab as it is, else an open preview tab is kept.
 pub(crate) fn show(
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
@@ -233,11 +237,7 @@ pub(crate) fn show(
 ) {
     let controller = &controller.as_workspace();
     let key = key(path, staged);
-    if let Some(id) = controller.tab_with_key(&key) {
-        if !preview {
-            controller.keep_tab(id);
-        }
-        controller.select_tab(&key);
+    if select_open(controller, &key, preview) {
         return;
     }
     let Some(window_root) = controller.project_root() else {
@@ -250,7 +250,6 @@ pub(crate) fn show(
         repo_root.to_path_buf(),
         path.to_path_buf(),
         staged,
-        None,
         None,
     );
     let name = path
@@ -265,11 +264,13 @@ pub(crate) fn show(
 }
 
 /// The key of the tab that shows what the worktree at `tree` changed in `path`.
+#[cfg(feature = "worktrees")]
 pub(crate) fn since_key(tree: &Path, path: &Path) -> String {
     format!("diff:since:{}:{}", tree.display(), path.display())
 }
 
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
+#[cfg(feature = "worktrees")]
 pub(crate) fn show_since(
     controller: &(impl AsWorkspace + ?Sized),
     tree: &Path,
@@ -280,26 +281,21 @@ pub(crate) fn show_since(
 ) {
     let controller = &controller.as_workspace();
     let key = since_key(tree, path);
-    if let Some(id) = controller.tab_with_key(&key) {
-        if !preview {
-            controller.keep_tab(id);
-        }
-        controller.select_tab(&key);
+    if select_open(controller, &key, preview) {
         return;
     }
     let Some(window_root) = controller.project_root() else {
         return;
     };
     let window_root = window_root.canonicalize().unwrap_or(window_root);
-    let since = Some((RefCell::new(base.clone()), title.to_string()));
+    let since = Fixed::Since(RefCell::new(base.clone()), title.to_string());
     let tab = DiffTab::new(
         controller,
         window_root,
         tree.to_path_buf(),
         path.to_path_buf(),
         false,
-        since,
-        None,
+        Some(since),
     );
     let name = path
         .file_name()
@@ -322,11 +318,7 @@ pub(crate) fn show_commit(
 ) {
     let controller = &controller.as_workspace();
     let key = commit_key(hash, path);
-    if let Some(id) = controller.tab_with_key(&key) {
-        if !preview {
-            controller.keep_tab(id);
-        }
-        controller.select_tab(&key);
+    if select_open(controller, &key, preview) {
         return;
     }
     let Some(window_root) = controller.project_root() else {
@@ -339,7 +331,6 @@ pub(crate) fn show_commit(
         repo_root.to_path_buf(),
         path.to_path_buf(),
         false,
-        None,
         Some(Fixed::Commit(hash.clone())),
     );
     let name = path
@@ -365,11 +356,7 @@ pub(crate) fn show_stash(
 ) {
     let controller = &controller.as_workspace();
     let key = stash_key(hash, path);
-    if let Some(id) = controller.tab_with_key(&key) {
-        if !preview {
-            controller.keep_tab(id);
-        }
-        controller.select_tab(&key);
+    if select_open(controller, &key, preview) {
         return;
     }
     let Some(window_root) = controller.project_root() else {
@@ -382,7 +369,6 @@ pub(crate) fn show_stash(
         repo_root.to_path_buf(),
         path.to_path_buf(),
         false,
-        None,
         Some(Fixed::Stash(hash.clone(), name.to_string())),
     );
     let file = path
@@ -393,22 +379,33 @@ pub(crate) fn show_stash(
 
 fn place(controller: &Workspace, tab: Retained<DiffTab>, key: String, title: &str, preview: bool) {
     tab.reload();
+    let kind = crate::host::style().diff_tab;
     if preview {
-        let _ = controller.add_preview_tab(TabKind::Diff, Some(key), title, tab.into_super());
+        crate::host::host().add_preview_tab(controller.id(), kind, &key, title, tab.into_super());
     } else {
-        let _ = controller.add_tab(TabKind::Diff, Some(key), title, tab.into_super());
+        let _ = controller.add_tab(kind, Some(key), title, tab.into_super());
     }
 }
 
+/// The tab of `key` in `controller`, brought to the front and kept unless `preview`; whether there is one.
+fn select_open(controller: &Workspace, key: &str, preview: bool) -> bool {
+    let Some(tab) = controller.tab_with_key(key) else {
+        return false;
+    };
+    if !preview {
+        crate::host::host().keep_tab(controller.id(), tab);
+    }
+    controller.select_tab(key);
+    true
+}
+
 impl DiffTab {
-    /// A diff tab of `controller`'s window with its views built, among the open ones from now on.
     fn new(
         controller: &Workspace,
         window_root: PathBuf,
         repo_root: PathBuf,
         path: PathBuf,
         staged: bool,
-        since: Option<(RefCell<CommitId>, String)>,
         commit: Option<Fixed>,
     ) -> Retained<DiffTab> {
         let mtm: MainThreadMarker = controller.mtm();
@@ -420,7 +417,6 @@ impl DiffTab {
             repo_root,
             path,
             staged,
-            since,
             commit,
             ui: OnceCell::new(),
             state: RefCell::new(State::default()),
@@ -430,12 +426,13 @@ impl DiffTab {
         let tab: Retained<DiffTab> =
             unsafe { msg_send![super(DiffTab::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
         let ivars = tab.ivars();
-        let side = match (&ivars.since, &ivars.commit) {
-            (_, Some(Fixed::Commit(hash))) => tf("Commit {}", &[&hash.as_str().chars().take(7).collect::<String>()]),
-            (_, Some(Fixed::Stash(_, name))) => tf("Stash {}", &[name]),
-            (Some((_, title)), None) => tf("Was der Thread „{}“ geändert hat", &[title]),
-            (None, None) if ivars.staged => t("Vorgemerkte Änderungen").to_string(),
-            (None, None) => t("Nicht vorgemerkte Änderungen").to_string(),
+        let side = match &ivars.commit {
+            Some(Fixed::Commit(hash)) => tf("Commit {}", &[&hash.as_str().chars().take(7).collect::<String>()]),
+            Some(Fixed::Stash(_, name)) => tf("Stash {}", &[name]),
+            #[cfg(feature = "worktrees")]
+            Some(Fixed::Since(_, title)) => tf("Was der Thread „{}“ geändert hat", &[title]),
+            None if ivars.staged => t("Vorgemerkte Änderungen").to_string(),
+            None => t("Nicht vorgemerkte Änderungen").to_string(),
         };
         let _ = ivars.ui.set(Ui::new(mtm, &tab, &ivars.path, &side));
         open.diff_tabs.insert(ivars.id, Weak::from(&*tab));
@@ -444,6 +441,12 @@ impl DiffTab {
 
     fn ui(&self) -> &Ui {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
+    }
+
+    /// How git may treat the repository, as the workspace's trust says now, and where it runs.
+    fn at(&self) -> At {
+        let root = &self.ivars().repo_root;
+        At::of(crate::refresh::policy_of(&self.ivars().controller, root), root)
     }
 
     fn row(&self, row: isize) -> Option<Row> {
@@ -471,14 +474,15 @@ impl DiffTab {
         }
         let ivars = self.ivars();
         let (root, path, staged, id) = (ivars.repo_root.clone(), ivars.path.clone(), ivars.staged, ivars.id);
-        let since = ivars.since.as_ref().map(|(base, _)| base.borrow().clone());
         let commit = ivars.commit.clone();
+        let at = self.at();
         let queued = work::local(
-            move || match (since, commit) {
-                (_, Some(Fixed::Commit(hash))) => load_commit(&root, &path, &hash),
-                (_, Some(Fixed::Stash(hash, _))) => load_stash(&root, &path, &hash),
-                (Some(base), None) => load_since(&root, &path, &base),
-                (None, None) => load(&root, &path, staged),
+            move || match commit {
+                Some(Fixed::Commit(hash)) => load_commit(&root, &at, &path, &hash),
+                Some(Fixed::Stash(hash, _)) => load_stash(&root, &at, &path, &hash),
+                #[cfg(feature = "worktrees")]
+                Some(Fixed::Since(base, _)) => load_since(&root, &at, &path, &base.into_inner()),
+                None => load(&root, &at, &path, staged),
             },
             move |result| with_tab(id, |tab| tab.loaded(result)),
         );
@@ -551,9 +555,10 @@ impl DiffTab {
         };
         let root = self.ivars().repo_root.clone();
         let id = self.ivars().id;
+        let at = self.at();
         let queued = work::local(
             move || {
-                let repo = work::git().ok_or(Error::GitMissing)?.discover(&root)?;
+                let repo = at.discover(&root)?;
                 match action {
                     HunkAction::Stage => repo.stage_hunks(&diff, &[index]),
                     HunkAction::Unstage => repo.unstage_hunks(&diff, &[index]),
@@ -617,10 +622,10 @@ fn tag(sender: Option<&AnyObject>) -> Option<usize> {
 }
 
 /// The diff of `path` on the git lane; `None` when the file has no changes on this side any more.
-fn load(root: &Path, path: &Path, staged: bool) -> Result<Option<FileDiff>, Problem> {
+fn load(root: &Path, at: &At, path: &Path, staged: bool) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
-        let repo = work::git().ok_or(Error::GitMissing)?.discover(root)?;
-        let status = repo.status(StatusOptions::default())?;
+        let repo = at.discover(root)?;
+        let status = repo.status(super::refresh::status_options())?;
         let Some(entry) = status.entries.iter().find(|e| e.path == path) else {
             return Ok(None);
         };
@@ -644,9 +649,10 @@ fn load(root: &Path, path: &Path, staged: bool) -> Result<Option<FileDiff>, Prob
 }
 
 /// What the worktree at `root` changed in `path` since `base`; a file new to it shows as new.
-fn load_since(root: &Path, path: &Path, base: &CommitId) -> Result<Option<FileDiff>, Problem> {
+#[cfg(feature = "worktrees")]
+fn load_since(root: &Path, at: &At, path: &Path, base: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
-        let repo = work::git().ok_or(Error::GitMissing)?.discover(root)?;
+        let repo = at.discover(root)?;
         let diffs = repo.diff_since(base.as_str(), &[root.join(path)])?;
         Ok(diffs.into_iter().find(|d| d.path() == path))
     };
@@ -654,18 +660,18 @@ fn load_since(root: &Path, path: &Path, base: &CommitId) -> Result<Option<FileDi
 }
 
 /// What the commit `hash` changed in `path`.
-fn load_commit(root: &Path, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
+fn load_commit(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
-        let repo = work::git().ok_or(Error::GitMissing)?.discover(root)?;
+        let repo = at.discover(root)?;
         repo.diff_commit(hash, path)
     };
     read().map_err(|error| problem(&error))
 }
 
 /// What the stash entry `hash` changed in `path`.
-fn load_stash(root: &Path, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
+fn load_stash(root: &Path, at: &At, path: &Path, hash: &CommitId) -> Result<Option<FileDiff>, Problem> {
     let read = || -> ide_git::Result<Option<FileDiff>> {
-        let repo = work::git().ok_or(Error::GitMissing)?.discover(root)?;
+        let repo = at.discover(root)?;
         repo.diff_stash(hash, path)
     };
     read().map_err(|error| problem(&error))

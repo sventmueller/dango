@@ -1,0 +1,20 @@
+/* Ukrainian interface texts; the keys are the German texts in the code. */
+"Agent" = "Агент";
+"Agent-Befehl" = "Команда агента";
+"Aktivität" = "Активність";
+"Debug-Adapter" = "Адаптер налагодження";
+"Dev-Server" = "Сервер розробки";
+"Gerade läuft nichts." = "Зараз нічого не виконується.";
+"Git" = "Git";
+"Prüfstation" = "Шлюз";
+"Sprachserver" = "Мовний сервер";
+"Stopp" = "Зупинити";
+"Terminal" = "Термінал";
+"Test" = "Тест";
+"Was gerade läuft: {}" = "Що зараз виконується: {}";
+"Werkzeug" = "Інструмент";
+"Zeigen" = "Показати";
+"{} h" = "{} год";
+"{} min" = "{} хв";
+"{} s" = "{} с";
+"{} · {} · PID {}" = "{} · {} · PID {}";

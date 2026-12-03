@@ -3,7 +3,7 @@
 //! method asks for nothing.
 
 use std::cell::OnceCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use objc2::rc::Retained;
@@ -13,10 +13,12 @@ use objc2_app_kit::NSEventModifierFlags;
 use objc2_foundation::{NSBundle, NSNumber, NSString, NSURL, NSURLRequest};
 use objc2_web_kit::{
     WKDownload, WKDownloadDelegate, WKNavigationAction, WKNavigationActionPolicy, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKNavigationType, WKWebView, WKWebViewConfiguration, WKWebsiteDataStore,
+    WKNavigationResponsePolicy, WKNavigationType, WKWebView, WKWebViewConfiguration, WKWebpagePreferences,
+    WKWebsiteDataStore,
 };
 
 use super::address;
+use super::host::{FilesRead, Limits};
 use ide_ui_common::util::{guarded, ns};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -27,14 +29,14 @@ thread_local! {
     static STORE: OnceCell<Retained<WKWebsiteDataStore>> = const { OnceCell::new() };
 }
 
-/// Where the pages of every tab keep cookies and storage (E17): the app's one persistent store, so a login to a dev
-/// server survives a restart; a self-test keeps nothing.
+/// Where the pages of every tab keep cookies and storage: WebKit's default store of the app, so a login to a dev
+/// server survives a restart as in Safari; the app adds nothing to it, and a self-test keeps nothing.
 fn store(mtm: MainThreadMarker) -> Retained<WKWebsiteDataStore> {
     STORE.with(|store| {
         store
             .get_or_init(|| {
                 #[cfg(feature = "selftest")]
-                if std::env::var_os("IDE_SELFTEST").is_some() {
+                if super::host::host().is_selftest() {
                     // SAFETY: A store that lives in memory only, created on the main thread.
                     return unsafe { WKWebsiteDataStore::nonPersistentDataStore(mtm) };
                 }
@@ -162,12 +164,57 @@ pub(crate) fn load(web: &WKWebView, url: &str) -> bool {
     true
 }
 
-/// Loads the file at `path`, letting the page read the files of `root` and nothing else.
-pub(crate) fn load_file(web: &WKWebView, path: &Path, root: &Path) {
+/// Loads the file at `path` of the workspace at `root`, letting the page read what `limits` grant it and nothing else;
+/// `false` when the file lies outside the workspace.
+pub(crate) fn load_file(web: &WKWebView, path: &Path, root: &Path, limits: &Limits) -> bool {
+    let Some(folder) = read_access(path, root, limits) else {
+        return false;
+    };
     let file = NSURL::fileURLWithPath(&ns(&path.to_string_lossy()));
-    let folder = NSURL::fileURLWithPath_isDirectory(&ns(&root.to_string_lossy()), true);
-    // SAFETY: Both are file URLs, the file inside the folder, checked by the caller.
+    let folder = NSURL::fileURLWithPath_isDirectory(&ns(&folder.to_string_lossy()), true);
+    // SAFETY: Both are file URLs, the file inside the folder, as `read_access` made sure.
     unsafe { web.loadFileURL_allowingReadAccessToURL(&file, &folder) };
+    true
+}
+
+/// The folder a page at `path` may read, and only while that lies in the workspace at `root`: the one it sits in, or
+/// the whole workspace where `limits` allow it.
+pub(crate) fn read_access(path: &Path, root: &Path, limits: &Limits) -> Option<PathBuf> {
+    if !address::is_inside(path, root) {
+        return None;
+    }
+    if limits.files_read == FilesRead::Workspace {
+        return Some(root.to_path_buf());
+    }
+    path.canonicalize().ok()?.parent().map(Path::to_path_buf)
+}
+
+/// Whether the page a navigation to a URL of `scheme` leads to runs its scripts, when the page that started it has a
+/// URL of `source`: in a workspace the user does not trust, no page from a file runs any, nor one such a page opens
+/// in place of itself.
+pub(crate) fn runs_scripts(scheme: &str, source: Option<&str>, trusted: bool) -> bool {
+    if trusted {
+        return true;
+    }
+    match scheme {
+        "file" => false,
+        "about" | "data" | "blob" => source != Some("file"),
+        _ => true,
+    }
+}
+
+/// Sets in `preferences` whether the page `action` leads to runs its scripts, by `runs_scripts`.
+pub(crate) fn limit_scripts(action: &WKNavigationAction, preferences: &WKWebpagePreferences, trusted: bool) {
+    // SAFETY: The action, its frames and the preferences are valid while WebKit asks about the navigation.
+    unsafe {
+        let scheme_of = |url: Option<Retained<NSURL>>| {
+            url.and_then(|url| url.scheme())
+                .map(|scheme| scheme.to_string().to_ascii_lowercase())
+        };
+        let scheme = scheme_of(action.request().URL()).unwrap_or_default();
+        let source = scheme_of(action.sourceFrame().and_then(|frame| frame.request().URL()));
+        preferences.setAllowsContentJavaScript(runs_scripts(&scheme, source.as_deref(), trusted));
+    }
 }
 
 /// What the view shows: its URL, title, whether it loads and where it can go.
@@ -212,18 +259,21 @@ pub(crate) fn stop(web: &WKWebView) {
     unsafe { web.stopLoading() };
 }
 
-/// What to do with a navigation: let it load, cancel it, cancel it and open its URL in a new tab, or download it.
+/// What to do with a navigation: let it load, cancel it, cancel it and open its URL in a new tab, cancel it and load
+/// a file of the workspace with read access to its folder, or download it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Decision {
     Allow,
     Cancel,
     NewTab(String),
+    LoadFile(PathBuf),
     Download,
 }
 
-/// Decides a navigation of a page in a window whose folder is `root`. Pages may lead to web pages, to local files
-/// only inside the folder (a web page reaches none, WebKit sees to that), and to other apps' schemes never.
-pub(crate) fn decide_action(action: &WKNavigationAction, root: Option<&Path>) -> Decision {
+/// Decides a navigation of a page in a workspace whose folder is `root`, from a page that may read `granted`. Pages
+/// may lead to web pages, to local files only inside the workspace (a web page reaches none, WebKit sees to that),
+/// and to other apps' schemes never.
+pub(crate) fn decide_action(action: &WKNavigationAction, root: Option<&Path>, granted: Option<&Path>) -> Decision {
     // SAFETY: The action and its request are valid while WebKit asks about them.
     let (url, download, link, command, main_frame) = unsafe {
         let url = action
@@ -240,20 +290,41 @@ pub(crate) fn decide_action(action: &WKNavigationAction, root: Option<&Path>) ->
             main_frame,
         )
     };
-    decide(url, download, link && command, main_frame, root)
+    decide(url, download, link && command, main_frame, Folders { root, granted })
+}
+
+/// The folders a navigation to a file is measured against: the workspace's and the one its page may read.
+#[derive(Clone, Copy)]
+struct Folders<'a> {
+    root: Option<&'a Path>,
+    granted: Option<&'a Path>,
 }
 
 /// `decide_action` for a navigation to `url`, which WebKit should `download`, from a link clicked with ⌘ when
-/// `command_link`.
-fn decide(url: Option<String>, download: bool, command_link: bool, main_frame: bool, root: Option<&Path>) -> Decision {
+/// `command_link`. A file outside the folder its page may read loads anew with access to its own folder, as a page
+/// of its own, and never into a frame.
+fn decide(url: Option<String>, download: bool, command_link: bool, main_frame: bool, folders: Folders) -> Decision {
     let Some(url) = url else { return Decision::Cancel };
     let scheme = address::scheme_of(&url).unwrap_or_default();
-    let allowed = match scheme.as_str() {
-        "file" => address::file_path(&url)
-            .zip(root)
-            .is_some_and(|(path, root)| address::is_inside(&path, root)),
-        scheme => address::is_web_scheme(scheme),
-    };
+    if scheme == "file" {
+        let Some((path, root)) = address::file_path(&url).zip(folders.root) else {
+            return Decision::Cancel;
+        };
+        if !address::is_inside(&path, root) {
+            return Decision::Cancel;
+        }
+        let readable = folders
+            .granted
+            .is_some_and(|granted| address::is_inside(&path, granted));
+        if !readable {
+            return if main_frame && !download {
+                Decision::LoadFile(path)
+            } else {
+                Decision::Cancel
+            };
+        }
+    }
+    let allowed = scheme == "file" || address::is_web_scheme(&scheme);
     if !allowed {
         return Decision::Cancel;
     }
@@ -297,7 +368,7 @@ pub(crate) fn action_policy(decision: &Decision) -> WKNavigationActionPolicy {
     match decision {
         Decision::Allow => WKNavigationActionPolicy::Allow,
         Decision::Download => WKNavigationActionPolicy::Download,
-        Decision::Cancel | Decision::NewTab(_) => WKNavigationActionPolicy::Cancel,
+        Decision::Cancel | Decision::NewTab(_) | Decision::LoadFile(_) => WKNavigationActionPolicy::Cancel,
     }
 }
 
@@ -319,11 +390,14 @@ pub(crate) fn error_detail(error: &objc2_foundation::NSError, key: &objc2_founda
 
 #[cfg(test)]
 mod tests {
-    use super::{Decision, WKNavigationActionPolicy, action_policy, decide, error_detail, user_agent_tail};
+    use super::{
+        Decision, FilesRead, Folders, Limits, WKNavigationActionPolicy, action_policy, decide, error_detail,
+        read_access, runs_scripts, user_agent_tail,
+    };
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2_foundation::{NSDictionary, NSError, NSString, NSURL};
-    /// A folder with an `index.html`, as a window's project.
+    /// A folder with an `index.html`, as a workspace's base path.
     fn project(name: &str) -> ide_core::testing::Scratch {
         let root = ide_core::testing::scratch(&format!("ui-browser-{name}"));
         std::fs::write(root.join("index.html"), "<p>hi</p>").unwrap();
@@ -334,13 +408,22 @@ mod tests {
     fn pages_lead_to_web_pages_and_files_of_the_folder_only() {
         let root = project("lead");
         let inside = format!("file://{}", root.join("index.html").display());
-        let to = |url: &str| decide(Some(url.to_string()), false, false, true, Some(&root));
+        let folders = Folders {
+            root: Some(&root),
+            granted: Some(&root),
+        };
+        let to = |url: &str| decide(Some(url.to_string()), false, false, true, folders);
         assert_eq!(to("https://example.org/"), Decision::Allow);
         assert_eq!(to(&inside), Decision::Allow);
         assert_eq!(to("file:///etc/hosts"), Decision::Cancel);
         assert_eq!(to("mailto:someone@example.org"), Decision::Cancel);
-        assert_eq!(decide(Some(inside), false, false, true, None), Decision::Cancel);
-        assert_eq!(decide(None, false, false, true, Some(&root)), Decision::Cancel);
+        assert_eq!(to("x-apple.systempreferences:"), Decision::Cancel);
+        let nowhere = Folders {
+            root: None,
+            granted: None,
+        };
+        assert_eq!(decide(Some(inside), false, false, true, nowhere), Decision::Cancel);
+        assert_eq!(decide(None, false, false, true, folders), Decision::Cancel);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -348,19 +431,97 @@ mod tests {
     fn downloads_go_to_webkit_and_command_clicks_on_web_links_to_a_new_tab() {
         let root = project("command");
         let url = || Some("https://example.org/file.zip".to_string());
-        assert_eq!(decide(url(), true, false, true, None), Decision::Download);
+        let none = Folders {
+            root: None,
+            granted: None,
+        };
+        assert_eq!(decide(url(), true, false, true, none), Decision::Download);
         assert_eq!(
-            decide(url(), false, true, true, None),
+            decide(url(), false, true, true, none),
             Decision::NewTab("https://example.org/file.zip".into())
         );
-        assert_eq!(decide(url(), false, true, false, None), Decision::Allow);
+        assert_eq!(decide(url(), false, true, false, none), Decision::Allow);
         let file = format!("file://{}", root.join("index.html").display());
-        assert_eq!(decide(Some(file), false, true, true, Some(&root)), Decision::Allow);
+        let folders = Folders {
+            root: Some(&root),
+            granted: Some(&root),
+        };
+        assert_eq!(decide(Some(file), false, true, true, folders), Decision::Allow);
         assert_eq!(
-            decide(Some("ftp://example.org/".into()), true, false, true, None),
+            decide(Some("ftp://example.org/".into()), true, false, true, none),
             Decision::Cancel
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_page_reads_its_own_folder_only_and_the_base_only_when_it_sits_there() {
+        let root = project("folder");
+        std::fs::create_dir_all(root.join("site/deep")).unwrap();
+        std::fs::write(root.join("site/index.html"), "<p>site</p>").unwrap();
+        std::fs::write(root.join("site/deep/page.html"), "<p>deep</p>").unwrap();
+        let base = root.canonicalize().unwrap();
+        let limits = Limits::default();
+        assert_eq!(
+            read_access(&root.join("site/index.html"), &root, &limits),
+            Some(base.join("site"))
+        );
+        assert_eq!(
+            read_access(&root.join("site/deep/page.html"), &root, &limits),
+            Some(base.join("site/deep"))
+        );
+        assert_eq!(
+            read_access(&root.join("index.html"), &root, &limits),
+            Some(base.clone())
+        );
+        assert_eq!(read_access(std::path::Path::new("/etc/hosts"), &root, &limits), None);
+        assert_eq!(read_access(&root.join("site/missing.html"), &root, &limits), None);
+        let limits = Limits {
+            files_read: FilesRead::Workspace,
+            ..Limits::default()
+        };
+        assert_eq!(
+            read_access(&root.join("site/index.html"), &root, &limits),
+            Some(root.to_path_buf()),
+            "the whole workspace where the app allows it"
+        );
+        assert_eq!(read_access(std::path::Path::new("/etc/hosts"), &root, &limits), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_file_beyond_the_pages_folder_loads_as_a_page_of_its_own_never_into_a_frame() {
+        let root = project("beyond");
+        std::fs::create_dir_all(root.join("site")).unwrap();
+        std::fs::write(root.join("site/index.html"), "<p>site</p>").unwrap();
+        let site = root.join("site");
+        let folders = Folders {
+            root: Some(&root),
+            granted: Some(&site),
+        };
+        let readme = root.join("index.html");
+        let url = || Some(format!("file://{}", readme.display()));
+        assert_eq!(
+            decide(url(), false, false, true, folders),
+            Decision::LoadFile(readme.clone())
+        );
+        assert_eq!(decide(url(), false, false, false, folders), Decision::Cancel);
+        let beside = Some(format!("file://{}", site.join("index.html").display()));
+        assert_eq!(decide(beside, false, false, false, folders), Decision::Allow);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn file_pages_of_an_untrusted_workspace_run_no_scripts_and_web_pages_do() {
+        assert!(!runs_scripts("file", None, false));
+        assert!(!runs_scripts("file", Some("http"), false));
+        assert!(!runs_scripts("data", Some("file"), false));
+        assert!(!runs_scripts("about", Some("file"), false));
+        assert!(runs_scripts("http", Some("file"), false));
+        assert!(runs_scripts("http", None, false), "localhost pages run as usual");
+        assert!(runs_scripts("https", None, false));
+        assert!(runs_scripts("about", None, false));
+        assert!(runs_scripts("file", None, true), "a trusted workspace's files run");
     }
 
     #[test]

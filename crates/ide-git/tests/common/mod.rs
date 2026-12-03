@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use ide_git::{Git, Repository};
+use ide_git::{Git, Policy, Repository};
 use ide_process::Supervisor;
 use ide_process::shell_env::{capture, user_shell};
 
@@ -69,8 +69,14 @@ impl Scratch {
         Git::new(&Supervisor::new(), self.environment())
     }
 
-    /// A new repository on `main` with a user, and a first commit of `files` unless there are none.
+    /// A new repository on `main` with a user, and a first commit of `files` unless there are none; git runs in it as
+    /// in a trusted workspace.
     pub(crate) fn repository(&self, name: &str, files: &[(&str, &str)]) -> Repository {
+        self.repository_with(name, files, Policy::Trusted)
+    }
+
+    /// [`Scratch::repository`] under `policy`.
+    pub(crate) fn repository_with(&self, name: &str, files: &[(&str, &str)], policy: Policy) -> Repository {
         let root = self.path(name);
         std::fs::create_dir_all(&root).unwrap();
         self.raw(&root, &["init", "--quiet", "--initial-branch=main"]);
@@ -83,7 +89,7 @@ impl Scratch {
             self.raw(&root, &["add", "--all"]);
             self.raw(&root, &["commit", "--quiet", "-m", "first"]);
         }
-        self.git().discover(&root).unwrap()
+        self.git().discover(&root, policy).unwrap()
     }
 
     /// Runs git directly, for setting up what the test then looks at; panics when git fails.

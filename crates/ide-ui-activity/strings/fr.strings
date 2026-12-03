@@ -1,0 +1,20 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Commande de l’agent";
+"Aktivität" = "Activité";
+"Debug-Adapter" = "Adaptateur de débogage";
+"Dev-Server" = "Serveur de dev";
+"Gerade läuft nichts." = "Rien n’est en cours.";
+"Git" = "Git";
+"Prüfstation" = "Contrôle";
+"Sprachserver" = "Serveur de langage";
+"Stopp" = "Arrêter";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "En cours : {}";
+"Werkzeug" = "Outil";
+"Zeigen" = "Afficher";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

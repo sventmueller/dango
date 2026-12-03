@@ -4,23 +4,28 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ide_core::LockIgnoringPoison;
 use ide_core::lane::DISK;
 use ide_core::main_soon;
+use ide_mirror::{Mirror, Trigger};
+use ide_remote::askpass::Listener;
+use ide_remote::{Connection, State, Target};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
 use objc2_app_kit::NSWindow;
 use splat_i18n::{t, tf};
-use term_remote::askpass::Listener;
-use term_remote::{Connection, State, Target};
 
 use crate::host::host;
 use crate::{ask, sheet};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod tools;
+
+pub use tools::PathsHere;
 
 /// The programs a remote workspace looks for there and stands in for: Claude, Codex, OpenCode and the ACP agents the
 /// app knows. OpenCode runs over ACP there, as its own server would need a port forwarded and a password (O56).
@@ -75,12 +80,12 @@ impl Remotes {
     pub fn start(&self) {
         let path = askpass_socket();
         if let Some(dir) = path.parent() {
-            term_remote::askpass::remove_stale(dir);
+            ide_remote::askpass::remove_stale(dir);
         }
         let remote = ide_core::cache_dir().join("remote");
         let alone = !other_instance_runs();
         let ended = ide_core::thread::detach("ending stale ssh masters", move || {
-            term_remote::end_stale(&remote, alone);
+            ide_remote::end_stale(&remote, alone);
         });
         if let Err(unstarted) = ended {
             ide_core::diag::report("ending stale ssh masters", unstarted.error);
@@ -93,7 +98,7 @@ impl Remotes {
 
     /// A new remote workspace on `target`'s machine, with folders of its own below the app's cache.
     pub fn create(&self, target: Target) -> Rc<Remote> {
-        let key = term_remote::askpass::token();
+        let key = ide_remote::askpass::token();
         let base = ide_core::cache_dir()
             .join("remote")
             .join(&key[..16])
@@ -117,7 +122,11 @@ impl Remotes {
 
     /// The remote workspace `folder` belongs to, if it belongs to one.
     pub fn of_folder(&self, folder: &Path) -> Option<Rc<Remote>> {
-        self.find(|remote| folder.starts_with(&remote.base))
+        self.find(|remote| folder.starts_with(&remote.base)).or_else(|| {
+            // A list or watcher may hold the folder with its links resolved, such as `/private/var` for `/var`.
+            let real = folder.canonicalize().ok()?;
+            self.find(|remote| remote.base.canonicalize().is_ok_and(|base| real.starts_with(base)))
+        })
     }
 
     fn find(&self, wanted: impl Fn(&Remote) -> bool) -> Option<Rc<Remote>> {
@@ -140,7 +149,7 @@ impl Remotes {
 
 /// The socket this instance of the app hears ssh's questions at, which ssh's environment names.
 fn askpass_socket() -> PathBuf {
-    term_remote::askpass::socket_path(&ide_core::cache_dir())
+    ide_remote::askpass::socket_path(&ide_core::cache_dir())
 }
 
 fn executable() -> PathBuf {
@@ -162,19 +171,33 @@ pub struct Remote {
     /// Whether the password from the keychain went to ssh in this opening already, so a wrong one is asked for.
     pub(crate) tried_password: Cell<bool>,
     pub(crate) shared: Rc<Shared>,
+    /// The read-only copy of the files there, which `base` holds (E207).
+    mirror: Arc<Mutex<Mirror>>,
+    /// What writes the copy's files on the server, with the workspace's own queue (E211).
+    store: Arc<crate::store::Writes>,
+    /// What opens a file of the copy once it came from the server, by the number its fetch answers with.
+    waiting: RefCell<Vec<(u64, Opening)>>,
+    next_wait: Cell<u64>,
+    /// The ports there forwarded to this Mac on the open connection, each with its port here (E216).
+    forwards: RefCell<Vec<(u16, u16)>>,
 }
+
+type Opening = Box<dyn FnOnce(PathBuf)>;
+
+/// What hears, on any thread, of paths someone else changed in a remote workspace's copy.
+pub type WatcherHook = Arc<dyn Fn(&[PathBuf]) + Send + Sync>;
 
 impl Remote {
     fn at(target: Target, base: PathBuf, shared: Rc<Shared>) -> Rc<Remote> {
         let dir = base.parent().map_or_else(|| base.clone(), Path::to_path_buf);
         let bin = dir.join("bin");
-        term_remote::registry::set(&base, Some(&bin));
+        ide_remote::registry::set(&base, Some(&bin));
         let made = base.clone();
-        on_disk("making a remote workspace's folder", move || {
-            term_remote::make_folder(&made)
-        });
-        let token = term_remote::askpass::token();
+        on_disk("making a remote workspace's copy", move || ide_mirror::prepare(&made));
+        let token = ide_remote::askpass::token();
         let connection = connection(&target, &base, &bin, &token);
+        let mirror = Arc::new(Mutex::new(crate::copy::mirror(&base, &target, &connection, &token)));
+        let store = Arc::new(crate::store::Writes::new(mirror.clone()));
         Rc::new(Remote {
             target: RefCell::new(target),
             connection: RefCell::new(connection),
@@ -185,6 +208,11 @@ impl Remote {
             home: RefCell::new(None),
             tried_password: Cell::new(false),
             shared,
+            mirror,
+            store,
+            waiting: RefCell::new(Vec::new()),
+            next_wait: Cell::new(0),
+            forwards: RefCell::new(Vec::new()),
         })
     }
 
@@ -217,8 +245,11 @@ impl Remote {
     /// Points the workspace at `target` from now on, with a new connection opened.
     pub fn retarget(&self, target: Target) {
         self.disconnect();
-        term_remote::registry::set_there(&self.base, None);
-        *self.connection.borrow_mut() = connection(&target, &self.base, &self.bin, &self.token);
+        ide_remote::registry::set_there(&self.base, None);
+        let connection = connection(&target, &self.base, &self.bin, &self.token);
+        let mirror = crate::copy::mirror(&self.base, &target, &connection, &self.token);
+        std::mem::replace(&mut *self.mirror.lock_ignoring_poison(), mirror).close();
+        *self.connection.borrow_mut() = connection;
         *self.target.borrow_mut() = target;
         self.home.borrow_mut().take();
         self.connect();
@@ -227,13 +258,112 @@ impl Remote {
     /// Forgets the workspace: its connection closes and its folders on this Mac go.
     pub fn forget(&self) {
         self.disconnect();
-        term_remote::registry::set(&self.base, None);
-        term_remote::registry::set_open(&self.base, false);
+        self.mirror().close();
+        ide_remote::registry::set(&self.base, None);
+        ide_remote::registry::set_open(&self.base, false);
         if let Some(dir) = self.base.parent() {
             let dir = dir.to_path_buf();
-            on_disk("removing a remote workspace's folder", move || {
-                term_remote::remove_folder(&dir)
+            on_disk("removing a remote workspace's folder", move || ide_mirror::remove(&dir));
+        }
+    }
+
+    /// The files there may have changed, as `trigger` says: the copy follows them (E210).
+    pub fn sync(&self, trigger: Trigger) {
+        if self.state() == State::Connected {
+            self.mirror().sync(trigger);
+        }
+    }
+
+    /// The copy of the files there.
+    pub fn mirror(&self) -> Mirror {
+        self.mirror.lock_ignoring_poison().clone()
+    }
+
+    /// Where git runs for the copy: on the server once the user let the workspace run programs there, nowhere before
+    /// (E209, E212).
+    pub fn git_place(&self) -> ide_git::Where {
+        let mirror = self.mirror();
+        match mirror.runs_there() {
+            Some(true) => ide_git::Where::There(mirror.git_server()),
+            _ => ide_git::Where::Waits,
+        }
+    }
+
+    /// Git on the server of the copy the workspace has whenever it runs, refusing until the user let the workspace run
+    /// programs there (E209), for what outlives a moment such as an agent session's checkpoints (phase 16 stage 7a).
+    pub fn current_git_server(&self) -> Arc<dyn ide_git::Server> {
+        Arc::new(crate::store::CurrentGit(self.mirror.clone()))
+    }
+
+    /// Asks the user whether the workspace may run programs on its server (E209).
+    pub fn ask_run_there(self: &Rc<Self>) {
+        crate::copy::ask_run_there(self);
+    }
+
+    /// What writes the files of the copy on the server, as saving, the file list and replacing do (E211).
+    pub fn store(&self) -> Arc<dyn ide_document::Store> {
+        self.store.clone()
+    }
+
+    /// What tells the copy, from any thread, that someone else changed paths in it, as the app's watcher sees them;
+    /// it reaches the copy the workspace has then, also after `retarget`.
+    pub fn watcher_hook(&self) -> WatcherHook {
+        let mirror = self.mirror.clone();
+        Arc::new(move |paths| mirror.lock_ignoring_poison().changed_here(paths))
+    }
+
+    /// `path` as the copy names it, for a path an agent, a diff, a link or a shell (OSC 7) gave from there (E214): one
+    /// of the copy as it is, a relative one in the workspace's folder; `None` for a path outside the folder there,
+    /// which no file of this Mac stands for (E209).
+    pub fn here(&self, path: &Path) -> Option<PathBuf> {
+        if path.starts_with(&self.base) {
+            return Some(path.to_path_buf());
+        }
+        if path.is_relative() {
+            return ide_core::path_map::PathMap::new(&self.base, "/").to_here(&Path::new("/").join(path));
+        }
+        ide_remote::registry::path_map(&self.base)?.to_here(path)
+    }
+
+    /// Opens `path` from there or of the copy with `open`, given the path in the copy (E214); a file the copy left
+    /// out, such as an ignored or a large one, comes from the server first (E210). Whether `path` is in the folder
+    /// at all.
+    pub fn open_in_copy(&self, path: &Path, open: impl FnOnce(PathBuf) + 'static) -> bool {
+        let Some(here) = self.here(path) else {
+            return false;
+        };
+        if here.exists() || here == self.base || self.state() != State::Connected {
+            open(here);
+            return true;
+        }
+        let id = self.next_wait.get() + 1;
+        self.next_wait.set(id);
+        self.waiting.borrow_mut().push((id, Box::new(open)));
+        let (mirror, token, wanted) = (self.mirror(), self.token.clone(), here.clone());
+        let fetched = ide_core::thread::detach("fetching a file of a remote copy", move || {
+            if let Err(error) = mirror.fetch(&wanted) {
+                ide_core::diag::report("fetching a file of a remote copy", error);
+            }
+            main_soon(move || {
+                if let Some(remote) = host().by_token(&token) {
+                    remote.fetched(id, wanted);
+                }
             });
+        });
+        if fetched.is_err() {
+            self.fetched(id, here);
+        }
+        true
+    }
+
+    fn fetched(&self, id: u64, here: PathBuf) {
+        let open = {
+            let mut waiting = self.waiting.borrow_mut();
+            let at = waiting.iter().position(|(wanted, _)| *wanted == id);
+            at.map(|at| waiting.remove(at).1)
+        };
+        if let Some(open) = open {
+            open(here);
         }
     }
 
@@ -262,17 +392,24 @@ impl Remote {
         connection.terminal_program(command, &waiting, &executable(), &self.bin)
     }
 
+    /// The connection the workspace has now, for a program the app runs there over its master, such as a debug adapter
+    /// (E216).
+    pub fn connection(&self) -> Arc<Connection> {
+        self.connection.borrow().clone()
+    }
+
     /// The machine was looked at, with `home` as the home folder there.
     fn found(&self, home: Option<String>) {
         let there = home.as_deref().map(|home| self.target().folder_in(home));
-        term_remote::registry::set_there(&self.base, there.as_deref().map(Path::new));
+        ide_remote::registry::set_there(&self.base, there.as_deref().map(Path::new));
         *self.home.borrow_mut() = home;
-        term_remote::registry::set_open(&self.base, self.connection.borrow().state() == State::Connected);
+        ide_remote::registry::set_open(&self.base, self.connection.borrow().state() == State::Connected);
     }
 
     fn show(&self, state: State) {
         if state != State::Connected {
-            term_remote::registry::set_open(&self.base, false);
+            ide_remote::registry::set_open(&self.base, false);
+            self.forwards_ended();
         }
         *self.state.borrow_mut() = state;
         host().changed();
@@ -297,10 +434,10 @@ fn on_disk(doing: &'static str, work: impl FnOnce() -> std::io::Result<()> + Sen
 fn connection(target: &Target, base: &Path, bin: &Path, token: &str) -> Arc<Connection> {
     // Above the workspace's own folder, whose name would make the socket's path too long (R25).
     let dir = base.ancestors().nth(2).unwrap_or(base);
-    let askpass = term_remote::askpass::environment(&executable(), &askpass_socket(), token);
+    let askpass = ide_remote::askpass::environment(&executable(), &askpass_socket(), token);
     let connection = Connection::with_options(
         target.clone(),
-        term_remote::control_path(dir),
+        ide_remote::control_path(dir),
         askpass,
         host().ssh_options(),
         Some(base.to_path_buf()),
@@ -329,8 +466,14 @@ fn from_home(folder: &str, home: Option<&str>) -> String {
 fn changed(token: &str, state: State) {
     let Some(remote) = host().by_token(token) else { return };
     remote.show(state.clone());
+    if state != State::Connected {
+        remote.mirror().close();
+    }
     match state {
-        State::Connected => find_agents(&remote),
+        State::Connected => {
+            find_agents(&remote);
+            remote.mirror().sync(Trigger::Connected);
+        }
         State::Failed(message) => report(
             &remote,
             &tf("Verbindung zu {} fehlgeschlagen", &[&remote.target().account()]),
@@ -353,7 +496,7 @@ fn find_agents(remote: &Rc<Remote>) {
     let app = executable();
     ide_core::thread::detach_or_run("finding agents there", move || {
         let probe = connection.probe(&AGENTS);
-        if let Err(error) = term_remote::stand_in::write(&bin, &app, &connection.forward(), &probe.installed) {
+        if let Err(error) = ide_remote::stand_in::write(&bin, &app, &connection.forward(), &probe.installed) {
             ide_core::diag::report("writing a remote workspace's stand-ins", error);
         }
         main_soon(move || {
@@ -390,17 +533,4 @@ fn report(remote: &Rc<Remote>, message: &str, detail: &str) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::from_home;
-
-    #[test]
-    fn the_home_folder_there_reads_as_a_tilde() {
-        let home = Some("/home/sven");
-        assert_eq!(from_home("/home/sven", home), "~");
-        assert_eq!(from_home("/home/sven/project", home), "~/project");
-        assert_eq!(from_home("/home/svenja", home), "/home/svenja");
-        assert_eq!(from_home("/var/log", home), "/var/log");
-        assert_eq!(from_home("/var/log", None), "/var/log");
-        assert_eq!(from_home("/etc", Some("/")), "/etc");
-    }
-}
+mod tests;

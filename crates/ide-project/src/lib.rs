@@ -1,21 +1,30 @@
-//! A project folder without a window: its tree read one folder at a time, changes on disk, quick open, project search
-//! and replace, the `.editorconfig` settings of its files and whether the user trusts it.
+//! A project folder without a window: its tree read one folder at a time, changes on disk, its files as quick open
+//! finds them, project search and replace, the `.editorconfig` settings of its files and whether the user trusts it.
 //!
 //! The watcher and quick open run threads of their own and answer through callbacks; everything else blocks and
 //! belongs on a background thread. Long work takes a [`Cancel`] and has a limit.
 //!
-//! [`search_panel`] and [`files_panel`] are what the app's search and files panels decide without AppKit.
+//! `search_panel` and [`files_panel`] are what the app's search and files panels decide without AppKit. The feature
+//! `search` brings the project search, its panel and replace, `prettier` Prettier as a formatter.
 
 #![forbid(unsafe_code)]
 
 pub mod editorconfig;
+pub mod file_list;
 pub mod files_panel;
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 pub mod fuzzy;
 pub mod index;
 pub mod order;
+#[cfg(feature = "prettier")]
 pub mod prettier;
+#[cfg(feature = "search")]
 pub mod replace;
+#[cfg(feature = "search")]
 pub mod search;
+#[cfg(feature = "search")]
 pub mod search_panel;
 pub mod site;
 pub mod tree;
@@ -23,10 +32,13 @@ pub mod trust;
 pub mod watch;
 
 mod rules;
+#[cfg(feature = "search")]
 mod text;
 
 pub use index::{FileIndex, Hit, Indexed, QuickOpen};
+#[cfg(feature = "search")]
 pub use replace::{Replacement, replacements};
+#[cfg(feature = "search")]
 pub use search::{FileResult, LineResult, Preview, SearchError, SearchOptions, Summary, search, search_with};
 pub use tree::{Entry, Kind, Tree, TreeOptions};
 pub use trust::TrustStore;

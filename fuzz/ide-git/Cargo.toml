@@ -17,3 +17,17 @@ path = "fuzz_targets/diff.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "git_output"
+path = "fuzz_targets/git_output.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "git_config"
+path = "fuzz_targets/git_config.rs"
+test = false
+doc = false
+bench = false

@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "更改会立即生效。";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "通过 ACP 无法登录服务器。";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "通过 ACP 无法重新连接服务器。";
+"Eigener Agent" = "内置智能体";

@@ -12,7 +12,6 @@ use lowspeak::models::{ApiProvider, LocalModel};
 use lowspeak::transcription::model_store;
 use lowspeak::transcription::postprocess::ActiveApp;
 
-use super::choices;
 use super::keys::{Keys, Shared};
 
 /// Lowspeak's bundle identifier, which also names the defaults suite its choices are in.
@@ -21,7 +20,7 @@ pub(crate) const LOWSPEAK_APP: &str = LOWSPEAK_SUITE;
 /// A dictation whose events go to `events`, on threads of lowspeak's.
 pub(super) fn dictation(keys: Arc<Keys>, events: impl Fn(Event) + Send + Sync + 'static) -> Dictation {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::dictation(keys, events);
     }
     lowspeak::util::paths::use_log_dir(ide_core::paths::logs_dir().join("dictation"));
@@ -33,7 +32,7 @@ pub(super) fn dictation(keys: Arc<Keys>, events: impl Fn(Event) + Send + Sync + 
     let parts = Parts {
         recorder: Box::new(Microphone::new()),
         transcriber: Box::new(Pipeline::new(Box::new(Shared(Arc::clone(&keys))), app)),
-        choices: Box::new(choices::current),
+        choices: Box::new(|| super::host().choices()),
         keys: Box::new(Shared(keys)),
         limit: MAX_HANDS_FREE_RECORDING,
     };
@@ -43,7 +42,7 @@ pub(super) fn dictation(keys: Arc<Keys>, events: impl Fn(Event) + Send + Sync + 
 /// Lowspeak's choices as its menu left them, to take over.
 pub(super) fn lowspeak_choices() -> Choices {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::lowspeak_choices();
     }
     Choices::of_lowspeak()
@@ -52,7 +51,7 @@ pub(super) fn lowspeak_choices() -> Choices {
 /// The input devices connected now.
 pub(super) fn microphones() -> Vec<Device> {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::microphones();
     }
     lowspeak::audio::recorder::microphones()
@@ -88,7 +87,7 @@ impl ide_core::explain::Explain for EngineError {
 /// The local models on this Mac.
 pub(super) fn installed_models() -> HashSet<LocalModel> {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::installed_models();
     }
     model_store::installed_models()
@@ -101,7 +100,7 @@ pub(super) fn download(
     progress: &mut dyn FnMut(f64),
 ) -> Result<(), EngineError> {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::download(model, cancel, progress);
     }
     model_store::download(model, cancel, progress).map_err(|error| EngineError::Lowspeak(format!("{error:#}")))
@@ -110,7 +109,7 @@ pub(super) fn download(
 /// Whether Lowspeak keeps a key for `provider`, found without reading it.
 pub(super) fn lowspeak_has_key(provider: ApiProvider) -> bool {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return true;
     }
     lowspeak::dictation::lowspeak_has_key(provider)
@@ -119,7 +118,7 @@ pub(super) fn lowspeak_has_key(provider: ApiProvider) -> bool {
 /// Lowspeak's key for `provider`; macOS asks the user first.
 pub(super) fn read_lowspeak_key(provider: ApiProvider) -> Result<Option<String>, EngineError> {
     #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
+    if super::in_selftest() {
         return fake::lowspeak_key(provider);
     }
     lowspeak::dictation::read_lowspeak_key(provider).map_err(|error| EngineError::Lowspeak(format!("{error:#}")))
@@ -263,7 +262,7 @@ pub(super) mod fake {
         let parts = Parts {
             recorder: Box::new(Microphone),
             transcriber: Box::new(Engine),
-            choices: Box::new(super::choices::current),
+            choices: Box::new(|| super::super::host().choices()),
             keys: Box::new(Shared(keys)),
             limit: Duration::from_secs(LIMIT_SECONDS.load(Ordering::SeqCst)),
         };

@@ -45,7 +45,7 @@ pub(crate) fn run() {
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     super::append(
         &repo.git_dir().join("config"),
         "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n",
@@ -288,7 +288,9 @@ fn applied(root: PathBuf, ok: bool) {
 
 /// Drops the applied changes and commits another change of the README, which the entry then conflicts with.
 fn conflicting_commit(root: &Path) -> Result<(), String> {
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.destructive().reset_hard("HEAD").map_err(|e| e.to_string())?;
     std::fs::remove_file(root.join(NOTES)).map_err(|e| e.to_string())?;
     write(root, README, "# Stash\n\ncommitted meanwhile\n")?;

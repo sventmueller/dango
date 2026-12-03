@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adresa po prihlásení";
 "Agenten" = "Agenti";
 "Agenten verwalten …" = "Spravovať agentov…";
-"Aktivität" = "Aktivita";
 "Aktualisieren" = "Obnoviť";
 "Alle meine Projekte" = "Všetky moje projekty";
 "Alle {} Zeilen zeigen" = "Zobraziť všetky riadky ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "Premyslené";
 "Gedacht · {}" = "Premyslené · {}";
 "Gedächtnis und Anweisungen" = "Pamäť a pokyny";
-"Gerade läuft nichts." = "Momentálne nič nebeží.";
 "Gestoppt" = "Zastavené";
 "Gestoppt in der Aktivität" = "Zastavené v Aktivite";
 "Gestoppt mit Esc" = "Zastavené klávesom Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program v tomto Macu";
 "Projekt" = "Projekt";
 "Projekt (.mcp.json)" = "Projekt (.mcp.json)";
-"Prozesse" = "Procesy";
 "Prüfen" = "Revidovať";
 "Reasoning: {}" = "Uvažovanie: {}";
 "Regel" = "Pravidlo";

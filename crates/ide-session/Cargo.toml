@@ -1,6 +1,6 @@
 [package]
 name = "ide-session"
-version.workspace = true
+version = "1.0.0"
 description = "One driver over every agent session, with or without a tab: start, send, answer requests by a rule, fan events out to any number of views, a typed end of each turn, and what a tab needs of the agents beside the session"
 edition.workspace = true
 rust-version.workspace = true
@@ -22,7 +22,7 @@ required-features = ["selftest"]
 
 [features]
 # The checkpoint before each prompt and its end after the turn (I6, E34), which only Dango takes (phase 15 G5).
-checkpoints = ["dep:ide-git"]
+checkpoints = ["dep:ide-git", "ide-git/checkpoints"]
 # Work orders and their roles, bounds and rule (E173, E193), which only Dango's Leitstand runs (phase 15 G5).
 orders = ["checkpoints", "ide-claude/orders", "ide-codex/orders"]
 # The app's own agent (E6), which only Dango has (phase 15 G5).
@@ -45,7 +45,7 @@ ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }
 serde_json = "1.0.154"
 splat-i18n.workspace = true
-term-remote = { path = "../term-remote" }
+ide-remote = { path = "../ide-remote" }
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
@@ -54,3 +54,4 @@ ide-workspace-hack.workspace = true
 ide-session = { path = ".", features = ["selftest"] }
 ide-agent = { path = "../ide-agent", features = ["testing"] }
 ide-core = { path = "../ide-core", features = ["testing"] }
+ide-git = { path = "../ide-git", features = ["orders"] }

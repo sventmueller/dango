@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Girişten Sonraki Adres";
 "Agenten" = "Ajanlar";
 "Agenten verwalten …" = "Ajanları Yönet…";
-"Aktivität" = "Etkinlik";
 "Aktualisieren" = "Yenile";
 "Alle meine Projekte" = "Tüm Projelerim";
 "Alle {} Zeilen zeigen" = "{} Satırın Tümünü Göster";
@@ -235,7 +234,6 @@
 "Gedacht" = "Düşündü";
 "Gedacht · {}" = "Düşündü · {}";
 "Gedächtnis und Anweisungen" = "Bellek ve Talimatlar";
-"Gerade läuft nichts." = "Şu anda çalışan bir şey yok.";
 "Gestoppt" = "Durduruldu";
 "Gestoppt in der Aktivität" = "Etkinlik’te durduruldu";
 "Gestoppt mit Esc" = "Esc ile durduruldu";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Bu Mac’teki Program";
 "Projekt" = "Proje";
 "Projekt (.mcp.json)" = "Proje (.mcp.json)";
-"Prozesse" = "İşlemler";
 "Prüfen" = "İncele";
 "Reasoning: {}" = "Düşünme: {}";
 "Regel" = "Kural";

@@ -1,0 +1,24 @@
+[package]
+name = "ide-remote"
+version = "1.0.0"
+description = "Workspaces on another machine over the system's OpenSSH: the target, one master connection per workspace, the commands that run there and the helper that answers ssh's questions"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+base64.workspace = true
+ide-process.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }

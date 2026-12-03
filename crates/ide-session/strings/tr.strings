@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "Değişiklikler hemen geçerli olur.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP üzerinden bir sunucuya giriş yapılamaz.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP üzerinden bir sunucu yeniden bağlanamaz.";
+"Eigener Agent" = "Yerleşik Ajan";

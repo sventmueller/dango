@@ -190,6 +190,23 @@ impl ActivityBar {
         }
     }
 
+    /// Greys the symbols of the panels `offered` says no to, which then name `reason`, and gives the others back.
+    pub(crate) fn offer_only(&self, offered: &dyn Fn(Panel) -> bool, reason: &str) {
+        for (panel, button) in &self.buttons {
+            let on = offered(*panel);
+            if on == button.isEnabled() {
+                continue;
+            }
+            button.setEnabled(on);
+            let description = if on {
+                panel.title().to_string()
+            } else {
+                tf("{}: {}", &[panel.title(), reason])
+            };
+            self.describe(*panel, &description);
+        }
+    }
+
     fn describe(&self, panel: Panel, description: &str) {
         if let Some((_, button)) = self.buttons.iter().find(|(p, _)| *p == panel) {
             crate::util::set_label(button, Some(description));

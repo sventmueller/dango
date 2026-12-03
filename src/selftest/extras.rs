@@ -9,7 +9,7 @@ use std::time::Duration;
 use ide_git::CommitOptions;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{NSAlertSecondButtonReturn, NSApplication, NSMenu, NSMenuItem};
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
@@ -71,7 +71,7 @@ fn describe(seen: Option<&editor::ChangesSeen>) -> String {
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = super::git::fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     let config = repo.git_dir().join("config");
     let mut content = std::fs::read_to_string(&config).map_err(|e| e.to_string())?;
     content.push_str("[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n");
@@ -98,7 +98,9 @@ fn make_repository(folder: &Path) -> Result<(), String> {
 
 fn commit_again(folder: &Path) -> Result<(), String> {
     let git = super::git::fixture_git()?;
-    let repo = git.discover(folder).map_err(|e| e.to_string())?;
+    let repo = git
+        .discover(folder, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.stage_all().map_err(|e| e.to_string())?;
     repo.commit("Second state", CommitOptions::default())
         .map(|_| ())
@@ -382,7 +384,7 @@ fn indentation() {
     let after = shown("script.py");
     check(
         "the status bar's menu switches the file to tabs eight columns wide",
-        after.0 == tf("Tabs: {}", &["8"]) && view.ivars().indent.borrow().as_str() == "\t" && wide > narrow * 2.4,
+        after.0 == tf("Tabs: {}", &["8"]) && crate::editor::indent_unit(&view) == "\t" && wide > narrow * 2.4,
         format!("{after:?}, tab {narrow:.1} → {wide:.1}"),
     );
     helpers::after(DRAWN, || {

@@ -10,6 +10,7 @@
 
 pub mod atomic_write;
 mod cancel;
+pub mod copy_mark;
 pub mod diag;
 pub mod explain;
 pub mod git_files;
@@ -34,6 +35,7 @@ pub mod prewarm;
 #[allow(unsafe_code, reason = "sets a thread's QoS class through libc")]
 pub mod priority;
 pub mod redact;
+pub mod search_engine;
 pub mod settings;
 pub mod settings_sync;
 #[allow(unsafe_code, reason = "reads the user database through libc")]
@@ -53,7 +55,6 @@ pub mod testing;
 pub mod thread;
 pub mod timer;
 pub mod unattended;
-pub mod workspaces;
 
 pub use cancel::Cancel;
 pub use identity::{Identity, identity, set_identity};

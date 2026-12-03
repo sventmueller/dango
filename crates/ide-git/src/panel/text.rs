@@ -64,6 +64,10 @@ fn described(error: &Error) -> Problem {
             output,
         ),
         Error::AuthFailed { output } => Problem::with(t("Die Anmeldung beim Remote ist fehlgeschlagen."), output),
+        Error::NoCredentialsThere { output } => Problem::with(
+            t("Dem Server fehlt eine Anmeldung beim Remote; Push und Pull laufen dort mit seinen Anmeldedaten."),
+            output,
+        ),
         Error::Network { output } => Problem::with(t("Der Remote ist nicht erreichbar."), output),
         Error::Conflicts { paths, output } if paths.len() == 1 => Problem::with(
             t("Ein Konflikt. Löse ihn im Editor und markiere die Datei dann als gelöst."),
@@ -112,7 +116,7 @@ fn described(error: &Error) -> Problem {
         Error::Cancelled => Problem::plain(t("Abgebrochen.")),
         Error::TimedOut => Problem::plain(t("Git hat zu lange gebraucht und wurde beendet.")),
         Error::OutputTooLarge => Problem::plain(t("Git hat mehr ausgegeben, als die App liest.")),
-        Error::Failed { .. } | Error::Unexpected { .. } => {
+        Error::Failed { .. } | Error::Unexpected { .. } | Error::UncheckedConfig { .. } => {
             Problem::with(t("Git ist fehlgeschlagen."), &error.to_string())
         }
         Error::Io(io) => Problem::with(t("Eine Datei ließ sich nicht lesen oder schreiben."), &io.to_string()),
@@ -215,6 +219,7 @@ mod tests {
             },
             Error::AuthFailed { output: output() },
             Error::Network { output: output() },
+            Error::NoCredentialsThere { output: output() },
             Error::LocalChanges {
                 paths: Vec::new(),
                 output: output(),

@@ -2,12 +2,12 @@
 //! selecting and copying with Vim's keys; the input field with Vim's keys; and the 3D view's four ways and the cell
 //! the mouse finds in each.
 
+use ide_terminal::ratty::CameraKind;
 use objc2::rc::Retained;
 use objc2::{msg_send, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSView, NSWindow};
 use objc2_foundation::{NSPoint, NSString};
 use splat_i18n::{t, tf};
-use term_session::ratty::CameraKind;
 
 use super::super::check;
 use super::{Run, bring_back, command, controller_of, has_line, inspect, pasted_text, screen, stop, wait};

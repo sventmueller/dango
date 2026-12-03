@@ -1,8 +1,10 @@
-//! The stash in the Git panel (E87): a row per entry with its files below it and their diffs in a tab; applying an
+//! The stash in the Git panel: a row per entry with its files below it and their diffs in a tab; applying an
 //! entry, applying and removing it, deleting it after a question; parking changes from the menu beside "Commit". Every
 //! stash action first offers to save open documents with unsaved changes, since git sees only the files on disk
-//! (review C14). An apply that meets conflicts shows as "Stash-Konflikt" until the user finishes or abandons it.
+//! An apply that meets conflicts shows as "Stash-Konflikt" until the user finishes or abandons it.
 
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ide_git::{Applied, CommitId, Stash, StashOptions};
@@ -20,7 +22,7 @@ use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::Task;
 use super::panel::{GitPanel, with_panel};
-use super::rows::{file_text, letter_label};
+use super::rows::{custom_actions, file_text, letter_label};
 use super::text::Problem;
 use super::{sheets, work};
 use ide_ui_common::ui_size::{self, font_like, scaled, system};
@@ -66,150 +68,162 @@ fn name_of(stash: &Stash) -> String {
     format!("stash@{{{}}}", stash.index)
 }
 
-impl GitPanel {
-    /// The row of the stash entry `hash`: its words, its age and, on hover, what it offers.
-    pub(crate) fn stash_cell(&self, mtm: MainThreadMarker, hash: &CommitId) -> Option<Retained<NSView>> {
-        let state = self.read();
-        let stash = state.model.stash(hash)?.clone();
-        drop(state);
-        let (words, _) = title_of(&stash);
-        let age = super::text::ago(now() - stash.time);
-        let cell = HoverCell::new(mtm);
-        let icon = objc2_app_kit::NSImageView::new(mtm);
-        icon.setImage(symbol_at("archivebox", "", scaled(ui_size::DEFAULT)).as_deref());
-        icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-        ide_ui_common::util::hide_from_voiceover(&icon);
-        let title = label(mtm, &words);
-        title.setFont(Some(&system(ide_ui_common::style::BODY)));
-        title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-        title.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let when = label(mtm, &age);
-        when.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-        when.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        when.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
-        let text = NSStackView::new(mtm);
-        text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        text.setSpacing(scaled(ide_ui_common::style::space::SNUG));
-        text.addArrangedSubview(&icon);
-        text.addArrangedSubview(&title);
-        for view in [&*text as &NSView, &when] {
-            cell.addSubview(view);
-            center_y(view, &cell);
-        }
-        activate([
-            text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
-            when.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
-        ]);
-        let panel = Weak::from(self);
-        let build = move || Some(panel.load()?.stash_buttons(mtm).into_super());
-        cell.set_actions(build, &text, &when, scaled(4.0), scaled(6.0));
-        let described = tf("Stash {}: {}, {}", &[&name_of(&stash), &words, &age]);
-        cell.setAccessibilityLabel(Some(&ns(&described)));
-        let key = RowKey::Stash(stash.hash.clone());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key)));
-        cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
-        let (panel, theirs) = (Weak::from(self), stash.hash.clone());
-        cell.set_tip(move || {
-            let panel = panel.load()?;
-            let state = panel.read();
-            let files = state.stash_changes.get(&theirs).map(Vec::len);
-            let stash = state.model.stash(&theirs)?;
-            Some(details(stash, title_of(stash).1.as_deref(), files))
-        });
-        let id = self.id();
-        cell.on_rest(move || with_panel(id, |panel| panel.read_stash_changes(&stash.hash)));
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&title)) };
-        Some(cell.into_super().into_super())
+/// The row of the stash entry `hash`: its words, its age and, on hover, what it offers.
+pub(crate) fn entry_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitId) -> Option<Retained<NSView>> {
+    let state = panel.read();
+    let stash = state.model.stash(hash)?.clone();
+    drop(state);
+    let (words, _) = title_of(&stash);
+    let age = super::text::ago(now() - stash.time);
+    let cell = HoverCell::new(mtm);
+    let icon = objc2_app_kit::NSImageView::new(mtm);
+    icon.setImage(symbol_at("archivebox", "", scaled(ui_size::DEFAULT)).as_deref());
+    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    ide_ui_common::util::hide_from_voiceover(&icon);
+    let title = label(mtm, &words);
+    title.setFont(Some(&system(ide_ui_common::style::BODY)));
+    title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    title.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
+    let when = label(mtm, &age);
+    when.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
+    when.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    when.setContentHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
+    let text = NSStackView::new(mtm);
+    text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    text.setSpacing(scaled(ide_ui_common::style::space::SNUG));
+    text.addArrangedSubview(&icon);
+    text.addArrangedSubview(&title);
+    for view in [&*text as &NSView, &when] {
+        cell.addSubview(view);
+        center_y(view, &cell);
     }
+    activate([
+        text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
+        when.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
+    ]);
+    let weak = Weak::from(panel);
+    let build = move || Some(entry_buttons(&*weak.load()?, mtm).into_super());
+    cell.set_actions(build, &text, &when, scaled(4.0), scaled(6.0));
+    let described = tf("Stash {}: {}, {}", &[&name_of(&stash), &words, &age]);
+    cell.setAccessibilityLabel(Some(&ns(&described)));
+    let key = RowKey::Stash(stash.hash.clone());
+    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
+    let (weak, theirs) = (Weak::from(panel), stash.hash.clone());
+    cell.set_tip(move || {
+        let panel = weak.load()?;
+        let state = panel.read();
+        let files = state.stash_changes.get(&theirs).map(Vec::len);
+        let stash = state.model.stash(&theirs)?;
+        Some(details(stash, title_of(stash).1.as_deref(), files))
+    });
+    let id = panel.id();
+    cell.on_rest(move || with_panel(id, |panel| panel.stashes().read_changes(panel, &stash.hash)));
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&title)) };
+    Some(cell.into_super().into_super())
+}
 
-    /// The buttons a stash row shows on hover.
-    fn stash_buttons(&self, mtm: MainThreadMarker) -> Retained<NSStackView> {
-        let buttons = NSStackView::new(mtm);
-        buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        buttons.setSpacing(scaled(ide_ui_common::style::space::XXS));
-        for (name, description, action) in actions() {
-            let points = scaled(ACTION_POINTS);
-            let button: Retained<NSButton> = symbol_button(mtm, name, description, points, Some(self), action);
-            button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
-            buttons.addArrangedSubview(&button);
-        }
-        buttons
+/// The buttons a stash row shows on hover.
+fn entry_buttons(panel: &GitPanel, mtm: MainThreadMarker) -> Retained<NSStackView> {
+    let buttons = NSStackView::new(mtm);
+    buttons.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    buttons.setSpacing(scaled(ide_ui_common::style::space::XXS));
+    for (name, description, action) in actions() {
+        let points = scaled(ACTION_POINTS);
+        let button: Retained<NSButton> = symbol_button(mtm, name, description, points, Some(panel), action);
+        button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+        buttons.addArrangedSubview(&button);
     }
+    buttons
+}
 
-    /// The row of a file the stash entry `hash` changed.
-    pub(crate) fn stash_file_cell(
-        &self,
-        mtm: MainThreadMarker,
-        hash: &CommitId,
-        path: &Path,
-    ) -> Option<Retained<NSView>> {
-        let change = self
-            .read()
-            .stash_changes
-            .get(hash)?
-            .iter()
-            .find(|f| f.path == path)?
-            .change;
-        let mark = super::trees::mark(change);
-        let cell = NSTableCellView::new(mtm);
-        let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
-        let letter = letter_label(mtm, mark);
-        for view in [&*text as &NSView, &letter] {
-            cell.addSubview(view);
-            center_y(view, &cell);
-        }
-        activate([
-            text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
-            letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
-            text.trailingAnchor()
-                .constraintLessThanOrEqualToAnchor_constant(&letter.leadingAnchor(), -scaled(4.0)),
-        ]);
-        let described = tf("{}, {}", &[&path.display().to_string(), mark.word()]);
-        cell.setToolTip(Some(&ns(&described)));
-        cell.setAccessibilityLabel(Some(&ns(&described)));
-        let key = RowKey::StashFile(hash.clone(), path.to_path_buf());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key)));
-        cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&name)) };
-        Some(cell.into_super())
+/// The row of a file the stash entry `hash` changed.
+pub(crate) fn file_cell(
+    panel: &GitPanel,
+    mtm: MainThreadMarker,
+    hash: &CommitId,
+    path: &Path,
+) -> Option<Retained<NSView>> {
+    let change = panel
+        .read()
+        .stash_changes
+        .get(hash)?
+        .iter()
+        .find(|f| f.path == path)?
+        .change;
+    let mark = super::rows::change_mark(change);
+    let cell = NSTableCellView::new(mtm);
+    let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
+    let letter = letter_label(mtm, mark);
+    for view in [&*text as &NSView, &letter] {
+        cell.addSubview(view);
+        center_y(view, &cell);
     }
+    activate([
+        text.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
+        letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
+        text.trailingAnchor()
+            .constraintLessThanOrEqualToAnchor_constant(&letter.leadingAnchor(), -scaled(4.0)),
+    ]);
+    let described = tf("{}, {}", &[&path.display().to_string(), mark.word()]);
+    cell.setToolTip(Some(&ns(&described)));
+    cell.setAccessibilityLabel(Some(&ns(&described)));
+    let key = RowKey::StashFile(hash.clone(), path.to_path_buf());
+    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&name)) };
+    Some(cell.into_super())
+}
 
+/// The panel's stash: what its entries changed, read once one opens or the pointer rests on it; parking changes, and
+/// applying, removing and deleting entries, each after saving the open documents; finishing or abandoning an apply
+/// that met conflicts.
+#[derive(Default)]
+pub(crate) struct Stashes {
+    /// The stash entries whose changes are being read.
+    reading: RefCell<HashSet<CommitId>>,
+}
+
+impl Stashes {
     /// Reads what the stash entry `hash` changed, once; an open row then lists the files.
-    pub(crate) fn read_stash_changes(&self, hash: &CommitId) {
-        {
-            let mut state = self.state();
-            if state.stash_changes.contains_key(hash) || !state.reading_stashes.insert(hash.clone()) {
-                return;
-            }
+    pub(crate) fn read_changes(&self, panel: &GitPanel, hash: &CommitId) {
+        if panel.read().stash_changes.contains_key(hash) || !self.reading.borrow_mut().insert(hash.clone()) {
+            return;
         }
-        let Some(repo) = self.repo() else {
-            self.state().reading_stashes.remove(hash);
+        let Some(repo) = panel.repo() else {
+            self.reading.borrow_mut().remove(hash);
             return;
         };
-        let (id, theirs, mine) = (self.id(), hash.clone(), hash.clone());
+        let (id, theirs, mine) = (panel.id(), hash.clone(), hash.clone());
         let queued = work::local(
             move || repo.stash_changes(&theirs),
-            move |result| with_panel(id, |panel| panel.stash_changes_read(&mine, result)),
+            move |result| with_panel(id, |panel| panel.stashes().changes_read(panel, &mine, result)),
         );
         if !queued {
-            self.state().reading_stashes.remove(hash);
+            self.reading.borrow_mut().remove(hash);
         }
     }
 
-    fn stash_changes_read(&self, hash: &CommitId, result: Option<ide_git::Result<Vec<ide_git::ChangedFile>>>) {
-        self.state().reading_stashes.remove(hash);
+    fn changes_read(
+        &self,
+        panel: &GitPanel,
+        hash: &CommitId,
+        result: Option<ide_git::Result<Vec<ide_git::ChangedFile>>>,
+    ) {
+        self.reading.borrow_mut().remove(hash);
         let files = match result {
             Some(Ok(files)) => files,
-            Some(Err(error)) => return self.report(&error),
+            Some(Err(error)) => return panel.report(&error),
             None => return,
         };
-        if !self.state().note_stash_changes(hash, files) {
+        if !panel.state().note_stash_changes(hash, files) {
             return;
         }
-        let item = self.item_for(&RowKey::Stash(hash.clone()));
-        let outline = &self.ui().outline;
+        let item = panel.item_for(&RowKey::Stash(hash.clone()));
+        let Some(ui) = panel.ui() else { return };
+        let outline = &ui.outline;
         // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
         let row = unsafe { outline.rowForItem(Some(&item)) };
         if row < 0 {
@@ -217,129 +231,69 @@ impl GitPanel {
         }
         // SAFETY: The item comes from the panel's item cache, which the outline view already knows and the panel keeps alive.
         unsafe { outline.reloadItem_reloadChildren(Some(&item), true) };
-        if self.read().open_stashes.contains(hash) {
+        if panel.read().open_stashes.contains(hash) {
             // SAFETY: The same cached item, which the reload just above kept in the view.
             unsafe { outline.expandItem(Some(&item)) };
         }
     }
 
     /// Shows what the stash entry `hash` changed in `file` in a diff tab.
-    pub(crate) fn show_stash_diff(&self, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo)) = (self.controller(), self.repo()) else {
+    pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
+        let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
             return;
         };
-        let name = self.read().model.stash(hash).map(name_of).unwrap_or_default();
+        let name = panel.read().model.stash(hash).map(name_of).unwrap_or_default();
         super::diff::show_stash(&controller, repo.root(), hash, &name, file, preview);
     }
 
-    /// The stash entries among `keys`, or the one a file among them belongs to.
-    fn stash_of(&self, keys: &[RowKey]) -> Option<Stash> {
-        let state = self.read();
-        keys.iter().find_map(|key| match key {
-            RowKey::Stash(hash) | RowKey::StashFile(hash, _) => state.model.stash(hash).cloned(),
-            _ => None,
-        })
-    }
-
     /// Whether `keys` name a stash entry the menus can act on.
-    pub(crate) fn has_stash(&self, keys: &[RowKey]) -> bool {
-        self.stash_of(keys).is_some()
-    }
-
-    /// Offers to save the open documents below the repository with unsaved changes, then runs `then`; nothing runs
-    /// when the user cancels or a document could not be saved.
-    fn before_stash(&self, then: impl FnOnce(&GitPanel) + 'static) {
-        let Some(root) = self.repo().map(|r| r.root().to_path_buf()) else {
-            return;
-        };
-        let unsaved = crate::host::host().unsaved_below(&root);
-        if unsaved.is_empty() {
-            return then(self);
-        }
-        let Some(window) = self.controller().and_then(|c| c.window()) else {
-            return;
-        };
-        let id = self.id();
-        let names: Vec<String> = unsaved.iter().map(|p| shown(&root, p)).collect();
-        sheets::save_first(&window, &names, move || {
-            crate::host::host().save_below(
-                &root,
-                Box::new(move |saved| {
-                    with_panel(id, |panel| {
-                        if saved {
-                            then(panel);
-                        } else {
-                            panel.set_problem(Some(Problem::plain(t(
-                                "Nicht alle Dokumente ließen sich sichern; der Stash wartet.",
-                            ))));
-                        }
-                    });
-                }),
-            );
-        });
+    pub(crate) fn has_entry(&self, panel: &GitPanel, keys: &[RowKey]) -> bool {
+        entry_of(panel, keys).is_some()
     }
 
     /// "Stash …": asks for the message and whether untracked files go too, then parks the changes.
-    pub(crate) fn ask_stash(&self) {
-        self.before_stash(|panel| {
+    pub(crate) fn ask(&self, panel: &GitPanel) {
+        before_stash(panel, |panel| {
             let Some(window) = panel.controller().and_then(|c| c.window()) else {
                 return;
             };
             let id = panel.id();
             sheets::stash_options(&window, move |message, untracked| {
                 with_panel(id, |panel| {
-                    panel.stash_now(StashOptions {
-                        message,
-                        untracked,
-                        staged_only: false,
-                    });
+                    stash_now(
+                        panel,
+                        StashOptions {
+                            message,
+                            untracked,
+                            staged_only: false,
+                        },
+                    );
                 });
             });
         });
     }
 
     /// "Nur Vorgemerktes stashen": parks what is staged and leaves the rest.
-    pub(crate) fn stash_staged(&self) {
-        if self.read().model.staged.is_empty() {
-            self.set_problem(Some(Problem::plain(t("Nichts vorgemerkt."))));
+    pub(crate) fn stash_staged(&self, panel: &GitPanel) {
+        if panel.read().model.staged.is_empty() {
+            panel.set_problem(Some(Problem::plain(t("Nichts vorgemerkt."))));
             return;
         }
-        self.before_stash(|panel| {
-            panel.stash_now(StashOptions {
-                staged_only: true,
-                ..StashOptions::default()
-            });
+        before_stash(panel, |panel| {
+            stash_now(
+                panel,
+                StashOptions {
+                    staged_only: true,
+                    ..StashOptions::default()
+                },
+            );
         });
     }
 
-    fn stash_now(&self, options: StashOptions) {
-        let Some(repo) = self.repo() else { return };
-        if !self.begin(Task::Stash, None) {
-            return;
-        }
-        let id = self.id();
-        work::long(
-            move || repo.stash(&options),
-            move |result| {
-                with_panel(id, |panel| {
-                    panel.end();
-                    panel.editors_follow();
-                    match result {
-                        Some(Ok(true)) => {}
-                        Some(Ok(false)) => panel.set_problem(Some(Problem::plain(t("Keine Änderungen zum Stashen.")))),
-                        Some(Err(error)) => panel.report(&error),
-                        None => panel.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
-                    }
-                    panel.start_refresh();
-                });
-            },
-        );
-    }
-
     /// Applies the stash entry among `keys`, keeping or removing it as `how` says.
-    pub(crate) fn apply_stash(&self, keys: &[RowKey], how: ide_git::Unstash) {
-        let Some(stash) = self.stash_of(keys) else { return };
-        self.before_stash(move |panel| {
+    pub(crate) fn apply(&self, panel: &GitPanel, keys: &[RowKey], how: ide_git::Unstash) {
+        let Some(stash) = entry_of(panel, keys) else { return };
+        before_stash(panel, move |panel| {
             let Some(repo) = panel.repo() else { return };
             if !panel.begin(Task::Stash, None) {
                 return;
@@ -347,30 +301,18 @@ impl GitPanel {
             let id = panel.id();
             work::long(
                 move || repo.apply_stash(&stash, how),
-                move |result| with_panel(id, |panel| panel.stash_applied(result)),
+                move |result| with_panel(id, |panel| applied(panel, result)),
             );
         });
     }
 
-    fn stash_applied(&self, result: Option<ide_git::Result<Applied>>) {
-        self.end();
-        self.editors_follow();
-        match result {
-            Some(Ok(Applied::Clean)) => self.set_problem(None),
-            Some(Ok(Applied::Conflicts(_))) => {}
-            Some(Err(error)) => self.report(&error),
-            None => self.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
-        }
-        self.start_refresh();
-    }
-
-    /// Asks, then deletes the stash entry among `keys` for good (E27).
-    pub(crate) fn drop_stash(&self, keys: &[RowKey]) {
-        let (Some(stash), Some(window)) = (self.stash_of(keys), self.controller().and_then(|c| c.window())) else {
+    /// Asks, then deletes the stash entry among `keys` for good.
+    pub(crate) fn delete(&self, panel: &GitPanel, keys: &[RowKey]) {
+        let (Some(stash), Some(window)) = (entry_of(panel, keys), panel.controller().and_then(|c| c.window())) else {
             return;
         };
         let (words, _) = title_of(&stash);
-        let id = self.id();
+        let id = panel.id();
         sheets::confirm_delete(
             &window,
             &tf("Stash „{}“ löschen?", &[&words]),
@@ -378,8 +320,8 @@ impl GitPanel {
             t("Löschen"),
             move || {
                 with_panel(id, |panel| {
-                    panel.before_stash(move |panel| {
-                        panel.run_stash(move |repo| repo.destructive().drop_stash(&stash));
+                    before_stash(panel, move |panel| {
+                        run_stash(panel, move |repo| repo.destructive().drop_stash(&stash));
                     });
                 });
             },
@@ -387,16 +329,16 @@ impl GitPanel {
     }
 
     /// "Fertig": the conflicts of the stash apply count as resolved.
-    pub(crate) fn finish_stash_conflict(&self) {
-        self.before_stash(|panel| panel.run_stash(ide_git::Repository::finish_stash_apply));
+    pub(crate) fn finish_conflict(&self, panel: &GitPanel) {
+        before_stash(panel, |panel| run_stash(panel, ide_git::Repository::finish_stash_apply));
     }
 
-    /// Asks, then puts back the state from before the stash apply that met conflicts (E27).
-    pub(crate) fn abort_stash_conflict(&self) {
-        let Some(window) = self.controller().and_then(|c| c.window()) else {
+    /// Asks, then puts back the state from before the stash apply that met conflicts.
+    pub(crate) fn abort_conflict(&self, panel: &GitPanel) {
+        let Some(window) = panel.controller().and_then(|c| c.window()) else {
             return;
         };
-        let id = self.id();
+        let id = panel.id();
         sheets::confirm_delete(
             &window,
             t("Anwenden des Stashs abbrechen?"),
@@ -406,36 +348,116 @@ impl GitPanel {
             t("Anwenden abbrechen"),
             move || {
                 with_panel(id, |panel| {
-                    panel.before_stash(|panel| panel.run_stash(|repo| repo.destructive().abort_stash_apply()));
+                    before_stash(panel, |panel| {
+                        run_stash(panel, |repo| repo.destructive().abort_stash_apply())
+                    });
                 });
             },
         );
     }
+}
 
-    /// Lets the open editors below the repository take what a stash action changed on disk (E24).
-    fn editors_follow(&self) {
-        if let Some(repo) = self.repo() {
-            crate::host::host().check_disk_below(repo.root());
-        }
+/// The stash entries among `keys`, or the one a file among them belongs to.
+fn entry_of(panel: &GitPanel, keys: &[RowKey]) -> Option<Stash> {
+    let state = panel.read();
+    keys.iter().find_map(|key| match key {
+        RowKey::Stash(hash) | RowKey::StashFile(hash, _) => state.model.stash(hash).cloned(),
+        _ => None,
+    })
+}
+
+/// Offers to save the open documents below the repository with unsaved changes, then runs `then`; nothing runs when
+/// the user cancels or a document could not be saved.
+fn before_stash(panel: &GitPanel, then: impl FnOnce(&GitPanel) + 'static) {
+    let Some(root) = panel.repo().map(|r| r.root().to_path_buf()) else {
+        return;
+    };
+    let unsaved = crate::host::host().unsaved_below(&root);
+    if unsaved.is_empty() {
+        return then(panel);
     }
-
-    fn run_stash(&self, operation: impl FnOnce(&ide_git::Repository) -> ide_git::Result<()> + Send + 'static) {
-        let Some(repo) = self.repo() else { return };
-        if !self.begin(Task::Stash, None) {
-            return;
-        }
-        let id = self.id();
-        work::long(
-            move || operation(&repo),
-            move |result| {
+    let Some(window) = panel.controller().and_then(|c| c.window()) else {
+        return;
+    };
+    let id = panel.id();
+    let names: Vec<String> = unsaved.iter().map(|p| shown(&root, p)).collect();
+    sheets::save_first(&window, &names, move || {
+        crate::host::host().save_below(
+            &root,
+            Box::new(move |saved| {
                 with_panel(id, |panel| {
-                    panel.end();
-                    panel.editors_follow();
-                    panel.local_done(result);
+                    if saved {
+                        then(panel);
+                    } else {
+                        panel.set_problem(Some(Problem::plain(t(
+                            "Nicht alle Dokumente ließen sich sichern; der Stash wartet.",
+                        ))));
+                    }
                 });
-            },
+            }),
         );
+    });
+}
+
+fn stash_now(panel: &GitPanel, options: StashOptions) {
+    let Some(repo) = panel.repo() else { return };
+    if !panel.begin(Task::Stash, None) {
+        return;
     }
+    let id = panel.id();
+    work::long(
+        move || repo.stash(&options),
+        move |result| {
+            with_panel(id, |panel| {
+                panel.end();
+                editors_follow(panel);
+                match result {
+                    Some(Ok(true)) => {}
+                    Some(Ok(false)) => panel.set_problem(Some(Problem::plain(t("Keine Änderungen zum Stashen.")))),
+                    Some(Err(error)) => panel.report(&error),
+                    None => panel.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
+                }
+                panel.start_refresh();
+            });
+        },
+    );
+}
+
+fn applied(panel: &GitPanel, result: Option<ide_git::Result<Applied>>) {
+    panel.end();
+    editors_follow(panel);
+    match result {
+        Some(Ok(Applied::Clean)) => panel.set_problem(None),
+        Some(Ok(Applied::Conflicts(_))) => {}
+        Some(Err(error)) => panel.report(&error),
+        None => panel.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
+    }
+    panel.start_refresh();
+}
+
+/// Lets the open editors below the repository take what a stash action changed on disk.
+fn editors_follow(panel: &GitPanel) {
+    if let Some(repo) = panel.repo() {
+        crate::host::host().check_disk_below(repo.root());
+    }
+}
+
+fn run_stash(panel: &GitPanel, operation: impl FnOnce(&ide_git::Repository) -> ide_git::Result<()> + Send + 'static) {
+    let Some(repo) = panel.repo() else { return };
+    if !panel.begin(Task::Stash, None) {
+        return;
+    }
+    let id = panel.id();
+    work::long(
+        move || operation(&repo),
+        move |result| {
+            with_panel(id, |panel| {
+                panel.end();
+                editors_follow(panel);
+                panel.local_done(result);
+            });
+        },
+    );
 }
 
 /// What hovering over an entry tells: its words, branch, place, date and, once read, how many files it changed.

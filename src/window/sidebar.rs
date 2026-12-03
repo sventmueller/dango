@@ -16,6 +16,8 @@ use super::{Panel, WindowController};
 use crate::util::{activate, auto_layout};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::enabled_symbols;
 
 /// How far the activity bar and the panel reach above the sidebar's safe area, which puts their first symbol and title
 /// level with the top edge of the tabs, which start where the safe area does.
@@ -307,6 +309,11 @@ impl WindowController {
     }
 
     pub(super) fn show_panel(&self, panel: Panel) {
+        let panel = if crate::window::remote_of(self).is_some() && !crate::remote::offers(panel) {
+            Panel::Agents
+        } else {
+            panel
+        };
         if !matches!(panel, Panel::Files | Panel::Search) {
             self.attach_waiting_parts();
         }
@@ -454,4 +461,18 @@ impl WindowController {
 fn stays_on_screen(previous: &TabWindow, next: &TabWindow) -> bool {
     let group = |tab: &TabWindow| tab.window.tabGroup().map(|group| Retained::as_ptr(&group));
     previous.window.isVisible() && (group(previous).is_none() || group(previous) != group(next))
+}
+
+/// Greys the symbols of the panels a remote workspace does not offer yet, with the reason, and shows its agents in place
+/// of such a panel; a folder of this Mac offers them all again (E215).
+pub(super) fn follow_remote(controller: &WindowController) {
+    let remote = crate::window::remote_of(controller).is_some();
+    if let Some(activity) = controller.ivars().sidebar.activity.borrow().as_ref() {
+        let offered = |panel: Panel| !remote || crate::remote::offers(panel);
+        activity.offer_only(&offered, crate::remote::unavailable());
+    }
+    let selected = controller.ivars().sidebar.panel.get();
+    if remote && selected.is_some_and(|panel| !crate::remote::offers(panel)) {
+        controller.show_panel(Panel::Agents);
+    }
 }

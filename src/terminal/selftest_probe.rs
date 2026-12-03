@@ -21,7 +21,7 @@ pub(crate) struct Signals {
     /// Whether the tab shows a red dot.
     pub(crate) red_dot: bool,
     /// The progress the program reported last, until it ended.
-    pub(crate) progress: Option<term_session::event::Progress>,
+    pub(crate) progress: Option<ide_terminal::event::Progress>,
     /// The ring the tab shows beside its title.
     pub(crate) ring: Option<Ring>,
 }

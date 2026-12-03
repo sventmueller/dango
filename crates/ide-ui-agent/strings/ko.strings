@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "로그인 후 주소";
 "Agenten" = "에이전트";
 "Agenten verwalten …" = "에이전트 관리…";
-"Aktivität" = "활동";
 "Aktualisieren" = "새로 고침";
 "Alle meine Projekte" = "내 모든 프로젝트";
 "Alle {} Zeilen zeigen" = "{}줄 모두 보기";
@@ -235,7 +234,6 @@
 "Gedacht" = "생각함";
 "Gedacht · {}" = "생각함 · {}";
 "Gedächtnis und Anweisungen" = "메모리 및 지침";
-"Gerade läuft nichts." = "실행 중인 항목이 없습니다.";
 "Gestoppt" = "중단됨";
 "Gestoppt in der Aktivität" = "활동에서 중지됨";
 "Gestoppt mit Esc" = "Esc로 중지됨";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "이 Mac의 프로그램";
 "Projekt" = "프로젝트";
 "Projekt (.mcp.json)" = "프로젝트(.mcp.json)";
-"Prozesse" = "프로세스";
 "Prüfen" = "검토";
 "Reasoning: {}" = "생각: {}";
 "Regel" = "규칙";

@@ -22,6 +22,7 @@ pub mod notify;
 pub mod panel;
 pub mod registry;
 pub mod style;
+pub mod text_view;
 pub mod ui_size;
 pub mod util;
 pub mod workbench;

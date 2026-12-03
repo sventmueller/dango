@@ -24,7 +24,7 @@ use ide_ui_common::panel::{ACCESSORY_INSET, HeldReload};
 use ide_ui_common::ui_size;
 use ide_ui_common::util::{main_after, main_soon, ns};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
-pub use rows::{flipped, section_label, small_label, spacer};
+pub use rows::{small_label, spacer};
 use sessions::Source;
 pub(crate) use store::{
     agent_id_of, is_bookmarked_in, past_sessions_cached, read_past, record, remove, rename, set_archived,

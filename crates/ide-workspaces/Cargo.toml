@@ -1,0 +1,16 @@
+[package]
+name = "ide-workspaces"
+version = "1.0.0"
+description = "The model of the windows, their workspaces and tabs without AppKit, with the values where the apps differ"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-workspace-hack.workspace = true

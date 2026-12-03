@@ -1,0 +1,13 @@
+/* Finnish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Kumoa";
+"Alle einklappen" = "Kutista kaikki";
+"Daneben öffnen" = "Avaa viereen";
+"Darunter öffnen" = "Avaa alle";
+"Dateien" = "Tiedostot";
+"Im Bereich {}: {}" = "Ruudussa {}: {}";
+"In neuem Tab öffnen" = "Avaa uudessa välilehdessä";
+"Leerer Bereich" = "Tyhjä ruutu";
+"Neue Datei …" = "Uusi tiedosto…";
+"Neuer Ordner …" = "Uusi kansio…";
+"OK" = "OK";
+"Löschen" = "Poista";

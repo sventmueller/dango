@@ -417,3 +417,22 @@ fn budget_typing_in_a_very_long_line_stays_cheap() {
     let median = times[times.len() / 2];
     assert!(median < std::time::Duration::from_millis(100), "{median:?}");
 }
+
+#[test]
+fn files_of_code_are_coloured_by_their_name() {
+    let scratch = ide_core::testing::Scratch::new("colours");
+    let files = [
+        ("main.rs", "// note\nfn main() { let s = \"x\"; }\n", CodeToken::Comment),
+        ("Cargo.toml", "[package]\nname = \"demo\" # note\n", CodeToken::String),
+        ("data.json", "{\n  \"on\": true\n}\n", CodeToken::Keyword),
+    ];
+    for (name, text, kind) in files {
+        let path = scratch.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        let mut document = Document::open(&path).unwrap();
+        assert!(document.language().is_some(), "{name}");
+        let _ = document.highlight_within(0..document.text().line_count(), std::time::Duration::from_secs(1));
+        let kinds: Vec<_> = all_spans(&document).concat().iter().map(|span| span.kind).collect();
+        assert!(kinds.contains(&kind), "{name}: {kinds:?}");
+    }
+}

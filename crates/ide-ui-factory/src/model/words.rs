@@ -554,4 +554,264 @@ mod tests {
         assert!(words.contains(t("Nachweis abnehmen")), "{words}");
         assert_eq!(condition(Station::Done, &Condition::Running), t("erledigt"));
     }
+
+    /// Every value of a list of reasons reads as words of its own.
+    fn distinct(words: &[String]) {
+        let unique: std::collections::HashSet<&String> = words.iter().collect();
+        assert_eq!(unique.len(), words.len(), "{words:?}");
+        assert!(words.iter().all(|w| !w.is_empty()), "{words:?}");
+    }
+
+    #[test]
+    fn every_reason_to_wait_pause_or_fail_reads_differently() {
+        let paths = vec!["AGENTS.md".to_string()];
+        let waits = [
+            WaitReason::SpecApproval,
+            WaitReason::Acceptance,
+            WaitReason::CancelledTurn,
+            WaitReason::AgentConfigChanged { paths: paths.clone() },
+            WaitReason::LateSpecApproval,
+            WaitReason::RefsChanged {
+                refs: vec!["refs/heads/main".into()],
+            },
+            WaitReason::GateCommandsChanged,
+            WaitReason::NoGatePlan,
+            WaitReason::NoReviewer,
+            WaitReason::NoAgent,
+            WaitReason::Unclear,
+            WaitReason::ReviewRoundsSpent,
+            WaitReason::ByHand,
+            WaitReason::TakeOverBlocked {
+                blocker: TakeOverBlocker::OtherBranch("dev".into()),
+            },
+            WaitReason::TakeOverBlocked {
+                blocker: TakeOverBlocker::Dirty,
+            },
+        ];
+        let words: Vec<String> = waits.iter().map(wait).collect();
+        distinct(&words);
+        assert!(words[3].contains("AGENTS.md") && words[13].contains("dev"), "{words:?}");
+
+        let pauses = [
+            PauseReason::Budget {
+                scope: BudgetScope::Order,
+            },
+            PauseReason::Budget {
+                scope: BudgetScope::Day,
+            },
+            PauseReason::Budget {
+                scope: BudgetScope::Provider("Anthropic".into()),
+            },
+            PauseReason::Quota,
+            PauseReason::Sleep,
+            PauseReason::AppEnded,
+            PauseReason::LogUnwritable,
+            PauseReason::InvalidWorkflow,
+            PauseReason::NoWindow,
+            PauseReason::StreamGap,
+        ];
+        let words: Vec<String> = pauses.iter().map(pause).collect();
+        distinct(&words);
+        assert!(words[2].contains("Anthropic"), "{}", words[2]);
+
+        let fails = [
+            FailReason::AttemptsSpent,
+            FailReason::TurnsSpent,
+            FailReason::Effect {
+                effect: "push".into(),
+                detail: "rejected".into(),
+            },
+        ];
+        let words: Vec<String> = fails.iter().map(fail).collect();
+        distinct(&words);
+        assert_eq!(words[2], "push: rejected");
+    }
+
+    #[test]
+    fn deviations_invalidations_and_gate_failures_name_what_happened() {
+        let paths = vec!["Makefile".to_string()];
+        let deviations = [
+            Deviation::SecretsNotChecked,
+            Deviation::AgentConfigChanged { paths: paths.clone() },
+            Deviation::ChecksChanged { paths: paths.clone() },
+            Deviation::SameVendorReview,
+            Deviation::ModelSwitched {
+                role: Role::Builder,
+                model: "opus".into(),
+            },
+            Deviation::Interventions { count: 3 },
+            Deviation::ByHand,
+            Deviation::Unmetered,
+            Deviation::BudgetOvershoot,
+            Deviation::QuotaUnknown,
+            Deviation::CredentialsCopied,
+            Deviation::BaseUpdated,
+        ];
+        let words: Vec<String> = deviations.iter().map(deviation).collect();
+        distinct(&words);
+        assert!(words[4].contains("opus") && words[5].contains('3'), "{words:?}");
+
+        let whys = [
+            Invalidation::Tree,
+            Invalidation::Rules,
+            Invalidation::Base,
+            Invalidation::Manifest,
+            Invalidation::Criteria,
+            Invalidation::ByHand,
+            Invalidation::PartialAcceptance,
+        ];
+        distinct(&whys.iter().map(|w| invalidation(*w).to_string()).collect::<Vec<_>>());
+        assert!(reacceptance(Invalidation::Base, "main").contains("main"));
+        assert!(reacceptance(Invalidation::Rules, "main").contains(invalidation(Invalidation::Rules)));
+
+        assert_eq!(gate_step(GateStep::Command(0), "cargo test"), "cargo test");
+        distinct(&[
+            gate_step(GateStep::PathScope, ""),
+            gate_step(GateStep::Secrets, ""),
+            gate_step(GateStep::Reviewer, ""),
+        ]);
+        let failures = [
+            GateFailure::OutsideScope { paths: paths.clone() },
+            GateFailure::Secrets { count: 2 },
+            GateFailure::Exit { code: 101 },
+            GateFailure::TimedOut,
+            GateFailure::OutputCut,
+            GateFailure::Ended,
+            GateFailure::NoTests,
+            GateFailure::Reviewer {
+                not_met: vec!["K1".into()],
+            },
+            GateFailure::LeftBehind { paths },
+        ];
+        let words: Vec<String> = failures.iter().map(gate_failure).collect();
+        distinct(&words);
+        assert!(words[2].contains("101") && words[7].contains("K1"), "{words:?}");
+    }
+
+    #[test]
+    fn spending_sizes_and_intervals_read_in_their_units() {
+        assert_eq!(spend(&Spend::new(0.0, 0, 0.0)), t("nichts"));
+        let all = spend(&Spend::new(1.2, 34_000, 0.25));
+        assert_eq!(all.matches(" · ").count(), 2, "{all}");
+        assert!(all.contains("34000") && all.contains("25"), "{all}");
+        distinct(&[Unit::Dollars, Unit::Tokens, Unit::WindowShare].map(|u| unit(u).to_string()));
+        assert_eq!(bytes(5 << 20), "5 MB");
+        assert_eq!(bytes(3 << 29), tf("{} GB", &["1.5"]));
+        distinct(&[
+            interval(Interval::Daily),
+            interval(Interval::Weekly),
+            interval(Interval::Days(14)),
+        ]);
+        assert!(interval(Interval::Days(14)).contains("14"));
+    }
+
+    #[test]
+    fn problems_of_the_sheet_and_the_workflow_file_say_where_they_are() {
+        let problems = [
+            OptionProblem::MissingTitle,
+            OptionProblem::MissingGoal,
+            OptionProblem::MissingCriteria,
+            OptionProblem::BadScope {
+                pattern: "src/[".into(),
+                message: "unclosed".into(),
+            },
+            OptionProblem::CannotTakeRole { role: Role::Reviewer },
+            OptionProblem::SameVendor,
+            OptionProblem::SkipNeedsLowRisk,
+            OptionProblem::SkipNotAllowed,
+            OptionProblem::SkipNotForIssues,
+            OptionProblem::InvalidWorkflow,
+        ];
+        let words: Vec<String> = problems.iter().map(problem).collect();
+        distinct(&words);
+        assert!(
+            words[3].contains("src/[") && words[3].contains("unclosed"),
+            "{}",
+            words[3]
+        );
+        assert_ne!(note(&SheetNote::StartsAtHead), note(&SheetNote::WithoutVendorChange));
+        assert!(no_order_yet().contains(ide_product::NAME) && order_explained().contains(ide_product::NAME));
+
+        let kinds = [
+            WorkflowErrorKind::Syntax { message: "eof".into() },
+            WorkflowErrorKind::UnknownKey,
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Text,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Count,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Number,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Switch,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Texts,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Table,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::Tables,
+            },
+            WorkflowErrorKind::WrongKind {
+                expected: Expected::OneOf(&["low", "high"]),
+            },
+            WorkflowErrorKind::NewerVersion { found: 3, supported: 1 },
+            WorkflowErrorKind::Pattern {
+                pattern: "*[".into(),
+                message: "bad".into(),
+            },
+            WorkflowErrorKind::EmptyCommand,
+            WorkflowErrorKind::DuplicateGate { name: "lint".into() },
+            WorkflowErrorKind::CopyOutsideRepository { path: "../x".into() },
+            WorkflowErrorKind::CopyWholeRepository { path: ".".into() },
+            WorkflowErrorKind::ImagesInsideRepository { path: "img".into() },
+            WorkflowErrorKind::BadVariableName { name: "1a".into() },
+            WorkflowErrorKind::Missing,
+            WorkflowErrorKind::BadInterval { value: "often".into() },
+            WorkflowErrorKind::DuplicateRecurring { title: "deps".into() },
+        ];
+        let error = |key: &str, line, kind: &WorkflowErrorKind| WorkflowError {
+            key: key.into(),
+            line,
+            column: None,
+            kind: kind.clone(),
+        };
+        let words: Vec<String> = kinds.iter().map(|k| workflow_error(&error("", None, k))).collect();
+        distinct(&words);
+        assert!(words[9].contains("low, high"), "{}", words[9]);
+        let kind = &WorkflowErrorKind::UnknownKey;
+        let bare = workflow_error(&error("", None, kind));
+        assert_eq!(
+            workflow_error(&error("", Some(4), kind)),
+            tf("Zeile {}: {}", &["4", &bare])
+        );
+        assert_eq!(
+            workflow_error(&error("limits.turns", None, kind)),
+            format!("limits.turns: {bare}")
+        );
+        assert!(workflow_error(&error("limits.turns", Some(4), kind)).starts_with("limits.turns ("));
+    }
+
+    #[test]
+    fn a_log_that_could_not_be_read_names_its_order_and_line() {
+        let problem = |order: Option<&str>, stopped_at: Option<usize>, unreadable: bool| RestoreProblem {
+            log: 0,
+            order: order.map(|o| ide_factory::OrderId(o.into())),
+            cut: stopped_at.is_none() && !unreadable,
+            stopped_at,
+            unreadable,
+        };
+        let words = [
+            restore_problem(&problem(Some("o-1"), None, true)),
+            restore_problem(&problem(Some("o-1"), Some(7), false)),
+            restore_problem(&problem(None, None, false)),
+        ];
+        distinct(&words);
+        assert!(words[0].contains("o-1") && words[1].contains('7'), "{words:?}");
+        assert!(words[2].contains(t("unbekannt")), "{}", words[2]);
+    }
 }

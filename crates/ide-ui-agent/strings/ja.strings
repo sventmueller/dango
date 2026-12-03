@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "サインイン後のアドレス";
 "Agenten" = "エージェント";
 "Agenten verwalten …" = "エージェントを管理…";
-"Aktivität" = "アクティビティ";
 "Aktualisieren" = "更新";
 "Alle meine Projekte" = "自分のすべてのプロジェクト";
 "Alle {} Zeilen zeigen" = "{}行すべてを表示";
@@ -235,7 +234,6 @@
 "Gedacht" = "思考済み";
 "Gedacht · {}" = "思考済み · {}";
 "Gedächtnis und Anweisungen" = "メモリと指示";
-"Gerade läuft nichts." = "実行中のものはありません。";
 "Gestoppt" = "停止";
 "Gestoppt in der Aktivität" = "アクティビティで停止しました";
 "Gestoppt mit Esc" = "Esc で停止しました";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "このMac上のプログラム";
 "Projekt" = "プロジェクト";
 "Projekt (.mcp.json)" = "プロジェクト（.mcp.json）";
-"Prozesse" = "プロセス";
 "Prüfen" = "レビュー";
 "Reasoning: {}" = "思考: {}";
 "Regel" = "ルール";

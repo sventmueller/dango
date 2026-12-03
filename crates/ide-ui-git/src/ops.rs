@@ -1,20 +1,21 @@
-//! What the Git panel does: staging, discarding, committing after the secrets check, branches, and the remote
-//! operations with progress and cancel.
+//! What the Git panel does with the working tree and its branches: staging, discarding, opening files and diffs,
+//! switching and making branches and worktrees, carrying on or abandoning a merge or rebase; and what every git
+//! command of the panel shares: one runs at a time, and a problem it meets shows above the list.
 
 use ide_ui_common::workspace_host::Files;
 use std::path::PathBuf;
 
-use ide_git::{CommitOptions, Error, PullMode, PullOptions, Repository, SecretScan};
-use objc2::Message;
-use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSControlStateValueOff, NSControlStateValueOn, NSMenuItem};
+use ide_git::Repository;
+use objc2::runtime::{AnyObject, Sel};
+use objc2::{Message, sel};
+use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSFileManager;
 use splat_i18n::{t, tf};
 
 use super::model::{Busy, Phase, Task};
 use super::model::{FileRow, Mark, RowKey, Section};
 use super::panel::{GitPanel, with_panel};
-use super::progress::NEW_BRANCH_TAG;
+use super::progress::{NEW_BRANCH_TAG, NEW_WORKTREE_TAG};
 use super::text::Problem;
 use super::{sheets, work};
 use ide_ui_common::util::ns;
@@ -73,6 +74,25 @@ impl GitPanel {
         self.run_local(Repository::unstage_all);
     }
 
+    /// Space: stages what is unstaged and unstages what is staged; on a section's row, all of its files, as the
+    /// section's button does.
+    pub(crate) fn toggle_stage(&self, keys: Vec<RowKey>) {
+        match keys.as_slice() {
+            [RowKey::Section(Section::Changes)] => return self.stage_all(),
+            [RowKey::Section(Section::Staged)] => return self.unstage_all(),
+            _ => {}
+        }
+        let (staged, other): (Vec<RowKey>, Vec<RowKey>) = keys
+            .into_iter()
+            .partition(|k| matches!(k, RowKey::File(Section::Staged, _)));
+        if !other.is_empty() {
+            self.stage(other);
+        }
+        if !staged.is_empty() {
+            self.unstage(staged);
+        }
+    }
+
     /// Asks, then drops unstaged changes and moves untracked files to the Trash.
     pub(crate) fn discard(&self, keys: Vec<RowKey>) {
         let rows: Vec<FileRow> = self
@@ -83,25 +103,7 @@ impl GitPanel {
         let (Some(first), Some(window)) = (rows.first(), self.controller().and_then(|c| c.window())) else {
             return;
         };
-        let name = first.path().display().to_string();
-        let untracked = rows.iter().filter(|r| r.untracked()).count();
-        let (message, info, action) = match (rows.len(), untracked) {
-            (1, 1) => (
-                tf("„{}“ in den Papierkorb legen?", &[&name]),
-                t("Die Datei ist nicht versioniert; Git kann sie nicht wiederherstellen."),
-                t("In den Papierkorb legen"),
-            ),
-            (1, _) => (
-                tf("Änderungen an „{}“ verwerfen?", &[&name]),
-                t("Die nicht vorgemerkten Änderungen gehen verloren. Das lässt sich nicht widerrufen."),
-                t("Verwerfen"),
-            ),
-            (n, _) => (
-                tf("Änderungen an {} Dateien verwerfen?", &[&n.to_string()]),
-                t("Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb."),
-                t("Verwerfen"),
-            ),
-        };
+        let (message, info, action) = discard_texts(first, &rows);
         let id = self.id();
         sheets::confirm(&window, &message, info, action, move || {
             with_panel(id, |panel| panel.discard_confirmed(rows));
@@ -135,8 +137,9 @@ impl GitPanel {
     }
 
     pub(crate) fn open(&self, keys: Vec<RowKey>) {
+        #[cfg(feature = "worktrees")]
         self.open_tree_files(&keys);
-        self.open_commit_files(&keys);
+        self.history().open_files(self, &keys);
         let (Some(controller), Some(repo)) = (self.controller(), self.repo()) else {
             return;
         };
@@ -151,19 +154,54 @@ impl GitPanel {
     }
 
     pub(crate) fn show_diff(&self, key: &RowKey, preview: bool) {
+        #[cfg(feature = "worktrees")]
         if let RowKey::WorktreeFile(tree, file) = key {
             return self.show_tree_diff(tree, file, preview);
         }
         if let RowKey::CommitFile(hash, file) = key {
-            return self.show_commit_diff(hash, file, preview);
+            return self.history().show_diff(self, hash, file, preview);
         }
         if let RowKey::StashFile(hash, file) = key {
-            return self.show_stash_diff(hash, file, preview);
+            return self.stashes().show_diff(self, hash, file, preview);
         }
         let (Some(controller), Some(repo), RowKey::File(section, path)) = (self.controller(), self.repo(), key) else {
             return;
         };
+        if self.read().model.file(*section, path).is_some_and(FileRow::is_folder) {
+            return;
+        }
         super::diff::show(&controller, repo.root(), path, *section == Section::Staged, preview);
+    }
+
+    /// Runs the row action `action` on `keys`, as its button or menu item would.
+    pub(crate) fn run_row_action(&self, action: Sel, keys: Vec<RowKey>) {
+        #[cfg(feature = "worktrees")]
+        if self.run_tree_action(action, &keys) {
+            return;
+        }
+        if action == sel!(ideGitStage:) {
+            self.stage(keys);
+        } else if action == sel!(ideGitUnstage:) {
+            self.unstage(keys);
+        } else if action == sel!(ideGitDiscard:) {
+            self.discard(keys);
+        } else if action == sel!(ideGitOpen:) {
+            self.open(keys);
+        } else if action == sel!(ideGitResolve:) {
+            self.resolve(keys);
+        } else if action == sel!(ideGitDiff:)
+            && let Some(key) = keys.first()
+        {
+            self.show_diff(key, false);
+        } else if action == sel!(ideGitApplyStash:) {
+            self.stashes().apply(self, &keys, ide_git::Unstash::Apply);
+        } else if action == sel!(ideGitPopStash:) {
+            self.stashes().apply(self, &keys, ide_git::Unstash::Pop);
+        } else if action == sel!(ideGitDropStash:) {
+            self.stashes().delete(self, &keys);
+        } else {
+            self.history().run_action(self, action, &keys);
+        }
     }
 
     /// Runs `operation` on the git lane, then reads the repository again.
@@ -201,201 +239,13 @@ impl GitPanel {
             state.problem = None;
         }
         self.update_busy();
-        self.update_problem_row();
+        self.show_problem();
         true
     }
 
     pub(super) fn end(&self) {
         self.state().busy = None;
         self.update_busy();
-    }
-
-    /// Commits what is staged once the secrets check found nothing, or the user goes on anyway.
-    pub(crate) fn commit(&self) {
-        self.commit_then(None);
-    }
-
-    /// Commits, then pushes for `Task::Push`, or pulls and pushes for `Task::Pull`.
-    pub(crate) fn commit_then(&self, after: Option<Task>) {
-        let message = self.ui().message.text();
-        let amend = self.ui().amend.state() == NSControlStateValueOn;
-        let staged = !self.read().model.staged.is_empty();
-        if message.trim().is_empty() && !amend {
-            self.set_problem(Some(Problem::plain(t("Die Commit-Nachricht fehlt."))));
-            return;
-        }
-        if !staged && !amend {
-            self.set_problem(Some(Problem::plain(t(
-                "Nichts vorgemerkt. Merke zuerst Änderungen vor (+).",
-            ))));
-            return;
-        }
-        let Some(repo) = self.repo() else { return };
-        if !self.begin(Task::Scan, None) {
-            return;
-        }
-        self.state().after_commit = after;
-        let id = self.id();
-        work::long(
-            move || repo.scan_staged(),
-            move |scan| with_panel(id, |panel| panel.after_scan(scan, Task::Commit, message, amend)),
-        );
-    }
-
-    /// Goes on with `next` after a secrets check, asking first when it found something or failed.
-    fn after_scan(&self, scan: Option<ide_git::Result<SecretScan>>, next: Task, message: String, amend: bool) {
-        let action = if next == Task::Push {
-            t("Trotzdem pushen")
-        } else {
-            t("Trotzdem committen")
-        };
-        let id = self.id();
-        let go_on = move |agreed: bool| {
-            with_panel(id, |panel| {
-                panel.end();
-                if agreed {
-                    panel.proceed(next, message, amend);
-                } else {
-                    panel.state().after_commit = None;
-                }
-            });
-        };
-        let Some(window) = self.controller().and_then(|c| c.window()) else {
-            self.end();
-            return;
-        };
-        match scan {
-            Some(Ok(SecretScan::NotInstalled | SecretScan::Clean)) => go_on(true),
-            Some(Ok(SecretScan::Found(findings))) => sheets::secrets(&window, &findings, action, go_on),
-            Some(Err(error)) => {
-                let problem = super::text::problem(&error);
-                let detail = problem.output.unwrap_or_default();
-                let text = tf("Die Secrets-Prüfung ist fehlgeschlagen: {}", &[&problem.message]);
-                sheets::confirm(&window, &text, &detail, action, move || go_on(true));
-                self.end();
-            }
-            None => go_on(false),
-        }
-    }
-
-    fn proceed(&self, task: Task, message: String, amend: bool) {
-        match task {
-            Task::Commit => self.commit_now(message, amend),
-            other => self.start_remote(other, PullMode::default()),
-        }
-    }
-
-    fn commit_now(&self, message: String, amend: bool) {
-        let Some(repo) = self.repo() else { return };
-        if !self.begin(Task::Commit, None) {
-            return;
-        }
-        let id = self.id();
-        work::long(
-            move || repo.commit(&message, CommitOptions { amend, signoff: false }),
-            move |result| with_panel(id, |panel| panel.committed(result)),
-        );
-    }
-
-    fn committed(&self, result: Option<ide_git::Result<ide_git::CommitId>>) {
-        self.end();
-        let after = self.state().after_commit.take();
-        match result {
-            Some(Ok(_)) => {
-                self.ui().message.setString(&ns(""));
-                self.ui().amend.setState(NSControlStateValueOff);
-                self.update_placeholder();
-                if let Some(task) = after {
-                    self.state().push_after_pull = task == Task::Pull;
-                    self.remote(task);
-                    return;
-                }
-            }
-            Some(Err(error)) => self.report(&error),
-            None => self.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
-        }
-        self.start_refresh();
-    }
-
-    /// Fetch and pull start at once; a push checks the commits it would send for secrets first.
-    pub(crate) fn remote(&self, task: Task) {
-        if task != Task::Push {
-            self.start_remote(task, PullMode::default());
-            return;
-        }
-        let Some(repo) = self.repo() else { return };
-        if !self.begin(Task::Scan, None) {
-            return;
-        }
-        let id = self.id();
-        work::long(
-            move || repo.scan_unpushed(),
-            move |scan| with_panel(id, |panel| panel.after_scan(scan, Task::Push, String::new(), false)),
-        );
-    }
-
-    /// Runs `task`, which talks to the remote; a pull joins diverged branches as `mode` says.
-    fn start_remote(&self, task: Task, mode: PullMode) {
-        let Some(repo) = self.repo() else { return };
-        let cancel = ide_git::Cancel::new();
-        if !self.begin(task, Some(cancel.clone())) {
-            return;
-        }
-        let id = self.id();
-        let has_upstream = self.read().branch.upstream.is_some();
-        work::long(
-            move || {
-                let mut progress = super::progress::sink(id);
-                match task {
-                    Task::Fetch => repo.fetch(&ide_git::FetchOptions::default(), &mut progress, &cancel),
-                    Task::Pull => {
-                        let options = PullOptions {
-                            mode,
-                            ..PullOptions::default()
-                        };
-                        repo.pull(&options, &mut progress, &cancel)
-                    }
-                    _ => push(&repo, has_upstream, &mut progress, &cancel),
-                }
-            },
-            move |result| with_panel(id, |panel| panel.pull_done(task, result)),
-        );
-    }
-
-    /// A pull that cannot fast-forward asks how to join the branches instead of only saying so.
-    fn pull_done(&self, task: Task, result: Option<ide_git::Result<()>>) {
-        let diverged = matches!(result, Some(Err(Error::NotFastForward { .. })));
-        let window = self.controller().and_then(|c| c.window());
-        let (true, Task::Pull, Some(window)) = (diverged, task, window) else {
-            self.remote_done(result);
-            return;
-        };
-        self.end();
-        let id = self.id();
-        sheets::pull_mode(&window, move |mode| {
-            with_panel(id, |panel| match mode {
-                Some(mode) => panel.start_remote(Task::Pull, mode),
-                None => {
-                    panel.state().push_after_pull = false;
-                    panel.start_refresh();
-                }
-            });
-        });
-    }
-
-    fn remote_done(&self, result: Option<ide_git::Result<()>>) {
-        self.end();
-        let push = std::mem::take(&mut self.state().push_after_pull);
-        if push && matches!(result, Some(Ok(()))) {
-            self.remote(Task::Push);
-            return;
-        }
-        match result {
-            Some(Ok(())) | Some(Err(Error::Cancelled)) => {}
-            Some(Err(error)) => self.report(&error),
-            None => self.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
-        }
-        self.start_refresh();
     }
 
     /// The branch popup: switches to the chosen branch, or asks for a new one.
@@ -408,6 +258,11 @@ impl GitPanel {
         if item.tag() == NEW_BRANCH_TAG {
             self.update_header();
             self.new_branch();
+            return;
+        }
+        if item.tag() == NEW_WORKTREE_TAG {
+            self.update_header();
+            self.new_worktree();
             return;
         }
         let name = item
@@ -430,7 +285,7 @@ impl GitPanel {
         let id = self.id();
         work::long(
             move || repo.switch_branch(&name),
-            move |result| with_panel(id, |panel| panel.remote_done(result)),
+            move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
         );
     }
 
@@ -440,7 +295,7 @@ impl GitPanel {
         };
         let id = self.id();
         let info = t("Er beginnt beim aktuellen Commit, und Git wechselt gleich zu ihm.");
-        sheets::branch_name(&window, info, move |name| {
+        sheets::branch_name(&window, t("Neuer Branch"), info, move |name| {
             with_panel(id, |panel| {
                 let Some(repo) = panel.repo() else { return };
                 if !panel.begin(Task::Switch, None) {
@@ -448,10 +303,45 @@ impl GitPanel {
                 }
                 work::long(
                     move || repo.switch_to_new_branch(&name, None),
-                    move |result| with_panel(id, |panel| panel.remote_done(result)),
+                    move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
                 );
             });
         });
+    }
+
+    /// Asks for a branch, makes a worktree for it beside the repository and opens that as a workspace of its own.
+    pub(crate) fn new_worktree(&self) {
+        let (Some(window), Some(repo)) = (self.controller().and_then(|c| c.window()), self.repo()) else {
+            return;
+        };
+        let id = self.id();
+        let info =
+            t("Er bekommt einen neuen Branch ab dem aktuellen Commit und öffnet sich als eigener Arbeitsbereich.");
+        sheets::branch_name(&window, t("Neuer Worktree"), info, move |name| {
+            with_panel(id, |panel| {
+                let path = worktree_path(repo.root(), &name);
+                if !panel.begin(Task::Worktree, None) {
+                    return;
+                }
+                work::long(
+                    move || {
+                        repo.add_worktree(&path, &name, None)
+                            .map(|tree| tree.root().to_path_buf())
+                    },
+                    move |result| with_panel(id, |panel| panel.worktree_added(result)),
+                );
+            });
+        });
+    }
+
+    fn worktree_added(&self, result: Option<ide_git::Result<PathBuf>>) {
+        self.end();
+        match result {
+            Some(Ok(path)) => crate::host::host().open_workspace(&path),
+            Some(Err(error)) => self.report(&error),
+            None => self.set_problem(Some(Problem::plain(t("Git ist unerwartet abgebrochen.")))),
+        }
+        self.start_refresh();
     }
 
     /// Carries on the merge or rebase once its conflicts are resolved.
@@ -463,11 +353,11 @@ impl GitPanel {
         let id = self.id();
         work::long(
             move || repo.continue_operation(),
-            move |result| with_panel(id, |panel| panel.remote_done(result)),
+            move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
         );
     }
 
-    /// Asks, then abandons the merge or rebase and puts back the state before it (E27).
+    /// Asks, then abandons the merge or rebase and puts back the state before it.
     pub(crate) fn abort_operation(&self) {
         let operation = self.read().operation;
         let (Some(operation), Some(window)) = (operation, self.controller().and_then(|c| c.window())) else {
@@ -487,7 +377,7 @@ impl GitPanel {
                     }
                     work::long(
                         move || repo.destructive().abort_operation(),
-                        move |result| with_panel(id, |panel| panel.remote_done(result)),
+                        move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
                     );
                 });
             },
@@ -496,12 +386,10 @@ impl GitPanel {
 
     pub(crate) fn init_repository(&self) {
         let root = self.root().to_path_buf();
+        let at = work::At::of(self.policy(), &root);
         let id = self.id();
         work::long(
-            move || {
-                let git = work::git().ok_or(Error::GitMissing)?;
-                git.init(&root).map(drop)
-            },
+            move || at.git(&root)?.init(&root, at.policy).map(drop),
             move |result| {
                 with_panel(id, |panel| {
                     if let Some(Err(error)) = &result {
@@ -524,33 +412,122 @@ impl GitPanel {
         };
         sheets::output(&window, &problem.message, &output);
     }
+}
 
-    fn update_problem_row(&self) {
-        let problem = self.read().problem.clone();
-        self.ui().show_problem(problem.as_ref());
+/// A folder for the worktree of `branch` beside the repository at `root`: the repository's name and the branch's, with
+/// a number added while the folder is taken.
+pub(crate) fn worktree_path(root: &std::path::Path, branch: &str) -> PathBuf {
+    let parent = root.parent().unwrap_or(root);
+    let repo = root
+        .file_name()
+        .map_or_else(|| "repo".into(), |name| name.to_string_lossy().into_owned());
+    let branch: String = branch
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '.' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let base = format!("{repo}-{}", branch.trim_matches(['-', '.']));
+    (1..)
+        .map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") })
+        .map(|name| parent.join(name))
+        .find(|path| !path.exists())
+        .unwrap_or_else(|| parent.join(base))
+}
+
+/// The question before discarding `rows`, `first` among them: its message, its explanation and the button's title.
+fn discard_texts(first: &FileRow, rows: &[FileRow]) -> (String, &'static str, &'static str) {
+    let name = first.path().display().to_string();
+    let untracked = rows.iter().filter(|r| r.untracked()).count();
+    let folders = rows.iter().any(FileRow::is_folder);
+    match (rows.len(), untracked) {
+        (1, 1) => (
+            tf("„{}“ in den Papierkorb legen?", &[&name]),
+            if folders {
+                t("Der Ordner ist nicht versioniert; Git kann ihn und was darin liegt nicht wiederherstellen.")
+            } else {
+                t("Die Datei ist nicht versioniert; Git kann sie nicht wiederherstellen.")
+            },
+            t("In den Papierkorb legen"),
+        ),
+        (1, _) => (
+            tf("Änderungen an „{}“ verwerfen?", &[&name]),
+            t("Die nicht vorgemerkten Änderungen gehen verloren. Das lässt sich nicht widerrufen."),
+            t("Verwerfen"),
+        ),
+        (n, _) if folders => (
+            tf("Änderungen an {} Dateien und Ordnern verwerfen?", &[&n.to_string()]),
+            t(
+                "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb.",
+            ),
+            t("Verwerfen"),
+        ),
+        (n, _) => (
+            tf("Änderungen an {} Dateien verwerfen?", &[&n.to_string()]),
+            t("Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien kommen in den Papierkorb."),
+            t("Verwerfen"),
+        ),
     }
 }
 
-/// Pushes the branch; one without an upstream goes to `origin`, or the only remote, and gets it as its upstream.
-fn push(
-    repo: &Repository,
-    has_upstream: bool,
-    progress: &mut dyn FnMut(&ide_git::Progress),
-    cancel: &ide_git::Cancel,
-) -> ide_git::Result<()> {
-    let mut options = ide_git::PushOptions::default();
-    if !has_upstream {
-        let remotes = repo.remotes()?;
-        let remote = remotes
-            .iter()
-            .find(|r| r.name == "origin")
-            .or_else(|| remotes.first())
-            .ok_or_else(|| Error::NoUpstream { output: String::new() })?;
-        options = ide_git::PushOptions {
-            remote: Some(remote.name.clone()),
-            refspec: Some("HEAD".into()),
-            set_upstream: true,
-        };
+#[cfg(test)]
+mod tests {
+    use super::{FileRow, Mark, discard_texts, t, worktree_path};
+    use ide_git::{EntryKind, FileState, StatusEntry};
+
+    fn row(path: &str, kind: EntryKind, mark: Mark) -> FileRow {
+        FileRow {
+            entry: StatusEntry {
+                path: path.into(),
+                kind,
+                index: FileState::Unmodified,
+                worktree: FileState::Modified,
+                submodule: None,
+            },
+            mark,
+        }
     }
-    repo.push(&options, progress, cancel).map(drop)
+
+    #[test]
+    fn discarding_an_untracked_folder_says_it_is_a_folder() {
+        let folder = row("node_modules/", EntryKind::Untracked, Mark::Untracked);
+        let file = row("new.txt", EntryKind::Untracked, Mark::Untracked);
+        let changed = row("a.rs", EntryKind::Ordinary, Mark::Modified);
+        let (_, info, _) = discard_texts(&folder, std::slice::from_ref(&folder));
+        assert_eq!(
+            info,
+            t("Der Ordner ist nicht versioniert; Git kann ihn und was darin liegt nicht wiederherstellen.")
+        );
+        let (_, info, _) = discard_texts(&file, std::slice::from_ref(&file));
+        assert_eq!(
+            info,
+            t("Die Datei ist nicht versioniert; Git kann sie nicht wiederherstellen.")
+        );
+        let several = [changed.clone(), folder.clone()];
+        let (message, info, _) = discard_texts(&several[0], &several);
+        assert_eq!(message, "Änderungen an 2 Dateien und Ordnern verwerfen?");
+        assert_eq!(
+            info,
+            t(
+                "Nicht vorgemerkte Änderungen gehen verloren, nicht versionierte Dateien und Ordner kommen in den Papierkorb."
+            )
+        );
+        let (message, _, _) = discard_texts(&changed, &[changed.clone(), file]);
+        assert_eq!(message, "Änderungen an 2 Dateien verwerfen?");
+    }
+
+    #[test]
+    fn a_worktree_goes_beside_the_repository_under_both_names() {
+        let scratch = ide_core::testing::scratch("worktree-path");
+        let dir = scratch.path();
+        let root = dir.join("app");
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(worktree_path(&root, "feature/login"), dir.join("app-feature-login"));
+        std::fs::create_dir_all(dir.join("app-topic")).unwrap();
+        assert_eq!(worktree_path(&root, "topic"), dir.join("app-topic-2"));
+    }
 }

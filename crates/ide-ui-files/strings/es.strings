@@ -1,0 +1,13 @@
+/* Spanish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Cancelar";
+"Alle einklappen" = "Plegar todo";
+"Daneben öffnen" = "Abrir al lado";
+"Darunter öffnen" = "Abrir debajo";
+"Dateien" = "Archivos";
+"Im Bereich {}: {}" = "En el área {}: {}";
+"In neuem Tab öffnen" = "Abrir en una pestaña nueva";
+"Leerer Bereich" = "Área vacía";
+"Neue Datei …" = "Nuevo archivo…";
+"Neuer Ordner …" = "Nueva carpeta…";
+"OK" = "Aceptar";
+"Löschen" = "Eliminar";

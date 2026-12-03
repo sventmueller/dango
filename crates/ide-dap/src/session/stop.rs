@@ -278,13 +278,17 @@ pub(super) fn finish(inner: &Arc<Inner>, reason: EndReason) {
             exit_code: shared.exit_code,
         };
         shared.state = State::Ended(end.clone());
+        // A program on a server has a number of that machine, which no signal of this Mac may reach; the guard there
+        // ends it with the adapter (E216).
         let owned = inner.config.request == Request::Launch
+            && inner.there.is_none()
             && !shared.in_terminal
             && shared
                 .program
                 .as_ref()
                 .is_some_and(|p| p.start.is_none_or(|start| start == StartMethod::Launch));
         let program = owned.then(|| shared.program.as_ref().and_then(|p| p.pid)).flatten();
+        drop(shared.there_input.take());
         (end, shared.connection.take(), program)
     };
     inner.changed.notify_all();

@@ -16,6 +16,7 @@ use crate::types::Request;
 use ide_process::tool::{self, Helper, RunError};
 
 mod tests_program;
+pub(crate) use tests_program::native_with;
 pub use tests_program::{TestProgram, test_program};
 
 /// How long a build may take.
@@ -158,31 +159,83 @@ fn rust(
     cancel: &Cancel,
     line: &mut dyn FnMut(&str),
 ) -> Result<LaunchConfig, CurrentError> {
-    let cargo = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
+    let program = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
     // Cargo names folders without symbolic links, such as /private/var for /var.
     let file = &std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
-    let dir = file.parent().ok_or(CurrentError::NoPackage)?;
+    let env = build_env(adapters);
     let helper = Helper {
         supervisor: adapters.supervisor(),
-        env: &build_env(adapters),
+        env: &env,
         timeout: BUILD_TIMEOUT,
         cancel: Some(cancel),
     };
-    let metadata = helper
-        .run(
-            &cargo,
-            &["metadata", "--no-deps", "--format-version", "1"],
-            dir,
-            &mut |_| {},
-        )
+    let source = std::fs::read_to_string(file).unwrap_or_default();
+    let cargo = Cargo::Here {
+        program: &program,
+        helper: &helper,
+    };
+    let (mut config, manifest_dir) = rust_with(&cargo, file, &source, line)?;
+    if let Some(commands) = rust_formatters(&helper, &manifest_dir) {
+        config.arguments.insert("initCommands".into(), json!(commands));
+    }
+    Ok(config)
+}
+
+/// Where Cargo runs: on this Mac, or on the server of a remote workspace (E216), where every path is one there.
+pub(crate) enum Cargo<'a> {
+    /// `program` of the login shell's PATH, run by `helper`.
+    Here { program: &'a Path, helper: &'a Helper<'a> },
+    /// `cargo` of the `PATH` there.
+    There {
+        adapters: &'a Adapters,
+        there: &'a dyn crate::There,
+        cancel: &'a Cancel,
+    },
+}
+
+impl Cargo<'_> {
+    /// Runs Cargo with `args` in `dir`, in the profile `PROFILE` defined through the environment.
+    pub(crate) fn run(&self, args: &[&str], dir: &Path, line: &mut dyn FnMut(&str)) -> Result<tool::Output, RunError> {
+        match self {
+            Cargo::Here { program, helper } => helper.run(program, args, dir, line),
+            Cargo::There {
+                adapters,
+                there,
+                cancel,
+            } => {
+                let env = [
+                    ("CARGO_PROFILE_IDE_DEBUG_INHERITS", "dev"),
+                    ("CARGO_PROFILE_IDE_DEBUG_DEBUG", "true"),
+                ];
+                let dir = dir.to_string_lossy();
+                let script = crate::there::scripts::command(there.tools().as_deref(), &dir, "cargo", args, &env);
+                crate::there::run(adapters, *there, &script, BUILD_TIMEOUT, Some(cancel), line)
+            }
+        }
+    }
+}
+
+/// Builds the program `file` belongs to with `cargo`, `file` as Cargo names it and `source` its text, and returns
+/// its configuration and the package's folder.
+pub(crate) fn rust_with(
+    cargo: &Cargo<'_>,
+    file: &Path,
+    source: &str,
+    line: &mut dyn FnMut(&str),
+) -> Result<(LaunchConfig, PathBuf), CurrentError> {
+    let dir = file.parent().ok_or(CurrentError::NoPackage)?;
+    let metadata = cargo
+        .run(&["metadata", "--no-deps", "--format-version", "1"], dir, &mut |_| {})
         .map_err(stopped)?;
     if !metadata.succeeded() {
+        if metadata.ending == ide_process::Ending::Code(127) {
+            return Err(CurrentError::Missing("cargo"));
+        }
         return Err(CurrentError::Build(metadata.stderr));
     }
     let metadata: Value = serde_json::from_str(&metadata.stdout).map_err(|e| CurrentError::Build(e.to_string()))?;
     let (package, manifest_dir, targets) = package_of(&metadata, file).ok_or(CurrentError::NoPackage)?;
-    let source = std::fs::read_to_string(file).unwrap_or_default();
-    let plan = plan(&package, &targets, file, &source)?;
+    let plan = plan(&package, &targets, file, source)?;
     let mut args = vec![plan.command];
     if plan.command == "test" {
         args.push("--no-run");
@@ -198,7 +251,7 @@ fn rust(
     if !plan.target.is_empty() {
         args.push(&plan.target);
     }
-    let output = helper.run(&cargo, &args, &manifest_dir, line).map_err(stopped)?;
+    let output = cargo.run(&args, &manifest_dir, line).map_err(stopped)?;
     if !output.succeeded() {
         let errors = compiler_errors(&output.stdout);
         return Err(CurrentError::Build(if errors.is_empty() {
@@ -212,21 +265,19 @@ fn rust(
     arguments.insert("program".into(), json!(program));
     arguments.insert("cwd".into(), json!(manifest_dir));
     arguments.insert("args".into(), json!([]));
-    if let Some(commands) = rust_formatters(&helper, &manifest_dir) {
-        arguments.insert("initCommands".into(), json!(commands));
-    }
     let name = if plan.target.is_empty() {
         format!("{} (tests)", plan.package)
     } else {
         plan.target.clone()
     };
-    Ok(LaunchConfig {
+    let config = LaunchConfig {
         name,
         kind: AdapterKind::Lldb,
         request: Request::Launch,
         arguments,
         process_pick: false,
-    })
+    };
+    Ok((config, manifest_dir))
 }
 
 /// The package whose folder holds `file`, the innermost if they nest: its name, folder and targets.
@@ -378,10 +429,34 @@ pub(crate) fn resolve_cargo(
     cancel: &Cancel,
     line: &mut dyn FnMut(&str),
 ) -> Result<(), CurrentError> {
+    if !arguments.contains_key("cargo") {
+        return Ok(());
+    }
+    let program = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
+    let env = build_env(adapters);
+    let helper = Helper {
+        supervisor: adapters.supervisor(),
+        env: &env,
+        timeout: BUILD_TIMEOUT,
+        cancel: Some(cancel),
+    };
+    let cargo = Cargo::Here {
+        program: &program,
+        helper: &helper,
+    };
+    resolve_cargo_with(&cargo, root, arguments, line)
+}
+
+/// `resolve_cargo` with `cargo` where it runs, in `root` as Cargo names it.
+pub(crate) fn resolve_cargo_with(
+    cargo: &Cargo<'_>,
+    root: &Path,
+    arguments: &mut Map<String, Value>,
+    line: &mut dyn FnMut(&str),
+) -> Result<(), CurrentError> {
     let Some(cargo_config) = arguments.remove("cargo") else {
         return Ok(());
     };
-    let cargo = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
     let mut args: Vec<String> = cargo_config
         .get("args")
         .and_then(Value::as_array)
@@ -394,15 +469,12 @@ pub(crate) fn resolve_cargo(
         args.extend(["--profile".to_string(), PROFILE.to_string()]);
     }
     args.push("--message-format=json".into());
-    let helper = Helper {
-        supervisor: adapters.supervisor(),
-        env: &build_env(adapters),
-        timeout: BUILD_TIMEOUT,
-        cancel: Some(cancel),
-    };
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    let output = helper.run(&cargo, &refs, root, line).map_err(stopped)?;
+    let output = cargo.run(&refs, root, line).map_err(stopped)?;
     if !output.succeeded() {
+        if output.ending == ide_process::Ending::Code(127) {
+            return Err(CurrentError::Missing("cargo"));
+        }
         return Err(CurrentError::Build(compiler_errors(&output.stdout)));
     }
     let filter = cargo_config.get("filter");

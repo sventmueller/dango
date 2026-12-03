@@ -41,6 +41,11 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
+    /// The server's executable.
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
     /// A configuration with the usual limits.
     pub fn new(label: &str, program: &Path, root: &Path, env: Vec<(String, String)>) -> ServerConfig {
         ServerConfig {

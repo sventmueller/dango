@@ -10,6 +10,7 @@ use std::time::Duration;
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explained;
 use ide_core::lane::{Answer, Lane};
+use ide_remote::askpass::{Kind, Question};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::util::ns;
 use objc2::MainThreadOnly;
@@ -17,11 +18,10 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSButton, NSSecureTextField, NSTextField, NSView};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
-use term_remote::askpass::{Kind, Question};
 
 use crate::host::{Passwords, Read, host};
 use crate::remote::{Remote, Shared};
-use term_remote::Target;
+use ide_remote::Target;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -45,7 +45,7 @@ pub(crate) fn answer(question: Question) {
         question.answer(None);
         return;
     };
-    let kind = term_remote::askpass::kind(&question.prompt);
+    let kind = ide_remote::askpass::kind(&question.prompt);
     if kind == Kind::Secret && !remote.tried_password.replace(true) {
         let account = account(&remote.target());
         if !remote.shared.refused.borrow().contains(&account) {
@@ -259,10 +259,17 @@ fn frame() -> NSRect {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixStream;
+    use std::path::PathBuf;
+    use std::sync::mpsc::{Receiver, channel};
     use std::time::Instant;
 
+    use ide_core::testing::Scratch;
+    use ide_remote::askpass::Listener;
+
     use super::*;
+    use crate::testing::{Bench, KEYCHAIN};
 
     static LANE: Lane = Lane::new("keychain-test", 2, 8);
 
@@ -337,5 +344,117 @@ mod tests {
             password(Some(Ok(Some("pw".into()))), "ssh:you@host", &mut refused).as_deref(),
             Some("pw")
         );
+    }
+
+    /// The app's end of ssh's questions, which hands each to the test.
+    struct Ssh {
+        socket: PathBuf,
+        questions: Receiver<Question>,
+        _listener: Listener,
+        _dir: Scratch,
+    }
+
+    impl Ssh {
+        fn new(name: &str) -> Ssh {
+            let dir = ide_core::testing::scratch(name);
+            let (heard, questions) = channel();
+            let listener = Listener::start(dir.join("s"), move |question| {
+                let _ = heard.send(question);
+            })
+            .unwrap();
+            Ssh {
+                socket: listener.path().to_path_buf(),
+                questions,
+                _listener: listener,
+                _dir: dir,
+            }
+        }
+
+        /// Asks `prompt` for the connection with `token` as ssh's helper does: the question, and where its answer
+        /// comes.
+        fn ask(&self, token: &str, prompt: &str) -> (Question, Receiver<Option<String>>) {
+            let (came, answer) = channel();
+            let mut stream = UnixStream::connect(&self.socket).unwrap();
+            writeln!(stream, "{{\"token\":\"{token}\",\"prompt\":\"{prompt}\"}}").unwrap();
+            std::thread::spawn(move || {
+                let mut line = String::new();
+                BufReader::new(stream).read_line(&mut line).unwrap();
+                let said = line
+                    .split_once("\"answer\":\"")
+                    .map(|(_, rest)| rest.trim_end().trim_end_matches("\"}").to_string());
+                came.send(said).unwrap();
+            });
+            let question = self.questions.recv_timeout(Duration::from_secs(10)).unwrap();
+            (question, answer)
+        }
+    }
+
+    fn said(answer: &Receiver<Option<String>>) -> Option<String> {
+        answer.recv_timeout(Duration::from_secs(10)).unwrap()
+    }
+
+    const PASSWORD: &str = "me@box's password: ";
+
+    /// Without a window to ask in, and for a workspace that is gone, ssh hears no answer, whatever it asks; the
+    /// password from the keychain is tried once per opening and not for an account whose keychain refused.
+    #[test]
+    fn a_question_without_a_window_or_a_workspace_goes_unanswered() {
+        let bench = Bench::new("ask-unanswered", "box", "app");
+        let token = bench.token();
+        let ssh = Ssh::new("ask-unanswered-ssh");
+        let (question, answer) = ssh.ask("gone", PASSWORD);
+        super::answer(question);
+        assert_eq!(said(&answer), None);
+        bench.remote.tried_password.set(true);
+        for prompt in [
+            PASSWORD,
+            "Verification code: ",
+            "Are you sure you want to continue connecting (yes/no/[fingerprint])? ",
+        ] {
+            let (question, answer) = ssh.ask(&token, prompt);
+            super::answer(question);
+            assert_eq!(said(&answer), None, "{prompt}");
+        }
+        bench.remote.tried_password.set(false);
+        bench
+            .remote
+            .shared
+            .refused
+            .borrow_mut()
+            .insert("ssh:me@box".to_string());
+        let (question, answer) = ssh.ask(&token, PASSWORD);
+        super::answer(question);
+        assert_eq!(said(&answer), None);
+        assert!(bench.remote.tried_password.get(), "the opening tried its password");
+    }
+
+    #[test]
+    fn the_kept_password_answers_and_a_refused_one_leaves_the_question_to_the_user() {
+        let bench = Bench::new("ask-kept", "box", "app");
+        let token = bench.token();
+        let ssh = Ssh::new("ask-kept-ssh");
+        let (question, answer) = ssh.ask(&token, PASSWORD);
+        kept(question, "ssh:me@box", Some(Ok(Some("kept".to_string()))));
+        assert_eq!(said(&answer).as_deref(), Some("kept"));
+        let (question, answer) = ssh.ask(&token, PASSWORD);
+        kept(question, "ssh:me@box", Some(Err(Explained("denied".to_string()))));
+        assert_eq!(said(&answer), None);
+        assert!(bench.remote.shared.refused.borrow().contains("ssh:me@box"));
+        let (question, answer) = ssh.ask("gone", PASSWORD);
+        kept(question, "ssh:me@box", Some(Ok(Some("kept".to_string()))));
+        assert_eq!(said(&answer), None, "the workspace is gone");
+    }
+
+    #[test]
+    fn a_password_given_is_kept_and_an_empty_one_forgets_it() {
+        let bench = Bench::new("ask-keep", "keep", "app");
+        let target = bench.remote.target();
+        let shared = &bench.remote.shared;
+        shared.refused.borrow_mut().insert("ssh:me@keep".to_string());
+        keep_for(shared, &target, "secret");
+        assert_eq!(KEYCHAIN.get("ssh:me@keep"), Ok(Some("secret".to_string())));
+        assert!(shared.refused.borrow().is_empty(), "a password given ends the refusal");
+        crate::Remotes::default().keep_password(&target, "");
+        assert_eq!(KEYCHAIN.get("ssh:me@keep"), Ok(None));
     }
 }

@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 use crate::id::CommitId;
+use crate::neutral::Policy;
 use crate::repo::Repository;
 use crate::run::{Call, Git};
 
@@ -60,6 +61,9 @@ struct Report {
 impl Repository {
     /// Checks what is staged, before a commit.
     pub fn scan_staged(&self) -> Result<SecretScan> {
+        if self.git().is_there() {
+            return scan_there(self, &["diff", "--cached"]);
+        }
         self.scan(&["--staged"])
     }
 
@@ -67,6 +71,9 @@ impl Repository {
     pub fn scan_unpushed(&self) -> Result<SecretScan> {
         if self.head()?.is_none() {
             return Ok(SecretScan::Clean);
+        }
+        if self.git().is_there() {
+            return scan_there(self, &["log", "-p", "--format=commit %H", "HEAD", "--not", "--remotes"]);
         }
         self.scan(&["--log-opts=HEAD --not --remotes"])
     }
@@ -86,6 +93,47 @@ impl Repository {
     pub(crate) fn gitleaks(&self, command: &[&str], input: Option<Vec<u8>>) -> Result<Option<Vec<Finding>>> {
         gitleaks(self.git(), self.root(), &self.pinned(), command, input)
     }
+}
+
+/// Checks what `git <command>` prints there, a patch, with gitleaks on this Mac (E212): gitleaks reads the lines the
+/// patch adds over its standard input, as it cannot read the repository there, and each finding is placed back at
+/// its file, line and commit.
+fn scan_there(repo: &Repository, command: &[&str]) -> Result<SecretScan> {
+    let mut args = command.to_vec();
+    args.extend(["--no-color", "--no-ext-diff", "--no-textconv", "-U0"]);
+    let patch = repo.git().ok(repo.call(args))?;
+    let (text, places) = added_lines(&patch.stdout);
+    if places.is_empty() {
+        return Ok(SecretScan::Clean);
+    }
+    let empty = ide_process::private_dir::PrivateDir::new("ide-git-scan")?;
+    let Some(findings) = gitleaks(repo.git(), empty.path(), &[], &["stdin"], Some(text))? else {
+        return Ok(SecretScan::NotInstalled);
+    };
+    let placed: Vec<Finding> = findings
+        .into_iter()
+        .map(|finding| {
+            let at = |line: u32| places.get(line.saturating_sub(1) as usize);
+            let Some((file, line, commit)) = at(finding.line).cloned() else {
+                return finding;
+            };
+            let end = at(finding.end_line)
+                .filter(|end| end.0 == file)
+                .map_or(line, |end| end.1);
+            Finding {
+                file,
+                line,
+                end_line: end.max(line),
+                commit,
+                ..finding
+            }
+        })
+        .collect();
+    Ok(if placed.is_empty() {
+        SecretScan::Clean
+    } else {
+        SecretScan::Found(placed)
+    })
 }
 
 /// The gitleaks rules a work order's diff is checked with (C52): frozen from the user's working copy, never read from
@@ -146,7 +194,7 @@ fn gitleaks(
     let Some(gitleaks) = git.find("gitleaks") else {
         return Ok(None);
     };
-    let mut call = Call::new(dir, command).envs(env).args([
+    let mut call = Call::new(dir, command, Policy::Trusted).envs(env).args([
         "--no-banner",
         "--no-color",
         "--redact",
@@ -175,6 +223,39 @@ fn gitleaks(
     parse(&output.stdout).map(Some)
 }
 
+/// A place in a patch: the file, the line in its new version, and the commit for a patch of `git log -p`.
+type Placed = (PathBuf, u32, Option<CommitId>);
+
+/// The lines `patch` adds, one per line, and where each stands, in the same order.
+fn added_lines(patch: &[u8]) -> (Vec<u8>, Vec<Placed>) {
+    let (mut text, mut places) = (Vec::new(), Vec::new());
+    let (mut file, mut line, mut commit): (Option<PathBuf>, u32, Option<CommitId>) = (None, 0, None);
+    for raw in patch.split(|&byte| byte == b'\n') {
+        if let Some(hash) = raw.strip_prefix(b"commit ") {
+            commit = Some(CommitId::from_git(String::from_utf8_lossy(hash).trim()));
+        } else if let Some(name) = raw.strip_prefix(b"+++ ") {
+            file = name
+                .strip_prefix(b"b/")
+                .map(|name| crate::path::from_bytes(name.strip_suffix(b"\t").unwrap_or(name)));
+        } else if raw.starts_with(b"@@ ") {
+            line = hunk_start(raw).unwrap_or(0);
+        } else if let (Some(added), Some(path)) = (raw.strip_prefix(b"+"), &file) {
+            text.extend_from_slice(added);
+            text.push(b'\n');
+            places.push((path.clone(), line, commit.clone()));
+            line += 1;
+        }
+    }
+    (text, places)
+}
+
+/// The first line of the new side of the hunk whose header is `header`, such as 3 for `@@ -1,2 +3,4 @@`.
+fn hunk_start(header: &[u8]) -> Option<u32> {
+    let text = String::from_utf8_lossy(header);
+    let new = text.split(' ').find_map(|word| word.strip_prefix('+'))?;
+    new.split(',').next()?.parse().ok()
+}
+
 fn parse(report: &[u8]) -> Result<Vec<Finding>> {
     let text = String::from_utf8_lossy(report);
     if text.trim().is_empty() {
@@ -199,6 +280,24 @@ fn parse(report: &[u8]) -> Result<Vec<Finding>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_added_lines_of_a_patch_keep_their_file_line_and_commit() {
+        let patch = b"commit 0a85\ndiff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,0 +2,2 @@\n+one\n+two\n\
+diff --git a/b c.env b/b c.env\nnew file mode 100644\n--- /dev/null\n+++ b/b c.env\n@@ -0,0 +1 @@\n+TOKEN=x\n-old\n";
+        let (text, places) = added_lines(patch);
+        assert_eq!(text, b"one\ntwo\nTOKEN=x\n");
+        let commit = Some(CommitId::from_git("0a85"));
+        assert_eq!(
+            places,
+            [
+                (PathBuf::from("a.txt"), 2, commit.clone()),
+                (PathBuf::from("a.txt"), 3, commit.clone()),
+                (PathBuf::from("b c.env"), 1, commit),
+            ]
+        );
+        assert_eq!(hunk_start(b"@@ -1,2 +3,4 @@ fn x"), Some(3));
+    }
 
     #[test]
     fn the_report_gives_rule_file_and_line_without_the_secret() {

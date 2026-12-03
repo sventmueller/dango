@@ -1,0 +1,20 @@
+/* Catalan interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Ordre de l’agent";
+"Aktivität" = "Activitat";
+"Debug-Adapter" = "Adaptador de depuració";
+"Dev-Server" = "Servidor de desenvolupament";
+"Gerade läuft nichts." = "Ara no s’executa res.";
+"Git" = "Git";
+"Prüfstation" = "Control";
+"Sprachserver" = "Servidor de llenguatge";
+"Stopp" = "Atura";
+"Terminal" = "Terminal";
+"Test" = "Prova";
+"Was gerade läuft: {}" = "Què s’està executant: {}";
+"Werkzeug" = "Eina";
+"Zeigen" = "Mostra";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

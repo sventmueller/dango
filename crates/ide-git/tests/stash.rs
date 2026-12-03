@@ -250,3 +250,33 @@ fn a_waiting_apply_is_forgotten_once_head_moves_on() {
     );
     assert_eq!(repository.stash_apply().unwrap(), None);
 }
+
+#[test]
+fn a_named_pipe_in_place_of_the_waiting_apply_is_an_error_without_waiting() {
+    for name in ["ide-stash-apply.json", "term-stash-apply.json"] {
+        let scratch = Scratch::new("stash-fifo");
+        let repository = scratch.repository("r", &[("a.txt", "a\n")]);
+        ide_core::testing::named_pipe(&repository.git_dir().join(name));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(repository.stash_apply().is_err()));
+        let refused = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the read waited for a writer to a named pipe");
+        assert!(refused);
+    }
+}
+
+#[test]
+fn an_apply_waiting_under_the_earlier_name_of_its_file_is_still_known_and_abandoned() {
+    let scratch = Scratch::new("stash-earlier");
+    let repository = conflicting(&scratch);
+    let stash = repository.stashes().unwrap().remove(0);
+    repository.apply_stash(&stash, Unstash::Apply).unwrap();
+    let state = repository.stash_apply().unwrap().expect("the apply waits");
+    let earlier = repository.git_dir().join("term-stash-apply.json");
+    std::fs::rename(repository.git_dir().join("ide-stash-apply.json"), &earlier).unwrap();
+    assert_eq!(repository.stash_apply().unwrap(), Some(state));
+    repository.destructive().abort_stash_apply().unwrap();
+    assert_eq!(repository.stash_apply().unwrap(), None);
+    assert!(!earlier.exists());
+}

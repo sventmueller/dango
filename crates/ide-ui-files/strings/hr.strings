@@ -1,0 +1,13 @@
+/* Croatian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Odustani";
+"Alle einklappen" = "Sažmi sve";
+"Daneben öffnen" = "Otvori sa strane";
+"Darunter öffnen" = "Otvori ispod";
+"Dateien" = "Datoteke";
+"Im Bereich {}: {}" = "U području {}: {}";
+"In neuem Tab öffnen" = "Otvori u novoj kartici";
+"Leerer Bereich" = "Prazno područje";
+"Neue Datei …" = "Nova datoteka…";
+"Neuer Ordner …" = "Nova mapa…";
+"OK" = "U redu";
+"Löschen" = "Obriši";

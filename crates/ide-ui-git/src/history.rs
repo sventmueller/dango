@@ -2,6 +2,8 @@
 //! tags at it; a commit opens to the files it changed, each with its diff; details on hover; a row that reads more.
 
 use ide_ui_common::workspace_host::Files;
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::Path;
 
 use ide_git::{Commit, CommitChanges, CommitId};
@@ -20,7 +22,7 @@ use super::hover::HoverCell;
 use super::model::RowKey;
 use super::model::{HISTORY_PAGE, State, Task};
 use super::panel::{GitPanel, with_panel};
-use super::rows::{file_text, letter_label, pill_with};
+use super::rows::{custom_actions, file_text, letter_label, pill_with};
 use super::{sheets, work};
 use ide_ui_common::constant;
 use ide_ui_common::ui_size::{font_like, scaled, system};
@@ -184,178 +186,188 @@ fn add_graph(mtm: MainThreadMarker, cell: &NSView, graph: GraphRow) -> Retained<
     view
 }
 
-impl GitPanel {
-    /// The row of the commit `hash`.
-    pub(crate) fn commit_cell(&self, mtm: MainThreadMarker, hash: &CommitId) -> Option<Retained<NSView>> {
-        let state = self.read();
-        let (commit, graph) = state.model.commit_row(hash)?;
-        let graph = graph.clone();
-        let names = badges(&commit.refs, &remotes_at(&state, commit));
-        let (words, by) = (commit.subject.clone(), commit.author_name.clone());
-        let age = super::text::ago(now() - commit.author_time);
-        drop(state);
-        let cell = HoverCell::new(mtm);
-        let head = graph.head;
-        let graph_view = add_graph(mtm, &cell, graph);
-        let subject = label(mtm, &words);
-        subject.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-        let font = if head {
-            NSFont::boldSystemFontOfSize(scaled(NSFont::systemFontSize()))
-        } else {
-            system(NSFont::systemFontSize())
-        };
-        subject.setFont(Some(&font));
-        subject
-            .setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
-        let author = label(mtm, &by);
-        author.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-        author.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        author.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-        author.setContentCompressionResistancePriority_forOrientation(90.0, NSLayoutConstraintOrientation::Horizontal);
-        let text = NSStackView::new(mtm);
-        text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        text.setSpacing(scaled(ide_ui_common::style::space::S));
-        text.addArrangedSubview(&subject);
-        text.addArrangedSubview(&author);
-        let pills = NSStackView::new(mtm);
-        pills.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
-        pills.setSpacing(scaled(ide_ui_common::style::space::TIGHT));
-        for (badge, name) in names.iter().take(MAX_BADGES) {
-            pills.addArrangedSubview(&badge_view(mtm, *badge, name));
-        }
-        for view in [&*text as &NSView, &pills] {
-            cell.addSubview(view);
-            center_y(view, &cell);
-        }
-        activate([
-            text.leadingAnchor()
-                .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(AFTER_GRAPH)),
-            pills.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
-            text.trailingAnchor()
-                .constraintLessThanOrEqualToAnchor_constant(&pills.leadingAnchor(), -scaled(6.0)),
-        ]);
-        let short = hash.short();
-        cell.setAccessibilityLabel(Some(&ns(&tf("Commit {}: {}, von {}, {}", &[short, &words, &by, &age]))));
-        let key = RowKey::Commit(hash.clone());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key)));
-        cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
-        let (panel, theirs) = (Weak::from(self), hash.clone());
-        cell.set_tip(move || panel.load()?.commit_details(&theirs));
-        let (id, theirs) = (self.id(), hash.clone());
-        cell.on_rest(move || with_panel(id, |panel| panel.read_changes(&theirs)));
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&subject)) };
-        Some(cell.into_super().into_super())
+/// The row of the commit `hash`.
+pub(crate) fn commit_cell(panel: &GitPanel, mtm: MainThreadMarker, hash: &CommitId) -> Option<Retained<NSView>> {
+    let state = panel.read();
+    let (commit, graph) = state.model.commit_row(hash)?;
+    let graph = graph.clone();
+    let names = badges(&commit.refs, &remotes_at(&state, commit));
+    let (words, by) = (commit.subject.clone(), commit.author_name.clone());
+    let age = super::text::ago(now() - commit.author_time);
+    drop(state);
+    let cell = HoverCell::new(mtm);
+    let head = graph.head;
+    let graph_view = add_graph(mtm, &cell, graph);
+    let subject = label(mtm, &words);
+    subject.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    let font = if head {
+        NSFont::boldSystemFontOfSize(scaled(NSFont::systemFontSize()))
+    } else {
+        system(NSFont::systemFontSize())
+    };
+    subject.setFont(Some(&font));
+    subject.setContentCompressionResistancePriority_forOrientation(100.0, NSLayoutConstraintOrientation::Horizontal);
+    let author = label(mtm, &by);
+    author.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
+    author.setTextColor(Some(&NSColor::secondaryLabelColor()));
+    author.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    author.setContentCompressionResistancePriority_forOrientation(90.0, NSLayoutConstraintOrientation::Horizontal);
+    let text = NSStackView::new(mtm);
+    text.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    text.setSpacing(scaled(ide_ui_common::style::space::S));
+    text.addArrangedSubview(&subject);
+    text.addArrangedSubview(&author);
+    let pills = NSStackView::new(mtm);
+    pills.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
+    pills.setSpacing(scaled(ide_ui_common::style::space::TIGHT));
+    for (badge, name) in names.iter().take(MAX_BADGES) {
+        pills.addArrangedSubview(&badge_view(mtm, *badge, name));
     }
-
-    /// The tooltip of the commit `hash`.
-    fn commit_details(&self, hash: &CommitId) -> Option<String> {
-        let state = self.read();
-        let commit = state.model.commit(hash)?;
-        let names = badges(&commit.refs, &remotes_at(&state, commit));
-        Some(details(commit, &names, state.commit_changes.get(hash), self.dates()))
+    for view in [&*text as &NSView, &pills] {
+        cell.addSubview(view);
+        center_y(view, &cell);
     }
+    activate([
+        text.leadingAnchor()
+            .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(AFTER_GRAPH)),
+        pills.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
+        text.trailingAnchor()
+            .constraintLessThanOrEqualToAnchor_constant(&pills.leadingAnchor(), -scaled(6.0)),
+    ]);
+    let short = hash.short();
+    cell.setAccessibilityLabel(Some(&ns(&tf("Commit {}: {}, von {}, {}", &[short, &words, &by, &age]))));
+    let key = RowKey::Commit(hash.clone());
+    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
+    let (weak, theirs) = (Weak::from(panel), hash.clone());
+    cell.set_tip(move || commit_details(&*weak.load()?, &theirs));
+    let (id, theirs) = (panel.id(), hash.clone());
+    cell.on_rest(move || with_panel(id, |panel| panel.history().read_changes(panel, &theirs)));
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&subject)) };
+    Some(cell.into_super().into_super())
+}
 
-    /// The row of a file the commit `hash` changed.
-    pub(crate) fn commit_file_cell(
-        &self,
-        mtm: MainThreadMarker,
-        hash: &CommitId,
-        path: &Path,
-    ) -> Option<Retained<NSView>> {
-        let state = self.read();
-        let lanes = state.model.commit_row(hash)?.1.through();
-        let change = state
-            .commit_changes
-            .get(hash)?
-            .files
-            .iter()
-            .find(|f| f.path == path)?
-            .change;
-        drop(state);
-        let mark = super::trees::mark(change);
-        let cell = NSTableCellView::new(mtm);
-        let graph_view = add_graph(mtm, &cell, lanes);
-        let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
-        let letter = letter_label(mtm, mark);
-        for view in [&*text as &NSView, &letter] {
-            cell.addSubview(view);
-            center_y(view, &cell);
-        }
-        activate([
-            text.leadingAnchor()
-                .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(FILE_INDENT)),
-            letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
-            text.trailingAnchor()
-                .constraintLessThanOrEqualToAnchor_constant(&letter.leadingAnchor(), -scaled(4.0)),
-        ]);
-        let described = tf("{}, {}", &[&path.display().to_string(), mark.word()]);
-        cell.setToolTip(Some(&ns(&described)));
-        cell.setAccessibilityLabel(Some(&ns(&described)));
-        let key = RowKey::CommitFile(hash.clone(), path.to_path_buf());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key)));
-        cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&name)) };
-        Some(cell.into_super())
+/// The tooltip of the commit `hash`.
+fn commit_details(panel: &GitPanel, hash: &CommitId) -> Option<String> {
+    let state = panel.read();
+    let commit = state.model.commit(hash)?;
+    let names = badges(&commit.refs, &remotes_at(&state, commit));
+    Some(details(
+        commit,
+        &names,
+        state.commit_changes.get(hash),
+        panel.list().dates(),
+    ))
+}
+
+/// The row of a file the commit `hash` changed.
+pub(crate) fn commit_file_cell(
+    panel: &GitPanel,
+    mtm: MainThreadMarker,
+    hash: &CommitId,
+    path: &Path,
+) -> Option<Retained<NSView>> {
+    let state = panel.read();
+    let lanes = state.model.commit_row(hash)?.1.through();
+    let change = state
+        .commit_changes
+        .get(hash)?
+        .files
+        .iter()
+        .find(|f| f.path == path)?
+        .change;
+    drop(state);
+    let mark = super::rows::change_mark(change);
+    let cell = NSTableCellView::new(mtm);
+    let graph_view = add_graph(mtm, &cell, lanes);
+    let (text, name) = file_text(mtm, path, mark == super::model::Mark::Deleted);
+    let letter = letter_label(mtm, mark);
+    for view in [&*text as &NSView, &letter] {
+        cell.addSubview(view);
+        center_y(view, &cell);
     }
+    activate([
+        text.leadingAnchor()
+            .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(FILE_INDENT)),
+        letter.trailingAnchor().constraintEqualToAnchor(&cell.trailingAnchor()),
+        text.trailingAnchor()
+            .constraintLessThanOrEqualToAnchor_constant(&letter.leadingAnchor(), -scaled(4.0)),
+    ]);
+    let described = tf("{}, {}", &[&path.display().to_string(), mark.word()]);
+    cell.setToolTip(Some(&ns(&described)));
+    cell.setAccessibilityLabel(Some(&ns(&described)));
+    let key = RowKey::CommitFile(hash.clone(), path.to_path_buf());
+    let custom = custom_actions(panel.id(), &key, &menu(std::slice::from_ref(&key)));
+    cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&name)) };
+    Some(cell.into_super())
+}
 
-    /// The row at the end of the graph that reads more of the history.
-    pub(crate) fn more_cell(&self, mtm: MainThreadMarker, lanes: GraphRow) -> Retained<NSView> {
-        let cell = NSTableCellView::new(mtm);
-        let graph_view = add_graph(mtm, &cell, lanes);
-        let more = label(mtm, &tf("{} weitere laden …", &[&HISTORY_PAGE.to_string()]));
-        more.setTextColor(Some(&NSColor::linkColor()));
-        more.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
-        cell.addSubview(&more);
-        more.setTranslatesAutoresizingMaskIntoConstraints(false);
-        activate([
-            more.leadingAnchor()
-                .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(AFTER_GRAPH)),
-            more.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
-        ]);
-        // SAFETY: The label is a subview of the cell, which keeps it.
-        unsafe { cell.setTextField(Some(&more)) };
-        cell.into_super()
-    }
+/// The row at the end of the graph that reads more of the history.
+pub(crate) fn more_cell(mtm: MainThreadMarker, lanes: GraphRow) -> Retained<NSView> {
+    let cell = NSTableCellView::new(mtm);
+    let graph_view = add_graph(mtm, &cell, lanes);
+    let more = label(mtm, &tf("{} weitere laden …", &[&HISTORY_PAGE.to_string()]));
+    more.setTextColor(Some(&NSColor::linkColor()));
+    more.setFont(Some(&font_like(&ide_ui_common::style::small_system())));
+    cell.addSubview(&more);
+    more.setTranslatesAutoresizingMaskIntoConstraints(false);
+    activate([
+        more.leadingAnchor()
+            .constraintEqualToAnchor_constant(&graph_view.trailingAnchor(), scaled(AFTER_GRAPH)),
+        more.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
+    ]);
+    // SAFETY: The label is a subview of the cell, which keeps it.
+    unsafe { cell.setTextField(Some(&more)) };
+    cell.into_super()
+}
 
+/// The panel's history beyond its rows: what commits changed, read once one opens or the pointer rests on it, the
+/// next page of the graph, and what the menu of a commit or of a file below one does.
+#[derive(Default)]
+pub(crate) struct History {
+    /// The commits whose changes are being read.
+    reading: RefCell<HashSet<CommitId>>,
+}
+
+impl History {
     /// Reads what the commit `hash` changed, once; the commit's row then names it on hover, and an open row lists the
     /// files.
-    pub(crate) fn read_changes(&self, hash: &CommitId) {
-        {
-            let mut state = self.state();
-            if state.commit_changes.contains_key(hash) || !state.reading_changes.insert(hash.clone()) {
-                return;
-            }
+    pub(crate) fn read_changes(&self, panel: &GitPanel, hash: &CommitId) {
+        if panel.read().commit_changes.contains_key(hash) || !self.reading.borrow_mut().insert(hash.clone()) {
+            return;
         }
-        let Some(repo) = self.repo() else {
-            self.state().reading_changes.remove(hash);
+        let Some(repo) = panel.repo() else {
+            self.reading.borrow_mut().remove(hash);
             return;
         };
-        let id = self.id();
+        let id = panel.id();
         let theirs = hash.clone();
         let mine = hash.clone();
         let queued = work::local(
             move || repo.commit_changes(&theirs),
-            move |result| with_panel(id, |panel| panel.changes_read(&mine, result)),
+            move |result| with_panel(id, |panel| panel.history().changes_read(panel, &mine, result)),
         );
         if !queued {
-            self.state().reading_changes.remove(hash);
+            self.reading.borrow_mut().remove(hash);
         }
     }
 
-    fn changes_read(&self, hash: &CommitId, result: Option<ide_git::Result<CommitChanges>>) {
-        self.state().reading_changes.remove(hash);
+    fn changes_read(&self, panel: &GitPanel, hash: &CommitId, result: Option<ide_git::Result<CommitChanges>>) {
+        self.reading.borrow_mut().remove(hash);
         let changes = match result {
             Some(Ok(changes)) => changes,
-            Some(Err(error)) => return self.report(&error),
+            Some(Err(error)) => return panel.report(&error),
             None => return,
         };
-        if !self.state().note_commit_changes(hash, changes) {
+        if !panel.state().note_commit_changes(hash, changes) {
             return;
         }
-        let item = self.item_for(&RowKey::Commit(hash.clone()));
-        let outline = &self.ui().outline;
+        let item = panel.item_for(&RowKey::Commit(hash.clone()));
+        let Some(ui) = panel.ui() else { return };
+        let outline = &ui.outline;
         // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
         let row = unsafe { outline.rowForItem(Some(&item)) };
         if row < 0 {
@@ -363,28 +375,29 @@ impl GitPanel {
         }
         // SAFETY: The item comes from the panel's item cache, which the outline view already knows and the panel keeps alive.
         unsafe { outline.reloadItem_reloadChildren(Some(&item), true) };
-        if self.read().open_commits.contains(hash) {
+        if panel.read().open_commits.contains(hash) {
             // SAFETY: The same cached item, which the reload just above kept in the view.
             unsafe { outline.expandItem(Some(&item)) };
         }
     }
 
     /// Reads the next page of the history.
-    pub(crate) fn read_more(&self) {
-        self.state().more_pages += 1;
-        self.start_refresh();
+    pub(crate) fn read_more(&self, panel: &GitPanel) {
+        panel.state().more_pages += 1;
+        panel.start_refresh();
     }
 
-    pub(crate) fn show_commit_diff(&self, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo)) = (self.controller(), self.repo()) else {
+    /// Shows what the commit `hash` changed in `file` in a diff tab.
+    pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
+        let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
             return;
         };
         super::diff::show_commit(&controller, repo.root(), hash, file, preview);
     }
 
     /// Opens the files below commits as they are now, if they still exist.
-    pub(crate) fn open_commit_files(&self, keys: &[RowKey]) {
-        let (Some(controller), Some(repo)) = (self.controller(), self.repo()) else {
+    pub(crate) fn open_files(&self, panel: &GitPanel, keys: &[RowKey]) {
+        let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
             return;
         };
         for key in keys {
@@ -398,7 +411,7 @@ impl GitPanel {
     }
 
     /// Runs a menu action of the graph on `keys`.
-    pub(crate) fn run_history_action(&self, action: Sel, keys: &[RowKey]) {
+    pub(crate) fn run_action(&self, panel: &GitPanel, action: Sel, keys: &[RowKey]) {
         let Some(hash) = keys.iter().find_map(|key| match key {
             RowKey::Commit(hash) => Some(hash.clone()),
             _ => None,
@@ -408,7 +421,7 @@ impl GitPanel {
         if action == sel!(ideGitCopyHash:) {
             copy(hash.as_str());
         } else if action == sel!(ideGitCopyMessage:) {
-            let message = self.read().model.commit(&hash).map(|c| {
+            let message = panel.read().model.commit(&hash).map(|c| {
                 if c.body.is_empty() {
                     c.subject.clone()
                 } else {
@@ -419,41 +432,41 @@ impl GitPanel {
                 copy(&message);
             }
         } else if action == sel!(ideGitBranchHere:) {
-            self.branch_at(hash);
+            branch_at(panel, hash);
         }
     }
+}
 
-    /// Asks for a name and makes a branch at the commit `hash`, then switches to it.
-    fn branch_at(&self, hash: CommitId) {
-        let Some(window) = self.controller().and_then(|c| c.window()) else {
-            return;
-        };
-        let info = tf(
-            "Er beginnt bei Commit {}, und Git wechselt gleich zu ihm.",
-            &[hash.short()],
-        );
-        let id = self.id();
-        sheets::branch_name(&window, &info, move |name| {
-            with_panel(id, |panel| {
-                let Some(repo) = panel.repo() else { return };
-                if !panel.begin(Task::Switch, None) {
-                    return;
-                }
-                work::long(
-                    move || repo.switch_to_new_branch(&name, Some(hash.as_str())),
-                    move |result| with_panel(id, |panel| panel.branch_made(result)),
-                );
-            });
+/// Asks for a name and makes a branch at the commit `hash`, then switches to it.
+fn branch_at(panel: &GitPanel, hash: CommitId) {
+    let Some(window) = panel.controller().and_then(|c| c.window()) else {
+        return;
+    };
+    let info = tf(
+        "Er beginnt bei Commit {}, und Git wechselt gleich zu ihm.",
+        &[hash.short()],
+    );
+    let id = panel.id();
+    sheets::branch_name(&window, t("Neuer Branch"), &info, move |name| {
+        with_panel(id, |panel| {
+            let Some(repo) = panel.repo() else { return };
+            if !panel.begin(Task::Switch, None) {
+                return;
+            }
+            work::long(
+                move || repo.switch_to_new_branch(&name, Some(hash.as_str())),
+                move |result| with_panel(id, |panel| branch_made(panel, result)),
+            );
         });
-    }
+    });
+}
 
-    fn branch_made(&self, result: Option<ide_git::Result<()>>) {
-        self.end();
-        if let Some(Err(error)) = result {
-            self.report(&error);
-        }
-        self.start_refresh();
+fn branch_made(panel: &GitPanel, result: Option<ide_git::Result<()>>) {
+    panel.end();
+    if let Some(Err(error)) = result {
+        panel.report(&error);
     }
+    panel.start_refresh();
 }
 
 /// Puts `text` on the clipboard.

@@ -1,7 +1,7 @@
-//! The icon of a file in lists: the logo of a common language from Simple Icons, vendored in `assets/simple-icons`
-//! (see the README there), or an SF Symbol for its kind, in a system colour that keeps its contrast in every
-//! appearance (E66). Folders have no icon, only the outline view's disclosure triangle, and keep the icon's room so
-//! their names line up with the files'. The icons are decoration: VoiceOver reads the file's name beside them.
+//! The icon of a program or a file in lists: the logo of a common program or language from Simple Icons, vendored in
+//! `assets/simple-icons` (see the README there), or an SF Symbol for its kind, in a system colour that keeps its
+//! contrast in every appearance (E66). Folders have no icon, only the outline view's disclosure triangle, and keep the
+//! icon's room so their names line up with the files'. The icons are decoration: VoiceOver reads the file's name beside them.
 //!
 //! A file's kind follows from its name alone:
 //!
@@ -17,6 +17,7 @@
 
 mod kinds;
 mod logo;
+mod programs;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -30,6 +31,7 @@ use splat_markdown::palette::Rgb;
 
 pub(crate) use kinds::Tint;
 pub use kinds::{Icon, Shape};
+pub use programs::{BROWSER, PROGRAM, REMOTE, SHELL, program_icon, shell_icon};
 
 /// The point size of the symbols, which matches the logos' drawn size.
 const SYMBOL_SIZE: f64 = 12.0;
@@ -75,6 +77,12 @@ pub fn image_scaled(path: &Path, scale: f64) -> Option<Retained<NSImage>> {
     Some(ide_ui_common::util::tinted(&template, &color(icon.tint)))
 }
 
+/// `icon` drawn in its colour at `scale` times its size, for the sidebar's rows and pane bars.
+pub fn icon_image(icon: &Icon, scale: f64) -> Option<Retained<NSImage>> {
+    let template = template_at(icon, scale)?;
+    Some(ide_ui_common::util::tinted(&template, &color(icon.tint)))
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
@@ -83,6 +91,11 @@ fn file_name(path: &Path) -> String {
 /// The icon's shape as a template image.
 pub fn template(icon: &Icon) -> Option<Retained<NSImage>> {
     template_at(icon, 1.0)
+}
+
+/// [`template`] `scale` times as large, for a list whose rows tint it themselves, such as a sidebar's.
+pub fn template_scaled(icon: &Icon, scale: f64) -> Option<Retained<NSImage>> {
+    template_at(icon, scale)
 }
 
 thread_local! {

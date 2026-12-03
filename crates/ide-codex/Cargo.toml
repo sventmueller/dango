@@ -1,6 +1,6 @@
 [package]
 name = "ide-codex"
-version.workspace = true
+version = "1.0.0"
 description = "OpenAI Codex over its app-server protocol (E147): the connection, its management calls and the mapping onto the thread model"
 edition.workspace = true
 rust-version.workspace = true

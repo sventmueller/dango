@@ -13,6 +13,16 @@ impl WindowController {
         self.ivars().folder.search.borrow().clone()
     }
 
+    /// Runs `f` with the folder's tree, if the window shows a folder.
+    pub(in crate::window) fn with_file_tree<T>(&self, f: impl FnOnce(&FileTree) -> T) -> Option<T> {
+        self.ivars().folder.files.borrow().as_ref().map(f)
+    }
+
+    /// The outline view of the folder tree.
+    pub(in crate::window) fn file_tree_view(&self) -> Option<Retained<objc2_app_kit::NSOutlineView>> {
+        self.ivars().folder.files.borrow().as_ref().and_then(FileTree::outline)
+    }
+
     pub(crate) fn tree_rows(&self) -> isize {
         self.ivars()
             .folder

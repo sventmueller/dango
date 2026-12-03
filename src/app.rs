@@ -5,8 +5,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use ide_core::settings::{State, remembered};
-use ide_core::workspaces::{Front, Route, route};
 use ide_process::Supervisor;
+use ide_workspaces::windows::{Front, Route, route};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
@@ -65,7 +65,7 @@ define_class!(
                         if names.iter().any(|name| name == ide_core::settings::keys::HIDDEN_PANELS.declared().name) {
                             back.with(|cx| crate::window::workspaces::symbols_changed(cx));
                         }
-                        crate::editor::settings_changed(&names);
+                        back.with(|cx| crate::editor::settings_changed(cx, &names));
                         interface_size_changed(&names);
                         crate::agent_tab::settings_changed(&names);
                         if let Some(mtm) = MainThreadMarker::new() {
@@ -99,7 +99,7 @@ define_class!(
                 if !crate::quit::agents_may_stop(&cx, self.mtm()) {
                     return NSApplicationTerminateReply::TerminateCancel;
                 }
-                match crate::editor::confirm_quit(&cx, self.mtm(), &quit_again(&cx)) {
+                match crate::editor::confirm_quit(self.mtm(), &quit_again(&cx)) {
                     Answer::Yes => quit(&cx),
                     Answer::No => NSApplicationTerminateReply::TerminateCancel,
                     Answer::Later => NSApplicationTerminateReply::TerminateLater,
@@ -245,6 +245,9 @@ impl AppDelegate {
         context.agent().install_sessions(context.leitstand().tab_sessions());
         crate::leitstand_ui::Orders::install(context.leitstand().back());
         crate::host::TerminalHost::install(context.leitstand().back());
+        crate::window::FilesHost::install(context.leitstand().back());
+        crate::preview::PreviewHost::install(context.leitstand().back());
+        crate::editor::EditorHost::install(context.leitstand().back());
         crate::terminal::keys::watch(&context);
         let views = context.factory_ui().clone();
         context
@@ -252,6 +255,7 @@ impl AppDelegate {
             .listen(move |root| ide_ui_factory::changed(&views, root));
         ide_ui_agent::own_agent::use_secrets(context.secrets().store());
         crate::ci_panel::use_secrets(context.secrets().store());
+        crate::remote::RemoteHost::install(&context, context.leitstand().back(), context.secrets().store());
         let this = Self::alloc(mtm).set_ivars(context);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -301,10 +305,10 @@ fn quit_again(cx: &Rc<AppContext>) -> crate::editor::Again {
     Rc::new(move |written| {
         let Some(mtm) = MainThreadMarker::new() else { return };
         if !written {
-            crate::editor::keep_copies(&cx);
+            crate::editor::keep_copies();
             return reply_to_quit(false);
         }
-        match crate::editor::confirm_quit(&cx, mtm, &quit_again(&cx)) {
+        match crate::editor::confirm_quit(mtm, &quit_again(&cx)) {
             Answer::Yes => {
                 if quit(&cx) == NSApplicationTerminateReply::TerminateNow {
                     reply_to_quit(true);
@@ -324,7 +328,7 @@ fn reply_to_quit(quits: bool) {
 
 /// What a quit waits for before the app ends, on a thread of its own, so the main thread keeps drawing meanwhile.
 struct Quit {
-    copies: crate::editor::recovery::QuitCopies,
+    copies: crate::editor::QuitCopies,
     orders: Box<dyn FnOnce() + Send>,
     /// Answers once the disk lane reached every write queued before the quit; `None` if the lane took no job.
     written: Option<mpsc::Receiver<()>>,
@@ -336,7 +340,7 @@ impl Quit {
     /// Writes down what the next launch puts back and asks everything that runs to end.
     fn begin(cx: &Rc<AppContext>) -> Quit {
         remember_open_projects(cx);
-        let copies = crate::editor::recovery::quit(cx);
+        let copies = crate::editor::quit();
         // Running orders pause with "app ended" before the supervisor ends their builders and gates (E167).
         let orders = cx.leitstand().quit(cx);
         let (done, written) = mpsc::channel();

@@ -7,8 +7,13 @@ mod claude;
 
 pub use claude::MODEL as CLAUDE_MODEL;
 pub mod source;
+mod views;
+
+pub(crate) use views::{AiBox, button};
 
 use ide_git::{CheckedRequest, Place, RequestFinding, RequestScan};
+use objc2::runtime::Sel;
+use objc2::sel;
 use objc2_app_kit::NSAccessibility;
 use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
@@ -102,6 +107,9 @@ impl GitPanel {
                 state.model.staged.len()
             }
         };
+        let Some(ui) = self.ui() else {
+            return self.end();
+        };
         {
             let mut state = self.state();
             state.message.progress = match files {
@@ -111,7 +119,7 @@ impl GitPanel {
             state.message.blocked = None;
             state.message.running = Some(Running {
                 id: run,
-                before: self.ui().message.text(),
+                before: ui.message.text(),
                 cancel: ide_agent::Cancel::new(),
                 received: String::new(),
             });
@@ -237,8 +245,22 @@ impl GitPanel {
                 self.set_problem(Some(Problem::plain(text)));
             }
         }
-        self.update_placeholder();
+        if let Some(ui) = self.ui() {
+            ui.show_placeholder();
+        }
         self.update_message_controls();
+    }
+
+    /// Whether the command `action` of the commit message can run now; `None` for another command. `ready` says that
+    /// nothing else runs.
+    pub(crate) fn can_message(&self, action: Sel, ready: bool) -> Option<bool> {
+        if action == sel!(ideGitMessage:) {
+            Some(ready && self.message_unavailable().is_none())
+        } else if action == sel!(ideGitShowSent:) {
+            Some(self.read().message.sent.is_some())
+        } else {
+            None
+        }
     }
 
     /// Stops the request on its way.
@@ -261,7 +283,7 @@ impl GitPanel {
 
     /// Takes the last change of the message back, a message the model wrote as a whole.
     pub(crate) fn undo_message(&self) {
-        let undo = self.message_undo();
+        let undo = self.composer().undo();
         if undo.canUndo() {
             undo.undo();
         }
@@ -284,7 +306,7 @@ impl GitPanel {
 
     /// The button, its tooltip and the note under the message, as the state is.
     pub(crate) fn update_message_controls(&self) {
-        let ui = self.ui();
+        let Some(ui) = self.ui() else { return };
         let (running, written, sent, blocked) = {
             let state = self.read();
             (
@@ -310,7 +332,8 @@ impl GitPanel {
 
     /// Whether the message waits for a model, during which the user cannot type into it.
     fn set_streaming(&self, on: bool) {
-        let view = &self.ui().message;
+        let Some(ui) = self.ui() else { return };
+        let view = &ui.message;
         let ours: &objc2_app_kit::NSResponder = view;
         if on
             && let Some(window) = view.window()
@@ -325,20 +348,26 @@ impl GitPanel {
     /// Puts `text` into the message without an undo step, as the model's answer streams in.
     fn show_text(&self, text: &str) {
         let applying = self.applying();
-        let undo = self.message_undo();
+        let undo = self.composer().undo();
         undo.disableUndoRegistration();
         let registering = OnDrop::new(|| undo.enableUndoRegistration());
-        self.ui().message.setString(&ns(text));
+        let ui = self.ui();
+        if let Some(ui) = &ui {
+            ui.message.setString(&ns(text));
+        }
         drop(registering);
         drop(applying);
-        self.update_placeholder();
+        if let Some(ui) = &ui {
+            ui.show_placeholder();
+        }
     }
 
     /// Replaces `before` with `text` as one step that undo takes back.
     fn put_text(&self, before: &str, text: &str) {
         self.show_text(before);
         let _applying = self.applying();
-        let view = &self.ui().message;
+        let Some(ui) = self.ui() else { return };
+        let view = &ui.message;
         let range = NSRange::new(0, view.string().length());
         let replacement = ns(text);
         view.breakUndoCoalescing();
@@ -347,7 +376,7 @@ impl GitPanel {
             view.didChangeText();
         }
         view.breakUndoCoalescing();
-        self.message_undo().setActionName(&ns(t("Commit-Nachricht von AI")));
+        self.composer().undo().setActionName(&ns(t("Commit-Nachricht von AI")));
     }
 
     /// Marks the message's changes as the panel's own, not the user's, until the guard drops.

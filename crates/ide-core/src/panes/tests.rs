@@ -697,6 +697,29 @@ fn a_stored_layout_of_version_four_comes_back_as_it_was_stored() {
 }
 
 #[test]
+fn a_layout_of_plain_values_is_read_and_written_alike() {
+    let file: serde_json::Value = serde_json::from_str(STORED).unwrap();
+    let stored: super::layout::Layout<serde_json::Value> = serde_json::from_value(file["tabs"].clone()).unwrap();
+    for window_tab in &stored.tabs {
+        let documents: Vec<serde_json::Value> = window_tab.documents().into_iter().cloned().collect();
+        let mut tree = PaneTree::new();
+        let built = tree.build(&window_tab.root);
+        let mut next = 0;
+        for (id, saved) in &built {
+            let first = next;
+            for _ in &saved.documents {
+                tree.insert(next, Place::Into(*id, None));
+                next += 1;
+            }
+            tree.select(first + saved.selected);
+        }
+        let written = tree.to_layout(&|id: usize| documents.get(id).cloned()).unwrap();
+        assert_eq!(written, window_tab.root);
+    }
+    assert_eq!(serde_json::to_value(&stored).unwrap(), file["tabs"]);
+}
+
+#[test]
 fn a_restored_split_has_its_shapes_shares_and_fronts() {
     let file: serde_json::Value = serde_json::from_str(STORED).unwrap();
     let stored: Layout = serde_json::from_value(file["tabs"].clone()).unwrap();

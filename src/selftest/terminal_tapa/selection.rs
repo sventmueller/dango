@@ -1,6 +1,7 @@
 //! Selecting, copying and pasting: smart selection by double click, copying with formatting, a picture dropped from
 //! elsewhere, the sheet before a multi-line paste, and Secure Keyboard Entry from the app menu.
 
+use ide_terminal::{Foreground, Point};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, msg_send, sel};
@@ -10,7 +11,6 @@ use objc2_app_kit::{
 };
 use objc2_foundation::NSData;
 use splat_i18n::t;
-use term_session::{Foreground, Point};
 
 use super::super::check;
 use super::{
@@ -108,7 +108,7 @@ fn dropped_picture(run: Run) {
     let dropped = view.drop_pasteboard(&pasteboard);
     // SAFETY: `releaseGlobally` takes nothing; objc2 leaves it out because of its name.
     let () = unsafe { msg_send![&*pasteboard, releaseGlobally] };
-    let folder = term_session::paste::default_image_dir();
+    let folder = ide_terminal::paste::default_image_dir();
     let saved = move |view: &TerminalView| {
         typed(view).is_some_and(|line| std::path::Path::new(line.trim().trim_matches('\'')).starts_with(&folder))
     };
@@ -222,25 +222,25 @@ fn secure_entry(run: Run) {
     let (Some(item), Some(delegate)) = (menu_item(mtm, sel!(ideSecureKeyboardEntry:), |_| true), delegate(mtm)) else {
         return stop(&run, "the app menu has Secure Keyboard Entry");
     };
-    let before = term_ui::secure::manual();
+    let before = ide_ui_terminal::secure::manual();
     let choose = || {
         // SAFETY: The app delegate answers the item's action, which takes the item, and validates it with a BOOL.
         let () = unsafe { msg_send![&*delegate, ideSecureKeyboardEntry: &*item] };
         // SAFETY: As above.
         let _: bool = unsafe { msg_send![&*delegate, validateMenuItem: &*item] };
-        (term_ui::secure::manual(), item.state() == NSControlStateValueOn)
+        (ide_ui_terminal::secure::manual(), item.state() == NSControlStateValueOn)
     };
     let switched = choose();
     let back = choose();
-    if term_ui::secure::manual() != before {
-        term_ui::secure::set_manual(before);
+    if ide_ui_terminal::secure::manual() != before {
+        ide_ui_terminal::secure::set_manual(before);
     }
     check(
         "Secure Keyboard Entry from the app menu turns on and off, and its item's tick follows",
         switched == (!before, !before) && back == (before, before),
         format!(
             "{before}, then {switched:?}, then {back:?}; held for a terminal now {}",
-            term_ui::secure::active()
+            ide_ui_terminal::secure::active()
         ),
     );
     super::modes::copy_mode(run);

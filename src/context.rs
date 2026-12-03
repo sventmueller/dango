@@ -16,6 +16,20 @@ use crate::app::AppDelegate;
 use crate::editor::EditorTextView;
 use crate::window::WindowController;
 
+/// The file lists and the documents as they read.
+#[derive(Default)]
+struct FileViews {
+    files: Rc<ide_ui_files::State>,
+    previews: Rc<ide_ui_preview::State>,
+}
+
+/// The stored secrets and the machines of the remote workspaces (E25), which sign in with them.
+#[derive(Default)]
+struct Access {
+    secrets: Secrets,
+    remotes: ide_ui_remote::Remotes,
+}
+
 /// The app's open objects, running work and state.
 #[derive(Default)]
 pub(crate) struct AppContext {
@@ -25,15 +39,13 @@ pub(crate) struct AppContext {
     navigation: crate::navigation::Navigation,
     new_tab_menu: crate::window::NewTabMenu,
     agent_choices: crate::window::AgentChoicesCache,
-    activities: crate::activity::Activities,
+    activity: Rc<ide_ui_activity::State>,
     settings: crate::settings::SettingsState,
     /// The user's shortcuts as the menus were built with them.
     keymap: RefCell<ide_core::keymap::Keymap>,
-    /// The editors of every window.
-    editors: Registry<Weak<EditorTextView>>,
-    editor: crate::editor::EditorState,
-    predictions: crate::editor::predict::Predictions,
-    previews: crate::preview::Previews,
+    /// The editors of every window, with what they share.
+    editor: Rc<ide_ui_editor::State>,
+    file_views: FileViews,
     site_previews: crate::site_preview::SitePreviews,
     settings_sync: crate::settings_sync::SettingsSync,
     tests_panels: Registry<Retained<crate::tests_panel::TestsPanel>>,
@@ -51,7 +63,7 @@ pub(crate) struct AppContext {
     factory_ui: Rc<ide_ui_factory::State>,
     debug_rotors: crate::debug::Rotors,
     browser: Rc<ide_ui_browser::State>,
-    secrets: Secrets,
+    access: Access,
     leitstand: crate::leitstand::Leitstand,
     feedback: crate::feedback::Opened,
     early_opens: crate::app::EarlyOpens,
@@ -95,8 +107,8 @@ impl AppContext {
         &self.agent_choices
     }
 
-    pub(crate) fn activities(&self) -> &crate::activity::Activities {
-        &self.activities
+    pub(crate) fn activity(&self) -> &Rc<ide_ui_activity::State> {
+        &self.activity
     }
 
     pub(crate) fn settings(&self) -> &crate::settings::SettingsState {
@@ -108,19 +120,19 @@ impl AppContext {
     }
 
     pub(crate) fn editors(&self) -> &Registry<Weak<EditorTextView>> {
-        &self.editors
+        self.editor.editors()
     }
 
-    pub(crate) fn editor(&self) -> &crate::editor::EditorState {
+    pub(crate) fn editor(&self) -> &Rc<ide_ui_editor::State> {
         &self.editor
     }
 
-    pub(crate) fn predictions(&self) -> &crate::editor::predict::Predictions {
-        &self.predictions
+    pub(crate) fn previews(&self) -> &Rc<ide_ui_preview::State> {
+        &self.file_views.previews
     }
 
-    pub(crate) fn previews(&self) -> &crate::preview::Previews {
-        &self.previews
+    pub(crate) fn files(&self) -> &Rc<ide_ui_files::State> {
+        &self.file_views.files
     }
 
     pub(crate) fn site_previews(&self) -> &crate::site_preview::SitePreviews {
@@ -192,7 +204,7 @@ impl AppContext {
     }
 
     pub(crate) fn secrets(&self) -> &Secrets {
-        &self.secrets
+        &self.access.secrets
     }
 
     pub(crate) fn leitstand(&self) -> &crate::leitstand::Leitstand {
@@ -205,6 +217,10 @@ impl AppContext {
 
     pub(crate) fn early_opens(&self) -> &crate::app::EarlyOpens {
         &self.early_opens
+    }
+
+    pub(crate) fn remotes(&self) -> &ide_ui_remote::Remotes {
+        &self.access.remotes
     }
 
     #[cfg(feature = "dictation")]

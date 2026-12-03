@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "A módosítások azonnal érvénybe lépnek.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP-n keresztül nem lehet bejelentkezni egy szerverre.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP-n keresztül nem lehet újracsatlakoztatni egy szervert.";
+"Eigener Agent" = "Beépített ügynök";

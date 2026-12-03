@@ -17,7 +17,7 @@ ide-document.workspace = true
 ide-lsp.workspace = true
 ide-net.workspace = true
 ide-process.workspace = true
-ide-project.workspace = true
+ide-project = { workspace = true, features = ["prettier"] }
 ide-ui-common.workspace = true
 splat-i18n.workspace = true
 splat-markdown.workspace = true

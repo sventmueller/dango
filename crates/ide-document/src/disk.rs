@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use splat_file_state::{Encoding, FileFormat, Fingerprint, Stamp};
 
+use crate::store::Checksum;
+
 /// The largest file a document opens.
 pub(crate) const MAX_FILE_BYTES: u64 = 512 << 20;
 
@@ -25,6 +27,10 @@ pub enum ReadOnly {
     Undecodable,
     /// The file allows no one to write it.
     Protected,
+    /// The file is in the copy of a remote workspace (E207), and no way to its server is open.
+    Copy,
+    /// The file is in the copy of a remote workspace and allows no one to write it there.
+    ProtectedThere,
     /// The user asked for it.
     Requested,
 }
@@ -33,6 +39,11 @@ impl ReadOnly {
     /// Whether the text shown differs from the file, so that no save may write it.
     pub(crate) fn is_lossy(self) -> bool {
         matches!(self, ReadOnly::Binary | ReadOnly::Undecodable)
+    }
+
+    /// Whether the file's permissions say so, here or on the server, rather than its content or the user.
+    pub(crate) fn is_permission(self) -> bool {
+        matches!(self, ReadOnly::Protected | ReadOnly::Copy | ReadOnly::ProtectedThere)
     }
 }
 
@@ -50,6 +61,10 @@ pub struct FileContent {
     pub(crate) stamp: Stamp,
     /// The fingerprint of the bytes read.
     pub(crate) fingerprint: Fingerprint,
+    /// The SHA-256 of the bytes read, which a server compares with its file before a save replaces it (E211).
+    pub(crate) checksum: Checksum,
+    /// The file is in the copy of a remote workspace, written on its server (E207).
+    pub(crate) copy: bool,
 }
 
 impl FileContent {
@@ -82,14 +97,18 @@ impl FileContent {
             let settled =
                 stamp_of(&before) == stamp_of(&after) && u64::try_from(bytes.len()).is_ok_and(|len| len == after.len());
             if settled || tries == 3 {
-                return Ok(FileContent::decode(bytes, stamp_of(&after), is_protected(&after)));
+                let (protected, copy) = protection(path, &after);
+                let mut content = FileContent::decode(bytes, stamp_of(&after), protected);
+                content.copy = copy;
+                return Ok(content);
             }
         }
     }
 
     /// The content of a file that holds `bytes`.
-    pub(crate) fn decode(bytes: Vec<u8>, stamp: Stamp, protected: bool) -> FileContent {
+    pub(crate) fn decode(bytes: Vec<u8>, stamp: Stamp, protected: Option<ReadOnly>) -> FileContent {
         let fingerprint = Fingerprint::of(&bytes);
+        let checksum = Checksum::of(&bytes);
         let wide = bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF");
         let binary = !wide && bytes[..bytes.len().min(BINARY_PROBE)].contains(&0);
         let kept = (wide || std::str::from_utf8(&bytes).is_err()).then(|| bytes.clone());
@@ -113,15 +132,15 @@ impl FileContent {
                 )
             }
         };
-        let read_only = lossy
-            .or(binary.then_some(ReadOnly::Binary))
-            .or(protected.then_some(ReadOnly::Protected));
+        let read_only = lossy.or(binary.then_some(ReadOnly::Binary)).or(protected);
         FileContent {
             text,
             format,
             read_only,
             stamp,
             fingerprint,
+            checksum,
+            copy: false,
         }
     }
 }
@@ -142,8 +161,18 @@ fn stamp_of(meta: &Metadata) -> Stamp {
         .map_or(Stamp::UNREACHABLE, |modified| Stamp::new(modified, meta.len()))
 }
 
-fn is_protected(meta: &Metadata) -> bool {
-    meta.permissions().mode() & 0o222 == 0
+/// Why the permissions of the file at `path`, read as `meta`, keep it from being written, if they do, and whether it
+/// is in a remote workspace's copy: such a file is read-only here, is written on the server, and says by its mark
+/// whether it may be there.
+fn protection(path: &Path, meta: &Metadata) -> (Option<ReadOnly>, bool) {
+    if meta.permissions().mode() & 0o222 != 0 {
+        return (None, false);
+    }
+    match ide_core::copy_mark::writable_there(path) {
+        Some(true) => (None, true),
+        Some(false) => (Some(ReadOnly::ProtectedThere), true),
+        None => (Some(ReadOnly::Protected), false),
+    }
 }
 
 /// What tells two paths to one file apart from two files: on a volume that ignores case, through symbolic or hard
@@ -278,7 +307,7 @@ pub(crate) mod tests {
     pub(crate) use ide_core::testing::scratch;
 
     fn content(bytes: &[u8]) -> FileContent {
-        FileContent::decode(bytes.to_vec(), Stamp::UNREACHABLE, false)
+        FileContent::decode(bytes.to_vec(), Stamp::UNREACHABLE, None)
     }
 
     #[test]

@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "Changes apply at once.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP offers no sign-in to a server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP cannot reconnect a server.";
+"Eigener Agent" = "Own Agent";

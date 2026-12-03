@@ -134,6 +134,9 @@ fn continued(inner: &Arc<Inner>, body: &Value) {
 }
 
 fn run_in_terminal(inner: &Arc<Inner>, arguments: &Value, responder: Responder) {
+    if inner.there.is_some() {
+        return responder.fail(Refusal::Unsupported);
+    }
     let args: Vec<String> = arguments
         .get("args")
         .and_then(Value::as_array)
@@ -187,10 +190,10 @@ fn is_variable_name(name: &str) -> bool {
 
 /// Starts the session the adapter asks for beneath this one, on a connection of its own to the same adapter.
 fn start_child(inner: &Arc<Inner>, arguments: &Value, responder: Responder) {
-    let port = match inner.lock().reach {
-        Reach::Port(port) => port,
-        Reach::Single => return responder.fail(Refusal::SingleConnection),
-    };
+    let reach = inner.lock().reach.clone();
+    if matches!(reach, Reach::Single) {
+        return responder.fail(Refusal::SingleConnection);
+    }
     let request = match arguments.get("request").and_then(Value::as_str) {
         Some("attach") => Request::Attach,
         _ => Request::Launch,
@@ -217,15 +220,23 @@ fn start_child(inner: &Arc<Inner>, arguments: &Value, responder: Responder) {
         let adapter = inner.lock().adapter;
         move || adapter.is_none_or(|id| supervisor.wait(id, std::time::Duration::ZERO).is_none())
     };
-    let stream = match start::dial(port, alive).and_then(|s| Ok((s.try_clone()?, s))) {
+    let streams: std::io::Result<super::there::Streams> = match &reach {
+        Reach::Port(port) => {
+            start::dial(*port, alive).and_then(|s| Ok((Box::new(s.try_clone()?) as _, Box::new(s) as _)))
+        }
+        Reach::There(socket) => super::there::dial(inner, socket),
+        Reach::Single => return responder.fail(Refusal::SingleConnection),
+    };
+    let stream = match streams {
         Ok(streams) => streams,
         Err(error) => return responder.fail(Refusal::Child(error)),
     };
-    let adapter = Adapter::streams(inner.kind, &inner.label, stream.0, stream.1);
+    let mut adapter = Adapter::streams(inner.kind, &inner.label, stream.0, stream.1);
+    adapter.there = inner.there.clone();
     let setup = inner.lock().setup.clone();
     match Session::begin(&inner.supervisor, adapter, config, setup, inner.sink.clone()) {
         Ok(child) => {
-            child.inner().lock().reach = Reach::Port(port);
+            child.inner().lock().reach = reach;
             responder.ok(Value::Null);
             inner.lock().children.push(child.clone());
             inner.emit(Event::Child(child));

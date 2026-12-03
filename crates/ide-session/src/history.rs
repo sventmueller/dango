@@ -159,7 +159,7 @@ const RETRY: Duration = Duration::from_secs(1);
 pub fn rebuild_remote(thread: Thread, cwd: &Path, session: &str, patience: Duration) -> Option<Thread> {
     let started = Instant::now();
     let transcript = loop {
-        match term_remote::claude_transcript(cwd, session) {
+        match ide_remote::claude_transcript(cwd, session) {
             Ok(found) => break found?,
             Err(_) if started.elapsed() < patience => std::thread::sleep(RETRY),
             Err(error) => {

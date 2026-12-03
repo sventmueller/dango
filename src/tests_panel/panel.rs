@@ -29,6 +29,7 @@ use super::run::{self, Running};
 use crate::util::{FlagGuard, guarded, main_after, main_soon, ns, set_action};
 
 mod poll;
+mod there;
 
 /// How often a running tool's output is read again.
 const POLL: Duration = Duration::from_millis(300);
@@ -39,6 +40,8 @@ pub(crate) struct PanelIvars {
     id: u64,
     window: WindowId,
     root: PathBuf,
+    /// The remote workspace whose copy `root` is; its tests run on its server (E216).
+    remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
     pub(super) board: RefCell<Board>,
     /// The tools found, each with the folder it runs in.
     tools: RefCell<Vec<(Tool, PathBuf)>>,
@@ -201,11 +204,18 @@ define_class!(
 
 impl TestsPanel {
     /// The panel `id` of the window `window` for the folder `root`.
-    pub(crate) fn new(mtm: MainThreadMarker, id: u64, window: WindowId, root: PathBuf) -> Retained<TestsPanel> {
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        id: u64,
+        window: WindowId,
+        root: PathBuf,
+        remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
+    ) -> Retained<TestsPanel> {
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
             id,
             window,
             root,
+            remote,
             board: RefCell::new(Board::default()),
             tools: RefCell::new(Vec::new()),
             runs: RefCell::new(Vec::new()),
@@ -385,13 +395,15 @@ impl TestsPanel {
     }
 
     fn scratch(&self) -> PathBuf {
+        if let Some(remote) = &self.ivars().remote {
+            return PathBuf::from(remote.mirror().scratch_there());
+        }
         std::env::temp_dir().join(format!("dango-tests-{}", self.window().get()))
     }
 
     /// Runs `scope` with `tool`.
     pub(crate) fn run(&self, tool: Tool, scope: Scope) {
-        if !crate::project::is_trusted(self.root()) {
-            self.say(t("Tests nur in vertrauten Ordnern"));
+        if !self.may_run(true) {
             return;
         }
         let command = tool.run(&self.folder(tool), &scope, Some(&self.scratch()));

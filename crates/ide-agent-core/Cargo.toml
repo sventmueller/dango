@@ -1,6 +1,6 @@
 [package]
 name = "ide-agent-core"
-version.workspace = true
+version = "1.0.0"
 description = "What the four agent sessions share: the session trait the driver calls, the lifecycle of an agent's process, events and answers, and the helpers each protocol needs alike"
 edition.workspace = true
 rust-version.workspace = true

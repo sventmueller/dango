@@ -1,0 +1,20 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Agent" = "Πράκτορας";
+"Agent-Befehl" = "Εντολή πράκτορα";
+"Aktivität" = "Δραστηριότητα";
+"Debug-Adapter" = "Προσαρμογέας αποσφαλμάτωσης";
+"Dev-Server" = "Διακομιστής ανάπτυξης";
+"Gerade läuft nichts." = "Δεν εκτελείται τίποτα αυτήν τη στιγμή.";
+"Git" = "Git";
+"Prüfstation" = "Πύλη ελέγχου";
+"Sprachserver" = "Διακομιστής γλώσσας";
+"Stopp" = "Διακοπή";
+"Terminal" = "Τερματικό";
+"Test" = "Δοκιμή";
+"Was gerade läuft: {}" = "Τι εκτελείται τώρα: {}";
+"Werkzeug" = "Εργαλείο";
+"Zeigen" = "Εμφάνιση";
+"{} h" = "{} ώ.";
+"{} min" = "{} λεπ.";
+"{} s" = "{} δευτ.";
+"{} · {} · PID {}" = "{} · {} · PID {}";

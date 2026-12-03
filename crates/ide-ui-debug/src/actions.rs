@@ -1,6 +1,6 @@
 //! What the panel's controls, checkboxes, menus and fields do, and how the panel shows the model again afterwards.
 
-use ide_ui_common::workspace_host::{Notices, Trust};
+use ide_ui_common::workspace_host::Notices;
 use std::path::Path;
 
 use ide_ui_common::util::FlagGuard;
@@ -177,7 +177,7 @@ impl DebugPanel {
         let model = self.read();
         let detaches = super::model::stops_by_detaching(&model);
         ui.enable_controls(&|command| model.can(command), detaches);
-        let trusted = self.controller().is_some_and(|c| c.is_trusted());
+        let trusted = crate::there::Place::of(self).allowed();
         ui.untrusted.setHidden(trusted);
         ui.start.setEnabled(
             trusted

@@ -18,8 +18,9 @@ use objc2_foundation::{NSArray, NSNumber, NSNumberFormatter, NSNumberFormatterSt
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
+use crate::dictation as stored;
 use crate::util::{guarded, label, ns, set_action};
-use ide_ui_dictation::{self as dictation, FnState, PROVIDERS, choices};
+use ide_ui_dictation::{self as dictation, FnState, PROVIDERS};
 
 /// Tags of the transcription menu: an online model's index in `OnlineModel::ALL` above the first, a local one's in
 /// `LocalModel::ALL` above the second.
@@ -74,7 +75,7 @@ define_class!(
             guarded((), || {
                 let take = tag_of(sender) == Some(1);
                 let mut settings = ide_core::settings::Settings::load_user();
-                if let Err(error) = choices::answer_offer(&mut settings, &dictation::lowspeak_choices(), take) {
+                if let Err(error) = stored::answer_offer(&mut settings, &dictation::lowspeak_choices(), take) {
                     crate::diag::report("settings", error);
                 }
                 self.reload();
@@ -107,7 +108,7 @@ define_class!(
                     return;
                 }
                 let weak = Weak::from(self);
-                dictation::download(choices::current().settings.local_model, move || {
+                dictation::download(stored::current().settings.local_model, move || {
                     if let Some(settings) = weak.load() {
                         settings.reload();
                     }
@@ -188,7 +189,7 @@ define_class!(
                     .and_then(|s| s.downcast_ref::<NSButton>())
                     .is_some_and(|b| b.state() == NSControlStateValueOn);
                 let mut settings = ide_core::settings::Settings::load_user();
-                if let Err(error) = settings.set(&dictation::DICTATE_WITH_FN, &on) {
+                if let Err(error) = settings.set(&stored::DICTATE_WITH_FN, &on) {
                     crate::diag::report("settings", error);
                 }
                 dictation::fn_setting_changed(on);
@@ -256,7 +257,7 @@ impl DictationSettings {
 
     /// Changes the app's dictation choices with `change`, writes them and shows them.
     fn change(&self, change: impl FnOnce(&mut Choices)) {
-        if let Err(error) = choices::change(change) {
+        if let Err(error) = stored::change(change) {
             crate::diag::report("settings", error);
         }
         self.reload();
@@ -357,14 +358,14 @@ impl DictationSettings {
         let Some(views) = self.ivars().views.get() else { return };
         let texts = dictation::lowspeak_texts();
         let settings = ide_core::settings::Settings::load_user();
-        let offer = choices::lowspeak_offer(&settings, &dictation::lowspeak_choices());
+        let offer = stored::lowspeak_offer(&settings, &dictation::lowspeak_choices());
         for row in OFFER_ROWS {
             views.grid.rowAtIndex(tag(row)).setHidden(!offer);
         }
         views.offer.setStringValue(&ns(t(
             "Lowspeak hat eigene Einstellungen für das Diktat. Möchtest du sie übernehmen?",
         )));
-        let current = choices::in_settings(&settings);
+        let current = stored::in_settings(&settings);
         show_transcription(views, texts, &current);
         show_download(views, texts, &current);
         select_tag(
@@ -387,9 +388,39 @@ impl DictationSettings {
                     .setObjectValue(Some(&NSArray::from_retained_slice(&terms)))
             };
         }
-        show_keys(views);
+        self.show_keys(views);
         show_fn(views);
         super::fit(super::DICTATION_TAB);
+    }
+
+    /// Where each provider's key is; asking the keychain, which may ask the user first, never waits.
+    fn show_keys(&self, views: &Views) {
+        for (provider, row) in PROVIDERS.iter().zip(&views.keys) {
+            let name = provider.display_name();
+            let loading = dictation::key_loading(*provider);
+            if loading {
+                let weak = Weak::from(self);
+                dictation::when_key_loaded(*provider, move || {
+                    if let Some(settings) = weak.load() {
+                        settings.reload();
+                    }
+                });
+            }
+            let has = !loading && dictation::has_key(*provider);
+            let (line, action) = if loading {
+                (tf("{}: wird aus dem Schlüsselbund geladen …", &[name]), t("Ändern …"))
+            } else if has {
+                (tf("{}: im Schlüsselbund", &[name]), t("Ändern …"))
+            } else if dictation::lowspeak_has_key(*provider) {
+                (tf("{}: in Lowspeak", &[name]), t("Schlüssel übernehmen …"))
+            } else {
+                (tf("{}: kein Schlüssel", &[name]), t("Eingeben …"))
+            };
+            row.state.setStringValue(&ns(&line));
+            row.change.setTitle(&ns(action));
+            row.change.setEnabled(!loading);
+            row.remove.setEnabled(has);
+        }
     }
 }
 
@@ -543,23 +574,6 @@ fn show_microphones(views: &Views, texts: &Texts, current: &Choices) -> Vec<(Str
         .microphone
         .selectItemWithTag(chosen.and_then(|i| isize::try_from(i).ok()).unwrap_or(-1));
     listed
-}
-
-fn show_keys(views: &Views) {
-    for (provider, row) in PROVIDERS.iter().zip(&views.keys) {
-        let name = provider.display_name();
-        let has = dictation::has_key(*provider);
-        let (line, action) = if has {
-            (tf("{}: im Schlüsselbund", &[name]), t("Ändern …"))
-        } else if dictation::lowspeak_has_key(*provider) {
-            (tf("{}: in Lowspeak", &[name]), t("Schlüssel übernehmen …"))
-        } else {
-            (tf("{}: kein Schlüssel", &[name]), t("Eingeben …"))
-        };
-        row.state.setStringValue(&ns(&line));
-        row.change.setTitle(&ns(action));
-        row.remove.setEnabled(has);
-    }
 }
 
 fn show_fn(views: &Views) {

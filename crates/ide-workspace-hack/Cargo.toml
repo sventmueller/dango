@@ -1,6 +1,6 @@
 [package]
 name = "ide-workspace-hack"
-version.workspace = true
+version = "1.0.0"
 description = "One feature set per shared dependency, so building a single crate reuses the workspace's builds (E194)"
 edition.workspace = true
 rust-version.workspace = true
@@ -54,7 +54,6 @@ simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
 smallvec = { version = "1", default-features = false, features = ["const_new"] }
 toml_datetime = { version = "1", features = ["serde"] }
-toml_edit = { version = "0.25", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 ureq = { version = "3", features = ["platform-verifier"] }
@@ -106,7 +105,6 @@ smallvec = { version = "1", default-features = false, features = ["const_new"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 toml_datetime = { version = "1", features = ["serde"] }
-toml_edit = { version = "0.25", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 ureq = { version = "3", features = ["platform-verifier"] }

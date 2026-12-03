@@ -37,6 +37,16 @@ pub trait Host {
     /// Runs the shell command `line` in a new terminal tab of `window` in `cwd`; `then` gets the shell's process id,
     /// or `None` when the terminal did not start.
     fn open_running(&self, window: WorkspaceId, cwd: &Path, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>);
+    /// The server of the remote workspace whose copy `root` is, where its programs are debugged (E216); `None` for a
+    /// folder of this Mac.
+    fn server(&self, root: &Path) -> Option<std::sync::Arc<dyn ide_dap::There>>;
+    /// Whether the remote workspace whose copy `root` is may run programs on its server (E209); `None` for a folder
+    /// of this Mac.
+    fn runs_there(&self, root: &Path) -> Option<bool>;
+    /// Asks whether the remote workspace whose copy `root` is may run programs on its server.
+    fn ask_run_there(&self, root: &Path);
+    /// A program of the remote workspace whose copy `root` is ran there and may have changed its files (E210).
+    fn ran_there(&self, root: &Path);
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();

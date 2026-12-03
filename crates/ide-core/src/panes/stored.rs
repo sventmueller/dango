@@ -1,17 +1,16 @@
-//! The tree as the layout file keeps it, layout version 4 (E145), and back: the parts with their shares and the
-//! documents of each pane with the one in front.
+//! The tree as [`layout`] keeps it and the layout file has it since version 4 (E145), and back: the parts with their
+//! shares and the documents of each pane with the one in front.
 
-use super::{Node, PaneId, PaneTree, Split};
-use crate::layout;
+use super::{Node, PaneId, PaneTree, Split, layout};
 
 impl<D: Copy + Eq> PaneTree<D> {
     /// The tree as the layout file keeps it, `reopen` saying how each document opens again; a preview's pane keeps
     /// nothing, as a preview opens with its document. None without a document that opens again.
-    pub fn to_layout(&self, reopen: &dyn Fn(D) -> Option<layout::Tab>) -> Option<layout::Node> {
+    pub fn to_layout<T>(&self, reopen: &dyn Fn(D) -> Option<T>) -> Option<layout::Node<T>> {
         self.stored(&self.root, reopen).normalised()
     }
 
-    fn stored(&self, node: &Node, reopen: &dyn Fn(D) -> Option<layout::Tab>) -> layout::Node {
+    fn stored<T>(&self, node: &Node, reopen: &dyn Fn(D) -> Option<T>) -> layout::Node<T> {
         match node {
             Node::Pane(id) => {
                 let mut documents = Vec::new();
@@ -38,9 +37,10 @@ impl<D: Copy + Eq> PaneTree<D> {
     }
 
     /// Divides the tree, which holds one empty pane, as `layout` says: a lone pane keeps the one there is, a split
-    /// gets new panes numbered from 1 in reading order, the first of them active. Each pane, empty, with the stored pane whose documents it is to show;
-    /// none for a tree that holds more than one empty pane or a layout without a pane.
-    pub fn build<'a>(&mut self, layout: &'a layout::Node) -> Vec<(PaneId, &'a layout::Pane)> {
+    /// gets new panes numbered from 1 in reading order, the first of them active. Each pane, empty, with the stored
+    /// pane whose documents it is to show; none for a tree that holds more than one empty pane or a layout without a
+    /// pane.
+    pub fn build<'a, T>(&mut self, layout: &'a layout::Node<T>) -> Vec<(PaneId, &'a layout::Pane<T>)> {
         if self.panes.len() != 1 || !self.is_empty() || layout.panes().is_empty() {
             return Vec::new();
         }
@@ -60,7 +60,11 @@ impl<D: Copy + Eq> PaneTree<D> {
         panes
     }
 
-    fn build_node<'a>(&mut self, layout: &'a layout::Node, panes: &mut Vec<(PaneId, &'a layout::Pane)>) -> Node {
+    fn build_node<'a, T>(
+        &mut self,
+        layout: &'a layout::Node<T>,
+        panes: &mut Vec<(PaneId, &'a layout::Pane<T>)>,
+    ) -> Node {
         match layout {
             layout::Node::Pane(saved) => {
                 let id = self.new_pane();

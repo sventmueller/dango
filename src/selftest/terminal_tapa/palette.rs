@@ -7,12 +7,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use ide_core::Cancel;
+use ide_ui_terminal::palette::{self, Entry, Group, ResultIcon};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{msg_send, sel};
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString, NSTextView, NSView, NSWindow};
 use objc2_foundation::NSString;
-use term_ui::palette::{self, Entry, Group, ResultIcon};
 
 use super::super::{check, helpers};
 use super::{Run, end, find_view, inspect, pasted_text, stop};

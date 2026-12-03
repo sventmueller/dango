@@ -119,7 +119,7 @@ fn prepare() -> Result<Stubs, String> {
 fn repository(folder: &Path, url: &str, stub: &Stub) -> Result<PathBuf, String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
         &format!("[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n[remote \"origin\"]\n\turl = {url}\n"),

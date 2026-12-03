@@ -80,7 +80,7 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
         return;
     };
     with_cookie(mtm, port, &secret, move || {
-        ide_ui_browser::open_tab(mtm, window, Some(&url))
+        let _ = ide_ui_browser::open_tab(mtm, window, Some(&url));
     });
 }
 

@@ -38,9 +38,11 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
-pub(crate) const WITH_WORKSPACES: [&str; 6] = [
+pub(crate) const WITH_WORKSPACES: [&str; 8] = [
     "memory",
     "probe",
+    "remote",
+    "remote-offline",
     "settings-general",
     "workspaces",
     "workspaces-restore",
@@ -180,6 +182,14 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         alone: true,
         ..plain("workspaces-full-screen", workspaces_full_screen::run)
     },
+    // Only against a machine `IDE_REMOTE_TARGET` names, which the runner never has by itself (E218); the second launch
+    // may install vtsls with npm.
+    Scenario {
+        offline: false,
+        limit: Duration::from_secs(720),
+        ..launched("remote", remote::run, Launches::Quit)
+    },
+    plain("remote-offline", remote_offline::run),
     plain("quit", quit::run),
     plain("stored-rules", stored_rules::run),
     plain("preview", preview::run),

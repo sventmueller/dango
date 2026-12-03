@@ -1,0 +1,13 @@
+/* French interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Annuler";
+"Alle einklappen" = "Tout replier";
+"Daneben öffnen" = "Ouvrir à côté";
+"Darunter öffnen" = "Ouvrir en dessous";
+"Dateien" = "Fichiers";
+"Im Bereich {}: {}" = "Dans la zone {} : {}";
+"In neuem Tab öffnen" = "Ouvrir dans un nouvel onglet";
+"Leerer Bereich" = "Zone vide";
+"Neue Datei …" = "Nouveau fichier…";
+"Neuer Ordner …" = "Nouveau dossier…";
+"OK" = "OK";
+"Löschen" = "Supprimer";

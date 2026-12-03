@@ -31,7 +31,7 @@ fn repository(name: &str, files: &[(&str, &str)]) -> (Scratch, Repository) {
 
 /// Commits everything in `tree`'s worktree with `message` and returns the commit.
 fn commit_in(scratch: &Scratch, tree: &ThreadTree, message: &str) -> CommitId {
-    let copy = scratch.git().discover(&tree.path).unwrap();
+    let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     copy.stage_all().unwrap();
     copy.commit(message, CommitOptions::default()).unwrap()
 }
@@ -129,7 +129,7 @@ fn an_order_is_taken_over_into_its_base_only_once_it_contains_the_base() {
     let ahead = refused(order::take_over(&repository, &tree, &accepted));
     assert!(matches!(ahead, Refusal::BaseAhead { .. }), "{ahead:?}");
 
-    let copy = scratch.git().discover(&tree.path).unwrap();
+    let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     let BaseMerge::Merged(merged) = order::merge_base(&copy, &tree).unwrap() else {
         panic!("the base should come in")
     };
@@ -166,7 +166,7 @@ fn merging_the_base_into_an_order_reports_its_conflicts() {
     write(&root, "a.txt", "the user's line\n");
     scratch.raw(&root, &["commit", "--quiet", "-am", "user"]);
 
-    let copy = scratch.git().discover(&tree.path).unwrap();
+    let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     assert_eq!(
         order::merge_base(&copy, &tree).unwrap(),
         BaseMerge::Conflicts(vec![PathBuf::from("a.txt")])
@@ -202,7 +202,7 @@ fn the_full_diff_tells_whitespace_and_binary_bytes_and_survives_an_unrelated_bas
     write(&root, "b.txt", "the user changed another file\n");
     scratch.raw(&root, &["commit", "--quiet", "-am", "user"]);
     let new_base = repository.head().unwrap().unwrap();
-    let copy = scratch.git().discover(&tree.path).unwrap();
+    let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     let BaseMerge::Merged(merged) = order::merge_base(&copy, &tree).unwrap() else {
         panic!("the base should come in")
     };
@@ -292,7 +292,7 @@ fn an_order_goes_with_its_checkpoints_also_once_its_folder_is_gone() {
         .unwrap();
 
     let tree = order_tree(&repository, "First", None);
-    let copy = scratch.git().discover(&tree.path).unwrap();
+    let copy = scratch.git().discover(&tree.path, ide_git::Policy::Trusted).unwrap();
     Checkpoints::for_repository(&copy)
         .create(&builder, "turn", &[])
         .unwrap();
@@ -306,7 +306,7 @@ fn an_order_goes_with_its_checkpoints_also_once_its_folder_is_gone() {
     assert_eq!(checkpoint_threads(&repository), ["someone-else"]);
 
     let crashed = order_tree(&repository, "Second", None);
-    let copy = scratch.git().discover(&crashed.path).unwrap();
+    let copy = scratch.git().discover(&crashed.path, ide_git::Policy::Trusted).unwrap();
     Checkpoints::for_repository(&copy)
         .create(&builder, "turn", &[])
         .unwrap();

@@ -73,6 +73,10 @@ pub trait Host {
     fn remember_claude_rules(&self, cwd: &Path);
     /// A session finished a turn in `cwd`, which may be a worktree whose changes the Git state reads then.
     fn turn_ended(&self, workspace: WorkspaceId, cwd: &Path);
+    /// A tool of a session in `cwd` that may change files ended, such as an edit or a command.
+    fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path) {
+        let _ = (workspace, cwd);
+    }
     /// The user trusts `workspace`, whose agent tab works in `folder`.
     fn trust(&self, workspace: WorkspaceId, folder: &Path);
     /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
@@ -146,6 +150,13 @@ pub trait Host {
     /// The app's one git, once the login shell's environment is known; waits for it, so worker threads only.
     #[cfg(feature = "checkpoints")]
     fn git(&self) -> Option<ide_git::Git>;
+    /// The server git runs on for `folder` when it is in a remote workspace's copy, so that its checkpoints are taken
+    /// there (phase 16 stage 7a); `None` for a folder of this Mac. Main thread only.
+    #[cfg(feature = "checkpoints")]
+    fn git_server(&self, folder: &Path) -> Option<Arc<dyn ide_git::Server>> {
+        let _ = folder;
+        None
+    }
     /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint (I6).
     #[cfg(feature = "checkpoints")]
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;

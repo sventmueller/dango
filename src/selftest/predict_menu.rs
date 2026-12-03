@@ -142,10 +142,7 @@ fn settings_button(view: Option<Retained<EditorTextView>>) {
         "",
     );
     let mut settings = ide_core::settings::Settings::load_user();
-    let remote = model::Local {
-        url: "http://192.0.2.1:11434".into(),
-        model: "qwen2.5-coder:1.5b".into(),
-    };
+    let remote = model::Local::new("http://192.0.2.1:11434", "qwen2.5-coder:1.5b");
     let stored = settings
         .set(&model::PROVIDER, &model::Choice::Ollama)
         .and_then(|()| settings.set(&model::OLLAMA, &remote));

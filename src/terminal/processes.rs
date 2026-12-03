@@ -12,7 +12,7 @@ use ide_process::tool::Helper;
 /// The programs of the suggestions, run as the app runs its helpers.
 pub(crate) struct Programs;
 
-impl term_suggest::Programs for Programs {
+impl ide_suggest::Programs for Programs {
     fn path(&self) -> Option<OsString> {
         path_in(crate::environment::get()?)
     }

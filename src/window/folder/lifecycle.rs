@@ -7,6 +7,8 @@ use std::rc::Rc;
 
 use objc2::DefinedClass;
 
+use ide_ui_common::workbench::Panel;
+
 use crate::context::AppContext;
 use crate::window::{WindowController, WindowId};
 
@@ -18,6 +20,8 @@ struct Part {
     trust_changed: fn(&Rc<AppContext>, &Path),
     /// The window's folder closes, because the window closes or shows another folder; it still reports the old root.
     closed: fn(&WindowController),
+    /// Whether it attaches to a remote workspace, which has no files on this Mac yet (E215).
+    remote: bool,
 }
 
 impl Part {
@@ -25,22 +29,41 @@ impl Part {
         attached: |_| {},
         trust_changed: |_, _| {},
         closed: |_| {},
+        remote: false,
     };
+}
+
+/// Builds the Git panel of the window's folder and puts it in its place.
+fn attach_git(controller: &WindowController) {
+    ide_ui_git::detach(controller.context().git(), controller);
+    if let Some(page) = ide_ui_git::panel_view(controller) {
+        controller.set_panel_page(Panel::Git, &page);
+    }
+    if let Some(buttons) = ide_ui_git::panel_accessory(controller) {
+        controller.set_panel_accessory(Panel::Git, &buttons);
+    }
 }
 
 const PARTS: &[Part] = &[
     Part {
-        attached: ide_ui_git::attach,
-        trust_changed: |_, root| ide_ui_git::trust_changed(root),
-        closed: |controller| ide_ui_git::window_closed(controller.context().git(), controller),
+        closed: |controller| ide_ui_files::detach(controller.context().files(), controller),
+        ..Part::NONE
+    },
+    Part {
+        attached: attach_git,
+        trust_changed: |_, root| ide_ui_git::trust_changed_in(root),
+        closed: |controller| ide_ui_git::detach(controller.context().git(), controller),
+        remote: true,
     },
     Part {
         attached: crate::ci_panel::attach,
         trust_changed: |cx, root| crate::ci_panel::trust_changed(cx, root),
         closed: crate::ci_panel::window_closed,
+        remote: true,
     },
     Part {
         attached: ide_ui_agent::agent_panel::attach,
+        remote: true,
         ..Part::NONE
     },
     Part {
@@ -55,16 +78,19 @@ const PARTS: &[Part] = &[
             }
         },
         closed: ide_ui_agent::workspace_closed,
+        remote: true,
         ..Part::NONE
     },
     Part {
         attached: crate::tests_panel::attach,
         trust_changed: crate::tests_panel::trust_changed,
         closed: crate::tests_panel::window_closed,
+        remote: true,
     },
     Part {
         attached: crate::containers_panel::attach,
         closed: crate::containers_panel::window_closed,
+        remote: true,
         ..Part::NONE
     },
     Part {
@@ -86,11 +112,13 @@ const PARTS: &[Part] = &[
                 .leitstand()
                 .folder_closed(controller.context(), controller)
         },
+        remote: false,
     },
     Part {
         attached: crate::debug::attach,
         trust_changed: |_, root| crate::debug::trust_changed(root),
         closed: crate::debug::window_closed,
+        remote: true,
     },
     Part {
         trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
@@ -145,6 +173,12 @@ pub(in crate::window) fn trust_changed(cx: &Rc<AppContext>, root: &Path) {
 
 fn attach(controller: &WindowController, parts: std::ops::Range<usize>) {
     for part in &PARTS[parts] {
+        attach_part(controller, part);
+    }
+}
+
+fn attach_part(controller: &WindowController, part: &Part) {
+    if part.remote || crate::window::remote_of(controller).is_none() {
         (part.attached)(controller);
     }
 }
@@ -161,7 +195,7 @@ fn attach_next(cx: &Rc<AppContext>, window: WindowId, round: u64) {
     };
     let last = next + 1 == PARTS.len();
     folder.waiting_part.set((!last).then_some(next + 1));
-    (PARTS[next].attached)(&controller);
+    attach_part(&controller, &PARTS[next]);
     if !last {
         let cx = Rc::clone(cx);
         crate::util::after_frame(move || attach_next(&cx, window, round));

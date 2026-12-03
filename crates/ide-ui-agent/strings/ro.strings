@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adresa după autentificare";
 "Agenten" = "Agenți";
 "Agenten verwalten …" = "Gestionați agenții…";
-"Aktivität" = "Activitate";
 "Aktualisieren" = "Reîmprospătați";
 "Alle meine Projekte" = "Toate proiectele mele";
 "Alle {} Zeilen zeigen" = "Afișați toate liniile ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "A gândit";
 "Gedacht · {}" = "A gândit · {}";
 "Gedächtnis und Anweisungen" = "Memorie și instrucțiuni";
-"Gerade läuft nichts." = "Nimic nu rulează în acest moment.";
 "Gestoppt" = "Oprit";
 "Gestoppt in der Aktivität" = "Oprit în Activitate";
 "Gestoppt mit Esc" = "Oprit cu Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program pe acest Mac";
 "Projekt" = "Proiect";
 "Projekt (.mcp.json)" = "Proiect (.mcp.json)";
-"Prozesse" = "Procese";
 "Prüfen" = "Evaluați";
 "Reasoning: {}" = "Gândire: {}";
 "Regel" = "Regulă";

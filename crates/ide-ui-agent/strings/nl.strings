@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Adres na het inloggen";
 "Agenten" = "Agents";
 "Agenten verwalten …" = "Beheer agents…";
-"Aktivität" = "Activiteit";
 "Aktualisieren" = "Ververs";
 "Alle meine Projekte" = "Al mijn projecten";
 "Alle {} Zeilen zeigen" = "Toon alle {} regels";
@@ -235,7 +234,6 @@
 "Gedacht" = "Nagedacht";
 "Gedacht · {}" = "Nagedacht · {}";
 "Gedächtnis und Anweisungen" = "Geheugen en instructies";
-"Gerade läuft nichts." = "Er draait nu niets.";
 "Gestoppt" = "Gestopt";
 "Gestoppt in der Aktivität" = "Gestopt in Activiteit";
 "Gestoppt mit Esc" = "Gestopt met Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Programma op deze Mac";
 "Projekt" = "Project";
 "Projekt (.mcp.json)" = "Project (.mcp.json)";
-"Prozesse" = "Processen";
 "Prüfen" = "Review";
 "Reasoning: {}" = "Denken: {}";
 "Regel" = "Regel";

@@ -1,0 +1,19 @@
+[package]
+name = "ide-ui-terminal-fuzz"
+description = "Fuzz targets of ide-ui-terminal; `make fuzz` runs them with the nightly cargo-fuzz needs"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+ide-ui-terminal = { path = "../../crates/ide-ui-terminal", features = ["fuzzing"] }
+
+[[bin]]
+name = "git_files"
+path = "fuzz_targets/git_files.rs"
+test = false
+doc = false
+bench = false

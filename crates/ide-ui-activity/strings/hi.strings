@@ -1,0 +1,20 @@
+/* Hindi interface texts; the keys are the German texts in the code. */
+"Agent" = "एजेंट";
+"Agent-Befehl" = "एजेंट कमांड";
+"Aktivität" = "ऐक्टिविटी";
+"Debug-Adapter" = "डीबग एडैप्टर";
+"Dev-Server" = "डेव सर्वर";
+"Gerade läuft nichts." = "अभी कुछ नहीं चल रहा।";
+"Git" = "Git";
+"Prüfstation" = "गेट";
+"Sprachserver" = "लैंग्वेज सर्वर";
+"Stopp" = "रोकें";
+"Terminal" = "टर्मिनल";
+"Test" = "टेस्ट";
+"Was gerade läuft: {}" = "अभी क्या चल रहा है : {}";
+"Werkzeug" = "टूल";
+"Zeigen" = "दिखाएँ";
+"{} h" = "{} घं॰";
+"{} min" = "{} मि॰";
+"{} s" = "{} से॰";
+"{} · {} · PID {}" = "{} · {} · PID {}";

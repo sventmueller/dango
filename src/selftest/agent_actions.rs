@@ -576,9 +576,9 @@ fn work(root: PathBuf, key: AgentKey) {
         tab.timeline().press_on(fg, "Im Hintergrund ausführen"),
         tab.timeline().press_on(sub, "Stopp"),
     ];
-    tab.probe().press_work(crate::activity::Part::Background);
-    tab.probe().press_work(crate::activity::Part::Subagents);
-    let listed = tab.has_work(crate::activity::Part::Subagents);
+    tab.probe().press_work(ide_ui_agent::work::Part::Background);
+    tab.probe().press_work(ide_ui_agent::work::Part::Subagents);
+    let listed = tab.has_work(ide_ui_agent::work::Part::Subagents);
     let at = root.clone();
     soon(
         "the background output opens in its tab",
@@ -822,8 +822,8 @@ fn focus(root: PathBuf, key: AgentKey) {
     let inside = tab.composer_has_focus() != before;
     ide_ui_agent::toggle_focus(&controller);
     let left = tab.composer_has_focus() == before;
-    let shown = ide_ui_agent::can_show_work(&controller, crate::activity::Part::Subagents);
-    ide_ui_agent::show_work(&controller, crate::activity::Part::Subagents);
+    let shown = ide_ui_agent::can_show_work(&controller, ide_ui_agent::work::Part::Subagents);
+    ide_ui_agent::show_work(&controller, ide_ui_agent::work::Part::Subagents);
     check(
         "⌘Esc moves the focus into the composer and back, and the menu offers the session's subagents",
         inside && left && shown,

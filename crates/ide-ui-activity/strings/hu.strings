@@ -1,0 +1,20 @@
+/* Hungarian interface texts; the keys are the German texts in the code. */
+"Agent" = "Ügynök";
+"Agent-Befehl" = "Ügynökparancs";
+"Aktivität" = "Tevékenység";
+"Debug-Adapter" = "Hibakereső adapter";
+"Dev-Server" = "Fejlesztői szerver";
+"Gerade läuft nichts." = "Jelenleg semmi sem fut.";
+"Git" = "Git";
+"Prüfstation" = "Ellenőrzőpont";
+"Sprachserver" = "Nyelvi szerver";
+"Stopp" = "Leállítás";
+"Terminal" = "Terminál";
+"Test" = "Teszt";
+"Was gerade läuft: {}" = "Ami most fut: {}";
+"Werkzeug" = "Eszköz";
+"Zeigen" = "Megjelenítés";
+"{} h" = "{} ó";
+"{} min" = "{} perc";
+"{} s" = "{} mp";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -14,10 +14,15 @@ const RUNS_WITH_JOBS: usize = 10;
 
 /// HEAD's commit and branch, or why there is none.
 pub(crate) fn head(root: &Path) -> Result<(ide_git::Repository, Head), Box<Loaded>> {
-    let Some(git) = ide_ui_git::git() else {
+    head_at(root, &ide_git::Where::Here)
+}
+
+/// HEAD's commit and branch of `root` with git where `place` says, on a remote workspace's server for its copy (E216).
+pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::Repository, Head), Box<Loaded>> {
+    let Some(git) = ide_ui_git::git().and_then(|git| git.at(place)) else {
         return Err(Box::new(Loaded::NoGit));
     };
-    let repo = match git.discover(root) {
+    let repo = match git.discover(root, ide_git::Policy::Trusted) {
         Ok(repo) => repo,
         Err(ide_git::Error::NotARepository { .. }) => return Err(Box::new(Loaded::NoRepository)),
         Err(ide_git::Error::GitMissing) => return Err(Box::new(Loaded::NoGit)),
@@ -36,10 +41,10 @@ pub(crate) fn head(root: &Path) -> Result<(ide_git::Repository, Head), Box<Loade
     ))
 }
 
-/// Everything the panel shows for `root` with `tab` open; `known` is the account name known for the token found last
+/// Everything the panel shows for `root`, its git where `place` says, with `tab` open; `known` is the account name known for the token found last
 /// time.
-pub(crate) fn load(root: &Path, known: Option<(String, Source, String)>, tab: Tab) -> Loaded {
-    let (repo, head) = match head(root) {
+pub(crate) fn load(root: &Path, place: &ide_git::Where, known: Option<(String, Source, String)>, tab: Tab) -> Loaded {
+    let (repo, head) = match head_at(root, place) {
         Ok(found) => found,
         Err(loaded) => return *loaded,
     };

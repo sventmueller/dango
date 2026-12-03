@@ -1,0 +1,13 @@
+/* Swedish interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Avbryt";
+"Alle einklappen" = "Fäll ihop alla";
+"Daneben öffnen" = "Öppna bredvid";
+"Darunter öffnen" = "Öppna nedanför";
+"Dateien" = "Filer";
+"Im Bereich {}: {}" = "I ruta {}: {}";
+"In neuem Tab öffnen" = "Öppna i ny flik";
+"Leerer Bereich" = "Tom ruta";
+"Neue Datei …" = "Ny fil…";
+"Neuer Ordner …" = "Ny mapp…";
+"OK" = "OK";
+"Löschen" = "Radera";

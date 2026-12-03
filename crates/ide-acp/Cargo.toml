@@ -1,6 +1,6 @@
 [package]
 name = "ide-acp"
-version.workspace = true
+version = "1.0.0"
 description = "Agents over the Agent Client Protocol (E4, E5): the connection, the register of agents and their installation"
 edition.workspace = true
 rust-version.workspace = true

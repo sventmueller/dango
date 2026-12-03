@@ -154,3 +154,15 @@ impl WindowController {
         find(panels.as_ref()?.view(), action)
     }
 }
+
+/// The panels whose symbol can be clicked in `controller`'s window, which a remote workspace limits (E215).
+pub(crate) fn enabled_symbols(controller: &WindowController) -> Vec<Panel> {
+    controller
+        .ivars()
+        .sidebar
+        .activity
+        .borrow()
+        .as_ref()
+        .map(ActivityBar::enabled)
+        .unwrap_or_default()
+}

@@ -1,0 +1,13 @@
+/* Vietnamese interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Hủy";
+"Alle einklappen" = "Gấp tất cả";
+"Daneben öffnen" = "Mở ở Bên cạnh";
+"Darunter öffnen" = "Mở ở Bên dưới";
+"Dateien" = "Tệp";
+"Im Bereich {}: {}" = "Trong Ngăn {}: {}";
+"In neuem Tab öffnen" = "Mở trong Tab Mới";
+"Leerer Bereich" = "Ngăn Trống";
+"Neue Datei …" = "Tệp mới…";
+"Neuer Ordner …" = "Thư mục mới…";
+"OK" = "OK";
+"Löschen" = "Xóa";

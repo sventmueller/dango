@@ -1,8 +1,8 @@
 //! The rows of the panel's list, a session with its circle, green while it is open, its title and age, and the small
 //! views other panels borrow.
 
+use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSColor, NSImageSymbolConfiguration, NSImageView, NSLayoutConstraintOrientation, NSLineBreakMode, NSTableCellView,
     NSTextField, NSView,
@@ -11,28 +11,6 @@ use objc2_app_kit::{
 use ide_ui_common::constant;
 use ide_ui_common::ui_size::{scaled, system};
 use ide_ui_common::util::{activate, ns, symbol};
-
-define_class!(
-    // SAFETY: NSView has no subclassing requirements and `Flipped` does not implement Drop.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEFlippedView"]
-    pub(crate) struct Flipped;
-
-    impl Flipped {
-        #[unsafe(method(isFlipped))]
-        fn is_flipped(&self) -> bool {
-            true
-        }
-    }
-);
-
-/// A view whose origin is at its top, as the document of a scroll view that starts at the top.
-pub fn flipped(mtm: MainThreadMarker) -> Retained<NSView> {
-    // SAFETY: NSView's initializer, called once on the newly allocated object.
-    let view: Retained<Flipped> = unsafe { msg_send![Flipped::alloc(mtm), init] };
-    Retained::into_super(view)
-}
 
 /// An empty view that takes the room a row's stack leaves.
 pub fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
@@ -45,14 +23,6 @@ pub fn spacer(mtm: MainThreadMarker) -> Retained<NSView> {
 pub fn small_label(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
     let label = NSTextField::labelWithString(&ns(text), mtm);
     label.setFont(Some(&crate::style::small()));
-    label.setTextColor(Some(&NSColor::secondaryLabelColor()));
-    label
-}
-
-/// The head of a section, in small capitals as the sidebar's sections read.
-pub fn section_label(mtm: MainThreadMarker, title: &str) -> Retained<NSTextField> {
-    let label = NSTextField::labelWithString(&ns(&title.to_uppercase()), mtm);
-    label.setFont(Some(&crate::style::bold(10.0)));
     label.setTextColor(Some(&NSColor::secondaryLabelColor()));
     label
 }

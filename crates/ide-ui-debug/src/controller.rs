@@ -25,6 +25,15 @@ pub(crate) struct Link {
     pub(crate) parent: Option<u64>,
 }
 
+/// The session `id` is beneath, or `id` itself when it is beneath none.
+fn top_of(links: &Links, id: u64) -> u64 {
+    let mut top = id;
+    while let Some(parent) = links.sessions.iter().find(|l| l.id == top).and_then(|l| l.parent) {
+        top = parent;
+    }
+    top
+}
+
 /// What the debugger of a window holds besides its model: the running sessions, the console tabs, the configurations
 /// of `launch.json` and the start under way.
 #[derive(Default)]
@@ -149,6 +158,12 @@ impl DebugPanel {
     }
 
     fn run_on(&self, id: u64, command: Command, thread: i64) {
+        // An adapter's child sessions belong to the one the user started, which ends them and its adapter with it.
+        let id = if command == Command::Stop {
+            top_of(&self.ivars().links.borrow(), id)
+        } else {
+            id
+        };
         let Some(session) = self.session(id) else {
             if command == Command::Stop {
                 self.stop_pending_start(id);

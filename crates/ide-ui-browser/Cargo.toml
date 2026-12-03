@@ -1,6 +1,6 @@
 [package]
 name = "ide-ui-browser"
-version.workspace = true
+version = "1.0.0"
 description = "The browser tab: a WKWebView with its navigation row, downloads, logins and dev server certificates"
 edition.workspace = true
 rust-version.workspace = true

@@ -4,13 +4,12 @@
 //! anything changes. Open files change as one undo step each, closed ones are written as saving writes them; a step
 //! that fails ends the edit and the message names the files already changed.
 
-use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ide_core::explain::Explain;
-use ide_document::{Document, Edit, EditError, SaveError};
+use ide_document::{Document, Edit, EditError, New, SaveError, Store, back_to_front};
 use lsp_types::{DocumentChangeOperation, DocumentChanges, OneOf, ResourceOp, TextEdit, Uri, WorkspaceEdit};
 use splat_i18n::{t, tf};
 
@@ -90,6 +89,11 @@ pub trait Editors {
     fn moved(&mut self, from: &Path, to: &Path);
     /// Moves `path` to the Trash.
     fn trash(&mut self, path: &Path) -> Result<(), StepError>;
+    /// How files below `path` change when it is in the copy of a remote workspace: on its server (E211).
+    fn store(&self, path: &Path) -> Option<Arc<dyn Store>> {
+        let _ = path;
+        None
+    }
 }
 
 /// One change of a workspace edit.
@@ -406,22 +410,38 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
         Step::Edit { path, edits, .. } => {
             let open = match editors.edit(path, edits) {
                 Some(result) => result.map(|()| true),
-                None => edit_file(path, edits).map(|()| false),
+                None => edit_file(path, edits, editors.store(path)).map(|()| false),
             }?;
             note(changed, path, open);
         }
         Step::Create { path, .. } => {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
+            match editors.store(path) {
+                Some(store) => create_there(&store, path)?,
+                None => {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
+                    }
+                    std::fs::write(path, "").map_err(|error| io(path, error))?;
+                }
             }
-            std::fs::write(path, "").map_err(|error| io(path, error))?;
             note(changed, path, false);
         }
         Step::Rename { from, to, .. } => {
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
+            match editors.store(from) {
+                Some(store) => {
+                    if let Some(parent) = to.parent() {
+                        folders_there(&store, parent)?;
+                    }
+                    let (source, target) = (from.clone(), to.clone());
+                    there(&store, from, move |store| store.rename(&source, &target))?;
+                }
+                None => {
+                    if let Some(parent) = to.parent() {
+                        std::fs::create_dir_all(parent).map_err(|error| io(parent, error))?;
+                    }
+                    std::fs::rename(from, to).map_err(|error| io(from, error))?;
+                }
             }
-            std::fs::rename(from, to).map_err(|error| io(from, error))?;
             editors.moved(from, to);
             match changed.iter_mut().find(|c| &c.path == from) {
                 Some(known) => to.clone_into(&mut known.path),
@@ -429,9 +449,60 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
             }
         }
         Step::Delete { path, .. } => {
-            editors.trash(path)?;
+            match editors.store(path) {
+                Some(store) => {
+                    let target = path.clone();
+                    there(&store, path, move |store| store.delete(&target))?;
+                }
+                None => editors.trash(path)?,
+            }
             note(changed, path, false);
         }
+    }
+    Ok(())
+}
+
+/// Runs `work` on the queue of `store` and waits for it.
+fn there(
+    store: &Arc<dyn Store>,
+    path: &Path,
+    work: impl FnOnce(&dyn Store) -> std::io::Result<()> + Send + 'static,
+) -> Result<(), StepError> {
+    ide_document::store::queued(store, work)
+        .and_then(|done| done)
+        .map_err(|error| io(path, error))
+}
+
+/// Makes the empty file `path` on the server, with the folders it is in.
+fn create_there(store: &Arc<dyn Store>, path: &Path) -> Result<(), StepError> {
+    if let Some(parent) = path.parent() {
+        folders_there(store, parent)?;
+    }
+    let target = path.to_path_buf();
+    there(store, path, move |store| match store.create(&target, New::File(b"")) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            store.write(&target, b"", None).map_err(|error| match error {
+                ide_document::StoreError::Changed => std::io::Error::other("changed there"),
+                ide_document::StoreError::Io(error) => error,
+            })
+        }
+        other => other,
+    })
+}
+
+/// Makes the folder `dir` and those it is in on the server where the copy has none.
+fn folders_there(store: &Arc<dyn Store>, dir: &Path) -> Result<(), StepError> {
+    let missing: Vec<PathBuf> = dir
+        .ancestors()
+        .take_while(|folder| folder.symlink_metadata().is_err())
+        .map(Path::to_path_buf)
+        .collect();
+    for folder in missing.into_iter().rev() {
+        let target = folder.clone();
+        there(store, &folder, move |store| match store.create(&target, New::Folder) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            other => other,
+        })?;
     }
     Ok(())
 }
@@ -460,16 +531,8 @@ fn partial(folder: &Path, error: &str, changed: &[Changed]) -> String {
     message
 }
 
-/// `edits`, UTF-16 ranges of one text that do not overlap, in the order to make them: from the end, and of two at
-/// one place the later one first, so they end up in the order the server gave.
-pub fn back_to_front(edits: Vec<(Range<usize>, String)>) -> Vec<(Range<usize>, String)> {
-    let mut numbered: Vec<(usize, (Range<usize>, String))> = edits.into_iter().enumerate().collect();
-    numbered.sort_by_key(|(index, (range, _))| Reverse((range.start, *index)));
-    numbered.into_iter().map(|(_, edit)| edit).collect()
-}
-
 /// Edits a file no editor shows through the document model, which keeps its encoding and line breaks, and saves it.
-fn edit_file(path: &Path, edits: &[TextEdit]) -> Result<(), StepError> {
+fn edit_file(path: &Path, edits: &[TextEdit], store: Option<Arc<dyn Store>>) -> Result<(), StepError> {
     let mut document = Document::open(path).map_err(|error| io(path, error))?;
     let ranges = edits
         .iter()
@@ -486,7 +549,7 @@ fn edit_file(path: &Path, edits: &[TextEdit]) -> Result<(), StepError> {
                 error,
             })?;
     }
-    document.save().map_err(|error| StepError::Save {
+    document.save_through(store).map_err(|error| StepError::Save {
         path: path.to_path_buf(),
         error,
     })

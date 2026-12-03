@@ -23,7 +23,7 @@ pub(crate) const VALUE_WIDTH: f64 = TEXT_WIDTH - NAME_WIDTH;
 
 /// The head of a section.
 pub(crate) fn section(mtm: MainThreadMarker, title: &str) -> Retained<NSView> {
-    crate::ui::view(&crate::agent_panel::section_label(mtm, title))
+    crate::ui::view(&ide_ui_common::util::section_label(mtm, title))
 }
 
 /// A row with `name` and its `value`; without a name the value is a sentence across the row.

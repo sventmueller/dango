@@ -5,27 +5,39 @@ use ide_core::LockIgnoringPoison;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-#[cfg(test)]
+#[cfg(any(test, feature = "selftest"))]
 use ide_git::CheckpointThread;
 use ide_git::{Checkpoint, Checkpoints, Restore, RestoreOptions};
 
 use crate::Host;
 
-/// The checkpoints of one folder, opened on first use with the app's git.
+/// The checkpoints of one folder, opened on first use with the app's git, which runs on `server` for a remote
+/// workspace's folder.
 #[derive(Clone)]
 pub(crate) struct Store {
     folder: PathBuf,
     host: &'static (dyn Host + Sync),
+    server: Option<Arc<dyn ide_git::Server>>,
     open: Arc<Mutex<Option<Checkpoints>>>,
 }
 
 impl Store {
-    pub(crate) fn new(folder: PathBuf, host: &'static (dyn Host + Sync)) -> Store {
+    pub(crate) fn new(
+        folder: PathBuf,
+        host: &'static (dyn Host + Sync),
+        server: Option<Arc<dyn ide_git::Server>>,
+    ) -> Store {
         Store {
             folder,
             host,
+            server,
             open: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Whether the checkpoints are taken on a remote workspace's server.
+    pub(crate) fn is_there(&self) -> bool {
+        self.server.is_some()
     }
 
     fn with<R>(&self, f: impl FnOnce(&Checkpoints) -> ide_git::Result<R>) -> ide_git::Result<R> {
@@ -34,6 +46,10 @@ impl Store {
             Some(checkpoints) => checkpoints,
             None => {
                 let git = self.host.git().ok_or(ide_git::Error::GitMissing)?;
+                let git = match &self.server {
+                    Some(server) => git.there(server.clone()),
+                    None => git,
+                };
                 Checkpoints::open(&git, &self.folder)?
             }
         };
@@ -42,7 +58,7 @@ impl Store {
 
     /// Takes a checkpoint for `thread` with the unsaved `buffers` on a worker thread and hands it to `done` there;
     /// `None` when it failed.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "selftest"))]
     pub(crate) fn create(
         &self,
         thread: String,
@@ -101,6 +117,20 @@ impl Store {
             done(restored.map_err(RestoreError::Git));
         }) {
             done(Err(RestoreError::NoThread(why)));
+        }
+    }
+}
+
+#[cfg(feature = "selftest")]
+impl Store {
+    /// Deletes every checkpoint of `thread` on a worker thread and hands how many to `done` there.
+    pub(crate) fn delete_thread(&self, thread: String, done: impl FnOnce(Result<usize, String>) + Send + 'static) {
+        let store = self.clone();
+        if let Err((done, why)) = ide_ui_common::util::spawn_with("checkpoint", done, move |done| {
+            let deleted = store.with(|c| c.delete_thread(&CheckpointThread::new(thread)?));
+            done(deleted.map_err(|error| error.to_string()));
+        }) {
+            done(Err(why.0));
         }
     }
 }
@@ -192,7 +222,7 @@ mod tests {
     }
 
     fn store(folder: &Path, git: Option<Git>) -> Store {
-        Store::new(folder.to_path_buf(), Box::leak(Box::new(GitOnly(git))))
+        Store::new(folder.to_path_buf(), Box::leak(Box::new(GitOnly(git))), None)
     }
 
     /// git without the user's or the system's configuration, and a repository in `scratch` with `a.txt` committed.
@@ -210,7 +240,7 @@ mod tests {
         );
         let root = scratch.join("repo");
         std::fs::create_dir_all(&root).unwrap();
-        let repo = git.init(&root).unwrap();
+        let repo = git.init(&root, ide_git::Policy::Trusted).unwrap();
         let config = repo.git_dir().join("config");
         let mut text = std::fs::read_to_string(&config).unwrap();
         text.push_str("[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n");

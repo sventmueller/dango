@@ -10,7 +10,7 @@ use ide_lsp::lsp_types::{MessageActionItem, TextEdit, WorkspaceEdit};
 use ide_ui_common::alert::{Alert, Role};
 use objc2::MainThreadOnly;
 use objc2_app_kit::NSAlertFirstButtonReturn;
-use objc2_foundation::{NSFileManager, NSRange, NSURL};
+use objc2_foundation::{NSFileManager, NSURL};
 use splat_i18n::t;
 
 use super::apply::{Failure, StepError};
@@ -23,20 +23,7 @@ use ide_ui_common::workspace_host::Workspace;
 /// the document model like typing; whether the view took every one.
 pub fn apply_text_edits(view: &dyn Editor, edits: Vec<(Range<usize>, String)>) -> bool {
     let Some(storage) = view.storage() else { return false };
-    let mut took = true;
-    ide_ui_common::util::undo_step(view, || {
-        for (range, text) in super::apply::back_to_front(edits) {
-            let range = NSRange::new(range.start, range.end - range.start);
-            let text = ns(&text);
-            if view.shouldChangeTextInRange_replacementString(range, Some(&text)) {
-                storage.replaceCharactersInRange_withString(range, &text);
-                view.didChangeText();
-            } else {
-                took = false;
-            }
-        }
-    });
-    took
+    ide_ui_common::text_view::apply_edits(view, &storage, ide_document::back_to_front(edits))
 }
 
 /// `edits` of the protocol as ranges of `view`'s current text.
@@ -136,6 +123,10 @@ impl super::apply::Editors for FromLane {
     fn trash(&mut self, path: &Path) -> Result<(), StepError> {
         OpenEditors.trash(path)
     }
+
+    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
+        on_main(|| OpenEditors.store(path))
+    }
 }
 
 impl super::apply::Editors for OpenEditors {
@@ -174,6 +165,10 @@ impl super::apply::Editors for OpenEditors {
                 path: path.to_path_buf(),
                 why: e.localizedDescription().to_string(),
             })
+    }
+
+    fn store(&self, path: &Path) -> Option<std::sync::Arc<dyn ide_document::Store>> {
+        editor::store(path)
     }
 }
 

@@ -8,12 +8,12 @@
 
 use std::time::{Duration, Instant};
 
+use ide_terminal::event::{Notification, Progress, Urgency};
 use ide_ui_common::notify::{self, Look, Message, Response};
+use ide_ui_terminal::{TerminalView, find};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSColor;
-use term_session::event::{Notification, Progress, Urgency};
-use term_ui::{TerminalView, find};
 
 use super::asked::{self, Asked, PREFIX};
 use super::progress::Ring;
@@ -179,7 +179,7 @@ pub(super) fn seen(cx: &AppContext, view: u64) {
 /// whether they show now, which AppKit does not tell them for a native tab, and those the user sees lose their red dot.
 pub(crate) fn came_to_front(controller: &WindowController) {
     let window = controller.id().get();
-    for view in term_ui::all_views() {
+    for view in ide_ui_terminal::all_views() {
         if view.window_id().get() == window {
             view.shown();
         }

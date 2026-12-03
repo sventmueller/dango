@@ -6,8 +6,10 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::id::CommitId;
+use crate::neutral::Policy;
 use crate::remote::word;
 use crate::repo::Repository;
+use crate::run::{Call, Git};
 
 /// A commit that last changed some lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +47,16 @@ impl Repository {
     /// Who last changed each line of `path`, relative to the root, as of `revision`; lines a later change moved keep
     /// their first author, since git follows moves within the file.
     pub fn blame(&self, revision: &str, path: &Path) -> Result<Blame> {
-        let mut args: Vec<std::ffi::OsString> = ["blame", "--porcelain", "--incremental", word(revision)?, "--"]
-            .map(std::ffi::OsString::from)
-            .to_vec();
+        let mut args: Vec<std::ffi::OsString> = [
+            "blame",
+            "--porcelain",
+            "--incremental",
+            "--no-textconv",
+            word(revision)?,
+            "--",
+        ]
+        .map(std::ffi::OsString::from)
+        .to_vec();
         // Blame takes a plain path, not a pathspec; after `--` git reads it as one whatever it starts with.
         args.push(path.as_os_str().to_os_string());
         let output = self.git().ok(self.call(args))?;
@@ -68,6 +77,52 @@ impl Repository {
         ]))?;
         Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_string())
     }
+}
+
+impl Git {
+    /// The commit HEAD points at and what the file `path` holds there, with one git command in its folder, as the
+    /// change marks of a file on a server read it (E212); `None` before the first commit or for a file the commit does
+    /// not hold.
+    pub fn head_file(&self, path: &Path, policy: Policy) -> Result<Option<(CommitId, Vec<u8>)>> {
+        let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(None);
+        };
+        let mut input = b"HEAD^{commit}\nHEAD:./".to_vec();
+        input.extend_from_slice(name.as_encoded_bytes());
+        input.push(b'\n');
+        let output = self.ok(Call::new(dir, ["cat-file", "--batch"], policy).input(input))?;
+        Ok(parse_batch(&output.stdout))
+    }
+}
+
+/// The commit and the blob of what `git cat-file --batch` printed for the commit and the file in it.
+fn parse_batch(out: &[u8]) -> Option<(CommitId, Vec<u8>)> {
+    let commit = batch_object(out)?;
+    if commit.kind != "commit" {
+        return None;
+    }
+    let file = batch_object(commit.rest)?;
+    (file.kind == "blob").then(|| (CommitId::from_git(commit.name), file.body.to_vec()))
+}
+
+/// One object `git cat-file --batch` printed.
+struct BatchObject<'a> {
+    name: &'a str,
+    kind: &'a str,
+    body: &'a [u8],
+    /// What follows it.
+    rest: &'a [u8],
+}
+
+/// The first object of `out`.
+fn batch_object(out: &[u8]) -> Option<BatchObject<'_>> {
+    let end = out.iter().position(|&byte| byte == b'\n')?;
+    let header = std::str::from_utf8(&out[..end]).ok()?;
+    let mut fields = header.split(' ');
+    let (name, kind, size) = (fields.next()?, fields.next()?, fields.next()?.parse::<usize>().ok()?);
+    let body = out.get(end + 1..end + 1 + size)?;
+    let rest = out.get(end + 2 + size..).unwrap_or_default();
+    Some(BatchObject { name, kind, body, rest })
 }
 
 /// More lines than any file blame is asked for has; a header past it is broken output, not a reason to allocate.
@@ -145,6 +200,15 @@ fn group_header(line: &str) -> Option<(&str, usize, usize)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_commit_and_the_file_in_it_come_from_one_batch() {
+        let out = b"0a85 commit 6\ntree \n\nbeef blob 3\nab\n\n";
+        let (commit, content) = parse_batch(out).unwrap();
+        assert_eq!((commit.as_str(), content.as_slice()), ("0a85", &b"ab\n"[..]));
+        assert_eq!(parse_batch(b"0a85 commit 6\ntree \n\nHEAD:x missing\n"), None);
+        assert_eq!(parse_batch(b"HEAD^{commit} missing\nHEAD:x missing\n"), None);
+    }
+
     use super::*;
 
     const A: &str = "1111111111111111111111111111111111111111";

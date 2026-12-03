@@ -1,0 +1,20 @@
+/* Norwegian Bokmål interface texts; the keys are the German texts in the code. */
+"Agent" = "Agent";
+"Agent-Befehl" = "Agentkommando";
+"Aktivität" = "Aktivitet";
+"Debug-Adapter" = "Feilsøkingsadapter";
+"Dev-Server" = "Utviklingstjener";
+"Gerade läuft nichts." = "Ingenting kjører akkurat nå.";
+"Git" = "Git";
+"Prüfstation" = "Kontrollpunkt";
+"Sprachserver" = "Språktjener";
+"Stopp" = "Stopp";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Hva som kjører nå: {}";
+"Werkzeug" = "Verktøy";
+"Zeigen" = "Vis";
+"{} h" = "{} t";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

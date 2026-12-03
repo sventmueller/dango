@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Địa chỉ sau khi đăng nhập";
 "Agenten" = "Tác nhân";
 "Agenten verwalten …" = "Quản lý tác nhân…";
-"Aktivität" = "Hoạt động";
 "Aktualisieren" = "Làm mới";
 "Alle meine Projekte" = "Tất cả dự án của tôi";
 "Alle {} Zeilen zeigen" = "Hiển thị tất cả {} dòng";
@@ -235,7 +234,6 @@
 "Gedacht" = "Đã suy nghĩ";
 "Gedacht · {}" = "Đã suy nghĩ · {}";
 "Gedächtnis und Anweisungen" = "Bộ nhớ và hướng dẫn";
-"Gerade läuft nichts." = "Hiện không có gì đang chạy.";
 "Gestoppt" = "Đã dừng";
 "Gestoppt in der Aktivität" = "Đã dừng trong Hoạt động";
 "Gestoppt mit Esc" = "Đã dừng bằng Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Chương trình trên máy Mac này";
 "Projekt" = "Dự án";
 "Projekt (.mcp.json)" = "Dự án (.mcp.json)";
-"Prozesse" = "Tiến trình";
 "Prüfen" = "Xem xét";
 "Reasoning: {}" = "Suy nghĩ: {}";
 "Regel" = "Quy tắc";

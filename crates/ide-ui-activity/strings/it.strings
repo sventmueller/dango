@@ -1,0 +1,20 @@
+/* Italian interface texts; the keys are the German texts in the code. */
+"Agent" = "Agente";
+"Agent-Befehl" = "Comando dell’agente";
+"Aktivität" = "Attività";
+"Debug-Adapter" = "Adattatore di debug";
+"Dev-Server" = "Server di sviluppo";
+"Gerade läuft nichts." = "Al momento non è in esecuzione nulla.";
+"Git" = "Git";
+"Prüfstation" = "Gate";
+"Sprachserver" = "Server di linguaggio";
+"Stopp" = "Interrompi";
+"Terminal" = "Terminale";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Cosa è in esecuzione: {}";
+"Werkzeug" = "Strumento";
+"Zeigen" = "Mostra";
+"{} h" = "{} h";
+"{} min" = "{} min";
+"{} s" = "{} s";
+"{} · {} · PID {}" = "{} · {} · PID {}";

@@ -1,16 +1,22 @@
-//! Reading a file the user is about to open on the disk lane, so that opening it finds it in the system's page cache.
+//! Reading a file the user is about to open ahead, so that opening it finds it in the system's page cache.
 
 use std::cell::RefCell;
-use std::io::Read;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// How many reads may run or wait at once; the disk lane also saves the user's files.
+use crate::lane::Lane;
+use crate::small_file::{self, Links};
+
+/// How many reads may run or wait at once.
 const IN_FLIGHT: usize = 2;
 
-/// The largest file read ahead; larger ones open on the disk lane anyway (`src/editor/large.rs`).
+/// The largest file read ahead; larger ones open on the disk lane anyway.
 const LIMIT: u64 = 1 << 20;
+
+/// Its own lane, so that a slow read ahead never delays what the disk lane does for the user.
+static READ_AHEAD: Lane = Lane::with_start("ide-file-prewarm", 1, 2, crate::priority::background);
 
 /// The reads ahead of one list, such as Open Quickly's or the folder tree's.
 #[derive(Default)]
@@ -29,7 +35,7 @@ impl Drop for Done {
 }
 
 impl Prewarm {
-    /// Reads `path` ahead on the disk lane, unless it was the last path asked for or enough reads run already.
+    /// Reads `path` ahead, unless it was the last path asked for or enough reads run already.
     pub fn file(&self, path: &Path) {
         if !self.admit(path) {
             return;
@@ -37,7 +43,7 @@ impl Prewarm {
         let done = Done(self.in_flight.clone());
         let path = path.to_path_buf();
         // A refused job drops `done` with it.
-        let _ = crate::lane::DISK.try_run(move || {
+        let _ = READ_AHEAD.try_run(move || {
             let _done = done;
             let _ = read(&path);
         });
@@ -54,16 +60,13 @@ impl Prewarm {
     }
 }
 
-/// Reads the regular file `path` to its end if it is at most `LIMIT` bytes long.
+/// Reads the regular file `path` to its end if it is at most `LIMIT` bytes long; anything else, such as a pipe, is
+/// left alone.
 fn read(path: &Path) -> std::io::Result<()> {
-    let file = std::fs::File::open(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > LIMIT {
-        return Ok(());
+    match small_file::read(path, LIMIT, Links::Follow) {
+        Err(error) if !matches!(error.kind(), ErrorKind::InvalidInput | ErrorKind::FileTooLarge) => Err(error),
+        _ => Ok(()),
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
-    file.take(LIMIT).read_to_end(&mut bytes)?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -83,8 +86,8 @@ mod tests {
 
     #[test]
     fn a_read_ends_its_count_and_skips_folders_and_large_files() {
-        let dir = std::env::temp_dir().join(format!("ide-prewarm-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = crate::testing::Scratch::new("prewarm");
+        let dir = scratch.path().to_path_buf();
         let small = dir.join("small.txt");
         std::fs::write(&small, b"hello").unwrap();
         assert!(read(&small).is_ok());
@@ -97,6 +100,18 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert_eq!(warm.in_flight.load(Ordering::Relaxed), 0);
-        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_named_pipe_is_left_alone_without_waiting_for_a_writer() {
+        let scratch = crate::testing::Scratch::new("prewarm-fifo");
+        let fifo = scratch.join("pipe.txt");
+        crate::testing::named_pipe(&fifo);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || sender.send(read(&fifo).is_ok()));
+        let read = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the read waited for a writer to the pipe");
+        assert!(read);
     }
 }

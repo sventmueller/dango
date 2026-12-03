@@ -438,7 +438,7 @@ fn paused(root: PathBuf) {
             && enabled(&menu, t("Stopp")) == Some(true),
         format!("{:?} / {menu:?}", seen.controls),
     );
-    let activity = crate::debug::activity(&controller);
+    let activity = ide_ui_debug::activity(controller.handle());
     check(
         "the activity view lists the debug session with how it stands",
         activity

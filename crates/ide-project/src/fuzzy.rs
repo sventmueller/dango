@@ -3,8 +3,6 @@
 
 use std::ops::Range;
 
-use crate::text;
-
 const MATCH: i32 = 16;
 const GAP_START: i32 = -3;
 const GAP_EXTENSION: i32 = -1;
@@ -96,7 +94,7 @@ impl Pattern {
         positions.dedup();
         Some(Match {
             score,
-            ranges: text::char_ranges(text, &positions),
+            ranges: char_ranges(text, &positions),
         })
     }
 
@@ -283,6 +281,26 @@ fn bonus(previous: Class, current: Class) -> i32 {
     }
 }
 
+/// The UTF-16 ranges covering the characters at the ascending `positions` of `text`, neighbours merged.
+fn char_ranges(text: &str, positions: &[usize]) -> Vec<Range<usize>> {
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    let mut wanted = positions.iter().peekable();
+    let mut column = 0;
+    for (index, c) in text.chars().enumerate() {
+        let Some(&&position) = wanted.peek() else { break };
+        let width = c.len_utf16();
+        if position == index {
+            wanted.next();
+            match ranges.last_mut() {
+                Some(last) if last.end == column => last.end += width,
+                _ => ranges.push(column..column + width),
+            }
+        }
+        column += width;
+    }
+    ranges
+}
+
 #[cfg(test)]
 mod property_tests;
 
@@ -299,6 +317,11 @@ mod tests {
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
         scored.into_iter().map(|(_, path)| path).collect()
+    }
+
+    #[test]
+    fn neighbouring_characters_merge_into_one_range() {
+        assert_eq!(char_ranges("ab😀cd", &[0, 1, 2, 4]), [0..4, 5..6]);
     }
 
     #[test]

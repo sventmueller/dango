@@ -1,6 +1,7 @@
 //! Helpers every UI crate shares: AppKit shorthands, guards, the main thread's lanes, layout and threads.
 
 mod appkit;
+mod flipped;
 mod guard;
 mod layout;
 pub mod live;
@@ -11,9 +12,11 @@ mod thread;
 mod undo;
 
 pub use appkit::{
-    acknowledge, borderless_button, four_colours, hide_from_voiceover, item, label, ns, separator, set_action,
-    set_label, set_shortcut, set_target, set_title_element, submenu, symbol, symbol_at, symbol_button, tagged, tinted,
+    acknowledge, borderless_button, four_colours, hide_from_voiceover, item, label, ns, section_label, separator,
+    set_action, set_label, set_shortcut, set_target, set_title_element, submenu, symbol, symbol_at, symbol_button,
+    tagged, tinted,
 };
+pub use flipped::flipped;
 pub(crate) use guard::UndoGroupGuard;
 pub use guard::{FlagGuard, OnDrop, with_editing};
 pub use ide_core::main_thread::{after_frame, guarded, main_after, main_on_run_loop, main_soon};

@@ -1,0 +1,13 @@
+/* Romanian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Anulați";
+"Alle einklappen" = "Restrângeți tot";
+"Daneben öffnen" = "Deschideți alături";
+"Darunter öffnen" = "Deschideți dedesubt";
+"Dateien" = "Fișiere";
+"Im Bereich {}: {}" = "În zona {}: {}";
+"In neuem Tab öffnen" = "Deschideți într-o filă nouă";
+"Leerer Bereich" = "Zonă goală";
+"Neue Datei …" = "Fișier nou…";
+"Neuer Ordner …" = "Dosar nou…";
+"OK" = "OK";
+"Löschen" = "Ștergeți";

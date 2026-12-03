@@ -101,7 +101,7 @@ pub(crate) fn run() {
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     super::append(
         &repo.git_dir().join("config"),
         "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n",
@@ -321,7 +321,9 @@ fn cancelled(root: PathBuf, ok: bool, typed: String) {
 
 /// Unstages everything and puts an access key into the library, which is then only an unstaged change.
 fn plant_secret(root: &Path) -> Result<(), String> {
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.unstage_all().map_err(|e| e.to_string())?;
     write(root, LIBRARY, &format!("pub fn step() -> u32 {{ 4 }}\n{FAKE_KEY}"))
 }

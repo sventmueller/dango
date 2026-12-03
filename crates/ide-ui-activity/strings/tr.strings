@@ -1,0 +1,20 @@
+/* Turkish interface texts; the keys are the German texts in the code. */
+"Agent" = "Ajan";
+"Agent-Befehl" = "Ajan komutu";
+"Aktivität" = "Etkinlik";
+"Debug-Adapter" = "Hata ayıklama bağdaştırıcısı";
+"Dev-Server" = "Geliştirme Sunucusu";
+"Gerade läuft nichts." = "Şu anda çalışan bir şey yok.";
+"Git" = "Git";
+"Prüfstation" = "Geçit";
+"Sprachserver" = "Dil sunucusu";
+"Stopp" = "Durdur";
+"Terminal" = "Terminal";
+"Test" = "Test";
+"Was gerade läuft: {}" = "Şu anda çalışanlar: {}";
+"Werkzeug" = "Araç";
+"Zeigen" = "Göster";
+"{} h" = "{} sa";
+"{} min" = "{} dk";
+"{} s" = "{} sn";
+"{} · {} · PID {}" = "{} · {} · PID {}";

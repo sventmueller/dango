@@ -11,7 +11,7 @@ mod read;
 
 use std::path::{Path, PathBuf};
 
-use crate::{CommitOptions, EntryKind, Error, Git, Repository, SecretScan, StatusOptions, ThreadTree};
+use crate::{CommitOptions, EntryKind, Error, Git, Policy, Repository, SecretScan, StatusOptions, ThreadTree};
 
 #[cfg(feature = "selftest")]
 pub use read::counts as read_counts;
@@ -206,7 +206,7 @@ fn forget(tree: &ThreadTree) {
 
 /// Stages what the thread left uncommitted in its worktree and checks it for secrets (I4), before it is committed.
 pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> {
-    let copy = git.discover(&tree.path)?;
+    let copy = git.discover(&tree.path, Policy::Trusted)?;
     let status = copy.status(StatusOptions::default())?;
     if !status.entries.iter().any(|e| e.kind != EntryKind::Ignored) {
         return Ok(SecretScan::Clean);
@@ -217,7 +217,7 @@ pub fn stage_pending(git: &Git, tree: &ThreadTree) -> crate::Result<SecretScan> 
 
 /// Commits what the thread left uncommitted in its worktree, titled as the thread.
 fn commit_pending(git: &Git, tree: &ThreadTree) -> crate::Result<()> {
-    let copy = git.discover(&tree.path)?;
+    let copy = git.discover(&tree.path, Policy::Trusted)?;
     copy.stage_all()?;
     match copy.commit(&tree.title, CommitOptions::default()) {
         Ok(_) | Err(Error::NothingToCommit) => Ok(()),

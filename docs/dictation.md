@@ -122,7 +122,7 @@ Other changes in lowspeak:
 - The status line of the AI tab and the editor's status bar say "Höre zu …" / "Transkribiere …"; VoiceOver reads the state of the button.
 
 ### Keys (R4)
-- Dango keeps dictation keys in its own keychain items: service `ide_core::paths::identity()`, account `dictation.openai` / `dictation.groq`.
+- Dango keeps dictation keys in its own keychain items: service `ide_core::paths::identity()`, account `dictation.openai` / `dictation.groq`. The app hands them to `ide-ui-dictation` through its `Host` (`src/dictation.rs`, `ide_secrets::Bounded`): each is read once per session on a lane, the main thread waits at most half a second for the keychain, and a key it has not handed out yet counts as loading, in Settings ▸ Diktat too, rather than as missing.
 - The first dictation that needs a key Dango lacks (Lowspeak in online mode, or post-processing on without any of its keys) asks, once per provider and run:
   - when `lowspeak_has_key` finds Lowspeak's key: "Lowspeak hat einen Schlüssel für OpenAI. Für Dango übernehmen?" — Übernehmen reads it once (macOS asks; the dialog explains to choose "Erlauben", not "Immer erlauben") and stores it as Dango's own item; Lowspeak's item stays untouched and is never read again;
   - otherwise, or on "Selbst eingeben …": a field for the key;
@@ -131,7 +131,7 @@ Other changes in lowspeak:
 
 ### Settings and models (E103)
 - Mode and model, language, post-processing, microphone and vocabulary are Dango's own, set in Settings ▸ Diktat without Lowspeak: one menu for transcription (OpenAI's and Groq's online models, then the local Whisper and Parakeet models, marked when not on this Mac), menus for language, post-processing and the microphone (system default, the input devices connected now, a chosen one that is not), and a token field for the vocabulary. Labels are lowspeak's own texts in the interface language.
-- They live in the entry `dictation` of the versioned `settings.json` (E26), under lowspeak's stored names (`crates/ide-ui-dictation/src/hub/choices.rs`); an unknown name falls back alone to Lowspeak's default, and an entry nobody wrote gives Lowspeak's defaults (online with GPT Transcribe, language detected). The entry is additive, so the file needs no migration. Each dictation reads it when it starts.
+- They live in the entry `dictation` of the versioned `settings.json` (E26), under lowspeak's stored names (`Stored` in `crates/ide-ui-dictation/src/hub/choices.rs`, read and written in `src/dictation.rs`); an unknown name falls back alone to Lowspeak's default, and an entry nobody wrote gives Lowspeak's defaults (online with GPT Transcribe, language detected). The entry is additive, so the file needs no migration. Each dictation reads it when it starts.
 - If Lowspeak's choices in the suite `com.lowspeak.app` differ from those defaults, the tab offers once to take them over ("Einstellungen übernehmen" or "Ignorieren"); after either answer the suite is not read again.
 - A chosen local model that is not on this Mac shows a download button below the menu. It runs lowspeak's `model_store::download` on a thread of its own, which fetches the files from Hugging Face into the folders Lowspeak uses (Whisper in `Lowspeak/Models/whisper`, Parakeet in FluidAudio's cache), with progress and Abbrechen; a failure shows lowspeak's text and goes to the log. Dango deletes no models.
 

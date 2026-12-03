@@ -9,5 +9,5 @@ pub(crate) const WAIT_FOR_CONNECTION: Duration = Duration::from_secs(120);
 
 /// Whether a session in `cwd` runs on another machine.
 pub(crate) fn is_remote(cwd: &Path) -> bool {
-    term_remote::registry::bin_for(cwd).is_some()
+    ide_remote::registry::bin_for(cwd).is_some()
 }

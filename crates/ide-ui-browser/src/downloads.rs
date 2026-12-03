@@ -1,5 +1,6 @@
 //! Downloads from browser tabs: each asks where to save with a save panel, and the saved file is marked as coming
-//! from the web, so Gatekeeper checks it before it first opens.
+//! from the web, so Gatekeeper checks it before it first opens. Where the host's limits say so, a tab has one save panel
+//! open at most, and more downloads its page starts meanwhile are dropped.
 
 use std::cell::{OnceCell, RefCell};
 
@@ -13,7 +14,7 @@ use objc2_foundation::{
     NSData, NSDictionary, NSError, NSFileManager, NSObjectProtocol, NSSearchPathDirectory, NSSearchPathDomainMask,
     NSString, NSURL, NSURLResponse,
 };
-use objc2_web_kit::{WKDownload, WKDownloadDelegate};
+use objc2_web_kit::{WKDownload, WKDownloadDelegate, WKWebView};
 use splat_i18n::t;
 
 use ide_ui_common::constant;
@@ -23,6 +24,35 @@ use ide_ui_common::util::{guarded, ns};
 pub(crate) struct Ivars {
     /// The downloads under way, with the file each writes to.
     running: RefCell<Vec<(Retained<WKDownload>, Retained<NSURL>)>>,
+    /// The tabs with a save panel open, by their web view, `None` for downloads whose tab is gone.
+    asking: RefCell<Vec<Asking>>,
+}
+
+/// The tab a save panel asks for; the view is kept so that no other takes its place in memory meanwhile.
+struct Asking(Option<Retained<WKWebView>>);
+
+impl PartialEq for Asking {
+    fn eq(&self, other: &Asking) -> bool {
+        match (&self.0, &other.0) {
+            (Some(one), Some(other)) => std::ptr::eq(&**one, &**other),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+/// Notes that a save panel opens for `tab`, unless one is open for it already; whether it may open.
+fn begin_asking<T: PartialEq>(asking: &mut Vec<T>, tab: T) -> bool {
+    if asking.contains(&tab) {
+        return false;
+    }
+    asking.push(tab);
+    true
+}
+
+/// Notes that the save panel for `tab` closed.
+fn end_asking<T: PartialEq>(asking: &mut Vec<T>, tab: &T) {
+    asking.retain(|open| open != tab);
 }
 
 define_class!(
@@ -33,8 +63,10 @@ define_class!(
     #[ivars = Ivars]
     pub(crate) struct Downloads;
 
+    // SAFETY: NSObjectProtocol asks nothing of a subclass of NSObject.
     unsafe impl NSObjectProtocol for Downloads {}
 
+    // SAFETY: Each method below has its selector's signature and calls every completion handler exactly once.
     unsafe impl WKDownloadDelegate for Downloads {
         #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
         fn decide_destination(
@@ -111,8 +143,20 @@ impl Downloads {
     /// nothing, which cancels the download.
     fn ask_destination(&self, download: &WKDownload, suggested: &str, handler: RcBlock<dyn Fn(*mut NSURL)>) {
         #[cfg(feature = "selftest")]
-        if std::env::var_os("IDE_SELFTEST").is_some() {
+        if super::host::host().is_selftest() {
             self.save_without_asking(download, suggested, &handler);
+            return;
+        }
+        // SAFETY: The download's view is valid while WebKit asks about the download.
+        let tab = Asking(unsafe { download.webView() });
+        if super::host::host().limits().one_save_panel
+            && !begin_asking(&mut self.ivars().asking.borrow_mut(), Asking(tab.0.clone()))
+        {
+            ide_ui_common::diag::report(
+                "a download",
+                "dropped, as its tab's save panel is still open for another",
+            );
+            handler.call((std::ptr::null_mut(),));
             return;
         }
         let mtm = self.mtm();
@@ -131,6 +175,9 @@ impl Downloads {
         let chosen = panel.clone();
         let done = RcBlock::new(move |response: NSModalResponse| {
             guarded((), || {
+                if let Some(this) = this.load() {
+                    end_asking(&mut this.ivars().asking.borrow_mut(), &tab);
+                }
                 // WebKit waits for its completion handler, so it is called even when choosing the file panics.
                 let destination = guarded(None, || {
                     let file = (response == NSModalResponseOK).then(|| chosen.URL()).flatten()?;
@@ -218,3 +265,21 @@ fn report_failure(download: &WKDownload, error: &NSError) {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page that loops over `<a download>` opens one save panel in its tab, not one per download; another tab
+    /// still opens its own, and the tab opens the next once its panel closed.
+    #[test]
+    fn a_tab_has_one_save_panel_open_at_most() {
+        let mut asking = Vec::new();
+        assert!(begin_asking(&mut asking, 1));
+        assert!((0..100).all(|_| !begin_asking(&mut asking, 1)));
+        assert!(begin_asking(&mut asking, 2));
+        end_asking(&mut asking, &1);
+        assert!(begin_asking(&mut asking, 1));
+        assert_eq!(asking, [2, 1]);
+    }
+}

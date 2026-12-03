@@ -9,7 +9,7 @@ use ide_lsp::{Cancel, NotFound, Status};
 use ide_process::Supervisor;
 use splat_i18n::{t, tf};
 
-use super::{LspState, Slot, State, find, language_of, refresh_slot, registry, slot, status, trusted_root};
+use super::{LspState, Slot, State, find, language_of, refresh_slot, registry, serves, serving_root, slot, status};
 use crate::editor::Editor;
 use ide_ui_common::util::main_soon;
 
@@ -27,7 +27,7 @@ pub(crate) fn server_status(state: &LspState, view: &dyn Editor) -> (String, sta
     }
     let text = match root {
         None => t("Sprachserver nur in einem Ordner"),
-        Some(root) if !crate::host::is_trusted(&root) => t("Sprachserver aus: Ordner nicht vertraut"),
+        Some(root) if !serves(&root) => t("Sprachserver aus: Ordner nicht vertraut"),
         Some(_) => "",
     };
     (text.to_string(), status::Action::None)
@@ -101,6 +101,15 @@ pub(super) fn missing_text(missing: &NotFound) -> (String, status::Action) {
             &[missing.language.name(), program],
         )
     };
+    if missing.in_copy {
+        return (
+            tf(
+                "Kein Sprachserver für {} in einem entfernten Arbeitsbereich",
+                &[missing.language.name()],
+            ),
+            status::Action::None,
+        );
+    }
     match (missing.missing, missing.install, missing.hint) {
         (Some(tool), ..) => (not_on_path(tool), status::Action::None),
         (None, Some(_), _) => (
@@ -117,7 +126,7 @@ pub(super) fn missing_text(missing: &NotFound) -> (String, status::Action) {
 
 /// The button in the status bar of `view` was pressed: install, cancel, or start the server again.
 pub fn status_action(view: &dyn Editor) {
-    let Some(root) = trusted_root(view) else { return };
+    let Some(root) = serving_root(view) else { return };
     let state = crate::host::state();
     let Some(slot) = shown_slot(&state, view, &root) else {
         return;

@@ -1,6 +1,6 @@
 [package]
 name = "ide-git"
-version.workspace = true
+version = "1.0.0"
 description = "git for the app: status, diffs, staging by hunk, commits, remotes, worktrees, checkpoints and the secrets check"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,12 @@ workspace = true
 # Entry points for the fuzz targets in `fuzz/`, which reach parts that are not public.
 [features]
 fuzzing = []
+# Checkpoints of a folder before an agent's turn (I6; phase 15 G5).
+checkpoints = []
+# The secrets check with gitleaks and the checked request for a commit message (phase 15 G5).
+secrets = []
+# Worktrees of threads and work orders, the ref watch and a gate's git folder (phase 15 G5).
+orders = ["checkpoints", "secrets"]
 # What the self-test reads of the worktree readings.
 selftest = []
 
@@ -22,6 +28,7 @@ selftest = []
 ide-core = { path = "../ide-core" }
 ide-process = { path = "../ide-process" }
 splat-i18n.workspace = true
+libc.workspace = true
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 ide-workspace-hack.workspace = true
@@ -29,3 +36,35 @@ ide-workspace-hack.workspace = true
 [dev-dependencies]
 ide-core = { path = "../ide-core", features = ["testing"] }
 proptest = "1.12.0"
+
+[[test]]
+name = "checkpoints"
+required-features = ["checkpoints"]
+
+[[test]]
+name = "checkpoints_there"
+required-features = ["checkpoints"]
+
+[[test]]
+name = "gate_dir"
+required-features = ["orders"]
+
+[[test]]
+name = "message"
+required-features = ["secrets"]
+
+[[test]]
+name = "refs"
+required-features = ["orders"]
+
+[[test]]
+name = "secrets"
+required-features = ["secrets"]
+
+[[test]]
+name = "thread_trees"
+required-features = ["orders"]
+
+[[test]]
+name = "unattended"
+required-features = ["orders"]

@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "Le modifiche si applicano subito.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Tramite ACP non è possibile accedere a un server.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Tramite ACP non è possibile riconnettere un server.";
+"Eigener Agent" = "Agente integrato";

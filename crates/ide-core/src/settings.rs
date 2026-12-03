@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::paths;
 use crate::store::{Migration, Store};
 
+pub use crate::search_engine::SearchEngine;
 pub use crate::store::Locked;
 
 /// The migrations of the settings file, in order; see `store::migrate`.
@@ -218,40 +219,6 @@ pub mod keys {
     pub const TERMINAL_PASTE_PROTECTION: Key<bool> = Key::user("terminalPasteProtection", Sharing::Shared, || true);
     /// A selection in a terminal goes to the pasteboard as soon as it is made.
     pub const TERMINAL_COPY_ON_SELECT: Key<bool> = Key::user("terminalCopyOnSelect", Sharing::Shared, || false);
-}
-
-/// A search engine the browser can send words to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SearchEngine {
-    /// duckduckgo.com, the default.
-    DuckDuckGo,
-    /// google.com.
-    Google,
-    /// bing.com.
-    Bing,
-    /// startpage.com.
-    Startpage,
-}
-
-impl SearchEngine {
-    /// Every engine, in the order the settings list them.
-    pub const ALL: [SearchEngine; 4] = [
-        SearchEngine::DuckDuckGo,
-        SearchEngine::Google,
-        SearchEngine::Bing,
-        SearchEngine::Startpage,
-    ];
-
-    /// Its name, which no language translates.
-    pub fn name(self) -> &'static str {
-        match self {
-            SearchEngine::DuckDuckGo => "DuckDuckGo",
-            SearchEngine::Google => "Google",
-            SearchEngine::Bing => "Bing",
-            SearchEngine::Startpage => "Startpage",
-        }
-    }
 }
 
 /// Who formats a language, as the setting `formatter` names it (E133).

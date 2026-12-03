@@ -127,9 +127,10 @@ pub(crate) fn restore(controller: &WindowController, editor: &mut Opener, now: &
         .into_iter()
         .find(|document| document.kind == TabKind::Welcome)
         .map(|document| document.id);
+    // A remote workspace's terminals and agents run on its machine, so they come back without trust here (E209).
     let opener = Documents {
         root: &root,
-        trusted: controller.is_trusted(),
+        trusted: controller.is_trusted() || crate::window::remote_of(controller).is_some(),
         editor: RefCell::new(editor),
     };
     later::keep_place(controller);
@@ -360,6 +361,7 @@ impl WindowController {
         let selected = self.selected_tab();
         let mut record = crate::session::WindowRecord {
             project: self.project(),
+            remote: crate::window::remote_of(self).map(|remote| remote.target()),
             ..Default::default()
         };
         for document in self.documents() {

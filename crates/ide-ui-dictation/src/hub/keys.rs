@@ -1,14 +1,18 @@
 //! The API keys of dictation, in the app's own keychain items (R4): Lowspeak's items are read only when the user
 //! agreed to take a key over, since every read of another app's item makes macOS ask and "Always Allow" would change
-//! that item.
+//! that item. The app's own items are read once per session, and the main thread waits for the keychain only briefly,
+//! as it may ask the user first.
 
-use ide_core::LockIgnoringPoison;
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
 
-use ide_secrets::SecretStore;
 use lowspeak::config::api_keys::KeyStore;
 use lowspeak::models::ApiProvider;
+
+/// How long the main thread waits for the keychain; a key read later is there for the next ask, and a dictation
+/// started meanwhile reads it off the main thread.
+const MAIN_WAIT: Duration = Duration::from_millis(500);
 
 /// The providers dictation may need a key of.
 pub const PROVIDERS: [ApiProvider; 2] = [ApiProvider::OpenAi, ApiProvider::Groq];
@@ -21,56 +25,80 @@ pub(super) fn account(provider: ApiProvider) -> &'static str {
     }
 }
 
-/// The app's dictation keys, read from the store once and then kept in memory.
+/// Where the app keeps the dictation's keys. Each account is asked for once per session, off the calling thread: what
+/// was read, none kept and a refusal alike stay.
+pub trait Secrets: Send + Sync {
+    /// The secret of `account`, waiting at most `limit` for the keychain, without a limit for `None`; `None` while it
+    /// has not answered.
+    fn get(&self, account: &str, limit: Option<Duration>) -> Option<Result<Option<String>, Refused>>;
+    /// Runs `then` once the keychain answered for `account`, on whichever thread heard the answer.
+    fn when(&self, account: &str, then: Box<dyn FnOnce() + Send>);
+    /// Keeps `secret` for `account`, or forgets the one kept for `None`, waiting at most `limit` for the keychain: its
+    /// answer, else `None`, when the change counts as made.
+    fn write(&self, account: &str, secret: Option<&str>, limit: Duration) -> Option<Result<(), Refused>>;
+}
+
+/// Why the keychain refused, for the log and in the words the user reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// The reason with its status code.
+    pub reason: String,
+    /// What the user reads.
+    pub explained: String,
+}
+
+/// The app's dictation keys.
 pub(super) struct Keys {
-    store: Arc<dyn SecretStore>,
-    known: Mutex<HashMap<ApiProvider, Option<String>>>,
+    secrets: Arc<dyn Secrets>,
 }
 
 impl Keys {
-    pub(super) fn new(store: Arc<dyn SecretStore>) -> Keys {
-        Keys {
-            store,
-            known: Mutex::new(HashMap::new()),
-        }
+    pub(super) fn new(secrets: Arc<dyn Secrets>) -> Keys {
+        Keys { secrets }
     }
 
+    /// The key, waiting at most `MAIN_WAIT` for the keychain on the main thread and as long as it takes elsewhere.
     pub(super) fn get(&self, provider: ApiProvider) -> Option<String> {
-        let mut known = self.known.lock_ignoring_poison();
-        known
-            .entry(provider)
-            .or_insert_with(|| match self.store.get(account(provider)) {
-                Ok(key) => key.filter(|k| !k.is_empty()),
-                Err(error) => {
-                    ide_ui_common::diag::report(
-                        "dictation",
-                        format!("reading the {} key: {error}", provider.display_name()),
-                    );
-                    None
-                }
-            })
-            .clone()
+        let limit = objc2::MainThreadMarker::new().map(|_| MAIN_WAIT);
+        self.read(provider, limit)
+    }
+
+    fn read(&self, provider: ApiProvider, limit: Option<Duration>) -> Option<String> {
+        match self.secrets.get(account(provider), limit) {
+            Some(Ok(key)) => key.filter(|k| !k.is_empty()),
+            Some(Err(_)) | None => None,
+        }
     }
 
     pub(super) fn has(&self, provider: ApiProvider) -> bool {
         self.get(provider).is_some()
     }
 
+    /// Whether the keychain has not answered for the key yet.
+    pub(super) fn pending(&self, provider: ApiProvider) -> bool {
+        self.secrets.get(account(provider), Some(Duration::ZERO)).is_none()
+    }
+
+    /// Runs `then` once the keychain answered for the key, on whichever thread heard the answer.
+    pub(super) fn when_known(&self, provider: ApiProvider, then: impl FnOnce() + Send + 'static) {
+        self.secrets.when(account(provider), Box::new(then));
+    }
+
     /// Keeps `key` for the provider its prefix names; the provider, or why not.
     pub(super) fn save(&self, key: &str) -> Result<ApiProvider, KeyError> {
         let key = key.trim();
         let provider = ApiProvider::from_api_key(key).ok_or(KeyError::UnknownFormat)?;
-        self.store.set(account(provider), key).map_err(KeyError::Keychain)?;
-        self.known
-            .lock_ignoring_poison()
-            .insert(provider, Some(key.to_string()));
-        Ok(provider)
+        match self.secrets.write(account(provider), Some(key), MAIN_WAIT) {
+            Some(Err(refused)) => Err(KeyError::Keychain(refused)),
+            Some(Ok(())) | None => Ok(provider),
+        }
     }
 
     pub(super) fn remove(&self, provider: ApiProvider) -> Result<(), KeyError> {
-        self.store.delete(account(provider)).map_err(KeyError::Keychain)?;
-        self.known.lock_ignoring_poison().insert(provider, None);
-        Ok(())
+        match self.secrets.write(account(provider), None, MAIN_WAIT) {
+            Some(Err(refused)) => Err(KeyError::Keychain(refused)),
+            Some(Ok(())) | None => Ok(()),
+        }
     }
 }
 
@@ -80,7 +108,7 @@ pub enum KeyError {
     /// Its prefix names no provider.
     UnknownFormat,
     /// The keychain refused.
-    Keychain(ide_secrets::SecretError),
+    Keychain(Refused),
     /// Lowspeak keeps no key for the provider any more.
     NotInLowspeak,
     /// Lowspeak's item could not be read.
@@ -93,7 +121,7 @@ impl std::fmt::Display for KeyError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             KeyError::UnknownFormat => f.write_str("unknown key format"),
-            KeyError::Keychain(error) => write!(f, "{error}"),
+            KeyError::Keychain(refused) => f.write_str(&refused.reason),
             KeyError::NotInLowspeak => f.write_str("Lowspeak has no key any more"),
             KeyError::Lowspeak(error) => write!(f, "{error}"),
             KeyError::Busy => f.write_str("busy"),
@@ -107,7 +135,7 @@ impl ide_core::explain::Explain for KeyError {
             KeyError::UnknownFormat => {
                 splat_i18n::t("Das ist kein Schlüssel von OpenAI (sk-…) oder Groq (gsk_…).").to_string()
             }
-            KeyError::Keychain(error) => error.explain(),
+            KeyError::Keychain(refused) => refused.explained.clone(),
             KeyError::NotInLowspeak => splat_i18n::t("Lowspeak hat keinen Schlüssel mehr.").to_string(),
             KeyError::Lowspeak(error) => error.explain(),
             KeyError::Busy => splat_i18n::t("Das Diktat ist gerade beschäftigt.").to_string(),
@@ -178,13 +206,114 @@ pub(super) fn take_over(
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
 
-    use ide_secrets::Memory;
+    use ide_core::LockIgnoringPoison;
 
     use super::*;
 
+    /// A keychain that answers at once, or while `silent` holds its answers back, and keeps the limits it was asked
+    /// with.
+    #[derive(Default)]
+    struct Memory {
+        silent: bool,
+        refuses: bool,
+        kept: Mutex<HashMap<String, String>>,
+        limits: Mutex<Vec<Option<Duration>>>,
+        waiting: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    }
+
+    impl Memory {
+        fn refusal(&self) -> Result<(), Refused> {
+            if self.refuses {
+                return Err(Refused {
+                    reason: "status -128".into(),
+                    explained: "Der Schlüsselbund lehnt ab: -128".into(),
+                });
+            }
+            Ok(())
+        }
+    }
+
+    impl Secrets for Memory {
+        fn get(&self, account: &str, limit: Option<Duration>) -> Option<Result<Option<String>, Refused>> {
+            self.limits.lock_ignoring_poison().push(limit);
+            if self.silent {
+                return None;
+            }
+            Some(
+                self.refusal()
+                    .map(|()| self.kept.lock_ignoring_poison().get(account).cloned()),
+            )
+        }
+
+        fn when(&self, _: &str, then: Box<dyn FnOnce() + Send>) {
+            self.waiting.lock_ignoring_poison().push(then);
+        }
+
+        fn write(&self, account: &str, secret: Option<&str>, limit: Duration) -> Option<Result<(), Refused>> {
+            self.limits.lock_ignoring_poison().push(Some(limit));
+            if self.silent {
+                return None;
+            }
+            let written = self.refusal();
+            let mut kept = self.kept.lock_ignoring_poison();
+            match secret {
+                _ if written.is_err() => {}
+                Some(secret) => drop(kept.insert(account.into(), secret.into())),
+                None => drop(kept.remove(account)),
+            }
+            Some(written)
+        }
+    }
+
     fn keys() -> Keys {
         Keys::new(Arc::new(Memory::default()))
+    }
+
+    /// A keychain that asks the user first, as for a build signed anew, holds the main thread no longer than
+    /// `MAIN_WAIT` and leaves the key pending rather than missing.
+    #[test]
+    fn a_key_the_keychain_holds_back_is_waited_for_only_so_long() {
+        let store = Arc::new(Memory {
+            silent: true,
+            ..Memory::default()
+        });
+        let secrets: Arc<dyn Secrets> = store.clone();
+        let keys = Keys::new(secrets);
+        assert_eq!(keys.read(ApiProvider::OpenAi, Some(MAIN_WAIT)), None);
+        assert!(keys.pending(ApiProvider::OpenAi));
+        assert_eq!(
+            keys.save("sk-late"),
+            Ok(ApiProvider::OpenAi),
+            "a later refusal is reported"
+        );
+        assert_eq!(
+            *store.limits.lock_ignoring_poison(),
+            [Some(MAIN_WAIT), Some(Duration::ZERO), Some(MAIN_WAIT)]
+        );
+        let (told, heard) = std::sync::mpsc::channel();
+        keys.when_known(ApiProvider::OpenAi, move || told.send(()).unwrap());
+        assert!(heard.try_recv().is_err(), "not before the answer");
+        for then in std::mem::take(&mut *store.waiting.lock_ignoring_poison()) {
+            then();
+        }
+        assert!(heard.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_refusal_is_an_answer_and_tells_the_user_the_apps_words() {
+        use ide_core::explain::Explain;
+        let keys = Keys::new(Arc::new(Memory {
+            refuses: true,
+            ..Memory::default()
+        }));
+        assert!(!keys.pending(ApiProvider::Groq) && !keys.has(ApiProvider::Groq));
+        let error = keys.save("gsk_new").unwrap_err();
+        assert_eq!(error.to_string(), "status -128");
+        assert_eq!(error.explain(), "Der Schlüsselbund lehnt ab: -128");
+        assert_eq!(keys.remove(ApiProvider::Groq), Err(error));
     }
 
     #[test]
@@ -218,8 +347,8 @@ mod tests {
         assert_eq!(reads.get(), 1);
         assert_eq!(keys.get(ApiProvider::Groq).as_deref(), Some("gsk_from_lowspeak"));
         assert_eq!(
-            keys.store.get(account(ApiProvider::Groq)),
-            Ok(Some("gsk_from_lowspeak".to_string()))
+            keys.secrets.get(account(ApiProvider::Groq), None),
+            Some(Ok(Some("gsk_from_lowspeak".to_string())))
         );
     }
 

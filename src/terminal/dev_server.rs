@@ -142,7 +142,7 @@ impl DevServerBanner {
         self.setHidden(true);
         let url = self.ivars().url.borrow().clone();
         if let (Some(url), Some(controller)) = (url, self.ivars().controller.load()) {
-            crate::browser::open_tab(&controller, Some(&url));
+            crate::remote::open_page(&controller, &url);
         }
     }
 }

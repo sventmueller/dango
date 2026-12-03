@@ -9,6 +9,10 @@ use splat_i18n::t;
 use super::graph::{self, GraphRow};
 use crate::TreeState;
 
+/// How many files a section lists at most; one row counts the rest, which `git status` may report by the hundred
+/// thousand in a repository without ignore rules for its build output.
+const MOST_FILES: usize = 1000;
+
 /// A group of rows in the list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -141,6 +145,11 @@ impl FileRow {
     pub fn untracked(&self) -> bool {
         self.mark == Mark::Untracked
     }
+
+    /// Whether the row is an untracked folder, which git lists as one entry whose path ends in a slash.
+    pub fn is_folder(&self) -> bool {
+        self.untracked() && self.entry.path.as_os_str().as_encoded_bytes().ends_with(b"/")
+    }
 }
 
 /// The rows of the list.
@@ -162,6 +171,10 @@ pub struct Model {
     pub graph: Vec<GraphRow>,
     /// Whether the history goes on past the commits read.
     pub more: bool,
+    /// How many files of the conflicts, the staged files and the changes, in that order, the list leaves out.
+    pub rest: [usize; 3],
+    /// How many files differ from HEAD in the index or the working tree, those left out included.
+    pub changed: usize,
 }
 
 impl Model {
@@ -211,6 +224,21 @@ impl Model {
         model.conflicts.sort_by(|a, b| a.path().cmp(b.path()));
         model.staged.sort_by(|a, b| a.path().cmp(b.path()));
         model.changes.sort_by(|a, b| a.path().cmp(b.path()));
+        let mut paths: Vec<&Path> = model
+            .conflicts
+            .iter()
+            .chain(&model.staged)
+            .chain(&model.changes)
+            .map(FileRow::path)
+            .collect();
+        paths.sort();
+        paths.dedup();
+        model.changed = paths.len();
+        let sections = [&mut model.conflicts, &mut model.staged, &mut model.changes];
+        for (rest, files) in model.rest.iter_mut().zip(sections) {
+            *rest = files.len().saturating_sub(MOST_FILES);
+            files.truncate(MOST_FILES);
+        }
         model
     }
 
@@ -240,13 +268,23 @@ impl Model {
         }
     }
 
-    /// How many rows `section` has directly below it.
+    /// How many commits, stash entries, worktrees or files `section` holds, files left out of the list included.
     pub fn len(&self, section: Section) -> usize {
         match section {
             Section::Commits => self.commits.len(),
             Section::Worktrees => self.worktrees.len(),
             Section::Stashes => self.stashes.len(),
-            other => self.files(other).len(),
+            other => self.files(other).len() + self.left_out(other),
+        }
+    }
+
+    /// How many files of `section` the list leaves out.
+    pub fn left_out(&self, section: Section) -> usize {
+        match section {
+            Section::Conflicts => self.rest[0],
+            Section::Staged => self.rest[1],
+            Section::Changes => self.rest[2],
+            Section::Stashes | Section::Worktrees | Section::Commits => 0,
         }
     }
 
@@ -269,6 +307,7 @@ impl Model {
                 .files(other)
                 .iter()
                 .map(|f| RowKey::File(other, f.path().to_path_buf()))
+                .chain((self.left_out(other) > 0).then_some(RowKey::Rest(other)))
                 .collect(),
         }
     }
@@ -316,16 +355,7 @@ impl Model {
 
     /// How many files differ from HEAD in the index or the working tree, for the badge.
     pub fn changed_files(&self) -> usize {
-        let mut paths: Vec<&Path> = self
-            .conflicts
-            .iter()
-            .chain(&self.staged)
-            .chain(&self.changes)
-            .map(FileRow::path)
-            .collect();
-        paths.sort();
-        paths.dedup();
-        paths.len()
+        self.changed
     }
 }
 
@@ -346,6 +376,8 @@ pub enum RowKey {
     CommitFile(CommitId, PathBuf),
     /// The row that reads more of the history.
     More,
+    /// The row that counts the files of a section the list leaves out.
+    Rest(Section),
     /// A stash entry, by its commit.
     Stash(CommitId),
     /// A file a stash entry changed: the entry's commit, the file relative to the repository's root.
@@ -415,6 +447,43 @@ mod tests {
         assert_eq!(
             model.sections(),
             [Section::Conflicts, Section::Staged, Section::Changes]
+        );
+    }
+
+    #[test]
+    fn a_section_lists_at_most_its_bound_and_one_row_counts_the_rest() {
+        let untracked = |n: usize| {
+            entry(
+                &format!("new/{n:06}"),
+                EntryKind::Untracked,
+                FileState::Unmodified,
+                FileState::Unmodified,
+            )
+        };
+        let mut entries: Vec<StatusEntry> = (0..MOST_FILES + 5).rev().map(untracked).collect();
+        entries.push(entry(
+            "a.rs",
+            EntryKind::Ordinary,
+            FileState::Modified,
+            FileState::Modified,
+        ));
+        let model = Model::new(&status(entries), vec![], vec![], vec![], 50);
+        assert_eq!(model.changes.len(), MOST_FILES);
+        assert_eq!(model.changes[0].path(), Path::new("a.rs"));
+        assert_eq!(model.left_out(Section::Changes), 6);
+        assert_eq!(model.len(Section::Changes), MOST_FILES + 6);
+        let keys = model.keys(Section::Changes);
+        assert_eq!(keys.len(), MOST_FILES + 1);
+        assert_eq!(keys.last(), Some(&RowKey::Rest(Section::Changes)));
+        assert_eq!(model.left_out(Section::Staged), 0);
+        assert_eq!(
+            model.keys(Section::Staged),
+            [RowKey::File(Section::Staged, "a.rs".into())]
+        );
+        assert_eq!(
+            model.changed_files(),
+            MOST_FILES + 6,
+            "the badge counts what is left out"
         );
     }
 }

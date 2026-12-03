@@ -330,6 +330,7 @@ Claude зберігає власні сеанси в `~/.claude/projects`; Dango
 - macOS 14 або новіша з Xcode Command Line Tools (`xcode-select --install`); сам Xcode не потрібен.
 - Rust у версії, яку вказує `rust-toolchain.toml`. `rust` з Homebrew збирає для процесора цього Mac; універсальна збірка випуску потребує rustup з цілями `aarch64-apple-darwin` і `x86_64-apple-darwin`.
 - Копії [splat](https://github.com/sventmueller/splat) і [lowspeak](https://github.com/sventmueller/lowspeak) поруч із цією (`../splat`, `../lowspeak`), кожна на гілці `main`; робочий простір бере з них crates за шляхом.
+- Копія [tapa](https://github.com/sventmueller/tapa) поруч із цією (`../tapa`) не потрібна; якщо вона є, `make check` також перевіряє, що Tapa досі збирається з крейтами, спільними для обох застосунків.
 - cmake для кожної збірки з диктуванням (`make run`, `make build`, `make release`), яка збирає whisper.cpp. `make check` збирає без нього.
 
 | Команда | Що робить |

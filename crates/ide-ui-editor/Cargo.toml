@@ -1,0 +1,76 @@
+[package]
+name = "ide-ui-editor"
+version = "1.0.0"
+description = "The editor tab of a workspace: a TextKit 2 view over one document, with Vim keys and Markdown formatting and, as features, language servers, edit prediction, blame, the minimap and exports"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-document.workspace = true
+ide-git.workspace = true
+ide-lsp = { workspace = true, optional = true }
+ide-net = { workspace = true, optional = true }
+ide-predict = { workspace = true, optional = true }
+ide-process = { workspace = true, optional = true }
+ide-project.workspace = true
+ide-ui-common.workspace = true
+ide-ui-dictation = { workspace = true, optional = true }
+ide-ui-export = { workspace = true, optional = true }
+ide-ui-git.workspace = true
+ide-ui-lsp = { workspace = true, optional = true }
+ide-vim.workspace = true
+splat-editor-state.workspace = true
+splat-git.workspace = true
+splat-i18n.workspace = true
+splat-import.workspace = true
+splat-markdown.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics = { workspace = true, optional = true }
+objc2-core-text = { workspace = true, optional = true }
+objc2-foundation.workspace = true
+serde = { workspace = true, optional = true }
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+
+[features]
+# Language servers: what they colour, complete, offer and report, with the text shown that is not in the file, such as
+# inlay hints and the diagnostics at a line's end (E10, E81, E130).
+lsp = ["dep:ide-lsp", "dep:ide-ui-lsp", "dep:objc2-core-graphics"]
+# Edit prediction (E92).
+prediction = ["lsp", "dep:ide-net", "dep:ide-predict", "dep:ide-process", "dep:serde", "ide-ui-git/messages"]
+# Who changed which line last, at the line's end and in a column of its own (E86).
+blame = ["lsp"]
+# The overview of the text at the editor's edge, with the servers' colours and diagnostics (E107).
+minimap = ["lsp"]
+# The lines of the enclosing blocks that stay at the top of the editor, from the servers' symbols (E108).
+sticky = ["lsp", "dep:objc2-core-text"]
+# PDF, HTML and Word from a Markdown document.
+export = ["dep:ide-ui-export"]
+# The microphone in the status bar, which dictates into the editor through lowspeak.
+dictation = ["dep:ide-ui-dictation", "ide-ui-dictation/engine"]
+# What the self-test reads of the editors and does with them.
+selftest = ["ide-ui-lsp?/selftest", "ide-ui-export?/selftest", "ide-predict?/testing"]
+
+# Menus belong to the main thread, which the test harness never runs a test on.
+[[test]]
+name = "splat_item"
+harness = false
+
+# An editor is an AppKit view, made on the main thread alone.
+[[test]]
+name = "host_defaults"
+harness = false

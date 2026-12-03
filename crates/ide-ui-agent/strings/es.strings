@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Dirección tras iniciar sesión";
 "Agenten" = "Agentes";
 "Agenten verwalten …" = "Gestionar agentes…";
-"Aktivität" = "Actividad";
 "Aktualisieren" = "Actualizar";
 "Alle meine Projekte" = "Todos mis proyectos";
 "Alle {} Zeilen zeigen" = "Mostrar las {} líneas";
@@ -235,7 +234,6 @@
 "Gedacht" = "Pensamiento";
 "Gedacht · {}" = "Pensamiento · {}";
 "Gedächtnis und Anweisungen" = "Memoria e instrucciones";
-"Gerade läuft nichts." = "No hay nada en ejecución.";
 "Gestoppt" = "Detenido";
 "Gestoppt in der Aktivität" = "Detenido en Actividad";
 "Gestoppt mit Esc" = "Detenido con Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Programa en este Mac";
 "Projekt" = "Proyecto";
 "Projekt (.mcp.json)" = "Proyecto (.mcp.json)";
-"Prozesse" = "Procesos";
 "Prüfen" = "Revisar";
 "Reasoning: {}" = "Pensamiento: {}";
 "Regel" = "Regla";

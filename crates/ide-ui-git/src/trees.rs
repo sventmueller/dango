@@ -6,15 +6,14 @@
 use ide_ui_common::workspace_host::Files;
 use std::path::Path;
 
-use block2::RcBlock;
 use ide_git::{Change, SecretScan};
 use objc2::rc::Retained;
-use objc2::runtime::{Bool, Sel};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
+use objc2::runtime::Sel;
+use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAccessibilityCustomAction, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton,
-    NSColor, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSLineBreakMode, NSStackView, NSTableCellView,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton, NSColor, NSControlStateValueOff,
+    NSControlStateValueOn, NSFont, NSLineBreakMode, NSStackView, NSTableCellView, NSUserInterfaceLayoutOrientation,
+    NSView,
 };
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
@@ -22,6 +21,7 @@ use splat_i18n::{t, tf};
 use super::model::RowKey;
 use super::model::Task;
 use super::panel::{GitPanel, with_panel};
+use super::rows::{change_mark, custom_actions};
 use super::text::Problem;
 use super::{sheets, work};
 use crate::worktrees::{TakeOver, ThreadTree, TreeState};
@@ -45,19 +45,6 @@ pub(crate) fn menu(keys: &[RowKey], ordered: bool) -> Vec<(&'static str, Option<
             (t("Im Editor öffnen"), Some(sel!(ideGitOpen:))),
         ],
         _ => vec![],
-    }
-}
-
-/// The letter and the words for `change`.
-pub(super) fn mark(change: Change) -> super::model::Mark {
-    use super::model::Mark;
-    match change {
-        Change::Added => Mark::Added,
-        Change::Deleted => Mark::Deleted,
-        Change::Renamed { .. } => Mark::Renamed,
-        Change::Copied { .. } => Mark::Copied,
-        Change::Unmerged => Mark::Conflict,
-        Change::Modified => Mark::Modified,
     }
 }
 
@@ -115,7 +102,11 @@ impl GitPanel {
         cell.setToolTip(Some(&ns(&format!("{described}\n{}", state.tree.path.display()))));
         cell.setAccessibilityLabel(Some(&ns(&described)));
         let key = RowKey::Worktree(state.tree.path.clone());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key), state.tree.order.is_some()));
+        let custom = custom_actions(
+            self.id(),
+            &key,
+            &menu(std::slice::from_ref(&key), state.tree.order.is_some()),
+        );
         cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
         // SAFETY: The label is a subview of the cell, which keeps it.
         unsafe { cell.setTextField(Some(&title)) };
@@ -131,7 +122,7 @@ impl GitPanel {
         change: Change,
     ) -> Retained<NSView> {
         let cell = NSTableCellView::new(mtm);
-        let mark = mark(change);
+        let mark = change_mark(change);
         let letter = label(mtm, mark.letter());
         letter.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
             scaled(ide_ui_common::style::SMALL),
@@ -175,38 +166,29 @@ impl GitPanel {
         cell.setToolTip(Some(&ns(&format!("{described}\n{}", tree.join(file).display()))));
         cell.setAccessibilityLabel(Some(&ns(&described)));
         let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-        let custom = self.custom_actions(&key, &menu(std::slice::from_ref(&key), false));
+        let custom = custom_actions(self.id(), &key, &menu(std::slice::from_ref(&key), false));
         cell.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&custom)));
         // SAFETY: The label is a subview of the cell, which keeps it.
         unsafe { cell.setTextField(Some(&name)) };
         cell.into_super()
     }
 
-    /// The menu entries of `key` as actions for VoiceOver, which reaches no context menu.
-    pub(super) fn custom_actions(
-        &self,
-        key: &RowKey,
-        entries: &[(&'static str, Option<Sel>)],
-    ) -> Vec<Retained<NSAccessibilityCustomAction>> {
-        entries
-            .iter()
-            .filter_map(|(title, action)| Some((*title, (*action)?)))
-            .map(|(title, action)| {
-                let id = self.id();
-                let key = key.clone();
-                let handler = RcBlock::new(move || -> Bool {
-                    ide_ui_common::util::guarded((), || {
-                        with_panel(id, |p| p.run_row_action(action, vec![key.clone()]))
-                    });
-                    Bool::YES
-                });
-                NSAccessibilityCustomAction::initWithName_handler(
-                    NSAccessibilityCustomAction::alloc(),
-                    &ns(title),
-                    Some(&handler),
-                )
-            })
-            .collect()
+    /// Runs the action `action` of a worktree's row on `keys`; whether it is one.
+    pub(crate) fn run_tree_action(&self, action: Sel, keys: &[RowKey]) -> bool {
+        if action == sel!(ideGitTakeOver:) {
+            self.take_over(keys);
+        } else if action == sel!(ideGitOpenThread:) {
+            self.open_thread(keys);
+        } else if action == sel!(ideGitKeepBranch:) {
+            self.keep_branch(keys);
+        } else if action == sel!(ideGitShowOrder:) {
+            self.show_order(keys);
+        } else if action == sel!(ideGitRemoveTree:) {
+            self.remove_tree(keys);
+        } else {
+            return false;
+        }
+        true
     }
 
     /// The worktree a row belongs to, unless a work order owns it, whose orchestrator alone changes it (F50).

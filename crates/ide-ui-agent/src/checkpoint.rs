@@ -8,6 +8,11 @@ mod store;
 #[cfg(feature = "checkpoints")]
 pub(crate) use store::{RestoreError, Store};
 
+#[cfg(all(feature = "checkpoints", feature = "selftest"))]
+mod selftest_probe;
+#[cfg(all(feature = "checkpoints", feature = "selftest"))]
+pub use selftest_probe::*;
+
 use crate::tab::AgentTab;
 
 /// A checkpoint taken before a prompt.
@@ -31,11 +36,16 @@ impl Git {
         Git()
     }
 
-    /// Has the session `launch` starts take its checkpoints with this git.
+    /// Has the session `launch` starts take its checkpoints with this git, on the server for a remote workspace's,
+    /// where its files are (phase 16 stage 7a); on the main thread.
     pub(crate) fn hand_to(self, launch: &mut ide_session::Launch) {
         #[cfg(feature = "checkpoints")]
         {
-            launch.git = self.0;
+            let server = crate::host::host().git_server(&launch.folder);
+            launch.git = self.0.map(|git| match server {
+                Some(server) => git.there(server),
+                None => git,
+            });
         }
         #[cfg(not(feature = "checkpoints"))]
         let _ = launch;
@@ -51,7 +61,7 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
         if let Some(checkpoint) = turn.filter(|_| !driver_records) {
             let key = tab.key;
             let started = checkpoint.commit.clone();
-            store_of(tab).finish(checkpoint, move |finished| {
+            store_for(&tab.cwd).finish(checkpoint, move |finished| {
                 ide_ui_common::util::main_soon(move || {
                     if let Some(tab) = crate::get(key) {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
@@ -64,15 +74,23 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
     let _ = turn;
 }
 
-/// The checkpoints of the folder `tab` works in, opened once per folder.
+/// The checkpoints of `folder`, such as the one an agent tab works in, opened once per folder; on the server for a
+/// remote workspace's.
 #[cfg(feature = "checkpoints")]
-pub(crate) fn store_of(tab: &AgentTab) -> Store {
+pub(crate) fn store_for(folder: &std::path::Path) -> Store {
     let state = crate::host::state();
+    let host = crate::host::host();
+    let server = host.git_server(folder);
     let mut stores = state.checkpoints.borrow_mut();
-    stores
-        .entry(tab.cwd.clone())
-        .or_insert_with(|| Store::new(tab.cwd.clone(), crate::host::host()))
-        .clone()
+    match stores.get(folder) {
+        // A tab restored before its remote workspace came back opened the store as one of this Mac's.
+        Some(store) if store.is_there() == server.is_some() => store.clone(),
+        _ => {
+            let store = Store::new(folder.to_path_buf(), host, server);
+            stores.insert(folder.to_path_buf(), store.clone());
+            store
+        }
+    }
 }
 
 #[cfg(feature = "checkpoints")]
@@ -83,14 +101,14 @@ mod restoring {
     use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
     use splat_i18n::{t, tf};
 
-    use super::{RestoreError, store_of};
+    use super::{RestoreError, store_for};
     use crate::tab::AgentTab;
 
     /// Brings `checkpoint` back for `tab` with `options`, then tells how it went.
     pub(crate) fn restore(tab: &AgentTab, checkpoint: ide_git::Checkpoint, options: RestoreOptions) {
         let key = tab.key;
         let again = checkpoint.clone();
-        store_of(tab).restore(checkpoint, options, move |outcome| {
+        store_for(&tab.cwd).restore(checkpoint, options, move |outcome| {
             main_soon(move || {
                 let state = crate::host::state();
                 if let Some(tab) = state.tab(key) {

@@ -1,11 +1,13 @@
 //! Swapping the workspace that shows: the tab group of one comes back out of sight at the other's place and comes
-//! forward whole, then the other leaves the screen with its windows out of their tab group, as Tapa's frames do.
+//! forward whole, then the other leaves the screen with its windows out of their tab group; the windows move as
+//! `ide_ui_workspaces::swap` moves Tapa's.
 
 use std::rc::Rc;
 
+use ide_ui_workspaces::swap::{hide, place as place_all, regroup, still};
 use objc2::DefinedClass;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSWindow, NSWindowAnimationBehavior, NSWindowOrderingMode, NSWindowTabbingMode};
+use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
 use objc2_foundation::NSRect;
 
 use crate::window::sidebar::first_shown;
@@ -144,46 +146,16 @@ impl WindowController {
             .or_else(|| together.first().cloned())?;
         let index = together.iter().position(|tab| Rc::ptr_eq(tab, &front)).unwrap_or(0);
         self.ivars().documents.later.moved_to_place(place);
-        for tab in &together {
-            if tab.window.frame() != place {
-                tab.window.setFrame_display(place, false);
-            }
-            tab.window.setExcludedFromWindowsMenu(false);
-        }
-        let animations: Vec<NSWindowAnimationBehavior> =
-            together.iter().map(|tab| tab.window.animationBehavior()).collect();
-        for tab in &together {
-            tab.window.setAnimationBehavior(NSWindowAnimationBehavior::None);
-        }
-        still(|| {
-            // Grouped before any of them shows, the tab bar has its tabs in place as the group comes forward.
-            for before in &together[..index] {
-                front
-                    .window
-                    .addTabbedWindow_ordered(&before.window, NSWindowOrderingMode::Below);
-            }
-            let mut last = front.window.clone();
-            for after in together.iter().skip(index + 1) {
-                last.addTabbedWindow_ordered(&after.window, NSWindowOrderingMode::Above);
-                last = after.window.clone();
-            }
-            if let Some(group) = front.window.tabGroup() {
-                group.setSelectedWindow(Some(&front.window));
-            }
-            // AppKit would add a window ordered in as a tab to a shown window of its tabbing identifier.
-            let mode = front.window.tabbingMode();
-            front.window.setTabbingMode(NSWindowTabbingMode::Disallowed);
-            match below {
-                Some(below) => front
-                    .window
-                    .orderWindow_relativeTo(NSWindowOrderingMode::Below, below.windowNumber()),
-                None => front.window.orderFront(None),
-            }
-            front.window.setTabbingMode(mode);
-        });
-        for (tab, animation) in together.iter().zip(animations) {
-            tab.window.setAnimationBehavior(animation);
-        }
+        let windows =
+            |tabs: &[Rc<TabWindow>]| -> Vec<Retained<NSWindow>> { tabs.iter().map(|tab| tab.window.clone()).collect() };
+        place_all(&windows(&together), Some(place));
+        regroup(
+            &front.window,
+            &windows(&together[..index]),
+            &windows(&together[index + 1..]),
+            below,
+            || {},
+        );
         for (tab, frame) in apart {
             tab.window.setFrame_display(frame, false);
             tab.window.setExcludedFromWindowsMenu(false);
@@ -203,31 +175,4 @@ impl WindowController {
             self.set_panel_open(look.open);
         }
     }
-}
-
-/// Takes `window` off screen and out of its tab group, without the fade over the window that takes its place.
-fn hide(window: &NSWindow) {
-    if let Some(group) = window.tabGroup()
-        && group.windows().len() > 1
-    {
-        group.removeWindow(window);
-    }
-    let animation = window.animationBehavior();
-    window.setAnimationBehavior(NSWindowAnimationBehavior::None);
-    window.orderOut(None);
-    window.setAnimationBehavior(animation);
-    window.setExcludedFromWindowsMenu(true);
-}
-
-/// Runs `change` with implicit animations off, so windows that group and order in do not slide or grow.
-fn still(change: impl FnOnce()) {
-    objc2_quartz_core::CATransaction::begin();
-    objc2_quartz_core::CATransaction::setDisableActions(true);
-    objc2_app_kit::NSAnimationContext::beginGrouping();
-    let context = objc2_app_kit::NSAnimationContext::currentContext();
-    context.setDuration(0.0);
-    context.setAllowsImplicitAnimation(false);
-    change();
-    objc2_app_kit::NSAnimationContext::endGrouping();
-    objc2_quartz_core::CATransaction::commit();
 }

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::SystemTime;
 
-use crate::{Branch, CommitId, Git, Repository, ThreadTree, TreeState, Worktree};
+use crate::{Branch, CommitId, Git, Policy, Repository, ThreadTree, TreeState, Worktree};
 
 use super::{forget, list};
 #[cfg(feature = "selftest")]
@@ -124,7 +124,7 @@ fn read_one(git: &Git, repo: &Repository, tree: ThreadTree, tips: Tips) -> TreeS
     };
     let copy = match prior.as_ref() {
         Some(prior) => Ok(prior.copy.clone()),
-        None => git.discover(&tree.path),
+        None => git.discover(&tree.path, Policy::Trusted),
     };
     let Ok(copy) = copy else {
         return fallback(tree, prior);

@@ -90,9 +90,9 @@ fn first(f: Folders) {
     let choose = items.iter().any(|(title, on)| title == t("Ordner wählen …") && *on);
     let remote = items
         .iter()
-        .any(|(title, on)| title == t("Entfernter Rechner …") && !*on);
+        .any(|(title, on)| title == t("Entfernter Rechner …") && *on);
     check(
-        "the title row has \"+\", which offers a folder and the remote workspace greyed",
+        "the title row has \"+\", which offers a folder and a remote workspace",
         has_plus && choose && remote,
         format!("{items:?}"),
     );
@@ -170,7 +170,7 @@ fn picture_with_dot(controller: &WindowController) {
     ) else {
         return;
     };
-    let shown = |panel: &crate::workspaces_panel::WorkspacesPanel| {
+    let shown = |panel: &ide_ui_workspaces::panel::WorkspacesPanel| {
         let statuses = panel.row_statuses();
         panel
             .row_texts()
@@ -187,7 +187,8 @@ fn picture_with_dot(controller: &WindowController) {
     let quiet = shown(&panel);
     check(
         "a tab's dot reaches its workspace's row at once, red when it comes and gone when it goes",
-        waiting == Some(workspaces::Status::Waiting) && quiet == Some(workspaces::Status::Quiet),
+        waiting == Some(ide_ui_workspaces::panel::Status::Waiting)
+            && quiet == Some(ide_ui_workspaces::panel::Status::Quiet),
         format!("{waiting:?}, then {quiet:?}"),
     );
 }

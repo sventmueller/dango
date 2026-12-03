@@ -10,7 +10,7 @@ const SETTINGS: &[&[Declared]] = &[
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
     #[cfg(feature = "dictation")]
-    ide_ui_dictation::SETTINGS,
+    crate::dictation::SETTINGS,
     &[
         super::ENABLED.declared(),
         super::FOLDER.declared(),

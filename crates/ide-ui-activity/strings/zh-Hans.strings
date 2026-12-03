@@ -1,0 +1,20 @@
+/* Simplified Chinese interface texts; the keys are the German texts in the code. */
+"Agent" = "智能体";
+"Agent-Befehl" = "智能体命令";
+"Aktivität" = "活动";
+"Debug-Adapter" = "调试适配器";
+"Dev-Server" = "开发服务器";
+"Gerade läuft nichts." = "当前没有正在运行的内容。";
+"Git" = "Git";
+"Prüfstation" = "门禁";
+"Sprachserver" = "语言服务器";
+"Stopp" = "停止";
+"Terminal" = "终端";
+"Test" = "测试";
+"Was gerade läuft: {}" = "正在运行的内容：{}";
+"Werkzeug" = "工具";
+"Zeigen" = "显示";
+"{} h" = "{} 小时";
+"{} min" = "{} 分钟";
+"{} s" = "{} 秒";
+"{} · {} · PID {}" = "{} · {} · PID {}";

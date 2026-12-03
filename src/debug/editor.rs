@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 
 use ide_document::{Change, Unit};
-use objc2::DefinedClass;
 use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
 use splat_i18n::tf;
@@ -14,8 +13,8 @@ use ide_ui_debug::DebugPanel;
 use ide_ui_debug::model::breakpoints::Look;
 use objc2_app_kit::NSMenu;
 
-use crate::editor::EditorTextView;
 use crate::editor::insets::{self, Inset, Layer, Place};
+use crate::editor::{EditorTextView, EditorWindow};
 use crate::window::WindowController;
 
 /// How many lines above the paused one get the values of the variables they use.
@@ -251,7 +250,7 @@ pub(crate) fn hover(editor: &EditorTextView, index: usize) -> bool {
     let Some((expression, range)) = expression_at(editor, index) else {
         return false;
     };
-    let serial = editor.ivars().serial;
+    let serial = editor.serial();
     panel.evaluate_for_hover(&expression.clone(), move |value| {
         if let Some(editor) = crate::editor::find_editor(serial) {
             ide_ui_lsp::show_hover(&*editor, range, &format!("`{expression}` = `{value}`"));

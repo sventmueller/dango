@@ -11,6 +11,8 @@ flowchart TB
     typing -->|"Step for the view to make"| view
     doc -->|"begin_save: SaveJob"| job["SaveJob::run, any thread"]
     job -->|"write and stamp"| file[("the file")]
+    job -->|"a file of a remote copy: Store::write with the checksum read, on the store's lane"| store["Store, the server's side in the app"]
+    store -->|"the copy follows"| file
     job -->|"Saved"| saved["Document::end_save"]
     doc -->|"disk_probe: DiskProbe"| probe["DiskProbe::check, any thread"]
     probe -->|"read"| file
@@ -19,7 +21,7 @@ flowchart TB
     take -->|"Outcome with the Changes for the view to make"| view
     view -->|"adopt_disk after the user settled a conflict"| doc
     doc -->|"snapshot, constant time"| other["other threads"]
-    copies["the app's ide-recovery lane"] -->|"recovery::Recovery"| folder[("copies in the data folder")]
+    copies["the app's ide-recovery lane"] -->|"recovery::Recovery, sealed where the app hands over a Sealer"| folder[("copies in the data folder")]
 ```
 
 The API is documented in [`src/lib.rs`](src/lib.rs) and its modules.

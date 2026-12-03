@@ -330,6 +330,7 @@ Claudeは自身のセッションを`~/.claude/projects`以下に保存します
 - Xcode Command Line Tools（`xcode-select --install`）がインストールされたmacOS 14以降。Xcode自体は不要です。
 - `rust-toolchain.toml`で指定されたバージョンのRust。Homebrewの`rust`はこのMacのプロセッサ向けにビルドします。リリースのユニバーサルビルドには、ターゲット`aarch64-apple-darwin`と`x86_64-apple-darwin`を追加したrustupが必要です。
 - [splat](https://github.com/sventmueller/splat)と[lowspeak](https://github.com/sventmueller/lowspeak)のチェックアウトを、このリポジトリの隣（`../splat`、`../lowspeak`）に置き、それぞれ`main`ブランチにしておくこと。ワークスペースはそれらからクレートをパスで取り込みます。
+- このリポジトリの隣の[tapa](https://github.com/sventmueller/tapa)のチェックアウト（`../tapa`）は不要です。ある場合は、`make check`が両アプリの共有クレートでTapaがまだビルドできることも確認します。
 - cmake。音声入力を含むすべてのビルド（`make run`、`make build`、`make release`）で、whisper.cppのビルドに使います。`make check`はcmakeなしでビルドできます。
 
 | コマンド | 内容 |

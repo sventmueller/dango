@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Indirizzo dopo l’accesso";
 "Agenten" = "Agenti";
 "Agenten verwalten …" = "Gestisci agenti…";
-"Aktivität" = "Attività";
 "Aktualisieren" = "Aggiorna";
 "Alle meine Projekte" = "Tutti i miei progetti";
 "Alle {} Zeilen zeigen" = "Mostra tutte le {} righe";
@@ -235,7 +234,6 @@
 "Gedacht" = "Ragionato";
 "Gedacht · {}" = "Ragionato · {}";
 "Gedächtnis und Anweisungen" = "Memoria e istruzioni";
-"Gerade läuft nichts." = "Al momento non è in esecuzione nulla.";
 "Gestoppt" = "Fermato";
 "Gestoppt in der Aktivität" = "Interrotto in Attività";
 "Gestoppt mit Esc" = "Interrotto con Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Programma su questo Mac";
 "Projekt" = "Progetto";
 "Projekt (.mcp.json)" = "Progetto (.mcp.json)";
-"Prozesse" = "Processi";
 "Prüfen" = "Revisiona";
 "Reasoning: {}" = "Ragionamento: {}";
 "Regel" = "Regola";

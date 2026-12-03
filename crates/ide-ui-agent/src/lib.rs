@@ -103,7 +103,7 @@ use ide_ui_common::workspace_host::{AsWorkspace, Notices, Workspace};
 pub use acp::{AcpAgent, Agent, AgentLook, agent_name, set_offer};
 pub use acp_install::{confirm_install, fetch_register, install_plan, progress_text};
 pub(crate) use actions::ask_text;
-pub use activity::{ActivityProcess, toggle_toolbar_activity};
+pub use activity::{activity_count, activity_section};
 pub use agent_panel::{is_bookmarked, past_session, wait_for_writes};
 pub use cards::request::scope_name;
 pub use dialogs::remove_claude_rule;
@@ -151,7 +151,6 @@ impl AgentKey {
 /// hands out through `Host::state`.
 #[derive(Default)]
 pub struct State {
-    activity: activity::Activities,
     agent_panels: agent_panel::AgentPanels,
     agent_tabs: AgentTabs,
     plan: plan::PlanState,
@@ -432,7 +431,7 @@ fn find_agents(base: &Path) -> Vec<Agent> {
             .filter(|agent| agent.offered() && agent.installed(env, base)),
     );
     // The agents the app installed live on this Mac; a remote workspace has only those on the other machine.
-    if term_remote::registry::bin_for(base).is_none() {
+    if ide_remote::registry::bin_for(base).is_none() {
         agents.extend(
             AcpAgent::installed_entries()
                 .into_iter()
@@ -446,7 +445,7 @@ fn find_agents(base: &Path) -> Vec<Agent> {
 /// The login shell's environment for a session in `folder`, as the machine of a remote workspace has it, waiting at
 /// most `wait` for the login shell.
 pub(crate) fn environment_for(folder: &Path, wait: std::time::Duration) -> Vec<(String, String)> {
-    term_remote::registry::environment(folder, ide_ui_common::workspace_host::environment(wait))
+    ide_remote::registry::environment(folder, ide_ui_common::workspace_host::environment(wait))
 }
 
 /// Has the agent tabs working in `base` whose session ended start it again, continuing their conversation, once they

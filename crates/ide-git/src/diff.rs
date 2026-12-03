@@ -175,11 +175,11 @@ impl Repository {
     /// ```no_run
     /// use std::path::Path;
     ///
-    /// use ide_git::{DiffSource, Git, LineKind};
+    /// use ide_git::{DiffSource, Git, LineKind, Policy};
     /// use ide_process::Supervisor;
     ///
     /// let git = Git::new(Supervisor::global(), std::env::vars().collect());
-    /// let repository = git.discover(Path::new("."))?;
+    /// let repository = git.discover(Path::new("."), Policy::Trusted)?;
     /// for file in repository.diff(DiffSource::Unstaged, &["README.md"])? {
     ///     assert_eq!(file.path(), Path::new("README.md"));
     ///     for line in file.hunks.iter().flat_map(|h| &h.lines).filter(|l| l.kind == LineKind::Added) {

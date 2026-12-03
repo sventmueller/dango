@@ -84,7 +84,7 @@ pub(crate) fn run() {
 fn make_repository(folder: &Path) -> Result<(), String> {
     let git = fixture_git()?;
     std::fs::create_dir_all(folder.join("src")).map_err(|e| e.to_string())?;
-    let repo = git.init(folder).map_err(|e| e.to_string())?;
+    let repo = git.init(folder, ide_git::Policy::Trusted).map_err(|e| e.to_string())?;
     append(
         &repo.git_dir().join("config"),
         "[user]\n\tname = Selftest\n\temail = selftest@example.invalid\n",
@@ -341,7 +341,9 @@ fn taken(root: PathBuf, ok: bool) {
 fn clash(root: &Path) -> Result<(), String> {
     write(&tree(), README, "# Worktree\n\nThe thread's line.\n")?;
     write(root, README, "# Worktree\n\nThe user's line.\n")?;
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.stage_all().map_err(|e| e.to_string())?;
     repo.commit("Mine", CommitOptions::default())
         .map(drop)
@@ -449,14 +451,16 @@ fn reopened(root: PathBuf, ok: bool) {
 /// Whether `branch` exists in the repository at `root`.
 fn branch_exists(root: &Path, branch: &str) -> bool {
     fixture_git()
-        .and_then(|git| git.discover(root).map_err(|e| e.to_string()))
+        .and_then(|git| git.discover(root, ide_git::Policy::Trusted).map_err(|e| e.to_string()))
         .and_then(|repo| repo.resolve(&format!("refs/heads/{branch}")).map_err(|e| e.to_string()))
         .is_ok_and(|found| found.is_some())
 }
 
 /// How many commits `branch` has beyond the current branch of the repository at `root`, and how many it lacks.
 fn ahead_behind(root: &Path, branch: &str) -> Result<(usize, usize), String> {
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.ahead_behind("HEAD", branch).map_err(|e| e.to_string())
 }
 

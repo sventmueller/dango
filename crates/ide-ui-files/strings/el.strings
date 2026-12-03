@@ -1,0 +1,13 @@
+/* Greek interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Ακύρωση";
+"Alle einklappen" = "Σύμπτυξη όλων";
+"Daneben öffnen" = "Άνοιγμα δίπλα";
+"Darunter öffnen" = "Άνοιγμα από κάτω";
+"Dateien" = "Αρχεία";
+"Im Bereich {}: {}" = "Στην περιοχή {}: {}";
+"In neuem Tab öffnen" = "Άνοιγμα σε νέα καρτέλα";
+"Leerer Bereich" = "Κενή περιοχή";
+"Neue Datei …" = "Νέο αρχείο…";
+"Neuer Ordner …" = "Νέος φάκελος…";
+"OK" = "OK";
+"Löschen" = "Διαγραφή";

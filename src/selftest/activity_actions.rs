@@ -96,7 +96,7 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
         return give_up(NAME, "the folder's window is open");
     };
     click_activity_item(&controller);
-    check("the activity item opens its popover", popover_shown(&controller), "");
+    check("the activity item opens its popover", popover_shown(), "");
     let pid = SHELL.load(Ordering::SeqCst);
     let shell = ide_process::Supervisor::global()
         .running()
@@ -105,7 +105,7 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
         .map(|p| p.label)
         .unwrap_or_default();
     let session = tab_of(key).map(|tab| tab.title()).unwrap_or_default();
-    let labels: Vec<String> = buttons(&controller).into_iter().map(|(label, _)| label).collect();
+    let labels: Vec<String> = buttons().into_iter().map(|(label, _)| label).collect();
     check(
         "the popover has buttons for the session, its subagent, its background shell and the terminal's process",
         !shell.is_empty()
@@ -142,9 +142,9 @@ fn popover(root: PathBuf, key: AgentKey, terminal: Option<TabId>) {
         controller.selected_tab() == Some(ai),
         format!("{:?}, AI tab {ai:?}", controller.selected_tab()),
     );
-    let (probe, wanted) = (root.clone(), format!("{}: {shell}", splat_i18n::t("Stopp")));
+    let wanted = format!("{}: {shell}", splat_i18n::t("Stopp"));
     helpers::wait_until(
-        move || helpers::window_of(&probe).is_some_and(|c| buttons(&c).iter().any(|(label, _)| *label == wanted)),
+        move || buttons().iter().any(|(label, _)| *label == wanted),
         move |_| stop(root, shell),
     );
 }
@@ -169,12 +169,13 @@ fn stop(root: PathBuf, shell: String) {
                 return give_up(NAME, "the folder's window is open");
             };
             click_activity_item(&controller);
-            let probe = root.clone();
-            let closing = move || helpers::window_of(&probe).is_some_and(|c| !popover_shown(&c));
-            helpers::wait_until(closing, move |closed| {
-                check("the activity item closes its open popover", closed, "");
-                second_terminal(root);
-            });
+            helpers::wait_until(
+                || !popover_shown(),
+                move |closed| {
+                    check("the activity item closes its open popover", closed, "");
+                    second_terminal(root);
+                },
+            );
         },
     );
 }
@@ -244,16 +245,16 @@ fn click_activity_item(controller: &WindowController) {
     }
 }
 
-fn popover_shown(controller: &WindowController) -> bool {
-    crate::activity::popover_view(controller)
+fn popover_shown() -> bool {
+    ide_ui_activity::content()
         .and_then(|view| view.window())
         .is_some_and(|window| window.isVisible())
 }
 
 /// The popover's buttons with their VoiceOver labels.
-fn buttons(controller: &WindowController) -> Vec<(String, Retained<NSButton>)> {
+fn buttons() -> Vec<(String, Retained<NSButton>)> {
     let mut found = Vec::new();
-    if let Some(view) = crate::activity::popover_view(controller) {
+    if let Some(view) = ide_ui_activity::content() {
         collect(&view, &mut found);
     }
     found
@@ -273,7 +274,7 @@ fn collect(view: &NSView, found: &mut Vec<(String, Retained<NSButton>)>) {
 
 /// Clicks the first button of the popover whose label `wanted` accepts; whether there was one.
 fn press(controller: &WindowController, wanted: impl Fn(&str) -> bool) -> bool {
-    let Some((_, button)) = buttons(controller).into_iter().find(|(label, _)| wanted(label)) else {
+    let Some((_, button)) = buttons().into_iter().find(|(label, _)| wanted(label)) else {
         return false;
     };
     let target: Option<Retained<AnyObject>> = button.target();

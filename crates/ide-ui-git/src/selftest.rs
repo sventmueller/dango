@@ -1,4 +1,4 @@
-//! What the self-test reads from and does with a window's Git panel, through the code its controls run.
+//! What the self-test reads from and does with a workspace's Git panel, through the code its controls run.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,14 @@ use crate::model::{RowKey, Section};
 use crate::panel;
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 
+#[cfg(feature = "worktrees")]
+mod trees;
+
+#[cfg(feature = "worktrees")]
+pub use trees::*;
+
 pub use crate::model::HISTORY_PAGE;
+pub use crate::work::isolate_git_config;
 
 /// The panel's phase, its sections, the branch and what is running.
 pub struct Seen {
@@ -44,12 +51,12 @@ pub struct Seen {
     pub busy: bool,
 }
 
-/// What the self-test reads from the Git panel of `controller`'s window.
+/// What the self-test reads from the Git panel of `controller`'s workspace.
 pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Option<Seen> {
     let controller = &controller.as_workspace();
     let panel = panel::of(controller)?;
     let state = panel.read();
-    let ui = panel.ui();
+    let ui = panel.built_ui();
     let paths = |rows: &[crate::model::FileRow]| rows.iter().map(|r| r.path().to_path_buf()).collect();
     Some(Seen {
         phase: format!("{:?}", state.phase),
@@ -112,9 +119,10 @@ fn row_action(controller: &Workspace, action: objc2::runtime::Sel, section: Sect
 pub fn commit(controller: &(impl AsWorkspace + ?Sized), message: &str) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.ui().message.setString(&ide_ui_common::util::ns(message));
-        panel.update_placeholder();
-        panel.commit();
+        let ui = panel.built_ui();
+        ui.message.setString(&ide_ui_common::util::ns(message));
+        ui.show_placeholder();
+        panel.composer().commit(&panel, None);
     }
 }
 
@@ -130,11 +138,31 @@ pub enum Control {
     Abort,
 }
 
+/// Opens the workspace's Git panel and builds it the first time, as its symbol in the sidebar row does; whether the
+/// workspace is open.
+pub fn open_panel(controller: &(impl AsWorkspace + ?Sized)) -> bool {
+    let controller = &controller.as_workspace();
+    crate::host::host().show_panel(controller.id());
+    panel::GitPanel::attach(controller).is_some()
+}
+
+/// Asks for a new worktree as the branch pull-down's "Neuer Worktree …" does; the sheet asks for the branch.
+pub fn new_worktree(controller: &(impl AsWorkspace + ?Sized)) {
+    if let Some(panel) = panel::of(controller) {
+        panel.new_worktree();
+    }
+}
+
+/// Whether the note that the workspace is not trusted shows.
+pub fn untrusted_note(controller: &(impl AsWorkspace + ?Sized)) -> bool {
+    panel::of(controller).is_some_and(|panel| !panel.built_ui().untrusted.isHidden())
+}
+
 /// Clicks `control`.
 pub fn click(controller: &(impl AsWorkspace + ?Sized), control: Control) {
     let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };
-    let ui = panel.ui();
+    let ui = panel.built_ui();
     let button = match control {
         Control::Fetch => &ui.fetch,
         Control::Pull => &ui.pull,
@@ -153,7 +181,7 @@ pub fn choose_branch(controller: &(impl AsWorkspace + ?Sized), title: &str) -> b
     let Some(panel) = panel::of(controller) else {
         return false;
     };
-    let Some(menu) = panel.ui().branch.menu() else {
+    let Some(menu) = panel.built_ui().branch.menu() else {
         return false;
     };
     let found = menu
@@ -170,7 +198,7 @@ pub fn choose_branch(controller: &(impl AsWorkspace + ?Sized), title: &str) -> b
 pub fn refresh_ages(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     if let Some(panel) = panel::of(controller) {
-        panel.refresh_ages();
+        panel.watch().refresh_ages(&panel);
     }
 }
 
@@ -224,95 +252,6 @@ pub fn diff_counts(controller: &(impl AsWorkspace + ?Sized), path: &Path, staged
     super::diff::find(controller, &super::diff::key(path, staged)).map(|tab| tab.counts())
 }
 
-/// A thread worktree as its row shows it: folder, branch, ahead, behind and the files it changed.
-pub(crate) type TreeSeen = (PathBuf, String, usize, usize, Vec<PathBuf>);
-
-/// The thread worktrees the panel lists.
-pub fn worktrees(controller: &(impl AsWorkspace + ?Sized)) -> Vec<TreeSeen> {
-    let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
-        return Vec::new();
-    };
-    let state = panel.read();
-    state
-        .model
-        .worktrees
-        .iter()
-        .map(|w| {
-            let files = w.changed.iter().map(|f| f.path.clone()).collect();
-            (w.tree.path.clone(), w.tree.branch.clone(), w.ahead, w.behind, files)
-        })
-        .collect()
-}
-
-/// The files the list shows below the worktree at `tree`.
-pub fn tree_rows(controller: &(impl AsWorkspace + ?Sized), tree: &Path) -> Vec<PathBuf> {
-    let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else {
-        return Vec::new();
-    };
-    let outline = &panel.ui().outline;
-    (0..outline.numberOfRows())
-        .filter_map(|row| outline.itemAtRow(row))
-        .filter_map(|item| match panel::key_of(&item)? {
-            RowKey::WorktreeFile(at, file) if at == tree => Some(file),
-            _ => None,
-        })
-        .collect()
-}
-
-/// What a worktree row offers.
-#[derive(Debug, Clone, Copy)]
-#[expect(missing_docs, reason = "the names say it")]
-pub enum TreeAction {
-    TakeOver,
-    OpenThread,
-    KeepBranch,
-    Remove,
-    ShowOrder,
-}
-
-/// Runs `action` on the worktree at `tree`, as its menu item does.
-pub fn tree_action(controller: &(impl AsWorkspace + ?Sized), tree: &Path, action: TreeAction) {
-    let controller = &controller.as_workspace();
-    let selector = match action {
-        TreeAction::TakeOver => sel!(ideGitTakeOver:),
-        TreeAction::OpenThread => sel!(ideGitOpenThread:),
-        TreeAction::KeepBranch => sel!(ideGitKeepBranch:),
-        TreeAction::Remove => sel!(ideGitRemoveTree:),
-        TreeAction::ShowOrder => sel!(ideGitShowOrder:),
-    };
-    if let Some(panel) = panel::of(controller) {
-        panel.run_row_action(selector, vec![RowKey::Worktree(tree.to_path_buf())]);
-    }
-}
-
-/// Opens the worktree's row and shows the diff of its `file`, as a double click on the file's row does.
-pub fn show_tree_diff(controller: &(impl AsWorkspace + ?Sized), tree: &Path, file: &Path) {
-    let controller = &controller.as_workspace();
-    let Some(panel) = panel::of(controller) else { return };
-    let item = panel.item_for(&RowKey::Worktree(tree.to_path_buf()));
-    // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    unsafe { panel.ui().outline.expandItem(Some(&item)) };
-    let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-    panel.run_row_action(sel!(ideGitDiff:), vec![key]);
-}
-
-/// Opens the worktree's `file` in the editor, as its menu item does.
-pub fn open_tree_file(controller: &(impl AsWorkspace + ?Sized), tree: &Path, file: &Path) {
-    let controller = &controller.as_workspace();
-    if let Some(panel) = panel::of(controller) {
-        let key = RowKey::WorktreeFile(tree.to_path_buf(), file.to_path_buf());
-        panel.run_row_action(sel!(ideGitOpen:), vec![key]);
-    }
-}
-
-/// Rows and hunks of the diff tab of the worktree's `file`, once it has read its diff.
-pub fn tree_diff_counts(controller: &(impl AsWorkspace + ?Sized), tree: &Path, file: &Path) -> Option<(usize, usize)> {
-    let controller = &controller.as_workspace();
-    super::diff::find(controller, &super::diff::since_key(tree, file)).map(|tab| tab.counts())
-}
-
 /// The hash of the commit titled `subject` in the graph.
 fn commit_hash(controller: &Workspace, subject: &str) -> Option<ide_git::CommitId> {
     let panel = panel::of(controller)?;
@@ -341,7 +280,7 @@ fn menu_action(controller: &Workspace, key: RowKey, action: objc2::runtime::Sel)
     let (Some(panel), Some(mtm)) = (panel::of(controller), objc2::MainThreadMarker::new()) else {
         return;
     };
-    panel.state().menu_keys = vec![key];
+    panel.list().set_menu_keys(vec![key]);
     let item = objc2_app_kit::NSMenuItem::new(mtm);
     // SAFETY: The panel's own action with a menu item as the sender, as AppKit sends it from the context menu.
     unsafe {
@@ -355,7 +294,7 @@ pub fn has_more_row(controller: &(impl AsWorkspace + ?Sized)) -> bool {
     let Some(panel) = panel::of(controller) else {
         return false;
     };
-    let outline = &panel.ui().outline;
+    let outline = &panel.built_ui().outline;
     let last = outline.numberOfRows() - 1;
     outline
         .itemAtRow(last)
@@ -371,8 +310,8 @@ pub fn open_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
     };
     let item = panel.item_for(&RowKey::Commit(hash));
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
-    let row = unsafe { panel.ui().outline.rowForItem(Some(&item)) };
-    panel.preview_row(row);
+    let row = unsafe { panel.built_ui().outline.rowForItem(Some(&item)) };
+    panel.list().preview(&panel, row);
 }
 
 /// Selects the row of the commit titled `subject`, and only it.
@@ -381,7 +320,7 @@ pub fn select_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
     let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
         return;
     };
-    let outline = &panel.ui().outline;
+    let outline = &panel.built_ui().outline;
     // SAFETY: The item is one the data source hands to this view, kept alive by the panel.
     let row = unsafe { outline.rowForItem(Some(&panel.item_for(&RowKey::Commit(hash)))) };
     if let Ok(row) = usize::try_from(row) {
@@ -393,7 +332,7 @@ pub fn select_commit(controller: &(impl AsWorkspace + ?Sized), subject: &str) {
 pub fn select_file(controller: &(impl AsWorkspace + ?Sized), path: &Path) {
     let controller = &controller.as_workspace();
     let Some(panel) = panel::of(controller) else { return };
-    let outline = &panel.ui().outline;
+    let outline = &panel.built_ui().outline;
     let row = (0..outline.numberOfRows()).find(|&row| {
         outline
             .itemAtRow(row)
@@ -414,7 +353,7 @@ pub fn commit_rows(controller: &(impl AsWorkspace + ?Sized), subject: &str) -> V
     let (Some(panel), Some(hash)) = (panel::of(controller), commit_hash(controller, subject)) else {
         return Vec::new();
     };
-    let outline = &panel.ui().outline;
+    let outline = &panel.built_ui().outline;
     (0..outline.numberOfRows())
         .filter_map(|row| outline.itemAtRow(row))
         .filter_map(|item| match panel::key_of(&item)? {
@@ -450,4 +389,10 @@ pub fn stage_hunk(controller: &(impl AsWorkspace + ?Sized), path: &Path, index: 
     if let Some(tab) = super::diff::find(controller, &super::diff::key(path, false)) {
         tab.run_hunk(super::diff::HunkAction::Stage, index);
     }
+}
+
+/// How many workspaces have a Git panel, and how many of those panels have their views built.
+pub fn views_built() -> (usize, usize) {
+    let panels = crate::host::state().panels.all();
+    (panels.len(), panels.iter().filter(|panel| panel.ui().is_some()).count())
 }

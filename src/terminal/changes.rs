@@ -5,8 +5,9 @@
 use std::rc::Rc;
 
 use ide_ui_common::workspace_host::WindowId;
+use ide_ui_terminal::{Change, Opened};
+use objc2::rc::Retained;
 use splat_i18n::t;
-use term_ui::{Change, Opened};
 
 use super::signals;
 use crate::context::AppContext;
@@ -25,6 +26,9 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
         Change::CommandFinished(code) => {
             terminals.finished(view, code);
             signals::reported(cx, view, None);
+            if let Some(controller) = controller_of(cx, view) {
+                crate::remote::sync(&controller, ide_ui_remote::Trigger::CommandEnd);
+            }
         }
         Change::DevServer(url) => {
             if let Some(banner) = terminals.banner_of(view) {
@@ -39,13 +43,31 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
         Change::Exited(_) => signals::reported(cx, view, None),
         Change::Focused => signals::seen(cx, view),
         Change::Field => show_field(cx, view),
-        Change::Elsewhere(_) | Change::Input | Change::ProgramStatus(_) => {}
+        Change::Elsewhere(folder) => moved_there(cx, view, &folder),
+        Change::Input | Change::ProgramStatus(_) => {}
+    }
+}
+
+/// The window of view `view`.
+fn controller_of(cx: &AppContext, view: u64) -> Option<Retained<crate::window::WindowController>> {
+    let window = ide_ui_terminal::find(view)?.window_id();
+    cx.windows().get(window.get())
+}
+
+/// The shell of view `view` reported `folder` on another machine (OSC 7): in a remote workspace the terminal is in
+/// the folder of the copy that stands for it (E214).
+fn moved_there(cx: &AppContext, view: u64, folder: &std::path::Path) {
+    let here = controller_of(cx, view)
+        .and_then(|controller| crate::window::remote_of(&controller))
+        .and_then(|remote| remote.here(folder));
+    if let Some(here) = here {
+        cx.terminals().moved(view, here);
     }
 }
 
 /// Shows on the toolbar's switch of view `view`'s window what its input field does now.
 fn show_field(cx: &AppContext, view: u64) {
-    let window = term_ui::find(view).map(|v| v.window_id());
+    let window = ide_ui_terminal::find(view).map(|v| v.window_id());
     if let Some(controller) = window.and_then(|window| cx.windows().get(window.get())) {
         crate::window::toolbar::show_field(&controller);
     }
@@ -53,7 +75,10 @@ fn show_field(cx: &AppContext, view: u64) {
 
 /// Names the tab of view `view` after `title`, or the terminal when the program set none.
 fn show_title(cx: &AppContext, view: u64, title: Option<String>) {
-    let (Some(tab), Some(window)) = (cx.terminals().tab_of(view), term_ui::find(view).map(|v| v.window_id())) else {
+    let (Some(tab), Some(window)) = (
+        cx.terminals().tab_of(view),
+        ide_ui_terminal::find(view).map(|v| v.window_id()),
+    ) else {
         return;
     };
     if let Some(controller) = cx.windows().get(window.get()) {
@@ -68,7 +93,9 @@ pub(crate) fn opened(cx: &Rc<AppContext>, window: WindowId, what: Opened) {
     };
     match what {
         Opened::Url(url) => crate::browser::open_tab(&controller, Some(&url)),
-        Opened::File { path, line, column } => crate::editor::reveal_position(&controller, &path, line, column),
+        Opened::File { path, line, column } => crate::remote::open_via_copy(&controller, &path, move |c, path| {
+            crate::editor::reveal_position(c, path, line, column);
+        }),
         Opened::TerminalHere(folder) => super::open_tab(&controller, Some(&folder)),
         Opened::ClosePane(view) => {
             // The view asks from its own context menu, which must not see it go before the menu is done.

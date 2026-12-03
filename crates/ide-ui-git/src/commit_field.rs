@@ -34,7 +34,7 @@ define_class!(
                     return false;
                 }
                 if let Some(panel) = self.panel() {
-                    panel.commit();
+                    panel.composer().commit(&panel, None);
                 }
                 true
             });

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "Address after signing in";
 "Agenten" = "Agents";
 "Agenten verwalten …" = "Manage Agents …";
-"Aktivität" = "Activity";
 "Aktualisieren" = "Refresh";
 "Alle meine Projekte" = "All my projects";
 "Alle {} Zeilen zeigen" = "Show All {} Lines";
@@ -235,7 +234,6 @@
 "Gedacht" = "Thought";
 "Gedacht · {}" = "Thought · {}";
 "Gedächtnis und Anweisungen" = "Memory and Instructions";
-"Gerade läuft nichts." = "Nothing is running.";
 "Gestoppt" = "Stopped";
 "Gestoppt in der Aktivität" = "Stopped in Activity";
 "Gestoppt mit Esc" = "Stopped with Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "Program on this Mac";
 "Projekt" = "Project";
 "Projekt (.mcp.json)" = "Project (.mcp.json)";
-"Prozesse" = "Processes";
 "Prüfen" = "Review";
 "Reasoning: {}" = "Reasoning: {}";
 "Regel" = "Rule";

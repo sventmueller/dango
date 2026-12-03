@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "साइन इन के बाद का पता";
 "Agenten" = "एजेंट";
 "Agenten verwalten …" = "एजेंट प्रबंधित करें…";
-"Aktivität" = "ऐक्टिविटी";
 "Aktualisieren" = "रिफ़्रेश करें";
 "Alle meine Projekte" = "मेरे सभी प्रोजेक्ट";
 "Alle {} Zeilen zeigen" = "सभी {} पंक्तियाँ दिखाएँ";
@@ -235,7 +234,6 @@
 "Gedacht" = "सोचा";
 "Gedacht · {}" = "सोचा · {}";
 "Gedächtnis und Anweisungen" = "मेमोरी और निर्देश";
-"Gerade läuft nichts." = "अभी कुछ नहीं चल रहा।";
 "Gestoppt" = "रोका गया";
 "Gestoppt in der Aktivität" = "ऐक्टिविटी में रोका गया";
 "Gestoppt mit Esc" = "Esc से रोका गया";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "इस Mac पर प्रोग्राम";
 "Projekt" = "प्रोजेक्ट";
 "Projekt (.mcp.json)" = "प्रोजेक्ट (.mcp.json)";
-"Prozesse" = "प्रक्रियाएँ";
 "Prüfen" = "समीक्षा करें";
 "Reasoning: {}" = "सोच : {}";
 "Regel" = "नियम";

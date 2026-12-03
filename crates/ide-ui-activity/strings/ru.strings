@@ -1,0 +1,20 @@
+/* Russian interface texts; the keys are the German texts in the code. */
+"Agent" = "Агент";
+"Agent-Befehl" = "Команда агента";
+"Aktivität" = "Активность";
+"Debug-Adapter" = "Адаптер отладки";
+"Dev-Server" = "Dev-сервер";
+"Gerade läuft nichts." = "Сейчас ничего не выполняется.";
+"Git" = "Git";
+"Prüfstation" = "Шлюз";
+"Sprachserver" = "Языковой сервер";
+"Stopp" = "Остановить";
+"Terminal" = "Терминал";
+"Test" = "Тест";
+"Was gerade läuft: {}" = "Что выполняется сейчас: {}";
+"Werkzeug" = "Инструмент";
+"Zeigen" = "Показать";
+"{} h" = "{} ч";
+"{} min" = "{} мин";
+"{} s" = "{} с";
+"{} · {} · PID {}" = "{} · {} · PID {}";

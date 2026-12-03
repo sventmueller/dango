@@ -6,7 +6,6 @@ use std::ptr::NonNull;
 use std::time::Instant;
 
 use block2::RcBlock;
-use ide_core::settings::{Settings, State};
 use lowspeak::app::gesture::{Command, FnGesture, SECOND_TAP_WINDOW};
 use lowspeak::dictation::Target;
 use lowspeak::hotkey::{Hotkey, Key as Pressed};
@@ -20,14 +19,10 @@ use objc2_foundation::{
     NSDictionary, NSNotification, NSNotificationCenter, NSNotificationName, NSNumber, NSObjectProtocol, NSString, NSURL,
 };
 
-use super::DICTATE_WITH_FN;
 use super::engine::LOWSPEAK_APP;
+use super::in_selftest;
 use ide_ui_common::constant;
 use ide_ui_common::util::{main_after, main_soon, ns};
-
-/// The app asked macOS for the Accessibility permission once; asking again is the user's choice in the settings.
-const ASKED: ide_core::settings::StateKey<bool> =
-    ide_core::settings::StateKey::new("dictationAccessibilityAsked", || false);
 
 /// Where fn stands, for the settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,10 +52,6 @@ pub(super) struct FnKey {
     observers: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
 }
 
-fn in_selftest() -> bool {
-    cfg!(feature = "selftest") && std::env::var_os("IDE_SELFTEST").is_some()
-}
-
 fn trusted() -> bool {
     // SAFETY: A plain query of the permission.
     unsafe { AXIsProcessTrusted() }
@@ -72,13 +63,13 @@ fn setting(state: &super::State) -> bool {
         .fn_key
         .borrow_mut()
         .setting
-        .get_or_insert_with(|| Settings::load_user().get(&DICTATE_WITH_FN))
+        .get_or_insert_with(|| super::host().with_fn())
 }
 
 /// Whether the app asked macOS for the Accessibility permission, in this run or an earlier one.
 pub(super) fn asked(state: &super::State) -> bool {
     let asked_now = state.fn_key.borrow().asked_now;
-    asked_now || State::load_user().get(&ASKED)
+    asked_now || super::host().permission_asked()
 }
 
 /// Calls `then` for each notification `name` of `center`, the app's own by default, for as long as the app runs. AppKit
@@ -281,10 +272,7 @@ pub fn ask_permission() {
 
 /// Asks macOS for the Accessibility permission and keeps that it asked, opening its pane with `open_pane`.
 fn request(state: &super::State, open_pane: bool) {
-    let mut stored = State::load_user();
-    if let Err(error) = stored.set(&ASKED, &true) {
-        ide_ui_common::diag::report("dictation", error);
-    }
+    super::host().remember_permission_asked();
     state.fn_key.borrow_mut().asked_now = true;
     if in_selftest() {
         return;

@@ -30,6 +30,20 @@ pub(crate) fn matcher(root: &Path) -> IncrementalIgnore {
     matchers.swap_remove(0)
 }
 
+/// The rules git itself ignores by at `root`: `.gitignore`, `.git/info/exclude` and the global excludes, without the
+/// `.ignore` files, which hide from searches what git may well track.
+pub(crate) fn git_matcher(root: &Path) -> IncrementalIgnore {
+    let mut builder = WalkBuilder::new(root);
+    builder
+        .standard_filters(false)
+        .git_ignore(true)
+        .git_exclude(true)
+        .git_global(true)
+        .parents(true)
+        .current_dir(root);
+    builder.build_matchers().swap_remove(0)
+}
+
 /// Whether `relative` lies in git's folder of the project or of a repository nested in it.
 pub(crate) fn in_git_dir(relative: &Path) -> bool {
     relative.components().any(|c| c.as_os_str() == GIT_DIR)

@@ -75,36 +75,49 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-lsp/src/project_symbols.rs` | `LEASES` | the servers lent to the project symbol search, by folder | until the lease runs out (5 min) | AppContext: `server_leases` |
 | `crates/ide-ui-lsp/src/rename.rs` | `FORMATTING` | running format-on-save requests by editor | until the answer | AppContext: `formatting` |
 | `crates/ide-ui-lsp/src/signature.rs` | `HELP` | the signature help on view | while it shows | AppContext: `signature_help` |
-| `crates/term-render/src/atlases.rs` | `ATLASES` | the glyph and image atlases of the render thread | render thread | stays: cache (rebuilt from the fonts and pictures; per thread because only the render thread draws) |
-| `crates/term-render/src/thread.rs` | `SURFACES` | the Metal surfaces of the terminal views, by view id | render thread, while each view lives | stays until phase 15 stage 2f: state of the render thread, which owns no app context; to be checked there |
-| `crates/term-session/src/sys.rs` | `ARGUMENTS` | a reused buffer for a process's arguments as the system writes them | the calling thread | stays: cache (a buffer, no state) |
-| `crates/term-suggest/src/disk.rs` | `TOUCHES` | how often the suggestions touched the disk, for the tests | the calling thread | stays: self-test (a count the tests read) |
-| `crates/term-ui/src/git.rs` | `THIS_TURN` | the branches the main thread read in this turn of its run loop, by folder | one turn of the run loop | stays: cache |
-| `crates/term-ui/src/metal.rs` | `HIDDEN` | the warm-up of Metal kept for hidden terminal views | app | stays until phase 15 stage 2f: once per process; to be checked there |
-| `crates/term-ui/src/palette.rs` | `OPEN` | the command palette while it shows | while it shows | stays until phase 15 stage 2f: into the host's state there |
-| `crates/term-ui/src/secure.rs` | `MANUAL` | the user's choice of Secure Keyboard Entry as last read | app | stays: cache (a setting as last read) |
-| `crates/term-ui/src/secure.rs` | `ON` | whether Secure Keyboard Entry is on | app | stays: once per process (macOS keeps one such state for the app) |
-| `crates/term-ui/tests/parts.rs` | `CONFIG` | the default settings of the test's host | test | stays: self-test (test host) |
-| `crates/term-ui/tests/parts.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
-| `crates/term-ui/tests/parts.rs` | `THEMES` | the test host's themes | test | stays: self-test (test host) |
-| `crates/term-vt/src/history.rs` | `COPIES` | how many rows were copied out of a history, only in tests | test | stays: self-test (a count the tests read) |
-| `crates/term-vt/src/scan.rs` | `PIECES` | how often the scanner went round its loop, only in tests | test | stays: self-test (a count the tests read) |
-| `crates/term-vt/src/scan.rs` | `SLOW_ONLY` | turns the fast path off so a test compares with the loop alone | test | stays: self-test (a switch the tests set) |
-| `crates/term-vt/src/term/images.rs` | `ABOVE` | how many rows above the view snapshots looked at, only in tests | test | stays: self-test (a count the tests read) |
-| `crates/term-vt/src/term/images.rs` | `SCANS` | how often the grid was looked through for anchors, only in tests | test | stays: self-test (a count the tests read) |
-| `src/activity/mod.rs` | `ACTIVITIES` | the activity items of every window's toolbar | from a window's first toolbar on | AppContext: `activities` |
+| `crates/ide-ui-terminal-render/src/atlases.rs` | `ATLASES` | the glyph and image atlases of the render thread | render thread | stays: cache (rebuilt from the fonts and pictures; per thread because only the render thread draws) |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `SURFACES` | the Metal surfaces of the terminal views, by view id | render thread, while each view lives | stays: state of the render thread, which an `Rc` context cannot reach |
+| `crates/ide-terminal/src/sys.rs` | `ARGUMENTS` | a reused buffer for a process's arguments as the system writes them | the calling thread | stays: cache (a buffer, no state) |
+| `crates/ide-suggest/src/disk.rs` | `TOUCHES` | how often the suggestions touched the disk, for the tests | the calling thread | stays: self-test (a count the tests read) |
+| `crates/ide-ui-terminal/src/git.rs` | `THIS_TURN` | the branches the main thread read in this turn of its run loop, by folder | one turn of the run loop | stays: cache |
+| `crates/ide-ui-terminal/src/secure.rs` | `MANUAL` | the user's choice of Secure Keyboard Entry as last read | app | stays: cache (a setting as last read) |
+| `crates/ide-ui-terminal/src/secure.rs` | `ON` | whether Secure Keyboard Entry is on | app | stays: once per process (macOS keeps one such state for the app) |
+| `crates/ide-ui-terminal/tests/parts.rs` | `CONFIG` | the default settings of the test's host | test | stays: self-test (test host) |
+| `crates/ide-ui-terminal/tests/parts.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-terminal/tests/parts.rs` | `THEMES` | the test host's themes | test | stays: self-test (test host) |
+| `crates/ide-ui-editor/tests/host_defaults.rs` | `LSP` | the test host's language-server state | test | stays: self-test (test host) |
+| `crates/ide-ui-editor/tests/host_defaults.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-files/tests/panel.rs` | `ANSWERED` | the questions the test has answered | test | stays: self-test (test host) |
+| `crates/ide-ui-files/tests/panel.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-git/tests/host_defaults.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-preview/tests/pictures.rs` | `SELECTED` | the tabs the test host was asked to select | test | stays: self-test (test host) |
+| `crates/ide-ui-preview/tests/pictures.rs` | `STATE` | the test host's state | test | stays: self-test (test host) |
+| `crates/ide-ui-preview/tests/pictures.rs` | `TABS` | the tabs the test host was asked to add | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/src/testing.rs` | `CALLS` | what the unit tests' host was asked | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/src/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/tests/sheets/stub.rs` | `CALLS` | what the test host was asked | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/tests/sheets/stub.rs` | `REMOTES` | the test host's remote workspaces | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/tests/sheets/stub.rs` | `WINDOW` | the test's window | test | stays: self-test (test host) |
+| `src/remote/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
+| `crates/ide-ui-workspaces/src/cell.rs` | `FONTS` | the fonts of the sidebar's rows at the interface size they were made for | app | stays: cache |
+| `crates/ide-vt/src/history.rs` | `COPIES` | how many rows were copied out of a history, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/ide-vt/src/scan.rs` | `PIECES` | how often the scanner went round its loop, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/ide-vt/src/scan.rs` | `SLOW_ONLY` | turns the fast path off so a test compares with the loop alone | test | stays: self-test (a switch the tests set) |
+| `crates/ide-vt/src/term/images.rs` | `ABOVE` | how many rows above the view snapshots looked at, only in tests | test | stays: self-test (a count the tests read) |
+| `crates/ide-vt/src/term/images.rs` | `SCANS` | how often the grid was looked through for anchors, only in tests | test | stays: self-test (a count the tests read) |
+| `src/activity/mod.rs` | `ACTIVITIES` | the activity items of every window's toolbar | from a window's first toolbar on | AppContext: `activity` (`ide_ui_activity::State`, reached through its `Host`) |
 | `src/ci_panel/log_tab.rs` | `TABS` | the CI log tabs of every window by id | from opening to closing | AppContext: `ci_log_tabs` |
 | `src/ci_panel/panel.rs` | `PANELS` | the CI panels of every window | from creation until replaced | AppContext: `ci_panels` |
-| `src/editor/blame.rs` | `AT_LINE_END` | the setting "blame at the line end" as last chosen | app | stays: cache (of the setting) |
-| `src/editor/blame.rs` | `CACHE` | blame results by file and commit | app, the oldest drop out | stays: cache |
-| `src/editor/compare.rs` | `SHOWN` | the text views of open comparison tabs | while the tab is open | AppContext: `editor.comparisons` |
-| `src/editor/insets.rs` | `FORCED_CONTRAST` | whether editors draw as with increased contrast, for the self-test | self-test run | AppContext: `editor.forced_contrast` (nur mit `selftest`) |
-| `src/editor/mod.rs` | `OPEN` | the open editors of every window | from opening to closing | AppContext: `editors` |
-| `src/editor/recovery.rs` | `DUE` | which copies of unsaved text are due | until they are written | AppContext: `editor.recovery_copies` |
-| `src/editor/recovery.rs` | `TIMER` | when the timer for the due copies fires | until it fires | AppContext: `editor.recovery_copies` |
-| `src/editor/style.rs` | `STYLED_FONTS` | fonts by size and style | app | stays: cache |
-| `src/editor/whitespace.rs` | `SHOWN` | the setting "show whitespace" as last chosen | app | stays: cache (of the setting) |
-| `src/markdown/splat_app.rs` | `TARGET` | action target of the "open in splat" menu items, without state | app (menu items hold their target weakly) | stays: cache (stateless object that aims at no window) |
+| `crates/ide-ui-editor/src/blame.rs` | `AT_LINE_END` | the setting "blame at the line end" as last chosen | app | stays: cache (of the setting) |
+| `crates/ide-ui-editor/src/blame.rs` | `CACHE` | blame results by file and commit | app, the oldest drop out | stays: cache |
+| `crates/ide-ui-editor/src/compare.rs` | `SHOWN` | the text views of open comparison tabs | while the tab is open | AppContext: `editor.comparisons` |
+| `crates/ide-ui-editor/src/insets.rs` | `FORCED_CONTRAST` | whether editors draw as with increased contrast, for the self-test | self-test run | AppContext: `editor.forced_contrast` (nur mit `selftest`) |
+| `crates/ide-ui-editor/src/lib.rs` | `OPEN` | the open editors of every window | from opening to closing | AppContext: `editors` |
+| `crates/ide-ui-editor/src/recovery.rs` | `DUE` | which copies of unsaved text are due | until they are written | AppContext: `editor.recovery_copies` |
+| `crates/ide-ui-editor/src/recovery.rs` | `TIMER` | when the timer for the due copies fires | until it fires | AppContext: `editor.recovery_copies` |
+| `crates/ide-ui-editor/src/style.rs` | `STYLED_FONTS` | fonts by size and style | app | stays: cache |
+| `crates/ide-ui-editor/src/whitespace.rs` | `SHOWN` | the setting "show whitespace" as last chosen | app | AppContext: `editor` (`ide_ui_editor::State`, reached through its `Host`) |
+| `crates/ide-ui-editor/src/markdown/splat_app.rs` | `TARGET` | action target of the "open in splat" menu items, without state | app (menu items hold their target weakly) | stays: cache (stateless object that aims at no window) |
 | `src/navigation.rs` | `GROUPS` | the toolbars' arrow groups with their window | while the toolbar exists | AppContext: `navigation` |
 | `src/navigation.rs` | `HISTORIES` | the back and forward history of each window | while the window is open | AppContext: `navigation` |
 | `src/navigation.rs` | `NAVIGATOR` | action target of the toolbar's arrows | app | AppContext: `navigation` (aims at a window through `GROUPS`) |
@@ -149,6 +162,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | File | Static | Holds | Reason |
 |---|---|---|---|
 
+| `crates/ide-ui-activity/src/host.rs` | `HOST` | the activity view's `Host` | install-once hook |
+| `crates/ide-ui-activity/src/popover.rs` | `WATCH` | whether the supervisor is watched already | once per process |
 | `crates/ide-ui-agent/src/host.rs` | `HOST` | the AI tab's `Host` | install-once hook |
 | `crates/ide-ui-common/src/notify.rs` | `ASKED` | whether macOS was asked to allow notifications | once per process |
 | `crates/ide-ui-common/src/notify.rs` | `NOTIFIED` | how many notifications were posted, which the self-test reads | serial |
@@ -160,25 +175,45 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-common/src/util/stall.rs` | `OBSERVER` | the run loop observer that times the main thread | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `START` | the moment the stall times count from | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `WORST` | the longest main-thread step since the self-test last asked | serial |
+| `crates/ide-ui-common/src/text_view.rs` | `NEXT_SERIAL` | the number of the next editor | serial |
 | `crates/ide-ui-common/src/workbench.rs` | `HOST` | the `WorkbenchHost` Dango's own crates reach a folder window's panels, inspector and preview tabs through | install-once hook |
 | `crates/ide-ui-common/src/workspace_host.rs` | `HOST` | the `WorkspaceHost` the UI crates of both apps reach workspaces through | install-once hook |
 | `crates/ide-ui-debug/src/host.rs` | `HOST` | the debugger's `Host` | install-once hook |
 | `crates/ide-ui-lsp/src/host.rs` | `HOST` | the language servers' `Host` | install-once hook |
+| `crates/ide-ui-preview/src/host.rs` | `HOST` | the previews' `Host` | install-once hook |
 | `crates/ide-ui-remote/src/host.rs` | `HOST` | the remote workspaces' `Host` | install-once hook |
+| `crates/ide-ui-terminal-render/src/atlases.rs` | `ALIVE` | how many atlases exist, which the memory check reads | serial |
+| `crates/ide-ui-terminal-render/src/atlases.rs` | `MADE` | how many atlases were made | serial |
+| `crates/ide-ui-terminal-render/src/gpu.rs` | `PIPELINES` | how many pipelines were compiled | serial |
+| `crates/ide-ui-terminal-render/src/gpu.rs` | `SHARED` | the GPU the terminal views draw with | once per process |
+| `crates/ide-ui-terminal-render/src/render.rs` | `MADE` | the number of the next set of fonts | serial |
+| `crates/ide-ui-terminal-render/src/shape_cache.rs` | `STATE` | the keys of the cache's hash | once per process |
+| `crates/ide-ui-terminal-render/src/sprites.rs` | `RASTERIZED` | how many glyphs were drawn | serial |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `EPOCH` | the moment the frames' times count from | once per process |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `FIRST` | whether the first frame was marked | once per process |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `NEXT` | the number of the next surface | serial |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `PRESENTED` | how many pictures were committed | serial |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `STALE` | how many pictures were committed with outdated colours | serial |
+| `crates/ide-ui-terminal-render/src/thread.rs` | `THREAD` | the render thread | worker threads |
+| `crates/ide-ui-terminal/src/host.rs` | `HOST` | the terminal's `Host` | install-once hook |
+| `crates/ide-ui-terminal/src/host.rs` | `NEXT_ID` | the number of the next view | serial |
+| `crates/ide-ui-terminal/src/host.rs` | `OPTION_AS_META` | whether ⌥ is Meta, a setting the key handling reads | once per process |
+| `crates/ide-ui-terminal/src/mouse.rs` | `LINK_OPEN` | the lane that opens links | worker threads |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |
+| `crates/ide-ui-editor/src/host.rs` | `HOST` | the editor's `Host` | install-once hook |
 | `crates/ide-ui-export/src/lib.rs` | `HOST` | the export's `Host` | install-once hook |
 | `crates/ide-ui-factory/src/host.rs` | `HOST` | the Leitstand's `Host` | install-once hook |
+| `crates/ide-ui-files/src/host.rs` | `HOST` | the file list's `Host` | install-once hook |
 | `crates/ide-ui-git/src/host.rs` | `HOST` | the Git panel's `Host` | install-once hook |
 | `crates/ide-ui-git/src/message/claude.rs` | `NEXT` | the number of the next empty folder `claude` runs in | serial |
 | `crates/ide-ui-git/src/work.rs` | `GIT` | the git program and its environment | once per process |
 | `crates/ide-ui-git/src/work.rs` | `LOCAL` | the thread of local git work | worker threads |
-| `src/activity/mod.rs` | `WATCH` | whether the supervisor is watched already | once per process |
 | `src/ci_panel/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |
 | `src/ci_panel/work.rs` | `AUTH` | the CI tokens' source | once per process |
 | `src/ci_panel/work.rs` | `LANE` | the CI panel's worker threads | worker threads |
 | `src/ci_panel/work.rs` | `NETWORK` | the CI panel's HTTP transport | once per process |
 | `src/ci_panel/work.rs` | `STORE` | the app's store of secrets, handed over from the app context, where the tokens are | once per process |
-| `src/editor/recovery.rs` | `COPIES` | the thread that writes copies of unsaved text | worker threads |
+| `crates/ide-ui-editor/src/recovery.rs` | `COPIES` | the thread that writes copies of unsaved text | worker threads |
 | `src/leitstand/mod.rs` | `GIT` | the thread of the orchestrator's git calls, one after the other | worker threads |
 | `crates/ide-ui-lsp/src/edits.rs` | `EDITS` | the thread that applies a server's workspace edits | worker threads |
 | `src/environment.rs` | `ENVIRONMENT` | the login shell's environment | once per process |

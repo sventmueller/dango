@@ -1,0 +1,38 @@
+[package]
+name = "ide-ui-files"
+version = "1.0.0"
+description = "The file list of a workspace: the folder tree with its context menu and title row"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-core.workspace = true
+ide-document.workspace = true
+ide-project.workspace = true
+ide-ui-common.workspace = true
+ide-ui-icons.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+block2.workspace = true
+ide-core = { workspace = true, features = ["testing"] }
+
+[features]
+# What the self-test reads of the file list and does with it.
+selftest = []
+
+# AppKit makes views on the main thread alone, which the test harness never runs a test on.
+[[test]]
+name = "panel"
+harness = false

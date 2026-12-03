@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use ide_net::Cancel;
 use serde_json::{Map, Value, json};
 
-use super::{BUILD_TIMEOUT, CurrentError, build_env, compiler_errors, rust_formatters};
+use super::{BUILD_TIMEOUT, Cargo, CurrentError, build_env, compiler_errors, rust_formatters};
 use crate::adapter::AdapterKind;
 use crate::discover::Adapters;
 use crate::launch::LaunchConfig;
@@ -120,16 +120,40 @@ fn native(
     cancel: &Cancel,
     line: &mut dyn FnMut(&str),
 ) -> Result<Map<String, Value>, CurrentError> {
-    let cargo = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
+    let program = tool::which("cargo", adapters.path()).ok_or(CurrentError::Missing("cargo"))?;
+    let env = build_env(adapters);
     let helper = Helper {
         supervisor: adapters.supervisor(),
-        env: &build_env(adapters),
+        env: &env,
         timeout: BUILD_TIMEOUT,
         cancel: Some(cancel),
     };
+    let cargo = Cargo::Here {
+        program: &program,
+        helper: &helper,
+    };
+    let mut arguments = native_with(&cargo, build, cwd, target, args, line)?;
+    if let Some(commands) = rust_formatters(&helper, cwd) {
+        arguments.insert("initCommands".into(), json!(commands));
+    }
+    Ok(arguments)
+}
+
+/// Builds the test programs with `cargo` where it runs and returns the configuration's arguments for `target`.
+pub(crate) fn native_with(
+    cargo: &Cargo<'_>,
+    build: &[String],
+    cwd: &Path,
+    target: &str,
+    args: &[String],
+    line: &mut dyn FnMut(&str),
+) -> Result<Map<String, Value>, CurrentError> {
     let build: Vec<&str> = build.iter().map(String::as_str).collect();
-    let output = helper.run(&cargo, &build, cwd, line).map_err(super::stopped)?;
+    let output = cargo.run(&build, cwd, line).map_err(super::stopped)?;
     if !output.succeeded() {
+        if output.ending == ide_process::Ending::Code(127) {
+            return Err(CurrentError::Missing("cargo"));
+        }
         let errors = compiler_errors(&output.stdout);
         return Err(CurrentError::Build(if errors.is_empty() {
             output.stderr
@@ -138,11 +162,7 @@ fn native(
         }));
     }
     let program = test_executable(&output.stdout, target).ok_or(CurrentError::NoProgram)?;
-    let mut arguments = object(json!({"program": program, "cwd": cwd, "args": args}));
-    if let Some(commands) = rust_formatters(&helper, cwd) {
-        arguments.insert("initCommands".into(), json!(commands));
-    }
-    Ok(arguments)
+    Ok(object(json!({"program": program, "cwd": cwd, "args": args})))
 }
 
 /// The test program of `target` among the artifacts in Cargo's JSON `stdout`; any test program without one.
@@ -163,7 +183,192 @@ fn test_executable(stdout: &str, target: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::test_executable;
+    use std::path::{Path, PathBuf};
+
+    use ide_net::Cancel;
+    use ide_process::Supervisor;
+    use serde_json::json;
+
+    use super::{TestProgram, test_executable, test_program};
+    use crate::adapter::AdapterKind;
+    use crate::current::CurrentError;
+    use crate::discover::Adapters;
+    use crate::launch::LaunchConfig;
+    use crate::stub_tests::{env, folder, printed, script};
+    use crate::types::Request;
+
+    fn adapters(bin: &Path) -> Adapters {
+        Adapters::with_tools(&Supervisor::new(), env(bin, &[]), PathBuf::from("/none"))
+    }
+
+    fn launched(test: &TestProgram) -> Result<LaunchConfig, CurrentError> {
+        let dir = folder("dap-test-program");
+        test_program(
+            &adapters(&dir.join("bin")),
+            true,
+            "one test",
+            test,
+            &Cancel::new(),
+            &mut |_| {},
+        )
+    }
+
+    fn native(cwd: &Path, target: &str) -> TestProgram {
+        TestProgram::Native {
+            build: ["test", "--no-run", "--message-format=json"].map(String::from).to_vec(),
+            cwd: cwd.to_path_buf(),
+            target: target.to_string(),
+            args: ["parse::reads", "--exact"].map(String::from).to_vec(),
+        }
+    }
+
+    fn artifact(name: &str, executable: &Path) -> String {
+        json!({"reason": "compiler-artifact", "target": {"name": name}, "profile": {"test": true}, "executable": executable})
+            .to_string()
+    }
+
+    /// `cargo` in `bin` that logs its arguments and environment, prints `stdout`, `stderr` and exits with `code`.
+    fn cargo(bin: &Path, stdout: &str, stderr: &str, code: i32) -> PathBuf {
+        let log = bin.join("cargo.log");
+        let body = format!(
+            "echo \"$* | $CARGO_PROFILE_IDE_DEBUG_INHERITS $CARGO_PROFILE_IDE_DEBUG_DEBUG\" >> '{log}'\n\
+             echo '{stderr}' >&2\n{stdout}exit {code}\n",
+            log = log.display(),
+            stdout = printed(stdout),
+        );
+        script(&bin.join("cargo"), &body);
+        log
+    }
+
+    #[test]
+    fn nothing_runs_in_a_folder_the_user_does_not_trust() {
+        let test = TestProgram::Go {
+            package: PathBuf::from("/p/pkg"),
+            args: Vec::new(),
+        };
+        let dir = folder("dap-test-untrusted");
+        let result = test_program(&adapters(&dir), false, "t", &test, &Cancel::new(), &mut |_| {});
+        assert_eq!(result, Err(CurrentError::Untrusted));
+    }
+
+    #[test]
+    fn go_python_and_node_tests_launch_in_their_debuggers_without_a_build() {
+        let args = vec!["-test.run".to_string(), "^TestOne$".to_string()];
+        let go = launched(&TestProgram::Go {
+            package: PathBuf::from("/p/pkg"),
+            args: args.clone(),
+        })
+        .unwrap();
+        assert_eq!(
+            (go.name.as_str(), go.kind, go.request, go.process_pick),
+            ("one test", AdapterKind::Go, Request::Launch, false)
+        );
+        assert_eq!(
+            json!(go.arguments),
+            json!({"mode": "test", "program": "/p/pkg", "cwd": "/p/pkg", "args": args})
+        );
+
+        let python = launched(&TestProgram::PythonModule {
+            module: "pytest".into(),
+            args: vec!["tests/test_a.py::test_one".into()],
+            cwd: PathBuf::from("/p"),
+        })
+        .unwrap();
+        assert_eq!(python.kind, AdapterKind::Python);
+        assert_eq!(
+            json!(python.arguments),
+            json!({"module": "pytest", "args": ["tests/test_a.py::test_one"], "cwd": "/p",
+                   "console": "internalConsole", "justMyCode": false})
+        );
+
+        let node = launched(&TestProgram::Node {
+            program: PathBuf::from("/p/node_modules/vitest/vitest.mjs"),
+            args: vec!["run".into(), "a.test.ts".into()],
+            cwd: PathBuf::from("/p"),
+        })
+        .unwrap();
+        assert_eq!(node.kind, AdapterKind::JsDebug);
+        assert_eq!(
+            json!(node.arguments),
+            json!({"program": "/p/node_modules/vitest/vitest.mjs", "args": ["run", "a.test.ts"], "cwd": "/p",
+                   "console": "internalConsole"})
+        );
+    }
+
+    #[test]
+    fn a_rust_test_is_built_in_the_debug_profile_and_launched_with_its_arguments_and_the_formatters() {
+        let dir = folder("dap-test-native");
+        let bin = dir.join("bin");
+        let program = dir.join("target/ide-debug/deps/api-2");
+        let log = cargo(&bin, &artifact("api", &program), "   Compiling app", 0);
+        let sysroot = dir.join("toolchain");
+        let etc = sysroot.join("lib/rustlib/etc");
+        std::fs::create_dir_all(&etc).unwrap();
+        std::fs::write(etc.join("lldb_lookup.py"), "").unwrap();
+        script(&bin.join("rustc"), &printed(&sysroot.display().to_string()));
+        let mut heard = Vec::new();
+        let config = test_program(
+            &adapters(&bin),
+            true,
+            "api test",
+            &native(dir.path(), "api"),
+            &Cancel::new(),
+            &mut |line| heard.push(line.to_string()),
+        )
+        .unwrap();
+
+        assert_eq!((config.kind, config.request), (AdapterKind::Lldb, Request::Launch));
+        assert_eq!(config.arguments["program"], json!(program));
+        assert_eq!(config.arguments["cwd"], json!(dir.path()));
+        assert_eq!(config.arguments["args"], json!(["parse::reads", "--exact"]));
+        assert_eq!(
+            config.arguments["initCommands"],
+            json!([format!(
+                "command script import \"{}\"",
+                etc.join("lldb_lookup.py").display()
+            )])
+        );
+        assert_eq!(heard, ["   Compiling app"]);
+        assert_eq!(
+            std::fs::read_to_string(log).unwrap(),
+            "test --no-run --message-format=json | dev true\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_rust_build_says_why_and_a_missing_cargo_or_program_is_named() {
+        let dir = folder("dap-test-native-fails");
+        let bin = dir.join("bin");
+        let run = || launched_in(&bin, dir.path());
+
+        let error =
+            json!({"reason": "compiler-message", "message": {"level": "error", "rendered": "error[E0425]: x\n"}});
+        cargo(&bin, &error.to_string(), "progress", 101);
+        assert_eq!(run(), Err(CurrentError::Build("error[E0425]: x\n".into())));
+
+        cargo(&bin, "", "error: no such test target", 101);
+        assert_eq!(run(), Err(CurrentError::Build("error: no such test target\n".into())));
+
+        cargo(&bin, "", "", 127);
+        assert_eq!(run(), Err(CurrentError::Missing("cargo")));
+
+        cargo(&bin, "{\"reason\":\"build-finished\"}", "", 0);
+        assert_eq!(run(), Err(CurrentError::NoProgram));
+
+        let empty = folder("dap-test-no-cargo");
+        assert_eq!(launched_in(&empty, dir.path()), Err(CurrentError::Missing("cargo")));
+    }
+
+    fn launched_in(bin: &Path, cwd: &Path) -> Result<LaunchConfig, CurrentError> {
+        test_program(
+            &adapters(bin),
+            true,
+            "t",
+            &native(cwd, "api"),
+            &Cancel::new(),
+            &mut |_| {},
+        )
+    }
 
     #[test]
     fn the_test_program_of_the_named_target_is_taken() {

@@ -28,6 +28,8 @@ pub(super) enum Act {
     Insert(Target, String),
     Failed(Target, Failure),
     NoSpeech(Target),
+    /// The recording was too short to transcribe.
+    TooShort(Target),
     LimitReached(Target),
     /// The dictation of the field ended, with text or without.
     Ended(Target),
@@ -150,7 +152,7 @@ impl Desk {
             }
             Event::Text(t, text) => self.finished(t, Act::Insert(t, text)),
             Event::Nothing(t, Nothing::NoSpeech) => self.finished(t, Act::NoSpeech(t)),
-            Event::Nothing(t, Nothing::TooShort) => self.finished(t, Act::Show(t)),
+            Event::Nothing(t, Nothing::TooShort) => self.finished(t, Act::TooShort(t)),
             Event::Failed(t, failure @ Failure::Microphone(_)) => {
                 if self.recording.is_none_or(|(r, _)| r != t) {
                     return Vec::new();
@@ -220,6 +222,7 @@ mod tests {
                 Act::Insert(t, text) => format!("insert {t}: {text}"),
                 Act::Failed(t, _) => format!("failed {t}"),
                 Act::NoSpeech(t) => format!("no speech {t}"),
+                Act::TooShort(t) => format!("too short {t}"),
                 Act::LimitReached(t) => format!("limit {t}"),
                 Act::Ended(t) => format!("ended {t}"),
                 Act::Show(t) => format!("show {t}"),
@@ -339,7 +342,10 @@ mod tests {
             desk.event(Event::Transcribing(A));
         }
         assert_eq!(desk.transcribing(A), 3);
-        assert_eq!(names(&desk.event(Event::Nothing(A, Nothing::TooShort))), ["ended 1"]);
+        assert_eq!(
+            names(&desk.event(Event::Nothing(A, Nothing::TooShort))),
+            ["too short 1", "ended 1"]
+        );
         assert_eq!(
             names(&desk.event(Event::Nothing(A, Nothing::NoSpeech))),
             ["no speech 1", "ended 1"]

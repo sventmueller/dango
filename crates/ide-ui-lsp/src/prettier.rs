@@ -1,12 +1,14 @@
 //! Prettier as the formatter of a document (E133): run with `--stdin-filepath` through the supervisor with the login
 //! shell's environment, only in trusted folders since Prettier loads plugins from the project, and applied only to
-//! the revision it was asked for, as one undo step.
+//! the revision it was asked for, as one undo step. In a remote workspace's copy it runs on the server, once the user
+//! let the workspace run programs there (E216).
 
 use crate::EditorSerial;
 use ide_document::Revision;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use ide_core::settings::Settings;
@@ -28,13 +30,22 @@ struct Run {
     program: PathBuf,
     dir: PathBuf,
     file: PathBuf,
+    /// The server that runs it for a file of a remote workspace's copy, in place of `program` here.
+    there: Option<Arc<dyn FormatThere>>,
+}
+
+/// Prettier on the server of a remote workspace (E216).
+pub trait FormatThere: Send + Sync {
+    /// Formats `text` as the file `file` of the copy, waiting at most `limit`.
+    fn format(&self, file: &Path, text: &str, limit: Duration) -> Outcome;
 }
 
 /// The run of Prettier for `view` when Prettier formats its file, else `None` and the server does.
 fn run_for(view: &dyn Editor) -> Option<Run> {
     let file = view.document().path()?.to_path_buf();
     let root = view.project_root()?;
-    if !crate::host::is_trusted(&root) {
+    let there = crate::host::prettier_there(&root);
+    if there.is_none() && !crate::host::is_trusted(&root) {
         return None;
     }
     let language = view
@@ -48,10 +59,23 @@ fn run_for(view: &dyn Editor) -> Option<Run> {
     if prettier::choose(&file, &root, &language, &setting) != Formatter::Prettier {
         return None;
     }
+    if there.is_some() {
+        return Some(Run {
+            program: PathBuf::new(),
+            dir: root,
+            file,
+            there,
+        });
+    }
     let env = ide_ui_common::workspace_host::try_environment(Duration::ZERO).unwrap_or_default();
     let path = ide_process::tool::var(&env, "PATH");
     let (program, dir) = prettier::program(&file, &root, path)?;
-    Some(Run { program, dir, file })
+    Some(Run {
+        program,
+        dir,
+        file,
+        there: None,
+    })
 }
 
 /// Whether Prettier formats the document of `view`.
@@ -81,6 +105,9 @@ pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) ->
 
 /// Runs Prettier on `text` and waits up to `WAIT` for it.
 fn format_text(run: &Run, text: &str, env: &[(String, String)]) -> Outcome {
+    if let Some(there) = &run.there {
+        return there.format(&run.file, text, WAIT);
+    }
     let mut command = Command::new(&run.program);
     command
         .arg("--stdin-filepath")

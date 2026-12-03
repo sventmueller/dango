@@ -330,6 +330,7 @@ Claude хранит собственные сеансы в `~/.claude/projects`;
 - macOS 14 или новее с Xcode Command Line Tools (`xcode-select --install`); сам Xcode не нужен.
 - Rust в версии, указанной в `rust-toolchain.toml`. `rust` из Homebrew собирает для процессора этого Mac; для универсальной сборки выпуска нужен rustup с целями `aarch64-apple-darwin` и `x86_64-apple-darwin`.
 - Копии [splat](https://github.com/sventmueller/splat) и [lowspeak](https://github.com/sventmueller/lowspeak) рядом с этой (`../splat`, `../lowspeak`), каждая на своей ветке `main`; рабочее пространство берет из них crates по пути.
+- Копия [tapa](https://github.com/sventmueller/tapa) рядом с этой (`../tapa`) не нужна; если она есть, `make check` также проверяет, что Tapa по-прежнему собирается с крейтами, общими для обоих приложений.
 - cmake — для каждой сборки с диктовкой (`make run`, `make build`, `make release`), он собирает whisper.cpp. `make check` собирает без него.
 
 | Команда | Что она делает |

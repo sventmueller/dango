@@ -49,6 +49,22 @@ pub trait Host {
     fn is_trusted(&self, folder: &Path) -> bool;
     /// `path` as the app shows it to the user, with the home folder as `~`.
     fn display_path(&self, path: &Path) -> String;
+    /// How a workspace edit changes `path` when it is in the copy of a remote workspace: on its server (E211).
+    fn store(&self, path: &Path) -> Option<Arc<dyn ide_document::Store>> {
+        let _ = path;
+        None
+    }
+    /// The remote workspace's copy `folder` lies in, whose servers run restricted though it is never trusted (E213).
+    fn copy_of(&self, folder: &Path) -> Option<ide_lsp::InCopy> {
+        let _ = folder;
+        None
+    }
+    /// Prettier on the server of the remote workspace whose copy `root` is, once the user let it run programs there
+    /// (E216); `None` for a folder of this Mac or before that.
+    fn prettier_there(&self, root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
+        let _ = root;
+        None
+    }
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
@@ -100,4 +116,16 @@ pub(crate) fn is_trusted(folder: &Path) -> bool {
 
 pub(crate) fn display_path(path: &Path) -> String {
     host().display_path(path)
+}
+
+pub(crate) fn store(path: &Path) -> Option<Arc<dyn ide_document::Store>> {
+    host().store(path)
+}
+
+pub(crate) fn copy_of(folder: &Path) -> Option<ide_lsp::InCopy> {
+    host().copy_of(folder)
+}
+
+pub(crate) fn prettier_there(root: &Path) -> Option<Arc<dyn crate::FormatThere>> {
+    host().prettier_there(root)
 }

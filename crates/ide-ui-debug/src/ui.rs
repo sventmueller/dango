@@ -434,21 +434,29 @@ fn start_row(
     (row, choices, start)
 }
 
-/// The note of a folder the user does not trust: nothing it configures starts, the debugger neither (E22).
+/// The note of a folder the user does not trust: nothing it configures starts, the debugger neither (E22); in a
+/// remote workspace, the note that nothing runs on the server before the user let it (E209).
 fn untrusted(mtm: MainThreadMarker, panel: &DebugPanel) -> Retained<NSStackView> {
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     stack.setAlignment(NSLayoutAttribute::Leading);
     ui_size::follow_spacing(&stack, space::XS);
-    let note = NSTextField::wrappingLabelWithString(
-        &ns(t(
-            "Debuggen startet Programme des Ordners und geht erst, wenn du ihm vertraust.",
-        )),
-        mtm,
-    );
+    // A remote workspace's copy is never trusted; its programs run on the server after the yes for it (E209).
+    let (words, button) = if crate::there::Place::of(panel).is_remote() {
+        (
+            t("Debuggen startet Programme auf dem Server und geht erst, wenn du dort Ausführen erlaubst."),
+            t("Auf dem Server ausführen …"),
+        )
+    } else {
+        (
+            t("Debuggen startet Programme des Ordners und geht erst, wenn du ihm vertraust."),
+            t("Ordner vertrauen …"),
+        )
+    };
+    let note = NSTextField::wrappingLabelWithString(&ns(words), mtm);
     note.setTextColor(Some(&NSColor::secondaryLabelColor()));
     ui_size::set_font(&note, &small_system());
-    let trust = ide_ui_common::util::borderless_button(mtm, t("Ordner vertrauen …"), Some(panel), sel!(ideDebugTrust:));
+    let trust = ide_ui_common::util::borderless_button(mtm, button, Some(panel), sel!(ideDebugTrust:));
     ui_size::set_system_font(&trust, BODY);
     trust.setContentTintColor(Some(&NSColor::controlAccentColor()));
     stack.addArrangedSubview(&note);

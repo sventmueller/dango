@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::id::CommitId;
+use crate::neutral::Policy;
 use crate::run::{Call, Git};
 
 /// A git repository with a working tree, as seen from one of its worktrees.
@@ -14,6 +15,7 @@ pub struct Repository {
     root: PathBuf,
     git_dir: PathBuf,
     common_dir: PathBuf,
+    policy: Policy,
 }
 
 /// Where an unattended git finds repositories (E192): a working copy and its git folders, read from that copy, never
@@ -135,18 +137,19 @@ fn common_of(git_dir: &Path) -> Option<PathBuf> {
 }
 
 impl Git {
-    /// The repository `path` lies in; `path` may be a file or a folder anywhere inside the working tree.
+    /// The repository `path` lies in, run under `policy` from here on; `path` may be a file or a folder anywhere
+    /// inside the working tree.
     ///
     /// An unattended git bound to a working copy ([`Git::bound_to`]) finds only that copy and its repository's
     /// worktrees, through the records in its git folder; one that is not finds what git finds, but only a repository
     /// whose git folder lies where no builder or gate writes.
-    pub fn discover(&self, path: &Path) -> Result<Repository> {
+    pub fn discover(&self, path: &Path, policy: Policy) -> Result<Repository> {
         if self.is_unattended()
             && let Some(anchor) = self.anchor()
         {
-            return self.discover_anchored(path, anchor);
+            return self.discover_anchored(path, anchor, policy);
         }
-        let found = self.discover_through_git(path)?;
+        let found = self.discover_through_git(path, policy)?;
         if !self.is_unattended() {
             return Ok(found);
         }
@@ -161,11 +164,12 @@ impl Git {
             root: anchor.root,
             git_dir: anchor.git_dir,
             common_dir: anchor.common_dir,
+            policy,
         })
     }
 
     /// The working copy or worktree of `anchor` that `path` lies in, without asking git or reading a `.git` file.
-    fn discover_anchored(&self, path: &Path, anchor: &Anchor) -> Result<Repository> {
+    fn discover_anchored(&self, path: &Path, anchor: &Anchor, policy: Policy) -> Result<Repository> {
         let refused = || Error::NotARepository {
             path: path.to_path_buf(),
         };
@@ -185,17 +189,18 @@ impl Git {
             root: root.to_path_buf(),
             git_dir,
             common_dir: anchor.common_dir.clone(),
+            policy,
         })
     }
 
     /// The repository git finds for `path` through the `.git` it comes across.
-    fn discover_through_git(&self, path: &Path) -> Result<Repository> {
+    fn discover_through_git(&self, path: &Path, policy: Policy) -> Result<Repository> {
         let dir = if path.is_dir() {
             path
         } else {
             path.parent().unwrap_or(path)
         };
-        if !dir.is_dir() {
+        if !dir.is_dir() || self.refuses_here(dir) {
             return Err(Error::NotARepository {
                 path: path.to_path_buf(),
             });
@@ -209,6 +214,7 @@ impl Git {
                 "--git-dir",
                 "--git-common-dir",
             ],
+            policy,
         ))?;
         if output.code != 0 {
             return Err(match crate::run::failure(&output) {
@@ -231,29 +237,52 @@ impl Git {
         let top = self.run(Call::new(
             dir,
             ["rev-parse", "--path-format=absolute", "--show-toplevel"],
+            policy,
         ))?;
         if top.code != 0 || top.text().is_empty() {
             return Err(Error::NotARepository {
                 path: path.to_path_buf(),
             });
         }
+        let (root, git_dir, common_dir) = (
+            PathBuf::from(top.text()),
+            PathBuf::from(git_dir),
+            PathBuf::from(common_dir),
+        );
+        let Some(server) = self.server() else {
+            return Ok(Repository {
+                git: self.clone(),
+                root,
+                git_dir,
+                common_dir,
+                policy,
+            });
+        };
+        // A repository whose top folder lies above the folder there, such as one in the home folder, has no file the
+        // copy could show, so it counts as none.
+        let root = server.here(&root).ok_or_else(|| Error::NotARepository {
+            path: path.to_path_buf(),
+        })?;
+        let here = |there: PathBuf| server.here(&there).unwrap_or(there);
         Ok(Repository {
             git: self.clone(),
-            root: PathBuf::from(top.text()),
-            git_dir: PathBuf::from(git_dir),
-            common_dir: PathBuf::from(common_dir),
+            root,
+            git_dir: here(git_dir),
+            common_dir: here(common_dir),
+            policy,
         })
     }
 
-    /// Makes the existing folder `folder` a new repository with git's default branch name, and returns it.
-    pub fn init(&self, folder: &Path) -> Result<Repository> {
-        if !folder.is_dir() {
+    /// Makes the existing folder `folder` a new repository with git's default branch name, and returns it under
+    /// `policy`.
+    pub fn init(&self, folder: &Path, policy: Policy) -> Result<Repository> {
+        if !folder.is_dir() || self.refuses_here(folder) {
             return Err(Error::NotARepository {
                 path: folder.to_path_buf(),
             });
         }
-        self.ok(Call::new(folder, ["init", "--quiet"]))?;
-        self.discover(folder)
+        self.ok(Call::new(folder, ["init", "--quiet"], policy))?;
+        self.discover(folder, policy)
     }
 }
 
@@ -276,6 +305,11 @@ impl Repository {
     /// Whether this working tree was added with `git worktree add`.
     pub fn is_linked_worktree(&self) -> bool {
         self.git_dir != self.common_dir
+    }
+
+    /// Whether git here runs the repository's hooks, filters and helpers.
+    pub fn policy(&self) -> Policy {
+        self.policy
     }
 
     /// This repository for the orchestrator's commits, merges and worktree commands (E192): through
@@ -321,6 +355,7 @@ impl Repository {
     }
 
     /// This working tree's index file.
+    #[cfg(feature = "checkpoints")]
     pub(crate) fn index_file(&self) -> PathBuf {
         self.git_dir.join("index")
     }
@@ -331,11 +366,12 @@ impl Repository {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        Call::new(&self.root, args).envs(&self.pinned())
+        Call::new(&self.root, args, self.policy).envs(&self.pinned())
     }
 
     /// The git folder below the shared git folder whose `gitdir` record names the linked worktree at `root`, a resolved
     /// path.
+    #[cfg(feature = "orders")]
     pub(crate) fn recorded_git_dir(&self, root: &Path) -> Option<PathBuf> {
         Anchor::of(&self.root, &self.git_dir, &self.common_dir).git_dir_of_worktree(root)
     }

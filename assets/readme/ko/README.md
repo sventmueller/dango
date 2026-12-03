@@ -330,6 +330,7 @@ Claude는 자체 세션을 `~/.claude/projects` 아래에 보관합니다. Dango
 - Xcode Command Line Tools(`xcode-select --install`)가 설치된 macOS 14 이상. Xcode 자체는 필요하지 않습니다.
 - `rust-toolchain.toml`에 지정된 Rust. Homebrew의 `rust`는 이 Mac의 프로세서용으로 빌드합니다. 릴리스의 유니버설 빌드에는 대상 `aarch64-apple-darwin` 및 `x86_64-apple-darwin`이 추가된 rustup이 필요합니다.
 - 이 저장소 옆(`../splat`, `../lowspeak`)에 있는 [splat](https://github.com/sventmueller/splat), [lowspeak](https://github.com/sventmueller/lowspeak)의 체크아웃. 각각 `main` 브랜치여야 합니다. 작업 공간은 이들로부터 크레이트를 경로로 가져옵니다.
+- 이 저장소 옆의 [tapa](https://github.com/sventmueller/tapa) 체크아웃(`../tapa`)은 필요하지 않습니다. 있으면 `make check`가 두 앱이 공유하는 크레이트로 Tapa가 여전히 빌드되는지도 확인합니다.
 - 받아쓰기가 포함된 모든 빌드(`make run`, `make build`, `make release`)에는 whisper.cpp를 빌드하기 위한 cmake. `make check`는 cmake 없이 빌드합니다.
 
 | 명령 | 하는 일 |

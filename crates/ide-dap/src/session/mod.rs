@@ -9,6 +9,7 @@ mod peer_tests;
 mod requests;
 mod start;
 mod stop;
+mod there;
 
 use ide_core::{IgnoringPoison, LockIgnoringPoison};
 use std::collections::BTreeMap;
@@ -55,12 +56,14 @@ pub struct Setup {
 type Sink = Arc<dyn Fn(SessionId, Event) + Send + Sync>;
 
 /// How a child session reaches the adapter of its parent.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) enum Reach {
     /// The adapter listens on this port and takes a connection per session.
     Port(u16),
     /// The adapter has only the one connection.
     Single,
+    /// The adapter listens on this Unix socket on the server and takes a connection per session (E216).
+    There(String),
 }
 
 pub(crate) struct Shared {
@@ -81,6 +84,8 @@ pub(crate) struct Shared {
     pub(crate) setup: Setup,
     pub(crate) children: Vec<Session>,
     pub(crate) reach: Reach,
+    /// The input of the client that runs a listening adapter there; closing it ends the adapter there.
+    pub(crate) there_input: Option<std::process::ChildStdin>,
 }
 
 pub(crate) struct Inner {
@@ -93,6 +98,8 @@ pub(crate) struct Inner {
     pub(crate) shared: Mutex<Shared>,
     pub(crate) changed: Condvar,
     pub(crate) record: Option<PathBuf>,
+    /// The server the adapter and the program run on, for a session of a remote workspace (E216).
+    pub(crate) there: Option<Arc<dyn crate::There>>,
 }
 
 impl Inner {
@@ -211,9 +218,11 @@ impl Session {
                 setup,
                 children: Vec::new(),
                 reach: Reach::Single,
+                there_input: None,
             }),
             changed: Condvar::new(),
             record: adapter.record.clone(),
+            there: adapter.there.clone(),
         });
         start::connect(&inner, adapter)?;
         stop::remember(&inner);

@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "הכתובת אחרי ההתחברות";
 "Agenten" = "סוכנים";
 "Agenten verwalten …" = "ניהול סוכנים…";
-"Aktivität" = "פעילות";
 "Aktualisieren" = "רענון";
 "Alle meine Projekte" = "כל הפרויקטים שלי";
 "Alle {} Zeilen zeigen" = "הצגת כל {} השורות";
@@ -235,7 +234,6 @@
 "Gedacht" = "חשב";
 "Gedacht · {}" = "חשב · {}";
 "Gedächtnis und Anweisungen" = "זיכרון והוראות";
-"Gerade läuft nichts." = "שום דבר לא פועל כרגע.";
 "Gestoppt" = "נעצר";
 "Gestoppt in der Aktivität" = "נעצר בפעילות";
 "Gestoppt mit Esc" = "נעצר באמצעות Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "תוכנית ב-Mac הזה";
 "Projekt" = "פרויקט";
 "Projekt (.mcp.json)" = "פרויקט (‎.mcp.json)";
-"Prozesse" = "תהליכים";
 "Prüfen" = "סקירה";
 "Reasoning: {}" = "חשיבה: {}";
 "Regel" = "כלל";

@@ -4,6 +4,7 @@
 //! they are open: AppKit lets a disabled item take its shortcut and stops looking for another item with it, so an item
 //! that kept ⌘↑ or ⌘I would take it from the editor.
 
+use ide_ui_terminal::{TerminalView, all_views};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
@@ -11,7 +12,6 @@ use objc2_app_kit::{
     NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSMenuItem, NSView, NSWindow,
 };
 use splat_i18n::t;
-use term_ui::{TerminalView, all_views};
 
 use crate::context::AppContext;
 use crate::util::{separator, submenu, tagged};
@@ -218,8 +218,8 @@ pub(crate) fn perform(controller: &WindowController, tag: isize) {
 }
 
 /// What the app adds to a terminal's context menu: handing its block to an agent.
-pub(crate) fn context_items() -> Vec<term_ui::ContextItem> {
-    vec![term_ui::ContextItem {
+pub(crate) fn context_items() -> Vec<ide_ui_terminal::ContextItem> {
+    vec![ide_ui_terminal::ContextItem {
         title: Command::BlockToAgent.title().to_string(),
         action: sel!(ideTerminalContextCommand:),
     }]
@@ -228,7 +228,7 @@ pub(crate) fn context_items() -> Vec<term_ui::ContextItem> {
 /// Hands the block of the terminal whose context menu's item is tagged with its id `tag` to an agent, if that terminal
 /// is in `controller`'s window.
 pub(crate) fn perform_on_view(controller: &WindowController, tag: isize) {
-    let Some(view) = u64::try_from(tag).ok().and_then(term_ui::find) else {
+    let Some(view) = u64::try_from(tag).ok().and_then(ide_ui_terminal::find) else {
         return;
     };
     if view.window_id().get() == controller.id().get() {
@@ -264,7 +264,7 @@ pub(crate) fn validate(controller: &WindowController, item: &NSMenuItem) -> Opti
     } else if action == sel!(termClear:) {
         true
     } else if action == sel!(ideTerminalContextCommand:) {
-        return Some(u64::try_from(item.tag()).ok().and_then(term_ui::find).is_some());
+        return Some(u64::try_from(item.tag()).ok().and_then(ide_ui_terminal::find).is_some());
     } else {
         return None;
     };
@@ -274,7 +274,7 @@ pub(crate) fn validate(controller: &WindowController, item: &NSMenuItem) -> Opti
 /// Ticks the item of Secure Keyboard Entry while the user has it on.
 pub(crate) fn tick_secure_entry(item: &NSMenuItem) {
     if item.action() == Some(sel!(ideSecureKeyboardEntry:)) {
-        item.setState(if term_ui::secure::manual() {
+        item.setState(if ide_ui_terminal::secure::manual() {
             NSControlStateValueOn
         } else {
             NSControlStateValueOff
@@ -284,7 +284,7 @@ pub(crate) fn tick_secure_entry(item: &NSMenuItem) {
 
 /// Turns Secure Keyboard Entry on or off, which keeps other apps from reading the keys typed into a terminal.
 pub(crate) fn toggle_secure_entry() {
-    term_ui::secure::set_manual(!term_ui::secure::manual());
+    ide_ui_terminal::secure::set_manual(!ide_ui_terminal::secure::manual());
 }
 
 fn item(mtm: MainThreadMarker, command: Command) -> Retained<NSMenuItem> {

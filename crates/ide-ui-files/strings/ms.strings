@@ -1,0 +1,13 @@
+/* Malay interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Batal";
+"Alle einklappen" = "Runtuhkan Semua";
+"Daneben öffnen" = "Buka di Sebelah";
+"Darunter öffnen" = "Buka di Bawah";
+"Dateien" = "Fail";
+"Im Bereich {}: {}" = "Dalam Kawasan {}: {}";
+"In neuem Tab öffnen" = "Buka dalam Tab Baharu";
+"Leerer Bereich" = "Kawasan Kosong";
+"Neue Datei …" = "Fail Baharu…";
+"Neuer Ordner …" = "Folder Baharu…";
+"OK" = "OK";
+"Löschen" = "Padam";

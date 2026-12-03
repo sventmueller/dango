@@ -169,7 +169,13 @@ fn opened(controller: Retained<WindowController>) {
     controller.open_file(&root().join(chosen.main));
     END.poll(
         WAIT,
-        || main_view().is_some_and(|v| ide_ui_lsp::server_running(&*v) != Ok(false)),
+        // An editor gets its server's slot a moment after it opens, later under coverage.
+        || {
+            main_view().is_some_and(|v| {
+                !matches!(ide_ui_lsp::server_running(&*v), Ok(false))
+                    && ide_ui_lsp::server_running(&*v) != Err("no server for the document".into())
+            })
+        },
         |_, _| started(),
     );
 }

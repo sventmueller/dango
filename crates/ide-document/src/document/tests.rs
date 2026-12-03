@@ -1,12 +1,16 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ide_core::LockIgnoringPoison;
 use ide_core::testing::thread_time;
 
 use super::*;
 use crate::disk::tests::scratch;
 use crate::merge::Choice;
+use crate::store::tests::Fake;
+use crate::store::{Checksum, Store};
 use crate::text::{Point, Unit};
 
 /// Lets the clock move on, so that a file written next gets another date even at the same size.
@@ -169,7 +173,7 @@ fn a_read_only_document_refuses_edits_and_a_lossy_one_stays_read_only() {
         Err(EditError::ReadOnly(ReadOnly::Requested))
     );
     assert!(matches!(
-        document.begin_save(ChangedOnDisk::Refuse),
+        document.begin_save(ChangedOnDisk::Refuse, None),
         Err(SaveError::ReadOnly(ReadOnly::Requested))
     ));
     document.set_read_only(false).unwrap();
@@ -182,10 +186,108 @@ fn a_read_only_document_refuses_edits_and_a_lossy_one_stays_read_only() {
     assert_eq!(lossy.read_only(), Some(ReadOnly::Undecodable));
     assert_eq!(lossy.set_read_only(false), Err(ReadOnly::Undecodable));
     assert!(matches!(
-        lossy.begin_save_as(dir.join("copy.txt")),
+        lossy.begin_save_as(dir.join("copy.txt"), None),
         Err(SaveError::ReadOnly(_))
     ));
     assert_eq!(fs::read(&path).unwrap(), b"Gr\xFC\xDFe");
+}
+
+#[test]
+fn a_file_of_a_remote_copy_is_edited_here_and_saved_only_through_its_server() {
+    let dir = scratch("copy-read-only");
+    let writable = dir.join("a.rs");
+    let locked = dir.join("b.rs");
+    for (path, there) in [(&writable, 0o644), (&locked, 0o444)] {
+        fs::write(path, "x\n").unwrap();
+        ide_core::copy_mark::set(path, there).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
+    }
+    let mut document = Document::open(&writable).unwrap();
+    assert_eq!(document.read_only(), None);
+    assert!(document.is_copy());
+    assert!(matches!(document.save(), Err(SaveError::ReadOnly(ReadOnly::Copy))));
+    assert_eq!(
+        Document::open(&locked).unwrap().read_only(),
+        Some(ReadOnly::ProtectedThere)
+    );
+    let content = crate::disk::FileContent::read(&writable).unwrap();
+    document.adopt_disk(content, "x\n").unwrap();
+    assert!(document.is_copy(), "a reload keeps it a copy");
+}
+
+/// A document of a copy's file holding `text`, and the fake server that holds the same.
+fn copied(name: &str, text: &str) -> (Document, PathBuf, Arc<Fake>, ide_core::testing::Scratch) {
+    let dir = scratch(name);
+    let path = dir.join("a.txt");
+    fs::write(&path, text).unwrap();
+    ide_core::copy_mark::set(&path, 0o644).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+    let fake = Fake::new();
+    fake.files
+        .lock_ignoring_poison()
+        .insert(path.clone(), text.as_bytes().to_vec());
+    (Document::open(&path).unwrap(), path, fake, dir)
+}
+
+fn type_at_end(document: &mut Document, text: &str) {
+    let end = document.text().len_utf16();
+    document
+        .apply(Edit {
+            range_utf16: end..end,
+            text: text.into(),
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_save_of_a_copy_writes_on_the_server_and_names_what_it_read() {
+    let (mut document, path, fake, _dir) = copied("copy-save", "one\n");
+    type_at_end(&mut document, "two\n");
+    let store: Arc<dyn Store> = fake.clone();
+    document.save_through(Some(store.clone())).unwrap();
+    assert!(!document.is_dirty());
+    assert_eq!(fake.files.lock_ignoring_poison()[&path], b"one\ntwo\n");
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        b"one\n",
+        "the store, not the document, writes the copy"
+    );
+    type_at_end(&mut document, "three\n");
+    fake.files
+        .lock_ignoring_poison()
+        .insert(path.clone(), b"someone else\n".to_vec());
+    assert!(matches!(
+        document.save_through(Some(store.clone())),
+        Err(SaveError::ChangedOnDisk)
+    ));
+    assert!(document.is_dirty(), "a refused save keeps the text unsaved");
+    let saved = document
+        .begin_save(ChangedOnDisk::Overwrite, Some(store))
+        .unwrap()
+        .run_queued()
+        .unwrap();
+    document.end_save(saved);
+    assert_eq!(fake.files.lock_ignoring_poison()[&path], b"one\ntwo\nthree\n");
+}
+
+#[test]
+fn a_save_of_a_copy_without_a_way_to_the_server_keeps_the_text() {
+    let (mut document, path, fake, _dir) = copied("copy-offline", "kept\n");
+    type_at_end(&mut document, "more\n");
+    *fake.offline.lock_ignoring_poison() = true;
+    let store: Arc<dyn Store> = fake.clone();
+    let failed = document.save_through(Some(store));
+    assert!(matches!(&failed, Err(SaveError::Io(error)) if error.kind() == std::io::ErrorKind::NotConnected));
+    assert!(document.is_dirty());
+    assert_eq!(document.text().to_string(), "kept\nmore\n");
+    assert_eq!(fake.files.lock_ignoring_poison()[&path], b"kept\n");
+}
+
+#[test]
+fn the_checksum_of_what_was_read_is_the_one_of_its_bytes() {
+    let (document, _, _, _dir) = copied("copy-checksum", "abc");
+    let disk = document.disk.as_ref().unwrap();
+    assert_eq!(disk.checksum, Checksum::of(b"abc"));
 }
 
 #[test]
@@ -258,7 +360,7 @@ fn a_save_writes_the_format_it_read_and_typing_during_it_stays_unsaved() {
         }
     );
     edit(&mut document, 0..3, "ONE");
-    let job = document.begin_save(ChangedOnDisk::Refuse).unwrap();
+    let job = document.begin_save(ChangedOnDisk::Refuse, None).unwrap();
     edit(&mut document, 0..0, ">");
     let saved = job.run().unwrap();
     document.end_save(saved);
@@ -276,9 +378,13 @@ fn a_save_that_finishes_after_a_newer_one_changes_nothing() {
     fs::write(&path, "base\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..0, "1");
-    let older = document.begin_save(ChangedOnDisk::Refuse).unwrap().run().unwrap();
+    let older = document.begin_save(ChangedOnDisk::Refuse, None).unwrap().run().unwrap();
     edit(&mut document, 0..0, "2");
-    let newer = document.begin_save(ChangedOnDisk::Overwrite).unwrap().run().unwrap();
+    let newer = document
+        .begin_save(ChangedOnDisk::Overwrite, None)
+        .unwrap()
+        .run()
+        .unwrap();
     document.end_save(newer);
     document.end_save(older);
     assert!(!document.is_dirty());
@@ -312,7 +418,7 @@ fn a_save_the_full_disk_lane_refuses_is_written_by_the_copy_kept_for_it() {
     fs::write(&path, "base\n").unwrap();
     let mut document = Document::open(&path).unwrap();
     edit(&mut document, 0..0, "mine ");
-    let job = document.begin_save(ChangedOnDisk::Refuse).unwrap();
+    let job = document.begin_save(ChangedOnDisk::Refuse, None).unwrap();
     let kept = job.clone();
     let (answered, answers) = channel();
     let queued = LANE.ask(
@@ -341,7 +447,11 @@ fn a_save_refuses_to_overwrite_a_change_another_program_made() {
     fs::write(&path, "theirs\n").unwrap();
     assert!(matches!(document.save(), Err(SaveError::ChangedOnDisk)));
     assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
-    let saved = document.begin_save(ChangedOnDisk::Overwrite).unwrap().run().unwrap();
+    let saved = document
+        .begin_save(ChangedOnDisk::Overwrite, None)
+        .unwrap()
+        .run()
+        .unwrap();
     document.end_save(saved);
     assert_eq!(fs::read_to_string(&path).unwrap(), "mine base\n");
 

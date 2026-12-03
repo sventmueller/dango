@@ -1,7 +1,7 @@
 [package]
 name = "ide-ui-icons"
-version.workspace = true
-description = "The icon of a file in lists: a language's logo from Simple Icons or an SF Symbol for its kind"
+version = "1.0.0"
+description = "The icon of a program or file in lists: a language's logo from Simple Icons or an SF Symbol for its kind"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

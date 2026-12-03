@@ -23,7 +23,6 @@
 "Adresse nach der Anmeldung" = "العنوان بعد تسجيل الدخول";
 "Agenten" = "الوكلاء";
 "Agenten verwalten …" = "إدارة الوكلاء…";
-"Aktivität" = "النشاط";
 "Aktualisieren" = "تحديث";
 "Alle meine Projekte" = "كل مشاريعي";
 "Alle {} Zeilen zeigen" = "إظهار كل الأسطر ({})";
@@ -235,7 +234,6 @@
 "Gedacht" = "تم التفكير";
 "Gedacht · {}" = "تم التفكير · {}";
 "Gedächtnis und Anweisungen" = "الذاكرة والتعليمات";
-"Gerade läuft nichts." = "لا يوجد شيء قيد التشغيل حاليًا.";
 "Gestoppt" = "متوقف";
 "Gestoppt in der Aktivität" = "أُوقف في النشاط";
 "Gestoppt mit Esc" = "أُوقف باستخدام Esc";
@@ -389,7 +387,6 @@
 "Programm auf diesem Mac" = "برنامج على جهاز Mac هذا";
 "Projekt" = "المشروع";
 "Projekt (.mcp.json)" = "المشروع (‎.mcp.json)";
-"Prozesse" = "العمليات";
 "Prüfen" = "مراجعة";
 "Reasoning: {}" = "التفكير: {}";
 "Regel" = "القاعدة";

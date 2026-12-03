@@ -1,6 +1,6 @@
 [package]
 name = "ide-process"
-version.workspace = true
+version = "1.0.0"
 description = "Every process the app starts, in its own group, stopped in order and listed for the activity view"
 edition.workspace = true
 rust-version.workspace = true

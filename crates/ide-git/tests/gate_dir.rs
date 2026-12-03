@@ -29,7 +29,7 @@ fn the_private_folder_sees_the_worktrees_head_and_every_ref_but_follows_no_link(
     std::fs::write(scratch.path("secret"), "token\n").unwrap();
     std::os::unix::fs::symlink(scratch.path("secret"), main.common_dir().join("refs/heads/linked")).unwrap();
 
-    let copy = scratch.git().discover(&tree).unwrap();
+    let copy = scratch.git().discover(&tree, ide_git::Policy::Trusted).unwrap();
     let private = GateGitDir::build(&copy, &scratch.path("run/git")).unwrap();
     let git = |args: &[&str]| {
         let output = Command::new("/usr/bin/git")

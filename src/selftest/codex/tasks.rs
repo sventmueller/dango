@@ -4,7 +4,7 @@ use ide_thread::{Lane, TaskStatus};
 use ide_ui_agent::AgentKey;
 
 use super::{NAME, check, finish, give_up, helpers, log, soon, tab_of};
-use crate::activity::{self, Part};
+use ide_ui_agent::work::Part;
 
 pub(super) fn run(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
@@ -27,9 +27,6 @@ fn lists(key: AgentKey) {
     let Some(tab) = tab_of(key) else {
         return give_up(NAME, "the AI tab is open");
     };
-    let Some(controller) = super::controller_of(&helpers::root(super::PROJECT)) else {
-        return give_up(NAME, "the window is open");
-    };
     for part in [Part::Subagents, Part::Background] {
         let (tip, enabled, accent) = tab.probe().work_button(part);
         check(
@@ -38,7 +35,7 @@ fn lists(key: AgentKey) {
             tip,
         );
         tab.probe().press_work(part);
-        let lines = activity::overview_lines(&controller);
+        let lines = ide_ui_activity::lines().unwrap_or_default();
         let shown = match part {
             Part::Subagents => lines.iter().any(|l| l.contains("Review the files")),
             _ => lines.iter().filter(|l| l.contains("sleep 30")).count() == 3,
@@ -48,7 +45,7 @@ fn lists(key: AgentKey) {
             shown,
             lines.join(" | "),
         );
-        if let Some(view) = activity::popover_view(&controller) {
+        if let Some(view) = ide_ui_activity::content() {
             super::super::agent::view_picture(
                 &view,
                 if part == Part::Subagents {
@@ -58,7 +55,7 @@ fn lists(key: AgentKey) {
                 },
             );
         }
-        activity::close(&controller);
+        ide_ui_activity::close();
     }
     let thread = tab.snapshot();
     let sub = &thread.subagents()[0];

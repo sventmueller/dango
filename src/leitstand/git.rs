@@ -39,13 +39,13 @@ pub(super) fn open(root: &Path, login: &[(String, String)]) -> ide_git::Result<R
     let git = Git::new(Supervisor::global(), login.to_vec())
         .unattended(env, Instant::now() + DEADLINE)
         .bound_to(root);
-    let main = git.discover(root)?;
+    let main = git.discover(root, ide_git::Policy::Trusted)?;
     Ok(Repos { git, main })
 }
 
 /// The same git in another folder of the repository, such as an order's worktree.
 pub(super) fn open_in(repos: &Repos, folder: &Path) -> ide_git::Result<Repository> {
-    repos.git.discover(folder)
+    repos.git.discover(folder, ide_git::Policy::Trusted)
 }
 
 /// What failed, in the user's words, as the factory records it.

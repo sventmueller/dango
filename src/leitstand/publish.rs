@@ -264,7 +264,7 @@ fn pushed(root: &Path, branch: &str, commit: &str) -> OpResult {
     let Some(git) = ide_ui_git::git() else {
         return failed_with(splat_i18n::t("Die Umgebung der Login-Shell fehlt.").into());
     };
-    let repo = match git.discover(root) {
+    let repo = match git.discover(root, ide_git::Policy::Trusted) {
         Ok(repo) => repo,
         Err(error) => return super::git::failed(&error),
     };

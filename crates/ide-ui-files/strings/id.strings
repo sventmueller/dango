@@ -1,0 +1,13 @@
+/* Indonesian interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Batalkan";
+"Alle einklappen" = "Ciutkan Semua";
+"Daneben öffnen" = "Buka di Samping";
+"Darunter öffnen" = "Buka di Bawah";
+"Dateien" = "File";
+"Im Bereich {}: {}" = "Di Area {}: {}";
+"In neuem Tab öffnen" = "Buka di Tab Baru";
+"Leerer Bereich" = "Area Kosong";
+"Neue Datei …" = "File Baru…";
+"Neuer Ordner …" = "Folder Baru…";
+"OK" = "OKE";
+"Löschen" = "Hapus";

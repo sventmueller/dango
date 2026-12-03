@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "Les modifications s’appliquent immédiatement.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "Avec ACP, il n’est pas possible de se connecter à un serveur.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "Avec ACP, il n’est pas possible de reconnecter un serveur.";
+"Eigener Agent" = "Agent intégré";

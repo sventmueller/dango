@@ -1,0 +1,13 @@
+/* Slovak interface texts; the keys are the German texts in the code. */
+"Abbrechen" = "Zrušiť";
+"Alle einklappen" = "Zbaliť všetko";
+"Daneben öffnen" = "Otvoriť vedľa";
+"Darunter öffnen" = "Otvoriť pod";
+"Dateien" = "Súbory";
+"Im Bereich {}: {}" = "V oblasti {}: {}";
+"In neuem Tab öffnen" = "Otvoriť v novom tabe";
+"Leerer Bereich" = "Prázdna oblasť";
+"Neue Datei …" = "Nový súbor…";
+"Neuer Ordner …" = "Nový priečinok…";
+"OK" = "Potvrdiť";
+"Löschen" = "Vymazať";

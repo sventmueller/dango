@@ -815,7 +815,7 @@ fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSVie
 /// The views one under another, in a scroll view no taller than a small screen shows whole.
 fn stacked(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSView> {
     let stack = form::stack(mtm, views);
-    let document = ide_ui_agent::agent_panel::flipped(mtm);
+    let document = ide_ui_common::util::flipped(mtm);
     document.addSubview(&stack);
     let margin = form::MARGIN;
     pin_inset(

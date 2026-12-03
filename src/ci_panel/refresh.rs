@@ -53,7 +53,9 @@ impl CiPanel {
         if self.ivars().idle.get() {
             return;
         }
-        let trusted = self.controller().is_some_and(|c| c.is_trusted());
+        let trusted = self
+            .controller()
+            .is_some_and(|c| c.is_trusted() || crate::window::remote_of(&c).is_some_and(|remote| remote.runs_there()));
         let refresh = self.state().refresh(trusted, fresh);
         let (known, tab) = match refresh {
             Refresh::Untrusted => return self.show(),
@@ -61,9 +63,10 @@ impl CiPanel {
             Refresh::Read { known, tab } => (known, tab),
         };
         let root = self.root().to_path_buf();
+        let place = self.git_place();
         let id = self.id();
         let queued = work::run(
-            move || load::load(&root, known, tab),
+            move || load::load(&root, &place, known, tab),
             move |loaded| with_panel(id, |p| p.loaded(loaded)),
         );
         if !queued {
@@ -108,9 +111,10 @@ impl CiPanel {
 
     fn check_head(&self) {
         let root = self.root().to_path_buf();
+        let place = self.git_place();
         let id = self.id();
         let queued = work::run(
-            move || load::head(&root).ok().map(|(_, head)| head),
+            move || load::head_at(&root, &place).ok().map(|(_, head)| head),
             move |head| {
                 with_panel(id, |panel| {
                     let moved = panel.state().head_read(head.flatten());
@@ -160,5 +164,13 @@ impl CiPanel {
             self.show();
             self.refresh(true);
         }
+    }
+}
+
+impl CiPanel {
+    /// Where git runs for the panel's folder: on the server for a remote workspace's copy (E216), else here; taken on
+    /// the main thread, as the workers know no remote workspace.
+    fn git_place(&self) -> ide_git::Where {
+        ide_ui_remote::git_place(self.root())
     }
 }

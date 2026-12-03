@@ -1,5 +1,10 @@
 //! Running `docker` for the Containers panel: every call through the supervisor with the login shell's environment
 //! (E10, E23), the reads on a worker thread, `docker events` as a long-running process whose lines arrive one by one.
+//! A remote workspace's `docker` runs on its server (E216), through `there`.
+
+mod there;
+
+pub(crate) use there::Place;
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};

@@ -48,12 +48,16 @@ pub(crate) enum Reach {
     TooOld(String),
     /// It answers.
     Ready,
+    /// A remote workspace's Docker, which waits until the user lets the workspace run programs on its server (E209).
+    WaitsForServer,
 }
 
 pub(crate) struct PanelIvars {
     id: u64,
     window: WindowId,
     root: PathBuf,
+    /// The remote workspace whose copy `root` is; its `docker` runs on its server (E216).
+    remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
     context: RefCell<String>,
     contexts: RefCell<Vec<String>>,
     pub(super) board: RefCell<Board>,
@@ -183,11 +187,18 @@ define_class!(
 
 impl ContainersPanel {
     /// The panel `id` of the window `window` for the folder `root`.
-    pub(crate) fn new(mtm: MainThreadMarker, id: u64, window: WindowId, root: PathBuf) -> Retained<ContainersPanel> {
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        id: u64,
+        window: WindowId,
+        root: PathBuf,
+        remote: Option<std::rc::Rc<ide_ui_remote::Remote>>,
+    ) -> Retained<ContainersPanel> {
         let this = Self::alloc(mtm).set_ivars(PanelIvars {
             id,
             window,
             root,
+            remote,
             context: RefCell::new(String::new()),
             contexts: RefCell::new(Vec::new()),
             board: RefCell::new(Board::default()),
@@ -226,6 +237,11 @@ impl ContainersPanel {
 
     pub(crate) fn root(&self) -> &std::path::Path {
         &self.ivars().root
+    }
+
+    /// The remote workspace whose copy the panel's folder is.
+    pub(crate) fn remote(&self) -> Option<&std::rc::Rc<ide_ui_remote::Remote>> {
+        self.ivars().remote.as_ref()
     }
 
     pub(crate) fn context(&self) -> String {
@@ -294,6 +310,9 @@ impl ContainersPanel {
 
     /// The panel shows: it reads Docker the first time, and again if a retry waited for it.
     pub(crate) fn start(&self) {
+        if let Some(remote) = self.ivars().remote.as_ref().filter(|remote| !remote.runs_there()) {
+            remote.ask_run_there();
+        }
         let first = !self.ivars().started.replace(true);
         if first || self.ivars().waiting.take() {
             self.refresh();
@@ -323,11 +342,13 @@ impl ContainersPanel {
         let asked = self.ivars().asked.get() + 1;
         self.ivars().asked.set(asked);
         let root = self.root().to_path_buf();
-        let path = self.path();
+        if self.waits_for_server() {
+            return;
+        }
+        let source = self.source();
         let spawned = crate::util::spawn("docker-read", move || {
             ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
-            let env = environment(path, ENVIRONMENT_WAIT);
-            let read = read_all(&env, &context, &root);
+            let read = read_all(&source.place(ENVIRONMENT_WAIT), &context, &root);
             main_soon(move || {
                 super::with_panel(id, |panel| panel.read_done(asked, read));
             });
@@ -365,7 +386,7 @@ impl ContainersPanel {
                 }
             }
             Reach::NotRunning(_) if started => self.retry_later(),
-            Reach::NotRunning(_) | Reach::Unknown | Reach::Missing | Reach::TooOld(_) => {}
+            Reach::NotRunning(_) | Reach::Unknown | Reach::Missing | Reach::TooOld(_) | Reach::WaitsForServer => {}
         }
         self.show();
     }
@@ -396,13 +417,12 @@ impl ContainersPanel {
         if self.ivars().events.get().is_some() {
             return;
         }
-        let env = environment(self.path(), Duration::ZERO);
+        let place = self.source().place(Duration::ZERO);
         let id = self.id();
         let watch = self.ivars().watches.get() + 1;
         self.ivars().watches.set(watch);
-        let started = docker::watch(
+        let started = place.watch(
             &ide_docker::watch_events(&self.context()),
-            &env,
             move |line| {
                 if ide_docker::event(line).is_some_and(|e| e.changes_listing()) {
                     main_soon(move || {
@@ -484,6 +504,7 @@ impl ContainersPanel {
             Reach::NotRunning(_) => t("Docker läuft nicht. Starte Docker; das Panel versucht es von selbst wieder.").to_string(),
             Reach::TooOld(version) => tf("Docker {} ist zu alt; das Panel braucht 24.0.6 oder neuer.", &[version]),
             Reach::Ready => String::new(),
+            Reach::WaitsForServer => t("Docker läuft auf dem Server, sobald du das erlaubst.").to_string(),
         };
         if let Some(label) = self.ivars().note.borrow().as_ref() {
             label.setStringValue(&ns(&note));
@@ -612,10 +633,9 @@ impl ContainersPanel {
     /// Runs `command` and reads Docker again after it; an error shows in an alert.
     pub(crate) fn run(&self, command: ide_docker::Command) {
         let id = self.id();
-        let path = self.path();
+        let source = self.source();
         let spawned = crate::util::spawn("docker-action", move || {
-            let env = environment(path, ENVIRONMENT_WAIT);
-            let outcome = docker::run(&command, &env);
+            let outcome = source.place(ENVIRONMENT_WAIT).run(&command);
             main_soon(move || {
                 if let Err(error) = outcome
                     && let Some(mtm) = MainThreadMarker::new()
@@ -696,6 +716,45 @@ fn environment(path: Option<String>, wait: Duration) -> Vec<(String, String)> {
     env
 }
 
+/// Where `docker` runs, taken on the main thread and made a [`docker::Place`] on a worker.
+enum Source {
+    /// On this Mac, with this PATH in place of the login shell's where given.
+    Here(Option<String>),
+    There(docker::Place),
+}
+
+impl Source {
+    fn place(self, wait: Duration) -> docker::Place {
+        match self {
+            Source::Here(path) => docker::Place::Here(environment(path, wait)),
+            Source::There(place) => place,
+        }
+    }
+}
+
+impl ContainersPanel {
+    fn source(&self) -> Source {
+        match &self.ivars().remote {
+            Some(remote) => Source::There(docker::Place::There {
+                mirror: remote.mirror(),
+                root: self.root().to_path_buf(),
+                path: self.path(),
+            }),
+            None => Source::Here(self.path()),
+        }
+    }
+
+    /// Whether the panel waits until the user lets its remote workspace run programs on the server, which it shows.
+    fn waits_for_server(&self) -> bool {
+        let waits = self.ivars().remote.as_ref().is_some_and(|remote| !remote.runs_there());
+        if waits {
+            *self.ivars().reach.borrow_mut() = Reach::WaitsForServer;
+            self.show();
+        }
+        waits
+    }
+}
+
 /// What a read of Docker found.
 struct Read {
     contexts: Vec<ide_docker::Context>,
@@ -705,9 +764,9 @@ struct Read {
     files: Vec<PathBuf>,
 }
 
-fn read_all(env: &[(String, String)], context: &str, root: &std::path::Path) -> Read {
+fn read_all(place: &docker::Place, context: &str, root: &std::path::Path) -> Read {
     let files = ide_docker::compose_files(root);
-    if docker::program(env).is_none() {
+    if !place.has_docker() {
         return Read {
             contexts: Vec::new(),
             reach: Reach::Missing,
@@ -715,7 +774,8 @@ fn read_all(env: &[(String, String)], context: &str, root: &std::path::Path) -> 
             files,
         };
     }
-    let contexts = docker::run(&ide_docker::list_contexts(), env)
+    let contexts = place
+        .run(&ide_docker::list_contexts())
         .map(|out| ide_docker::contexts(&out))
         .unwrap_or_default();
     let context = if context.is_empty() {
@@ -728,7 +788,7 @@ fn read_all(env: &[(String, String)], context: &str, root: &std::path::Path) -> 
     } else {
         context.to_string()
     };
-    let version = match docker::run(&ide_docker::server_version(&context), env) {
+    let version = match place.run(&ide_docker::server_version(&context)) {
         Ok(version) => version.trim().to_string(),
         Err(error) => {
             return Read {
@@ -747,7 +807,7 @@ fn read_all(env: &[(String, String)], context: &str, root: &std::path::Path) -> 
             files,
         };
     }
-    let list = |command: ide_docker::Command| docker::run(&command, env).unwrap_or_default();
+    let list = |command: ide_docker::Command| place.run(&command).unwrap_or_default();
     let board = Board {
         containers: ide_docker::containers(&list(ide_docker::list_containers(&context))),
         images: ide_docker::images(&list(ide_docker::list_images(&context))),

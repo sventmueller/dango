@@ -6,7 +6,9 @@
 //! thread and can be cancelled through their `Ticket`; events arrive the same way. Every position the API takes or
 //! gives counts UTF-16 code units, as the editor does, whatever unit the server chose.
 //!
-//! Servers run only for trusted folders: the caller decides about trust before it uses `Registry` or `Server`.
+//! Servers run only for trusted folders: the caller decides about trust before it uses `Registry` or `Server`. A
+//! remote workspace's copy, which is never trusted, gets only the servers of the app's tools folder, restricted, through
+//! `Registry::in_copy` (E213).
 //!
 //! Window-free parts of the app's language features: [`workspace_edit`] carries out a server's workspace edit,
 //! [`offsets`] converts between document offsets and protocol positions, [`file_watch`] picks the file events each
@@ -48,6 +50,8 @@ pub use install::{InstallError, Installer, Progress, Step};
 pub use language::{BUILT_IN, CustomServer, Language, companions, root};
 pub use lsp_types;
 pub use navigation::{Calls, HierarchyItem, Neighbour, ProjectSymbol, Types};
-pub use registry::{Install, Launch, NotFound, Registry, Source, VTSLS, default_tools, eslint_settings};
+pub use registry::{
+    InCopy, Install, Launch, NotFound, Registry, Source, VTSLS, default_tools, eslint_settings, runs_in_copy,
+};
 pub use semantic::{SemanticTokens, Token};
 pub use server::{Event, Refresh, Reply, RestartPolicy, Server, ServerConfig, Status, Ticket, wait};

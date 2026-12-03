@@ -118,7 +118,7 @@ fn outside(root: &Path, folder: &Path, path: &str) -> Option<String> {
 
 /// A dependency's state: its commit and a hash of its uncommitted changes, or of its files outside git.
 fn state(git: Option<&ide_git::Git>, folder: &Path) -> String {
-    let repo = git.and_then(|git| git.discover(folder).ok());
+    let repo = git.and_then(|git| git.discover(folder, ide_git::Policy::Trusted).ok());
     match repo {
         Some(repo) => {
             let head = repo.head().ok().flatten().map(|c| c.to_string()).unwrap_or_default();

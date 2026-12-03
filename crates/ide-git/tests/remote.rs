@@ -31,7 +31,10 @@ fn pair(scratch: &Scratch) -> (Repository, Repository) {
     scratch.raw(&scratch.dir, &["clone", "--quiet", "remote.git", "theirs"]);
     scratch.raw(&scratch.path("theirs"), &["config", "user.name", "Other"]);
     scratch.raw(&scratch.path("theirs"), &["config", "user.email", "other@example.org"]);
-    let theirs = scratch.git().discover(&scratch.path("theirs")).unwrap();
+    let theirs = scratch
+        .git()
+        .discover(&scratch.path("theirs"), ide_git::Policy::Trusted)
+        .unwrap();
     (mine, theirs)
 }
 

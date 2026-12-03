@@ -330,6 +330,7 @@ Du trenger:
 - macOS 14 eller nyere med Xcode Command Line Tools (`xcode-select --install`); Xcode selv trengs ikke.
 - Rust slik `rust-toolchain.toml` angir. Homebrews `rust` bygger for prosessoren i denne Macen; det universelle bygget av en utgivelse krever rustup med målene `aarch64-apple-darwin` og `x86_64-apple-darwin`.
 - Utsjekkinger av [splat](https://github.com/sventmueller/splat) og [lowspeak](https://github.com/sventmueller/lowspeak) ved siden av denne (`../splat`, `../lowspeak`), hver på branchen `main`; workspacet henter crates fra dem via sti.
+- En checkout av [tapa](https://github.com/sventmueller/tapa) ved siden av denne (`../tapa`) trengs ikke; finnes den, sjekker `make check` også at Tapa fortsatt bygger med cratene begge appene deler.
 - cmake, for hvert bygg med diktering (`make run`, `make build`, `make release`), som bygger whisper.cpp. `make check` bygger uten.
 
 | Kommando | Hva den gjør |

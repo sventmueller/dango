@@ -1,0 +1,111 @@
+//! The app as the file list reaches it: where a file opens, what follows a change on disk and how the list looks; the
+//! rest of a workspace it reaches through `ide_ui_common::workspace_host`.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
+
+use ide_ui_common::registry::Registry;
+use ide_ui_common::workspace_host::WorkspaceId;
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::NSMenuItem;
+
+/// The file lists of the open workspaces.
+#[derive(Default)]
+pub struct State {
+    pub(crate) panels: Registry<Retained<crate::view::FileTreeSource>>,
+}
+
+/// How an app's file lists look and what they offer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Style {
+    /// Files open in panes: "Daneben öffnen" and "Darunter öffnen" in the menu, Option-click and Option-Shift-click.
+    pub panes: bool,
+    /// How far the folder tree reaches past the page's leading edge, so that its icons start below the panel's title.
+    pub outdent: f64,
+}
+
+/// Where a file opens beside the document in front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// To its right.
+    Right,
+    /// Below it.
+    Below,
+}
+
+/// What the file list needs of the app beyond the workspace it belongs to.
+pub trait Host {
+    /// The file lists' state in the running app.
+    fn state(&self) -> Rc<State>;
+    /// How the app's file lists look and what they offer.
+    fn style(&self) -> Style;
+    /// Opens `path` in a tab of `workspace`, in the workspace's preview tab with `preview`.
+    fn open_file(&self, workspace: WorkspaceId, path: &Path, preview: bool);
+    /// Opens `path` at `side` of the document in front of `workspace`.
+    fn open_beside(&self, workspace: WorkspaceId, path: &Path, side: Side) {
+        let _ = side;
+        self.open_file(workspace, path, false);
+    }
+    /// The panes of the tab in front of `workspace`, each by its number and the title of the document in it.
+    fn pane_choices(&self, workspace: WorkspaceId) -> Vec<(usize, Option<String>)> {
+        let _ = workspace;
+        Vec::new()
+    }
+    /// Opens `path` in the pane numbered `pane` of the tab in front of `workspace`, or in a tab of its own without one.
+    fn open_in_pane(&self, workspace: WorkspaceId, path: &Path, pane: Option<usize>) {
+        let _ = pane;
+        self.open_file(workspace, path, false);
+    }
+    /// "Als Vorschau öffnen": shows the drawing of the SVG file `path`.
+    fn open_as_preview(&self, workspace: WorkspaceId, path: &Path);
+    /// "Im Browser-Tab öffnen": shows the page `path` in a browser tab of `workspace`.
+    fn open_in_browser_tab(&self, workspace: WorkspaceId, path: &Path);
+    /// A further item of the context menu of `path`, such as "In Splat öffnen".
+    fn menu_item(&self, mtm: MainThreadMarker, path: &Path) -> Option<Retained<NSMenuItem>> {
+        let _ = (mtm, path);
+        None
+    }
+    /// Entries of the folders `dirs` came, went or changed on disk, as the open editors follow; told by
+    /// [`crate::watch_narrowly`].
+    fn files_changed(&self, dirs: &[PathBuf]) {
+        let _ = dirs;
+    }
+    /// The repository at `root` changed in `.git`, as the editors' change marks follow; told by
+    /// [`crate::watch_narrowly`].
+    fn git_changed(&self, root: &Path) {
+        let _ = root;
+    }
+    /// Something git does not ignore changed below `root`, in the working tree or in `.git`; told by
+    /// [`crate::watch_narrowly`].
+    fn changed(&self, root: &Path) {
+        let _ = root;
+    }
+    /// Whether the list shows files that git ignores and hidden ones, dimmed.
+    fn show_ignored(&self) -> bool {
+        false
+    }
+    /// How the list makes, renames and deletes files below `root` when it is the copy of a remote workspace: on the
+    /// server, which has no Trash (E211); `None` for a folder of this Mac.
+    fn store(&self, _root: &Path) -> Option<Arc<dyn ide_document::Store>> {
+        None
+    }
+}
+
+static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
+
+/// Makes `host` the app the file lists belong to; once, before the first list opens.
+pub fn install(host: &'static (dyn Host + Sync)) {
+    let _ = HOST.set(host);
+}
+
+pub(crate) fn host() -> &'static (dyn Host + Sync) {
+    *HOST
+        .get()
+        .expect("the app installs its host before the first file list")
+}
+
+pub(crate) fn state() -> Rc<State> {
+    host().state()
+}

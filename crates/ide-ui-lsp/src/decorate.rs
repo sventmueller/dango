@@ -15,11 +15,11 @@ use ide_lsp::SemanticTokens;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSAffineTransformNSAppKitAdditions, NSBezierPath, NSColor, NSForegroundColorAttributeName,
-    NSTextContainer, NSTextContentStorage, NSTextElementProvider, NSTextLayoutManagerSegmentOptions,
-    NSTextLayoutManagerSegmentType, NSTextRange, NSView, NSWindowOrderingMode,
+    NSTextContainer, NSTextLayoutManagerSegmentOptions, NSTextLayoutManagerSegmentType, NSTextRange, NSView,
+    NSWindowOrderingMode,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect};
 use splat_markdown::highlight::Token;
@@ -27,6 +27,7 @@ use splat_markdown::highlight::Token;
 use super::ViewState;
 use crate::editor::Editor;
 use ide_ui_common::constant;
+use ide_ui_common::text_view::text_range;
 
 /// How serious a diagnostic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -114,23 +115,7 @@ fn token_of(kind: &str) -> Option<Token> {
 
 /// Moves `range` with an edit; `false` when the edit touched it.
 pub fn follow(range: &mut Range<usize>, change: &Change) -> bool {
-    let old = &change.utf16;
-    if range.end <= old.start {
-        return true;
-    }
-    if range.start >= old.end {
-        range.start = range.start - (old.end - old.start) + change.text_utf16;
-        range.end = range.end - (old.end - old.start) + change.text_utf16;
-        return true;
-    }
-    let new_end = old.start + change.text_utf16;
-    range.start = range.start.min(old.start);
-    range.end = if range.end <= old.end {
-        new_end
-    } else {
-        range.end - (old.end - old.start) + change.text_utf16
-    };
-    false
+    change.carry(range)
 }
 
 /// What of the colours on screen edits and scrolling left stale since they were last painted.
@@ -325,14 +310,6 @@ fn find_line_marks(view: &dyn Editor) -> LineMarks {
         entry.1.push_str(&mark.message);
     }
     lines
-}
-
-/// The TextKit 2 range of the UTF-16 offsets `range`.
-pub fn text_range(content: &NSTextContentStorage, range: &Range<usize>) -> Option<Retained<NSTextRange>> {
-    let start = content.documentRange().location();
-    let from = content.locationFromLocation_withOffset(&start, isize::try_from(range.start).ok()?)?;
-    let to = content.locationFromLocation_withOffset(&start, isize::try_from(range.end).ok()?)?;
-    NSTextRange::initWithLocation_endLocation(NSTextRange::alloc(), &from, Some(&to))
 }
 
 /// Sets the colours of the lines on screen from the view's tokens and redraws its diagnostics.

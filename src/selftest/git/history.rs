@@ -37,7 +37,9 @@ pub(crate) fn start(root: PathBuf) {
 
 fn stage_one(root: &Path) -> Result<(), String> {
     write(root, TAKEN_BACK, "staged, then not\n")?;
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     repo.stage(&[TAKEN_BACK]).map_err(|e| e.to_string())
 }
 
@@ -74,7 +76,9 @@ fn taken_back(root: PathBuf, ok: bool) {
 }
 
 fn add_commits(root: &Path) -> Result<(), String> {
-    let repo = fixture_git()?.discover(root).map_err(|e| e.to_string())?;
+    let repo = fixture_git()?
+        .discover(root, ide_git::Policy::Trusted)
+        .map_err(|e| e.to_string())?;
     for n in 0..ADDED {
         write(root, "history.txt", &format!("{n}\n"))?;
         repo.stage(&["history.txt"]).map_err(|e| e.to_string())?;

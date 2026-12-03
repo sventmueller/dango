@@ -146,3 +146,4 @@
 "Änderungen gelten sofort." = "변경 사항이 즉시 적용됩니다.";
 "Über ACP gibt es keine Anmeldung bei einem Server." = "ACP를 통해서는 서버에 로그인할 수 없습니다.";
 "Über ACP lässt sich ein Server nicht neu verbinden." = "ACP를 통해서는 서버에 다시 연결할 수 없습니다.";
+"Eigener Agent" = "내장 에이전트";
