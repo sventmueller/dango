@@ -1,2 +1,2 @@
-## Udaljeni radni prostori
-- „Otvori mapu na udaljenom računalu…” u izborniku Datoteka, ispod „Otvori mapu…”, otvara mapu na drugom računalu putem SSH-a, i kad su radni prostori isključeni; tada se otvara u vlastitom prozoru.
+## Uređivač
+- Boje koje jezični poslužitelj daje imenima, primjerice funkcijama i tipovima u Go, Rustu ili TypeScriptu, prikazuju se čim stignu, a ne tek nakon pomicanja.

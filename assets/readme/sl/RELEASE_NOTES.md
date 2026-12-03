@@ -1,2 +1,2 @@
-## Oddaljeni delovni prostori
-- »Odpri mapo na oddaljenem računalniku …« v meniju Datoteka, pod »Odpri mapo …«, odpre mapo na drugem računalniku prek SSH, tudi ko so delovni prostori izklopljeni; takrat se odpre v svojem oknu.
+## Urejevalnik
+- Barve, ki jih jezikovni strežnik da imenom, na primer funkcijam in tipom v Go, Rustu ali TypeScriptu, se prikažejo takoj, ko prispejo, in ne šele po drsenju.

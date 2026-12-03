@@ -108,6 +108,27 @@ impl Picture {
         self.count(view, rect, |p| i16::from(p[2]) - i16::from(p[0]) > 8)
     }
 
+    /// The mean colour of the pixels of `rect` of `view` that differ from the ground by more than `threshold`, the
+    /// colour its text shows in; none without such pixels.
+    pub(crate) fn ink_colour(&self, view: &EditorTextView, rect: NSRect, threshold: u8) -> Option<[u8; 3]> {
+        let ground = self.ground(view, rect.origin.y + rect.size.height / 2.0);
+        let (xs, ys) = self.pixels(view, rect);
+        let (mut sum, mut n) = ([0u64; 3], 0u64);
+        for y in ys {
+            for x in xs.clone() {
+                let p = self.at(x, y);
+                if p.iter().zip(ground).any(|(a, b)| a.abs_diff(b) > threshold) {
+                    for (total, channel) in sum.iter_mut().zip(p) {
+                        *total += u64::from(channel);
+                    }
+                    n += 1;
+                }
+            }
+        }
+        #[expect(clippy::cast_possible_truncation, reason = "a mean of bytes is a byte")]
+        (n > 0).then(|| sum.map(|total| (total / n) as u8))
+    }
+
     fn count(&self, view: &EditorTextView, rect: NSRect, marked: impl Fn([u8; 3]) -> bool) -> Count {
         let (xs, ys) = self.pixels(view, rect);
         let mut count = Count { marked: 0, all: 0 };

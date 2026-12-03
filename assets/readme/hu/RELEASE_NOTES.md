@@ -1,2 +1,2 @@
-## Távoli munkaterületek
-- A Fájl menü „Mappa megnyitása…” alatti „Mappa megnyitása távoli számítógépen…” pontja SSH-n keresztül megnyit egy mappát egy másik gépen akkor is, ha a munkaterületek ki vannak kapcsolva; ekkor saját ablakban nyílik meg.
+## Szerkesztő
+- A nyelvi kiszolgáló által a neveknek adott színek, például a Go, Rust vagy TypeScript függvényei és típusai, azonnal megjelennek, nem csak görgetés után.

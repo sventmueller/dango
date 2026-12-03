@@ -1,2 +1,2 @@
-## Espacios de trabajo remotos
-- «Abrir carpeta en un ordenador remoto…» en el menú Archivo, debajo de «Abrir carpeta…», abre una carpeta en otra máquina por SSH, también con los espacios de trabajo desactivados; entonces se abre en una ventana propia.
+## Editor
+- Los colores que un servidor de lenguaje da a los nombres, como funciones y tipos en Go, Rust o TypeScript, se muestran en cuanto llegan, no solo después de desplazarse.

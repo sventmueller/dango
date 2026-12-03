@@ -1,2 +1,2 @@
-## Externe werkruimtes
-- ‘Open map op externe computer…’ in het menu Archief, onder ‘Open map…’, opent een map op een andere machine via SSH, ook als werkruimtes zijn uitgeschakeld; die opent dan in een eigen venster.
+## Editor
+- De kleuren die een taalserver aan namen geeft, zoals functies en typen in Go, Rust of TypeScript, verschijnen zodra ze binnenkomen, niet pas na scrollen.

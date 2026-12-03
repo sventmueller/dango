@@ -78,6 +78,10 @@ impl Editor for EditorTextView {
         super::highlight::repaint(self, range);
     }
 
+    fn redraw_text(&self, range: &Range<usize>) {
+        super::highlight::redraw_utf16(self, range);
+    }
+
     fn redraw_gutter(&self) {
         super::redraw_gutter(self);
     }
@@ -212,6 +216,10 @@ impl Editor for Held {
 
     fn paint_under_server(&self, range: &Range<usize>) {
         Editor::paint_under_server(&*self.0, range);
+    }
+
+    fn redraw_text(&self, range: &Range<usize>) {
+        Editor::redraw_text(&*self.0, range);
     }
 
     fn redraw_gutter(&self) {

@@ -1,2 +1,2 @@
-## Uzak Çalışma Alanları
-- Dosya menüsünde “Klasör Aç…” öğesinin altındaki “Uzak Bilgisayarda Klasör Aç…”, çalışma alanları kapalıyken de SSH üzerinden başka bir makinedeki klasörü açar; bu durumda klasör kendi penceresinde açılır.
+## Düzenleyici
+- Bir dil sunucusunun adlara verdiği renkler, örneğin Go, Rust veya TypeScript'teki işlevler ve türler, yalnızca kaydırdıktan sonra değil, gelir gelmez görünür.

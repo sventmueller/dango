@@ -1,2 +1,2 @@
-## Etätyötilat
-- ”Avaa kansio etätietokoneella…” Tiedosto-valikossa kohdan ”Avaa kansio…” alla avaa kansion toisella koneella SSH:n kautta myös silloin, kun työtilat ovat pois päältä; silloin se avautuu omaan ikkunaansa.
+## Editori
+- Kielipalvelimen nimille antamat värit, kuten funktiot ja tyypit Go-, Rust- tai TypeScript-koodissa, näkyvät heti saapuessaan eivätkä vasta vierityksen jälkeen.

@@ -1,2 +1,2 @@
-## Ruang Kerja Jauh
-- “Buka Folder pada Komputer Jauh…” dalam menu Fail, di bawah “Buka Folder…”, membuka folder pada mesin lain melalui SSH, juga apabila ruang kerja dimatikan; folder itu kemudian dibuka dalam tetingkapnya sendiri.
+## Editor
+- Warna yang diberikan pelayan bahasa kepada nama, seperti fungsi dan jenis dalam Go, Rust atau TypeScript, dipaparkan sebaik sahaja tiba, bukan hanya selepas menatal.
