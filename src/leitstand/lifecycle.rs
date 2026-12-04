@@ -137,12 +137,14 @@ impl Leitstand {
             let confirmations = store::load_confirmations(&project);
             let schedule = store::load_schedule(&project);
             let taken = logged_orders(&store::orders(&project));
+            let drafts = super::drafts::read(&project);
             back.deliver(Delivery::Loaded {
                 root,
                 logs,
                 confirmations,
                 schedule,
                 taken,
+                drafts,
             });
         });
         if queued.is_err() {
@@ -194,7 +196,7 @@ impl Leitstand {
         logs: &[String],
         confirmations: Confirmations,
         schedule: ide_factory::workflow::recurring::Schedule,
-        taken: BTreeSet<OrderId>,
+        (taken, drafts): (BTreeSet<OrderId>, Vec<ide_ui_factory::model::draft::Draft>),
     ) {
         self.loading.borrow_mut().retain(|r| *r != root);
         if self.folders.borrow().contains_key(&root) || self.shared.borrow().quitting {
@@ -230,7 +232,9 @@ impl Leitstand {
                 agents: BTreeMap::new(),
                 sections: BTreeMap::new(),
                 taken,
+                drafts,
                 setups: BTreeMap::new(),
+                setup: None,
                 learned: super::learning::Learned::new(schedule),
                 forge: super::publish::Forge::default(),
             },

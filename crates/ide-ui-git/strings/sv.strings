@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git körs då på servern, med projektets konfiguration och hooks där. Tillåt detta bara för en server och mapp du litar på; en annan frågar igen.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Med agentvidarebefordran använder servern den här Macens SSH-nycklar bara för den här åtgärden. Alla med root-behörighet på servern kan också använda dem under tiden.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Försök igen med agentvidarebefordran";
+"Abschnitt {} von {} in {} annehmen" = "Acceptera ändringsblock {} av {} i {}";
+"Annehmen" = "Acceptera";
+"Befund des Prüfers" = "Granskarens fynd";
+"Durchgesehen" = "Visad";
+"Weitere {} Zeilen zeigen" = "Visa {} rader till";
+"Zu prüfende Änderungen" = "Ändringar att granska";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} rader tillagda, {} borttagna";
+"{} durchgesehen" = "{} visade";

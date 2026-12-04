@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Khi đó Git chạy trên máy chủ, với cấu hình và hook của dự án ở đó. Chỉ cho phép điều này với máy chủ và thư mục bạn tin cậy; máy chủ hoặc thư mục khác sẽ hỏi lại.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Khi chuyển tiếp tác tử, máy chủ dùng khóa SSH của máy Mac này chỉ cho thao tác này. Bất kỳ ai có quyền root trên máy chủ cũng có thể dùng chúng trong lúc đó.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Thử lại với chuyển tiếp tác tử";
+"Abschnitt {} von {} in {} annehmen" = "Nghiệm thu khối thay đổi {}/{} trong {}";
+"Annehmen" = "Nghiệm thu";
+"Befund des Prüfers" = "Phát hiện của người xem xét";
+"Durchgesehen" = "Đã xem";
+"Weitere {} Zeilen zeigen" = "Hiển thị thêm {} dòng";
+"Zu prüfende Änderungen" = "Thay đổi cần xem xét";
+"{} Zeilen hinzugefügt, {} entfernt" = "Đã thêm {} dòng, xóa {} dòng";
+"{} durchgesehen" = "Đã xem {}";

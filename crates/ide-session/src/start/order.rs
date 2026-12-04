@@ -55,6 +55,8 @@ fn claude_order(launch: &mut ide_claude::Launch, order: &Order) {
     launch.file_checkpoints = false;
     launch.allow_bypass = false;
     launch.remote_control = Some(false);
+    // The factory reads an order's result when its turn ends, so the work has to end within it.
+    launch.background_after = None;
 }
 
 /// The Codex launch of an order (E173, E193): its confinement in place of the user's mode, on a server of its own.

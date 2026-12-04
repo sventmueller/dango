@@ -22,7 +22,7 @@ impl OrderTab {
                 .filter_map(|view| view.downcast_ref::<NSButton>().map(|b| b.title().to_string()))
                 .collect(),
         };
-        for view in [&*ui.condition as &NSView, &ui.body] {
+        for view in [&*ui.condition as &NSView, &ui.request.card, &ui.body] {
             collect(view, &mut seen);
         }
         for item in &ui.items {
@@ -35,9 +35,35 @@ impl OrderTab {
     pub(crate) fn press(&self, command: Command) {
         self.run(command);
     }
+
+    /// Presses "Erlauben" or "Ablehnen" in the request card; whether the card shows them.
+    pub(crate) fn decide_with(&self, allow: bool) -> bool {
+        let request = &self.ui().request;
+        if request.card.isHidden() || request.permission.isHidden() {
+            return false;
+        }
+        self.decide(allow);
+        true
+    }
+
+    /// Types `text` into the request card's answer and sends it, as "Antwort senden" does; whether the field shows.
+    pub(crate) fn answer_with(&self, text: &str) -> bool {
+        let request = &self.ui().request;
+        if request.card.isHidden() || request.answer_line.isHidden() {
+            return false;
+        }
+        request.answer.setStringValue(&ns(text));
+        self.answer();
+        true
+    }
 }
 
+/// The texts and buttons under `view` that show; hidden ones, such as the card of a request that does not wait, do
+/// not count.
 fn collect(view: &NSView, seen: &mut OrderSeen) {
+    if view.isHidden() {
+        return;
+    }
     if let Some(button) = view.downcast_ref::<NSButton>() {
         seen.buttons.push((button.title().to_string(), button.isEnabled()));
         return;

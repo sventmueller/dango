@@ -133,7 +133,7 @@ pub struct Round {
 }
 
 /// The JSON in `answer`: the whole text, else its last fenced block, else from the first `{` to the last `}`.
-fn json_in(answer: &str) -> Option<&str> {
+pub(crate) fn json_in(answer: &str) -> Option<&str> {
     let trimmed = answer.trim();
     if trimmed.starts_with('{') {
         return Some(trimmed);

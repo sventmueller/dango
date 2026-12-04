@@ -17,9 +17,9 @@ use ide_ui_common::workspace_host::WorkspaceId;
 use objc2::rc::{Retained, Weak};
 
 use crate::model::detail::Detail;
+use crate::model::draft::{Draft, DraftContext};
 use crate::model::notices::Notices;
 use crate::model::settings::ProjectFile;
-use crate::model::sheet::SheetContext;
 
 /// The Leitstand's panels, tabs and menu target of every window, and what it last told the user per folder.
 #[derive(Default)]
@@ -27,9 +27,13 @@ pub struct State {
     pub(crate) panels: Registry<Retained<crate::panel::FactoryPanel>>,
     pub(crate) boards: Registry<Weak<crate::board::BoardTab>>,
     pub(crate) orders: Registry<Weak<crate::order::OrderTab>>,
+    pub(crate) drafts: Registry<Weak<crate::draft::DraftTab>>,
     pub(crate) projects: Registry<Weak<crate::project::ProjectSheet>>,
     pub(crate) commands: OnceCell<Retained<crate::commands::OrderCommands>>,
     pub(crate) notices: RefCell<HashMap<PathBuf, Notices>>,
+    /// The drafts, by folder, whose tabs came back with a window's layout before the folder's drafts were read (E64,
+    /// E219).
+    pub(crate) waiting_drafts: RefCell<Vec<(PathBuf, String)>>,
 }
 
 /// A notification about an order (E175), which the app posts as its other notifications (I9), never as a Dock
@@ -70,9 +74,36 @@ pub trait Host {
     /// The order `order` of `root` as its tab shows it, built with [`Detail::new`] from the factory's order and the
     /// sections of its diff; `None` for an order the folder does not know.
     fn order(&self, root: &Path, order: &OrderId) -> Option<Detail>;
-    /// What the sheet "Neuer Auftrag" checks against: the stage, the rules, whether the working copy has uncommitted
-    /// changes, and what the app knows about each path (E185).
-    fn sheet(&self, root: &Path) -> SheetContext;
+    /// The diff of `order` of `root` by file with the id of each hunk, as last read for the diff it holds now; empty
+    /// while it is being read (E224).
+    fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)>;
+    /// What a draft checks against: the stage its orders could run in, the rules, whether the working copy has
+    /// uncommitted changes, and what the app knows about each path (E185, E220).
+    fn draft_context(&self, root: &Path) -> DraftContext;
+    /// The setup `root` still needs before its first order (E227); `None` once its check commands are confirmed.
+    fn setup(&self, root: &Path) -> Option<crate::model::setup::Setup>;
+    /// Takes the user's choices for the setup of `root`: the command lines in order, which offered paths are copied
+    /// and the sandbox level.
+    fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox);
+    /// Starts the trial run of the setup of `root`; views hear of its end through the folder's change.
+    fn try_setup(&self, root: &Path);
+    /// Writes the workflow file of `root` from its setup and confirms its check commands, once the trial passed.
+    fn confirm_setup(&self, root: &Path);
+    /// The drafts of orders of `root`, oldest first (E219).
+    fn drafts(&self, root: &Path) -> Vec<Draft>;
+    /// Whether the factory of `root` has read its logs and drafts.
+    fn loaded(&self, root: &Path) -> bool;
+    /// An id for a new draft of `root`.
+    fn new_draft_id(&self, root: &Path) -> String;
+    /// Keeps `draft` of `root` as it reads now, across restarts.
+    fn save_draft(&self, root: &Path, draft: Draft);
+    /// Copies `file` into the folder of the draft `draft` of `root`; the copy's path.
+    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<PathBuf>;
+    /// Throws the draft `draft` of `root` away with its copies.
+    fn discard_draft(&self, root: &Path, draft: &str);
+    /// Starts `draft` of `root` as an order once its files are frozen; the outcome comes through
+    /// [`crate::draft_started`].
+    fn start_draft(&self, root: &Path, draft: Draft);
     /// Starts the order `order` in `root`, with an id and base commit the app chooses; its id, or why the factory
     /// refused it.
     fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>>;
@@ -126,6 +157,15 @@ pub trait Host {
     /// Reads the issue of `order` again, if it came from one, to tell whether its text changed since the order came
     /// in (E176); the order notes a change and its tab shows it.
     fn check_issue(&self, root: &Path, order: &OrderId);
+}
+
+/// A file a draft keeps a copy of (E219).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptFile {
+    /// A file from outside the project.
+    File(PathBuf),
+    /// A pasted picture's PNG bytes, under a name.
+    Picture(String, Vec<u8>),
 }
 
 /// What the Leitstand tab shows above the fleet line.

@@ -46,6 +46,17 @@ pub(super) fn frozen(project: &Path, order: &OrderId) -> PathBuf {
     project.join("frozen").join(&order.0)
 }
 
+/// The copies of the files `order` brings along from outside the project (E219), which its agents read but do not
+/// write.
+pub(super) fn attachments(project: &Path, order: &OrderId) -> PathBuf {
+    project.join("attachments").join(&order.0)
+}
+
+/// The folder of the drafts of orders, one folder each (E219).
+pub(super) fn drafts(project: &Path) -> PathBuf {
+    project.join("drafts")
+}
+
 /// A folder of its own for one run of a gate or setup command of `order`: its temporary files and pictures.
 pub(super) fn run_folder(project: &Path, order: &OrderId, run: u64) -> PathBuf {
     project.join("runs").join(&order.0).join(run.to_string())
@@ -61,6 +72,7 @@ pub(super) fn delete_order(project: &Path, order: &OrderId) -> io::Result<()> {
     gone(std::fs::remove_file(log_file(project, order)))?;
     gone(std::fs::remove_file(spec_file(project, order)))?;
     gone(std::fs::remove_dir_all(frozen(project, order)))?;
+    ide_factory::kept::remove_dir(&attachments(project, order))?;
     gone(std::fs::remove_dir_all(project.join("runs").join(&order.0)))
 }
 

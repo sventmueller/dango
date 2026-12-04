@@ -77,6 +77,9 @@ use tabs::Document;
 pub(crate) use tabs::TabKind;
 #[cfg(feature = "selftest")]
 pub(crate) use ticks::Reading as TickReading;
+pub(crate) use welcome::orders_changed as welcome_orders_changed;
+#[cfg(feature = "selftest")]
+pub(crate) use welcome::{press_welcome, welcome_seen};
 
 pub(crate) use ide_ui_common::workbench::Panel;
 
@@ -98,6 +101,7 @@ pub(crate) struct Ivars {
     closing: Cell<bool>,
     ticks: ticks::Ticks,
     workspace: workspaces::State,
+    welcome: welcome::State,
 }
 
 define_class!(
@@ -541,6 +545,35 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideWelcomeNewAgent:))]
+        fn welcome_new_agent_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(view) = sender.and_then(|s| s.downcast_ref::<NSView>()) {
+                    toolbar::agent_clicked_in(self, view);
+                }
+            });
+        }
+
+        #[unsafe(method(ideWelcomeNewOrder:))]
+        fn welcome_new_order_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || welcome::new_order(self));
+        }
+
+        #[unsafe(method(ideWelcomeResumeSession:))]
+        fn welcome_resume_session_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || welcome::resume_session(self, tag_of(sender)));
+        }
+
+        #[unsafe(method(ideWelcomeOpenFile:))]
+        fn welcome_open_file_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || welcome::open_file(self, tag_of(sender)));
+        }
+
+        #[unsafe(method(ideWelcomeOpenOrder:))]
+        fn welcome_open_order_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || welcome::open_order(self, tag_of(sender)));
+        }
+
         #[unsafe(method(ideNewOwnThread:))]
         fn new_own_thread_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -746,15 +779,16 @@ impl WindowController {
             closing: Cell::default(),
             ticks: ticks::Ticks::default(),
             workspace: workspaces::State::default(),
+            welcome: welcome::State::default(),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         this.build_sidebar();
-        let tab = this.new_tab_window();
+        let tab = this.new_tab_window(|window| frame::restore_frame(&this, window));
         let sidebar = this.saved_sidebar();
         this.start_with_panel_open();
-        this.restore_frame(&tab.window);
+        this.restore_widths();
         this.make_current(&tab);
         this.show_panel(sidebar::first_shown(sidebar.panel, &activity_bar::hidden()));
         if !sidebar.open {
@@ -888,6 +922,7 @@ impl WindowController {
         match open {
             Some(id) => {
                 self.select_tab_by_id(id);
+                welcome::came_back(self);
                 id
             }
             None => self.add_welcome(),
@@ -896,7 +931,7 @@ impl WindowController {
 
     /// Opens a welcome page; its number.
     fn add_welcome(&self) -> TabId {
-        let view = welcome::view(self.mtm(), self);
+        let view = welcome::view(self);
         self.add_tab(TabKind::Welcome, None, t("Willkommen"), view)
     }
 }

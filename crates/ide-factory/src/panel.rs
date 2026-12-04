@@ -30,6 +30,18 @@ pub enum Hold {
         /// The target branch.
         branch: String,
     },
+    /// The sub-orders it builds on are not taken over yet (E222).
+    Predecessors {
+        /// Their titles.
+        titles: Vec<String>,
+    },
+    /// Its sub-orders do the work (E222).
+    Parts {
+        /// How many are finished.
+        finished: usize,
+        /// How many there are.
+        total: usize,
+    },
 }
 
 impl Hold {
@@ -42,6 +54,21 @@ impl Hold {
             Phase::Queue => Some(Hold::Queue {
                 branch: order.base().branch.clone(),
             }),
+            Phase::Predecessors => Some(Hold::Predecessors {
+                titles: crate::Families::of(factory)
+                    .predecessors(order.id())
+                    .into_iter()
+                    .filter(|o| !o.taken_over())
+                    .map(|o| o.title().to_string())
+                    .collect(),
+            }),
+            Phase::Parts => {
+                let children = crate::Families::of(factory).children_of(order.id());
+                Some(Hold::Parts {
+                    finished: children.iter().filter(|c| c.finished()).count(),
+                    total: order.family().children().len(),
+                })
+            }
             Phase::Slot => match factory.overlapping(order) {
                 Some(other) => Some(Hold::Overlap {
                     title: other.title().to_string(),
@@ -85,7 +112,7 @@ impl Row {
             runtime_ms: done_at(order).unwrap_or(now.wall).saturating_sub(order.created().wall),
             round: order.review_rounds() + u32::from(order.station() >= Station::Review),
             spend: *order.spend(),
-            waiting_since: order.waiting_since().map(|s| s.wall),
+            waiting_since: order.waited().since().map(|s| s.wall),
         }
     }
 
@@ -385,7 +412,7 @@ impl Fleet {
             count(&|o| o.station() == Station::Done && o.visits().last().is_some_and(|v| v.at.wall >= day_start));
         let mut waits: Vec<u64> = orders
             .iter()
-            .map(|o| o.waited_ms(now.wall))
+            .map(|o| o.waited().ms(now.wall))
             .filter(|ms| *ms > 0)
             .collect();
         waits.sort_unstable();

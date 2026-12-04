@@ -1,14 +1,14 @@
-//! The Objective-C side of an agent tab: the timeline's data source and delegate, the composer's delegate, and the
-//! target of every control in the tab. Each call finds the tab by its key and hands over.
+//! The Objective-C side of an agent tab: the timeline's data source and delegate, and the target of every control in
+//! the tab but the compose field's. Each call finds the tab by its key and hands over.
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, Sel};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
     NSControl, NSControlTextEditingDelegate, NSMenuItem, NSTableColumn, NSTableRowView, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextDelegate, NSTextView, NSTextViewDelegate, NSView,
+    NSTableViewDataSource, NSTableViewDelegate, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_foundation::NSObjectProtocol;
 use objc2_quartz_core::CADisplayLink;
 
 use super::cards::{Part, unpack};
@@ -68,24 +68,6 @@ define_class!(
         #[unsafe(method_id(tableView:rowViewForRow:))]
         fn row_view(&self, _table: &NSTableView, index: isize) -> Option<Retained<NSTableRowView>> {
             guarded(None, || Some(self.tab()?.timeline().row_view(row(index))))
-        }
-    }
-
-    unsafe impl NSTextDelegate for AgentTarget {
-        #[unsafe(method(textDidChange:))]
-        fn text_did_change(&self, _notification: &NSNotification) {
-            guarded((), || {
-                if let Some(tab) = self.tab() {
-                    tab.composer_changed();
-                }
-            });
-        }
-    }
-
-    unsafe impl NSTextViewDelegate for AgentTarget {
-        #[unsafe(method(textView:doCommandBySelector:))]
-        fn do_command(&self, _view: &NSTextView, command: Sel) -> bool {
-            guarded(false, || self.tab().is_some_and(|tab| tab.composer_command(command)))
         }
     }
 
@@ -285,11 +267,6 @@ define_class!(
             self.on_tab(AgentTab::toggle_sandbox);
         }
 
-        #[unsafe(method(ideAgentRemoveAttachment:))]
-        fn remove_attachment(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, AgentTab::remove_attachment);
-        }
-
         #[unsafe(method(ideAgentRemoveQueued:))]
         fn remove_queued(&self, sender: Option<&AnyObject>) {
             self.on_index(sender, AgentTab::remove_queued);
@@ -318,16 +295,6 @@ define_class!(
         #[unsafe(method(ideAgentRename:))]
         fn rename(&self, _sender: Option<&AnyObject>) {
             self.on_tab(AgentTab::rename);
-        }
-
-        #[unsafe(method(ideAgentSuggest:))]
-        fn suggest(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, |tab, index| tab.suggestions.pick(tab, index));
-        }
-
-        #[unsafe(method(ideAgentUseSelection:))]
-        fn use_selection(&self, _sender: Option<&AnyObject>) {
-            self.on_tab(AgentTab::use_selection);
         }
 
         #[unsafe(method(ideAgentSubagentList:))]

@@ -167,6 +167,8 @@ pub(crate) struct Ctx<'a> {
     pub(crate) cwd: &'a Path,
     pub(crate) inputs: &'a RefCell<Inputs>,
     pub(crate) live: &'a RefCell<Vec<Live>>,
+    /// Whether the session can move a running tool call to the background.
+    pub(crate) backgrounds: bool,
     /// Inside a subagent's card, where cards are smaller.
     pub(crate) nested: bool,
     pub(crate) now: SystemTime,

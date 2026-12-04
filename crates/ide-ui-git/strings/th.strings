@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "จากนั้น Git จะทำงานบนเซิร์ฟเวอร์ ด้วยการกำหนดค่าและ Hook ของโปรเจกต์ที่อยู่ที่นั่น อนุญาตเฉพาะเซิร์ฟเวอร์และโฟลเดอร์ที่คุณเชื่อถือเท่านั้น เซิร์ฟเวอร์หรือโฟลเดอร์อื่นจะถามอีกครั้ง";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "เมื่อส่งต่อเอเจนต์ เซิร์ฟเวอร์จะใช้กุญแจ SSH ของ Mac เครื่องนี้สำหรับการดำเนินการนี้เท่านั้น ผู้ที่มีสิทธิ์ root บนเซิร์ฟเวอร์ก็ใช้กุญแจเหล่านั้นได้เช่นกันในระหว่างนั้น";
 "Mit Agent-Weiterleitung erneut versuchen" = "ลองอีกครั้งพร้อมการส่งต่อเอเจนต์";
+"Abschnitt {} von {} in {} annehmen" = "ตรวจรับส่วนที่เปลี่ยนแปลง {} จาก {} ใน {}";
+"Annehmen" = "ตรวจรับ";
+"Befund des Prüfers" = "ข้อค้นพบของผู้ตรวจทาน";
+"Durchgesehen" = "ดูแล้ว";
+"Weitere {} Zeilen zeigen" = "แสดงอีก {} บรรทัด";
+"Zu prüfende Änderungen" = "การเปลี่ยนแปลงที่ต้องตรวจทาน";
+"{} Zeilen hinzugefügt, {} entfernt" = "เพิ่ม {} บรรทัด ลบ {} บรรทัด";
+"{} durchgesehen" = "ดูแล้ว {}";

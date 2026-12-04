@@ -45,6 +45,22 @@ pub struct OrderOptions {
     /// stage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rule_proposal: bool,
+    /// With or without the planner (E220).
+    #[serde(default, skip_serializing_if = "crate::options::Flow::is_planned")]
+    pub flow: crate::options::Flow,
+    /// The files the order brings along, frozen with their hash (E219).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::options::Attachment>,
+    /// The split it is a sub-order of (E222).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Box<crate::split::PartOf>>,
+}
+
+impl OrderOptions {
+    /// The split the order is a sub-order of, with its parent and the sub-orders it waits for (E222).
+    pub fn part(&self) -> Option<&crate::split::PartOf> {
+        self.part.as_deref()
+    }
 }
 
 /// Why a station or step was skipped, as the log says it (E185, F54).
@@ -722,6 +738,38 @@ pub enum Event {
         /// Its tree.
         tree: String,
     },
+    /// The planner asked the user before writing the specification (E221).
+    Clarifying {
+        /// The questions.
+        questions: Vec<String>,
+    },
+    /// The user answered the planner's questions, one answer per question; none when the user let them pass.
+    Clarified {
+        /// The answers.
+        answers: Vec<String>,
+    },
+    /// The planner proposed a split instead of a specification (E222).
+    SplitProposed {
+        /// The sub-orders.
+        parts: Vec<crate::split::Part>,
+    },
+    /// The planner's split or questions could not stand; the planner gets the reason.
+    SplitRefused {
+        /// Why.
+        problem: crate::split::SplitProblem,
+    },
+    /// G1 approved the split as edited: the order has no worktree from now on, and its sub-orders are these orders.
+    SplitApproved {
+        /// The sub-orders as approved.
+        parts: Vec<crate::split::Part>,
+        /// Their orders, in the same order.
+        children: Vec<crate::ids::OrderId>,
+    },
+    /// The user let a sub-order start without the predecessor that stopped (E222).
+    DependencyDropped {
+        /// The predecessor.
+        order: crate::ids::OrderId,
+    },
 }
 
 /// What the factory waits for while an order runs.
@@ -733,6 +781,10 @@ pub enum Phase {
     Idle,
     /// A free slot (E168).
     Slot,
+    /// The take-over of the sub-orders a sub-order builds on (E222).
+    Predecessors,
+    /// The sub-orders of an order that was split (E222).
+    Parts,
     /// The worktree (E188).
     Preparing {
         /// The operation.

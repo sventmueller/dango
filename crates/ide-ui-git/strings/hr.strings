@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git se tada izvodi na poslužitelju, s konfiguracijom i hookovima projekta ondje. Dopustite to samo za poslužitelj i mapu kojima vjerujete; svaki drugi ponovno pita.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "S prosljeđivanjem agenta poslužitelj koristi SSH ključeve ovog Maca samo za ovu jednu radnju. Svatko s root pristupom na poslužitelju može ih u međuvremenu također koristiti.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Pokušaj ponovno s prosljeđivanjem agenta";
+"Abschnitt {} von {} in {} annehmen" = "Prihvati blok {} od {} u {}";
+"Annehmen" = "Prihvati";
+"Befund des Prüfers" = "Nalaz recenzenta";
+"Durchgesehen" = "Pregledano";
+"Weitere {} Zeilen zeigen" = "Prikaži još redaka ({})";
+"Zu prüfende Änderungen" = "Promjene za pregled";
+"{} Zeilen hinzugefügt, {} entfernt" = "Dodano redaka: {}, uklonjeno: {}";
+"{} durchgesehen" = "Pregledano: {}";

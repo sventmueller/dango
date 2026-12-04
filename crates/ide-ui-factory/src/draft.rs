@@ -1,0 +1,481 @@
+//! The tab of an order before it starts (E219): title and a large description with its files, the criteria as a list
+//! that grows by "+", and beside them the course with the chain of agents that will run it (E220), the options in
+//! everyday words, what keeps it back, "Starten" and "Verwerfen". Every change is kept, so the draft comes back after a
+//! restart; once its order starts, the tab gives way to the order's tab.
+
+use std::cell::{OnceCell, RefCell};
+
+use ide_factory::options::Flow;
+use ide_ui_common::alert::{Alert, Role, first};
+use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::workspace_host::{TabId, TabKind, Tabs};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSPopUpButton,
+    NSStackView, NSTextField, NSTextFieldDelegate, NSView,
+};
+use objc2_foundation::{NSNotification, NSObjectProtocol};
+use splat_i18n::{t, tf};
+
+use crate::actions::Target;
+use crate::host::host;
+use crate::model::draft::{Draft, DraftContext, Prefill};
+use crate::ui;
+use ide_ui_common::style::space;
+
+mod field;
+mod setup;
+mod side;
+
+/// How wide the side column with course and options is.
+const SIDE: f64 = 280.0;
+
+/// The key of the tab of the draft `id`, which the window finds it by and the layout keeps (E64).
+pub(crate) fn tab_key(id: &str) -> String {
+    format!("draft:{id}")
+}
+
+/// The draft of the tab key `key`.
+pub(crate) fn draft_of_key(key: &str) -> Option<&str> {
+    key.strip_prefix("draft:")
+}
+
+pub(crate) struct DraftIvars {
+    target: Target,
+    id: String,
+    tab: std::cell::Cell<Option<TabId>>,
+    draft: RefCell<Draft>,
+    cx: RefCell<DraftContext>,
+    /// What kept the last start back, until the user changes something.
+    refused: RefCell<Vec<String>>,
+    ui: OnceCell<DraftUi>,
+}
+
+struct DraftUi {
+    title: Retained<NSTextField>,
+    description: field::Description,
+    criteria: Retained<NSStackView>,
+    side: side::Side,
+    setup: setup::SetupView,
+}
+
+define_class!(
+    // SAFETY: NSView has no subclassing requirements and `DraftTab` does not implement Drop.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDEFactoryDraftTab"]
+    #[ivars = DraftIvars]
+    pub(crate) struct DraftTab;
+
+    unsafe impl NSObjectProtocol for DraftTab {}
+
+    unsafe impl NSControlTextEditingDelegate for DraftTab {
+        #[unsafe(method(controlTextDidChange:))]
+        fn control_text_did_change(&self, _notification: &NSNotification) {
+            guarded((), || self.changed());
+        }
+    }
+
+    unsafe impl NSTextFieldDelegate for DraftTab {}
+
+    impl DraftTab {
+        #[unsafe(method(ideFactoryDraftChanged:))]
+        fn changed_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.changed());
+        }
+
+        #[unsafe(method(ideFactoryDraftFlow:))]
+        fn flow_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let direct = sender.and_then(|s| s.downcast_ref::<NSButton>()).is_some_and(|b| b.tag() == 1);
+                self.ivars().draft.borrow_mut().set_flow(if direct { Flow::Direct } else { Flow::Planned });
+                self.changed();
+            });
+        }
+
+        #[unsafe(method(ideFactoryDraftAddCriterion:))]
+        fn add_criterion_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                let field = self.add_criterion("");
+                if let Some(window) = self.window() {
+                    window.makeFirstResponder(Some(&field));
+                }
+                self.changed();
+            });
+        }
+
+        #[unsafe(method(ideFactoryDraftRemoveCriterion:))]
+        fn remove_criterion_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                // SAFETY: Reading a view's superview has no requirements beyond the main thread the action runs on.
+                let row = sender
+                    .and_then(|s| s.downcast_ref::<NSView>())
+                    .and_then(|button| unsafe { button.superview() });
+                if let Some(row) = row {
+                    self.ui().criteria.removeArrangedSubview(&row);
+                    row.removeFromSuperview();
+                    self.changed();
+                }
+            });
+        }
+
+        #[unsafe(method(ideFactoryDraftSetupChanged:))]
+        fn setup_changed_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.changed());
+        }
+
+        #[unsafe(method(ideFactoryDraftTrial:))]
+        fn trial_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                self.changed();
+                host().try_setup(self.root());
+                self.show_state();
+            });
+        }
+
+        #[unsafe(method(ideFactoryDraftConfirmSetup:))]
+        fn confirm_setup_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                self.changed();
+                host().confirm_setup(self.root());
+            });
+        }
+
+        #[unsafe(method(ideFactoryDraftStart:))]
+        fn start_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.start());
+        }
+
+        #[unsafe(method(ideFactoryDraftDiscard:))]
+        fn discard_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.discard());
+        }
+    }
+);
+
+/// Opens a new draft in `target`'s window, filled in from an issue where `prefill` says; whether it shows.
+pub(crate) fn new(target: &Target, prefill: Option<Prefill>) -> bool {
+    let root = target.root();
+    let id = host().new_draft_id(root);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    let draft = match &prefill {
+        Some(prefill) => Draft::prefilled(&id, now, prefill),
+        None => Draft::new(&id, now),
+    };
+    host().save_draft(root, draft.clone());
+    show(target, draft)
+}
+
+/// Opens the tab of the draft `id` in `target`'s window, or brings it to the front; whether it shows. A draft that is
+/// gone, started or discarded meanwhile, opens nothing.
+pub(crate) fn open(target: &Target, id: &str) -> bool {
+    if target.window().select_tab(&tab_key(id)) {
+        return true;
+    }
+    match host().drafts(target.root()).into_iter().find(|d| d.id() == id) {
+        Some(draft) => show(target, draft),
+        None => false,
+    }
+}
+
+fn show(target: &Target, draft: Draft) -> bool {
+    let window = target.window();
+    let key = tab_key(draft.id());
+    if window.select_tab(&key) {
+        return true;
+    }
+    let Some(state) = target.state() else { return false };
+    let label = draft.label();
+    let tab = DraftTab::new(window.mtm(), target.clone(), draft);
+    let Some(tab_id) = window.add_tab(TabKind::Order, Some(key), &label, Retained::into_super(tab.clone())) else {
+        return false;
+    };
+    tab.ivars().tab.set(Some(tab_id));
+    let number = state.drafts.next_id();
+    state.drafts.insert(number, objc2::rc::Weak::from_retained(&tab));
+    tab.ui()
+        .title
+        .window()
+        .map(|w| w.makeFirstResponder(Some(&tab.ui().title)));
+    true
+}
+
+impl DraftTab {
+    fn new(mtm: MainThreadMarker, target: Target, draft: Draft) -> Retained<DraftTab> {
+        let cx = host().draft_context(target.root());
+        let ivars = DraftIvars {
+            target,
+            id: draft.id().to_string(),
+            tab: std::cell::Cell::new(None),
+            draft: RefCell::new(draft),
+            cx: RefCell::new(cx),
+            refused: RefCell::new(Vec::new()),
+            ui: OnceCell::new(),
+        };
+        // SAFETY: NSView's initializer, called once on the newly allocated object.
+        let tab: Retained<DraftTab> = unsafe { msg_send![super(DraftTab::alloc(mtm).set_ivars(ivars)), init] };
+        let _ = tab.ivars().ui.set(tab.build(mtm));
+        tab.fill();
+        tab.show_state();
+        tab
+    }
+
+    fn build(&self, mtm: MainThreadMarker) -> DraftUi {
+        let me: &AnyObject = self.as_ref();
+        let title = crate::actions::line_field(mtm, "", t("Titel"));
+        title.setFont(Some(&ide_ui_common::style::bold(ide_ui_common::style::PAGE_HEADING)));
+        title.setBezeled(false);
+        title.setDrawsBackground(false);
+        // SAFETY: The field holds its delegate weakly; the tab outlives its own views.
+        unsafe { title.setDelegate(Some(ProtocolObject::from_ref(self))) };
+        let description = field::Description::new(mtm, self);
+        let criteria = ui::column(mtm, space::XS);
+        let add = ui::button(mtm, "+", me, sel!(ideFactoryDraftAddCriterion:), 0);
+        ide_ui_common::util::set_label(&add, Some(t("Kriterium hinzufügen")));
+        let heading = ui::row(mtm, space::S);
+        heading.addArrangedSubview(&ui::subheading(mtm, t("Kriterien")));
+        heading.addArrangedSubview(&add);
+        let setup = setup::SetupView::new(mtm, self);
+        let main = ui::column(mtm, space::M);
+        for view in [
+            &*setup.column as &NSView,
+            &title,
+            description.view(),
+            &heading,
+            &criteria,
+        ] {
+            main.addArrangedSubview(view);
+        }
+        main.setCustomSpacing_afterView(space::XS, &heading);
+        let side = side::Side::new(mtm, me, self.ivars().draft.borrow().issue());
+        let columns = ui::row(mtm, space::GROUP);
+        columns.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
+        columns.setEdgeInsets(objc2_foundation::NSEdgeInsets {
+            top: space::M,
+            left: space::GROUP,
+            bottom: space::GROUP,
+            right: space::GROUP,
+        });
+        columns.addArrangedSubview(&main);
+        columns.addArrangedSubview(&side.column);
+        self.addSubview(&columns);
+        ide_ui_common::util::auto_layout(&[&columns]);
+        ide_ui_common::util::pin_edges(&columns, self);
+        ide_ui_common::util::activate([
+            side.column.widthAnchor().constraintEqualToConstant(SIDE),
+            description
+                .view()
+                .heightAnchor()
+                .constraintGreaterThanOrEqualToConstant(240.0),
+            description
+                .view()
+                .widthAnchor()
+                .constraintEqualToAnchor(&main.widthAnchor()),
+            title.widthAnchor().constraintEqualToAnchor(&main.widthAnchor()),
+        ]);
+        DraftUi {
+            title,
+            description,
+            criteria,
+            side,
+            setup,
+        }
+    }
+
+    fn ui(&self) -> &DraftUi {
+        self.ivars().ui.get().expect("the tab builds its views in `new`")
+    }
+
+    /// The draft's id.
+    pub(crate) fn id(&self) -> &str {
+        &self.ivars().id
+    }
+
+    /// Its window.
+    pub(crate) fn window_of(&self) -> ide_ui_common::workspace_host::Workspace {
+        self.ivars().target.window()
+    }
+
+    /// The folder of its window.
+    pub(crate) fn root(&self) -> &std::path::Path {
+        self.ivars().target.root()
+    }
+
+    /// Puts the draft's text into the views.
+    fn fill(&self) {
+        let draft = self.ivars().draft.borrow().clone();
+        let ui = self.ui();
+        ui.title.setStringValue(&ns(draft.title()));
+        ui.description.set(self.root(), draft.description(), draft.files());
+        for criterion in draft.criteria() {
+            self.add_criterion(criterion);
+        }
+        ui.side.fill(&draft);
+    }
+
+    /// A criterion's line with its field and a button that removes it; the field.
+    fn add_criterion(&self, text: &str) -> Retained<NSTextField> {
+        let mtm = self.mtm();
+        let me: &AnyObject = self.as_ref();
+        let field = crate::actions::line_field(mtm, text, t("Woran erkennst du, dass es fertig ist?"));
+        // SAFETY: As for the title's field.
+        unsafe { field.setDelegate(Some(ProtocolObject::from_ref(self))) };
+        let remove = ui::button(mtm, "−", me, sel!(ideFactoryDraftRemoveCriterion:), 0);
+        ide_ui_common::util::set_label(&remove, Some(t("Kriterium entfernen")));
+        let line = ui::row(mtm, space::S);
+        line.addArrangedSubview(&field);
+        line.addArrangedSubview(&remove);
+        self.ui().criteria.addArrangedSubview(&line);
+        field
+            .widthAnchor()
+            .constraintGreaterThanOrEqualToConstant(320.0)
+            .setActive(true);
+        field
+    }
+
+    fn criteria_texts(&self) -> Vec<String> {
+        self.ui()
+            .criteria
+            .arrangedSubviews()
+            .iter()
+            .filter_map(|line| {
+                line.subviews()
+                    .iter()
+                    .find_map(|v| v.downcast_ref::<NSTextField>().map(|f| f.stringValue().to_string()))
+            })
+            .collect()
+    }
+
+    /// Reads every view into the draft, keeps it and shows what keeps it back.
+    pub(crate) fn changed(&self) {
+        let ui = self.ui();
+        {
+            let mut draft = self.ivars().draft.borrow_mut();
+            draft.set_texts(&ui.title.stringValue().to_string(), &ui.description.text());
+            draft.set_criteria(self.criteria_texts());
+            draft.set_files(ui.description.files(self));
+            ui.side.read(&mut draft);
+        }
+        if !ui.setup.column.isHidden() {
+            let (runs, copied, sandbox) = ui.setup.read();
+            host().choose_setup(self.root(), &runs, &copied, sandbox);
+        }
+        self.ivars().refused.borrow_mut().clear();
+        let draft = self.ivars().draft.borrow().clone();
+        if let Some(tab) = self.ivars().tab.get() {
+            self.window_of().set_tab_title(tab, &draft.label());
+        }
+        host().save_draft(self.root(), draft);
+        self.show_state();
+    }
+
+    /// Shows course, chain and what keeps the draft back, as the folder's agents and rules read now.
+    pub(crate) fn show_state(&self) {
+        *self.ivars().cx.borrow_mut() = host().draft_context(self.root());
+        let draft = self.ivars().draft.borrow();
+        let cx = self.ivars().cx.borrow();
+        let mut lines = draft.messages(&cx);
+        lines.extend(self.ivars().refused.borrow().iter().cloned());
+        let ok = draft.can_start(&cx) && self.ivars().refused.borrow().is_empty();
+        self.ui().side.show(&draft, &cx, &lines, ok);
+        let chain = cx.chain(draft.flow(&cx));
+        self.ui()
+            .setup
+            .show(self, host().setup(self.root()).as_ref(), chain.as_deref());
+    }
+
+    fn start(&self) {
+        self.changed();
+        let draft = self.ivars().draft.borrow().clone();
+        if !draft.can_start(&self.ivars().cx.borrow()) {
+            return;
+        }
+        self.ui().side.starting();
+        host().start_draft(self.root(), draft);
+    }
+
+    /// The draft's order started, or what kept it back.
+    pub(crate) fn started(&self, outcome: Result<ide_factory::OrderId, Vec<String>>) {
+        match outcome {
+            Ok(order) => {
+                let target = self.ivars().target.clone();
+                self.close();
+                target.refresh();
+                crate::order::open(&target, &order);
+            }
+            Err(lines) => {
+                *self.ivars().refused.borrow_mut() = lines;
+                self.show_state();
+            }
+        }
+    }
+
+    fn discard(&self) {
+        let empty = {
+            let draft = self.ivars().draft.borrow();
+            draft.title().trim().is_empty() && draft.description().trim().is_empty() && draft.files().is_empty()
+        };
+        if empty {
+            return self.discarded();
+        }
+        let Some(window) = self.window_of().window() else {
+            return;
+        };
+        let label = self.ivars().draft.borrow().label();
+        let weak = objc2::rc::Weak::from_retained(&objc2::Message::retain(self));
+        Alert::new(window.mtm(), &tf("Entwurf „{}“ verwerfen?", &[&label]))
+            .informative(t(
+                "Beschreibung, Kriterien und die mitgebrachten Kopien von Dateien gehen verloren.",
+            ))
+            .button(t("Verwerfen"), Role::Destructive)
+            .button(t("Abbrechen"), Role::CancelOnReturn)
+            .sheet(&window, move |response| {
+                if first(response)
+                    && let Some(tab) = weak.load()
+                {
+                    tab.discarded();
+                }
+            });
+    }
+
+    fn discarded(&self) {
+        host().discard_draft(self.root(), self.id());
+        self.close();
+    }
+
+    fn close(&self) {
+        if let Some(tab) = self.ivars().tab.get() {
+            self.window_of().close_tab(tab);
+        }
+    }
+}
+
+/// The state of a radio button.
+pub(crate) fn state(on: bool) -> isize {
+    if on {
+        NSControlStateValueOn
+    } else {
+        NSControlStateValueOff
+    }
+}
+
+/// The colour of the lines under "Starten".
+fn message_color(ok: bool) -> Retained<NSColor> {
+    if ok {
+        NSColor::secondaryLabelColor()
+    } else {
+        NSColor::systemRedColor()
+    }
+}
+
+/// The popup's selected index, as the draft keeps it.
+fn selected(popup: &NSPopUpButton) -> usize {
+    usize::try_from(popup.indexOfSelectedItem()).unwrap_or(0)
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

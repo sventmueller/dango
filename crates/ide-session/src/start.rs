@@ -132,6 +132,9 @@ fn agent_id(path: &AgentPath) -> String {
     }
 }
 
+/// How long a shell command of a user's Claude session runs in the foreground before it moves to the background.
+const BACKGROUND_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The Claude launch of `common`.
 fn claude_launch(
     program: std::path::PathBuf,
@@ -151,6 +154,7 @@ fn claude_launch(
     launch.sandbox = common.choices.sandbox;
     launch.allow_bypass = true;
     launch.file_checkpoints = true;
+    launch.background_after = Some(BACKGROUND_AFTER);
     launch.trusted = common.trusted;
     launch.there = ide_remote::registry::path_map(&common.folder);
     launch

@@ -66,6 +66,7 @@ impl Harness {
             activity: None,
             usage: None,
             limits: Vec::new(),
+            now: Vec::new(),
         };
         Harness {
             registry,
@@ -157,14 +158,15 @@ fn a_session_starts_its_turn_ends_with_its_prompt_and_answer_and_a_question_wait
         harness.mapped
     );
     harness.send("Go on", 2);
-    harness.until("the question", |mapped| {
+    harness.until("the question with its text", |mapped| {
         mapped.iter().filter_map(session_event).any(|e| {
             matches!(
                 e,
                 SessionEvent::Request {
                     kind: RequestKind::Question,
+                    asked: Asked { text, tool: None },
                     ..
-                }
+                } if text == "Which separator?"
             )
         })
     });
@@ -238,4 +240,42 @@ fn a_session_launches_only_while_its_order_waits_for_exactly_it_and_the_app_does
     };
     assert!(!still_wanted(Some(&aborted), Builder, 1, false), "the order moved on");
     assert!(!still_wanted(None, Builder, 1, false), "the order is gone");
+}
+
+#[test]
+fn a_waiting_permission_names_its_tool_and_command_and_a_question_its_text() {
+    use ide_thread::{PermissionOption, PermissionRequest, RequestState, ThreadId, Update};
+    let mut thread = Thread::new(ThreadId::from("t"), "claude", "/work");
+    let permission = PermissionRequest {
+        request_id: "p".into(),
+        tool_call: None,
+        tool_name: "Bash".into(),
+        title: None,
+        description: None,
+        reason: None,
+        blocked_path: None,
+        input: serde_json::json!({"command": "curl https://example.com", "timeout": 5}),
+        options: vec![PermissionOption::AllowOnce, PermissionOption::Deny],
+        default_to_no: false,
+        state: RequestState::Pending,
+    };
+    thread.apply(Update::Put {
+        lane: Lane::Main,
+        key: Some("p".into()),
+        at: std::time::SystemTime::now(),
+        entry: EntryKind::PermissionRequest(permission),
+    });
+    assert_eq!(
+        asked(&thread, "p"),
+        Asked {
+            text: "curl https://example.com".into(),
+            tool: Some("Bash".into()),
+        }
+    );
+    assert_eq!(asked(&thread, "gone"), Asked::default());
+    let input = serde_json::json!({"value": 1});
+    assert_eq!(
+        permission_subject(&input),
+        serde_json::to_string_pretty(&input).unwrap()
+    );
 }

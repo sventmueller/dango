@@ -12,7 +12,7 @@ use ide_factory::log::read;
 use ide_factory::options::{ChangeRefusal, OptionChange, RiskChoice};
 use ide_factory::relevance::{Change, ChangeKind};
 use ide_factory::{
-    Condition, FailReason, InputKind, PauseReason, Refused, RequestId, RiskClass, SessionEvent, Stage, Station,
+    Asked, Condition, FailReason, InputKind, PauseReason, Refused, RequestId, RiskClass, SessionEvent, Stage, Station,
     TakeOverBlocker, WaitReason,
 };
 use support::{App, WORKFLOW, rules};
@@ -447,18 +447,24 @@ fn a_free_text_question_waits_and_its_answer_goes_on() {
     app.settle();
     let session = app.turn_session(&id);
     let request = RequestId("q1".into());
+    let asked = Asked {
+        text: "Comma or semicolon?".into(),
+        tool: None,
+    };
     app.send(InputKind::Session(
         id.clone(),
         session.clone(),
         SessionEvent::Request {
             request: request.clone(),
             kind: RequestKind::Question,
+            asked: asked.clone(),
         },
     ));
     assert_eq!(
         app.condition(&id),
         Condition::Waiting(WaitReason::Question {
-            request: request.clone()
+            request: request.clone(),
+            asked,
         })
     );
     app.send(InputKind::Answer {
@@ -484,6 +490,7 @@ fn a_plan_request_is_refused() {
         SessionEvent::Request {
             request: RequestId("p".into()),
             kind: RequestKind::Plan,
+            asked: Asked::default(),
         },
     ));
     assert_eq!(app.condition(&id), Condition::Running);

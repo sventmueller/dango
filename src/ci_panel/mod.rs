@@ -45,6 +45,16 @@ pub(crate) fn client_of(controller: &WindowController) -> Option<ide_ci::Client>
     panel::of(controller).and_then(|p| p.read().client.clone())
 }
 
+/// What the runs of HEAD add up to and its word, once the CI panel of `controller`'s window read them.
+pub(crate) fn head_state(controller: &WindowController) -> Option<(ide_ci::State, &'static str)> {
+    let panel = panel::of(controller)?;
+    let state = panel.read();
+    if state.phase != model::Phase::Ready {
+        return None;
+    }
+    ide_ci::State::summary(state.runs.iter().map(|r| r.run.state)).map(|s| (s, text::word(s)))
+}
+
 /// The window shows its CI panel, or the panel's symbol again: a panel that waited for that starts reading.
 pub(crate) fn shown(controller: &WindowController) {
     if let Some(remote) = crate::window::remote_of(controller).filter(|remote| !remote.runs_there()) {

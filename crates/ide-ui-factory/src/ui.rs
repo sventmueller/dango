@@ -6,7 +6,7 @@ use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSBox, NSBoxType, NSButton, NSColor, NSImageView, NSLayoutAttribute,
-    NSLayoutConstraintOrientation, NSLineBreakMode, NSScrollView, NSStackView, NSTextField,
+    NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSScrollView, NSStackView, NSTextField,
     NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -126,9 +126,24 @@ pub(crate) fn wrap(view: &NSView, width: f64) {
         }
         return;
     }
+    let width = fixed_width(view).map_or(width, |fixed| width.min(fixed));
     for child in view.subviews().iter() {
         wrap(&child, width);
     }
+}
+
+/// The width a constraint of `view` alone holds it at, such as a form's grid at its content's width.
+fn fixed_width(view: &NSView) -> Option<f64> {
+    view.constraints()
+        .iter()
+        .filter(|c| {
+            c.firstAttribute() == NSLayoutAttribute::Width
+                && c.secondAttribute() == NSLayoutAttribute::NotAnAttribute
+                && c.isActive()
+        })
+        .filter(|c| c.relation() == NSLayoutRelation::Equal)
+        .map(|c| c.constant())
+        .reduce(f64::min)
 }
 
 /// How firmly a label keeps its width: below the split view's holding priorities, so no text holds the window or the
@@ -261,4 +276,75 @@ pub(crate) fn clear(stack: &NSStackView) {
         stack.removeArrangedSubview(&view);
         view.removeFromSuperview();
     }
+}
+
+/// Draws `button` as the view's main action or as an ordinary one: tinted glass from macOS 26 on, which ignores a
+/// bezel colour, else the accent colour as its bezel.
+pub(crate) fn prominent(button: &NSButton, main: bool) {
+    if button.respondsToSelector(objc2::sel!(setTintProminence:)) {
+        button.setTintProminence(if main {
+            objc2_app_kit::NSTintProminence::Primary
+        } else {
+            objc2_app_kit::NSTintProminence::Automatic
+        });
+    } else {
+        button.setBezelColor(main.then(NSColor::controlAccentColor).as_deref());
+    }
+}
+
+/// A disclosure triangle with `words` beside it, shown open or closed, that sends `action` to `target` when clicked.
+pub(crate) fn disclosure(
+    mtm: MainThreadMarker,
+    words: &str,
+    open: bool,
+    target: &AnyObject,
+    action: Sel,
+) -> Retained<NSStackView> {
+    let toggle = button(mtm, "", target, action, 0);
+    toggle.setBezelStyle(objc2_app_kit::NSBezelStyle::Disclosure);
+    toggle.setButtonType(objc2_app_kit::NSButtonType::PushOnPushOff);
+    toggle.setTitle(&ns(""));
+    toggle.setState(if open {
+        objc2_app_kit::NSControlStateValueOn
+    } else {
+        objc2_app_kit::NSControlStateValueOff
+    });
+    ide_ui_common::util::set_label(&toggle, Some(words));
+    let line = row(mtm, style::space::XS);
+    line.addArrangedSubview(&toggle);
+    line.addArrangedSubview(&label(mtm, words));
+    line
+}
+
+/// The section "Entwürfe" of the panel and the Software Factory tab (E219): a button per draft that sends `action`
+/// to `target` with the draft's id as its identifier; hidden while there is none.
+pub(crate) fn drafts(mtm: MainThreadMarker) -> Retained<NSStackView> {
+    let stack = column(mtm, style::space::XS);
+    stack.setHidden(true);
+    stack
+}
+
+/// Shows `drafts` in a section [`drafts`] made, each a button that sends `action` to `target`.
+pub(crate) fn show_drafts(stack: &NSStackView, drafts: &[crate::model::draft::Draft], target: &AnyObject, action: Sel) {
+    let mtm = stack.mtm();
+    clear(stack);
+    stack.setHidden(drafts.is_empty());
+    if drafts.is_empty() {
+        return;
+    }
+    stack.addArrangedSubview(&subheading(mtm, splat_i18n::t("Entwürfe")));
+    for draft in drafts {
+        let open = button(mtm, &draft.label(), target, action, 0);
+        open.setBordered(false);
+        open.setImage(symbol("square.and.pencil", splat_i18n::t("Entwurf")).as_deref());
+        open.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
+        objc2_app_kit::NSUserInterfaceItemIdentification::setIdentifier(&*open, Some(&ns(draft.id())));
+        stack.addArrangedSubview(&open);
+    }
+}
+
+/// The id of the draft whose button `sender` is.
+pub(crate) fn draft_of(sender: Option<&AnyObject>) -> Option<String> {
+    let button = sender?.downcast_ref::<NSButton>()?;
+    objc2_app_kit::NSUserInterfaceItemIdentification::identifier(button).map(|id| id.to_string())
 }

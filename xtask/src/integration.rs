@@ -85,6 +85,8 @@ pub(crate) enum Action {
         package: &'static str,
         file: &'static str,
         name: &'static str,
+        /// The package's features the test file needs, comma-separated, or none.
+        features: &'static str,
         env: Vec<(String, String)>,
     },
     /// A selftest scenario, with these variables for the app.
@@ -101,10 +103,18 @@ impl std::fmt::Display for Action {
                 package,
                 file,
                 name,
+                features,
                 env,
             } => (
                 env,
-                format!("cargo test -p {package} --test {file} -- --ignored --exact {name}"),
+                match *features {
+                    "" => format!("cargo test -p {package} --test {file} -- --ignored --exact {name}"),
+                    features => {
+                        format!(
+                            "cargo test -p {package} --features {features} --test {file} -- --ignored --exact {name}"
+                        )
+                    }
+                },
             ),
             Action::Selftest { scenario, env } => (env, format!("cargo xtask selftest {scenario}")),
         };
@@ -392,8 +402,9 @@ fn perform(action: &Action) -> Outcome {
             package,
             file,
             name,
+            features,
             env,
-        } => match shown(&mut test_command(package, file, name, env)) {
+        } => match shown(&mut test_command(package, file, name, features, env)) {
             Ok((success, lines)) => judge_test(success, &lines),
             Err(e) => Outcome::Failed(e),
         },
@@ -412,22 +423,15 @@ fn perform(action: &Action) -> Outcome {
 }
 
 /// The ignored test `name` in the test file `file` of `package`, alone, with its output shown and `env` set.
-fn test_command(package: &str, file: &str, name: &str, env: &[(String, String)]) -> Command {
+fn test_command(package: &str, file: &str, name: &str, features: &str, env: &[(String, String)]) -> Command {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);
+    command.current_dir(root()).args(["test", "-p", package]);
+    if !features.is_empty() {
+        command.args(["--features", features]);
+    }
     command
-        .current_dir(root())
-        .args([
-            "test",
-            "-p",
-            package,
-            "--test",
-            file,
-            "--",
-            "--ignored",
-            "--exact",
-            name,
-        ])
+        .args(["--test", file, "--", "--ignored", "--exact", name])
         .args(["--nocapture", "--test-threads", "1"])
         .envs(env.iter().map(|(key, value)| (key, value)));
     command

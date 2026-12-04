@@ -10,6 +10,16 @@ impl FactoryPanel {
         let list = self.list();
         PanelSeen {
             empty: !self.ui().empty.isHidden(),
+            drafts: self
+                .ui()
+                .drafts
+                .arrangedSubviews()
+                .iter()
+                .filter_map(|view| {
+                    view.downcast_ref::<objc2_app_kit::NSButton>()
+                        .map(|b| b.title().to_string())
+                })
+                .collect(),
             lines: list
                 .lines()
                 .iter()

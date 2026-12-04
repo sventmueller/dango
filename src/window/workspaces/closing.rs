@@ -182,7 +182,7 @@ impl WindowController {
     /// Puts the welcome tab in the place of `closing`, the window's last tab, which closes with its window, so the
     /// workspace stays.
     pub(in crate::window) fn welcome_in_place_of(&self, closing: &Rc<TabWindow>) {
-        let replacement = self.new_tab_window();
+        let replacement = self.new_tab_window(|_| {});
         replacement.window.setFrame_display(closing.window.frame(), false);
         let on_screen = closing.window.isVisible() && !self.is_away();
         let collapsed = closing.sidebar_collapsed();

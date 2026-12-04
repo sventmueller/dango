@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Тогда Git будет выполняться на сервере с конфигурацией и хуками проекта, которые там находятся. Разрешайте это только для сервера и папки, которым доверяете; любой другой спросит снова.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "С переадресацией агента сервер использует SSH-ключи этого Mac только для этой одной операции. Любой, у кого есть права root на сервере, тоже может использовать их в это время.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Повторить с переадресацией агента";
+"Abschnitt {} von {} in {} annehmen" = "Принять фрагмент {} из {} в {}";
+"Annehmen" = "Принять";
+"Befund des Prüfers" = "Замечание рецензента";
+"Durchgesehen" = "Просмотрено";
+"Weitere {} Zeilen zeigen" = "Показать еще строки ({})";
+"Zu prüfende Änderungen" = "Изменения для проверки";
+"{} Zeilen hinzugefügt, {} entfernt" = "Строк добавлено: {}, удалено: {}";
+"{} durchgesehen" = "Просмотрено: {}";

@@ -362,7 +362,13 @@ impl Drop for TabWindow {
 }
 
 impl TabWindow {
-    pub(crate) fn new(controller: &WindowController, identifier: &str, frame: Option<NSRect>) -> Rc<TabWindow> {
+    /// A new window tab, which `place` puts on screen before it has content, when moving it costs no layout.
+    pub(crate) fn new(
+        controller: &WindowController,
+        identifier: &str,
+        frame: Option<NSRect>,
+        place: impl FnOnce(&NSWindow),
+    ) -> Rc<TabWindow> {
         let mtm = controller.mtm();
         let style = NSWindowStyleMask::Titled
             | NSWindowStyleMask::Closable
@@ -389,6 +395,12 @@ impl TabWindow {
         window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
         window.setTabbingIdentifier(&ns(identifier));
         window.setDelegate(Some(ProtocolObject::from_ref(controller)));
+        place(&window);
+        // Before the content: showing a toolbar lays out the whole window, which is cheap while it is still empty.
+        let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("IDEProjectToolbar"));
+        toolbar.setDelegate(Some(ProtocolObject::from_ref(controller)));
+        toolbar.setDisplayMode(NSToolbarDisplayMode::IconOnly);
+        window.setToolbar(Some(&toolbar));
 
         let split = split::TabSplit::controller(mtm);
         let slot = NSView::new(mtm);
@@ -415,12 +427,11 @@ impl TabWindow {
         split.addSplitViewItem(&content_item);
         let (inspector, inspector_slot) = super::inspector::split_item(mtm);
         split.addSplitViewItem(&inspector);
+        if let Some(view) = window.contentView() {
+            // At the window's size the content changes no frame, so it is laid out once it shows, not right here.
+            split.view().setFrameSize(view.frame().size);
+        }
         window.setContentViewController(Some(&split));
-
-        let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("IDEProjectToolbar"));
-        toolbar.setDelegate(Some(ProtocolObject::from_ref(controller)));
-        toolbar.setDisplayMode(NSToolbarDisplayMode::IconOnly);
-        window.setToolbar(Some(&toolbar));
 
         let status = status_dot(mtm);
         let ring = ProgressRing::new(mtm);

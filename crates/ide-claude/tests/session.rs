@@ -926,3 +926,63 @@ fn a_subagents_permission_request_waits_at_the_end_of_the_main_timeline() {
     });
     session.close_input();
 }
+
+#[test]
+fn foreground_subagents_and_long_commands_of_the_main_thread_move_to_the_background() {
+    let dir = scratch("background-after");
+    let tool = |id: &str, name: &str, input: Value, parent: Value| {
+        json!({"type": "assistant", "message": {"id": format!("m-{id}"), "type": "message", "role": "assistant",
+            "content": [{"type": "tool_use", "id": id, "name": name, "input": input}]},
+            "parent_tool_use_id": parent, "session_id": "s-b", "uuid": format!("u-{id}")})
+    };
+    let mut launch = responder(
+        &dir,
+        &[
+            json!({"type": "system", "subtype": "init", "session_id": "s-b", "cwd": "/w", "model": "claude-haiku-5-5", "permissionMode": "default", "tools": ["Bash", "Agent"], "claude_code_version": "2.1.335"}),
+            tool(
+                "toolu_a",
+                "Agent",
+                json!({"description": "review", "prompt": "Review"}),
+                Value::Null,
+            ),
+            json!({"type": "system", "subtype": "task_started", "task_id": "t1", "tool_use_id": "toolu_a", "task_type": "local_agent", "description": "review", "is_backgrounded": false, "session_id": "s-b"}),
+            tool("toolu_s", "Bash", json!({"command": "sleep 60"}), Value::Null),
+            tool("toolu_q", "Bash", json!({"command": "ls"}), Value::Null),
+            json!({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_q", "content": "a"}]}, "parent_tool_use_id": null, "session_id": "s-b"}),
+            tool("toolu_n", "Bash", json!({"command": "sleep 60"}), json!("toolu_a")),
+            tool(
+                "toolu_g",
+                "Bash",
+                json!({"command": "sleep 60", "run_in_background": true}),
+                Value::Null,
+            ),
+        ],
+        &[("background_tasks", json!({"backgrounded": true}))],
+    );
+    launch.background_after = Some(Duration::from_millis(200));
+    let supervisor = Supervisor::new();
+    let (session, rx) = start(&launch, &supervisor);
+    let moved = || {
+        let text = std::fs::read_to_string(dir.join("written.ndjson")).unwrap_or_default();
+        let mut calls: Vec<String> = text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|f| f["request"]["subtype"] == "background_tasks")
+            .filter_map(|f| f["request"]["tool_use_id"].as_str().map(str::to_string))
+            .collect();
+        calls.sort();
+        calls
+    };
+    let deadline = Instant::now() + WAIT;
+    while moved().len() < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        moved(),
+        ["toolu_a", "toolu_s"],
+        "a finished command, a subagent's own command and one already in the background stay as they are"
+    );
+    session.close_input();
+    wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
+}

@@ -45,21 +45,9 @@ impl WindowController {
         }
     }
 
-    /// Puts the window where it was for this folder, else where the window saved last was, a step aside if a window
-    /// is there, else at its default size in the middle; a frame no screen shows any more moves onto the main one.
-    /// The sidebar gets the width it had.
-    pub(super) fn restore_frame(&self, window: &NSWindow) {
-        let name = self.frame_name();
-        if !window.setFrameUsingName(&ns(&name)) {
-            if window.setFrameUsingName(&ns(LAST)) {
-                step_aside(self.context(), window);
-            } else {
-                window.setContentSize(tabs::default_size());
-                window.center();
-            }
-        }
-        keep_on_screen(window);
-        if let Some(saved) = saved_name(&name) {
+    /// The sidebar and the inspector get the widths they had.
+    pub(super) fn restore_widths(&self) {
+        if let Some(saved) = saved_name(&self.frame_name()) {
             self.set_saved_panel_width(NSUserDefaults::standardUserDefaults().doubleForKey(&key("Sidebar", &saved)));
             let defaults = NSUserDefaults::standardUserDefaults();
             self.set_saved_inspector(
@@ -166,4 +154,18 @@ fn keep_on_screen(window: &NSWindow) {
     );
     window.setFrame_display(NSRect::new(visible.origin, size), false);
     window.center();
+}
+
+/// Puts `controller`'s window where it was for its folder, else where the window saved last was, a step aside if a
+/// window is there, else at its default size in the middle; a frame no screen shows any more moves onto the main one.
+pub(super) fn restore_frame(controller: &WindowController, window: &NSWindow) {
+    if !window.setFrameUsingName(&ns(&controller.frame_name())) {
+        if window.setFrameUsingName(&ns(LAST)) {
+            step_aside(controller.context(), window);
+        } else {
+            window.setContentSize(tabs::default_size());
+            window.center();
+        }
+    }
+    keep_on_screen(window);
 }

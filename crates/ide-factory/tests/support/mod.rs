@@ -65,6 +65,8 @@ pub(crate) struct App {
     pub(crate) turns: VecDeque<TurnOutcome>,
     /// The reviewer's next answers; a passing verdict when empty.
     pub(crate) verdicts: VecDeque<String>,
+    /// The planner's next answers; [`SPEC`] when empty.
+    pub(crate) plans: VecDeque<String>,
     /// The next gate outcomes; a pass with tests when empty.
     pub(crate) gates: VecDeque<CommandOutcome>,
     /// The next diffs; `src/lib.rs` modified when empty.
@@ -111,6 +113,7 @@ impl App {
             hold: BTreeSet::new(),
             turns: VecDeque::new(),
             verdicts: VecDeque::new(),
+            plans: VecDeque::new(),
             gates: VecDeque::new(),
             diffs: VecDeque::new(),
             order_diffs: BTreeMap::new(),
@@ -395,7 +398,8 @@ impl App {
             .into_iter()
             .find(|r| order.session(*r).is_some_and(|s| s.session() == session))?;
         match role {
-            ide_factory::Role::Planner | ide_factory::Role::Scout => Some(SPEC.to_string()),
+            ide_factory::Role::Planner => Some(self.plans.pop_front().unwrap_or_else(|| SPEC.to_string())),
+            ide_factory::Role::Scout => Some(SPEC.to_string()),
             ide_factory::Role::Reviewer => Some(self.verdicts.pop_front().unwrap_or_else(|| passing_verdict(order))),
             _ => None,
         }

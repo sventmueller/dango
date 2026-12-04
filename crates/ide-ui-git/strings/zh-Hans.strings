@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "之后 Git 会在服务器上运行，使用那里的项目配置和钩子。仅对你信任的服务器和文件夹允许此操作；其他服务器或文件夹会再次询问。";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "使用代理转发时，服务器仅在这一次操作中使用这台 Mac 的 SSH 密钥。在此期间，任何在服务器上拥有 root 权限的人也可以使用它们。";
 "Mit Agent-Weiterleitung erneut versuchen" = "使用代理转发重试";
+"Abschnitt {} von {} in {} annehmen" = "验收第 {} 个变更块（共 {} 个，位于 {}）";
+"Annehmen" = "验收";
+"Befund des Prüfers" = "审查者的发现";
+"Durchgesehen" = "已查看";
+"Weitere {} Zeilen zeigen" = "再显示 {} 行";
+"Zu prüfende Änderungen" = "待审查的更改";
+"{} Zeilen hinzugefügt, {} entfernt" = "添加了 {} 行，移除了 {} 行";
+"{} durchgesehen" = "{} 已查看";

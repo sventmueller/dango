@@ -3,8 +3,11 @@
 //! risk pattern out, and saving keeps the file's comment and its other values. Then a scripted builder objects to the
 //! criteria in its first turn: the order waits, its tab shows the objection's text with "Weiter" and "Kriterien ändern
 //! …" ready. "Kriterien ändern …" asks with the criteria as they are and "Auftrag abbrechen …" asks first, and
-//! "Abbrechen" leaves both alone; "Weiter" overrules the objection, so the builder's next turn carries the order on to
-//! acceptance, where "Auftrag abbrechen …" and its alert abort it.
+//! "Abbrechen" leaves both alone; "Weiter" overrules the objection. The builder's next turn asks a question: the
+//! order's tab shows its text with the field of the answer (E221), and the answer goes out from there. Then the builder
+//! asks to run a command outside the order's bounds: the tab shows the command with "Erlauben" and "Ablehnen", and
+//! "Ablehnen" from there lets the turn carry the order on to acceptance, where "Auftrag abbrechen …" and its alert
+//! abort it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,6 +23,7 @@ use ide_ui_factory::model::settings::{Origin, ProjectValue, gate_sandbox_words, 
 use ide_ui_factory::selftest::ProjectRowSeen;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
+use splat_i18n::t;
 
 use super::super::git::{append, fixture_git};
 use super::super::helpers::{self, wait_for_window, wait_within};
@@ -29,6 +33,10 @@ use crate::leitstand::Command;
 use crate::util::main_soon;
 use crate::window::WindowController;
 
+/// The builder's question after the objection is overruled.
+const QUESTION: &str = "Should the notes use commas or semicolons?";
+/// The command the builder then asks to run outside the order's bounds.
+const COMMAND: &str = "curl https://example.com/notes";
 const SCENARIO: &str = "leitstand-gaps";
 const PROJECT: &str = "leitstand-gaps-project";
 const COMMENT: &str = "# Rules of the self-test.";
@@ -71,6 +79,11 @@ fn script() -> Script {
         ),
         ScriptTurn::new(
             vec![
+                Step::Question(QUESTION.into()),
+                Step::Ask {
+                    tool: "Bash".into(),
+                    input: serde_json::json!({ "command": COMMAND }),
+                },
                 Step::Write {
                     path: "notes.txt".into(),
                     contents: "notes\n".into(),
@@ -186,7 +199,7 @@ fn origins(root: PathBuf, controller: &Retained<WindowController>) {
     let after =
         ide_ui_factory::selftest::project(window, state).and_then(|rows| row(&rows, ProjectValue::RiskHigh).cloned());
     check(
-        "emptying the risk pattern's field takes it back to the default",
+        "\"Zurücksetzen\" beside the risk pattern takes it back to the default (E227)",
         pressed
             && after
                 .as_ref()
@@ -380,10 +393,115 @@ fn narrow_sidebar(controller: &WindowController) {
     controller.drag_sidebar(before);
 }
 
-/// "Weiter" overrules the objection; the builder's next turn carries the order on to acceptance.
+/// "Weiter" overrules the objection; the builder's next turn asks a question, and the order waits for the answer.
 fn overrule(root: PathBuf, id: OrderId) {
     let cx = crate::context::app();
     cx.leitstand().command(&cx, &root, Command::Continue(id.clone()));
+    let probe = (root.clone(), id.clone());
+    wait_within(
+        STATIONS,
+        move || {
+            crate::context::app()
+                .leitstand()
+                .with_order(&probe.0, &probe.1, |o| {
+                    matches!(o.condition(), Condition::Waiting(WaitReason::Question { .. }))
+                })
+                .unwrap_or(false)
+        },
+        move |asked| {
+            if !asked {
+                return give_up_saying(
+                    SCENARIO,
+                    "the builder's question makes the order wait",
+                    state(&root, &id),
+                );
+            }
+            question_card(root, id);
+        },
+    );
+}
+
+/// The order's tab shows the builder's question in its card with the field of the answer, not "Erlauben" (E221); the
+/// answer sent from there carries the order on to acceptance.
+fn question_card(root: PathBuf, id: OrderId) {
+    let Some(controller) = helpers::window_of(&root) else {
+        return give_up(SCENARIO, "the window is there");
+    };
+    let (window, ui) = (controller.handle(), controller.context().factory_ui());
+    let seen = ide_ui_factory::selftest::order(window, ui, &id);
+    check(
+        "the order's tab shows the builder's question and the field of the answer, without \"Erlauben\"",
+        seen.as_ref().is_some_and(|seen| {
+            seen.texts.iter().any(|text| text == QUESTION)
+                && seen
+                    .buttons
+                    .iter()
+                    .any(|(title, on)| title == t("Antwort senden") && *on)
+                && !seen.buttons.iter().any(|(title, _)| title == t("Erlauben"))
+        }),
+        format!("{seen:?}"),
+    );
+    if let Some(window) = controller.window() {
+        window.displayIfNeeded();
+        snapshot(&window, "leitstand-gaps-question");
+    }
+    check(
+        "the answer goes out from the order's tab",
+        ide_ui_factory::selftest::answer_order(window, ui, &id, "Commas."),
+        state(&root, &id),
+    );
+    let probe = (root.clone(), id.clone());
+    wait_within(
+        STATIONS,
+        move || {
+            crate::context::app()
+                .leitstand()
+                .with_order(&probe.0, &probe.1, |o| {
+                    matches!(o.condition(), Condition::Waiting(WaitReason::Question { asked, .. }) if asked.tool.is_some())
+                })
+                .unwrap_or(false)
+        },
+        move |asked| {
+            if !asked {
+                return give_up_saying(
+                    SCENARIO,
+                    "the builder's permission request makes the order wait",
+                    state(&root, &id),
+                );
+            }
+            permission_card(root, id);
+        },
+    );
+}
+
+/// The tab shows the command the builder asks to run with "Erlauben" and "Ablehnen", not the field of an answer
+/// (E221); "Ablehnen" from there lets the turn carry the order on to acceptance.
+fn permission_card(root: PathBuf, id: OrderId) {
+    let Some(controller) = helpers::window_of(&root) else {
+        return give_up(SCENARIO, "the window is there");
+    };
+    let (window, ui) = (controller.handle(), controller.context().factory_ui());
+    let seen = ide_ui_factory::selftest::order(window, ui, &id);
+    check(
+        "the order's tab shows the command of the permission request with \"Erlauben\" and \"Ablehnen\"",
+        seen.as_ref().is_some_and(|seen| {
+            seen.texts.iter().any(|text| text == COMMAND)
+                && [t("Erlauben"), t("Ablehnen")]
+                    .iter()
+                    .all(|wanted| seen.buttons.iter().any(|(title, on)| title == wanted && *on))
+                && !seen.buttons.iter().any(|(title, _)| title == t("Antwort senden"))
+        }),
+        format!("{seen:?}"),
+    );
+    if let Some(window) = controller.window() {
+        window.displayIfNeeded();
+        snapshot(&window, "leitstand-gaps-permission");
+    }
+    check(
+        "\"Ablehnen\" goes out from the order's tab",
+        ide_ui_factory::selftest::decide_order(window, ui, &id, false),
+        state(&root, &id),
+    );
     let probe = (root.clone(), id.clone());
     wait_within(
         STATIONS,

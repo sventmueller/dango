@@ -200,7 +200,7 @@ fn new_tab_at(controller: &WindowController, index: usize) -> Rc<TabWindow> {
             })
         })
         .or_else(|| controller.current_tab().map(|tab| (tab, NSWindowOrderingMode::Above)));
-    let tab = controller.new_tab_window();
+    let tab = controller.new_tab_window(|_| {});
     if let Some((anchor, ordering)) = anchor {
         anchor.window.addTabbedWindow_ordered(&tab.window, ordering);
     }

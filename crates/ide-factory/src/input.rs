@@ -78,6 +78,8 @@ pub enum SessionEvent {
         request: RequestId,
         /// What kind.
         kind: RequestKind,
+        /// What it asks.
+        asked: crate::station::Asked,
     },
     /// A request was answered elsewhere, such as in the AI tab.
     Answered {
@@ -198,6 +200,21 @@ pub enum InputKind {
         request: RequestId,
         /// The user's text.
         text: String,
+    },
+    /// Answer the planner's questions (E221), one answer per question in their order; fewer leave the rest open.
+    AnswerQuestions {
+        /// The order.
+        order: OrderId,
+        /// The answers.
+        answers: Vec<String>,
+    },
+    /// G1 for the planner's split (E222) with the user's edits, applied in turn; [`InputKind::Approve`] approves it as
+    /// proposed. The parts become orders of their own.
+    ApproveSplit {
+        /// The order.
+        order: OrderId,
+        /// The edits.
+        edits: Vec<crate::split::SplitEdit>,
     },
     /// The user confirmed the gate command set of this hash (E190).
     ConfirmGates(String),

@@ -262,13 +262,9 @@ impl BoardView {
             .is_none_or(|board| board.strip().iter().all(|(_, n)| *n == 0))
     }
 
-    /// What the table says when it has no rows.
+    /// What the table says when the filter leaves no row; a folder without orders shows the steps instead (E228).
     pub fn empty_words(&self) -> String {
-        if self.is_empty() {
-            words::no_order_yet()
-        } else {
-            t("Kein Auftrag an dieser Station.").to_string()
-        }
+        t("Kein Auftrag an dieser Station.").to_string()
     }
 
     /// What the strip and the table show, which a new board that shows the same need not build again.
@@ -374,7 +370,11 @@ impl FleetWords {
                 &[&spent, &done, &wait],
             ),
         };
-        let disk = tf("Worktrees: {}", &[&words::bytes(fleet.worktree_bytes())]);
+        let disk = if fleet.worktree_bytes() == 0 {
+            String::new()
+        } else {
+            tf("Worktrees: {}", &[&words::bytes(fleet.worktree_bytes())])
+        };
         FleetWords {
             orders,
             quotas,

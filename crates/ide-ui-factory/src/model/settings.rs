@@ -373,7 +373,7 @@ impl ProjectValue {
             ProjectValue::RiskMedium => t("Risikoklasse mittel:").into(),
             ProjectValue::Tests => t("Tests:").into(),
             ProjectValue::Config => t("Konfiguration:").into(),
-            ProjectValue::GateSandbox => t("Sandbox der Gates:").into(),
+            ProjectValue::GateSandbox => t("Sandbox der Prüfbefehle:").into(),
         }
     }
 
@@ -396,7 +396,7 @@ pub fn role_title(role: Role) -> &'static str {
         Role::Planner => t("Planer:"),
         Role::Builder => t("Builder:"),
         Role::Reviewer => t("Prüfer:"),
-        Role::Scout => t("Späher:"),
+        Role::Scout => t("Helfer:"),
     }
 }
 
@@ -629,8 +629,8 @@ impl ProjectFile {
         }
     }
 
-    /// The text of `value`'s field. A budget the project does not set stays empty, with the default in the
-    /// placeholder, so the field never carries the default into the file.
+    /// The text of `value`'s field: the value in effect, the user's default where the project sets none (E227).
+    /// [`ProjectFile::take`] writes only what the user changed, so showing the default never carries it into the file.
     pub fn field_text(&self, value: ProjectValue) -> String {
         match value {
             ProjectValue::Role(role) => self.role(role).0.join(", "),
@@ -639,17 +639,29 @@ impl ProjectFile {
                 .copied()
                 .unwrap_or_default()
                 .to_string(),
-            ProjectValue::Limit(limit) => match self.limit(limit) {
-                (value, Origin::File) => value.to_string(),
-                (_, Origin::Default) => String::new(),
-            },
+            ProjectValue::Limit(limit) => self.limit(limit).0.to_string(),
             ProjectValue::OrderBudget | ProjectValue::DayBudget => match self.budget(value) {
                 (Some(dollars), Origin::File) => dollars.to_string(),
-                _ => String::new(),
+                (_, Origin::File) => String::new(),
+                (_, Origin::Default) => self.default_dollars(value).map(|d| d.to_string()).unwrap_or_default(),
             },
             ProjectValue::Setup => self.setup().0,
             list => self.list(list).0.join(", "),
         }
+    }
+
+    fn default_dollars(&self, value: ProjectValue) -> Option<f64> {
+        let budgets = self.defaults.budgets();
+        if value == ProjectValue::OrderBudget {
+            budgets.order().dollars()
+        } else {
+            budgets.day().dollars()
+        }
+    }
+
+    /// Whether `role` runs under the user's settings; the helper only while rule proposals are on (E227).
+    pub fn runs(&self, role: Role) -> bool {
+        role != Role::Scout || self.defaults.rule_proposals()
     }
 
     /// The placeholder of `value`'s field: for a limit or a budget the default that applies while the field is
@@ -677,7 +689,9 @@ impl ProjectFile {
             return Ok(());
         }
         match value {
-            ProjectValue::Limit(_) if typed.trim().is_empty() => self.reset(value),
+            ProjectValue::Limit(_) | ProjectValue::OrderBudget | ProjectValue::DayBudget if typed.trim().is_empty() => {
+                self.reset(value)
+            }
             ProjectValue::Limit(limit) => {
                 let Ok(number) = typed.trim().parse::<u64>() else {
                     return Err(Explained(tf("„{}“ ist keine ganze Zahl.", &[typed])));
@@ -823,17 +837,8 @@ impl ProjectFile {
     }
 
     fn edit(&mut self, result: Result<String, EditError>) -> Result<(), Explained> {
-        match result {
-            Ok(text) => {
-                self.text = text;
-                Ok(())
-            }
-            Err(EditError::Invalid(errors)) => Err(Explained(
-                errors.iter().map(words::workflow_error).collect::<Vec<_>>().join(" "),
-            )),
-            Err(EditError::NotATable { key }) => Err(Explained(tf("„{}“ ist in der Datei keine Tabelle.", &[&key]))),
-            Err(EditError::EmptyKey) => Err(Explained(String::new())),
-        }
+        self.text = result.map_err(explain_edit)?;
+        Ok(())
     }
 
     /// Writes `value` for `limit` into the file.
@@ -930,6 +935,15 @@ pub fn read_dollars(text: &str) -> Result<Option<f64>, NotAnAmount> {
     match text.parse::<f64>() {
         Ok(value) if value.is_finite() && value > 0.0 => Ok(Some(value)),
         _ => Err(NotAnAmount),
+    }
+}
+
+/// What keeps an edit of the workflow file from being made, in the user's words.
+pub(super) fn explain_edit(error: EditError) -> Explained {
+    match error {
+        EditError::Invalid(errors) => Explained(errors.iter().map(words::workflow_error).collect::<Vec<_>>().join(" ")),
+        EditError::NotATable { key } => Explained(tf("„{}“ ist in der Datei keine Tabelle.", &[&key])),
+        EditError::EmptyKey => Explained(String::new()),
     }
 }
 

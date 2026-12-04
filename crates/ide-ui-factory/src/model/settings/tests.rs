@@ -80,12 +80,12 @@ fn saving_a_file_with_an_error_keeps_the_values_the_user_did_not_touch() {
 }
 
 #[test]
-fn an_untouched_budget_writes_nothing_and_an_emptied_one_leaves_the_default() {
+fn an_untouched_budget_shows_the_default_writes_nothing_and_an_emptied_one_leaves_the_default() {
     let mut form = DefaultsForm::default();
     form.set_budgets(Some(2.345), None);
     let defaults = form.defaults().clone();
     let mut file = ProjectFile::new(Some("[budget.day]\ndollars = 7.125\n".into()), false, defaults);
-    assert_eq!(file.field_text(ProjectValue::OrderBudget), "");
+    assert_eq!(file.field_text(ProjectValue::OrderBudget), "2.345");
     assert_eq!(file.order_budget(), (Some(2.345), Origin::Default));
     assert!(file.placeholder(ProjectValue::OrderBudget).is_some());
     assert_eq!(file.field_text(ProjectValue::DayBudget), "7.125");
@@ -101,9 +101,9 @@ fn an_untouched_budget_writes_nothing_and_an_emptied_one_leaves_the_default() {
 }
 
 #[test]
-fn a_limit_the_file_does_not_set_shows_empty_with_the_default_and_emptying_one_resets_it() {
+fn a_limit_the_file_does_not_set_shows_the_default_in_effect_and_emptying_one_resets_it() {
     let mut file = ProjectFile::new(Some("[limits]\nattempts = 2\n".into()), false, UserDefaults::default());
-    assert_eq!(file.field_text(ProjectValue::Limit(Limit::TurnMinutes)), "");
+    assert_eq!(file.field_text(ProjectValue::Limit(Limit::TurnMinutes)), "60");
     assert!(
         file.placeholder(ProjectValue::Limit(Limit::TurnMinutes))
             .is_some_and(|p| p.contains("60"))

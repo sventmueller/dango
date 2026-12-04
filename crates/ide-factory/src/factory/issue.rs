@@ -8,7 +8,7 @@ use crate::ids::OrderId;
 use crate::intake::{IssueOrigin, spec_of, updated_criteria};
 use crate::order::Order;
 use crate::prompt::untrusted;
-use crate::station::{Stage, Station};
+use crate::station::Station;
 
 impl Factory {
     /// The issue of order `id` reads `body` now; a change from what the order froze waits for the user.
@@ -64,7 +64,7 @@ impl Factory {
     /// stage 2 on the planner writes it again; either way it waits for G1 anew.
     fn respecify(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.orders.get(id) else { return };
-        if order.stage() == Stage::One {
+        if !order.plans() {
             let Some(origin) = order.options().issue.clone() else {
                 return;
             };

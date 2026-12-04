@@ -4,6 +4,8 @@
 mod advance;
 mod commands;
 mod issue;
+mod parts;
+mod plan;
 mod publish;
 mod restore;
 mod review;
@@ -14,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use parts::Families;
 pub use restore::{RestoreProblem, Restored};
 
 use crate::budget::DailyAccount;
@@ -80,6 +83,11 @@ pub enum Refused {
     },
     /// The confirmed hash is not the current gate command set's.
     StaleConfirmation,
+    /// G1's edits leave a split that cannot stand (E222).
+    Split {
+        /// Why.
+        problem: crate::split::SplitProblem,
+    },
 }
 
 /// What the factory remembers about an order only while the app runs: none of it is needed after a restart, where
@@ -265,6 +273,7 @@ impl Factory {
         self.roll_day(&mut cx);
         self.dispatch(&mut cx, input.kind);
         self.release_queue(&mut cx);
+        parts::release_parts(self, &mut cx);
         self.fill_slots(&mut cx);
         self.update_lock(&mut cx);
         cx.step
@@ -443,12 +452,13 @@ impl Factory {
         scratch.manifest = None;
     }
 
-    /// Orders that run, for parallelism and the wake lock: past intake, not finished, condition running, and not held
-    /// in a slot before the build (E174).
+    /// Orders that run, for parallelism and the wake lock: past intake, not finished, condition running, not held in a
+    /// slot before the build (E174), and not split, as their parts do the work (E222).
     fn running(&self) -> usize {
         self.orders
             .values()
             .filter(|o| o.station() != Station::Intake && !o.finished() && *o.condition() == Condition::Running)
+            .filter(|o| !o.family().is_parent())
             .filter(|o| *o.phase() != Phase::Slot)
             .count()
     }

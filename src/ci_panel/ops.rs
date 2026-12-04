@@ -167,7 +167,7 @@ impl CiPanel {
         let Some(controller) = self.controller() else { return };
         let origin =
             ide_factory::intake::IssueOrigin::freeze(issue.url(), issue.number(), issue.author(), issue.body());
-        let prefill = ide_ui_factory::model::sheet::Prefill::new(issue.title(), origin);
+        let prefill = ide_ui_factory::model::draft::Prefill::new(issue.title(), origin);
         ide_ui_factory::new_order_from_issue(controller.handle(), controller.context().factory_ui(), prefill);
     }
 

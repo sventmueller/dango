@@ -314,6 +314,24 @@ fn reversed_hunks_are_found_and_a_reversal_cut_off_part_way_is_undone() {
 }
 
 #[test]
+fn rejecting_every_hunk_of_a_new_file_removes_it() {
+    let (_scratch, root, repos) = repository("new-file");
+    let base = repos.head().unwrap().unwrap().to_string();
+    std::fs::write(root.join("kept.txt"), "kept\n").unwrap();
+    std::fs::write(root.join("dropped.txt"), "dropped\n").unwrap();
+    raw(&root, &["add", "."]);
+    raw(&root, &["commit", "--quiet", "-m", "two files"]);
+    let dropped: Vec<_> = hunk_ids(&repos, &base)
+        .into_iter()
+        .filter(|id| id.0.starts_with("dropped.txt#"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{dropped:?}");
+    reject_hunks(&repos, &base, &dropped).unwrap();
+    assert!(!root.join("dropped.txt").exists(), "the rejected new file goes");
+    assert!(root.join("kept.txt").is_file(), "the other stays");
+}
+
+#[test]
 fn the_ref_watch_tells_what_dango_made_from_what_others_did() {
     let (_scratch, root, repos) = repository("refs");
     let before = refs(&repos).unwrap();

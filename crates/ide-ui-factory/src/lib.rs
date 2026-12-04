@@ -18,6 +18,7 @@
 mod actions;
 mod board;
 mod commands;
+mod draft;
 mod host;
 mod metrics;
 pub mod model;
@@ -26,7 +27,6 @@ mod order_view;
 mod panel;
 mod project;
 mod rows;
-mod sheet;
 mod table;
 mod ui;
 
@@ -39,7 +39,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-pub use host::{FolderNotices, Host, Notification, SpecAction, State, install};
+pub use host::{FolderNotices, Host, KeptFile, Notification, SpecAction, State, install};
 pub use project::roles::fill as fill_choices;
 
 /// The Leitstand tab as the layout keeps it (E64, F76).
@@ -61,6 +61,17 @@ impl ide_core::layout::Kind for KeptOrder {
     const NAME: &'static str = "order";
 }
 
+/// A draft's tab as the layout keeps it, by the draft's id (E64, E219).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KeptDraft {
+    /// The draft's id.
+    pub draft: String,
+}
+
+impl ide_core::layout::Kind for KeptDraft {
+    const NAME: &'static str = "draft";
+}
+
 /// Puts the Leitstand panel of `window`'s folder in place.
 pub fn attach(window: Workspace, state: &Rc<State>) {
     if let Some(root) = window.project_root() {
@@ -76,6 +87,18 @@ pub fn window_closed(window: Workspace, state: &State) {
 /// The factory of `root` took a step: every panel and tab of the folder shows it, and the user hears about an order
 /// that began to wait, failed or is ready for acceptance (E175).
 pub fn changed(state: &State, root: &Path) {
+    let panel = state.panels.for_root(root).into_iter().next();
+    if let Some(panel) = panel.filter(|_| host::host().loaded(root)) {
+        let here: Vec<String> = {
+            let mut drafts = state.waiting_drafts.borrow_mut();
+            let (here, rest): (Vec<_>, Vec<_>) = drafts.drain(..).partition(|(folder, _)| folder == root);
+            *drafts = rest;
+            here.into_iter().map(|(_, id)| id).collect()
+        };
+        for id in here {
+            draft::open(&panel.target(), &id);
+        }
+    }
     for panel in state.panels.for_root(root) {
         panel.reload();
     }
@@ -84,6 +107,9 @@ pub fn changed(state: &State, root: &Path) {
     }
     for tab in order::for_root(state, root) {
         tab.reload();
+    }
+    for tab in state.drafts.live().into_iter().filter(|tab| tab.root() == root) {
+        tab.show_state();
     }
     let notices = state
         .notices
@@ -130,20 +156,53 @@ pub fn open_order(window: Workspace, state: &Rc<State>, order: &OrderId) -> bool
         .is_some_and(|panel| order::open(&panel.target(), order))
 }
 
-/// Shows the sheet "Neuer Auftrag" on `window`.
+/// Opens a new order's draft in a tab of `window` (E219).
 pub fn new_order(window: Workspace, state: &Rc<State>) {
     if let Some(panel) = state.panels.of(window) {
-        sheet::show(&panel.target());
+        draft::new(&panel.target(), None);
     }
 }
 
-/// Shows the sheet "Neuer Auftrag" on `window` filled in from an issue (E176); whether the folder has a Leitstand.
-pub fn new_order_from_issue(window: Workspace, state: &Rc<State>, prefill: model::sheet::Prefill) -> bool {
+/// Opens a new order's draft filled in from an issue (E176) in a tab of `window`; whether the folder has a Leitstand.
+pub fn new_order_from_issue(window: Workspace, state: &Rc<State>, prefill: model::draft::Prefill) -> bool {
     let Some(panel) = state.panels.of(window) else {
         return false;
     };
-    sheet::show_prefilled(&panel.target(), Some(prefill));
-    true
+    draft::new(&panel.target(), Some(prefill))
+}
+
+/// Opens the tab of the draft `id` in `window`, or brings it to the front; whether it shows.
+pub fn open_draft(window: Workspace, state: &Rc<State>, id: &str) -> bool {
+    let target = state.panels.of(window).map(|panel| panel.target());
+    if target.as_ref().is_some_and(|target| draft::open(target, id)) {
+        return true;
+    }
+    let Some(root) = window.project_root() else {
+        return false;
+    };
+    if !host::host().loaded(&root) {
+        state.waiting_drafts.borrow_mut().push((root, id.to_string()));
+    }
+    false
+}
+
+/// The draft `draft` of `root` started as the order its `outcome` names, or the words of what kept it back: its tab
+/// gives way to the order's or says why.
+pub fn draft_started(state: &State, root: &Path, draft: &str, outcome: Result<OrderId, Vec<String>>) {
+    let tab = state
+        .drafts
+        .live()
+        .into_iter()
+        .find(|tab| tab.root() == root && tab.id() == draft);
+    match tab {
+        Some(tab) => tab.started(outcome),
+        None => changed(state, root),
+    }
+}
+
+/// The key of the tab of the draft `id`, which the layout keeps (E64).
+pub fn draft_of_tab_key(key: &str) -> Option<&str> {
+    draft::draft_of_key(key)
 }
 
 /// Shows "Software Factory für <Ordner>" on `window`.

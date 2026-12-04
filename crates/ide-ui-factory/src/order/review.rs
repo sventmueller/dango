@@ -1,0 +1,114 @@
+//! The order's diff for acceptance in its tab (E224): by file, each hunk kept or dropped, the reviewer's findings
+//! beside the hunks they are about. At high risk, looking through every file counts as opening the diff (C55), which
+//! "Abnehmen" waits for.
+
+use std::path::{Path, PathBuf};
+
+use ide_factory::{HunkId, InputKind};
+use ide_ui_git::review::{ReviewDiff, ReviewFile, ReviewHunk, ReviewOwner};
+use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker};
+
+use super::OrderTab;
+use crate::host::host;
+use crate::model::detail::{AcceptBlock, Command, Detail};
+
+/// How tall the review stands in the tab, which scrolls itself.
+const HEIGHT: f64 = 480.0;
+
+/// Tells the tab what the user did in the review.
+struct Reviewer {
+    tab: objc2::rc::Weak<OrderTab>,
+}
+
+impl ReviewOwner for Reviewer {
+    fn hunk_toggled(&self, id: &str, accepted: bool) {
+        if let Some(tab) = self.tab.load() {
+            tab.hunk_toggled(id, accepted);
+        }
+    }
+
+    fn file_viewed(&self, path: &Path, viewed: bool) {
+        if let Some(tab) = self.tab.load() {
+            tab.file_viewed(path, viewed);
+        }
+    }
+}
+
+impl OrderTab {
+    /// The review, made the first time it shows.
+    pub(crate) fn review(&self) -> &Retained<ReviewDiff> {
+        self.ivars().review.get_or_init(|| {
+            let mtm = MainThreadMarker::from(self);
+            let review = ReviewDiff::new(
+                mtm,
+                Box::new(Reviewer {
+                    tab: objc2::rc::Weak::from(self),
+                }),
+            );
+            ide_ui_common::util::activate([review.heightAnchor().constraintEqualToConstant(HEIGHT)]);
+            review
+        })
+    }
+
+    /// Shows the order's diff as last read, with what the user dropped and looked through so far.
+    pub(crate) fn show_review(&self, detail: &Detail) {
+        let rejected = self.ivars().rejected.borrow();
+        let viewed = self.ivars().viewed.borrow();
+        let files = host()
+            .review_files(self.root(), self.order())
+            .into_iter()
+            .map(|(diff, ids)| {
+                let path = diff
+                    .new_path
+                    .clone()
+                    .or_else(|| diff.old_path.clone())
+                    .unwrap_or_default();
+                let ranges: Vec<(u32, u32)> = diff.hunks.iter().map(|h| (h.new_start, h.new_count)).collect();
+                let notes = detail.report().hunk_notes(&path.to_string_lossy(), &ranges);
+                let hunks = ids
+                    .into_iter()
+                    .zip(notes)
+                    .map(|(id, notes)| {
+                        let kept = !rejected.contains(&id);
+                        ReviewHunk::new(id.0, kept, notes)
+                    })
+                    .collect();
+                ReviewFile::new(diff, hunks, viewed.contains(&path))
+            })
+            .collect();
+        drop((rejected, viewed));
+        let review = self.review();
+        review.update(files);
+        review.set_enabled(detail.can(Command::Accept));
+    }
+
+    fn hunk_toggled(&self, id: &str, accepted: bool) {
+        let id = HunkId(id.to_string());
+        let mut rejected = self.ivars().rejected.borrow_mut();
+        if accepted {
+            rejected.remove(&id);
+        } else {
+            rejected.insert(id);
+        }
+    }
+
+    /// Marks `path` as looked through, or not; once every file is, at high risk, the factory hears the diff was read.
+    fn file_viewed(&self, path: &Path, viewed: bool) {
+        {
+            let mut seen = self.ivars().viewed.borrow_mut();
+            if viewed {
+                seen.insert(PathBuf::from(path));
+            } else {
+                seen.remove(path);
+            }
+        }
+        let waits = self
+            .detail()
+            .is_some_and(|d| d.accept_block() == Some(AcceptBlock::OpenDiffFirst));
+        if viewed && waits && self.review().all_viewed() {
+            let refused = host().send(self.root(), InputKind::DiffOpened(self.order().clone()));
+            crate::actions::refusals(&self.ivars().target, &refused);
+        }
+    }
+}

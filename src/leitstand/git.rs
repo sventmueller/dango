@@ -586,6 +586,15 @@ pub(super) fn reject_hunks(copy: &Repository, base: &str, hunks: &[ide_factory::
         });
     }
     for (diff, indices) in chosen {
+        // A new file whose every hunk goes is removed: the builder's state stays in the order's commits.
+        if diff.change == ide_git::Change::Added && indices.len() == diff.hunks.len() {
+            ide_factory::kept::remove_file(&copy.root().join(diff.path())).map_err(|error| {
+                ide_git::Error::Unexpected {
+                    what: format!("removing {}: {error}", diff.path().display()),
+                }
+            })?;
+            continue;
+        }
         copy.discard_hunks(diff, &indices)?;
     }
     Ok(())

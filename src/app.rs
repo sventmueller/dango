@@ -263,6 +263,12 @@ impl AppDelegate {
         context
             .leitstand()
             .listen(move |root| ide_ui_factory::changed(&views, root));
+        let welcome = Rc::downgrade(&context);
+        context.leitstand().listen(move |root| {
+            if let Some(cx) = welcome.upgrade() {
+                crate::window::welcome_orders_changed(&cx, root);
+            }
+        });
         ide_ui_agent::own_agent::use_secrets(context.secrets().store());
         crate::ci_panel::use_secrets(context.secrets().store());
         crate::remote::RemoteHost::install(&context, context.leitstand().back(), context.secrets().store());

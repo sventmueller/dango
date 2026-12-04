@@ -27,6 +27,7 @@ mod progress;
 mod refresh;
 mod remote;
 mod reveal;
+pub mod review;
 mod rows;
 #[cfg(feature = "secrets")]
 mod secrets;
@@ -133,6 +134,28 @@ pub fn has_commit(workspace: &(impl AsWorkspace + ?Sized)) -> bool {
     panel::of(workspace).is_some_and(|panel| {
         let state = panel.read();
         state.phase == model::Phase::Ready && state.branch.commit.is_some()
+    })
+}
+
+/// What a workspace's Git panel last read of its repository, for a page that sums the workspace up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summary {
+    /// The branch HEAD is on; `None` when HEAD is detached.
+    pub branch: Option<String>,
+    /// How many files differ from HEAD in the index or the working tree.
+    pub changed: usize,
+    /// Commits ahead of and behind the upstream; `None` without one.
+    pub ahead_behind: Option<(u32, u32)>,
+}
+
+/// What the workspace's Git panel last read, once it read a repository.
+pub fn summary(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option<Summary> {
+    let panel = state.panels.of(workspace.as_workspace())?;
+    let read = panel.read();
+    (read.phase == model::Phase::Ready).then(|| Summary {
+        branch: read.branch.head.clone(),
+        changed: read.model.changed_files(),
+        ahead_behind: read.branch.ahead_behind,
     })
 }
 

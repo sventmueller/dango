@@ -39,7 +39,13 @@ impl Probe<'_> {
     /// The point size of the composer's text and the height of the timeline's last row, once laid out.
     pub fn text_size_seen(&self) -> (f64, f64) {
         self.tab().timeline.settle();
-        let font = self.tab().composer.text.font().map_or(0.0, |font| font.pointSize());
+        let font = self
+            .tab()
+            .composer
+            .field
+            .text_view
+            .font()
+            .map_or(0.0, |font| font.pointSize());
         let last = self.tab().timeline.count().checked_sub(1);
         (font, last.map_or(0.0, |row| self.tab().timeline.row_height(row)))
     }

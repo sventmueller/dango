@@ -1,0 +1,271 @@
+//! The drafts of orders (E219): each in a folder of its own under the project's `drafts`, with `draft.json` and the
+//! copies of the files it brings from outside the project, so a restart finds it again (E64); and the start, which
+//! freezes the files with their hash, checks text files for secrets with the rules of the user's working copy (E163),
+//! copies the outside files to the order's folder, which its agents read, and hands the order to its factory.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use ide_factory::OrderId;
+use ide_factory::kept::{self, Source};
+use ide_factory::options::{Attachment, OptionProblem};
+use ide_ui_factory::KeptFile;
+use ide_ui_factory::model::draft::{Draft, DraftFile};
+use sha2::{Digest, Sha256};
+
+use super::{Delivery, Leitstand, store};
+use crate::context::AppContext;
+
+const DRAFT_FILE: &str = "draft.json";
+
+/// The folder of the draft `id`.
+fn folder(project: &Path, id: &str) -> PathBuf {
+    store::drafts(project).join(id)
+}
+
+/// Every draft of the project, oldest first; a draft whose file cannot be read is left where it is.
+pub(super) fn read(project: &Path) -> Vec<Draft> {
+    let mut drafts: Vec<Draft> = kept::read_each(&store::drafts(project), DRAFT_FILE)
+        .into_iter()
+        .filter_map(|bytes| serde_json::from_slice::<Draft>(&bytes).ok())
+        .collect();
+    drafts.sort_by(|a, b| (a.created(), a.id()).cmp(&(b.created(), b.id())));
+    drafts
+}
+
+fn write(project: &Path, draft: &Draft) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(draft).map_err(std::io::Error::other)?;
+    kept::write_in(&folder(project, draft.id()), DRAFT_FILE, &bytes)
+}
+
+/// Copies `source` into the folder of draft `id`; the copy's path.
+pub(super) fn keep(project: &Path, id: &str, source: &KeptFile) -> std::io::Result<PathBuf> {
+    let dir = folder(project, id);
+    match source {
+        KeptFile::File(path) => {
+            let name = path
+                .file_name()
+                .map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned());
+            kept::put(&dir, &name, Source::Copy(path))
+        }
+        KeptFile::Picture(name, bytes) => kept::put(&dir, name, Source::Bytes(bytes)),
+    }
+}
+
+/// Removes the draft `id` with its copies; what is missing already is no error.
+fn remove(project: &Path, id: &str) {
+    if let Err(error) = kept::remove_dir(&folder(project, id)) {
+        ide_core::diag::report("discarding a draft", error);
+    }
+}
+
+/// How a text is checked for secrets; `None` where nothing could check it, which keeps a text from going along.
+pub(super) type Scan<'a> = &'a dyn Fn(&str) -> Option<bool>;
+
+/// The files of `draft` frozen for `order` of the project at `root`: each with its hash, the outside ones copied to
+/// the order's folder in `project`; or what keeps the order from starting, such as a text file that holds a secret.
+pub(super) fn freeze(
+    root: &Path,
+    project: &Path,
+    order: &OrderId,
+    draft: &Draft,
+    scan: Scan<'_>,
+) -> Result<Vec<Attachment>, Vec<OptionProblem>> {
+    let mut problems = Vec::new();
+    let mut frozen = Vec::new();
+    for file in draft.files() {
+        let disk = file.on_disk(root);
+        let Ok(bytes) = kept::read(&disk) else {
+            problems.push(OptionProblem::MissingAttachment { path: file.name() });
+            continue;
+        };
+        if let Ok(text) = std::str::from_utf8(&bytes) {
+            match scan(text) {
+                Some(false) => {}
+                Some(true) => {
+                    problems.push(OptionProblem::SecretInAttachment { path: file.name() });
+                    continue;
+                }
+                None => {
+                    problems.push(OptionProblem::UncheckedAttachment { path: file.name() });
+                    continue;
+                }
+            }
+        }
+        let sha256: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        frozen.push(match file {
+            DraftFile::Project { path } => Attachment {
+                path: path.clone(),
+                in_project: true,
+                sha256,
+            },
+            DraftFile::Copy { .. } => {
+                match kept::put(&store::attachments(project, order), &file.name(), Source::Bytes(&bytes)) {
+                    Ok(target) => Attachment {
+                        path: target.to_string_lossy().into_owned(),
+                        in_project: false,
+                        sha256,
+                    },
+                    Err(error) => {
+                        ide_core::diag::report("copying an order's attachment", error);
+                        problems.push(OptionProblem::MissingAttachment { path: file.name() });
+                        continue;
+                    }
+                }
+            }
+        });
+    }
+    if problems.is_empty() {
+        Ok(frozen)
+    } else {
+        let _ = kept::remove_dir(&store::attachments(project, order));
+        Err(problems)
+    }
+}
+
+/// The gitleaks rules of the user's working copy at `root`.
+fn rules(root: &Path) -> ide_git::FrozenRules {
+    let file = |name: &str| Some(root.join(name)).filter(|path| path.is_file());
+    ide_git::FrozenRules {
+        config: file(".gitleaks.toml"),
+        ignore: file(".gitleaksignore"),
+    }
+}
+
+/// The drafts of `root`, oldest first.
+pub(crate) fn drafts(leitstand: &Leitstand, root: &Path) -> Vec<Draft> {
+    leitstand
+        .folders
+        .borrow()
+        .get(root)
+        .map(|f| f.drafts.clone())
+        .unwrap_or_default()
+}
+
+/// Keeps `draft` as it reads now, on disk too.
+pub(crate) fn save_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
+    let (project, listed) = {
+        let mut folders = leitstand.folders.borrow_mut();
+        let Some(folder) = folders.get_mut(root) else { return };
+        let listed = match folder.drafts.iter_mut().find(|d| d.id() == draft.id()) {
+            Some(kept) => std::mem::replace(kept, draft.clone()).label() != draft.label(),
+            None => {
+                folder.drafts.push(draft.clone());
+                true
+            }
+        };
+        (folder.project.clone(), listed)
+    };
+    let queued = ide_core::lane::DISK.try_run(move || {
+        if let Err(error) = write(&project, &draft) {
+            ide_core::diag::report("keeping a draft", error);
+        }
+    });
+    if queued.is_err() {
+        ide_core::diag::report("keeping a draft", "the disk lane took no more work");
+    }
+    if listed {
+        leitstand.changed(root);
+    }
+}
+
+/// A new draft's id for `root`.
+pub(crate) fn draft_id(leitstand: &Leitstand, root: &Path) -> String {
+    let taken: Vec<String> = drafts(leitstand, root).iter().map(|d| d.id().to_string()).collect();
+    let mut n = leitstand.clock.now().wall;
+    while taken.contains(&format!("d-{n}")) {
+        n += 1;
+    }
+    format!("d-{n}")
+}
+
+/// Copies `source` into the folder of draft `id` of `root`; the copy's path. A dropped file is copied at once, so
+/// the draft holds what the user saw when they dropped it.
+pub(crate) fn keep_file(leitstand: &Leitstand, root: &Path, id: &str, source: &KeptFile) -> Option<PathBuf> {
+    let project = leitstand.folders.borrow().get(root)?.project.clone();
+    keep(&project, id, source)
+        .map_err(|error| ide_core::diag::report("copying a file into a draft", error))
+        .ok()
+}
+
+/// Throws the draft `id` of `root` away with its copies.
+pub(crate) fn discard_draft(leitstand: &Leitstand, root: &Path, id: &str) {
+    let project = {
+        let mut folders = leitstand.folders.borrow_mut();
+        let Some(folder) = folders.get_mut(root) else { return };
+        folder.drafts.retain(|d| d.id() != id);
+        folder.project.clone()
+    };
+    let id = id.to_string();
+    let queued = ide_core::lane::DISK.try_run(move || remove(&project, &id));
+    if queued.is_err() {
+        ide_core::diag::report("discarding a draft", "the disk lane took no more work");
+    }
+    leitstand.changed(root);
+}
+
+/// Starts `draft` of `root` as an order: freezes its files on the disk lane, then hands the order to the factory
+/// and drops the draft; the draft's tab hears the outcome through `ide_ui_factory::draft_started`.
+pub(crate) fn start_draft(leitstand: &Leitstand, root: &Path, draft: Draft) {
+    let Some(project) = leitstand.folders.borrow().get(root).map(|f| f.project.clone()) else {
+        return;
+    };
+    let order = leitstand.order_id(root);
+    let back = leitstand.back();
+    let root = root.to_path_buf();
+    leitstand.with_environment(move |login| {
+        let queued = ide_core::lane::DISK.try_run(move || {
+            let git = ide_git::Git::new(ide_process::Supervisor::global(), login.to_vec());
+            let rules = rules(&root);
+            let scan = |text: &str| match git.scan_text_frozen(text, &rules) {
+                Ok(ide_git::SecretScan::Found(_)) => Some(true),
+                Ok(ide_git::SecretScan::Clean) => Some(false),
+                Ok(ide_git::SecretScan::NotInstalled) | Err(_) => None,
+            };
+            let frozen = freeze(&root, &project, &order, &draft, &scan);
+            back.deliver(Delivery::DraftFrozen(Box::new((root, draft, order, frozen))));
+        });
+        if queued.is_err() {
+            ide_core::diag::report("starting a draft", "the disk lane took no more work");
+        }
+    });
+}
+
+/// The files of a draft are frozen, or what kept them back: the order starts and the draft goes, or the draft
+/// stays and its tab says why.
+pub(super) fn draft_frozen(leitstand: &Leitstand, cx: &Rc<AppContext>, frozen: (PathBuf, Draft, OrderId, Frozen)) {
+    let (root, draft, order, frozen) = frozen;
+    let outcome = match frozen {
+        Ok(attachments) => {
+            let context = draft_context(leitstand, &root);
+            let new = draft.order(&context, attachments);
+            leitstand.new_order_as(&root, order.clone(), new);
+            discard_draft(leitstand, &root, draft.id());
+            Ok(order)
+        }
+        Err(problems) => Err(ide_ui_factory::model::draft::start_problems(&problems)),
+    };
+    ide_ui_factory::draft_started(cx.factory_ui(), &root, draft.id(), outcome);
+}
+
+/// What a draft of `root` checks against (E185, E227): the stage, the folder's rules, what the app last found of
+/// each path and whether the folder still needs its setup. Whether the working copy has uncommitted changes is read when the order comes in.
+pub(crate) fn draft_context(leitstand: &Leitstand, root: &Path) -> ide_ui_factory::model::draft::DraftContext {
+    let folders = leitstand.folders.borrow();
+    let (stage, rules, agents) = folders.get(root).map_or_else(Default::default, |f| {
+        (
+            super::rules::stage(&f.factory),
+            f.factory.rules().clone(),
+            f.agents.clone(),
+        )
+    });
+    let setup = folders.contains_key(root) && !rules.gates_confirmed();
+    ide_ui_factory::model::draft::DraftContext::new(stage, rules, false, agents).with_setup(setup)
+}
+
+/// The frozen files of a draft, or what keeps it from starting.
+pub(super) type Frozen = Result<Vec<Attachment>, Vec<OptionProblem>>;
+
+#[cfg(test)]
+#[path = "drafts_tests.rs"]
+mod tests;

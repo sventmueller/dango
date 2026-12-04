@@ -145,7 +145,12 @@ fn command_card(
         parts.push(io_box(ctx, id, command, output.as_deref(), call));
     }
     let mut actions: Vec<Retained<NSView>> = Vec::new();
-    if call.status == ToolStatus::InProgress && !background && call.background_task.is_none() && !ctx.nested {
+    if ctx.backgrounds
+        && call.status == ToolStatus::InProgress
+        && !background
+        && call.background_task.is_none()
+        && !ctx.nested
+    {
         actions.push(ui::view(&ui::link(
             mtm,
             t("Im Hintergrund ausführen"),

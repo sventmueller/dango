@@ -21,13 +21,14 @@ use serde::{Deserialize, Serialize};
 use splat_i18n::{t, tf};
 
 use crate::context::{AppContext, app};
-use crate::util::{main_after, main_on_run_loop};
+use crate::util::main_after;
 use crate::window::layout::Document;
 use crate::window::{TabId, WindowController};
 
 /// How long the record waits after a change, so that a burst of changes writes it once.
 const SETTLE: Duration = Duration::from_secs(1);
 
+mod later;
 mod stored;
 
 /// What a window shows, as the next launch puts it back.
@@ -61,6 +62,8 @@ pub(crate) use ide_restore::SavedDocument as TabRecord;
 pub(crate) struct Saving {
     write_pending: Cell<bool>,
     quitting: Cell<bool>,
+    /// Whether a launch is still putting workspaces back, before which the record of the last run stays.
+    restoring: Cell<bool>,
 }
 
 /// The app quits: what it wrote down last stays, as the terminals and agents that end now change their tabs.
@@ -88,7 +91,7 @@ pub(crate) fn changed() {
 
 /// Writes down what the windows show now, and each folder's panels.
 pub(crate) fn remember(cx: &AppContext) {
-    if cx.session().quitting.get() {
+    if cx.session().quitting.get() || cx.session().restoring.get() {
         return;
     }
     crate::window::save_layouts(cx);
@@ -101,6 +104,10 @@ impl Saving {
     /// Whether the app quits, after which nothing more is written down.
     pub(crate) fn is_quitting(&self) -> bool {
         self.quitting.get()
+    }
+
+    fn set_restoring(&self, restoring: bool) {
+        self.restoring.set(restoring);
     }
 
     /// Runs `write` on the disk lane after the writes queued before it, or here when the lane is full; a failure is
@@ -165,26 +172,42 @@ pub(crate) fn restore(cx: &Rc<AppContext>, mtm: MainThreadMarker) -> usize {
     };
     // Workspaces that did not show come back off screen, in their groups, while workspaces are on (E202).
     let grouping = crate::window::workspaces::enabled();
+    let fronts = if grouping {
+        later::fronts(&windows)
+    } else {
+        HashSet::new()
+    };
     let mut members = Vec::new();
-    for window in &windows {
-        let hidden = grouping && window.group.is_some() && !window.shown;
-        let controller = restore.window(cx, mtm, window, hidden);
-        if grouping && let Some(group) = window.group {
-            members.push(crate::window::workspaces::Restored {
-                group,
-                shown: window.shown,
-                name: window.name.clone(),
-                controller,
-            });
+    let mut waiting = later::Waiting::default();
+    for (index, window) in windows.iter().enumerate() {
+        let Some(group) = window.group.filter(|_| grouping) else {
+            restore.window(cx, mtm, window, false);
+            continue;
+        };
+        if !fronts.contains(&index) {
+            waiting.wait(index);
+            continue;
         }
+        let controller = restore.window(cx, mtm, window, false);
+        waiting.front(group, index, controller.clone(), window.name.clone());
+        members.push(crate::window::workspaces::Restored {
+            group,
+            shown: window.shown,
+            name: window.name.clone(),
+            controller,
+        });
     }
     crate::window::workspaces::put_back(cx, members);
-    drop(remotes);
-    if !restore.files.is_empty() {
-        let files = restore.files;
-        main_on_run_loop(move || crate::editor::check_recovered(&files));
-    }
-    windows.len()
+    let count = windows.len();
+    let later = later::Later {
+        cx: Rc::clone(cx),
+        restore,
+        windows,
+        waiting,
+        remotes,
+    };
+    later::start(later, mtm);
+    count
 }
 
 /// The machines of the remote workspaces of `records`, connecting, if the windows come back; else the records forget

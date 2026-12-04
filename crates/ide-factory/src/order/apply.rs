@@ -33,7 +33,12 @@ impl Order {
                 self.ops.insert(op.clone(), action.clone());
                 self.bump_op(op);
             }
-            Event::Finished { op, result } => self.finish(op, result),
+            Event::Finished { op, result } => {
+                if let OpResult::TakenOver { commit } = result {
+                    self.family.land(commit, at);
+                }
+                self.finish(op, result);
+            }
             Event::Dropped { op } => {
                 self.ops.remove(op);
             }
@@ -87,6 +92,12 @@ impl Order {
                 self.options.issue = Some(origin.clone());
                 self.issue_update = None;
             }
+            Event::Clarifying { .. }
+            | Event::Clarified { .. }
+            | Event::SplitProposed { .. }
+            | Event::SplitRefused { .. }
+            | Event::SplitApproved { .. }
+            | Event::DependencyDropped { .. } => self.apply_split(&entry.event),
             Event::SessionStarted { .. }
             | Event::SessionFailed { .. }
             | Event::SessionEnded { .. }
@@ -248,6 +259,7 @@ impl Order {
             Event::Specified { markdown, risk } => {
                 self.spec = Some(markdown.clone());
                 self.spec_risk = *risk;
+                self.family.drop_proposal();
             }
             Event::Approved => self.approved = true,
             Event::Commented { role, text } => {
@@ -273,6 +285,22 @@ impl Order {
             Event::ByHand => {
                 self.by_hand = true;
                 self.deviate(Deviation::ByHand);
+            }
+            _ => {}
+        }
+    }
+
+    fn apply_split(&mut self, event: &Event) {
+        if self.family.apply(event) {
+            self.spec = None;
+            self.spec_risk = None;
+        }
+        match event {
+            Event::SplitApproved { .. } => self.approved = true,
+            Event::DependencyDropped { order } => {
+                if let Some(part) = &mut self.options.part {
+                    part.after.retain(|after| after != order);
+                }
             }
             _ => {}
         }
@@ -325,11 +353,7 @@ impl Order {
     }
 
     fn set_condition(&mut self, condition: Condition, at: Stamp) {
-        if condition.waits() {
-            self.waiting_since.get_or_insert(at);
-        } else if let Some(since) = self.waiting_since.take() {
-            self.waited_ms += at.wall.saturating_sub(since.wall);
-        }
+        self.waited.set(condition.waits(), at);
         if condition == Condition::Running {
             self.retry_due = None;
         }

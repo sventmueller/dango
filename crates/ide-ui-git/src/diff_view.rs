@@ -1,5 +1,5 @@
 //! The views of the diff tab: a header, a table of lines with both line numbers, a marker and the text, and hunk
-//! headers with their buttons.
+//! headers with their buttons. The review shares the table and its line cells.
 
 use std::path::Path;
 
@@ -134,64 +134,19 @@ fn shown_chars(line: &Line) -> usize {
     chars
 }
 
-pub(crate) struct Ui {
-    pub(crate) table: Retained<NSTableView>,
-    text_column: Retained<NSTableColumn>,
-    notice: Retained<NSTextField>,
-    message: Retained<NSTextField>,
+/// The fonts and the cells of a diff's lines, as the diff tab and the review show them.
+pub(crate) struct LineCells {
     font: Retained<NSFont>,
     number_font: Retained<NSFont>,
 }
 
-impl Ui {
-    pub(crate) fn new(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Ui {
-        let size = crate::host::host().diff_font_size();
+impl LineCells {
+    pub(crate) fn new() -> LineCells {
+        let size = crate::host::installed().map_or(ide_ui_common::style::CODE, |host| host.diff_font_size());
         let regular = ide_ui_common::constant!(objc2_app_kit::NSFontWeightRegular);
-        let font = NSFont::monospacedSystemFontOfSize_weight(size, regular);
-        let number_font = NSFont::monospacedDigitSystemFontOfSize_weight((size - 1.0).max(9.0), regular);
-        let header = header(mtm, tab, path, side);
-        let message = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        message.setTextColor(Some(&NSColor::systemRedColor()));
-        message.setHidden(true);
-        let line = NSBox::new(mtm);
-        line.setBoxType(NSBoxType::Separator);
-        let (scroll, table, text_column) = table(mtm, tab, path);
-        let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
-        notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        notice.setAlignment(NSTextAlignment::Center);
-        notice.setPreferredMaxLayoutWidth(360.0);
-        notice.setHidden(true);
-        let stack = NSStackView::new(mtm);
-        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-        stack.setAlignment(NSLayoutAttribute::Leading);
-        stack.setSpacing(ide_ui_common::style::space::NONE);
-        stack.setEdgeInsets(NSEdgeInsets {
-            top: 0.0,
-            left: 0.0,
-            bottom: 0.0,
-            right: 0.0,
-        });
-        for (view, inset) in [
-            (&*header as &NSView, 12.0),
-            (&message, 12.0),
-            (&line, 0.0),
-            (&scroll, 0.0),
-        ] {
-            stack.addArrangedSubview(view);
-            pin_sides(view, &stack, inset);
-        }
-        scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
-        tab.addSubview(&stack);
-        ide_ui_common::util::pin_edges(&stack, tab);
-        tab.addSubview(&notice);
-        center_in(&notice, &scroll);
-        Ui {
-            table,
-            text_column,
-            notice,
-            message,
-            font,
-            number_font,
+        LineCells {
+            font: NSFont::monospacedSystemFontOfSize_weight(size, regular),
+            number_font: NSFont::monospacedDigitSystemFontOfSize_weight((size - 1.0).max(9.0), regular),
         }
     }
 
@@ -199,35 +154,19 @@ impl Ui {
         (self.font.ascender() - self.font.descender() + self.font.leading()).ceil() + 3.0
     }
 
-    pub(crate) fn show_message(&self, message: Option<&str>) {
-        self.message.setStringValue(&ns(message.unwrap_or("")));
-        self.message.setHidden(message.is_none());
-    }
-
-    pub(crate) fn show_notice(&self, notice: Option<&str>) {
-        self.notice.setStringValue(&ns(notice.unwrap_or("")));
-        self.notice.setHidden(notice.is_none());
-    }
-
-    /// Makes the text column as wide as the longest line, so long lines scroll sideways instead of being cut.
-    pub(crate) fn fit_text_column(&self, diff: Option<&FileDiff>) {
-        let longest = diff
-            .into_iter()
-            .flat_map(|d| d.hunks.iter())
-            .flat_map(|h| h.lines.iter())
-            .map(shown_chars)
-            .max()
-            .unwrap_or(0);
+    /// Makes `column` as wide as the longest of `lines`, so long lines scroll sideways instead of being cut.
+    pub(crate) fn fit<'a>(&self, column: &NSTableColumn, lines: impl Iterator<Item = &'a Line>) {
+        let longest = lines.map(shown_chars).max().unwrap_or(0);
         let chars = u32::try_from(longest).unwrap_or(u32::MAX);
         let width = f64::from(chars) * self.font.maximumAdvancement().width + 24.0;
-        self.text_column.setMinWidth(width.max(200.0));
-        if self.text_column.width() < width {
-            self.text_column.setWidth(width);
+        column.setMinWidth(width.max(200.0));
+        if column.width() < width {
+            column.setWidth(width);
         }
     }
 
     /// The cell of `column` for `line`, reusing one the table keeps.
-    pub(crate) fn line_cell(&self, table: &NSTableView, column: &str, line: &Line) -> Retained<NSView> {
+    pub(crate) fn cell(&self, table: &NSTableView, column: &str, line: &Line) -> Retained<NSView> {
         let mtm = table.mtm();
         // SAFETY: The identifier names cells this function made, which are plain labels; no owner is involved.
         let reused = unsafe { table.makeViewWithIdentifier_owner(&ns(column), None) };
@@ -282,6 +221,97 @@ impl Ui {
     }
 }
 
+pub(crate) struct Ui {
+    pub(crate) table: Retained<NSTableView>,
+    text_column: Retained<NSTableColumn>,
+    notice: Retained<NSTextField>,
+    message: Retained<NSTextField>,
+    cells: LineCells,
+}
+
+impl Ui {
+    pub(crate) fn new(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Ui {
+        let header = header(mtm, tab, path, side);
+        let message = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        message.setTextColor(Some(&NSColor::systemRedColor()));
+        message.setHidden(true);
+        let line = NSBox::new(mtm);
+        line.setBoxType(NSBoxType::Separator);
+        let (scroll, table, text_column) = line_table(mtm, &tf("Unterschiede in {}", &[&path.display().to_string()]));
+        table.setFloatsGroupRows(true);
+        table.setAllowsMultipleSelection(true);
+        // SAFETY: The table holds its data source and delegate weakly; the tab owns the table, so it outlives neither.
+        unsafe {
+            table.setDataSource(Some(ProtocolObject::from_ref(tab)));
+            table.setDelegate(Some(ProtocolObject::from_ref(tab)));
+        }
+        let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
+        notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        notice.setAlignment(NSTextAlignment::Center);
+        notice.setPreferredMaxLayoutWidth(360.0);
+        notice.setHidden(true);
+        let stack = NSStackView::new(mtm);
+        stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
+        stack.setAlignment(NSLayoutAttribute::Leading);
+        stack.setSpacing(ide_ui_common::style::space::NONE);
+        stack.setEdgeInsets(NSEdgeInsets {
+            top: 0.0,
+            left: 0.0,
+            bottom: 0.0,
+            right: 0.0,
+        });
+        for (view, inset) in [
+            (&*header as &NSView, 12.0),
+            (&message, 12.0),
+            (&line, 0.0),
+            (&scroll, 0.0),
+        ] {
+            stack.addArrangedSubview(view);
+            pin_sides(view, &stack, inset);
+        }
+        scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
+        tab.addSubview(&stack);
+        ide_ui_common::util::pin_edges(&stack, tab);
+        tab.addSubview(&notice);
+        center_in(&notice, &scroll);
+        Ui {
+            table,
+            text_column,
+            notice,
+            message,
+            cells: LineCells::new(),
+        }
+    }
+
+    pub(crate) fn line_height(&self) -> f64 {
+        self.cells.line_height()
+    }
+
+    pub(crate) fn show_message(&self, message: Option<&str>) {
+        self.message.setStringValue(&ns(message.unwrap_or("")));
+        self.message.setHidden(message.is_none());
+    }
+
+    pub(crate) fn show_notice(&self, notice: Option<&str>) {
+        self.notice.setStringValue(&ns(notice.unwrap_or("")));
+        self.notice.setHidden(notice.is_none());
+    }
+
+    /// Makes the text column as wide as the longest line, so long lines scroll sideways instead of being cut.
+    pub(crate) fn fit_text_column(&self, diff: Option<&FileDiff>) {
+        let lines = diff
+            .into_iter()
+            .flat_map(|d| d.hunks.iter())
+            .flat_map(|h| h.lines.iter());
+        self.cells.fit(&self.text_column, lines);
+    }
+
+    /// The cell of `column` for `line`, reusing one the table keeps.
+    pub(crate) fn line_cell(&self, table: &NSTableView, column: &str, line: &Line) -> Retained<NSView> {
+        self.cells.cell(table, column, line)
+    }
+}
+
 fn header(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Retained<NSStackView> {
     let title = label(mtm, &path.display().to_string());
     title.setFont(Some(&NSFont::boldSystemFontOfSize(NSFont::systemFontSize())));
@@ -308,10 +338,11 @@ fn header(mtm: MainThreadMarker, tab: &DiffTab, path: &Path, side: &str) -> Reta
     row
 }
 
-fn table(
+/// A scrolling table of diff lines in the columns [`LineCells`] fills, labelled `label` for VoiceOver; the caller gives
+/// it its data source and delegate.
+pub(crate) fn line_table(
     mtm: MainThreadMarker,
-    tab: &DiffTab,
-    path: &Path,
+    label: &str,
 ) -> (Retained<NSScrollView>, Retained<NSTableView>, Retained<NSTableColumn>) {
     let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
     let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), frame);
@@ -339,16 +370,9 @@ fn table(
     table.setStyle(NSTableViewStyle::Plain);
     table.setIntercellSpacing(NSSize::new(4.0, 0.0));
     table.setGridStyleMask(NSTableViewGridLineStyle::empty());
-    table.setFloatsGroupRows(true);
-    table.setAllowsMultipleSelection(true);
     table.setColumnAutoresizingStyle(NSTableViewColumnAutoresizingStyle::LastColumnOnlyAutoresizingStyle);
     table.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
-    table.setAccessibilityLabel(Some(&ns(&tf("Unterschiede in {}", &[&path.display().to_string()]))));
-    // SAFETY: The table holds its data source and delegate weakly; the tab owns the table, so it outlives neither.
-    unsafe {
-        table.setDataSource(Some(ProtocolObject::from_ref(tab)));
-        table.setDelegate(Some(ProtocolObject::from_ref(tab)));
-    }
+    table.setAccessibilityLabel(Some(&ns(label)));
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setHasHorizontalScroller(true);
@@ -406,9 +430,15 @@ pub(crate) fn hunk_header(
             }
         }
     }
-    let Some(hunk) = diff.hunks.get(index) else {
-        return row.into_super();
-    };
+    if let Some(title) = hunk_title_label(mtm, diff, index) {
+        row.addArrangedSubview(&title);
+    }
+    row.into_super()
+}
+
+/// The `@@` line of the hunk at `index`, which VoiceOver reads in words.
+pub(crate) fn hunk_title_label(mtm: MainThreadMarker, diff: &FileDiff, index: usize) -> Option<Retained<NSTextField>> {
+    let hunk = diff.hunks.get(index)?;
     let title = label(mtm, &hunk_title(hunk));
     title.setFont(Some(&NSFont::monospacedSystemFontOfSize_weight(
         NSFont::smallSystemFontSize(),
@@ -425,8 +455,7 @@ pub(crate) fn hunk_header(
         ],
     );
     ide_ui_common::util::set_label(&title, Some(&spoken));
-    row.addArrangedSubview(&title);
-    row.into_super()
+    Some(title)
 }
 
 fn button(mtm: MainThreadMarker, tab: &DiffTab, title: &str, action: Sel, tag: isize) -> Retained<NSButton> {

@@ -61,6 +61,17 @@ impl Condition {
     }
 }
 
+/// What a request asks, as the user reads it (E221).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asked {
+    /// The questions, or the input of the tool the agent wants to use.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// The tool, for a permission; none for a question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+}
+
 /// Why an order waits for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
@@ -73,6 +84,9 @@ pub enum WaitReason {
     Question {
         /// The request.
         request: RequestId,
+        /// What it asks; empty in logs written before the factory kept it.
+        #[serde(default)]
+        asked: Asked,
     },
     /// The user cancelled the turn (E189).
     CancelledTurn,
@@ -112,6 +126,32 @@ pub enum WaitReason {
         /// Why.
         blocker: TakeOverBlocker,
     },
+    /// The planner asks before it writes the specification (E221); answered by [`crate::InputKind::AnswerQuestions`].
+    Clarification {
+        /// The questions, at most [`crate::split::MAX_QUESTIONS`].
+        questions: Vec<String>,
+    },
+    /// G1: the planner's split waits for approval (E222); the parts are [`crate::Order::proposed_split`].
+    SplitApproval,
+    /// A sub-order this one builds on stopped (E222); it goes on once that one does, or without it on the user's word.
+    PredecessorStopped {
+        /// The predecessor.
+        order: crate::ids::OrderId,
+        /// How it stopped.
+        stop: PredecessorStop,
+    },
+}
+
+/// How a sub-order's predecessor stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PredecessorStop {
+    /// A station of it failed.
+    Failed,
+    /// The user aborted it.
+    Aborted,
+    /// The user kept its branch instead of taking it over (E177), so the base never gets it.
+    BranchKept,
 }
 
 /// What keeps a take-over from going ahead.

@@ -107,7 +107,7 @@ pub(crate) fn run(target: &Target, detail: &Detail, command: Command, rejected: 
         Command::ChangeCriteria => ask_text(
             target,
             &tf("Kriterien von „{}“ ändern", &[detail.title()]),
-            t("Ein Kriterium je Zeile. Die Änderung macht den Nachweis ungültig und geht an Builder und Prüfer."),
+            t("Ein Kriterium je Zeile. Die Änderung macht den Prüfbericht ungültig und geht an Builder und Prüfer."),
             t("Ändern"),
             detail.criteria_text(),
             move |target, text| send(target, InputKind::ChangeCriteria(id, text)),
@@ -191,7 +191,7 @@ fn confirm_rejected(target: &Target, input: InputKind) {
     let target = target.clone();
     Alert::new(window.mtm(), &tf("{} Abschnitte verwerfen und den Rest abnehmen?", &[&count.to_string()]))
         .informative(t(
-            "Aus den übrigen Abschnitten entsteht ein neuer Stand. Gates und Prüfer laufen für ihn erneut, danach schließt die Abnahme für genau diesen Stand ab.",
+            "Aus den übrigen Abschnitten entsteht ein neuer Stand. Prüfschritte und Prüfer laufen für ihn erneut, danach schließt die Abnahme für genau diesen Stand ab.",
         ))
         .button(t("Verwerfen und abnehmen"), Role::Destructive)
         .button(t("Abbrechen"), Role::CancelOnReturn)
@@ -209,7 +209,7 @@ fn abort(target: &Target, detail: &Detail) {
     Alert::new(window.mtm(), &tf("„{}“ abbrechen?", &[detail.title()]))
         .warning()
         .informative(t(
-            "Der Worktree des Auftrags wird entfernt, mit allem, was noch nicht übernommen ist. Protokoll und Nachweis bleiben.",
+            "Der Worktree des Auftrags wird entfernt, mit allem, was noch nicht übernommen ist. Protokoll und Prüfbericht bleiben.",
         ))
         .button(t("Auftrag abbrechen"), Role::Destructive)
         .button(t("Abbrechen"), Role::CancelOnReturn)
@@ -227,7 +227,7 @@ fn delete(target: &Target, detail: &Detail) {
     Alert::new(window.mtm(), &tf("„{}“ löschen?", &[detail.title()]))
         .warning()
         .informative(t(
-            "Protokoll, Nachweis und die gesicherten Berichte des Auftrags werden gelöscht, und er verschwindet aus der Software Factory. Übernommener Code bleibt.",
+            "Protokoll, Prüfbericht und die gesicherten Berichte des Auftrags werden gelöscht, und er verschwindet aus der Software Factory. Übernommener Code bleibt.",
         ))
         .button(t("Auftrag löschen"), Role::Destructive)
         .button(t("Abbrechen"), Role::CancelOnReturn)

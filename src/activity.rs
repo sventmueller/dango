@@ -118,6 +118,6 @@ fn role(role: ide_factory::Role) -> &'static str {
         ide_factory::Role::Planner => t("Planer"),
         ide_factory::Role::Builder => t("Builder"),
         ide_factory::Role::Reviewer => t("Prüfer"),
-        ide_factory::Role::Scout => t("Späher"),
+        ide_factory::Role::Scout => t("Helfer"),
     }
 }

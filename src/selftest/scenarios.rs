@@ -38,7 +38,7 @@ pub(crate) struct Scenario {
 }
 
 /// The scenarios that run with workspaces on, as a new user has them; every other one runs with them off (E202).
-pub(crate) const WITH_WORKSPACES: [&str; 8] = [
+pub(crate) const WITH_WORKSPACES: [&str; 10] = [
     "memory",
     "probe",
     "remote",
@@ -47,6 +47,8 @@ pub(crate) const WITH_WORKSPACES: [&str; 8] = [
     "workspaces",
     "workspaces-restore",
     "workspaces-full-screen",
+    "workspaces-welcome",
+    "workspaces-welcome-rtl",
 ];
 
 const SHORT: Duration = Duration::from_secs(120);
@@ -182,6 +184,13 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         alone: true,
         ..plain("workspaces-full-screen", workspaces_full_screen::run)
     },
+    plain("workspaces-welcome", workspaces_welcome::run),
+    with_arguments(
+        "workspaces-welcome-rtl",
+        workspaces_welcome::run,
+        SHORT,
+        &["-AppleLanguages", "(ar)", "-AppleTextDirection", "YES"],
+    ),
     // Only against a machine `IDE_REMOTE_TARGET` names, which the runner never has by itself (E218); the second launch
     // may install vtsls with npm.
     Scenario {
@@ -247,9 +256,22 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     limited("leitstand-hunks", leitstand::hunks::run, GIT),
     limited("leitstand-intake", leitstand::intake::run, GIT),
     limited("leitstand-setup", leitstand::setup::run, GIT),
+    limited("leitstand-trial", leitstand::trial::run, GIT),
+    limited("leitstand-review", leitstand::review::run, GIT),
+    limited("leitstand-split", leitstand::split::run, GIT),
+    with_arguments(
+        "leitstand-split-rtl",
+        leitstand::split::run,
+        GIT,
+        &["-AppleLanguages", "(ar)", "-AppleTextDirection", "YES"],
+    ),
     Scenario {
         limit: GIT,
         ..launched("leitstand-pause", leitstand::pause::run, Launches::Quit)
+    },
+    Scenario {
+        limit: GIT,
+        ..launched("leitstand-draft", leitstand::draft::run, Launches::Quit)
     },
     Scenario {
         offline: false,

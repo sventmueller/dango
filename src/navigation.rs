@@ -148,6 +148,27 @@ fn place_of(view: &EditorTextView) -> Option<Place> {
     Some(Place { path, offset, line })
 }
 
+/// The files the user looked at in `controller`'s window, the last one first, each once, at most `limit`.
+pub(crate) fn recent_files(controller: &WindowController, limit: usize) -> Vec<PathBuf> {
+    with_history(controller, |history| {
+        let mut files: Vec<PathBuf> = Vec::new();
+        let places = history
+            .here
+            .iter()
+            .chain(history.back.iter().rev())
+            .chain(history.forward.iter());
+        for place in places {
+            if files.len() == limit {
+                break;
+            }
+            if !files.contains(&place.path) {
+                files.push(place.path.clone());
+            }
+        }
+        files
+    })
+}
+
 /// Whether `controller` has a place to go back, or forward, to.
 pub(crate) fn can_go(controller: &WindowController, back: bool) -> bool {
     with_history(controller, |history| {

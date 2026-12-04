@@ -26,6 +26,7 @@ impl BoardTab {
             } else {
                 ui.empty.stringValue().to_string()
             },
+            steps: !ui.intro.isHidden(),
             metrics: ui.metrics.seen(),
         }
     }

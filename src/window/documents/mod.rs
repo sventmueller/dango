@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use objc2::DefinedClass;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
+use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
 
 use crate::editor::{Again, Answer};
 
@@ -424,9 +424,9 @@ impl WindowController {
         Document::new(self, TabId::new(id), kind, key, title, view)
     }
 
-    /// A new window tab of this window, not yet in its tab group.
-    pub(super) fn new_tab_window(&self) -> Rc<TabWindow> {
-        let tab = TabWindow::new(self, &self.tabbing_identifier(), None);
+    /// A new window tab of this window, not yet in its tab group, which `place` puts on screen before it has content.
+    pub(super) fn new_tab_window(&self, place: impl FnOnce(&NSWindow)) -> Rc<TabWindow> {
+        let tab = TabWindow::new(self, &self.tabbing_identifier(), None, place);
         self.update_title_of(&tab.window);
         self.ivars().documents.tabs.borrow_mut().push(tab.clone());
         tab
@@ -478,7 +478,7 @@ impl WindowController {
             crate::session::changed();
             return;
         }
-        let tab = self.new_tab_window();
+        let tab = self.new_tab_window(|_| {});
         tab.insert(document, Place::Active);
         self.attach(&tab);
         self.select(&tab);
@@ -498,7 +498,7 @@ impl WindowController {
 
     /// A new window tab after the one in front, in its tab group, for the layout to fill.
     pub(super) fn new_tab_after_current(&self) -> Rc<TabWindow> {
-        let tab = self.new_tab_window();
+        let tab = self.new_tab_window(|_| {});
         self.attach(&tab);
         tab
     }

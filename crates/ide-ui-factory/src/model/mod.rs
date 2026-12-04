@@ -4,12 +4,13 @@
 pub mod board;
 pub mod change;
 pub mod detail;
+pub mod draft;
 pub mod list;
 pub mod metrics;
 pub mod notices;
 pub mod ranks;
 pub mod settings;
-pub mod sheet;
+pub mod setup;
 pub mod words;
 
 #[cfg(test)]

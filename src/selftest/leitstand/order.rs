@@ -22,7 +22,7 @@ use ide_factory::{Condition, OrderId, Station, WaitReason};
 use ide_git::CommitOptions;
 use ide_session::{End, Script, ScriptTurn, Step};
 use ide_ui_factory::model::detail::Command as OrderCommand;
-use ide_ui_factory::selftest::{SheetControl, SheetTyped};
+use ide_ui_factory::selftest::{DraftControl, DraftTyped};
 use objc2::sel;
 use objc2_app_kit::NSAlertFirstButtonReturn;
 
@@ -160,10 +160,13 @@ fn new_order(root: PathBuf) {
     let probe = controller.clone();
     wait_within(
         SHORT,
-        move || ide_ui_factory::selftest::order_sheet(probe.handle()).is_some(),
+        move || {
+            let state = probe.context().factory_ui();
+            ide_ui_factory::selftest::draft(probe.handle(), state).is_some()
+        },
         move |open| {
             if !open {
-                return give_up(SCENARIO, "\"Neuer Auftrag …\" opens the sheet");
+                return give_up(SCENARIO, "\"Neuer Auftrag …\" opens a draft's tab");
             }
             start(root, &controller);
         },
@@ -177,26 +180,30 @@ fn the_order(root: &Path) -> Option<OrderId> {
     ids.next()
 }
 
-/// Types the order into the sheet and presses "Starten"; the sheet closes and the order comes in.
+/// Types the order into its draft, goes without planning and presses "Starten"; the draft's tab gives way and the
+/// order comes in.
 fn start(root: PathBuf, controller: &WindowController) {
     let notices = ide_ui_common::notify::posted();
     let window = controller.handle();
-    let typed = SheetTyped {
+    let state = controller.context().factory_ui();
+    let typed = DraftTyped {
         title: TITLE.into(),
-        goal: "Write a greeting into hello.txt.".into(),
-        criteria: "- hello.txt says hello\n".into(),
+        description: "Write a greeting into hello.txt.".into(),
+        criteria: vec!["hello.txt says hello".into()],
         scope: format!("{WRITTEN}, {REPORT}"),
         budget: String::new(),
+        setup_command: None,
     };
-    let filled = ide_ui_factory::selftest::type_into_order_sheet(window, &typed);
-    let seen = ide_ui_factory::selftest::order_sheet(window);
+    let filled = ide_ui_factory::selftest::type_into_draft(window, state, &typed);
+    let direct = ide_ui_factory::selftest::press_draft(window, state, DraftControl::Direct);
+    let seen = ide_ui_factory::selftest::draft(window, state);
     check(
-        "the sheet takes the typed order and can start it",
-        filled && seen.as_ref().is_some_and(|s| s.start && s.title == TITLE),
+        "the draft takes the typed order, goes directly and can start it",
+        filled && direct && seen.as_ref().is_some_and(|s| s.start && s.title == TITLE && !s.planned),
         format!("{seen:?}"),
     );
-    if !ide_ui_factory::selftest::press_order_sheet(window, SheetControl::Start) {
-        return give_up(SCENARIO, "the sheet has \"Starten\"");
+    if !ide_ui_factory::selftest::press_draft(window, state, DraftControl::Start) {
+        return give_up(SCENARIO, "the draft has \"Starten\"");
     }
     let probe = root.clone();
     wait_for_within(
@@ -207,9 +214,8 @@ fn start(root: PathBuf, controller: &WindowController) {
                 return give_up(SCENARIO, "\"Starten\" brings the order in");
             };
             let closed = helpers::window_of(&root)
-                .and_then(|c| c.window())
-                .is_some_and(|w| w.attachedSheet().is_none());
-            check("\"Starten\" closes the sheet", closed, "");
+                .is_some_and(|c| ide_ui_factory::selftest::draft(c.handle(), c.context().factory_ui()).is_none());
+            check("\"Starten\" closes the draft's tab", closed, "");
             run_to_acceptance(root, id, notices);
         },
     );
@@ -360,6 +366,7 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
                 offered,
                 format!("{:?}", bar(&controller, &id)),
             );
+            report(&controller, &id);
             if let Some(window) = controller.window() {
                 window.displayIfNeeded();
                 snapshot(&window, "leitstand-order-acceptance");
@@ -372,6 +379,21 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
             open_terminal(&tree, &id, &controller);
             acceptance::back_to_builder(root, id, accept);
         },
+    );
+}
+
+/// The test report at acceptance (E225): valid, its checks counted, and no heading of deviations, since the scripted
+/// path's missing figures are bookkeeping, not deviations; "Commit …" stays folded under "Details".
+fn report(controller: &crate::window::WindowController, id: &OrderId) {
+    let seen = ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id);
+    let texts = seen.map(|seen| seen.texts).unwrap_or_default();
+    check(
+        "the test report is valid, has passed all three checks it ran and names no deviation for missing figures",
+        texts.iter().any(|text| text == splat_i18n::t("Prüfbericht gültig"))
+            && texts.contains(&splat_i18n::tf("{} von {} Prüfschritten bestanden", &["3", "3"]))
+            && !texts.iter().any(|text| text == splat_i18n::t("Abweichungen"))
+            && !texts.iter().any(|text| text.starts_with("Commit ")),
+        format!("{texts:?}"),
     );
 }
 

@@ -235,8 +235,10 @@ impl Launch {
     /// The parameters of `thread/start`, or of `thread/resume` for the thread to resume.
     pub(crate) fn open_params(&self) -> Value {
         let mut params = json!({"cwd": self.folder().to_string_lossy()});
-        if let Some(id) = &self.resume {
-            params["threadId"] = json!(id);
+        match &self.resume {
+            Some(id) => params["threadId"] = json!(id),
+            // Code mode reports a command its sandbox refused only among the raw items (`mapping::code_mode`).
+            None => params["experimentalRawEvents"] = json!(true),
         }
         if let Some(model) = &self.model {
             params["model"] = json!(model);
@@ -282,7 +284,10 @@ mod tests {
         let mut launch = Launch::new("/bin/codex", vec![("PATH".into(), "/bin".into())], "/work");
         launch.config.push(("model_verbosity".into(), "\"low\"".into()));
         assert_eq!(launch.args()[..3], ["app-server", "-c", "model_verbosity=\"low\""]);
-        assert_eq!(launch.open_params(), json!({"cwd": "/work"}));
+        assert_eq!(
+            launch.open_params(),
+            json!({"cwd": "/work", "experimentalRawEvents": true})
+        );
         launch.model = Some("gpt-5.5".into());
         launch.effort = Some("high".into());
         launch.approval = Some(ApprovalPolicy::OnRequest);

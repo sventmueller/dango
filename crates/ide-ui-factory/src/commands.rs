@@ -36,7 +36,7 @@ define_class!(
         fn new_order(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(target) = self.front() {
-                    crate::sheet::show(&target);
+                    crate::draft::new(&target, None);
                 }
             });
         }

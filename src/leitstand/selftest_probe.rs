@@ -17,6 +17,8 @@ pub(crate) struct Probe {
     agents: RefCell<Option<BTreeMap<Agent, AgentStatus>>>,
     /// Whether a factory asked for the wake lock since the self-test started.
     wake_asked: Cell<bool>,
+    /// The text of every prompt an order's session was sent, with its order.
+    prompts: RefCell<Vec<(ide_factory::OrderId, String)>>,
 }
 
 impl Probe {
@@ -34,6 +36,13 @@ impl Probe {
     /// The paths a folder's factory hears of, while the self-test sets them.
     pub(super) fn agents(&self) -> Option<BTreeMap<Agent, AgentStatus>> {
         self.agents.borrow().clone()
+    }
+
+    /// The order's session was sent `text`.
+    pub(super) fn note_prompt(&self, order: Option<&ide_factory::OrderId>, text: &str) {
+        if let Some(order) = order {
+            self.prompts.borrow_mut().push((order.clone(), text.to_string()));
+        }
     }
 
     /// A factory asked to hold the wake lock, or to let it go.
@@ -55,6 +64,16 @@ impl super::Leitstand {
     /// an empty map lets them play the one of `use_script` again.
     pub(crate) fn use_scripts(&self, scripts: BTreeMap<(String, Role), ide_session::Script>) {
         *self.probe.scripts.borrow_mut() = scripts;
+    }
+
+    /// The texts of the prompts the sessions of `order` were sent so far.
+    pub(crate) fn prompts_of(&self, order: &ide_factory::OrderId) -> Vec<String> {
+        let prompts = self.probe.prompts.borrow();
+        prompts
+            .iter()
+            .filter(|(o, _)| o == order)
+            .map(|(_, text)| text.clone())
+            .collect()
     }
 
     /// Lets every folder whose factory starts from now on hear of `agents` as the paths there are, or look for them

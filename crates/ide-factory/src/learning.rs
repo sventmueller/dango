@@ -105,16 +105,16 @@ fn words(text: &str) -> String {
 /// it is time for one: the folder's `orders` hold at least [`MIN_ORDERS`] that reached the review, none of them is a
 /// rule proposal still open, and some finding came back.
 pub fn proposal_due<'a>(orders: impl IntoIterator<Item = &'a Order>, ended: &Order) -> Option<Vec<Recurring>> {
-    if !escalated(ended) || ended.rule_proposal() {
+    if !escalated(ended) || ended.options().rule_proposal {
         return None;
     }
     let orders: Vec<&Order> = orders.into_iter().collect();
-    if orders.iter().any(|o| o.rule_proposal() && !o.finished()) {
+    if orders.iter().any(|o| o.options().rule_proposal && !o.finished()) {
         return None;
     }
     let reviewed: Vec<&Order> = orders
         .into_iter()
-        .filter(|o| !o.rule_proposal() && o.reached() >= Station::Review)
+        .filter(|o| !o.options().rule_proposal && o.reached() >= Station::Review)
         .collect();
     if u32::try_from(reviewed.len()).unwrap_or(u32::MAX) < MIN_ORDERS {
         return None;

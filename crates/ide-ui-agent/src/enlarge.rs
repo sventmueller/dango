@@ -189,7 +189,10 @@ fn show(button: &PictureButton) {
         return;
     };
     let Some(image) = picture_in(&tile) else { return };
-    let Some(root) = tab_root(&tile) else { return };
+    // A compose field outside an agent tab shows it over its window.
+    let Some(root) = tab_root(&tile).or_else(|| tile.window()?.contentView()) else {
+        return;
+    };
     let state = crate::host::state();
     let shown = &state.enlarged_picture;
     close_in(shown);

@@ -152,7 +152,6 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry) {
         old.end();
         state.rewound(
             kept.clone(),
-            &message.attachments,
             Fork {
                 session,
                 rewind,
@@ -165,6 +164,7 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry) {
     };
     tab.timeline().apply(Arc::new(kept), &[Change::Cleared]);
     tab.composer.set_text(&message.text);
+    tab.composer.field.replace_attachments(message.attachments.clone());
     tab.refresh_chips();
     tab.refresh();
     if !replaying {

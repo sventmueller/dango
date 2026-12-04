@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git suoritetaan silloin palvelimella projektin siellä olevilla asetuksilla ja hookeilla. Salli tämä vain palvelimelle ja kansiolle, joihin luotat; muut kysyvät uudelleen.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Agentin edelleenlähetyksellä palvelin käyttää tämän Macin SSH-avaimia vain tähän yhteen toimintoon. Kuka tahansa, jolla on palvelimella root-oikeudet, voi myös käyttää niitä sillä aikaa.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Yritä uudelleen agentin edelleenlähetyksellä";
+"Abschnitt {} von {} in {} annehmen" = "Ota vastaan lohko {}/{} tiedostossa {}";
+"Annehmen" = "Ota vastaan";
+"Befund des Prüfers" = "Katselmoijan havainto";
+"Durchgesehen" = "Katsottu";
+"Weitere {} Zeilen zeigen" = "Näytä {} riviä lisää";
+"Zu prüfende Änderungen" = "Katselmoitavat muutokset";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} riviä lisätty, {} poistettu";
+"{} durchgesehen" = "{} katsottu";

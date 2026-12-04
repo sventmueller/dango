@@ -4,16 +4,17 @@
 
 use std::collections::BTreeSet;
 
-use ide_factory::evidence::{Evidence, GateRecord};
 use ide_factory::intake::{DiffLine, line_diff};
 use ide_factory::order::Order;
-use ide_factory::station::{Condition, RiskClass, Role, Station, WaitReason};
-use ide_factory::verdict::{Judgement, RoundOutcome};
+use ide_factory::station::{Asked, Condition, RiskClass, Role, Station, WaitReason};
 use ide_factory::{HunkId, InputKind, OrderId, RequestId};
 use splat_i18n::{t, tf};
 
 use super::list::agent;
 use super::words::{self, Tone};
+pub use now::{NowStep, STEPS};
+pub use report::{Criterion, Mark, Report};
+pub use split::{Child, PartChoice, PartView};
 
 /// A section of the order's diff, which G2 can reject (C55).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -269,6 +270,8 @@ impl ForgeAccess {
 /// An order as its tab shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Detail {
+    plan: split::Plan,
+    now: now::Now,
     id: OrderId,
     title: String,
     goal: String,
@@ -279,13 +282,9 @@ pub struct Detail {
     condition: String,
     risk: String,
     timeline: Vec<Stage>,
-    request: Option<RequestId>,
-    deviations: Vec<String>,
-    evidence: Vec<String>,
-    gates: Vec<String>,
-    rounds: Vec<String>,
-    costs: Vec<String>,
-    provenance: Vec<String>,
+    /// The request that waits for the user and what it asks (E221).
+    question: Option<(RequestId, Asked)>,
+    report: Report,
     fingerprint: Option<String>,
     sections: Vec<Section>,
     enabled: BTreeSet<CommandKey>,
@@ -297,9 +296,8 @@ pub struct Detail {
     /// The builder's objection to the criteria while the order waits on it (E178).
     objection: Option<String>,
     /// The lines of the difference between the issue as the order froze it and as it reads now (E176).
-    issue_change: Option<Vec<String>>,
-    /// Whether the issue's change can be taken over now.
-    issue_takeable: bool,
+    /// With whether the issue's change can be taken over now.
+    issue_change: Option<(Vec<String>, bool)>,
     /// What goes to GitHub or GitLab when the user publishes (E177).
     outgoing: ide_factory::publish::Outgoing,
     /// How far publishing got, a line each.
@@ -323,7 +321,6 @@ impl Detail {
     /// The tab's model of `order` at `now` (wall clock) with the sections of its diff.
     pub fn new(order: &Order, now: u64, sections: Vec<Section>) -> Detail {
         let evidence = order.evidence();
-        let deviations = evidence.map_or_else(|| order.deviations(), Evidence::deviations);
         let (enabled, accept_block) = commands(order);
         Detail {
             id: order.id().clone(),
@@ -345,40 +342,13 @@ impl Detail {
             condition: words::condition(order.station(), order.condition()),
             risk: risk_words(order.expected_risk(), order.risk()),
             timeline: timeline(order, now),
-            request: match order.condition() {
-                Condition::Waiting(WaitReason::Question { request }) => Some(request.clone()),
+            question: match order.condition() {
+                Condition::Waiting(WaitReason::Question { request, asked }) => Some((request.clone(), asked.clone())),
                 _ => None,
             },
-            deviations: deviations.iter().map(words::deviation).collect(),
-            evidence: evidence.map(evidence_words).unwrap_or_default(),
-            gates: order.gates().iter().map(gate_words).collect(),
-            rounds: rounds(order),
-            costs: order
-                .costs()
-                .iter()
-                .filter_map(|cost| {
-                    let station = cost.station?;
-                    Some(tf(
-                        "{}: {} · {}",
-                        &[
-                            words::station(station),
-                            &words::duration(cost.runtime_ms),
-                            &words::spend(&cost.spend),
-                        ],
-                    ))
-                })
-                .collect(),
-            provenance: order
-                .provenance()
-                .iter()
-                .map(|p| {
-                    let who = agent(Some(&p.agent.to_string()), p.model.as_deref());
-                    let commit = p.commit.as_deref().map_or("", |c| &c[..c.len().min(8)]);
-                    tf("{}: {} {}", &[words::role(p.role), &who, commit])
-                        .trim_end()
-                        .to_string()
-                })
-                .collect(),
+            report: Report::new(order),
+            plan: split::Plan::of(order),
+            now: now::Now::of(order, now),
             fingerprint: evidence.map(|e| e.fingerprint().to_string()),
             sections,
             enabled,
@@ -392,8 +362,10 @@ impl Detail {
                 Condition::Waiting(WaitReason::CriteriaObjection { text }) => Some(text.clone()),
                 _ => None,
             },
-            issue_change: issue_change(order),
-            issue_takeable: order.issue_update().is_some() && !order.finished() && order.station() != Station::TakeOver,
+            issue_change: issue_change(order).map(|lines| {
+                let takeable = !order.finished() && order.station() != Station::TakeOver;
+                (lines, takeable)
+            }),
             outgoing: super::change::outgoing(order),
             publication: super::change::lines(order),
             change_url: order
@@ -452,12 +424,15 @@ impl Detail {
     /// How the order's issue changed since the order came in, a line each with "- " for removed and "+ " for added
     /// text, while the change waits for the user (E176).
     pub fn issue_change(&self) -> Option<&[String]> {
-        self.issue_change.as_deref()
+        self.issue_change.as_ref().map(|(lines, _)| lines.as_slice())
     }
 
     /// The input that takes the issue's change over, while it can be.
     pub fn take_issue_change(&self) -> Option<InputKind> {
-        self.issue_takeable.then(|| InputKind::TakeIssueChange(self.id.clone()))
+        self.issue_change
+            .as_ref()
+            .is_some_and(|(_, takeable)| *takeable)
+            .then(|| InputKind::TakeIssueChange(self.id.clone()))
     }
 
     /// The specification while it waits for G1 (E178), which the tab shows with its comments.
@@ -532,37 +507,33 @@ impl Detail {
 
     /// The request a session waits on, which the tab answers without the AI tab (F72).
     pub fn request(&self) -> Option<&RequestId> {
-        self.request.as_ref()
+        self.question.as_ref().map(|(request, _)| request)
     }
 
-    /// The deviations, first in the evidence (R70).
-    pub fn deviations(&self) -> &[String] {
-        &self.deviations
+    /// What the request asks, while one waits; its text is empty in logs from before the factory kept it (E221).
+    pub fn asked(&self) -> Option<&Asked> {
+        self.question.as_ref().map(|(_, asked)| asked)
     }
 
-    /// Validity and fingerprint of the evidence, empty before there is one.
-    pub fn evidence(&self) -> &[String] {
-        &self.evidence
+    /// The same model with the last steps of the session that works and the turns a station allows (E223).
+    pub fn with_now(mut self, steps: Vec<NowStep>, turn_limit: u32) -> Detail {
+        self.now.with_steps(steps, turn_limit);
+        self
     }
 
-    /// Each gate with result, duration and log excerpt.
-    pub fn gates(&self) -> &[String] {
-        &self.gates
+    /// The last steps of the session that works, oldest first.
+    pub fn now(&self) -> &[NowStep] {
+        self.now.steps()
     }
 
-    /// The reviewer's rounds with verdicts and findings.
-    pub fn rounds(&self) -> &[String] {
-        &self.rounds
+    /// The head line while a role works, such as "Der Builder arbeitet · Zug 3 von 20 · 12 min".
+    pub fn headline(&self) -> Option<String> {
+        self.now.headline()
     }
 
-    /// Runtime and spending per station.
-    pub fn costs(&self) -> &[String] {
-        &self.costs
-    }
-
-    /// Where each turn's work came from.
-    pub fn provenance(&self) -> &[String] {
-        &self.provenance
+    /// The test report (E225).
+    pub fn report(&self) -> &Report {
+        &self.report
     }
 
     /// The sections of the diff.
@@ -581,6 +552,52 @@ impl Detail {
             self.condition = words::status(self.station, &Condition::Running, held);
         }
         self
+    }
+
+    /// The model with a parent's sub-orders and a sub-order's parent, from `factory` (E222).
+    pub fn with_family(mut self, factory: &ide_factory::Factory, order: &Order) -> Detail {
+        self.plan = std::mem::take(&mut self.plan).with_family(factory, order);
+        self
+    }
+
+    /// The planner's questions while they wait for answers (E221).
+    pub fn questions(&self) -> &[String] {
+        self.plan.questions()
+    }
+
+    /// The proposed sub-orders while the split waits for G1 (E222).
+    pub fn proposal(&self) -> &[PartView] {
+        self.plan.proposal()
+    }
+
+    /// A parent's sub-orders.
+    pub fn children(&self) -> &[Child] {
+        self.plan.children()
+    }
+
+    /// What a parent and its sub-orders spent together.
+    pub fn family_spend(&self) -> &str {
+        self.plan.family_spend()
+    }
+
+    /// The parent's sub-order that waits for acceptance first (O9).
+    pub fn next_acceptance(&self) -> Option<&OrderId> {
+        self.plan.next()
+    }
+
+    /// For a sub-order, which order it is part of: "Teilauftrag 2 von „Export“".
+    pub fn part_of(&self) -> Option<&str> {
+        self.plan.part_of()
+    }
+
+    /// The input that answers the open questions with `answers`, one per question.
+    pub fn answer_questions(&self, answers: Vec<String>) -> Option<InputKind> {
+        self.plan.answers(&self.id, answers)
+    }
+
+    /// The input that approves the proposed split with `choices`, one per part.
+    pub fn approve_split(&self, choices: &[PartChoice]) -> Option<InputKind> {
+        self.plan.approve(&self.id, choices)
     }
 
     /// The branch "Merge Request anlegen" opens a merge request for, once the order is done.
@@ -695,7 +712,12 @@ fn commands(order: &Order) -> (BTreeSet<CommandKey>, Option<AcceptBlock>) {
     let fits = [
         (
             Command::Approve,
-            waiting(&|r| matches!(r, WaitReason::SpecApproval | WaitReason::LateSpecApproval)),
+            waiting(&|r| {
+                matches!(
+                    r,
+                    WaitReason::SpecApproval | WaitReason::LateSpecApproval | WaitReason::SplitApproval
+                )
+            }),
         ),
         (
             Command::Accept,
@@ -838,6 +860,8 @@ fn passes(reason: &WaitReason) -> bool {
             | WaitReason::NoAgent
             | WaitReason::NoReviewer
             | WaitReason::TakeOverBlocked { .. }
+            | WaitReason::Clarification { .. }
+            | WaitReason::PredecessorStopped { .. }
     )
 }
 
@@ -921,74 +945,8 @@ fn role_of(station: Station) -> Option<Role> {
     }
 }
 
-fn evidence_words(evidence: &Evidence) -> Vec<String> {
-    let validity = match evidence.invalid() {
-        None => t("Nachweis gültig").to_string(),
-        Some(why) => tf("Nachweis ungültig: {}", &[words::invalidation(why)]),
-    };
-    let mut lines = vec![
-        validity,
-        tf("Commit {}", &[&evidence.commit()[..evidence.commit().len().min(12)]]),
-        tf(
-            "Fingerabdruck {}",
-            &[&evidence.fingerprint()[..evidence.fingerprint().len().min(16)]],
-        ),
-    ];
-    lines.extend(evidence.images().iter().map(|image| tf("Bild: {}", &[image])));
-    lines
-}
-
-fn gate_words(record: &GateRecord) -> String {
-    let name = words::gate_step(record.step, &record.name);
-    let result = match (&record.failure, record.skipped) {
-        (_, true) => t("übersprungen").to_string(),
-        (Some(failure), false) => tf("gescheitert: {}", &[&words::gate_failure(failure)]),
-        (None, false) => t("bestanden").to_string(),
-    };
-    let mut line = tf("{}: {}", &[&name, &result]);
-    if let Some(command) = &record.command {
-        line = tf("{} · {}", &[&line, &words::duration(command.duration_ms)]);
-        let excerpt = command.excerpt.trim();
-        if !excerpt.is_empty() {
-            line = format!("{line}\n{excerpt}");
-        }
-    }
-    line
-}
-
-fn rounds(order: &Order) -> Vec<String> {
-    order
-        .review_log()
-        .iter()
-        .enumerate()
-        .map(|(index, round)| {
-            let outcome = match &round.outcome {
-                RoundOutcome::Passed => t("bestanden").to_string(),
-                RoundOutcome::Rework { not_met } => tf("zurück an den Builder: {}", &[&not_met.join(", ")]),
-                RoundOutcome::Unclear { criteria } => tf("unklar: {}", &[&criteria.join(", ")]),
-                RoundOutcome::Invalid { duplicates } => {
-                    tf("ungültig, doppelt beurteilt: {}", &[&duplicates.join(", ")])
-                }
-            };
-            let mut lines = vec![tf("Runde {}: {}", &[&(index + 1).to_string(), &outcome])];
-            for verdict in &round.verdicts {
-                let judged = match verdict.verdict {
-                    Judgement::Met => t("erfüllt"),
-                    Judgement::NotMet => t("nicht erfüllt"),
-                    Judgement::Unclear => t("unklar"),
-                };
-                lines.push(tf("{}: {} – {}", &[&verdict.id, judged, &verdict.reason]));
-            }
-            for finding in &round.findings {
-                let place = finding
-                    .line
-                    .map_or_else(|| finding.file.clone(), |line| format!("{}:{line}", finding.file));
-                lines.push(tf("Befund {}: {}", &[&place, &finding.text]));
-            }
-            lines.join("\n")
-        })
-        .collect()
-}
-
+mod now;
+mod report;
+mod split;
 #[cfg(test)]
 mod tests;

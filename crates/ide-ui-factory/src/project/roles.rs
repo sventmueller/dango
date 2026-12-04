@@ -56,6 +56,8 @@ struct RolesUi {
     buttons: Retained<NSSegmentedControl>,
     origin: Retained<NSTextField>,
     reset: Retained<NSButton>,
+    /// When the chosen role runs (E227).
+    when: Retained<NSTextField>,
 }
 
 define_class!(
@@ -175,6 +177,7 @@ impl RolesEditor {
     pub(crate) fn add_to(&self, form: &Form) {
         let ui = self.ui();
         form.wide(&ui.roles);
+        form.wide(&ui.when);
         form.wide(&ui.list);
         form.wide(&ui.bar);
         form.note(t(
@@ -230,6 +233,7 @@ impl RolesEditor {
         bar.addArrangedSubview(&reset);
         bar.widthAnchor().constraintEqualToConstant(CONTENT).setActive(true);
         RolesUi {
+            when: ui::note(mtm, "", CONTENT),
             roles,
             table,
             list,
@@ -316,6 +320,18 @@ impl RolesEditor {
         }
         ui.reset.setHidden(origin == Origin::Default);
         ui.origin.setHidden(origin == Origin::File);
+        let runs = self
+            .ivars()
+            .sheet
+            .load()
+            .is_none_or(|sheet| sheet.file().runs(self.role()));
+        ui.when.setStringValue(&ns(if runs {
+            words::role_when(self.role())
+        } else {
+            t("Läuft nie, solange Regelvorschläge in den Einstellungen aus sind.")
+        }));
+        ui.list.setHidden(!runs);
+        ui.bar.setHidden(!runs);
     }
 
     /// Opens the menu of the agents to add under the bar's add segment.

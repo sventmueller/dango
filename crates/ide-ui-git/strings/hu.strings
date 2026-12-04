@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "A Git ekkor a szerveren fut, a projekt ottani konfigurációjával és hookjaival. Csak olyan szerver és mappa esetén engedélyezze, amelyben megbízik; bármely más újra rákérdez.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Ügynöktovábbítással a szerver csak erre az egy műveletre használja ennek a Macnek az SSH-kulcsait. Bárki, akinek root-joga van a szerveren, közben szintén használhatja őket.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Újra ügynöktovábbítással";
+"Abschnitt {} von {} in {} annehmen" = "A(z) {}. blokk / {} elfogadása itt: {}";
+"Annehmen" = "Elfogadás";
+"Befund des Prüfers" = "Az ellenőr megállapítása";
+"Durchgesehen" = "Átnézve";
+"Weitere {} Zeilen zeigen" = "További {} sor megjelenítése";
+"Zu prüfende Änderungen" = "Átnézendő módosítások";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} sor hozzáadva, {} eltávolítva";
+"{} durchgesehen" = "{} átnézve";

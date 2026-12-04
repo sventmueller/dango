@@ -5,6 +5,7 @@
 //! orders.
 
 pub(super) mod attach;
+pub(super) mod draft;
 mod drive;
 mod folder;
 pub(super) mod gaps;
@@ -15,7 +16,10 @@ mod new_order;
 pub(super) mod order;
 pub(super) mod pause;
 pub(super) mod queue;
+pub(super) mod review;
 pub(super) mod setup;
+pub(super) mod split;
+pub(super) mod trial;
 
 use objc2::rc::Retained;
 
@@ -74,19 +78,13 @@ fn empty_panel(controller: &Retained<WindowController>) {
     );
 }
 
-/// The tab without orders: every station at zero, the six columns, the empty note, and nothing the audit finds.
+/// The tab without orders: the four steps instead of strip and table (E228), and nothing the audit finds.
 fn empty_tab(controller: &Retained<WindowController>) {
     let seen = ide_ui_factory::selftest::board(controller.handle(), controller.context().factory_ui());
-    let empty = ide_ui_factory::model::words::no_order_yet();
     check(
-        "the Leitstand tab shows seven stations at zero, six columns, no row and its empty note",
-        seen.as_ref().is_some_and(|seen| {
-            seen.strip.len() == 7
-                && seen.strip.iter().all(|stop| stop.ends_with(" 0"))
-                && seen.columns.len() == 6
-                && seen.rows == 0
-                && seen.empty == empty
-        }),
+        "the Software Factory tab without orders shows the four steps, no row and no empty note",
+        seen.as_ref()
+            .is_some_and(|seen| seen.steps && seen.rows == 0 && seen.empty.is_empty() && seen.columns.len() == 6),
         format!("{seen:?}"),
     );
     let Some(window) = controller.window() else {

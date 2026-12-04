@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 mod apply;
+mod family;
+
+pub use family::{Family, Waited};
 
 use crate::budget::{Metering, Spend, UsageReport};
 use crate::criteria::Criterion;
@@ -178,8 +181,9 @@ pub struct Order {
     usage: BTreeMap<Role, UsageReport>,
     ops: BTreeMap<OperationId, Action>,
     request: Option<RequestId>,
-    waiting_since: Option<Stamp>,
-    waited_ms: u64,
+    /// How long it waited for the user.
+    #[serde(flatten)]
+    waited: Waited,
     visits: Vec<Visit>,
     provenance: Vec<Provenance>,
     switching: Option<(Role, Agent)>,
@@ -192,6 +196,9 @@ pub struct Order {
     agreed: Option<Vec<Criterion>>,
     issue_update: Option<String>,
     publication: Option<crate::publish::Publication>,
+    /// Its planner's questions, its split and its sub-orders (E221, E222).
+    #[serde(flatten)]
+    family: Family,
     seq: u64,
 }
 
@@ -265,8 +272,7 @@ impl Order {
             usage: BTreeMap::new(),
             ops: BTreeMap::new(),
             request: None,
-            waiting_since: None,
-            waited_ms: 0,
+            waited: Waited::default(),
             visits: vec![Visit {
                 station: Station::Intake,
                 at,
@@ -282,6 +288,7 @@ impl Order {
             agreed: None,
             issue_update: None,
             publication: None,
+            family: Family::default(),
             seq: 1,
         })
     }
@@ -425,9 +432,10 @@ impl Order {
         self.stage
     }
 
-    /// Whether it is a scout's proposal of a rule change (B47).
-    pub fn rule_proposal(&self) -> bool {
-        self.options.rule_proposal
+    /// Whether a planner writes its specification: from stage 2 on, unless the user chose the course without one
+    /// (E220).
+    pub fn plans(&self) -> bool {
+        self.stage != Stage::One && self.options.flow == crate::options::Flow::Planned
     }
 
     /// The role that writes its specification: the scout for a rule proposal, else the planner.
@@ -687,14 +695,12 @@ impl Order {
         costs
     }
 
-    /// What `role` spent.
-    pub fn role_spend(&self, role: Role) -> Spend {
-        self.role_spend.get(&role).copied().unwrap_or_default()
-    }
-
-    /// How long `role`'s turns ran, in milliseconds.
-    pub fn role_runtime(&self, role: Role) -> u64 {
-        self.role_runtime.get(&role).copied().unwrap_or(0)
+    /// What `role`'s sessions spent for it and how long they ran (ms).
+    pub fn role_use(&self, role: Role) -> (Spend, u64) {
+        (
+            self.role_spend.get(&role).copied().unwrap_or_default(),
+            self.role_runtime.get(&role).copied().unwrap_or(0),
+        )
     }
 
     /// Which units could be counted.
@@ -712,14 +718,9 @@ impl Order {
         self.request.as_ref()
     }
 
-    /// Since when it waits for the user.
-    pub fn waiting_since(&self) -> Option<Stamp> {
-        self.waiting_since
-    }
-
-    /// How long it waited for the user in total, the running wait up to `now` included.
-    pub fn waited_ms(&self, now: u64) -> u64 {
-        self.waited_ms + self.waiting_since.map_or(0, |since| now.saturating_sub(since.wall))
+    /// Since when it waits for the user, and how long it waited.
+    pub fn waited(&self) -> &Waited {
+        &self.waited
     }
 
     /// When it entered each station.
@@ -806,6 +807,11 @@ impl Order {
     /// Whether it is done or aborted.
     pub fn finished(&self) -> bool {
         self.station == Station::Done || self.condition == Condition::Aborted
+    }
+
+    /// Its planner's questions, its split and its sub-orders (E221, E222).
+    pub fn family(&self) -> &Family {
+        &self.family
     }
 
     /// The checkpoint threads of its sessions (F67).

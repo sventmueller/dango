@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "그러면 Git이 서버에서 그곳에 있는 프로젝트의 설정과 훅으로 실행됩니다. 신뢰하는 서버와 폴더에만 허용하십시오. 다른 서버나 폴더에서는 다시 묻습니다.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "에이전트 전달을 사용하면 서버가 이 작업 하나에만 이 Mac의 SSH 키를 사용합니다. 그동안 서버에서 root 권한이 있는 사람도 키를 사용할 수 있습니다.";
 "Mit Agent-Weiterleitung erneut versuchen" = "에이전트 전달로 다시 시도";
+"Abschnitt {} von {} in {} annehmen" = "헝크 {}/{} 검수 완료({})";
+"Annehmen" = "검수 완료";
+"Befund des Prüfers" = "검토자의 발견 사항";
+"Durchgesehen" = "확인함";
+"Weitere {} Zeilen zeigen" = "{}줄 더 보기";
+"Zu prüfende Änderungen" = "검토할 변경 사항";
+"{} Zeilen hinzugefügt, {} entfernt" = "{}줄 추가됨, {}줄 제거됨";
+"{} durchgesehen" = "{} 확인함";

@@ -129,6 +129,7 @@ fn test(package: &'static str, file: &'static str, name: &'static str) -> Action
         package,
         file,
         name,
+        features: "",
         env: Vec::new(),
     }
 }
@@ -384,6 +385,7 @@ fn acp(cx: &Context) -> Vec<Step> {
         package: "ide-acp",
         file: "live",
         name,
+        features: "",
         env: vec![("IDE_ACP_RECORDINGS".into(), cx.recordings.display().to_string())],
     };
     let pinned_npm = |sign_in| vec![Need::Program("node"), Need::Program("npm"), Need::Network(NPM), sign_in];
@@ -495,6 +497,7 @@ fn factory(_: &Context) -> Vec<Step> {
         package: "ide-session",
         file: "live_orders",
         name,
+        features: "orders",
         env: vec![
             ("IDE_LIVE_ORDERS".into(), "1".into()),
             ("IDE_LIVE_ORDERS_EVIDENCE".into(), evidence.display().to_string()),
