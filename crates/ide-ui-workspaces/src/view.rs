@@ -175,6 +175,11 @@ define_class!(
             })
         }
 
+        #[unsafe(method_id(tableView:rowViewForRow:))]
+        fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
+            Some(crate::row_view::QuietRow::make(self.mtm()))
+        }
+
         #[unsafe(method(tableView:heightOfRow:))]
         fn height_of_row(&self, _table: &NSTableView, _row: isize) -> f64 {
             guarded(28.0, || Size::of(0).row_height())

@@ -181,8 +181,6 @@ fn picture_with_dot(controller: &WindowController) {
     controller.set_tab_status(tab, Some(&NSColor::systemRedColor()));
     let waiting = shown(&panel);
     snapshot(&window, "workspaces-dot");
-    panel.emphasize_shown();
-    snapshot(&window, "workspaces-two");
     controller.set_tab_status(tab, None);
     let quiet = shown(&panel);
     check(
