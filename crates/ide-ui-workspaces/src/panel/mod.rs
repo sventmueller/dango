@@ -128,6 +128,11 @@ define_class!(
                 Some(rows::cell(self.mtm(), row, self.branch(row)))
             })
         }
+
+        #[unsafe(method_id(tableView:rowViewForRow:))]
+        fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
+            Some(crate::row_view::QuietRow::make(self.mtm()))
+        }
     }
 
     unsafe impl NSMenuDelegate for WorkspacesPanel {
