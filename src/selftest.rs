@@ -139,6 +139,7 @@ mod window_commands;
 mod workspaces;
 mod workspaces_full_screen;
 mod workspaces_restore;
+mod workspaces_welcome;
 mod worktree;
 mod worktree_git;
 

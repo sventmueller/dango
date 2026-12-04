@@ -32,7 +32,7 @@ fn body(order: &Order) -> String {
     parts.push(section(t("Kriterien"), &criteria(order)));
     if let Some(evidence) = evidence {
         let gates: Vec<String> = evidence.gates().iter().map(gate).collect();
-        parts.push(section(t("Gates"), &gates));
+        parts.push(section(t("Prüfschritte"), &gates));
         let costs: Vec<String> = evidence
             .costs()
             .iter()

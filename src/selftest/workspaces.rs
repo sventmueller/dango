@@ -331,6 +331,12 @@ fn tabs_closed(f: Folders, kept: bool) {
         kept && shown(&a) && folders.len() == 2 && front.as_deref() == Some(&*f.a),
         format!("tabs {:?}, {folders:?}, showing {front:?}", a.tab_titles()),
     );
+    let title = crate::window::welcome_seen(&a).map(|seen| seen.title);
+    check(
+        "the welcome tab of a workspace with a folder is the project's start page",
+        title.as_deref() == Some("workspace-a"),
+        format!("{title:?}"),
+    );
     if let Some(window) = a.window() {
         snapshot(&window, "workspaces-welcome");
     }

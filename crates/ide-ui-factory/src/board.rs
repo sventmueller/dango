@@ -1,7 +1,8 @@
-//! The Leitstand tab (E175; the Kanban board struck, F66): the fleet line with the figures of E180 folded under it, the
-//! station strip whose buttons filter the table, and the sortable table of every order, which shows first what has
-//! waited longest for the user. A double
-//! click or Return opens an order's tab; the gear opens "Software Factory für <Ordner>".
+//! The Software Factory tab (E175; the Kanban board struck, F66): without orders the four steps of an order and "Neuer
+//! Auftrag …" (E228); with orders the fleet line with the figures of E180 folded under it once five orders give them
+//! weight, the station strip whose buttons filter the table, and the sortable table of every order, which shows first
+//! what has waited longest for the user. A double click or Return opens an order's tab; the gear opens "Software
+//! Factory für <Ordner>".
 
 use std::cell::{Cell, OnceCell, RefCell};
 
@@ -49,7 +50,16 @@ pub(crate) struct BoardIvars {
     ui: OnceCell<BoardUi>,
 }
 
+/// How many orders the figures of E180 rest on before the tab shows them (E228).
+const FIGURES_FROM: u32 = 5;
+
 struct BoardUi {
+    /// The four steps and "Neuer Auftrag …", while the folder has no order.
+    intro: Retained<NSStackView>,
+    /// The drafts of orders, each a button that opens its tab (E219).
+    drafts: Retained<NSStackView>,
+    /// The fleet, the figures, the strip and the table, while it has some.
+    orders: Vec<Retained<NSView>>,
     notices: Retained<NSStackView>,
     fleet: Retained<NSStackView>,
     metrics: Retained<crate::metrics::MetricsSection>,
@@ -125,6 +135,22 @@ define_class!(
             guarded((), || {
                 if let Some(button) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>()) {
                     self.confirm(button.tag());
+                }
+            });
+        }
+
+        #[unsafe(method(ideFactoryNewOrder:))]
+        fn new_order_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                crate::draft::new(&self.ivars().target, None);
+            });
+        }
+
+        #[unsafe(method(ideFactoryOpenDraft:))]
+        fn open_draft_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(id) = ui::draft_of(sender) {
+                    crate::draft::open(&self.ivars().target, &id);
                 }
             });
         }
@@ -241,6 +267,8 @@ impl BoardTab {
             .constraintGreaterThanOrEqualToConstant(240.0)
             .setActive(true);
         let empty = ui::note(mtm, "", 520.0);
+        let intro = intro(mtm, me);
+        let drafts = ui::drafts(mtm);
         let column = ui::column(mtm, space::L);
         column.setEdgeInsets(objc2_foundation::NSEdgeInsets {
             top: space::M,
@@ -248,7 +276,17 @@ impl BoardTab {
             bottom: space::GROUP,
             right: space::GROUP,
         });
-        for view in [&*head as &NSView, &notices, &fleet, &metrics, &strip, &empty, &scroll] {
+        for view in [
+            &*head as &NSView,
+            &notices,
+            &drafts,
+            &intro,
+            &fleet,
+            &metrics,
+            &strip,
+            &empty,
+            &scroll,
+        ] {
             column.addArrangedSubview(view);
         }
         for wide in [&*scroll as &NSView, &metrics] {
@@ -260,7 +298,14 @@ impl BoardTab {
         self.addSubview(&column);
         ide_ui_common::util::auto_layout(&[&column]);
         ide_ui_common::util::pin_edges(&column, self);
+        let orders: Vec<Retained<NSView>> = [&*fleet as &NSView, &metrics, &strip, &scroll]
+            .into_iter()
+            .map(objc2::Message::retain)
+            .collect();
         BoardUi {
+            intro,
+            drafts,
+            orders,
             notices,
             fleet,
             metrics,
@@ -318,7 +363,9 @@ impl BoardTab {
     fn show_changes(&self, now: u64) {
         self.ivars().stale.set(false);
         self.show_fleet(now);
-        self.ui().metrics.set(host().metrics(self.root()).as_ref());
+        let figures = host().metrics(self.root()).filter(|m| m.orders() >= FIGURES_FROM);
+        self.ui().metrics.set(figures.as_ref());
+        self.ui().metrics.setHidden(figures.is_none() || self.view().is_empty());
         self.show_notices();
         if self.ivars().look.borrow().as_ref() != Some(&self.view().look()) {
             self.show();
@@ -443,13 +490,26 @@ impl BoardTab {
         }
     }
 
-    /// Builds the strip again and says why the table is empty, if it is.
+    /// Builds the strip again and says why the table is empty, if it is; a folder without orders shows the steps
+    /// instead.
     fn show_strip(&self) {
         let mtm = self.mtm();
         let ui = self.ui();
         let me: &AnyObject = self.as_ref();
         ui::clear(&ui.strip);
         let view = self.view();
+        let none = view.is_empty();
+        let drafts = host().drafts(self.root());
+        ui::show_drafts(&ui.drafts, &drafts, me, sel!(ideFactoryOpenDraft:));
+        ui.intro.setHidden(!none || !drafts.is_empty());
+        for part in &ui.orders {
+            part.setHidden(none);
+        }
+        if none {
+            ui.metrics.setHidden(true);
+            ui.empty.setHidden(true);
+            return;
+        }
         for (index, stop) in view.strip().iter().enumerate() {
             if index > 0 {
                 let chevron = objc2_app_kit::NSImageView::new(mtm);
@@ -503,6 +563,31 @@ impl BoardTab {
     pub(crate) fn selected_order(&self) -> Option<OrderId> {
         self.order_at(self.ui().table.selectedRow())
     }
+}
+
+/// The four steps of an order, a symbol, a title and a sentence each, and "Neuer Auftrag …" as the tab's main action.
+fn intro(mtm: MainThreadMarker, me: &AnyObject) -> Retained<NSStackView> {
+    let column = ui::column(mtm, space::L);
+    column.addArrangedSubview(&ui::text(mtm, &crate::model::words::order_explained(), 640.0));
+    for (number, (symbol, title, sentence)) in crate::model::words::steps().into_iter().enumerate() {
+        let image = objc2_app_kit::NSImageView::new(mtm);
+        image.setImage(ide_ui_common::util::symbol(symbol, title).as_deref());
+        image.setContentTintColor(Some(&NSColor::controlAccentColor()));
+        image.setAccessibilityElement(false);
+        let words = ui::column(mtm, space::XXS);
+        words.addArrangedSubview(&ui::subheading(mtm, &format!("{}. {title}", number + 1)));
+        words.addArrangedSubview(&ui::note(mtm, &sentence, 560.0));
+        let row = ui::row(mtm, space::M);
+        row.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
+        row.addArrangedSubview(&image);
+        row.addArrangedSubview(&words);
+        column.addArrangedSubview(&row);
+    }
+    let start = ui::button(mtm, t("Neuer Auftrag …"), me, sel!(ideFactoryNewOrder:), 0);
+    ui::prominent(&start, true);
+    column.addArrangedSubview(&start);
+    column.setHidden(true);
+    column
 }
 
 #[cfg(feature = "selftest")]

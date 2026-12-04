@@ -67,9 +67,10 @@ impl Timeline {
                 thread: &thread,
                 expanded: &expanded,
                 target: &self.target,
-                cwd: &self.cwd,
+                cwd: &self.session.cwd,
                 inputs: &self.inputs,
                 live: &self.live,
+                backgrounds: self.session.backgrounds,
                 nested: false,
                 now: SystemTime::now(),
             };

@@ -16,8 +16,9 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 ## Framing and handshake
 
 - One JSON-RPC 2.0 message per line on stdio, **without** the `"jsonrpc"` member (`wire.rs`). Not `ide-rpc`, which frames with `Content-Length`.
-- `initialize` with `clientInfo` (name and version from the app's identity) and `capabilities.experimentalApi: true` for user sessions (background terminals and shared Remote Control), `false` for confined work orders, then the notification `initialized`. Requests before that are refused by the server.
+- `initialize` with `clientInfo` (name and version from the app's identity) and `capabilities.experimentalApi: true` (background terminals, shared Remote Control and the raw items below), then the notification `initialized`. Requests before that are refused by the server.
 - Then `account/read`, `thread/start` or `thread/resume` (cwd, model, effort, approval policy, sandbox) and `model/list`.
+- `thread/start` asks for `experimentalRawEvents`, which the server documents as internal; a server that refuses the field gets the request again without it. `thread/resume` has no such field, so a resumed thread shows no refused command of code mode.
 
 ## Turns
 
@@ -33,7 +34,7 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 | Rewind (I6) | each user message is chained to its turn; rewinding before a later prompt sends `thread/revert {threadId, beforeTurnId}` and resumes the cut thread, before the first prompt a new thread starts; files go back through Dango's own checkpoints (E40), as `thread/revert` leaves them |
 | History | `thread/list` of the folder after each start, kept in `codex-threads.json` of the data folder; the Agents panel lists the threads the app has not seen and continues them with Codex |
 
-The items `agentMessage`, `reasoning`, `plan`, `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch` and `contextCompaction` become the thread model's entries (`mapping.rs`, `mapping/cards.rs`). Tool cards carry the names Claude Code uses (`Bash`, `Edit`, `Write`, `WebSearch`), so every agent's cards read alike.
+The items `agentMessage`, `reasoning`, `plan`, `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch` and `contextCompaction` become the thread model's entries (`mapping.rs`, `mapping/cards.rs`). Tool cards carry the names Claude Code uses (`Bash`, `Edit`, `Write`, `WebSearch`), so every agent's cards read alike. Every model of Codex 0.173 runs in code mode (`tool_mode = code_mode_only` in `codex debug models`): it runs shell commands from a script tool, and the server sends no `commandExecution` item for a command its sandbox refused. `mapping/code_mode.rs` reads the script calls from `rawResponseItem/completed` and shows a command card for each command of a call that ended without an item, failed when the output names a non-zero exit code or "operation not permitted".
 
 ## Subagents and background terminals
 

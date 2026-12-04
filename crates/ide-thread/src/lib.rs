@@ -685,6 +685,19 @@ mod tests {
     }
 
     #[test]
+    fn a_cleared_conversation_keeps_the_subscription_and_drops_its_cost() {
+        let mut thread = thread();
+        thread.apply(Update::Usage(UsagePatch {
+            subscription: Some(true),
+            cost_usd: Some(1.5),
+            ..UsagePatch::default()
+        }));
+        thread.apply(Update::Clear);
+        assert!(thread.usage().subscription);
+        assert_eq!(thread.usage().cost_usd, None);
+    }
+
+    #[test]
     fn a_thousand_entries_are_added_and_found_quickly() {
         let mut thread = thread();
         let started = std::time::Instant::now();

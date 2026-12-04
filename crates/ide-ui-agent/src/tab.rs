@@ -23,7 +23,6 @@ use super::header::Header;
 use super::model::State;
 use super::source::{Problem, Resume, Source};
 use super::status::StatusLine;
-use super::suggest::Suggestions;
 use super::target::AgentTarget;
 use super::timeline::Timeline;
 use super::{overlay, ui};
@@ -163,7 +162,6 @@ pub struct AgentTab {
     /// The overlay's line that says how far the agent's installation got.
     pub(super) trust_note: super::tab_trust::TrustNote,
     pub(super) queue_view: Retained<NSStackView>,
-    pub(super) suggestions: Suggestions,
     pub(super) state: RefCell<State>,
     /// What the window last read of the session.
     pub(super) in_window: super::refresh::Shown,
@@ -250,25 +248,36 @@ impl AgentTab {
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let root: Retained<AgentRoot> = unsafe { msg_send![super(this), init] };
         let header = Header::new(mtm, &target);
-        let timeline = Timeline::new(mtm, key, &target, thread.clone(), cwd.clone());
-        let composer = Composer::new(mtm, key, &target, crate::host::host().dictation(mtm));
-        let status = StatusLine::new(
+        // Only Claude Code moves a running call to the background, and only for the tab's own session.
+        let backgrounds = matches!(agent, Agent::Claude) && !matches!(source, Source::Driven(_));
+        let timeline = Timeline::new(mtm, key, &target, thread.clone(), cwd.clone(), backgrounds);
+        let field = super::field::ComposeField::build(
             mtm,
-            key,
-            &agents.context_gauges,
-            composer.mic.as_ref().map(|mic| &*mic.line),
+            super::field::ComposerSetup {
+                cwd: cwd.clone(),
+                workspace: Some(controller.id()),
+                return_sends: true,
+                placeholder: t("⌘Esc zum Fokussieren oder Verlassen").to_string(),
+                outside_as_files: false,
+                markdown: false,
+            },
+            super::composer::GROWS,
+            timeline.inputs().borrow().pictures.clone(),
+            crate::host::host().dictation(mtm),
         );
-        if let Some(mic) = &composer.mic {
+        let composer = Composer::new(mtm, field, &target);
+        let mic = composer.field.mic.as_ref();
+        let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line));
+        if let Some(mic) = mic {
             let notice = move |text: &str| {
                 let controller = super::get(key).and_then(|tab| tab.controller());
                 controller.inspect(|controller| controller.show_notice(text)).is_some()
             };
-            crate::host::host().dictate_into(mic, &composer.text, Rc::new(notice));
+            crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(notice));
         }
         let problem_holder = NSView::new(mtm);
         let trust_note = super::tab_trust::TrustNote::new(mtm, &target);
         let queue_view = ui::column(mtm, 4.0, &[]);
-        let suggestions = Suggestions::new(mtm, &target);
         // ACP agents take the user's last picks once their session runs.
         let choice = if matches!(agent, Agent::Claude) {
             super::choices::of(agent.id())
@@ -292,7 +301,6 @@ impl AgentTab {
             problem_holder,
             trust_note,
             queue_view,
-            suggestions,
             agent,
             state,
             in_window: super::refresh::Shown::default(),
@@ -315,6 +323,8 @@ impl AgentTab {
     pub(super) fn shared(tab: AgentTab) -> Rc<AgentTab> {
         let tab = Rc::new(tab);
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
+        let hooks: std::rc::Weak<AgentTab> = Rc::downgrade(&tab);
+        tab.composer.field.set_hooks(hooks);
         tab.timeline.table.set_tab(Rc::downgrade(&tab));
         *tab.text_size.borrow_mut() = Some(crate::text_size::follow(&tab));
         crate::timeline::Timeline::watch(&tab);
@@ -332,7 +342,7 @@ impl AgentTab {
             6.0,
             &[
                 &self.queue_view,
-                &self.suggestions.view,
+                &self.composer.field.suggestions.view,
                 self.trust_note.view(),
                 &self.composer.card,
                 &self.status.view,
@@ -740,7 +750,7 @@ impl AgentTab {
 
     /// Adds text from outside to the next message, such as a CI log.
     pub fn attach_outside(&self, attachment: ide_thread::Attachment) {
-        self.state.borrow_mut().attach([attachment]);
+        self.composer.field.push([attachment]);
         self.refresh_chips();
     }
 

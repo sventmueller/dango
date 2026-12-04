@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Aleshores Git s’executa al servidor, amb la configuració i els hooks del projecte d’allà. Permet-ho només per a un servidor i una carpeta en què confiïs; qualsevol altre ho tornarà a preguntar.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Amb el reenviament de l’agent, el servidor fa servir les claus SSH d’aquest Mac només per a aquesta operació. Qualsevol persona amb accés root al servidor també les pot fer servir mentrestant.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Torna‑ho a provar amb el reenviament de l’agent";
+"Abschnitt {} von {} in {} annehmen" = "Accepta el fragment {} de {} a {}";
+"Annehmen" = "Accepta";
+"Befund des Prüfers" = "Troballa del revisor";
+"Durchgesehen" = "Vist";
+"Weitere {} Zeilen zeigen" = "Mostra {} línies més";
+"Zu prüfende Änderungen" = "Canvis per revisar";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} línies afegides, {} eliminades";
+"{} durchgesehen" = "{} vistos";

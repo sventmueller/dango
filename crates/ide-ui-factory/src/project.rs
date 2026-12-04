@@ -16,7 +16,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSFont, NSLayoutConstraintOrientation, NSMenuItem, NSModalResponse,
+    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSLayoutConstraintOrientation, NSMenuItem, NSModalResponse,
     NSPopUpButton, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -60,12 +60,14 @@ struct ProjectUi {
     template: Retained<NSPopUpButton>,
 }
 
-/// A value's row: its control, what the control showed of the file, and its title, bold while the project sets it.
+/// A value's row: its control showing the value in effect, what the control showed of the file, its title, and the
+/// mark "Projekt" with "Zurücksetzen" while the project sets it (E227).
 struct ValueRow {
     value: ProjectValue,
     control: Control,
     shown: RefCell<String>,
-    caption: Retained<NSTextField>,
+    mark: Retained<NSTextField>,
+    reset: Retained<objc2_app_kit::NSButton>,
 }
 
 /// What shows a value in its row.
@@ -90,6 +92,18 @@ define_class!(
         #[unsafe(method(ideFactoryProjectField:))]
         fn field_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.field_done());
+        }
+
+        #[unsafe(method(ideFactoryProjectReset:))]
+        fn reset_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let value = sender
+                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>())
+                    .and_then(|button| ProjectValue::of_tag(button.tag()));
+                if let Some(value) = value {
+                    self.reset(value);
+                }
+            });
         }
 
         #[unsafe(method(ideFactoryProjectOpenFile:))]
@@ -200,11 +214,6 @@ impl ProjectSheet {
         for note in self.ivars().file.borrow().notes() {
             header.addArrangedSubview(&ui::note(mtm, note, CONTENT));
         }
-        header.addArrangedSubview(&ui::note(
-            mtm,
-            t("Ein leeres Feld übernimmt deine Vorgabe, die grau darin steht; fett ist, was das Projekt selbst setzt."),
-            CONTENT,
-        ));
         let problems = ui::note(mtm, "", CONTENT);
         problems.setTextColor(Some(&NSColor::systemRedColor()));
         problems.setHidden(true);
@@ -258,7 +267,7 @@ impl ProjectSheet {
         form.heading(t("Prüfbefehle"), false);
         rows.push(self.value_row(mtm, form, ProjectValue::GateSandbox));
         form.note(t(
-            "„Gelockert“ erlaubt lokale Ports und Terminals, „Aus“ startet Gates mit deinen Rechten. Lockert das Projekt die Sandbox, bestätigst du das am nächsten Auftrag mit „Weiter“.",
+            "„Gelockert“ erlaubt lokale Ports und Terminals, „Aus“ startet Prüfbefehle mit deinen Rechten. Lockert das Projekt die Sandbox, bestätigst du das am nächsten Auftrag mit „Weiter“.",
         ));
         let gates = self.ivars().file.borrow().gates();
         if gates.is_empty() {
@@ -318,7 +327,16 @@ impl ProjectSheet {
             Control::Field(field) => field,
             Control::Choice(choice) => choice,
         };
-        let caption = form.row(&value.title(), shown);
+        let mark = ui::note(mtm, t("Projekt"), 80.0);
+        mark.setToolTip(Some(&ns(t("Der Wert stammt aus .dango/factory.toml."))));
+        let reset = ui::button(mtm, t("Zurücksetzen"), me, sel!(ideFactoryProjectReset:), value.tag());
+        reset.setControlSize(objc2_app_kit::NSControlSize::Small);
+        ide_ui_common::util::set_label(&reset, Some(&tf("{} zurücksetzen", &[&value.title()])));
+        let line = ui::row(mtm, space::S);
+        line.addArrangedSubview(shown);
+        line.addArrangedSubview(&mark);
+        line.addArrangedSubview(&reset);
+        let caption = form.row(&value.title(), &line);
         match &control {
             Control::Field(field) => ide_ui_common::util::set_title_element(field, &caption),
             Control::Choice(choice) => ide_ui_common::util::set_title_element(choice, &caption),
@@ -327,7 +345,8 @@ impl ProjectSheet {
             value,
             control,
             shown: RefCell::new(String::new()),
-            caption,
+            mark,
+            reset,
         }
     }
 
@@ -335,7 +354,7 @@ impl ProjectSheet {
         self.ivars().ui.get().expect("the sheet builds its views in `show`")
     }
 
-    /// Shows every value of the file as edited, the titles of those the project sets in bold, and the file's errors.
+    /// Shows every value in effect, the mark and "Zurücksetzen" beside those the project sets, and the file's errors.
     fn show_values(&self) {
         let file = self.ivars().file.borrow();
         let ui = self.ui();
@@ -363,12 +382,9 @@ impl ProjectSheet {
                 }
             };
             *row.shown.borrow_mut() = shown;
-            let size = NSFont::systemFontSize();
-            let font = match file.origin(row.value) {
-                Origin::File => NSFont::boldSystemFontOfSize(size),
-                Origin::Default => NSFont::systemFontOfSize(size),
-            };
-            row.caption.setFont(Some(&font));
+            let set = file.origin(row.value) == Origin::File;
+            row.mark.setHidden(!set);
+            row.reset.setHidden(!set);
         }
         let errors = file.errors();
         ui.problems.setStringValue(&ns(&errors.join("\n")));
@@ -569,7 +585,7 @@ fn panel(mtm: MainThreadMarker, folder: &str) -> Retained<NSWindow> {
     panel
 }
 
-mod form;
+pub(crate) mod form;
 pub(crate) mod roles;
 #[cfg(feature = "selftest")]
 mod selftest_probe;

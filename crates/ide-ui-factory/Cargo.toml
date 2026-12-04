@@ -13,7 +13,11 @@ workspace = true
 [dependencies]
 ide-core.workspace = true
 ide-factory.workspace = true
+ide-git.workspace = true
 ide-product.workspace = true
+ide-thread.workspace = true
+ide-ui-agent.workspace = true
+ide-ui-git.workspace = true
 ide-ui-common.workspace = true
 splat-i18n.workspace = true
 block2.workspace = true
@@ -28,4 +32,4 @@ ide-workspace-hack.workspace = true
 
 [features]
 # What the self-test reads of the panel and the tabs.
-selftest = []
+selftest = ["ide-ui-git/selftest"]

@@ -663,7 +663,12 @@ impl Thread {
         self.background.clear();
         self.running = 0;
         self.todos.clear();
-        self.usage = Usage::default();
+        // Whether the session runs on a subscription is the session's, not the conversation's, and the CLI says it
+        // only once, when it starts.
+        self.usage = Usage {
+            subscription: self.usage.subscription,
+            ..Usage::default()
+        };
         self.keys = Arc::default();
         self.places = Arc::default();
         changes.push(Change::Cleared);

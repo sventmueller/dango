@@ -65,7 +65,7 @@ fn a_comment_on_the_spec_goes_back_to_the_planner() {
     let plans = app
         .effects
         .iter()
-        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Write the specification")))
+        .filter(|e| matches!(e, Effect::SendPrompt { text, .. } if text.contains("Plan this order.")))
         .count();
     assert_eq!(plans, 2);
     assert!(
@@ -307,4 +307,51 @@ fn two_review_rounds_that_do_not_pass_escalate_to_the_user() {
     assert_eq!(app.condition(&id), Condition::Waiting(WaitReason::Acceptance));
     let evidence = app.get(&id).evidence().expect("sealed");
     assert_eq!(evidence.rounds().len(), 3, "every round stands in the evidence");
+}
+
+#[test]
+fn a_direct_order_skips_the_planner_and_is_still_reviewed_by_another_vendor() {
+    let mut app = app();
+    let id = app.order_with("o1", |sheet| {
+        sheet.flow = ide_factory::options::Flow::Direct;
+        sheet.attachments = vec![ide_factory::options::Attachment {
+            path: "/data/attachments/o1/brief.md".into(),
+            in_project: false,
+            sha256: "ab".repeat(32),
+        }];
+    });
+    app.settle();
+    assert!(!app.get(&id).plans());
+    assert!(
+        !app.effects.iter().any(|e| matches!(
+            e,
+            Effect::StartSession {
+                role: Role::Planner,
+                ..
+            }
+        )),
+        "no planner runs"
+    );
+    let build = app.effects.iter().find_map(|e| match e {
+        Effect::SendPrompt { text, schema: None, .. } => Some(text.clone()),
+        _ => None,
+    });
+    let build = build.expect("the builder's prompt");
+    assert!(
+        build.contains("`/data/attachments/o1/brief.md`") && build.contains("read only"),
+        "the prompt names the attachment instead of pasting it: {build}"
+    );
+    assert_eq!(app.station(&id), Station::Acceptance);
+    let reviewer = app.get(&id).session(Role::Reviewer).expect("a reviewer");
+    assert_eq!(reviewer.entry().agent, Agent::Codex);
+}
+
+#[test]
+fn a_direct_order_without_criteria_is_refused() {
+    let mut app = app();
+    let id = app.order_with("o1", |sheet| {
+        sheet.flow = ide_factory::options::Flow::Direct;
+        sheet.criteria.clear();
+    });
+    assert!(app.factory.order(&id).is_none());
 }

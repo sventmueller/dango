@@ -11,9 +11,10 @@ use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, WaitReason};
 use ide_ui_agent::plan::{Spec, SpecAnswer};
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::WorkspaceId;
+use ide_ui_factory::KeptFile;
 use ide_ui_factory::model::detail::Detail;
+use ide_ui_factory::model::draft::{Draft, DraftContext};
 use ide_ui_factory::model::settings::ProjectFile;
-use ide_ui_factory::model::sheet::SheetContext;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
@@ -53,6 +54,12 @@ pub(crate) fn reopen_order(controller: &WindowController, order: &str) -> bool {
         controller.context().factory_ui(),
         &OrderId(order.to_string()),
     )
+}
+
+/// Opens the tab of the draft `draft` that came back with the layout (E64, E219); a draft started or discarded
+/// meanwhile opens nothing.
+pub(crate) fn reopen_draft(controller: &WindowController, draft: &str) -> bool {
+    ide_ui_factory::open_draft(controller.handle(), controller.context().factory_ui(), draft)
 }
 
 /// The Leitstand's views as the runtime answers them; it holds the way back to the app context the runtime binds,
@@ -113,6 +120,8 @@ fn command(kind: InputKind) -> Option<Command> {
         InputKind::Answer { order, request, text } => Command::Answer { order, request, text },
         InputKind::ConfirmGates(hash) => Command::ConfirmGates(hash),
         InputKind::TakeIssueChange(id) => Command::TakeIssueChange(id),
+        InputKind::AnswerQuestions { order, answers } => Command::AnswerQuestions { order, answers },
+        InputKind::ApproveSplit { order, edits } => Command::ApproveSplit { order, edits },
         _ => return None,
     })
 }
@@ -176,8 +185,72 @@ impl ide_ui_factory::Host for Orders {
         self.0.with(|cx| cx.leitstand().detail(root, order)).flatten()
     }
 
-    fn sheet(&self, root: &Path) -> SheetContext {
-        self.0.with(|cx| cx.leitstand().sheet(root)).unwrap_or_default()
+    fn draft_context(&self, root: &Path) -> DraftContext {
+        self.0
+            .with(|cx| crate::leitstand::draft_context(cx.leitstand(), root))
+            .unwrap_or_default()
+    }
+
+    fn drafts(&self, root: &Path) -> Vec<Draft> {
+        self.0
+            .with(|cx| crate::leitstand::drafts(cx.leitstand(), root))
+            .unwrap_or_default()
+    }
+
+    fn loaded(&self, root: &Path) -> bool {
+        self.0.with(|cx| cx.leitstand().has(root)).unwrap_or(false)
+    }
+
+    fn new_draft_id(&self, root: &Path) -> String {
+        self.0
+            .with(|cx| crate::leitstand::draft_id(cx.leitstand(), root))
+            .unwrap_or_default()
+    }
+
+    fn save_draft(&self, root: &Path, draft: Draft) {
+        self.0
+            .with(|cx| crate::leitstand::save_draft(cx.leitstand(), root, draft));
+    }
+
+    fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)> {
+        self.0
+            .with(|cx| crate::leitstand::review_files(cx.leitstand(), root, order))
+            .unwrap_or_default()
+    }
+
+    fn setup(&self, root: &Path) -> Option<ide_ui_factory::model::setup::Setup> {
+        self.0
+            .with(|cx| crate::leitstand::setup(cx.leitstand(), root))
+            .flatten()
+    }
+
+    fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox) {
+        self.0
+            .with(|cx| crate::leitstand::choose_setup(cx.leitstand(), root, runs, copied, sandbox));
+    }
+
+    fn try_setup(&self, root: &Path) {
+        self.0.with(|cx| crate::leitstand::try_setup(cx.leitstand(), root));
+    }
+
+    fn confirm_setup(&self, root: &Path) {
+        self.0.with(|cx| crate::leitstand::confirm_setup(cx.leitstand(), root));
+    }
+
+    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<std::path::PathBuf> {
+        self.0
+            .with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file))
+            .flatten()
+    }
+
+    fn discard_draft(&self, root: &Path, draft: &str) {
+        self.0
+            .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
+    }
+
+    fn start_draft(&self, root: &Path, draft: Draft) {
+        self.0
+            .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
     }
 
     fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>> {

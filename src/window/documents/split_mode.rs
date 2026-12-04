@@ -136,7 +136,7 @@ impl WindowController {
     /// not yet in the tab group.
     fn tab_of_its_own(&self, tab: &TabWindow, document: TabId, preview: Option<TabId>) -> Option<Rc<TabWindow>> {
         let moved = tab.remove(document)?;
-        let own = self.new_tab_window();
+        let own = self.new_tab_window(|_| {});
         own.insert(moved, Place::Active);
         if let Some(preview) = preview.and_then(|id| tab.remove(id)) {
             let beside = Place::Beside {

@@ -1,4 +1,4 @@
-//! The list of completions for an `@` mention, above the composer: files of the project, the terminal, the browser.
+//! The list of completions of a compose field: files of the project, the terminal, the browser, slash commands.
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -8,8 +8,8 @@ use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSAccessibility, NSBox, NSButton, NSCellImagePosition, NSColor, NSStackView, NSView};
 use splat_i18n::t;
 
+use super::field::FieldTarget;
 use super::style;
-use super::target::AgentTarget;
 use super::ui;
 use ide_ui_common::util::{ns, set_action, symbol};
 
@@ -29,19 +29,19 @@ pub(crate) struct Item {
 pub(crate) struct Suggestions {
     pub(crate) view: Retained<NSBox>,
     column: Retained<NSStackView>,
-    target: Retained<AgentTarget>,
+    target: Retained<FieldTarget>,
     items: RefCell<Vec<Item>>,
     /// The rows in the list, with the item each shows and whether it shows it chosen.
     rows: RefCell<Vec<(Item, bool, Retained<NSBox>)>>,
     selected: Cell<usize>,
-    /// The bytes of the composer's text the chosen completion replaces.
+    /// The bytes of the field's text the chosen completion replaces.
     range: RefCell<Range<usize>>,
     /// Counts the questions to the file index, so a late answer to an older one is dropped.
     asked: Cell<u64>,
 }
 
 impl Suggestions {
-    pub(crate) fn new(mtm: MainThreadMarker, target: &AgentTarget) -> Suggestions {
+    pub(crate) fn new(mtm: MainThreadMarker, target: &FieldTarget) -> Suggestions {
         let column = ui::column(mtm, 0.0, &[]);
         let view = ui::framed(
             mtm,
@@ -163,7 +163,7 @@ impl Suggestions {
     fn row(&self, mtm: MainThreadMarker, item: &Item, index: usize, chosen: bool) -> Retained<NSBox> {
         // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
         let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(&item.label), None, None, mtm) };
-        set_action(&button, &self.target, sel!(ideAgentSuggest:));
+        set_action(&button, &self.target, sel!(ideFieldSuggest:));
         button.setTag(isize::try_from(index).unwrap_or(-1));
         button.setBordered(false);
         button.setImage(symbol(item.symbol, &item.label).as_deref());

@@ -1,14 +1,15 @@
-//! The end of the `leitstand` scenario (E185, E176): the sheet "Neuer Auftrag" keeps "Starten" off while the title,
-//! goal or a readable budget is missing and says why, folds its options open and shut, offers no specification
-//! without approval where the project does not allow it, and goes on "Abbrechen". Taken from an issue, it starts with
-//! the issue's title and text, says that the text is the issue's and offers its open tasks ticked, each of which can
-//! be left out.
+//! The end of the `leitstand` scenario (E219, E220, E176): "Neuer Auftrag" opens a draft in a tab, which keeps
+//! "Starten" off while the title or a readable budget is missing and says why, needs criteria where the order goes
+//! without planning, shows the course with the chain of agents or why planning cannot run, offers no specification
+//! without approval where the project does not allow it, and leaves nothing behind once discarded. Taken from an
+//! issue, it starts with the issue's title and text, says that the text is the issue's and offers its open tasks as
+//! criteria.
 
 use ide_factory::intake::{IssueOrigin, task_list};
 use ide_factory::options::OptionProblem;
-use ide_ui_factory::model::sheet::Prefill;
+use ide_ui_factory::model::draft::Prefill;
 use ide_ui_factory::model::words;
-use ide_ui_factory::selftest::{SheetControl, SheetSeen, SheetTyped};
+use ide_ui_factory::selftest::{DraftControl, DraftSeen, DraftTyped};
 use objc2::rc::Retained;
 use splat_i18n::t;
 
@@ -19,49 +20,57 @@ use crate::window::WindowController;
 
 const ISSUE: &str = "Login fails after an update.\n\n- [ ] reproduce it\n- [ ] fix the session check\n";
 
-/// Opens the sheet as "Neuer Auftrag …" does and waits for it.
+/// Opens a draft as "Neuer Auftrag …" does and waits for its tab.
 pub(super) fn run(controller: &Retained<WindowController>) {
     ide_ui_factory::new_order(controller.handle(), controller.context().factory_ui());
     let probe = controller.clone();
     let controller = controller.clone();
     wait_until(
-        move || ide_ui_factory::selftest::order_sheet(probe.handle()).is_some(),
+        move || seen(&probe).is_some(),
         move |open| {
             if !open {
-                return give_up(SCENARIO, "the sheet Neuer Auftrag opens");
+                return give_up(SCENARIO, "\"Neuer Auftrag\" opens a draft's tab");
             }
             typed(&controller);
         },
     );
 }
 
-fn seen(controller: &WindowController) -> Option<SheetSeen> {
-    ide_ui_factory::selftest::order_sheet(controller.handle())
+fn seen(controller: &WindowController) -> Option<DraftSeen> {
+    ide_ui_factory::selftest::draft(controller.handle(), controller.context().factory_ui())
 }
 
-fn typing(title: &str, budget: &str) -> SheetTyped {
-    SheetTyped {
-        title: title.into(),
-        goal: "Export the table as CSV.".into(),
-        criteria: "- the export holds every row\n".into(),
+fn type_in(controller: &WindowController, typed: &DraftTyped) -> bool {
+    ide_ui_factory::selftest::type_into_draft(controller.handle(), controller.context().factory_ui(), typed)
+}
+
+fn press(controller: &WindowController, control: DraftControl) -> bool {
+    ide_ui_factory::selftest::press_draft(controller.handle(), controller.context().factory_ui(), control)
+}
+
+fn typing(budget: &str, criteria: &[&str]) -> DraftTyped {
+    DraftTyped {
+        title: "CSV-Export".into(),
+        description: "Export the table as CSV.".into(),
+        criteria: criteria.iter().map(|c| (*c).to_string()).collect(),
         scope: "src/export/**".into(),
         budget: budget.into(),
+        setup_command: None,
     }
 }
 
-/// An empty sheet, then one whose budget is no amount, then one that can start.
+/// An empty draft, then one whose budget is no amount, then one that goes directly and needs its criteria.
 fn typed(controller: &Retained<WindowController>) {
-    let window = controller.handle();
     let empty = seen(controller);
     let no_title = words::problem(&OptionProblem::MissingTitle);
     check(
-        "the empty sheet keeps \"Starten\" off and says that the title is missing, its options folded away",
+        "the empty draft keeps \"Starten\" off and says that the title is missing",
         empty
             .as_ref()
-            .is_some_and(|s| !s.start && !s.options && s.messages.contains(&no_title)),
+            .is_some_and(|s| !s.start && s.messages.contains(&no_title)),
         format!("{empty:?}"),
     );
-    ide_ui_factory::selftest::type_into_order_sheet(window, &typing("CSV-Export", "zwei"));
+    type_in(controller, &typing("zwei", &[]));
     let unreadable = seen(controller);
     let no_amount = t("Das Budget ist kein Betrag in Dollar.").to_string();
     check(
@@ -71,107 +80,101 @@ fn typed(controller: &Retained<WindowController>) {
             .is_some_and(|s| !s.start && s.messages.contains(&no_amount) && !s.messages.contains(&no_title)),
         format!("{unreadable:?}"),
     );
-    ide_ui_factory::selftest::type_into_order_sheet(window, &typing("CSV-Export", "2,50"));
-    let ready = seen(controller);
+    let pressed = press(controller, DraftControl::Direct);
+    type_in(controller, &typing("2,50", &[]));
+    let bare = seen(controller);
+    let no_criteria = words::problem(&OptionProblem::MissingCriteria);
     check(
-        "with title, goal, criteria and a budget in dollars \"Starten\" can start the order",
-        ready
-            .as_ref()
-            .is_some_and(|s| s.start && s.title == "CSV-Export" && !s.messages.contains(&no_amount)),
+        "without planning the draft needs a criterion and names the chain of agents without a planner",
+        pressed
+            && bare.as_ref().is_some_and(|s| {
+                !s.planned && !s.start && s.messages.contains(&no_criteria) && !s.chain.contains(t("Planer"))
+            }),
+        format!("{bare:?}"),
+    );
+    type_in(controller, &typing("2,50", &["the export holds every row"]));
+    let ready = seen(controller);
+    let only_low = t("Spezifikation ohne Freigabe");
+    check(
+        "with title, description, a criterion and a budget in dollars only the project's setup (E227) can keep \
+         \"Starten\" off; without the project's leave no specification goes without its approval",
+        ready.as_ref().is_some_and(|s| {
+            let only_setup = s.setup.is_some() && s.messages == [t("Erst die Einrichtung abschließen.")];
+            (s.start || only_setup)
+                && s.criteria == ["the export holds every row"]
+                && !s.skip
+                && s.labels.iter().any(|l| l == only_low)
+        }),
         format!("{ready:?}"),
     );
-    options(controller);
+    course(controller);
 }
 
-/// The options fold open with the risk choice and the box without approval, and shut again; then "Abbrechen".
-fn options(controller: &Retained<WindowController>) {
-    let window = controller.handle();
-    let pressed = ide_ui_factory::selftest::press_order_sheet(window, SheetControl::Options)
-        && ide_ui_factory::selftest::press_order_sheet(window, SheetControl::Risk(3));
-    let open = seen(controller);
-    let only_low = t("Ohne Freigabe nur bei Risikoklasse niedrig und nur, wenn das Projekt es erlaubt.");
+/// Where planning cannot run, "Mit Planung" is off with its reason; the tab's picture; then the draft goes.
+fn course(controller: &Retained<WindowController>) {
+    let shown = seen(controller);
+    let root = controller.project_root().unwrap_or_default();
+    let why = crate::leitstand::draft_context(crate::context::app().leitstand(), &root).why_no_planning();
     check(
-        "the disclosure opens the options; without the project's leave a specification needs its approval",
-        pressed
-            && open
-                .as_ref()
-                .is_some_and(|s| s.options && s.start && !s.skip && s.labels.iter().any(|l| l == only_low)),
-        format!("{open:?}"),
+        "\"Mit Planung\" can be chosen, or is off and says why",
+        shown
+            .as_ref()
+            .is_some_and(|s| s.can_plan || why.as_ref().is_some_and(|why| s.labels.contains(why))),
+        format!("{shown:?}"),
     );
-    if let Some(sheet) = controller.window().and_then(|w| w.attachedSheet()) {
-        sheet.displayIfNeeded();
-        snapshot(&sheet, "leitstand-new-order");
+    if let Some(window) = controller.window() {
+        window.displayIfNeeded();
+        snapshot(&window, "leitstand-new-order");
     }
-    ide_ui_factory::selftest::press_order_sheet(window, SheetControl::Options);
-    let folded = seen(controller);
-    check(
-        "the disclosure folds the options away again",
-        folded.as_ref().is_some_and(|s| !s.options),
-        format!("{folded:?}"),
-    );
-    cancel(controller, from_issue);
+    discard(controller, from_issue);
 }
 
-/// Presses "Abbrechen" and waits until the sheet is gone, then goes on with `then`.
-fn cancel(controller: &Retained<WindowController>, then: fn(&Retained<WindowController>)) {
-    let pressed = ide_ui_factory::selftest::press_order_sheet(controller.handle(), SheetControl::Cancel);
+/// Empties the draft and presses "Verwerfen", which asks nothing for an empty draft; the tab goes and the folder keeps
+/// no draft. Then `then`.
+fn discard(controller: &Retained<WindowController>, then: fn(&Retained<WindowController>)) {
+    let id = seen(controller).map(|s| s.id).unwrap_or_default();
+    type_in(controller, &DraftTyped::default());
+    let pressed = press(controller, DraftControl::Discard);
     let probe = controller.clone();
     let controller = controller.clone();
     wait_until(
-        move || probe.window().is_some_and(|w| w.attachedSheet().is_none()),
+        move || seen(&probe).is_none(),
         move |gone| {
+            let root = controller.project_root().unwrap_or_default();
+            let kept = crate::leitstand::drafts(crate::context::app().leitstand(), &root);
             if !pressed || !gone {
-                return give_up(SCENARIO, "\"Abbrechen\" closes the sheet Neuer Auftrag");
+                return give_up(SCENARIO, "\"Verwerfen\" closes the draft's tab");
             }
+            check(
+                "\"Verwerfen\" leaves no draft behind",
+                kept.iter().all(|d| d.id() != id),
+                format!("{id} in {:?}", kept.iter().map(|d| d.id()).collect::<Vec<_>>()),
+            );
             then(&controller);
         },
     );
 }
 
-/// The sheet filled in from an issue.
+/// A draft filled in from an issue.
 fn from_issue(controller: &Retained<WindowController>) {
     let origin = IssueOrigin::freeze("https://example.invalid/issues/42", 42, Some("octo"), ISSUE);
     let prefill = Prefill::new(" Login fails ", origin);
     if !ide_ui_factory::new_order_from_issue(controller.handle(), controller.context().factory_ui(), prefill) {
         return give_up(SCENARIO, "the folder has a Leitstand for an order from an issue");
     }
-    let probe = controller.clone();
-    let controller = controller.clone();
-    wait_until(
-        move || ide_ui_factory::selftest::order_sheet(probe.handle()).is_some(),
-        move |open| {
-            if !open {
-                return give_up(SCENARIO, "the sheet Neuer Auftrag opens for the issue");
-            }
-            issue_sheet(&controller);
-        },
-    );
-}
-
-fn issue_sheet(controller: &Retained<WindowController>) {
     let shown = seen(controller);
-    let tasks: Vec<(String, bool)> = task_list(ISSUE).into_iter().map(|task| (task, true)).collect();
+    let tasks = task_list(ISSUE);
     check(
-        "an issue fills in its title and text, says the text is the issue's and offers its open tasks ticked",
+        "an issue fills in its title and text, says the text is the issue's and offers its open tasks as criteria",
         shown.as_ref().is_some_and(|s| {
             s.title == "Login fails"
-                && s.goal == ISSUE.trim()
+                && s.description == ISSUE.trim()
                 && s.labels.iter().any(|l| l.contains("#42"))
                 && tasks.len() == 2
-                && s.suggestions == tasks
+                && s.criteria == tasks
                 && !s.skip
         }),
         format!("{shown:?}"),
     );
-    let pressed = ide_ui_factory::selftest::press_order_sheet(controller.handle(), SheetControl::Suggestion(0));
-    let left_out = seen(controller);
-    check(
-        "a click leaves the issue's first task out and keeps the second",
-        pressed
-            && left_out
-                .as_ref()
-                .is_some_and(|s| s.suggestions.iter().map(|(_, on)| *on).eq([false, true]) && s.start),
-        format!("{left_out:?}"),
-    );
-    cancel(controller, |_| finish(SCENARIO));
+    discard(controller, |_| finish(SCENARIO));
 }

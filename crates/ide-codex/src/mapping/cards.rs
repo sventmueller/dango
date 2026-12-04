@@ -90,7 +90,7 @@ impl Card {
     }
 }
 
-fn command(
+pub(super) fn command(
     command: &str,
     cwd: &str,
     actions: &[CommandAction],

@@ -77,6 +77,9 @@ pub struct Launch {
     /// The longest a control request waits for its answer, where that is shorter than the request's own timeout
     /// (`control::Request::timeout`); for tests of a CLI that does not answer.
     pub control_timeout: Option<Duration>,
+    /// Keeps the turn free: a subagent the model starts in the foreground moves to the background at once, a shell
+    /// command of the main thread once it has run this long; `None` leaves it to the model.
+    pub background_after: Option<Duration>,
     /// Whether the workspace is trusted (E22); an untrusted one loads only the user's settings and no MCP server, so
     /// nothing from the project folder configures or runs.
     pub trusted: bool,
@@ -139,6 +142,7 @@ impl Launch {
             forward_subagent_text: true,
             remote_control: None,
             control_timeout: None,
+            background_after: None,
             trusted: false,
             #[cfg(feature = "orders")]
             order: None,

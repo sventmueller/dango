@@ -58,7 +58,7 @@ const APP_LOOKUPS: usize = 134;
 
 /// How many times the UI crates' production code may look their state up through their host's `state()` or call a
 /// function that does, instead of being handed it, a ratchet like `APP_LOOKUPS` (E143).
-const STATE_LOOKUPS: usize = 430;
+const STATE_LOOKUPS: usize = 423;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).

@@ -1,36 +1,29 @@
 //! The body of an order's tab: what waits for the user as cards, how far its merge request got (E177), goal and
-//! criteria, the timeline, the evidence package with its deviations first (R70), and the sections of the diff with a
-//! checkbox each for G2 (C55). Logs and the diff's places stay left to right (E3).
+//! criteria with the reviewer's judgement, the timeline, the test report in two levels with the deviations first (R70,
+//! E225), and the sections of the diff with a checkbox each for G2 (C55). Logs and the diff's places stay left to right
+//! (E3).
 
-use std::collections::BTreeSet;
-
-use ide_factory::HunkId;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{ns, symbol};
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBox, NSButton, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSStackView, NSTextField, NSView,
+    NSAccessibility, NSBox, NSColor, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSStackView,
+    NSTextField, NSView,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
-use crate::model::detail::{Detail, Passage};
+use crate::model::detail::{Detail, Mark, Passage};
 use crate::order::OrderTab;
 use crate::ui;
 
 /// How wide text wraps until the tab wraps it at its own width.
 const WIDTH: f64 = 640.0;
 
-/// Fills `body` with what `detail` shows; `rejected` are the sections turned down so far. Gives the timeline's
-/// labels, in the order of [`timeline_texts`].
-pub(crate) fn fill(
-    tab: &OrderTab,
-    body: &NSStackView,
-    detail: &Detail,
-    rejected: &BTreeSet<HunkId>,
-) -> Vec<Retained<NSTextField>> {
+/// Fills `body` with what `detail` shows. Gives the timeline's labels, in the order of [`timeline_texts`].
+pub(crate) fn fill(tab: &OrderTab, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
     let mtm = tab.mtm();
+    tab.fill_plan(body, detail);
     if let Some(objection) = detail.objection() {
         let reasons = if objection.is_empty() {
             t("Der Builder hat keinen Grund genannt.")
@@ -56,65 +49,75 @@ pub(crate) fn fill(
     }
     if !detail.publication().is_empty() {
         section(mtm, body, t("Merge Request"));
-        lines(mtm, body, detail.publication(), false);
+        lines(mtm, body, detail.publication(), false, true);
         divide(mtm, body);
     }
+    now(mtm, body, detail);
     section(mtm, body, t("Ziel"));
     body.addArrangedSubview(&ui::text(mtm, detail.goal(), WIDTH));
-    section(mtm, body, t("Kriterien"));
-    lines(mtm, body, detail.criteria(), false);
+    criteria(mtm, body, detail);
     divide(mtm, body);
     let ages = timeline(mtm, body, detail);
     divide(mtm, body);
-    evidence(mtm, body, detail);
+    report(tab, body, detail);
     if !detail.sections().is_empty() {
         divide(mtm, body);
-        sections(tab, body, detail, rejected);
+        sections(tab, body, detail);
     }
     ages
 }
 
-/// The text of each station's row on the timeline, then the line of those still ahead, if any.
+/// The text under the station strip: the current station with its condition, time and agent (E223).
 pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
-    let (ahead, rows): (Vec<_>, Vec<_>) = detail
+    detail
         .timeline()
         .iter()
-        .partition(|stage| stage.passage() == Passage::Ahead);
-    let mut texts: Vec<String> = rows.iter().map(|stage| stage.words()).collect();
-    if !ahead.is_empty() {
-        let ahead: Vec<String> = ahead.iter().map(|stage| stage.words()).collect();
-        texts.push(tf("Noch offen: {}", &[&ahead.join(" · ")]));
-    }
-    texts
+        .filter(|stage| stage.passage() == Passage::Current)
+        .map(|stage| stage.words())
+        .collect()
 }
 
-/// The stations the order passed, stands at or skipped, a row each, and those still ahead on one line; gives the
-/// labels of their texts.
+/// The stations as a strip, each with the symbol of where it stands and its time as a tooltip, then the current
+/// station's line (E223); gives the label of that line.
 fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
-    section(mtm, body, t("Zeitleiste"));
-    let mut texts = timeline_texts(detail).into_iter();
-    let mut labels = Vec::new();
-    for stage in detail
-        .timeline()
-        .iter()
-        .filter(|stage| stage.passage() != Passage::Ahead)
-    {
+    section(mtm, body, t("Stationen"));
+    let strip = ui::row(mtm, space::M);
+    for stage in detail.timeline() {
         let passage = passage_words(stage.passage());
-        let tint = if stage.passage() == Passage::Current {
-            NSColor::controlAccentColor()
-        } else {
-            NSColor::secondaryLabelColor()
+        let tint = match stage.passage() {
+            Passage::Current => NSColor::controlAccentColor(),
+            Passage::Passed => NSColor::secondaryLabelColor(),
+            Passage::Skipped | Passage::Ahead => NSColor::tertiaryLabelColor(),
         };
-        let label = ui::text(mtm, &texts.next().unwrap_or_default(), WIDTH);
-        body.addArrangedSubview(&marked(mtm, stage.symbol(), passage, &tint, &label));
-        labels.push(label);
+        let name = ide_ui_common::util::label(mtm, crate::model::words::station(stage.station()));
+        if stage.passage() != Passage::Current {
+            name.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        }
+        let item = marked(mtm, stage.symbol(), passage, &tint, &name);
+        item.setToolTip(Some(&ns(&stage.words())));
+        strip.addArrangedSubview(&item);
     }
-    if let Some(ahead) = texts.next() {
-        let label = ui::note(mtm, &ahead, WIDTH);
-        body.addArrangedSubview(&label);
-        labels.push(label);
+    body.addArrangedSubview(&strip);
+    timeline_texts(detail)
+        .into_iter()
+        .map(|text| {
+            let label = ui::note(mtm, &text, WIDTH);
+            body.addArrangedSubview(&label);
+            label
+        })
+        .collect()
+}
+
+/// What the running session did last, a short line each (E223); nothing while no session works.
+fn now(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
+    if detail.now().is_empty() {
+        return;
     }
-    labels
+    section(mtm, body, t("Jetzt"));
+    for step in detail.now() {
+        body.addArrangedSubview(&ui::note(mtm, &step.words(), WIDTH));
+    }
+    divide(mtm, body);
 }
 
 /// A row of the symbol `name`, named `meaning` for VoiceOver and tinted `tint`, before `words`.
@@ -138,7 +141,7 @@ fn marked(
 }
 
 /// A box of `views` under `title` across the whole width, for what waits for the user.
-fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
+pub(crate) fn card(mtm: MainThreadMarker, body: &NSStackView, title: &str, views: &[&NSView]) {
     let card = NSBox::new(mtm);
     card.setTitle(&ns(title));
     let column = ui::column(mtm, space::S);
@@ -172,7 +175,7 @@ fn issue_change(tab: &OrderTab, body: &NSStackView, detail: &Detail, change: &[S
     let explained = ui::note(
         mtm,
         t(
-            "Das Issue liest sich anders als beim Eingang des Auftrags. Erst „Änderung übernehmen“ ändert Ziel und Kriterien; ein gültiger Nachweis wird dabei ungültig.",
+            "Das Issue liest sich anders als beim Eingang des Auftrags. Erst „Änderung übernehmen“ ändert Ziel und Kriterien; ein gültiger Prüfbericht wird dabei ungültig.",
         ),
         WIDTH,
     );
@@ -201,9 +204,10 @@ fn section(mtm: MainThreadMarker, body: &NSStackView, words: &str) {
     body.setCustomSpacing_afterView(space::XS, &heading);
 }
 
-/// Each of `items` on a line of its own; `code` keeps them monospaced and left to right.
-fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], code: bool) {
-    if items.is_empty() {
+/// Each of `items` on a line of its own; `code` keeps them monospaced and left to right, `none` says "keine" when
+/// there are none.
+fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], code: bool, none: bool) {
+    if items.is_empty() && none {
         body.addArrangedSubview(&ui::note(mtm, t("keine"), WIDTH));
     }
     for item in items {
@@ -216,83 +220,94 @@ fn lines(mtm: MainThreadMarker, body: &NSStackView, items: &[String], code: bool
     }
 }
 
-fn evidence(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
-    section(mtm, body, t("Nachweis"));
-    body.addArrangedSubview(&ui::subheading(mtm, t("Abweichungen")));
-    if detail.deviations().is_empty() {
-        body.addArrangedSubview(&ui::note(mtm, t("keine"), WIDTH));
-    }
-    let warning = NSColor::systemOrangeColor();
-    for deviation in detail.deviations() {
-        let row = marked(
+/// Each criterion with the shape of the reviewer's last judgement and its reason below.
+fn criteria(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) {
+    section(mtm, body, t("Kriterien"));
+    for criterion in detail.report().criteria() {
+        let tint = match criterion.mark() {
+            Mark::Met => NSColor::systemGreenColor(),
+            Mark::NotMet => NSColor::systemRedColor(),
+            Mark::Unclear => NSColor::systemOrangeColor(),
+            Mark::Open => NSColor::tertiaryLabelColor(),
+        };
+        let label = ui::text(mtm, criterion.text(), WIDTH);
+        body.addArrangedSubview(&marked(
             mtm,
-            "exclamationmark.triangle.fill",
-            t("Abweichung"),
-            &warning,
-            &ui::text(mtm, deviation, WIDTH),
-        );
-        body.addArrangedSubview(&row);
-    }
-    if detail.evidence().is_empty() {
-        body.addArrangedSubview(&ui::note(
-            mtm,
-            t("Noch kein Nachweis: Er entsteht, wenn alle Gates bestanden haben."),
-            WIDTH,
+            criterion.mark().symbol(),
+            criterion.mark().words(),
+            &tint,
+            &label,
         ));
-    } else {
-        lines(mtm, body, detail.evidence(), false);
-    }
-    let mut nothing = Vec::new();
-    for (title, items, code) in [
-        (t("Gates"), detail.gates(), true),
-        (t("Prüfrunden"), detail.rounds(), false),
-        (t("Kosten und Laufzeit"), detail.costs(), false),
-        (t("Herkunft"), detail.provenance(), true),
-    ] {
-        if items.is_empty() {
-            nothing.push(title);
-            continue;
+        if let Some(reason) = criterion.reason() {
+            body.addArrangedSubview(&ui::note(mtm, reason, WIDTH));
         }
-        body.addArrangedSubview(&ui::subheading(mtm, title));
-        lines(mtm, body, items, code);
-    }
-    if detail.sections().is_empty() {
-        nothing.push(t("Abschnitte des Diffs"));
-    }
-    if !nothing.is_empty() {
-        body.addArrangedSubview(&ui::note(mtm, &tf("Noch nichts: {}", &[&nothing.join(", ")]), WIDTH));
     }
 }
 
-fn sections(tab: &OrderTab, body: &NSStackView, detail: &Detail, rejected: &BTreeSet<HunkId>) {
+/// The test report (E225): validity, checks and costs on top, then what deviates, then the folded details.
+fn report(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
+    let mtm = tab.mtm();
+    let report = detail.report();
+    section(mtm, body, t("Prüfbericht"));
+    match report.validity() {
+        Some(validity) => body.addArrangedSubview(&ui::text(mtm, validity, WIDTH)),
+        None => body.addArrangedSubview(&ui::note(
+            mtm,
+            t("Noch kein Prüfbericht: Er entsteht, wenn alle Prüfschritte bestanden haben."),
+            WIDTH,
+        )),
+    }
+    if let Some(checks) = report.checks() {
+        body.addArrangedSubview(&ui::text(mtm, &checks, WIDTH));
+    }
+    lines(mtm, body, report.costs(), false, false);
+    if !report.deviations().is_empty() {
+        body.addArrangedSubview(&ui::subheading(mtm, t("Abweichungen")));
+        let warning = NSColor::systemOrangeColor();
+        for deviation in report.deviations() {
+            let row = marked(
+                mtm,
+                "exclamationmark.triangle.fill",
+                t("Abweichung"),
+                &warning,
+                &ui::text(mtm, deviation, WIDTH),
+            );
+            body.addArrangedSubview(&row);
+        }
+    }
+    for note in report.notes() {
+        body.addArrangedSubview(&ui::note(mtm, note, WIDTH));
+    }
+    let open = tab.details_open();
+    let toggle = ui::disclosure(mtm, t("Details"), open, tab.me(), sel!(ideFactoryDetails:));
+    body.addArrangedSubview(&toggle);
+    if !open {
+        return;
+    }
+    lines(mtm, body, report.details(), true, false);
+    for (title, items, code) in [
+        (t("Prüfschritte"), report.gates(), true),
+        (t("Prüfrunden"), report.rounds(), false),
+        (t("Herkunft"), report.provenance(), true),
+    ] {
+        if items.is_empty() {
+            continue;
+        }
+        body.addArrangedSubview(&ui::subheading(mtm, title));
+        lines(mtm, body, items, code, false);
+    }
+}
+
+fn sections(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     let mtm = tab.mtm();
     section(mtm, body, t("Abschnitte des Diffs"));
     body.addArrangedSubview(&ui::note(
         mtm,
-        t("Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Gates und Prüfer erneut prüfen."),
+        t("Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen."),
         WIDTH,
     ));
-    for (index, part) in detail.sections().iter().enumerate() {
-        let choice = checkbox(mtm, tab, &part.title(), index);
-        choice.setState(OrderTab::state_of(rejected, part.id()));
-        choice.setEnabled(detail.can(crate::model::detail::Command::Accept));
-        body.addArrangedSubview(&choice);
-    }
-}
-
-fn checkbox(mtm: MainThreadMarker, tab: &OrderTab, title: &str, index: usize) -> Retained<NSButton> {
-    // SAFETY: The tab answers the action and lives as long as its checkboxes, which it holds.
-    let button = unsafe {
-        NSButton::checkboxWithTitle_target_action(&ns(title), Some(tab.me()), Some(sel!(ideFactorySection:)), mtm)
-    };
-    button.setTag(isize::try_from(index).unwrap_or(0));
-    button.setToolTip(Some(&ns(title)));
-    button.setLineBreakMode(objc2_app_kit::NSLineBreakMode::ByTruncatingMiddle);
-    button.setContentCompressionResistancePriority_forOrientation(
-        ui::GIVES_WAY,
-        NSLayoutConstraintOrientation::Horizontal,
-    );
-    button.setFont(Some(&ide_ui_common::style::mono(ide_ui_common::style::CODE)));
-    button.setUserInterfaceLayoutDirection(objc2_app_kit::NSUserInterfaceLayoutDirection::LeftToRight);
-    button
+    let review = tab.review();
+    body.addArrangedSubview(review);
+    ide_ui_common::util::activate([review.widthAnchor().constraintEqualToAnchor(&body.widthAnchor())]);
+    tab.show_review(detail);
 }

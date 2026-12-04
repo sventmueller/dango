@@ -59,6 +59,9 @@ impl Leitstand {
             let mut read_roots = siblings::targets(&root);
             read_roots.extend(siblings::links(&root, &wanted.worktree));
             read_roots.extend(toolchains(&ide_core::paths::home()));
+            let attached =
+                super::store::attachments(&super::store::project(&super::store::base(), &root), &wanted.order);
+            read_roots.extend(Some(attached).filter(|dir| dir.is_dir()));
             back.deliver(Delivery::Launch(Box::new(Ready {
                 order: wanted.order,
                 title,

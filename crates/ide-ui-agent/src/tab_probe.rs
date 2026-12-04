@@ -231,24 +231,19 @@ impl Probe<'_> {
 
     /// Attaches the files at `paths` as the `+` button's panel would.
     pub fn attach_files(&self, paths: &[PathBuf]) {
-        let picked: Vec<ide_thread::Attachment> = paths
-            .iter()
-            .map(|path| super::outside::classify(super::actions::file_attachment(path), &self.tab.cwd))
-            .collect();
-        self.tab.state.borrow_mut().attach(picked);
-        self.tab.refresh_chips();
+        self.tab.composer.field.attach_files(paths.to_vec());
     }
 
     /// What the next message takes along.
     pub fn pending_attachments(&self) -> Vec<ide_thread::Attachment> {
-        self.tab.state.borrow().attachments().to_vec()
+        self.tab.composer.field.attachments()
     }
 
     /// The text of the next message's attachments from outside.
     pub fn outside_texts(&self) -> Vec<String> {
         self.tab
-            .state
-            .borrow()
+            .composer
+            .field
             .attachments()
             .iter()
             .filter_map(|a| match a {
@@ -269,15 +264,16 @@ impl Probe<'_> {
         let end = text.encode_utf16().count();
         self.tab
             .composer
-            .text
+            .field
+            .text_view
             .setSelectedRange(objc2_foundation::NSRange::new(end, 0));
-        self.tab.composer_changed();
+        self.tab.composer.field.text_did_change();
     }
 
     /// The completions the list shows.
     pub fn suggestion_labels(&self) -> Vec<String> {
-        if self.tab.suggestions.is_shown() {
-            self.tab.suggestions.labels()
+        if self.tab.composer.field.suggestions.is_shown() {
+            self.tab.composer.field.suggestions.labels()
         } else {
             Vec::new()
         }
@@ -291,8 +287,8 @@ impl Probe<'_> {
     /// The attachments of the next message.
     pub fn attachment_names(&self) -> Vec<String> {
         self.tab
-            .state
-            .borrow()
+            .composer
+            .field
             .attachments()
             .iter()
             .map(|a| match a {
@@ -317,7 +313,7 @@ impl Probe<'_> {
             }
             view.subviews().iter().find_map(|child| picture(&child))
         }
-        let chips = &self.tab.composer.chips;
+        let chips = &self.tab.composer.field.chips;
         chips.layoutSubtreeIfNeeded();
         chips
             .arrangedSubviews()
@@ -336,7 +332,7 @@ impl Probe<'_> {
             }
             view.subviews().iter().find_map(|child| clear_button(&child))
         }
-        let button = clear_button(&self.tab.composer.chips)?;
+        let button = clear_button(&self.tab.composer.field.chips)?;
         // SAFETY: The button's target is the opener, which lives as long as the app.
         unsafe { button.performClick(None) };
         super::enlarge::shown()
@@ -465,12 +461,18 @@ impl Probe<'_> {
     /// Has the composer's text view do `command`, as the key bound to it does.
     pub fn composer_does(&self, command: objc2::runtime::Sel) {
         // SAFETY: The selectors the self-test sends are standard text commands a text view knows.
-        let () = unsafe { objc2::msg_send![&*self.tab.composer.text, doCommandBySelector: command] };
+        let () = unsafe { objc2::msg_send![&*self.tab.composer.field.text_view, doCommandBySelector: command] };
     }
 
     /// Sends the composer's text view the key with `code` and `characters`, holding `flags`, as typing it does.
     pub fn composer_key(&self, code: u16, characters: &str, flags: objc2_app_kit::NSEventModifierFlags) {
-        let window = self.tab.composer.text.window().map_or(0, |w| w.windowNumber());
+        let window = self
+            .tab
+            .composer
+            .field
+            .text_view
+            .window()
+            .map_or(0, |w| w.windowNumber());
         let event = objc2_app_kit::NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
             objc2_app_kit::NSEventType::KeyDown,
             objc2_foundation::NSPoint::new(0.0, 0.0),
@@ -484,7 +486,7 @@ impl Probe<'_> {
             code,
         );
         if let Some(event) = event {
-            self.tab.composer.text.keyDown(&event);
+            self.tab.composer.field.text_view.keyDown(&event);
         }
     }
 

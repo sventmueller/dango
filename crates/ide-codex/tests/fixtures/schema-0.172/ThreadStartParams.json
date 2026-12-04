@@ -419,6 +419,10 @@
         }
       ],
       "description": "Optional client-supplied analytics source classification for this thread."
+    },
+    "experimentalRawEvents": {
+      "description": "If true, opt into emitting raw Responses API items on the event stream. This is for internal use only (e.g. Codex Cloud).",
+      "type": "boolean"
     }
   },
   "title": "ThreadStartParams",

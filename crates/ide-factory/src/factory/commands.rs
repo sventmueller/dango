@@ -48,6 +48,8 @@ impl Factory {
             InputKind::Resume(id) => self.resume_command(cx, id),
             InputKind::Continue(id) => self.continue_order(cx, &id),
             InputKind::Answer { order, request, text } => self.answer(cx, &order, request, text),
+            InputKind::AnswerQuestions { order, answers } => super::plan::answer_questions(self, cx, &order, answers),
+            InputKind::ApproveSplit { order, edits } => super::parts::approve_split(self, cx, &order, &edits),
             InputKind::ConfirmGates(hash) => self.confirm_gates(cx, hash),
             InputKind::TakeIssueChange(id) => self.take_issue_change(cx, &id),
             InputKind::IssueRead { order, body } => self.issue_read(cx, &order, body),
@@ -141,24 +143,16 @@ impl Factory {
                 skip_spec_approval: order.skip_spec_approval && !order.rule_proposal,
                 issue: order.issue,
                 rule_proposal: order.rule_proposal,
+                flow: order.flow,
+                attachments: order.attachments,
+                part: None,
             },
             base,
             stage: self.stage,
         };
-        let Some(mut created) = Order::create(id.clone(), cx.now, &event) else {
+        if !super::parts::insert_order(self, cx, &id, event) {
             return;
-        };
-        let entry = crate::log::LogEntry {
-            v: crate::log::LOG_VERSION,
-            order: id.clone(),
-            seq: 0,
-            at: cx.now,
-            event,
-        };
-        created.apply(&entry);
-        cx.step.log.push(entry);
-        self.orders.insert(id.clone(), created);
-        self.scratch.insert(id.clone(), super::Scratch::default());
+        }
         if self.windows {
             self.advance(cx, &id);
         } else {
@@ -167,6 +161,14 @@ impl Factory {
     }
 
     fn approve(&mut self, cx: &mut Cx, id: &OrderId) {
+        if self
+            .orders
+            .get(id)
+            .is_some_and(|o| *o.condition() == Condition::Waiting(WaitReason::SplitApproval))
+        {
+            super::parts::approve_split(self, cx, id, &[]);
+            return;
+        }
         let waits = |o: &Order| {
             matches!(
                 o.condition(),
@@ -191,7 +193,10 @@ impl Factory {
 
     fn comment_spec(&mut self, cx: &mut Cx, id: &OrderId, text: String) {
         if !self.fitting(cx, id, |o| {
-            *o.condition() == Condition::Waiting(WaitReason::SpecApproval)
+            matches!(
+                o.condition(),
+                Condition::Waiting(WaitReason::SpecApproval | WaitReason::SplitApproval)
+            )
         }) {
             return;
         }
@@ -288,7 +293,7 @@ impl Factory {
     }
 
     fn change_criteria(&mut self, cx: &mut Cx, id: &OrderId, text: &str) {
-        if !self.fitting(cx, id, |o| o.station() != Station::TakeOver) {
+        if !self.fitting(cx, id, |o| o.station() != Station::TakeOver && !o.family().is_parent()) {
             return;
         }
         let Some(order) = self.orders.get(id) else { return };
@@ -330,11 +335,19 @@ impl Factory {
             return;
         }
         let Some(order) = self.orders.get(id) else { return };
-        if let Err(refusal) = check_change(&change, order.reached(), order.spend()) {
+        let budget = matches!(change, OptionChange::Budget(_));
+        if budget && order.options().part().is_some() {
+            cx.refuse(Some(id), Refused::NotNow);
+            return;
+        }
+        if let Err(refusal) = check_change(
+            &change,
+            order.reached(),
+            &super::parts::Families::of(self).family_spend(id),
+        ) {
             cx.refuse(Some(id), Refused::Option { refusal });
             return;
         }
-        let budget = matches!(change, OptionChange::Budget(_));
         self.emit(cx, id, Event::OptionChanged { change });
         let paused = matches!(
             self.orders.get(id).map(Order::condition),
@@ -342,6 +355,9 @@ impl Factory {
         );
         if budget && paused {
             self.resume(cx, id);
+        }
+        if budget {
+            super::parts::resume_budget_parts(self, cx, id);
         }
     }
 
@@ -396,6 +412,7 @@ impl Factory {
         self.stop_work(cx, id);
         self.set_condition(cx, id, Condition::Aborted);
         self.cleanup_next(cx, id, false);
+        super::parts::abort_parts(self, cx, id);
     }
 
     /// Takes the finished order out of the factory once its cleanup ended and its log is on disk, so a failed write
@@ -499,7 +516,10 @@ impl Factory {
                 self.set_phase(cx, id, Phase::Idle);
                 self.advance(cx, id);
             }
+            WaitReason::Clarification { .. } => super::plan::answer_questions(self, cx, id, Vec::new()),
+            WaitReason::PredecessorStopped { order, .. } => super::parts::drop_predecessor(self, cx, id, order),
             WaitReason::SpecApproval
+            | WaitReason::SplitApproval
             | WaitReason::Acceptance
             | WaitReason::Question { .. }
             | WaitReason::GateCommandsChanged

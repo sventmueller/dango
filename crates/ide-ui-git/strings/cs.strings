@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git pak poběží na serveru s konfigurací a hooky projektu tam. Povolte to jen pro server a složku, kterým důvěřujete; jiný se zeptá znovu.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "S přesměrováním agenta použije server klíče SSH tohoto Macu jen pro tuto jednu operaci. Kdokoli s právy roota na serveru je může během ní použít také.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Zkusit znovu s přesměrováním agenta";
+"Abschnitt {} von {} in {} annehmen" = "Přijmout blok {} z {} v {}";
+"Annehmen" = "Přijmout";
+"Befund des Prüfers" = "Zjištění recenzenta";
+"Durchgesehen" = "Prohlédnuto";
+"Weitere {} Zeilen zeigen" = "Zobrazit další řádky ({})";
+"Zu prüfende Änderungen" = "Změny ke kontrole";
+"{} Zeilen hinzugefügt, {} entfernt" = "Přidané řádky: {}, odebrané: {}";
+"{} durchgesehen" = "Prohlédnuto: {}";

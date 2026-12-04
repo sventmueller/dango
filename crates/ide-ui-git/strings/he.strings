@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "‏Git ירוץ אז בשרת, עם התצורה וה-hooks של הפרויקט שם. אפשר/י זאת רק לשרת ולתיקיה שאת/ה סומך/ת עליהם; כל שרת או תיקיה אחרים ישאלו שוב.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "‏עם העברת הסוכן, השרת משתמש במפתחות ה-SSH של ה-Mac הזה לפעולה זו בלבד. כל מי שיש לו הרשאות root בשרת יכול להשתמש בהם גם הוא בינתיים.";
 "Mit Agent-Weiterleitung erneut versuchen" = "‏ניסיון חוזר עם העברת הסוכן";
+"Abschnitt {} von {} in {} annehmen" = "קבלת קטע {} מתוך {} ב-{}";
+"Annehmen" = "קבלה";
+"Befund des Prüfers" = "ממצא הסוקר";
+"Durchgesehen" = "נצפה";
+"Weitere {} Zeilen zeigen" = "הצגת עוד {} שורות";
+"Zu prüfende Änderungen" = "שינויים לסקירה";
+"{} Zeilen hinzugefügt, {} entfernt" = "נוספו {} שורות, הוסרו {}";
+"{} durchgesehen" = "נצפו {}";

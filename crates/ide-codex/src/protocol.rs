@@ -185,7 +185,7 @@ pub mod method {
     pub const ELICITATION: &str = "mcpServer/elicitation/request";
 
     /// The notifications the session reads.
-    pub const NOTIFICATIONS: [&str; 30] = [
+    pub const NOTIFICATIONS: [&str; 31] = [
         "error",
         "thread/started",
         "thread/status/changed",
@@ -207,6 +207,7 @@ pub mod method {
         "item/reasoning/summaryTextDelta",
         "item/reasoning/summaryPartAdded",
         "item/reasoning/textDelta",
+        "rawResponseItem/completed",
         "serverRequest/resolved",
         "account/updated",
         "account/rateLimits/updated",

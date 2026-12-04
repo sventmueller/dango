@@ -1,0 +1,148 @@
+use ide_factory::intake::IssueOrigin;
+use ide_factory::routing::{Agent, AgentStatus, Readiness};
+use ide_factory::workflow::UserDefaults;
+use ide_factory::workflow::rules::{Confirmations, Rules};
+
+use super::*;
+
+fn agents(codex: Readiness) -> BTreeMap<Agent, AgentStatus> {
+    let mut agents: BTreeMap<Agent, AgentStatus> = [Agent::Claude, Agent::Codex]
+        .iter()
+        .map(|a| (a.clone(), AgentStatus::ready(a)))
+        .collect();
+    if let Some(status) = agents.get_mut(&Agent::Codex) {
+        status.readiness = codex;
+    }
+    agents
+}
+
+fn rules() -> Rules {
+    Rules::new(&UserDefaults::default(), None, &Confirmations::default())
+}
+
+fn context(codex: Readiness) -> DraftContext {
+    let stage = if codex == Readiness::Ready {
+        Stage::Three
+    } else {
+        Stage::One
+    };
+    DraftContext::new(stage, rules(), false, agents(codex))
+}
+
+#[test]
+fn a_direct_order_needs_criteria_and_a_planned_one_does_not() {
+    let cx = context(Readiness::Ready);
+    let mut draft = Draft::new("d-1", 1);
+    draft.set_texts("CSV export", "Export the table.");
+    assert_eq!(draft.flow(&cx), Flow::Planned);
+    assert!(draft.can_start(&cx), "{:?}", draft.messages(&cx));
+    draft.set_flow(Flow::Direct);
+    assert!(!draft.can_start(&cx));
+    draft.set_criteria(vec!["exports CSV".into(), "  ".into()]);
+    assert!(draft.can_start(&cx));
+    let order = draft.order(&cx, Vec::new());
+    assert_eq!(order.criteria, "- exports CSV\n");
+    assert_eq!(order.flow, Flow::Direct);
+}
+
+#[test]
+fn without_a_second_vendor_planning_is_off_and_says_why() {
+    let cx = context(Readiness::SignInFailed("expired".into()));
+    let mut draft = Draft::new("d-2", 1);
+    draft.set_flow(Flow::Planned);
+    assert_eq!(
+        draft.flow(&cx),
+        Flow::Direct,
+        "planning cannot run, so the order goes directly"
+    );
+    let why = cx.why_no_planning().unwrap_or_default();
+    assert!(why.contains(&agent_name(&Agent::Codex)), "{why}");
+    let chain = cx.chain(Flow::Planned).unwrap_or_default();
+    assert!(!chain.contains(t("Planer")), "{chain}");
+    assert!(context(Readiness::Ready).why_no_planning().is_none());
+}
+
+#[test]
+fn the_chain_names_planner_builder_and_a_reviewer_of_another_vendor() {
+    let cx = context(Readiness::Ready);
+    let planned = cx.chain(Flow::Planned).unwrap_or_default();
+    let direct = cx.chain(Flow::Direct).unwrap_or_default();
+    assert_eq!(planned.matches(" → ").count(), 2, "{planned}");
+    assert_eq!(direct.matches(" → ").count(), 1, "{direct}");
+    assert!(
+        direct.ends_with(&tf("Prüfer {}", &[&agent_name(&Agent::Codex)])),
+        "{direct}"
+    );
+}
+
+#[test]
+fn an_issue_fills_the_draft_and_its_tasks_become_criteria() {
+    let origin = IssueOrigin::freeze("https://x/issues/4", 4, Some("octo"), "Text.\n\n- [ ] one\n- [ ] two\n");
+    let draft = Draft::prefilled("d-3", 1, &Prefill::new(" Bug ", origin));
+    assert_eq!(draft.title(), "Bug");
+    assert_eq!(draft.criteria(), ["one", "two"]);
+    assert_eq!(draft.issue(), Some(4));
+    let mut skipping = draft.clone();
+    skipping.set_options(1, "", "", true);
+    assert!(!skipping.order(&DraftContext::default(), Vec::new()).skip_spec_approval);
+}
+
+#[test]
+fn a_draft_survives_its_file_and_keeps_project_files_by_their_path() {
+    let root = Path::new("/p/app");
+    let inside = DraftFile::of(Path::new("/p/app/docs/spec.md"), root, || None);
+    assert_eq!(
+        inside,
+        Some(DraftFile::Project {
+            path: "docs/spec.md".into()
+        })
+    );
+    let outside = DraftFile::of(Path::new("/tmp/x.pdf"), root, || Some(PathBuf::from("/d/x.pdf")));
+    assert_eq!(
+        outside,
+        Some(DraftFile::Copy {
+            path: "/d/x.pdf".into()
+        })
+    );
+    let mut draft = Draft::new("d-4", 7);
+    draft.set_files(vec![inside.unwrap_or(DraftFile::Project { path: String::new() })]);
+    draft.set_options(2, "src/**", "2,50", false);
+    let text = serde_json::to_string(&draft).unwrap_or_default();
+    let back: Draft = serde_json::from_str(&text).unwrap_or_default();
+    assert_eq!(back, draft);
+    assert_eq!(
+        back.order(&DraftContext::default(), Vec::new())
+            .budget
+            .and_then(|b| b.dollars()),
+        Some(2.5)
+    );
+}
+
+#[test]
+fn a_pdf_goes_along_only_when_every_agent_of_the_course_reads_it_and_pictures_are_named_unchecked() {
+    let mut draft = Draft::new("d-4", 1);
+    draft.set_texts("Import", "Read the format.");
+    draft.set_criteria(vec!["reads the header".into()]);
+    draft.set_files(vec![
+        DraftFile::Copy {
+            path: PathBuf::from("/d/spec.PDF"),
+        },
+        DraftFile::Project {
+            path: "docs/screen.png".into(),
+        },
+    ]);
+    let reviewed = context(Readiness::Ready);
+    assert!(!draft.can_start(&reviewed), "Codex reviews and reads no PDF");
+    let lines = draft.messages(&reviewed);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("spec.PDF") && l.contains(&agent_name(&Agent::Codex))),
+        "{lines:?}"
+    );
+    let alone = context(Readiness::NotInstalled);
+    assert!(draft.can_start(&alone), "{:?}", draft.messages(&alone));
+    let unchecked = draft.messages(&alone);
+    assert!(unchecked.iter().any(|l| l.contains("docs/screen.png")), "{unchecked:?}");
+    assert!(unchecked.iter().any(|l| l.contains("spec.PDF")), "{unchecked:?}");
+}

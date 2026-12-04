@@ -2,8 +2,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSColor, NSControl, NSEventModifierFlags, NSImage, NSImageSymbolConfiguration, NSMenu,
-    NSMenuItem, NSTextField,
+    NSAccessibility, NSButton, NSCellImagePosition, NSColor, NSControl, NSEventModifierFlags, NSImage, NSImageScaling,
+    NSImageSymbolConfiguration, NSMenu, NSMenuItem, NSTextField,
 };
 use objc2_foundation::{NSRect, NSString};
 
@@ -137,12 +137,19 @@ pub fn borderless_button(
     target: Option<&AnyObject>,
     action: Sel,
 ) -> Retained<NSButton> {
+    // Not `buttonWithTitle:`, for the reason `symbol_button` gives.
+    let button = NSButton::initWithFrame(NSButton::alloc(mtm), NSRect::ZERO);
+    button.setBordered(false);
+    button.setTitle(&ns(title));
+    if let Some(cell) = button.cell() {
+        cell.setWraps(false);
+    }
     // SAFETY: A nil target sends the action along the responder chain, where only an object that answers it gets it.
-    let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, Some(action), mtm) };
+    unsafe { button.setAction(Some(action)) };
     if let Some(target) = target {
         set_action(&button, target, action);
     }
-    button.setBordered(false);
+    button.sizeToFit();
     button
 }
 
@@ -156,17 +163,24 @@ pub fn symbol_button(
     action: Sel,
 ) -> Retained<NSButton> {
     let image = symbol_at(name, description, points).unwrap_or_default();
+    // Not `buttonWithImage:`: it sizes the button while it still has a bezel, which on macOS 27 measures the bezel
+    // and costs several times what the whole button does without it, a startup cost with many rows of buttons.
+    let button = NSButton::initWithFrame(NSButton::alloc(mtm), NSRect::ZERO);
+    button.setBordered(false);
+    button.setImagePosition(NSCellImagePosition::ImageOnly);
+    button.setImageScaling(NSImageScaling::ScaleProportionallyDown);
+    button.setImage(Some(&image));
     // SAFETY: A nil target sends the action along the responder chain, where only an object that answers it gets it.
-    let button = unsafe { NSButton::buttonWithImage_target_action(&image, None, Some(action), mtm) };
+    unsafe { button.setAction(Some(action)) };
     if let Some(target) = target {
         set_action(&button, target, action);
     }
-    button.setBordered(false);
     button.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
         points,
         crate::constant!(objc2_app_kit::NSFontWeightRegular),
     )));
     button.setToolTip(Some(&ns(description)));
+    button.sizeToFit();
     button
 }
 

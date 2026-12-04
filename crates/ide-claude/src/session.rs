@@ -4,6 +4,7 @@
 //! short lock, so the UI never waits for the CLI. Control requests the app sends expire on the app's timer thread
 //! (`ide_core::timer`) when the CLI does not answer in time.
 
+mod background;
 mod dialogs;
 mod ending;
 mod error;
@@ -159,6 +160,8 @@ struct Shared {
     there: Option<PathMap>,
     /// The longest any control request waits for its answer, in place of its own timeout.
     control_timeout: Option<Duration>,
+    /// When the session moves foreground work to the background (`Launch::background_after`).
+    background_after: Option<Duration>,
 }
 
 /// A running Claude session; clones share it. It runs until `stop`, `close_input` or the supervisor ends it.
@@ -187,6 +190,7 @@ impl Session {
             later: Mutex::new(Vec::new()),
             there: launch.there.clone(),
             control_timeout: launch.control_timeout,
+            background_after: launch.background_after,
         });
         let weak = Arc::downgrade(&shared);
         supervisor.on_stop(started.id, move || {
@@ -813,6 +817,7 @@ impl Shared {
                     Arc::make_mut(&mut state.thread).apply_all(updates)
                 };
                 self.core.emit_changes(changes);
+                self.keep_turn_free(&other);
                 if matches!(other, Message::Result(_)) {
                     self.ask_context();
                 }

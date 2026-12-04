@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git va rula atunci pe server, cu configurația și hookurile proiectului de acolo. Permiteți acest lucru doar pentru un server și un dosar în care aveți încredere; oricare altul va întreba din nou.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Cu redirecționarea agentului, serverul folosește cheile SSH ale acestui Mac doar pentru această operațiune. Oricine are acces root pe server le poate folosi și el între timp.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Încercați din nou cu redirecționarea agentului";
+"Abschnitt {} von {} in {} annehmen" = "Acceptați fragmentul {} din {} în {}";
+"Annehmen" = "Acceptați";
+"Befund des Prüfers" = "Constatarea evaluatorului";
+"Durchgesehen" = "Parcurs";
+"Weitere {} Zeilen zeigen" = "Afișați încă {} linii";
+"Zu prüfende Änderungen" = "Modificări de verificat";
+"{} Zeilen hinzugefügt, {} entfernt" = "Linii adăugate: {}, eliminate: {}";
+"{} durchgesehen" = "Parcurse: {}";

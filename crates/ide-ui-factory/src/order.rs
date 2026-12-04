@@ -14,9 +14,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSLayoutConstraintOrientation, NSMenuItem,
-    NSPopUpButton, NSStackView, NSStackViewVisibilityPriorityDetachOnlyIfNecessary,
-    NSStackViewVisibilityPriorityMustHold, NSTextField, NSView,
+    NSBox, NSButton, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton, NSStackView,
+    NSStackViewVisibilityPriorityDetachOnlyIfNecessary, NSStackViewVisibilityPriorityMustHold, NSTextField, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -56,16 +55,26 @@ pub(crate) struct OrderIvars {
     ages: RefCell<Vec<Retained<NSTextField>>>,
     /// The sections the user turned down for G2.
     rejected: RefCell<BTreeSet<HunkId>>,
+    /// The files the user looked through in the review (E224).
+    viewed: RefCell<BTreeSet<std::path::PathBuf>>,
+    /// The order's diff for acceptance, made when it first shows.
+    review: OnceCell<Retained<ide_ui_git::review::ReviewDiff>>,
     /// The specification the G1 view shows, which a new one replaces.
     spec: RefCell<Option<String>>,
     /// The width the labels wrap at, from the tab's width.
     wrap: Cell<f64>,
+    /// Whether the test report shows its details (E225).
+    details: Cell<bool>,
+    /// The fields of a split's cards (E221, E222).
+    plan: RefCell<split::PlanFields>,
     ui: OnceCell<OrderUi>,
 }
 
 struct OrderUi {
     title: Retained<NSTextField>,
     condition: Retained<NSStackView>,
+    /// What happens now in everyday words, while a role works (E223).
+    headline: Retained<NSTextField>,
     /// The next step and the commands beside it, from `buttons`, then `more`.
     bar: Retained<NSStackView>,
     /// A button per command, in the order of `Command::ALL`.
@@ -76,8 +85,7 @@ struct OrderUi {
     accept_note: Retained<NSTextField>,
     /// Holds the specification's view at G1.
     spec: Retained<NSView>,
-    request: Retained<NSBox>,
-    answer: Retained<NSTextField>,
+    request: RequestUi,
     body: Retained<NSStackView>,
 }
 
@@ -123,19 +131,46 @@ define_class!(
             guarded((), || self.decide(false));
         }
 
+        #[unsafe(method(ideFactoryDetails:))]
+        fn details_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                self.ivars().details.set(!self.ivars().details.get());
+                self.show(self.detail().as_ref());
+            });
+        }
+
         #[unsafe(method(ideFactoryTakeIssue:))]
         fn take_issue_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.take_issue());
         }
 
-        #[unsafe(method(ideFactorySection:))]
-        fn section_action(&self, sender: Option<&AnyObject>) {
+        #[unsafe(method(ideFactoryAnswerQuestions:))]
+        fn answer_questions_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.answer_questions());
+        }
+
+        #[unsafe(method(ideFactoryApproveSplit:))]
+        fn approve_split_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(button) = sender.and_then(|s| s.downcast_ref::<NSButton>()) {
-                    self.section_switched(button);
-                }
+                self.approve_split();
             });
         }
+
+        #[unsafe(method(ideFactoryOpenPart:))]
+        fn open_part_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let tag = sender
+                    .and_then(|s| s.downcast_ref::<NSButton>())
+                    .map(|b| b.tag());
+                self.open_part(tag);
+            });
+        }
+
+        #[unsafe(method(ideFactoryNextAcceptance:))]
+        fn next_acceptance_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.open_part(None));
+        }
+
     }
 );
 
@@ -176,8 +211,12 @@ impl OrderTab {
             stale: Cell::new(false),
             ages: RefCell::new(Vec::new()),
             rejected: RefCell::new(BTreeSet::new()),
+            viewed: RefCell::new(BTreeSet::new()),
+            review: OnceCell::new(),
             spec: RefCell::new(None),
             wrap: Cell::new(WIDTH),
+            details: Cell::new(false),
+            plan: RefCell::default(),
             ui: OnceCell::new(),
         };
         // SAFETY: NSView's initializer, called once on the newly allocated object.
@@ -201,6 +240,8 @@ impl OrderTab {
             NSLayoutConstraintOrientation::Horizontal,
         );
         let condition = ui::row(mtm, space::S);
+        let headline = ui::note(mtm, "", WIDTH);
+        headline.setHidden(true);
         let buttons: Vec<Retained<NSButton>> = Command::ALL
             .iter()
             .map(|command| {
@@ -216,7 +257,7 @@ impl OrderTab {
         let accept_note = ui::note(mtm, "", WIDTH);
         let spec = NSView::new(mtm);
         spec.setHidden(true);
-        let (request, answer) = request_card(mtm, me);
+        let request = request_card(mtm, me);
         let body = ui::column(mtm, space::M);
         let column = ui::column(mtm, space::M);
         column.setEdgeInsets(objc2_foundation::NSEdgeInsets {
@@ -228,22 +269,25 @@ impl OrderTab {
         for view in [
             &*title as &NSView,
             &condition,
+            &headline,
             &bar,
             &accept_note,
             &spec,
-            &request,
+            &request.card,
             &body,
         ] {
             column.addArrangedSubview(view);
         }
         column.setCustomSpacing_afterView(space::XS, &title);
-        column.setCustomSpacing_afterView(space::XL, &condition);
+        column.setCustomSpacing_afterView(space::XS, &condition);
+        column.setCustomSpacing_afterView(space::XL, &headline);
         let inner = -2.0 * space::GROUP;
         ide_ui_common::util::activate([
             spec.heightAnchor().constraintEqualToConstant(SPEC_HEIGHT),
             spec.widthAnchor()
                 .constraintEqualToAnchor_constant(&column.widthAnchor(), inner),
             request
+                .card
                 .widthAnchor()
                 .constraintEqualToAnchor_constant(&column.widthAnchor(), inner),
             body.widthAnchor()
@@ -256,6 +300,7 @@ impl OrderTab {
         OrderUi {
             title,
             condition,
+            headline,
             bar,
             buttons,
             more,
@@ -263,7 +308,6 @@ impl OrderTab {
             accept_note,
             spec,
             request,
-            answer,
             body,
         }
     }
@@ -368,8 +412,9 @@ impl OrderTab {
             ui.body
                 .addArrangedSubview(&ui::note(mtm, t("Diesen Auftrag gibt es nicht mehr."), WIDTH));
             self.show_commands(None);
-            ui.request.setHidden(true);
+            ui.request.card.setHidden(true);
             ui.accept_note.setHidden(true);
+            ui.headline.setHidden(true);
             self.show_spec(None);
             return;
         };
@@ -384,12 +429,15 @@ impl OrderTab {
             WIDTH,
         ));
         ui.condition.addArrangedSubview(&ui::note(mtm, detail.risk(), WIDTH));
+        ui.headline
+            .setStringValue(&ns(detail.headline().as_deref().unwrap_or("")));
+        ui.headline.setHidden(detail.headline().is_none());
         self.show_commands(Some(detail));
         let accept = match detail.accept_block() {
             Some(AcceptBlock::OpenDiffFirst) => Some(t(
-                "Bei hoher Risikoklasse geht „Abnehmen“ erst, wenn der Diff geöffnet wurde.",
+                "Bei hoher Risikoklasse geht „Abnehmen“ erst, wenn jede Datei durchgesehen oder der Diff geöffnet wurde.",
             )),
-            Some(AcceptBlock::NoValidEvidence) => Some(t("Abnehmen geht erst mit einem gültigen Nachweis.")),
+            Some(AcceptBlock::NoValidEvidence) => Some(t("Abnehmen geht erst mit einem gültigen Prüfbericht.")),
             None => None,
         };
         let notes: Vec<String> = detail
@@ -401,9 +449,9 @@ impl OrderTab {
             .collect();
         ui.accept_note.setStringValue(&ns(&notes.join("\n")));
         ui.accept_note.setHidden(notes.is_empty());
-        ui.request.setHidden(detail.request().is_none());
+        show_request(&ui.request, detail);
         self.show_spec(Some(detail));
-        let ages = crate::order_view::fill(self, &ui.body, detail, &self.ivars().rejected.borrow());
+        let ages = crate::order_view::fill(self, &ui.body, detail);
         *self.ivars().ages.borrow_mut() = ages;
         self.rewrap();
     }
@@ -423,8 +471,7 @@ impl OrderTab {
                 continue;
             };
             button.setEnabled(true);
-            let accent = (Some(*command) == primary).then(NSColor::controlAccentColor);
-            button.setBezelColor(accent.as_deref());
+            ui::prominent(button, Some(*command) == primary);
             ui.bar.addArrangedSubview(button);
             let keep = if index == 0 {
                 NSStackViewVisibilityPriorityMustHold
@@ -458,7 +505,7 @@ impl OrderTab {
     fn rewrap(&self) {
         let ui = self.ui();
         let width = self.ivars().wrap.get();
-        for view in [&*ui.condition as &NSView, &ui.accept_note, &ui.request, &ui.body] {
+        for view in [&*ui.condition as &NSView, &ui.accept_note, &ui.request.card, &ui.body] {
             ui::wrap(view, width);
         }
     }
@@ -497,6 +544,9 @@ impl OrderTab {
     }
 
     fn run(&self, command: Command) {
+        if command == Command::Approve && self.approve_split() {
+            return;
+        }
         let Some(detail) = self.detail() else { return };
         let rejected = self.ivars().rejected.borrow().clone();
         crate::actions::run(&self.ivars().target, &detail, command, &rejected);
@@ -507,11 +557,11 @@ impl OrderTab {
         let Some(request) = detail.request().cloned() else {
             return;
         };
-        let text = self.ui().answer.stringValue().to_string().trim().to_string();
+        let text = self.ui().request.answer.stringValue().to_string().trim().to_string();
         if text.is_empty() {
             return;
         }
-        self.ui().answer.setStringValue(&ns(""));
+        self.ui().request.answer.setStringValue(&ns(""));
         crate::actions::send(
             &self.ivars().target,
             InputKind::Answer {
@@ -541,34 +591,14 @@ impl OrderTab {
         crate::actions::refusals(target, &refused);
     }
 
-    fn section_switched(&self, button: &NSButton) {
-        let Some(detail) = self.detail() else { return };
-        let Some(section) = usize::try_from(button.tag())
-            .ok()
-            .and_then(|i| detail.sections().get(i))
-        else {
-            return;
-        };
-        let mut rejected = self.ivars().rejected.borrow_mut();
-        if button.state() == NSControlStateValueOn {
-            rejected.remove(section.id());
-        } else {
-            rejected.insert(section.id().clone());
-        }
+    /// The target the section checkboxes and buttons send to.
+    /// Whether the test report shows its details.
+    pub(crate) fn details_open(&self) -> bool {
+        self.ivars().details.get()
     }
 
-    /// The target the section checkboxes and buttons send to.
     pub(crate) fn me(&self) -> &AnyObject {
         self.as_ref()
-    }
-
-    /// Whether the section `id` is turned down.
-    pub(crate) fn state_of(rejected: &BTreeSet<HunkId>, id: &HunkId) -> isize {
-        if rejected.contains(id) {
-            NSControlStateValueOff
-        } else {
-            NSControlStateValueOn
-        }
     }
 }
 
@@ -579,22 +609,36 @@ fn tooltip(command: Command) -> Option<&'static str> {
             "Öffnet die Seite für einen neuen Merge Request im Browser-Tab. Den Branch vorher selbst pushen; die App schreibt nichts zu GitHub oder GitLab.",
         )),
         Command::AcceptAsChange | Command::Publish => Some(t(
-            "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Nachweises an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht.",
+            "Pusht den Branch mit deinen Zugangsdaten, legt einen Merge Request mit einer Zusammenfassung des Prüfberichts an und kommentiert das Issue des Auftrags. Vorher prüft gitleaks alles, was hinausgeht.",
         )),
         _ => None,
     }
 }
 
-/// The card of a request that waits for the user, with the field of the answer and "Antwort senden".
-fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSBox>, Retained<NSTextField>) {
+/// The card of a request that waits for the user: what it asks, the field of the answer for a question, "Erlauben"
+/// and "Ablehnen" for a permission (E221).
+struct RequestUi {
+    card: Retained<NSBox>,
+    /// What to do, or where to read the request when the log does not hold its text.
+    note: Retained<NSTextField>,
+    /// The questions.
+    question: Retained<NSTextField>,
+    /// What the tool would run on, left to right (E3).
+    command: Retained<NSTextField>,
+    answer_line: Retained<NSStackView>,
+    answer: Retained<NSTextField>,
+    permission: Retained<NSStackView>,
+}
+
+fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
     let card = NSBox::new(mtm);
-    card.setTitle(&ns(t("Anfrage des Agenten")));
     let column = ui::column(mtm, space::S);
-    column.addArrangedSubview(&ui::note(
-        mtm,
-        t("Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten."),
-        WIDTH,
-    ));
+    let question = ui::text(mtm, "", WIDTH);
+    let command = ui::code(mtm, "", WIDTH);
+    for label in [&question, &command] {
+        label.setSelectable(true);
+    }
+    let note = ui::note(mtm, "", WIDTH);
     let answer = crate::actions::line_field(mtm, "", t("Antwort"));
     answer
         .widthAnchor()
@@ -602,17 +646,67 @@ fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSBox>, Reta
         .setActive(true);
     answer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     let send = ui::button(mtm, t("Antwort senden"), me, sel!(ideFactoryAnswer:), 0);
-    let line = ui::row(mtm, space::M);
-    line.addArrangedSubview(&answer);
-    line.addArrangedSubview(&send);
-    column.addArrangedSubview(&line);
+    let answer_line = ui::row(mtm, space::M);
+    answer_line.addArrangedSubview(&answer);
+    answer_line.addArrangedSubview(&send);
     let permission = ui::row(mtm, space::M);
     permission.addArrangedSubview(&ui::button(mtm, t("Erlauben"), me, sel!(ideFactoryAllow:), 0));
     permission.addArrangedSubview(&ui::button(mtm, t("Ablehnen"), me, sel!(ideFactoryRefuse:), 0));
-    column.addArrangedSubview(&permission);
+    for view in [&*question as &NSView, &command, &note, &answer_line, &permission] {
+        column.addArrangedSubview(view);
+    }
     card.setContentView(Some(&column));
     card.setHidden(true);
-    (card, answer)
+    RequestUi {
+        card,
+        note,
+        question,
+        command,
+        answer_line,
+        answer,
+        permission,
+    }
+}
+
+/// Shows what the request of `detail` asks, or hides the card when none waits.
+fn show_request(request: &RequestUi, detail: &Detail) {
+    let Some(asked) = detail.asked().filter(|_| detail.request().is_some()) else {
+        request.card.setHidden(true);
+        return;
+    };
+    request.card.setHidden(false);
+    let known = !asked.text.is_empty();
+    let (title, note) = match (&asked.tool, known) {
+        (Some(tool), _) => (
+            tf("Freigabe: {}", &[tool]),
+            t(
+                "Der Agent möchte das außerhalb der Grenzen des Auftrags ausführen. „Ablehnen“ sagt ihm, dass er ohne auskommen muss.",
+            ),
+        ),
+        (None, true) => (
+            t("Rückfrage des Agenten").to_string(),
+            t("Der Auftrag wartet, bis du antwortest."),
+        ),
+        (None, false) => (
+            t("Anfrage des Agenten").to_string(),
+            t(
+                "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten.",
+            ),
+        ),
+    };
+    request.card.setTitle(&ns(&title));
+    request.note.setStringValue(&ns(note));
+    let permission = asked.tool.is_some();
+    request
+        .question
+        .setStringValue(&ns(if permission { "" } else { &asked.text }));
+    request.question.setHidden(permission || !known);
+    request
+        .command
+        .setStringValue(&ns(if permission { &asked.text } else { "" }));
+    request.command.setHidden(!permission || !known);
+    request.answer_line.setHidden(permission);
+    request.permission.setHidden(!permission && known);
 }
 
 /// "Weitere Befehle": a pull-down with every command in the order of [`Command::ALL`], the item per command beside.
@@ -672,5 +766,7 @@ pub(crate) fn for_root(state: &crate::host::State, root: &std::path::Path) -> Ve
         .collect()
 }
 
+mod review;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+mod split;

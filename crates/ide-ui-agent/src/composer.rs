@@ -1,162 +1,35 @@
-//! The composer: a floating card at the bottom with a growing text view, attachments, the `/` menu, the model,
-//! mode and sandbox pills and the send button that stops a running turn.
+//! The composer: a floating card at the bottom with the compose field, the `/` menu, the model, mode and sandbox
+//! pills and the send button that stops a running turn.
+
+use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape,
-    NSDragOperation, NSDraggingInfo, NSEvent, NSEventModifierFlags, NSLayoutConstraint, NSPasteboard, NSPasteboardType,
-    NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSScrollView, NSStackView, NSTextField,
-    NSTextInputClient, NSTextView, NSTintProminence, NSView,
+    NSBezelStyle, NSBox, NSButton, NSCellImagePosition, NSColor, NSControlBorderShape, NSTintProminence, NSView,
 };
-use objc2_foundation::{NSArray, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
+use super::field::{ComposeField, Shape};
 use super::style;
 use super::target::AgentTarget;
 use super::ui;
-use crate::AgentKey;
 use ide_ui_common::constant;
-use ide_ui_common::util::{activate, guarded, ns, symbol};
+use ide_ui_common::util::{ns, symbol};
 
 /// The text view's height on one line, and at most before it scrolls.
-const MIN_TEXT: f64 = 20.0;
-const MAX_TEXT: f64 = 180.0;
-
-pub(crate) struct TextIvars {
-    key: AgentKey,
-}
-
-/// The key code of Tab.
-const TAB_KEY: u16 = 48;
-
-define_class!(
-    // SAFETY: NSTextView has no subclassing requirements and `ComposerText` does not implement Drop.
-    #[unsafe(super(NSTextView))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "IDEAgentComposerText"]
-    #[ivars = TextIvars]
-    pub(crate) struct ComposerText;
-
-    unsafe impl NSObjectProtocol for ComposerText {}
-
-    impl ComposerText {
-        #[unsafe(method(keyDown:))]
-        fn key_down(&self, event: &NSEvent) {
-            let handled = guarded(false, || {
-                let code = event.keyCode();
-                let flags = event.modifierFlags();
-                // Tab is text here; ⌃Tab and ⌃⇧Tab leave, as in any macOS text view, which binds only ⌃Tab.
-                if code == TAB_KEY && flags.contains(NSEventModifierFlags::Control) {
-                    if let Some(window) = self.window() {
-                        if flags.contains(NSEventModifierFlags::Shift) {
-                            window.selectPreviousKeyView(Some(self));
-                        } else {
-                            window.selectNextKeyView(Some(self));
-                        }
-                    }
-                    return true;
-                }
-                let newline = flags.contains(NSEventModifierFlags::Shift) || flags.contains(NSEventModifierFlags::Option);
-                if (code == 36 || code == 76) && !newline && !self.hasMarkedText() {
-                    if let Some(tab) = super::get(self.ivars().key) {
-                        tab.submit();
-                    }
-                    return true;
-                }
-                false
-            });
-            if !handled {
-                // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-                let _: () = unsafe { msg_send![super(self), keyDown: event] };
-            }
-        }
-
-        #[unsafe(method(becomeFirstResponder))]
-        fn become_first_responder(&self) -> bool {
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            let accepted: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
-            guarded((), || {
-                if accepted && let Some(tab) = super::get(self.ivars().key) {
-                    tab.composer.focused(&tab, true);
-                }
-            });
-            accepted
-        }
-
-        #[unsafe(method(resignFirstResponder))]
-        fn resign_first_responder(&self) -> bool {
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            let resigned: bool = unsafe { msg_send![super(self), resignFirstResponder] };
-            guarded((), || {
-                if resigned && let Some(tab) = super::get(self.ivars().key) {
-                    tab.composer.focused(&tab, false);
-                }
-            });
-            resigned
-        }
-
-        #[unsafe(method(paste:))]
-        fn paste(&self, sender: Option<&AnyObject>) {
-            let pasteboard = NSPasteboard::generalPasteboard();
-            let taken = guarded(false, || {
-                super::get(self.ivars().key).is_some_and(|tab| tab.take_pasteboard(&pasteboard))
-            });
-            if !taken {
-                // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-                let _: () = unsafe { msg_send![super(self), paste: sender] };
-            }
-        }
-
-        /// Images are readable too, or AppKit would disable Paste while the pasteboard holds only a picture.
-        #[unsafe(method_id(readablePasteboardTypes))]
-        fn readable_types(&self) -> Retained<NSArray<NSPasteboardType>> {
-            NSArray::from_slice(&[
-                constant!(NSPasteboardTypeString),
-                constant!(NSPasteboardTypePNG),
-                constant!(NSPasteboardTypeTIFF),
-            ])
-        }
-
-        #[unsafe(method(draggingEntered:))]
-        fn dragging_entered(&self, _sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
-            NSDragOperation::Copy
-        }
-
-        #[unsafe(method(performDragOperation:))]
-        fn perform_drag(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
-            let pasteboard = sender.draggingPasteboard();
-            let taken = guarded(false, || {
-                super::get(self.ivars().key).is_some_and(|tab| tab.take_pasteboard(&pasteboard))
-            });
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            taken || unsafe { msg_send![super(self), performDragOperation: sender] }
-        }
-    }
-);
+pub(crate) const GROWS: Shape = Shape::Grows { min: 20.0, max: 180.0 };
 
 pub(crate) struct Composer {
     pub(crate) card: Retained<NSBox>,
-    pub(crate) text: Retained<ComposerText>,
-    #[cfg_attr(
-        not(feature = "selftest"),
-        expect(dead_code, reason = "kept with the views it holds")
-    )]
-    scroll: Retained<NSScrollView>,
-    height: Retained<NSLayoutConstraint>,
-    placeholder: Retained<NSTextField>,
-    pub(crate) chips: Retained<NSStackView>,
+    pub(crate) field: Rc<ComposeField>,
     pub(crate) model: Retained<NSButton>,
     pub(crate) mode: Retained<NSButton>,
     pub(crate) sandbox: Retained<NSButton>,
     pub(crate) send: Retained<NSButton>,
     /// Whether the send button shows a running turn and something to send, once it was set.
     send_look: std::cell::Cell<Option<(bool, bool)>>,
-    /// Where the keyboard focus was before ⌘Esc moved it into the composer.
-    previous_focus: std::cell::RefCell<Option<objc2::rc::Weak<objc2_app_kit::NSResponder>>>,
-    /// The microphone, which dictates into the text view, where the app has dictation.
-    pub(crate) mic: Option<crate::Dictation>,
 }
 
 /// The composer's card around `column`, which VoiceOver reads as the input.
@@ -189,68 +62,9 @@ fn pill(mtm: MainThreadMarker, target: &AgentTarget, action: objc2::runtime::Sel
 }
 
 impl Composer {
-    pub(crate) fn new(
-        mtm: MainThreadMarker,
-        key: AgentKey,
-        target: &AgentTarget,
-        mic: Option<crate::Dictation>,
-    ) -> Composer {
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(400.0, MIN_TEXT));
-        let text = text_view(mtm, key, target, frame);
-        let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
-        scroll.setDrawsBackground(false);
-        scroll.setHasVerticalScroller(true);
-        scroll.setAutohidesScrollers(true);
-        scroll.setDocumentView(Some(&text));
-        scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
-        let height = scroll.heightAnchor().constraintEqualToConstant(MIN_TEXT);
-        height.setActive(true);
-        let placeholder = ui::label(
-            mtm,
-            t("⌘Esc zum Fokussieren oder Verlassen"),
-            &style::chat_body(),
-            &NSColor::placeholderTextColor(),
-        );
-        let chips = ui::row(mtm, 4.0, &[]);
-        chips.setHidden(true);
+    /// The composer around `field`, whose parts it lays out itself.
+    pub(crate) fn new(mtm: MainThreadMarker, field: Rc<ComposeField>, target: &AgentTarget) -> Composer {
         let parts = Footer::new(mtm, target);
-        let editor = NSView::new(mtm);
-        editor.setTranslatesAutoresizingMaskIntoConstraints(false);
-        // Under the text view, which draws no background, so a click on the placeholder reaches the text.
-        editor.addSubview(&placeholder);
-        editor.addSubview(&scroll);
-        placeholder.setTranslatesAutoresizingMaskIntoConstraints(false);
-        let trailing = match &mic {
-            Some(mic) => {
-                editor.addSubview(&mic.view);
-                mic.view.setTranslatesAutoresizingMaskIntoConstraints(false);
-                activate([
-                    mic.view
-                        .trailingAnchor()
-                        .constraintLessThanOrEqualToAnchor(&editor.trailingAnchor()),
-                    mic.view.topAnchor().constraintEqualToAnchor(&editor.topAnchor()),
-                ]);
-                (mic.view.leadingAnchor(), -6.0)
-            }
-            None => (editor.trailingAnchor(), 0.0),
-        };
-        activate([
-            scroll.leadingAnchor().constraintEqualToAnchor(&editor.leadingAnchor()),
-            scroll.topAnchor().constraintEqualToAnchor(&editor.topAnchor()),
-            scroll.bottomAnchor().constraintEqualToAnchor(&editor.bottomAnchor()),
-            scroll
-                .trailingAnchor()
-                .constraintEqualToAnchor_constant(&trailing.0, trailing.1),
-            placeholder
-                .leadingAnchor()
-                .constraintEqualToAnchor(&scroll.leadingAnchor()),
-            placeholder
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&scroll.topAnchor(), 2.0),
-            placeholder
-                .trailingAnchor()
-                .constraintLessThanOrEqualToAnchor(&scroll.trailingAnchor()),
-        ]);
         let spacer = ui::spacer(mtm);
         let footer = ui::row(
             mtm,
@@ -265,109 +79,65 @@ impl Composer {
                 &parts.send,
             ],
         );
-        let card = card(mtm, &ui::column(mtm, 8.0, &[&chips, &editor, &footer]));
-        if let Some(mic) = &mic {
+        let card = card(mtm, &ui::column(mtm, 8.0, &[&field.chips, &field.editor, &footer]));
+        if let Some(mic) = &field.mic {
             mic.button
                 .centerXAnchor()
                 .constraintEqualToAnchor(&parts.send.centerXAnchor())
                 .setActive(true);
         }
+        field.set_label(t("Nachricht an Claude"));
         Composer {
             card,
-            text,
-            scroll,
-            height,
-            placeholder,
-            chips,
+            field,
             model: parts.model,
             mode: parts.mode,
             sandbox: parts.sandbox,
             send: parts.send,
             send_look: std::cell::Cell::new(None),
-            previous_focus: std::cell::RefCell::new(None),
-            mic,
-        }
-    }
-
-    /// Grows or shrinks the text view to its text, up to a limit, and shows the placeholder when it is empty.
-    pub(crate) fn fit(&self) {
-        let empty = self.text.string().length() == 0;
-        self.placeholder.setHidden(!empty);
-        // SAFETY: The composer is a TextKit 1 view by choice; its layout manager is only read here.
-        let layout = unsafe { self.text.layoutManager() };
-        // SAFETY: A text view keeps its text container alive as long as it lives.
-        let container = unsafe { self.text.textContainer() };
-        let used = match (layout, container) {
-            (Some(layout), Some(container)) => {
-                layout.ensureLayoutForTextContainer(&container);
-                layout.usedRectForTextContainer(&container).size.height
-            }
-            _ => MIN_TEXT,
-        };
-        let height = (used + 4.0).clamp(style::chat(MIN_TEXT), MAX_TEXT);
-        if (self.height.constant() - height).abs() > 0.5 {
-            self.height.setConstant(height);
         }
     }
 
     /// Takes the text size the user chose for the agent tabs.
     pub(crate) fn text_size_changed(&self) {
-        self.text.setFont(Some(&style::chat_body()));
-        self.placeholder.setFont(Some(&style::chat_body()));
+        self.field.text_size_changed();
         self.model.setFont(Some(&style::chat_small()));
         self.mode.setFont(Some(&style::chat_small()));
-        self.fit();
     }
 
-    /// Shows `text` while the composer is empty.
     /// Names the agent the message goes to, for VoiceOver.
     pub(crate) fn set_agent(&self, agent: &str) {
-        self.text
-            .setAccessibilityLabel(Some(&ns(&tf("Nachricht an {}", &[agent]))));
+        self.field.set_label(&tf("Nachricht an {}", &[agent]));
     }
 
     pub(crate) fn set_placeholder(&self, text: &str) {
-        self.placeholder.setStringValue(&ns(text));
+        self.field.set_placeholder(text);
     }
 
     /// What the user typed.
     pub(crate) fn text(&self) -> String {
-        self.text.string().to_string()
+        self.field.text()
     }
 
     pub(crate) fn clear(&self) {
-        self.text.setString(&ns(""));
-        self.fit();
+        self.field.clear();
     }
 
     pub(crate) fn set_text(&self, text: &str) {
-        self.text.setString(&ns(text));
-        self.fit();
+        self.field.set_text(text);
     }
 
-    /// The border of the card, in the system's accent colour while the composer has the keyboard focus.
     /// Moves the keyboard focus in `window` to the text, remembering where it was.
     pub(crate) fn take_focus(&self, window: &objc2_app_kit::NSWindow) {
-        let previous = window.firstResponder().map(|r| objc2::rc::Weak::from(&*r));
-        *self.previous_focus.borrow_mut() = previous;
-        window.makeFirstResponder(Some(&self.text));
+        self.field.take_focus_in(window);
     }
 
     /// Gives the keyboard focus in `window` back to where it was before the composer took it.
     pub(crate) fn give_back_focus(&self, window: &objc2_app_kit::NSWindow) {
-        let previous = self.previous_focus.borrow_mut().take().and_then(|w| w.load());
-        window.makeFirstResponder(previous.as_deref());
+        self.field.give_back_focus(window);
     }
 
-    /// The text of `tab` got the keyboard focus or lost it: the card shows it, and the editor's selection is offered
-    /// as context while it has it.
-    pub(crate) fn focused(&self, tab: &crate::tab::AgentTab, focused: bool) {
-        self.show_focus(focused);
-        if focused {
-            tab.offer_selection();
-        }
-    }
-
+    /// The border of the card, in the system's accent colour while the composer has the keyboard focus.
     pub(crate) fn show_focus(&self, focused: bool) {
         let color = if focused {
             NSColor::controlAccentColor()
@@ -406,44 +176,8 @@ impl Composer {
 
     /// Whether the composer has the keyboard focus.
     pub(crate) fn has_focus(&self) -> bool {
-        let Some(window) = self.text.window() else {
-            return false;
-        };
-        let ours: &AnyObject = &self.text;
-        window.firstResponder().is_some_and(|responder| {
-            let responder: &AnyObject = &responder;
-            std::ptr::eq(responder, ours)
-        })
+        self.field.has_focus()
     }
-}
-
-/// The growing text view the user types into.
-fn text_view(mtm: MainThreadMarker, key: AgentKey, target: &AgentTarget, frame: NSRect) -> Retained<ComposerText> {
-    let this = ComposerText::alloc(mtm).set_ivars(TextIvars { key });
-    // SAFETY: NSTextView's initializer, called once on the newly allocated object.
-    let text: Retained<ComposerText> = unsafe { msg_send![super(this), initWithFrame: frame] };
-    text.setRichText(false);
-    text.setFont(Some(&style::chat_body()));
-    text.setTextColor(Some(&NSColor::labelColor()));
-    text.setDrawsBackground(false);
-    text.setAllowsUndo(true);
-    text.setAutomaticQuoteSubstitutionEnabled(false);
-    text.setAutomaticDashSubstitutionEnabled(false);
-    text.setTextContainerInset(NSSize::new(0.0, 2.0));
-    // SAFETY: A text view keeps its text container alive as long as it lives.
-    if let Some(container) = unsafe { text.textContainer() } {
-        container.setLineFragmentPadding(0.0);
-    }
-    text.setAccessibilityLabel(Some(&ns(t("Nachricht an Claude"))));
-    text.setDelegate(Some(ProtocolObject::from_ref(target)));
-    text.registerForDraggedTypes(&NSArray::from_slice(&[
-        // SAFETY: AppKit sets its pasteboard type constants when it loads.
-        unsafe { objc2_app_kit::NSPasteboardTypeFileURL },
-        constant!(NSPasteboardTypePNG),
-        constant!(NSPasteboardTypeTIFF),
-        constant!(NSPasteboardTypeString),
-    ]));
-    text
 }
 
 /// The controls of the composer's footer.
@@ -520,11 +254,6 @@ fn send_button(mtm: MainThreadMarker, target: &AgentTarget) -> Retained<NSButton
     ui::fixed_width(&send, 26.0);
     ui::fixed_height(&send, 26.0);
     send
-}
-
-/// The pasteboard's types that hold a picture.
-pub(crate) fn image_types() -> [&'static NSPasteboardType; 2] {
-    [constant!(NSPasteboardTypePNG), constant!(NSPasteboardTypeTIFF)]
 }
 
 #[cfg(feature = "selftest")]

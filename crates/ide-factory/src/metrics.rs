@@ -130,6 +130,7 @@ pub struct Metrics {
 /// F77).
 pub fn eligible(order: &Order) -> bool {
     order.reached() >= Station::Acceptance
+        && !order.family().is_parent()
         && order.interventions() == 0
         && !order.switched()
         && !order.by_hand()
@@ -148,7 +149,7 @@ impl Metrics {
             metrics.orders += 1;
             let counts = eligible(order);
             metrics.eligible += u32::from(counts);
-            let wait = order.waited_ms(now);
+            let wait = order.waited().ms(now);
             if wait > 0 {
                 waits.push(wait);
             }
@@ -163,8 +164,9 @@ impl Metrics {
                 let f = metrics.figures.entry(key).or_default();
                 f.orders += 1;
                 f.rounds += order.review_rounds();
-                f.spend.add(&order.role_spend(role));
-                f.runtime_ms += order.role_runtime(role);
+                let (spend, runtime) = order.role_use(role);
+                f.spend.add(&spend);
+                f.runtime_ms += runtime;
                 if role == Role::Builder && counts {
                     f.eligible += 1;
                     f.first_pass += u32::from(order.review_rounds() == 0);

@@ -153,6 +153,8 @@ Answers (`Session::answer`, `answer_questions`, `answer_plan`):
 | `rewind_files` | `rewind_files { user_message_id, dry_run }` | `RewindResult` | 30 s | — (I6 checkpoints stay authoritative) | exp. |
 | `set_remote_control` (and after `initialize` when the thread connected it, or when it has no choice and the answer has `remote_control_auto_enable`, which the user's `remoteControlAtStartup` sets) | `remote_control { enabled }` — internal, not in `sdk.d.ts`; the VS Code extension sends it the same way, and the CLI signs in to claude.ai itself | `RemoteControlResult { session_url, bridge_epoch }` | 30 s | none; `Session::remote_control` and `Event::RemoteControl`. Offered only when the `initialize` answer has `remote_control_available: true` | exp. |
 
+`Launch::background_after` sends `background` by itself (owner's decision 2026-12-04): a subagent whose `task_started` says `is_backgrounded: false` moves at once, a `Bash` call of the main thread without `run_in_background` once it still runs after the delay. User sessions set 10 s through `ide-session`; work orders set none, since the factory reads an order's result when its turn ends. The link "Im Hintergrund ausführen" shows only on Claude tabs with a session of their own, the one path that can move a call.
+
 Every request has an id `req-<n>`; an error response becomes `ControlError::Refused`, no answer in time becomes `Timeout` and sends `control_cancel_request`, a process end becomes `Closed`.
 
 ### Requests of the overlays (E146, exp.)

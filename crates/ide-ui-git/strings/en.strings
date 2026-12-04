@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git then runs on the server, with the project’s configuration and hooks there. Allow this only for a server and folder you trust; another one asks again.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "With agent forwarding, the server uses this Mac’s SSH keys for this one operation. Anyone with root access on the server can use them too while it runs.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Try Again with Agent Forwarding";
+"Abschnitt {} von {} in {} annehmen" = "Accept hunk {} of {} in {}";
+"Annehmen" = "Accept";
+"Befund des Prüfers" = "Reviewer finding";
+"Durchgesehen" = "Viewed";
+"Weitere {} Zeilen zeigen" = "Show {} More Lines";
+"Zu prüfende Änderungen" = "Changes to Review";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} lines added, {} removed";
+"{} durchgesehen" = "{} viewed";

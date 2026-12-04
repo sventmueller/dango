@@ -174,19 +174,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | | |
 | Software Factory | Software Factory | the panel under the agents (⌘9) and the tab with every work order of a folder, and the factory behind them (E175); a name, never translated |
 | Auftrag (Software Factory) | work order | a goal with testable criteria that the factory plans, builds and checks in a worktree of its own; distinct from Auftrag, what a subagent was asked to do |
-| Nachweis | evidence | what proves a work order's state: gates, the reviewer's findings, cost and provenance, its deviations first (E163) |
-| Abweichung | deviation | something the evidence names before everything else, such as secrets not checked |
-| Abnahme, abnehmen | acceptance, accept | G2: the user accepts the evidence, whole or hunk by hunk (C55); also the station of that name |
+| Prüfbericht | test report | what proves a work order's state: checks, the reviewer's findings, cost and provenance, its deviations first (E163, E225) |
+| Abweichung | deviation | something the test report names before everything else, such as secrets not checked |
+| Abnahme, abnehmen | acceptance, accept | G2: the user accepts the test report, whole or hunk by hunk (C55); also the station of that name |
 | Freigeben (Spezifikation) | approve | G1: the user approves the specification |
 | Planer | planner | the role that writes the specification, read only (E162) |
 | Builder | builder | the role that writes in the work order's worktree |
 | Prüfer | reviewer | the role that judges against the criteria, read only, of another vendor than the builders |
-| Späher | scout | the role that reads and sums up, cheap or local |
-| Prüfstation, Gate | gate | an automatic check of the review: path scope, secrets, gate commands (E163) |
-| Prüfbefehl | gate command | a command `.dango/factory.toml` names, which a gate runs in the sandbox |
+| Helfer | helper | the role that reads and sums up, cheap or local |
+| Prüfschritt | check | one automatic step of the review: allowed paths, secrets scan, a check command (E163); distinct from Prüfung, the station |
+| Prüfbefehl | check command | a command `.dango/factory.toml` names, which a check runs in the sandbox |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Intake / Specification / Build / Review / Acceptance / Take-Over / Done | the stations of a work order, in their order (E166) |
 | Risikoklasse | risk class | low, medium or high, expected by the user and measured from the diff |
-| Pfadbereich | path scope | the paths a work order may change |
+| Erlaubte Pfade | allowed paths | the paths a work order may change |
 | Herkunft | provenance | which role, agent and model made each commit of a work order |
 | Station | station | one step of a work order's way from Eingang to Erledigt |
 | Kriterium, Kriterien | criterion, criteria | a testable condition of a work order's goal, one per line |
@@ -195,14 +195,14 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | Hersteller, Herstellerwechsel | vendor, change of vendor | the company behind an agent's models, such as Anthropic or OpenAI; the reviewer is of another vendor than the builders |
 | Kontingent | quota | how much of a service's usage window is left, as the service reports it |
 | Workflow-Datei | workflow file | `.dango/factory.toml`, the project's rules for its work orders, shared with the team |
-| Stand | state | the commit of a work order that gates, reviewer and acceptance refer to |
+| Stand | state | the commit of a work order that checks, reviewer and acceptance refer to |
 | Erstdurchlaufquote, Erstdurchlauf, Quote | first-pass rate, first pass, rate | the share of work orders whose first review round passed, by role, agent, model and risk class; work orders with interventions or a change of agent do not count; routing uses it to break a tie (E180) |
 | Kennzahlen | figures | the table of the Software Factory tab with first-pass rate, review rounds, cost and runtime, and the median wait for the user (E180) |
-| Regelvorschlag | rule proposal | a work order in which a scout proposes a change to AGENTS.md or CLAUDE.md from recurring findings, waiting for approval and acceptance like any other |
+| Regelvorschlag | rule proposal | a work order in which a helper proposes a change to AGENTS.md or CLAUDE.md from recurring findings, waiting for approval and acceptance like any other |
 | wiederkehrender Auftrag | recurring work order | a work order the workflow file creates by itself at an interval, only while the app runs |
 | Abstand (wiederkehrender Auftrag) | interval | how often a recurring work order comes: täglich, wöchentlich, alle {} Tage |
-| eingereiht | queued | a work order that waits its turn: for a free slot, for a work order whose path scope overlaps, or for the take-over into the same branch ahead of it (E174) |
-| Rolle | role | planner, builder, reviewer or scout, the part an agent plays in a work order |
+| eingereiht | queued | a work order that waits its turn: for a free slot, for a work order whose allowed paths overlap, or for the take-over into the same branch ahead of it (E174) |
+| Rolle | role | planner, builder, reviewer or helper, the part an agent plays in a work order |
 | Einwand | objection | the builder's answer in its first turn that the criteria do not hold; the work order waits until the user changes them, continues or aborts (E178) |
 | Rangliste | ranked list | a role's ordered entries of agent, model and effort; a work order takes the first one that is ready (E183) |
 | Prüfer-Regel | reviewer rule | whether the reviewer must (Pflicht) or should (bevorzugt) be of another vendor than the builders (E183) |
@@ -386,19 +386,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | أمر عمل، أوامر العمل |
-| Nachweis | الإثبات |
+| Prüfbericht | تقرير الفحص |
 | Abweichung | انحراف، الانحرافات |
 | Abnahme, abnehmen | القبول، قبول |
 | Freigeben (Spezifikation) | اعتماد |
 | Planer | المخطِّط |
 | Builder | المنفّذ |
 | Prüfer | المراجِع |
-| Späher | المستكشف |
-| Prüfstation, Gate | بوابة |
-| Prüfbefehl | أمر البوابة |
+| Helfer | المساعد |
+| Prüfschritt | خطوة الفحص |
+| Prüfbefehl | أمر الفحص |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | الاستلام / المواصفة / البناء / المراجعة / القبول / الضم / مكتمل |
 | Risikoklasse | فئة المخاطر |
-| Pfadbereich | نطاق المسارات |
+| Erlaubte Pfade | المسارات المسموح بها |
 | Herkunft | المنشأ |
 | Station | محطة |
 | Kriterium, Kriterien | معيار، معايير |
@@ -595,19 +595,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordre de treball |
-| Nachweis | evidència |
+| Prüfbericht | informe de verificació |
 | Abweichung | desviació |
 | Abnahme, abnehmen | acceptació, acceptar (“Accepta”) |
 | Freigeben (Spezifikation) | aprovar (“Aprova”) |
 | Planer | planificador |
 | Builder | constructor |
 | Prüfer | revisor |
-| Späher | explorador |
-| Prüfstation, Gate | control |
+| Helfer | ajudant |
+| Prüfschritt | control |
 | Prüfbefehl | ordre de control |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Entrada / Especificació / Construcció / Revisió / Acceptació / Incorporació / Acabat |
 | Risikoklasse | classe de risc |
-| Pfadbereich | àmbit de rutes |
+| Erlaubte Pfade | rutes permeses |
 | Herkunft | procedència |
 | Station | etapa |
 | Kriterium, Kriterien | criteri, criteris |
@@ -805,19 +805,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | zakázka |
-| Nachweis | doklad |
+| Prüfbericht | kontrolní zpráva |
 | Abweichung | odchylka |
 | Abnahme, abnehmen | přijetí, přijmout |
 | Freigeben (Spezifikation) | schválit (schválení) |
 | Planer | Plánovač |
 | Builder | Stavitel |
 | Prüfer | Recenzent |
-| Späher | Průzkumník |
-| Prüfstation, Gate | brána |
+| Helfer | Pomocník |
+| Prüfschritt | kontrola |
 | Prüfbefehl | kontrolní příkaz |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Vstup / Specifikace / Stavba / Revize / Přijetí / Převzetí / Hotovo |
 | Risikoklasse | třída rizika (nízká / střední / vysoká) |
-| Pfadbereich | rozsah cest |
+| Erlaubte Pfade | povolené cesty |
 | Herkunft | původ |
 | Station | stanice |
 | Kriterium, Kriterien | kritérium, kritéria |
@@ -1014,19 +1014,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | arbejdsordre, arbejdsordrer |
-| Nachweis | dokumentation |
+| Prüfbericht | testrapport |
 | Abweichung | afvigelse, afvigelser |
 | Abnahme, abnehmen | accept, acceptere (button: Accepter) |
 | Freigeben (Spezifikation) | godkend (godkendelse) |
 | Planer | Planlægger |
 | Builder | Builder |
 | Prüfer | Reviewer |
-| Späher | Spejder |
-| Prüfstation, Gate | gate, gates |
-| Prüfbefehl | gate-kommando, gate-kommandoer |
+| Helfer | Hjælper |
+| Prüfschritt | kontrol, kontroller |
+| Prüfbefehl | kontrolkommando, kontrolkommandoer |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Modtagelse / Specifikation / Build / Review / Accept / Overførsel / Færdig |
 | Risikoklasse | risikoklasse |
-| Pfadbereich | stiområde |
+| Erlaubte Pfade | tilladte stier |
 | Herkunft | oprindelse |
 | Station | station |
 | Kriterium, Kriterien | kriterium, kriterier |
@@ -1223,19 +1223,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | δελτίο εργασίας |
-| Nachweis | τεκμηρίωση |
+| Prüfbericht | αναφορά ελέγχου |
 | Abweichung | απόκλιση |
 | Abnahme, abnehmen | αποδοχή, αποδέχομαι |
 | Freigeben (Spezifikation) | Έγκριση (εγκρίνω) |
 | Planer | Σχεδιαστής |
 | Builder | Υλοποιητής |
 | Prüfer | Αξιολογητής |
-| Späher | Ανιχνευτής |
-| Prüfstation, Gate | πύλη ελέγχου |
+| Helfer | Βοηθός |
+| Prüfschritt | έλεγχος, έλεγχοι |
 | Prüfbefehl | εντολή ελέγχου |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Παραλαβή / Προδιαγραφή / Υλοποίηση / Αξιολόγηση / Αποδοχή / Ενσωμάτωση / Ολοκληρώθηκε |
 | Risikoklasse | κατηγορία κινδύνου |
-| Pfadbereich | εύρος διαδρομών |
+| Erlaubte Pfade | επιτρεπόμενες διαδρομές |
 | Herkunft | προέλευση |
 | Station | σταθμός |
 | Kriterium, Kriterien | κριτήριο, κριτήρια |
@@ -1432,19 +1432,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | orden de trabajo |
-| Nachweis | evidencia |
+| Prüfbericht | informe de verificación |
 | Abweichung | desviación |
 | Abnahme, abnehmen | aceptación, aceptar |
 | Freigeben (Spezifikation) | aprobar |
 | Planer | planificador |
 | Builder | constructor |
 | Prüfer | revisor |
-| Späher | explorador |
-| Prüfstation, Gate | control |
+| Helfer | ayudante |
+| Prüfschritt | control |
 | Prüfbefehl | comando de control |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Entrada / Especificación / Construcción / Revisión / Aceptación / Incorporación / Terminado |
 | Risikoklasse | clase de riesgo |
-| Pfadbereich | ámbito de rutas |
+| Erlaubte Pfade | rutas permitidas |
 | Herkunft | procedencia |
 | Station | etapa |
 | Kriterium, Kriterien | criterio, criterios |
@@ -1642,19 +1642,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | työtilaus |
-| Nachweis | todiste |
+| Prüfbericht | testiraportti |
 | Abweichung | poikkeama |
 | Abnahme, abnehmen | vastaanotto, ottaa vastaan (button: Ota vastaan) |
 | Freigeben (Spezifikation) | hyväksyä (button: Hyväksy) |
 | Planer | suunnittelija |
 | Builder | rakentaja |
 | Prüfer | katselmoija |
-| Späher | tiedustelija |
-| Prüfstation, Gate | laatuportti |
+| Helfer | avustaja |
+| Prüfschritt | tarkistus |
 | Prüfbefehl | tarkistuskomento |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Saapuneet / Määrittely / Rakentaminen / Katselmointi / Vastaanotto / Käyttöönotto / Valmis |
 | Risikoklasse | riskiluokka |
-| Pfadbereich | polkurajaus |
+| Erlaubte Pfade | sallitut polut |
 | Herkunft | alkuperä |
 | Station | vaihe |
 | Kriterium, Kriterien | kriteeri, kriteerit |
@@ -1851,19 +1851,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordre de travail |
-| Nachweis | preuves |
+| Prüfbericht | rapport de vérification |
 | Abweichung | écart |
 | Abnahme, abnehmen | acceptation, accepter |
 | Freigeben (Spezifikation) | approuver |
 | Planer | planificateur |
 | Builder | builder |
 | Prüfer | relecteur |
-| Späher | éclaireur |
-| Prüfstation, Gate | contrôle |
+| Helfer | assistant |
+| Prüfschritt | contrôle |
 | Prüfbefehl | commande de contrôle |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Entrée / Spécification / Construction / Relecture / Acceptation / Intégration / Terminé |
 | Risikoklasse | classe de risque |
-| Pfadbereich | périmètre des chemins |
+| Erlaubte Pfade | chemins autorisés |
 | Herkunft | provenance |
 | Station | étape |
 | Kriterium, Kriterien | critère, critères |
@@ -2060,19 +2060,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | הזמנת עבודה, הזמנות עבודה |
-| Nachweis | הוכחה |
+| Prüfbericht | דוח בדיקה |
 | Abweichung | חריגה |
 | Abnahme, abnehmen | קבלה, קבלה |
 | Freigeben (Spezifikation) | אישור |
 | Planer | מתכנן |
 | Builder | בונה |
 | Prüfer | סוקר |
-| Späher | סייר |
-| Prüfstation, Gate | שער |
-| Prüfbefehl | פקודת שער |
+| Helfer | עוזר |
+| Prüfschritt | שלב בדיקה |
+| Prüfbefehl | פקודת בדיקה |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | קליטה / מפרט / בנייה / סקירה / קבלה / שילוב / הושלם |
 | Risikoklasse | דרגת סיכון |
-| Pfadbereich | טווח נתיבים |
+| Erlaubte Pfade | נתיבים מותרים |
 | Herkunft | מקור |
 | Station | תחנה |
 | Kriterium, Kriterien | קריטריון, קריטריונים |
@@ -2269,19 +2269,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | वर्क ऑर्डर |
-| Nachweis | प्रमाण |
+| Prüfbericht | जाँच रिपोर्ट |
 | Abweichung | विचलन |
 | Abnahme, abnehmen | स्वीकृति, स्वीकार करें |
 | Freigeben (Spezifikation) | मंज़ूर करें (मंज़ूरी) |
 | Planer | योजनाकार |
 | Builder | बिल्डर |
 | Prüfer | समीक्षक |
-| Späher | स्काउट |
-| Prüfstation, Gate | गेट |
-| Prüfbefehl | गेट कमांड |
+| Helfer | सहायक |
+| Prüfschritt | जाँच चरण |
+| Prüfbefehl | जाँच कमांड |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | इनटेक / स्पेसिफ़िकेशन / बिल्ड / समीक्षा / स्वीकृति / शामिल करना / पूर्ण |
 | Risikoklasse | जोखिम श्रेणी |
-| Pfadbereich | पाथ दायरा |
+| Erlaubte Pfade | अनुमत पाथ |
 | Herkunft | उद्गम |
 | Station | स्टेशन |
 | Kriterium, Kriterien | मानदंड, मानदंड |
@@ -2478,19 +2478,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | radni nalog |
-| Nachweis | dokazi |
+| Prüfbericht | izvješće o provjeri |
 | Abweichung | odstupanje |
 | Abnahme, abnehmen | prihvaćanje, prihvatiti |
 | Freigeben (Spezifikation) | odobriti (odobrenje) |
 | Planer | Planer |
 | Builder | Izvođač |
 | Prüfer | Recenzent |
-| Späher | Izviđač |
-| Prüfstation, Gate | provjera |
+| Helfer | Pomoćnik |
+| Prüfschritt | provjera |
 | Prüfbefehl | naredba provjere |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Prijem / Specifikacija / Izrada / Pregled / Prihvaćanje / Preuzimanje / Gotovo |
 | Risikoklasse | razred rizika |
-| Pfadbereich | opseg putanja |
+| Erlaubte Pfade | dopuštene putanje |
 | Herkunft | podrijetlo |
 | Station | faza |
 | Kriterium, Kriterien | kriterij, kriteriji |
@@ -2687,19 +2687,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | munkarendelés |
-| Nachweis | bizonyíték |
+| Prüfbericht | tesztjelentés |
 | Abweichung | eltérés |
 | Abnahme, abnehmen | elfogadás, elfogad |
 | Freigeben (Spezifikation) | jóváhagyás, jóváhagy |
 | Planer | tervező |
 | Builder | építő |
 | Prüfer | ellenőr |
-| Späher | felderítő |
-| Prüfstation, Gate | ellenőrzőpont |
+| Helfer | segítő |
+| Prüfschritt | ellenőrzőpont |
 | Prüfbefehl | ellenőrző parancs |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Beérkezés / Specifikáció / Építés / Ellenőrzés / Elfogadás / Átvétel / Kész |
 | Risikoklasse | kockázati osztály |
-| Pfadbereich | útvonal-hatókör |
+| Erlaubte Pfade | engedélyezett útvonalak |
 | Herkunft | eredet |
 | Station | állomás |
 | Kriterium, Kriterien | kritérium, kritériumok |
@@ -2896,19 +2896,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | order kerja |
-| Nachweis | bukti |
+| Prüfbericht | laporan pemeriksaan |
 | Abweichung | penyimpangan |
 | Abnahme, abnehmen | penerimaan, terima |
 | Freigeben (Spezifikation) | Setujui (persetujuan) |
 | Planer | Perencana |
 | Builder | Builder |
 | Prüfer | Peninjau |
-| Späher | Pengintai |
-| Prüfstation, Gate | gerbang |
-| Prüfbefehl | perintah gerbang |
+| Helfer | Asisten |
+| Prüfschritt | langkah pemeriksaan |
+| Prüfbefehl | perintah pemeriksaan |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Kotak Masuk / Spesifikasi / Pembuatan / Tinjauan / Penerimaan / Pengambilan / Selesai |
 | Risikoklasse | kelas risiko |
-| Pfadbereich | cakupan path |
+| Erlaubte Pfade | path yang diizinkan |
 | Herkunft | asal-usul |
 | Station | tahap |
 | Kriterium, Kriterien | kriteria, kriteria |
@@ -3105,19 +3105,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordine di lavoro, ordini di lavoro |
-| Nachweis | evidenza |
+| Prüfbericht | rapporto di verifica |
 | Abweichung | deviazione |
 | Abnahme, abnehmen | accettazione, accettare |
 | Freigeben (Spezifikation) | approvare (Approva) |
 | Planer | Pianificatore |
 | Builder | Builder |
 | Prüfer | Revisore |
-| Späher | Esploratore |
-| Prüfstation, Gate | gate |
+| Helfer | Assistente |
+| Prüfschritt | verifica |
 | Prüfbefehl | comando di verifica |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Ingresso / Specifica / Build / Revisione / Accettazione / Ripresa / Completato |
 | Risikoklasse | classe di rischio |
-| Pfadbereich | ambito dei percorsi |
+| Erlaubte Pfade | percorsi consentiti |
 | Herkunft | provenienza |
 | Station | stazione |
 | Kriterium, Kriterien | criterio, criteri |
@@ -3314,19 +3314,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | 作業指示 |
-| Nachweis | エビデンス |
+| Prüfbericht | 検証レポート |
 | Abweichung | 逸脱 |
 | Abnahme, abnehmen | 検収, 検収する |
 | Freigeben (Spezifikation) | 承認 |
 | Planer | プランナー |
 | Builder | ビルダー |
 | Prüfer | レビュアー |
-| Späher | スカウト |
-| Prüfstation, Gate | ゲート |
-| Prüfbefehl | ゲートコマンド |
+| Helfer | ヘルパー |
+| Prüfschritt | チェック |
+| Prüfbefehl | チェックコマンド |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | 受付 / 仕様 / ビルド / レビュー / 検収 / 取り込み / 完了 |
 | Risikoklasse | リスククラス |
-| Pfadbereich | パス範囲 |
+| Erlaubte Pfade | 許可パス |
 | Herkunft | 来歴 |
 | Station | 工程 |
 | Kriterium, Kriterien | 基準, 基準 |
@@ -3523,19 +3523,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | 작업 주문 |
-| Nachweis | 증빙 |
+| Prüfbericht | 검증 보고서 |
 | Abweichung | 특이 사항 |
 | Abnahme, abnehmen | 검수, 검수 완료 |
 | Freigeben (Spezifikation) | 승인 |
 | Planer | 플래너 |
 | Builder | 빌더 |
 | Prüfer | 검토자 |
-| Späher | 스카우트 |
-| Prüfstation, Gate | 게이트 |
-| Prüfbefehl | 게이트 명령 |
+| Helfer | 도우미 |
+| Prüfschritt | 검사 항목 |
+| Prüfbefehl | 검사 명령 |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | 접수 / 사양 / 빌드 / 검토 / 검수 / 가져오기 / 완료 |
 | Risikoklasse | 위험 등급 |
-| Pfadbereich | 경로 범위 |
+| Erlaubte Pfade | 허용 경로 |
 | Herkunft | 출처 |
 | Station | 단계 |
 | Kriterium, Kriterien | 기준 |
@@ -3732,19 +3732,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | pesanan kerja |
-| Nachweis | bukti |
+| Prüfbericht | laporan ujian |
 | Abweichung | sisihan |
 | Abnahme, abnehmen | penerimaan, terima |
 | Freigeben (Spezifikation) | Luluskan (kelulusan) |
 | Planer | Perancang |
 | Builder | Pembina |
 | Prüfer | Penyemak |
-| Späher | Peninjau |
-| Prüfstation, Gate | gerbang |
-| Prüfbefehl | perintah gerbang |
+| Helfer | Pembantu |
+| Prüfschritt | pemeriksaan |
+| Prüfbefehl | perintah pemeriksaan |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Kemasukan / Spesifikasi / Binaan / Semakan / Penerimaan / Ambil Alih / Selesai |
 | Risikoklasse | kelas risiko |
-| Pfadbereich | skop laluan |
+| Erlaubte Pfade | laluan dibenarkan |
 | Herkunft | asal usul |
 | Station | peringkat |
 | Kriterium, Kriterien | kriteria, kriteria |
@@ -3941,19 +3941,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | werkorder, werkorders |
-| Nachweis | bewijs |
+| Prüfbericht | testrapport |
 | Abweichung | afwijking, afwijkingen |
 | Abnahme, abnehmen | acceptatie, accepteren (button: Accepteer) |
 | Freigeben (Spezifikation) | goedkeuren (button: Keur goed; zonder goedkeuring) |
 | Planer | Planner |
 | Builder | Builder |
 | Prüfer | Reviewer |
-| Späher | Verkenner |
-| Prüfstation, Gate | gate, gates |
-| Prüfbefehl | gatecommando, gatecommando's |
+| Helfer | Helper |
+| Prüfschritt | controle, controles |
+| Prüfbefehl | controlecommando, controlecommando's |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Intake / Specificatie / Bouw / Review / Acceptatie / Overname / Voltooid |
 | Risikoklasse | risicoklasse |
-| Pfadbereich | padbereik |
+| Erlaubte Pfade | toegestane paden |
 | Herkunft | herkomst |
 | Station | station |
 | Kriterium, Kriterien | criterium, criteria |
@@ -4150,19 +4150,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | arbeidsordre |
-| Nachweis | bevis |
+| Prüfbericht | testrapport |
 | Abweichung | avvik |
 | Abnahme, abnehmen | aksept, akseptere |
 | Freigeben (Spezifikation) | godkjenne (button: Godkjenn) |
 | Planer | planlegger |
 | Builder | bygger |
 | Prüfer | kontrollør |
-| Späher | speider |
-| Prüfstation, Gate | kontrollpunkt |
+| Helfer | hjelper |
+| Prüfschritt | kontrollpunkt |
 | Prüfbefehl | kontrollkommando |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Mottak / Spesifikasjon / Bygging / Gjennomgang / Aksept / Overtakelse / Ferdig |
 | Risikoklasse | risikoklasse |
-| Pfadbereich | stiområde |
+| Erlaubte Pfade | tillatte stier |
 | Herkunft | opprinnelse |
 | Station | stasjon |
 | Kriterium, Kriterien | kriterium, kriterier |
@@ -4359,19 +4359,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | zlecenie |
-| Nachweis | dowód |
+| Prüfbericht | raport z kontroli |
 | Abweichung | odstępstwo |
 | Abnahme, abnehmen | akceptacja, zaakceptować (button: Akceptuj) |
 | Freigeben (Spezifikation) | zatwierdzić (button: Zatwierdź; zatwierdzenie) |
 | Planer | Planista |
 | Builder | Wykonawca |
 | Prüfer | Recenzent |
-| Späher | Zwiadowca |
-| Prüfstation, Gate | bramka |
+| Helfer | Pomocnik |
+| Prüfschritt | kontrola |
 | Prüfbefehl | polecenie kontrolne |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Wejście / Specyfikacja / Budowa / Recenzja / Akceptacja / Przejęcie / Gotowe |
 | Risikoklasse | klasa ryzyka (niska / średnia / wysoka) |
-| Pfadbereich | zakres ścieżek |
+| Erlaubte Pfade | dozwolone ścieżki |
 | Herkunft | pochodzenie |
 | Station | stacja |
 | Kriterium, Kriterien | kryterium, kryteria |
@@ -4568,19 +4568,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordem de serviço, ordens de serviço |
-| Nachweis | evidência |
+| Prüfbericht | relatório de verificação |
 | Abweichung | desvio |
 | Abnahme, abnehmen | aceitação, aceitar |
 | Freigeben (Spezifikation) | aprovar |
 | Planer | Planejador |
 | Builder | Construtor |
 | Prüfer | Revisor |
-| Späher | Explorador |
-| Prüfstation, Gate | gate |
+| Helfer | Ajudante |
+| Prüfschritt | verificação |
 | Prüfbefehl | comando de verificação |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Entrada / Especificação / Construção / Revisão / Aceitação / Incorporação / Concluído |
 | Risikoklasse | classe de risco |
-| Pfadbereich | escopo de caminhos |
+| Erlaubte Pfade | caminhos permitidos |
 | Herkunft | procedência |
 | Station | estação |
 | Kriterium, Kriterien | critério, critérios |
@@ -4778,19 +4778,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordem de trabalho, ordens de trabalho |
-| Nachweis | evidência |
+| Prüfbericht | relatório de verificação |
 | Abweichung | desvio |
 | Abnahme, abnehmen | aceitação, aceitar |
 | Freigeben (Spezifikation) | aprovar |
 | Planer | Planeador |
 | Builder | Construtor |
 | Prüfer | Revisor |
-| Späher | Explorador |
-| Prüfstation, Gate | gate |
+| Helfer | Ajudante |
+| Prüfschritt | verificação |
 | Prüfbefehl | comando de verificação |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Entrada / Especificação / Construção / Revisão / Aceitação / Incorporação / Concluído |
 | Risikoklasse | classe de risco |
-| Pfadbereich | âmbito de caminhos |
+| Erlaubte Pfade | caminhos permitidos |
 | Herkunft | proveniência |
 | Station | estação |
 | Kriterium, Kriterien | critério, critérios |
@@ -4988,19 +4988,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ordin de lucru |
-| Nachweis | dovadă |
+| Prüfbericht | raport de verificare |
 | Abweichung | abatere |
 | Abnahme, abnehmen | acceptare, acceptați |
 | Freigeben (Spezifikation) | Aprobați (aprobare) |
 | Planer | Planificator |
 | Builder | Constructor |
 | Prüfer | Evaluator |
-| Späher | Cercetaș |
-| Prüfstation, Gate | control |
+| Helfer | Asistent |
+| Prüfschritt | control |
 | Prüfbefehl | comandă de control |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Primire / Specificație / Construire / Evaluare / Acceptare / Preluare / Finalizat |
 | Risikoklasse | clasă de risc |
-| Pfadbereich | domeniu de căi |
+| Erlaubte Pfade | căi permise |
 | Herkunft | proveniență |
 | Station | stație |
 | Kriterium, Kriterien | criteriu, criterii |
@@ -5197,19 +5197,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | заказ |
-| Nachweis | доказательства |
+| Prüfbericht | отчет о проверке |
 | Abweichung | отклонение |
 | Abnahme, abnehmen | приемка, принять |
 | Freigeben (Spezifikation) | утвердить (утверждение) |
 | Planer | Планировщик |
 | Builder | Исполнитель |
 | Prüfer | Рецензент |
-| Späher | Разведчик |
-| Prüfstation, Gate | шлюз |
+| Helfer | Помощник |
+| Prüfschritt | шаг проверки |
 | Prüfbefehl | проверочная команда |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Входящие / Спецификация / Реализация / Проверка / Приемка / Перенос / Готово |
 | Risikoklasse | класс риска |
-| Pfadbereich | область путей |
+| Erlaubte Pfade | разрешенные пути |
 | Herkunft | происхождение |
 | Station | этап |
 | Kriterium, Kriterien | критерий, критерии |
@@ -5407,19 +5407,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | zákazka |
-| Nachweis | doklad |
+| Prüfbericht | kontrolná správa |
 | Abweichung | odchýlka |
 | Abnahme, abnehmen | prijatie, prijať |
 | Freigeben (Spezifikation) | schváliť (schválenie) |
 | Planer | Plánovač |
 | Builder | Staviteľ |
 | Prüfer | Recenzent |
-| Späher | Prieskumník |
-| Prüfstation, Gate | brána |
+| Helfer | Pomocník |
+| Prüfschritt | kontrola |
 | Prüfbefehl | kontrolný príkaz |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Vstup / Špecifikácia / Stavba / Revízia / Prijatie / Prevzatie / Hotovo |
 | Risikoklasse | trieda rizika (nízka / stredná / vysoká) |
-| Pfadbereich | rozsah ciest |
+| Erlaubte Pfade | povolené cesty |
 | Herkunft | pôvod |
 | Station | stanica |
 | Kriterium, Kriterien | kritérium, kritériá |
@@ -5617,19 +5617,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | delovni nalog |
-| Nachweis | dokazilo |
+| Prüfbericht | poročilo o preverjanju |
 | Abweichung | odstopanje |
 | Abnahme, abnehmen | sprejem, sprejeti |
 | Freigeben (Spezifikation) | Odobri (odobritev) |
 | Planer | Načrtovalec |
 | Builder | Graditelj |
 | Prüfer | Pregledovalec |
-| Späher | Izvidnik |
-| Prüfstation, Gate | kontrola |
+| Helfer | Pomočnik |
+| Prüfschritt | kontrola |
 | Prüfbefehl | kontrolni ukaz |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Vhod / Specifikacija / Gradnja / Pregled / Sprejem / Prevzem / Končano |
 | Risikoklasse | razred tveganja |
-| Pfadbereich | obseg poti |
+| Erlaubte Pfade | dovoljene poti |
 | Herkunft | izvor |
 | Station | postaja |
 | Kriterium, Kriterien | merilo, merila |
@@ -5826,19 +5826,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | arbetsorder, arbetsordrar |
-| Nachweis | bevis |
+| Prüfbericht | testrapport |
 | Abweichung | avvikelse, avvikelser |
 | Abnahme, abnehmen | acceptans, acceptera |
 | Freigeben (Spezifikation) | godkänna (button: Godkänn; godkännande) |
 | Planer | Planerare |
 | Builder | Byggare |
 | Prüfer | Granskare |
-| Späher | Spanare |
-| Prüfstation, Gate | grind, grindar |
-| Prüfbefehl | grindkommando, grindkommandon |
+| Helfer | Hjälpare |
+| Prüfschritt | kontroll, kontroller |
+| Prüfbefehl | kontrollkommando, kontrollkommandon |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Intag / Specifikation / Bygge / Granskning / Acceptans / Övertagande / Klar |
 | Risikoklasse | riskklass |
-| Pfadbereich | sökvägsomfång |
+| Erlaubte Pfade | tillåtna sökvägar |
 | Herkunft | ursprung |
 | Station | station |
 | Kriterium, Kriterien | kriterium, kriterier |
@@ -6036,19 +6036,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | ใบสั่งงาน |
-| Nachweis | หลักฐาน |
+| Prüfbericht | รายงานการตรวจสอบ |
 | Abweichung | ข้อเบี่ยงเบน |
 | Abnahme, abnehmen | การตรวจรับ, ตรวจรับ |
 | Freigeben (Spezifikation) | อนุมัติ |
 | Planer | ผู้วางแผน |
 | Builder | ผู้สร้าง |
 | Prüfer | ผู้ตรวจทาน |
-| Späher | ผู้สำรวจ |
-| Prüfstation, Gate | ด่านตรวจ |
-| Prüfbefehl | คำสั่งด่านตรวจ |
+| Helfer | ผู้ช่วย |
+| Prüfschritt | ขั้นตอนการตรวจสอบ |
+| Prüfbefehl | คำสั่งตรวจสอบ |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | การรับเข้า / ข้อกำหนด / การสร้าง / การตรวจทาน / การตรวจรับ / การนำมาใช้ / เสร็จสิ้น |
 | Risikoklasse | ระดับความเสี่ยง |
-| Pfadbereich | ขอบเขตพาธ |
+| Erlaubte Pfade | พาธที่อนุญาต |
 | Herkunft | ที่มา |
 | Station | สถานี |
 | Kriterium, Kriterien | เกณฑ์ |
@@ -6246,19 +6246,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | iş emri, iş emirleri |
-| Nachweis | kanıt |
+| Prüfbericht | test raporu |
 | Abweichung | sapma |
 | Abnahme, abnehmen | kabul, kabul et |
 | Freigeben (Spezifikation) | onay, onayla |
 | Planer | Planlayıcı |
 | Builder | Builder |
 | Prüfer | İnceleyici |
-| Späher | Keşifçi |
-| Prüfstation, Gate | geçit |
-| Prüfbefehl | geçit komutu |
+| Helfer | Yardımcı |
+| Prüfschritt | denetim adımı |
+| Prüfbefehl | denetim komutu |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Alım / Belirtim / Yapım / İnceleme / Kabul / Aktarım / Tamamlandı |
 | Risikoklasse | risk sınıfı |
-| Pfadbereich | yol kapsamı |
+| Erlaubte Pfade | izin verilen yollar |
 | Herkunft | köken |
 | Station | istasyon |
 | Kriterium, Kriterien | ölçüt, ölçütler |
@@ -6455,19 +6455,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | замовлення |
-| Nachweis | докази |
+| Prüfbericht | звіт про перевірку |
 | Abweichung | відхилення |
 | Abnahme, abnehmen | приймання, прийняти |
 | Freigeben (Spezifikation) | затвердити (затвердження) |
 | Planer | Планувальник |
 | Builder | Виконавець |
 | Prüfer | Рецензент |
-| Späher | Розвідник |
-| Prüfstation, Gate | шлюз |
+| Helfer | Помічник |
+| Prüfschritt | крок перевірки |
 | Prüfbefehl | команда перевірки |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Вхідні / Специфікація / Реалізація / Перевірка / Приймання / Перенесення / Готово |
 | Risikoklasse | клас ризику |
-| Pfadbereich | область шляхів |
+| Erlaubte Pfade | дозволені шляхи |
 | Herkunft | походження |
 | Station | етап |
 | Kriterium, Kriterien | критерій, критерії |
@@ -6665,19 +6665,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | phiếu công việc |
-| Nachweis | bằng chứng |
+| Prüfbericht | báo cáo kiểm tra |
 | Abweichung | sai lệch |
 | Abnahme, abnehmen | nghiệm thu, nghiệm thu |
 | Freigeben (Spezifikation) | phê duyệt |
 | Planer | người lập kế hoạch |
 | Builder | người xây dựng |
 | Prüfer | người xem xét |
-| Späher | người trinh sát |
-| Prüfstation, Gate | cổng kiểm tra |
+| Helfer | người trợ giúp |
+| Prüfschritt | bước kiểm tra |
 | Prüfbefehl | lệnh kiểm tra |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | Hộp đến / Đặc tả / Xây dựng / Xem xét / Nghiệm thu / Tiếp nhận / Hoàn tất |
 | Risikoklasse | mức rủi ro |
-| Pfadbereich | phạm vi đường dẫn |
+| Erlaubte Pfade | đường dẫn được phép |
 | Herkunft | nguồn gốc |
 | Station | trạm |
 | Kriterium, Kriterien | tiêu chí |
@@ -6874,19 +6874,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | 工单 |
-| Nachweis | 证据 |
+| Prüfbericht | 测试报告 |
 | Abweichung | 偏差 |
 | Abnahme, abnehmen | 验收, 验收 |
 | Freigeben (Spezifikation) | 批准 |
 | Planer | 规划者 |
 | Builder | 构建者 |
 | Prüfer | 审查者 |
-| Späher | 侦察者 |
-| Prüfstation, Gate | 门禁 |
-| Prüfbefehl | 门禁命令 |
+| Helfer | 助手 |
+| Prüfschritt | 检查项 |
+| Prüfbefehl | 检查命令 |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | 接收 / 规格 / 构建 / 审查 / 验收 / 并入 / 完成 |
 | Risikoklasse | 风险等级 |
-| Pfadbereich | 路径范围 |
+| Erlaubte Pfade | 允许的路径 |
 | Herkunft | 来源 |
 | Station | 阶段 |
 | Kriterium, Kriterien | 标准 |
@@ -7084,19 +7084,19 @@ What each term means in this app. The Standard terms are macOS's own; the others
 | **Software Factory (phase 13)** | |
 | Software Factory | Software Factory |
 | Auftrag (Software Factory) | 工單 |
-| Nachweis | 證據 |
+| Prüfbericht | 測試報告 |
 | Abweichung | 偏差 |
 | Abnahme, abnehmen | 驗收, 驗收 |
 | Freigeben (Spezifikation) | 核准 |
 | Planer | 規劃者 |
 | Builder | 建構者 |
 | Prüfer | 審查者 |
-| Späher | 偵察者 |
-| Prüfstation, Gate | 關卡 |
-| Prüfbefehl | 關卡指令 |
+| Helfer | 助手 |
+| Prüfschritt | 檢查項目 |
+| Prüfbefehl | 檢查指令 |
 | Eingang / Spezifikation / Bau / Prüfung / Abnahme / Übernahme / Erledigt | 接收 / 規格 / 建構 / 審查 / 驗收 / 整合 / 完成 |
 | Risikoklasse | 風險等級 |
-| Pfadbereich | 路徑範圍 |
+| Erlaubte Pfade | 允許的路徑 |
 | Herkunft | 來源 |
 | Station | 階段 |
 | Kriterium, Kriterien | 標準 |

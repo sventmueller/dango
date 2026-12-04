@@ -1,6 +1,7 @@
 //! Inlay hints (E83): what the language server knows that the text does not say, such as inferred types and parameter
 //! names, shown through the editor's insets (E81) for the lines on screen. Asked for again after a pause in typing,
-//! after scrolling and when the server asks for a refresh. On by default, off for all editors or for one language.
+//! after scrolling, when the server asks for a refresh and, a few times, after an answer without any. On by default,
+//! off for all editors or for one language.
 
 use crate::EditorSerial;
 use ide_document::Revision;
@@ -23,6 +24,9 @@ use ide_ui_common::util::main_soon;
 
 /// How long scrolling pauses before the hints of the lines that came into view are asked for.
 const SCROLL_DELAY: f64 = 0.15;
+/// How often an editor whose answer held no hints is asked again, after 1, 2, 4, … seconds: rust-analyzer answers
+/// with none while it loads the workspace and sends no refresh once it has.
+const ASK_AGAIN: u32 = 6;
 
 thread_local! {
     /// Whether hints are on, and the languages that leave them out, as the user last chose.
@@ -38,6 +42,8 @@ pub(crate) struct InlayRequests {
     /// The document revision the hints of each editor by serial belong to. While it holds, an answer for the lines on
     /// screen keeps the hints elsewhere, so scrolling back neither waits for them nor moves the text again.
     shown: RefCell<HashMap<crate::EditorSerial, Revision>>,
+    /// How often each editor by serial was asked again for a revision that got no hints.
+    again: RefCell<HashMap<crate::EditorSerial, (Revision, u32)>>,
 }
 
 fn chosen() -> (bool, Vec<String>) {
@@ -203,6 +209,11 @@ fn arrived(
                 let document = view.document();
                 hints.into_iter().map(|hint| hint_of(document.text(), hint)).collect()
             };
+            if hints.is_empty() {
+                ask_again(&state.inlay_requests, &*view, serial, revision);
+            } else {
+                state.inlay_requests.again.borrow_mut().remove(&serial);
+            }
             let same = state.inlay_requests.shown.borrow_mut().insert(serial, revision) == Some(revision);
             view.set_inlay_hints(hints, same.then_some(lines));
         }
@@ -211,7 +222,20 @@ fn arrived(
             view.later(sel!(ideInlayHints), SCROLL_DELAY);
         }
         Err(ide_lsp::Error::Unsupported(_)) => view.clear_inlay_hints(),
-        Err(_) => {}
+        Err(_) => ask_again(&state.inlay_requests, &*view, serial, revision),
+    }
+}
+
+/// Asks `view` again later for `revision`, as long as it has not been asked `ASK_AGAIN` times.
+fn ask_again(requests: &InlayRequests, view: &dyn Editor, serial: EditorSerial, revision: Revision) {
+    let mut again = requests.again.borrow_mut();
+    let count = match again.get(&serial) {
+        Some((asked, count)) if *asked == revision => *count,
+        _ => 0,
+    };
+    if count < ASK_AGAIN {
+        again.insert(serial, (revision, count + 1));
+        view.later(sel!(ideInlayHints), f64::from(1u32 << count));
     }
 }
 

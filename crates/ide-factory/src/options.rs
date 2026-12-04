@@ -25,6 +25,38 @@ pub enum RiskChoice {
     Fixed(RiskClass),
 }
 
+/// The course an order takes, as the user chose it (E220).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Flow {
+    /// The planner writes specification and criteria, which wait at G1; where no reviewer of another vendor is ready
+    /// the folder runs in stage 1 and the order goes as [`Flow::Direct`].
+    #[default]
+    Planned,
+    /// The user's criteria, straight to the builder; the reviewer still judges where one is ready.
+    Direct,
+}
+
+impl Flow {
+    /// Whether it is [`Flow::Planned`].
+    pub fn is_planned(&self) -> bool {
+        *self == Flow::Planned
+    }
+}
+
+/// A file the order brings along (E219), frozen when it starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attachment {
+    /// Where the agents read it: relative to the worktree for a file of the project, else absolute in the order's
+    /// folder.
+    pub path: String,
+    /// Whether it is a file of the project, which the worktree holds at the base commit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_project: bool,
+    /// The SHA-256 of its content when the order started.
+    pub sha256: String,
+}
+
 /// What the user asked for in the sheet.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct NewOrder {
@@ -50,6 +82,12 @@ pub struct NewOrder {
     /// A scout's proposal of a rule change, whose criteria the scout's specification brings (B47).
     #[serde(default)]
     pub rule_proposal: bool,
+    /// With or without the planner (E220).
+    #[serde(default)]
+    pub flow: Flow,
+    /// The files the order brings along (E219).
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
 }
 
 /// Why the sheet does not let an order start.
@@ -84,6 +122,21 @@ pub enum OptionProblem {
     SkipNotForIssues,
     /// The workflow file is invalid (E190).
     InvalidWorkflow,
+    /// An attachment holds what looks like a secret (E219, E163).
+    SecretInAttachment {
+        /// The attachment's path.
+        path: String,
+    },
+    /// An attachment is gone or cannot be read (E219).
+    MissingAttachment {
+        /// The attachment's path.
+        path: String,
+    },
+    /// A text attachment could not be checked for secrets, since gitleaks is missing or failed (E219, R98).
+    UncheckedAttachment {
+        /// The attachment's path.
+        path: String,
+    },
 }
 
 /// What the sheet tells the user without keeping the order from starting.
@@ -129,7 +182,8 @@ pub fn check_new_order(
     if order.goal.trim().is_empty() {
         problems.push(OptionProblem::MissingGoal);
     }
-    if stage == Stage::One && !order.rule_proposal && criteria_from_lines(&order.criteria).is_empty() {
+    let direct = stage == Stage::One || order.flow == Flow::Direct;
+    if direct && !order.rule_proposal && criteria_from_lines(&order.criteria).is_empty() {
         problems.push(OptionProblem::MissingCriteria);
     }
     if let Err(PatternError { pattern, message }) = PathScope::new(&order.scope) {

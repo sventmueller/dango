@@ -102,6 +102,7 @@ impl WindowController {
         *state.search.borrow_mut() = Some(search);
         *state.workspace.borrow_mut() = Some(project);
         self.folder_attached();
+        super::welcome::came_back(self);
         super::sidebar::follow_remote(self);
         if !crate::project::is_trusted(&root) {
             self.ask_trust(root);
@@ -191,12 +192,14 @@ impl WindowController {
         self.update_title();
         self.panels_follow_project();
         self.load_project();
+        super::welcome::rebuild(self);
     }
 
     pub(crate) fn update_title(&self) {
         for tab in self.open_tabs() {
             self.update_title_of(&tab.window);
         }
+        super::welcome::renamed(self);
     }
 
     /// Names the workspace in the title bar of `window`, as its row does, over its folder; the tabs name their documents.

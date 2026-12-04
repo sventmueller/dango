@@ -175,8 +175,12 @@ impl Factory {
             return;
         }
         let finishes = order.condition() != &Condition::Aborted && order.station() == Station::TakeOver;
+        let split =
+            order.family().is_parent() && order.condition() != &Condition::Aborted && order.station() == Station::Spec;
         self.set_phase(cx, id, Phase::Idle);
-        if finishes {
+        if split {
+            super::parts::parts_next(self, cx, id);
+        } else if finishes {
             self.enter(cx, id, Station::Done);
             cx.effect(Effect::Notify {
                 order: id.clone(),

@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "तब Git सर्वर पर, वहाँ के प्रोजेक्ट के कॉन्फ़िगरेशन और हुक के साथ चलेगा। इसकी अनुमति केवल उसी सर्वर और फ़ोल्डर के लिए दें जिन पर आप भरोसा करते हैं; कोई दूसरा फिर से पूछेगा।";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "एजेंट फ़ॉरवर्डिंग के साथ सर्वर केवल इसी एक काम के लिए इस Mac की SSH कुंजियों का उपयोग करता है। सर्वर पर root अधिकार वाला कोई भी व्यक्ति इस दौरान उनका उपयोग कर सकता है।";
 "Mit Agent-Weiterleitung erneut versuchen" = "एजेंट फ़ॉरवर्डिंग के साथ फिर से कोशिश करें";
+"Abschnitt {} von {} in {} annehmen" = "{} में हंक {} / {} स्वीकार करें";
+"Annehmen" = "स्वीकार करें";
+"Befund des Prüfers" = "समीक्षक का निष्कर्ष";
+"Durchgesehen" = "देख लिया";
+"Weitere {} Zeilen zeigen" = "{} और पंक्तियाँ दिखाएँ";
+"Zu prüfende Änderungen" = "समीक्षा के लिए परिवर्तन";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} पंक्तियाँ जोड़ी गईं, {} हटाई गईं";
+"{} durchgesehen" = "{} देखी गईं";

@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Git lalu berjalan di server, dengan konfigurasi dan hook proyek di sana. Izinkan ini hanya untuk server dan folder yang Anda percayai; yang lain akan bertanya lagi.";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "Dengan penerusan agen, server memakai kunci SSH Mac ini hanya untuk operasi ini. Siapa pun yang memiliki akses root di server juga dapat memakainya selama itu.";
 "Mit Agent-Weiterleitung erneut versuchen" = "Coba Lagi dengan Penerusan Agen";
+"Abschnitt {} von {} in {} annehmen" = "Terima hunk {} dari {} di {}";
+"Annehmen" = "Terima";
+"Befund des Prüfers" = "Temuan peninjau";
+"Durchgesehen" = "Dilihat";
+"Weitere {} Zeilen zeigen" = "Tampilkan {} Baris Lagi";
+"Zu prüfende Änderungen" = "Perubahan untuk Ditinjau";
+"{} Zeilen hinzugefügt, {} entfernt" = "{} baris ditambahkan, {} dihapus";
+"{} durchgesehen" = "{} dilihat";

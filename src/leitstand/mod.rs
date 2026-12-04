@@ -6,6 +6,7 @@
 
 mod api;
 mod clock;
+mod drafts;
 mod effects;
 mod freeze;
 mod gates;
@@ -17,6 +18,7 @@ mod lifecycle;
 mod manifest;
 pub(crate) mod models;
 mod notices;
+mod now;
 mod own;
 mod power;
 mod publish;
@@ -27,6 +29,7 @@ mod sessions;
 mod setups;
 mod siblings;
 mod store;
+mod trial;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -44,7 +47,9 @@ use ide_factory::{Effect, Factory, Input, InputKind, OrderId, Refusal, RestorePr
 use objc2::MainThreadMarker;
 
 use crate::context::AppContext;
-pub(crate) use api::{Command, ListenerId};
+pub(crate) use api::{Command, ListenerId, review_files};
+pub(crate) use drafts::{discard_draft, draft_context, draft_id, drafts, keep_file, save_draft, start_draft};
+pub(crate) use trial::{choose_setup, confirm_setup, setup, try_setup};
 
 /// The user's defaults for orders in every project (E183), kept on this Mac (E113).
 pub(crate) const DEFAULTS: Key<UserDefaults> = Key::user("factoryDefaults", Sharing::PerMac, UserDefaults::default);
@@ -77,7 +82,10 @@ enum Delivery {
         confirmations: Confirmations,
         schedule: ide_factory::workflow::recurring::Schedule,
         taken: BTreeSet<OrderId>,
+        drafts: Vec<ide_ui_factory::model::draft::Draft>,
     },
+    /// The files of a draft were frozen for the order it starts as, or what keeps it back (E219).
+    DraftFrozen(Box<(PathBuf, ide_ui_factory::model::draft::Draft, OrderId, drafts::Frozen)>),
     /// The daily account and the quotas across projects, read from disk once (E168, C65).
     Shared(Box<(ide_factory::budget::DailyAccount, ide_factory::quota::QuotaBook)>),
     /// The figures of the order logs of `root`, computed on a lane (E180).
@@ -93,11 +101,22 @@ enum Delivery {
     /// The space the order worktrees of `root` take (R68).
     Space(PathBuf, u64),
     /// The hunks of an order's diff since its base (C55), read for the diff the key names.
-    Sections(PathBuf, OrderId, String, Vec<ide_ui_factory::model::detail::Section>),
+    Sections(
+        PathBuf,
+        OrderId,
+        String,
+        Box<(Vec<ide_ui_factory::model::detail::Section>, Vec<api::ReviewFile>)>,
+    ),
     /// The preparation of an order's worktree with operation `op` ended, with what its factory hears of it (E188).
     SetupEnded(PathBuf, OrderId, ide_factory::OperationId, Box<InputKind>),
     /// Whether the folder can publish to its service (E177).
     Forge(PathBuf, ide_ui_factory::model::detail::ForgeAccess, Option<String>),
+    /// What the setup of `root` offers, found on the disk lane (E227).
+    SetupFound(PathBuf, Box<ide_ui_factory::model::setup::Setup>),
+    /// The trial of the setup choices `key` of `root` ended.
+    Trial(PathBuf, u64, ide_ui_factory::model::setup::Trial),
+    /// The workflow file of `root` was written with the hash of its check commands, or what went wrong.
+    SetupWritten(PathBuf, Result<String, ide_core::explain::Explained>),
     /// Time passed.
     Tick,
     /// The user's defaults changed.
@@ -131,8 +150,12 @@ struct Folder {
     sections: BTreeMap<OrderId, api::Sections>,
     /// The order ids the folder's log folder held when its factory started, readable or not.
     taken: BTreeSet<OrderId>,
+    /// The drafts of orders, oldest first (E219).
+    drafts: Vec<ide_ui_factory::model::draft::Draft>,
     /// The preparations of worktrees in flight, by order, with their operation and what stops their setup command.
     setups: BTreeMap<OrderId, (ide_factory::OperationId, ide_core::Cancel)>,
+    /// The setup the folder needs before its first order, while its check commands are not confirmed (E227).
+    setup: Option<ide_ui_factory::model::setup::Setup>,
     /// What the Leitstand learns from the folder's orders (B47).
     learned: learning::Learned,
     /// What the app last found of the folder's service for publishing (E177).
@@ -234,7 +257,7 @@ impl Leitstand {
                 }
                 kind => self.input(cx, &root, kind),
             },
-            Delivery::Sections(root, order, key, sections) => self.sections_read(&root, &order, key, sections),
+            Delivery::Sections(root, order, key, read) => self.sections_read(&root, &order, key, *read),
             Delivery::SetupEnded(root, order, op, input) => self.setup_ended(cx, &root, &order, &op, *input),
             Delivery::Shared(shared) => self.shared_read(cx, *shared),
             Delivery::Forge(root, access, default) => self.forge_read(&root, access, default),
@@ -257,7 +280,12 @@ impl Leitstand {
                 confirmations,
                 schedule,
                 taken,
-            } => self.loaded(cx, root, &logs, confirmations, schedule, taken),
+                drafts,
+            } => self.loaded(cx, root, &logs, confirmations, schedule, (taken, drafts)),
+            Delivery::DraftFrozen(frozen) => drafts::draft_frozen(self, cx, *frozen),
+            Delivery::SetupFound(root, setup) => trial::setup_found(self, &root, *setup),
+            Delivery::Trial(root, key, trial) => trial::trial_ended(self, &root, key, trial),
+            Delivery::SetupWritten(root, written) => trial::setup_written(self, &root, written),
             Delivery::Metrics(root, metrics) => self.metrics_arrived(cx, &root, *metrics),
             Delivery::Recurring => self.recurring_due(),
             Delivery::Flush(session) => self.flush(cx, session),

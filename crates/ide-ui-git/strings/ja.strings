@@ -243,3 +243,11 @@
 "Git läuft dann auf dem Server, mit der Konfiguration und den Hooks des Projekts dort. Erlaube das nur für einen Server und Ordner, denen du vertraust; ein anderer fragt erneut." = "Gitはサーバ上で、そこにあるプロジェクトの設定とフックを使って実行されます。信頼できるサーバとフォルダの場合にのみ許可してください。ほかのサーバやフォルダでは改めて確認されます。";
 "Mit Agent-Weiterleitung nutzt der Server für diesen einen Vorgang die SSH-Schlüssel dieses Macs. Wer auf dem Server Root-Rechte hat, kann sie währenddessen ebenfalls nutzen." = "エージェント転送を使うと、サーバはこの1回の操作に限りこのMacのSSH鍵を使用します。その間、サーバでroot権限を持つ人も鍵を使用できます。";
 "Mit Agent-Weiterleitung erneut versuchen" = "エージェント転送を使ってやり直す";
+"Abschnitt {} von {} in {} annehmen" = "ハンク{}/{}（{}）を検収";
+"Annehmen" = "検収";
+"Befund des Prüfers" = "レビュアーの所見";
+"Durchgesehen" = "確認済み";
+"Weitere {} Zeilen zeigen" = "さらに{}行を表示";
+"Zu prüfende Änderungen" = "レビュー対象の変更";
+"{} Zeilen hinzugefügt, {} entfernt" = "{}行追加、{}行削除";
+"{} durchgesehen" = "{}を確認済み";

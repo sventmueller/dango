@@ -103,3 +103,42 @@ pub fn inlay_shown(view: &EditorTextView) -> Vec<(usize, String, bool)> {
         .map(|inset| (inset.at, inset.text, inset.action.is_some()))
         .collect()
 }
+
+/// The gaps whose drawn insets overlap the text: the offset after the gap's character, the drawn insets' right edge
+/// and where the next character starts, or `NaN` where the text has no kern as wide as the insets, for the self-test.
+pub fn overlaps(view: &EditorTextView) -> Vec<(usize, f64, f64)> {
+    let Some(storage) = view.storage() else {
+        return Vec::new();
+    };
+    let kerned = kerns(view);
+    let mut gaps: Vec<(usize, f64, f64)> = Vec::new();
+    for shown in shown(view) {
+        let Some(end) = shown.gap_end else { continue };
+        let right = shown.rect.origin.x + shown.rect.size.width;
+        match gaps.iter_mut().find(|(at, _, _)| *at == end) {
+            Some(gap) => {
+                gap.1 += shown.rect.size.width;
+                gap.2 = gap.2.max(right);
+            }
+            None => gaps.push((end, shown.rect.size.width, right)),
+        }
+    }
+    let text = storage.string();
+    gaps.into_iter()
+        .filter_map(|(end, width, right)| {
+            let kern = kerned
+                .iter()
+                .find(|(range, _)| range.end == end)
+                .map_or(0.0, |(_, w)| *w);
+            if kern + 0.5 < width {
+                return Some((end, right, f64::NAN));
+            }
+            if end >= text.length() || matches!(text.characterAtIndex(end), 10 | 13) {
+                return None;
+            }
+            let after = super::draw::caret(view, end + 1)?;
+            let next = after.origin.x - super::draw::advance(&storage, &(end..end + 1));
+            (next + 0.5 < right).then_some((end, right, next))
+        })
+        .collect()
+}

@@ -507,7 +507,7 @@ fn a_listing_runs_nothing_and_a_run_performs_only_the_steps_that_are_not_skipped
 #[test]
 fn an_ignored_test_runs_alone_with_its_variables_and_its_output_is_kept() {
     let env = vec![("IDE_X".to_string(), "1".to_string())];
-    let command = test_command("ide-lsp", "servers", "gopls_answers", &env);
+    let command = test_command("ide-lsp", "servers", "gopls_answers", "", &env);
     let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
     assert_eq!(
         args,

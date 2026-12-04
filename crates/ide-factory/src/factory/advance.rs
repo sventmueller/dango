@@ -9,13 +9,16 @@ use crate::gates::scopes_overlap;
 use crate::ids::OrderId;
 use crate::order::Order;
 use crate::relevance::AGENT_CONFIG;
-use crate::station::{Condition, FailReason, PauseReason, RiskClass, Role, Stage, Station, WaitReason};
+use crate::station::{Condition, FailReason, PauseReason, RiskClass, Role, Station, WaitReason};
 
 impl Factory {
     /// Takes order `id` one step further, if it runs and waits for nothing.
     pub(super) fn advance(&mut self, cx: &mut Cx, id: &OrderId) {
         let Some(order) = self.orders.get(id) else { return };
-        let idle = matches!(order.phase(), Phase::Idle | Phase::Slot);
+        let idle = matches!(
+            order.phase(),
+            Phase::Idle | Phase::Slot | Phase::Predecessors | Phase::Parts
+        );
         if *order.condition() != Condition::Running || !idle || order.finished() {
             return;
         }
@@ -86,12 +89,15 @@ impl Factory {
     }
 
     fn intake(&mut self, cx: &mut Cx, id: &OrderId) {
+        if !super::parts::predecessors_done(self, cx, id) {
+            return;
+        }
         let Some(order) = self.orders.get(id) else { return };
         if !self.slot_free() {
             self.set_phase(cx, id, Phase::Slot);
             return;
         }
-        if let Some(origin) = order.options().issue.clone().filter(|_| order.stage() == Stage::One) {
+        if let Some(origin) = order.options().issue.clone().filter(|_| !order.plans()) {
             let markdown = crate::intake::spec_of(order.title(), order.goal(), order.criteria(), &origin);
             self.enter(cx, id, Station::Spec);
             self.emit(
@@ -109,8 +115,8 @@ impl Factory {
             self.advance(cx, id);
             return;
         }
-        if order.stage() == Stage::One && !order.rule_proposal() {
-            if !order.g1_skipped() {
+        if !order.plans() && !order.options().rule_proposal {
+            if !order.g1_skipped() && !order.approved() {
                 self.emit(
                     cx,
                     id,
@@ -195,11 +201,24 @@ impl Factory {
     }
 
     fn spec(&mut self, cx: &mut Cx, id: &OrderId) {
+        if self.orders.get(id).is_some_and(|o: &Order| o.family().is_parent()) {
+            super::parts::parts_next(self, cx, id);
+            return;
+        }
         if !self.ready(cx, id) {
             return;
         }
         let Some(order) = self.orders.get(id) else { return };
         let (rework, role) = (order.findings().is_some(), order.spec_role());
+        if let Some(questions) = order.family().open_questions().filter(|_| !rework) {
+            let questions = questions.to_vec();
+            self.wait(cx, id, WaitReason::Clarification { questions });
+            return;
+        }
+        if order.family().proposed_split().is_some() && !rework {
+            self.wait(cx, id, WaitReason::SplitApproval);
+            return;
+        }
         if order.spec().is_some() && !rework {
             if order.approved() || order.g1_skipped() {
                 self.end_session(cx, id, role);
@@ -243,7 +262,7 @@ impl Factory {
         let Some(order) = self.orders.get(id) else { return };
         let skip = order.options().skip_spec_approval
             && order.options().issue.is_none()
-            && !order.rule_proposal()
+            && !order.options().rule_proposal
             && self.rules.skip_spec_approval()
             && order.expected_risk() == RiskClass::Low;
         self.set_phase(cx, id, Phase::Idle);
@@ -418,6 +437,8 @@ impl Factory {
             | Phase::Turn { .. }
             | Phase::Retrying
             | Phase::Slot
+            | Phase::Predecessors
+            | Phase::Parts
             | Phase::Idle
             | Phase::Queue => {
                 self.set_phase(cx, id, Phase::Idle);

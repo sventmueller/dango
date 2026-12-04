@@ -99,6 +99,7 @@ impl Tree {
 pub(crate) struct PanelUi {
     pub(crate) outline: Retained<NSOutlineView>,
     pub(crate) empty: Retained<NSStackView>,
+    pub(crate) drafts: Retained<NSStackView>,
     page: Retained<NSStackView>,
     header: Retained<NSStackView>,
 }
@@ -163,7 +164,18 @@ define_class!(
     impl FactoryPanel {
         #[unsafe(method(ideFactoryNewOrder:))]
         fn new_order_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::sheet::show(&self.target()));
+            guarded((), || {
+                crate::draft::new(&self.target(), None);
+            });
+        }
+
+        #[unsafe(method(ideFactoryOpenDraft:))]
+        fn open_draft_action(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(id) = crate::ui::draft_of(sender) {
+                    crate::draft::open(&self.target(), &id);
+                }
+            });
         }
 
         #[unsafe(method(ideFactoryShowBoard:))]
@@ -277,11 +289,20 @@ impl FactoryPanel {
         unsafe { outline.setMenu(Some(&menu)) };
         let empty = empty_state(mtm, me);
         let page = ide_ui_common::panel::panel_page(mtm);
+        let drafts = crate::ui::drafts(mtm);
+        drafts.setEdgeInsets(objc2_foundation::NSEdgeInsets {
+            top: ide_ui_common::style::space::S,
+            left: ide_ui_common::style::space::M,
+            bottom: ide_ui_common::style::space::S,
+            right: ide_ui_common::style::space::M,
+        });
+        page.addView_inGravity(&drafts, NSStackViewGravity::Top);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
         page.addView_inGravity(&empty, NSStackViewGravity::Center);
         PanelUi {
             outline,
             empty,
+            drafts,
             page,
             header,
         }
@@ -325,7 +346,9 @@ impl FactoryPanel {
         }
         *self.ivars().list.borrow_mut() = list;
         let Some(ui) = self.ivars().ui.get() else { return };
-        ui.empty.setHidden(!empty);
+        let drafts = host().drafts(&self.ivars().root);
+        crate::ui::show_drafts(&ui.drafts, &drafts, self.as_ref(), sel!(ideFactoryOpenDraft:));
+        ui.empty.setHidden(!empty || !drafts.is_empty());
         if let Some(superview) = ui.outline.enclosingScrollView() {
             superview.setHidden(empty);
         }

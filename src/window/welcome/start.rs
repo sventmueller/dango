@@ -1,17 +1,16 @@
-//! The welcome tab: what to open, and the folders opened recently.
+//! The welcome page of a window without a folder: what to open, and the folders opened recently.
 
 use std::path::PathBuf;
 
 use ide_core::settings::{State, remembered};
-use objc2::rc::Retained;
-use objc2::{MainThreadMarker, sel};
+use objc2::{MainThreadOnly, sel};
 use objc2_app_kit::{
     NSApplication, NSBezelStyle, NSButton, NSColor, NSFont, NSFontWeightSemibold, NSImageView, NSLayoutAttribute,
     NSStackView, NSUserInterfaceLayoutOrientation, NSView,
 };
 use splat_i18n::t;
 
-use super::WindowController;
+use super::super::WindowController;
 use crate::util::{activate, borderless_button, fixed_size, label, ns};
 
 /// How many recent folders the welcome tab lists.
@@ -30,7 +29,9 @@ pub(crate) fn recent_folders() -> Vec<PathBuf> {
         .collect()
 }
 
-pub(crate) fn view(mtm: MainThreadMarker, target: &WindowController) -> Retained<NSView> {
+/// Fills `view` with the page, whose recent folders `target` opens.
+pub(super) fn fill(target: &WindowController, view: &NSView) {
+    let mtm = target.mtm();
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
     stack.setAlignment(NSLayoutAttribute::Leading);
@@ -94,7 +95,6 @@ pub(crate) fn view(mtm: MainThreadMarker, target: &WindowController) -> Retained
         }
     }
 
-    let view = NSView::new(mtm);
     view.addSubview(&stack);
     stack.setTranslatesAutoresizingMaskIntoConstraints(false);
     activate([
@@ -106,5 +106,4 @@ pub(crate) fn view(mtm: MainThreadMarker, target: &WindowController) -> Retained
             .leadingAnchor()
             .constraintGreaterThanOrEqualToAnchor_constant(&view.leadingAnchor(), 24.0),
     ]);
-    view
 }

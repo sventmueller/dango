@@ -14,7 +14,7 @@ use ide_factory::event::{Phase, TurnOutcome};
 use ide_factory::input::RequestKind;
 use ide_factory::quota::{QuotaKey, QuotaObservation, QuotaStatus};
 use ide_factory::routing::{Agent, RankEntry, Readiness};
-use ide_factory::{InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
+use ide_factory::{Asked, InputKind, OrderId, PromptId, RequestId, SessionEvent, SessionKey, Stamp};
 use ide_process::Supervisor;
 use ide_session::{
     AgentPath, Driver, Launch, LaunchError, Outcome, Prompt, Registry, SendError, SessionId, Signal, SubscriberId,
@@ -95,6 +95,8 @@ pub(super) struct Link {
     activity: Option<Activity>,
     usage: Option<UsageReport>,
     limits: Vec<ide_thread::RateLimit>,
+    /// The last steps of its main timeline, for the order's tab (E223).
+    pub(super) now: Vec<ide_ui_factory::model::detail::NowStep>,
 }
 
 /// What a session shows for the stall rule, compared so only a change goes to the factory.
@@ -111,7 +113,7 @@ struct Activity {
 #[derive(Default)]
 pub(super) struct Sessions {
     registry: Option<Registry>,
-    links: BTreeMap<SessionId, Link>,
+    pub(super) links: BTreeMap<SessionId, Link>,
     pace: Arc<pace::Pace>,
 }
 
@@ -122,6 +124,8 @@ pub(super) struct Mapped {
     pub(super) quotas: Vec<QuotaObservation>,
     /// The session ended, or never started: the registry lets it go.
     pub(super) ended: bool,
+    /// Its last steps changed, which the order's tab shows.
+    pub(super) now: bool,
 }
 
 /// What the mapping reads of a driver.
@@ -310,6 +314,7 @@ impl Leitstand {
                     activity: None,
                     usage: None,
                     limits: Vec::new(),
+                    now: Vec::new(),
                 };
                 self.sessions.borrow_mut().links.insert(id, link);
             }
@@ -371,8 +376,12 @@ impl Leitstand {
         for observation in mapped.quotas {
             self.observe_quota(cx, observation);
         }
+        let now = mapped.now;
         for input in mapped.inputs {
             self.input(cx, &root, input);
+        }
+        if now {
+            self.changed(&root);
         }
         self.refresh_activity(cx, &root);
     }
@@ -439,6 +448,8 @@ impl Leitstand {
             let Some(driver) = sessions.registry.as_mut().and_then(|r| r.get_mut(id)) else {
                 return;
             };
+            #[cfg(feature = "selftest")]
+            self.probe.note_prompt(order.as_ref(), &text);
             let mut message = Prompt::new(text);
             message.schema = schema;
             let sent = match driver.send(message.clone()) {
@@ -560,6 +571,41 @@ fn questions(thread: &Thread, request: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// What the request `request` waiting in `thread` asks: its questions, or the tool and what it would run on (E221).
+fn asked(thread: &Thread, request: &str) -> Asked {
+    thread
+        .pending_requests()
+        .into_iter()
+        .find_map(|entry| match &entry.kind {
+            EntryKind::Question(q) if q.request_id.as_deref() == Some(request) => Some(Asked {
+                text: q
+                    .items
+                    .iter()
+                    .map(|item| item.question.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n\n"),
+                tool: None,
+            }),
+            EntryKind::PermissionRequest(p) if p.request_id == request => Some(Asked {
+                text: permission_subject(&p.input),
+                tool: Some(p.title.clone().unwrap_or_else(|| p.tool_name.clone())),
+            }),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// The part of a tool's input a person reads first: the command, the path or the address, else the input as JSON.
+fn permission_subject(input: &serde_json::Value) -> String {
+    ["command", "file_path", "path", "url", "query", "pattern"]
+        .iter()
+        .find_map(|field| input.get(field).and_then(serde_json::Value::as_str))
+        .map_or_else(
+            || serde_json::to_string_pretty(input).unwrap_or_default(),
+            str::to_string,
+        )
+}
+
 /// What `signals` and the session's state mean for the factory, with what `link` remembers between flushes. Nothing
 /// of a session reaches the factory before it reported its start.
 pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mapped {
@@ -595,6 +641,7 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
                         ide_session::RequestKind::Permission => RequestKind::OutsideBounds,
                         ide_session::RequestKind::Plan => RequestKind::Plan,
                     },
+                    asked: asked(view.thread, request),
                 });
             }
             Signal::Resynced => events.push(SessionEvent::Gap { reconciled: true }),
@@ -616,6 +663,11 @@ pub(super) fn map(link: &mut Link, signals: &[Signal], view: &View<'_>) -> Mappe
         }
     }
     mapped.quotas = changed_limits(link, view);
+    let steps = super::now::steps(view.thread);
+    if steps != link.now {
+        link.now = steps;
+        mapped.now = true;
+    }
     let (order, key) = (link.order.clone(), link.key.clone());
     let session = |event| InputKind::Session(order.clone(), key.clone(), event);
     mapped.inputs.extend(events.into_iter().map(session));

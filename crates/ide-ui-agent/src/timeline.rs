@@ -147,13 +147,20 @@ pub(super) struct Correction {
     after: f64,
 }
 
+/// What the cards take from the session behind the timeline.
+struct Session {
+    cwd: PathBuf,
+    /// Whether the session can move a running tool call to the background.
+    backgrounds: bool,
+}
+
 pub struct Timeline {
     mtm: MainThreadMarker,
     key: AgentKey,
     pub(super) scroll: Retained<NSScrollView>,
     pub(super) table: Retained<TimelineTable>,
     target: Retained<AgentTarget>,
-    cwd: PathBuf,
+    session: Session,
     thread: RefCell<Arc<Thread>>,
     rows: RefCell<Vec<EntryId>>,
     pub(super) positions: RefCell<HashMap<EntryId, usize>>,
@@ -203,6 +210,7 @@ impl Timeline {
         target: &AgentTarget,
         thread: Arc<Thread>,
         cwd: PathBuf,
+        backgrounds: bool,
     ) -> Timeline {
         let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
         let this = TimelineTable::alloc(mtm).set_ivars(TableIvars {
@@ -251,7 +259,7 @@ impl Timeline {
             scroll,
             table,
             target: target.retain(),
-            cwd,
+            session: Session { cwd, backgrounds },
             thread: RefCell::new(thread),
             rows: RefCell::new(rows),
             positions: RefCell::new(positions),

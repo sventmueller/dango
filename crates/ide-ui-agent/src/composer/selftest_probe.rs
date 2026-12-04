@@ -1,6 +1,9 @@
 //! The self-test's hooks of `composer.rs`.
 
 use super::*;
+use objc2::{MainThreadOnly, msg_send};
+use objc2_app_kit::{NSEvent, NSEventModifierFlags};
+use objc2_foundation::NSPoint;
 
 impl Composer {
     /// Through the middle of the text, left to right: whether a click there reaches the text view, which takes the
@@ -9,7 +12,7 @@ impl Composer {
     pub(crate) fn clicks(&self) -> Vec<bool> {
         use objc2_app_kit::{NSApplication, NSEventType};
 
-        let Some(window) = self.text.window() else {
+        let Some(window) = self.field.text_view.window() else {
             return Vec::new();
         };
         // SAFETY: Asking for the superview only reads; the frame view holds the content view while the window shows.
@@ -17,13 +20,15 @@ impl Composer {
             return Vec::new();
         };
         frame.layoutSubtreeIfNeeded();
-        let text = self.scroll.bounds();
+        let text = self.field.scroll.bounds();
         let mut seen: Vec<bool> = [0.05, 0.5, 0.95]
             .into_iter()
             .map(|share| {
                 let inside = NSPoint::new(text.size.width * share, text.size.height / 2.0);
-                let point = self.scroll.convertPoint_toView(inside, None);
-                frame.hitTest(point).is_some_and(|view| view.isDescendantOf(&self.text))
+                let point = self.field.scroll.convertPoint_toView(inside, None);
+                frame
+                    .hitTest(point)
+                    .is_some_and(|view| view.isDescendantOf(&self.field.text_view))
             })
             .collect();
         let card = self.card.bounds();
@@ -31,6 +36,7 @@ impl Composer {
             .card
             .convertPoint_toView(NSPoint::new(4.0, card.size.height / 2.0), None);
         let below = self
+            .field
             .scroll
             .convertPoint_toView(NSPoint::new(text.size.width / 2.0, -4.0), None);
         let app = NSApplication::sharedApplication(window.mtm());

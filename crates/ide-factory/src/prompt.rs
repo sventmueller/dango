@@ -25,10 +25,10 @@ pub fn template_file(kind: PromptKind) -> &'static str {
 pub fn default_template(kind: PromptKind) -> &'static str {
     match kind {
         PromptKind::Plan => {
-            "Write the specification for this order. Read the code, do not change anything.\n\n# {{title}}\n\n{{goal}}\n\n\
-             {{criteria}}\n\n{{findings}}\n\nAnswer in Markdown with the sections Goal, Criteria (one testable \
-             criterion per line, starting with \"- \"), Test plan, Path scope (one pattern per line) and Risk (low, \
-             medium or high)."
+            "Plan this order. Read the code, do not change anything.\n\n# {{title}}\n\n{{goal}}\n\n{{criteria}}\n\n\
+             {{answers}}\n\n{{findings}}\n\n{{choices}}\n\n## The specification\n\nWrite it in Markdown with the \
+             sections Goal, Criteria (one testable criterion per line, starting with \"- \"), Test plan, Path scope (one \
+             pattern per line) and Risk (low, medium or high)."
         }
         PromptKind::Build => {
             "Carry out this order in this worktree. Do not commit; Dango commits after your turn. Stay within the \

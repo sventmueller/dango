@@ -320,7 +320,7 @@ impl OrdersSettings {
             form::note(
                 mtm,
                 t(
-                    "Ist kein Prüfer eines anderen Herstellers bereit, wartet der Auftrag bei „Pflicht“ auf dich; bei „bevorzugt“ prüft derselbe Hersteller, und der Nachweis sagt es.",
+                    "Ist kein Prüfer eines anderen Herstellers bereit, wartet der Auftrag bei „Pflicht“ auf dich; bei „bevorzugt“ prüft derselbe Hersteller, und der Prüfbericht sagt es.",
                 ),
             ),
         ];
@@ -387,12 +387,12 @@ impl OrdersSettings {
             Retained::into_super(Retained::into_super(proposals.clone())),
             form::note(
                 mtm,
-                t("Ein Späher fasst wiederkehrende Befunde zusammen; sein Vorschlag ist ein eigener Auftrag, der auf deine Freigabe und Abnahme wartet."),
+                t("Ein Helfer fasst wiederkehrende Befunde zusammen; sein Vorschlag ist ein eigener Auftrag, der auf deine Freigabe und Abnahme wartet."),
             ),
-            Retained::into_super(form::grid(mtm, &[Row::new(mtm, t("Sandbox der Gates:"), &sandbox)])),
+            Retained::into_super(form::grid(mtm, &[Row::new(mtm, t("Sandbox der Prüfbefehle:"), &sandbox)])),
             form::note(
                 mtm,
-                t("Gates führen Code aus, den der Agent geschrieben hat. „Gelockert“ erlaubt zusätzlich lokale Ports und Terminals, „Aus“ startet Gates mit deinen Rechten. Ein Projekt kann in .dango/factory.toml einen anderen Wert setzen."),
+                t("Prüfbefehle führen Code aus, den der Agent geschrieben hat. „Gelockert“ erlaubt zusätzlich lokale Ports und Terminals, „Aus“ startet Prüfbefehle mit deinen Rechten. Ein Projekt kann in .dango/factory.toml einen anderen Wert setzen."),
             ),
             Retained::into_super(Retained::into_super(problem.clone())),
         ]);

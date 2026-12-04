@@ -24,7 +24,8 @@ pub(super) fn run(flow: Flow, id: OrderId) {
     let root = &flow.root;
     check(
         "the views' sheet checks against what the runtime knows of the folder",
-        format!("{:?}", host.sheet(root)) == format!("{:?}", cx.leitstand().sheet(root)),
+        format!("{:?}", host.draft_context(root))
+            == format!("{:?}", crate::leitstand::draft_context(cx.leitstand(), root)),
         "",
     );
     let not_now = |order: Option<OrderId>| {

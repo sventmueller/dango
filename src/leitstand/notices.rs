@@ -16,7 +16,7 @@ pub(super) fn body(notice: Notice) -> &'static str {
     match notice {
         Notice::Waiting => t("Der Auftrag wartet auf dich."),
         Notice::Failed => t("Eine Station des Auftrags ist gescheitert."),
-        Notice::ReadyForAcceptance => t("Der Nachweis ist bereit zur Abnahme."),
+        Notice::ReadyForAcceptance => t("Der Prüfbericht ist bereit zur Abnahme."),
         Notice::BudgetSpent => t("Das Budget ist aufgebraucht; der Auftrag pausiert."),
         Notice::Done => t("Der Auftrag ist übernommen."),
     }

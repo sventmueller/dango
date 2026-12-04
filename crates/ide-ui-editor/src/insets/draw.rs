@@ -249,7 +249,7 @@ fn fitted_width(layer: Layer, width: f64, room: f64) -> Option<f64> {
 
 /// The caret before UTF-16 offset `at`, as TextKit 2 lays out the line fragment that holds it: its left edge, the
 /// fragment's top and height, in the editor's coordinates; without the window conversions of an input method's rect.
-fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
+pub(super) fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
     let (layout, content) = (view.textLayoutManager()?, view.textContentStorage()?);
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
     let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
@@ -286,7 +286,7 @@ fn caret(view: &EditorTextView, at: usize) -> Option<NSRect> {
 
 /// How wide the characters of `range` are without their kern: TextKit 2 reports the caret after a kerned character in
 /// the middle of the kern, so the gap is measured from the character's start instead.
-fn advance(storage: &NSTextStorage, range: &Range<usize>) -> f64 {
+pub(super) fn advance(storage: &NSTextStorage, range: &Range<usize>) -> f64 {
     let piece = storage.attributedSubstringFromRange(NSRange::new(range.start, range.end - range.start));
     let plain = objc2_foundation::NSMutableAttributedString::initWithAttributedString(
         objc2_foundation::NSMutableAttributedString::alloc(),

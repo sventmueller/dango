@@ -204,6 +204,8 @@ pub struct Capabilities {
     pub resumes: bool,
     /// It takes a ceiling in dollars at its start (C64).
     pub takes_budget: bool,
+    /// It reads a PDF the order brings along (A31).
+    pub reads_pdf: bool,
 }
 
 impl Capabilities {
@@ -216,6 +218,7 @@ impl Capabilities {
             reports_subagents: false,
             resumes: false,
             takes_budget: false,
+            reads_pdf: false,
         };
         match agent {
             Agent::Claude => Capabilities {
@@ -224,6 +227,7 @@ impl Capabilities {
                 reports_subagents: true,
                 resumes: true,
                 takes_budget: true,
+                reads_pdf: true,
             },
             Agent::Codex => Capabilities {
                 builds: true,
@@ -231,6 +235,7 @@ impl Capabilities {
                 reports_subagents: false,
                 resumes: true,
                 takes_budget: false,
+                reads_pdf: false,
             },
             Agent::Own => Capabilities {
                 builds: true,
@@ -238,6 +243,7 @@ impl Capabilities {
                 reports_subagents: true,
                 resumes: true,
                 takes_budget: false,
+                reads_pdf: false,
             },
             Agent::OpenCode | Agent::Antigravity | Agent::Acp(_) => none,
         }

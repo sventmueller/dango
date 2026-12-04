@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSStandardKeyBindingResponding};
 use objc2_foundation::{NSPoint, NSRange};
 
 use super::{check, finish, give_up, give_up_saying, helpers, snapshot};
@@ -612,7 +612,7 @@ fn go_drawn(root: PathBuf, view: &EditorTextView, ok: bool, waited: Duration) {
                 .unwrap_or_default();
             check("gopls's hints show in gaps", shown, format!("{kerns:?}"));
             picture(&root, "inlay-go");
-            done();
+            go_edits(root);
         },
     );
 }
@@ -621,4 +621,80 @@ fn done() {
     let saved = editor::save_all();
     check("every editor is saved before quitting", saved, "");
     finish(SCENARIO);
+}
+
+/// Typing in Go where the hints sit: right after a hinted name, on a new line above, and taking it back; after each
+/// step and once the server answered again, no hint is drawn over the code.
+fn go_edits(root: PathBuf) {
+    go_edit(root, 0, Vec::new());
+}
+
+/// How long a typing step waits for the editor to settle its hints and draw them again before they are measured.
+const SETTLE: Duration = Duration::from_millis(300);
+
+fn go_edit(root: PathBuf, step: usize, mut seen: Vec<Step>) {
+    let Some(view) = view(&root, "main.go") else {
+        return give_up(SCENARIO, "main.go opens in an editor");
+    };
+    let name = match step {
+        0 => offset_of(&view, "total :=", 5).map(|at| {
+            helpers::type_at(&view, NSRange::new(at, 0), "x");
+            "typed after the hinted name"
+        }),
+        1 => offset_of(&view, "\ttotal", 0).map(|at| {
+            helpers::type_at(&view, NSRange::new(at, 0), "\tsum := add(3, 4)\n\t_ = sum\n");
+            "a new line above"
+        }),
+        2 => offset_of(&view, "totalx", 6).map(|at| {
+            view.setSelectedRange(NSRange::new(at, 0));
+            // SAFETY: The editor answers the standard key binding with no sender.
+            unsafe { view.deleteBackward(None) };
+            "the typed letter taken back"
+        }),
+        _ => return go_answered(root, seen),
+    };
+    helpers::after(SETTLE, move || {
+        if let (Some(name), Some(view)) = (name, self::view(&root, "main.go")) {
+            redraw(&view);
+            seen.push((
+                format!("{name}: hints {:?} kerns {:?}", hints(&view), insets::kerns(&view)),
+                insets::overlaps(&view),
+            ));
+        }
+        go_edit(root, step + 1, seen);
+    });
+}
+
+fn go_answered(root: PathBuf, seen: Vec<Step>) {
+    let later = root.clone();
+    poll(
+        Duration::from_secs(60),
+        None,
+        has_hint(root, "main.go", "add(3", 4, "left"),
+        move |ok, waited| {
+            let Some(view) = self::view(&later, "main.go") else {
+                return give_up(SCENARIO, "main.go stays open");
+            };
+            note_final(&later, &view, ok, waited, seen);
+        },
+    );
+}
+
+/// A typing step and the gaps whose hints it found drawn over the code.
+type Step = (String, Vec<(usize, f64, f64)>);
+
+fn note_final(root: &Path, view: &EditorTextView, ok: bool, waited: Duration, mut seen: Vec<Step>) {
+    redraw(view);
+    seen.push((
+        format!("the server answered again ({ok}, {:.1} s)", waited.as_secs_f64()),
+        insets::overlaps(view),
+    ));
+    let clean = seen.iter().all(|(_, overlaps)| overlaps.is_empty());
+    check(
+        "gopls: while typing where the hints sit, no hint is drawn over the code",
+        clean,
+        format!("{seen:?}, kerns {:?}, hints {:?}", insets::kerns(view), hints(view)),
+    );
+    picture(root, "inlay-go-edited");
+    done();
 }

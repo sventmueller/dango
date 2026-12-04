@@ -49,6 +49,7 @@ impl Leitstand {
             activity: None,
             usage: None,
             limits: Vec::new(),
+            now: Vec::new(),
         };
         sessions.links.insert(id, link);
         Some(id)

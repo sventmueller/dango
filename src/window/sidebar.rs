@@ -432,12 +432,18 @@ impl WindowController {
         if let Some(activity) = self.ivars().sidebar.activity.borrow().as_ref() {
             activity.set_status(panel, words);
         }
+        if panel == Panel::Ci {
+            super::welcome::status_changed(self);
+        }
     }
 
     /// Names `count` changes in the tooltip of `panel`'s symbol.
     pub(crate) fn set_symbol_count(&self, panel: Panel, count: usize) {
         if let Some(activity) = self.ivars().sidebar.activity.borrow().as_ref() {
             activity.set_count(panel, count);
+        }
+        if panel == Panel::Git {
+            super::welcome::status_changed(self);
         }
     }
 

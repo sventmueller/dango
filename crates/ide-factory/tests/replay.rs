@@ -117,6 +117,7 @@ fn a_question_and_an_abort() -> App {
         SessionEvent::Request {
             request: request.clone(),
             kind: RequestKind::Question,
+            asked: Default::default(),
         },
     ));
     app.assert_replays();

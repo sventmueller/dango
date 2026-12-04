@@ -88,6 +88,16 @@ pub(crate) enum Command {
     TakeIssueChange(OrderId),
     /// Confirm a loosening the workflow file asks for (E190).
     ConfirmLoosening(Loosening),
+    /// Answer the planner's questions, one answer per question (E221).
+    AnswerQuestions {
+        order: OrderId,
+        answers: Vec<String>,
+    },
+    /// G1 of a split with the user's edits (E222).
+    ApproveSplit {
+        order: OrderId,
+        edits: Vec<ide_factory::split::SplitEdit>,
+    },
 }
 
 impl Leitstand {
@@ -232,13 +242,15 @@ impl Leitstand {
             Command::Answer { order, request, text } => InputKind::Answer { order, request, text },
             Command::ConfirmGates(hash) => InputKind::ConfirmGates(hash),
             Command::TakeIssueChange(order) => InputKind::TakeIssueChange(order),
+            Command::AnswerQuestions { order, answers } => InputKind::AnswerQuestions { order, answers },
+            Command::ApproveSplit { order, edits } => InputKind::ApproveSplit { order, edits },
         };
         self.input(cx, root, input);
         None
     }
 
     /// A new order's id, unique in the app's data folder and as a branch name.
-    fn order_id(&self, root: &Path) -> OrderId {
+    pub(super) fn order_id(&self, root: &Path) -> OrderId {
         // An order's id reaches its factory only later through the git lane, so ids given out count as taken.
         let mut n = self.clock.now().wall.max(self.last_order.get() + 1);
         loop {
@@ -259,6 +271,12 @@ impl Leitstand {
     /// Reads the working copy's branch, HEAD and whether it has uncommitted changes, then hands the new order over.
     pub(super) fn new_order(&self, root: &Path, order: NewOrder) -> OrderId {
         let id = self.order_id(root);
+        self.new_order_as(root, id.clone(), order);
+        id
+    }
+
+    /// Starts `order` in `root` under the id `id`, which [`Leitstand::order_id`] gave out.
+    pub(super) fn new_order_as(&self, root: &Path, id: OrderId, order: NewOrder) {
         let (folder, new) = (root.to_path_buf(), id.clone());
         let back = self.back();
         self.with_environment(move |login| {
@@ -287,7 +305,6 @@ impl Leitstand {
                 ide_core::diag::report("starting an order", "the lane took no more work");
             }
         });
-        id
     }
 
     fn decide_request(
@@ -383,16 +400,6 @@ impl Leitstand {
             .flatten()
     }
 
-    /// What the sheet "Neuer Auftrag" of `root` checks against (E185): the stage, the folder's rules and what the app
-    /// last found of each path. Whether the working copy has uncommitted changes is read when the order comes in.
-    pub(crate) fn sheet(&self, root: &Path) -> ide_ui_factory::model::sheet::SheetContext {
-        let folders = self.folders.borrow();
-        let (stage, rules, agents) = folders.get(root).map_or_else(Default::default, |f| {
-            (f.factory.stage(), f.factory.rules().clone(), f.agents.clone())
-        });
-        ide_ui_factory::model::sheet::SheetContext::new(stage, rules, false, agents)
-    }
-
     /// The order tab of `order` (E175), with the hunks of its diff once the git lane has read them for the diff the
     /// order holds now; hunks read for an earlier diff never show.
     pub(crate) fn detail(&self, root: &Path, order: &OrderId) -> Option<ide_ui_factory::model::detail::Detail> {
@@ -417,12 +424,14 @@ impl Leitstand {
         let factory = &folders.get(root)?.factory;
         let o = factory.order(order)?;
         let held = ide_factory::panel::Hold::of(factory, o);
+        let turns = factory.rules().limits().turns_per_station();
         let detail = ide_ui_factory::model::detail::Detail::new(o, now, sections.unwrap_or_default());
-        Some(
-            detail
-                .with_hold(held.as_ref())
-                .with_forge(forge, default_branch.as_deref()),
-        )
+        let detail = detail
+            .with_hold(held.as_ref())
+            .with_family(factory, o)
+            .with_forge(forge, default_branch.as_deref());
+        drop(folders);
+        Some(detail.with_now(super::now::now_steps(self, root, order), turns))
     }
 
     /// Reads the hunks of the order's diff since its base on the git lane, named as G2 rejects them, for the diff
@@ -437,6 +446,7 @@ impl Leitstand {
             let pending = Sections {
                 key: key.clone(),
                 read: None,
+                files: Vec::new(),
             };
             folder.sections.insert(order.clone(), pending);
         }
@@ -450,9 +460,9 @@ impl Leitstand {
                         git::open_in(&repos, &tree).ok()
                     })
                     .and_then(|copy| copy.diff_since(&base, &[] as &[PathBuf]).ok())
-                    .map(|diffs| sections_of(&diffs))
+                    .map(|diffs| (sections_of(&diffs), files_of(diffs)))
                     .unwrap_or_default();
-                back.deliver(Delivery::Sections(folder, id, key, sections));
+                back.deliver(Delivery::Sections(folder, id, key, Box::new(sections)));
             });
             if queued.is_err() {
                 ide_core::diag::report("reading an order's diff", "the lane took no more work");
@@ -466,7 +476,7 @@ impl Leitstand {
         root: &Path,
         order: &OrderId,
         key: String,
-        sections: Vec<ide_ui_factory::model::detail::Section>,
+        (sections, files): (Vec<ide_ui_factory::model::detail::Section>, Vec<ReviewFile>),
     ) {
         if let Some(folder) = self.folders.borrow_mut().get_mut(root)
             && folder.sections.get(order).is_some_and(|cached| cached.key == key)
@@ -474,6 +484,7 @@ impl Leitstand {
             let read = Sections {
                 key,
                 read: Some(sections),
+                files,
             };
             folder.sections.insert(order.clone(), read);
         }
@@ -485,6 +496,28 @@ impl Leitstand {
 pub(super) struct Sections {
     key: String,
     read: Option<Vec<ide_ui_factory::model::detail::Section>>,
+    /// The diff of each file with the id of each of its hunks, for acceptance in the order's tab (E224).
+    files: Vec<ReviewFile>,
+}
+
+/// A file's diff with the id of each of its hunks.
+pub(super) type ReviewFile = (ide_git::FileDiff, Vec<ide_factory::HunkId>);
+
+/// `diffs` with the id of each hunk, as [`sections_of`] names them.
+fn files_of(diffs: Vec<ide_git::FileDiff>) -> Vec<ReviewFile> {
+    diffs
+        .into_iter()
+        .filter_map(|diff| {
+            let file = diff
+                .new_path
+                .as_ref()
+                .or(diff.old_path.as_ref())?
+                .to_string_lossy()
+                .into_owned();
+            let ids = diff.hunks.iter().map(|hunk| git::hunk_id(&file, hunk)).collect();
+            Some((diff, ids))
+        })
+        .collect()
 }
 
 /// What names the diff of `order` the order tab offers hunks of: the head of its branch, the evidence it holds and
@@ -504,7 +537,10 @@ fn in_flight(order: &Order) -> bool {
     order.station() != ide_factory::Station::Intake
         && !order.finished()
         && *order.condition() == ide_factory::Condition::Running
-        && *order.phase() != ide_factory::event::Phase::Slot
+        && !matches!(
+            order.phase(),
+            ide_factory::event::Phase::Slot | ide_factory::event::Phase::Parts
+        )
 }
 
 /// The hunks of `diffs` as the order tab lists them for partial acceptance (C55), each named by its content.
@@ -528,4 +564,19 @@ fn sections_of(diffs: &[ide_git::FileDiff]) -> Vec<ide_ui_factory::model::detail
         }
     }
     sections
+}
+
+/// The diff of `order` by file with its hunks' ids, as last read for the diff the order holds now (E224).
+pub(crate) fn review_files(leitstand: &Leitstand, root: &Path, order: &OrderId) -> Vec<ReviewFile> {
+    let Some(key) = leitstand.with_order(root, order, diff_key) else {
+        return Vec::new();
+    };
+    leitstand
+        .folders
+        .borrow()
+        .get(root)
+        .and_then(|f| f.sections.get(order))
+        .filter(|cached| cached.key == key)
+        .map(|cached| cached.files.clone())
+        .unwrap_or_default()
 }

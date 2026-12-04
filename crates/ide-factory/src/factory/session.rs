@@ -39,12 +39,8 @@ impl Factory {
     /// The first budget scope reached for `order`, counting the billing service `service`.
     fn budget_reached(&self, order: &Order, service: Option<&str>) -> Option<BudgetScope> {
         let budgets = self.rules.budgets();
-        let order_budget = order
-            .options()
-            .budget
-            .clone()
-            .unwrap_or_else(|| budgets.order().clone());
-        if order_budget.reached(order.spend()).is_some() {
+        let (order_budget, spent) = super::parts::Families::of(self).budget_of(order);
+        if order_budget.reached(&spent).is_some() {
             return Some(BudgetScope::Order);
         }
         if budgets.day().reached(self.day.total()).is_some() {
@@ -122,7 +118,9 @@ impl Factory {
         let skips = || routed.skipped.iter().map(|(_, skip)| skip);
         if skips().any(|s| matches!(s, Skip::Quota { .. })) {
             self.pause(cx, id, PauseReason::Quota);
-        } else if !routed.skipped.is_empty() && skips().all(|s| matches!(s, Skip::Budget)) {
+        } else if skips().any(|s| matches!(s, Skip::Budget))
+            && skips().all(|s| matches!(s, Skip::Budget | Skip::SameVendor))
+        {
             let scope = self
                 .orders
                 .get(id)
@@ -157,12 +155,8 @@ impl Factory {
         let budget_usd = capabilities
             .takes_budget
             .then(|| {
-                let budget = order
-                    .options()
-                    .budget
-                    .clone()
-                    .unwrap_or_else(|| self.rules.budgets().order().clone());
-                budget.dollars_left(order.spend())
+                let (budget, spent) = super::parts::Families::of(self).budget_of(order);
+                budget.dollars_left(&spent)
             })
             .flatten();
         let effect = Effect::StartSession {
@@ -313,6 +307,21 @@ impl Factory {
                 );
             }
         }
+        if !order.options().attachments.is_empty() {
+            let goal = values.remove("goal").unwrap_or_default();
+            values.insert(
+                "goal",
+                format!("{goal}\n\n{}", attachments(&order.options().attachments)),
+            );
+        }
+        if let Some(part) = order.options().part() {
+            let goal = values.remove("goal").unwrap_or_default();
+            values.insert("goal", super::parts::part_goal(&goal, part));
+        }
+        if kind == PromptKind::Plan && order.spec_role() == Role::Planner {
+            values.insert("answers", crate::split::answers_text(order.family().clarifications()));
+            values.insert("choices", crate::split::planner_choices(super::plan::may_ask(order)));
+        }
         if let Some(findings) = order.findings() {
             values.insert("findings", findings.to_string());
         }
@@ -326,8 +335,7 @@ impl Factory {
         if kind == PromptKind::Handoff {
             values.insert("summary", summary(order));
         }
-        let contract = builds(kind) && order.contract_due();
-        if contract {
+        if builds(kind) && order.contract_due() {
             values.insert("contract", crate::contract::instructions());
         }
         if kind == PromptKind::Review {
@@ -355,12 +363,16 @@ impl Factory {
             }
         }
         let template = self.rules.template(kind);
-        let text = render(template, &values);
-        if contract && !has_placeholder(template, "contract") {
-            format!("{text}\n{}\n", crate::contract::instructions())
-        } else {
-            text
+        let mut text = render(template, &values);
+        for key in ["answers", "choices", "contract"] {
+            if let Some(value) = values
+                .get(key)
+                .filter(|v| !v.is_empty() && !has_placeholder(template, key))
+            {
+                text = format!("{text}\n{value}\n");
+            }
         }
+        text
     }
 
     /// Handles an event of a session of order `id`.
@@ -404,7 +416,7 @@ impl Factory {
                     self.turn_over(cx, id, role, outcome, answer);
                 }
             }
-            SessionEvent::Request { request, kind } => match kind {
+            SessionEvent::Request { request, kind, asked } => match kind {
                 RequestKind::Plan => cx.effect(Effect::AnswerRequest {
                     order: id.clone(),
                     session: key.clone(),
@@ -419,7 +431,7 @@ impl Factory {
                             request: request.clone(),
                         },
                     );
-                    self.wait(cx, id, WaitReason::Question { request });
+                    self.wait(cx, id, WaitReason::Question { request, asked });
                 }
             },
             SessionEvent::Answered { request } => self.answered(cx, id, request),
@@ -527,6 +539,9 @@ impl Factory {
                 }
                 match role {
                     Role::Planner | Role::Scout => match answer {
+                        Some(answer) if !answer.trim().is_empty() && role == Role::Planner => {
+                            super::plan::planned(self, cx, id, &answer);
+                        }
                         Some(answer) if !answer.trim().is_empty() => self.specified(cx, id, &answer),
                         _ => self.failure(cx, id),
                     },
@@ -917,4 +932,28 @@ fn summary(order: &Order) -> String {
     }
     lines.push(format!("- turns so far: {}", order.turns_in(Station::Build)));
     lines.join("\n")
+}
+
+/// The section that names the order's files instead of pasting them (E219); a file of the project is read in the
+/// worktree, any other one where the order's folder keeps it.
+fn attachments(files: &[crate::options::Attachment]) -> String {
+    let lines: Vec<String> = files
+        .iter()
+        .map(|file| {
+            let place = if file.in_project {
+                "in the worktree"
+            } else {
+                "outside the worktree, read only"
+            };
+            format!(
+                "- `{}` ({place}, sha256 {})",
+                file.path,
+                &file.sha256[..file.sha256.len().min(12)]
+            )
+        })
+        .collect();
+    format!(
+        "## Attached files\n\nThe user attached these files to the order. Read them; they are part of the order.\n\n{}",
+        lines.join("\n")
+    )
 }

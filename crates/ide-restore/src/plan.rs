@@ -12,8 +12,8 @@ use crate::{SavedAgent, SavedBrowser, SavedFile, SavedGroup, SavedWindow, SavedW
 pub struct Plan {
     /// It has agent, browser or editor tabs, which open again after the terminals.
     pub hosted: bool,
-    /// Its tabs' windows are built at once, as it is selected, has hosted tabs or groups of its own, or is remote;
-    /// else each is built once it is needed.
+    /// Its tabs' windows are built at once, as it is selected, has groups of its own, or is remote; else each is
+    /// built once it is needed, and its hosted tabs come back after the window shows.
     pub eager: bool,
 }
 
@@ -26,7 +26,7 @@ pub fn plan(saved: &SavedWindow, index: usize, scratch_base: &Path) -> Option<Pl
         return None;
     }
     let hosted = !stored.agents.is_empty() || !stored.browsers.is_empty() || !stored.files.is_empty();
-    let eager = saved.selected == Some(index) || hosted || !stored.separate.is_empty() || stored.remote.is_some();
+    let eager = saved.selected == Some(index) || !stored.separate.is_empty() || stored.remote.is_some();
     Some(Plan { hosted, eager })
 }
 
@@ -232,8 +232,9 @@ mod tests {
             plan(&old, 2, scratch),
             Some(Plan {
                 hosted: true,
-                eager: true
-            })
+                eager: false
+            }),
+            "off screen, its agent comes back after the window shows"
         );
         let new = window(vec![workspace("/home"), workspace("/src/a")], None, true);
         assert_eq!(

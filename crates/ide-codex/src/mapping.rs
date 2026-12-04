@@ -3,6 +3,7 @@
 //! filled never overwrites its entries; what the thread model has no place for is ignored, never guessed at.
 
 mod cards;
+mod code_mode;
 mod tasks;
 mod usage;
 
@@ -56,6 +57,7 @@ pub struct Mapper {
     usage: usage::Tally,
     diff: Option<String>,
     tasks: tasks::Tasks,
+    code_mode: code_mode::CodeMode,
 }
 
 pub(crate) fn put(key: String, at: SystemTime, entry: EntryKind) -> Update {
@@ -205,6 +207,7 @@ impl Mapper {
     /// The turn is over without the server saying so, such as when `turn/start` failed or the process ended.
     pub(crate) fn abandon(&mut self, at: SystemTime) -> Vec<Update> {
         self.turn = None;
+        self.code_mode.clear();
         self.sent.clear();
         let mut out = self.settle(at);
         out.push(Update::Status(Status::Idle));
@@ -300,6 +303,7 @@ impl Mapper {
             "item/reasoning/textDelta" => self.thought_delta(params, false, at),
             "item/reasoning/summaryPartAdded" => self.thought_part(params),
             "item/commandExecution/outputDelta" => self.output_delta(params),
+            "rawResponseItem/completed" => self.code_mode.raw_item(params, at),
             "item/fileChange/patchUpdated" => self.patch_updated(params),
             "turn/plan/updated" => self.plan(params, at),
             "turn/diff/updated" => {
@@ -350,6 +354,7 @@ impl Mapper {
         out.extend(self.usage.turn_completed(duration));
         out.push(Update::Status(Status::Idle));
         self.ended = self.turn.take().or_else(|| text(turn, "id").map(str::to_string));
+        self.code_mode.clear();
         self.sent.clear();
         self.failed = false;
         out
@@ -363,6 +368,9 @@ impl Mapper {
             return Vec::new();
         };
         let at = at_ms(params, time, at);
+        if let Item::CommandExecution { command, .. } = &parsed {
+            self.code_mode.reported(command);
+        }
         if started {
             self.item_started(&parsed, turn, at)
         } else {

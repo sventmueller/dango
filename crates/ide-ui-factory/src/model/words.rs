@@ -6,7 +6,10 @@ use ide_factory::evidence::{Deviation, Invalidation};
 use ide_factory::gates::{GateFailure, GateStep};
 use ide_factory::options::{ChangeRefusal, OptionProblem, SheetNote};
 use ide_factory::panel::Hold;
-use ide_factory::station::{Condition, FailReason, PauseReason, RiskClass, Role, Station, TakeOverBlocker, WaitReason};
+use ide_factory::split::SplitProblem;
+use ide_factory::station::{
+    Condition, FailReason, PauseReason, PredecessorStop, RiskClass, Role, Station, TakeOverBlocker, WaitReason,
+};
 use ide_factory::workflow::recurring::Interval;
 use ide_factory::workflow::rules::Loosening;
 use ide_factory::workflow::{Expected, WorkflowError, WorkflowErrorKind};
@@ -32,7 +35,7 @@ pub fn role(role: Role) -> &'static str {
         Role::Planner => t("Planer"),
         Role::Builder => t("Builder"),
         Role::Reviewer => t("Prüfer"),
-        Role::Scout => t("Späher"),
+        Role::Scout => t("Helfer"),
     }
 }
 
@@ -120,8 +123,13 @@ pub fn condition(station: Station, condition: &Condition) -> String {
 pub fn status(station: Station, condition: &Condition, held: Option<&Hold>) -> String {
     match held {
         Some(Hold::Slot { limit }) => tf("eingereiht: höchstens {} Aufträge gleichzeitig", &[&limit.to_string()]),
-        Some(Hold::Overlap { title }) => tf("eingereiht: Pfadbereich überschneidet sich mit „{}“", &[title]),
+        Some(Hold::Overlap { title }) => tf("eingereiht: erlaubte Pfade überschneiden sich mit „{}“", &[title]),
         Some(Hold::Queue { branch }) => tf("eingereiht: Übernahme in {} nach dem Auftrag davor", &[branch]),
+        Some(Hold::Predecessors { titles }) => tf("eingereiht: wartet auf {}", &[&quoted(titles)]),
+        Some(Hold::Parts { finished, total }) => tf(
+            "läuft in Teilaufträgen: {} von {} fertig",
+            &[&finished.to_string(), &total.to_string()],
+        ),
         None => self::condition(station, condition),
     }
 }
@@ -130,7 +138,7 @@ pub fn status(station: Station, condition: &Condition, held: Option<&Hold>) -> S
 pub fn wait(reason: &WaitReason) -> String {
     match reason {
         WaitReason::SpecApproval => t("Spezifikation freigeben").into(),
-        WaitReason::Acceptance => t("Nachweis abnehmen").into(),
+        WaitReason::Acceptance => t("Prüfbericht abnehmen").into(),
         WaitReason::Question { .. } => t("Rückfrage des Agenten").into(),
         WaitReason::CancelledTurn => t("Zug abgebrochen").into(),
         WaitReason::CriteriaObjection { .. } => t("Einwand des Builders gegen die Kriterien").into(),
@@ -150,7 +158,23 @@ pub fn wait(reason: &WaitReason) -> String {
         WaitReason::TakeOverBlocked {
             blocker: TakeOverBlocker::Dirty,
         } => t("Arbeitskopie hat uncommittete Änderungen").into(),
+        WaitReason::Clarification { .. } => t("Rückfragen des Planers").into(),
+        WaitReason::SplitApproval => t("Aufteilung freigeben").into(),
+        WaitReason::PredecessorStopped { stop, .. } => match stop {
+            PredecessorStop::Failed => t("Vorgänger gescheitert").into(),
+            PredecessorStop::Aborted => t("Vorgänger abgebrochen").into(),
+            PredecessorStop::BranchKept => t("Vorgänger nur als Branch behalten").into(),
+        },
     }
+}
+
+/// Titles as a list in quotes: "„A“, „B“".
+fn quoted(titles: &[String]) -> String {
+    titles
+        .iter()
+        .map(|title| format!("„{title}“"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Why an order paused.
@@ -239,11 +263,11 @@ pub fn invalidation(why: Invalidation) -> &'static str {
 pub fn reacceptance(why: Invalidation, branch: &str) -> String {
     match why {
         Invalidation::Base => tf(
-            "Erneut abzunehmen: Seit deiner Abnahme hat sich {} geändert. Die Übernahme hat den neuen Stand eingemischt, Gates und Prüfer haben ihn geprüft.",
+            "Erneut abzunehmen: Seit deiner Abnahme hat sich {} geändert. Die Übernahme hat den neuen Stand eingemischt, Prüfschritte und Prüfer haben ihn geprüft.",
             &[branch],
         ),
         other => tf(
-            "Erneut abzunehmen: Der abgenommene Stand gilt nicht mehr ({}). Gates und Prüfer haben den neuen Stand geprüft.",
+            "Erneut abzunehmen: Der abgenommene Stand gilt nicht mehr ({}). Prüfschritte und Prüfer haben den neuen Stand geprüft.",
             &[invalidation(other)],
         ),
     }
@@ -252,7 +276,7 @@ pub fn reacceptance(why: Invalidation, branch: &str) -> String {
 /// The name of a step of the review row; a gate command's is its own.
 pub fn gate_step(step: GateStep, name: &str) -> String {
     match step {
-        GateStep::PathScope => t("Pfadbereich").into(),
+        GateStep::PathScope => t("Erlaubte Pfade").into(),
         GateStep::Secrets => t("Secrets-Prüfung").into(),
         GateStep::Command(_) => name.to_string(),
         GateStep::Reviewer => t("Prüfer").into(),
@@ -262,7 +286,7 @@ pub fn gate_step(step: GateStep, name: &str) -> String {
 /// Why a gate failed.
 pub fn gate_failure(failure: &GateFailure) -> String {
     match failure {
-        GateFailure::OutsideScope { paths } => tf("Außerhalb des Pfadbereichs: {}", &[&paths.join(", ")]),
+        GateFailure::OutsideScope { paths } => tf("Außerhalb der erlaubten Pfade: {}", &[&paths.join(", ")]),
         GateFailure::Secrets { count } => tf("Secrets gefunden: {}", &[&count.to_string()]),
         GateFailure::Exit { code } => tf("Exit-Status {}", &[&code.to_string()]),
         GateFailure::TimedOut => t("Zeit überschritten").into(),
@@ -351,10 +375,44 @@ pub fn refusal(refusal: &Refusal) -> String {
         Refused::Exists => t("Einen Auftrag mit dieser Kennung gibt es schon.").into(),
         Refused::Sheet { check } => check.problems.iter().map(problem).collect::<Vec<_>>().join(" "),
         Refused::NotNow => t("Das geht an dieser Stelle des Auftrags nicht.").into(),
-        Refused::StaleEvidence => t("Der Nachweis ist nicht mehr aktuell.").into(),
+        Refused::StaleEvidence => t("Der Prüfbericht ist nicht mehr aktuell.").into(),
         Refused::OpenDiffFirst => t("Bei hoher Risikoklasse zuerst den Diff öffnen.").into(),
         Refused::Option { refusal } => change_refusal(refusal),
         Refused::StaleConfirmation => t("Die Prüfbefehle haben sich inzwischen geändert.").into(),
+        Refused::Split { problem } => split_problem(problem),
+    }
+}
+
+/// Why a split cannot stand, with its parts counted from one.
+pub fn split_problem(problem: &SplitProblem) -> String {
+    let n = |part: &usize| part.saturating_add(1).to_string();
+    match problem {
+        SplitProblem::Unreadable => t("Die Aufteilung lässt sich nicht lesen.").into(),
+        SplitProblem::TooFew { .. } => t("Es bleibt kein Teilauftrag übrig.").into(),
+        SplitProblem::TooMany { count } => tf("{} Teilaufträge sind zu viele.", &[&count.to_string()]),
+        SplitProblem::MissingTitle { part } => tf("Teilauftrag {} hat keinen Titel.", &[&n(part)]),
+        SplitProblem::MissingCriteria { part } => tf("Teilauftrag {} hat kein Kriterium.", &[&n(part)]),
+        SplitProblem::BadScope { part, pattern, .. } => {
+            tf("Teilauftrag {}: Das Muster „{}“ ist ungültig.", &[&n(part), pattern])
+        }
+        SplitProblem::SelfDependency { part } => tf("Teilauftrag {} baut auf sich selbst auf.", &[&n(part)]),
+        SplitProblem::UnknownDependency { part, after } => tf(
+            "Teilauftrag {} baut auf Teilauftrag {} auf, den es nicht gibt.",
+            &[&n(part), &n(after)],
+        ),
+        SplitProblem::Cycle { parts } => {
+            let list: Vec<String> = parts.iter().map(n).collect();
+            tf(
+                "Die Teilaufträge {} bauen im Kreis aufeinander auf.",
+                &[&list.join(", ")],
+            )
+        }
+        SplitProblem::Nested => t("Ein Teilauftrag lässt sich nicht noch einmal aufteilen.").into(),
+        SplitProblem::UnknownPart { part } => tf("Teilauftrag {} gibt es nicht.", &[&n(part)]),
+        SplitProblem::MergeWithItself { part } => tf(
+            "Teilauftrag {} lässt sich nicht mit sich selbst zusammenlegen.",
+            &[&n(part)],
+        ),
     }
 }
 
@@ -380,6 +438,15 @@ pub fn problem(problem: &OptionProblem) -> String {
         OptionProblem::SkipNotAllowed => t("Das Projekt erlaubt keine Spezifikation ohne Freigabe.").into(),
         OptionProblem::SkipNotForIssues => t("Aufträge aus Issues brauchen immer die Freigabe.").into(),
         OptionProblem::InvalidWorkflow => t("Die Workflow-Datei ist ungültig.").into(),
+        OptionProblem::SecretInAttachment { path } => tf(
+            "Der Anhang „{}“ enthält etwas, das wie ein Geheimnis aussieht.",
+            &[path],
+        ),
+        OptionProblem::MissingAttachment { path } => tf("Der Anhang „{}“ lässt sich nicht lesen.", &[path]),
+        OptionProblem::UncheckedAttachment { path } => tf(
+            "Der Anhang „{}“ lässt sich nicht auf Geheimnisse prüfen: gitleaks fehlt oder scheitert.",
+            &[path],
+        ),
     }
 }
 
@@ -393,15 +460,37 @@ pub fn note(note: &SheetNote) -> &'static str {
     }
 }
 
-/// What the panel and the Leitstand tab say while a folder has no order.
-pub fn no_order_yet() -> String {
-    tf(
-        "Noch kein Auftrag. Ein Auftrag ist ein Ziel mit prüfbaren Kriterien, das {} in einem eigenen Worktree baut und prüft.",
-        &[ide_product::NAME],
-    )
+/// The four steps of an order as the empty Software Factory tab explains them (E228): an SF Symbol, a title and a
+/// sentence each.
+pub fn steps() -> [(&'static str, &'static str, String); 4] {
+    [
+        (
+            "square.and.pencil",
+            t("Beschreiben"),
+            t("Du beschreibst ein Ziel und woran man erkennt, dass es erreicht ist.").into(),
+        ),
+        (
+            "list.bullet.clipboard",
+            t("Planen"),
+            t("Sind Agenten zweier Hersteller bereit, schreibt ein Planer daraus eine Spezifikation mit prüfbaren Kriterien, die du freigibst.").into(),
+        ),
+        (
+            "hammer",
+            t("Bauen und prüfen"),
+            t("Ein Agent baut in einer eigenen Kopie des Projekts. Die Prüfbefehle des Projekts und ein Prüfer eines anderen Herstellers prüfen das Ergebnis.").into(),
+        ),
+        (
+            "checkmark.seal",
+            t("Abnehmen"),
+            tf(
+                "Du liest den Prüfbericht und den Diff und entscheidest, was in deinen Branch kommt. Ohne deine Abnahme übernimmt {} nichts.",
+                &[ide_product::NAME],
+            ),
+        ),
+    ]
 }
 
-/// What a work order is, under "Noch kein Auftrag" in the panel.
+/// What a work order is, under "Noch kein Auftrag" in the panel and above the steps in the tab.
 pub fn order_explained() -> String {
     tf(
         "Ein Auftrag ist ein Ziel mit prüfbaren Kriterien, das {} in einem eigenen Worktree baut und prüft.",
@@ -516,6 +605,17 @@ fn expected_words(expected: Expected) -> String {
     }
 }
 
+/// When `role` runs, beside its list in the project's dialog (E227).
+pub fn role_when(role: ide_factory::station::Role) -> &'static str {
+    use ide_factory::station::Role;
+    match role {
+        Role::Planner => t("Läuft bei Ablauf „Mit Planung“."),
+        Role::Builder => t("Läuft in jedem Auftrag."),
+        Role::Reviewer => t("Läuft, wenn ein zweiter Hersteller bereit ist."),
+        Role::Scout => t("Läuft für Regelvorschläge."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,7 +651,7 @@ mod tests {
     #[test]
     fn a_waiting_order_names_its_reason() {
         let words = condition(Station::Acceptance, &Condition::Waiting(WaitReason::Acceptance));
-        assert!(words.contains(t("Nachweis abnehmen")), "{words}");
+        assert!(words.contains(t("Prüfbericht abnehmen")), "{words}");
         assert_eq!(condition(Station::Done, &Condition::Running), t("erledigt"));
     }
 
@@ -730,7 +830,8 @@ mod tests {
             words[3]
         );
         assert_ne!(note(&SheetNote::StartsAtHead), note(&SheetNote::WithoutVendorChange));
-        assert!(no_order_yet().contains(ide_product::NAME) && order_explained().contains(ide_product::NAME));
+        assert!(order_explained().contains(ide_product::NAME));
+        assert!(steps()[3].2.contains(ide_product::NAME));
 
         let kinds = [
             WorkflowErrorKind::Syntax { message: "eof".into() },

@@ -30,17 +30,12 @@ pub(super) fn open(shared: &Arc<Shared>) {
     }
 }
 
-/// The parameters of `initialize` for a user's session: background terminals need the experimental API.
+/// The parameters of `initialize`: background terminals and the raw items of code mode need the experimental API.
 pub(crate) fn initialize_params() -> Value {
-    initialize_with(true)
-}
-
-/// The parameters of `initialize`; confined work orders do not use the experimental API.
-fn initialize_with(experimental: bool) -> Value {
     let product = ide_core::identity();
     json!({
         "clientInfo": {"name": product.name, "title": product.name, "version": product.version},
-        "capabilities": {"experimentalApi": experimental}
+        "capabilities": {"experimentalApi": true}
     })
 }
 
@@ -52,12 +47,7 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     };
     shared.core.state().caps.version = Some(version);
     let result = shared
-        .call(
-            method::INITIALIZE,
-            initialize_with(!launch.confined()),
-            None,
-            reply::raw,
-        )
+        .call(method::INITIALIZE, initialize_params(), None, reply::raw)
         .wait()?;
     shared.core.state().caps.learn_initialize(&result);
     shared.core.emit(Event::Capabilities);
@@ -103,7 +93,17 @@ fn open_thread(shared: &Arc<Shared>) -> Result<(), SessionError> {
     } else {
         method::THREAD_START
     };
-    let result = shared.call(request, launch.open_params(), None, reply::raw).wait()?;
+    let params = launch.open_params();
+    let result = match shared.call(request, params.clone(), None, reply::raw).wait() {
+        Err(SessionError::Server(error)) if error.message.contains("experimentalRawEvents") => {
+            let mut params = params;
+            if let Some(fields) = params.as_object_mut() {
+                fields.remove("experimentalRawEvents");
+            }
+            shared.call(request, params, None, reply::raw).wait()?
+        }
+        other => other?,
+    };
     let thread = result.get("thread").unwrap_or(&Value::Null);
     let id = text(thread, "id")
         .ok_or_else(|| SessionError::Malformed(format!("{request} named no thread")))?

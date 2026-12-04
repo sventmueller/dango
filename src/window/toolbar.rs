@@ -276,6 +276,26 @@ pub(crate) fn agent_clicked(controller: &WindowController, button: &NSMenuToolba
     let Some(agent) = only_agent(&super::agent_choices::for_window(controller)) else {
         return pop_up(controller, &button.menu());
     };
+    open_only(controller, agent);
+}
+
+/// A click on `view`, the welcome page's agent button: opens the only agent on offer in a new tab, else shows the
+/// agents the "+" menu offers below it.
+pub(crate) fn agent_clicked_in(controller: &WindowController, view: &NSView) {
+    let choices = super::agent_choices::for_window(controller);
+    let Some(agent) = only_agent(&choices) else {
+        let mtm = controller.mtm();
+        let menu = NSMenu::new(mtm);
+        menu.setAutoenablesItems(false);
+        super::tabs::add_agents(mtm, &menu, &choices);
+        super::tabs::fill_new_tab_menu(controller, &menu);
+        menu.popUpMenuPositioningItem_atLocation_inView(None, below(view), Some(view));
+        return;
+    };
+    open_only(controller, agent);
+}
+
+fn open_only(controller: &WindowController, agent: OnlyAgent) {
     controller.at_end(|| {
         let tab = match agent {
             OnlyAgent::Claude => ide_ui_agent::open_tab(controller, None),

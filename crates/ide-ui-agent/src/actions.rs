@@ -1,24 +1,22 @@
 //! What the user does in an agent tab: send, queue, attach, answer requests, pick model and mode.
 
 use ide_ui_common::workspace_host::Files;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ide_session::RemoteControl;
-use ide_thread::{Attachment, Entry, EntryKind, Status, ToolView, UserMessage};
+use ide_thread::{Entry, EntryKind, Status, ToolView, UserMessage};
 use ide_ui_common::alert::{Alert, Role, first};
-use objc2::{ClassType, MainThreadMarker, sel};
-use objc2_app_kit::{NSMenu, NSModalResponseOK, NSOpenPanel, NSPasteboard, NSView, NSWorkspace};
-use objc2_foundation::{NSArray, NSDictionary, NSPoint, NSURL};
+use objc2::{MainThreadMarker, sel};
+use objc2_app_kit::{NSMenu, NSPasteboard, NSView, NSWorkspace};
+use objc2_foundation::{NSArray, NSPoint, NSURL};
 use splat_i18n::{t, tf};
 
 use super::acp::Agent;
-use super::composer::image_types;
 use super::model::find_entry;
 use super::tab::AgentTab;
 use super::{format, style, ui};
 use crate::work::Part;
-use ide_ui_common::util::{main_soon, ns};
+use ide_ui_common::util::ns;
 
 /// Whether `agent` gives prompts no id of its own, as ACP agents do, so the app's own id names a prompt.
 pub(super) fn app_ids(agent: &Agent) -> bool {
@@ -37,8 +35,7 @@ impl AgentTab {
 
     /// The send button: sends, or stops the turn when there is nothing to send.
     pub fn send_or_stop(&self) {
-        let can_send = self.state.borrow().can_send(&self.composer.text());
-        if can_send {
+        if self.can_send(&self.composer.text()) {
             self.submit();
         } else if self.status() != Status::Idle
             && !super::stop::too_soon_after_send(self.state.borrow().sent_at(), std::time::Instant::now())
@@ -171,8 +168,13 @@ impl AgentTab {
 
     /// The send button for `text` in the composer.
     pub(super) fn refresh_send(&self, text: &str) {
-        let state = self.state.borrow();
-        self.composer.show_running(state.running(), state.can_send(text));
+        let can_send = self.can_send(text);
+        self.composer.show_running(self.state.borrow().running(), can_send);
+    }
+
+    /// Whether there is something to send with `text` in the composer.
+    fn can_send(&self, text: &str) -> bool {
+        !text.trim().is_empty() || self.composer.field.has_attachments()
     }
 
     /// The queued messages above the composer, each with a button that drops it.
@@ -222,99 +224,14 @@ impl AgentTab {
         self.refresh_queue();
     }
 
-    pub(crate) fn remove_attachment(&self, index: usize) {
-        self.state.borrow_mut().remove_attachment(index);
-        self.refresh_chips();
-    }
-
     /// Takes pictures, files and text from a web page from a paste or a drop as attachments; whether there were any.
     pub fn take_pasteboard(&self, pasteboard: &NSPasteboard) -> bool {
-        let classes = NSArray::from_slice(&[NSURL::class()]);
-        // SAFETY: Reading NSURL objects with no options returns NSURLs, as the class list asks.
-        let urls = unsafe { pasteboard.readObjectsForClasses_options(&classes, Some(&NSDictionary::new())) };
-        let paths: Vec<PathBuf> = urls
-            .iter()
-            .flat_map(|a| a.iter())
-            .filter_map(|object| {
-                let url = object.downcast_ref::<NSURL>().filter(|u| u.isFileURL())?;
-                Some(PathBuf::from(url.path()?.to_string()))
-            })
-            .collect();
-        let pictures = paths.iter().any(|p| picture_type(p).is_some());
-        let mut taken = self.take_files(paths);
-        if taken.is_empty() && !pictures {
-            taken.extend(super::outside::web_paste(pasteboard));
-        }
-        if taken.is_empty() && !pictures {
-            for kind in image_types() {
-                if let Some(data) = pasteboard.dataForType(kind) {
-                    let data = data.to_vec();
-                    if !is_png(&data) {
-                        // Converting can take seconds.
-                        let convert = move || as_png(&data).map(|png| vec![pasted_picture(png)]);
-                        take_later(self, &ide_core::lane::WORK, convert);
-                        return true;
-                    }
-                    taken.push(pasted_picture(data));
-                    break;
-                }
-            }
-        }
-        if taken.is_empty() {
-            return pictures;
-        }
-        self.state.borrow_mut().attach(taken);
-        self.refresh_chips();
-        true
-    }
-
-    fn arrived(&self, pictures: Option<Vec<Attachment>>) {
-        if pictures.is_none() {
-            ide_core::diag::report("attaching a picture", "it could not be read");
-            objc2_app_kit::NSBeep();
-        }
-        let send = self.state.borrow_mut().arrived(pictures);
-        self.refresh_chips();
-        if send {
-            self.submit();
-        }
-    }
-
-    /// The files at `paths` as attachments, but for the pictures, which are read on the disk lane and come later.
-    fn take_files(&self, paths: Vec<PathBuf>) -> Vec<Attachment> {
-        let (pictures, files): (Vec<PathBuf>, Vec<PathBuf>) =
-            paths.into_iter().partition(|path| picture_type(path).is_some());
-        if !pictures.is_empty() {
-            let cwd = self.cwd.clone();
-            let read = move || {
-                let attach = |path: &PathBuf| super::outside::classify(file_attachment(path), &cwd);
-                Some(pictures.iter().map(attach).collect())
-            };
-            take_later(self, &ide_core::lane::DISK, read);
-        }
-        let attach = |path: PathBuf| super::outside::classify(Attachment::File { path, lines: None }, &self.cwd);
-        files.into_iter().map(attach).collect()
+        self.composer.field.take_pasteboard(pasteboard)
     }
 
     /// `+`: files and pictures from an open panel.
     pub(crate) fn attach(&self) {
-        let panel = NSOpenPanel::openPanel(self.mtm);
-        panel.setCanChooseFiles(true);
-        panel.setCanChooseDirectories(false);
-        panel.setAllowsMultipleSelection(true);
-        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&ns(&self.cwd.to_string_lossy()))));
-        if panel.runModal() != NSModalResponseOK {
-            return;
-        }
-        let paths = panel
-            .URLs()
-            .iter()
-            .filter_map(|u| u.path())
-            .map(|p| PathBuf::from(p.to_string()))
-            .collect();
-        let picked = self.take_files(paths);
-        self.state.borrow_mut().attach(picked);
-        self.refresh_chips();
+        self.composer.field.attach();
     }
 
     /// The sandbox switch: the CLI takes it at start, so a resting session starts again with it.
@@ -507,79 +424,6 @@ pub(super) fn index_tag(n: usize) -> isize {
     isize::try_from(n).unwrap_or(-1)
 }
 
-/// The media type of the picture at `path`, by its extension; `None` for any other file.
-fn picture_type(path: &Path) -> Option<&'static str> {
-    let extension = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    match extension.as_str() {
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "gif" => Some("image/gif"),
-        "webp" => Some("image/webp"),
-        _ => None,
-    }
-}
-
-/// A file as an attachment: pictures as images, read from disk, anything else as a mention of its path.
-pub(super) fn file_attachment(path: &Path) -> Attachment {
-    if let Some(media_type) = picture_type(path)
-        && let Ok(data) = std::fs::read(path)
-    {
-        return Attachment::Image {
-            name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
-            media_type: media_type.into(),
-            data: data.into(),
-        };
-    }
-    Attachment::File {
-        path: path.to_path_buf(),
-        lines: None,
-    }
-}
-
-/// Attaches the pictures `read` makes on `lane` to `tab` once they are there.
-fn take_later(
-    tab: &AgentTab,
-    lane: &'static ide_core::lane::Lane,
-    read: impl FnOnce() -> Option<Vec<Attachment>> + Send + 'static,
-) {
-    let key = tab.key;
-    tab.state.borrow_mut().arriving();
-    tab.refresh_chips();
-    let queued = lane.ask(read, move |read| {
-        main_soon(move || {
-            if let Some(tab) = super::get(key) {
-                tab.arrived(read.flatten());
-            }
-        });
-    });
-    if queued.is_err() {
-        tab.arrived(None);
-    }
-}
-
-fn is_png(data: &[u8]) -> bool {
-    data.starts_with(b"\x89PNG")
-}
-
-fn pasted_picture(png: Vec<u8>) -> Attachment {
-    Attachment::Image {
-        name: None,
-        media_type: "image/png".into(),
-        data: png.into(),
-    }
-}
-
-/// Pasted picture data as PNG, converted by the sandboxed decoding service.
-fn as_png(data: &[u8]) -> Option<Vec<u8>> {
-    if is_png(data) {
-        return Some(data.to_vec());
-    }
-    splat_decoder::png_of_pasted_tiff(data)
-}
-
 /// Asks for a line of text; `None` when the user cancels or leaves it empty.
 pub(crate) fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Option<String> {
     let field = objc2_app_kit::NSTextField::textFieldWithString(&ns(current), mtm);
@@ -598,35 +442,4 @@ pub(crate) fn ask_text(mtm: MainThreadMarker, title: &str, current: &str) -> Opt
     }
     let text = field.stringValue().to_string().trim().to_string();
     (!text.is_empty()).then_some(text)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pasted_png_stays_as_it_is_and_other_pictures_are_not_decoded_in_the_app() {
-        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-        assert_eq!(as_png(&png), Some(png.to_vec()), "PNG data stays as it is");
-        let gif = [
-            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff,
-            0xff, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00,
-            0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b,
-        ];
-        assert_eq!(
-            as_png(&gif),
-            None,
-            "a test binary has no bundle and so no decoding service, and the app converts nothing itself"
-        );
-        assert_eq!(as_png(b"not a picture"), None);
-    }
-
-    #[test]
-    fn pictures_attach_as_images_and_other_files_as_paths() {
-        let dir = ide_core::testing::scratch("attach");
-        let picture = dir.join("shot.png");
-        std::fs::write(&picture, [0x89, b'P', b'N', b'G']).unwrap();
-        assert!(matches!(file_attachment(&picture), Attachment::Image { .. }));
-        assert!(matches!(file_attachment(&dir.join("main.rs")), Attachment::File { .. }));
-    }
 }
