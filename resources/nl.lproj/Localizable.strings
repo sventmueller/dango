@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Kopieer pad";
 "Relativen Pfad kopieren" = "Kopieer relatief pad";
 "Schnell öffnen …" = "Open snel…";
+"Befehlspalette …" = "Opdrachtpalet…";
 "Umbenennen" = "Wijzig naam";
 "Umbenennen …" = "Wijzig naam…";
 "Vertrauen" = "Vertrouw";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "De dicteerfunctie is momenteel bezet.";
 "Das Dokument hat noch keine Datei." = "Het document heeft nog geen bestand.";
 "Das Dokument ist schreibgeschützt." = "Het document is alleen-lezen.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dit bestand is erg groot en is daarom alleen-lezen geopend, zonder syntaxiskleuring, inklappen en taalserver.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dit bestand heeft erg lange regels en is daarom alleen-lezen geopend, zonder syntaxiskleuring, inklappen en taalserver.";
 "Das Programm ist nicht angehalten." = "Het programma is niet onderbroken.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "De release publiceert geen checksum waarmee de download kan worden gecontroleerd.";
 "Das installierte Programm startet nicht: {}" = "Het geïnstalleerde programma start niet: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 gewijzigd bestand";
 "{} geänderte Dateien" = "{} gewijzigde bestanden";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Vergroot selectie";
+"Auswahl verkleinern" = "Verklein selectie";

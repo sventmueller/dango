@@ -1,23 +1,17 @@
-## Software Factory
-- «Nova ordem de trabalho…» abre um separador de rascunho em vez de uma pequena folha. Descreve o objetivo no mesmo campo de escrita do separador de IA, com Markdown, e pode arrastar ou colar ficheiros, imagens e texto; a app guarda cópias deles com a ordem de trabalho e verifica os anexos de texto quanto a segredos antes de começar.
-- Escolha o fluxo: com «Com planeamento», um planeador escreve primeiro a especificação; «Direto» começa a construir de imediato.
-- Com planeamento, o planeador pode fazer-lhe perguntas, às quais responde no separador, ou dividir um objetivo grande em duas a oito subordens. Pode juntá-las, descartá-las ou comentá-las antes de serem criadas; uma subordem que depende de outra espera até essa ter sido incorporada e começa então sobre o novo estado.
-- O separador da ordem de trabalho mostra o que está a acontecer agora: o turno, o tempo, o custo e as últimas chamadas de ferramentas. As perguntas do construtor mostram o seu texto com um campo de resposta, os pedidos de permissão mostram o comando com «Permitir» e «Recusar».
-- Revê o diff no próprio separador: aceite ou descarte cada bloco, marque ficheiros como vistos e veja as constatações do revisor junto ao respetivo bloco.
-- O relatório de verificação tem dois níveis: primeiro os critérios, as verificações aprovadas e o custo, e tudo o resto em «Detalhes».
-- Um projeto sem comandos de verificação confirmados começa com uma configuração que os deteta, permite escolher o que é copiado também e faz uma execução de teste numa worktree própria; só uma execução de teste bem-sucedida confirma a configuração.
-- Nomes mais claros: «Relatório de verificação», «Verificações», «Caminhos permitidos» e «Ajudante». A vista geral vazia explica os quatro passos de uma ordem de trabalho.
-
-## Separador de IA
-- Nos separadores do Claude, um subagente ou comando de shell que demore mais de 10 segundos passa para segundo plano, para que a conversa continue enquanto ele trabalha.
-- A ligação para o trabalho em segundo plano só aparece nos separadores do Claude, os únicos onde tem efeito.
-- Um comando do Codex recusado pela sandbox aparece agora como um cartão de comando próprio, também quando o Codex o executou a partir de um script.
-- Com uma subscrição do Claude, uma conversa limpa já não mostra custos em dólares.
-
-## Espaços de trabalho
-- O separador de boas-vindas de um espaço de trabalho é a página inicial do projeto: o nome, o caminho, o branch, os ficheiros alterados e o estado da CI, «Começar» com nova thread de IA, terminal, «Abrir rapidamente…» e ordem de trabalho, e «Continuar» com as sessões de agentes mais recentes da pasta.
-- No arranque, a janela aparece ao fim de meio segundo, também com muitos espaços de trabalho: os espaços de trabalho fora do ecrã regressam logo a seguir.
-- A seleção na lista de espaços de trabalho mantém-se cinzenta quando a lista tem o foco do teclado.
-
 ## Editor
-- As sugestões incorporadas do rust-analyzer aparecem assim que este carrega o projeto, sem ser preciso deslocar ou escrever primeiro.
+- A paleta de comandos (⇧⌘P) lista todos os comandos da barra de menus com o respetivo atalho e caminho no menu, e executa-os tal como o menu.
+- «Expandir seleção» (⌃⇧⌘→) e «Reduzir seleção» (⌃⇧⌘←) alargam a seleção passo a passo ao código à volta e voltam a reduzi-la. A recolha de blocos, a estrutura, o trilho de navegação e o deslocamento fixo funcionam agora também sem servidor de linguagem para Rust, Go, TypeScript, JavaScript, Python e JSON.
+- Com vários cursores, um acento escrito com uma tecla morta ou escolhido no menu de uma tecla mantida premida entra em cada cursor, e um cursor adicionado acima ou abaixo vai para onde a tecla de seta iria, também ao lado de emojis e em linhas com quebra.
+- Os ficheiros com 20 MB ou mais, e os ficheiros com uma linha de mais de 10 000 caracteres, como bundles minificados, abrem só de leitura, sem cores, recolha de blocos e servidor de linguagem, com um aviso por cima do texto.
+- Escrever em ficheiros muito grandes é mais rápido: num ficheiro de 10 MB, cada tecla aparece em cerca de 11 ms.
+- TypeScript e JavaScript mostram sugestões incorporadas para os nomes e os tipos dos parâmetros.
+- As build tags do Go definidas como `goBuildTags` no `.dango/settings.json` do projeto chegam ao gopls, pelo que os ficheiros com restrições de build recebem os seus erros e conclusões.
+
+## Alterações vindas de fora
+- Um checkout do Git ou um agente que altera muitos ficheiros de uma vez já não bloqueia a app.
+- Os ficheiros abertos em pastas que a lista de ficheiros nunca expandiu acompanham de imediato uma alteração no disco, e não apenas quando o Dango passa para a frente.
+- Um editor sem alterações por guardar mantém o cursor, a linha no topo do ecrã e o histórico de desfazer quando um agente reescreve o seu ficheiro.
+- Uma mudança de nome em vários ficheiros é desfeita em todos com um único ⌘Z, também em ficheiros que nenhum editor mostra, desde que nenhum deles tenha mudado entretanto.
+
+## Barra de ferramentas
+- O botão do branch tem uma largura fixa, pelo que mudar de branch já não faz a barra de ferramentas engasgar; os nomes de branch longos são encurtados.

@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Sao chép đường dẫn";
 "Relativen Pfad kopieren" = "Sao chép đường dẫn tương đối";
 "Schnell öffnen …" = "Mở nhanh…";
+"Befehlspalette …" = "Bảng lệnh…";
 "Umbenennen" = "Đổi tên";
 "Umbenennen …" = "Đổi tên…";
 "Vertrauen" = "Tin cậy";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Đọc chính tả hiện đang bận.";
 "Das Dokument hat noch keine Datei." = "Tài liệu chưa có tệp.";
 "Das Dokument ist schreibgeschützt." = "Tài liệu chỉ đọc.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tệp này rất lớn nên được mở ở chế độ chỉ đọc, không có tô sáng cú pháp, gấp mã và máy chủ ngôn ngữ.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tệp này có các dòng rất dài nên được mở ở chế độ chỉ đọc, không có tô sáng cú pháp, gấp mã và máy chủ ngôn ngữ.";
 "Das Programm ist nicht angehalten." = "Chương trình chưa tạm dừng.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Bản phát hành không công bố tổng kiểm tra để kiểm tra bản tải về.";
 "Das installierte Programm startet nicht: {}" = "Chương trình đã cài đặt không khởi động: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 tệp đã thay đổi";
 "{} geänderte Dateien" = "{} tệp đã thay đổi";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Mở rộng lựa chọn";
+"Auswahl verkleinern" = "Thu hẹp lựa chọn";

@@ -340,9 +340,10 @@ pub(crate) fn refresh_bar(view: &EditorTextView) {
     bar.show(is_markdown(view).then_some(view), &title);
 }
 
-/// Whether `view` shows a Markdown document.
+/// Whether `view` shows a Markdown document; a large one is plain text (E235).
 pub fn is_markdown(view: &EditorTextView) -> bool {
-    view.document().path().is_some_and(is_markdown_path)
+    let document = view.document();
+    !document.is_large() && document.path().is_some_and(is_markdown_path)
 }
 
 /// Whether `path` names a Markdown file, by its extension.

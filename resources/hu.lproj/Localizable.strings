@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Útvonal másolása";
 "Relativen Pfad kopieren" = "Relatív útvonal másolása";
 "Schnell öffnen …" = "Gyors megnyitás…";
+"Befehlspalette …" = "Parancspaletta…";
 "Umbenennen" = "Átnevezés";
 "Umbenennen …" = "Átnevezés…";
 "Vertrauen" = "Megbízom benne";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "A diktálás éppen foglalt.";
 "Das Dokument hat noch keine Datei." = "A dokumentumhoz még nem tartozik fájl.";
 "Das Dokument ist schreibgeschützt." = "A dokumentum csak olvasható.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ez a fájl nagyon nagy, ezért csak olvashatóként nyílt meg, szintaxiskiemelés, összecsukás és nyelvi szerver nélkül.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ebben a fájlban nagyon hosszú sorok vannak, ezért csak olvashatóként nyílt meg, szintaxiskiemelés, összecsukás és nyelvi szerver nélkül.";
 "Das Programm ist nicht angehalten." = "A program nincs szüneteltetve.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "A kiadás nem tesz közzé ellenőrzőösszeget, amellyel a letöltés ellenőrizhető lenne.";
 "Das installierte Programm startet nicht: {}" = "A telepített program nem indul el: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 módosított fájl";
 "{} geänderte Dateien" = "{} módosított fájl";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Kijelölés bővítése";
+"Auswahl verkleinern" = "Kijelölés szűkítése";

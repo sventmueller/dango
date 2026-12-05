@@ -349,6 +349,7 @@
 "Pfad kopieren" = "パスをコピー";
 "Relativen Pfad kopieren" = "相対パスをコピー";
 "Schnell öffnen …" = "クイックオープン…";
+"Befehlspalette …" = "コマンドパレット…";
 "Umbenennen" = "名称変更";
 "Umbenennen …" = "名称変更…";
 "Vertrauen" = "信頼する";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "音声入力は現在使用中です。";
 "Das Dokument hat noch keine Datei." = "書類にはまだファイルがありません。";
 "Das Dokument ist schreibgeschützt." = "書類は読み出し専用です。";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "このファイルは非常に大きいため、構文の色分け、折りたたみ、言語サーバなしで読み出し専用として開いています。";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "このファイルは行が非常に長いため、構文の色分け、折りたたみ、言語サーバなしで読み出し専用として開いています。";
 "Das Programm ist nicht angehalten." = "プログラムは一時停止していません。";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "リリースにはダウンロードを検証するためのチェックサムが公開されていません。";
 "Das installierte Programm startet nicht: {}" = "インストールされたプログラムが起動しません: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "変更されたファイル: 1個";
 "{} geänderte Dateien" = "変更されたファイル: {}個";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "選択範囲を拡大";
+"Auswahl verkleinern" = "選択範囲を縮小";

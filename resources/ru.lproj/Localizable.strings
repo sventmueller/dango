@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Скопировать путь";
 "Relativen Pfad kopieren" = "Скопировать относительный путь";
 "Schnell öffnen …" = "Быстро открыть…";
+"Befehlspalette …" = "Палитра команд…";
 "Umbenennen" = "Переименовать";
 "Umbenennen …" = "Переименовать…";
 "Vertrauen" = "Доверять";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Диктовка сейчас занята.";
 "Das Dokument hat noch keine Datei." = "У документа еще нет файла.";
 "Das Dokument ist schreibgeschützt." = "Документ доступен только для чтения.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Этот файл очень большой, поэтому он открыт только для чтения, без подсветки синтаксиса, сворачивания и языкового сервера.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "В этом файле очень длинные строки, поэтому он открыт только для чтения, без подсветки синтаксиса, сворачивания и языкового сервера.";
 "Das Programm ist nicht angehalten." = "Программа не приостановлена.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "В выпуске не опубликована контрольная сумма, по которой можно было бы проверить загрузку.";
 "Das installierte Programm startet nicht: {}" = "Установленная программа не запускается: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 измененный файл";
 "{} geänderte Dateien" = "Измененные файлы: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Расширить выделение";
+"Auswahl verkleinern" = "Сузить выделение";

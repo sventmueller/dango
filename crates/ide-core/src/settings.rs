@@ -113,6 +113,7 @@ pub mod keys {
         SHOW_WHITESPACE.declared(),
         MINIMAP.declared(),
         FORMATTER.declared(),
+        GO_BUILD_TAGS.declared(),
         EMMET.declared(),
         VIM_MODE.declared(),
         VIM_CLIPBOARD.declared(),
@@ -159,6 +160,9 @@ pub mod keys {
     /// configuration (E133).
     pub const FORMATTER: Key<std::collections::BTreeMap<String, FormatterChoice>> =
         Key::project("formatter", Sharing::Shared, std::collections::BTreeMap::new);
+    /// The build tags gopls reads Go files with, apart by commas, such as `integration,withdb`; files behind other
+    /// build constraints get no help from it.
+    pub const GO_BUILD_TAGS: Key<String> = Key::project("goBuildTags", Sharing::Shared, String::new);
     /// Whether Emmet's abbreviations show in completion for HTML, CSS and JSX (E109).
     pub const EMMET: Key<bool> = Key::user("emmet", Sharing::Shared, || true);
     /// Whether editors use Vim's modes and keys (E106).
@@ -372,11 +376,13 @@ impl Settings {
     /// These settings inside the project at `root`.
     #[must_use]
     pub fn in_project(mut self, root: &Path) -> Settings {
-        self.project = Some(Store::load(
-            paths::project_dir(root).join("settings.json"),
-            SETTINGS_MIGRATIONS,
-        ));
+        self.project = Some(Store::load(Settings::project_file(root), SETTINGS_MIGRATIONS));
         self
+    }
+
+    /// The file of the settings of the project at `root`.
+    pub fn project_file(root: &Path) -> PathBuf {
+        paths::project_dir(root).join("settings.json")
     }
 
     /// The value of `key`: the project's where allowed, else the user's, else the default. A value of the wrong type
@@ -553,6 +559,24 @@ mod tests {
             Settings::load(dir.join("user.json")).set_for_project(&keys::FONT_SIZE, &13.0),
             Err(SetError::NoProject)
         ));
+    }
+
+    #[test]
+    fn a_project_sets_its_own_go_build_tags_in_its_settings_file() {
+        let dir = scratch("go-build-tags");
+        let root = dir.join("project");
+        let file = Settings::project_file(&root);
+        assert_eq!(
+            file,
+            root.join(&crate::identity::identity().project_dir)
+                .join("settings.json")
+        );
+        let settings = Settings::load(dir.join("user.json")).in_project(&root);
+        assert_eq!(settings.get(&keys::GO_BUILD_TAGS), "");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"goBuildTags": "withdb,integration"}"#).unwrap();
+        let settings = Settings::load(dir.join("user.json")).in_project(&root);
+        assert_eq!(settings.get(&keys::GO_BUILD_TAGS), "withdb,integration");
     }
 
     #[test]

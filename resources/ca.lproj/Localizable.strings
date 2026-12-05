@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Copia la ruta";
 "Relativen Pfad kopieren" = "Copia la ruta relativa";
 "Schnell öffnen …" = "Obre ràpidament…";
+"Befehlspalette …" = "Paleta d’ordres…";
 "Umbenennen" = "Canvia el nom";
 "Umbenennen …" = "Canvia el nom…";
 "Vertrauen" = "Confia‑hi";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "El dictat està ocupat en aquest moment.";
 "Das Dokument hat noch keine Datei." = "El document encara no té cap fitxer.";
 "Das Dokument ist schreibgeschützt." = "El document és només de lectura.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Aquest fitxer és molt gran i per això s’ha obert només de lectura, sense ressaltat de sintaxi, plegat ni servidor de llenguatge.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Aquest fitxer té línies molt llargues i per això s’ha obert només de lectura, sense ressaltat de sintaxi, plegat ni servidor de llenguatge.";
 "Das Programm ist nicht angehalten." = "El programa no està en pausa.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La versió publicada no indica cap suma de verificació per comprovar la descàrrega.";
 "Das installierte Programm startet nicht: {}" = "El programa instal·lat no s’inicia: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 fitxer modificat";
 "{} geänderte Dateien" = "{} fitxers modificats";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Amplia la selecció";
+"Auswahl verkleinern" = "Redueix la selecció";

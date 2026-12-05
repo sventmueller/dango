@@ -17,6 +17,7 @@ ide-opencode = { path = "crates/ide-opencode" }
 ide-core = { path = "crates/ide-core" }
 ide-dap = { path = "crates/ide-dap" }
 ide-document = { path = "crates/ide-document" }
+ide-syntax = { path = "crates/ide-syntax" }
 ide-factory = { path = "crates/ide-factory" }
 ide-session = { path = "crates/ide-session" }
 ide-git = { path = "crates/ide-git" }
@@ -178,7 +179,7 @@ ide-ui-browser.workspace = true
 ide-ui-common.workspace = true
 ide-ui-debug.workspace = true
 ide-ui-dictation = { workspace = true, optional = true }
-ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "sticky"] }
+ide-ui-editor = { workspace = true, features = ["blame", "export", "lsp", "minimap", "prediction", "sticky", "syntax"] }
 ide-ui-export.workspace = true
 ide-ui-factory.workspace = true
 ide-ui-files.workspace = true

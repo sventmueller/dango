@@ -1,23 +1,17 @@
-## Software Factory
-- “Yeni İş Emri…” artık küçük bir sayfa yerine bir taslak sekmesi açar. Hedefi AI sekmesindeki aynı yazma alanında, Markdown ile anlatırsınız; dosyaları, resimleri ve metni sürükleyip bırakabilir veya yapıştırabilirsiniz. Uygulama bunların kopyalarını iş emriyle birlikte saklar ve başlamadan önce metin eklerinde gizli bilgi olup olmadığını denetler.
-- Akışı kendiniz seçin: “Planlamalı” seçildiğinde önce bir planlayıcı belirtimi yazar, “Doğrudan” ise hemen yapıma başlar.
-- Planlamalı akışta planlayıcı size sekmede yanıtlayacağınız sorular sorabilir veya büyük bir hedefi iki ile sekiz arasında alt iş emrine bölebilir. Bunları oluşturulmadan önce birleştirebilir, çıkarabilir veya yorumlayabilirsiniz; başka birine bağlı olan bir alt iş emri, o aktarılana kadar bekler ve ardından yeni durum üzerinde başlar.
-- İş emri sekmesi şu anda olanı gösterir: tur, süre, maliyet ve son araç çağrıları. Builder’ın soruları metinlerini bir yanıt alanıyla, izin istekleri ise komutu “İzin Ver” ve “Reddet” ile gösterir.
-- Diff’i doğrudan sekmede incelersiniz: her parçayı kabul eder veya atarsınız, dosyaları görüldü olarak işaretlersiniz ve inceleyicinin bulgularını ilgili parçanın yanında görürsünüz.
-- Test raporu iki düzeyde gelir: önce ölçütler, geçen denetim adımları ve maliyet, geri kalan her şey “Ayrıntılar” altında.
-- Onaylanmış denetim komutları olmayan bir proje, bunları algılayan bir kurulumla başlar; neyin birlikte kopyalanacağını seçmenize izin verir ve kendine ait bir worktree’de bir deneme çalıştırması yapar. Kurulumu yalnızca başarılı bir deneme çalıştırması onaylar.
-- Daha anlaşılır adlar: “Test Raporu”, “Denetim Adımları”, “İzin verilen yollar” ve “Yardımcı”. Boş genel bakış, bir iş emrinin dört adımını açıklar.
-
-## AI sekmesi
-- Claude sekmelerinde 10 saniyeden uzun süren bir alt ajan veya kabuk komutu arka plana geçer; böylece o çalışırken konuşma devam eder.
-- Arka plandaki çalışmaya giden bağlantı yalnızca Claude sekmelerinde, bir işe yaradığı tek yerde görünür.
-- Korumalı alanın reddettiği bir Codex komutu artık kendi komut kartı olarak görünür; Codex onu bir betikten çalıştırdığında da.
-- Claude aboneliğiyle temizlenmiş bir konuşma artık maliyetleri dolar olarak göstermez.
-
-## Çalışma Alanları
-- Bir çalışma alanının karşılama sekmesi projenin başlangıç sayfasıdır: adı, yolu, dalı, değişen dosyaları ve CI durumu; yeni AI sohbeti, terminal, “Hızlı Aç…” ve iş emri içeren “Başlayın” ile klasörün en son ajan oturumlarını içeren “Devam Et”.
-- Açılışta pencere, çok sayıda çalışma alanı olsa bile yarım saniye sonra görünür: ekran dışındaki çalışma alanları hemen ardından geri gelir.
-- Çalışma alanı listesindeki seçim, liste klavye odağına sahipken gri kalır.
-
 ## Düzenleyici
-- rust-analyzer’ın satır içi ipuçları, önce kaydırmaya veya yazmaya gerek kalmadan proje yüklenir yüklenmez görünür.
+- Komut Paleti (⇧⌘P), menü çubuğundaki her komutu klavye kısayolu ve menü yoluyla birlikte listeler ve onu menünün yaptığı gibi çalıştırır.
+- “Seçimi Genişlet” (⌃⇧⌘→) ve “Seçimi Daralt” (⌃⇧⌘←), seçimi adım adım çevresindeki koda genişletir ve yeniden daraltır. Katlama, ana hat, gezinme yolu ve Yapışkan Kaydırma artık Rust, Go, TypeScript, JavaScript, Python ve JSON için dil sunucusu olmadan da çalışır.
+- Birden çok imleçle, ölü tuşla yazılan veya basılı tutulan bir tuşun menüsünden seçilen aksan her imlece girer; üste veya alta eklenen bir imleç de ok tuşunun götüreceği yere gelir, emoji yanında ve kaydırılmış satırlarda da.
+- 20 MB ve üzeri dosyalar ile küçültülmüş bundle’lar gibi 10.000 karakterden uzun bir satırı olan dosyalar, metnin üstünde bir bildirimle, renksiz, katlamasız ve dil sunucusu olmadan salt okunur açılır.
+- Çok büyük dosyalarda yazmak daha hızlı: 10 MB’lık bir dosyada her tuş yaklaşık 11 ms içinde görünür.
+- TypeScript ve JavaScript, parametre adları ve türleri için satır içi ipuçları gösterir.
+- Projenin `.dango/settings.json` dosyasında `goBuildTags` olarak ayarlanan Go derleme etiketleri gopls’e ulaşır; böylece derleme kısıtlamaları olan dosyalar da hatalarını ve tamamlamalarını alır.
+
+## Dışarıdan gelen değişiklikler
+- Aynı anda çok sayıda dosyayı değiştiren bir git checkout veya ajan artık uygulamayı bekletmez.
+- Dosya listesinin hiç genişletmediği klasörlerdeki açık dosyalar, diskteki bir değişikliği yalnızca Dango öne geldiğinde değil, hemen izler.
+- Kaydedilmemiş değişikliği olmayan bir düzenleyici, bir ajan dosyasını yeniden yazdığında imlecini, ekranın en üstündeki satırı ve geri alma geçmişini korur.
+- Birden çok dosyaya yayılan bir yeniden adlandırma, hiçbiri o zamandan beri değişmediği sürece, hiçbir düzenleyicinin göstermediği dosyalarda da dahil olmak üzere tek bir ⌘Z ile hepsinde geri alınır.
+
+## Araç Çubuğu
+- Dal düğmesinin genişliği sabittir, bu yüzden dal değiştirmek artık araç çubuğunun takılmasına yol açmaz; uzun dal adları kısaltılır.

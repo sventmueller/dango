@@ -128,6 +128,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("probe", probe),
     plain("app-context", app_context::run),
     plain("app-menus", app_menus::run),
+    plain("command-palette", command_palette::run),
     plain("activity-actions", activity_actions::run),
     plain("settings-general", settings_general::run),
     plain("settings-pages", settings_pages::run),
@@ -218,12 +219,14 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     limited("lsp-navigation", lsp_navigation::run, LANGUAGE_SERVER),
     limited("lsp-actions", lsp_actions::run_rust, LANGUAGE_SERVER),
     limited("lsp-actions-go", lsp_actions::run_go, LANGUAGE_SERVER),
+    limited("user-flow", user_flow::run, LANGUAGE_SERVER),
     Scenario {
         offline: false,
         ..limited("lsp-diagnostics", lsp_diagnostics::run, Duration::from_secs(1200))
     },
     plain("language-servers", servers::run),
     plain("editor-multi", editor_multi::run),
+    plain("multi-cursor", multi_cursor::run),
     timed("editor-scroll", editor_scroll::run),
     plain("editor-undo", editor_undo::run),
     plain("editor-commands", editor_commands::run),
@@ -295,10 +298,18 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         alone: true,
         ..limited("memory", memory::run, Duration::from_secs(300))
     },
+    Scenario {
+        alone: true,
+        ..limited("memory-large-file", memory_large_file::run, Duration::from_secs(600))
+    },
     timed("snappy-launch", snappy_launch::run),
     timed("snappy-recolor", snappy_recolor::run),
     timed("snappy-recolor-markdown", snappy_recolor_markdown::run),
     timed("snappy-preview-markdown", snappy_preview::run),
+    Scenario {
+        alone: true,
+        ..limited("snappy-typing", snappy_typing::run, Duration::from_secs(600))
+    },
     Scenario {
         alone: true,
         ..limited("snappy-tests", snappy_input::tests, Duration::from_secs(400))
@@ -317,6 +328,10 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
         ..launched("restore", restore::run, Launches::Quit)
     },
     plain("conflict", conflict::run),
+    Scenario {
+        alone: true,
+        ..limited("external-checkout", external_checkout::run, GIT)
+    },
     plain("debug", debug::run),
     launched("debug-restore", debug_restore::run, Launches::Quit),
     plain("debug-menus", debug_menus::run),

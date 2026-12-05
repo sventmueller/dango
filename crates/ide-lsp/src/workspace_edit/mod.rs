@@ -94,6 +94,22 @@ pub trait Editors {
         let _ = path;
         None
     }
+    /// A file no editor shows was changed: its bytes before and after, `None` when they were not read here, as for a
+    /// file changed on a remote workspace's server.
+    fn written(&mut self, path: &Path, bytes: Option<(Vec<u8>, Vec<u8>)>) {
+        let _ = (path, bytes);
+    }
+}
+/// Writes each file's wanted bytes, given as path, bytes found and bytes wanted, if every file still holds the bytes
+/// found; whether it did. Takes an edit back in the files no editor showed, or brings it back.
+pub fn write_back(files: &[(PathBuf, Vec<u8>, Vec<u8>)]) -> bool {
+    let unchanged = files
+        .iter()
+        .all(|(path, found, _)| std::fs::read(path).is_ok_and(|bytes| bytes == *found));
+    unchanged
+        && files
+            .iter()
+            .all(|(path, _, wanted)| std::fs::write(path, wanted).is_ok())
 }
 
 /// One change of a workspace edit.
@@ -409,9 +425,16 @@ fn run(step: &Step, editors: &mut impl Editors, changed: &mut Vec<Changed>) -> R
     match step {
         Step::Edit { path, edits, .. } => {
             let open = match editors.edit(path, edits) {
-                Some(result) => result.map(|()| true),
-                None => edit_file(path, edits, editors.store(path)).map(|()| false),
-            }?;
+                Some(result) => result.map(|()| true)?,
+                None => {
+                    let store = editors.store(path);
+                    let before = store.is_none().then(|| std::fs::read(path).ok()).flatten();
+                    edit_file(path, edits, store)?;
+                    let bytes = before.and_then(|before| Some((before, std::fs::read(path).ok()?)));
+                    editors.written(path, bytes);
+                    false
+                }
+            };
             note(changed, path, open);
         }
         Step::Create { path, .. } => {

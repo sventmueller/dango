@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Yolu Kopyala";
 "Relativen Pfad kopieren" = "Göreli Yolu Kopyala";
 "Schnell öffnen …" = "Hızlı Aç…";
+"Befehlspalette …" = "Komut Paleti…";
 "Umbenennen" = "Adını Değiştir";
 "Umbenennen …" = "Adını Değiştir…";
 "Vertrauen" = "Güven";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Dikte şu anda meşgul.";
 "Das Dokument hat noch keine Datei." = "Belgenin henüz bir dosyası yok.";
 "Das Dokument ist schreibgeschützt." = "Belge salt okunur.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosya çok büyük olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosyada çok uzun satırlar olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
 "Das Programm ist nicht angehalten." = "Program duraklatılmış değil.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Sürüm, indirilen dosyanın doğrulanabileceği bir sağlama toplamı yayımlamıyor.";
 "Das installierte Programm startet nicht: {}" = "Yüklenen program başlamıyor: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "Değişen 1 dosya";
 "{} geänderte Dateien" = "Değişen {} dosya";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Seçimi Genişlet";
+"Auswahl verkleinern" = "Seçimi Daralt";

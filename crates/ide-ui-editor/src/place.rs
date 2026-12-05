@@ -89,3 +89,37 @@ pub fn laid_out_line_rect(editor: &EditorTextView, line: usize) -> Option<NSRect
     }
     line_rect(editor, line)
 }
+
+/// `byte_y_near` once the change before it is laid out: until the viewport is laid out again, the paragraphs on screen
+/// keep the place they had before text above them changed.
+pub(crate) fn byte_y_below_changes(view: &EditorTextView, byte: usize) -> Option<f64> {
+    view.textLayoutManager()?
+        .textViewportLayoutController()
+        .layoutViewport();
+    byte_y_near(view, byte)
+}
+
+/// Scrolls `view` to UTF-16 offset `at`, which `scrollRangeToVisible` misses far down a large file: TextKit 2 places
+/// the paragraphs it has not laid out by estimated heights, so the viewport is moved to the place first (E235).
+pub(crate) fn reveal_far(view: &EditorTextView, at: usize) {
+    let (Some(layout), Some(content)) = (view.textLayoutManager(), view.textContentStorage()) else {
+        return;
+    };
+    let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
+    let Some(location) = content.locationFromLocation_withOffset(&start, isize::try_from(at).unwrap_or(isize::MAX))
+    else {
+        return;
+    };
+    let viewport = layout.textViewportLayoutController();
+    viewport.relocateViewportToTextLocation(&location);
+    viewport.layoutViewport();
+    let Some(fragment) = layout.textLayoutFragmentForLocation(&location) else {
+        return;
+    };
+    let frame = fragment.layoutFragmentFrame();
+    let visible = view.visibleRect();
+    let bottom = frame.origin.y + frame.size.height + view.textContainerOrigin().y;
+    if bottom > visible.origin.y + visible.size.height || bottom < visible.origin.y {
+        view.scrollPoint(NSPoint::new(visible.origin.x, (bottom - visible.size.height).max(0.0)));
+    }
+}

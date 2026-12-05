@@ -246,7 +246,16 @@ pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
         let _interval = signpost::begin(signpost::name!("open recolor"));
         highlight::recolor_all(view);
     }
+    crate::structure::schedule(view);
     crate::markdown::refresh_bar(view);
+    if view.document().is_large() {
+        super::conflict::refresh(view);
+        // Reading and showing it freed copies of its text as large as itself, which the allocator would keep; TextKit
+        // frees some of its own only once the first frame is drawn.
+        ide_core::memory::give_back_now();
+        crate::util::after_frame(ide_core::memory::give_back_now);
+        ide_core::memory::give_back_soon();
+    }
     // The server hears of the file, with the text as it is then, once the tab's first picture is on screen.
     crate::util::after_frame(move || {
         if let Some(view) = crate::find_editor(serial) {
@@ -294,8 +303,12 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
     {
         let _interval = signpost::begin(signpost::name!("open setString"));
         let _applying = FlagGuard::raise(&view.ivars().applying);
-        let string = owned_ns(text).unwrap_or_else(|| ns(&view.document().text().to_string()));
-        view.setString(&string);
+        // What AppKit autoreleases of the text goes here and not at the end of the turn, so the bytes `owned_ns` took
+        // are freed before the first frame.
+        objc2::rc::autoreleasepool(|_| {
+            let string = owned_ns(text).unwrap_or_else(|| ns(&view.document().text().to_string()));
+            view.setString(&string);
+        });
     }
     indent::configure(view);
     // Markdown is prose, whose paragraphs are single long lines; VS Code wraps it by default as well.

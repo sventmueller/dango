@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Kopier sti";
 "Relativen Pfad kopieren" = "Kopier relativ sti";
 "Schnell öffnen …" = "Åbn hurtigt…";
+"Befehlspalette …" = "Kommandopalet…";
 "Umbenennen" = "Omdøb";
 "Umbenennen …" = "Omdøb…";
 "Vertrauen" = "Stol på";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Dikteringen er optaget lige nu.";
 "Das Dokument hat noch keine Datei." = "Dokumentet har endnu ikke et arkiv.";
 "Das Dokument ist schreibgeschützt." = "Dokumentet er skrivebeskyttet.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dette arkiv er meget stort og er derfor åbnet skrivebeskyttet uden syntaksfremhævning, indfoldning og sprogserver.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Dette arkiv har meget lange linjer og er derfor åbnet skrivebeskyttet uden syntaksfremhævning, indfoldning og sprogserver.";
 "Das Programm ist nicht angehalten." = "Programmet er ikke standset.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Udgivelsen offentliggør ingen kontrolsum, som overførslen kan kontrolleres mod.";
 "Das installierte Programm startet nicht: {}" = "Det installerede program starter ikke: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 ændret arkiv";
 "{} geänderte Dateien" = "{} ændrede arkiver";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Udvid det valgte";
+"Auswahl verkleinern" = "Formindsk det valgte";

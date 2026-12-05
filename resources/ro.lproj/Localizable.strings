@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Copiați calea";
 "Relativen Pfad kopieren" = "Copiați calea relativă";
 "Schnell öffnen …" = "Deschidere rapidă…";
+"Befehlspalette …" = "Paleta de comenzi…";
 "Umbenennen" = "Redenumiți";
 "Umbenennen …" = "Redenumiți…";
 "Vertrauen" = "Am încredere";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Dictarea este ocupată acum.";
 "Das Dokument hat noch keine Datei." = "Documentul nu are încă un fișier.";
 "Das Dokument ist schreibgeschützt." = "Documentul este doar în citire.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier este foarte mare, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier are rânduri foarte lungi, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";
 "Das Programm ist nicht angehalten." = "Programul nu este întrerupt.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Versiunea publicată nu oferă nicio sumă de control cu care să se poată verifica descărcarea.";
 "Das installierte Programm startet nicht: {}" = "Programul instalat nu pornește: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 fișier modificat";
 "{} geänderte Dateien" = "Fișiere modificate: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Extindeți selecția";
+"Auswahl verkleinern" = "Restrângeți selecția";

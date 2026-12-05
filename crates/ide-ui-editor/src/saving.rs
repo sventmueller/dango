@@ -242,6 +242,7 @@ fn saved(cx: &State, view: &EditorTextView, new_path: Option<&Path>) {
         let language = ide_document::syntax::Language::detect(Some(path), "");
         view.document_mut().set_language(language);
         super::highlight::recolor_all(view);
+        crate::structure::schedule(view);
         crate::lsp::opened(view);
         indent::configure(view);
         super::changes::reload(view, true);

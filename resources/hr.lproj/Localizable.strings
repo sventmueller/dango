@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Kopiraj putanju";
 "Relativen Pfad kopieren" = "Kopiraj relativnu putanju";
 "Schnell öffnen …" = "Brzo otvori…";
+"Befehlspalette …" = "Paleta naredbi…";
 "Umbenennen" = "Preimenuj";
 "Umbenennen …" = "Preimenuj…";
 "Vertrauen" = "Vjeruj";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Diktat je trenutačno zauzet.";
 "Das Dokument hat noch keine Datei." = "Dokument još nema datoteku.";
 "Das Dokument ist schreibgeschützt." = "Dokument je samo za čitanje.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ova je datoteka vrlo velika pa je otvorena samo za čitanje, bez isticanja sintakse, sažimanja i jezičnog poslužitelja.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ova datoteka ima vrlo duge retke pa je otvorena samo za čitanje, bez isticanja sintakse, sažimanja i jezičnog poslužitelja.";
 "Das Programm ist nicht angehalten." = "Program nije zaustavljen.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Izdanje ne objavljuje kontrolni zbroj prema kojem bi se preuzimanje moglo provjeriti.";
 "Das installierte Programm startet nicht: {}" = "Instalirani program se ne pokreće: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 promijenjena datoteka";
 "{} geänderte Dateien" = "Promijenjene datoteke: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Proširi odabir";
+"Auswahl verkleinern" = "Suzi odabir";

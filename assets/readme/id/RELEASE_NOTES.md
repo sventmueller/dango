@@ -1,23 +1,17 @@
-## Software Factory
-- “Order Kerja Baru…” membuka tab draf, bukan lembar kecil. Anda menjelaskan tujuannya di kolom penulisan yang sama seperti di tab AI, dengan Markdown, dan dapat menyeret masuk atau menempelkan file, gambar, dan teks; aplikasi menyimpan salinannya bersama order kerja dan memeriksa lampiran teks dari rahasia sebelum mulai.
-- Pilih alurnya sendiri: “Dengan Perencanaan” meminta perencana menulis spesifikasi terlebih dahulu, “Langsung” segera mulai membangun.
-- Dengan perencanaan, perencana dapat mengajukan pertanyaan yang Anda jawab di tab, atau membagi tujuan besar menjadi dua hingga delapan suborder. Anda dapat menggabungkan, membuang, atau mengomentarinya sebelum dibuat; suborder yang bergantung pada suborder lain menunggu sampai suborder itu diambil alih, lalu mulai dari keadaan yang baru.
-- Tab order kerja menampilkan apa yang sedang terjadi: giliran, waktu, biaya, dan panggilan alat terakhir. Pertanyaan dari builder menampilkan teksnya dengan kolom jawaban, permintaan izin menampilkan perintahnya dengan “Izinkan” dan “Tolak”.
-- Anda meninjau diff langsung di tab: terima atau buang setiap hunk, tandai file sebagai sudah dilihat, dan lihat temuan peninjau di samping hunk-nya.
-- Laporan pemeriksaan hadir dalam dua tingkat: kriteria, langkah pemeriksaan yang lulus, dan biaya lebih dulu, sisanya di bawah “Detail”.
-- Proyek tanpa perintah pemeriksaan yang dikonfirmasi dimulai dengan penyiapan yang mendeteksinya, membiarkan Anda memilih apa yang ikut disalin, dan menjalankan uji coba di worktree tersendiri; hanya uji coba yang hijau yang mengonfirmasi penyiapan.
-- Nama yang lebih jelas: “Laporan Pemeriksaan”, “Langkah Pemeriksaan”, “Path yang diizinkan”, dan “Asisten”. Ringkasan yang kosong menjelaskan empat langkah sebuah order kerja.
-
-## Tab AI
-- Di tab Claude, subagen atau perintah shell yang berjalan lebih dari 10 detik pindah ke latar belakang, sehingga percakapan berlanjut selama ia bekerja.
-- Tautan ke pekerjaan latar belakang hanya muncul di tab Claude, satu-satunya tempat tautan itu berfungsi.
-- Perintah Codex yang ditolak sandbox kini tampil sebagai kartu perintah tersendiri, juga ketika Codex menjalankannya dari skrip.
-- Dengan langganan Claude, percakapan yang dikosongkan tidak lagi menampilkan biaya dalam dolar.
-
-## Ruang Kerja
-- Tab sambutan sebuah ruang kerja adalah halaman awal proyek: nama, path, branch, file yang berubah, dan status CI-nya, “Mulai” dengan thread AI baru, terminal, Buka Cepat, dan order kerja, serta “Lanjutkan” dengan sesi agen terbaru di folder tersebut.
-- Jendela tampil setelah setengah detik saat aplikasi dibuka, juga dengan banyak ruang kerja: ruang kerja di luar layar kembali tepat setelahnya.
-- Pilihan di daftar ruang kerja tetap abu-abu ketika daftar memegang fokus keyboard.
-
 ## Editor
-- Petunjuk sisipan dari rust-analyzer muncul segera setelah ia memuat proyek, tanpa perlu menggulir atau mengetik dulu.
+- Palet Perintah (⇧⌘P) mencantumkan setiap perintah dari bar menu beserta pintasan dan jalur menunya, lalu menjalankannya seperti yang dilakukan menu.
+- “Perluas Pilihan” (⌃⇧⌘→) dan “Persempit Pilihan” (⌃⇧⌘←) memperluas pilihan selangkah demi selangkah ke kode di sekitarnya dan mempersempitnya lagi. Pelipatan, kerangka, jalur navigasi, dan Sticky Scroll kini juga berfungsi tanpa server bahasa untuk Rust, Go, TypeScript, JavaScript, Python, dan JSON.
+- Dengan beberapa kursor, aksen yang diketik dengan tombol mati atau dipilih dari menu tombol yang ditahan masuk di setiap kursor, dan kursor yang ditambahkan di atas atau di bawah mendarat di tempat yang akan dituju tombol panah, juga di samping emoji dan pada baris yang terbungkus.
+- File berukuran 20 MB atau lebih, dan file dengan baris lebih dari 10.000 karakter seperti bundle yang diminifikasi, terbuka hanya-baca tanpa warna, pelipatan, dan server bahasa, dengan pemberitahuan di atas teks.
+- Mengetik di file yang sangat besar lebih cepat: di file berukuran 10 MB, setiap tombol muncul dalam sekitar 11 ms.
+- TypeScript dan JavaScript menampilkan petunjuk sisipan untuk nama dan tipe parameter.
+- Tag build Go yang diatur sebagai `goBuildTags` di `.dango/settings.json` proyek sampai ke gopls, sehingga file dengan batasan build mendapatkan error dan pelengkapannya.
+
+## Perubahan dari luar
+- Git checkout atau agen yang mengubah banyak file sekaligus tidak lagi menahan app.
+- File yang terbuka di folder yang tidak pernah dibentangkan daftar file langsung mengikuti perubahan di disk, tidak hanya saat Dango berada di depan.
+- Editor tanpa perubahan yang belum disimpan mempertahankan kursornya, baris di bagian atas layar, dan riwayat urungnya saat agen menulis ulang filenya.
+- Penggantian nama di beberapa file dapat diurungkan di semuanya dengan satu ⌘Z, juga di file yang tidak ditampilkan editor mana pun, selama tidak ada yang berubah sejak itu.
+
+## Bar Alat
+- Tombol branch memiliki lebar tetap, sehingga berpindah branch tidak lagi membuat bar alat tersendat; nama branch yang panjang dipersingkat.

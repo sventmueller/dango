@@ -18,6 +18,7 @@
 
 mod actions;
 mod agent;
+mod build_tags;
 use ide_lsp::workspace_edit as apply;
 mod complete;
 mod decorate;
@@ -29,6 +30,7 @@ pub mod host;
 mod hover;
 pub mod inlay;
 mod install;
+mod joint;
 mod lease;
 mod lifecycle;
 pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
@@ -37,7 +39,7 @@ mod markdown;
 mod navigate;
 mod outline;
 mod prettier;
-pub use outline::scopes as symbol_scopes;
+pub use outline::{scopes as symbol_scopes, take_parsed as take_parsed_symbols};
 pub use prettier::FormatThere;
 #[cfg(feature = "selftest")]
 pub use status::note_of as status_note;
@@ -80,7 +82,7 @@ pub fn painted(state: &ViewState) -> &[Painted] {
 }
 pub use hierarchy::{Direction, Hierarchy, HierarchyKind, call_hierarchy, kind_symbol, type_hierarchy};
 pub use hover::{dismiss as dismiss_hover, hover_at_cursor, hover_rest, mouse_moved, rect_of, show as show_hover};
-pub use navigate::{Goto, definition, go_to, jump_to, next_problem, open_at, references, symbols};
+pub use navigate::{Goto, SymbolRow, definition, go_to, jump_to, next_problem, open_at, references, symbols};
 pub use project_symbols::{FoundSymbol, SymbolAnswer, end_symbol_search, open_symbol, search_symbols};
 pub use rename::{format, rename, save};
 pub(crate) use {
@@ -120,6 +122,8 @@ pub struct ViewState {
     hover: hover::State,
     squiggles: Option<objc2::rc::Weak<decorate::Squiggles>>,
     crumbs: Vec<outline::Crumb>,
+    /// Whether `crumbs` are the server's, which the editor's own parse then leaves alone (E233).
+    server_crumbs: bool,
     actions: actions::State,
     /// `marks` by line for a revision of the document, until the marks change.
     line_marks: Option<(Revision, Rc<decorate::LineMarks>)>,
@@ -283,7 +287,8 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
     ];
     let state = host::state();
     if code.contains(&action) {
-        return Some(server_of(&state, view).is_some());
+        let parsed = action == sel!(ideSymbols:) && view.has_parsed_symbols();
+        return Some(parsed || server_of(&state, view).is_some());
     }
     if let Some(offered) = navigate::offered(&state, view, action) {
         return Some(offered);

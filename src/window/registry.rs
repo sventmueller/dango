@@ -23,14 +23,6 @@ pub(crate) fn deliver(id: WindowId, f: impl FnOnce(&WindowController) + Send + '
     });
 }
 
-/// Shows the folders that changed on disk in the tree of the windows that have `root` open, and lets editors of files
-/// there take what changed.
-pub(crate) fn tree_changed(root: &Path, listings: &[Listing]) {
-    let dirs: Vec<PathBuf> = listings.iter().map(|(dir, _)| dir.clone()).collect();
-    crate::editor::files_changed(&dirs);
-    tree_listed(root, listings);
-}
-
 /// Shows the folders the tree of `root` read in the windows that have it open.
 pub(crate) fn tree_listed(root: &Path, listings: &[Listing]) {
     for window in crate::context::app().windows().all() {

@@ -1,4 +1,5 @@
-//! Folding: the ranges come from the language server where one runs, else from the indentation. A folded range's
+//! Folding: the ranges come from the language server where one answered, else from Tree-sitter's parse for the
+//! languages it knows (E233), else from the indentation. A folded range's
 //! lines are left out of TextKit 2's enumeration of paragraphs, so they take no room and line numbers skip them; its
 //! first line stays and ends in a placeholder that unfolds it. Editing inside a fold unfolds it.
 
@@ -37,9 +38,11 @@ pub(crate) struct Folds {
     indents: indents::Indents,
 }
 
-/// The server's ranges that can fold, as first line and last hidden line, if it sent them.
-pub(crate) fn server_ranges(view: &EditorTextView) -> Option<Lines> {
-    view.ivars().folds.borrow().server.clone()
+/// The ranges that can fold by the code's structure, as first line and last hidden line: the server's if it sent
+/// some, else those of the parse; `None` for a language without either, which folds by indentation.
+pub(crate) fn structured_ranges(view: &EditorTextView) -> Option<Lines> {
+    let server = view.ivars().folds.borrow().server.clone();
+    server.or_else(|| super::structure::folds(view))
 }
 
 /// The first lines of the folds by indentation that hold line `line`, outermost first.
@@ -56,11 +59,14 @@ pub(crate) fn indented_around(view: &EditorTextView, line: usize) -> Vec<usize> 
 
 /// The ranges that can fold, as first line and last hidden line, ordered by first line.
 fn available(view: &EditorTextView) -> Lines {
+    if view.document().is_large() {
+        return Lines::from([]);
+    }
+    if let Some(ranges) = structured_ranges(view) {
+        return ranges;
+    }
     let revision = view.document().revision();
     let mut folds = view.ivars().folds.borrow_mut();
-    if let Some(server) = &folds.server {
-        return server.clone();
-    }
     if let Some((seen, ranges)) = &folds.indented
         && *seen == revision
     {
@@ -91,10 +97,11 @@ fn usable(mut ranges: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     ranges
 }
 
-/// Takes the language server's folding ranges, or `None` to go back to the indentation.
+/// Takes the language server's folding ranges, or `None` to go back to the parse's or the indentation's, which also
+/// stand in for a server that sent none.
 #[cfg(feature = "lsp")]
 pub(crate) fn set_server_ranges(view: &EditorTextView, ranges: Option<Vec<(usize, usize)>>) {
-    view.ivars().folds.borrow_mut().server = ranges.map(|ranges| usable(ranges).into());
+    view.ivars().folds.borrow_mut().server = ranges.map(usable).filter(|ranges| !ranges.is_empty()).map(Into::into);
     super::redraw_gutter(view);
 }
 
@@ -369,7 +376,7 @@ pub fn click(view: &EditorTextView, point: NSPoint) -> bool {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub struct Gutter {
-    /// The server's ranges, or the lines on screen that start a fold by indentation.
+    /// The server's or the parse's ranges, or the lines on screen that start a fold by indentation.
     ranges: Lines,
     folded: Vec<usize>,
 }
@@ -395,7 +402,7 @@ impl Gutter {
 /// The lines among `lines` that can fold, with whether they are folded, for the line number column; the indentation
 /// is looked at only around them.
 pub(crate) fn gutter_within(view: &EditorTextView, lines: Range<usize>) -> Gutter {
-    let ranges = server_ranges(view).unwrap_or_else(|| {
+    let ranges = structured_ranges(view).unwrap_or_else(|| {
         let tab_width = tab_width(view.ivars().indent.borrow().as_str());
         let document = view.document();
         let mut folds = view.ivars().folds.borrow_mut();

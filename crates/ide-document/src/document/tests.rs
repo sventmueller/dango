@@ -193,6 +193,47 @@ fn a_read_only_document_refuses_edits_and_a_lossy_one_stays_read_only() {
 }
 
 #[test]
+fn a_large_file_opens_read_only_without_colours_or_folds_and_stays_so_after_a_reload() {
+    let dir = scratch("large");
+    let path = dir.join("large.rs");
+    let line = format!("fn f() {{\n    {}\n}}\n", "x".repeat(90));
+    let lines = usize::try_from(LARGE_FILE_BYTES).unwrap() / line.len() + 1;
+    fs::write(&path, line.repeat(lines)).unwrap();
+    let mut document = Document::open(&path).unwrap();
+    assert!(document.is_large());
+    assert_eq!(document.read_only(), Some(ReadOnly::Large));
+    assert_eq!(document.language(), None, "a large file is never coloured");
+    document.set_language(Language::named("rust"));
+    assert_eq!(document.language(), None);
+    assert!(document.folds(4).is_empty());
+    assert!(document.is_highlighted());
+    assert!(document.spans(0).is_empty());
+    assert!(matches!(
+        document.apply(Edit {
+            range_utf16: 0..0,
+            text: "x".into()
+        }),
+        Err(EditError::ReadOnly(ReadOnly::Large))
+    ));
+
+    later();
+    fs::write(&path, format!("// new\n{}", line.repeat(lines))).unwrap();
+    let content = crate::disk::FileContent::read(&path).unwrap();
+    let text = content.text.clone();
+    document.adopt_disk(content, &text).unwrap();
+    assert_eq!(
+        document.read_only(),
+        Some(ReadOnly::Large),
+        "a reload keeps it read-only"
+    );
+    assert_eq!(document.text().line_count(), lines * 3 + 2);
+    assert!(
+        Document::untitled(&text).read_only().is_none(),
+        "only a file read is large"
+    );
+}
+
+#[test]
 fn a_file_of_a_remote_copy_is_edited_here_and_saved_only_through_its_server() {
     let dir = scratch("copy-read-only");
     let writable = dir.join("a.rs");

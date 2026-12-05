@@ -349,6 +349,7 @@
 "Pfad kopieren" = "คัดลอกพาธ";
 "Relativen Pfad kopieren" = "คัดลอกพาธแบบสัมพัทธ์";
 "Schnell öffnen …" = "เปิดอย่างรวดเร็ว…";
+"Befehlspalette …" = "จานคำสั่ง…";
 "Umbenennen" = "เปลี่ยนชื่อ";
 "Umbenennen …" = "เปลี่ยนชื่อ…";
 "Vertrauen" = "เชื่อถือ";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "การป้อนตามคำบอกไม่ว่างในขณะนี้";
 "Das Dokument hat noch keine Datei." = "เอกสารยังไม่มีไฟล์";
 "Das Dokument ist schreibgeschützt." = "เอกสารเป็นแบบอ่านอย่างเดียว";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีขนาดใหญ่มาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีบรรทัดที่ยาวมาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";
 "Das Programm ist nicht angehalten." = "โปรแกรมไม่ได้หยุดชั่วคราว";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "รีลีสไม่ได้เผยแพร่เช็คซัมที่ใช้ตรวจสอบการดาวน์โหลดได้";
 "Das installierte Programm startet nicht: {}" = "โปรแกรมที่ติดตั้งไม่เริ่มทำงาน: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "ไฟล์ที่เปลี่ยนแปลง 1 ไฟล์";
 "{} geänderte Dateien" = "ไฟล์ที่เปลี่ยนแปลง {} ไฟล์";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "ขยายการเลือก";
+"Auswahl verkleinern" = "ลดการเลือก";

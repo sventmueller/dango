@@ -3,7 +3,7 @@
 //! change updates it. Its buttons show the differences in a tab, merge as one undo step, load the file's version and
 //! keep the editor's; a deleted file's bar saves it anew or closes its editor after asking, as the editor may hold the
 //! file's last copy, and closing the window, quitting and ⌘W ask the same. A window close or quit the user cancels
-//! after giving up some editors' text keeps every text and its copy.
+//! after giving up some editors' text keeps every text and its copy. An agent's writes follow in `agent`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,6 +21,8 @@ use super::helpers::{
 };
 use super::{check, finish, give_up, helpers, snapshot};
 use crate::window::WindowController;
+
+mod agent;
 
 const SCENARIO: &str = "conflict";
 
@@ -416,7 +418,7 @@ fn cancelled_quit() {
             !quits && asked == (true, true) && ok && copies.len() == 3 && titles().iter().any(|title| title == GONE),
             format!("quits {quits}, asked {asked:?}, copies of {copies:?}"),
         );
-        close_with_key();
+        agent::run();
     });
 }
 

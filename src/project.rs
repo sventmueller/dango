@@ -1,6 +1,6 @@
 //! A window's folder: its tree, kept current by the file system watcher, quick open and whether the user trusts it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +27,7 @@ pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 
 impl Project {
     /// Starts reading the top of `root` and watching it; folders read reach `crate::window::tree_listed`, changed
-    /// folders `crate::window::tree_changed` and the project search, changed files `ide_ui_lsp::files_changed`, every
+    /// folders the tree, the open editors and the project search, changed files `ide_ui_lsp::files_changed`, every
     /// change `ide_ui_git::changed` and `crate::ci_panel::changed`, and a change in `.git` the editors' change marks,
     /// all on the main thread; a missed change reaches the language servers too. In a remote workspace `copy` hears
     /// of changed files, so that what someone else changed in the copy is set right.
@@ -101,7 +101,8 @@ fn hearing(
             copy(&changes.files.keys().cloned().collect::<Vec<_>>());
         }
         let root = window_root.clone();
-        follower.apply(&event, move |listings| crate::window::tree_changed(&root, listings));
+        follower.apply(&event, move |listings| crate::window::tree_listed(&root, listings));
+        editors_follow(&window_root, &event);
         if let WatchEvent::Changed(changes) = &event
             && !changes.files.is_empty()
         {
@@ -139,6 +140,28 @@ fn hearing(
             main_soon(move || ide_ui_lsp::rescanned(&root));
         }
     }
+}
+
+/// Has the open editors of files in the folders `event` names look at their files, whether or not the tree has read
+/// those folders: an editor opened by quick open or a link sits in a folder the list never showed, and a checkout by
+/// another program changes it all the same.
+fn editors_follow(root: &Path, event: &WatchEvent) {
+    let (dirs, below): (Vec<PathBuf>, Vec<PathBuf>) = match event {
+        WatchEvent::Changed(changes) => (
+            changes.dirs.iter().cloned().collect(),
+            changes.subtrees.iter().cloned().collect(),
+        ),
+        WatchEvent::Rescan(_) => (vec![], vec![root.to_path_buf()]),
+    };
+    if dirs.is_empty() && below.is_empty() {
+        return;
+    }
+    main_soon(move || {
+        crate::editor::files_changed(&dirs);
+        for dir in &below {
+            crate::editor::check_disk_below(dir);
+        }
+    });
 }
 
 /// Whether the user trusts `folder` or a folder above it.

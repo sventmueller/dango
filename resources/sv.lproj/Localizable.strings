@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Kopiera sökväg";
 "Relativen Pfad kopieren" = "Kopiera relativ sökväg";
 "Schnell öffnen …" = "Öppna snabbt…";
+"Befehlspalette …" = "Kommandopalett…";
 "Umbenennen" = "Byt namn";
 "Umbenennen …" = "Byt namn…";
 "Vertrauen" = "Lita på";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Dikteringen är upptagen just nu.";
 "Das Dokument hat noch keine Datei." = "Dokumentet har ingen fil ännu.";
 "Das Dokument ist schreibgeschützt." = "Dokumentet är skrivskyddat.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Den här filen är mycket stor och har därför öppnats skrivskyddad, utan syntaxmarkering, hopfällning och språkserver.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Den här filen har mycket långa rader och har därför öppnats skrivskyddad, utan syntaxmarkering, hopfällning och språkserver.";
 "Das Programm ist nicht angehalten." = "Programmet är inte pausat.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Versionen publicerar ingen kontrollsumma att kontrollera hämtningen mot.";
 "Das installierte Programm startet nicht: {}" = "Det installerade programmet startar inte: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 ändrad fil";
 "{} geänderte Dateien" = "{} ändrade filer";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Utöka markering";
+"Auswahl verkleinern" = "Minska markering";

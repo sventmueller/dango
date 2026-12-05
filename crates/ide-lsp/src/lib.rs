@@ -35,6 +35,7 @@ mod registry;
 mod rpc;
 mod semantic;
 mod server;
+mod server_settings;
 pub mod snippet;
 pub mod symbol_search;
 mod text;
@@ -55,3 +56,4 @@ pub use registry::{
 };
 pub use semantic::{SemanticTokens, Token};
 pub use server::{Event, Refresh, Reply, RestartPolicy, Server, ServerConfig, Status, Ticket, wait};
+pub use server_settings::{go_build_flags, with_go_build_tags};

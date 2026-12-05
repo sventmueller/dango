@@ -14,6 +14,13 @@ use crate::store::Checksum;
 /// The largest file a document opens.
 pub(crate) const MAX_FILE_BYTES: u64 = 512 << 20;
 
+/// The size from which a file opens read-only, without colours, folds and language server (E235).
+pub const LARGE_FILE_BYTES: u64 = 20 << 20;
+
+/// The characters of a line from which its file opens as a large one (E235): TextKit lays out a paragraph whole on
+/// every keystroke, about 300 ms for a minified line of 1 MB.
+pub const LONG_LINE_CHARS: usize = 10_000;
+
 /// How much of a file is looked at for a NUL byte, as Git does to tell binary files from text.
 const BINARY_PROBE: usize = 8000;
 
@@ -33,6 +40,10 @@ pub enum ReadOnly {
     ProtectedThere,
     /// The user asked for it.
     Requested,
+    /// The file is at least `LARGE_FILE_BYTES` long (E235).
+    Large,
+    /// A line of the file is longer than `LONG_LINE_CHARS` (E235).
+    LongLines,
 }
 
 impl ReadOnly {

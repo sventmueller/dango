@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Скопіювати шлях";
 "Relativen Pfad kopieren" = "Скопіювати відносний шлях";
 "Schnell öffnen …" = "Швидко відкрити…";
+"Befehlspalette …" = "Палітра команд…";
 "Umbenennen" = "Перейменувати";
 "Umbenennen …" = "Перейменувати…";
 "Vertrauen" = "Довіряти";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Диктування зараз зайняте.";
 "Das Dokument hat noch keine Datei." = "Документ ще не має файлу.";
 "Das Dokument ist schreibgeschützt." = "Документ доступний лише для читання.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Цей файл дуже великий, тому його відкрито лише для читання, без підсвічування синтаксису, згортання блоків і мовного сервера.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "У цьому файлі дуже довгі рядки, тому його відкрито лише для читання, без підсвічування синтаксису, згортання блоків і мовного сервера.";
 "Das Programm ist nicht angehalten." = "Програму не призупинено.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Випуск не публікує контрольної суми, за якою можна було б перевірити завантаження.";
 "Das installierte Programm startet nicht: {}" = "Інстальована програма не запускається: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 змінений файл";
 "{} geänderte Dateien" = "Змінені файли: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Розширити виділення";
+"Auswahl verkleinern" = "Звузити виділення";

@@ -14,6 +14,12 @@ impl Explain for ReadOnly {
             ReadOnly::Copy => t("Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen."),
             ReadOnly::ProtectedThere => t("Die Datei ist auf dem Server schreibgeschützt."),
             ReadOnly::Requested => t("Das Dokument ist schreibgeschützt."),
+            ReadOnly::Large => t(
+                "Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver.",
+            ),
+            ReadOnly::LongLines => t(
+                "Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver.",
+            ),
         }
         .to_string()
     }

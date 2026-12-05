@@ -1,5 +1,5 @@
-//! The probe's look at the app beyond its first window: the settings window and its picture, the interface texts, and
-//! a folder opened with the login shell's environment, which ends the run.
+//! The probe's look at the app beyond its first window: the settings window and its picture, the interface texts, a
+//! Markdown file with its preview, and a folder opened with the login shell's environment, which ends the run.
 
 use std::time::Duration;
 
@@ -60,4 +60,93 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         move || window::for_project(&probe).is_some_and(|c| c.tree_rows() > 0),
         move |_| probe_ignored(canonical),
     );
+}
+
+/// The login shell's environment, the probe's last step.
+fn probe_environment() {
+    std::thread::spawn(|| {
+        let path = crate::environment::wait(Duration::from_secs(15)).and_then(|env| {
+            env.iter()
+                .find(|(name, _)| name == "PATH")
+                .map(|(_, value)| value.clone())
+        });
+        main_soon(move || {
+            check(
+                "the login shell's environment arrives",
+                path.as_ref().is_some_and(|p| p.contains("/usr/bin")),
+                path.unwrap_or_default(),
+            );
+            finish("probe");
+        });
+    });
+}
+
+const MARKDOWN: &str = "# Notes\n\nA paragraph with **bold** text, `code` and a [link](https://example.org), long \
+                        enough to run past the right edge of the window if the editor did not wrap its lines for \
+                        prose like this one does.\n\n- [ ] a task with *emphasis*\n\n> A quote\n\n| a | b |\n\
+                        |---|---|\n| 1 | 2 |\n\n```rust\nfn main() { let s = \"text\"; }\n```\n";
+
+/// A Markdown file in a trusted folder of its own, opened in splat's source colours.
+pub(super) fn probe_markdown() {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let root = helpers::make_project("markdown-project", &[("NOTES.md", MARKDOWN)])
+        .unwrap_or_else(|_| helpers::root("markdown-project"));
+    let file = root.join("NOTES.md");
+    crate::project::trust(&root);
+    crate::app::open_project(&crate::context::app(), mtm, root.clone());
+    helpers::wait_for_editor(&root.clone(), &file, move |editor| {
+        let styled = move || {
+            editor.as_ref().is_some_and(|editor| {
+                let heading = MARKDOWN
+                    .find("Notes")
+                    .map(|byte| MARKDOWN[..byte].encode_utf16().count());
+                heading
+                    .and_then(|i| crate::editor::styled_at(editor, i))
+                    .is_some_and(|(_, bold)| bold)
+            })
+        };
+        helpers::wait_until(styled, move |_| probe_markdown_shown(&root));
+    });
+}
+
+/// The opened Markdown file: its heading set off from its text, and its long lines wrapped.
+fn probe_markdown_shown(root: &std::path::Path) {
+    let controller = window::open_windows()
+        .into_iter()
+        .find(|w| w.project().as_deref() == Some(root));
+    let editor = controller
+        .as_ref()
+        .and_then(|c| crate::editor::editor_of(c, &root.join("NOTES.md")));
+    let (Some(controller), Some(editor)) = (controller, editor) else {
+        check("a Markdown file opens in an editor", false, "");
+        return probe_environment();
+    };
+    let at = |needle: &str| {
+        MARKDOWN
+            .find(needle)
+            .map(|byte| MARKDOWN[..byte].encode_utf16().count())
+    };
+    let heading = at("Notes").and_then(|i| crate::editor::styled_at(&editor, i));
+    let body = at("paragraph").and_then(|i| crate::editor::styled_at(&editor, i));
+    check(
+        "a Markdown heading is bold and coloured apart from the text",
+        matches!((heading, body), (Some((h, true)), Some((b, false))) if h != b),
+        format!("{heading:?} / {body:?}"),
+    );
+    check("Markdown wraps its long lines", crate::editor::wraps(&editor), "");
+    let file = root.join("NOTES.md");
+    let shown = controller.clone();
+    let rendered = move || {
+        crate::preview::seen::text(&file).is_some_and(|(text, _)| text.contains("fn main()"))
+            && helpers::tab(&shown, "NOTES.md")
+                .and_then(|id| shown.format_bar_title(id))
+                .is_some_and(|title| title == "NOTES.md")
+    };
+    helpers::wait_until(rendered, move |ok| {
+        check("the preview beside it shows the whole file", ok, "");
+        if let Some(window) = controller.window() {
+            snapshot(&window, "probe-markdown");
+        }
+        probe_environment();
+    });
 }

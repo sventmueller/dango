@@ -1,3 +1,5 @@
+pub(crate) mod palette;
+
 use ide_core::keymap::Keymap;
 use objc2::rc::Retained;
 use objc2::runtime::{ProtocolObject, Sel};
@@ -250,6 +252,7 @@ fn view_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
         mtm,
         t("Darstellung"),
         [
+            vec![palette::menu_item(mtm, keys), separator(mtm)],
             panels.to_vec(),
             vec![
                 separator(mtm),
@@ -403,6 +406,13 @@ fn code_menu(mtm: MainThreadMarker, keys: &Keys) -> Retained<NSMenuItem> {
             entry(t("Bereich ausklappen"), sel!(ideUnfold:), "edit.unfold"),
             entry(t("Alle einklappen"), sel!(ideFoldAll:), "edit.foldAll"),
             entry(t("Alle ausklappen"), sel!(ideUnfoldAll:), "edit.unfoldAll"),
+            separator(mtm),
+            entry(t("Auswahl erweitern"), sel!(ideGrowSelection:), "edit.expandSelection"),
+            entry(
+                t("Auswahl verkleinern"),
+                sel!(ideShrinkSelection:),
+                "edit.shrinkSelection",
+            ),
             separator(mtm),
             item(
                 mtm,

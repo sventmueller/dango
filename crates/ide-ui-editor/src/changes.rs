@@ -145,7 +145,8 @@ fn hunks_of(head: &str, snapshot: &Snapshot) -> (Vec<Hunk>, usize, ide_document:
 
 /// Reads the file's last commit again and compares; `force` reads it even when the commit is the one already known.
 pub(crate) fn reload(view: &EditorTextView, force: bool) {
-    if view.document().path().is_some() {
+    // A large file's comparison would hold its last commit's text and the diff of both (E235).
+    if view.document().path().is_some() && !view.document().is_large() {
         request(view, if force { Request::Force } else { Request::Reload });
     } else {
         clear(view);

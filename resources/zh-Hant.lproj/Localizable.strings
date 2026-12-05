@@ -349,6 +349,7 @@
 "Pfad kopieren" = "拷貝路徑";
 "Relativen Pfad kopieren" = "拷貝相對路徑";
 "Schnell öffnen …" = "快速打開⋯";
+"Befehlspalette …" = "指令面板…";
 "Umbenennen" = "重新命名";
 "Umbenennen …" = "重新命名…";
 "Vertrauen" = "信任";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "聽寫目前正忙碌中。";
 "Das Dokument hat noch keine Datei." = "此文件尚無檔案。";
 "Das Dokument ist schreibgeschützt." = "此文件為唯讀。";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "此檔案非常大，因此以唯讀方式開啟，不提供語法突顯、收合和語言伺服器。";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "此檔案的行非常長，因此以唯讀方式開啟，不提供語法突顯、收合和語言伺服器。";
 "Das Programm ist nicht angehalten." = "程式未暫停。";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "此發行版本未公布可用來驗證下載內容的核對碼。";
 "Das installierte Programm startet nicht: {}" = "已安裝的程式無法啟動：{}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 個已變更的檔案";
 "{} geänderte Dateien" = "{} 個已變更的檔案";
 "CI: {}" = "CI：{}";
+"Auswahl erweitern" = "擴大選取範圍";
+"Auswahl verkleinern" = "縮小選取範圍";

@@ -1,0 +1,221 @@
+//! The editor's own parse of its document by Tree-sitter (E233), for structure and not for colours: the folds where no
+//! language server sent any, the selection grown and shrunk by syntax nodes, and the symbols where the server has
+//! none. The parse runs on a worker after edits, one at a time; an answer the document has moved past only hands its
+//! tree to the next parse.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use dispatch2::MainThreadBound;
+use ide_document::Change;
+use ide_lsp::lsp_types::SymbolKind;
+use ide_syntax::{Answer, Grammar, Kind, Syntax};
+use objc2::rc::Weak;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::NSMenuItem;
+use objc2_foundation::NSRange;
+
+use crate::EditorTextView;
+use crate::fold::Lines;
+
+/// The largest text parsed, in bytes: a larger one folds by indentation and takes its symbols from the server only, as
+/// other editors turn their syntax features off for large files.
+const LARGEST_PARSED: usize = 2 << 20;
+
+/// An editor's parse, with its folds as the fold module reads them.
+#[derive(Debug, Default)]
+pub(crate) struct Parse {
+    pub(crate) syntax: Syntax,
+    /// The folds of the latest structure.
+    folds: Option<Lines>,
+}
+
+/// The document changed as `change` says.
+pub(crate) fn edited(view: &EditorTextView, change: &Change) {
+    view.ivars().parse.borrow_mut().syntax.edited(change);
+}
+
+/// The document's text was put back in the view as a whole: the parse starts anew.
+pub(crate) fn restart(view: &EditorTextView) {
+    {
+        let mut parse = view.ivars().parse.borrow_mut();
+        parse.syntax.restart();
+        parse.folds = None;
+    }
+    discard(view);
+    schedule(view);
+}
+
+/// Parses the document's current text on a worker, unless a parse runs, the structure is current or the language has
+/// no grammar; a document whose language changed starts anew in its grammar.
+pub(crate) fn schedule(view: &EditorTextView) {
+    let job = {
+        let document = view.document();
+        let grammar = Grammar::of(document.language(), document.path())
+            .filter(|_| document.text().rope().len_bytes() <= LARGEST_PARSED && !document.is_large());
+        let mut parse = view.ivars().parse.borrow_mut();
+        if parse.syntax.grammar() != grammar {
+            parse.folds = None;
+        }
+        parse.syntax.set_grammar(grammar);
+        parse.syntax.job(document.text(), document.revision())
+    };
+    discard(view);
+    let Some(job) = job else { return };
+    let target = MainThreadBound::new(Weak::from(view), view.mtm());
+    let asked = ide_core::lane::WORK.ask(
+        move || job.run(),
+        move |answer| {
+            crate::util::main_soon(move || {
+                if let Some(view) = MainThreadMarker::new().and_then(|mtm| target.get(mtm).load()) {
+                    answered(&view, answer);
+                }
+            });
+        },
+    );
+    if asked.is_err() {
+        view.ivars().parse.borrow_mut().syntax.refused();
+    }
+}
+
+/// A parse came back, or ended in a panic with `None`.
+fn answered(view: &EditorTextView, answer: Option<Answer>) {
+    let Some(answer) = answer else {
+        view.ivars().parse.borrow_mut().syntax.lost();
+        discard(view);
+        ide_core::diag::report("parsing a document", "the parse ended in a panic");
+        return;
+    };
+    let current = view.document().revision();
+    let taken = {
+        let mut parse = view.ivars().parse.borrow_mut();
+        let before = parse.syntax.structure();
+        let structure = parse
+            .syntax
+            .take(answer, current)
+            .then(|| parse.syntax.structure())
+            .flatten();
+        structure.map(|structure| {
+            let same = before.is_some_and(|before| Arc::ptr_eq(&before, &structure));
+            if !same {
+                parse.folds = Some(structure.folds.iter().map(|fold| (fold.start, fold.end)).collect());
+            }
+            (structure, same)
+        })
+    };
+    discard(view);
+    let Some((structure, same)) = taken else {
+        schedule(view);
+        return;
+    };
+    let crumbs = structure
+        .outline
+        .iter()
+        .map(|symbol| (symbol.range.clone(), symbol.head.clone(), symbol.name.clone()))
+        .collect();
+    crate::lsp::take_parsed_symbols(view, crumbs);
+    // An equal structure leaves the fold markers and the blocks of Sticky Scroll as they are.
+    if !same {
+        crate::redraw_gutter(view);
+        crate::sticky::schedule(view, true);
+    }
+}
+
+/// Drops what the parse let go of on a worker; a lane that takes no work leaves it to the main thread.
+fn discard(view: &EditorTextView) {
+    let discarded = view.ivars().parse.borrow_mut().syntax.discard();
+    if !discarded.is_empty() {
+        let _ = ide_core::lane::WORK.try_run(move || drop(discarded));
+    }
+}
+
+/// The folds of the parse, empty until the first parse came back; `None` for a language without a grammar, which folds
+/// by indentation.
+pub(crate) fn folds(view: &EditorTextView) -> Option<Lines> {
+    let parse = view.ivars().parse.borrow();
+    parse.syntax.grammar()?;
+    Some(parse.folds.clone().unwrap_or_else(|| Lines::from([])))
+}
+
+/// The symbols of the parse as the menu of the file's symbols lists them.
+pub(crate) fn symbol_rows(view: &EditorTextView) -> Vec<ide_ui_lsp::SymbolRow> {
+    let Some(structure) = view.ivars().parse.borrow().syntax.structure() else {
+        return Vec::new();
+    };
+    structure
+        .outline
+        .iter()
+        .map(|symbol| ide_ui_lsp::SymbolRow {
+            depth: symbol.depth,
+            kind: symbol_kind(symbol.kind),
+            name: symbol.name.clone(),
+            offset: symbol.head.start,
+        })
+        .collect()
+}
+
+/// Whether the parse found symbols.
+pub(crate) fn has_symbols(view: &EditorTextView) -> bool {
+    view.ivars()
+        .parse
+        .borrow()
+        .syntax
+        .structure()
+        .is_some_and(|structure| !structure.outline.is_empty())
+}
+
+/// The language server's kind for `kind`.
+fn symbol_kind(kind: Kind) -> SymbolKind {
+    match kind {
+        Kind::Function => SymbolKind::FUNCTION,
+        Kind::Method => SymbolKind::METHOD,
+        Kind::Class => SymbolKind::CLASS,
+        Kind::Struct => SymbolKind::STRUCT,
+        Kind::Enum => SymbolKind::ENUM,
+        Kind::Trait | Kind::Interface => SymbolKind::INTERFACE,
+        Kind::Impl => SymbolKind::OBJECT,
+        Kind::Type => SymbolKind::TYPE_PARAMETER,
+        Kind::Module => SymbolKind::MODULE,
+        Kind::Const => SymbolKind::CONSTANT,
+    }
+}
+
+/// Selects the syntax node around the selection, or beeps when there is none.
+pub(crate) fn grow(view: &EditorTextView) {
+    let selection = selected(view);
+    let grown = {
+        let document = view.document();
+        view.ivars().parse.borrow_mut().syntax.grow(document.text(), selection)
+    };
+    select(view, grown);
+}
+
+/// Selects what the selection grew from, or beeps when it did not grow.
+pub(crate) fn shrink(view: &EditorTextView) {
+    let selection = selected(view);
+    let shrunk = view.ivars().parse.borrow_mut().syntax.shrink(&selection);
+    select(view, shrunk);
+}
+
+fn selected(view: &EditorTextView) -> Range<usize> {
+    let range = view.selectedRange();
+    range.location..range.location + range.length
+}
+
+fn select(view: &EditorTextView, range: Option<Range<usize>>) {
+    match range {
+        Some(range) => {
+            let range = NSRange::new(range.start, range.len());
+            view.setSelectedRange(range);
+            view.scrollRangeToVisible(range);
+        }
+        None => objc2_app_kit::NSBeep(),
+    }
+}
+
+/// Whether the menu command of `item` can run: growing and shrinking the selection need a grammar.
+pub(crate) fn validate(view: &EditorTextView, item: &NSMenuItem) -> Option<bool> {
+    let action = item.action()?;
+    (action == objc2::sel!(ideGrowSelection:) || action == objc2::sel!(ideShrinkSelection:))
+        .then(|| view.ivars().parse.borrow().syntax.grammar().is_some())
+}

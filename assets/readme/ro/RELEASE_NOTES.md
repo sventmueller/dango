@@ -1,23 +1,17 @@
-## Software Factory
-- „Ordin de lucru nou…” deschide o filă de ciornă în locul unei foi mici. Descrieți obiectivul în același câmp de scriere ca în fila IA, cu Markdown, și puteți trage sau lipi fișiere, imagini și text; aplicația păstrează copii ale lor împreună cu ordinul de lucru și verifică atașamentele text pentru secrete înainte de a porni.
-- Alegeți singuri fluxul: la „Cu planificare”, un planificator scrie întâi specificația, iar „Direct” începe construirea imediat.
-- Cu planificare, planificatorul vă poate pune întrebări, la care răspundeți în filă, sau poate împărți un obiectiv mare în două până la opt ordine parțiale. Le puteți combina, elimina sau comenta înainte să fie create; un ordin parțial care depinde de altul așteaptă până când acela a fost preluat și pornește apoi pe noua stare.
-- Fila ordinului de lucru arată ce se întâmplă acum: runda, timpul, costul și ultimele apeluri de instrumente. Întrebările constructorului își arată textul cu un câmp de răspuns, cererile de permisiune arată comanda cu „Permiteți” și „Refuzați”.
-- Evaluați diff-ul chiar în filă: acceptați sau renunțați la fiecare fragment, marcați fișierele ca văzute și vedeți constatările evaluatorului lângă fragmentul lor.
-- Raportul de verificare are două niveluri: întâi criteriile, controalele trecute și costul, iar restul sub „Detalii”.
-- Un proiect fără comenzi de verificare confirmate începe cu o configurare care le detectează, vă lasă să alegeți ce se copiază în plus și face o rulare de probă într-un worktree propriu; doar o rulare de probă reușită confirmă configurarea.
-- Denumiri mai clare: „Raport de verificare”, „Controale”, „Căi permise” și „Asistent”. Prezentarea generală goală explică cei patru pași ai unui ordin de lucru.
-
-## Filă IA
-- În filele Claude, un subagent sau o comandă shell care rulează mai mult de 10 secunde trece în fundal, astfel încât discuția continuă cât timp lucrează.
-- Linkul către lucrul din fundal apare doar în filele Claude, singurele în care are vreun efect.
-- O comandă Codex refuzată de sandbox apare acum ca un card de comandă separat, și atunci când Codex a rulat-o dintr-un script.
-- Cu un abonament Claude, o discuție golită nu mai arată costuri în dolari.
-
-## Spații de lucru
-- Fila de bun venit a unui spațiu de lucru este pagina de start a proiectului: numele, calea, ramura, fișierele modificate și starea CI, „Începeți” cu conversație IA nouă, terminal, „Deschidere rapidă…” și ordin de lucru, și „Continuați” cu cele mai recente sesiuni de agent ale dosarului.
-- La pornire, fereastra apare după o jumătate de secundă, și cu multe spații de lucru: spațiile de lucru din afara ecranului revin imediat după aceea.
-- Selecția din lista de spații de lucru rămâne gri când lista are focalizarea tastaturii.
-
 ## Editor
-- Sugestiile inline ale rust-analyzer apar imediat ce acesta a încărcat proiectul, fără să fie nevoie să derulați sau să tastați mai întâi.
+- Paleta de comenzi (⇧⌘P) listează fiecare comandă din bara de meniuri cu scurtătura și calea ei din meniu și o execută la fel ca meniul.
+- „Extindeți selecția” (⌃⇧⌘→) și „Restrângeți selecția” (⌃⇧⌘←) extind selecția pas cu pas la codul din jurul ei și o restrâng din nou. Plierea, schița, calea de navigare și derularea fixată funcționează acum și fără server de limbaj pentru Rust, Go, TypeScript, JavaScript, Python și JSON.
+- Cu mai multe cursoare, un accent tastat cu o tastă moartă sau ales din meniul unei taste ținute apăsate ajunge la fiecare cursor, iar un cursor adăugat deasupra sau dedesubt ajunge acolo unde l-ar duce tasta săgeată, inclusiv lângă emoji și pe rândurile încadrate.
+- Fișierele de 20 MB sau mai mari și fișierele cu un rând mai lung de 10.000 de caractere, cum ar fi bundle-urile minificate, se deschid doar pentru citire, fără culori, pliere și server de limbaj, cu o notificare deasupra textului.
+- Tastarea în fișiere foarte mari este mai rapidă: într-un fișier de 10 MB, fiecare tastă apare în aproximativ 11 ms.
+- TypeScript și JavaScript afișează sugestii inline pentru numele și tipurile parametrilor.
+- Etichetele de build Go setate ca `goBuildTags` în fișierul `.dango/settings.json` al proiectului ajung la gopls, astfel încât fișierele cu constrângeri de build primesc erorile și completările lor.
+
+## Modificări din exterior
+- Un checkout Git sau un agent care modifică multe fișiere deodată nu mai blochează aplicația.
+- Fișierele deschise din dosare pe care lista de fișiere nu le-a extins niciodată urmează imediat o modificare de pe disc, nu doar când Dango trece în prim-plan.
+- Un editor fără modificări nesalvate își păstrează cursorul, rândul din partea de sus a ecranului și istoricul de anulare atunci când un agent îi rescrie fișierul.
+- O redenumire în mai multe fișiere se anulează în toate cu un singur ⌘Z, inclusiv în fișierele pe care nu le afișează niciun editor, atâta timp cât niciunul nu s-a modificat între timp.
+
+## Bara de instrumente
+- Butonul ramurii are o lățime fixă, astfel încât schimbarea ramurii nu mai face bara de instrumente să sacadeze; numele lungi de ramuri sunt scurtate.

@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Zkopírovat cestu";
 "Relativen Pfad kopieren" = "Zkopírovat relativní cestu";
 "Schnell öffnen …" = "Rychle otevřít…";
+"Befehlspalette …" = "Paleta příkazů…";
 "Umbenennen" = "Přejmenovat";
 "Umbenennen …" = "Přejmenovat…";
 "Vertrauen" = "Důvěřovat";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Diktování je právě zaneprázdněné.";
 "Das Dokument hat noch keine Datei." = "Dokument zatím nemá soubor.";
 "Das Dokument ist schreibgeschützt." = "Dokument je jen pro čtení.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento soubor je velmi velký, a proto je otevřen jen pro čtení, bez zvýraznění syntaxe, sbalování a jazykového serveru.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento soubor má velmi dlouhé řádky, a proto je otevřen jen pro čtení, bez zvýraznění syntaxe, sbalování a jazykového serveru.";
 "Das Programm ist nicht angehalten." = "Program není pozastaven.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Vydání nezveřejňuje žádný kontrolní součet, podle kterého by šlo stažený soubor ověřit.";
 "Das installierte Programm startet nicht: {}" = "Nainstalovaný program se nespustí: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 změněný soubor";
 "{} geänderte Dateien" = "Změněné soubory: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Rozšířit výběr";
+"Auswahl verkleinern" = "Zúžit výběr";

@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Copiar ruta";
 "Relativen Pfad kopieren" = "Copiar ruta relativa";
 "Schnell öffnen …" = "Apertura rápida…";
+"Befehlspalette …" = "Paleta de comandos…";
 "Umbenennen" = "Renombrar";
 "Umbenennen …" = "Renombrar…";
 "Vertrauen" = "Confiar";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "El dictado está ocupado en este momento.";
 "Das Dokument hat noch keine Datei." = "El documento aún no tiene archivo.";
 "Das Dokument ist schreibgeschützt." = "El documento es de solo lectura.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Este archivo es muy grande, por eso se ha abierto como de solo lectura, sin resaltado de sintaxis, plegado ni servidor de lenguaje.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Este archivo tiene líneas muy largas, por eso se ha abierto como de solo lectura, sin resaltado de sintaxis, plegado ni servidor de lenguaje.";
 "Das Programm ist nicht angehalten." = "El programa no está en pausa.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "La versión publicada no indica ninguna suma de comprobación con la que verificar la descarga.";
 "Das installierte Programm startet nicht: {}" = "El programa instalado no se inicia: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 archivo modificado";
 "{} geänderte Dateien" = "{} archivos modificados";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Expandir selección";
+"Auswahl verkleinern" = "Reducir selección";

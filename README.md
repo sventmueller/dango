@@ -256,7 +256,7 @@ Dango follows the language order in **System Settings › General › Language &
 | Open folder, new window, close window | ⌘O, ⇧⌘N, ⇧⌘W |
 | New file, save, save as | ⌘N, ⌘S, ⇧⌘S |
 | New tab, close tab, next and previous tab | ⌘T, ⌘W, ⇧⌘] and ⇧⌘[ |
-| Open Quickly, search in the project | ⌘P, ⇧⌘F |
+| Open Quickly, command palette, search in the project | ⌘P, ⇧⌘P, ⇧⌘F |
 | Files, Search, Agents, Git, Tests, Debug, CI, Containers | ⌘1 to ⌘8 |
 | Show or hide the sidebar, next panel | ⌃⌘S, ⌥⌘\` |
 | Back and forward through edited places | ⌃- and ⌃⇧- |
