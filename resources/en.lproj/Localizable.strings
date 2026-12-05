@@ -359,6 +359,7 @@
 "Pfad kopieren" = "Copy Path";
 "Relativen Pfad kopieren" = "Copy Relative Path";
 "Schnell öffnen …" = "Open Quickly…";
+"Befehlspalette …" = "Command Palette…";
 "Umbenennen" = "Rename";
 "Umbenennen …" = "Rename…";
 "Vertrauen" = "Trust";
@@ -1733,6 +1734,8 @@
 "Das Diktat ist gerade beschäftigt." = "Dictation is busy right now.";
 "Das Dokument hat noch keine Datei." = "The document has no file yet.";
 "Das Dokument ist schreibgeschützt." = "The document is read-only.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file is very large, so it is open read-only, without syntax highlighting, folding or language server.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file has very long lines, so it is open read-only, without syntax highlighting, folding or language server.";
 "Das Programm ist nicht angehalten." = "The program is not paused.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "The release publishes no checksum to check the download against.";
 "Das installierte Programm startet nicht: {}" = "The installed program does not start: {}";
@@ -2901,3 +2904,5 @@
 "1 geänderte Datei" = "1 changed file";
 "{} geänderte Dateien" = "{} changed files";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Expand Selection";
+"Auswahl verkleinern" = "Shrink Selection";

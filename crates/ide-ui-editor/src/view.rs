@@ -64,7 +64,7 @@ define_class!(
                 return;
             }
             self.guarded((), || crate::predict::before_edit(self));
-            if self.guarded(false, || crate::multi::insert(self, text)) {
+            if self.guarded(false, || crate::multi::insert(self, text, range)) {
                 return;
             }
             let handled = self.guarded(false, || crate::editing::typed(self, text, range));
@@ -74,6 +74,18 @@ define_class!(
             }
             if !crate::multi::replaying(self) {
                 self.guarded((), || crate::lsp::typed(self, text));
+            }
+        }
+
+        #[unsafe(method(setMarkedText:selectedRange:replacementRange:))]
+        fn set_marked_text(&self, text: &AnyObject, selected: NSRange, replacement: NSRange) {
+            let composing = self.guarded(false, || crate::multi::begin_composing(self));
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            let _: () = unsafe {
+                msg_send![super(self), setMarkedText: text, selectedRange: selected, replacementRange: replacement]
+            };
+            if composing {
+                self.guarded((), || crate::multi::end_composing(self));
             }
         }
 
@@ -286,6 +298,7 @@ define_class!(
                     .or_else(|| crate::lsp::inlay::validate(self, item))
                     .or_else(|| crate::blame::validate(self, item))
                     .or_else(|| crate::markdown::validate(self, item))
+                    .or_else(|| crate::structure::validate(self, item))
                     .or_else(|| crate::lsp::validate(self, item.action()))
             });
             match answer {
@@ -299,7 +312,12 @@ define_class!(
         fn scroll_range_to_visible(&self, range: NSRange) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let () = unsafe { msg_send![super(self), scrollRangeToVisible: range] };
-            self.guarded((), || crate::sticky::keep_clear(self, range));
+            self.guarded((), || {
+                if self.document().is_large() {
+                    crate::place::reveal_far(self, range.location);
+                }
+                crate::sticky::keep_clear(self, range);
+            });
         }
 
         // TextKit 2's own `textContainerOrigin` lays out the whole text on every call, and the caret asks for it at
@@ -330,6 +348,16 @@ define_class!(
         #[unsafe(method(ideUnfoldAll:))]
         fn unfold_all_action(&self, _sender: Option<&AnyObject>) {
             self.guarded((), || crate::fold::unfold_all(self));
+        }
+
+        #[unsafe(method(ideGrowSelection:))]
+        fn grow_selection_action(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::structure::grow(self));
+        }
+
+        #[unsafe(method(ideShrinkSelection:))]
+        fn shrink_selection_action(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::structure::shrink(self));
         }
 
         #[unsafe(method(ideAddCaretAbove:))]

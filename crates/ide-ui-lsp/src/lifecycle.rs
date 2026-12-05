@@ -1,9 +1,9 @@
 //! Opening documents on their servers, watching changes, and releasing idle servers.
 
 use super::{
-    Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, complete, decorate, events, host, hover,
-    language_of, lease, next_id, outline, project_symbols, registry, servers_of, serving_root, signature, slot, status,
-    text, version, workspace, workspace_or_new,
+    Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, build_tags, complete, decorate, events, host,
+    hover, language_of, lease, next_id, outline, project_symbols, registry, servers_of, serving_root, signature, slot,
+    status, text, version, workspace, workspace_or_new,
 };
 use ide_core::settings::Settings;
 use ide_document::Change;
@@ -25,7 +25,12 @@ pub fn opened(view: &dyn Editor) {
 
 /// Opens `view` on its server, as `opened` does, with the crate's `state` at hand.
 pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
-    let path = view.document().path().map(Path::to_path_buf);
+    // A large file goes to no server (E235): its text would be sent and held there whole.
+    let path = view
+        .document()
+        .path()
+        .filter(|_| !view.document().is_large())
+        .map(Path::to_path_buf);
     let servers = servers_of(state, view);
     let previous = view.lsp().borrow_mut().uri.take();
     if let Some(previous) = previous {
@@ -150,9 +155,13 @@ pub(super) fn find(folder: &Path, slot: &Slot) {
             Some(copy) => registry.in_copy(&language, &root, copy).inspect(|config| {
                 Supervisor::global().let_server_through(&copy.folder, config.program());
             }),
-            None => registry
-                .find(&language, &root, &folder)
-                .map(|launch| registry.config(&launch, &root)),
+            None => registry.find(&language, &root, &folder).map(|launch| {
+                let mut config = registry.config(&launch, &root);
+                if language == Language::Go {
+                    config.set_go_build_tags(&build_tags::of(&folder));
+                }
+                config
+            }),
         };
         main_soon(move || found_server(&folder, id, found));
     }) {
@@ -265,6 +274,7 @@ pub fn files_changed(
     let Some(workspace) = workspace(&host::state(), folder) else {
         return;
     };
+    build_tags::files_changed(&workspace, folder, files);
     for slot in workspace.slots.borrow().iter() {
         if let State::Running(server) = &*slot.state.borrow() {
             match server.files_changed(files.clone()) {

@@ -1,8 +1,8 @@
 //! The document model every consumer without a window reads: the text of one file shared by all views that show it,
 //! edits in AppKit's UTF-16 units with what a language server needs to follow them, positions in every unit, the file
 //! it comes from and goes back to, changes made to that file by other programs, copies against a crash, colours,
-//! bracket pairs and folds by lines, its indentation and the whitespace a save tidies, and the edits typing help
-//! makes (`typing`).
+//! bracket pairs and folds by lines, its indentation and the whitespace a save tidies, the edits typing help makes
+//! (`typing`) and the ranges of several carets (`carets`).
 //!
 //! AppKit keeps the text it shows and its undo; this model follows every edit the view reports through
 //! `Document::apply`, and edits that start here, like a reload or an agent's new text, come back as `Change`s for the
@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod carets;
 mod disk;
 mod document;
 mod edit;
@@ -22,7 +23,7 @@ pub mod syntax;
 mod text;
 pub mod typing;
 
-pub use disk::{FileContent, ReadOnly};
+pub use disk::{FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 pub use document::{
     ChangedOnDisk, DiskCheck, DiskProbe, Document, LineEnding, LineEndings, Outcome, Revision, SaveError, SaveJob,
     Saved, Snapshot,

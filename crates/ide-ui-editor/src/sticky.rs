@@ -159,7 +159,7 @@ enum Blocks {
     Indented,
 }
 
-/// The blocks of `view`: the server's symbols, else the folds.
+/// The blocks of `view`: the symbols of the server or of the parse (E233), else the folds.
 fn blocks(view: &EditorTextView) -> Blocks {
     let language = view.document().language();
     if language.as_ref().is_some_and(|language| language.is_markdown()) {
@@ -172,7 +172,7 @@ fn blocks(view: &EditorTextView) -> Blocks {
         return Blocks::Ranges(symbols.into());
     }
     match language {
-        Some(_) => super::fold::server_ranges(view).map_or(Blocks::Indented, Blocks::Ranges),
+        Some(_) => super::fold::structured_ranges(view).map_or(Blocks::Indented, Blocks::Ranges),
         None => Blocks::None,
     }
 }

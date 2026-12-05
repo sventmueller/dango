@@ -78,6 +78,11 @@ mod sticky;
 #[cfg(not(feature = "sticky"))]
 #[path = "off/sticky.rs"]
 mod sticky;
+#[cfg(feature = "syntax")]
+mod structure;
+#[cfg(not(feature = "syntax"))]
+#[path = "off/structure.rs"]
+mod structure;
 mod style;
 mod view;
 mod viewport;
@@ -180,6 +185,7 @@ pub(crate) struct EditorState {
     comparisons: compare::Comparisons,
     recovery_copies: recovery::RecoveryCopies,
     reads: reading::Reads,
+    disk_found: on_disk::Found,
     #[cfg(all(feature = "selftest", feature = "lsp"))]
     forced_contrast: insets::ForcedContrast,
     /// The file the self-test has the next save panel offer.
@@ -266,6 +272,7 @@ pub(crate) fn path_changed(view: &EditorTextView) {
         workspace.set_tab_title(tab, &tab_title(&path));
     }
     lsp::opened(view);
+    structure::schedule(view);
     changes::reload(view, true);
 }
 
@@ -582,8 +589,7 @@ fn notify_change(cx: &State, view: &EditorTextView, change: &Change) {
     host::edited(view);
 }
 
-/// Looks at the files of open editors in `dirs` and takes what changed on disk, as the watcher of the file list
-/// reports it.
+/// Looks at the files of open editors in `dirs` and takes what changed on disk, as the folder's watcher reports it.
 pub fn files_changed(dirs: &[PathBuf]) {
     look_where(|path| path.parent().is_some_and(|parent| dirs.iter().any(|dir| dir == parent)));
 }

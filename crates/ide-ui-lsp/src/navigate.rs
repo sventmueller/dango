@@ -227,9 +227,11 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
     super::hover::show(view, range, &message);
 }
 
-/// The symbols of the file in a menu at the cursor; choosing one goes there.
+/// The symbols of the file in a menu at the cursor; choosing one goes there. They come from the server, and from the
+/// editor's own parse when no server serves the file or the server knows none (E233).
 pub fn symbols(view: &dyn Editor) {
     let Some((server, uri)) = server_of(&editor::state(), view) else {
+        parsed_symbols(view);
         return;
     };
     let serial = view.lsp().borrow().serial;
@@ -240,7 +242,7 @@ pub fn symbols(view: &dyn Editor) {
                 return;
             };
             if symbols.is_empty() {
-                beep();
+                parsed_symbols(&*view);
                 return;
             }
             symbol_menu(&*view, &symbols);
@@ -248,21 +250,56 @@ pub fn symbols(view: &dyn Editor) {
     });
 }
 
+/// The symbols of the editor's own parse in the menu, or a beep when it found none.
+fn parsed_symbols(view: &dyn Editor) {
+    let rows = view.parsed_symbols();
+    if rows.is_empty() {
+        beep();
+    } else {
+        show_symbols(view, &rows);
+    }
+}
+
+/// A symbol as the menu of the file's symbols lists it.
+pub struct SymbolRow {
+    /// How many symbols it is inside.
+    pub depth: usize,
+    /// What it is.
+    pub kind: SymbolKind,
+    /// Its name.
+    pub name: String,
+    /// The UTF-16 offset of its name, where choosing it goes.
+    pub offset: usize,
+}
+
 fn symbol_menu(view: &dyn Editor, symbols: &[DocumentSymbol]) {
-    let mtm = view.mtm();
-    let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(t("Symbole")));
     let mut entries = vec![];
     flatten(symbols, 0, &mut entries);
     let text = view.document();
-    for (depth, symbol) in entries {
-        let title = format!("{} {}", kind_name(symbol.kind), symbol.name);
+    let rows: Vec<SymbolRow> = entries
+        .into_iter()
+        .map(|(depth, symbol)| SymbolRow {
+            depth,
+            kind: symbol.kind,
+            name: symbol.name.clone(),
+            offset: text::offset(text.text(), symbol.selection_range.start),
+        })
+        .collect();
+    drop(text);
+    show_symbols(view, &rows);
+}
+
+/// `rows` in a menu at the cursor; choosing one goes there.
+fn show_symbols(view: &dyn Editor, rows: &[SymbolRow]) {
+    let mtm = view.mtm();
+    let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &ns(t("Symbole")));
+    for row in rows {
+        let title = format!("{} {}", kind_name(row.kind), row.name);
         let entry = item(mtm, &title, Some(sel!(ideJumpToOffset:)), "");
-        entry.setIndentationLevel(isize::try_from(depth.min(15)).unwrap_or(0));
-        let offset = text::offset(text.text(), symbol.selection_range.start);
-        entry.setTag(isize::try_from(offset).unwrap_or(0));
+        entry.setIndentationLevel(isize::try_from(row.depth.min(15)).unwrap_or(0));
+        entry.setTag(isize::try_from(row.offset).unwrap_or(0));
         menu.addItem(&entry);
     }
-    drop(text);
     // A tracking menu takes the keyboard even from the app in front, which a self-test must never do
     // (docs/development.md); the scenario chooses from the menu it built instead.
     #[cfg(feature = "selftest")]

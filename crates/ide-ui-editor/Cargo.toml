@@ -26,6 +26,7 @@ ide-ui-dictation = { workspace = true, optional = true }
 ide-ui-export = { workspace = true, optional = true }
 ide-ui-git.workspace = true
 ide-ui-lsp = { workspace = true, optional = true }
+ide-syntax = { workspace = true, optional = true }
 ide-vim.workspace = true
 splat-editor-state.workspace = true
 splat-git.workspace = true
@@ -50,6 +51,8 @@ ide-core = { workspace = true, features = ["testing"] }
 # Language servers: what they colour, complete, offer and report, with the text shown that is not in the file, such as
 # inlay hints and the diagnostics at a line's end (E10, E81, E130).
 lsp = ["dep:ide-lsp", "dep:ide-ui-lsp", "dep:objc2-core-graphics"]
+# Tree-sitter's parse for folds, growing the selection and the symbols where no language server serves (E233).
+syntax = ["lsp", "dep:ide-syntax"]
 # Edit prediction (E92).
 prediction = ["lsp", "dep:ide-net", "dep:ide-predict", "dep:ide-process", "dep:serde", "ide-ui-git/messages"]
 # Who changed which line last, at the line's end and in a column of its own (E86).

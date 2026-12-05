@@ -172,9 +172,19 @@ pub(crate) fn configure(view: &EditorTextView) {
         let encoding = document
             .path()
             .map(|_| (document.format().encoding, document.format().bom));
-        Format::of(&properties, &document.text().to_string(), encoding)
+        Format::of(&properties, &sample(document.text(), document.is_large()), encoding)
     };
     apply(view, format);
+}
+
+/// The lines the indentation is read from: all of them, or the first `SAMPLE_LINES` of a large file (E235).
+fn sample(text: &ide_document::Text, large: bool) -> String {
+    const SAMPLE_LINES: usize = 10_000;
+    if !large || text.line_count() <= SAMPLE_LINES {
+        return text.to_string();
+    }
+    let end = text.offset(SAMPLE_LINES, 0, ide_document::Unit::Utf8).unwrap_or(0);
+    text.rope().byte_slice(..end).to_string()
 }
 
 fn apply(view: &EditorTextView, format: Format) {

@@ -102,6 +102,8 @@ pub(crate) struct Syntax {
     input: String,
     markdown: Option<markdown::Markdown>,
     indents: folding::Indents,
+    /// The line count of a document that is never lexed (`Syntax::off`), which keeps no line of its own.
+    off: Option<usize>,
 }
 
 /// Lines `first..first + removed` replaced by `added` lines.
@@ -116,6 +118,13 @@ pub(crate) struct LineEdit {
 /// per edit would; while the edits run from the end towards the start, as those of a whole new text do, each line that
 /// stays moves once rather than once per edit in front of it.
 pub(crate) fn splice_lines<T>(lines: &mut Vec<Option<T>>, edits: &[LineEdit]) {
+    // A keystroke is one edit, which leaves the lines after it where they are unless it adds or removes some.
+    if let [edit] = edits {
+        let end = (edit.first + edit.removed).min(lines.len());
+        let start = edit.first.min(end);
+        lines.splice(start..end, std::iter::repeat_with(|| None).take(edit.added));
+        return;
+    }
     // The lines are those of `lines` followed by those of `after` from its last to its first.
     let mut after: Vec<Option<T>> = Vec::new();
     for edit in edits {
@@ -162,6 +171,15 @@ impl Syntax {
                 .filter(|l| l.is_markdown())
                 .map(|_| markdown::Markdown::new(line_count)),
             indents: folding::Indents::default(),
+            off: None,
+        }
+    }
+
+    /// The syntax of a document of `line_count` lines that is never lexed, folded or styled, as a large file (E235).
+    pub(crate) fn off(line_count: usize) -> Syntax {
+        Syntax {
+            off: Some(line_count),
+            ..Syntax::new(None, 0)
         }
     }
 
@@ -171,6 +189,12 @@ impl Syntax {
 
     /// The lines of `edits` were replaced, one edit after the other, by the text `changes` made.
     pub(crate) fn edited(&mut self, edits: &[LineEdit], changes: &[Change]) {
+        if let Some(count) = &mut self.off {
+            for edit in edits {
+                *count = (*count + edit.added).saturating_sub(edit.removed);
+            }
+            return;
+        }
         let Some(first) = edits.iter().map(|edit| edit.first).min() else {
             return;
         };
@@ -184,6 +208,9 @@ impl Syntax {
 
     /// The folds by indentation of `text`, which is the text the edits so far led to.
     pub(crate) fn folds(&mut self, text: &Text, tab_width: usize) -> Vec<Fold> {
+        if self.off.is_some() {
+            return Vec::new();
+        }
         self.indents.folds(text, tab_width)
     }
 
@@ -195,7 +222,7 @@ impl Syntax {
     }
 
     pub(crate) fn line_count(&self) -> usize {
-        self.lines.len()
+        self.off.unwrap_or(self.lines.len())
     }
 
     pub(crate) fn styles(&self, line: usize) -> &[Styled] {

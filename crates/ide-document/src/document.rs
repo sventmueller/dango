@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
-use crate::disk::{self, FileContent, ReadOnly};
+use crate::disk::{self, FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
 use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between};
 use crate::merge::{self, Conflict, Reconciliation};
 use crate::store::Checksum;
+
 #[cfg(test)]
 use crate::syntax::BracketPair;
 use crate::syntax::{Fold, Language, LineEdit, Span, Styled, Syntax};
@@ -149,6 +150,8 @@ pub struct Document {
     dirty: bool,
     syntax: Syntax,
     language_chosen: bool,
+    /// Why the file opened as a large one, read-only and never coloured, if it did (E235).
+    large: Option<ReadOnly>,
 }
 
 impl Default for Document {
@@ -246,7 +249,7 @@ impl Document {
     /// A document without a file, holding `text`.
     pub fn untitled(text: &str) -> Document {
         let text = Text::new(text);
-        Document::build(text, None, FileFormat::default(), None, None)
+        Document::build(text, None, FileFormat::default(), None, None, None)
     }
 
     /// The document of the file at `path`.
@@ -268,7 +271,9 @@ impl Document {
             generation: fresh_generation(),
             agrees: agreeing(&text, true),
         };
-        let mut document = Document::build(text, Some(path), content.format, content.read_only, Some(disk));
+        let why = large_because(&content.text);
+        let read_only = content.read_only.or(why);
+        let mut document = Document::build(text, Some(path), content.format, read_only, Some(disk), why);
         document.copy = content.copy;
         document
     }
@@ -292,7 +297,7 @@ impl Document {
         let copy = path
             .as_deref()
             .is_some_and(|path| ide_core::copy_mark::writable_there(path).is_some());
-        let mut document = Document::build(Text::new(text), path, format, None, disk);
+        let mut document = Document::build(Text::new(text), path, format, None, disk, None);
         document.copy = copy;
         document.dirty = true;
         document
@@ -304,11 +309,16 @@ impl Document {
         format: FileFormat,
         read_only: Option<ReadOnly>,
         disk: Option<OnDisk>,
+        large: Option<ReadOnly>,
     ) -> Document {
-        let language = detect(path.as_deref(), &text);
+        let syntax = if large.is_some() {
+            Syntax::off(text.line_count())
+        } else {
+            Syntax::new(detect(path.as_deref(), &text), text.line_count())
+        };
         let mut document = Document {
             line_endings: LineEndings::of(&text),
-            syntax: Syntax::new(language, text.line_count()),
+            syntax,
             text,
             revision: Revision::FIRST,
             path,
@@ -318,6 +328,7 @@ impl Document {
             disk,
             dirty: false,
             language_chosen: false,
+            large,
         };
         document.refresh_dirty();
         document
@@ -364,6 +375,11 @@ impl Document {
         self.read_only
     }
 
+    /// Whether its file was too large to edit, colour and fold when it opened (E235).
+    pub fn is_large(&self) -> bool {
+        self.large.is_some()
+    }
+
     /// Whether its file is in the copy of a remote workspace, which only a save through the server's store writes.
     pub fn is_copy(&self) -> bool {
         self.copy
@@ -389,11 +405,17 @@ impl Document {
 
     /// Colours the document as `language` from now on, whatever its file is called.
     pub fn set_language(&mut self, language: Option<Language>) {
+        if self.large.is_some() {
+            return;
+        }
         self.language_chosen = true;
         self.syntax = Syntax::new(language, self.text.line_count());
     }
 
     fn redetect_language(&mut self) {
+        if self.large.is_some() {
+            return;
+        }
         let language = detect(self.path.as_deref(), &self.text);
         if !self.language_chosen && language != self.syntax.language() {
             self.syntax = Syntax::new(language, self.text.line_count());
@@ -649,6 +671,9 @@ impl Document {
             (Some(why), _) if why.is_permission() => Some(why),
             _ => None,
         };
+        if let Some(why) = self.large {
+            self.read_only = self.read_only.or(Some(why));
+        }
         self.line_endings = LineEndings::of(&self.text);
         self.refresh_dirty();
         Ok(changes)
@@ -743,3 +768,12 @@ mod save;
 mod tests;
 
 pub use save::{ChangedOnDisk, SaveError, SaveJob, Saved};
+
+/// Why a file with `text` opens as a large one, if it does (E235).
+fn large_because(text: &str) -> Option<ReadOnly> {
+    if u64::try_from(text.len()).is_ok_and(|len| len >= LARGE_FILE_BYTES) {
+        return Some(ReadOnly::Large);
+    }
+    let long = |line: &str| line.len() > LONG_LINE_CHARS && line.chars().count() > LONG_LINE_CHARS;
+    text.split(['\n', '\r']).any(long).then_some(ReadOnly::LongLines)
+}

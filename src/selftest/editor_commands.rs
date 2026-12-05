@@ -1,8 +1,9 @@
 //! The `editor-commands` scenario, in a folder the user does not trust, so no language server runs: brackets and
 //! quotes typed in pairs, Return and Tab indenting, commenting lines in and out per language and "Gehe zu Zeile" as the
-//! keyboard and the menu bar send them; folds, extra carets and line wrapping from their commands; saving over a file
+//! keyboard and the menu bar send them; folds, extra carets, growing the selection and line wrapping from their commands; saving over a file
 //! changed outside, a save that fails, closing a tab with unsaved changes; a compiler's line and column opened; a
-//! workspace edit that renames an open file; and a server's question with its answers as a sheet.
+//! workspace edit that renames an open file, one over several files undone as a whole (in `undo_across`); and a
+//! server's question with its answers as a sheet.
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
@@ -30,6 +31,8 @@ use super::{check, finish, give_up, give_up_saying, helpers};
 use crate::editor::{self, EditorTextView};
 use crate::util::ns;
 use crate::window::{self, WindowController};
+
+mod undo_across;
 
 const SCENARIO: &str = "editor-commands";
 /// Time for the answer to a sheet to reach the one who asked; it reports no end.
@@ -360,7 +363,50 @@ fn folds_and_carets() {
         toggled != before && editor::wraps(&main) == before,
         format!("{before} → {toggled}"),
     );
-    next(option_mouse);
+    next(grow_selection);
+}
+
+/// Growing the selection walks out through the syntax nodes around the caret, which Tree-sitter finds without a
+/// language server, and shrinking walks back.
+fn grow_selection() {
+    let Some(main) = open("src/main.rs") else {
+        return give_up(SCENARIO, "src/main.rs opens in an editor");
+    };
+    let parsed = main.clone();
+    helpers::wait_until(
+        move || editor::parsed(&parsed),
+        move |ok| {
+            let caret = line_start(&main, 1) + 9;
+            main.setSelectedRange(NSRange::new(caret, 0));
+            let mut grown = Vec::new();
+            for _ in 0..2 {
+                send(&main, sel!(ideGrowSelection:));
+                grown.push(selected_text(&main));
+            }
+            send(&main, sel!(ideShrinkSelection:));
+            let back = selected_text(&main);
+            send(&main, sel!(ideShrinkSelection:));
+            check(
+                "Auswahl erweitern selects the word, then the statement, and Auswahl verkleinern walks back to the caret",
+                ok && grown.first().map(String::as_str) == Some("total")
+                    && grown.get(1).is_some_and(|s| s.contains("let total = 1"))
+                    && back == "total"
+                    && selection(&main) == (caret, 0),
+                format!(
+                    "parsed {ok}, grown {grown:?}, back {back:?}, then {:?}",
+                    selection(&main)
+                ),
+            );
+            next(option_mouse);
+        },
+    );
+}
+
+fn selected_text(view: &EditorTextView) -> String {
+    let range = view.selectedRange();
+    let text = view.string().to_string();
+    let units: Vec<u16> = text.encode_utf16().collect();
+    String::from_utf16_lossy(&units[range.location.min(units.len())..(range.location + range.length).min(units.len())])
 }
 
 /// A mouse event of `kind` with `flags` at UTF-16 offset `at` of `view`, `dx` points to its right.
@@ -816,7 +862,7 @@ fn file_operations() {
                 && !root().join("moved.txt").exists(),
             format!("{applied:?}, tabs {titles:?}"),
         );
-        next(server_question);
+        next(undo_across::run);
     });
 }
 

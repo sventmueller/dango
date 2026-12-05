@@ -18,7 +18,7 @@ use crate::resync::Step;
 use crate::util::{FlagGuard, ns};
 use crate::{
     blame, changes, conflict, file, fold, highlight, insets, line_diagnostics, long_lines, minimap, multi,
-    notify_change, predict, recovery, sticky, undo_step, vim, whitespace,
+    notify_change, predict, recovery, sticky, structure, undo_step, vim, whitespace,
 };
 
 impl EditorTextView {
@@ -88,6 +88,7 @@ impl EditorTextView {
         crate::host::edited(self);
         minimap::redraw(self);
         sticky::schedule(self, true);
+        structure::restart(self);
         if let Some(gutter) = self.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
             gutter.fit();
         }
@@ -127,12 +128,14 @@ impl EditorTextView {
         for change in changes {
             step(name!("edit: highlight"), || highlight::edited(self, change));
             step(name!("edit: folds"), || fold::shift(self, change));
+            step(name!("edit: structure"), || structure::edited(self, change));
             step(name!("edit: carets"), || multi::shift(self, change));
             step(name!("edit: insets"), || insets::shift(self, change));
             step(name!("edit: notify"), || notify_change(&cx, self, change));
             lines |= change.start.line != change.new_end.line || change.start.line != change.old_end.line;
         }
         step(name!("edit: schedule highlight"), || highlight::schedule(self));
+        step(name!("edit: parse"), || structure::schedule(self));
         step(name!("edit: recovery"), || recovery::changed(&cx, self));
         step(name!("edit: conflict"), || conflict::text_changed(self));
         step(name!("edit: dirty"), || file::update_dirty(self));

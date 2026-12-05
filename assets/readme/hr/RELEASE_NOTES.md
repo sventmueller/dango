@@ -1,23 +1,17 @@
-## Software Factory
-- „Novi radni nalog…” otvara karticu skice umjesto malog lista. Cilj opisujete u istom polju za unos kao u AI kartici, s Markdownom, i možete uvući ili zalijepiti datoteke, slike i tekst; aplikacija čuva njihove kopije uz radni nalog i prije početka provjerava tekstualne privitke na tajne.
-- Tijek birate sami: uz „S planiranjem” planer najprije piše specifikaciju, „Izravno” odmah počinje s izradom.
-- S planiranjem vam planer može postavljati pitanja na koja odgovarate u kartici ili velik cilj podijeliti na dva do osam podnaloga. Prije nego što nastanu, možete ih spojiti, odbaciti ili komentirati; podnalog koji ovisi o drugome čeka dok taj ne bude preuzet, a zatim počinje na novom stanju.
-- Kartica radnog naloga pokazuje što se upravo događa: krug, vrijeme, trošak i posljednje pozive alata. Pitanja izvođača prikazuju svoj tekst s poljem za odgovor, zahtjevi za dozvolu prikazuju naredbu s „Dozvoli” i „Odbij”.
-- Diff pregledavate u samoj kartici: prihvatite ili odbacite svaki blok, označite datoteke kao pregledane i vidite nalaze recenzenta uz njihov blok.
-- Izvješće o provjeri ima dvije razine: najprije kriteriji, prođene provjere i trošak, sve ostalo pod „Detalji”.
-- Projekt bez potvrđenih naredbi provjere počinje postavljanjem koje ih prepoznaje, dopušta vam da odaberete što se još kopira te izvodi probno pokretanje u vlastitom worktreeju; samo zeleno probno pokretanje potvrđuje postavljanje.
-- Jasniji nazivi: „Izvješće o provjeri”, „Provjere”, „Dopuštene putanje” i „Pomoćnik”. Prazan pregled objašnjava četiri koraka radnog naloga.
-
-## AI kartica
-- U Claude karticama podagent ili naredba ljuske koja traje dulje od 10 sekundi prelazi u pozadinu, pa se razgovor nastavlja dok ona radi.
-- Poveznica na rad u pozadini prikazuje se samo u Claude karticama, jedinima u kojima nešto čini.
-- Codex naredba koju sandbox odbije sada se prikazuje kao zasebna kartica naredbe, i kad ju je Codex pokrenuo iz skripte.
-- Uz Claude pretplatu očišćeni razgovor više ne prikazuje troškove u dolarima.
-
-## Radni prostori
-- Kartica dobrodošlice radnog prostora početna je stranica projekta: njegov naziv, putanja, grana, promijenjene datoteke i stanje CI-ja, „Početak” s novom AI niti, terminalom, Brzo otvori i radnim nalogom te „Nastavi” s najnovijim sesijama agenata iz mape.
-- Prozor se pri pokretanju prikazuje nakon pola sekunde, i s mnogo radnih prostora: radni prostori izvan zaslona vraćaju se odmah nakon toga.
-- Odabir na popisu radnih prostora ostaje siv kad popis ima fokus tipkovnice.
-
 ## Uređivač
-- Umetnuti savjeti rust-analyzera pojavljuju se čim učita projekt, bez prethodnog pomicanja ili tipkanja.
+- Paleta naredbi (⇧⌘P) prikazuje svaku naredbu iz trake s izbornicima s njezinim prečacem i putanjom u izborniku te je izvršava kao i izbornik.
+- „Proširi odabir” (⌃⇧⌘→) i „Suzi odabir” (⌃⇧⌘←) korak po korak proširuju odabir na okolni kôd i ponovno ga sužavaju. Sažimanje blokova, struktura, navigacijski put i fiksno pomicanje sada rade i bez jezičnog poslužitelja za Rust, Go, TypeScript, JavaScript, Python i JSON.
+- S više kursora naglasak upisan mrtvom tipkom ili odabran iz izbornika zadržane tipke umeće se kod svakog kursora, a kursor dodan iznad ili ispod dolazi onamo kamo bi ga odvela tipka sa strelicom, i pokraj emojija i u prelomljenim recima.
+- Datoteke od 20 MB i veće te datoteke s retkom duljim od 10.000 znakova, poput minificiranih bundlea, otvaraju se samo za čitanje, bez boja, sažimanja blokova i jezičnog poslužitelja, s obavijesti iznad teksta.
+- Tipkanje u vrlo velikim datotekama je brže: u datoteci od 10 MB svaka se tipka prikaže unutar otprilike 11 ms.
+- TypeScript i JavaScript prikazuju umetnute savjete za nazive i tipove parametara.
+- Go build oznake postavljene kao `goBuildTags` u datoteci `.dango/settings.json` projekta stižu do gopls-a, pa datoteke s ograničenjima izgradnje dobivaju svoje pogreške i dovršavanja.
+
+## Promjene izvana
+- Git checkout ili agent koji odjednom mijenja mnogo datoteka više ne zadržava aplikaciju.
+- Otvorene datoteke u mapama koje popis datoteka nikad nije proširio odmah prate promjenu na disku, a ne tek kad Dango dođe u prvi plan.
+- Uređivač bez nespremljenih promjena zadržava kursor, redak na vrhu zaslona i povijest poništavanja kad agent ponovno napiše njegovu datoteku.
+- Preimenovanje u više datoteka poništava se u svima jednim ⌘Z, i u datotekama koje ne prikazuje nijedan uređivač, sve dok se nijedna od njih u međuvremenu nije promijenila.
+
+## Alatna traka
+- Gumb grane ima fiksnu širinu, pa promjena grane više ne uzrokuje trzanje alatne trake; dugi nazivi grana se skraćuju.

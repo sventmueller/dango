@@ -338,16 +338,19 @@ impl Registry {
         let mut config = self.config(&launch, root);
         // The compiler vtsls brings, never the project's, and no plugin a `tsconfig.json` names; type acquisition
         // would run npm.
-        config.settings = json!({
-            "typescript": {
-                "tsserver": {"pluginPaths": []},
-                "disableAutomaticTypeAcquisition": true,
-            },
-            "vtsls": {
-                "autoUseWorkspaceTsdk": false,
-                "tsserver": {"globalPlugins": []},
-            },
-        });
+        merge(
+            &mut config.settings,
+            json!({
+                "typescript": {
+                    "tsserver": {"pluginPaths": []},
+                    "disableAutomaticTypeAcquisition": true,
+                },
+                "vtsls": {
+                    "autoUseWorkspaceTsdk": false,
+                    "tsserver": {"globalPlugins": []},
+                },
+            }),
+        );
         config.env = env.to_vec();
         Ok(config)
     }

@@ -2,8 +2,11 @@
 //! offers the differences, a three-way merge against the version the text started from, the file's version and the
 //! editor's own, and stays until one is chosen; typing goes on meanwhile, and a further change of the file updates it.
 
+use ide_core::explain::Explain;
 use ide_document::merge::{self, Reconciliation};
-use ide_document::{DiskCheck, FileContent, Outcome};
+use std::ops::Range;
+
+use ide_document::{Change, DiskCheck, FileContent, Outcome};
 use ide_ui_common::alert::{Alert, Role};
 use ide_ui_common::workspace_host::Tabs;
 use objc2::rc::Retained;
@@ -14,7 +17,7 @@ use objc2_app_kit::{
     NSControlSize, NSImageView, NSLayoutConstraint, NSLayoutConstraintOrientation, NSLineBreakMode, NSStackView,
     NSStackViewGravity, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSRange, NSSize};
+use objc2_foundation::{NSEdgeInsets, NSPoint, NSRange, NSSize};
 use splat_i18n::{t, tf};
 
 use super::view::EditorTextView;
@@ -160,10 +163,14 @@ pub(crate) fn follow(view: &EditorTextView, check: DiskCheck) {
 }
 
 fn take(view: &EditorTextView, check: DiskCheck) {
+    let held = matches!(check, DiskCheck::Changed(_)).then(|| Held::of(view));
     let outcome = view.document_mut().take_disk(check);
     match outcome {
         Ok(Outcome::Reloaded(changes) | Outcome::Merged(changes)) => {
             view.apply_model_changes(&changes);
+            if let Some(held) = held {
+                held.restore(view, &changes);
+            }
             update_dirty(view);
         }
         Ok(Outcome::Conflict { disk, .. }) => set(view, Some(State::Changed(disk))),
@@ -173,15 +180,80 @@ fn take(view: &EditorTextView, check: DiskCheck) {
     }
 }
 
+/// The selection of an editor and the first line on screen, which stay on their text when the file's version replaces
+/// the text around them (E236).
+struct Held {
+    selection: Range<usize>,
+    /// The UTF-16 offset of the first line on screen, its top and the top of what the editor shows.
+    top: Option<(usize, f64, f64)>,
+}
+
+impl Held {
+    fn of(view: &EditorTextView) -> Held {
+        let selected = view.selectedRange();
+        let shown = view
+            .enclosingScrollView()
+            .map(|scroll| scroll.contentView().bounds().origin.y);
+        let top = super::top_byte(view).zip(shown).and_then(|(byte, shown)| {
+            let at = view.document().text().byte_to_utf16(byte).ok()?;
+            Some((at, super::byte_y_near(view, byte)?, shown))
+        });
+        Held {
+            selection: selected.location..selected.location + selected.length,
+            top,
+        }
+    }
+
+    fn restore(self, view: &EditorTextView, changes: &[Change]) {
+        let carried = |mut range: Range<usize>| {
+            for change in changes {
+                change.carry(&mut range);
+            }
+            range
+        };
+        let caret = self.selection.is_empty();
+        let mut selection = carried(self.selection);
+        if caret {
+            selection.end = selection.start;
+        }
+        let now = view.selectedRange();
+        if now.location != selection.start || now.length != selection.len() {
+            view.setSelectedRange(NSRange::new(selection.start, selection.len()));
+        }
+        let Some((top, was, shown)) = self.top else { return };
+        let top = carried(top..top).start;
+        let byte = view.document().text().utf16_to_byte(top).ok();
+        let (Some(is), Some(scroll)) = (
+            byte.and_then(|byte| super::place::byte_y_below_changes(view, byte)),
+            view.enclosingScrollView(),
+        ) else {
+            return;
+        };
+        let clip = scroll.contentView();
+        let bounds = clip.bounds();
+        let origin = bounds.origin;
+        let most = (view.frame().size.height - bounds.size.height).max(0.0);
+        let wanted = (shown + is - was).clamp(0.0, most);
+        if (origin.y - wanted).abs() > 0.5 {
+            clip.scrollToPoint(NSPoint::new(origin.x, wanted));
+            scroll.reflectScrolledClipView(&clip);
+        }
+    }
+}
+
 fn set(view: &EditorTextView, state: Option<State>) {
     *view.ivars().file.conflict.borrow_mut() = state;
     refresh(view);
 }
 
-/// Shows the bar for the view's state, or hides it.
-fn refresh(view: &EditorTextView) {
+/// Shows the bar for the view's state, or hides it; a large file's notice shows while nothing else does (E235).
+pub(crate) fn refresh(view: &EditorTextView) {
     let name = view.document().path().map(display_name).unwrap_or_default();
     let shown = match &*view.ivars().file.conflict.borrow() {
+        None if view.document().is_large() => Some((
+            view.document().read_only().map(|why| why.explain()).unwrap_or_default(),
+            Vec::new(),
+        )),
         None => None,
         Some(State::Changed(_)) => Some((
             tf("„{}“ wurde außerhalb geändert.", &[&name]),

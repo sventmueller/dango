@@ -51,9 +51,15 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
             if view.document().revision() != revision {
                 return;
             }
+            if symbols.is_empty() && !view.lsp().borrow().server_crumbs {
+                return;
+            }
             let mut crumbs = vec![];
             flatten(&*view, &symbols, &mut crumbs);
-            view.lsp().borrow_mut().crumbs = crumbs;
+            let mut state = view.lsp().borrow_mut();
+            state.server_crumbs = !crumbs.is_empty();
+            state.crumbs = crumbs;
+            drop(state);
             super::status::refresh(&*view);
             view.redraw_gutter();
         });
@@ -74,6 +80,22 @@ pub(crate) fn refresh(view: &dyn Editor, server: &Server, uri: &Uri) {
     if started.is_err() {
         view.set_server_folds(None);
     }
+}
+
+/// Takes the symbols of the editor's own parse (E233), each as its range, the range of its name and its name in UTF-16
+/// code units, in place of the server's while the server sent none; the breadcrumbs and Sticky Scroll show them.
+pub fn take_parsed(view: &dyn Editor, symbols: Vec<(Range<usize>, Range<usize>, String)>) {
+    {
+        let mut state = view.lsp().borrow_mut();
+        if state.server_crumbs {
+            return;
+        }
+        state.crumbs = symbols
+            .into_iter()
+            .map(|(range, head, name)| Crumb { range, head, name })
+            .collect();
+    }
+    view.later(sel!(ideBreadcrumbs), 0.0);
 }
 
 /// Keeps the symbols on their text while it changes, until the server sends new ones.

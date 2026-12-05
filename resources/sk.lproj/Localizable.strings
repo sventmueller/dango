@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Kopírovať cestu";
 "Relativen Pfad kopieren" = "Kopírovať relatívnu cestu";
 "Schnell öffnen …" = "Rýchlo otvoriť…";
+"Befehlspalette …" = "Paleta príkazov…";
 "Umbenennen" = "Premenovať";
 "Umbenennen …" = "Premenovať…";
 "Vertrauen" = "Dôverovať";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Diktovanie je práve zaneprázdnené.";
 "Das Dokument hat noch keine Datei." = "Dokument ešte nemá súbor.";
 "Das Dokument ist schreibgeschützt." = "Dokument je len na čítanie.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento súbor je veľmi veľký, a preto je otvorený len na čítanie, bez zvýrazňovania syntaxe, zbaľovania a jazykového servera.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento súbor má veľmi dlhé riadky, a preto je otvorený len na čítanie, bez zvýrazňovania syntaxe, zbaľovania a jazykového servera.";
 "Das Programm ist nicht angehalten." = "Program nie je pozastavený.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Vydanie nezverejňuje žiadny kontrolný súčet, podľa ktorého by sa dal stiahnutý súbor overiť.";
 "Das installierte Programm startet nicht: {}" = "Nainštalovaný program sa nespustí: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 zmenený súbor";
 "{} geänderte Dateien" = "Zmenené súbory: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Rozšíriť výber";
+"Auswahl verkleinern" = "Zúžiť výber";

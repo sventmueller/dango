@@ -26,3 +26,9 @@ pub fn give_back_soon() {
         unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
     });
 }
+
+/// Hands the free pages back at once, after a release whose size the next reading of the footprint should not hold.
+pub fn give_back_now() {
+    // SAFETY: A null zone stands for every zone; the call returns only pages that no allocation uses.
+    unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+}

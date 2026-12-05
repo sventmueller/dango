@@ -349,6 +349,7 @@
 "Pfad kopieren" = "העתקת הנתיב";
 "Relativen Pfad kopieren" = "העתקת הנתיב היחסי";
 "Schnell öffnen …" = "פתיחה מהירה…";
+"Befehlspalette …" = "לוח פקודות…";
 "Umbenennen" = "שינוי שם";
 "Umbenennen …" = "שינוי שם…";
 "Vertrauen" = "מתן אמון";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "ההכתבה עסוקה כרגע.";
 "Das Dokument hat noch keine Datei." = "למסמך אין עדיין קובץ.";
 "Das Dokument ist schreibgeschützt." = "המסמך מיועד לקריאה בלבד.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "הקובץ הזה גדול מאוד ולכן נפתח לקריאה בלבד, ללא הדגשת תחביר, קיפול ושרת שפה.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "בקובץ הזה יש שורות ארוכות מאוד ולכן הוא נפתח לקריאה בלבד, ללא הדגשת תחביר, קיפול ושרת שפה.";
 "Das Programm ist nicht angehalten." = "התוכנית אינה מושהית.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "הגרסה אינה מפרסמת סכום ביקורת שבעזרתו ניתן לבדוק את ההורדה.";
 "Das installierte Programm startet nicht: {}" = "התוכנית המותקנת אינה מופעלת: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "קובץ אחד שהשתנה";
 "{} geänderte Dateien" = "{} קבצים שהשתנו";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "הרחבת הבחירה";
+"Auswahl verkleinern" = "צמצום הבחירה";

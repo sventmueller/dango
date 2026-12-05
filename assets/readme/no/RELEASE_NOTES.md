@@ -1,23 +1,17 @@
-## Software Factory
-- «Ny arbeidsordre…» åpner en utkastfane i stedet for et lite ark. Du beskriver målet i det samme skrivefeltet som i KI-fanen, med Markdown, og kan dra inn eller lime inn filer, bilder og tekst; appen tar vare på kopier av dem sammen med arbeidsordren og sjekker tekstvedlegg for hemmeligheter før den starter.
-- Velg forløpet selv: med «Med planlegging» skriver en planlegger spesifikasjonen først, «Direkte» begynner å bygge med en gang.
-- Med planlegging kan planleggeren stille deg spørsmål som du svarer på i fanen, eller dele et stort mål opp i to til åtte delordrer. Du kan slå dem sammen, droppe dem eller kommentere dem før de opprettes; en delordre som avhenger av en annen, venter til den er tatt over, og starter så på den nye tilstanden.
-- Arbeidsordrefanen viser hva som skjer nå: runden, tiden, kostnaden og de siste verktøykallene. Spørsmål fra byggeren viser teksten sin med et svarfelt, forespørsler om tillatelse viser kommandoen med «Tillat» og «Avslå».
-- Du går gjennom diffen i selve fanen: godta eller forkast hver blokk, merk filer som sett, og se kontrollørens funn ved siden av blokken de gjelder.
-- Testrapporten har to nivåer: kriteriene, de beståtte kontrollpunktene og kostnaden først, alt annet under «Detaljer».
-- Et prosjekt uten bekreftede kontrollkommandoer starter med et oppsett som finner dem, lar deg velge hva som kopieres med, og gjør en prøvekjøring i en egen worktree; bare en grønn prøvekjøring bekrefter oppsettet.
-- Tydeligere navn: «Testrapport», «Kontrollpunkter», «Tillatte stier» og «Hjelper». Den tomme oversikten forklarer de fire trinnene i en arbeidsordre.
-
-## KI-fane
-- I Claude-faner flyttes en underagent eller skallkommando som kjører lenger enn 10 sekunder til bakgrunnen, så samtalen fortsetter mens den arbeider.
-- Lenken til bakgrunnsarbeidet vises bare i Claude-faner, de eneste der den gjør noe.
-- En Codex-kommando som sandkassen avviser, vises nå som et eget kommandokort, også når Codex kjørte den fra et skript.
-- Med et Claude-abonnement viser en tømt samtale ikke lenger kostnader i dollar.
-
-## Arbeidsområder
-- Velkomstfanen i et arbeidsområde er prosjektets startside: navn, sti, branch, endrede filer og CI-status, «Kom i gang» med ny KI-tråd, terminal, Åpne raskt og arbeidsordre, og «Fortsett» med mappens nyeste agentøkter.
-- Vinduet vises etter et halvt sekund ved oppstart, også med mange arbeidsområder: arbeidsområdene utenfor skjermen kommer tilbake rett etterpå.
-- Markeringen i arbeidsområdelisten forblir grå når listen har tastaturfokus.
-
 ## Redigering
-- Innebygde tips fra rust-analyzer vises så snart den har lastet prosjektet, uten at du må rulle eller skrive først.
+- Kommandopaletten (⇧⌘P) viser alle kommandoene i menylinjen med snarvei og menysti, og kjører dem slik menyen gjør.
+- «Utvid markering» (⌃⇧⌘→) og «Forminsk markering» (⌃⇧⌘←) utvider markeringen trinn for trinn til koden rundt den og forminsker den igjen. Bretting, disposisjonen, navigasjonsstien og festet rulling virker nå også uten språktjener for Rust, Go, TypeScript, JavaScript, Python og JSON.
+- Med flere markører havner en aksent som skrives med en død tast eller velges i menyen til en tast som holdes nede, ved hver markør, og en markør som legges til over eller under, havner der piltasten ville ført den, også ved siden av emoji og på linjer med linjebryting.
+- Filer på 20 MB og mer, og filer med en linje på over 10 000 tegn, som minifiserte bundles, åpnes skrivebeskyttet uten farger, bretting og språktjener, med en melding over teksten.
+- Det går raskere å skrive i svært store filer: I en fil på 10 MB vises hvert tastetrykk innen omtrent 11 ms.
+- TypeScript og JavaScript viser innebygde tips for parameternavn og typer.
+- Go-byggetagger som er satt som `goBuildTags` i prosjektets `.dango/settings.json`, når fram til gopls, slik at filer med byggebetingelser får sine feil og fullføringer.
+
+## Endringer utenfra
+- En git checkout eller en agent som endrer mange filer samtidig, holder ikke lenger appen opp.
+- Åpne filer i mapper som fillisten aldri har utvidet, følger en endring på disken med én gang, ikke først når Dango kommer i forgrunnen.
+- En redigering uten ulagrede endringer beholder markøren, linjen øverst på skjermen og angrehistorikken når en agent skriver om filen.
+- En navneendring på tvers av flere filer angres i alle med ett ⌘Z, også i filer som ingen redigering viser, så lenge ingen av dem er endret siden.
+
+## Verktøylinje
+- Branch-knappen har fast bredde, så bytte av branch får ikke lenger verktøylinjen til å hakke; lange branch-navn kortes ned.

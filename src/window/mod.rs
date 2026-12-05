@@ -62,7 +62,7 @@ pub(crate) use progress_ring::tone_color;
 pub(crate) use registry::open_windows;
 pub(crate) use registry::{
     deliver, for_project, frontmost, frontmost_in, open_projects, records, save_layouts, show_ignored_files,
-    toggle_activity_symbol, tree_changed, tree_listed,
+    toggle_activity_symbol, tree_listed,
 };
 pub(crate) use search::SearchPanel;
 pub(crate) use search::{HierarchyPanels, SearchPanels};
@@ -474,6 +474,15 @@ define_class!(
         #[unsafe(method(ideQuickOpen:))]
         fn quick_open_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.show_quick_open(""));
+        }
+
+        #[unsafe(method(ideCommandPalette:))]
+        fn command_palette_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(window) = self.window() {
+                    crate::menu::palette::open(&window);
+                }
+            });
         }
 
         #[unsafe(method(ideProjectSymbols:))]

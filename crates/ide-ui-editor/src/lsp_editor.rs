@@ -106,6 +106,14 @@ impl Editor for EditorTextView {
         super::set_server_folds(self, ranges);
     }
 
+    fn parsed_symbols(&self) -> Vec<ide_ui_lsp::SymbolRow> {
+        super::structure::symbol_rows(self)
+    }
+
+    fn has_parsed_symbols(&self) -> bool {
+        super::structure::has_symbols(self)
+    }
+
     fn save_soon(&self) {
         super::save_soon(self, false);
     }
@@ -244,6 +252,14 @@ impl Editor for Held {
 
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>) {
         Editor::set_server_folds(&*self.0, ranges);
+    }
+
+    fn parsed_symbols(&self) -> Vec<ide_ui_lsp::SymbolRow> {
+        Editor::parsed_symbols(&*self.0)
+    }
+
+    fn has_parsed_symbols(&self) -> bool {
+        Editor::has_parsed_symbols(&*self.0)
     }
 
     fn save_soon(&self) {

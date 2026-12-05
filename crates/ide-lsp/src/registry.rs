@@ -199,21 +199,11 @@ impl Registry {
         config.args.clone_from(&launch.args);
         match launch.language {
             Language::Go => {
-                // gopls leaves semantic tokens and every kind of inlay hint off unless asked.
-                let options = json!({
-                    "semanticTokens": true,
-                    "hints": {
-                        "assignVariableTypes": true,
-                        "compositeLiteralFields": true,
-                        "constantValues": true,
-                        "functionTypeParameters": true,
-                        "parameterNames": true,
-                        "rangeVariableTypes": true,
-                    },
-                });
+                let options = crate::server_settings::gopls();
                 config.settings = json!({"gopls": options.clone()});
                 config.initialization_options = Some(options);
             }
+            Language::TypeScript => config.settings = crate::server_settings::typescript(),
             Language::Rust => {
                 // Priming analyses every crate of the dependency graph up front, the largest part of rust-analyzer's
                 // memory; without it only what the open files reach is analysed.
@@ -945,6 +935,12 @@ mod tests {
         let go = config(Language::Go);
         assert_eq!(go.settings["gopls"]["semanticTokens"], true);
         assert_eq!(go.initialization_options.unwrap()["hints"]["parameterNames"], true);
+        let typescript = config(Language::TypeScript).settings;
+        assert_eq!(
+            typescript["typescript"]["inlayHints"]["parameterNames"]["enabled"],
+            "literals"
+        );
+        assert_eq!(typescript["javascript"]["inlayHints"]["variableTypes"]["enabled"], true);
         let rust = config(Language::Rust);
         assert_eq!(rust.settings["rust-analyzer"]["cachePriming"]["enable"], false);
         assert_eq!(rust.args, ["--stdio"]);

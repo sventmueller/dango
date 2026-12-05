@@ -55,6 +55,10 @@ pub trait Editor: Deref<Target = NSTextView> {
     fn hidden_by_fold(&self, offset: usize) -> bool;
     /// The server's folding ranges, as first line and last hidden line, or `None` for the indentation's.
     fn set_server_folds(&self, ranges: Option<Vec<(usize, usize)>>);
+    /// The symbols of the editor's own parse (E233), for the menu of the file's symbols when the server has none.
+    fn parsed_symbols(&self) -> Vec<crate::SymbolRow>;
+    /// Whether the editor's own parse found symbols.
+    fn has_parsed_symbols(&self) -> bool;
     /// Saves the document as ⌘S does, once formatting is done.
     fn save_soon(&self);
     /// The document's file moved; tab, title and colours follow.

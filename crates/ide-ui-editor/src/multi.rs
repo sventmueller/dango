@@ -1,11 +1,12 @@
 //! More than one caret: ⌥-click adds one, ⌥-drag selects a column, ⌃⇧↑/↓ add one above or below, ⌘D the next
 //! occurrence of the selection. NSTextView keeps one selection and drops empty ranges from several, so the others
 //! live here, and every edit or move runs once per caret, from the last to the first, as one undoable step; the
-//! document model and the language server see each edit as it is made.
+//! document model and the language server see each edit as it is made. Marked text of an input method sits at the
+//! view's caret only and goes in at each once it is typed.
 
 use std::ops::Range;
 
-use ide_document::Change;
+use ide_document::{Change, carets};
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{DefinedClass, sel};
 use objc2_app_kit::{
@@ -27,6 +28,8 @@ pub(crate) struct Carets {
     replaying: bool,
     /// Set while this module moves the view's selection, which then does not count as the user's.
     selecting: bool,
+    /// Set while the marked text is committed at the view's caret alone, before the typed text goes in at each.
+    committing: bool,
 }
 
 fn range_of(r: NSRange) -> Range<usize> {
@@ -45,7 +48,7 @@ pub(crate) fn extra(view: &EditorTextView) -> Vec<Range<usize>> {
 /// Whether the view has more than one caret and is not already running an operation at each.
 fn active(view: &EditorTextView) -> bool {
     let carets = view.ivars().carets.borrow();
-    !carets.extra.is_empty() && !carets.replaying
+    !carets.extra.is_empty() && !carets.replaying && !carets.committing
 }
 
 /// Whether an operation runs at every caret now.
@@ -89,32 +92,35 @@ pub(crate) fn selection_changed(view: &EditorTextView) {
 }
 
 fn select(view: &EditorTextView, range: &Range<usize>) {
+    quietly(view, || view.setSelectedRange(ns_range(range)));
+}
+
+/// Runs `f`, whose moves of the view's selection do not count as the user's.
+fn quietly(view: &EditorTextView, f: impl FnOnce()) {
+    let before = std::mem::replace(&mut view.ivars().carets.borrow_mut().selecting, true);
+    let _selecting = OnDrop::new(|| view.ivars().carets.borrow_mut().selecting = before);
+    f();
+}
+
+/// The input method begins or changes marked text at the view's caret, as a dead key or a Japanese reading does: its
+/// moves of the selection leave the other carets, which take the text once it is typed. Whether `end_composing` is
+/// due.
+pub(crate) fn begin_composing(view: &EditorTextView) -> bool {
+    if !active(view) {
+        return false;
+    }
     view.ivars().carets.borrow_mut().selecting = true;
-    let _selecting = OnDrop::new(|| view.ivars().carets.borrow_mut().selecting = false);
-    view.setSelectedRange(ns_range(range));
+    true
+}
+
+/// The marked text is set.
+pub(crate) fn end_composing(view: &EditorTextView) {
+    view.ivars().carets.borrow_mut().selecting = false;
 }
 
 /// Every selection, the view's included, sorted and merged where they meet, with the place of the view's own.
 fn all(view: &EditorTextView) -> (Vec<Range<usize>>, usize) {
-    merge(range_of(view.selectedRange()), extra(view))
-}
-
-/// `primary` and `extra` sorted and merged where they overlap or repeat, with the place of the range holding `primary`.
-fn merge(primary: Range<usize>, mut ranges: Vec<Range<usize>>) -> (Vec<Range<usize>>, usize) {
-    ranges.push(primary.clone());
-    ranges.sort_by_key(|r| (r.start, r.end));
-    let mut merged: Vec<Range<usize>> = vec![];
-    for range in ranges {
-        match merged.last_mut() {
-            Some(last) if range.start < last.end || range == *last => last.end = last.end.max(range.end),
-            _ => merged.push(range),
-        }
-    }
-    let index = merged
-        .iter()
-        .position(|r| r.start <= primary.start && primary.end <= r.end)
-        .unwrap_or(0);
-    (merged, index)
+    carets::merge(range_of(view.selectedRange()), extra(view))
 }
 
 /// Runs `op` at every caret, from the last to the first, as one undoable step; `op` gets the caret's place in
@@ -184,12 +190,53 @@ fn insert_text(view: &EditorTextView, text: &AnyObject) {
     unsafe { view.insertText_replacementRange(text, NSRange::new(NSNotFound.cast_unsigned(), 0)) };
 }
 
-/// Text typed while there are several carets goes to each; whether it was taken.
-pub(crate) fn insert(view: &EditorTextView, text: &AnyObject) -> bool {
+/// Text typed while there are several carets goes to each, in place of the marked text at the view's caret or of
+/// what `replacement` takes around it; whether it was taken. A replacement elsewhere leaves one caret.
+pub(crate) fn insert(view: &EditorTextView, text: &AnyObject, replacement: NSRange) -> bool {
     if !active(view) {
         return false;
     }
+    if view.hasMarkedText() {
+        let marked = range_of(view.markedRange());
+        quietly(view, || {
+            // NSTextView commits the marked text through insertText:replacementRange:, which must not spread it.
+            view.ivars().carets.borrow_mut().committing = true;
+            let committing = OnDrop::new(|| view.ivars().carets.borrow_mut().committing = false);
+            view.unmarkText();
+            drop(committing);
+            view.setSelectedRange(ns_range(&marked));
+        });
+    } else if replacement.location != NSNotFound.cast_unsigned() && !spread(view, &range_of(replacement)) {
+        clear(view);
+        return false;
+    }
     at_every_caret(view, |view, _| insert_text(view, text));
+    true
+}
+
+/// Selects at every caret what `replacement` takes around the view's caret, in whole characters; whether it holds
+/// that caret.
+fn spread(view: &EditorTextView, replacement: &Range<usize>) -> bool {
+    let (ranges, primary) = all(view);
+    let Some(main) = ranges.get(primary) else { return false };
+    let string = view.string();
+    let Some(spread) = carets::spread(main, replacement, &ranges, string.length()) else {
+        return false;
+    };
+    let mut spread: Vec<Range<usize>> = spread
+        .iter()
+        .map(|r| {
+            if r.is_empty() {
+                r.clone()
+            } else {
+                range_of(string.rangeOfComposedCharacterSequencesForRange(ns_range(r)))
+            }
+        })
+        .collect();
+    let main = spread.remove(primary);
+    view.ivars().carets.borrow_mut().extra = spread;
+    select(view, &main);
+    normalize(view);
     true
 }
 
@@ -243,13 +290,7 @@ pub(crate) fn paste(view: &EditorTextView) -> bool {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn paste_text(view: &EditorTextView, text: &str) {
-    let count = all(view).0.len();
-    let lines: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
-    let pieces: Vec<String> = if lines.len() == count {
-        lines.iter().map(|l| l.trim_end_matches('\r').to_string()).collect()
-    } else {
-        vec![text.to_string(); count]
-    };
+    let pieces = carets::pieces(text, all(view).0.len());
     at_every_caret(view, |view, index| {
         insert_text(view, &ns(pieces.get(index).map_or("", String::as_str)));
     });
@@ -309,7 +350,9 @@ fn add_caret(view: &EditorTextView, at: Range<usize>) {
     view.scrollRangeToVisible(ns_range(&at));
 }
 
-/// Adds a caret on the line above the first caret, or below the last, at the same column or the line's end.
+/// Adds a caret on the row above the first caret, or below the last, where ↑ or ↓ would move it. NSTextView's own
+/// move keeps to the place on screen across tabs, emoji, combining marks and wrapped lines and never ends inside a
+/// character, which the same UTF-16 column on the next line does.
 #[cfg_attr(
     not(feature = "selftest"),
     expect(unreachable_pub, reason = "the self-test re-exports it")
@@ -317,30 +360,38 @@ fn add_caret(view: &EditorTextView, at: Range<usize>) {
 pub fn add_vertical(view: &EditorTextView, up: bool) {
     let (ranges, _) = all(view);
     let edge = if up { ranges.first() } else { ranges.last() };
-    let Some(edge) = edge.cloned() else { return };
-    let target = {
-        let document = view.document();
-        let text = document.text();
-        let Ok(byte) = text.utf16_to_byte(edge.end.min(text.len_utf16())) else {
-            return;
-        };
-        let Ok(point) = text.point(byte) else { return };
-        let line = if up {
-            match point.line.checked_sub(1) {
-                Some(line) => line,
-                None => return,
+    let Some(edge) = edge.map(|r| r.end) else { return };
+    let primary = range_of(view.selectedRange());
+    let target = row_beside(view, edge, up);
+    select(view, &primary);
+    if let Some(target) = target {
+        add_caret(view, target..target);
+    }
+}
+
+/// Where ↑ or ↓ moves a caret at `at`, unless it stays on its row, as on the first or the last.
+fn row_beside(view: &EditorTextView, at: usize, up: bool) -> Option<usize> {
+    use objc2_app_kit::NSStandardKeyBindingResponding;
+    let before = ide_ui_common::text_view::rect_of(view, at..at)?;
+    quietly(view, || {
+        view.setSelectedRange(NSRange::new(at, 0));
+        // SAFETY: NSTextView's own moves of the selection, which read nothing of the sender.
+        unsafe {
+            if up {
+                view.moveUp(None);
+            } else {
+                view.moveDown(None);
             }
-        } else if point.line + 1 < text.line_count() {
-            point.line + 1
-        } else {
-            return;
-        };
-        let column = u32::try_from(point.utf16).unwrap_or(u32::MAX);
-        let line = u32::try_from(line).unwrap_or(u32::MAX);
-        text.byte_to_utf16(text.lsp_offset(line, column, ide_document::Unit::Utf16))
-            .unwrap_or(0)
+        }
+    });
+    let moved = view.selectedRange().location;
+    let after = ide_ui_common::text_view::rect_of(view, moved..moved)?;
+    let other_row = if up {
+        after.origin.y < before.origin.y
+    } else {
+        after.origin.y > before.origin.y
     };
-    add_caret(view, target..target);
+    other_row.then_some(moved)
 }
 
 /// Selects the word at the cursor, or adds the next occurrence of the selection as a further selection.
@@ -485,29 +536,6 @@ pub(crate) fn rects(view: &EditorTextView, range: Range<usize>) -> Vec<NSRect> {
     );
     drop(block);
     out.into_inner()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn carets_come_in_text_order_with_the_main_one_found_again() {
-        assert_eq!(merge(5..5, vec![9..9, 1..1]), (vec![1..1, 5..5, 9..9], 1));
-    }
-
-    #[test]
-    fn overlapping_selections_merge_and_repeated_carets_become_one() {
-        let (merged, main) = merge(2..6, vec![4..8, 12..12, 12..12]);
-        assert_eq!(merged, [2..8, 12..12]);
-        assert_eq!(main, 0);
-    }
-
-    #[test]
-    fn selections_that_only_touch_stay_apart() {
-        let touching = 3..5;
-        assert_eq!(merge(0..3, vec![touching]), (vec![0..3, 3..5], 0));
-    }
 }
 
 #[cfg(feature = "selftest")]

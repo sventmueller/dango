@@ -1,23 +1,17 @@
-## Software Factory
-- »Nov delovni nalog …« odpre zavihek z osnutkom namesto majhnega lista. Cilj opišete v istem polju za pisanje kot v zavihku AI, z Markdownom, in lahko vanj povlečete ali prilepite datoteke, slike in besedilo; aplikacija hrani njihove kopije z delovnim nalogom in pred začetkom preveri besedilne priloge glede skrivnosti.
-- Potek izberete sami: pri »Z načrtovanjem« načrtovalec najprej napiše specifikacijo, »Neposredno« takoj začne graditi.
-- Z načrtovanjem vam lahko načrtovalec zastavlja vprašanja, na katera odgovorite v zavihku, ali velik cilj razdeli na dva do osem delnih nalogov. Preden so ustvarjeni, jih lahko združite, opustite ali komentirate; delni nalog, ki je odvisen od drugega, počaka, da je ta prevzet, in nato začne na novem stanju.
-- Zavihek delovnega naloga prikazuje, kaj se dogaja zdaj: krog, čas, stroške in zadnje klice orodij. Vprašanja graditelja prikažejo svoje besedilo s poljem za odgovor, zahteve za dovoljenje prikažejo ukaz z »Dovoli« in »Zavrni«.
-- Diff pregledate kar v zavihku: vsak odsek sprejmete ali zavržete, datoteke označite kot ogledane in ugotovitve pregledovalca vidite ob njihovem odseku.
-- Poročilo o preverjanju ima dve ravni: najprej merila, uspešne kontrole in stroške, vse drugo pod »Podrobnosti«.
-- Projekt brez potrjenih ukazov za preverjanje se začne s pripravo, ki jih zazna, vam pusti izbrati, kaj se kopira zraven, in izvede poskusni zagon v lastnem worktreeju; pripravo potrdi le uspešen poskusni zagon.
-- Jasnejša imena: »Poročilo o preverjanju«, »Kontrole«, »Dovoljene poti« in »Pomočnik«. Prazen pregled razloži štiri korake delovnega naloga.
-
-## Zavihek AI
-- V zavihkih Claude se podagent ali ukaz lupine, ki teče dlje kot 10 sekund, premakne v ozadje, tako da se pogovor nadaljuje, medtem ko dela.
-- Povezava do dela v ozadju je prikazana le v zavihkih Claude, edinih, kjer kaj naredi.
-- Ukaz Codexa, ki ga peskovnik zavrne, je zdaj prikazan kot lastna kartica ukaza, tudi kadar ga je Codex zagnal iz skripta.
-- Z naročnino Claude izpraznjen pogovor ne prikazuje več stroškov v dolarjih.
-
-## Delovni prostori
-- Zavihek dobrodošlice delovnega prostora je začetna stran projekta: njegovo ime, pot, veja, spremenjene datoteke in stanje CI, »Začetek« z novo nitjo AI, terminalom, »Hitro odpri …« in delovnim nalogom ter »Nadaljuj« z najnovejšimi sejami agentov mape.
-- Ob zagonu se okno prikaže po pol sekunde, tudi z veliko delovnimi prostori: delovni prostori zunaj zaslona se vrnejo takoj zatem.
-- Izbira na seznamu delovnih prostorov ostane siva, ko ima seznam fokus tipkovnice.
-
 ## Urejevalnik
-- Vdelani namigi rust-analyzerja se prikažejo takoj, ko naloži projekt, ne da bi bilo treba najprej drseti ali tipkati.
+- Paleta ukazov (⇧⌘P) prikaže vsak ukaz menijske vrstice z bližnjico in potjo v meniju ter ga izvede tako kot meni.
+- »Razširi izbor« (⌃⇧⌘→) in »Skrči izbor« (⌃⇧⌘←) korak za korakom razširita izbor na okoliško kodo in ga znova skrčita. Zlaganje, oris, drobtinice in pripeto drsenje zdaj delujejo tudi brez jezikovnega strežnika za Rust, Go, TypeScript, JavaScript, Python in JSON.
+- Pri več kazalcih se naglas, vtipkan z mrtvo tipko ali izbran v meniju pridržane tipke, vstavi pri vsakem kazalcu, kazalec, dodan zgoraj ali spodaj, pa pristane tam, kamor bi ga odnesla puščična tipka, tudi ob emojijih in v prelomljenih vrsticah.
+- Datoteke velikosti 20 MB in več ter datoteke z vrstico, daljšo od 10.000 znakov, na primer minificirani bundli, se odprejo samo za branje, brez barv, zlaganja in jezikovnega strežnika, z obvestilom nad besedilom.
+- Tipkanje v zelo velikih datotekah je hitrejše: v datoteki velikosti 10 MB se vsaka tipka prikaže v približno 11 ms.
+- TypeScript in JavaScript prikazujeta vdelane namige za imena in tipe parametrov.
+- Oznake gradnje Go, nastavljene kot `goBuildTags` v datoteki `.dango/settings.json` projekta, dosežejo gopls, tako da datoteke z omejitvami gradnje dobijo svoje napake in dopolnitve.
+
+## Spremembe od zunaj
+- Git checkout ali agent, ki hkrati spremeni veliko datotek, ne zadržuje več aplikacije.
+- Odprte datoteke v mapah, ki jih seznam datotek ni nikoli razširil, takoj sledijo spremembi na disku, ne šele ko Dango pride v ospredje.
+- Urejevalnik brez neshranjenih sprememb ohrani kazalec, vrstico na vrhu zaslona in zgodovino razveljavitev, ko agent na novo zapiše njegovo datoteko.
+- Preimenovanje v več datotekah se z enim ⌘Z razveljavi v vseh, tudi v datotekah, ki jih ne prikazuje noben urejevalnik, dokler se nobena od njih medtem ni spremenila.
+
+## Orodna vrstica
+- Gumb veje ima stalno širino, zato preklop veje orodne vrstice ne zatika več; dolga imena vej se skrajšajo.

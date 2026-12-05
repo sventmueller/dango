@@ -349,6 +349,7 @@
 "Pfad kopieren" = "نسخ المسار";
 "Relativen Pfad kopieren" = "نسخ المسار النسبي";
 "Schnell öffnen …" = "فتح سريع…";
+"Befehlspalette …" = "لوحة الأوامر…";
 "Umbenennen" = "إعادة تسمية";
 "Umbenennen …" = "إعادة تسمية…";
 "Vertrauen" = "الوثوق";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "الإملاء مشغول حاليًا.";
 "Das Dokument hat noch keine Datei." = "لا يوجد ملف للمستند بعد.";
 "Das Dokument ist schreibgeschützt." = "المستند للقراءة فقط.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "هذا الملف كبير جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "يحتوي هذا الملف على أسطر طويلة جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
 "Das Programm ist nicht angehalten." = "البرنامج غير متوقف مؤقتًا.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "لا ينشر الإصدار مجموعًا اختباريًا يمكن التحقق من التنزيل بمقارنته به.";
 "Das installierte Programm startet nicht: {}" = "لا يبدأ البرنامج المثبّت: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "ملف واحد متغيّر";
 "{} geänderte Dateien" = "الملفات المتغيّرة: {}";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "توسيع التحديد";
+"Auswahl verkleinern" = "تقليص التحديد";

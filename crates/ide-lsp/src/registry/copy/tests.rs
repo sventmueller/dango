@@ -337,6 +337,10 @@ fn on_a_copy_gopls_vtsls_and_the_npm_servers_start_from_the_tools_folder_without
         .in_copy(&Language::TypeScript, &bench.copy, &copy)
         .unwrap();
     assert_eq!(typescript.settings["vtsls"]["autoUseWorkspaceTsdk"], false);
+    assert_eq!(
+        typescript.settings["typescript"]["inlayHints"]["functionLikeReturnTypes"]["enabled"],
+        true
+    );
     assert_eq!(typescript.settings["typescript"]["tsserver"]["pluginPaths"], json!([]));
     assert_eq!(
         typescript.settings["typescript"]["disableAutomaticTypeAcquisition"],

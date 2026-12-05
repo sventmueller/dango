@@ -49,6 +49,9 @@ pub struct ViewIvars {
     pub(crate) vim: RefCell<crate::vim::State>,
     /// The ranges that fold and those folded.
     pub(crate) folds: RefCell<crate::fold::Folds>,
+    /// Tree-sitter's parse of the document (E233).
+    #[cfg(feature = "syntax")]
+    pub(crate) parse: RefCell<crate::structure::Parse>,
     /// The carets beyond the first.
     pub(crate) carets: RefCell<crate::multi::Carets>,
     /// The match the search panel revealed, in UTF-16 offsets, marked in the find colour until the selection moves.
@@ -110,6 +113,8 @@ impl EditorTextView {
             line_edits: RefCell::new(Default::default()),
             vim: RefCell::new(Default::default()),
             folds: RefCell::new(crate::fold::Folds::default()),
+            #[cfg(feature = "syntax")]
+            parse: RefCell::new(crate::structure::Parse::default()),
             carets: RefCell::new(crate::multi::Carets::default()),
             found: RefCell::new(None),
             #[cfg(feature = "lsp")]

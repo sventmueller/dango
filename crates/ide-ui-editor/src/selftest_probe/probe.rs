@@ -35,8 +35,14 @@ pub fn gutter_rows(view: &EditorTextView) -> Vec<(usize, f64, f64)> {
 pub fn visible_line_range(view: &EditorTextView) -> std::ops::Range<usize> {
     let rect = view.visibleRect();
     let top = crate::highlight::line_at(view, rect.origin).unwrap_or(0);
-    let bottom =
-        crate::highlight::line_at(view, NSPoint::new(0.0, rect.origin.y + rect.size.height - 1.0)).unwrap_or(top);
+    let low = rect.origin.y + rect.size.height - 1.0;
+    // Scrolled to its end, the bottom of the screen shows the text container's inset below the last line.
+    let bottom = crate::highlight::line_at(view, NSPoint::new(0.0, low))
+        .or_else(|| {
+            let seen = crate::viewport::seen(view);
+            seen.within(rect.origin.y, low).map(|(place, _)| place.line).last()
+        })
+        .unwrap_or(top);
     top..bottom + 1
 }
 
@@ -252,4 +258,10 @@ pub fn gutter_mouse(
     }
     gutter.displayIfNeeded();
     Some((titles, gutter.hovered()))
+}
+
+/// Whether Tree-sitter has parsed the text of `view` once.
+#[cfg(feature = "syntax")]
+pub fn parsed(view: &EditorTextView) -> bool {
+    view.ivars().parse.borrow().syntax.structure().is_some()
 }

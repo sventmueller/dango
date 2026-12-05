@@ -416,6 +416,11 @@ impl Server {
             .map(|doc| doc.text.text())
     }
 
+    /// The settings answered to `workspace/configuration`.
+    pub fn settings(&self) -> Value {
+        self.inner().lock().settings.clone()
+    }
+
     /// Replaces the settings answered to `workspace/configuration` and tells the server.
     pub fn did_change_configuration(&self, settings: Value) -> Result<(), Error> {
         let mut state = self.inner().lock();

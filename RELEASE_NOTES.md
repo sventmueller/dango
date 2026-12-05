@@ -1,23 +1,17 @@
-## Software Factory
-- “New Work Order…” opens a draft tab instead of a small sheet. You describe the goal in the same composer as in the AI tab, with Markdown, and can drag in or paste files, pictures and text; the app keeps copies of them with the work order and checks text attachments for secrets before it starts.
-- Choose the course yourself: “With Planning” has a planner write the specification first, “Direct” starts building right away.
-- With planning, the planner can ask you questions, which you answer in the tab, or split a large goal into two to eight sub-orders. You can merge, drop or comment on them before they are created; a sub-order that depends on another waits until that one has been taken over and then starts on the new state.
-- The work order tab shows what is happening now: the turn, the time, the cost and the last tool calls. Questions from the builder show their text with an answer field, permission requests show the command with “Allow” and “Deny”.
-- You review the diff in the tab itself: accept or discard each hunk, mark files as viewed, and see the reviewer’s findings next to their hunk.
-- The test report comes in two levels: the criteria, the checks passed and the cost first, everything else under “Details”.
-- A project without confirmed check commands starts with a setup that detects them, lets you choose what is copied along and runs a trial in a worktree of its own; only a green trial confirms the setup.
-- Clearer names: “Test Report”, “Checks”, “Allowed paths” and “Helper”. The empty overview explains the four steps of a work order.
-
-## AI tab
-- In Claude tabs, a subagent or shell command that runs longer than 10 seconds moves to the background, so the conversation goes on while it works.
-- The link to the background work shows only in Claude tabs, the only ones where it does anything.
-- A Codex command that the sandbox refuses now shows as a command card of its own, also when Codex ran it from a script.
-- With a Claude subscription, a cleared conversation no longer shows costs in dollars.
-
-## Workspaces
-- The welcome tab of a workspace is the project’s start page: its name, path, branch, changed files and CI state, “Get Started” with a new AI thread, terminal, Open Quickly and work order, and “Continue” with the latest agent sessions of the folder.
-- The window shows after half a second at launch, also with many workspaces: the workspaces off screen come back right after it.
-- The selection in the workspace list stays grey when the list has the keyboard focus.
-
 ## Editor
-- Inlay hints of rust-analyzer appear as soon as it has loaded the project, without scrolling or typing first.
+- The Command Palette (⇧⌘P) lists every command of the menu bar with its shortcut and menu path, and runs it as the menu does.
+- “Expand Selection” (⌃⇧⌘→) and “Shrink Selection” (⌃⇧⌘←) grow the selection to the code around it, step by step. Folding, the outline, the breadcrumbs and Sticky Scroll now also work without a language server for Rust, Go, TypeScript, JavaScript, Python and JSON.
+- With several carets, an accent typed with a dead key or chosen from the menu of a held key goes in at every caret, and a caret added above or below lands where the arrow key would, also beside emoji and on wrapped lines.
+- Files of 20 MB and more, and files with a line longer than 10,000 characters such as minified bundles, open read-only without colours, folding and language server, with a notice above the text.
+- Typing in very large files is faster: in a file of 10 MB every key shows within about 11 ms.
+- TypeScript and JavaScript show inlay hints for parameter names and types.
+- Go build tags set as `goBuildTags` in the project’s `.dango/settings.json` reach gopls, so files with build constraints get their errors and completions.
+
+## Changes from outside
+- A git checkout or an agent that changes many files at once no longer holds up the app.
+- Open files in folders the file list never expanded follow a change on disk at once, not only when Dango comes to the front.
+- An editor without unsaved changes keeps its caret, the line at the top of the screen and its undo when an agent rewrites its file.
+- A rename across several files goes back in all of them with one ⌘Z, also in files no editor shows, as long as none of them changed since.
+
+## Toolbar
+- The branch button has a fixed width, so switching branches no longer makes the toolbar stutter; long branch names are cut short.

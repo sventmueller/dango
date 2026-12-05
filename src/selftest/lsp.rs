@@ -482,12 +482,36 @@ fn renamed(waited: Waited) {
             disk.lines().next().unwrap_or_default()
         ),
     );
-    if let Some(undo) = view.undoManager() {
-        undo.undo();
-        let undone = view.document().text().to_string() == remembered();
-        undo.redo();
-        check("the open file's rename is one undo step", undone, "");
-    }
+    let Some(undo) = view.undoManager() else { return ugly() };
+    undo.undo();
+    let undone = view.document().text().to_string() == remembered();
+    // The closed file is written back off the main thread.
+    helpers::wait_until(
+        || util().contains("pub fn double"),
+        move |closed_undone| {
+            undo.redo();
+            helpers::wait_until(
+                || util().contains("pub fn twice"),
+                move |redone| {
+                    check(
+                        "the rename is one undo step, which also takes it back in the closed file, and redo brings it back there",
+                        undone && closed_undone && redone,
+                        format!("open {undone}, closed {closed_undone}, redone {redone}"),
+                    );
+                    ugly();
+                },
+            );
+        },
+    );
+}
+
+fn util() -> String {
+    std::fs::read_to_string(root().join(UTIL)).unwrap_or_default()
+}
+
+/// Adds badly formatted code and a missing semicolon, for formatting and the diagnostics after it.
+fn ugly() {
+    let Some(view) = main_view() else { return };
     let end = view.document().text().len_utf16();
     let mut edits = vec![(end..end, "fn  ugly( )  { }\n".to_string())];
     if let Some(call) = offset_of(&view, "util::twice(n)", 0, 14) {

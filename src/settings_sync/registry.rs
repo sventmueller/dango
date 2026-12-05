@@ -67,6 +67,7 @@ mod tests {
         "fontSize",
         "formatOnSave",
         "formatter",
+        "goBuildTags",
         "hiddenSidebarPanels",
         "inlayHints",
         "inlayHintsOffFor",

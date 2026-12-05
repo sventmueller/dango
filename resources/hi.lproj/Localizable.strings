@@ -349,6 +349,7 @@
 "Pfad kopieren" = "पाथ कॉपी करें";
 "Relativen Pfad kopieren" = "रिलेटिव पाथ कॉपी करें";
 "Schnell öffnen …" = "तुरंत खोलें…";
+"Befehlspalette …" = "कमांड पैलेट…";
 "Umbenennen" = "नाम बदलें";
 "Umbenennen …" = "नाम बदलें…";
 "Vertrauen" = "भरोसा करें";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "डिक्टेशन अभी व्यस्त है।";
 "Das Dokument hat noch keine Datei." = "दस्तावेज़ की अभी कोई फ़ाइल नहीं है।";
 "Das Dokument ist schreibgeschützt." = "दस्तावेज़ केवल पढ़ने के लिए है।";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "यह फ़ाइल बहुत बड़ी है, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "इस फ़ाइल में बहुत लंबी पंक्तियाँ हैं, इसलिए यह केवल पढ़ने के लिए खुली है, सिंटैक्स हाइलाइटिंग, फ़ोल्डिंग और लैंग्वेज सर्वर के बिना।";
 "Das Programm ist nicht angehalten." = "प्रोग्राम रुका हुआ नहीं है।";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "रिलीज़ कोई चेकसम प्रकाशित नहीं करती, जिससे डाउनलोड की जाँच की जा सके।";
 "Das installierte Programm startet nicht: {}" = "इंस्टॉल किया गया प्रोग्राम शुरू नहीं होता : {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 बदली गई फ़ाइल";
 "{} geänderte Dateien" = "{} बदली गई फ़ाइलें";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "चयन बढ़ाएँ";
+"Auswahl verkleinern" = "चयन घटाएँ";

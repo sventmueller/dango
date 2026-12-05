@@ -40,6 +40,9 @@ define_class!(
     }
 );
 
+/// The width of the branch's button in points; longer names are cut short.
+const BRANCH_WIDTH: f64 = 160.0;
+
 /// The toolbar item of `controller`'s window, filled from the workspace's Git panel once that read the repository; a
 /// panel that reads on demand reads it for the item if nothing else asked for it yet, without building its views.
 pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSToolbarItem> {
@@ -52,6 +55,11 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
         true,
     );
     popup.setBezelStyle(NSBezelStyle::Toolbar);
+    // A width of its own, as each change of the item's width lays out the whole toolbar again, 50 to 100 ms.
+    popup
+        .widthAnchor()
+        .constraintEqualToConstant(BRANCH_WIDTH)
+        .setActive(true);
     ide_ui_common::util::set_label(&popup, Some(t("Branch")));
     popup.setToolTip(Some(&ns(t("Branch wechseln oder anlegen"))));
     item.setView(Some(&popup));
@@ -82,9 +90,12 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
 
 /// Hides `item` where macOS can hide a toolbar item, else disables it.
 fn set_hidden(item: &NSToolbarItem, hidden: bool) {
+    // Each change makes the toolbar lay out all its items again, which takes tens of milliseconds.
     if item.respondsToSelector(sel!(setHidden:)) {
-        item.setHidden(hidden);
-    } else {
+        if item.isHidden() != hidden {
+            item.setHidden(hidden);
+        }
+    } else if item.isEnabled() == hidden {
         item.setEnabled(!hidden);
     }
 }
@@ -142,7 +153,7 @@ impl GitPanel {
         if shown.is_empty() {
             return;
         }
-        let (ready, title) = {
+        let (hidden, title) = {
             let state = self.read();
             let title = match &state.branch.head {
                 Some(head) => head.clone(),
@@ -151,14 +162,28 @@ impl GitPanel {
                     tf("Losgelöst bei {}", &[short])
                 }
             };
-            (state.phase == Phase::Ready, title)
+            // While it loads again, the item keeps what it shows: hiding it would lay out the whole toolbar twice.
+            let hidden = match state.phase {
+                Phase::Ready => Some(false),
+                Phase::Loading => None,
+                _ => Some(true),
+            };
+            (hidden, title)
         };
         for (item, popup) in shown {
-            set_hidden(&item, !ready);
-            if !ready {
+            let Some(hidden) = hidden else { continue };
+            set_hidden(&item, hidden);
+            if hidden {
                 continue;
             }
             let Some(menu) = popup.menu() else { continue };
+            let shown = menu.numberOfItems() == 1
+                && menu
+                    .itemAtIndex(0)
+                    .is_some_and(|head| head.title().to_string() == title);
+            if shown {
+                continue;
+            }
             menu.removeAllItems();
             let head = NSMenuItem::new(self.mtm());
             head.setTitle(&ns(&title));

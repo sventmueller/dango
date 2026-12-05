@@ -1,23 +1,17 @@
-## Software Factory
-- ”Uusi työtilaus…” avaa luonnosvälilehden pienen arkin sijaan. Kuvaat tavoitteen samassa kirjoituskentässä kuin AI-välilehdellä, Markdownilla, ja voit vetää tai liittää siihen tiedostoja, kuvia ja tekstiä; sovellus säilyttää niistä kopiot työtilauksen mukana ja tarkistaa tekstiliitteet salaisuuksien varalta ennen aloitusta.
-- Valitse kulku itse: ”Suunnittelun kautta” antaa suunnittelijan kirjoittaa ensin määrittelyn, ”Suoraan” aloittaa rakentamisen heti.
-- Suunnittelun kautta suunnittelija voi esittää sinulle kysymyksiä, joihin vastaat välilehdellä, tai jakaa suuren tavoitteen kahdesta kahdeksaan osatilaukseen. Voit yhdistää, pudottaa tai kommentoida niitä ennen kuin ne luodaan; osatilaus, joka riippuu toisesta, odottaa, kunnes se on otettu käyttöön, ja aloittaa sitten uudesta tilasta.
-- Työtilauksen välilehti näyttää, mitä juuri nyt tapahtuu: vuoron, ajan, kustannukset ja viimeisimmät työkalukutsut. Rakentajan kysymykset näkyvät tekstinsä ja vastauskentän kanssa, lupapyynnöt näyttävät komennon sekä ”Salli” ja ”Hylkää”.
-- Katselmoit diffin suoraan välilehdellä: hyväksy tai hylkää kukin lohko, merkitse tiedostoja katsotuiksi ja näe katselmoijan havainnot lohkonsa vieressä.
-- Testiraportissa on kaksi tasoa: ensin kriteerit, läpäistyt tarkistukset ja kustannukset, kaikki muu kohdassa ”Lisätiedot”.
-- Projekti, jolla ei ole vahvistettuja tarkistuskomentoja, alkaa asennuksella, joka tunnistaa ne, antaa sinun valita, mitä kopioidaan mukana, ja tekee koeajon omassa worktreessään; vain vihreä koeajo vahvistaa asennuksen.
-- Selkeämmät nimet: ”Testiraportti”, ”Tarkistukset”, ”Sallitut polut” ja ”Avustaja”. Tyhjä yleisnäkymä selittää työtilauksen neljä vaihetta.
-
-## AI-välilehti
-- Claude-välilehdillä yli 10 sekuntia kestävä aliagentti tai komentotulkin komento siirtyy taustalle, joten keskustelu jatkuu sen työskennellessä.
-- Linkki taustalla tehtävään työhön näkyy vain Claude-välilehdillä, ainoilla, joilla se tekee jotain.
-- Codex-komento, jonka hiekkalaatikko estää, näkyy nyt omana komentokorttinaan, myös kun Codex suoritti sen skriptistä.
-- Claude-tilauksella tyhjennetty keskustelu ei enää näytä kustannuksia dollareina.
-
-## Työtilat
-- Työtilan tervetulovälilehti on projektin aloitussivu: sen nimi, polku, haara, muuttuneet tiedostot ja CI:n tila, ”Aloitus”, jossa on uusi AI-ketju, pääte, Avaa nopeasti ja työtilaus, sekä ”Jatka”, jossa ovat kansion viimeisimmät agenttiistunnot.
-- Ikkuna näkyy käynnistyksessä puolen sekunnin kuluttua myös monen työtilan kanssa: näytön ulkopuoliset työtilat palaavat heti sen jälkeen.
-- Valinta työtilaluettelossa pysyy harmaana, kun luettelolla on näppäimistön kohdistus.
-
 ## Editori
-- rust-analyzerin upotetut vihjeet näkyvät heti, kun se on ladannut projektin, ilman että ensin tarvitsee vierittää tai kirjoittaa.
+- Komentopaletti (⇧⌘P) näyttää jokaisen valikkorivin komennon pikanäppäimineen ja valikkopolkuineen ja suorittaa sen samoin kuin valikko.
+- ”Laajenna valintaa” (⌃⇧⌘→) ja ”Supista valintaa” (⌃⇧⌘←) laajentavat valintaa askel kerrallaan ympäröivään koodiin ja supistavat sitä taas. Laskostus, jäsennys, murupolku ja kiinnitetty vieritys toimivat nyt myös ilman kielipalvelinta kielille Rust, Go, TypeScript, JavaScript, Python ja JSON.
+- Useilla kohdistimilla kuollutta näppäintä käyttäen kirjoitettu tai pohjassa pidetyn näppäimen valikosta valittu aksentti tulee jokaisen kohdistimen kohdalle, ja yläpuolelle tai alapuolelle lisätty kohdistin osuu sinne, minne nuolinäppäin sen veisi, myös emojien vieressä ja rivitetyillä riveillä.
+- Vähintään 20 Mt:n tiedostot sekä tiedostot, joissa on yli 10 000 merkin rivi, kuten minimoidut bundlet, avautuvat vain luku -tilassa ilman värejä, laskostusta ja kielipalvelinta, ja tekstin yläpuolella näkyy ilmoitus.
+- Kirjoittaminen hyvin suuriin tiedostoihin on nopeampaa: 10 Mt:n tiedostossa jokainen näppäily näkyy noin 11 ms:ssa.
+- TypeScript ja JavaScript näyttävät upotettuja vihjeitä parametrien nimistä ja tyypeistä.
+- Go-käännöstagit, jotka on asetettu `goBuildTags`-asetuksena projektin `.dango/settings.json`-tiedostossa, välittyvät gopls:lle, joten käännösehtoja sisältävät tiedostot saavat virheensä ja täydennyksensä.
+
+## Muutokset ulkopuolelta
+- Git checkout tai agentti, joka muuttaa monta tiedostoa kerralla, ei enää pysäytä appia.
+- Avoimet tiedostot kansioissa, joita tiedostoluettelo ei ole koskaan laajentanut, seuraavat levyllä tehtyä muutosta heti eivätkä vasta, kun Dango tulee etualalle.
+- Editori, jossa ei ole tallentamattomia muutoksia, säilyttää kohdistimensa, näytön ylimmän rivin ja kumoushistoriansa, kun agentti kirjoittaa sen tiedoston uudelleen.
+- Usean tiedoston kattava uudelleennimeäminen perutaan niissä kaikissa yhdellä ⌘Z:lla, myös tiedostoissa, joita mikään editori ei näytä, kunhan mikään niistä ei ole sen jälkeen muuttunut.
+
+## Työkalupalkki
+- Haarapainikkeella on kiinteä leveys, joten haaran vaihtaminen ei enää saa työkalupalkkia nykimään; pitkät haaranimet lyhennetään.

@@ -349,6 +349,7 @@
 "Pfad kopieren" = "Salin Laluan";
 "Relativen Pfad kopieren" = "Salin Laluan Relatif";
 "Schnell öffnen …" = "Buka Dengan Pantas…";
+"Befehlspalette …" = "Palet Arahan…";
 "Umbenennen" = "Nama Semula";
 "Umbenennen …" = "Nama Semula…";
 "Vertrauen" = "Percaya";
@@ -1684,6 +1685,8 @@
 "Das Diktat ist gerade beschäftigt." = "Perencanaan sedang sibuk.";
 "Das Dokument hat noch keine Datei." = "Dokumen belum mempunyai fail.";
 "Das Dokument ist schreibgeschützt." = "Dokumen ini baca sahaja.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Fail ini sangat besar, jadi ia dibuka baca sahaja, tanpa penyerlahan sintaks, peruntuhan dan pelayan bahasa.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Fail ini mempunyai baris yang sangat panjang, jadi ia dibuka baca sahaja, tanpa penyerlahan sintaks, peruntuhan dan pelayan bahasa.";
 "Das Programm ist nicht angehalten." = "Program tidak dijeda.";
 "Das Release veröffentlicht keine Prüfsumme, gegen die sich der Download prüfen ließe." = "Keluaran tidak menerbitkan checksum untuk mengesahkan muat turun.";
 "Das installierte Programm startet nicht: {}" = "Program yang dipasang tidak dapat dimulakan: {}";
@@ -2864,3 +2867,5 @@
 "1 geänderte Datei" = "1 fail diubah";
 "{} geänderte Dateien" = "{} fail diubah";
 "CI: {}" = "CI: {}";
+"Auswahl erweitern" = "Kembangkan Pilihan";
+"Auswahl verkleinern" = "Kecilkan Pilihan";
