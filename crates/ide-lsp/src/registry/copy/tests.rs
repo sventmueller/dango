@@ -1,6 +1,6 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use ide_core::LockIgnoringPoison;
 use ide_process::{Event, Kind};
@@ -226,14 +226,9 @@ fn launched(supervisor: &Supervisor, mut config: ServerConfig, log: &Path) -> (S
         config.program.display()
     );
     let server = Server::start(supervisor, config, |_| {}).unwrap();
-    let until = Instant::now() + Duration::from_secs(20);
-    let text = loop {
-        if let Ok(text) = fs::read_to_string(log) {
-            break text;
-        }
-        assert!(Instant::now() < until, "{} never started", log.display());
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let never = format!("{} never started", log.display());
+    ide_core::testing::eventually(Duration::from_secs(20), &never, || log.exists());
+    let text = fs::read_to_string(log).unwrap();
     server.stop();
     let mut lines = text.lines().map(str::to_string);
     let cwd = lines.next().unwrap_or_default();

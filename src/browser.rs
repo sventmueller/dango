@@ -46,7 +46,7 @@ pub(crate) fn open_tab(controller: &WindowController, url: Option<&str>) {
     reason = "the editor calls it after saving, once it knows the project's dev servers"
 )]
 pub(crate) fn reload_matching(controller: &WindowController, origin: &str) {
-    ide_ui_browser::reload_matching(controller.handle().id(), origin);
+    ide_ui_browser::reload_matching(controller.context().browser(), controller.handle().id(), origin);
 }
 
 /// The address the browser tab `tab` of `controller`'s window shows, for opening it again.
@@ -61,12 +61,12 @@ pub(crate) fn perform(controller: &WindowController, action: objc2::runtime::Sel
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front.
 pub(crate) fn validate(controller: &WindowController, action: objc2::runtime::Sel) -> bool {
-    ide_ui_browser::validate(controller.handle().id(), action)
+    ide_ui_browser::validate(controller.context().browser(), controller.handle().id(), action)
 }
 
 impl Host for crate::host::AppHost {
     fn state(&self) -> Rc<State> {
-        crate::host::context().browser().clone()
+        self.context().browser().clone()
     }
 
     fn search_engine(&self) -> SearchEngine {

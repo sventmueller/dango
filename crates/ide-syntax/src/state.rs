@@ -31,6 +31,8 @@ pub struct Syntax {
     /// A grammar whose parse failed, which this document no longer tries.
     failed: Option<Grammar>,
     discarded: Discarded,
+    /// Whether the folds of the structure taken last differ from those of the one before.
+    folds_moved: bool,
 }
 
 /// The trees and structures a [`Syntax`] let go of, to be dropped on a worker: freeing the tree of a large document
@@ -117,6 +119,7 @@ impl Syntax {
             revision,
             text: text.clone(),
             old,
+            last: self.structure(),
         })
     }
 
@@ -130,6 +133,8 @@ impl Syntax {
             revision,
             tree,
             structure,
+            same_folds,
+            same_outline,
         } = answer;
         let structure = Arc::new(structure);
         if generation != self.generation {
@@ -151,8 +156,9 @@ impl Syntax {
             self.discarded.structures.push(structure);
             return false;
         }
+        // The worker compared with the structure held when it started, which only an answer taken here replaces.
         let kept = match self.structure.take() {
-            Some((_, old)) if *old == *structure => {
+            Some((_, old)) if same_folds && same_outline => {
                 self.discarded.structures.push(structure);
                 old
             }
@@ -162,6 +168,7 @@ impl Syntax {
             }
             None => structure,
         };
+        self.folds_moved = !same_folds;
         self.structure = Some((revision, kept));
         true
     }
@@ -187,6 +194,11 @@ impl Syntax {
     #[cfg(any(test, feature = "fuzzing"))]
     pub(crate) fn tree(&self) -> Option<&Tree> {
         self.tree.as_ref().map(|(_, tree)| tree)
+    }
+
+    /// Whether the folds of the structure taken last differ from those of the structure before it.
+    pub fn folds_moved(&self) -> bool {
+        self.folds_moved
     }
 
     /// The latest structure, which may be a few edits old.

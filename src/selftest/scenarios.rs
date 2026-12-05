@@ -175,7 +175,7 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("browser", browser::run),
     timed("browser-dev", browser_dev::run),
     plain("browser-view", browser_view::run),
-    plain("editor-extras", extras::run),
+    plain("editor-extras", change_marks::run),
     plain("export", export::run),
     plain("tabs", tabs::run),
     plain("replace-folder", replace::run),

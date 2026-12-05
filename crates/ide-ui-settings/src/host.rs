@@ -1,0 +1,129 @@
+//! The app as the settings window reaches it: the settings it declares itself, the windows and terminals that follow a
+//! switch, the settings sync, the agents' environment, the CI panels, the Leitstand's defaults and, with the feature,
+//! the dictation's choices (E99).
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use ide_core::settings::Key;
+use ide_factory::models::Catalog;
+use ide_factory::routing::Agent;
+use ide_factory::workflow::UserDefaults;
+
+use crate::State;
+use crate::model::sync::Status;
+
+/// The settings window's state in the running app.
+pub trait StateHost {
+    /// The settings window's state, for callers that only have an id or a worker thread's answer (E143).
+    fn state(&self) -> Rc<State>;
+}
+
+/// What the General and Terminal tabs change beyond the settings file.
+pub trait GeneralHost {
+    /// The setting of the AI tabs' text size, which the app declares.
+    fn chat_font_size(&self) -> &'static Key<f64>;
+    /// Every window's file tree shows ignored and hidden files, or stops showing them.
+    fn show_ignored_files(&self, on: bool);
+    /// The open terminals take the font size `size`.
+    fn set_terminal_font_size(&self, size: f64);
+    /// The open terminals send Option as Meta, or stop doing so.
+    fn set_option_as_meta(&self, on: bool);
+}
+
+/// The settings sync between the user's Macs (E113), which the General tab switches.
+pub trait SyncHost {
+    /// Whether the user turned the sync on.
+    fn sync_enabled(&self) -> bool;
+    /// Whether the sync can be turned on: iCloud Drive is on, or the user picked a folder.
+    fn sync_available(&self) -> bool;
+    /// What the sync does now.
+    fn sync_status(&self) -> Status;
+    /// Turns the sync on or off and remembers it.
+    fn set_sync_enabled(&self, on: bool);
+    /// Uses `folder` in place of iCloud Drive's folder.
+    fn use_sync_folder(&self, folder: &Path);
+}
+
+/// What the Agents tab needs of the app beyond the agents' own crates.
+pub trait AgentsHost {
+    /// The agents changed, such as an installation that finished: the windows offer them anew.
+    fn agents_changed(&self);
+    /// The login shell's environment, once it was read.
+    fn environment(&self) -> Option<&'static [(String, String)]>;
+    /// Waits up to `limit` for the login shell's environment; called off the main thread.
+    fn wait_for_environment(&self, limit: Duration);
+    /// The folders open in the app's windows.
+    fn open_projects(&self) -> Vec<PathBuf>;
+}
+
+/// The CI panels, whose settings the CI tab edits.
+pub trait CiHost {
+    /// The setting with the user's host rules.
+    fn ci_hosts(&self) -> &'static Key<Vec<String>>;
+    /// The setting with the user's OAuth apps by host.
+    fn ci_oauth_clients(&self) -> &'static Key<Vec<String>>;
+    /// The CI settings changed: the panels read them again.
+    fn ci_changed(&self);
+}
+
+/// The Leitstand's defaults for every project (E183), which the Software Factory tab edits.
+pub trait OrdersHost {
+    /// The user's defaults, as stored per Mac (E113).
+    fn order_defaults(&self) -> UserDefaults;
+    /// Stores `defaults` and hands them to every factory.
+    fn set_order_defaults(&self, defaults: &UserDefaults);
+    /// The models and efforts `agent` offers for a role's entry, from its CLI's files.
+    fn models(&self, agent: &Agent) -> Catalog;
+}
+
+/// The dictation's choices in the app's settings (E103), which the Dictation tab edits.
+#[cfg(feature = "dictation")]
+pub trait DictationHost {
+    /// The choices `settings` hold.
+    fn dictation_choices(&self, settings: &ide_core::settings::Settings) -> lowspeak::dictation::Choices;
+    /// Changes the stored choices with `change` and writes them.
+    fn change_dictation(&self, change: Box<dyn FnOnce(&mut lowspeak::dictation::Choices) + '_>) -> std::io::Result<()>;
+    /// Whether Lowspeak's choices `lowspeak` wait to be offered for taking over.
+    fn lowspeak_offered(
+        &self,
+        settings: &ide_core::settings::Settings,
+        lowspeak: &lowspeak::dictation::Choices,
+    ) -> bool;
+    /// Answers the offer of Lowspeak's choices: `take` copies them into `settings`.
+    fn answer_lowspeak_offer(
+        &self,
+        settings: &mut ide_core::settings::Settings,
+        lowspeak: &lowspeak::dictation::Choices,
+        take: bool,
+    ) -> std::io::Result<()>;
+    /// The setting that dictates with fn while Lowspeak does not run.
+    fn dictate_with_fn(&self) -> &'static Key<bool>;
+}
+
+/// What the settings window needs of the app (E99).
+#[cfg(feature = "dictation")]
+pub trait Host: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost {}
+
+#[cfg(feature = "dictation")]
+impl<T> Host for T where T: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost + DictationHost {}
+
+/// What the settings window needs of the app (E99).
+#[cfg(not(feature = "dictation"))]
+pub trait Host: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+
+#[cfg(not(feature = "dictation"))]
+impl<T> Host for T where T: StateHost + GeneralHost + SyncHost + AgentsHost + CiHost + OrdersHost {}
+
+static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
+
+/// Makes `host` the app the settings window belongs to; once, before the window first opens.
+pub fn install(host: &'static (dyn Host + Sync)) {
+    let _ = HOST.set(host);
+}
+
+pub(crate) fn host() -> &'static (dyn Host + Sync) {
+    *HOST.get().expect("the app installs its host before the settings open")
+}

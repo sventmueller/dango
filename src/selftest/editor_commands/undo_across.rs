@@ -18,9 +18,7 @@ const A: &str = "joint-a.txt";
 const B: &str = "joint-b.txt";
 const CLOSED: &str = "joint-c.txt";
 const FILES: [(&str, &str); 3] = [(A, "alpha"), (B, "beta"), (CLOSED, "gamma")];
-/// Time for the undo groups of the edit to close, which happens once the event loop turned.
-const GROUPS_CLOSE: Duration = Duration::from_millis(200);
-/// Time an undo would take to reach the other files, for the check that it does not.
+/// How long the other files are watched for an undo reaching them, for the check that it does not.
 const WOULD_FOLLOW: Duration = Duration::from_millis(800);
 
 fn line(name: &str, word: &str) -> String {
@@ -89,7 +87,7 @@ pub(super) fn run() {
             applied.is_ok() && all_say("new"),
             format!("{applied:?}: {}", states()),
         );
-        helpers::after(GROUPS_CLOSE, undo_whole);
+        helpers::next_turn(undo_whole);
     });
 }
 
@@ -125,7 +123,7 @@ fn undo_whole() {
                 || all_say("new"),
                 |_| {
                     check("redo brings the edit back in all its files", all_say("new"), states());
-                    helpers::after(GROUPS_CLOSE, undo_after_change);
+                    helpers::next_turn(undo_after_change);
                 },
             );
         },
@@ -136,10 +134,12 @@ fn undo_after_change() {
     let changed = line("gamma", "changed");
     let _ = std::fs::write(root().join(CLOSED), &changed);
     undo_in_b(false);
-    helpers::after(WOULD_FOLLOW, move || {
+    let kept = changed.clone();
+    let others_kept = move || text(A) == line("alpha", "new") && on_disk(CLOSED) == kept;
+    helpers::stays(WOULD_FOLLOW, others_kept, move |kept| {
         check(
             "once a file of the edit changed since, ⌘Z takes back only the file it was pressed in",
-            text(A) == line("alpha", "new") && text(B) == line("beta", "old") && on_disk(CLOSED) == changed,
+            kept && text(B) == line("beta", "old") && on_disk(CLOSED) == changed,
             states(),
         );
         super::next(super::server_question);

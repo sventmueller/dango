@@ -28,11 +28,11 @@ mod io;
 mod loads;
 mod own;
 pub mod paste;
-#[allow(unsafe_code, reason = "opening the PTY and starting the program in it")]
+#[expect(unsafe_code, reason = "opening the PTY and starting the program in it")]
 mod pty;
 pub mod session;
 pub mod snapshot;
-#[allow(unsafe_code, reason = "libc calls and the poller registration on the PTY")]
+#[expect(unsafe_code, reason = "libc calls and the poller registration on the PTY")]
 mod sys;
 
 pub use event::{Clipboard, Event, Mark, ShellReport, WorkingDirectory};

@@ -18,7 +18,9 @@ mod panel;
 mod replace;
 mod rows;
 #[cfg(feature = "selftest")]
-pub(crate) mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;
 mod views;
 
 #[cfg(feature = "selftest")]

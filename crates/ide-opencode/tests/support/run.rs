@@ -1,22 +1,15 @@
 //! A session against the stand-in server, with what it heard and what the client sent.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
+use ide_agent_core::testing::wait;
 use ide_opencode::{AgentSession, Event, Launch, Session};
 use ide_process::Supervisor;
-use ide_thread::{EntryKind, Lane, Status, Thread, ThreadId, UserMessage};
+use ide_thread::{EntryKind, Lane, Status, Thread, ThreadId};
 use serde_json::Value;
 
-#[derive(Default)]
-pub(crate) struct Events(pub(crate) Mutex<Vec<Event>>);
-
-impl Events {
-    pub(crate) fn has(&self, wanted: impl Fn(&Event) -> bool) -> bool {
-        self.0.lock().unwrap().iter().any(wanted)
-    }
-}
+pub(crate) type Events = ide_agent_core::testing::Events<Event>;
 
 pub(crate) struct Run {
     pub(crate) session: Session,
@@ -78,21 +71,19 @@ pub(crate) fn launch(scenario: &str, name: &str) -> (Launch, PathBuf) {
     let dir = folder(name);
     let log = dir.join("sent.ndjson");
     let _ = std::fs::remove_file(&log);
-    let env = vec![
-        ("PATH".into(), "/usr/bin:/bin".into()),
-        ("OPENCODE_PASSWORD".into(), "from the shell".into()),
-        ("OPENCODE_TEST_SCENARIO".into(), scenario.into()),
-        ("OPENCODE_TEST_LOG".into(), log.to_string_lossy().into_owned()),
-    ];
+    let env = ide_agent_core::testing::env(&[
+        ("OPENCODE_PASSWORD", "from the shell"),
+        ("OPENCODE_TEST_SCENARIO", scenario),
+        ("OPENCODE_TEST_LOG", &log.to_string_lossy()),
+    ]);
     (Launch::new(env!("CARGO_BIN_EXE_opencode-test-server"), env, dir), log)
 }
 
 pub(crate) fn start(launch: Launch, log: PathBuf) -> Run {
     let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
+    let events = Events::new();
     let thread = Thread::new(ThreadId::from("t"), ide_opencode::AGENT, launch.cwd.clone());
-    let session = Session::start(&supervisor, launch, thread, move |e| heard.0.lock().unwrap().push(e)).unwrap();
+    let session = Session::start(&supervisor, launch, thread, events.sink()).unwrap();
     Run {
         session,
         events,
@@ -101,26 +92,11 @@ pub(crate) fn start(launch: Launch, log: PathBuf) -> Run {
     }
 }
 
-pub(crate) fn wait(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !check() {
-        assert!(Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
 pub(crate) fn ready(scenario: &str, name: &str) -> Run {
     let (launch, log) = launch(scenario, name);
     let run = start(launch, log);
     wait("an open session", || run.session.is_ready());
     run
-}
-
-pub(crate) fn message(text: &str) -> UserMessage {
-    UserMessage {
-        text: text.into(),
-        ..UserMessage::default()
-    }
 }
 
 pub(crate) fn kinds(session: &Session) -> Vec<EntryKind> {

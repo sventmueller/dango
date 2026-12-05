@@ -1,14 +1,10 @@
 //! The rewind step of the `agent` scenario: a recorded session goes back to just before its second prompt (I6).
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use super::agent::{NAME, QUESTION, controller_of, picture};
 use super::agent_rows::squeezed;
-use super::{check, give_up, give_up_saying, helpers};
-
-/// A moment for the timeline to draw the rewound rows before their picture, which shows no state to wait for.
-const PICTURE_SETTLE: Duration = Duration::from_millis(400);
+use super::{check, give_up, give_up_saying};
 
 /// Rewinding the conversation to just before the second prompt of a recorded session.
 pub(super) fn rewind(root: PathBuf) {
@@ -49,7 +45,7 @@ pub(super) fn rewind(root: PathBuf) {
         tab.probe().rewind_pending(),
         "",
     );
-    helpers::after(PICTURE_SETTLE, move || {
+    super::agent::when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-rewind");
         }

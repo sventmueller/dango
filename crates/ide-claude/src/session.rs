@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use ide_agent_core::{AgentSession, Core, END_GRACE, SendFailure, SessionState, WriteError, Writer};
+use ide_agent_core::{AgentError, AgentSession, Core, END_GRACE, SessionState, WriteError, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
 use ide_core::path_map::PathMap;
@@ -89,6 +89,8 @@ pub enum SessionError {
     Closed,
     /// The CLI stopped reading what the app writes to it.
     Congested,
+    /// A control request whose answer nobody waits for, such as stopping the turn, did not go through.
+    Control(ControlError),
 }
 
 impl ide_agent_core::Failure for SessionError {
@@ -100,6 +102,16 @@ impl ide_agent_core::Failure for SessionError {
             SessionError::SignInRequired(why) => FailureKind::SignIn(Some(why.clone())),
             SessionError::RewindRejected(why) => FailureKind::RewindRejected(why.clone()),
             _ => FailureKind::Other,
+        }
+    }
+
+    fn error_kind(&self) -> ide_agent_core::ErrorKind {
+        use ide_agent_core::ErrorKind;
+        match self {
+            SessionError::Closed | SessionError::Control(ControlError::Closed) => ErrorKind::Closed,
+            SessionError::Control(ControlError::Timeout) => ErrorKind::Timeout,
+            SessionError::Control(ControlError::Refused(_)) => ErrorKind::Refused,
+            _ => ErrorKind::Failed,
         }
     }
 }
@@ -482,29 +494,34 @@ impl Session {
     pub fn close_input(&self) {
         self.shared.close_writer();
     }
+
+    /// Tells a refusal, timeout or loss of the control request `reply` answers as the session's failure, unless the
+    /// session ends meanwhile; for a request whose answer nobody waits for.
+    pub fn report<T: Answer + 'static>(&self, reply: Reply<T>) {
+        self.shared.report(reply);
+    }
 }
 
 impl AgentSession for Session {
-    fn thread(&self) -> Arc<Thread> {
-        self.shared.core.snapshot()
-    }
+    ide_agent_core::core_calls!(shared.core);
 
     fn is_ready(&self) -> bool {
         !self.is_ended()
     }
 
-    fn is_ended(&self) -> bool {
-        self.shared.core.is_ended()
-    }
-
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.send(message)
-            .map(Some)
-            .map_err(|e| SendFailure::Failed(e.explain()))
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.send(message).map(Some).map_err(|e| AgentError::explained(&e))
     }
 
     fn cancel(&self) {
-        self.interrupt().then(drop);
+        let idle = self.shared.lock_state().thread.status() == ide_thread::Status::Idle;
+        let reply = self.interrupt();
+        // The user may stop an idle session, which the CLI need not accept; only a running turn's refusal matters.
+        if idle {
+            reply.then(drop);
+        } else {
+            self.shared.report(reply);
+        }
     }
 
     /// Ends the process in the background: input closed, then SIGTERM and SIGKILL to its group after `grace` each.
@@ -512,25 +529,32 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
-    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), String> {
-        self.answer(&request.request_id, answer).map_err(|e| e.explain())
+    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), AgentError> {
+        self.answer(&request.request_id, answer)
+            .map_err(|e| AgentError::explained(&e))
     }
 
-    fn answer_questions(&self, request: &str, answers: Vec<QuestionAnswer>) -> Result<(), String> {
-        Session::answer_questions(self, request, answers).map_err(|e| e.explain())
+    fn answer_questions(&self, request: &str, answers: Vec<QuestionAnswer>) -> Result<(), AgentError> {
+        Session::answer_questions(self, request, answers).map_err(|e| AgentError::explained(&e))
     }
 
-    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), String> {
-        Session::answer_plan(self, request, answer).map_err(|e| e.explain())
+    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
+        Session::answer_plan(self, request, answer).map_err(|e| AgentError::explained(&e))
     }
 
     fn stop_task(&self, task: &str) -> bool {
-        Session::stop_task(self, task).then(drop);
+        if self.is_ended() {
+            return false;
+        }
+        self.shared.report(Session::stop_task(self, task));
         true
     }
 
-    fn set_model(&self, model: &str) -> Result<(), String> {
-        Session::set_model(self, Some(model)).then(drop);
+    fn set_model(&self, model: &str) -> Result<(), AgentError> {
+        if self.is_ended() {
+            return Err(AgentError::explained(&SessionError::Closed));
+        }
+        self.shared.report(Session::set_model(self, Some(model)));
         Ok(())
     }
 }
@@ -548,13 +572,15 @@ fn spawn_threads(
             ide_agent_core::writer::write_all(stdin, &queue, "claude");
         })?;
     let reader = shared.clone();
-    std::thread::Builder::new()
-        .name("claude-reader".into())
-        .spawn(move || {
-            ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-            let read = || reader.read(stdout);
-            ide_core::panic::contain("claude: reading from the CLI", read, || reader.end_after_panic());
-        })?;
+    let spawned = std::thread::Builder::new().name("claude-reader".into()).spawn(move || {
+        ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
+        let read = || reader.read(stdout);
+        ide_core::panic::contain("claude: reading from the CLI", read, || reader.end_after_panic());
+    });
+    if let Err(error) = spawned {
+        shared.close_writer();
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -611,6 +637,19 @@ impl Shared {
             }
         });
         reply
+    }
+
+    /// Tells the failure of the control request `reply` answers, unless the session ends meanwhile.
+    fn report<T: Answer + 'static>(self: &Arc<Self>, reply: Reply<T>) {
+        let weak = Arc::downgrade(self);
+        reply.then(move |result| {
+            if let (Err(error), Some(shared)) = (result, weak.upgrade())
+                && !shared.core.is_ended()
+                && !shared.core.is_stopping()
+            {
+                shared.core.fail(SessionError::Control(error));
+            }
+        });
     }
 
     /// Asks after a turn how full the context window is, unless the CLI refused before or the session ends.

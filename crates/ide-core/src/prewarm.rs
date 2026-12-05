@@ -95,11 +95,9 @@ mod tests {
         assert!(read(&dir.join("missing")).is_err());
         let warm = Prewarm::default();
         warm.file(&small);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while warm.in_flight.load(Ordering::Relaxed) > 0 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        assert_eq!(warm.in_flight.load(Ordering::Relaxed), 0);
+        crate::testing::eventually(std::time::Duration::from_secs(5), "the file is still in flight", || {
+            warm.in_flight.load(Ordering::Relaxed) == 0
+        });
     }
 
     #[test]

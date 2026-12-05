@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAccessibilityHighContrastAqua,
@@ -101,8 +100,15 @@ pub(super) fn long_session() -> String {
     lines.join("\n")
 }
 
-/// Time for the window to draw what changed before its picture is taken; nothing reports when drawing is done.
-pub(super) const DRAWN: Duration = Duration::from_millis(400);
+pub(super) use super::helpers::when_drawn;
+
+/// Runs `then` once the activity popover is drawn as it stands, at once when it is not shown.
+fn when_activity_drawn(then: impl FnOnce() + 'static) {
+    match ide_ui_activity::content().and_then(|view| view.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
+}
 
 pub(super) fn tab_of(key: AgentKey) -> Option<Rc<AgentTab>> {
     ide_ui_agent::all().into_iter().find(|t| t.key == key)
@@ -254,7 +260,7 @@ fn sidebar_let_go(root: PathBuf, key: AgentKey) {
                 format!("{range:?}"),
             );
             tab.select();
-            helpers::after(DRAWN, move || permission(root, key));
+            when_drawn(root, move |root| permission(root, key));
         },
     );
 }
@@ -469,7 +475,7 @@ fn permission(root: PathBuf, key: AgentKey) {
     tab.timeline().scroll_to_end();
     scroller_rests_at_the_end(&tab);
     let key = tab.key;
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-permission");
         }
@@ -540,7 +546,7 @@ fn running(root: PathBuf, key: AgentKey) {
         seen.status.join(" | "),
     );
     let key = tab.key;
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-running");
         }
@@ -567,7 +573,7 @@ fn activity(root: PathBuf, key: AgentKey) {
         tooltip,
     );
     let key = tab.key;
-    helpers::after(DRAWN, move || {
+    when_activity_drawn(move || {
         if let Some(view) = ide_ui_activity::content() {
             view_picture(&view, "agent-activity");
         }
@@ -623,7 +629,7 @@ fn panel(root: PathBuf, key: AgentKey) {
         ),
     );
     let key = tab.key;
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-panel");
         }
@@ -643,7 +649,7 @@ fn dark(root: PathBuf, key: AgentKey) {
         window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
     }
     let key = tab.key;
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
@@ -652,13 +658,13 @@ fn dark(root: PathBuf, key: AgentKey) {
             &controller,
             constant!(NSAppearanceNameAccessibilityHighContrastDarkAqua),
         );
-        helpers::after(DRAWN, move || {
+        when_drawn(root, move |root| {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
             picture(&controller, "agent-contrast-dark");
             appearance(&controller, constant!(NSAppearanceNameAccessibilityHighContrastAqua));
-            helpers::after(DRAWN, move || {
+            when_drawn(root, move |root| {
                 let Some(controller) = controller_of(&root) else {
                     return give_up(NAME, "the folder's window is open");
                 };
@@ -713,7 +719,7 @@ fn requests(root: PathBuf, first: AgentKey) {
     super::agent_park::lets_go(&first);
     first.probe().feed(RETRY);
     let first = first.key;
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-requests");
         }
@@ -760,7 +766,7 @@ pub(super) fn context(root: PathBuf, key: AgentKey, first: AgentKey) {
             focused > 0 && focused < all,
             format!("{focused} of {all} rows"),
         );
-        helpers::after(DRAWN, move || {
+        when_drawn(root, move |root| {
             if let Some(controller) = controller_of(&root) {
                 picture(&controller, "agent-focus");
             }
@@ -817,7 +823,7 @@ fn mentions(root: PathBuf, key: AgentKey, first: AgentKey) {
     );
     crate::terminal::open_tab(&controller, Some(&root));
     tab.select();
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-context");
         }
@@ -880,7 +886,7 @@ fn overview(root: PathBuf, key: AgentKey) {
         overview.iter().any(|l| l.contains("list files")) && overview.iter().any(|l| l.contains("review code")),
         overview.join(" | "),
     );
-    helpers::after(DRAWN, move || {
+    when_activity_drawn(move || {
         if let Some(view) = ide_ui_activity::content() {
             view_picture(&view, "agent-tasks");
         }
@@ -918,7 +924,7 @@ fn work_lists(root: PathBuf, key: AgentKey) {
         tip == "Hintergrundprozesse: 0 laufend, 1 beendet" && enabled && !accent,
         format!("{tip:?}, enabled {enabled}, accent {accent}"),
     );
-    helpers::after(DRAWN, move || {
+    when_activity_drawn(move || {
         if let Some(view) = ide_ui_activity::content() {
             view_picture(&view, "agent-background-list");
         }

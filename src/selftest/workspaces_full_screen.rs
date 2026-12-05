@@ -13,8 +13,6 @@ use super::{check, finish, give_up, skip, snapshot};
 use crate::window::{WindowController, workspaces};
 
 const SCENARIO: &str = "workspaces-full-screen";
-/// How long full screen takes to settle before it can be left.
-const SETTLE: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn folder(name: &str) -> PathBuf {
     let root = helpers::make_project(name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(name));
@@ -98,16 +96,20 @@ fn enter(a: PathBuf, b: PathBuf) {
                     };
                     snapshot(&window, "workspaces-full-screen");
                     // AppKit takes a request to leave full screen only once the way into it has settled.
-                    helpers::after(SETTLE, move || {
-                        window.toggleFullScreen(None);
-                        let probe = a.clone();
-                        wait_until(
-                            move || window_of(&probe).is_some_and(|w| !in_full_screen(&w)),
-                            |left| {
-                                check("full screen ends again", left, "");
-                                finish(SCENARIO);
-                            },
-                        );
+                    let probe = window.clone();
+                    let filling = move || probe.screen().is_some_and(|screen| screen.frame() == probe.frame());
+                    wait_until(filling, move |_| {
+                        helpers::wait_drawn(&window.clone(), move || {
+                            window.toggleFullScreen(None);
+                            let probe = a.clone();
+                            wait_until(
+                                move || window_of(&probe).is_some_and(|w| !in_full_screen(&w)),
+                                |left| {
+                                    check("full screen ends again", left, "");
+                                    finish(SCENARIO);
+                                },
+                            );
+                        })
                     });
                 },
             );

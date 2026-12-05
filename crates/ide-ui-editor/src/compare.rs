@@ -29,7 +29,7 @@ pub(crate) struct Comparisons {
 
 /// Shows the differences between `disk`, the file's version, and `buffer`, the editor's text, in a tab of
 /// `workspace`, the one it showed before for `path` if there is one.
-pub(crate) fn show(workspace: &Workspace, path: &Path, disk: &str, buffer: &str) {
+pub(crate) fn show(cx: &crate::State, workspace: &Workspace, path: &Path, disk: &str, buffer: &str) {
     let mtm = workspace.mtm();
     let key = format!("compare:{}", path.display());
     if let Some(id) = workspace.tab_with_key(&key) {
@@ -56,8 +56,7 @@ pub(crate) fn show(workspace: &Workspace, path: &Path, disk: &str, buffer: &str)
         storage.setAttributedString(&styled(&merge::compare(disk, buffer, CONTEXT)));
     }
     {
-        let state = crate::state();
-        let mut shown = state.editor().comparisons.shown.borrow_mut();
+        let mut shown = cx.editor().comparisons.shown.borrow_mut();
         shown.retain(|(k, view)| *k != key && view.load().is_some());
         shown.push((key.clone(), Weak::from(&*text_view)));
     }

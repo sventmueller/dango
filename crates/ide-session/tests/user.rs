@@ -3,7 +3,7 @@
 //! into the running turn, the workspace's trust on the command line, a rewind at launch, and the typed failure of
 //! each path.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 

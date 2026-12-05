@@ -20,7 +20,7 @@ use crate::debug::probe::{self as debug, Command};
 use crate::window::{Panel, WindowController};
 
 const SCENARIO: &str = "debug";
-/// How long the inspector takes to fold, which the session's start waits out as a user's next step would.
+/// The longest the inspector may take to fold, which the session's start waits for as a user's next step would.
 const INSPECTOR_FOLD: Duration = Duration::from_millis(1500);
 
 /// The program the scripted adapter walks through, line by line.
@@ -383,8 +383,13 @@ fn inspector_seen(root: PathBuf, width: f64) {
         !controller.inspector_shown(),
         folded.map(|w| w.to_string()).unwrap_or_default(),
     );
-    let starting = root.clone();
-    super::helpers::after(INSPECTOR_FOLD, move || {
+    let (starting, folding) = (root.clone(), root.clone());
+    let (open, last) = (controller.inspector_width(), std::cell::Cell::new(f64::NAN));
+    let folded = move || {
+        let width = front(&folding).map_or(0.0, |c| c.inspector_width());
+        width < open - 1.0 && last.replace(width) == width
+    };
+    super::helpers::wait_within(INSPECTOR_FOLD, folded, move |_| {
         if let Some(controller) = front(&starting) {
             debug::start_fake(&controller, script(&starting));
         }
@@ -438,7 +443,7 @@ fn paused(root: PathBuf) {
             && enabled(&menu, t("Stopp")) == Some(true),
         format!("{:?} / {menu:?}", seen.controls),
     );
-    let activity = ide_ui_debug::activity(controller.handle());
+    let activity = ide_ui_debug::activity(controller.context().debug(), controller.handle());
     check(
         "the activity view lists the debug session with how it stands",
         activity

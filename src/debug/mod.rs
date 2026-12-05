@@ -24,7 +24,7 @@ pub(crate) use there::{runs_there, server_of};
 
 /// Puts the debugger of the window's folder in place, with the breakpoints and watches the project kept.
 pub(crate) fn attach(controller: &WindowController) {
-    ide_ui_debug::attach(controller.handle());
+    ide_ui_debug::attach(controller.context().debug(), controller.handle());
     if controller.shown_panel() == Some(crate::window::Panel::Debug) {
         shown(controller);
     }
@@ -32,14 +32,14 @@ pub(crate) fn attach(controller: &WindowController) {
 
 /// The window shows its Debug panel: the project's launch configurations are read the first time.
 pub(crate) fn shown(controller: &WindowController) {
-    if let Some(panel) = ide_ui_debug::of(controller.handle()) {
+    if let Some(panel) = ide_ui_debug::of(controller.context().debug(), controller.handle()) {
         panel.configure();
     }
 }
 
 /// The user trusts `root` now: its configurations are read and sessions may start.
-pub(crate) fn trust_changed(root: &Path) {
-    ide_ui_debug::trust_changed(root);
+pub(crate) fn trust_changed(cx: &crate::context::AppContext, root: &Path) {
+    ide_ui_debug::trust_changed(cx.debug(), root);
 }
 
 /// The window of `controller` closes: its sessions stop, a launched program with them, an attached one let go.
@@ -59,7 +59,7 @@ pub(crate) fn edited(editor: &EditorTextView, change: &ide_document::Change) {
 
 /// The document `id` of `controller`'s window closes; a console among them is forgotten.
 pub(crate) fn closing(controller: &WindowController, id: TabId) {
-    ide_ui_debug::closing(controller.handle(), id);
+    ide_ui_debug::closing(controller.context().debug(), controller.handle(), id);
 }
 
 /// A debug console as the layout keeps it, which comes back as the finished history of its session, only to read; no
@@ -79,12 +79,12 @@ impl ide_core::layout::Kind for KeptConsole {
 
 /// The name and history of the console in tab `id`, for the layout (Review C18).
 pub(crate) fn console_of_tab(controller: &WindowController, id: TabId) -> Option<(String, Vec<ConsoleLine>)> {
-    ide_ui_debug::console_of_tab(controller.handle(), id)
+    ide_ui_debug::console_of_tab(controller.context().debug(), controller.handle(), id)
 }
 
 /// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
 pub(crate) fn reopen_console(controller: &WindowController, title: &str, history: Vec<ConsoleLine>) -> bool {
-    ide_ui_debug::reopen_console(controller.handle(), title, history)
+    ide_ui_debug::reopen_console(controller.context().debug(), controller.handle(), title, history)
 }
 
 pub(crate) use editor::{forget_values, refresh_editors};

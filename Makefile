@@ -28,7 +28,7 @@ lint: ## The compiler against its pin, one version everywhere, formatting, the w
 	cargo xtask rules
 	cargo deny --frozen check --hide-inclusion-graph bans licenses sources
 	cargo clippy --locked --workspace --all-targets -- -D warnings
-	cargo clippy --locked --package ide-app --package ide-ui-activity --package ide-ui-agent --package ide-ui-browser --package ide-ui-debug --package ide-ui-editor --package ide-ui-export --package ide-ui-factory --package ide-ui-files --package ide-ui-git --package ide-ui-lsp --package ide-ui-preview --package ide-ui-remote --package ide-ui-terminal --package ide-ui-workspaces --package ide-git --package ide-session --all-targets --features ide-app/selftest,ide-ui-activity/selftest,ide-ui-agent/selftest,ide-ui-browser/selftest,ide-ui-debug/selftest,ide-ui-editor/selftest,ide-ui-export/selftest,ide-ui-factory/selftest,ide-ui-files/selftest,ide-ui-git/selftest,ide-git/selftest,ide-ui-lsp/selftest,ide-ui-preview/selftest,ide-ui-remote/selftest,ide-ui-terminal/selftest,ide-ui-workspaces/selftest,ide-session/selftest -- -D warnings
+	cargo clippy --locked --package ide-app --package ide-ui-activity --package ide-ui-agent --package ide-ui-browser --package ide-ui-ci --package ide-ui-containers --package ide-ui-debug --package ide-ui-editor --package ide-ui-export --package ide-ui-factory --package ide-leitstand --package ide-ui-files --package ide-ui-git --package ide-ui-lsp --package ide-ui-preview --package ide-ui-remote --package ide-ui-settings --package ide-ui-terminal --package ide-ui-tests --package ide-ui-workspaces --package ide-git --package ide-session --all-targets --features ide-app/selftest,ide-ui-activity/selftest,ide-ui-agent/selftest,ide-ui-browser/selftest,ide-ui-ci/selftest,ide-ui-containers/selftest,ide-ui-debug/selftest,ide-ui-editor/selftest,ide-ui-export/selftest,ide-ui-factory/selftest,ide-leitstand/selftest,ide-ui-files/selftest,ide-ui-git/selftest,ide-ui-lsp/selftest,ide-ui-preview/selftest,ide-ui-remote/selftest,ide-ui-settings/selftest,ide-ui-terminal/selftest,ide-ui-tests/selftest,ide-ui-workspaces/selftest,ide-git/selftest,ide-session/selftest -- -D warnings
 	cargo clippy --locked --package ide-lsp --package ide-git --package ide-agent --package ide-predict --package ide-dap --package ide-thread --package ide-project --package ide-mirror --all-targets --features ide-mirror/fuzzing,ide-project/fuzzing,ide-lsp/fuzzing,ide-git/fuzzing,ide-agent/fuzzing,ide-predict/fuzzing,ide-dap/fuzzing,ide-thread/fuzzing -- -D warnings
 
 check: sweep lint ## sweep and lint, then the tests of the crates changed since the upstream branch and of those that depend on them, ALL=1 every test, and cargo check of Tapa's workspace in ../tapa, which builds the shared crates from here (G11); needs no keychain, no window and no network
@@ -46,6 +46,12 @@ perf: ## Timing and memory budgets (E25) in a release build and the agent-perf, 
 	cargo test --release -p ide-document -- --ignored --nocapture budget
 	cargo test --release -p ide-vim -- --ignored --nocapture ten_megabyte
 	cargo test --release -p ide-claude --test memory -- --ignored --nocapture
+	cargo test --release -p ide-core --lib -- --ignored --nocapture signpost::tests::budget
+	cargo test --release -p ide-suggest -- --ignored --nocapture budget_
+	cargo test --release -p ide-terminal --lib -- --ignored --nocapture gather::tests::budget
+	cargo test --release -p ide-thread --lib -- --ignored --nocapture tests::budget
+	cargo test --release -p ide-ui-terminal --lib -- --ignored --nocapture shell::tests::budget
+	cargo test --release -p ide-mirror --lib -- --ignored --nocapture round::tests::budget
 	cargo xtask selftest agent-perf memory memory-large-file snappy-typing
 	cargo xtask perf-compare
 

@@ -4,6 +4,7 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use ide_git::{Change, CommitId, DiffSource, FileDiff, FileState, LineKind};
 use objc2::rc::{Retained, Weak};
@@ -13,7 +14,7 @@ use objc2_app_kit::{
     NSControl, NSControlTextEditingDelegate, NSPasteboard, NSPasteboardTypeString, NSTableColumn, NSTableRowView,
     NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSView,
 };
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
 use super::diff_view::{self, Row, Ui};
@@ -68,6 +69,8 @@ pub(crate) struct DiffIvars {
     commit: Option<Fixed>,
     ui: OnceCell<Ui>,
     state: RefCell<State>,
+    /// The Git panels and diff tabs of the app.
+    shared: std::rc::Weak<crate::State>,
 }
 
 define_class!(
@@ -229,6 +232,7 @@ pub(crate) fn key(path: &Path, staged: bool) -> String {
 /// Shows the diff of `path`, relative to `repo_root`, in its tab, opening one if there is none; `preview` opens it
 /// in the workspace's preview tab and leaves an open tab as it is, else an open preview tab is kept.
 pub(crate) fn show(
+    shared: &Rc<crate::State>,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     path: &Path,
@@ -245,6 +249,7 @@ pub(crate) fn show(
     };
     let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
+        shared,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -272,6 +277,7 @@ pub(crate) fn since_key(tree: &Path, path: &Path) -> String {
 /// Shows what the thread `title` changed in `path` of its worktree at `tree` since `base`, like [`show`].
 #[cfg(feature = "worktrees")]
 pub(crate) fn show_since(
+    shared: &Rc<crate::State>,
     controller: &(impl AsWorkspace + ?Sized),
     tree: &Path,
     path: &Path,
@@ -290,6 +296,7 @@ pub(crate) fn show_since(
     let window_root = window_root.canonicalize().unwrap_or(window_root);
     let since = Fixed::Since(RefCell::new(base.clone()), title.to_string());
     let tab = DiffTab::new(
+        shared,
         controller,
         window_root,
         tree.to_path_buf(),
@@ -310,6 +317,7 @@ pub(crate) fn commit_key(hash: &CommitId, path: &Path) -> String {
 
 /// Shows what the commit `hash` changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_commit(
+    shared: &Rc<crate::State>,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -326,6 +334,7 @@ pub(crate) fn show_commit(
     };
     let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
+        shared,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -347,6 +356,7 @@ pub(crate) fn stash_key(hash: &CommitId, path: &Path) -> String {
 
 /// Shows what the stash entry `hash`, called `name`, changed in `path`, relative to `repo_root`, like [`show`].
 pub(crate) fn show_stash(
+    shared: &Rc<crate::State>,
     controller: &(impl AsWorkspace + ?Sized),
     repo_root: &Path,
     hash: &CommitId,
@@ -364,6 +374,7 @@ pub(crate) fn show_stash(
     };
     let window_root = window_root.canonicalize().unwrap_or(window_root);
     let tab = DiffTab::new(
+        shared,
         controller,
         window_root,
         repo_root.to_path_buf(),
@@ -401,6 +412,7 @@ fn select_open(controller: &Workspace, key: &str, preview: bool) -> bool {
 
 impl DiffTab {
     fn new(
+        shared: &Rc<crate::State>,
         controller: &Workspace,
         window_root: PathBuf,
         repo_root: PathBuf,
@@ -409,9 +421,8 @@ impl DiffTab {
         commit: Option<Fixed>,
     ) -> Retained<DiffTab> {
         let mtm: MainThreadMarker = controller.mtm();
-        let open = crate::host::state();
         let ivars = DiffIvars {
-            id: open.diff_tabs.next_id(),
+            id: shared.diff_tabs.next_id(),
             controller: *controller,
             window_root,
             repo_root,
@@ -420,8 +431,9 @@ impl DiffTab {
             commit,
             ui: OnceCell::new(),
             state: RefCell::new(State::default()),
+            shared: Rc::downgrade(shared),
         };
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         let tab: Retained<DiffTab> =
             unsafe { msg_send![super(DiffTab::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
@@ -435,7 +447,7 @@ impl DiffTab {
             None => t("Nicht vorgemerkte Änderungen").to_string(),
         };
         let _ = ivars.ui.set(Ui::new(mtm, &tab, &ivars.path, &side));
-        open.diff_tabs.insert(ivars.id, Weak::from(&*tab));
+        shared.diff_tabs.insert(ivars.id, Weak::from(&*tab));
         tab
     }
 
@@ -580,7 +592,10 @@ impl DiffTab {
             None => self.ui().show_message(Some(t("Git ist unerwartet abgebrochen."))),
         }
         self.reload();
-        for panel in super::panel::for_root(&self.ivars().window_root) {
+        let Some(shared) = self.ivars().shared.upgrade() else {
+            return;
+        };
+        for panel in shared.panels.for_root(&self.ivars().window_root) {
             panel.start_refresh();
         }
     }

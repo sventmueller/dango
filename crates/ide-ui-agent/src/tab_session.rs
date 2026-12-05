@@ -150,6 +150,10 @@ impl Launcher {
                     LaunchError::NotFound(_) => Problem::NotFound,
                     LaunchError::Start(why) => Problem::Start(why),
                     LaunchError::Untrusted(why) => Problem::Untrusted(why),
+                    #[expect(
+                        clippy::allow_attributes,
+                        reason = "only ide-session's feature `orders`, which this crate cannot name, makes it reachable"
+                    )]
                     #[allow(unreachable_patterns, reason = "a work order's launch fails in more ways")]
                     other => Problem::Start(other.to_string()),
                 };

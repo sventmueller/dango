@@ -2,7 +2,6 @@
 //! and in its document a passage selected with the keyboard takes its comment with ⌥⌘K.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use objc2::Message;
 use objc2::rc::Retained;
@@ -11,12 +10,10 @@ use objc2_app_kit::{NSEventModifierFlags, NSView, NSWindow};
 use super::super::agent_plan::start_frames;
 use super::{keys, window_of};
 use crate::selftest::check;
-use crate::selftest::helpers::after;
+use crate::selftest::helpers::{wait_until, wait_windows_drawn};
 use ide_ui_agent::plan;
 use ide_ui_agent::{AgentKey, AgentTab};
 
-/// How long the timeline takes to build a card it was just fed, which it tells nothing about.
-const SETTLE: Duration = Duration::from_millis(600);
 const WHOLE: &str = "Whole plan by keyboard";
 const PASSAGE: &str = "Passage by keyboard";
 const CARD: &str = "Card passage by keyboard";
@@ -31,7 +28,7 @@ pub(crate) fn start(root: PathBuf, then: fn(PathBuf)) {
     tab.probe().feed(&start_frames());
     tab.timeline().scroll_to_end();
     let key = tab.key;
-    after(SETTLE, move || whole(root, key, then));
+    wait_windows_drawn(move || whole(root, key, then));
 }
 
 fn tab_of(key: AgentKey) -> Option<std::rc::Rc<AgentTab>> {
@@ -82,7 +79,7 @@ fn whole(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {
         format!("to {went}; {notes:?}"),
     );
     let Some(id) = id else { return then(root) };
-    after(SETTLE, move || in_card(root, key, id, then));
+    wait_windows_drawn(move || in_card(root, key, id, then));
 }
 
 /// The view with the focus, if it is `view`.
@@ -134,7 +131,16 @@ fn in_card(root: PathBuf, key: AgentKey, id: u64, then: fn(PathBuf)) {
         format!("{selected} characters selected, to {went}; {notes:?}"),
     );
     tab.probe().open_plan(id);
-    after(SETTLE, move || passage(root, key, id, then));
+    let probe = root.clone();
+    wait_until(
+        move || {
+            window_of(&probe)
+                .and_then(|c| c.window())
+                .zip(plan::text_of(key, id))
+                .is_some_and(|(window, text)| has_focus(&window, &text))
+        },
+        move |_| passage(root, key, id, then),
+    );
 }
 
 /// In the plan's document, ⇧⌥→ twice selects the first words and ⌥⌘K comments on them.

@@ -19,7 +19,7 @@ use objc2_app_kit::{
 use objc2_foundation::NSRange;
 use splat_i18n::t;
 
-use super::helpers::wait_until;
+use super::helpers::{next_turn, stays, wait_drawn, wait_until};
 use super::{check, give_up, helpers, snapshot};
 use crate::util::{constant, main_on_run_loop};
 use crate::window::{self, WindowController};
@@ -34,10 +34,6 @@ const SLOW: Duration = Duration::from_millis(1500);
 const QUICK: Duration = Duration::from_millis(200);
 
 const PROJECT: &str = "dictation-project";
-/// How long a changed field or window takes to draw before its picture, which it does without a state to wait for.
-const DRAW: Duration = Duration::from_millis(300);
-/// How long the recording Esc ended takes to wind down, which the field no longer shows.
-const WIND_DOWN: Duration = Duration::from_millis(600);
 /// How long the dropped transcription would take to arrive, with a margin.
 const DROPPED_TEXT: Duration = SLOW.saturating_add(Duration::from_millis(800));
 
@@ -155,7 +151,10 @@ fn editor_listening(ok: bool, target: Target) {
         ok && seen.line == t("Höre zu …") && seen.label == t("Diktat beenden") && seen.value == seen.line,
         format!("{seen:?}"),
     );
-    helpers::after(DRAW, move || {
+    let Some(window) = controller().and_then(|c| c.window()) else {
+        return give_up(SCENARIO, "the editor's window shows");
+    };
+    wait_drawn(&window, move || {
         picture("dictation-editor-listening");
         if let Some(window) = controller().and_then(|c| c.window()) {
             window.makeFirstResponder(None);
@@ -273,7 +272,8 @@ fn escape_recording(target: Target, key: AgentKey) {
                 ok && !seen.recording && seen.line.is_empty(),
                 format!("{seen:?}"),
             );
-            helpers::after(WIND_DOWN, move || escape_transcription(target, key));
+            // A microphone still closing makes the next start wait and retry until it is free.
+            next_turn(move || escape_transcription(target, key));
         },
     );
 }
@@ -295,18 +295,25 @@ fn escape_transcription(target: Target, key: AgentKey) {
                 move || dictation::seen(target).transcribing,
                 move |_| {
                     escape();
-                    helpers::after(DROPPED_TEXT, move || {
-                        let text = super::agent::tab_of(key)
+                    let composer = move || {
+                        super::agent::tab_of(key)
                             .map(|t| t.probe().composer_text())
-                            .unwrap_or_default();
-                        let seen = dictation::seen(target);
-                        check(
-                            "Esc while it transcribes drops the text",
-                            text == "Bitte prüfe das" && !seen.transcribing,
-                            format!("{text:?}, {seen:?}"),
-                        );
-                        failure();
-                    });
+                            .unwrap_or_default()
+                    };
+                    stays(
+                        DROPPED_TEXT,
+                        move || composer() == "Bitte prüfe das",
+                        move |_| {
+                            let text = composer();
+                            let seen = dictation::seen(target);
+                            check(
+                                "Esc while it transcribes drops the text",
+                                text == "Bitte prüfe das" && !seen.transcribing,
+                                format!("{text:?}, {seen:?}"),
+                            );
+                            failure();
+                        },
+                    );
                 },
             );
         },
@@ -358,25 +365,25 @@ fn settings() {
     if let Some(controller) = controller() {
         super::agent::appearance(&controller, constant!(objc2_app_kit::NSAppearanceNameAqua));
     }
-    crate::settings::show_dictation(mtm);
-    let expected = || crate::settings::dictation_keys() == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"];
+    ide_ui_settings::selftest::show_dictation(mtm);
+    let expected = || ide_ui_settings::selftest::dictation_keys() == ["OpenAI: im Schlüsselbund", "Groq: in Lowspeak"];
     wait_until(expected, |ok| {
         check(
             "the settings tell the key taken over from the one Lowspeak still keeps",
             ok,
-            crate::settings::dictation_keys().join(" | "),
+            ide_ui_settings::selftest::dictation_keys().join(" | "),
         );
         settings_pictures();
     });
 }
 
 fn settings_pictures() {
-    helpers::wait_for(crate::settings::window, move |window| {
+    helpers::wait_for(ide_ui_settings::selftest::window, move |window| {
         if let Some(window) = window {
             snapshot(&window, "dictation-settings");
             window.setAppearance(NSAppearance::appearanceNamed(constant!(NSAppearanceNameDarkAqua)).as_deref());
-            helpers::after(DRAW, move || {
-                if let Some(window) = crate::settings::window() {
+            wait_drawn(&window, move || {
+                if let Some(window) = ide_ui_settings::selftest::window() {
                     snapshot(&window, "dictation-settings-dark");
                 }
                 super::dictation_failures::settings_buttons();

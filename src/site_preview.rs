@@ -69,11 +69,18 @@ pub(crate) fn open(controller: &WindowController, page: &Path) {
             .file_name()
             .map_or_else(|| t("Browser").to_string(), |name| name.to_string_lossy().into_owned());
         let page = page.to_path_buf();
-        ide_ui_browser::open_restored_page(mtm, window, &title, &waiting_url(&page), move |load| {
-            if let Some((url, port, secret)) = serve(&AppContext::get(mtm), &root, &page) {
-                with_cookie(mtm, port, &secret, move || load(&url));
-            }
-        });
+        ide_ui_browser::open_restored_page(
+            controller.context().browser(),
+            mtm,
+            window,
+            &title,
+            &waiting_url(&page),
+            move |load| {
+                if let Some((url, port, secret)) = serve(&AppContext::get(mtm), &root, &page) {
+                    with_cookie(mtm, port, &secret, move || load(&url));
+                }
+            },
+        );
         return;
     }
     let Some((url, port, secret)) = serve(controller.context(), &root, page) else {
@@ -182,7 +189,7 @@ pub(crate) fn files_changed(mtm: MainThreadMarker, root: &Path, files: &[PathBuf
         }
         for controller in cx.windows().all() {
             for origin in &origins {
-                ide_ui_browser::reload_matching(controller.handle().id(), origin);
+                ide_ui_browser::reload_matching(cx.browser(), controller.handle().id(), origin);
             }
         }
     });
@@ -201,7 +208,7 @@ fn sweep_later(cx: &AppContext) {
             .windows()
             .all()
             .iter()
-            .flat_map(|controller| ide_ui_browser::urls(controller.handle().id()))
+            .flat_map(|controller| ide_ui_browser::urls(cx.browser(), controller.handle().id()))
             .collect();
         cx.site_previews()
             .sites

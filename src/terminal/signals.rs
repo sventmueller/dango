@@ -57,7 +57,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
     }
     if posted {
         let look = look(cx, notification);
-        let back = cx.leitstand().back();
+        let back = cx.back();
         let refused = identifier.clone();
         notify::post_with(&identifier, &message, &look, move || {
             let (back, identifier) = (back.clone(), refused.clone());
@@ -67,7 +67,7 @@ pub(super) fn asked(cx: &AppContext, view: u64, notification: &Notification) {
         });
     }
     if let Some(ms) = notification.expire_ms {
-        let back = cx.leitstand().back();
+        let back = cx.back();
         let expired = identifier.clone();
         ide_ui_common::util::main_after(Duration::from_millis(u64::from(ms)), move || {
             back.with(|cx| close_shown(cx, &expired));
@@ -115,7 +115,7 @@ fn close_shown(cx: &AppContext, identifier: &str) {
 /// and those macOS still shows.
 pub(super) fn alive(cx: &AppContext, view: u64, query: String) {
     let dotted: Vec<String> = cx.terminals().asks().dotted(view);
-    let back = cx.leitstand().back();
+    let back = cx.back();
     notify::delivered(move |delivered| {
         let ids: Vec<String> = dotted
             .iter()
@@ -283,7 +283,7 @@ fn text(notification: &Notification, heading: &str) -> String {
 /// Has a click on a terminal's notification, one of its buttons or its dismissal reach the terminal, and notifications
 /// show while the app is in front; called once as the app launches, as macOS asks the delegate before it shows one.
 pub(crate) fn follow_clicks(cx: &AppContext) {
-    let back = cx.leitstand().back();
+    let back = cx.back();
     cx.terminals().keep_clicks(move || {
         notify::follow_clicks(move |identifier, response| {
             let Some(view) = asked::view_of(&identifier) else {

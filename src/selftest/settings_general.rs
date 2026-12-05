@@ -30,7 +30,7 @@ pub(crate) fn run() {
     let before = std::fs::read(&file).ok();
     let _ = std::fs::create_dir_all(ide_core::paths::data_dir());
     let _ = std::fs::write(&file, DAMAGED);
-    crate::settings::show(&crate::context::app(), mtm);
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
     damaged(before);
     wait_until(|| general_view().is_some(), |_| general());
 }
@@ -83,7 +83,7 @@ fn general_view() -> Option<Retained<NSView>> {
 
 /// The view of the settings window's tab at `index`.
 fn tab_view(index: isize) -> Option<Retained<NSView>> {
-    let window = crate::settings::window()?;
+    let window = ide_ui_settings::selftest::window()?;
     let tabs = window.contentViewController()?.downcast::<NSTabViewController>().ok()?;
     let mtm = window.mtm();
     tabs.tabViewItems()
@@ -176,9 +176,9 @@ fn general() {
         wrong.join("; "),
     );
     workspaces_switch(&view);
-    let wrong = tab_view(crate::settings::TERMINAL_TAB).map_or_else(
+    let wrong = tab_view(ide_ui_settings::selftest::TERMINAL_TAB).map_or_else(
         || vec!["no Terminal tab".to_string()],
-        |terminal| stored_as_shown(&terminal, crate::settings::terminal_switches()),
+        |terminal| stored_as_shown(&terminal, ide_ui_settings::selftest::terminal_switches()),
     );
     check(
         "each switch of the Terminal tab, ⌥ as Meta among them, stores what it shows, on and off",
@@ -187,7 +187,7 @@ fn general() {
     );
     font_and_engine(&view);
     wait_until(
-        || crate::settings::window().is_some_and(|w| w.isVisible()),
+        || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
         |_| agents(),
     );
 }
@@ -266,7 +266,7 @@ fn collect_labels(view: &NSView, out: &mut Vec<String>) {
 
 /// Whether the settings window's content is as large as the page in front asks.
 fn fits() -> (bool, String) {
-    let Some(window) = crate::settings::window() else {
+    let Some(window) = ide_ui_settings::selftest::window() else {
         return (false, "no window".into());
     };
     let page = window
@@ -286,14 +286,14 @@ fn fits() -> (bool, String) {
 
 fn agents() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_agents(mtm);
-    crate::settings::agents_changed(&crate::context::app());
-    let listed = || fits().0 && !crate::settings::agents_lines().is_empty();
+    ide_ui_settings::selftest::show_agents(mtm);
+    ide_ui_settings::agents_changed(crate::context::app().settings());
+    let listed = || fits().0 && !ide_ui_settings::selftest::agents_lines().is_empty();
     wait_until(listed, |_| {
         let (same, detail) = fits();
         check(
             "the agents changing while their tab is open list them again, in a window as large as the list",
-            same && !crate::settings::agents_lines().is_empty(),
+            same && !ide_ui_settings::selftest::agents_lines().is_empty(),
             detail,
         );
         let entry = "git.settings-general.example=gitlab";
@@ -301,9 +301,9 @@ fn agents() {
         let mut hosts = settings.get(&crate::ci_panel::CI_HOSTS);
         hosts.push(entry.to_string());
         let stored = settings.set(&crate::ci_panel::CI_HOSTS, &hosts).is_ok();
-        crate::settings::ci_changed(&crate::context::app());
-        let rows = crate::settings::ci_tab()
-            .map(|owner| crate::settings::ci_selftest::rows(&owner, crate::settings::CiList::Hosts))
+        ide_ui_settings::ci_changed(crate::context::app().settings());
+        let rows = ide_ui_settings::selftest::ci_tab()
+            .map(|owner| ide_ui_settings::selftest::ci_selftest::rows(&owner, ide_ui_settings::selftest::CiList::Hosts))
             .unwrap_or_default();
         check(
             "a change of the CI settings from elsewhere shows in the open window's CI tab",

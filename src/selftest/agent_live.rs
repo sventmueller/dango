@@ -7,7 +7,7 @@ use std::time::Duration;
 use ide_thread::{Filter, ThreadIndex};
 use splat_i18n::t;
 
-use super::agent::{DRAWN, controller_of, picture, tab_of};
+use super::agent::{controller_of, picture, tab_of, when_drawn};
 use super::{check, finish, give_up, give_up_saying, helpers};
 use ide_ui_agent::{AgentKey, AgentTab};
 
@@ -92,7 +92,7 @@ fn live_turn(root: PathBuf, key: AgentKey, done: bool) {
         seen.remote.as_deref() == Some(t("Remote Control: auf dem Handy oder auf claude.ai weiterarbeiten")),
         format!("{:?}", seen.remote),
     );
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-live");
         }
@@ -197,7 +197,7 @@ fn live_rewound(root: &Path, tab: &AgentTab, original: &str) {
         kept.join(" | "),
     );
     let root = root.to_path_buf();
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-live-rewind");
             ide_ui_agent::workspace_closed(&controller);

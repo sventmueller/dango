@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 use ide_process::{Ending, ProcessId};
 use serde_json::{Value, json};
 
-use super::{Event, Inner, start};
+use super::{Event, Inner, Session, Shared, Sink, start};
+use crate::connection::Connection;
 use crate::error::Error;
 use crate::ownership;
+use crate::types::SessionId;
 use crate::types::{End, EndReason, Request, StartMethod, State};
 
 /// How long each step of stopping may take before the next, harder one: `terminate`, `disconnect`, the signals.
@@ -268,35 +270,92 @@ pub(super) fn fail(inner: &Arc<Inner>, error: &Error) {
 
 /// Ends the session once with `reason`; a launched program that is still there goes with its group.
 pub(super) fn finish(inner: &Arc<Inner>, reason: EndReason) {
-    let (end, connection, program) = {
+    let closing = {
         let mut shared = inner.lock();
         if matches!(shared.state, State::Ended(_)) {
             return;
         }
-        let end = End {
-            reason,
-            exit_code: shared.exit_code,
-        };
-        shared.state = State::Ended(end.clone());
-        // A program on a server has a number of that machine, which no signal of this Mac may reach; the guard there
-        // ends it with the adapter (E216).
-        let owned = inner.config.request == Request::Launch
-            && inner.there.is_none()
-            && !shared.in_terminal
-            && shared
-                .program
-                .as_ref()
-                .is_some_and(|p| p.start.is_none_or(|start| start == StartMethod::Launch));
-        let program = owned.then(|| shared.program.as_ref().and_then(|p| p.pid)).flatten();
-        drop(shared.there_input.take());
-        (end, shared.connection.take(), program)
+        close(inner, &mut shared, reason)
     };
     inner.changed.notify_all();
-    if let Some(connection) = connection {
-        connection.close();
-    }
-    if let Some(pid) = program {
-        ownership::end_program(pid, GRACE);
-    }
-    inner.emit(Event::Ended(end));
+    closing.run(&inner.sink, inner.id);
 }
+
+/// What is left to do of an end once the session's lock is released.
+pub(super) struct Closing {
+    end: End,
+    connection: Option<Arc<Connection>>,
+    program: Option<u32>,
+    /// The adapter and the child sessions, which only the end after a repair still has to stop.
+    adapter: Option<ProcessId>,
+    children: Vec<Session>,
+}
+
+impl Closing {
+    fn run(self, sink: &Sink, id: SessionId) {
+        if let Some(connection) = self.connection {
+            connection.close();
+        }
+        if let Some(pid) = self.program {
+            ownership::end_program(pid, GRACE);
+        }
+        crate::connection::contained(|| sink(id, Event::Ended(self.end)));
+    }
+}
+
+/// Marks the session ended with `reason`, under its lock.
+fn close(inner: &Inner, shared: &mut Shared, reason: EndReason) -> Closing {
+    let end = End {
+        reason,
+        exit_code: shared.exit_code,
+    };
+    shared.state = State::Ended(end.clone());
+    // A program on a server has a number of that machine, which no signal of this Mac may reach; the guard there
+    // ends it with the adapter (E216).
+    let owned = inner.config.request == Request::Launch
+        && inner.there.is_none()
+        && !shared.in_terminal
+        && shared
+            .program
+            .as_ref()
+            .is_some_and(|p| p.start.is_none_or(|start| start == StartMethod::Launch));
+    let program = owned.then(|| shared.program.as_ref().and_then(|p| p.pid)).flatten();
+    drop(shared.there_input.take());
+    Closing {
+        end,
+        connection: shared.connection.take(),
+        program,
+        adapter: None,
+        children: Vec::new(),
+    }
+}
+
+/// Ends a session whose state a panic left halfway through a change, under its lock: nothing more is asked of it,
+/// and what follows the end runs on a thread of its own once the lock is free.
+pub(super) fn end_repaired(inner: &Inner, shared: &mut Shared) {
+    if matches!(shared.state, State::Ended(_)) {
+        return;
+    }
+    let reason = EndReason::Failed("the debug session broke off after an internal error".into());
+    let mut closing = close(inner, shared, reason);
+    closing.adapter = shared.adapter;
+    closing.children = shared.children.clone();
+    inner.changed.notify_all();
+    let (sink, id, supervisor) = (inner.sink.clone(), inner.id, inner.supervisor.clone());
+    let started = ide_core::thread::detach("dap-repaired", move || {
+        for child in &closing.children {
+            child.stop();
+        }
+        if let Some(adapter) = closing.adapter {
+            supervisor.stop(adapter, GRACE);
+        }
+        closing.run(&sink, id);
+    });
+    if let Err(unstarted) = started {
+        ide_core::diag::report("ending a broken debug session", &unstarted.error);
+    }
+}
+
+#[cfg(test)]
+#[path = "stop_tests.rs"]
+mod tests;

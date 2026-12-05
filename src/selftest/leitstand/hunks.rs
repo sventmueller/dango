@@ -86,7 +86,7 @@ fn start(root: PathBuf) {
         criteria: "- README.md is changed\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let opened = Rc::new(Cell::new(None::<usize>));
@@ -164,7 +164,7 @@ fn reject_stale(root: PathBuf, id: OrderId, hunk: ide_factory::HunkId) {
         fingerprint,
         rejected: vec![hunk],
     };
-    cx.leitstand().command(&cx, &root, command);
+    cx.leitstand().command(&*cx, &root, command);
     let probe = (root.clone(), id.clone());
     wait_within(
         STATIONS,
@@ -190,7 +190,7 @@ fn reject_stale(root: PathBuf, id: OrderId, hunk: ide_factory::HunkId) {
                 format!("{kept:?}"),
             );
             let cx = crate::context::app();
-            cx.leitstand().command(&cx, &root, Command::Abort(id));
+            cx.leitstand().command(&*cx, &root, Command::Abort(id));
             cx.leitstand().use_script(None);
             cx.leitstand().use_agents(None);
             finish(SCENARIO);

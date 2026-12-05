@@ -20,7 +20,7 @@ use objc2_app_kit::{
     NSAccessibility, NSEvent, NSScrollView, NSTableColumn, NSTableView, NSTableViewSelectionHighlightStyle,
     NSTableViewStyle, NSView,
 };
-use objc2_foundation::{NSIndexSet, NSNotificationCenter, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSIndexSet, NSNotificationCenter, NSObjectProtocol, NSSize};
 use splat_i18n::t;
 
 use super::cards::{self, Inputs, Live, Part};
@@ -71,7 +71,7 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), viewDidEndLiveResize] };
             guarded((), || {
-                if let Some(tab) = super::get(self.ivars().key) {
+                if let Some(tab) = self.tab() {
                     tab.timeline().width_changed();
                 }
             });
@@ -80,7 +80,7 @@ define_class!(
         #[unsafe(method(cancelOperation:))]
         fn cancel_operation(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(tab) = super::get(self.ivars().key)
+                if let Some(tab) = self.tab()
                     && super::stop::stop_key_pressed(self.mtm())
                 {
                     tab.stop_turn(super::Stop::Key);
@@ -93,7 +93,7 @@ define_class!(
         #[unsafe(method_id(nextValidKeyView))]
         fn next_valid_key_view(&self) -> Option<Retained<NSView>> {
             let plan = guarded(None, || {
-                let tab = super::get(self.ivars().key)?;
+                let tab = self.tab()?;
                 let text = tab.timeline().plan_text_of_row(self.selectedRow())?;
                 let view: Retained<NSView> = Retained::into_super(Retained::into_super(text));
                 (view.window().is_some() && !view.isHiddenOrHasHiddenAncestor()).then_some(view)
@@ -109,7 +109,7 @@ define_class!(
                     return false;
                 }
                 let row = self.selectedRow();
-                let tab = super::get(self.ivars().key);
+                let tab = self.tab();
                 tab.is_some_and(|tab| tab.timeline().toggle_row(row))
             });
             if !handled {
@@ -125,6 +125,12 @@ impl TimelineTable {
     pub(crate) fn following_key_view(&self) -> Option<Retained<NSView>> {
         // SAFETY: The superclass's implementation, which takes nothing and returns a view or nil.
         unsafe { msg_send![super(self), nextValidKeyView] }
+    }
+
+    /// The open tab the table shows the timeline of.
+    fn tab(&self) -> Option<std::rc::Rc<super::tab::AgentTab>> {
+        let tab = self.ivars().tab.borrow().upgrade()?;
+        tab.agents()?.tab(self.ivars().key)
     }
 
     /// Hands the table its tab, once the tab is made.
@@ -154,6 +160,14 @@ struct Session {
     backgrounds: bool,
 }
 
+/// The figures the cards show as formulas or diagrams.
+struct UsedFigures {
+    /// The figures the answers of every tab share, which a card records those it uses in.
+    shared: Rc<crate::figures::Figures>,
+    /// The figures each entry's card waits for.
+    by_entry: RefCell<HashMap<EntryId, Vec<splat_render::js::Key>>>,
+}
+
 pub struct Timeline {
     mtm: MainThreadMarker,
     key: AgentKey,
@@ -164,7 +178,7 @@ pub struct Timeline {
     thread: RefCell<Arc<Thread>>,
     rows: RefCell<Vec<EntryId>>,
     pub(super) positions: RefCell<HashMap<EntryId, usize>>,
-    figures: RefCell<HashMap<EntryId, Vec<splat_render::js::Key>>>,
+    figures: UsedFigures,
     /// Whether a turn of deferred work, the height corrections and the cards built ahead, is asked for.
     deferred: Cell<bool>,
     prefetch_due: Cell<bool>,
@@ -211,8 +225,9 @@ impl Timeline {
         thread: Arc<Thread>,
         cwd: PathBuf,
         backgrounds: bool,
+        answers: Rc<crate::figures::Figures>,
     ) -> Timeline {
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         let this = TimelineTable::alloc(mtm).set_ivars(TableIvars {
             key,
             tab: RefCell::new(std::rc::Weak::new()),
@@ -234,12 +249,7 @@ impl Timeline {
             objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
         );
         table.setAccessibilityLabel(Some(&ns(t("Verlauf der Sitzung"))));
-        // SAFETY: The table holds its data source and delegate weakly; the tab keeps the target alive as long as the
-        // table.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(target)));
-            table.setDelegate(Some(ProtocolObject::from_ref(target)));
-        }
+        ide_ui_common::util::set_table_source(&table, target);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
@@ -263,7 +273,10 @@ impl Timeline {
             thread: RefCell::new(thread),
             rows: RefCell::new(rows),
             positions: RefCell::new(positions),
-            figures: RefCell::new(HashMap::new()),
+            figures: UsedFigures {
+                shared: answers,
+                by_entry: RefCell::new(HashMap::new()),
+            },
             deferred: Cell::new(false),
             prefetch_due: Cell::new(false),
             prefetching: Cell::new(false),

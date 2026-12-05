@@ -127,13 +127,14 @@ pub trait Host {
         view: Retained<NSView>,
     ) -> Option<TabId> {
         let workspace = Workspace::new(workspace);
-        let replaced = crate::opening::take_preview(&workspace);
+        let cx = self.state();
+        let replaced = crate::opening::take_preview(&cx, &workspace);
         let added = workspace.add_tab(self.style().tab, key.clone(), title, view);
         if let Some(old) = replaced {
             workspace.close_tab(old);
         }
         if let (Some(added), Some(key)) = (added, key) {
-            self.state().previews.borrow_mut().insert(workspace.id(), (added, key));
+            cx.previews.borrow_mut().insert(workspace.id(), (added, key));
         }
         added
     }

@@ -15,7 +15,7 @@ use ide_ui_remote::{Host, Passwords, Read, Remote, Remotes};
 use objc2::rc::Retained;
 use objc2::{DowncastTarget, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSBackingStoreType, NSButton, NSTextField, NSView, NSWindow, NSWindowStyleMask};
-use objc2_foundation::{NSDate, NSPoint, NSRect, NSRunLoop, NSSize};
+use objc2_foundation::{NSDate, NSRunLoop};
 
 pub(crate) struct Stub;
 
@@ -126,7 +126,7 @@ pub(crate) fn set_window(window: Option<&Retained<NSWindow>>) {
 }
 
 pub(crate) fn window(mtm: MainThreadMarker) -> Retained<NSWindow> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     // SAFETY: A plain titled window, kept by the test for as long as it runs.
     let window = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(

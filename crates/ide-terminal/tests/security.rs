@@ -1,8 +1,6 @@
 //! What keeps a session's secrets in it: the password prompt that turns on secure keyboard entry (F60).
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
-
-#[allow(
+#[expect(
     dead_code,
     reason = "the harness is shared with the session tests, which use the rest of it"
 )]

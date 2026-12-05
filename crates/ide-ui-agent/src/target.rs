@@ -18,6 +18,8 @@ use ide_ui_common::util::guarded;
 
 pub(crate) struct TargetIvars {
     key: AgentKey,
+    /// The state that holds the agent tabs.
+    agents: std::rc::Weak<crate::State>,
 }
 
 /// The tag of the control or menu item that sent an action.
@@ -135,7 +137,11 @@ define_class!(
 
         #[unsafe(method(ideAgentPlanCancel:))]
         fn plan_cancel(&self, _sender: Option<&AnyObject>) {
-            guarded((), super::plan::close_comment);
+            guarded((), || {
+                if let Some(state) = self.ivars().agents.upgrade() {
+                    super::plan::close_comment(&state);
+                }
+            });
         }
 
         #[unsafe(method(ideAgentPlanComment:))]
@@ -352,15 +358,22 @@ define_class!(
 );
 
 impl AgentTarget {
-    pub(crate) fn new(mtm: MainThreadMarker, key: AgentKey) -> Retained<AgentTarget> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { key });
+    pub(crate) fn new(
+        mtm: MainThreadMarker,
+        key: AgentKey,
+        agents: &std::rc::Rc<crate::State>,
+    ) -> Retained<AgentTarget> {
+        let this = Self::alloc(mtm).set_ivars(TargetIvars {
+            key,
+            agents: std::rc::Rc::downgrade(agents),
+        });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
     }
 
     /// The state of the AI tabs and the tab the target serves, while that is open.
     fn found(&self) -> Option<(std::rc::Rc<crate::State>, std::rc::Rc<AgentTab>)> {
-        let state = crate::host::state();
+        let state = self.ivars().agents.upgrade()?;
         let tab = state.tab(self.ivars().key)?;
         Some((state, tab))
     }

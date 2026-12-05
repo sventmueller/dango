@@ -31,7 +31,7 @@ pub(crate) fn run() {
         let Some(session) = cx.leitstand().start_scripted(&root, "o-attach", TITLE, script) else {
             return give_up(SCENARIO, "the order's scripted session starts");
         };
-        if !cx.leitstand().open_session_tab(cx, &controller, session) {
+        if !crate::leitstand::open_session_tab(cx, &controller, session) {
             return give_up(SCENARIO, "the AI tab attaches to the order's session");
         }
         let Some(tab) = attached(&controller, session) else {

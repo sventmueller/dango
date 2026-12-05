@@ -1,0 +1,71 @@
+use objc2::{DefinedClass, MainThreadOnly};
+
+use crate::editor::Editor;
+
+/// The labels the list shows for `view`, best first; empty when it is closed.
+pub fn shown(view: &dyn Editor) -> Vec<String> {
+    let Some(list) = crate::complete::open_for(&crate::host::state().completion, view) else {
+        return vec![];
+    };
+    let items = list.ivars().items.borrow();
+    list.ivars()
+        .shown
+        .borrow()
+        .iter()
+        .filter_map(|i| items.get(*i).map(|item| item.label.clone()))
+        .collect()
+}
+
+/// Selects the first item whose label starts with `label` and accepts it as Return does.
+pub fn accept(view: &dyn Editor, label: &str) -> bool {
+    let state = crate::host::state();
+    let Some(list) = crate::complete::open_for(&state.completion, view) else {
+        return false;
+    };
+    let row = {
+        let items = list.ivars().items.borrow();
+        list.ivars().shown.borrow().iter().position(|i| {
+            items
+                .get(*i)
+                .is_some_and(|item| item.label.trim_start().starts_with(label))
+        })
+    };
+    let Some(row) = row else { return false };
+    if let Some(table) = list.ivars().table.borrow().as_ref() {
+        table.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(row), false);
+    }
+    crate::complete::command(&state.completion, view, objc2::sel!(insertNewline:))
+}
+
+/// Opens the list for `view` with items of `labels`, as an answer of its server would.
+pub fn show(view: &dyn Editor, labels: &[&str]) {
+    let items = labels
+        .iter()
+        .map(|label| ide_lsp::lsp_types::CompletionItem {
+            label: (*label).to_string(),
+            ..Default::default()
+        })
+        .collect();
+    crate::complete::list(&crate::host::state().completion, view.mtm()).show(
+        view,
+        ide_lsp::Completions {
+            incomplete: false,
+            items,
+        },
+    );
+}
+
+/// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.
+pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
+    view.lsp().borrow_mut().snippet = Some(crate::complete::Session { stops });
+}
+
+/// The completion panel, for a picture.
+pub fn panel() -> Option<objc2::rc::Retained<objc2_app_kit::NSPanel>> {
+    crate::host::state()
+        .completion
+        .list
+        .borrow()
+        .as_ref()
+        .and_then(|l| l.ivars().panel.borrow().clone())
+}

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_process::tail::{self, Tail};
 use ide_process::{Kind, ProcessId, Supervisor};
 use ide_thread::{Change, Thread, Update};
@@ -82,6 +82,10 @@ pub trait SessionState: Send {
     fn thread(&self) -> &Arc<Thread>;
     /// The thread, to change.
     fn thread_mut(&mut self) -> &mut Arc<Thread>;
+    /// Restores what a panic halfway through a change under the state lock may have left inconsistent.
+    fn repair(&mut self) {
+        Arc::make_mut(self.thread_mut()).repair();
+    }
 }
 
 /// How a session ends, for what its path adds to the thread then.
@@ -154,7 +158,7 @@ impl<S: SessionState, E> Core<S, E> {
 
     /// The state, locked.
     pub fn state(&self) -> MutexGuard<'_, S> {
-        self.state.lock_ignoring_poison()
+        self.state.lock_repairing(self.label, S::repair)
     }
 
     /// Tells `event`; a panic of the one who hears it costs that event, not the session, and is reported.
@@ -296,9 +300,7 @@ mod tests {
 
     fn started(sink: impl Fn(Event<String>) + Send + Sync + 'static) -> (Core<State, String>, Supervisor) {
         let dir = ide_core::testing::scratch("agent-core");
-        let script = dir.join("agent");
-        std::fs::write(&script, "#!/bin/sh\necho last words >&2\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let script = crate::testing::script(&dir, "agent", "#!/bin/sh\necho last words >&2\nexec sleep 30\n");
         let supervisor = Supervisor::new();
         let mut command = Command::new(&script);
         command
@@ -354,6 +356,24 @@ mod tests {
         core.emit(Event::Capabilities);
         core.fail("refused".to_string());
         assert_eq!(rx.recv().unwrap(), Event::Failed("refused".to_string()));
+        core.stop(Duration::ZERO);
+    }
+
+    #[test]
+    fn a_panic_under_the_state_lock_leaves_the_state_repaired_for_the_next() {
+        let (core, _supervisor) = started(drop);
+        core.apply(vec![Update::Status(Status::Running)]);
+        std::thread::scope(|scope| {
+            let halfway = scope.spawn(|| {
+                let _state = core.state();
+                panic!("halfway through a change");
+            });
+            assert!(halfway.join().is_err());
+        });
+        assert!(core.state.is_poisoned());
+        core.apply(vec![Update::Status(Status::Idle)]);
+        assert!(!core.state.is_poisoned());
+        assert_eq!(core.with_thread(Thread::status), Status::Idle);
         core.stop(Duration::ZERO);
     }
 

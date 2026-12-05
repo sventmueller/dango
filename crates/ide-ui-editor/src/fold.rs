@@ -402,6 +402,12 @@ impl Gutter {
 /// The lines among `lines` that can fold, with whether they are folded, for the line number column; the indentation
 /// is looked at only around them.
 pub(crate) fn gutter_within(view: &EditorTextView, lines: Range<usize>) -> Gutter {
+    if view.document().is_large() {
+        return Gutter {
+            ranges: Lines::from([]),
+            folded: Vec::new(),
+        };
+    }
     let ranges = structured_ranges(view).unwrap_or_else(|| {
         let tab_width = tab_width(view.ivars().indent.borrow().as_str());
         let document = view.document();

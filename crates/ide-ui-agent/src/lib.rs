@@ -21,8 +21,8 @@
 //!
 //! Each tab shows its [`AgentStatus`] on its tab and in the workspace's row of the sidebar through
 //! `TabDecor::set_tab_status`; [`AgentTab::agent_status`] reads it, [`running`] names the tabs that work, as quitting asks.
-//! A turn that ends while the user looks elsewhere posts a notification through `Host::post_notice` and shows
-//! `Attention` until the tab comes to the front.
+//! A turn that ends while the user looks elsewhere posts a notification through `SessionEventsHost::post_notice` and
+//! shows `Attention` until the tab comes to the front.
 
 mod acp;
 mod acp_install;
@@ -105,14 +105,17 @@ pub use acp::{AcpAgent, Agent, AgentLook, agent_name, set_offer};
 pub use acp_install::{confirm_install, fetch_register, install_plan, progress_text};
 pub(crate) use actions::ask_text;
 pub use activity::{activity_count, activity_section};
-pub use agent_panel::{is_bookmarked, past_session, wait_for_writes};
+pub use agent_panel::{past_session, wait_for_writes};
 pub use cards::request::scope_name;
 pub use dialogs::remove_claude_rule;
 pub use driven::{Attach, Sessions};
 pub use field::{ComposeField, ComposerOwner, ComposerSetup};
 pub use format::{age, elapsed, tokens};
 pub(crate) use format::{iso_time, short_age, time_of_day};
-pub use host::{AgentChoice, Dictation, Hit, Host, host, install, state};
+pub use host::{
+    AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, Dictation, DictationHost, Hit, Host, OwnAgentHost,
+    SessionEventsHost, StateHost, TrustPolicyHost, ViewsHost, host, install, state,
+};
 pub use ide_ui_common::workspace_host::AgentStatus;
 pub use outside::{ci_log, terminal_block};
 #[cfg(feature = "own-agent")]
@@ -150,14 +153,14 @@ impl AgentKey {
 }
 
 /// The state of the agent tabs in the running app, what they show and the Agents panels, which the app keeps and
-/// hands out through `Host::state`.
+/// hands out through `StateHost::state`.
 #[derive(Default)]
 pub struct State {
     agent_panels: agent_panel::AgentPanels,
     agent_tabs: AgentTabs,
     plan: plan::PlanState,
     enlarged_picture: enlarge::EnlargedPicture,
-    figures: figures::Figures,
+    figures: Rc<figures::Figures>,
     context_gauges: context_view::ContextGauges,
     page_selections: context::PageSelections,
     usage: usage::Usage,
@@ -228,7 +231,7 @@ pub fn open_agent(
 
 /// `open_agent` among the agent tabs `state` holds.
 pub(crate) fn open_agent_with(
-    state: &State,
+    state: &Rc<State>,
     controller: &Workspace,
     agent: Agent,
     resume: Option<Resume>,
@@ -262,7 +265,7 @@ pub fn restore(controller: &(impl AsWorkspace + ?Sized), kept: &KeptSession) -> 
 
 fn open_new(
     controller: &Workspace,
-    state: &State,
+    state: &Rc<State>,
     agent: Agent,
     resume: Option<Resume>,
     start: fn(&AgentTab),
@@ -582,16 +585,20 @@ pub fn show_pending(controller: &(impl AsWorkspace + ?Sized)) {
     }
 }
 
-/// Opens the list of `part` of the session in the agent tab the workspace shows.
-pub fn show_work(controller: &(impl AsWorkspace + ?Sized), part: work::Part) {
-    if let Some(tab) = of_workspace(controller).into_iter().find(|t| t.is_shown()) {
+/// Opens the list of `part` of the session in the agent tab the workspace shows, among those `state` holds.
+pub fn show_work(state: &State, controller: &(impl AsWorkspace + ?Sized), part: work::Part) {
+    if let Some(tab) = state
+        .tabs_of(&controller.as_workspace())
+        .into_iter()
+        .find(|t| t.is_shown())
+    {
         tab.show_work(part, None);
     }
 }
 
-/// Whether the workspace shows an agent tab whose list of `part` has anything to show.
-pub fn can_show_work(controller: &(impl AsWorkspace + ?Sized), part: work::Part) -> bool {
-    of_workspace(controller)
+/// Whether the workspace shows an agent tab, among those `state` holds, whose list of `part` has anything to show.
+pub fn can_show_work(state: &State, controller: &(impl AsWorkspace + ?Sized), part: work::Part) -> bool {
+    (state.tabs_of(&controller.as_workspace()))
         .into_iter()
         .find(|t| t.is_shown())
         .is_some_and(|t| t.has_work(part))

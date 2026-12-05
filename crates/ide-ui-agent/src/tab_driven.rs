@@ -17,7 +17,11 @@ use super::tab::AgentTab;
 
 /// Opens an agent tab on the running session `attach` names in `controller`'s workspace, or brings the tab on it
 /// to the front; `None` when the session is gone or has ended. `state` holds the agent tabs.
-pub fn attach(controller: &(impl AsWorkspace + ?Sized), state: &crate::State, attach: Attach) -> Option<Rc<AgentTab>> {
+pub fn attach(
+    controller: &(impl AsWorkspace + ?Sized),
+    state: &Rc<crate::State>,
+    attach: Attach,
+) -> Option<Rc<AgentTab>> {
     let controller = &controller.as_workspace();
     let open = (state.agent_tabs.tabs.borrow().iter())
         .find(|tab| tab.belongs_to(controller) && tab.driven_session() == Some(attach.session))

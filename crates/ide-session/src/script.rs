@@ -13,8 +13,8 @@ use ide_thread::{
 };
 use serde_json::{Value, json};
 
-use ide_agent_core::{AgentSession, PermissionAnswer, PlanAnswer, SendFailure};
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_agent_core::{AgentError, AgentSession, PermissionAnswer, PlanAnswer};
+use ide_core::{IgnoringPoison, LockRepairing};
 
 /// What a scripted session plays, turn by turn; a prompt past the last turn gets one that just succeeds.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,7 +174,8 @@ fn put(key: &str, entry: EntryKind) -> Update {
 
 impl Shared {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock_ignoring_poison()
+        self.state
+            .lock_repairing("scripted session", |state| Arc::make_mut(&mut state.thread).repair())
     }
 
     fn key(&self, prefix: &str) -> String {
@@ -628,6 +629,11 @@ impl Session {
     }
 }
 
+/// The script's refusal `why` as the driver takes it.
+fn failed(why: String) -> AgentError {
+    AgentError::new(ide_agent_core::ErrorKind::Failed, why)
+}
+
 impl AgentSession for Session {
     fn thread(&self) -> Arc<Thread> {
         Arc::clone(&self.shared.state().thread)
@@ -641,8 +647,8 @@ impl AgentSession for Session {
         self.shared.state().ended
     }
 
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.send(message).map(|()| None).map_err(SendFailure::Failed)
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.send(message).map(|()| None).map_err(failed)
     }
 
     fn cancel(&self) {
@@ -653,20 +659,21 @@ impl AgentSession for Session {
         Session::stop(self);
     }
 
-    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), String> {
+    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), AgentError> {
         answer.choice(request)?;
         match answer {
             PermissionAnswer::Allow { .. } => self.answer(&request.request_id, true, None),
             PermissionAnswer::Deny { message, .. } => self.answer(&request.request_id, false, Some(&message)),
         }
+        .map_err(failed)
     }
 
-    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), String> {
-        self.shared.reply(request, Reply::Answers(answers))
+    fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), AgentError> {
+        self.shared.reply(request, Reply::Answers(answers)).map_err(failed)
     }
 
-    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), String> {
-        self.shared.reply(request, Reply::Plan(answer))
+    fn answer_plan(&self, request: &str, answer: PlanAnswer) -> Result<(), AgentError> {
+        self.shared.reply(request, Reply::Plan(answer)).map_err(failed)
     }
 
     fn stop_task(&self, task: &str) -> bool {

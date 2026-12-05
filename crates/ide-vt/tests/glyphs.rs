@@ -1,7 +1,7 @@
 //! The Glyph Protocol in the terminal (E27, F221): support, queries, registrations with the order of their reasons,
 //! clearing, the session's glossary and a full reset.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use ide_vt::{Event, Size, Terminal};
 

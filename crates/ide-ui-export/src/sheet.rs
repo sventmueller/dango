@@ -41,6 +41,9 @@ define_class!(
     }
 );
 
+/// The width at which the sheet's line of what runs wraps.
+const LABEL_WIDTH: f64 = 320.0;
+
 /// A sheet on the window of an export.
 pub(crate) struct Sheet {
     parent: Retained<NSWindow>,
@@ -63,7 +66,7 @@ impl Sheet {
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let target: Retained<SheetTarget> = unsafe { msg_send![super(target), init] };
         let label = NSTextField::wrappingLabelWithString(&ns(what), mtm);
-        label.setPreferredMaxLayoutWidth(320.0);
+        label.setPreferredMaxLayoutWidth(LABEL_WIDTH);
         let spinner = NSProgressIndicator::new(mtm);
         spinner.setStyle(NSProgressIndicatorStyle::Bar);
         spinner.setIndeterminate(true);

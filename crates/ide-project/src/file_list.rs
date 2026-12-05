@@ -3,9 +3,9 @@
 //! folder are refused, as no project and a walk through all of the user's files.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use ide_core::{Cancel, LockIgnoringPoison};
+use ide_core::{Cancel, LockRepairing};
 use ignore::IncrementalIgnore;
 
 use crate::rules;
@@ -37,6 +37,16 @@ static KEPT: Mutex<Kept> = Mutex::new(Kept {
     next: 0,
 });
 
+/// The walks kept; after a panic halfway through dropping the stale ones, none is trusted any more.
+fn kept() -> MutexGuard<'static, Kept> {
+    KEPT.lock_repairing("quick open walks", |kept| {
+        kept.walks.clear();
+        for (_, _, stale) in &mut kept.running {
+            *stale = true;
+        }
+    })
+}
+
 /// The files below `root` that its ignore rules let through, relative to it; `None` for `/` and the home folder or
 /// one that cannot be found. Blocks; run it on a worker thread.
 pub fn files(root: &Path, cancel: &Cancel) -> Option<Files> {
@@ -45,7 +55,7 @@ pub fn files(root: &Path, cancel: &Cancel) -> Option<Files> {
         return None;
     }
     let walk = {
-        let mut kept = KEPT.lock_ignoring_poison();
+        let mut kept = kept();
         if let Some((_, files)) = kept.walks.iter().find(|(at, _)| *at == root) {
             return Some(files.clone());
         }
@@ -55,7 +65,7 @@ pub fn files(root: &Path, cancel: &Cancel) -> Option<Files> {
         walk
     };
     let files: Files = walk_files(&root, cancel, MOST_ENTRIES).into();
-    let mut kept = KEPT.lock_ignoring_poison();
+    let mut kept = kept();
     let stale = match kept.running.iter().position(|(id, ..)| *id == walk) {
         Some(at) => kept.running.swap_remove(at).2,
         None => true,
@@ -90,12 +100,12 @@ fn walk_files(root: &Path, cancel: &Cancel, most: usize) -> Vec<PathBuf> {
 
 /// A watcher follows `root` from now on, with links resolved.
 pub(crate) fn watch(root: &Path) {
-    KEPT.lock_ignoring_poison().watched.push(root.to_path_buf());
+    kept().watched.push(root.to_path_buf());
 }
 
 /// A watcher of `root` stopped; the walks no other watcher follows go, as nothing tells when they become stale.
 pub(crate) fn unwatch(root: &Path) {
-    let mut kept = KEPT.lock_ignoring_poison();
+    let mut kept = kept();
     if let Some(at) = kept.watched.iter().position(|watched| watched == root) {
         kept.watched.swap_remove(at);
     }
@@ -106,7 +116,7 @@ pub(crate) fn unwatch(root: &Path) {
 /// What the watcher of `watched` saw: the walks below it that a file which came or went makes stale are dropped.
 /// `rules` are the ignore rules of `watched`, built once they are needed and dropped when they changed.
 pub(crate) fn saw(watched: &Path, event: &WatchEvent, rules: &mut Option<IncrementalIgnore>) {
-    let mut kept = KEPT.lock_ignoring_poison();
+    let mut kept = kept();
     let below = |root: &Path| root.starts_with(watched);
     if !kept.walks.iter().any(|(root, _)| below(root)) && !kept.running.iter().any(|(_, root, _)| below(root)) {
         return;
@@ -191,6 +201,23 @@ mod tests {
         assert!(super::files(Path::new("/"), &cancel).is_none());
         cancel.cancel();
         assert!(walk_files(root.path(), &cancel, MOST_ENTRIES).is_empty());
+    }
+
+    #[test]
+    fn a_panic_halfway_through_dropping_stale_walks_drops_them_all() {
+        let root = scratch("file-index-repair");
+        write(root.path(), "a.rs", "");
+        let cancel = Cancel::new();
+        watch(root.path());
+        let kept = files(root.path(), &cancel).unwrap();
+        let _ = std::thread::spawn(|| {
+            let _kept = KEPT.lock();
+            panic!("halfway through dropping stale walks");
+        })
+        .join();
+        assert!(!Arc::ptr_eq(&kept, &files(root.path(), &cancel).unwrap()));
+        assert!(!KEPT.is_poisoned());
+        unwatch(root.path());
     }
 
     #[test]

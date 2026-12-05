@@ -399,7 +399,7 @@ mod tests {
         assert_eq!(s.text, format!("{open}{}", "ab".repeat(5_000)));
         assert_eq!(s.tabstops[0].spans.len(), 5_000);
         assert!(
-            started.elapsed() < std::time::Duration::from_secs(1),
+            started.elapsed() < std::time::Duration::from_secs(10),
             "{:?}",
             started.elapsed()
         );

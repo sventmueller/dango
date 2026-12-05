@@ -1,5 +1,5 @@
 //! What the user picked last for each agent: model, reasoning effort and permission mode, which the agent's next
-//! sessions start with, also those that come back after a restart. The app keeps them (`Host::agent_choice`).
+//! sessions start with, also those that come back after a restart. The app keeps them (`ChoicesHost::agent_choice`).
 
 use crate::AgentChoice;
 

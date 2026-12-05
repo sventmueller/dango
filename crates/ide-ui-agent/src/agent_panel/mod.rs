@@ -30,7 +30,7 @@ pub(crate) use store::{
     agent_id_of, is_bookmarked_in, past_sessions_cached, read_past, record, remove, rename, set_archived,
     set_bookmarked, upsert,
 };
-pub use store::{is_bookmarked, past_session, wait_for_writes};
+pub use store::{past_session, wait_for_writes};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -57,6 +57,8 @@ pub(crate) struct AgentPanel {
     held: HeldReload,
     /// A reading waits, as the panel was out of view or its workspace off the screen.
     missed: Cell<bool>,
+    /// The state that holds the panels.
+    panels: std::rc::Weak<crate::State>,
 }
 
 /// The agent panels of every window.
@@ -95,7 +97,8 @@ pub(crate) fn detach(state: &crate::State, controller: &Workspace) {
     (state.agent_panels.panels.borrow_mut()).retain(|p| p.controller.is_open() && p.controller != *controller);
 }
 
-/// Puts the Agents panel of the workspace's base path in place of the app's Agents page (`Host::show_agents_panel`).
+/// Puts the Agents panel of the workspace's base path in place of the app's Agents page
+/// (`ViewsHost::show_agents_panel`).
 pub fn attach(controller: &(impl AsWorkspace + ?Sized)) {
     let controller = &controller.as_workspace();
     let state = crate::host::state();
@@ -174,9 +177,9 @@ fn environment() -> Vec<(String, String)> {
 
 impl AgentPanel {
     /// The panel of `controller`'s window on the folder `root`, under an id `state` never gave out before.
-    fn new(state: &crate::State, controller: &Workspace, root: std::path::PathBuf) -> Rc<AgentPanel> {
+    fn new(state: &Rc<crate::State>, controller: &Workspace, root: std::path::PathBuf) -> Rc<AgentPanel> {
         let mtm = controller.mtm();
-        let agents = agents::Agents::new(controller);
+        let agents = agents::Agents::new(controller, state);
         let (sessions, sessions_source) = sessions::outline(mtm);
         let view = NSStackView::new(mtm);
         view.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
@@ -204,18 +207,20 @@ impl AgentPanel {
             agents,
             held: HeldReload::default(),
             missed: Cell::new(false),
+            panels: Rc::downgrade(state),
         });
         let weak = Rc::downgrade(&panel);
         let came = move || {
             if let Some(panel) = weak.upgrade()
                 && (panel.held.catch_up(&panel.sessions) || panel.missed.get())
+                && let Some(state) = panel.panels.upgrade()
             {
-                panel.reload_soon(&crate::host::state());
+                panel.reload_soon(&state);
             }
         };
         HeldReload::watch(&panel.view, came.clone());
         crate::in_view::watch_view(&panel.view, came, None);
-        panel.sessions_source.set_panel(panel.id);
+        panel.sessions_source.set_panel(panel.id, state);
         let scroll = scroll(mtm, &panel.sessions);
         panel.view.addArrangedSubview(&scroll);
         scroll.setTranslatesAutoresizingMaskIntoConstraints(false);

@@ -167,10 +167,18 @@ impl GitPanel {
         let (Some(controller), Some(repo), RowKey::File(section, path)) = (self.controller(), self.repo(), key) else {
             return;
         };
+        let Some(shared) = self.shared() else { return };
         if self.read().model.file(*section, path).is_some_and(FileRow::is_folder) {
             return;
         }
-        super::diff::show(&controller, repo.root(), path, *section == Section::Staged, preview);
+        super::diff::show(
+            &shared,
+            &controller,
+            repo.root(),
+            path,
+            *section == Section::Staged,
+            preview,
+        );
     }
 
     /// Runs the row action `action` on `keys`, as its button or menu item would.

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use ide_git::{Change, FileDiff, Hunk, Line, LineKind};
 use objc2::rc::Retained;
-use objc2::runtime::{ProtocolObject, Sel};
+use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSFont, NSLayoutAttribute,
@@ -14,7 +14,7 @@ use objc2_app_kit::{
     NSTextField, NSUserInterfaceItemIdentification, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation,
     NSView, NSWorkspace,
 };
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSEdgeInsets, NSSize};
 use splat_i18n::{t, tf};
 
 use super::diff::DiffTab;
@@ -23,6 +23,8 @@ use ide_ui_common::util::{center_in, label, ns, pin_sides, set_action};
 pub(crate) const HUNK_HEIGHT: f64 = 30.0;
 const NUMBER_WIDTH: f64 = 46.0;
 const MARK_WIDTH: f64 = 14.0;
+/// The width at which the notice in place of a diff wraps.
+const NOTICE_WIDTH: f64 = 360.0;
 /// Longer lines are cut on screen, so a minified file does not make one row as wide as a city.
 const MAX_SHOWN_CHARS: usize = 2000;
 const TAB_WIDTH: usize = 4;
@@ -240,15 +242,11 @@ impl Ui {
         let (scroll, table, text_column) = line_table(mtm, &tf("Unterschiede in {}", &[&path.display().to_string()]));
         table.setFloatsGroupRows(true);
         table.setAllowsMultipleSelection(true);
-        // SAFETY: The table holds its data source and delegate weakly; the tab owns the table, so it outlives neither.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(tab)));
-            table.setDelegate(Some(ProtocolObject::from_ref(tab)));
-        }
+        ide_ui_common::util::set_table_source(&table, tab);
         let notice = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         notice.setTextColor(Some(&NSColor::secondaryLabelColor()));
         notice.setAlignment(NSTextAlignment::Center);
-        notice.setPreferredMaxLayoutWidth(360.0);
+        notice.setPreferredMaxLayoutWidth(NOTICE_WIDTH);
         notice.setHidden(true);
         let stack = NSStackView::new(mtm);
         stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
@@ -344,7 +342,7 @@ pub(crate) fn line_table(
     mtm: MainThreadMarker,
     label: &str,
 ) -> (Retained<NSScrollView>, Retained<NSTableView>, Retained<NSTableColumn>) {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), frame);
     let mut text_column = None;
     for (id, width, title) in [

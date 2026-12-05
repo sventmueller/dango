@@ -10,7 +10,7 @@ use ide_document::Change;
 use ide_lsp::lsp_types::{CompletionContext, CompletionItem, CompletionTriggerKind};
 use ide_lsp::{Completions, Ticket};
 use objc2::rc::Retained;
-use objc2::runtime::{NSObject, ProtocolObject, Sel};
+use objc2::runtime::{NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSPanel, NSScrollView,
@@ -219,7 +219,7 @@ fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
                 let Some(view) = editor::find_editor(serial) else {
                     return;
                 };
-                let list = list(&editor::state().completion, view.mtm());
+                let list = list(&crate::state_of(&*view).completion, view.mtm());
                 if list.ivars().asked.get() == asked {
                     list.show_from(&*view, origin, asked, completions);
                 }
@@ -476,11 +476,7 @@ impl CompletionList {
         table.setRowHeight(ROW);
         table.setIntercellSpacing(NSSize::new(0.0, 0.0));
         table.setRefusesFirstResponder(true);
-        // SAFETY: The table holds its data source and delegate weakly; the thread-local keeps this list alive.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));
         scroll.setHasVerticalScroller(true);
@@ -549,7 +545,7 @@ impl CompletionList {
             return;
         }
         let origin = self.ivars().origins.borrow().get(index).copied();
-        let state = editor::state();
+        let state = crate::state_of(&*view);
         let found = match origin {
             Some(origin) => server_by_id(&state, &*view, origin),
             None => server_of(&state, &*view),
@@ -696,81 +692,10 @@ fn row_view(mtm: MainThreadMarker, item: &CompletionItem) -> Retained<NSView> {
     cell
 }
 
-/// What the self-test reads from and does with the completion list.
 #[cfg(feature = "selftest")]
-pub mod selftest {
-    use objc2::{DefinedClass, MainThreadOnly};
-
-    use crate::editor::Editor;
-
-    /// The labels the list shows for `view`, best first; empty when it is closed.
-    pub fn shown(view: &dyn Editor) -> Vec<String> {
-        let Some(list) = super::open_for(&crate::host::state().completion, view) else {
-            return vec![];
-        };
-        let items = list.ivars().items.borrow();
-        list.ivars()
-            .shown
-            .borrow()
-            .iter()
-            .filter_map(|i| items.get(*i).map(|item| item.label.clone()))
-            .collect()
-    }
-
-    /// Selects the first item whose label starts with `label` and accepts it as Return does.
-    pub fn accept(view: &dyn Editor, label: &str) -> bool {
-        let state = crate::host::state();
-        let Some(list) = super::open_for(&state.completion, view) else {
-            return false;
-        };
-        let row = {
-            let items = list.ivars().items.borrow();
-            list.ivars().shown.borrow().iter().position(|i| {
-                items
-                    .get(*i)
-                    .is_some_and(|item| item.label.trim_start().starts_with(label))
-            })
-        };
-        let Some(row) = row else { return false };
-        if let Some(table) = list.ivars().table.borrow().as_ref() {
-            table.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(row), false);
-        }
-        super::command(&state.completion, view, objc2::sel!(insertNewline:))
-    }
-
-    /// Opens the list for `view` with items of `labels`, as an answer of its server would.
-    pub fn show(view: &dyn Editor, labels: &[&str]) {
-        let items = labels
-            .iter()
-            .map(|label| ide_lsp::lsp_types::CompletionItem {
-                label: (*label).to_string(),
-                ..Default::default()
-            })
-            .collect();
-        super::list(&crate::host::state().completion, view.mtm()).show(
-            view,
-            ide_lsp::Completions {
-                incomplete: false,
-                items,
-            },
-        );
-    }
-
-    /// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.
-    pub fn snippet(view: &dyn Editor, stops: Vec<std::ops::Range<usize>>) {
-        view.lsp().borrow_mut().snippet = Some(super::Session { stops });
-    }
-
-    /// The completion panel, for a picture.
-    pub fn panel() -> Option<objc2::rc::Retained<objc2_app_kit::NSPanel>> {
-        crate::host::state()
-            .completion
-            .list
-            .borrow()
-            .as_ref()
-            .and_then(|l| l.ivars().panel.borrow().clone())
-    }
-}
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
 #[cfg(test)]
 mod tests {

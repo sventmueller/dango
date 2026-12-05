@@ -3,7 +3,7 @@
 //! folder there and stops that show the copy's file; the real adapters of this Mac the same way, ignored in
 //! `make check` and run by `make test-integration` where they are installed.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use ide_core::testing::{Scratch, scratch};
+use ide_core::testing::{Scratch, eventually, scratch};
 use ide_dap::fake::Script;
 use ide_dap::{
     Adapters, Event, LaunchConfig, Session, SessionId, Setup, SourceBreakpoint, State, StopReason, There,
@@ -214,11 +214,11 @@ fn a_breakpoint_on_the_copy_hits_there_and_the_stop_shows_the_copys_file() {
         .unwrap();
     assert!(alive(pid));
     assert!(session.stop_and_wait(WAIT));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while alive(pid) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(!alive(pid), "the adapter there outlived its session");
+    eventually(
+        Duration::from_secs(10),
+        "the adapter there outlived its session",
+        || !alive(pid),
+    );
 }
 
 #[test]

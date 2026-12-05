@@ -102,10 +102,15 @@ fn lists(key: AgentKey) {
                 sent.contains("thread/backgroundTerminals/terminate") && sent.contains("thr_child"),
                 "",
             );
+            let interrupts = || {
+                let sent = std::fs::read_to_string(log()).unwrap_or_default();
+                sent.matches(ide_codex::protocol::method::TURN_INTERRUPT).count()
+            };
+            let before = interrupts();
             if let Some(tab) = tab_of(key) {
                 tab.send_or_stop();
             }
-            helpers::after(super::SCROLL_SETTLE, move || finish(NAME));
+            helpers::wait_until(move || interrupts() > before, move |_| finish(NAME));
         },
     );
 }

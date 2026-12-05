@@ -5,7 +5,7 @@ use ide_thread::{EntryKind, PermissionOption, PermissionRequest, UserMessage};
 use serde_json::Value;
 
 use super::{AnswerError, Driver, Prompt, SendError};
-use ide_agent_core::{PermissionAnswer, SendFailure};
+use ide_agent_core::PermissionAnswer;
 
 /// Why `always`, the suggestions of `asked` to keep as rules, may not be kept, with `edited` the input the user
 /// changed: a destructive git command is never allowed for good (E27, E33), and only offered suggestions are
@@ -62,8 +62,8 @@ impl Driver {
         }
         match self.backend.send(message.clone(), None) {
             Ok(id) => Ok(id),
-            Err(SendFailure::Busy) => queued(self, message),
-            Err(SendFailure::Failed(why)) => Err(SendError::Refused(why)),
+            Err(error) if error.is_busy() => queued(self, message),
+            Err(error) => Err(SendError::Refused(error.text)),
         }
     }
 
@@ -77,7 +77,10 @@ impl Driver {
         if let PermissionAnswer::Allow { updated_input, always } = &answer
             && let Some(why) = refused_rules(&asked, updated_input.as_ref(), always)
         {
-            return Err(AnswerError::Path(why));
+            return Err(AnswerError::Path(ide_agent_core::AgentError::new(
+                ide_agent_core::ErrorKind::Unsupported,
+                why,
+            )));
         }
         self.backend
             .answer_permission(&asked, answer)

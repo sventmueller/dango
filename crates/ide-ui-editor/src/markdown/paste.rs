@@ -199,10 +199,9 @@ mod tests {
             "a name of the same paste is taken too"
         );
         assert_eq!(send_picture(&store, dir, "image/tiff", b"x", &mut named), None);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while server.files.lock_ignoring_poison().len() < 3 && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        ide_core::testing::eventually(std::time::Duration::from_secs(5), "the three pictures arrived", || {
+            server.files.lock_ignoring_poison().len() >= 3
+        });
         let files = server.files.lock_ignoring_poison();
         assert_eq!(files.get(&dir.join("Bild 2.png")).map(Vec::as_slice), Some(&b"one"[..]));
         assert_eq!(files.get(&dir.join("Bild 3.png")).map(Vec::as_slice), Some(&b"two"[..]));

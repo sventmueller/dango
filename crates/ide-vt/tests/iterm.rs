@@ -1,7 +1,7 @@
 //! iTerm2's inline images (E27, F24): written into cells at the cursor, sized as `width`, `height` and
 //! `preserveAspectRatio` say, sent whole or in parts, and gone from each cell text is written over.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::sync::Arc;
 

@@ -320,7 +320,6 @@ impl DraftTab {
         &self.ivars().id
     }
 
-    /// Its window.
     pub(crate) fn window_of(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }

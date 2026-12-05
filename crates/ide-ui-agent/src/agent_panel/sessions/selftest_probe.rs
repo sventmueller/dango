@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `sessions.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 impl Source {
@@ -17,7 +13,7 @@ impl Source {
     }
 
     /// Opens the session of row `row`, as a click on it does, with the AI tabs `state` holds, for the self-test.
-    pub(crate) fn open_row(&self, state: &crate::State, row: usize) {
+    pub(crate) fn open_row(&self, state: &std::rc::Rc<crate::State>, row: usize) {
         let id = self.ivars().model.borrow().order.get(row).cloned();
         if let Some(id) = id {
             self.open_id(state, &id);

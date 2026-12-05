@@ -77,8 +77,6 @@ const PAGES: Pace = Pace {
     budget: PAGE_BUDGET,
     what: "a page at a time",
 };
-/// How long the app may settle after its setup before a part is measured.
-const SETTLE: Duration = Duration::from_millis(1500);
 /// How long a big folder may take to read on a busy Mac.
 const LISTING: Duration = Duration::from_secs(20);
 
@@ -104,7 +102,11 @@ pub(crate) fn run() {
             move |opened| {
                 check("a file of 10 000 lines opens", opened, "");
                 fold(&root);
-                helpers::after(SETTLE, move || scroll_editor(root));
+                let probe = root.clone();
+                helpers::wait_until(
+                    move || view(&probe).is_some_and(|v| v.document().is_highlighted() && editor::colours_painted(&v)),
+                    move |_| helpers::wait_windows_drawn(move || scroll_editor(root)),
+                );
             },
         );
     });
@@ -155,7 +157,7 @@ fn timeline(root: PathBuf) {
         tab.timeline().count() >= CARDS,
         format!("{} rows", tab.timeline().count()),
     );
-    helpers::after(SETTLE, move || {
+    helpers::wait_windows_drawn(move || {
         let Some(controller) = window::for_project(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
@@ -195,7 +197,7 @@ fn tree(root: PathBuf) {
                         listed,
                         format!("{} rows", tree_rows(&root)),
                     );
-                    helpers::after(SETTLE, move || scroll_tree(root));
+                    helpers::wait_windows_drawn(move || scroll_tree(root));
                 },
             );
         },

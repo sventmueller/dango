@@ -15,8 +15,6 @@ use crate::window::{self, Panel, TabId, WindowController};
 
 /// The pause between two steps, about a frame.
 const STEP: Duration = Duration::from_millis(16);
-/// How long the app may settle after its setup before a measured part starts.
-const SETTLE: Duration = Duration::from_millis(1500);
 
 /// Runs `step` with 0 to `count` - 1, each in a turn of its own and drawn before the next, then `then` with how long
 /// each step took with its drawing.
@@ -46,6 +44,7 @@ fn next(
         }
     }
     times.push(started.elapsed());
+    // The steps come at the rate of a person's input, a frame apart, which the measurement is about.
     helpers::after(STEP, move || next(at + 1, count, step, times, then));
 }
 
@@ -92,7 +91,11 @@ pub(crate) fn resize() {
                     ready,
                     "",
                 );
-                helpers::after(SETTLE, move || drag_beside_preview(root, agent));
+                let notes = root.join(NOTES);
+                helpers::wait_until(
+                    move || crate::preview::seen::shows(&notes, "Part 200"),
+                    move |_| helpers::wait_windows_drawn(move || drag_beside_preview(root, agent)),
+                );
             },
         );
     });
@@ -118,7 +121,7 @@ fn drag_beside_preview(root: PathBuf, agent: Option<TabId>) {
         if let Some(agent) = agent {
             controller.select_tab_by_id(agent);
         }
-        helpers::after(SETTLE, move || {
+        helpers::wait_windows_drawn(move || {
             let Some(controller) = window::for_project(&root) else {
                 return give_up(RESIZE, "the folder's window is open");
             };
@@ -203,7 +206,7 @@ pub(crate) fn tabs() {
             move || window::for_project(&probe).is_some_and(|c| c.tab_count() >= TAB_COUNT),
             move |ready| {
                 check("20 files open in tabs of their own", ready, "");
-                helpers::after(SETTLE, move || switch_tabs(root));
+                helpers::wait_windows_drawn(move || switch_tabs(root));
             },
         );
     });
@@ -327,7 +330,7 @@ pub(crate) fn tests() {
                 move || rows(&probe).iter().any(|(_, label, _)| label == "TestMany"),
                 move |listed| {
                     check("the Tests panel lists the Go package's test", listed, "");
-                    helpers::after(SETTLE, move || run_many(root));
+                    helpers::wait_windows_drawn(move || run_many(root));
                 },
             );
         },

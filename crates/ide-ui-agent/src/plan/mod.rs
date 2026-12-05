@@ -246,13 +246,17 @@ pub(crate) fn plan_notes(tab: &AgentTab, id: u64) -> Vec<PlanNote> {
 
 /// Opens plan `id` as a document in a tab of its own, or selects the one already open.
 pub(crate) fn open_plan(tab: &AgentTab, id: u64) {
-    doc::open(&crate::host::state().plan.docs, tab, id);
+    if let Some(state) = tab.agents() {
+        doc::open(&state.plan.docs, tab, id);
+    }
 }
 
 /// Asks for a comment on what is marked in plan `id`'s card or document (`place`), or on the whole plan when
 /// nothing is.
 pub(crate) fn plan_comment(tab: &AgentTab, id: u64, place: u8) {
-    crate::plan::plan_comment_in(tab, &crate::host::state(), id, place);
+    if let Some(state) = tab.agents() {
+        crate::plan::plan_comment_in(tab, &state, id, place);
+    }
 }
 
 /// `plan_comment` with the plans' documents and question `state` holds.
@@ -311,14 +315,14 @@ pub(crate) fn plan_edit_note(tab: &AgentTab, note: u64, anchor: &NSView) {
     let Some((id, note)) = crate::plan::find_note(tab, note) else {
         return;
     };
+    let Some(state) = tab.agents() else { return };
     let asking = asking(tab, id, Some(note.id), note.location, note.quote, &note.comment);
-    let state = crate::host::state();
     ask::open(&state.plan.ask, tab.mtm, tab.key, asking, anchor, anchor.bounds());
 }
 
 /// Takes what was typed into the comment popover of plan `id`.
 pub(crate) fn plan_commit(tab: &AgentTab, id: u64) {
-    let state = crate::host::state();
+    let Some(state) = tab.agents() else { return };
     let Some(asked) = ask::take(&state.plan.ask, tab.key, id) else {
         return;
     };
@@ -379,7 +383,9 @@ pub(crate) fn edit_plan_note(tab: &AgentTab, state: &crate::State, note: u64, co
 
 /// Deletes the comment `note` from its plan.
 pub(crate) fn plan_remove_note(tab: &AgentTab, note: u64) {
-    crate::plan::plan_remove_note_in(tab, &crate::host::state(), note);
+    if let Some(state) = tab.agents() {
+        crate::plan::plan_remove_note_in(tab, &state, note);
+    }
 }
 
 /// `plan_remove_note` with the plans' documents `state` holds.
@@ -425,9 +431,12 @@ pub(crate) fn refresh_plan_docs(tab: &AgentTab, state: &crate::State) {
 }
 
 /// The plan a comment from the keyboard goes to, and where: the plan whose text has the keyboard focus, in its card
-/// or its document, else the latest plan that waits in the AI tab with the focus.
-pub fn keyboard_target(controller: &(impl AsWorkspace + ?Sized)) -> Option<(Rc<AgentTab>, u64, u8)> {
-    keyboard_target_in(&crate::host::state(), &controller.as_workspace())
+/// or its document, else the latest plan that waits in the AI tab with the focus; among the AI tabs `state` holds.
+pub fn keyboard_target(
+    state: &crate::State,
+    controller: &(impl AsWorkspace + ?Sized),
+) -> Option<(Rc<AgentTab>, u64, u8)> {
+    keyboard_target_in(state, &controller.as_workspace())
 }
 
 /// `keyboard_target` among the AI tabs and plan documents `state` holds.
@@ -470,11 +479,11 @@ fn keyboard_target_in(state: &crate::State, controller: &Workspace) -> Option<(R
     Some((tab, waiting, PLAN_IN_CARD))
 }
 
-/// Asks for a comment on what is marked in the plan the keyboard is at, as the plan's "Kommentieren" does.
-pub fn comment_from_keyboard(controller: &(impl AsWorkspace + ?Sized)) {
-    let state = crate::host::state();
-    if let Some((tab, id, place)) = keyboard_target_in(&state, &controller.as_workspace()) {
-        crate::plan::plan_comment_in(&tab, &state, id, place);
+/// Asks for a comment on what is marked in the plan the keyboard is at, as the plan's "Kommentieren" does; among the
+/// AI tabs `state` holds.
+pub fn comment_from_keyboard(state: &crate::State, controller: &(impl AsWorkspace + ?Sized)) {
+    if let Some((tab, id, place)) = keyboard_target_in(state, &controller.as_workspace()) {
+        crate::plan::plan_comment_in(&tab, state, id, place);
     }
 }
 

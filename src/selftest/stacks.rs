@@ -83,6 +83,7 @@ pub(super) fn install(threshold: Duration) {
 
 fn sample(port: libc::mach_port_t, low: usize, high: usize, samples: &Samples) {
     loop {
+        // A sampler's interval is its rate, not a wait for anything.
         std::thread::sleep(EVERY);
         let frames = frames(port, low, high);
         let now = Instant::now();

@@ -283,7 +283,7 @@ pub fn perform(view: &EditorTextView, tag: isize) {
         Command::ExportWord => export_as(view, export::Kind::Word),
         Command::OpenInSplat => {
             if let Some(path) = view.document().path() {
-                splat_app::open(path);
+                splat_app::open(view.cx(), path);
             }
         }
         command => format::run(view, command),
@@ -402,17 +402,7 @@ fn apply(view: &EditorTextView, edit: &Edit, name: &str) {
     view.scrollRangeToVisible(view.selectedRange());
 }
 
-/// What the self-test calls directly, without menus, panels or the general pasteboard.
 #[cfg(feature = "selftest")]
-pub mod selftest {
-    #[cfg(feature = "export")]
-    pub use super::export::seen as export_seen;
-    #[cfg(feature = "export")]
-    pub use super::export::{Kind, Outcome, Source, start as export_to};
-    pub use super::format::link_with;
-    pub use super::paste::rich as paste_from;
-    #[cfg(feature = "export")]
-    pub use super::source_of;
-    pub use super::splat_app::saved_now as saved_for_splat;
-    pub use super::{Command, perform, validate};
-}
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

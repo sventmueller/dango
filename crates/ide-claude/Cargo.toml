@@ -30,4 +30,5 @@ serde_json = "1.0.154"
 ide-workspace-hack.workspace = true
 
 [dev-dependencies]
+ide-agent-core = { workspace = true, features = ["testing"] }
 ide-core = { path = "../ide-core", features = ["testing"] }

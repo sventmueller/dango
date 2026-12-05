@@ -241,7 +241,6 @@ mod tests {
     use std::io::{BufRead, BufReader, PipeReader, PipeWriter};
     use std::sync::Mutex;
     use std::sync::mpsc::{Sender, channel};
-    use std::time::Instant;
 
     use super::*;
 
@@ -381,11 +380,9 @@ mod tests {
         connection.request("a", Value::Null, WAIT, collect(tx)).unwrap();
         peer.to_client = None;
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), Err(Error::ServerGone));
-        let deadline = Instant::now() + WAIT;
-        while !*recorder.closed.lock().unwrap() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(*recorder.closed.lock().unwrap());
+        ide_core::testing::eventually(WAIT, "the end of the stream was not recorded", || {
+            *recorder.closed.lock().unwrap()
+        });
         let refused = connection.request("b", Value::Null, WAIT, Box::new(|_| panic!("not called")));
         assert_eq!(refused, Err(Error::ServerGone));
     }

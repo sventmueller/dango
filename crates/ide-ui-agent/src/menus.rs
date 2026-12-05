@@ -345,7 +345,9 @@ impl Menus {
     pub(super) fn history_items(&self, tab: &AgentTab) -> Retained<NSMenu> {
         let menu = NSMenu::new(tab.mtm);
         menu.setAutoenablesItems(false);
-        let past = crate::agent_panel::past_sessions_cached(&crate::host::state(), &tab.cwd, 20);
+        let past = (tab.agents())
+            .map(|state| crate::agent_panel::past_sessions_cached(&state, &tab.cwd, 20))
+            .unwrap_or_default();
         if past.is_empty() {
             let none = menu_item(tab, &menu, t("Keine früheren Sitzungen"), sel!(ideAgentOpenPast:), -1);
             none.setEnabled(false);

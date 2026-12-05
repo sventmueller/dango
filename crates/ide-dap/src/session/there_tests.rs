@@ -15,7 +15,7 @@ use super::{dial, socket_of, spawn};
 use crate::adapter::AdapterKind;
 use crate::launch::LaunchConfig;
 use crate::session::course::Course;
-use crate::session::{Inner, Reach, STDERR_KEPT, Setup, Shared};
+use crate::session::{Inner, Reach, STDERR_KEPT, Setup, Shared, Sink};
 use crate::there::There;
 use crate::types::{Capabilities, Request, SessionId, State};
 
@@ -63,6 +63,11 @@ fn sh(script: &str) -> Command {
 }
 
 fn inner(there: Option<Arc<dyn There>>) -> Arc<Inner> {
+    inner_with(there, Arc::new(|_, _| {}))
+}
+
+/// A session that has not started, with `there` and telling its events to `sink`.
+pub(in crate::session) fn inner_with(there: Option<Arc<dyn There>>, sink: Sink) -> Arc<Inner> {
     Arc::new(Inner {
         id: SessionId(1),
         config: LaunchConfig {
@@ -75,7 +80,7 @@ fn inner(there: Option<Arc<dyn There>>) -> Arc<Inner> {
         kind: AdapterKind::Lldb,
         label: "lldb-dap there".into(),
         supervisor: Supervisor::new(),
-        sink: Arc::new(|_, _| {}),
+        sink,
         shared: Mutex::new(Shared {
             state: State::Starting,
             capabilities: Capabilities::default(),

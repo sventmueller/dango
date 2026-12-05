@@ -29,6 +29,29 @@ fn the_history_survives_a_restart() {
     assert_eq!(history.search("cargo", 5), ["cargo test"]);
 }
 
+#[test]
+fn a_run_a_panic_kept_out_of_the_indices_is_suggested_after_the_repair() {
+    let history = History::in_memory();
+    std::thread::scope(|scope| {
+        let halfway = scope.spawn(|| {
+            let mut memory = history.memory.lock().unwrap();
+            let run = memory.shared(entry("cargo build", "/p", None, now()));
+            memory.entries.push_back(run);
+            panic!("before the indices took the run");
+        });
+        assert!(halfway.join().is_err());
+    });
+    let here = Context {
+        folder: "/p".into(),
+        branch: Some("main".into()),
+        previous: None,
+        exit_code: Some(0),
+    };
+    assert_eq!(history.suggest("cargo b", &here).as_deref(), Some("cargo build"));
+    assert!(!history.memory.is_poisoned());
+    assert_eq!(history.len(), 1);
+}
+
 /// Opening reads nothing on the calling thread, the main one in the app: the file's commands come in from the disk
 /// lane, after those recorded meanwhile, which are written after them.
 #[test]
@@ -73,19 +96,32 @@ fn the_file_keeps_only_the_newest_and_a_failed_write_says_so() {
     assert!(write(&mut connection, &batch).is_err());
 }
 
-/// Once the history is full each command forgets the oldest at once, rather than moving all the others up.
-#[test]
-fn a_full_history_forgets_its_oldest_at_once() {
+fn overfill() -> (History, Duration) {
     let mut history = History::in_memory();
     let now = now();
     let started = Instant::now();
     for n in 0..(IN_MEMORY + 100_000) as u64 {
         history.record(entry(&format!("echo {n}"), "/p", None, now - 300_000 + n));
     }
-    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+    (history, started.elapsed())
+}
+
+#[test]
+fn a_full_history_forgets_its_oldest() {
+    let (history, _) = overfill();
     assert_eq!(history.len(), IN_MEMORY);
     assert!(history.search("echo 99999", 1).is_empty(), "forgotten");
     assert_eq!(history.search("echo 149999", 1), ["echo 149999"]);
+}
+
+/// Once the history is full each command forgets the oldest at once, rather than moving all the others up.
+#[test]
+#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+fn budget_a_full_history_forgets_its_oldest_at_once() {
+    let (history, took) = overfill();
+    ide_core::perf::durations("ide-suggest: 150 000 commands into a full history", &[took]);
+    assert!(took < Duration::from_secs(3), "{took:?}");
+    assert_eq!(history.len(), IN_MEMORY);
 }
 
 #[test]

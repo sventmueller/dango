@@ -1,8 +1,6 @@
 //! The routes E203 added against the OpenCode installed on this Mac, with its own sign-ins: the lists and the
 //! commands, read only, no prompt and no generated text, so nothing is paid. `make test-integration` runs it.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

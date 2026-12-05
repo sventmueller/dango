@@ -132,8 +132,8 @@ fn settings_button(view: Option<Retained<EditorTextView>>) {
     predict::provider::force(None);
     predict::settings_changed();
     press_status(&view);
-    let opened = crate::settings::window().is_some_and(|w| w.isVisible());
-    if let Some(window) = crate::settings::window() {
+    let opened = ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible());
+    if let Some(window) = ide_ui_settings::selftest::window() {
         window.close();
     }
     check(

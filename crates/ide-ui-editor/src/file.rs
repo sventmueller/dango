@@ -69,7 +69,7 @@ fn show_dirty(view: &EditorTextView, dirty: bool) {
     if let (Some(workspace), Some(tab)) = (view.workspace(), view.ivars().tab.get()) {
         crate::host::host().set_tab_dirty(workspace.id(), tab, dirty);
         if dirty {
-            crate::opening::keep_if_preview(workspace.id(), tab);
+            crate::opening::keep_if_preview(view.cx(), workspace.id(), tab);
         }
     }
 }

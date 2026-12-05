@@ -1,0 +1,45 @@
+[package]
+name = "ide-leitstand"
+version.workspace = true
+description = "The Leitstand's runtime: one factory per trusted folder, its order logs, the sessions, worktrees, gates, drafts, intake and publishing of its orders, and the models its views show, without AppKit"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The scripted sessions, the paths and what the self-test reads of the runtime.
+selftest = ["ide-session/selftest"]
+
+[dependencies]
+ide-agent.workspace = true
+ide-ci.workspace = true
+ide-codex = { workspace = true, features = ["orders"] }
+ide-core.workspace = true
+ide-factory.workspace = true
+ide-git = { workspace = true, features = ["orders"] }
+ide-process.workspace = true
+ide-product.workspace = true
+ide-session = { workspace = true, features = ["orders", "own-agent"] }
+ide-test.workspace = true
+ide-thread.workspace = true
+splat-i18n.workspace = true
+dispatch2.workspace = true
+libc.workspace = true
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-foundation.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml_edit = "0.25.21"
+globset = "0.4.22"
+sha2 = "0.11.1"
+regex = "1"
+ide-workspace-hack.workspace = true
+
+[dev-dependencies]
+ide-core = { workspace = true, features = ["testing"] }
+ide-session = { workspace = true, features = ["selftest"] }

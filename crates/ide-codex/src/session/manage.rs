@@ -1,9 +1,9 @@
 //! The management calls of a session: stored threads, models, configuration, MCP servers, skills, the account,
-//! usage limits and feedback; plugins and the further calls in the child modules. Each answers through a `Reply`.
+//! usage limits and feedback; plugins, lists and the calls on the thread in the child modules. Each answers through a `Reply`.
 
-mod extras;
 mod lists;
 mod plugins;
+mod thread;
 
 use std::path::Path;
 use std::time::SystemTime;

@@ -417,11 +417,9 @@ mod tests {
         canceller.join().unwrap();
         assert!(matches!(result, Err(RunError::Cancelled)));
         assert!(started.elapsed() < Duration::from_secs(10));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !supervisor.running().is_empty() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(supervisor.running().is_empty());
+        ide_core::testing::eventually(Duration::from_secs(5), "the cancelled tool is still listed", || {
+            supervisor.running().is_empty()
+        });
     }
 
     #[test]

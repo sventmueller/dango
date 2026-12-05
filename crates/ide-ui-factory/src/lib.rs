@@ -21,7 +21,7 @@ mod commands;
 mod draft;
 mod host;
 mod metrics;
-pub mod model;
+pub use ide_leitstand::model;
 mod order;
 mod order_view;
 mod panel;
@@ -39,7 +39,10 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSMenuItem;
 
-pub use host::{FolderNotices, Host, KeptFile, Notification, SpecAction, State, install};
+pub use host::{
+    CommandsHost, DescriptionField, DraftsHost, FieldOwner, FolderNotices, Host, KeptFile, Notification, OpenHost,
+    OrdersHost, SettingsHost, SetupHost, SpecAction, State, ViewsHost, install,
+};
 pub use project::roles::fill as fill_choices;
 
 /// The Leitstand tab as the layout keeps it (E64, F76).
@@ -248,6 +251,7 @@ pub(crate) fn local_day(wall: u64) -> String {
     format!("{:04}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday)
 }
 
-/// What the self-test reads from a window's Leitstand.
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

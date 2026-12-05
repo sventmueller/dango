@@ -4,7 +4,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod anthropic;
+pub use ide_agent_core::anthropic;
+
 pub mod capabilities;
 pub mod cli;
 pub mod control;

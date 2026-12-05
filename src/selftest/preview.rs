@@ -296,6 +296,7 @@ fn pdf_and_html(root: PathBuf) {
         controller.tab_titles().contains(&"bild.png".to_string()) && quick_look,
         format!("{:?}, Quick Look {quick_look}", controller.tab_titles()),
     );
+    // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         if let Some(window) = window_of(&root).and_then(|c| c.window()) {
             snapshot(&window, "preview-picture");
@@ -334,6 +335,7 @@ fn screenshot(root: PathBuf) {
     };
     let before = controller.inspect().sidebar_width;
     controller.open_file(&root.join("bildschirmfoto.png"));
+    // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         let Some(controller) = window_of(&root) else {
             return give_up(SCENARIO, "the folder's window is open");
@@ -368,6 +370,7 @@ fn svg(root: PathBuf) {
         editor(&controller, "logo.svg").is_some() && titles.contains(&"Vorschau: logo.svg".to_string()) && quick_look,
         format!("{titles:?}, Quick Look {quick_look}"),
     );
+    // Quick Look draws in a process of its own and tells the view nothing when it has.
     helpers::after(QUICK_LOOK, move || {
         if let Some(window) = window_of(&root).and_then(|c| c.window()) {
             snapshot(&window, "preview-svg");

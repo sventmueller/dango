@@ -1,5 +1,5 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
-//! test that goes away with it, a writer that fails, and a thread's CPU time for timing budgets.
+//! test that goes away with it, a writer that fails, a wait for a condition, and a thread's CPU time for timing budgets.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -134,6 +134,16 @@ pub fn named_pipe(path: &Path) {
     assert!(made.is_ok_and(|status| status.success()), "mkfifo {}", path.display());
 }
 
+/// Polls `condition` until it holds, panicking with `what` once `limit` passed without it.
+#[track_caller]
+pub fn eventually(limit: std::time::Duration, what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + limit;
+    while !condition() {
+        assert!(std::time::Instant::now() < deadline, "not within {limit:?}: {what}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 /// The CPU time of the calling thread, so other processes competing for the cores do not count against a budget.
 pub fn thread_time() -> std::time::Duration {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
@@ -169,6 +179,22 @@ mod tests {
         assert_eq!(seen.taken(), b"abc");
         assert_eq!(writer.write(b"").unwrap(), 0);
         assert!(writer.write(b"e").is_err());
+    }
+
+    #[test]
+    fn eventually_returns_once_its_condition_holds() {
+        let mut asked = 0;
+        eventually(std::time::Duration::from_secs(30), "the third question", || {
+            asked += 1;
+            asked == 3
+        });
+        assert_eq!(asked, 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "never")]
+    fn eventually_gives_up_at_its_limit() {
+        eventually(std::time::Duration::from_millis(30), "never", || false);
     }
 
     #[test]

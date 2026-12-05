@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `lib.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 pub use ide_session::stand_in::{
@@ -64,7 +60,7 @@ pub fn terminal_context(controller: &(impl AsWorkspace + ?Sized)) -> bool {
 /// What `@browser` hands over from `controller`'s window, as outside text, given to `done`.
 pub fn browser_context(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnce(Option<String>) + 'static) {
     let controller = &controller.as_workspace();
-    context::browser(controller, move |page| {
+    context::browser(&crate::host::state(), controller, move |page| {
         done(page.and_then(|a| match a {
             ide_thread::Attachment::External { text, .. } => Some(text),
             _ => None,

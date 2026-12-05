@@ -267,20 +267,14 @@ mod tests {
         }
     }
 
-    /// Whether process `pid` is gone within a few seconds.
-    fn gone(pid: &str) -> bool {
-        let Ok(pid) = pid.trim().parse::<libc::pid_t>() else {
-            return false;
-        };
-        let until = Instant::now() + Duration::from_secs(5);
+    /// Fails with `what` unless process `pid` is gone within a few seconds.
+    fn gone(pid: &str, what: &str) {
+        let pid: libc::pid_t = pid
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("{what}: no process number in {pid:?}"));
         // SAFETY: Signal 0 only asks whether the process exists.
-        while unsafe { libc::kill(pid, 0) } == 0 {
-            if Instant::now() >= until {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        true
+        ide_core::testing::eventually(Duration::from_secs(5), what, || unsafe { libc::kill(pid, 0) } != 0);
     }
 
     #[test]
@@ -315,7 +309,7 @@ mod tests {
         assert!(outcome.confirmed, "{outcome:?}");
         assert!(!outcome.passed());
         assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
-        assert!(gone(&outcome.stderr), "the sleep it started is ended too");
+        gone(&outcome.stderr, "the sleep it started is ended too");
         assert!(supervisor.running().is_empty());
     }
 
@@ -343,7 +337,7 @@ mod tests {
         let outcome = run(&supervisor, Limits::default(), "sleep 30 & echo $!");
         assert_eq!((outcome.ending, outcome.stopped), (Ending::Code(0), None));
         assert!(outcome.confirmed);
-        assert!(gone(&outcome.stdout), "the child holding the pipes is gone");
+        gone(&outcome.stdout, "the child holding the pipes is gone");
         assert!(
             started.elapsed() < AFTERMATH + Duration::from_secs(5),
             "{:?}",

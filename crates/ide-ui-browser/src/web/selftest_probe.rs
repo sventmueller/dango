@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `web.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 /// Whether pages open popups without a click, which the self-test's clicks into a window behind others do not

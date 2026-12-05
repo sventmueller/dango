@@ -71,7 +71,7 @@ fn start(root: PathBuf, title: &str, then: fn(PathBuf, OrderId)) {
         criteria: "- nothing changes\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let probe = id.clone();
@@ -90,7 +90,7 @@ fn start(root: PathBuf, title: &str, then: fn(PathBuf, OrderId)) {
 /// Aborting the order ends its setup command, and the order ends aborted.
 fn abort_during_setup(root: PathBuf, id: OrderId) {
     let cx = crate::context::app();
-    cx.leitstand().command(&cx, &root, Command::Abort(id.clone()));
+    cx.leitstand().command(&*cx, &root, Command::Abort(id.clone()));
     let probe = (root.clone(), id.clone());
     wait_within(
         SHORT,
@@ -117,7 +117,7 @@ fn pause_during_setup(root: PathBuf, id: OrderId) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let cx = crate::context::app();
-    cx.leitstand().folder_closed(&cx, &controller);
+    crate::leitstand::folder_closed(&cx, &controller);
     let probe = (root.clone(), id.clone());
     wait_within(
         SHORT,
@@ -144,7 +144,7 @@ fn resume(root: PathBuf, id: OrderId) {
         return give_up(SCENARIO, "the folder's window is open");
     };
     let cx = crate::context::app();
-    cx.leitstand().attached(&cx, &controller);
+    crate::leitstand::attached(&cx, &controller);
     let probe = (root.clone(), id.clone());
     wait_within(
         STATIONS,
@@ -156,7 +156,7 @@ fn resume(root: PathBuf, id: OrderId) {
                 state(&root, &id),
             );
             let cx = crate::context::app();
-            cx.leitstand().command(&cx, &root, Command::Abort(id.clone()));
+            cx.leitstand().command(&*cx, &root, Command::Abort(id.clone()));
             let probe = id.clone();
             wait_within(
                 SHORT,

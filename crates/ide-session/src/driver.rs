@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use ide_agent_core::SendFailure;
+use ide_agent_core::AgentError;
 use ide_process::Supervisor;
 use ide_thread::{EntryId, Status, Thread, UserMessage};
 use serde_json::Value;
@@ -388,10 +388,14 @@ impl Driver {
         self.backend.stop_task(task)
     }
 
-    /// Switches the session's model while it runs (E184); the path's words where it cannot.
-    pub fn set_model(&mut self, model: &str) -> Result<(), String> {
+    /// Switches the session's model while it runs (E184); the path's words where it cannot. Where the agent refuses
+    /// later, the session tells it as a failure.
+    pub fn set_model(&mut self, model: &str) -> Result<(), AgentError> {
         if self.is_ended() {
-            return Err(SendError::Ended.to_string());
+            return Err(AgentError::new(
+                ide_agent_core::ErrorKind::Closed,
+                SendError::Ended.to_string(),
+            ));
         }
         self.backend.set_model(model)
     }
@@ -499,7 +503,8 @@ impl Driver {
                 }
                 signals.push(Signal::Resynced);
             }
-            Inbound::Resynced(Err(message)) => {
+            Inbound::Resynced(Err(error)) => {
+                let message = error.text;
                 self.stream = StreamState::Paused(message.clone());
                 signals.push(Signal::NeedsPause(message));
             }
@@ -597,7 +602,7 @@ impl Driver {
         let working = self.backend.busy() || self.backend.snapshot().status() != Status::Idle;
         let Some(open) = self.open.as_mut() else { return };
         let sent = match sent {
-            Err(SendFailure::Busy) => {
+            Err(error) if error.is_busy() => {
                 open.phase = Phase::Retrying(prompt);
                 open.busy += 1;
                 let wait = retry_delay(open.busy);
@@ -605,7 +610,7 @@ impl Driver {
                 return;
             }
             Ok(id) => Ok(id),
-            Err(SendFailure::Failed(message)) => Err(message),
+            Err(error) => Err(error.text),
         };
         open.phase = Phase::Running;
         open.since = since;

@@ -18,7 +18,7 @@ use objc2_app_kit::{
     NSLineBreakMode, NSScrollView, NSStackView, NSStackViewGravity, NSStandardKeyBindingResponding, NSTextField,
     NSTextView, NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 
 use super::cards::status_text;
@@ -125,7 +125,7 @@ impl OutputTab {
             to_end: Cell::new(true),
             reads_after_end: Cell::new(0),
         };
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         let tab: Retained<OutputTab> =
             unsafe { msg_send![super(OutputTab::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
@@ -392,7 +392,7 @@ impl OutputUi {
 
 /// A read-only, monospaced text view with the find bar, left to right whatever the interface's direction.
 fn text_view(mtm: MainThreadMarker, title: &str) -> (Retained<NSScrollView>, Retained<NSTextView>) {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setHasHorizontalScroller(true);

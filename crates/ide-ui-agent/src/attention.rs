@@ -124,8 +124,11 @@ fn tick(key: AgentKey) {
     }
     let live = tab.timeline.tick(SystemTime::now());
     let running = tab.status() != Status::Idle;
-    if running && let Some(session) = tab.session() {
-        super::usage::fetch(&crate::host::state(), &session);
+    if running
+        && let Some(session) = tab.session()
+        && let Some(state) = tab.agents()
+    {
+        super::usage::fetch(&state, &session);
     }
     if live || running {
         main_after(Duration::from_secs(1), move || tick(key));

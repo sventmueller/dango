@@ -163,7 +163,7 @@ impl CodexRemote {
                             "Gib den Code {} in Codex auf dem Handy ein. Er gilt bis {}.",
                             &[&pairing.code, &crate::format::time_of_day(pairing.expires)],
                         )),
-                        Err(why) => Alert::new(tab.mtm, t("Koppeln fehlgeschlagen")).informative(&why),
+                        Err(why) => Alert::new(tab.mtm, t("Koppeln fehlgeschlagen")).informative(&why.text),
                     };
                     alert.run_modal();
                 }

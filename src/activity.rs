@@ -1,6 +1,7 @@
 //! What the activity view lists of a folder window beside its agent tabs: the sessions of its orders, its debug
 //! sessions and the processes the supervisor keeps.
 
+use std::rc::Rc;
 use std::time::SystemTime;
 
 use ide_process::{Kind, ProcessInfo, Supervisor};
@@ -71,7 +72,8 @@ fn process_lines(controller: &WindowController, now: SystemTime) -> Vec<Line> {
 /// The lines of the window's debug sessions.
 fn debug_lines(controller: &WindowController) -> Vec<Line> {
     let workspace = controller.handle();
-    ide_ui_debug::activity(workspace)
+    let state = controller.context().debug();
+    ide_ui_debug::activity(state, workspace)
         .into_iter()
         .map(|(id, name, detail)| {
             Line::new("ladybug", Tint::Accent, name, detail)
@@ -81,7 +83,14 @@ fn debug_lines(controller: &WindowController) -> Vec<Line> {
                 )
                 .button(
                     t("Stopp"),
-                    Action::new(format!("stop-debug:{id}"), move || ide_ui_debug::stop(workspace, id)),
+                    Action::new(format!("stop-debug:{id}"), {
+                        let state = Rc::downgrade(state);
+                        move || {
+                            if let Some(state) = state.upgrade() {
+                                ide_ui_debug::stop(&state, workspace, id);
+                            }
+                        }
+                    }),
                 )
         })
         .collect()

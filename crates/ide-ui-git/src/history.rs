@@ -389,10 +389,10 @@ impl History {
 
     /// Shows what the commit `hash` changed in `file` in a diff tab.
     pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
+        let (Some(controller), Some(repo), Some(shared)) = (panel.controller(), panel.repo(), panel.shared()) else {
             return;
         };
-        super::diff::show_commit(&controller, repo.root(), hash, file, preview);
+        super::diff::show_commit(&shared, &controller, repo.root(), hash, file, preview);
     }
 
     /// Opens the files below commits as they are now, if they still exist.

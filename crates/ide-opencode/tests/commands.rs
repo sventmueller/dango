@@ -2,15 +2,16 @@
 //! text, compacting, renaming, archiving and deleting, and the lists of skills, plugins, saved permissions and
 //! credentials; every request the client sends is checked against the schema.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 
+use ide_agent_core::testing::{message, wait};
 use ide_opencode::test_server::{COMMAND_ANSWER, COMMAND_MESSAGE, FORK, GENERATED, PLUGIN, SAVED_PERMISSION, SESSION};
 use ide_opencode::{AgentSession, PluginSource, PluginState, ServerError, SessionError};
 use ide_thread::{EntryKind, ErrorKind, Lane, Notice, Status, Thread};
 use serde_json::json;
-use support::run::{idle, kinds, launch, message, ready, start, wait};
+use support::run::{idle, kinds, launch, ready, start};
 
 /// The user message entries with OpenCode's id of each.
 fn user_messages(session: &ide_opencode::Session) -> Vec<(String, Option<String>)> {

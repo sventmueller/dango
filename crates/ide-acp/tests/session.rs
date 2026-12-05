@@ -2,37 +2,31 @@
 //! signing in, loading a session, modes and options, an agent that speaks another protocol version, and recording a
 //! session for replay.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use ide_core::testing::scratch;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_acp::test_agent::{COMMAND_OUTPUT, CRASH, SESSION};
 use ide_acp::{AgentSession, Choice, Event, Launch, Session, SessionError};
+use ide_agent_core::testing::{self, message, wait};
 use ide_process::Supervisor;
 use ide_thread::{
     Decision, EntryKind, Lane, Notice, RequestState, Status, Thread, ThreadId, TodoStatus, ToolOutput, ToolStatus,
-    ToolView, UserMessage,
+    ToolView,
 };
 
-#[derive(Default)]
-struct Events(Mutex<Vec<Event>>);
+type Events = testing::Events<Event>;
 
-impl Events {
-    fn has(&self, wanted: impl Fn(&Event) -> bool) -> bool {
-        self.0.lock().unwrap().iter().any(wanted)
-    }
-
-    fn ends(&self) -> usize {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|e| matches!(e, Event::Ended { .. }))
-            .count()
-    }
+/// How often the session told its end.
+fn ends(events: &Events) -> usize {
+    events
+        .lock()
+        .iter()
+        .filter(|e| matches!(e, Event::Ended { .. }))
+        .count()
 }
 
 fn launch(scenario: &str, cwd: &Path) -> Launch {
@@ -41,7 +35,7 @@ fn launch(scenario: &str, cwd: &Path) -> Launch {
         "Test Agent",
         env!("CARGO_BIN_EXE_acp-test-agent"),
         vec![scenario.into()],
-        vec![("PATH".into(), "/usr/bin:/bin".into())],
+        testing::env(&[]),
         cwd,
     );
     launch.trusted = true;
@@ -50,26 +44,10 @@ fn launch(scenario: &str, cwd: &Path) -> Launch {
 
 fn start(launch: Launch) -> (Session, Arc<Events>, Supervisor) {
     let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
+    let events = Events::new();
     let thread = Thread::new(ThreadId::from("t"), launch.agent.clone(), launch.cwd.clone());
-    let session = Session::start(&supervisor, launch, thread, move |e| heard.0.lock().unwrap().push(e)).unwrap();
+    let session = Session::start(&supervisor, launch, thread, events.sink()).unwrap();
     (session, events, supervisor)
-}
-
-fn wait(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !check() {
-        assert!(Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn message(text: &str) -> UserMessage {
-    UserMessage {
-        text: text.into(),
-        ..UserMessage::default()
-    }
 }
 
 fn ready(scenario: &str, cwd: &Path) -> (Session, Arc<Events>, Supervisor) {
@@ -523,13 +501,13 @@ fn let_go(session: Session, events: &Arc<Events>) {
 /// Waits until the session ended on its own, then checks that it stays ended once, also after `stop`; the thread as
 /// it was left.
 fn ended_once(session: Session, events: &Arc<Events>, supervisor: &Supervisor) -> Thread {
-    wait("the end", || session.is_ended() && events.ends() == 1);
+    wait("the end", || session.is_ended() && ends(events) == 1);
     wait("no agent process left", || supervisor.running().is_empty());
     assert_eq!(session.send(message("hello")), Err(SessionError::Closed));
     session.stop(Duration::from_millis(100));
     let thread = session.snapshot();
     let_go(session, events);
-    assert_eq!(events.ends(), 1, "stop after the end ends nothing more");
+    assert_eq!(ends(events), 1, "stop after the end ends nothing more");
     thread
 }
 
@@ -598,10 +576,10 @@ fn stopping_a_live_agent_ends_it_once() {
     let (session, events, supervisor) = ready("basic", &dir);
     session.stop(Duration::from_millis(500));
     session.stop(Duration::from_millis(500));
-    wait("the end", || session.is_ended() && events.ends() == 1);
+    wait("the end", || session.is_ended() && ends(&events) == 1);
     wait("no agent process left", || supervisor.running().is_empty());
     let_go(session, &events);
-    assert_eq!(events.ends(), 1);
+    assert_eq!(ends(&events), 1);
     assert!(!events.has(|e| matches!(e, Event::Failed(_))), "a stop is no failure");
 }
 

@@ -11,7 +11,7 @@ use objc2::{DefinedClass, MainThreadMarker};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
 
-use super::{EditorTextView, conflict, display_name, editor_of_tab, editors_in, recovery, saving};
+use super::{EditorTextView, conflict, display_name, editors_in, recovery, saving, tab_editor};
 use crate::State;
 use ide_ui_common::workspace_host::{TabId, Workspace};
 
@@ -35,23 +35,22 @@ pub enum Answer {
 pub type Again = Rc<dyn Fn(bool)>;
 
 /// Writes the copy of every editor of `workspace` that holds unsaved text, as after a close the user cancelled.
-pub(crate) fn store_copies(workspace: &Workspace) {
-    for view in editors_in(workspace) {
+pub(crate) fn store_copies(cx: &State, workspace: &Workspace) {
+    for view in editors_in(cx, workspace) {
         view.ivars().file.given_up.set(false);
-        recovery::store(&crate::state(), &view);
+        recovery::store(cx, &view);
     }
 }
 
 /// Whether the editor in tab `id` of `workspace` may close: saved, or the user said so; `Later` when the user asked
 /// to save, and `again` hears once the write is over.
-pub(crate) fn may_close(workspace: &Workspace, id: TabId, again: &Again) -> Answer {
-    let Some(view) = editor_of_tab(workspace, id) else {
+pub(crate) fn may_close(cx: &State, workspace: &Workspace, id: TabId, again: &Again) -> Answer {
+    let Some(view) = tab_editor(cx, workspace, id) else {
         return Answer::Yes;
     };
     if view.ivars().file.given_up.get() {
         return Answer::Yes;
     }
-    let cx = &crate::state();
     if ide_core::unattended::is() {
         give_up(cx, &view);
         return Answer::Yes;
@@ -165,8 +164,8 @@ fn unsaved_may_go(cx: &State, mtm: MainThreadMarker, again: &Again) -> Answer {
 
 /// The names of the documents in `workspace`'s window whose text closing would lose: unsaved changes, and files gone
 /// from disk (E43).
-pub(crate) fn unsaved_in(workspace: &Workspace) -> Vec<String> {
-    editors_in(workspace)
+pub(crate) fn unsaved_in(cx: &State, workspace: &Workspace) -> Vec<String> {
+    editors_in(cx, workspace)
         .into_iter()
         .filter(|view| view.document().is_dirty() || conflict::is_gone(view))
         .map(|view| {
@@ -178,9 +177,9 @@ pub(crate) fn unsaved_in(workspace: &Workspace) -> Vec<String> {
 }
 
 /// Gives up the changes in the editors of `workspace`'s window and their crash copies, as "Nicht sichern" does.
-pub(crate) fn discard_changes(workspace: &Workspace) {
-    for view in editors_in(workspace) {
-        recovery::discard(&crate::state(), &view);
+pub(crate) fn discard_changes(cx: &State, workspace: &Workspace) {
+    for view in editors_in(cx, workspace) {
+        recovery::discard(cx, &view);
     }
 }
 

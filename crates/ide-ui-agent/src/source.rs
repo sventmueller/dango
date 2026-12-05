@@ -19,8 +19,8 @@ pub(crate) enum Problem {
     /// The agent cannot skip the project's configuration and the workspace is not trusted (E16); the words for the
     /// user.
     Untrusted(String),
-    /// The app starts no agent in a folder the user does not trust (`Host::starts_untrusted`), which the overlay
-    /// offers to trust.
+    /// The app starts no agent in a folder the user does not trust (`TrustPolicyHost::starts_untrusted`), which the
+    /// overlay offers to trust.
     NotTrusted,
     /// The app refuses to trust the folder, as it is too broad, such as the home folder.
     TooBroad,
@@ -131,7 +131,7 @@ impl Source {
     pub(crate) fn authenticate(&self, method: &str) -> Result<(), Explained> {
         self.handle()
             .map_or_else(|| Err(ide_session::no_session_to_sign_in()), |s| s.authenticate(method))
-            .map_err(Explained)
+            .map_err(|e| Explained::of(&e))
     }
 
     /// Sets the setting `option` of a session on another path than Claude to `value`.

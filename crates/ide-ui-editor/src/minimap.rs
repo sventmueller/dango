@@ -44,8 +44,7 @@ impl Shown {
 }
 
 /// Shows the minimap in every editor, or hides it, and remembers the choice.
-pub(crate) fn toggle() {
-    let cx = crate::state();
+pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().minimap;
     let value = !shown.get();
     shown.0.set(Some(value));
@@ -251,7 +250,12 @@ impl Minimap {
 
     /// Shows the column when the user wants it and the editor is wide enough, else makes it zero wide.
     pub(crate) fn fit(&self) {
-        self.fit_to(crate::state().editor().minimap.get());
+        let shown = self
+            .ivars()
+            .editor
+            .load()
+            .is_some_and(|editor| editor.cx().editor().minimap.get());
+        self.fit_to(shown);
     }
 
     /// Shows the column when `shown`, the user's choice, and the editor is wide enough, else makes it zero wide.
@@ -543,7 +547,7 @@ pub(crate) fn fit(view: &EditorTextView) {
 }
 
 /// The whole number of rows or columns in `value`, which is never negative or beyond a line count.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "the value is clamped to a whole number within u32 first"

@@ -44,7 +44,6 @@ pub enum Source {
     },
     /// A Node package installed with npm.
     Npm {
-        /// The package.
         package: String,
         /// Its exact version.
         version: String,

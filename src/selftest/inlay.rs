@@ -357,8 +357,8 @@ fn switches() {
         format!("{on:?}, {language:?}"),
     );
     ide_ui_lsp::inlay::toggle();
-    crate::settings::show(&crate::context::app(), mtm);
-    let settings = crate::settings::editor_switches();
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    let settings = ide_ui_settings::selftest::editor_switches();
     let off = menu_state(&view, objc2::sel!(ideToggleInlayHints:));
     check(
         "switched off in the View menu, the hints and their gaps go, and the settings show it",
@@ -370,8 +370,8 @@ fn switches() {
     );
     ide_ui_lsp::inlay::toggle();
     ide_ui_lsp::inlay::toggle_language("Rust");
-    crate::settings::show(&crate::context::app(), mtm);
-    let settings = crate::settings::editor_switches();
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    let settings = ide_ui_settings::selftest::editor_switches();
     let language = menu_state(&view, objc2::sel!(ideToggleInlayHintsLanguage:));
     check(
         "switched off for Rust, a Rust editor shows none and the settings leave Rust unticked",
@@ -383,7 +383,7 @@ fn switches() {
         format!("{settings:?}"),
     );
     ide_ui_lsp::inlay::toggle_language("Rust");
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         window.orderOut(None);
     }
     poll(
@@ -629,9 +629,6 @@ fn go_edits(root: PathBuf) {
     go_edit(root, 0, Vec::new());
 }
 
-/// How long a typing step waits for the editor to settle its hints and draw them again before they are measured.
-const SETTLE: Duration = Duration::from_millis(300);
-
 fn go_edit(root: PathBuf, step: usize, mut seen: Vec<Step>) {
     let Some(view) = view(&root, "main.go") else {
         return give_up(SCENARIO, "main.go opens in an editor");
@@ -653,7 +650,10 @@ fn go_edit(root: PathBuf, step: usize, mut seen: Vec<Step>) {
         }),
         _ => return go_answered(root, seen),
     };
-    helpers::after(SETTLE, move || {
+    let Some(window) = view.window() else {
+        return give_up(SCENARIO, "main.go's editor stays in its window");
+    };
+    helpers::wait_drawn(&window, move || {
         if let (Some(name), Some(view)) = (name, self::view(&root, "main.go")) {
             redraw(&view);
             seen.push((

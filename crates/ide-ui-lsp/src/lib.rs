@@ -39,7 +39,9 @@ mod markdown;
 mod navigate;
 mod outline;
 mod prettier;
-pub use outline::{scopes as symbol_scopes, take_parsed as take_parsed_symbols};
+pub use outline::{
+    parsed_differ as parsed_symbols_differ, scopes as symbol_scopes, take_parsed as take_parsed_symbols,
+};
 pub use prettier::FormatThere;
 #[cfg(feature = "selftest")]
 pub use status::note_of as status_note;
@@ -127,8 +129,12 @@ pub struct ViewState {
     actions: actions::State,
     /// `marks` by line for a revision of the document, until the marks change.
     line_marks: Option<(Revision, Rc<decorate::LineMarks>)>,
+    /// Diagnostics being converted off the main thread.
+    arriving: decorate::arriving::Arriving,
     /// A passing remark in the status bar, such as why a save went without formatting.
     note: Option<String>,
+    /// The crate's state in the running app, handed to what the editor asks for (E143).
+    shared: Rc<LspState>,
 }
 
 /// A server for one language and project root, or what keeps it from running.
@@ -248,9 +254,8 @@ fn survey_text(found: Result<PathBuf, NotFound>) -> String {
 /// The user changed their language servers: every editor goes to the server that serves its file now.
 pub fn servers_changed() {
     CUSTOM.with(|cell| cell.borrow_mut().take());
-    let state = host::state();
     for view in host::all_editors() {
-        lifecycle::opened_in(&state, &*view);
+        lifecycle::opened_in(&state_of(&*view), &*view);
     }
 }
 
@@ -267,9 +272,15 @@ impl ViewState {
     pub fn new(serial: EditorSerial) -> ViewState {
         ViewState {
             serial,
+            shared: host::state(),
             ..ViewState::default()
         }
     }
+}
+
+/// The crate's state in the running app, as the editor `view` holds it.
+pub(crate) fn state_of(view: &dyn Editor) -> Rc<LspState> {
+    view.lsp().borrow().shared.clone()
 }
 
 /// Whether the menu command `action` can run in `view`: the code commands need a running server, the problem
@@ -285,7 +296,7 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
         sel!(ideRename:),
         sel!(ideFormat:),
     ];
-    let state = host::state();
+    let state = state_of(view);
     if code.contains(&action) {
         let parsed = action == sel!(ideSymbols:) && view.has_parsed_symbols();
         return Some(parsed || server_of(&state, view).is_some());
@@ -305,7 +316,7 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
 
 /// Asks for completions at the cursor; false when no server serves the editor, so the system's completion runs.
 pub fn complete(view: &dyn Editor) -> bool {
-    let state = host::state();
+    let state = state_of(view);
     if server_of(&state, view).is_none() {
         return false;
     }
@@ -323,43 +334,43 @@ pub fn typed(view: &dyn Editor, text: &objc2::runtime::AnyObject) {
         return;
     };
     hover::dismiss(view);
-    let state = host::state();
+    let state = state_of(view);
     complete::typed(&state, view, &typed);
     signature::typed(&state, view, &typed);
 }
 
 /// A command of the keyboard reached `view`; whether the completion list, a snippet or the signature window took it.
 pub fn command(view: &dyn Editor, command: objc2::runtime::Sel) -> bool {
-    let state = host::state();
+    let state = state_of(view);
     complete::command(&state.completion, view, command) || signature::command(&state.signature_help, view, command)
 }
 
 /// After a command the editor ran itself, such as deleting backwards: the completion list follows or closes.
 pub fn after_command(view: &dyn Editor, command: objc2::runtime::Sel) {
-    complete::after_command(&host::state().completion, view, command);
+    complete::after_command(&state_of(view).completion, view, command);
 }
 
 /// The cursor moved: the breadcrumbs, the code actions and the signature window follow.
 pub fn selection_moved(view: &dyn Editor) {
     outline::selection_moved(view);
-    let state = host::state();
+    let state = state_of(view);
     actions::moved(&state, view);
     signature::moved(&state, view);
 }
 
 /// The cursor of `view` moved earlier, while its state was in use: the code actions follow now.
 pub fn actions_moved(view: &dyn Editor) {
-    actions::moved(&host::state(), view);
+    actions::moved(&state_of(view), view);
 }
 
 /// Lists the code actions of `kind` at the cursor of `view` in a menu there (E82).
 pub fn code_actions(view: &dyn Editor, kind: ActionKind) {
-    actions::open(&host::state(), view, kind);
+    actions::open(&state_of(view), view, kind);
 }
 
 /// Shows the signature of the call around the cursor of `view` (E84).
 pub fn signature_help(view: &dyn Editor) {
-    signature::show(&host::state(), view);
+    signature::show(&state_of(view), view);
 }
 
 /// A click with ⌘ goes to the definition of what it hit; whether it was one.
@@ -369,7 +380,7 @@ pub fn command_click(view: &dyn Editor, event: &objc2_app_kit::NSEvent) -> bool 
     if flags != NSEventModifierFlags::Command {
         return false;
     }
-    let state = host::state();
+    let state = state_of(view);
     if server_of(&state, view).is_none() {
         return false;
     }
@@ -397,7 +408,7 @@ pub fn scrolled(view: &dyn Editor) {
         view.later(sel!(ideDecorate), 0.05);
     }
     hover::dismiss(view);
-    signature::dismiss_for(&host::state().signature_help, view);
+    signature::dismiss_for(&state_of(view).signature_help, view);
     inlay::scrolled(view);
     view.follow_overlay();
 }
@@ -515,7 +526,7 @@ fn version(view: &dyn Editor) -> i32 {
 
 /// Asks again, after a pause in typing, for what the server computes over the whole document.
 pub fn refresh(view: &dyn Editor) {
-    refresh_in(&host::state(), view);
+    refresh_in(&state_of(view), view);
 }
 
 /// Asks again, as `refresh` does, with the crate's `state` at hand.
@@ -524,16 +535,16 @@ fn refresh_in(state: &LspState, view: &dyn Editor) {
         outline::refresh(view, &server, &uri);
     }
     next(view, |view| {
-        let state = host::state();
+        let state = state_of(view);
         if server_of(&state, view).is_some() {
             inlay::request_in(&state, view);
         }
         next(view, |view| {
-            if let Some((server, uri)) = server_of(&host::state(), view) {
+            if let Some((server, uri)) = server_of(&state_of(view), view) {
                 semantic_tokens(view, &server, &uri);
             }
             next(view, |view| {
-                pull_diagnostics(&host::state(), view, view.lsp().borrow().serial)
+                pull_diagnostics(&state_of(view), view, view.lsp().borrow().serial)
             });
         });
     });
@@ -557,20 +568,39 @@ fn next(view: &dyn Editor, step: fn(&dyn Editor)) {
 fn semantic_tokens(view: &dyn Editor, server: &Server, uri: &Uri) {
     let serial = view.lsp().borrow().serial;
     let revision = view.document().revision();
-    let _ = server.semantic_tokens(uri, move |answer| {
-        main_soon(move || {
-            let Some(view) = host::find_editor(serial) else {
-                return;
-            };
-            match answer {
-                Ok(tokens) if view.document().revision() == revision => decorate::set_tokens(&*view, &tokens),
-                Err(ide_lsp::Error::Server { code, .. }) if code == CONTENT_MODIFIED => {
-                    view.later(sel!(ideLspRefresh), REFRESH_DELAY);
-                }
-                _ => {}
+    let text = view.document().text().clone();
+    let _ = server.semantic_tokens(uri, move |answer| match answer {
+        Ok(tokens) => {
+            let decoding = ide_core::lane::WORK.ask(
+                move || decorate::painted(&text, &tokens),
+                move |painted| main_soon(move || tokens_decoded(serial, revision, painted)),
+            );
+            if decoding.is_err() {
+                main_soon(move || ask_again(serial));
             }
-        });
+        }
+        Err(ide_lsp::Error::Server { code, .. }) if code == CONTENT_MODIFIED => main_soon(move || ask_again(serial)),
+        Err(_) => {}
     });
+}
+
+/// The server's colours for revision `revision` of the editor `serial` are decoded, or `None` after a panic.
+fn tokens_decoded(serial: EditorSerial, revision: ide_document::Revision, painted: Option<Vec<decorate::Painted>>) {
+    let Some(view) = host::find_editor(serial) else {
+        return;
+    };
+    match painted {
+        Some(painted) if view.document().revision() == revision => decorate::set_tokens(&*view, painted),
+        Some(_) => {}
+        None => ide_ui_common::diag::report("decoding a language server's colours", "the decoding panicked"),
+    }
+}
+
+/// Asks the servers of the editor `serial` again after a pause.
+fn ask_again(serial: EditorSerial) {
+    if let Some(view) = host::find_editor(serial) {
+        view.later(sel!(ideLspRefresh), REFRESH_DELAY);
+    }
 }
 
 /// Asks every server of `view` that offers pulled diagnostics for them (E140); ESLint sends no others (E132).
@@ -583,7 +613,7 @@ fn pull_diagnostics(state: &LspState, view: &dyn Editor, serial: EditorSerial) {
             if let Ok(diagnostics) = answer {
                 main_soon(move || {
                     if let Some(view) = host::find_editor(serial) {
-                        decorate::set_diagnostics_from(&*view, source, &diagnostics);
+                        decorate::arriving::arrived(&*view, source, diagnostics.into());
                     }
                 });
             }

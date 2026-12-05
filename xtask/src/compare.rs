@@ -5,7 +5,7 @@
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(
     target_os = "macos",
-    allow(unsafe_code, reason = "mach_absolute_time and mach_timebase_info")
+    expect(unsafe_code, reason = "mach_absolute_time and mach_timebase_info")
 )]
 mod clock;
 #[cfg(any(target_os = "macos", test))]
@@ -17,7 +17,7 @@ mod fixtures;
 #[cfg(any(target_os = "macos", test))]
 #[cfg_attr(
     target_os = "macos",
-    allow(unsafe_code, reason = "the keyboard layout through Carbon")
+    expect(unsafe_code, reason = "the keyboard layout through Carbon")
 )]
 mod keys;
 mod options;
@@ -27,33 +27,33 @@ mod report;
 mod stats;
 
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "Accessibility, window list and process calls")]
+#[expect(unsafe_code, reason = "Accessibility, window list and process calls")]
 mod apps;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "ScreenCaptureKit, CoreMedia and CoreVideo")]
+#[expect(unsafe_code, reason = "ScreenCaptureKit, CoreMedia and CoreVideo")]
 mod capture;
 #[cfg(target_os = "macos")]
 mod cold;
 #[cfg(target_os = "macos")]
 mod debug;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "NSUserDefaults of another domain")]
+#[expect(unsafe_code, reason = "NSUserDefaults of another domain")]
 mod defaults;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "the characters of a key event")]
+#[expect(unsafe_code, reason = "the characters of a key event")]
 mod input;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "a signal handler")]
+#[expect(unsafe_code, reason = "a signal handler")]
 mod interrupt;
 #[cfg(target_os = "macos")]
 mod measure;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "the permission queries")]
+#[expect(unsafe_code, reason = "the permission queries")]
 mod permissions;
 #[cfg(target_os = "macos")]
 mod run;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "Accessibility values and arrays")]
+#[expect(unsafe_code, reason = "Accessibility values and arrays")]
 mod tree;
 
 /// Runs the comparison the arguments describe.

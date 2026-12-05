@@ -53,12 +53,9 @@ pub(super) fn panel(root: PathBuf, key: AgentKey) {
     let thread = tab.thread_id().clone();
     helpers::wait_until(
         move || !ide_ui_agent::agent_panel::is_bookmarked(&thread),
-        move |_| helpers::after(PANEL_SETTLE, move || rename_in_panel(root, key, tabs)),
+        move |_| helpers::next_turn(move || rename_in_panel(root, key, tabs)),
     );
 }
-
-/// The panel lists its rows again once a bookmark went, so the rename looks the row up only after that.
-const PANEL_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Renames the session in the panel, then archives it there.
 fn rename_in_panel(root: PathBuf, key: AgentKey, tabs: usize) {
@@ -190,35 +187,45 @@ fn out_of_view(root: PathBuf, key: AgentKey, away: Away) {
             titles.iter().any(|t| t == after)
         })
     };
-    helpers::after(PANEL_SETTLE, move || {
-        let renamed = tab_of(key).is_some_and(|t| t.title() == after);
-        check(
-            "a session renamed while the AI panel is out of view leaves its list as it was",
-            renamed && !lists(&root),
-            format!("renamed {renamed}"),
-        );
-        match (away, controller_of(&root)) {
-            (Away::Panel, Some(controller)) => controller.activate_panel(Panel::Agents),
-            _ => window.makeKeyAndOrderFront(None),
-        }
-        let shown = root.clone();
-        soon(
-            "the AI panel lists what changed once it comes back",
-            move || lists(&shown),
-            move || {
+    let renaming = move || tab_of(key).is_some_and(|t| t.title() == after);
+    helpers::wait_until(renaming, move |renamed| {
+        let unlisted = root.clone();
+        helpers::stays(
+            UNLISTED,
+            move || !lists(&unlisted),
+            move |kept| {
                 check(
-                    "the AI panel lists what changed once it comes back",
-                    true,
-                    String::new(),
+                    "a session renamed while the AI panel is out of view leaves its list as it was",
+                    renamed && kept,
+                    format!("renamed {renamed}, unlisted {kept}"),
                 );
-                match away {
-                    Away::Panel => out_of_view(root, key, Away::Window),
-                    Away::Window => no_model(root, key),
+                match (away, controller_of(&root)) {
+                    (Away::Panel, Some(controller)) => controller.activate_panel(Panel::Agents),
+                    _ => window.makeKeyAndOrderFront(None),
                 }
+                let shown = root.clone();
+                soon(
+                    "the AI panel lists what changed once it comes back",
+                    move || lists(&shown),
+                    move || {
+                        check(
+                            "the AI panel lists what changed once it comes back",
+                            true,
+                            String::new(),
+                        );
+                        match away {
+                            Away::Panel => out_of_view(root, key, Away::Window),
+                            Away::Window => no_model(root, key),
+                        }
+                    },
+                );
             },
         );
     });
 }
+
+/// How long the AI panel out of view is watched for listing a rename it took in.
+const UNLISTED: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// An own-agent tab without a provider says what is missing and leads to the settings.
 fn no_model(root: PathBuf, key: AgentKey) {

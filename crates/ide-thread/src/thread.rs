@@ -11,6 +11,9 @@ use crate::model::{
 };
 use crate::update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
 
+#[cfg(test)]
+mod tests;
+
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
@@ -234,6 +237,23 @@ impl Thread {
     /// Applies every update in turn and returns all that changed.
     pub fn apply_all(&mut self, updates: impl IntoIterator<Item = Update>) -> Vec<Change> {
         updates.into_iter().flat_map(|update| self.apply(update)).collect()
+    }
+
+    /// Rebuilds the lookup indexes from the timelines, for a thread that a panic left halfway through a change.
+    pub fn repair(&mut self) {
+        let mut places = HashMap::new();
+        for (index, entry) in self.main.iter().enumerate() {
+            places.insert(entry.id, (Lane::Main, index));
+        }
+        for (owner, timeline) in &self.lanes {
+            for (index, entry) in timeline.iter().enumerate() {
+                places.insert(entry.id, (Lane::Subagent(owner.clone()), index));
+            }
+        }
+        Arc::make_mut(&mut self.keys).retain(|_, id| places.contains_key(id));
+        self.next = places.keys().map(|id| id.0 + 1).fold(self.next, u64::max);
+        self.places = Arc::new(places);
+        self.running = self.running.min(self.background.len());
     }
 
     /// Applies `update` and returns what changed; an update that names an unknown entry changes nothing.

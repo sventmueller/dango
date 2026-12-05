@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use ide_thread::{Filter, IndexEntry, ThreadIndex};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSColor, NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSOutlineView, NSOutlineViewDataSource,
@@ -179,6 +179,8 @@ fn thread_node(entry: IndexEntry, tab: Option<&Rc<AgentTab>>, bookmarks: &BTreeS
 
 pub(crate) struct SourceIvars {
     panel: Cell<usize>,
+    /// The state that holds the panels and the agent tabs.
+    agents: RefCell<std::rc::Weak<crate::State>>,
     model: RefCell<Model>,
     items: RowItems<String>,
     cells: KeptCells<String>,
@@ -249,8 +251,10 @@ define_class!(
             guarded((), || {
                 let Some(view) = sender.and_then(|s| s.downcast_ref::<NSOutlineView>()) else { return };
                 let Some(item) = view.itemAtRow(view.clickedRow()) else { return };
-                if let Some(id) = id_of(&item).cloned() {
-                    self.open_id(&crate::host::state(), &id);
+                if let Some(id) = id_of(&item).cloned()
+                    && let Some(state) = self.agents()
+                {
+                    self.open_id(&state, &id);
                 }
             });
         }
@@ -280,7 +284,7 @@ define_class!(
             guarded((), || {
                 if let Some(thread) = self.clicked_thread() {
                     let id = ide_thread::ThreadId::from(thread.as_str());
-                    let state = crate::host::state();
+                    let Some(state) = self.agents() else { return };
                     super::set_bookmarked(&state, &id, !super::is_bookmarked_in(&state, &id));
                 }
             });
@@ -334,6 +338,7 @@ fn id_of(item: &AnyObject) -> Option<&String> {
 pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retained<Source>) {
     let ivars = SourceIvars {
         panel: Cell::new(0),
+        agents: RefCell::default(),
         model: RefCell::new(Model::default()),
         items: RowItems::default(),
         cells: KeptCells::default(),
@@ -357,27 +362,25 @@ pub(super) fn outline(mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retain
     view.setColumnAutoresizingStyle(
         objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
     );
-    // SAFETY: The view holds its data source and delegate weakly; the panel keeps the source alive with the view.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(&*source)));
-        view.setDelegate(Some(ProtocolObject::from_ref(&*source)));
-    }
+    ide_ui_common::util::set_outline_source(&view, &*source);
     set_action(&view, &source, sel!(ideAgentPanelOpen:));
-    let menu = NSMenu::new(mtm);
-    menu.setDelegate(Some(ProtocolObject::from_ref(&*source)));
-    // SAFETY: The view keeps the menu; its delegate, the source, lives as long as the view through the panel.
-    unsafe { view.setMenu(Some(&menu)) };
+    ide_ui_common::util::context_menu(mtm, &view, &*source);
     (view, source)
 }
 
 impl Source {
-    pub(super) fn set_panel(&self, key: usize) {
+    pub(super) fn set_panel(&self, key: usize, agents: &std::rc::Rc<crate::State>) {
         self.ivars().panel.set(key);
+        *self.ivars().agents.borrow_mut() = std::rc::Rc::downgrade(agents);
+    }
+
+    fn agents(&self) -> Option<std::rc::Rc<crate::State>> {
+        self.ivars().agents.borrow().upgrade()
     }
 
     /// Runs `f` with the state of the AI tabs and the panel of the list, if it is still open.
     fn with_panel(&self, f: impl FnOnce(&crate::State, &super::AgentPanel)) {
-        let state = crate::host::state();
+        let Some(state) = self.agents() else { return };
         if let Some(panel) = super::panel_by_key(&state, self.ivars().panel.get()) {
             f(&state, &panel);
         }
@@ -411,7 +414,7 @@ impl Source {
     }
 
     /// Opens the session of the row `id` with the AI tabs `state` holds, or selects its open tab.
-    fn open_id(&self, state: &crate::State, id: &str) {
+    fn open_id(&self, state: &std::rc::Rc<crate::State>, id: &str) {
         let Some(node) = self.ivars().model.borrow().nodes.get(id).cloned() else {
             return;
         };
@@ -461,8 +464,10 @@ impl Source {
 
     /// Fills `menu` as the context menu of the row clicked last.
     fn fill_menu(&self, menu: &NSMenu) {
-        let state = crate::host::state();
-        let Some(panel) = super::panel_by_key(&state, self.ivars().panel.get()) else {
+        let state = self.agents();
+        let Some((state, panel)) =
+            state.and_then(|state| super::panel_by_key(&state, self.ivars().panel.get()).map(|panel| (state, panel)))
+        else {
             menu.removeAllItems();
             return;
         };
@@ -521,7 +526,7 @@ impl Source {
     fn rename_clicked(&self) {
         let Some(thread) = self.clicked_thread() else { return };
         let id = ide_thread::ThreadId::from(thread.as_str());
-        let state = crate::host::state();
+        let Some(state) = self.agents() else { return };
         let open = super::panel_by_key(&state, self.ivars().panel.get())
             .and_then(|p| p.controller())
             .and_then(|c| state.tabs_of(&c).into_iter().find(|t| t.thread_id() == &id));

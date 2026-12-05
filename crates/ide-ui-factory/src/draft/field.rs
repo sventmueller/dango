@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use ide_thread::Attachment;
-use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSBox, NSBoxType, NSColor, NSTitlePosition, NSView};
@@ -18,7 +17,7 @@ use splat_i18n::t;
 
 use super::DraftTab;
 use crate::KeptFile;
-use crate::host::host;
+use crate::host::{DescriptionField, FieldOwner, host};
 use crate::model::draft::DraftFile;
 
 /// Tells the tab about every change of text or files.
@@ -28,7 +27,7 @@ struct Owner {
     quiet: Cell<bool>,
 }
 
-impl ComposerOwner for Owner {
+impl FieldOwner for Owner {
     fn changed(&self) {
         if self.quiet.get() {
             return;
@@ -56,7 +55,7 @@ fn key(attachment: &Attachment) -> Option<String> {
 }
 
 pub(super) struct Description {
-    field: Rc<ComposeField>,
+    field: Rc<dyn DescriptionField>,
     /// The text field's frame, which shows where the description goes.
     frame: Retained<NSBox>,
     /// Keeps the owner the field holds weakly.
@@ -71,16 +70,14 @@ impl Description {
             tab: objc2::rc::Weak::from(tab),
             quiet: Cell::new(false),
         });
-        let weak: std::rc::Weak<dyn ComposerOwner> = Rc::downgrade(&(owner.clone() as Rc<dyn ComposerOwner>));
-        let setup = ComposerSetup {
-            cwd: tab.root().to_path_buf(),
-            workspace: Some(tab.window_of().id()),
-            return_sends: false,
-            placeholder: t("Was soll entstehen? Dateien und Bilder kannst du hineinziehen oder einfügen.").into(),
-            outside_as_files: true,
-            markdown: true,
-        };
-        let field = ComposeField::new(mtm, setup, weak);
+        let weak: std::rc::Weak<dyn FieldOwner> = Rc::downgrade(&(owner.clone() as Rc<dyn FieldOwner>));
+        let field = host().description_field(
+            mtm,
+            tab.window_of().id(),
+            tab.root(),
+            t("Was soll entstehen? Dateien und Bilder kannst du hineinziehen oder einfügen."),
+            weak,
+        );
         field.set_label(t("Beschreibung"));
         let frame = NSBox::new(mtm);
         frame.setBoxType(NSBoxType::Custom);

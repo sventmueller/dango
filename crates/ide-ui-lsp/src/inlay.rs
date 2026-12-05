@@ -71,9 +71,8 @@ pub fn enabled_for(language: &str) -> bool {
 /// The settings changed elsewhere, as in the settings window: every editor follows them.
 pub(crate) fn settings_changed() {
     CHOSEN.with(|chosen| chosen.borrow_mut().take());
-    let state = editor::state();
     for view in editor::all_editors() {
-        request_in(&state, &*view);
+        request_in(&crate::state_of(&*view), &*view);
     }
 }
 
@@ -141,7 +140,7 @@ pub fn validate(view: &dyn Editor, item: &NSMenuItem) -> Option<bool> {
 
 /// Asks the server of `view` for the hints of the lines on screen, or takes them away where they are off.
 pub fn request(view: &dyn Editor) {
-    request_in(&editor::state(), view);
+    request_in(&crate::state_of(view), view);
 }
 
 /// Asks for the hints of the lines on screen, as `request` does, with the crate's `state` at hand.

@@ -3,7 +3,7 @@
 //! thread's branch, the base and the worktree's index stay as they were and nobody said its files changed; the
 //! files a thread or the editor writes leave the index alone, so a finished turn and a save say so through [`mark`].
 
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -43,7 +43,7 @@ struct Cache {
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 
 fn cache() -> std::sync::MutexGuard<'static, Cache> {
-    CACHE.lock_ignoring_poison()
+    CACHE.lock_or_reset("thread worktree readings")
 }
 
 /// Files in the worktree at `path` changed, so its next reading looks at them again.

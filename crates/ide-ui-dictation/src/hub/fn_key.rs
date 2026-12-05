@@ -3,6 +3,7 @@
 //! in front. `Hotkey::stop` is final, so each of those times gets a new one.
 
 use std::ptr::NonNull;
+use std::rc::Rc;
 use std::time::Instant;
 
 use block2::RcBlock;
@@ -75,17 +76,20 @@ pub(super) fn asked(state: &super::State) -> bool {
 /// Calls `then` for each notification `name` of `center`, the app's own by default, for as long as the app runs. AppKit
 /// and NSWorkspace post these on the main thread, and without a queue the call is synchronous, which quitting needs.
 pub(super) fn observe(
-    state: &super::State,
+    state: &Rc<super::State>,
     name: &NSNotificationName,
     center: Option<&NSNotificationCenter>,
-    then: fn(&NSNotification),
+    then: fn(&Rc<super::State>, &NSNotification),
 ) {
+    let weak = Rc::downgrade(state);
     let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
         ide_ui_common::util::guarded((), || {
             // SAFETY: The center passes a valid notification for the duration of the call.
             let notification = unsafe { notification.as_ref() };
-            if MainThreadMarker::new().is_some() {
-                then(notification);
+            if MainThreadMarker::new().is_some()
+                && let Some(state) = weak.upgrade()
+            {
+                then(&state, notification);
             }
         });
     });
@@ -97,7 +101,7 @@ pub(super) fn observe(
 }
 
 /// After launch: whether Lowspeak runs, the notifications that change what fn does, and the event tap.
-pub(super) fn launched(state: &super::State) {
+pub(super) fn launched(state: &Rc<super::State>) {
     let lowspeak = NSRunningApplication::runningApplicationsWithBundleIdentifier(&ns(LOWSPEAK_APP));
     state.fn_key.borrow_mut().lowspeak_runs = lowspeak.iter().any(|app| !app.isTerminated());
     let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
@@ -105,37 +109,36 @@ pub(super) fn launched(state: &super::State) {
         state,
         constant!(objc2_app_kit::NSWorkspaceDidLaunchApplicationNotification),
         Some(&workspace),
-        |n| lowspeak_changed(n, true),
+        |state, n| lowspeak_changed(state, n, true),
     );
     observe(
         state,
         constant!(objc2_app_kit::NSWorkspaceDidTerminateApplicationNotification),
         Some(&workspace),
-        |n| lowspeak_changed(n, false),
+        |state, n| lowspeak_changed(state, n, false),
     );
     observe(
         state,
         constant!(objc2_app_kit::NSApplicationDidBecomeActiveNotification),
         None,
-        |_| arm(&super::state()),
+        |state, _| arm(state),
     );
     observe(
         state,
         constant!(objc2_app_kit::NSApplicationDidResignActiveNotification),
         None,
-        |_| {
-            let state = super::state();
+        |state, _| {
             let recording = state.fn_key.borrow_mut().recording.take();
             if let Some(target) = recording {
-                super::end_with_fn(&state, target);
+                super::end_with_fn(state, target);
             }
-            arm(&state);
+            arm(state);
         },
     );
     arm(state);
 }
 
-fn lowspeak_changed(notification: &NSNotification, runs: bool) {
+fn lowspeak_changed(state: &super::State, notification: &NSNotification, runs: bool) {
     let app = notification
         .userInfo()
         .and_then(|info| info.objectForKey(constant!(objc2_app_kit::NSWorkspaceApplicationKey)))
@@ -144,9 +147,8 @@ fn lowspeak_changed(notification: &NSNotification, runs: bool) {
         .and_then(|app| app.bundleIdentifier())
         .is_some_and(|id| id.to_string() == LOWSPEAK_APP)
     {
-        let state = super::state();
         state.fn_key.borrow_mut().lowspeak_runs = runs;
-        arm(&state);
+        arm(state);
     }
 }
 

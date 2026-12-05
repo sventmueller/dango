@@ -120,7 +120,7 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
 
 /// Shows the current problem counts and the state of the server.
 pub fn refresh(view: &dyn Editor) {
-    refresh_in(&crate::host::state(), view);
+    refresh_in(&crate::state_of(view), view);
 }
 
 /// Shows the problem counts and the server's state, as `refresh` does, with the crate's `state` at hand.

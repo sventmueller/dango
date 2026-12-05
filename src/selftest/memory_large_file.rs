@@ -25,8 +25,6 @@ const BYTES: usize = 100 << 20;
 const MIB: f64 = 1024.0 * 1024.0;
 /// The growth from which a large file is to open read-only instead (E235).
 const BOUND: f64 = 400.0;
-/// Freed pages go back two seconds after a release (`ide_core::memory`).
-const SETTLE: Duration = Duration::from_secs(5);
 /// How long writing, reading and laying out 100 MB may take in a debug build on a busy Mac.
 const SLOW: Duration = Duration::from_secs(180);
 
@@ -70,11 +68,20 @@ pub(super) fn run() {
         SLOW,
         move || done.load(Ordering::SeqCst),
         move |_| match written.lock().ok().and_then(|mut slot| slot.take()) {
-            Some(Ok(())) => helpers::open_project(NAME, PROJECT, &[], |_| helpers::after(SETTLE, baseline)),
+            Some(Ok(())) => helpers::open_project(NAME, PROJECT, &[], |_| settled(baseline)),
             Some(Err(error)) => give_up_saying(NAME, "the large file is written", error),
             None => give_up(NAME, "the large file is written"),
         },
     );
+}
+
+/// Runs `then` once every window drew what the step changed and the freed pages went back, which `ide_core::memory`
+/// otherwise does two seconds after a release.
+fn settled(then: impl FnOnce() + 'static) {
+    helpers::wait_windows_drawn(move || {
+        ide_core::memory::give_back_now();
+        then();
+    });
 }
 
 fn baseline() {
@@ -101,7 +108,7 @@ fn baseline() {
             crate::util::after_frame(move || {
                 read(&readings, "first screen");
                 check_mode(&view);
-                helpers::after(SETTLE, move || {
+                settled(move || {
                     read(&readings, "first screen, settled");
                     to_end(&view, readings);
                 });
@@ -151,7 +158,7 @@ fn to_end(view: &Retained<EditorTextView>, readings: Readings) {
         SLOW,
         move || editor::visible_line_range(&probe).end + 2 >= lines,
         move |shown| {
-            helpers::after(SETTLE, move || {
+            settled(move || {
                 read(&readings, "scrolled to the end");
                 report(&readings.borrow(), shown, lines);
                 finish(NAME);

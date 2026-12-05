@@ -2,10 +2,6 @@
 
 use std::rc::Rc;
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 use crate::driven::{Driven, Sessions};
 

@@ -1,7 +1,5 @@
 //! Temporary repositories for the tests, kept apart from the user's git configuration unless a test asks for it.
 
-#![allow(dead_code, reason = "each test file uses a different part")]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;

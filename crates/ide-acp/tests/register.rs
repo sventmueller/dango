@@ -1,7 +1,7 @@
 //! The register read from a copy of the ACP registry, what installing an entry would do, and installing, checking,
 //! updating and going back with a stand-in for the network.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use ide_core::testing::scratch;
 use std::collections::HashMap;
@@ -144,7 +144,7 @@ fn an_archive_installs_only_with_its_checksum_and_an_update_can_be_taken_back() 
     let installs = Installs::new(dir.join("agents"));
     let installer = Installer::new(
         &Supervisor::new(),
-        vec![("PATH".into(), "/usr/bin:/bin".into())],
+        ide_agent_core::testing::env(&[]),
         installs.clone(),
         net.clone(),
     );
@@ -232,7 +232,7 @@ fn a_list_of_versions_that_does_not_parse_keeps_every_version_and_stays_as_it_is
     let installs = Installs::new(dir.join("agents"));
     let installer = Installer::new(
         &Supervisor::new(),
-        vec![("PATH".into(), "/usr/bin:/bin".into())],
+        ide_agent_core::testing::env(&[]),
         installs.clone(),
         net.clone(),
     );

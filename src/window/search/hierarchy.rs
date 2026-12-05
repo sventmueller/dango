@@ -12,7 +12,7 @@ use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
 use ide_ui_common::style::space;
 use ide_ui_common::ui_size;
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSColor, NSControlSize, NSControlTextEditingDelegate, NSImageView,
@@ -658,75 +658,13 @@ fn tree(mtm: MainThreadMarker, panel: &HierarchyPanel) -> (Retained<NSScrollView
         ide_ui_common::panel::PanelOutline::new(mtm, ide_ui_common::panel::Nesting::Indented).into_super();
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "symbol", t("Aufrufhierarchie"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
-    // SAFETY: The outline view holds its data source and delegate weakly; the search panel keeps this panel alive.
-    unsafe {
-        outline.setDataSource(Some(ProtocolObject::from_ref(panel)));
-        outline.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    }
+    ide_ui_common::util::set_outline_source(&outline, panel);
     set_action(&outline, panel, sel!(ideHierarchyRowClicked:));
     outline.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
     (scroll, outline)
 }
 
-/// What the self-test reads from and does with the hierarchy, through the code its controls run.
 #[cfg(feature = "selftest")]
-pub(crate) mod selftest {
-    use objc2::DefinedClass;
-
-    use super::{HierarchyPanel, index_of};
-
-    /// The rows on show, each with its level and name.
-    pub(crate) fn rows(panel: &HierarchyPanel) -> Vec<(isize, String)> {
-        let Some(views) = panel.ivars().views.get() else {
-            return vec![];
-        };
-        (0..views.outline.numberOfRows())
-            .filter_map(|row| {
-                let item = views.outline.itemAtRow(row)?;
-                let index = index_of(&item)?;
-                let name = panel
-                    .with_entry(|e| e.nodes.get(index).map(|n| n.item.name.clone()))
-                    .flatten()?;
-                Some((views.outline.levelForRow(row), name))
-            })
-            .collect()
-    }
-
-    /// Opens row `row` as its disclosure triangle does.
-    pub(crate) fn expand(panel: &HierarchyPanel, row: isize) {
-        if let Some(views) = panel.ivars().views.get()
-            && let Some(item) = views.outline.itemAtRow(row)
-        {
-            // SAFETY: The item is one the data source handed out, kept alive by its node.
-            unsafe { views.outline.expandItem(Some(&item)) };
-        }
-    }
-
-    /// Clicks segment `segment` of the direction switch.
-    pub(crate) fn choose_direction(panel: &HierarchyPanel, segment: isize) {
-        if let Some(views) = panel.ivars().views.get() {
-            views.direction.setSelectedSegment(segment);
-        }
-        panel.switch_direction();
-    }
-
-    /// The titles of the menu of earlier searches.
-    pub(crate) fn history(panel: &HierarchyPanel) -> Vec<String> {
-        panel.ivars().views.get().map_or_else(Vec::new, |views| {
-            views.history.itemTitles().iter().map(|t| t.to_string()).collect()
-        })
-    }
-
-    /// Chooses item `index` of the menu of earlier searches.
-    pub(crate) fn choose_history(panel: &HierarchyPanel, index: isize) {
-        if let Some(views) = panel.ivars().views.get() {
-            views.history.selectItemAtIndex(index);
-        }
-        panel.choose_history();
-    }
-
-    /// Clicks row `row`, which opens its place.
-    pub(crate) fn click(panel: &HierarchyPanel, row: isize) {
-        panel.open_row(row);
-    }
-}
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::*;

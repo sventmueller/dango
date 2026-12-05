@@ -6,7 +6,6 @@
 //! (E202).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ide_process::Supervisor;
 use objc2::MainThreadMarker;
@@ -24,8 +23,6 @@ use crate::terminal::inspect;
 use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "replace-folder";
-/// How long a sheet takes to slide into its window before a picture shows it.
-const SHEET_SETTLE: Duration = Duration::from_millis(800);
 const EDIT: &str = "// unsaved\n";
 /// The folders of the run, each with one file of its own.
 #[derive(Clone)]
@@ -230,14 +227,32 @@ fn sheet_shown(f: Folders, ok: bool) {
             && cancel.is_some_and(|(_, key, _)| key == "\u{1b}"),
         format!("default {default:?}, {buttons:?}"),
     );
-    helpers::after(SHEET_SETTLE, move || {
-        if let Some(window) = window_of(&f.b).and_then(|c| c.window()) {
-            snapshot(&window, "replace-folder-sheet");
-        }
-        answer(&f.b, NSAlertThirdButtonReturn);
-        let b = f.b.clone();
-        wait_until(move || sheet_of(&b).is_none(), move |_| cancelled(f));
-    });
+    // A sheet that slid in keeps its frame, so two looks in a row that find it the same see it in place.
+    let (folder, last) = (f.b.clone(), std::cell::Cell::new(None));
+    let still = move || {
+        let frame = sheet_of(&folder)
+            .filter(|sheet| sheet.isVisible())
+            .map(|sheet| sheet.frame());
+        frame.is_some() && last.replace(frame) == frame
+    };
+    let in_place = move |_: bool| match sheet_of(&f.b) {
+        Some(sheet) => helpers::wait_drawn(&sheet, move || sheet_in_place(f)),
+        None => sheet_in_place(f),
+    };
+    if ok {
+        wait_until(still, in_place);
+    } else {
+        in_place(false);
+    }
+}
+
+fn sheet_in_place(f: Folders) {
+    if let Some(window) = window_of(&f.b).and_then(|c| c.window()) {
+        snapshot(&window, "replace-folder-sheet");
+    }
+    answer(&f.b, NSAlertThirdButtonReturn);
+    let b = f.b.clone();
+    wait_until(move || sheet_of(&b).is_none(), move |_| cancelled(f));
 }
 
 fn cancelled(f: Folders) {

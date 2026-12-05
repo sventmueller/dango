@@ -1,5 +1,9 @@
-## Bem-vindo
-- A página de boas-vindas de um espaço de trabalho parece-se agora com a que não tem pasta: o ícone do Dango e o nome do espaço no topo, depois “Começar” e “Continuar”. A página é um bloco de largura fixa centrado na janela, pelo que o ícone e o título ficam no lugar seja qual for o comprimento das sessões listadas; um título longo é encurtado e mantém o agente e a idade ao lado.
+## Editor
+- Os ficheiros muito grandes abrem com muito menos memória: um ficheiro de 100 MB ocupa agora cerca de 300 MB em vez de mais de 540 MB.
+- Os ficheiros com mais de cerca de 600 000 linhas mostram todas as suas linhas; até agora, o editor ficava em branco mais abaixo e um salto para o fim não mostrava nada.
+- Escrever num ficheiro longo com um servidor de linguagem já não engasga: o editor só volta a colorir o ecrã quando os diagnósticos do servidor mudam realmente, e não após cada tecla premida.
+- Cada tecla premida custa menos, também com muitos diagnósticos no fim das linhas.
+- Num ficheiro Python, recolher blocos funciona logo após a abertura, pela indentação, até a estrutura do ficheiro ser lida.
 
-## Terminal
-- Num terminal cujo campo de entrada ainda não apareceu, o menu de sugestões abre enquanto escreve no prompt.
+## Agentes
+- Parar uma sessão do Claude que não está a trabalhar em nada já não comunica um erro.

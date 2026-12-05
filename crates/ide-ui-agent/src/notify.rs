@@ -1,5 +1,5 @@
 //! Whether the user would miss what happens in an agent tab, and the notification that tells them; the app posts it
-//! through `Host::post_notice`.
+//! through `SessionEventsHost::post_notice`.
 
 #[cfg(feature = "selftest")]
 use std::sync::atomic::{AtomicUsize, Ordering};

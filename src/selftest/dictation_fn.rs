@@ -15,7 +15,7 @@ use objc2_foundation::NSNotificationCenter;
 use splat_i18n::t;
 
 use super::check;
-use super::helpers::{after, wait_until};
+use super::helpers::{after, stays, wait_until};
 use crate::util::constant;
 use ide_ui_dictation::selftest::{self as dictation, Answer, Pressed};
 
@@ -26,7 +26,7 @@ pub(super) const NOTE: Duration = Duration::from_millis(9000);
 pub(super) const FN_HELD: Duration = Duration::from_millis(500);
 /// How long a quick tap of fn or the gap between two taps lasts.
 pub(super) const TAP: Duration = Duration::from_millis(80);
-/// Longer than the window in which a second tap of fn would make a double tap.
+/// Longer than the window in which a second tap of fn would make a double tap, for the check that a double tap locks.
 pub(super) const PAST_DOUBLE_TAP: Duration = Duration::from_millis(900);
 /// How long a hands-free recording must go on after fn came up.
 pub(super) const STAYS_LOCKED: Duration = Duration::from_millis(600);
@@ -197,6 +197,7 @@ fn fn_held(target: Target, then: fn()) {
     wait_until(
         move || dictation::seen(target).listening,
         move |listening| {
+            // How long fn is held is what tells a held dictation from a tap, so the hold has to last.
             after(FN_HELD, move || {
                 let still = dictation::seen(target).listening;
                 press(Pressed::FnUp);
@@ -219,28 +220,32 @@ fn fn_held(target: Target, then: fn()) {
 /// Two quick taps of fn lock the recording until fn goes down again.
 fn fn_double_tap(target: Target, then: fn()) {
     press(FN_DOWN);
+    // The taps' lengths and the gap between them are what makes a double tap, so they have to last.
     after(TAP, move || {
         press(Pressed::FnUp);
         after(TAP, move || {
             press(FN_DOWN);
             after(TAP, move || {
                 press(Pressed::FnUp);
-                after(PAST_DOUBLE_TAP, move || {
-                    let locked = dictation::seen(target).recording;
-                    press(FN_DOWN);
-                    press(Pressed::FnUp);
-                    wait_until(
-                        move || idle(target),
-                        move |stopped| {
-                            check(
-                                "a double tap of fn records hands-free until fn goes down again",
-                                locked && stopped,
-                                format!("{:?}", dictation::seen(target)),
-                            );
-                            fn_single_tap(target, then);
-                        },
-                    );
-                });
+                stays(
+                    PAST_DOUBLE_TAP,
+                    move || dictation::seen(target).recording,
+                    move |locked| {
+                        press(FN_DOWN);
+                        press(Pressed::FnUp);
+                        wait_until(
+                            move || idle(target),
+                            move |stopped| {
+                                check(
+                                    "a double tap of fn records hands-free until fn goes down again",
+                                    locked && stopped,
+                                    format!("{:?}", dictation::seen(target)),
+                                );
+                                fn_single_tap(target, then);
+                            },
+                        );
+                    },
+                );
             });
         });
     });
@@ -250,40 +255,48 @@ fn fn_double_tap(target: Target, then: fn()) {
 fn fn_single_tap(target: Target, then: fn()) {
     press(FN_DOWN);
     let started = dictation::seen(target).recording;
+    // A tap's length is what tells it from a held fn, so it has to last.
     after(TAP, move || {
         press(Pressed::FnUp);
         let waits = dictation::seen(target).recording;
-        after(PAST_DOUBLE_TAP, move || {
-            check(
-                "a single tap of fn ends its recording when no second tap follows",
-                started && waits && !dictation::seen(target).recording,
-                format!("{:?}", dictation::seen(target)),
-            );
-            wait_until(move || idle(target), move |_| fn_shift(target, then));
-        });
+        wait_until(
+            move || !dictation::seen(target).recording,
+            move |ended| {
+                check(
+                    "a single tap of fn ends its recording when no second tap follows",
+                    started && waits && ended,
+                    format!("{:?}", dictation::seen(target)),
+                );
+                wait_until(move || idle(target), move |_| fn_shift(target, then));
+            },
+        );
     });
 }
 
 /// fn with shift records hands-free, and shift alone ends it.
 fn fn_shift(target: Target, then: fn()) {
     press(Pressed::FnDown { shift: true });
+    // A tap's length is what tells it from a held fn, so it has to last.
     after(TAP, move || {
         press(Pressed::FnUp);
-        after(STAYS_LOCKED, move || {
-            let locked = dictation::seen(target).recording;
-            press(Pressed::ShiftDown);
-            wait_until(
-                move || idle(target),
-                move |stopped| {
-                    check(
-                        "fn with shift records hands-free after fn comes up, and shift ends it",
-                        locked && stopped,
-                        format!("{:?}", dictation::seen(target)),
-                    );
-                    fn_then_button(target, then);
-                },
-            );
-        });
+        stays(
+            STAYS_LOCKED,
+            move || dictation::seen(target).recording,
+            move |locked| {
+                press(Pressed::ShiftDown);
+                wait_until(
+                    move || idle(target),
+                    move |stopped| {
+                        check(
+                            "fn with shift records hands-free after fn comes up, and shift ends it",
+                            locked && stopped,
+                            format!("{:?}", dictation::seen(target)),
+                        );
+                        fn_then_button(target, then);
+                    },
+                );
+            },
+        );
     });
 }
 
@@ -293,13 +306,16 @@ fn fn_then_button(target: Target, then: fn()) {
     let started = dictation::seen(target).recording;
     dictation::click(target);
     press(Pressed::FnUp);
-    after(NOTHING_STARTS, move || {
-        check(
-            "a recording fn started ends with a click, and fn coming up then starts nothing",
-            started && !dictation::seen(target).recording,
-            format!("{:?}", dictation::seen(target)),
-        );
-        wait_until(move || idle(target), move |_| fn_elsewhere(target, then));
+    let stopped = move || !dictation::seen(target).recording;
+    wait_until(stopped, move |ended| {
+        stays(NOTHING_STARTS, stopped, move |nothing| {
+            check(
+                "a recording fn started ends with a click, and fn coming up then starts nothing",
+                started && ended && nothing,
+                format!("{:?}", dictation::seen(target)),
+            );
+            wait_until(move || idle(target), move |_| fn_elsewhere(target, then));
+        });
     });
 }
 
@@ -323,7 +339,7 @@ fn fn_elsewhere(target: Target, then: fn()) {
             Some(&app),
         );
     }
-    // SAFETY: As above.
+    // SAFETY: AppKit's own notification name, posted with the application as its object as AppKit does.
     unsafe {
         center.postNotificationName_object(
             constant!(objc2_app_kit::NSApplicationDidBecomeActiveNotification),
@@ -339,9 +355,14 @@ fn fn_elsewhere(target: Target, then: fn()) {
                 started && ended,
                 format!("{:?}", dictation::seen(target)),
             );
-            after(NOTHING_STARTS, move || {
-                super::dictation_failures::fn_settings(target, then)
-            });
+            stays(
+                NOTHING_STARTS,
+                move || !dictation::seen(target).recording,
+                move |nothing| {
+                    check("fn coming up after the app came back starts nothing", nothing, "");
+                    super::dictation_failures::fn_settings(target, then);
+                },
+            );
         },
     );
 }

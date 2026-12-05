@@ -35,8 +35,7 @@ pub(crate) struct Figures {
 }
 
 /// Records the figures a card uses, including those it finds in the renderer's cache.
-pub(crate) fn collect<R>(build: impl FnOnce() -> R) -> (R, Vec<Key>) {
-    let state = crate::host::state();
+pub(crate) fn collect<R>(figures: &Figures, build: impl FnOnce() -> R) -> (R, Vec<Key>) {
     struct Capture<'a> {
         collect: &'a RefCell<Option<Vec<Key>>>,
         previous: Option<Vec<Key>>,
@@ -47,11 +46,11 @@ pub(crate) fn collect<R>(build: impl FnOnce() -> R) -> (R, Vec<Key>) {
         }
     }
     let capture = Capture {
-        collect: &state.figures.collect,
-        previous: state.figures.collect.replace(Some(Vec::new())),
+        collect: &figures.collect,
+        previous: figures.collect.replace(Some(Vec::new())),
     };
     let result = build();
-    let keys = state.figures.collect.borrow_mut().take().unwrap_or_default();
+    let keys = figures.collect.borrow_mut().take().unwrap_or_default();
     drop(capture);
     (result, keys)
 }

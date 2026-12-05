@@ -117,7 +117,7 @@ fn opened(root: PathBuf) {
             let Some((hash, _)) = cx.leitstand().gates(&root) else {
                 return give_up(SCENARIO, "the folder has a factory");
             };
-            cx.leitstand().command(&cx, &root, Command::ConfirmGates(hash));
+            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
             let probe = root.clone();
             wait_within(
                 SHORT,
@@ -146,7 +146,7 @@ fn start(root: PathBuf, orders: [(&'static str, &'static str, &'static str); 2],
             scope: vec![scope.into()],
             ..NewOrder::default()
         };
-        let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+        let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
             return give_up(SCENARIO, "the orders come in");
         };
         ids.push(id);
@@ -200,7 +200,7 @@ fn entered(root: &Path, id: &OrderId, station: Station) -> Option<u64> {
 fn approve(root: &Path, ids: &[OrderId]) {
     let cx = crate::context::app();
     for id in ids {
-        cx.leitstand().command(&cx, root, Command::Approve(id.clone()));
+        cx.leitstand().command(&*cx, root, Command::Approve(id.clone()));
     }
 }
 
@@ -309,7 +309,7 @@ fn take_over_all(root: PathBuf) {
             fingerprint,
             rejected: Vec::new(),
         };
-        cx.leitstand().command(&cx, &root, command);
+        cx.leitstand().command(&*cx, &root, command);
     }
     let queued = ids
         .iter()

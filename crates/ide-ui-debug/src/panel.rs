@@ -245,16 +245,6 @@ pub(crate) fn with_panel(id: u64, f: impl FnOnce(&DebugPanel)) {
     crate::host::state().panels.with(id, f);
 }
 
-/// The panel of `window`.
-pub(crate) fn of(window: &Workspace) -> Option<Retained<DebugPanel>> {
-    crate::host::state().panels.of(*window)
-}
-
-/// The panel of the window that shows `root`.
-pub(crate) fn for_root(root: &Path) -> Option<Retained<DebugPanel>> {
-    crate::host::state().panels.for_root(root).into_iter().next()
-}
-
 impl WorkspacePart for DebugPanel {
     fn workspace(&self) -> Option<Workspace> {
         self.controller()
@@ -267,9 +257,8 @@ impl WorkspacePart for DebugPanel {
 
 impl DebugPanel {
     /// The debugger of `controller`'s window for the folder `root`, with what the project kept of debugging.
-    pub(crate) fn attach(controller: &Workspace, root: PathBuf) -> Retained<DebugPanel> {
+    pub(crate) fn attach(state: &crate::State, controller: &Workspace, root: PathBuf) -> Retained<DebugPanel> {
         let mtm = controller.mtm();
-        let state = crate::host::state();
         let panels = &state.panels;
         if let Some(old) = panels.of(*controller) {
             old.end_all();

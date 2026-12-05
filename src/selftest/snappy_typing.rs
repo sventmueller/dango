@@ -26,8 +26,6 @@ const KEYS: usize = 200;
 const GAP: Duration = Duration::from_millis(40);
 /// How long a file may take to open and colour before its keys start anyway.
 const OPENED: Duration = Duration::from_secs(90);
-/// How long the app may settle after opening a file before its keys start.
-const SETTLE: Duration = Duration::from_millis(1500);
 
 /// A file typed into, and the names of its measurements.
 struct Fixture {
@@ -141,6 +139,8 @@ fn long_line() {
                 view.isEditable()
             ),
         );
+        // The typed files would otherwise ask whether to save them when the app quits.
+        let _ = crate::editor::save_all();
         finish(SCENARIO);
     });
 }
@@ -154,8 +154,11 @@ fn open_fixture(fixture: &Fixture, carets: Rc<Vec<usize>>, n: usize) {
         let probe = view.clone();
         helpers::wait_within(
             OPENED,
-            move || probe.document().is_highlighted(),
-            move |_| helpers::after(SETTLE, move || start(&view, carets, n)),
+            move || probe.document().is_highlighted() && editor::colours_painted(&probe),
+            move |_| match view.window() {
+                Some(window) => helpers::wait_drawn(&window, move || start(&view, carets, n)),
+                None => give_up(SCENARIO, "the editor is in a window"),
+            },
         );
     });
 }
@@ -179,7 +182,7 @@ fn start(view: &Retained<EditorTextView>, carets: Rc<Vec<usize>>, n: usize) {
     window.displayIfNeeded();
     let typed = Rc::new(RefCell::new(Typed::default()));
     let view = view.clone();
-    helpers::after(GAP, move || {
+    helpers::wait_drawn(&window, move || {
         measure();
         key(view, carets, n, 0, typed);
     });
@@ -242,6 +245,7 @@ fn press(view: Retained<EditorTextView>, carets: Rc<Vec<usize>>, n: usize, k: us
     }
     crate::util::after_frame(move || {
         typed.borrow_mut().samples.push(start.elapsed());
+        // The keys come at a fast typist's pace, which the measurement is about.
         helpers::after(GAP, move || key(view, carets, n, k + 1, typed));
     });
 }

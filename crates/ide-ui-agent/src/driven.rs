@@ -190,13 +190,13 @@ impl Driven {
 
     /// Switches the session to the mode `mode` of its settings.
     pub(crate) fn set_mode(&self, mode: &str) -> Result<(), Explained> {
-        self.with(|driver| driver.set_mode(mode).map_err(Explained))
+        self.with(|driver| driver.set_mode(mode).map_err(|e| Explained::of(&e)))
             .unwrap_or_else(|| Err(gone()))
     }
 
     /// Sets the setting `option` of its settings to `value`.
     pub(crate) fn set_option(&self, option: &str, value: &str) -> Result<(), Explained> {
-        self.with(|driver| driver.set_option(option, value).map_err(Explained))
+        self.with(|driver| driver.set_option(option, value).map_err(|e| Explained::of(&e)))
             .unwrap_or_else(|| Err(gone()))
     }
 

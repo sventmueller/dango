@@ -21,7 +21,7 @@ use crate::types::Request;
 /// `there` once the user let the workspace run programs there (`runs_there`, E209): Go through its package and Node
 /// and Python through the file, each with its path there, and Rust after Cargo built it there. Blocks while Cargo
 /// runs, so call it off the main thread.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
     reason = "each is one thing the configuration is made of"
 )]

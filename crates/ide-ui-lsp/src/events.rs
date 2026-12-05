@@ -1,9 +1,5 @@
 //! What the language servers report: diagnostics, progress, messages and requests of their own, by slot.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their parent's names"
-)]
 use super::*;
 use ide_lsp::Event;
 
@@ -12,7 +8,9 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
     let state = host::state();
     let Some(slot) = slot(&state, folder, id) else { return };
     match event {
-        Event::Diagnostics { uri, diagnostics, .. } => diagnostics_arrived(&state, folder, id, &uri, &diagnostics),
+        Event::Diagnostics { uri, diagnostics, .. } => {
+            diagnostics_arrived(&state, folder, id, &uri, diagnostics.into())
+        }
         #[cfg(feature = "selftest")]
         Event::Log { message, .. } if std::env::var_os("IDE_SELFTEST_SERVER_LOG").is_some() => {
             eprintln!("server log [{}]: {message}", slot.language.name());
@@ -107,13 +105,19 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
 
 /// The server of slot `source` of the window of `folder` published `diagnostics` for `uri`: the own agent keeps them in
 /// `state`, and the editors of the file show them.
-fn diagnostics_arrived(state: &LspState, folder: &Path, source: u64, uri: &Uri, diagnostics: &[Diagnostic]) {
+fn diagnostics_arrived(
+    state: &LspState,
+    folder: &Path,
+    source: u64,
+    uri: &Uri,
+    diagnostics: std::sync::Arc<[Diagnostic]>,
+) {
     let _interval = ide_core::signpost::begin(ide_core::signpost::name!("diagnostics"));
     let Some(path) = uri::to_path(uri) else { return };
-    state.lsp_diagnostics.publish(&path, diagnostics);
+    state.lsp_diagnostics.publish_soon(&path, diagnostics.clone());
     for view in super::host::all_editors() {
         if view.document().path() == Some(&path) && view.project_root().as_deref() == Some(folder) {
-            decorate::set_diagnostics_from(&*view, source, diagnostics);
+            decorate::arriving::arrived(&*view, source, diagnostics.clone());
         }
     }
 }

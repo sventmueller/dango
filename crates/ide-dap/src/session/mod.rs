@@ -11,7 +11,7 @@ mod start;
 mod stop;
 mod there;
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::{IgnoringPoison, LockRepairing};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
@@ -104,7 +104,8 @@ pub(crate) struct Inner {
 
 impl Inner {
     pub(crate) fn lock(&self) -> MutexGuard<'_, Shared> {
-        self.shared.lock_ignoring_poison()
+        self.shared
+            .lock_repairing("debug session", |shared| stop::end_repaired(self, shared))
     }
 
     pub(crate) fn emit(&self, event: Event) {

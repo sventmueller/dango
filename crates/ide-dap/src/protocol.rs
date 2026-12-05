@@ -52,7 +52,6 @@ pub(crate) enum ParseError {
     Missing {
         /// The message's type.
         kind: &'static str,
-        /// The field.
         field: &'static str,
     },
     /// Its `type` is none the protocol knows.

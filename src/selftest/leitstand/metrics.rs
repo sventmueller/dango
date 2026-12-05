@@ -291,7 +291,7 @@ fn start(root: PathBuf) {
         criteria: "- notes.txt holds notes\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let probe = (root.clone(), id.clone());
@@ -342,7 +342,7 @@ fn routed(root: &Path, id: &OrderId) {
         words == expected,
         format!("{words:?}"),
     );
-    cx.leitstand().command(&cx, root, Command::Abort(id.clone()));
+    cx.leitstand().command(&*cx, root, Command::Abort(id.clone()));
     cx.leitstand().use_script(None);
     cx.leitstand().use_agents(None);
     finish(SCENARIO);

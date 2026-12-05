@@ -15,7 +15,9 @@ use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
 use super::{SearchOutlineView, SearchPanel, Toggle};
-use crate::util::{activate, ns, pin_edges, pin_sides, set_action, symbol};
+use crate::util::{
+    activate, context_menu, ns, pin_edges, pin_sides, set_action, set_double_action, set_outline_source, symbol,
+};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -420,18 +422,10 @@ fn results(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSScrollView
     let outline = SearchOutlineView::new(mtm, ide_ui_common::panel::LIST_FRAME);
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "match", t("Suchergebnisse"));
     ui_size::follow_rows(&outline, ide_ui_common::style::ROW_HEIGHT);
-    // SAFETY: The outline view holds its data source and delegate weakly; the window controller keeps the panel alive.
-    unsafe {
-        outline.setDataSource(Some(ProtocolObject::from_ref(panel)));
-        outline.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    }
+    set_outline_source(&outline, panel);
     set_action(&outline, panel, sel!(ideSearchRowClicked:));
-    let menu = objc2_app_kit::NSMenu::new(mtm);
-    menu.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    // SAFETY: The view keeps the menu; its delegate, the panel, lives as long as the window controller keeps the view.
-    unsafe { outline.setMenu(Some(&menu)) };
-    // SAFETY: The panel answers the double action with a method that takes the sender; `set_action` checked the target.
-    unsafe { outline.setDoubleAction(Some(sel!(ideSearchRowDoubleClicked:))) };
+    context_menu(mtm, &outline, panel);
+    set_double_action(&outline, panel, sel!(ideSearchRowDoubleClicked:));
     outline.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable);
     (scroll, outline)
 }

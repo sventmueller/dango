@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the workspaces panel, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 use objc2_app_kit::NSAccessibility;
 

@@ -95,7 +95,7 @@ pub fn type_hierarchy(view: &dyn Editor) {
 
 /// Asks the server of `view` for the hierarchy of `kind` around the symbol at the cursor; the search panel shows it.
 fn prepare(view: &dyn Editor, kind: HierarchyKind) {
-    let Some((server, uri)) = server_of(&editor::state(), view) else {
+    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
         return;
     };
     let Some(folder) = view.project_root() else {

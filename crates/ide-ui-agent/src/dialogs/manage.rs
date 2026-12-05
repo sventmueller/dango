@@ -1,6 +1,6 @@
 //! The tab's side of the overlays' management, which `ide_session::manage` runs for every path (E146, E203): the
-//! place it hands over, with the app's store of the MCP servers an ACP agent gets (`Host::mcp_store`), and the tab the
-//! action commands act through.
+//! place it hands over, with the app's store of the MCP servers an ACP agent gets (`ChoicesHost::mcp_store`), and the
+//! tab the action commands act through.
 
 use std::path::PathBuf;
 use std::rc::Weak;

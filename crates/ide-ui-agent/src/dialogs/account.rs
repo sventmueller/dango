@@ -7,7 +7,6 @@ use splat_i18n::{t, tf};
 use super::manage::Manage;
 use super::model::Account;
 use super::{Open, answer, rows};
-use crate::acp::Agent;
 use crate::source::Problem;
 use crate::tab::AgentTab;
 use crate::ui;
@@ -60,7 +59,7 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
             &open,
             |tab, open, result: Result<(), Explained>| match result {
                 Ok(()) => {
-                    signed_out(&tab.agent);
+                    signed_out(tab);
                     tab.overlays.refill(tab);
                 }
                 Err(why) => open.frame.set_notice(Some(&why.0)),
@@ -73,8 +72,10 @@ fn show(tab: &AgentTab, open: &Open, account: &Account) {
 }
 
 /// Ends the sessions of `agent` in every tab, whose credentials are gone now.
-fn signed_out(agent: &Agent) {
-    for other in crate::all().into_iter().filter(|other| &other.agent == agent) {
+fn signed_out(tab: &AgentTab) {
+    let agent = &tab.agent;
+    let tabs = tab.agents().map(|state| state.tabs()).unwrap_or_default();
+    for other in tabs.into_iter().filter(|other| &other.agent == agent) {
         let source = other.state.borrow_mut().end();
         source.end();
         let problem = if agent.is_acp() {

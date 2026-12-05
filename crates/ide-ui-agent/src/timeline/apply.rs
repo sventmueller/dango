@@ -114,7 +114,7 @@ impl Timeline {
             self.kept.remove(*id);
             self.inputs.borrow_mut().forget(id.get());
             self.heights.borrow_mut().remove(&id.get());
-            self.figures.borrow_mut().remove(id);
+            self.figures.by_entry.borrow_mut().remove(id);
         }
         drop(old);
         // A correction waiting for its flush would otherwise be lost, and its card stay squeezed into the old height.
@@ -388,9 +388,10 @@ impl Timeline {
             return false;
         };
         let before = self.known_height(&entry);
-        let (updated, figures) = crate::figures::collect(|| text.update_markdown(&message.markdown));
+        let (updated, figures) =
+            crate::figures::collect(&self.figures.shared, || text.update_markdown(&message.markdown));
         if updated {
-            self.figures.borrow_mut().insert(entry.id, figures);
+            self.figures.by_entry.borrow_mut().insert(entry.id, figures);
             ui_summary(&text, &entry, &self.thread.borrow());
             // `measure` sizes a detached cell. Resizing a live table cell would invalidate other rows.
             let height = text.intrinsicContentSize().height.ceil() + TOP + BOTTOM;
@@ -449,6 +450,7 @@ impl Timeline {
     pub(crate) fn figures_arrived(&self, keys: &[splat_render::js::Key]) {
         let rows: Vec<_> = self
             .figures
+            .by_entry
             .borrow()
             .iter()
             .filter(|(_, wanted)| wanted.iter().any(|key| keys.contains(key)))

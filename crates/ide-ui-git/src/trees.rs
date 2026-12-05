@@ -215,10 +215,20 @@ impl GitPanel {
 
     /// Shows the diff of a worktree's file against where its branch left the base.
     pub(crate) fn show_tree_diff(&self, tree: &Path, file: &Path, preview: bool) {
-        let (Some(controller), Some(state)) = (self.controller(), self.read().model.tree(tree).cloned()) else {
+        let (Some(controller), Some(state), Some(shared)) =
+            (self.controller(), self.read().model.tree(tree).cloned(), self.shared())
+        else {
             return;
         };
-        super::diff::show_since(&controller, tree, file, &state.since, &state.tree.title, preview);
+        super::diff::show_since(
+            &shared,
+            &controller,
+            tree,
+            file,
+            &state.since,
+            &state.tree.title,
+            preview,
+        );
     }
 
     /// Opens worktree files in the editor, which marks their tabs as the thread's copy.

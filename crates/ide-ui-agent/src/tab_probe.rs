@@ -61,13 +61,13 @@ impl AgentTab {
 }
 
 /// A tab that plays recordings, with no process behind it; `state` holds the agent tabs.
-pub(crate) fn open_replay(controller: &Workspace, state: &crate::State) -> Option<Rc<AgentTab>> {
+pub(crate) fn open_replay(controller: &Workspace, state: &Rc<crate::State>) -> Option<Rc<AgentTab>> {
     let cwd = controller.project_root().or_else(|| controller.project())?;
     Some(open_replay_in(controller, state, cwd))
 }
 
 /// A tab that plays recordings in `cwd`, for the self-test, in the app's session registry.
-pub(crate) fn open_replay_in(controller: &Workspace, state: &crate::State, cwd: PathBuf) -> Rc<AgentTab> {
+pub(crate) fn open_replay_in(controller: &Workspace, state: &Rc<crate::State>, cwd: PathBuf) -> Rc<AgentTab> {
     let thread = Thread::new(ThreadId::new(), ide_session::agents::CLAUDE, &cwd);
     let tab = AgentTab::shared(AgentTab::build(
         controller,

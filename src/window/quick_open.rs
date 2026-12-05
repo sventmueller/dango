@@ -18,7 +18,10 @@ use objc2_foundation::{NSMutableAttributedString, NSNotification, NSObjectProtoc
 use splat_i18n::{t, tf};
 
 use super::WindowController;
-use crate::util::{activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action};
+use crate::util::{
+    activate, auto_layout, constant, fixed_size, guarded, main_soon, ns, pin_sides, set_action, set_double_action,
+    set_table_source,
+};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -215,14 +218,9 @@ impl QuickOpenPanel {
         table.setStyle(NSTableViewStyle::Inset);
         table.setRowHeight(34.0);
         table.setAccessibilityLabel(Some(&ns(t("Gefundene Dateien"))));
-        // SAFETY: The table holds its data source and delegate weakly; the window controller keeps this panel alive.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-        }
+        set_table_source(&table, self);
         set_action(&table, self, sel!(ideOpenHit:));
-        // SAFETY: The double action goes to this object, which answers it with a method that takes the sender.
-        unsafe { table.setDoubleAction(Some(sel!(ideOpenHit:))) };
+        set_double_action(&table, self, sel!(ideOpenHit:));
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));
         scroll.setHasVerticalScroller(true);

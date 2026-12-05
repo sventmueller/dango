@@ -71,7 +71,7 @@ fn close(view: &EditorTextView, ask: bool) {
     if ask {
         workspace.close_tab(tab);
     } else {
-        crate::closing::give_up(&crate::state(), view);
+        crate::closing::give_up(view.cx(), view);
         workspace.close_tab(tab);
     }
 }

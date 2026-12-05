@@ -1,8 +1,9 @@
 //! A repository whose configuration names programs everywhere git looks: under `Policy::Untrusted` none of them runs
 //! whatever the panel does, under `Policy::Trusted` they run as with the user's own git, which shows the setup is real.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+#[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
 use std::os::unix::fs::PermissionsExt;

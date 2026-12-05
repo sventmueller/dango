@@ -328,9 +328,10 @@ fn look_at_images_later(previews: &State) {
     });
 }
 
-/// What the self-test reads of the previews and asks of the decoding service.
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
 #[cfg(test)]
 mod tests {

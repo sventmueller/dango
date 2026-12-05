@@ -342,16 +342,9 @@ impl Sidebar {
         table.setColumnAutoresizingStyle(
             objc2_app_kit::NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle,
         );
-        // SAFETY: The table holds its data source and delegate weakly; the window keeps the sidebar as long as the table.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(&*this)));
-            table.setDelegate(Some(ProtocolObject::from_ref(&*this)));
-        }
+        ide_ui_common::util::set_table_source(&table, &*this);
         table.setAccessibilityLabel(Some(&ns(t("Arbeitsbereiche"))));
-        let menu = NSMenu::new(mtm);
-        menu.setDelegate(Some(ProtocolObject::from_ref(&*this)));
-        // SAFETY: A plain menu that the table retains; its delegate is the sidebar, which outlives the table's use of it.
-        unsafe { table.setMenu(Some(&menu)) };
+        ide_ui_common::util::context_menu(mtm, &table, &*this);
         ide_ui_common::ui_size::follow_row_heights(&table);
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));

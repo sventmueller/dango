@@ -1,8 +1,9 @@
 //! The private git folder of a gate: a linked worktree's HEAD, the shared refs packed and loose, the index, and no
 //! link out of the repository followed.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+#[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
 use std::process::Command;

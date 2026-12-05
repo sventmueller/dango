@@ -99,7 +99,7 @@ pub(crate) fn opened(cx: &Rc<AppContext>, window: WindowId, what: Opened) {
         Opened::TerminalHere(folder) => super::open_tab(&controller, Some(&folder)),
         Opened::ClosePane(view) => {
             // The view asks from its own context menu, which must not see it go before the menu is done.
-            let back = cx.leitstand().back();
+            let back = cx.back();
             crate::util::main_soon(move || {
                 back.with(|cx| {
                     if let (Some(tab), Some(controller)) = (cx.terminals().tab_of(view), cx.windows().get(window.get()))

@@ -697,8 +697,8 @@ mod tests {
         assert_eq!(thread.usage().cost_usd, None);
     }
 
-    #[test]
-    fn a_thousand_entries_are_added_and_found_quickly() {
+    /// How long a thousand entries took to be added and appended to, each found by its key.
+    fn a_thousand_entries() -> Duration {
         let mut thread = thread();
         let started = std::time::Instant::now();
         for n in 0..1000 {
@@ -708,8 +708,22 @@ mod tests {
                 text: "text".into(),
             });
         }
+        let took = started.elapsed();
         assert!(thread.entry_by_key("m999").is_some());
-        assert!(started.elapsed() < Duration::from_secs(1));
+        took
+    }
+
+    #[test]
+    fn a_thousand_entries_are_added_and_found() {
+        a_thousand_entries();
+    }
+
+    #[test]
+    #[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+    fn budget_a_thousand_entries_are_added_and_found_quickly() {
+        let took = a_thousand_entries();
+        ide_core::perf::durations("ide-thread: a thousand entries added", &[took]);
+        assert!(took < Duration::from_secs(1), "{took:?}");
     }
 
     #[test]

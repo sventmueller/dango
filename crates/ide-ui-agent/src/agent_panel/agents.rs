@@ -20,12 +20,10 @@ pub(super) struct OfferedAgents {
     offered: RefCell<Vec<String>>,
 }
 
-fn with_offered<R>(f: impl FnOnce(&RefCell<Vec<String>>) -> R) -> R {
-    f(&crate::host::state().agent_panels.offered_agents.offered)
-}
-
 pub(crate) struct TargetIvars {
     controller: Workspace,
+    /// The state that holds the offered agents.
+    agents: std::rc::Weak<crate::State>,
 }
 
 define_class!(
@@ -53,7 +51,9 @@ define_class!(
         #[unsafe(method(ideAgentsOpen:))]
         fn open(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let id = with_offered(|o| usize::try_from(tag(sender)).ok().and_then(|n| o.borrow().get(n).cloned()));
+                let id = self
+                    .with_offered(|o| usize::try_from(tag(sender)).ok().and_then(|n| o.borrow().get(n).cloned()))
+                    .flatten();
                 if let (Some(controller), Some(agent)) = (self.ivars().controller.load(), id.and_then(|id| AcpAgent::find(&id))) {
                     crate::open_agent(&controller, Agent::Acp(agent), None);
                 }
@@ -67,6 +67,13 @@ define_class!(
     }
 );
 
+impl Target {
+    fn with_offered<R>(&self, f: impl FnOnce(&RefCell<Vec<String>>) -> R) -> Option<R> {
+        let state = self.ivars().agents.upgrade()?;
+        Some(f(&state.agent_panels.offered_agents.offered))
+    }
+}
+
 fn tag(sender: Option<&AnyObject>) -> isize {
     // SAFETY: Every sender of these actions is a menu item, which answers `tag`.
     sender.map_or(-1, |s| unsafe { msg_send![s, tag] })
@@ -79,10 +86,11 @@ pub(super) struct Agents {
 }
 
 impl Agents {
-    pub(super) fn new(controller: &Workspace) -> Agents {
+    pub(super) fn new(controller: &Workspace, state: &std::rc::Rc<crate::State>) -> Agents {
         let mtm = controller.mtm();
         let this = Target::alloc(mtm).set_ivars(TargetIvars {
             controller: *controller,
+            agents: std::rc::Rc::downgrade(state),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let target: Retained<Target> = unsafe { msg_send![super(this), init] };
@@ -135,7 +143,7 @@ fn session_menu(target: &Target) -> Retained<NSMenu> {
         entry.setTag(isize::try_from(n).unwrap_or(-1));
         menu.addItem(&entry);
     }
-    with_offered(|o| *o.borrow_mut() = installed.into_iter().map(|(id, _)| id).collect());
+    target.with_offered(|o| *o.borrow_mut() = installed.into_iter().map(|(id, _)| id).collect());
     if menu.numberOfItems() > 0 {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
     }

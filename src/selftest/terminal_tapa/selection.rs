@@ -226,7 +226,7 @@ fn secure_entry(run: Run) {
     let choose = || {
         // SAFETY: The app delegate answers the item's action, which takes the item, and validates it with a BOOL.
         let () = unsafe { msg_send![&*delegate, ideSecureKeyboardEntry: &*item] };
-        // SAFETY: As above.
+        // SAFETY: The app delegate answers `validateMenuItem:` for the item with a BOOL.
         let _: bool = unsafe { msg_send![&*delegate, validateMenuItem: &*item] };
         (ide_ui_terminal::secure::manual(), item.state() == NSControlStateValueOn)
     };

@@ -1,10 +1,10 @@
 //! One thread for every deadline of the app's crates, so that waiting for a deadline costs no thread of its own.
 
 use std::collections::BTreeMap;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::sync::{IgnoringPoison, LockIgnoringPoison};
+use crate::sync::{IgnoringPoison, LockRepairing};
 
 type Fire = Box<dyn FnOnce() + Send>;
 
@@ -18,6 +18,14 @@ struct Timers {
 struct Shared {
     timers: Mutex<Timers>,
     changed: Condvar,
+}
+
+impl Shared {
+    /// The timers; after a panic under the lock, `served` says whether a thread still serves them, which only the
+    /// timer thread knows of itself, so that the next `after` starts one when none does.
+    fn timers(&self, served: bool) -> MutexGuard<'_, Timers> {
+        self.timers.lock_repairing("timers", |timers| timers.running = served)
+    }
 }
 
 fn shared() -> &'static Shared {
@@ -44,7 +52,7 @@ pub fn after(delay: Duration, fire: impl FnOnce() + Send + 'static) {
     let at = Instant::now().checked_add(delay).unwrap_or_else(far_future);
     let shared = shared();
     let start = {
-        let mut timers = shared.timers.lock_ignoring_poison();
+        let mut timers = shared.timers(false);
         timers.next += 1;
         let key = (at, timers.next);
         timers.due.insert(key, Box::new(fire));
@@ -54,7 +62,7 @@ pub fn after(delay: Duration, fire: impl FnOnce() + Send + 'static) {
     if start && let Err(unstarted) = crate::thread::detach("timer", run) {
         crate::diag::report("timer", &unstarted.error);
         let fired: Vec<Fire> = {
-            let mut timers = shared.timers.lock_ignoring_poison();
+            let mut timers = shared.timers(false);
             timers.running = false;
             std::mem::take(&mut timers.due).into_values().collect()
         };
@@ -70,7 +78,7 @@ fn far_future() -> Instant {
 
 fn run() {
     let shared = shared();
-    let mut timers = shared.timers.lock_ignoring_poison();
+    let mut timers = shared.timers(true);
     loop {
         let now = Instant::now();
         let due: Vec<(Instant, u64)> = timers.due.range(..=(now, u64::MAX)).map(|(key, _)| *key).collect();
@@ -80,7 +88,7 @@ fn run() {
             for fire in fired {
                 crate::lane::contained(fire);
             }
-            timers = shared.timers.lock_ignoring_poison();
+            timers = shared.timers(true);
             continue;
         }
         timers = match timers.due.keys().next() {
@@ -118,5 +126,20 @@ mod tests {
         let (tx, rx) = channel();
         after(Duration::from_millis(5), move || tx.send(()).unwrap());
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    #[test]
+    fn timers_fire_after_a_panic_left_them_claimed_by_no_thread() {
+        let shared = shared();
+        let _ = std::thread::spawn(|| {
+            let mut timers = shared.timers.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            timers.running = true;
+            panic!("poison the timers");
+        })
+        .join();
+        let (tx, rx) = channel();
+        after(Duration::from_millis(5), move || tx.send(()).unwrap());
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(!shared.timers.is_poisoned());
     }
 }

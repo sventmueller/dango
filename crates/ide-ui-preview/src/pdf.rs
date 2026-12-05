@@ -6,7 +6,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{MainThreadMarker, msg_send};
 use objc2_app_kit::{NSAccessibility, NSView};
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSURL};
+use objc2_foundation::NSURL;
 use splat_i18n::tf;
 
 use ide_ui_common::util::ns;
@@ -31,7 +31,7 @@ pub(crate) fn view(_mtm: MainThreadMarker, path: &Path, name: &str) -> Option<Re
         msg_send![allocated, initWithURL: &*url]
     };
     let document = document?;
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     // SAFETY: PDFView is an NSView, made on the main thread, which `_mtm` proves, with NSView's initializer; the
     // optional result covers an initializer that answers nil.
     let view: Option<Retained<NSView>> = unsafe {

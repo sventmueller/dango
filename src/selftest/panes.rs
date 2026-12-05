@@ -19,10 +19,7 @@ use crate::window::{TabId, WindowController};
 const SCENARIO: &str = "panes";
 const PROJECT: &str = "panes-project";
 const FILES: [&str; 5] = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"];
-/// A pause for the window to draw before a picture or a step that needs its layout, which has no state to wait for.
-const PAUSE: Duration = Duration::from_millis(600);
-/// How long a terminal and an AI thread behind another document are left alone before they are asked whether they
-/// still run.
+/// How long a terminal and an AI thread behind another document must keep running.
 const BEHIND: Duration = Duration::from_millis(1500);
 const SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000cc";
 
@@ -41,6 +38,14 @@ fn tab_of(controller: &WindowController, root: &Path, name: &str) -> Option<TabI
 fn select(controller: &WindowController, id: Option<TabId>) {
     if let Some(id) = id {
         controller.select_tab_by_id(id);
+    }
+}
+
+/// Runs `then` once the window of `root` is drawn as it stands, or at once when it is gone.
+fn drawn(root: &Path, then: impl FnOnce() + 'static) {
+    match helpers::window_of(root).and_then(|controller| controller.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
     }
 }
 
@@ -99,7 +104,7 @@ fn opened(root: PathBuf) {
         controller.pane_shape() == "H([a.rs*, b.rs] [c.rs, d.rs*]!)" && controller.tab_windows().len() == 1,
         controller.pane_shape(),
     );
-    helpers::after(PAUSE, move || below(root));
+    drawn(&root.clone(), move || below(root));
 }
 
 /// Splitting a pane of two below moves its document in front into the new pane; a file open elsewhere comes to the
@@ -133,7 +138,7 @@ fn below(root: PathBuf) {
         menu.len() == 5 && menu.first() == Some(&first),
         format!("{menu:?}"),
     );
-    helpers::after(PAUSE, move || dragging(root));
+    drawn(&root.clone(), move || dragging(root));
 }
 
 /// A tab dropped into another pane moves there and the pane it leaves goes; dropped at a pane's right edge it gets a
@@ -308,31 +313,43 @@ fn behind(root: PathBuf, a: TabId) {
     let agent = controller.selected_tab();
     controller.select_tab_by_id(a);
     let shape = controller.pane_shape();
-    helpers::after(BEHIND, move || {
-        let Some(controller) = window_of(&root) else { return };
-        let ids = controller.tab_ids();
-        let alive = shell
+    let alive = move || {
+        shell
             .and_then(crate::terminal::inspect::view)
-            .is_some_and(|view| !view.has_exited());
-        let session = ide_ui_agent::of_workspace(&controller)
-            .iter()
-            .any(|tab| tab.session_id().as_deref() == Some(SESSION));
-        check(
-            "a terminal and an AI thread behind another document of their pane keep running",
-            replayed
-                && shape.starts_with("H([a.rs*, ")
-                && terminal
-                    .zip(agent)
-                    .is_some_and(|(t, g)| ids.contains(&t) && ids.contains(&g))
-                && alive
-                && session,
-            format!("{shape}, alive {alive}, session {session}"),
-        );
-        for id in [terminal, agent].into_iter().flatten() {
-            controller.close_tab(id);
-        }
-        saving(root);
-    });
+            .is_some_and(|view| !view.has_exited())
+    };
+    let probe = root.clone();
+    let session = move || {
+        helpers::window_of(&probe).is_some_and(|controller| {
+            ide_ui_agent::of_workspace(&controller)
+                .iter()
+                .any(|tab| tab.session_id().as_deref() == Some(SESSION))
+        })
+    };
+    let running = session.clone();
+    helpers::stays(
+        BEHIND,
+        move || alive() && running(),
+        move |held| {
+            let Some(controller) = window_of(&root) else { return };
+            let ids = controller.tab_ids();
+            let (alive, session) = (alive(), session());
+            check(
+                "a terminal and an AI thread behind another document of their pane keep running",
+                replayed
+                    && shape.starts_with("H([a.rs*, ")
+                    && terminal
+                        .zip(agent)
+                        .is_some_and(|(t, g)| ids.contains(&t) && ids.contains(&g))
+                    && held,
+                format!("{shape}, held {held}, alive {alive}, session {session}"),
+            );
+            for id in [terminal, agent].into_iter().flatten() {
+                controller.close_tab(id);
+            }
+            saving(root);
+        },
+    );
 }
 
 /// The panes, nested, with their shares, come back when the folder opens again.
@@ -361,7 +378,7 @@ fn saving(root: PathBuf) {
                 move || {
                     helpers::window_of(&probe).is_some_and(|c| c.tab_windows().len() == 1 && c.tab_ids().len() == 4)
                 },
-                move |_| helpers::after(PAUSE, move || restored(root, shape, share)),
+                move |_| drawn(&root.clone(), move || restored(root, shape, share)),
             );
         },
     );

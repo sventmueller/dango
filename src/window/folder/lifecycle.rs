@@ -99,24 +99,14 @@ const PARTS: &[Part] = &[
         ..Part::NONE
     },
     Part {
-        attached: |controller| {
-            controller
-                .context()
-                .leitstand()
-                .attached(controller.context(), controller)
-        },
-        trust_changed: |cx, root| cx.leitstand().trust_changed(cx, root),
-        closed: |controller| {
-            controller
-                .context()
-                .leitstand()
-                .folder_closed(controller.context(), controller)
-        },
+        attached: |controller| crate::leitstand::attached(controller.context(), controller),
+        trust_changed: |cx, root| cx.leitstand().trust_changed(&**cx, root),
+        closed: |controller| crate::leitstand::folder_closed(controller.context(), controller),
         remote: false,
     },
     Part {
         attached: crate::debug::attach,
-        trust_changed: |_, root| crate::debug::trust_changed(root),
+        trust_changed: |cx, root| crate::debug::trust_changed(cx, root),
         closed: crate::debug::window_closed,
         remote: true,
     },

@@ -42,13 +42,12 @@ impl Lines {
 }
 
 /// How many header lines editors hold at most, 0 while Sticky Scroll is off.
-pub(crate) fn lines() -> usize {
-    crate::state().editor().sticky.get()
+pub(crate) fn lines(cx: &State) -> usize {
+    cx.editor().sticky.get()
 }
 
 /// Turns Sticky Scroll off, or on with five lines, in every editor and remembers the choice.
-pub(crate) fn toggle() {
-    let cx = crate::state();
+pub(crate) fn toggle(cx: &State) {
     let lines = &cx.editor().sticky;
     let value = if lines.get() > 0 { 0 } else { DEFAULT_LINES };
     lines.0.set(Some(value));
@@ -310,7 +309,7 @@ impl Sticky {
         let Some(editor) = self.ivars().editor.load() else {
             return;
         };
-        let most = lines();
+        let most = lines(editor.cx());
         let row = row_height(&editor);
         self.ivars().row.set(row);
         let shown = if most == 0 || row <= 0.0 {

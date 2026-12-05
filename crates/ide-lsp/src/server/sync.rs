@@ -42,6 +42,18 @@ pub(crate) enum SaveSync {
 }
 
 impl State {
+    /// After a panic under the lock, a text may have changed without the server hearing of it: every document the
+    /// server knows is sent whole with its next change, and what was derived from the server's view is dropped.
+    pub(crate) fn repair(&mut self) {
+        for doc in self.documents.values_mut() {
+            if doc.sync == Told::Synced {
+                doc.sync = Told::NeedsFullText;
+            }
+            doc.tokens = None;
+            doc.pulled = None;
+        }
+    }
+
     pub(crate) fn sync_options(&self) -> SyncOptions {
         match self.raw.get("textDocumentSync") {
             // The short form means: open and close, this kind of change, and saves without text (as VS Code does).

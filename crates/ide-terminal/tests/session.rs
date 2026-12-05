@@ -1,6 +1,6 @@
 //! Sessions with real programs in real PTYs.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod common;
 
@@ -80,7 +80,7 @@ fn budget_closing_a_session_returns_at_once() {
     harness.session.close();
     let took = started.elapsed();
     ide_core::perf::durations("ide-terminal: closing a session", &[took]);
-    assert!(gone_within(sleeper, Duration::from_secs(5)), "the job survived");
+    gone_within(sleeper, Duration::from_secs(5), "the job survived");
     assert!(took < Duration::from_millis(50), "close took {took:?}");
 }
 
@@ -90,13 +90,11 @@ fn closing_a_session_ends_the_job_in_front() {
     let (harness, sleeper, shell) = shell_with_a_sleeping_job(&dir);
     harness.session.close();
 
-    assert!(gone_within(sleeper, Duration::from_secs(5)), "the job survived");
-    assert!(gone_within(shell, Duration::from_secs(5)), "the shell survived");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !harness.supervisor.is_empty() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(harness.supervisor.is_empty(), "the spawner still lists the shell");
+    gone_within(sleeper, Duration::from_secs(5), "the job survived");
+    gone_within(shell, Duration::from_secs(5), "the shell survived");
+    ide_core::testing::eventually(Duration::from_secs(5), "the spawner still lists the shell", || {
+        harness.supervisor.is_empty()
+    });
 }
 
 #[test]
@@ -116,7 +114,7 @@ fn a_job_that_ignores_hang_up_and_sigterm_is_killed_after_the_grace_periods() {
     assert!(harness.wait_until(|h| h.session.foreground() == Foreground::Other("sleep".into())));
     let closed = Instant::now();
     harness.session.close();
-    assert!(gone_within(stubborn, Duration::from_secs(5)), "SIGKILL did not come");
+    gone_within(stubborn, Duration::from_secs(5), "SIGKILL did not come");
     assert!(
         closed.elapsed() >= grace * 2,
         "hang-up or SIGTERM ended it after {:?}",
@@ -757,7 +755,7 @@ fn a_panic_on_the_reader_thread_ends_the_session_as_any_end_does() {
         harness.wait_until(|h| h.supervisor.is_empty()),
         "the supervisor forgot the program"
     );
-    assert!(gone_within(pid, Duration::from_secs(10)), "the program was hung up");
+    gone_within(pid, Duration::from_secs(10), "the program was hung up");
 }
 
 #[test]

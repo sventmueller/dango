@@ -39,6 +39,8 @@ pub(crate) enum Failure {
     Other(String),
 }
 
+/// The width at which the explanation of a failure wraps.
+const DETAIL_WIDTH: f64 = 380.0;
 /// The domain of the URL loading system's errors, with the codes of `NSURLError.h`.
 const URL_DOMAIN: &str = "NSURLErrorDomain";
 /// The domain of WebKit's policy errors, with the codes of `WebKitErrors.h`.
@@ -163,7 +165,7 @@ impl FailurePage {
         let detail = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
         detail.setAlignment(NSTextAlignment::Center);
-        detail.setPreferredMaxLayoutWidth(380.0);
+        detail.setPreferredMaxLayoutWidth(DETAIL_WIDTH);
         detail.setSelectable(true);
         let button = |title: &str, action| {
             // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.

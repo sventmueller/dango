@@ -1,5 +1,9 @@
-## Hoş Geldiniz
-- Bir çalışma alanının karşılama sayfası artık klasörsüz olana benziyor: üstte Dango simgesi ve çalışma alanının adı, altında “Başlayın” ve “Devam Et”. Sayfa, pencerenin ortasında sabit genişlikte tek bir bloktur; böylece listelenen oturumlar ne kadar uzun olursa olsun simge ve başlık yerinde kalır. Uzun bir başlık kısaltılır ve aracısı ile yaşı yanında kalır.
+## Düzenleyici
+- Çok büyük dosyalar çok daha az bellekle açılır: 100 MB’lık bir dosya artık 540 MB’tan fazla yerine yaklaşık 300 MB kaplıyor.
+- Yaklaşık 600.000 satırdan uzun dosyalar tüm satırlarını gösterir; şimdiye dek düzenleyici aşağılarda boş kalıyor, sona atlamak hiçbir şey göstermiyordu.
+- Dil sunucusu olan uzun bir dosyada yazmak artık takılmıyor: düzenleyici ekranı her tuş vuruşundan sonra değil, yalnızca sunucunun tanılamaları gerçekten değiştiğinde yeniden renklendirir.
+- Her tuş vuruşu, satır sonlarında çok sayıda tanılama olduğunda da daha az maliyetlidir.
+- Bir Python dosyasında katlama, açılır açılmaz çalışır; dosyanın yapısı okunana dek girintiye göre katlar.
 
-## Terminal
-- Giriş alanı henüz görünmemiş bir terminalde, istemde yazarken tamamlama menüsü açılır.
+## Ajanlar
+- Hiçbir şey üzerinde çalışmayan bir Claude oturumunu durdurmak artık hata bildirmiyor.

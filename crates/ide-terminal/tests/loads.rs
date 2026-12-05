@@ -2,9 +2,9 @@
 //! owner, keys still reach the program, the output after the load goes on once it is given up, and the next read
 //! fails at once instead of waiting again. In a file of its own, as what stalled is refused for the whole process.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
-#[allow(
+#[expect(
     dead_code,
     reason = "the harness is shared with the session tests, which use the rest of it"
 )]

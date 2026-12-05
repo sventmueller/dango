@@ -183,7 +183,8 @@ fn pollfd(fd: RawFd, events: libc::c_short) -> libc::pollfd {
 fn nonblocking(fd: RawFd) -> io::Result<()> {
     // SAFETY: fcntl reads and sets the flags of a descriptor the caller owns and keeps open.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-    // SAFETY: As above.
+    // SAFETY: fcntl sets the flags of a descriptor the caller owns and keeps open, adding only O_NONBLOCK to those
+    // just read.
     if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
         return Err(io::Error::last_os_error());
     }

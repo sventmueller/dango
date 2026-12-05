@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSFont, NSFontWeightMedium, NSFontWeightRegular, NSFontWeightSemibold};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_markdown::highlight::Token;
 use splat_markdown::palette;
 
@@ -49,6 +50,14 @@ pub mod symbol {
     /// Buttons of the activity bar.
     pub const LARGE: f64 = 16.0;
 }
+
+/// The size of the symbol above a place without content.
+pub const EMPTY_SYMBOL: f64 = 28.0;
+/// The width at which the explanation of a place without content wraps.
+pub const EXPLANATION_WIDTH: f64 = 200.0;
+
+/// The frame a tab's or sheet's view starts with, before Auto Layout or its container gives it its size.
+pub const START_FRAME: NSRect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
 
 /// The height of a row in a file list, the file tree and the Git panel's lists.
 pub const ROW_HEIGHT: f64 = 22.0;

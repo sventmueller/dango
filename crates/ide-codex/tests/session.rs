@@ -2,109 +2,22 @@
 //! notification, approvals, questions, cancelling, a crash, a failed turn, resuming, signing in, the version gate,
 //! the settings the next turn carries, the management calls, and the trust of the folder.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+mod common;
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::{Events, launch, message, ready, start, wait};
 use ide_codex::test_server::{COMMAND_OUTPUT, CRASH, THREAD};
-use ide_codex::{AgentSession, Choice, Event, Launch, LoginStarted, Session, SessionError, TESTED};
+use ide_codex::{AgentSession, Choice, Event, LoginStarted, Session, SessionError, TESTED};
 use ide_process::Supervisor;
 use ide_thread::{
     Answer, Decision, EntryKind, Lane, LimitStatus, Notice, RequestState, Status, Thread, ThreadId, TodoStatus,
-    ToolOutput, ToolStatus, ToolView, UserMessage,
+    ToolOutput, ToolStatus, ToolView,
 };
 use serde_json::Value;
-
-#[derive(Default)]
-struct Events(Mutex<Vec<Event>>);
-
-impl Events {
-    fn has(&self, wanted: impl Fn(&Event) -> bool) -> bool {
-        self.0.lock().unwrap().iter().any(wanted)
-    }
-}
-
-struct Run {
-    session: Session,
-    events: Arc<Events>,
-    log: PathBuf,
-    _supervisor: Supervisor,
-}
-
-impl Run {
-    /// What the client sent, line by line.
-    fn sent(&self) -> Vec<Value> {
-        std::fs::read_to_string(&self.log)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| serde_json::from_str(l).ok())
-            .collect()
-    }
-
-    fn sent_methods(&self) -> Vec<String> {
-        self.sent()
-            .iter()
-            .filter_map(|m| m["method"].as_str().map(str::to_string))
-            .collect()
-    }
-
-    fn last(&self, method: &str) -> Value {
-        self.sent()
-            .into_iter()
-            .rev()
-            .find(|m| m["method"] == method)
-            .unwrap_or(Value::Null)
-    }
-}
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("ide-codex-session-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn launch(scenario: &str, name: &str) -> (Launch, PathBuf) {
-    let dir = folder(name);
-    let log = dir.join("sent.ndjson");
-    let _ = std::fs::remove_file(&log);
-    let env = vec![
-        ("PATH".into(), "/usr/bin:/bin".into()),
-        ("CODEX_TEST_SCENARIO".into(), scenario.into()),
-        ("CODEX_TEST_LOG".into(), log.to_string_lossy().into_owned()),
-    ];
-    (Launch::new(env!("CARGO_BIN_EXE_codex-test-server"), env, dir), log)
-}
-
-fn start(launch: Launch, log: PathBuf) -> Run {
-    let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
-    let thread = Thread::new(ThreadId::from("t"), ide_codex::AGENT, launch.cwd.clone());
-    let session = Session::start(&supervisor, launch, thread, move |e| heard.0.lock().unwrap().push(e)).unwrap();
-    Run {
-        session,
-        events,
-        log,
-        _supervisor: supervisor,
-    }
-}
-
-fn wait(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !check() {
-        assert!(Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn ready(scenario: &str, name: &str) -> Run {
-    let (launch, log) = launch(scenario, name);
-    let run = start(launch, log);
-    wait("an open thread", || run.session.is_ready());
-    run
-}
 
 #[test]
 fn the_shared_daemon_resumes_the_thread_and_ignores_other_clients_approvals() {
@@ -179,23 +92,9 @@ fn a_remote_control_another_app_holds_is_told_apart_from_no_connection() {
     wait("the reason the daemon's log names", || {
         run.session.remote_control() == RemoteControl::Failed(Failure::Taken)
     });
-    let told = run
-        .events
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|e| **e == Event::RemoteControl)
-        .count();
+    let told = run.events.lock().iter().filter(|e| **e == Event::RemoteControl).count();
     assert!(told >= 2, "the status, then its reason: {told}");
     run.session.stop(Duration::from_millis(100));
-}
-
-fn message(text: &str) -> UserMessage {
-    UserMessage {
-        text: text.into(),
-        ..UserMessage::default()
-    }
 }
 
 fn kinds(session: &Session) -> Vec<EntryKind> {
@@ -853,8 +752,8 @@ fn a_child_thread_and_background_terminals_reach_the_thread_and_stop_one_by_one(
 fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
     let (launch, _log) = launch("basic", "reader-panic");
     let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
+    let events = Events::new();
+    let heard = events.sink();
     let panicked = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let once = panicked.clone();
     let thread = Thread::new(ThreadId::from("t"), ide_codex::AGENT, launch.cwd.clone());
@@ -863,7 +762,7 @@ fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
         if reading && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
             panic!("in what the reader hands on");
         }
-        heard.0.lock().unwrap().push(e);
+        heard(e);
     })
     .unwrap();
     wait("an open thread", || session.is_ready());

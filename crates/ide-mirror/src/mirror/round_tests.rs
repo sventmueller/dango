@@ -255,13 +255,22 @@ fn more_changed_files_than_a_watcher_reports_ask_for_a_rescan() {
     let reports = bench.sync(Trigger::Focus);
     assert_eq!(synced(&reports), Some((10_001, true)), "{reports:?}");
     assert_eq!(bench.copy("d7/9957.txt").as_deref(), Some("changed"));
+    assert!(bench.sync(Trigger::Focus).is_empty());
+}
+
+#[test]
+#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+fn budget_a_round_without_changes_in_ten_thousand_files_is_quick() {
+    let bench = Bench::new("mirror-quiet-round");
+    for n in 0..10_001 {
+        bench.write(&format!("d{}/{n}.txt", n % 50), "x");
+    }
+    assert_eq!(synced(&bench.sync(Trigger::Connected)), Some((10_001, true)));
     let started = std::time::Instant::now();
     assert!(bench.sync(Trigger::Focus).is_empty());
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(5),
-        "{:?}",
-        started.elapsed()
-    );
+    let took = started.elapsed();
+    ide_core::perf::durations("ide-mirror: a round without changes in 10 001 files", &[took]);
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 
 #[test]

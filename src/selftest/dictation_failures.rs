@@ -23,7 +23,9 @@ use objc2_foundation::{NSDictionary, NSString};
 use splat_i18n::{t, tf};
 
 use super::check;
-use super::helpers::{after, alert_texts, answer_alert, open_beside, tab, wait_until, when_alert_shows, window_of};
+use super::helpers::{
+    after, alert_texts, answer_alert, open_beside, stays, tab, wait_until, wait_within, when_alert_shows, window_of,
+};
 use crate::util::{constant, main_on_run_loop, ns};
 use ide_ui_dictation::selftest::{self as dictation, Answer, Opening};
 use ide_ui_dictation::{FnState, fn_state};
@@ -98,15 +100,19 @@ fn refused(target: Target, then: fn()) {
                 ok && !dictation::seen(target).recording,
                 format!("{:?}", dictation::seen(target)),
             );
-            after(NOTE, move || {
-                let seen = dictation::seen(target);
-                check(
-                    "a note under the field leaves after a while",
-                    seen.line.is_empty(),
-                    format!("{seen:?}"),
-                );
-                limit(target, then);
-            });
+            wait_within(
+                NOTE,
+                move || dictation::seen(target).line.is_empty(),
+                move |_| {
+                    let seen = dictation::seen(target);
+                    check(
+                        "a note under the field leaves after a while",
+                        seen.line.is_empty(),
+                        format!("{seen:?}"),
+                    );
+                    limit(target, then);
+                },
+            );
         },
     );
 }
@@ -143,15 +149,25 @@ fn too_short(target: Target, then: fn()) {
         move || dictation::seen(target).listening,
         move |_| {
             dictation::click(target);
-            after(NO_TEXT, move || {
-                let seen = dictation::seen(target);
-                check(
-                    "a recording too short to transcribe ends without text",
-                    idle(target) && text(target) == before,
-                    format!("{seen:?}"),
-                );
-                keys(then, target);
-            });
+            wait_until(
+                move || idle(target),
+                move |ended| {
+                    let unchanged = before.clone();
+                    stays(
+                        NO_TEXT,
+                        move || text(target) == unchanged,
+                        move |kept| {
+                            let seen = dictation::seen(target);
+                            check(
+                                "a recording too short to transcribe ends without text",
+                                ended && kept && text(target) == before,
+                                format!("{seen:?}"),
+                            );
+                            keys(then, target);
+                        },
+                    );
+                },
+            );
         },
     );
 }
@@ -268,35 +284,46 @@ fn microphone(then: fn(), target: Target) {
         let on_main = MainThreadMarker::new().is_some();
         heard.lock_ignoring_poison().push((granted, on_main));
     });
-    after(ANSWER_ONCE, move || {
-        let answers = answers.lock_ignoring_poison().clone();
-        check(
-            "the microphone question's answer reaches the main thread once",
-            answers == [(true, true)],
-            format!("{answers:?}"),
-        );
-        if !dictation::microphone_decided() {
-            return busy(then, target);
-        }
-        let answers = Arc::new(Mutex::new(Vec::new()));
-        let heard = Arc::clone(&answers);
-        dictation::ask_microphone(move |_| {
-            heard.lock_ignoring_poison().push(MainThreadMarker::new().is_some());
-        });
-        let arrived = Arc::clone(&answers);
-        wait_until(
-            move || !arrived.lock_ignoring_poison().is_empty(),
-            move |ok| {
-                let answers = answers.lock_ignoring_poison().clone();
-                check(
-                    "once macOS has its answer, asking again hears it on the main thread without a question",
-                    ok && answers == [true],
-                    format!("{answers:?}"),
-                );
-                busy(then, target);
-            },
-        );
-    });
+    let first = Arc::clone(&answers);
+    let more = Arc::clone(&answers);
+    wait_until(
+        move || !first.lock_ignoring_poison().is_empty(),
+        move |_| {
+            stays(
+                ANSWER_ONCE,
+                move || more.lock_ignoring_poison().len() < 2,
+                move |_| {
+                    let answers = answers.lock_ignoring_poison().clone();
+                    check(
+                        "the microphone question's answer reaches the main thread once",
+                        answers == [(true, true)],
+                        format!("{answers:?}"),
+                    );
+                    if !dictation::microphone_decided() {
+                        return busy(then, target);
+                    }
+                    let answers = Arc::new(Mutex::new(Vec::new()));
+                    let heard = Arc::clone(&answers);
+                    dictation::ask_microphone(move |_| {
+                        heard.lock_ignoring_poison().push(MainThreadMarker::new().is_some());
+                    });
+                    let arrived = Arc::clone(&answers);
+                    wait_until(
+                        move || !arrived.lock_ignoring_poison().is_empty(),
+                        move |ok| {
+                            let answers = answers.lock_ignoring_poison().clone();
+                            check(
+                                "once macOS has its answer, asking again hears it on the main thread without a question",
+                                ok && answers == [true],
+                                format!("{answers:?}"),
+                            );
+                            busy(then, target);
+                        },
+                    );
+                },
+            );
+        },
+    );
 }
 
 fn second_root() -> PathBuf {
@@ -369,6 +396,7 @@ fn gives_up(target: Target, other: Target, next: impl FnOnce() + 'static) {
 fn busy_then_free(then: fn(), target: Target, other: Target, root: PathBuf) {
     dictation::open([Opening::After(Duration::from_millis(1500))]);
     dictation::click(target);
+    // The clicks land in the engine's opening, which a set time simulates and no state shows, spaced as a person's.
     after(CLICK_GAP, move || {
         dictation::click(target);
         after(CLICK_GAP, move || {
@@ -452,10 +480,10 @@ pub(crate) fn settings_buttons() {
     main_on_run_loop(move || {
         let key_button = |tag| super::settings_pages::control(objc2::sel!(ideDictationKey:), Some(tag));
         let took = key_button(1).is_some_and(|b| super::settings_pages::act(&b));
-        let taken = crate::settings::dictation_keys();
+        let taken = ide_ui_settings::selftest::dictation_keys();
         let removed = super::settings_pages::control(objc2::sel!(ideDictationRemoveKey:), Some(0))
             .is_some_and(|b| super::settings_pages::act(&b));
-        let lines = crate::settings::dictation_keys();
+        let lines = ide_ui_settings::selftest::dictation_keys();
         check(
             "the settings' buttons take Lowspeak's key over and remove the app's own, which leaves Lowspeak's",
             took && removed

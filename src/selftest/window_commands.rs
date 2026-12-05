@@ -117,7 +117,7 @@ fn tabs(root: PathBuf) {
         "",
     );
     send(&c, sel!(ideOpenAgentSettings:), None);
-    let tab = crate::settings::window()
+    let tab = ide_ui_settings::selftest::window()
         .and_then(|w| w.contentViewController())
         .and_then(|v| v.downcast::<NSTabViewController>().ok())
         .map(|t| t.selectedTabViewItemIndex());
@@ -126,11 +126,11 @@ fn tabs(root: PathBuf) {
         tab == Some(5),
         format!("{tab:?}"),
     );
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         window.orderOut(None);
     }
     wait_until(
-        || crate::settings::window().is_none_or(|w| !w.isVisible()),
+        || ide_ui_settings::selftest::window().is_none_or(|w| !w.isVisible()),
         move |_| symbols(root),
     );
 }

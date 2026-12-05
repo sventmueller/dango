@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 /// The configuration folder of Claude Code, where it keeps its sessions.
@@ -96,4 +92,9 @@ pub fn inspect(controller: &(impl AsWorkspace + ?Sized)) -> Option<Inspection> {
         rows: panel.sessions_source.rows(),
         new_session: panel.agents.menu_titles(),
     })
+}
+
+/// Whether the user bookmarked the thread `id`, as far as the bookmarks were read; they are read on first asking.
+pub fn is_bookmarked(id: &ide_thread::ThreadId) -> bool {
+    is_bookmarked_in(&crate::host::state(), id)
 }

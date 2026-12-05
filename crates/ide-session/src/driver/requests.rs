@@ -1,7 +1,7 @@
 //! The requests of the agent: the rule decides each once, and what it leaves to the user, the user answers through
 //! the driver, also without an AI tab (F72).
 
-use ide_agent_core::PlanAnswer;
+use ide_agent_core::{AgentError, PlanAnswer};
 use ide_thread::{Answer, EntryKind};
 
 use super::Driver;
@@ -14,14 +14,14 @@ pub enum AnswerError {
     /// No request with this id waits for this kind of answer.
     NoRequest(String),
     /// The path refused it or cannot take it, in its own words.
-    Path(String),
+    Path(AgentError),
 }
 
 impl std::fmt::Display for AnswerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AnswerError::NoRequest(id) => write!(f, "no request {id} waits for this answer"),
-            AnswerError::Path(why) => f.write_str(why),
+            AnswerError::Path(why) => write!(f, "{why}"),
         }
     }
 }
@@ -81,10 +81,10 @@ impl Driver {
             let kind = request.kind();
             match answered {
                 Some(Ok(())) => signals.push(Signal::Decided { request: id, verdict }),
-                Some(Err(message)) => {
+                Some(Err(error)) => {
                     signals.push(Signal::AnswerFailed {
                         request: id.clone(),
-                        message,
+                        message: error.text,
                     });
                     self.left.insert(id.clone());
                     signals.push(Signal::Waiting { request: id, kind });

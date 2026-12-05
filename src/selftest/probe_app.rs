@@ -9,16 +9,47 @@ use super::*;
 
 /// Settings, texts, opening a folder and the login shell's environment, which ends the run.
 pub(super) fn run(mtm: MainThreadMarker) {
-    crate::settings::show(&crate::context::app(), mtm);
-    let visible = crate::settings::window().is_some_and(|w| w.isVisible());
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    let visible = ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible());
     check("the settings window opens", visible, "");
-    // A window just shown still moves its toolbar's items into place, which a picture taken at once catches midway.
-    helpers::after(Duration::from_millis(500), move || {
-        if let Some(window) = crate::settings::window() {
-            snapshot(&window, "probe-settings");
+    // A window just shown still moves its toolbar's items into place, which a picture taken at once catches midway, so
+    // the picture waits until two looks in a row find every view of the window in the same place.
+    let last = std::cell::Cell::new(None);
+    let still = move || {
+        let places = ide_ui_settings::selftest::window().map(|window| places_in(&window));
+        let same = last.take() == places;
+        last.set(places);
+        same
+    };
+    helpers::wait_within(Duration::from_secs(5), still, move |_| {
+        let picture = move || {
+            if let Some(window) = ide_ui_settings::selftest::window() {
+                snapshot(&window, "probe-settings");
+            }
+            probe_texts_and_folder(mtm);
+        };
+        match ide_ui_settings::selftest::window() {
+            Some(window) => helpers::wait_drawn(&window, picture),
+            None => picture(),
         }
-        probe_texts_and_folder(mtm);
     });
+}
+
+/// Where every view of `window`, its title bar's included, stands in the window.
+fn places_in(window: &objc2_app_kit::NSWindow) -> Vec<objc2_foundation::NSRect> {
+    fn collect(view: &objc2_app_kit::NSView, into: &mut Vec<objc2_foundation::NSRect>) {
+        into.push(view.convertRect_toView(view.bounds(), None));
+        for child in view.subviews().iter() {
+            collect(&child, into);
+        }
+    }
+    let mut places = Vec::new();
+    if let Some(content) = window.contentView() {
+        // SAFETY: The window's frame view, which holds the title bar and toolbar, outlives this call like the window.
+        let frame = unsafe { content.superview() }.unwrap_or(content);
+        collect(&frame, &mut places);
+    }
+    places
 }
 
 /// The interface texts, then a folder opened with the login shell's environment, which ends the run.

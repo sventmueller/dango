@@ -1,8 +1,9 @@
 //! Finding repositories, reading their status, branches, history, remotes and worktrees, and the destructive
 //! operations, on temporary repositories.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+#[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
 use std::path::{Path, PathBuf};

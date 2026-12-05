@@ -301,7 +301,9 @@ impl RequestCard<'_> {
             PLAN_REJECT => PlanAnswer::Reject,
             _ => PlanAnswer::Revise(crate::plan::plan_feedback(self.tab, id)),
         };
-        super::plan::close_comment();
+        if let Some(state) = self.tab.agents() {
+            super::plan::close_comment(&state);
+        }
         let approved = answer == PlanAnswer::Approve;
         let result = self.tab.state.borrow_mut().answer_plan(&request, answer);
         if approved && result.is_ok() {

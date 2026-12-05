@@ -9,7 +9,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::path::Path;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSButton, NSColor, NSControlStateValueOn, NSControlTextEditingDelegate, NSTableColumn, NSTableRowView, NSTableView,
@@ -181,18 +181,13 @@ impl ReviewDiff {
                 enabled: true,
             }),
         };
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         let review: Retained<ReviewDiff> =
             unsafe { msg_send![super(ReviewDiff::alloc(mtm).set_ivars(ivars)), initWithFrame: frame] };
         let (scroll, table, text_column) = diff_view::line_table(mtm, t("Zu prüfende Änderungen"));
         table.setFloatsGroupRows(false);
-        // SAFETY: The table holds its data source and delegate weakly; the review owns the table, so it outlives
-        // neither.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(&*review)));
-            table.setDelegate(Some(ProtocolObject::from_ref(&*review)));
-        }
+        ide_ui_common::util::set_table_source(&table, &*review);
         review.addSubview(&scroll);
         pin_edges(&scroll, &review);
         let _ = review.ivars().table.set(table);

@@ -12,7 +12,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
 use super::snappy::measure;
-use super::snappy_recolor::{delete, no_longer};
+use super::snappy_recolor::{delete, no_longer, quiet};
 use super::{check, finish, give_up, helpers};
 use crate::editor::{self, EditorTextView};
 
@@ -26,8 +26,6 @@ const BOLD_LINE: usize = 2;
 /// The column the bold text starts in.
 const BOLD_COLUMN: usize = 12;
 const FENCE: &str = "```\n";
-const SETTLE: Duration = Duration::from_millis(1500);
-const KEYSTROKE: Duration = Duration::from_millis(500);
 const COLOURED: Duration = Duration::from_secs(20);
 
 /// Ten thousand lines of headings, paragraphs with bold, italic, struck and code text, and list items.
@@ -115,11 +113,7 @@ pub(crate) fn run() {
                 crate::preview::close_beside(&view, false),
                 "",
             );
-            helpers::wait_within(
-                COLOURED,
-                move || settled(&view),
-                |_| helpers::after(SETTLE, plain_keystroke),
-            );
+            helpers::wait_within(COLOURED, move || settled(&view), |_| quiet(big, plain_keystroke));
         });
     });
 }
@@ -134,12 +128,12 @@ fn plain_keystroke() {
     };
     measure();
     insert(&view, word, "xyzw");
-    helpers::after(KEYSTROKE, move || {
+    quiet(big, move || {
         let plain = stall::take_worst();
         if let Some(view) = big() {
             delete(&view, NSRange::new(word, 4));
         }
-        helpers::after(SETTLE, move || open_fence(plain));
+        quiet(big, move || open_fence(plain));
     });
 }
 

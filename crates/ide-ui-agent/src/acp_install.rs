@@ -147,13 +147,16 @@ impl Launcher {
             agent.name(),
             Progress::Checking,
         ))));
+        let (tabs, finished) = (tab.agents.clone(), tab.agents.clone());
         let progress = move |text: String| {
-            if let Some(tab) = super::get(key) {
+            if let Some(tab) = tabs.upgrade().and_then(|tabs| tabs.tab(key)) {
                 tab.launcher.install_went(&tab, text);
             }
         };
         install_plan(tab.mtm, *plan, agent.name(), progress, move |result| {
-            let Some(tab) = super::get(key) else { return };
+            let Some(tab) = finished.upgrade().and_then(|tabs| tabs.tab(key)) else {
+                return;
+            };
             match result {
                 Ok(_) => tab.launcher.start(&tab),
                 Err(why) => tab.set_problem(Some(Problem::Start(why.0))),

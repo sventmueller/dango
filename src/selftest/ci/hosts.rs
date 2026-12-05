@@ -3,7 +3,6 @@
 //! known again, a host the app cannot use is refused, and removing an OAuth app forgets it.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use ide_core::settings::Settings;
 use objc2::MainThreadMarker;
@@ -14,12 +13,10 @@ use super::super::helpers;
 use super::super::{check, finish, give_up, give_up_saying, snapshot};
 use super::stubs;
 use crate::ci_panel::{CI_HOSTS, CI_OAUTH_CLIENTS, selftest as panel};
-use crate::settings::{CiList, ci_selftest as tab};
 use crate::window::WindowController;
+use ide_ui_settings::selftest::{CiList, ci_selftest as tab};
 
 pub(super) const SCENARIO: &str = "ci-settings";
-/// Long enough for the settings window to draw itself again in the other appearance.
-const SETTLE: Duration = Duration::from_millis(600);
 
 fn gitlab_place() -> String {
     format!("127.0.0.1:{}/gitlab", stubs().gitlab.port)
@@ -32,12 +29,12 @@ pub(super) fn start(root: PathBuf, ok: bool) {
         return give_up_saying(SCENARIO, "an OAuth app is set up", error.to_string());
     }
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_ci(&crate::context::app(), mtm);
-    helpers::wait_until(|| crate::settings::ci_tab().is_some(), move |_| listed(root));
+    ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
+    helpers::wait_until(|| ide_ui_settings::selftest::ci_tab().is_some(), move |_| listed(root));
 }
 
 fn listed(root: PathBuf) {
-    let Some(owner) = crate::settings::ci_tab() else {
+    let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
         return give_up(SCENARIO, "the settings show a CI tab");
     };
     let (hosts, host_rows) = tab::rows(&owner, CiList::Hosts);
@@ -52,7 +49,7 @@ fn listed(root: PathBuf) {
             && apps[0][1] == "selftest-app",
         format!("{hosts:?} {apps:?}"),
     );
-    let bars = crate::settings::window()
+    let bars = ide_ui_settings::selftest::window()
         .map(|w| super::super::helpers::list_bars(&w))
         .unwrap_or_default();
     check(
@@ -61,7 +58,7 @@ fn listed(root: PathBuf) {
         format!("{bars:?}"),
     );
     settings_pictures("settings-ci", move || {
-        if let Some(owner) = crate::settings::ci_tab() {
+        if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
             let (hosts, _) = tab::rows(&owner, CiList::Hosts);
             let row = hosts.iter().position(|r| r[0] == gitlab_place()).unwrap_or(0);
             tab::remove(&owner, CiList::Hosts, row);
@@ -88,7 +85,7 @@ fn host_removed(root: PathBuf, ok: bool) {
 }
 
 fn add_host(root: PathBuf) {
-    if let Some(owner) = crate::settings::ci_tab() {
+    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
         tab::click_add(&owner);
     }
     wait_for(
@@ -96,7 +93,7 @@ fn add_host(root: PathBuf) {
         |_| settings_sheet(),
         |root, ok| {
             let answered = ok
-                && crate::settings::ci_tab().is_some_and(|owner| {
+                && ide_ui_settings::selftest::ci_tab().is_some_and(|owner| {
                     tab::answer_add(
                         &owner,
                         &format!(" http://{}/ ", gitlab_place()),
@@ -111,7 +108,7 @@ fn add_host(root: PathBuf) {
 }
 
 fn settings_sheet() -> bool {
-    crate::settings::window().is_some_and(|w| w.attachedSheet().is_some())
+    ide_ui_settings::selftest::window().is_some_and(|w| w.attachedSheet().is_some())
 }
 
 fn host_added(root: PathBuf, ok: bool) {
@@ -121,7 +118,7 @@ fn host_added(root: PathBuf, ok: bool) {
         ok && rules().contains(&entry) && rules().len() == 2,
         format!("{:?}", rules()),
     );
-    if let Some(owner) = crate::settings::ci_tab() {
+    if let Some(owner) = ide_ui_settings::selftest::ci_tab() {
         tab::click_add(&owner);
     }
     wait_for(
@@ -129,9 +126,9 @@ fn host_added(root: PathBuf, ok: bool) {
         |_| settings_sheet(),
         |_root, ok| {
             let answered = ok
-                && crate::settings::ci_tab()
+                && ide_ui_settings::selftest::ci_tab()
                     .is_some_and(|owner| tab::answer_add(&owner, "bad host!", 0, NSAlertFirstButtonReturn));
-            let problem = crate::settings::ci_tab().and_then(|owner| tab::problem(&owner));
+            let problem = ide_ui_settings::selftest::ci_tab().and_then(|owner| tab::problem(&owner));
             check(
                 "a host the app cannot use is refused with a reason",
                 answered && problem.as_deref().is_some_and(|p| p.contains("bad host!")) && rules().len() == 2,
@@ -143,7 +140,7 @@ fn host_added(root: PathBuf, ok: bool) {
 }
 
 fn remove_app() {
-    let Some(owner) = crate::settings::ci_tab() else {
+    let Some(owner) = ide_ui_settings::selftest::ci_tab() else {
         return give_up(SCENARIO, "the settings show the CI page");
     };
     tab::remove(&owner, CiList::Apps, 0);
@@ -171,20 +168,20 @@ pub(crate) fn native_bar(gap: f64, names: &[String]) -> bool {
 /// Pictures of the settings window in light and dark appearance, then `then`.
 fn settings_pictures(name: &'static str, then: impl FnOnce() + 'static) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         snapshot(&window, name);
     }
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
     let dark =
         objc2_app_kit::NSAppearance::appearanceNamed(crate::util::constant!(objc2_app_kit::NSAppearanceNameDarkAqua));
     app.setAppearance(dark.as_deref());
-    helpers::after(SETTLE, move || {
-        if let Some(window) = crate::settings::window() {
+    helpers::wait_windows_drawn(move || {
+        if let Some(window) = ide_ui_settings::selftest::window() {
             snapshot(&window, &format!("{name}-dark"));
         }
         if let Some(mtm) = MainThreadMarker::new() {
             objc2_app_kit::NSApplication::sharedApplication(mtm).setAppearance(None);
         }
-        helpers::after(SETTLE, then);
+        helpers::wait_windows_drawn(then);
     });
 }

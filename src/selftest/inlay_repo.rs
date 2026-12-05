@@ -21,7 +21,7 @@ const LINE: usize = 146;
 const INDEXING: Duration = Duration::from_secs(240);
 /// How often hints are asked for again while the server still indexes and answers with none.
 const ASK_AGAIN: Duration = Duration::from_secs(2);
-/// How long after the checks the later picture is taken, which shows whether the hints stay drawn.
+/// How long the hints are watched for staying drawn, before the later picture.
 const LATER: Duration = Duration::from_secs(2);
 
 fn root() -> PathBuf {
@@ -138,7 +138,19 @@ fn look() {
         order.last().is_some_and(|c| c == "IDEEditorOverlay"),
         order.join(" < "),
     );
-    helpers::after(LATER, || {
+    let stay_drawn = || {
+        self::view().is_some_and(|view| {
+            let seen = view.visibleRect();
+            let lines = editor::utf16_in(&view, seen);
+            let kerned = insets::kerns(&view)
+                .iter()
+                .filter(|(range, _)| lines.contains(&range.start))
+                .count();
+            insets::drawn_in(&view, seen) >= kerned
+        })
+    };
+    helpers::stays(LATER, stay_drawn, |stayed| {
+        check("the hints on screen stay drawn", stayed, "");
         if let Some(window) = self::view().and_then(|v| v.window()) {
             window.displayIfNeeded();
             snapshot(&window, "inlay-repo-later");

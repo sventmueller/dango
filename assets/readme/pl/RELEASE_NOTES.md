@@ -1,5 +1,9 @@
-## Witaj
-- Strona powitalna obszaru roboczego wygląda teraz jak ta bez folderu: na górze ikona Dango i nazwa obszaru, pod nimi „Rozpocznij” i „Kontynuuj”. Strona to jeden blok o stałej szerokości wyśrodkowany w oknie, więc ikona i tytuł zostają na miejscu niezależnie od długości wymienionych sesji; długi tytuł jest skracany i zachowuje obok agenta i wiek.
+## Edytor
+- Bardzo duże pliki otwierają się przy znacznie mniejszym zużyciu pamięci: plik o rozmiarze 100 MB zajmuje teraz około 300 MB zamiast ponad 540 MB.
+- Pliki mające więcej niż około 600 000 wierszy pokazują wszystkie swoje wiersze; dotąd edytor pozostawał niżej pusty, a skok na koniec nic nie pokazywał.
+- Pisanie w długim pliku z serwerem języka już się nie zacina: edytor ponownie koloruje ekran tylko wtedy, gdy diagnostyka serwera faktycznie się zmienia, a nie po każdym naciśnięciu klawisza.
+- Każde naciśnięcie klawisza kosztuje mniej, także przy dużej ilości diagnostyki na końcach wierszy.
+- W pliku Python zwijanie działa od razu po otwarciu, według wcięć, dopóki struktura pliku nie zostanie odczytana.
 
-## Terminal
-- W terminalu, którego pole wprowadzania jeszcze się nie pokazało, menu podpowiedzi otwiera się podczas pisania w wierszu poleceń.
+## Agenty
+- Zatrzymanie sesji Claude, która nad niczym nie pracuje, nie zgłasza już błędu.

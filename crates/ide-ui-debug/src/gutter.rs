@@ -186,8 +186,8 @@ fn ask(window: &objc2_app_kit::NSWindow, title: &str, info: &str, current: &str,
 
 /// A click on the line numbers at `line` of `path` in `window`: sets or clears a breakpoint there; whether the window
 /// has a debugger to keep it.
-pub fn click(window: Workspace, path: &Path, line: usize) -> bool {
-    let Some(panel) = super::panel::of(&window) else {
+pub fn click(state: &super::State, window: Workspace, path: &Path, line: usize) -> bool {
+    let Some(panel) = state.panels.of(window) else {
         return false;
     };
     panel.toggle_breakpoint(path, line);
@@ -195,8 +195,8 @@ pub fn click(window: Workspace, path: &Path, line: usize) -> bool {
 }
 
 /// The context menu of the line numbers at `line` of `path` in `window`.
-pub fn menu(window: Workspace, path: &Path, line: usize) -> Option<Retained<NSMenu>> {
-    let panel = super::panel::of(&window)?;
+pub fn menu(state: &super::State, window: Workspace, path: &Path, line: usize) -> Option<Retained<NSMenu>> {
+    let panel = state.panels.of(window)?;
     let menu = NSMenu::new(panel.mtm());
     menu.setAutoenablesItems(false);
     for entry in breakpoint_items(&panel, path, line) {
@@ -207,8 +207,8 @@ pub fn menu(window: Workspace, path: &Path, line: usize) -> Option<Retained<NSMe
 
 /// How the line `line` of `path` in `window` is marked in the gutter: its breakpoint, and whether the program is
 /// paused there.
-pub fn mark(window: Workspace, path: &Path, line: usize) -> (Option<Look>, bool) {
-    let Some(panel) = super::panel::of(&window) else {
+pub fn mark(state: &super::State, window: Workspace, path: &Path, line: usize) -> (Option<Look>, bool) {
+    let Some(panel) = state.panels.of(window) else {
         return (None, false);
     };
     let model = panel.read();
@@ -220,8 +220,12 @@ pub fn mark(window: Workspace, path: &Path, line: usize) -> (Option<Look>, bool)
 
 /// How the lines of `path` in `window` are marked in the gutter: their breakpoints by line, and the line the program
 /// is paused at.
-pub fn marks(window: Workspace, path: &Path) -> (std::collections::HashMap<usize, Look>, Option<usize>) {
-    let Some(panel) = super::panel::of(&window) else {
+pub fn marks(
+    state: &super::State,
+    window: Workspace,
+    path: &Path,
+) -> (std::collections::HashMap<usize, Look>, Option<usize>) {
+    let Some(panel) = state.panels.of(window) else {
         return Default::default();
     };
     let model = panel.read();

@@ -7,7 +7,6 @@
 //! wrote to the stand-in.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use ide_thread::{EntryKind, Status};
 use objc2::MainThreadMarker;
@@ -21,8 +20,6 @@ use super::{check, give_up, give_up_saying, helpers};
 use ide_ui_agent::{AgentKey, AgentTab, TabMenu};
 
 const NAME: &str = "agent-actions";
-/// Time for the timeline to build and lay out the cards that scrolling or a press changed; it reports no end.
-const CARDS_BUILT: Duration = Duration::from_millis(300);
 /// The tools of the stand-in's turn, each with a card of its own.
 const TOOLS: [&str; 5] = ["Grep", "WebSearch", "Frobnicate", "Read", "WebFetch"];
 
@@ -80,7 +77,7 @@ fn when_asked(key: AgentKey, request: &'static str, then: impl FnOnce(u64) + 'st
             if let Some(tab) = tab_of(key) {
                 tab.timeline().scroll_to_end();
             }
-            helpers::after(CARDS_BUILT, move || then(id));
+            helpers::wait_windows_drawn(move || then(id));
         },
     );
 }
@@ -436,7 +433,7 @@ fn questions(root: PathBuf, key: AgentKey, id: u64) {
     };
     tab.timeline().press_last("blue", 0);
     let early = stand_in().answer_to("q1");
-    helpers::after(CARDS_BUILT, move || {
+    super::agent::when_drawn(root, move |root| {
         let Some(tab) = tab_of(key) else {
             return give_up(NAME, "the AI tab is open");
         };
@@ -523,7 +520,7 @@ fn keyboard_targets(root: &std::path::Path, tab: &AgentTab, id: u64) -> (bool, b
     };
     let text = tab.timeline().inputs().borrow().plan_text.get(&id).cloned();
     let target = |place: u8| {
-        ide_ui_agent::plan::keyboard_target(&controller)
+        ide_ui_agent::plan::keyboard_target(controller.context().agent(), &controller)
             .is_some_and(|(at, plan, where_)| at.key == tab.key && plan == id && where_ == place)
     };
     let in_card = text.as_ref().is_some_and(|text| {
@@ -538,7 +535,7 @@ fn keyboard_targets(root: &std::path::Path, tab: &AgentTab, id: u64) -> (bool, b
         let () = unsafe { objc2::msg_send![&**text, insertTab: None::<&objc2::runtime::AnyObject>] };
         let forward = !focused(&window);
         window.makeFirstResponder(Some(text));
-        // SAFETY: As above.
+        // SAFETY: ⇧Tab is a standard text command a text view takes with any sender.
         let () = unsafe { objc2::msg_send![&**text, insertBacktab: None::<&objc2::runtime::AnyObject>] };
         forward && !focused(&window)
     });
@@ -822,8 +819,9 @@ fn focus(root: PathBuf, key: AgentKey) {
     let inside = tab.composer_has_focus() != before;
     ide_ui_agent::toggle_focus(&controller);
     let left = tab.composer_has_focus() == before;
-    let shown = ide_ui_agent::can_show_work(&controller, ide_ui_agent::work::Part::Subagents);
-    ide_ui_agent::show_work(&controller, ide_ui_agent::work::Part::Subagents);
+    let (agent, subagents) = (controller.context().agent(), ide_ui_agent::work::Part::Subagents);
+    let shown = ide_ui_agent::can_show_work(agent, &controller, subagents);
+    ide_ui_agent::show_work(agent, &controller, subagents);
     check(
         "⌘Esc moves the focus into the composer and back, and the menu offers the session's subagents",
         inside && left && shown,

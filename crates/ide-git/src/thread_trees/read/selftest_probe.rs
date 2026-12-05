@@ -1,10 +1,7 @@
 //! What the self-test reads from and does with the parts of `read.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
+use ide_core::LockIgnoringPoison;
 
 /// How often the worktree list was read, and how often a worktree's files.
 pub(super) static COUNTS: Mutex<(usize, usize)> = Mutex::new((0, 0));

@@ -36,8 +36,7 @@ const SETTLE: Duration = Duration::from_secs(2);
 const ATTACH: Duration = Duration::from_secs(8);
 /// How long the CLIs get to end once their tabs closed.
 const GONE: Duration = Duration::from_secs(10);
-/// The time between two cleanings of the CLIs' settings, in which another running CLI may write back an entry it read
-/// before.
+/// How long the cleaned settings are watched for another running CLI writing back an entry it read before.
 const REWRITE_GAP: Duration = Duration::from_secs(4);
 
 /// The general pasteboard's items, each as its types with their data.
@@ -416,8 +415,8 @@ fn cleaned(pids: Vec<u32>, gone: bool, root: PathBuf) {
     forget_again(home, root, Vec::new(), 0);
 }
 
-/// Cleans the settings now and twice more a few seconds apart, as another running CLI may write back an entry it read
-/// before; then checks that none is left.
+/// Cleans the settings, and again up to twice more while another running CLI writes back an entry it read before; then
+/// checks that none is left.
 fn forget_again(home: PathBuf, root: PathBuf, mut removed: Vec<String>, round: u32) {
     let doomed = scenario_folders(&root);
     removed.extend(
@@ -426,7 +425,12 @@ fn forget_again(home: PathBuf, root: PathBuf, mut removed: Vec<String>, round: u
             .map(|line| format!("{line} (round {round})")),
     );
     if round < 2 {
-        helpers::after(REWRITE_GAP, move || forget_again(home, root, removed, round + 1));
+        let (watched, folders) = (home.clone(), scenario_folders(&root));
+        let clean = move || forget::named(&watched, &folders).is_empty();
+        helpers::stays(REWRITE_GAP, clean, move |clean| {
+            let round = if clean { 2 } else { round + 1 };
+            forget_again(home, root, removed, round);
+        });
         return;
     }
     let names_left = forget::named(&home, &doomed);

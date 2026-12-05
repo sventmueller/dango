@@ -1,7 +1,7 @@
 //! Codex's action commands (E203) against the stand-in app-server: compacting, naming, switching the plan mode,
 //! writing `AGENTS.md`, forking into a session to resume, archiving and deleting each go to Codex's own methods.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 

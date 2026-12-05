@@ -1,9 +1,5 @@
 //! What the self-test reads from the panes of a window tab, kept out of their production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 impl Panes {

@@ -3,6 +3,8 @@
 use ide_thread::{PermissionOption, PermissionRequest};
 use serde_json::Value;
 
+use crate::error::{AgentError, ErrorKind};
+
 /// The user's answer to a permission request, as one of its options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
@@ -42,10 +44,10 @@ impl PermissionAnswer {
 
     /// The option of `request` this answer picks on a path that only takes one of the request's options: allowing
     /// once, or refusing; an answer that changes the input or keeps a rule is not one of them.
-    pub fn choice(&self, request: &PermissionRequest) -> Result<Choice, String> {
+    pub fn choice(&self, request: &PermissionRequest) -> Result<Choice, AgentError> {
         let allow = match self {
             PermissionAnswer::Allow { updated_input, always } if updated_input.is_none() && always.is_empty() => true,
-            PermissionAnswer::Allow { .. } => return Err(crate::unsupported("edited input or rule to keep")),
+            PermissionAnswer::Allow { .. } => return Err(AgentError::unsupported("edited input or rule to keep")),
             PermissionAnswer::Deny { .. } => false,
         };
         let wanted = if allow {
@@ -55,7 +57,10 @@ impl PermissionAnswer {
         };
         match request.options.iter().position(|o| *o == wanted) {
             Some(n) => Ok(Choice::Option(n)),
-            None if allow => Err("the request offers no way to allow it once".into()),
+            None if allow => Err(AgentError::new(
+                ErrorKind::Unsupported,
+                "the request offers no way to allow it once",
+            )),
             None => Ok(Choice::Dismiss),
         }
     }

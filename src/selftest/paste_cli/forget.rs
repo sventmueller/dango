@@ -220,6 +220,7 @@ fn edit_file(file: &Path, edit: impl Fn(&str) -> Option<(String, usize)>) -> Opt
         let (text, removed) = edit(&source)?;
         match replace(file, &source, &text) {
             Ok(true) => return Some(format!("{}: {removed} removed", file.display())),
+            // Another program's write in between announces no end, so the next try backs off a little.
             Ok(false) => std::thread::sleep(std::time::Duration::from_millis(50)),
             Err(error) => return Some(format!("{}: {error}", file.display())),
         }

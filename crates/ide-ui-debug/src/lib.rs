@@ -42,21 +42,21 @@ pub use host::{Host, State, install};
 pub use panel::DebugPanel;
 
 /// Puts the debugger of `window`'s folder in place, with the breakpoints and watches the project kept.
-pub fn attach(window: Workspace) {
+pub fn attach(state: &State, window: Workspace) {
     if let Some(root) = window.project_root() {
-        DebugPanel::attach(&window, root);
+        DebugPanel::attach(state, &window, root);
     }
 }
 
 /// The debugger of `window`.
-pub fn of(window: Workspace) -> Option<Retained<DebugPanel>> {
-    panel::of(&window)
+pub fn of(state: &State, window: Workspace) -> Option<Retained<DebugPanel>> {
+    state.panels.of(window)
 }
 
 /// The user trusts `root` now, or lets its remote workspace run programs on its server: its configurations are read
 /// again if they were, and sessions may start.
-pub fn trust_changed(root: &Path) {
-    if let Some(panel) = panel::for_root(root) {
+pub fn trust_changed(state: &State, root: &Path) {
+    if let Some(panel) = state.panels.for_root(root).into_iter().next() {
         panel.configure_again();
         panel.refresh();
     }
@@ -73,41 +73,44 @@ pub fn window_closed(state: &State, window: Workspace) {
 /// The Debug menu of the menu bar; `key` gives each command's shortcut.
 pub fn menu(mtm: MainThreadMarker, key: &dyn Fn(&str) -> String) -> Retained<NSMenuItem> {
     let state = host::state();
-    let target = state.commands.get_or_init(|| commands::target(mtm));
+    let target = state.commands.get_or_init(|| commands::target(mtm, &state));
     commands::menu(mtm, key, target)
 }
 
 /// Debugs one test of the Tests panel in `window`, named `name`, and shows the Debug panel.
 pub fn debug_test(window: Workspace, name: String, program: ide_dap::TestProgram) {
     window.parts_ready();
-    if let Some(panel) = panel::of(&window) {
+    if let Some(panel) = host::state().panels.of(window) {
         window.activate_panel(Panel::Debug);
         panel.debug_test(name, program);
     }
 }
 
 /// The document `tab` of `window` closes; a console among them is forgotten.
-pub fn closing(window: Workspace, tab: TabId) {
-    if let Some(panel) = panel::of(&window) {
+pub fn closing(state: &State, window: Workspace, tab: TabId) {
+    if let Some(panel) = state.panels.of(window) {
         panel.console_closed(tab);
     }
 }
 
 /// The name and history of the console in tab `tab`, for the layout (Review C18).
-pub fn console_of_tab(window: Workspace, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
-    let console = panel::of(&window)?.console_of_tab(tab)?;
+pub fn console_of_tab(state: &State, window: Workspace, tab: TabId) -> Option<(String, Vec<ConsoleLine>)> {
+    let console = state.panels.of(window)?.console_of_tab(tab)?;
     let title = console.title.borrow().clone();
     Some((title, console.lines()))
 }
 
 /// Opens a console that came back with the layout, finished and only to read; no session starts (Review C18).
-pub fn reopen_console(window: Workspace, title: &str, history: Vec<ConsoleLine>) -> bool {
-    panel::of(&window).is_some_and(|panel| panel.reopen_console(title, history))
+pub fn reopen_console(state: &State, window: Workspace, title: &str, history: Vec<ConsoleLine>) -> bool {
+    state
+        .panels
+        .of(window)
+        .is_some_and(|panel| panel.reopen_console(title, history))
 }
 
 /// The debug sessions of `window` for the activity view: id, name and how it stands.
-pub fn activity(window: Workspace) -> Vec<(u64, String, String)> {
-    let Some(panel) = panel::of(&window) else {
+pub fn activity(state: &State, window: Workspace) -> Vec<(u64, String, String)> {
+    let Some(panel) = state.panels.of(window) else {
         return Vec::new();
     };
     let model = panel.read();
@@ -125,12 +128,13 @@ pub fn show(window: Workspace) {
 }
 
 /// Stops the session `id` of `window`, as the activity view's "Stopp" does.
-pub fn stop(window: Workspace, id: u64) {
-    if let Some(session) = panel::of(&window).and_then(|p| p.session(id)) {
+pub fn stop(state: &State, window: Workspace, id: u64) {
+    if let Some(session) = state.panels.of(window).and_then(|p| p.session(id)) {
         session.stop();
     }
 }
 
-/// What the self-test reads from and does with a window's debugger.
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

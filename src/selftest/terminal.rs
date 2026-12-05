@@ -23,8 +23,8 @@ use crate::window::WindowController;
 
 const NAME: &str = "terminal";
 const PROJECT: &str = "terminal-project";
-/// How long the view takes to draw in a new appearance, which leaves its background alike when it already had it.
-const APPEARANCE_REDRAW: Duration = Duration::from_millis(400);
+/// How long the light appearance may take to reach the screen's colours, which it leaves alike when they already were.
+const APPEARANCE_REDRAW: Duration = Duration::from_secs(2);
 /// How often the flood asks whether the main thread answers, which is what it measures.
 const SAMPLE: Duration = Duration::from_millis(10);
 /// How long the button stays down above the lines, during which the view keeps scrolling back.
@@ -236,13 +236,12 @@ fn pointer(id: u64, root: PathBuf) {
             .iter()
             .any(|line| line == "https://example.com/docs")
     };
+    // The pointer finds links in the screen the view last took for drawing, which follows the session's text later.
+    let drawn = |view: &TerminalView| view.drawn_lines().iter().any(|line| line == "https://example.com/docs");
     wait(id, Duration::from_secs(5), printed, move |_| {
-        helpers::after(LAID_OUT, move || hover(id, root));
+        wait(id, Duration::from_secs(5), drawn, move |_| hover(id, root));
     });
 }
-
-/// Time for the view to lay out the line it just printed before the pointer moves over it; nothing reports when it is.
-const LAID_OUT: Duration = Duration::from_millis(300);
 
 /// Moves the pointer over the printed link and off it, with and without ⌘.
 fn hover(id: u64, root: PathBuf) {
@@ -345,30 +344,47 @@ fn pictures(id: u64, root: PathBuf) {
         snapshot(&window, file);
         view.background()
     };
+    let background = move || inspect::view(id).and_then(|view| view.background());
     appear(constant!(NSAppearanceNameAqua));
-    helpers::after(APPEARANCE_REDRAW, move || {
-        let light = picture("terminal-light");
-        appear(constant!(NSAppearanceNameDarkAqua));
-        let background = move || inspect::view(id).and_then(|view| view.background());
-        helpers::wait_until(
-            move || background() != light,
-            move |_| {
-                let dark = picture("terminal-dark");
-                let brightness = |rgb: Option<ide_terminal::Rgb>| {
-                    rgb.map_or(0, |c| u32::from(c.r) + u32::from(c.g) + u32::from(c.b))
-                };
-                check(
-                    "the colours follow the light and the dark appearance",
-                    light.is_some() && dark.is_some() && brightness(light) > brightness(dark),
-                    format!("{light:?} then {dark:?}"),
+    helpers::wait_within(
+        APPEARANCE_REDRAW,
+        move || brightness(background()) > 3 * 128,
+        move |_| {
+            drawn(id, move || {
+                let light = picture("terminal-light");
+                appear(constant!(NSAppearanceNameDarkAqua));
+                helpers::wait_until(
+                    move || background() != light,
+                    move |_| {
+                        drawn(id, move || {
+                            let dark = picture("terminal-dark");
+                            check(
+                                "the colours follow the light and the dark appearance",
+                                light.is_some() && dark.is_some() && brightness(light) > brightness(dark),
+                                format!("{light:?} then {dark:?}"),
+                            );
+                            accessibility(id);
+                            if !hold(id) {
+                                flood(id, root);
+                            }
+                        });
+                    },
                 );
-                accessibility(id);
-                if !hold(id) {
-                    flood(id, root);
-                }
-            },
-        );
-    });
+            });
+        },
+    );
+}
+
+fn brightness(rgb: Option<ide_terminal::Rgb>) -> u32 {
+    rgb.map_or(0, |c| u32::from(c.r) + u32::from(c.g) + u32::from(c.b))
+}
+
+/// Runs `then` once the window of the terminal `id` is drawn, or at once when it is gone.
+fn drawn(id: u64, then: impl FnOnce() + 'static) {
+    match inspect::view(id).and_then(|view| view.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
 }
 
 /// With `IDE_SELFTEST_HOLD` set, writes the window's number next to the report and leaves the window open for a real
@@ -397,7 +413,7 @@ fn accessibility(id: u64) {
     let Some(view) = inspect::view(id) else { return };
     // SAFETY: The accessibility getters take nothing and return a string or nil.
     let role: Option<Retained<NSString>> = unsafe { msg_send![&*view, accessibilityRole] };
-    // SAFETY: As above.
+    // SAFETY: The accessibility label getter takes nothing and returns a string or nil.
     let label: Option<Retained<NSString>> = unsafe { msg_send![&*view, accessibilityLabel] };
     // SAFETY: The value getter takes nothing and returns an object or nil.
     let value: Option<Retained<AnyObject>> = unsafe { msg_send![&*view, accessibilityValue] };
@@ -467,6 +483,7 @@ fn measure(mut flood: Flood, root: PathBuf) {
         autoscroll(id, root);
         return;
     }
+    // The gaps between these samples are what the check measures.
     helpers::after(SAMPLE, move || measure(flood, root));
 }
 
@@ -479,22 +496,29 @@ fn autoscroll(id: u64, root: PathBuf) {
     let above = NSPoint::new(start.x, -60.0);
     view.mouse(NSEventType::LeftMouseDown, start, NSEventModifierFlags::empty());
     view.mouse(NSEventType::LeftMouseDragged, above, NSEventModifierFlags::empty());
+    // How long the button stays down is what scrolls the view back, the subject of the check.
     helpers::after(HELD_DRAG, move || {
         let Some(view) = inspect::view(id) else {
             return give_up(NAME, "the terminal is open");
         };
         view.mouse(NSEventType::LeftMouseUp, above, NSEventModifierFlags::empty());
+        // The reader thread publishes the last scrolled frame without telling the main thread.
         helpers::after(LAST_FRAME, move || {
-            let back = inspect::view(id).map_or(0, |view| view.scrolled_back());
-            helpers::after(AFTER_RELEASE, move || {
-                let still = inspect::view(id).map_or(0, |view| view.scrolled_back());
-                check(
-                    "a selection dragged above the lines scrolls back until the button comes up",
-                    back > 2 && still == back,
-                    format!("{back} lines back, {still} after release"),
-                );
-                font_size(id, root);
-            });
+            let scrolled = move || inspect::view(id).map_or(0, |view| view.scrolled_back());
+            let back = scrolled();
+            helpers::stays(
+                AFTER_RELEASE,
+                move || scrolled() == back,
+                move |_| {
+                    let still = scrolled();
+                    check(
+                        "a selection dragged above the lines scrolls back until the button comes up",
+                        back > 2 && still == back,
+                        format!("{back} lines back, {still} after release"),
+                    );
+                    font_size(id, root);
+                },
+            );
         });
     });
 }

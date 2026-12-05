@@ -250,7 +250,6 @@ impl Responder {
 mod tests {
     use std::io::{BufReader, PipeReader, PipeWriter};
     use std::sync::mpsc::channel;
-    use std::time::Instant;
 
     use super::*;
 
@@ -397,10 +396,7 @@ mod tests {
             .unwrap();
         peer.to_client = None;
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), Err(Error::Ended));
-        let deadline = Instant::now() + WAIT;
-        while connection.is_open() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        ide_core::testing::eventually(WAIT, "the connection stayed open", || !connection.is_open());
         assert_eq!(
             connection.request("next", Value::Null, WAIT, Box::new(|_| panic!("not called"))),
             Err(Error::Ended)

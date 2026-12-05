@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use ide_core::LockIgnoringPoison;
+use super::repair::Locked;
 
 use super::{Kind, Supervisor};
 
@@ -29,13 +29,12 @@ struct Fence {
 }
 
 impl Fences {
-    fn set(&mut self, folder: &Path, through: Option<&[PathBuf]>) {
-        self.0.retain(|fence| fence.folder != folder);
-        if let Some(through) = through {
-            self.0.push(Fence {
-                folder: folder.to_path_buf(),
-                through: through.to_vec(),
-            });
+    /// Puts `fence` in place of the one of its folder in a single step, so that a panic never leaves the folder
+    /// unfenced in between.
+    fn set(&mut self, fence: Fence) {
+        match self.0.iter_mut().find(|known| known.folder == fence.folder) {
+            Some(known) => *known = fence,
+            None => self.0.push(fence),
         }
     }
 
@@ -73,8 +72,12 @@ impl Supervisor {
     /// Refuses from now on to start a program whose working folder is `folder` or below it, except those `through`
     /// names, as a program or as the folder it is in; another call for `folder` replaces the list.
     pub fn fence(&self, folder: &Path, through: &[PathBuf]) {
+        let fence = Fence {
+            folder: folder.to_path_buf(),
+            through: through.to_vec(),
+        };
         let (lock, _) = &*self.register;
-        lock.lock_ignoring_poison().fences.set(folder, Some(through));
+        lock.locked().fences.set(fence);
     }
 
     /// Lets the language server `program` start in the fenced `folder` from now on, as [`Kind::LanguageServer`] and by
@@ -82,7 +85,7 @@ impl Supervisor {
     /// workspace's copy (E213). It outlasts `fence` and `unfence` of the folder; `stop_servers` takes it back.
     pub fn let_server_through(&self, folder: &Path, program: &Path) {
         let (lock, _) = &*self.register;
-        let servers = &mut lock.lock_ignoring_poison().fences.1;
+        let servers = &mut lock.locked().fences.1;
         match servers.iter_mut().find(|servers| servers.folder == folder) {
             Some(servers) if servers.programs.iter().any(|known| known == program) => {}
             Some(servers) => servers.programs.push(program.to_path_buf()),
@@ -96,23 +99,20 @@ impl Supervisor {
     /// Lets no language server through the fence of `folder` any more.
     pub fn stop_servers(&self, folder: &Path) {
         let (lock, _) = &*self.register;
-        lock.lock_ignoring_poison()
-            .fences
-            .1
-            .retain(|servers| servers.folder != folder);
+        lock.locked().fences.1.retain(|servers| servers.folder != folder);
     }
 
     /// Starts programs in `folder` again as anywhere else.
     pub fn unfence(&self, folder: &Path) {
         let (lock, _) = &*self.register;
-        lock.lock_ignoring_poison().fences.set(folder, None);
+        lock.locked().fences.0.retain(|fence| fence.folder != folder);
     }
 
     /// Whether `folder` lies in a fenced folder, also where one of them is named with its links resolved.
     pub fn is_fenced(&self, folder: &Path) -> bool {
         let (lock, _) = &*self.register;
         let fenced: Vec<PathBuf> = lock
-            .lock_ignoring_poison()
+            .locked()
             .fences
             .0
             .iter()

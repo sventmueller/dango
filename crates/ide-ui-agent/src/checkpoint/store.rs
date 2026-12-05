@@ -1,7 +1,7 @@
 //! Checkpoints of the folder around each turn (I6), taken on worker threads: one before the prompt goes out, finished
 //! when the turn ends, restored from a user message's rewind menu.
 
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex};
 use ide_git::CheckpointThread;
 use ide_git::{Checkpoint, Checkpoints, Restore, RestoreOptions};
 
-use crate::Host;
+use crate::CheckpointsHost;
 
 /// The checkpoints of one folder, opened on first use with the app's git, which runs on `server` for a remote
 /// workspace's folder.
 #[derive(Clone)]
 pub(crate) struct Store {
     folder: PathBuf,
-    host: &'static (dyn Host + Sync),
+    host: &'static (dyn CheckpointsHost + Sync),
     server: Option<Arc<dyn ide_git::Server>>,
     open: Arc<Mutex<Option<Checkpoints>>>,
 }
@@ -24,7 +24,7 @@ pub(crate) struct Store {
 impl Store {
     pub(crate) fn new(
         folder: PathBuf,
-        host: &'static (dyn Host + Sync),
+        host: &'static (dyn CheckpointsHost + Sync),
         server: Option<Arc<dyn ide_git::Server>>,
     ) -> Store {
         Store {
@@ -41,7 +41,7 @@ impl Store {
     }
 
     fn with<R>(&self, f: impl FnOnce(&Checkpoints) -> ide_git::Result<R>) -> ide_git::Result<R> {
-        let mut open = self.open.lock_ignoring_poison();
+        let mut open = self.open.lock_or_reset("checkpoints");
         let checkpoints = match open.take() {
             Some(checkpoints) => checkpoints,
             None => {
@@ -171,45 +171,7 @@ mod tests {
     /// An app whose only part the checkpoints reach is its git.
     struct GitOnly(Option<Git>);
 
-    impl Host for GitOnly {
-        fn state(&self) -> std::rc::Rc<crate::State> {
-            unreachable!()
-        }
-        fn recent_output(&self, _: WorkspaceId) -> Option<(String, String)> {
-            unreachable!()
-        }
-        fn query_files(&self, _: WorkspaceId, _: &str, _: usize, _: Box<dyn FnOnce(Vec<crate::Hit>) + Send>) {
-            unreachable!()
-        }
-        fn open_terminal(&self, _: WorkspaceId, _: &Path) {
-            unreachable!()
-        }
-        fn remember_claude_rules(&self, _: &Path) {
-            unreachable!()
-        }
-        fn turn_ended(&self, _: WorkspaceId, _: &Path) {
-            unreachable!()
-        }
-        fn trust(&self, _: WorkspaceId, _: &Path) {
-            unreachable!()
-        }
-        fn post_notice(&self, _: WorkspaceId, _: &str, _: &str, _: &str) {
-            unreachable!()
-        }
-        fn agent_choice(&self, _: &str) -> crate::AgentChoice {
-            unreachable!()
-        }
-        fn remember_choice(&self, _: &str, _: crate::AgentChoice) {
-            unreachable!()
-        }
-        #[cfg(feature = "own-agent")]
-        fn agent_diagnostics(&self, _: &Path) -> std::sync::Arc<dyn ide_agent::Diagnostics> {
-            unreachable!()
-        }
-        #[cfg(feature = "own-agent")]
-        fn show_agent_settings(&self, _: objc2::MainThreadMarker) {
-            unreachable!()
-        }
+    impl CheckpointsHost for GitOnly {
         fn git(&self) -> Option<Git> {
             self.0.clone()
         }

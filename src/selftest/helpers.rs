@@ -16,19 +16,24 @@ use objc2::rc::Retained;
 use objc2_app_kit::{
     NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSModalResponse, NSTextField, NSView, NSWindow,
 };
+use objc2_core_foundation::{CFIndex, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, kCFRunLoopCommonModes};
 use objc2_foundation::{NSPoint, NSRange, NSRunLoop, NSRunLoopCommonModes, NSTimer};
 
 use crate::editor::EditorTextView;
-use crate::util::main_after;
+use crate::util::{guarded, main_after};
 use crate::window::{self, TabId, WindowController};
 
 /// How long a condition wait gives up after.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(50);
 
+/// How long `wait_drawn` waits for a window whose views keep asking to be drawn again before it goes on regardless.
+const DRAW_LIMIT: Duration = Duration::from_secs(3);
+
 /// Runs `then` on the main thread `delay` from now, from the main dispatch queue like `main_after`, but it may hold
-/// what only the main thread can touch. Only for something that has to elapse; a step that waits for a state uses
-/// `wait_until` or `wait_for`.
+/// what only the main thread can touch. Only for a duration the step itself is about, such as how long a key is held
+/// or the rhythm of typing; a step that waits for a state uses `wait_until`, `wait_for`, `wait_drawn` or `next_turn`,
+/// and one that checks that something does not happen uses `stays`.
 pub(crate) fn after(delay: Duration, then: impl FnOnce() + 'static) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let then = MainThreadBound::new(then, mtm);
@@ -37,6 +42,120 @@ pub(crate) fn after(delay: Duration, then: impl FnOnce() + 'static) {
             (then.into_inner(mtm))();
         }
     });
+}
+
+/// Runs `then` once the main run loop ended the turn it is in, from a turn of its own: by then AppKit laid out and drew
+/// what the turn left pending, Core Animation committed it, and AppKit closed the undo group of the turn's event, all
+/// of which happen in the run loop's observers before it waits again.
+pub(crate) fn next_turn(then: impl FnOnce() + 'static) {
+    at_turn_end(move || in_any_mode_after(Duration::ZERO, then));
+}
+
+/// Runs `then` once `window` is drawn as it stands: the end of a turn after which neither the window nor a shown view
+/// in it waits to be laid out or drawn, so that a picture or a measurement of it sees the state the step made. A
+/// window whose views keep asking to be drawn, such as one with an animation, goes on after `DRAW_LIMIT` with a note
+/// in the log.
+pub(crate) fn wait_drawn(window: &NSWindow, then: impl FnOnce() + 'static) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let window = MainThreadBound::new(objc2::Message::retain(window), mtm);
+    drawn_by(Instant::now() + DRAW_LIMIT, window, Box::new(then));
+}
+
+/// Calls `then` with `root` once its window is drawn as it stands, at once when the window is closed.
+pub(crate) fn when_drawn(root: PathBuf, then: impl FnOnce(PathBuf) + 'static) {
+    let window = window::open_windows()
+        .into_iter()
+        .find(|w| w.project().as_ref() == Some(&root))
+        .and_then(|controller| controller.window());
+    match window {
+        Some(window) => wait_drawn(&window, move || then(root)),
+        None => then(root),
+    }
+}
+
+/// `wait_drawn` for every window of the app, for a step whose change shows in a window it does not hold.
+pub(crate) fn wait_windows_drawn(then: impl FnOnce() + 'static) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let windows = NSApplication::sharedApplication(mtm).windows();
+    let then: Box<dyn FnOnce()> = windows.iter().fold(Box::new(then), |then, window| {
+        let window = MainThreadBound::new(window, mtm);
+        Box::new(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                wait_drawn(window.get(mtm), then);
+            }
+        })
+    });
+    then();
+}
+
+fn drawn_by(deadline: Instant, window: MainThreadBound<Retained<NSWindow>>, then: Box<dyn FnOnce()>) {
+    at_turn_end(move || {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        match pending_drawing(window.get(mtm)) {
+            Some(_) if Instant::now() < deadline => drawn_by(deadline, window, then),
+            pending => {
+                if let Some(view) = pending {
+                    eprintln!("selftest: {view} still asks to be drawn after {DRAW_LIMIT:?}; going on");
+                }
+                in_any_mode_after(Duration::ZERO, then);
+            }
+        }
+    });
+}
+
+/// The class of a shown view of `window` that still waits to be laid out or drawn, none when the window is drawn.
+fn pending_drawing(window: &NSWindow) -> Option<String> {
+    fn pending(view: &NSView) -> Option<String> {
+        if view.isHiddenOrHasHiddenAncestor() || {
+            let shown = view.visibleRect().size;
+            shown.width <= 0.0 || shown.height <= 0.0
+        } {
+            return None;
+        }
+        if view.needsLayout() || view.needsDisplay() {
+            return Some(view.class().name().to_string_lossy().into_owned());
+        }
+        view.subviews().iter().find_map(|child| pending(&child))
+    }
+    if !window.isVisible() {
+        return None;
+    }
+    // SAFETY: The window's frame view, which holds the title bar and toolbar, outlives this call like the window.
+    let frame = window
+        .contentView()
+        .map(|content| unsafe { content.superview() }.unwrap_or(content));
+    let views = frame.and_then(|view| pending(&view));
+    views.or_else(|| window.viewsNeedDisplay().then(|| "the window".to_string()))
+}
+
+/// Runs `then` inside the main run loop's next observer callout before it waits or leaves its mode, after AppKit's and
+/// Core Animation's own observers of it; `then` only looks and schedules, as the run loop is mid-turn.
+fn at_turn_end(then: impl FnOnce() + 'static) {
+    let Some(main) = CFRunLoop::main() else { return };
+    let then = Cell::new(Some(then));
+    let block = RcBlock::new(move |_: *mut CFRunLoopObserver, _: CFRunLoopActivity| {
+        if let Some(then) = then.take() {
+            guarded((), then);
+        }
+    });
+    let activities = CFRunLoopActivity::BeforeWaiting.0 | CFRunLoopActivity::Exit.0;
+    // SAFETY: The default allocator and a block the main run loop calls on the main thread, the only one that touches
+    // what it holds; the highest order puts it after every observer AppKit and Core Animation add.
+    let observer = unsafe { CFRunLoopObserver::with_handler(None, activities, false, CFIndex::MAX, Some(&block)) };
+    let Some(observer) = observer else { return };
+    // SAFETY: Reading a constant CoreFoundation exports.
+    let common = unsafe { kCFRunLoopCommonModes };
+    main.add_observer(Some(&observer), common);
+}
+
+/// Checks over time that `holds` keeps holding: calls `then` with false as soon as it breaks, or with true once `limit`
+/// passed and it held throughout. For a check that something does not happen, whose window of observation is the
+/// check itself, not a pause.
+pub(crate) fn stays(limit: Duration, holds: impl Fn() -> bool + 'static, then: impl FnOnce(bool) + 'static) {
+    if !holds() {
+        return then(false);
+    }
+    wait_within(limit, move || !holds(), move |broke| then(!broke));
 }
 
 /// Calls `then` with whether `ready` held, as soon as it does or once `WAIT` passed.

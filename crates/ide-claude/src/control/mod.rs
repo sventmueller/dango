@@ -444,10 +444,7 @@ pub(crate) enum Incoming {
         input: Value,
     },
     /// Any other request, which the app refuses.
-    Other {
-        /// Its subtype.
-        subtype: String,
-    },
+    Other { subtype: String },
 }
 
 impl Incoming {

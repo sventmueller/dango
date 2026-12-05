@@ -19,9 +19,13 @@ pub use crate::minimap::{click as click_minimap, probe as minimap};
 #[cfg(feature = "sticky")]
 pub use crate::sticky::{click as click_sticky, height as sticky_height, shown as sticky_shown};
 pub use crate::vim::{
-    carets as vim_carets, marked as vim_marked, mode as vim_mode, shown as vim_shown, toggle as toggle_vim,
-    types_ascii as vim_types_ascii,
+    carets as vim_carets, marked as vim_marked, mode as vim_mode, shown as vim_shown, types_ascii as vim_types_ascii,
 };
+
+/// Turns the Vim mode on or off in every editor, as its menu item does, for the self-test.
+pub fn toggle_vim() {
+    crate::vim::toggle(&crate::state());
+}
 
 /// The numbers the line number column of `view` shows, each with its top and height in the editor, for the self-test.
 pub fn gutter_rows(view: &EditorTextView) -> Vec<(usize, f64, f64)> {
@@ -48,7 +52,7 @@ pub fn visible_line_range(view: &EditorTextView) -> std::ops::Range<usize> {
 
 /// The editors of `workspace` with their tab ids, for the self-test.
 pub fn editors_of(workspace: &(impl AsWorkspace + ?Sized)) -> Vec<(TabId, Retained<EditorTextView>)> {
-    crate::editors_in(&workspace.as_workspace())
+    crate::editors_in(&crate::state(), &workspace.as_workspace())
         .into_iter()
         .filter_map(|v| Some((v.ivars().tab.get()?, v)))
         .collect()

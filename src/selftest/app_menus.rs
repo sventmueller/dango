@@ -154,7 +154,7 @@ fn recent(mtm: MainThreadMarker) {
         format!("{:?}", crate::window::open_projects(&crate::context::app())),
     );
     menu.performActionForItemAtIndex(menu.numberOfItems() - 1);
-    // SAFETY: As above.
+    // SAFETY: The delegate answers `menuNeedsUpdate:` for any menu.
     unsafe {
         let _: () = msg_send![&*delegate, menuNeedsUpdate: &*menu];
     }
@@ -242,7 +242,7 @@ fn install() {
     send(&delegate, sel!(ideShowSettings:), None);
     check(
         "Settings… opens the settings window",
-        crate::settings::window().is_some_and(|w| w.isVisible()),
+        ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
         "",
     );
     help(mtm, &delegate);

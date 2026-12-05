@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 pub use super::project_symbols::held as symbol_servers;

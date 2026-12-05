@@ -10,10 +10,9 @@ use ide_ui_common::util::{main_soon, pin_inset, set_action};
 use ide_ui_common::workspace_host::{AsWorkspace, Workspace};
 use ide_ui_common::{style, ui_size};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, sel};
-use objc2_app_kit::{NSMenu, NSOutlineView, NSView};
-use objc2_foundation::{NSEdgeInsets, NSObjectProtocol};
+use objc2_app_kit::{NSOutlineView, NSView};
+use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
 use crate::folder::{Folder, Follower, Listing};
@@ -164,19 +163,10 @@ fn build(state: &State, workspace: Workspace, id: u64, folder: Rc<Folder>) -> Fi
     view.setUsesAutomaticRowHeights(false);
     view.setAllowsMultipleSelection(true);
     ui_size::follow_rows(&view, style::ROW_HEIGHT);
-    // SAFETY: The outline view holds its data source and delegate weakly; the registry keeps the source alive.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(&*source)));
-        view.setDelegate(Some(ProtocolObject::from_ref(&*source)));
-    }
+    ide_ui_common::util::set_outline_source(&view, &*source);
     set_action(&view, &source, sel!(ideRowClicked:));
-    assert!(source.respondsToSelector(sel!(ideRowDoubleClicked:)));
-    // SAFETY: The source answers the double action with a method that takes the sender, checked above.
-    unsafe { view.setDoubleAction(Some(sel!(ideRowDoubleClicked:))) };
-    let menu = NSMenu::new(mtm);
-    menu.setDelegate(Some(ProtocolObject::from_ref(&*source)));
-    // SAFETY: The view keeps the menu; its delegate, the source, lives as long as the view through the registry.
-    unsafe { view.setMenu(Some(&menu)) };
+    ide_ui_common::util::set_double_action(&view, &source, sel!(ideRowDoubleClicked:));
+    ide_ui_common::util::context_menu(mtm, &view, &*source);
     // `Folder::open` started reading the root.
     let root = source.ivars().folder.root().to_path_buf();
     let waiting = Pending {

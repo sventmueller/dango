@@ -93,6 +93,17 @@ impl ide_agent_core::Failure for SessionError {
             _ => FailureKind::Other,
         }
     }
+
+    fn error_kind(&self) -> ide_agent_core::ErrorKind {
+        use ide_agent_core::ErrorKind;
+        match self {
+            SessionError::Busy => ErrorKind::Busy,
+            SessionError::Closed => ErrorKind::Closed,
+            SessionError::Timeout => ErrorKind::Timeout,
+            SessionError::Server(_) => ErrorKind::Refused,
+            _ => ErrorKind::Failed,
+        }
+    }
 }
 
 impl From<ide_agent_core::StartError> for SessionError {

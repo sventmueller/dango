@@ -68,18 +68,8 @@ pub(crate) struct State {
 
 pub(crate) use closing::due as close_due;
 
-/// Whether editors use Vim's keys.
-pub(crate) fn enabled() -> bool {
-    crate::state().editor().vim.get()
-}
-
 /// Turns the Vim mode on or off in every editor and remembers the choice.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn toggle() {
-    let cx = crate::state();
+pub(crate) fn toggle(cx: &crate::State) {
     let enabled = &cx.editor().vim;
     let value = !enabled.get();
     enabled.0.set(Some(value));
@@ -105,7 +95,7 @@ pub(crate) fn validate(cx: &crate::State, item: &NSMenuItem) -> Option<bool> {
 /// Gives `view` Vim's state while the mode is on, in Normal mode at its caret, or takes it away.
 pub(crate) fn attach(view: &EditorTextView) {
     close_group(view);
-    let vim = enabled().then(|| {
+    let vim = view.cx().editor().vim.get().then(|| {
         let text = view.document().text().to_string();
         let mut vim = Vim::new(&text);
         let (line, column) = line_column(view, view.selectedRange().location);

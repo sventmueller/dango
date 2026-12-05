@@ -4,7 +4,7 @@
 //!
 //! `cargo test --release -p ide-terminal --test pty_rate -- --ignored --nocapture`
 
-#![allow(clippy::unwrap_used, reason = "a measurement, which fails loudly")]
+#![expect(clippy::unwrap_used, reason = "a measurement, which fails loudly")]
 
 use std::io::{Read, Write};
 use std::os::fd::{FromRawFd, OwnedFd};

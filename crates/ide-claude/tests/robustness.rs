@@ -1,14 +1,15 @@
 //! The session against stand-ins for `claude` that misbehave: one that never answers, one that stops reading what the
 //! app writes, one whose last frame lacks its newline or is cut off, and one whose token counts overflow.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use ide_agent_core::testing::{self, wait_for};
 use ide_claude::{AgentSession, ControlError, Event, Launch, Session, SessionError};
-use ide_core::testing::scratch;
+use ide_core::testing::{eventually, scratch};
 use ide_process::Supervisor;
 use ide_thread::{EntryKind, Lane, Thread, ThreadId, UserMessage};
 use serde_json::{Value, json};
@@ -21,21 +22,15 @@ const SHORT: Duration = Duration::from_secs(2);
 /// A stand-in in `dir` that keeps the first line it reads, prints `output` as it is, then runs `then`.
 fn stand_in(dir: &Path, output: &str, then: &str) -> Launch {
     std::fs::write(dir.join("output"), output).unwrap();
-    let script = dir.join("claude");
-    std::fs::write(
-        &script,
-        format!("#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\" > \"$OUT\"\ncat \"$OUTPUT\"\n{then}\n"),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let env = vec![
-        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
-        ("OUTPUT".to_string(), dir.join("output").to_string_lossy().into_owned()),
-        (
-            "OUT".to_string(),
-            dir.join("written.ndjson").to_string_lossy().into_owned(),
-        ),
-    ];
+    let script = testing::script(
+        dir,
+        "claude",
+        &format!("#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\" > \"$OUT\"\ncat \"$OUTPUT\"\n{then}\n"),
+    );
+    let env = testing::env(&[
+        ("OUTPUT", &dir.join("output").to_string_lossy()),
+        ("OUT", &dir.join("written.ndjson").to_string_lossy()),
+    ]);
     let mut launch = Launch::new(script, env, dir);
     launch.control_timeout = Some(SHORT);
     launch
@@ -63,17 +58,6 @@ fn start(launch: &Launch, supervisor: &Supervisor) -> (Session, Receiver<Event>)
     })
     .unwrap();
     (session, rx)
-}
-
-fn wait_for(rx: &Receiver<Event>, mut want: impl FnMut(&Event) -> bool) -> Event {
-    let deadline = Instant::now() + WAIT;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let event = rx.recv_timeout(left).expect("the awaited event came in time");
-        if want(&event) {
-            return event;
-        }
-    }
 }
 
 /// Waits until the stand-in kept a frame `want` accepts.
@@ -138,6 +122,34 @@ fn an_unanswered_control_request_times_out_for_a_waiter_and_a_callback() {
 }
 
 #[test]
+fn the_calls_nobody_waits_for_tell_their_failure_and_an_ended_session_refuses_them() {
+    use ide_core::explain::Explain;
+
+    let dir = scratch("claude-unanswered-calls");
+    let launch = stand_in(&dir, &initialized(), "cat >> \"$OUT\"");
+    let supervisor = Supervisor::new();
+    let (session, rx) = start(&launch, &supervisor);
+    wait_for(&rx, |e| matches!(e, Event::Capabilities));
+    assert_eq!(AgentSession::set_model(&session, "haiku"), Ok(()));
+    assert!(AgentSession::stop_task(&session, "bash1"));
+    AgentSession::cancel(&session);
+    for call in ["set_model", "stop_task"] {
+        let failed = wait_for(&rx, |e| matches!(e, Event::Failed(_)));
+        let timed_out = Event::Failed(SessionError::Control(ControlError::Timeout));
+        assert_eq!(failed, timed_out, "{call}");
+    }
+    session.stop(Duration::from_millis(100));
+    wait_for(&rx, |e| matches!(e, Event::Ended { .. }));
+    let refused = AgentSession::set_model(&session, "haiku").unwrap_err();
+    assert_eq!(refused.kind, ide_agent_core::ErrorKind::Closed);
+    assert_eq!(refused.text, SessionError::Closed.explain());
+    assert!(
+        !AgentSession::stop_task(&session, "bash1"),
+        "nothing to stop in an ended session"
+    );
+}
+
+#[test]
 fn a_cli_that_stops_reading_congests_and_its_requests_fail_at_once() {
     let dir = scratch("claude-congested");
     let launch = stand_in(&dir, &initialized(), "sleep 60");
@@ -196,14 +208,9 @@ fn token_counts_beyond_what_a_count_holds_neither_stop_the_reader_nor_the_sessio
     let launch = stand_in(&dir, &output, "sleep 30");
     let supervisor = Supervisor::new();
     let (session, _rx) = start(&launch, &supervisor);
-    let deadline = Instant::now() + WAIT;
-    while !says(&session, "After") {
-        assert!(
-            Instant::now() < deadline,
-            "the frame after the large count was never read"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    eventually(WAIT, "the frame after the large count was never read", || {
+        says(&session, "After")
+    });
     assert_eq!(session.with_thread(|t| t.usage().context_used), Some(u64::MAX));
     assert!(!session.is_ended());
     session.stop(Duration::from_millis(100));

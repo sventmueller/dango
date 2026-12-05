@@ -2,7 +2,7 @@
 //! schema Codex generates, the stand-in answers in that schema, and the experimental ones count as unsupported on a
 //! Codex that does not know them.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod common;
 

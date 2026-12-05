@@ -88,7 +88,7 @@ pub fn begin(name: Name) -> Option<Interval> {
     if log.is_null() || !unsafe { os_signpost_enabled(log) } {
         return None;
     }
-    // SAFETY: As above.
+    // SAFETY: `log` came from `os_log_create`, is not null, checked above, and is never released.
     let id = unsafe { os_signpost_id_generate(log) };
     emit(BEGIN, id, name);
     Some(Interval { id, name })
@@ -124,16 +124,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_interval_starts_and_ends_quickly() {
+    fn intervals_start_and_end_without_a_recording() {
+        for _ in 0..1000 {
+            drop(begin(name!("test")));
+        }
+    }
+
+    #[test]
+    #[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+    fn budget_an_interval_starts_and_ends_quickly() {
         let started = std::time::Instant::now();
         for _ in 0..1000 {
             drop(begin(name!("test")));
         }
-        assert!(
-            started.elapsed() < std::time::Duration::from_millis(50),
-            "{:?}",
-            started.elapsed()
-        );
+        let took = started.elapsed();
+        crate::perf::durations("ide-core: 1000 signpost intervals", &[took]);
+        assert!(took < std::time::Duration::from_millis(50), "{took:?}");
     }
 
     /// Run under `xcrun xctrace record --template Logging --launch`, it leaves intervals named `probe` in the trace.

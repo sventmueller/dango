@@ -10,10 +10,6 @@ use serde_json::json;
 use super::agent::{NAME, controller_of, long_session, picture, tab_of};
 use super::{check, finish, give_up, helpers};
 
-/// How long the timeline gets to lay out a card and the entry after it; a card that took the wrong height stays wrong,
-/// so there is no state to wait for.
-const LAYOUT_SETTLE: Duration = Duration::from_millis(300);
-
 /// A frame of the session the `squeezed` step plays.
 fn squeezed_frame(kind: &str, id: &str, content: serde_json::Value) -> String {
     json!({"type": kind, "message": {"model": "claude-opus-5-5", "id": id, "type": "message",
@@ -64,7 +60,7 @@ fn squeezed_output(root: PathBuf, key: AgentKey) {
         "msg_sq_3",
         json!([{"type": "thinking", "thinking": "Next step.", "signature": ""}]),
     ));
-    helpers::after(LAYOUT_SETTLE, move || {
+    super::agent::when_drawn(root, move |root| {
         if let Some(tab) = tab_of(key) {
             let misfits = tab.timeline().misfits();
             check(
@@ -120,12 +116,13 @@ fn long(root: PathBuf) {
             tab.probe().inspect().built
         ),
     );
-    let settled = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);
-    helpers::after(settled, move || {
+    let watched = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);
+    let quiet = move || ide_ui_agent::notifications_posted() == notices || ide_ui_common::notify::app_in_background();
+    helpers::stays(watched, quiet, move |quiet| {
         let posted = ide_ui_agent::notifications_posted() - notices;
         check(
             "a finished session in view notifies only while another app is in front",
-            posted == 0 || ide_ui_common::notify::app_in_background(),
+            quiet,
             format!("{posted} posted"),
         );
         behind(root);
@@ -156,22 +153,35 @@ fn behind(root: PathBuf) {
                 "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 20}, "uuid": "behind-r"})
         .to_string(),
     );
-    let settled = ide_ui_agent::finished_notice_delay() + Duration::from_secs(1);
-    helpers::after(settled, move || {
-        let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
-            return give_up(NAME, "the folder's window and the AI tab are open");
-        };
-        let seen = controller.context().workspaces().notices().split_off(before);
-        let wanted = ide_ui_common::notify::Message {
-            title: crate::window::workspaces::title_of(&controller),
-            subtitle: tab.title(),
-            body: splat_i18n::tf("{} ist fertig.", &["Claude"]),
-        };
-        check(
-            "a session that finishes behind another tab notifies with its workspace, its tab and what happened",
-            seen.contains(&wanted),
-            format!("ran {ran:?}, now {:?}, {seen:?}, wanted {wanted:?}", tab.status()),
-        );
-        finish(NAME);
-    });
+    let probe = root.clone();
+    helpers::wait_until(
+        move || finished_notices(&probe, key, before).is_some_and(|(seen, wanted)| seen.contains(&wanted)),
+        move |_| {
+            let (Some(tab), Some((seen, wanted))) = (tab_of(key), finished_notices(&root, key, before)) else {
+                return give_up(NAME, "the folder's window and the AI tab are open");
+            };
+            check(
+                "a session that finishes behind another tab notifies with its workspace, its tab and what happened",
+                seen.contains(&wanted),
+                format!("ran {ran:?}, now {:?}, {seen:?}, wanted {wanted:?}", tab.status()),
+            );
+            finish(NAME);
+        },
+    );
+}
+
+/// The notices of the window of `root` since its first `before`, and the one the tab `key` posts when it finishes.
+fn finished_notices(
+    root: &PathBuf,
+    key: AgentKey,
+    before: usize,
+) -> Option<(Vec<ide_ui_common::notify::Message>, ide_ui_common::notify::Message)> {
+    let (controller, tab) = controller_of(root).zip(tab_of(key))?;
+    let seen = controller.context().workspaces().notices().split_off(before);
+    let wanted = ide_ui_common::notify::Message {
+        title: crate::window::workspaces::title_of(&controller),
+        subtitle: tab.title(),
+        body: splat_i18n::tf("{} ist fertig.", &["Claude"]),
+    };
+    Some((seen, wanted))
 }

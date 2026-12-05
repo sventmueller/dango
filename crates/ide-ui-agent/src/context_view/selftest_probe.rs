@@ -1,10 +1,6 @@
 //! What the self-test reads from and does with the parts of `context_view.rs`, kept out of its production code.
 
 use super::*;
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use crate::AgentKey;
 
 /// Runs `f` with the gauges of the AI tabs.

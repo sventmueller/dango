@@ -1,8 +1,9 @@
 //! The request for a commit message (E88): what it holds, and the secrets check over exactly its text, with gitleaks
 //! missing and, where this Mac has it, present.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+#[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
 use std::path::{Path, PathBuf};

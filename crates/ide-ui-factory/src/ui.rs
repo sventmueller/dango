@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSLayoutConstraintOrientation, NSLayoutRelation, NSLineBreakMode, NSScrollView, NSStackView, NSTextField,
     NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView, NSWritingDirection,
 };
-use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::NSObjectProtocol;
 
 use crate::model::words::Tone;
 use ide_ui_common::style;
@@ -60,7 +60,7 @@ pub(crate) fn row(mtm: MainThreadMarker, spacing: f64) -> Retained<NSStackView> 
 
 /// `content` in a scroll view that starts at its top and makes it as wide as itself.
 pub(crate) fn scrolling(mtm: MainThreadMarker, content: &NSView) -> Retained<NSScrollView> {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);

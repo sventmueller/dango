@@ -40,7 +40,7 @@ fn word_at(text: &str, index: usize) -> String {
 
 /// Asks for a new name for the symbol at the cursor, after the server said it can be renamed.
 pub fn rename(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&editor::state(), view) else {
+    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
         return;
     };
     let index = view.selectedRange().location;
@@ -104,7 +104,7 @@ fn ask_name(view: &dyn Editor, index: usize, current: &str) {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
-    let Some((server, uri)) = server_of(&editor::state(), view) else {
+    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
         return;
     };
     let Some(position) = text::position(view.document().text(), index) else {
@@ -192,7 +192,7 @@ impl Formatting {
 /// Formats the document with its server, as one undoable step; `then`, such as saving, runs afterwards, also when
 /// nothing changed or the server did not answer within `FORMAT_WAIT`.
 pub fn format(view: &dyn Editor, then: Option<Then>) {
-    let state = editor::state();
+    let state = crate::state_of(view);
     let then = match super::prettier::format(&state, view, then) {
         Ok(()) => return,
         Err(then) => then,
@@ -249,7 +249,7 @@ pub fn save(view: &dyn Editor, write: Then) {
     let wanted = view
         .project_root()
         .is_some_and(|root| Settings::load_user().in_project(&root).get(&keys::FORMAT_ON_SAVE));
-    let state = editor::state();
+    let state = crate::state_of(view);
     let can = server_of(&state, view).is_some_and(|(server, _)| {
         server
             .capabilities()

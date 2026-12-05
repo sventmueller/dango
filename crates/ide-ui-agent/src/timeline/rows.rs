@@ -74,9 +74,10 @@ impl Timeline {
                 nested: false,
                 now: SystemTime::now(),
             };
-            let ((card, figures), parts) =
-                super::inline::collect(&self.inputs, || crate::figures::collect(|| cards::build(&ctx, &entry)));
-            self.figures.borrow_mut().insert(entry.id, figures);
+            let ((card, figures), parts) = super::inline::collect(&self.inputs, || {
+                crate::figures::collect(&self.figures.shared, || cards::build(&ctx, &entry))
+            });
+            self.figures.by_entry.borrow_mut().insert(entry.id, figures);
             (card, parts)
         };
         self.built.set(self.built.get() + 1);

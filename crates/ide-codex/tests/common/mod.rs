@@ -1,26 +1,20 @@
 //! Helpers of the session tests: a session against the stand-in, what it sent, and a check of JSON against the
 //! schema Codex 0.172 generates.
 
-#![allow(dead_code, reason = "each test file uses a part of the helpers")]
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(dead_code, reason = "each test file uses a part of the helpers")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
+pub(crate) use ide_agent_core::testing::{message, wait};
 use ide_codex::{AgentSession, Event, Launch, Session};
 use ide_process::Supervisor;
-use ide_thread::{Thread, ThreadId, UserMessage};
+use ide_thread::{Thread, ThreadId};
 use serde_json::Value;
 
-#[derive(Default)]
-pub(crate) struct Events(pub(crate) Mutex<Vec<Event>>);
-
-impl Events {
-    pub(crate) fn has(&self, wanted: impl Fn(&Event) -> bool) -> bool {
-        self.0.lock().unwrap().iter().any(wanted)
-    }
-}
+pub(crate) type Events = ide_agent_core::testing::Events<Event>;
 
 pub(crate) struct Run {
     pub session: Session,
@@ -55,38 +49,30 @@ impl Run {
     }
 }
 
+/// A launch of the stand-in playing `scenario` in a folder of its own for the test `name`, and the file it logs
+/// what the client sent to.
 pub(crate) fn launch(scenario: &str, name: &str) -> (Launch, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ide-codex-extra-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ide-codex-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let log = dir.join("sent.ndjson");
     let _ = std::fs::remove_file(&log);
-    let env = vec![
-        ("PATH".into(), "/usr/bin:/bin".into()),
-        ("CODEX_TEST_SCENARIO".into(), scenario.into()),
-        ("CODEX_TEST_LOG".into(), log.to_string_lossy().into_owned()),
-    ];
+    let env = ide_agent_core::testing::env(&[
+        ("CODEX_TEST_SCENARIO", scenario),
+        ("CODEX_TEST_LOG", &log.to_string_lossy()),
+    ]);
     (Launch::new(env!("CARGO_BIN_EXE_codex-test-server"), env, dir), log)
 }
 
 pub(crate) fn start(launch: Launch, log: PathBuf) -> Run {
     let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
+    let events = Events::new();
     let thread = Thread::new(ThreadId::from("t"), ide_codex::AGENT, launch.cwd.clone());
-    let session = Session::start(&supervisor, launch, thread, move |e| heard.0.lock().unwrap().push(e)).unwrap();
+    let session = Session::start(&supervisor, launch, thread, events.sink()).unwrap();
     Run {
         session,
         events,
         log,
         _supervisor: supervisor,
-    }
-}
-
-pub(crate) fn wait(what: &str, check: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !check() {
-        assert!(Instant::now() < deadline, "waited in vain: {what}");
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -109,13 +95,6 @@ pub(crate) fn ready_shared(name: &str) -> Run {
     let run = start(launch, log);
     wait("an open thread", || run.session.is_ready());
     run
-}
-
-pub(crate) fn message(text: &str) -> UserMessage {
-    UserMessage {
-        text: text.into(),
-        ..UserMessage::default()
-    }
 }
 
 /// Waits for `reply` at most 15 seconds, so a reply that never comes fails the test instead of hanging it.

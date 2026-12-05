@@ -3,7 +3,6 @@
 //! by indentation hiding their lines, unfolding by an edit, by the placeholder and all at once.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::sel;
@@ -16,8 +15,6 @@ use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "editor-multi";
 const PROJECT: &str = "multi-project";
-/// A turn of the event loop between steps, so that AppKit closes the undo group of one step's typing before the next.
-const EVENT_TURN: Duration = Duration::from_millis(100);
 
 const LINES: &str = "alpha\nbeta\ngamma\n";
 const BLOCKS: &str = "if a {}\nif b {}\n";
@@ -132,11 +129,13 @@ fn carets_type_and_delete() {
         edit::carets(&view).len() == 1,
         format!("{:?}", edit::carets(&view)),
     );
-    helpers::after(EVENT_TURN, pairs_and_indent);
+    helpers::next_turn(pairs_and_indent);
 }
 
 fn pairs_and_indent() {
-    let Some(view) = open("blocks.txt") else { return };
+    let Some(view) = open("blocks.txt") else {
+        return give_up(SCENARIO, "blocks.txt opens");
+    };
     edit::set_carets(&view, vec![6..6, 14..14]);
     command(&view, sel!(insertNewline:));
     check(
@@ -150,7 +149,9 @@ fn pairs_and_indent() {
         text(&view) == "if a {\n    ()\n}\nif b {\n    ()\n}\n",
         text(&view).replace('\n', "|"),
     );
-    let Some(lines) = open("lines.txt") else { return };
+    let Some(lines) = open("lines.txt") else {
+        return give_up(SCENARIO, "lines.txt opens");
+    };
     let left = column_point(&lines, 1);
     let right = column_point(&lines, 16);
     if let (Some(left), Some(right)) = (left, right) {
@@ -163,7 +164,9 @@ fn pairs_and_indent() {
         block == [1..3, 8..10, 14..16] && text(&lines) == "1Zpha\n2Zta\n3Zmma\n",
         format!("{block:?} → {}", text(&lines).replace('\n', "|")),
     );
-    let Some(words) = open("words.txt") else { return };
+    let Some(words) = open("words.txt") else {
+        return give_up(SCENARIO, "words.txt opens");
+    };
     words.setSelectedRange(NSRange::new(0, 3));
     edit::add_next_occurrence(&words);
     edit::add_next_occurrence(&words);
@@ -174,7 +177,7 @@ fn pairs_and_indent() {
         found == [0..3, 8..11, 16..19] && text(&words) == "qux bar qux baz qux\n",
         format!("{found:?} → {:?} → {:?}", text(&words), edit::carets(&words)),
     );
-    helpers::after(EVENT_TURN, folds);
+    helpers::next_turn(folds);
 }
 
 /// The point of the given offset's caret in `view`, at the middle of its line.
@@ -184,7 +187,9 @@ fn column_point(view: &EditorTextView, offset: usize) -> Option<NSPoint> {
 }
 
 fn folds() {
-    let Some(view) = open("fold.py") else { return };
+    let Some(view) = open("fold.py") else {
+        return give_up(SCENARIO, "fold.py opens");
+    };
     view.setSelectedRange(NSRange::new(3, 0));
     edit::fold_at_cursor(&view);
     let shown = edit::laid_out_lines(&view);
@@ -200,7 +205,7 @@ fn folds() {
     );
     picture("editor-multi-folded");
     let Some((rect, _)) = edit::placeholders(&view).first().cloned() else {
-        return;
+        return give_up(SCENARIO, "the folded line shows a placeholder");
     };
     let center = NSPoint::new(
         rect.origin.x + rect.size.width / 2.0,
@@ -226,7 +231,9 @@ fn folds() {
 }
 
 fn unfolded_by_edit() {
-    let Some(view) = open("fold.py") else { return };
+    let Some(view) = open("fold.py") else {
+        return give_up(SCENARIO, "fold.py opens");
+    };
     let shown = edit::laid_out_lines(&view);
     check(
         "an edit inside a fold unfolds it",
@@ -240,13 +247,15 @@ fn unfolded_by_edit() {
         (0..6).all(|line| shown.contains(&line)),
         format!("{shown:?}"),
     );
-    helpers::after(EVENT_TURN, edit_after_typing);
+    helpers::next_turn(edit_after_typing);
 }
 
 /// A server's edit in the same turn of the run loop as the typing before it, while AppKit's group for the turn is
 /// still open.
 fn edit_after_typing() {
-    let Some(view) = open("note.txt") else { return };
+    let Some(view) = open("note.txt") else {
+        return give_up(SCENARIO, "note.txt opens");
+    };
     view.setSelectedRange(NSRange::new(3, 0));
     editor::type_text(&view, "!");
     let open = view.undoManager().map(|undo| undo.groupingLevel());

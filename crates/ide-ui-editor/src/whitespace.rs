@@ -31,8 +31,8 @@ impl Shown {
 }
 
 /// Whether editors show their whitespace, as the user last chose.
-pub(crate) fn shown() -> bool {
-    crate::state().editor().whitespace.get()
+pub(crate) fn shown(cx: &State) -> bool {
+    cx.editor().whitespace.get()
 }
 
 /// Reads the setting again on next use, after it changed elsewhere, and redraws every editor of `cx`.
@@ -44,8 +44,7 @@ pub(crate) fn forget(cx: &State) {
 }
 
 /// Shows whitespace in every editor, or hides it again, and remembers the choice.
-pub(crate) fn toggle() {
-    let cx = crate::state();
+pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().whitespace;
     let value = !shown.get();
     shown.0.set(Some(value));
@@ -98,17 +97,17 @@ pub(crate) fn attach(editor: &EditorTextView, _scroll: &NSScrollView) {
         NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
     );
     this.setAccessibilityElement(false);
-    this.setHidden(!shown());
+    this.setHidden(!shown(editor.cx()));
     editor.addSubview_positioned_relativeTo(&this, NSWindowOrderingMode::Above, None);
     *editor.ivars().around.whitespace.borrow_mut() = Some(Weak::from(&*this));
 }
 
 /// Whether `item` is the menu item that shows whitespace, which then gets its check mark.
-pub(crate) fn validate(item: &objc2_app_kit::NSMenuItem) -> Option<bool> {
+pub(crate) fn validate(cx: &State, item: &objc2_app_kit::NSMenuItem) -> Option<bool> {
     if item.action() != Some(objc2::sel!(ideToggleWhitespace:)) {
         return None;
     }
-    item.setState(if shown() {
+    item.setState(if shown(cx) {
         objc2_app_kit::NSControlStateValueOn
     } else {
         objc2_app_kit::NSControlStateValueOff
@@ -121,7 +120,7 @@ pub(crate) fn redraw(view: &EditorTextView) {
     let Some(overlay) = view.ivars().around.whitespace.borrow().as_ref().and_then(Weak::load) else {
         return;
     };
-    let show = shown();
+    let show = shown(view.cx());
     overlay.setHidden(!show);
     if show {
         overlay.setNeedsDisplayInRect(view.visibleRect());
