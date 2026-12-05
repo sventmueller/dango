@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "További parancsok";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "A kijelölésből kivett blokk az elfogadáskor elvész; a többiből új állapot jön létre, amelyet az ellenőrzőpontok és az ellenőr újra ellenőriznek.";
 "Neuer Auftrag" = "Új munkarendelés";
-"Optionen" = "Opciók";
 "Risikoklasse" = "Kockázati osztály";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Engedélyezett útvonalak, például src/export/** (nem kötelező)";
 "Erlaubte Pfade" = "Engedélyezett útvonalak";

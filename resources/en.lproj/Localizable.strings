@@ -2056,7 +2056,6 @@
 "Weitere Befehle" = "More Commands";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "An unchecked hunk is discarded on acceptance; the rest becomes a new state that the checks and the reviewer check again.";
 "Neuer Auftrag" = "New Work Order";
-"Optionen" = "Options";
 "Risikoklasse" = "Risk class";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Allowed paths, such as src/export/** (optional)";
 "Erlaubte Pfade" = "Allowed paths";

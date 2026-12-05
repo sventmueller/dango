@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Več ukazov";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Odsek, ki ni izbran, se ob sprejemu zavrže; iz preostanka nastane novo stanje, ki ga kontrole in pregledovalec znova preverijo.";
 "Neuer Auftrag" = "Nov delovni nalog";
-"Optionen" = "Možnosti";
 "Risikoklasse" = "Razred tveganja";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Dovoljene poti, na primer src/export/** (neobvezno)";
 "Erlaubte Pfade" = "Dovoljene poti";

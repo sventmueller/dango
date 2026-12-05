@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Więcej poleceń";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Odznaczony fragment zostanie odrzucony przy akceptacji; z reszty powstanie nowy stan, który kontrole i recenzent sprawdzą ponownie.";
 "Neuer Auftrag" = "Nowe zlecenie";
-"Optionen" = "Opcje";
 "Risikoklasse" = "Klasa ryzyka";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Dozwolone ścieżki, np. src/export/** (opcjonalnie)";
 "Erlaubte Pfade" = "Dozwolone ścieżki";

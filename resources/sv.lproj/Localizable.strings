@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Fler kommandon";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Ett avmarkerat ändringsblock förkastas vid acceptansen; resten blir ett nytt tillstånd som kontrollerna och granskaren kontrollerar igen.";
 "Neuer Auftrag" = "Ny arbetsorder";
-"Optionen" = "Alternativ";
 "Risikoklasse" = "Riskklass";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Tillåtna sökvägar, t.ex. src/export/** (valfritt)";
 "Erlaubte Pfade" = "Tillåtna sökvägar";

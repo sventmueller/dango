@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "更多指令";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "取消勾選的變更區塊會在驗收時被捨棄；其餘部分會形成新的狀態，由檢查項目和審查者重新檢查。";
 "Neuer Auftrag" = "新增工單";
-"Optionen" = "選項";
 "Risikoklasse" = "風險等級";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "允許的路徑，例如 src/export/**（選填）";
 "Erlaubte Pfade" = "允許的路徑";

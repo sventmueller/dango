@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "추가 명령";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "선택 해제한 헝크는 검수 시 폐기되며, 나머지로 새로운 상태가 만들어져 검사 항목과 검토자가 다시 검사합니다.";
 "Neuer Auftrag" = "새로운 작업 주문";
-"Optionen" = "옵션";
 "Risikoklasse" = "위험 등급";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "허용 경로(예: src/export/**, 선택 사항)";
 "Erlaubte Pfade" = "허용 경로";

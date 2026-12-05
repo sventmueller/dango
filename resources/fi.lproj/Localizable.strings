@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Lisää komentoja";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Valitsematta jätetty lohko hylätään vastaanotossa; lopuista syntyy uusi tila, jonka tarkistukset ja katselmoija tarkistavat uudelleen.";
 "Neuer Auftrag" = "Uusi työtilaus";
-"Optionen" = "Valinnat";
 "Risikoklasse" = "Riskiluokka";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Sallitut polut, kuten src/export/** (valinnainen)";
 "Erlaubte Pfade" = "Sallitut polut";

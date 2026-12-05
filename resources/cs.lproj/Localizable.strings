@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Další příkazy";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Odznačený blok se při přijetí zahodí; ze zbytku vznikne nový stav, který kontroly a recenzent znovu prověří.";
 "Neuer Auftrag" = "Nová zakázka";
-"Optionen" = "Možnosti";
 "Risikoklasse" = "Třída rizika";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Povolené cesty, např. src/export/** (nepovinné)";
 "Erlaubte Pfade" = "Povolené cesty";

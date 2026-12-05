@@ -10,20 +10,13 @@ impl FactoryPanel {
         let list = self.list();
         PanelSeen {
             empty: !self.ui().empty.isHidden(),
-            drafts: self
-                .ui()
-                .drafts
-                .arrangedSubviews()
-                .iter()
-                .filter_map(|view| {
-                    view.downcast_ref::<objc2_app_kit::NSButton>()
-                        .map(|b| b.title().to_string())
-                })
-                .collect(),
+            drafts: list.drafts().into_iter().map(|(_, label)| label.to_string()).collect(),
             lines: list
                 .lines()
                 .iter()
                 .map(|line| match line {
+                    Line::Drafts(count) => format!("{} ({count})", splat_i18n::t("Entwürfe")),
+                    Line::Draft(_, label) => label.clone(),
                     Line::Station(station, count) => format!("{} ({count})", crate::model::words::station(*station)),
                     Line::Order(order) => order.title().to_string(),
                 })

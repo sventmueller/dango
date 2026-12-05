@@ -30,7 +30,6 @@ use crate::actions::Target;
 use crate::host::{State, host};
 use crate::model::detail::Command;
 use crate::model::list::{Key, Line, List};
-use ide_factory::station::Station;
 
 pub(crate) struct PanelIvars {
     id: u64,
@@ -56,28 +55,28 @@ pub(crate) struct PanelIvars {
     timed: RefCell<HashMap<Key, u64>>,
 }
 
-/// The stations and the orders below each, and where each line stands in the list.
+/// The headings and the lines below each, and where each line stands in the list.
 #[derive(Default)]
 struct Tree {
-    stations: Vec<Key>,
-    orders: HashMap<Station, Vec<Key>>,
+    headings: Vec<Key>,
+    below: HashMap<Key, Vec<Key>>,
     index: HashMap<Key, usize>,
 }
 
 impl Tree {
     fn of(list: &List) -> Tree {
         let mut tree = Tree::default();
-        let mut station = None;
+        let mut heading = None;
         for (at, line) in list.lines().iter().enumerate() {
             let key = line.key();
             match line {
-                Line::Station(s, _) => {
-                    station = Some(*s);
-                    tree.stations.push(key.clone());
+                Line::Drafts(_) | Line::Station(..) => {
+                    heading = Some(key.clone());
+                    tree.headings.push(key.clone());
                 }
-                Line::Order(_) => {
-                    if let Some(station) = station {
-                        tree.orders.entry(station).or_default().push(key.clone());
+                Line::Draft(..) | Line::Order(_) => {
+                    if let Some(heading) = &heading {
+                        tree.below.entry(heading.clone()).or_default().push(key.clone());
                     }
                 }
             }
@@ -88,9 +87,9 @@ impl Tree {
 
     fn children(&self, item: Option<&AnyObject>) -> &[Key] {
         match item.map(RowItems::<Key>::key_of) {
-            None => &self.stations,
-            Some(Some(Key::Station(station))) => self.orders.get(&station).map_or(&[], Vec::as_slice),
-            Some(_) => &[],
+            None => &self.headings,
+            Some(Some(key)) => self.below.get(&key).map_or(&[], Vec::as_slice),
+            Some(None) => &[],
         }
     }
 }
@@ -99,7 +98,6 @@ impl Tree {
 pub(crate) struct PanelUi {
     pub(crate) outline: Retained<NSOutlineView>,
     pub(crate) empty: Retained<NSStackView>,
-    pub(crate) drafts: Retained<NSStackView>,
     page: Retained<NSStackView>,
     header: Retained<NSStackView>,
 }
@@ -133,7 +131,7 @@ define_class!(
 
         #[unsafe(method(outlineView:isItemExpandable:))]
         fn expandable(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Station(_))))
+            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Station(_) | Key::Drafts)))
         }
     }
 
@@ -150,7 +148,7 @@ define_class!(
 
         #[unsafe(method(outlineView:shouldSelectItem:))]
         fn should_select(&self, _view: &NSOutlineView, item: &AnyObject) -> bool {
-            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Order(_))))
+            guarded(false, || matches!(RowItems::<Key>::key_of(item), Some(Key::Order(_) | Key::Draft(_))))
         }
     }
 
@@ -169,10 +167,10 @@ define_class!(
             });
         }
 
-        #[unsafe(method(ideFactoryOpenDraft:))]
-        fn open_draft_action(&self, sender: Option<&AnyObject>) {
+        #[unsafe(method(ideFactoryClickRow:))]
+        fn click_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(id) = crate::ui::draft_of(sender) {
+                if let Some(id) = self.draft_at(self.ui().outline.clickedRow()) {
                     crate::draft::open(&self.target(), &id);
                 }
             });
@@ -281,6 +279,7 @@ impl FactoryPanel {
             outline.setDataSource(Some(ProtocolObject::from_ref(self)));
             outline.setDelegate(Some(ProtocolObject::from_ref(self)));
             outline.setTarget(Some(me));
+            outline.setAction(Some(sel!(ideFactoryClickRow:)));
             outline.setDoubleAction(Some(sel!(ideFactoryOpenRow:)));
         }
         let menu = NSMenu::new(mtm);
@@ -289,20 +288,11 @@ impl FactoryPanel {
         unsafe { outline.setMenu(Some(&menu)) };
         let empty = empty_state(mtm, me);
         let page = ide_ui_common::panel::panel_page(mtm);
-        let drafts = crate::ui::drafts(mtm);
-        drafts.setEdgeInsets(objc2_foundation::NSEdgeInsets {
-            top: ide_ui_common::style::space::S,
-            left: ide_ui_common::style::space::M,
-            bottom: ide_ui_common::style::space::S,
-            right: ide_ui_common::style::space::M,
-        });
-        page.addView_inGravity(&drafts, NSStackViewGravity::Top);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
         page.addView_inGravity(&empty, NSStackViewGravity::Center);
         PanelUi {
             outline,
             empty,
-            drafts,
             page,
             header,
         }
@@ -329,7 +319,12 @@ impl FactoryPanel {
     /// Reads the folder's orders again and shows them, with the symbol's words in its tooltip and VoiceOver label; a
     /// change of runtimes alone goes into the rows' cells in place.
     pub(crate) fn reload(&self) {
-        let list = List::new(&host().panel(&self.ivars().root));
+        let drafts: Vec<(String, String)> = host()
+            .drafts(&self.ivars().root)
+            .iter()
+            .map(|draft| (draft.id().to_string(), draft.label()))
+            .collect();
+        let list = List::with_drafts(&host().panel(&self.ivars().root), &drafts);
         let selected = self.selected_order();
         let words = list.symbol_words();
         let empty = list.is_empty();
@@ -346,9 +341,7 @@ impl FactoryPanel {
         }
         *self.ivars().list.borrow_mut() = list;
         let Some(ui) = self.ivars().ui.get() else { return };
-        let drafts = host().drafts(&self.ivars().root);
-        crate::ui::show_drafts(&ui.drafts, &drafts, self.as_ref(), sel!(ideFactoryOpenDraft:));
-        ui.empty.setHidden(!empty || !drafts.is_empty());
+        ui.empty.setHidden(!empty);
         if let Some(superview) = ui.outline.enclosingScrollView() {
             superview.setHidden(empty);
         }
@@ -435,7 +428,19 @@ impl FactoryPanel {
         let item = self.ui().outline.itemAtRow(row)?;
         match RowItems::<Key>::key_of(&item)? {
             Key::Order(id) => Some(id),
-            Key::Station(_) => None,
+            _ => None,
+        }
+    }
+
+    /// The draft of the row at `row`, if it is a draft's.
+    fn draft_at(&self, row: isize) -> Option<String> {
+        if row < 0 {
+            return None;
+        }
+        let item = self.ui().outline.itemAtRow(row)?;
+        match RowItems::<Key>::key_of(&item)? {
+            Key::Draft(id) => Some(id),
+            _ => None,
         }
     }
 

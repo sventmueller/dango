@@ -7,11 +7,14 @@ use ide_ui_common::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{NSButton, NSControlStateValueOn, NSPopUpButton, NSStackView, NSTextField};
+use objc2_app_kit::{
+    NSButton, NSControlStateValueOn, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextField, NSView,
+};
 use splat_i18n::{t, tf};
 
 use super::{SIDE, message_color, selected, state};
 use crate::model::draft::{Draft, DraftContext, RISKS, risk_title};
+use crate::project::form::Form;
 use crate::ui;
 use ide_ui_common::style::space;
 
@@ -49,45 +52,46 @@ fn field(mtm: MainThreadMarker, me: &AnyObject, placeholder: &str) -> Retained<N
     field
 }
 
-/// `view` under its caption `title` in `stack`.
-fn labelled(mtm: MainThreadMarker, stack: &NSStackView, title: &str, view: &objc2_app_kit::NSView) {
-    let caption = ide_ui_common::util::label(mtm, title);
-    if let Some(control) = view.downcast_ref::<objc2_app_kit::NSControl>() {
-        ide_ui_common::util::set_title_element(control, &caption);
+/// How wide the notes beside the course are, the side column less its titles.
+const NOTE: f64 = SIDE - 120.0;
+
+/// `control` titled `words` in the form's next row, which VoiceOver reads as its title.
+fn row(form: &Form, words: &str, control: &NSView) {
+    let title = form.row(words, control);
+    if let Some(control) = control.downcast_ref::<objc2_app_kit::NSControl>() {
+        ide_ui_common::util::set_title_element(control, &title);
     }
-    stack.addArrangedSubview(&caption);
-    stack.setCustomSpacing_afterView(space::XS, &caption);
-    stack.addArrangedSubview(view);
 }
 
 impl Side {
     pub(super) fn new(mtm: MainThreadMarker, me: &AnyObject, issue: Option<u64>) -> Side {
-        let column = ui::column(mtm, space::M);
-        column.addArrangedSubview(&ui::subheading(mtm, t("Ablauf")));
+        let form = Form::new(mtm);
         let planned = radio(mtm, t("Mit Planung"), me, 0);
         let direct = radio(mtm, t("Direkt"), me, 1);
-        let why = ui::note(mtm, "", SIDE);
-        let chain = ui::note(mtm, "", SIDE);
-        for view in [&*planned as &objc2_app_kit::NSView, &why, &direct, &chain] {
-            column.addArrangedSubview(view);
-            column.setCustomSpacing_afterView(space::XS, view);
+        let why = ui::note(mtm, "", NOTE);
+        let chain = ui::note(mtm, "", NOTE);
+        let course = ui::column(mtm, space::XS);
+        for view in [&*planned as &NSView, &why, &direct, &chain] {
+            course.addArrangedSubview(view);
         }
-        column.addArrangedSubview(&ui::note(
+        course.addArrangedSubview(&ui::note(
             mtm,
             t("Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien."),
-            SIDE,
+            NOTE,
         ));
-        column.addArrangedSubview(&ui::subheading(mtm, t("Optionen")));
+        course.setCustomSpacing_afterView(space::M, &chain);
+        row(&form, t("Ablauf"), &course);
         let risk = NSPopUpButton::new(mtm);
         for choice in RISKS {
             risk.addItemWithTitle(&ns(risk_title(choice)));
         }
         ide_ui_common::util::set_action(&risk, me, sel!(ideFactoryDraftChanged:));
-        labelled(mtm, &column, t("Risikoklasse"), &risk);
+        row(&form, t("Risikoklasse"), &risk);
+        form.group();
         let scope = field(mtm, me, t("Erlaubte Pfade, etwa src/export/** (freiwillig)"));
-        labelled(mtm, &column, t("Erlaubte Pfade"), &scope);
+        row(&form, t("Erlaubte Pfade"), &scope);
         let budget = field(mtm, me, t("Vorgabe"));
-        labelled(mtm, &column, t("Budget in Dollar"), &budget);
+        row(&form, t("Budget in Dollar"), &budget);
         // SAFETY: The tab answers the action and outlives its views.
         let skip = unsafe {
             NSButton::checkboxWithTitle_target_action(
@@ -97,7 +101,14 @@ impl Side {
                 mtm,
             )
         };
-        column.addArrangedSubview(&skip);
+        form.row("", &skip);
+        for control in [&*scope, &*budget] {
+            control.widthAnchor().constraintEqualToConstant(NOTE).setActive(true);
+        }
+        let column = ui::column(mtm, space::L);
+        form.grid
+            .setContentHuggingPriority_forOrientation(999.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
+        column.addArrangedSubview(&form.grid);
         if let Some(number) = issue {
             column.addArrangedSubview(&ui::note(
                 mtm,
@@ -113,13 +124,13 @@ impl Side {
         let start = ui::button(mtm, t("Starten"), me, sel!(ideFactoryDraftStart:), 0);
         start.setKeyEquivalent(&ns("\r"));
         start.setKeyEquivalentModifierMask(objc2_app_kit::NSEventModifierFlags::Command);
-        ui::prominent(&start, true);
         let discard = ui::button(mtm, t("Verwerfen"), me, sel!(ideFactoryDraftDiscard:), 0);
         let buttons = ui::row(mtm, space::M);
-        buttons.addArrangedSubview(&start);
-        buttons.addArrangedSubview(&discard);
+        buttons.addView_inGravity(&discard, NSStackViewGravity::Trailing);
+        buttons.addView_inGravity(&start, NSStackViewGravity::Trailing);
         column.addArrangedSubview(&buttons);
-        column.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
+        column.setCustomSpacing_afterView(space::GROUP, &form.grid);
+        buttons.widthAnchor().constraintEqualToConstant(SIDE).setActive(true);
         Side {
             column,
             planned,
@@ -174,12 +185,15 @@ impl Side {
         self.messages.setTextColor(Some(&message_color(ok)));
         self.messages.setHidden(lines.is_empty());
         self.start.setEnabled(ok);
+        // A disabled button drawn as the main action keeps its tint and leaves its title barely legible.
+        ui::prominent(&self.start, ok);
         self.start.setTitle(&ns(t("Starten")));
     }
 
     /// The start runs: its files are being frozen.
     pub(super) fn starting(&self) {
         self.start.setEnabled(false);
+        ui::prominent(&self.start, false);
         self.start.setTitle(&ns(t("Startet …")));
     }
 }

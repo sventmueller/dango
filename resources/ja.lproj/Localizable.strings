@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "その他のコマンド";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "選択を外したハンクは検収時に破棄されます。残りから新しい状態が作られ、チェックとレビュアーが再度検証します。";
 "Neuer Auftrag" = "新規作業指示";
-"Optionen" = "オプション";
 "Risikoklasse" = "リスククラス";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "許可パス（例: src/export/**、省略可）";
 "Erlaubte Pfade" = "許可パス";
