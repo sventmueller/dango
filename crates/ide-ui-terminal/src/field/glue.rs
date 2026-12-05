@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 
+use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::NSFont;
 
@@ -316,16 +317,21 @@ impl FieldPart {
     /// The field takes up the terminal's face, size and colours.
     pub(crate) fn style(&self, view: &TerminalView) {
         let theme = view.ivars().appearance.theme().clone();
-        let size = view.font_size();
-        let family = crate::host().config().face().family;
-        let font = (!family.is_empty() && family != "SF Mono")
-            .then(|| NSFont::fontWithName_size(&ide_ui_common::util::ns(&family), size))
-            .flatten()
-            .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(size, 0.0));
         if let Some(field) = self.input() {
-            field.style(&font, &theme);
+            field.style(&Self::font(view), &theme);
         }
         self.text_changed(view);
+    }
+
+    /// The font of the field and of the completion menu, which also opens at the prompt of a session whose field was
+    /// never built.
+    pub(crate) fn font(view: &TerminalView) -> Retained<NSFont> {
+        let size = view.font_size();
+        let family = crate::host().config().face().family;
+        (!family.is_empty() && family != "SF Mono")
+            .then(|| NSFont::fontWithName_size(&ide_ui_common::util::ns(&family), size))
+            .flatten()
+            .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(size, 0.0))
     }
 }
 

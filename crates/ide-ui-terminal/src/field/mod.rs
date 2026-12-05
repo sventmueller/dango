@@ -358,13 +358,6 @@ impl InputField {
         self.rect_of_utf16(at, view)
     }
 
-    /// The face of the text.
-    pub(crate) fn font(&self) -> Retained<NSFont> {
-        self.text
-            .font()
-            .unwrap_or_else(|| NSFont::monospacedSystemFontOfSize_weight(ide_ui_common::style::BODY, 0.0))
-    }
-
     /// Takes up the terminal's face and colours.
     pub(crate) fn style(&self, font: &NSFont, theme: &ide_ui_terminal_render::palette::Theme) {
         let colours = colour::Colours::of(theme);
