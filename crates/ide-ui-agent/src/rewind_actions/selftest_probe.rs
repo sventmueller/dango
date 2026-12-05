@@ -1,8 +1,11 @@
 //! What the self-test reads from and does with the parts of `rewind_actions.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
+#[cfg_attr(
+    not(feature = "checkpoints"),
+    expect(
+        unused_imports,
+        reason = "only the code rewind's answers, which need checkpoints, use the module's names"
+    )
 )]
 use super::*;
 

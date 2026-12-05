@@ -2,6 +2,8 @@
 //! about are laid out first.
 
 use objc2::DefinedClass;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSTextLayoutFragment, NSTextLayoutManager};
 use objc2_foundation::{NSPoint, NSRect};
 
 use super::{EditorTextView, highlight, insets, line_rect};
@@ -99,27 +101,44 @@ pub(crate) fn byte_y_below_changes(view: &EditorTextView, byte: usize) -> Option
     byte_y_near(view, byte)
 }
 
-/// Scrolls `view` to UTF-16 offset `at`, which `scrollRangeToVisible` misses far down a large file: TextKit 2 places
-/// the paragraphs it has not laid out by estimated heights, so the viewport is moved to the place first (E235).
-pub(crate) fn reveal_far(view: &EditorTextView, at: usize) {
-    let (Some(layout), Some(content)) = (view.textLayoutManager(), view.textContentStorage()) else {
-        return;
-    };
+/// The location of UTF-16 offset `at` in `view`, with the fragment of its paragraph laid out.
+fn laid_out_at(
+    view: &EditorTextView,
+    layout: &NSTextLayoutManager,
+    at: usize,
+) -> Option<Retained<NSTextLayoutFragment>> {
+    let content = view.textContentStorage()?;
     let start = objc2_app_kit::NSTextElementProvider::documentRange(&*content).location();
-    let Some(location) = content.locationFromLocation_withOffset(&start, isize::try_from(at).unwrap_or(isize::MAX))
-    else {
+    let location = content.locationFromLocation_withOffset(&start, isize::try_from(at).ok()?)?;
+    ensure_paragraph(layout, &location);
+    layout.textLayoutFragmentForLocation(&location)
+}
+
+/// Scrolls `view` so UTF-16 offset `at` shows in a large file (E235). AppKit's `scrollRangeToVisible` and
+/// `relocateViewportToTextLocation` lay out and keep every paragraph up to it, while TextKit 2 places a paragraph it
+/// lays out alone where its estimate of the text above puts it.
+pub(crate) fn reveal_far(view: &EditorTextView, at: usize) {
+    let Some(layout) = view.textLayoutManager() else {
         return;
     };
-    let viewport = layout.textViewportLayoutController();
-    viewport.relocateViewportToTextLocation(&location);
-    viewport.layoutViewport();
-    let Some(fragment) = layout.textLayoutFragmentForLocation(&location) else {
+    let Some(last) = view.document().text().len_utf16().checked_sub(1) else {
         return;
     };
-    let frame = fragment.layoutFragmentFrame();
+    let Some(fragment) = laid_out_at(view, &layout, at.min(last)) else {
+        return;
+    };
+    let inset = view.textContainerOrigin().y;
     let visible = view.visibleRect();
-    let bottom = frame.origin.y + frame.size.height + view.textContainerOrigin().y;
-    if bottom > visible.origin.y + visible.size.height || bottom < visible.origin.y {
-        view.scrollPoint(NSPoint::new(visible.origin.x, (bottom - visible.size.height).max(0.0)));
-    }
+    let line = fragment.layoutFragmentFrame();
+    let top = line.origin.y + inset;
+    let bottom = top + line.size.height;
+    let y = if top < visible.origin.y {
+        top
+    } else if bottom > visible.origin.y + visible.size.height {
+        bottom - visible.size.height + inset
+    } else {
+        return;
+    };
+    view.scrollPoint(NSPoint::new(visible.origin.x, y.max(0.0)));
+    layout.textViewportLayoutController().layoutViewport();
 }

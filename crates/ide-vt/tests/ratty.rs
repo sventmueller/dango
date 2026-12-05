@@ -2,8 +2,6 @@
 //! `assets` folder, placements around a cell that replace what they overlap and scroll with their row, updates,
 //! deletion and camera presets.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
-
 use base64::Engine as _;
 use std::sync::Arc;
 

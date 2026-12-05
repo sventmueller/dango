@@ -240,6 +240,56 @@ fn a_keystroke_relexes_its_line_and_an_opened_comment_runs_to_its_end() {
 }
 
 #[test]
+fn a_keystroke_in_lexed_lines_leaves_the_document_lexed_without_walking_the_lines_below() {
+    let rust = Language::named("rust").unwrap();
+    let text: String = (0..20_000).map(|n| format!("let x{n} = {n}; // c\n")).collect();
+    let mut document = lexed(rust, &text);
+    let start = document.text().offset(100, 4, crate::Unit::Utf16).unwrap();
+    let at = document.text().byte_to_utf16(start).unwrap();
+    document
+        .apply(Edit {
+            range_utf16: at..at,
+            text: "y\nz".into(),
+        })
+        .unwrap();
+    assert!(!document.is_highlighted());
+    assert_eq!(
+        document.highlight_within(95..105, std::time::Duration::ZERO),
+        Some(100..102)
+    );
+    assert!(document.is_highlighted());
+    let edited: String = document.text().to_string();
+    assert_eq!(all_spans(&document), whole_text(rust, &edited));
+}
+
+#[test]
+fn a_comment_opened_above_lexed_lines_and_closed_again_colours_as_the_whole_text() {
+    let rust = Language::named("rust").unwrap();
+    let mut text: String = (0..CATCH_UP_LINES * 3).map(|n| format!("let x{n} = {n};\n")).collect();
+    text.push_str("*/ let tail = 1;\n");
+    let mut document = lexed(rust, &text);
+    document
+        .apply(Edit {
+            range_utf16: 0..0,
+            text: "/*".into(),
+        })
+        .unwrap();
+    let far = CATCH_UP_LINES * 2;
+    document.highlight(far..far + 5);
+    document
+        .apply(Edit {
+            range_utf16: 0..2,
+            text: String::new(),
+        })
+        .unwrap();
+    while !document.is_highlighted() {
+        document.highlight_more(std::time::Duration::from_millis(50));
+    }
+    let edited: String = document.text().to_string();
+    assert_eq!(all_spans(&document), whole_text(rust, &edited));
+}
+
+#[test]
 fn a_range_far_below_is_guessed_first_and_corrected_once_lexing_reaches_it() {
     let rust = Language::named("rust").unwrap();
     let mut text = String::from("/* open\n");

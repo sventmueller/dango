@@ -1,7 +1,7 @@
 //! Animation in kitty's graphics protocol (E27, F23): frames over a colour or an earlier frame, run by their gaps,
 //! looped, loaded, stopped, shown by hand and composed.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use base64::Engine as _;
 use std::time::{Duration, Instant};

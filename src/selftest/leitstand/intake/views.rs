@@ -10,7 +10,7 @@ use ide_factory::options::NewOrder;
 use ide_factory::workflow::WORKFLOW_FILE;
 use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, RequestId};
 use ide_process::Supervisor;
-use ide_ui_factory::Host;
+use ide_ui_factory::{CommandsHost, DraftsHost, OpenHost, SettingsHost, ViewsHost};
 
 use super::super::super::helpers::{wait_within, window_of};
 use super::super::super::{check, finish, give_up};
@@ -210,7 +210,7 @@ fn setup_runs(id: &OrderId) -> bool {
 fn abort(flow: Flow, orders: Vec<OrderId>) {
     let cx = crate::context::app();
     for id in &orders {
-        cx.leitstand().command(&cx, &flow.root, Command::Abort(id.clone()));
+        cx.leitstand().command(&*cx, &flow.root, Command::Abort(id.clone()));
     }
     let probe = (flow.root.clone(), orders.clone());
     wait_within(

@@ -124,7 +124,7 @@ fn confirm(root: PathBuf) {
     let Some((hash, _)) = cx.leitstand().gates(&root) else {
         return give_up(SCENARIO, "the folder has a factory");
     };
-    cx.leitstand().command(&cx, &root, Command::ConfirmGates(hash));
+    cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
     let probe = root.clone();
     wait_within(
         SHORT,

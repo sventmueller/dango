@@ -22,7 +22,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentSession, Core, SendFailure, SessionState};
+use ide_agent_core::{AgentError, AgentSession, Core, Done, SessionState};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -186,6 +186,17 @@ impl ide_agent_core::Failure for SessionError {
             _ => FailureKind::Other,
         }
     }
+
+    fn error_kind(&self) -> ide_agent_core::ErrorKind {
+        use ide_agent_core::ErrorKind;
+        match self {
+            SessionError::Busy => ErrorKind::Busy,
+            SessionError::Closed => ErrorKind::Closed,
+            SessionError::Timeout => ErrorKind::Timeout,
+            SessionError::Server(_) => ErrorKind::Refused,
+            _ => ErrorKind::Failed,
+        }
+    }
 }
 
 impl From<ide_agent_core::StartError> for SessionError {
@@ -343,10 +354,18 @@ impl Shared {
         reply
     }
 
-    /// Asks the server to stop the session's turn.
+    /// Asks the server to stop the session's turn; a refusal is told as a failure unless the session ends meanwhile.
     fn interrupt(self: &Arc<Self>) {
         if let Ok(path) = self.session_path("/interrupt") {
-            drop(self.call("POST", path, None, None, unit));
+            let after: After = Box::new(|result, shared| {
+                if let Err(error) = result
+                    && !shared.core.is_ended()
+                    && !shared.core.is_stopping()
+                {
+                    shared.core.fail(error.clone());
+                }
+            });
+            drop(self.call("POST", path, None, Some(after), unit));
         }
     }
 
@@ -638,23 +657,14 @@ impl Session {
 }
 
 impl AgentSession for Session {
-    fn thread(&self) -> Arc<Thread> {
-        self.shared.core.snapshot()
-    }
+    ide_agent_core::core_calls!(shared.core, settings);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().session_id.is_some()
     }
 
-    fn is_ended(&self) -> bool {
-        self.shared.core.is_ended()
-    }
-
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.send(message).map(|()| None).map_err(|e| match e {
-            SessionError::Busy => SendFailure::Busy,
-            other => SendFailure::Failed(other.to_string()),
-        })
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
     }
 
     /// Asks OpenCode to stop the turn; open requests are refused and withdrawn.
@@ -684,28 +694,20 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
-    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
-        self.answer(request, choice).map_err(|e| e.to_string())
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
+        self.answer(request, choice).map_err(|e| AgentError::said(&e))
     }
 
-    fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), String> {
-        Session::answer_questions(self, request, answers).map_err(|e| e.to_string())
+    fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
+        Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
     }
 
     fn settings(&self) -> Option<ide_thread::Capabilities> {
         Some(self.capabilities().settings())
     }
 
-    fn set_mode(&self, mode: &str) -> Result<(), String> {
-        Session::set_mode(self, mode).map_err(|e| ide_core::explain::Explain::explain(&e))
-    }
-
-    fn set_option(&self, option: &str, value: &str) -> Result<(), String> {
-        Session::set_option(self, option, value).map_err(|e| ide_core::explain::Explain::explain(&e))
-    }
-
-    fn resync(&self, done: Box<dyn FnOnce(Result<(), String>) + Send>) -> bool {
-        Session::resync(self).then(move |result| done(result.map_err(|e| e.to_string())));
+    fn resync(&self, done: Done) -> bool {
+        Session::resync(self).then(move |result| done(result.map_err(|e| AgentError::said(&e))));
         true
     }
 }
@@ -714,6 +716,7 @@ impl AgentSession for Session {
 mod tests {
     use std::sync::mpsc::channel;
 
+    use ide_agent_core::testing;
     use ide_thread::ThreadId;
 
     use super::*;
@@ -721,10 +724,8 @@ mod tests {
     #[test]
     fn a_panic_on_a_reading_thread_ends_the_session_and_stops_the_server() {
         let dir = ide_core::testing::scratch("opencode-reader-panic");
-        let script = dir.join("opencode");
-        std::fs::write(&script, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let mut launch = Launch::new(script, vec![("PATH".into(), "/usr/bin:/bin".into())], dir.to_path_buf());
+        let script = testing::sleeper(&dir, "opencode");
+        let mut launch = Launch::new(script, testing::env(&[]), dir.to_path_buf());
         launch.version = Some(crate::TESTED);
         let supervisor = Supervisor::new();
         let (tx, rx) = channel();
@@ -732,9 +733,7 @@ mod tests {
         let session = Session::start(&supervisor, launch, thread, move |event| drop(tx.send(event))).unwrap();
         let shared = session.shared.clone();
         ide_core::panic::contain("opencode test", || panic!("in the mapper"), || shared.end_after_panic());
-        let ended = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
-            .any(|event| matches!(event, Event::Ended { .. }));
-        assert!(ended, "the tab hears the end");
+        assert!(testing::hears_end(&rx), "the tab hears the end");
         assert!(session.is_ended());
         assert!(supervisor.wait(session.process(), Duration::from_secs(10)).is_some());
     }

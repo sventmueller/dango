@@ -87,6 +87,8 @@ vibeedit/
     ide-predict, ide-dap  Vorhersage-Anbieter (B4), Debug Adapter Protocol (B1)
     ide-test, ide-docker  Tests finden, ausführen, debuggen; Docker und Compose
     ide-factory        Leitstand: Aufträge, Zustandsmaschine, Grenzen, Gates (E173)
+    ide-leitstand      Laufzeit des Leitstands ohne AppKit: Sitzungen, Ablage, Entwürfe, git, Veröffentlichen; Modell der
+                       Factory-Oberfläche; die App über ihren `Host` (E99)
     ide-workspace-hack ein Feature-Satz je Abhängigkeit (E194); auch Tapa baut ihn, feste Version 1.0.0
     ide-ui-common (g)  AppKit-Helfer, Diagnose, Farbregeln (E66), Arbeitsbereich-Handle (`workspace_host`) und
                        Register; Dangos Mehr in `workbench` (G6); Grundlage der UI-Crates (E99)
@@ -96,11 +98,11 @@ vibeedit/
     ide-ui-icons, ide-ui-dictation, ide-ui-remote, ide-ui-workspaces (g)
                        gemeinsame Oberflächenteile; Dango-Eigenes hinter Features (G5: `lsp`, `prediction`, `blame`,
                        `minimap`, `sticky`, `export` im Editor, `own-agent`, `checkpoints` im Agent-Tab)
-    ide-ui-debug, ide-ui-export, ide-ui-factory, ide-ui-lsp
+    ide-ui-ci, ide-ui-containers, ide-ui-debug, ide-ui-export, ide-ui-factory, ide-ui-lsp, ide-ui-settings, ide-ui-tests
                        Oberflächenteile nur für Dango; `ide-ui-lsp` erreicht den Editor nur über `Editor` (E144)
                        Alle UI-Crates: Zustand nur über ihren `Host`, Fenster nur über
                        `ide_ui_common::workspace_host` (E99, phase-15 G6)
-  src/                  AppKit: main, app, menu, settings/, window/, editor.rs, preview.rs, activity.rs, debug/,
+  src/                  AppKit: main, app, menu, window/, editor.rs, preview.rs, activity.rs, debug/,
                         leitstand_ui/, worktrees/; `host.rs` setzt `WorkspaceHost`, `WorkbenchHost` und die `Host`s
                         der UI-Crates um, terminal/ die App-Seite des Terminals
   resources/<35>.lproj  Localizable.strings, InfoPlist.strings
@@ -251,7 +253,7 @@ Phase 11 *(freigegeben 2026-11-12)*: Kurzfassung; die Einzelheiten in [phase-11.
 - **E96 proptest in `make check`** mit fester Fallzahl und festem Seed.
 - **E97 Ein App-Kontext statt Registern:** `thread_local!` nach Zustand und Lebensdauer aufgeteilt. *Für entfernte Arbeitsbereiche ergänzt durch E211 und E217 in [phase-16.md](phase-16.md).*
 - **E98 Model ohne AppKit, View ohne Logik** je Panel und Tab.
-- **E99 UI-Crates als Teilschnitt:** nur kreisfrei abtrennbare Module werden eigene Crates.
+- **E99 UI-Crates als Teilschnitt:** nur kreisfrei abtrennbare Module werden eigene Crates. *Erweitert (Entscheidung des Owners, 2026-12-05):* Auch die Panels für CI, Tests und Container sowie die Einstellungen werden eigene UI-Crates (`ide-ui-ci`, `ide-ui-tests`, `ide-ui-containers`, `ide-ui-settings`), die Laufzeit des Leitstands die Crate `ide-leitstand` ohne AppKit; im App-Crate bleiben je Bereich nur die `Host`-Umsetzung und die Fensteranbindung.
 - **E100 Doctests und Crate-READMEs** mit Mermaid-Diagramm des Kontrollflusses, ein Test prüft beides.
 - **E101 Apples Human Interface Guidelines als Abnahme** (ergänzt E3): Menüleiste für jeden Befehl, keine HIG-Standardkürzel umbelegt, ausgegraut statt ausgeblendet, Barrierefreiheit, Kennzeichnung von AI.
 - **E102 Subagenten und Hintergrundprozesse im Sitzungskopf** *(umgesetzt)*: zwei Knöpfe (`person.2`, `terminal`) statt „Aufgaben dieser Sitzung“, Akzentfarbe solange etwas läuft, Zahlen im Tooltip; beendete Hintergrundprozesse bleiben in der Liste.

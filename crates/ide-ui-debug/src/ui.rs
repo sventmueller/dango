@@ -7,8 +7,8 @@ use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSControl, NSControlSize, NSEvent, NSLayoutAttribute, NSLayoutConstraint,
-    NSLayoutConstraintOrientation, NSMenu, NSOutlineView, NSPopUpButton, NSScrollView, NSStackView,
-    NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutConstraintOrientation, NSOutlineView, NSPopUpButton, NSScrollView, NSStackView, NSStackViewDistribution,
+    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::t;
@@ -475,22 +475,11 @@ fn outline(
     let scroll = ide_ui_common::panel::source_list_outline(mtm, &view, "debug", name);
     // In place of the source list's own row height: the delegate gives each row its height.
     ui_size::follow_row_heights(&view);
-    // SAFETY: The outline view holds its data source and delegate weakly; the panel registry keeps the panel alive.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(panel)));
-        view.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    }
+    ide_ui_common::util::set_outline_source(&view, panel);
     if let Some(double) = double {
-        set_action(&view, panel, double);
-        // SAFETY: The panel answers the double action with a method that takes the sender; `set_action` checked it.
-        unsafe { view.setDoubleAction(Some(double)) };
+        ide_ui_common::util::set_double_action(&view, panel, double);
     }
-    // SAFETY: A plain action does nothing on a single click; selecting a row is what a click does.
-    unsafe { view.setAction(None) };
-    let menu = NSMenu::new(mtm);
-    menu.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    // SAFETY: The view keeps the menu; its delegate, the panel, outlives the view through the registry.
-    unsafe { view.setMenu(Some(&menu)) };
+    ide_ui_common::util::context_menu(mtm, &view, panel);
     (scroll, view.into_super())
 }
 

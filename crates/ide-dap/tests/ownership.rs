@@ -1,7 +1,7 @@
 //! Who owns which process (Review C7), with the fake adapter as a process under the supervisor: a launched program
 //! ends with its session and with a crashed adapter, an attached program and foreign processes keep running.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::process::{Child, Command};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use ide_core::testing::{Scratch, scratch};
+use ide_core::testing::{Scratch, eventually, scratch};
 use ide_dap::fake::Script;
 use ide_dap::{Adapter, AdapterKind, EndReason, Event, LaunchConfig, Session, Setup, State};
 use ide_process::Supervisor;
@@ -24,14 +24,6 @@ fn alive(pid: u32) -> bool {
     let pid = libc::pid_t::try_from(pid).unwrap();
     // SAFETY: Signal 0 only asks whether the process exists.
     unsafe { libc::kill(pid, 0) == 0 }
-}
-
-fn gone_within(pid: u32, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while alive(pid) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    !alive(pid)
 }
 
 /// A program of somebody else's, in a process group of its own, as a program the user started in a shell is.
@@ -147,7 +139,7 @@ fn detaching_leaves_the_attached_program_and_foreign_processes_running() {
     session.stop();
     assert!(session.wait_until_ended(WAIT));
     assert_eq!(session.end().unwrap().reason, EndReason::Stopped);
-    assert!(gone_within(adapter, WAIT), "the adapter belongs to the app and ends");
+    eventually(WAIT, "the adapter belongs to the app and ends", || !alive(adapter));
     assert!(attached.stays_running(SETTLE), "the attached program was signalled");
     assert!(bystander.stays_running(SETTLE), "a foreign process was signalled");
 }
@@ -179,7 +171,7 @@ fn a_launched_program_ends_with_its_session() {
     assert!(alive(program));
     session.stop();
     assert!(session.wait_until_ended(WAIT));
-    assert!(gone_within(program, WAIT), "the launched program outlived its session");
+    eventually(WAIT, "the launched program outlived its session", || !alive(program));
     assert!(supervisor.running().is_empty());
 }
 
@@ -198,7 +190,7 @@ fn without_terminate_the_launched_program_still_ends_through_disconnect() {
     );
     let program = program_pid(&rx);
     assert!(session.stop_and_wait(WAIT));
-    assert!(gone_within(program, WAIT));
+    eventually(WAIT, "the launched program outlived its session", || !alive(program));
 }
 
 #[test]
@@ -226,8 +218,7 @@ fn an_adapter_crash_ends_the_session_with_a_message_and_the_launched_program_wit
         ),
         "{end:?}"
     );
-    assert!(
-        gone_within(program, WAIT),
-        "the launched program outlived the crashed adapter"
-    );
+    eventually(WAIT, "the launched program outlived the crashed adapter", || {
+        !alive(program)
+    });
 }

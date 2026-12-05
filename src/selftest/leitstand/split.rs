@@ -134,7 +134,7 @@ fn start(root: PathBuf) {
         criteria: "- each folder has its note\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(scenario(), "the order comes in");
     };
     let probe = (root.clone(), id.clone());
@@ -314,7 +314,7 @@ fn accept_waiting(root: &Path, parent: &OrderId) {
                 fingerprint,
                 rejected: Vec::new(),
             };
-            cx.leitstand().command(&cx, root, command);
+            cx.leitstand().command(&*cx, root, command);
         }
     }
 }

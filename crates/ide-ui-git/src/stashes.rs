@@ -239,11 +239,11 @@ impl Stashes {
 
     /// Shows what the stash entry `hash` changed in `file` in a diff tab.
     pub(crate) fn show_diff(&self, panel: &GitPanel, hash: &CommitId, file: &Path, preview: bool) {
-        let (Some(controller), Some(repo)) = (panel.controller(), panel.repo()) else {
+        let (Some(controller), Some(repo), Some(shared)) = (panel.controller(), panel.repo(), panel.shared()) else {
             return;
         };
         let name = panel.read().model.stash(hash).map(name_of).unwrap_or_default();
-        super::diff::show_stash(&controller, repo.root(), hash, &name, file, preview);
+        super::diff::show_stash(&shared, &controller, repo.root(), hash, &name, file, preview);
     }
 
     /// Whether `keys` name a stash entry the menus can act on.

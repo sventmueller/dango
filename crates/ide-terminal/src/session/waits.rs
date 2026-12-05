@@ -23,14 +23,9 @@ fn keys_paste_mouse_and_focus_go_out_while_the_reader_holds_the_screen() {
     };
     options.shell_integration = None;
     let session = Arc::new(Session::spawn(&spawner, &[], options, |_| {}).expect("the session starts"));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !session.input_modes().bracketed_paste && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(
-        session.input_modes().bracketed_paste,
-        "the program switched its modes on"
-    );
+    ide_core::testing::eventually(Duration::from_secs(10), "the program switched its modes on", || {
+        session.input_modes().bracketed_paste
+    });
     let screen = session.shared.own.lock();
     let (done, finished) = channel();
     let typing = Arc::clone(&session);

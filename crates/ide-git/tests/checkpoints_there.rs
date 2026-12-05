@@ -1,8 +1,9 @@
 //! Checkpoints of a remote workspace (phase 16 stage 7a): taken, finished and restored on a server that is a shell of
 //! this Mac, in a repository there and in a folder outside git, while the copy here is only a path.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
+#[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;
 
 use std::io::{self, Write as _};

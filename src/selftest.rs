@@ -68,6 +68,7 @@ use splat_i18n::t;
 use crate::util::{main_after, main_soon};
 use crate::window::{self, Panel};
 
+mod change_marks;
 mod ci;
 mod companions;
 mod conflict;
@@ -89,7 +90,6 @@ mod editor_undo;
 mod ending;
 mod export;
 mod external_checkout;
-mod extras;
 mod file_icons;
 mod files_header;
 mod git;
@@ -778,6 +778,7 @@ pub(crate) fn capture(args: &[&str], path: &Path) -> bool {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return status.success() && path.exists(),
+            // `screencapture` tells its end only by exiting, and `try_wait` cannot block with a limit.
             Ok(None) if started.elapsed() < CAPTURE_LIMIT => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
@@ -803,11 +804,12 @@ fn capture_turn() -> Option<std::fs::File> {
 
 /// Hands pending drawing to the window server now: `screencapture` reads what it shows, which otherwise lags until the
 /// run loop commits Core Animation's transaction.
-fn flush_to_screen() {
+pub(crate) fn flush_to_screen() {
     if let Some(class) = objc2::runtime::AnyClass::get(c"CATransaction") {
         // SAFETY: `+[CATransaction flush]` takes no arguments and returns nothing.
         let _: () = unsafe { objc2::msg_send![class, flush] };
     }
+    // The window server composites the committed layers out of process and tells the app nothing when it has.
     std::thread::sleep(Duration::from_millis(50));
 }
 

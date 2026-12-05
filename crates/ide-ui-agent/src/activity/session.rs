@@ -7,13 +7,12 @@ use ide_thread::{BackgroundItem, Subagent, TaskStatus, Thread};
 use ide_ui_activity::model::{Action, Line, Tint};
 use splat_i18n::{t, tf};
 
-use super::{background_symbol, on_tab, task_status};
-use crate::AgentKey;
+use super::{On, background_symbol, task_status};
 use crate::format::{elapsed, tokens};
 use crate::work::Part;
 
 /// The lines of `part` of the session in tab `key`, what runs first.
-pub(super) fn lines(key: AgentKey, thread: &Thread, part: Part, now: SystemTime) -> Vec<Line> {
+pub(super) fn lines(key: &On, thread: &Thread, part: Part, now: SystemTime) -> Vec<Line> {
     let mut lines: Vec<(bool, Line)> = Vec::new();
     if part == Part::Subagents {
         for sub in thread.subagents() {
@@ -28,7 +27,7 @@ pub(super) fn lines(key: AgentKey, thread: &Thread, part: Part, now: SystemTime)
 }
 
 /// A subagent's line: its sort, how it stands, how long it ran, its tokens and its last tool.
-pub(super) fn subagent_line(key: AgentKey, sub: &Subagent, now: SystemTime, indent: bool) -> Line {
+pub(super) fn subagent_line(key: &On, sub: &Subagent, now: SystemTime, indent: bool) -> Line {
     let ran = match (sub.status.is_final(), sub.ended) {
         (false, _) => now.duration_since(sub.started).unwrap_or_default(),
         (true, Some(ended)) => ended.duration_since(sub.started).unwrap_or_default(),
@@ -65,7 +64,7 @@ pub(super) fn subagent_line(key: AgentKey, sub: &Subagent, now: SystemTime, inde
 }
 
 /// A background item's line: how it stands, how long it ran and its last line of output.
-pub(super) fn background_line(key: AgentKey, item: &BackgroundItem, now: SystemTime, indent: bool) -> Line {
+pub(super) fn background_line(key: &On, item: &BackgroundItem, now: SystemTime, indent: bool) -> Line {
     let ended = item.status.is_final();
     let mut parts = vec![task_status(item.status).to_string()];
     let until = if ended { item.ended } else { Some(now) };
@@ -95,23 +94,26 @@ pub(super) fn background_line(key: AgentKey, item: &BackgroundItem, now: SystemT
     }
 }
 
-fn reveal(key: AgentKey, sub: String) -> Action {
-    Action::new(format!("reveal:{}:{sub}", key.get()), move || {
-        on_tab(key, |tab| {
+fn reveal(key: &On, sub: String) -> Action {
+    let on = key.clone();
+    Action::new(format!("reveal:{}:{sub}", key.key.get()), move || {
+        on.tab(|tab| {
             tab.select();
             tab.timeline().reveal(&sub);
         });
     })
 }
 
-fn stop_task(key: AgentKey, task: String) -> Action {
-    Action::new(format!("stop-task:{}:{task}", key.get()), move || {
-        on_tab(key, |tab| tab.stop_task(&task));
+fn stop_task(key: &On, task: String) -> Action {
+    let on = key.clone();
+    Action::new(format!("stop-task:{}:{task}", key.key.get()), move || {
+        on.tab(|tab| tab.stop_task(&task));
     })
 }
 
-fn show_output(key: AgentKey, task: String) -> Action {
-    Action::new(format!("show-output:{}:{task}", key.get()), move || {
-        on_tab(key, |tab| tab.show_background_output(&task));
+fn show_output(key: &On, task: String) -> Action {
+    let on = key.clone();
+    Action::new(format!("show-output:{}:{task}", key.key.get()), move || {
+        on.tab(|tab| tab.show_background_output(&task));
     })
 }

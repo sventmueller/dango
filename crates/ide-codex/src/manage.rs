@@ -1,8 +1,12 @@
 //! What the management calls of a session take and answer: stored threads, configuration, MCP servers, skills, the
-//! account and feedback; plugins and the further calls in the child modules.
+//! account and feedback; plugins, hooks, goals, reviews, the choices Codex offers and token usage in the child modules.
 
-mod extras;
+mod choices;
+mod goals;
+mod hooks;
 mod plugins;
+mod review;
+mod usage;
 
 use std::path::PathBuf;
 
@@ -12,17 +16,19 @@ use serde_json::{Value, json};
 use crate::capabilities::Account;
 use crate::session::SessionError;
 
-pub use extras::{
-    App, CollaborationMode, DailyUsage, ExperimentalFeature, Goal, GoalStatus, GoalUpdate, Hook, HookError,
-    HookHandler, Hooks, MemoryStatus, PermissionProfile, ReviewStarted, ReviewTarget, Usage, UsageSummary,
-};
-pub(crate) use extras::{goal, review_started};
+pub use choices::{App, CollaborationMode, ExperimentalFeature, MemoryStatus, PermissionProfile};
+pub(crate) use goals::goal;
+pub use goals::{Goal, GoalStatus, GoalUpdate};
+pub use hooks::{Hook, HookError, HookHandler, Hooks};
 pub(crate) use plugins::plugin_detail;
 pub use plugins::{
     AppSummary, Marketplace, MarketplaceAdded, MarketplaceError, MarketplaceLoadError, MarketplaceRemoved,
     MarketplaceUpgraded, Plugin, PluginDetail, PluginHook, PluginInstalled, PluginList, PluginOrigin, PluginSkill,
     PluginSource,
 };
+pub(crate) use review::review_started;
+pub use review::{ReviewStarted, ReviewTarget};
+pub use usage::{DailyUsage, Usage, UsageSummary};
 
 /// Which stored threads `Session::threads` lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

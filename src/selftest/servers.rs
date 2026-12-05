@@ -9,18 +9,18 @@ use std::path::Path;
 
 use super::helpers::wait_until;
 use super::{check, finish, give_up, snapshot};
-use crate::settings::servers_selftest as tab;
 use ide_ui_lsp::{LANGUAGE_SERVERS, language_name};
+use ide_ui_settings::selftest::servers_selftest as tab;
 
 const NAME: &str = "language-servers";
 
 pub(crate) fn run() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_servers(mtm);
+    ide_ui_settings::selftest::show_servers(mtm);
     let count = isize::try_from(ide_lsp::BUILT_IN.len()).unwrap_or(0);
     wait_until(
         move || {
-            crate::settings::servers_tab(&crate::context::app())
+            ide_ui_settings::selftest::servers_tab(crate::context::app().settings())
                 .is_some_and(|owner| tab::rows(&owner, false).1 == count)
         },
         listed,
@@ -28,7 +28,7 @@ pub(crate) fn run() {
 }
 
 fn listed(ok: bool) {
-    let Some(owner) = crate::settings::servers_tab(&crate::context::app()) else {
+    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
         return give_up(NAME, "the settings show a language servers tab");
     };
     let (rows, _) = tab::rows(&owner, false);
@@ -39,7 +39,7 @@ fn listed(ok: bool) {
             && rows.iter().any(|row| row[0] == "C/C++"),
         format!("{rows:?}"),
     );
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         snapshot(&window, "settings-servers");
     }
     tab::click_add(&owner);
@@ -47,7 +47,7 @@ fn listed(ok: bool) {
 }
 
 fn refuse() {
-    let Some(owner) = crate::settings::servers_tab(&crate::context::app()) else {
+    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
         return give_up(NAME, "the settings show the servers page");
     };
     let answered = tab::answer_add(&owner, ["Elixir", "ex", "  "], NSAlertFirstButtonReturn);
@@ -62,7 +62,7 @@ fn refuse() {
 }
 
 fn add() {
-    let Some(owner) = crate::settings::servers_tab(&crate::context::app()) else {
+    let Some(owner) = ide_ui_settings::selftest::servers_tab(crate::context::app().settings()) else {
         return give_up(NAME, "the settings show the servers page");
     };
     let answered = tab::answer_add(
@@ -86,7 +86,7 @@ fn add() {
             && language_name(Path::new("main.py")).as_deref() == Some("Python"),
         format!("{:?}", language_name(Path::new("lib/app.exs"))),
     );
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         snapshot(&window, "settings-servers-custom");
     }
     tab::remove(&owner, 0);
@@ -95,11 +95,12 @@ fn add() {
 
 /// The settings window shows the sheet of a server to add.
 fn sheet_shown() -> bool {
-    crate::settings::window().is_some_and(|w| w.attachedSheet().is_some())
+    ide_ui_settings::selftest::window().is_some_and(|w| w.attachedSheet().is_some())
 }
 
 fn shown_custom() -> isize {
-    crate::settings::servers_tab(&crate::context::app()).map_or(-1, |owner| tab::rows(&owner, true).1)
+    ide_ui_settings::selftest::servers_tab(crate::context::app().settings())
+        .map_or(-1, |owner| tab::rows(&owner, true).1)
 }
 
 fn given_back() -> bool {

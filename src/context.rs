@@ -30,6 +30,14 @@ struct Access {
     remotes: ide_ui_remote::Remotes,
 }
 
+/// The panels of a folder's tests, containers and CI runs, with the CI's log tabs.
+#[derive(Default)]
+struct ToolPanels {
+    tests: Rc<ide_ui_tests::State>,
+    containers: Rc<ide_ui_containers::State>,
+    ci: Rc<ide_ui_ci::State>,
+}
+
 /// The app's open objects, running work and state.
 #[derive(Default)]
 pub(crate) struct AppContext {
@@ -40,7 +48,7 @@ pub(crate) struct AppContext {
     new_tab_menu: crate::window::NewTabMenu,
     agent_choices: crate::window::AgentChoicesCache,
     activity: Rc<ide_ui_activity::State>,
-    settings: crate::settings::SettingsState,
+    settings: Rc<ide_ui_settings::State>,
     /// The user's shortcuts as the menus were built with them.
     keymap: RefCell<ide_core::keymap::Keymap>,
     /// The editors of every window, with what they share.
@@ -48,8 +56,7 @@ pub(crate) struct AppContext {
     file_views: FileViews,
     site_previews: crate::site_preview::SitePreviews,
     settings_sync: crate::settings_sync::SettingsSync,
-    tests_panels: Registry<Retained<crate::tests_panel::TestsPanel>>,
-    containers_panels: Registry<Retained<crate::containers_panel::ContainersPanel>>,
+    tool_panels: ToolPanels,
     exports: Rc<ide_ui_export::State>,
     search_panels: crate::window::SearchPanels,
     hierarchy_panels: crate::window::HierarchyPanels,
@@ -57,14 +64,12 @@ pub(crate) struct AppContext {
     lsp: Rc<ide_ui_lsp::LspState>,
     agent: Rc<ide_ui_agent::State>,
     git: Rc<ide_ui_git::State>,
-    ci_panels: crate::ci_panel::CiPanels,
-    ci_log_tabs: crate::ci_panel::LogTabs,
     debug: Rc<ide_ui_debug::State>,
     factory_ui: Rc<ide_ui_factory::State>,
     debug_rotors: crate::debug::Rotors,
     browser: Rc<ide_ui_browser::State>,
     access: Access,
-    leitstand: crate::leitstand::Leitstand,
+    leitstand: crate::leitstand::Runtime,
     feedback: crate::feedback::Opened,
     early_opens: crate::app::EarlyOpens,
     #[cfg(feature = "dictation")]
@@ -111,7 +116,7 @@ impl AppContext {
         &self.activity
     }
 
-    pub(crate) fn settings(&self) -> &crate::settings::SettingsState {
+    pub(crate) fn settings(&self) -> &Rc<ide_ui_settings::State> {
         &self.settings
     }
 
@@ -143,12 +148,12 @@ impl AppContext {
         &self.settings_sync
     }
 
-    pub(crate) fn tests_panels(&self) -> &Registry<Retained<crate::tests_panel::TestsPanel>> {
-        &self.tests_panels
+    pub(crate) fn tests(&self) -> &Rc<ide_ui_tests::State> {
+        &self.tool_panels.tests
     }
 
-    pub(crate) fn containers_panels(&self) -> &Registry<Retained<crate::containers_panel::ContainersPanel>> {
-        &self.containers_panels
+    pub(crate) fn containers(&self) -> &Rc<ide_ui_containers::State> {
+        &self.tool_panels.containers
     }
 
     pub(crate) fn exports(&self) -> &Rc<ide_ui_export::State> {
@@ -179,12 +184,8 @@ impl AppContext {
         &self.git
     }
 
-    pub(crate) fn ci_panels(&self) -> &crate::ci_panel::CiPanels {
-        &self.ci_panels
-    }
-
-    pub(crate) fn ci_log_tabs(&self) -> &crate::ci_panel::LogTabs {
-        &self.ci_log_tabs
+    pub(crate) fn ci(&self) -> &Rc<ide_ui_ci::State> {
+        &self.tool_panels.ci
     }
 
     pub(crate) fn debug(&self) -> &Rc<ide_ui_debug::State> {
@@ -208,7 +209,17 @@ impl AppContext {
     }
 
     pub(crate) fn leitstand(&self) -> &crate::leitstand::Leitstand {
+        self.leitstand.leitstand()
+    }
+
+    /// The Leitstand's runtime with the way back to this context, for binding them as the app starts.
+    pub(crate) fn leitstand_runtime(&self) -> &crate::leitstand::Runtime {
         &self.leitstand
+    }
+
+    /// The way back to this context for work that starts now (E143).
+    pub(crate) fn back(&self) -> crate::leitstand::Back {
+        self.leitstand.back()
     }
 
     pub(crate) fn feedback(&self) -> &crate::feedback::Opened {
@@ -261,4 +272,4 @@ pub(crate) fn try_app() -> Option<Rc<AppContext>> {
     AppContext::of_delegate(MainThreadMarker::new()?)
 }
 
-pub(crate) use ide_ui_common::registry::{Registry, Serial, WorkspacePart};
+pub(crate) use ide_ui_common::registry::Registry;

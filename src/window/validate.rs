@@ -21,16 +21,16 @@ impl WindowController {
             }
         }
         if action == Some(sel!(idePlanComment:)) {
-            return ide_ui_agent::plan::keyboard_target(self).is_some();
+            return ide_ui_agent::plan::keyboard_target(self.context().agent(), self).is_some();
         }
         if action == Some(sel!(ideContainerCommand:)) {
             return crate::containers_panel::validate(self, item);
         }
         if action == Some(sel!(ideShowSessionSubagents:)) {
-            return ide_ui_agent::can_show_work(self, ide_ui_agent::work::Part::Subagents);
+            return ide_ui_agent::can_show_work(self.context().agent(), self, ide_ui_agent::work::Part::Subagents);
         }
         if action == Some(sel!(ideShowSessionBackground:)) {
-            return ide_ui_agent::can_show_work(self, ide_ui_agent::work::Part::Background);
+            return ide_ui_agent::can_show_work(self.context().agent(), self, ide_ui_agent::work::Part::Background);
         }
         if action == Some(sel!(ideShowPanel:)) {
             let current = self.shown_panel();

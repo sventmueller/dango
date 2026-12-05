@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `mod.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 /// Marks the first `needle` in plan `id`'s card or document (`place`) as the user would; whether it is there.

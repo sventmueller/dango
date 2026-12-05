@@ -211,11 +211,12 @@ impl Timeline {
         let before = text.text_height();
         match &entry.kind {
             EntryKind::Thought(thought) => {
-                let (updated, figures) = crate::figures::collect(|| text.update_markdown(&thought.text));
+                let (updated, figures) =
+                    crate::figures::collect(&self.figures.shared, || text.update_markdown(&thought.text));
                 if !updated {
                     return None;
                 }
-                self.figures.borrow_mut().insert(entry.id, figures);
+                self.figures.by_entry.borrow_mut().insert(entry.id, figures);
             }
             EntryKind::ToolCall(call) => {
                 let (shown, more) = cards::output_shown(call, open(Part::Output))?;

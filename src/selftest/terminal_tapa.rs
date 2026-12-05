@@ -214,7 +214,7 @@ fn switch(action: Sel, on: bool) -> bool {
     let Some(mtm) = MainThreadMarker::new() else {
         return false;
     };
-    crate::settings::show_terminal(mtm);
+    ide_ui_settings::selftest::show_terminal(mtm);
     let Some(button) = terminal_page(mtm).and_then(|page| button_for(&page, action)) else {
         return false;
     };
@@ -231,9 +231,9 @@ fn switch(action: Sel, on: bool) -> bool {
 
 /// The view of the settings window's Terminal tab.
 fn terminal_page(mtm: MainThreadMarker) -> Option<Retained<NSView>> {
-    let window = crate::settings::window()?;
+    let window = ide_ui_settings::selftest::window()?;
     let tabs = window.contentViewController()?.downcast::<NSTabViewController>().ok()?;
-    let index = usize::try_from(crate::settings::TERMINAL_TAB).ok()?;
+    let index = usize::try_from(ide_ui_settings::selftest::TERMINAL_TAB).ok()?;
     let page = tabs.tabViewItems().iter().nth(index)?.viewController(mtm)?;
     Some(page.view())
 }

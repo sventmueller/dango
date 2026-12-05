@@ -69,6 +69,7 @@ fn answer(mut stream: TcpStream) -> std::io::Result<()> {
         }
         "/slow" => {
             SLOW_ASKED.fetch_add(1, Ordering::SeqCst);
+            // A page that is slow to answer is what the step stops.
             std::thread::sleep(SLOW_PAGE);
             ("text/html", "", page("tv-slow", ""))
         }
@@ -147,6 +148,7 @@ fn broken_download(mut stream: TcpStream) -> std::io::Result<()> {
          filename=tv-broken.bin\r\nContent-Length: 100000\r\nConnection: close\r\n\r\nbroken"
     )?;
     stream.flush()?;
+    // The download must have begun before the connection breaks off, and the server cannot see when the app took it.
     std::thread::sleep(Duration::from_millis(300));
     stream.shutdown(std::net::Shutdown::Both)
 }
@@ -265,20 +267,25 @@ fn arrow_in_field() {
 /// in the menu bar, and the buttons and menu items leave the page as it is.
 fn history() {
     let window = window_id();
-    let offered =
-        [sel!(ideBrowserBack:), sel!(ideBrowserForward:)].map(|action| ide_ui_browser::validate(window, action));
+    let cx = crate::context::app();
+    let offered = [sel!(ideBrowserBack:), sel!(ideBrowserForward:)]
+        .map(|action| ide_ui_browser::validate(cx.browser(), window, action));
     press(sel!(ideBrowserBack:));
     press(sel!(ideBrowserForward:));
     ide_ui_browser::perform(window, sel!(ideBrowserBack:));
     ide_ui_browser::perform(window, sel!(ideBrowserForward:));
-    helpers::after(LEAVES_PAGE, move || {
-        check(
-            "without a history Back and Forward are greyed out and leave the page",
-            offered == [false, false] && front_url() == url("/b"),
-            format!("{offered:?}, {}", front_url()),
-        );
-        reloads();
-    });
+    helpers::stays(
+        LEAVES_PAGE,
+        || front_url() == url("/b"),
+        move |stayed| {
+            check(
+                "without a history Back and Forward are greyed out and leave the page",
+                offered == [false, false] && stayed,
+                format!("{offered:?}, {}", front_url()),
+            );
+            reloads();
+        },
+    );
 }
 
 /// Calls `then` once the server sent `/b` again after `ask` asked for it.
@@ -296,7 +303,7 @@ fn reloads() {
                 || ide_ui_browser::perform(window_id(), sel!(ideBrowserReload:)),
                 move |menu| {
                     reloaded(
-                        || ide_ui_browser::reload_matching(window_id(), &url("")),
+                        || ide_ui_browser::reload_matching(crate::context::app().browser(), window_id(), &url("")),
                         move |origin| {
                             reloaded(
                                 || press(sel!(ideBrowserRetry:)),
@@ -327,14 +334,19 @@ fn stop_slow() {
         move || SLOW_ASKED.load(Ordering::SeqCst) > asked,
         |_| {
             press(sel!(ideBrowserReloadOrStop:));
-            helpers::after(SLOW_PAGE + Duration::from_secs(1), || {
-                let titles = first_window().map(|c| c.tab_titles()).unwrap_or_default();
-                check(
-                    "the reload button stops a page while it loads, and the page before stays",
-                    front_url() == url("/b") && !titles.iter().any(|title| title == "tv-slow"),
-                    format!("{} | {}", front_url(), titles.join(", ")),
-                );
-                unsupported();
+            let titles = || first_window().map(|c| c.tab_titles()).unwrap_or_default();
+            let kept = move || front_url() == url("/b") && !titles().iter().any(|title| title == "tv-slow");
+            // The address shows the page asked for until the stop takes, so the page before has to come back first.
+            helpers::wait_until(kept, move |back| {
+                helpers::stays(SLOW_PAGE + Duration::from_secs(1), kept, move |stayed| {
+                    let titles = titles();
+                    check(
+                        "the reload button stops a page while it loads, and the page before stays",
+                        back && stayed,
+                        format!("{} | {}", front_url(), titles.join(", ")),
+                    );
+                    unsupported();
+                });
             });
         },
     );

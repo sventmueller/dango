@@ -85,11 +85,9 @@ pub(crate) fn install(mtm: MainThreadMarker) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use ide_core::testing::scratch;
 
-    fn scratch(name: &str) -> ide_core::testing::Scratch {
-        ide_core::testing::scratch(&format!("command-{name}"))
-    }
+    use super::*;
 
     #[test]
     fn the_script_is_valid_shell_and_names_the_bundle() {

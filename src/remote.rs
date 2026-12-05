@@ -105,8 +105,10 @@ impl Host for RemoteHost {
     fn runs_there_changed(&self, remote: &Rc<Remote>) {
         ide_ui_git::trust_changed_in(&remote.base);
         crate::editor::git_changed(&remote.base);
-        self.back.with(|cx| tools::runs_there_changed(cx, &remote.base));
-        crate::debug::trust_changed(&remote.base);
+        self.back.with(|cx| {
+            tools::runs_there_changed(cx, &remote.base);
+            crate::debug::trust_changed(cx, &remote.base);
+        });
     }
 
     fn passwords(&self) -> &'static dyn Passwords {

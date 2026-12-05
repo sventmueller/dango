@@ -22,7 +22,7 @@ const POLL: Duration = Duration::from_millis(150);
 pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) {
     let controller = &controller.as_workspace();
     crate::host::host().show_panel(controller.id());
-    if let Some(panel) = GitPanel::attach(controller) {
+    if let Some(panel) = GitPanel::attach(&crate::host::state(), controller) {
         reveal(&panel, hash.clone(), 0);
     }
 }
@@ -30,7 +30,7 @@ pub fn reveal_commit(controller: &(impl AsWorkspace + ?Sized), hash: &CommitId) 
 /// Shows what the commit `hash` changed in `path`, relative to the repository's root `repo_root`, in a diff tab.
 pub fn show_commit_diff(controller: &(impl AsWorkspace + ?Sized), repo_root: &Path, hash: &CommitId, path: &Path) {
     let controller = &controller.as_workspace();
-    super::diff::show_commit(controller, repo_root, hash, path, false);
+    super::diff::show_commit(&crate::host::state(), controller, repo_root, hash, path, false);
 }
 
 fn reveal(panel: &GitPanel, hash: CommitId, pages: usize) {

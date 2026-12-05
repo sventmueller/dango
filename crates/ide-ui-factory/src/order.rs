@@ -321,12 +321,10 @@ impl OrderTab {
         &self.ivars().order
     }
 
-    /// Its window.
     pub(crate) fn window(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }
 
-    /// Its tab.
     pub(crate) fn tab(&self) -> Option<TabId> {
         self.ivars().tab.get()
     }
@@ -621,7 +619,6 @@ struct RequestUi {
     card: Retained<NSBox>,
     /// What to do, or where to read the request when the log does not hold its text.
     note: Retained<NSTextField>,
-    /// The questions.
     question: Retained<NSTextField>,
     /// What the tool would run on, left to right (E3).
     command: Retained<NSTextField>,

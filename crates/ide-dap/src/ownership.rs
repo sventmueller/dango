@@ -51,7 +51,6 @@ fn signal(pid: u32, signal: i32) {
 mod tests {
     use std::os::unix::process::CommandExt;
     use std::process::Command;
-    use std::time::Instant;
 
     use super::*;
 
@@ -65,10 +64,8 @@ mod tests {
         let pid = leader.id();
         std::thread::sleep(Duration::from_millis(100));
         end_program(pid, Duration::from_millis(300));
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while leader.try_wait().unwrap().is_none() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(leader.try_wait().unwrap().is_some());
+        ide_core::testing::eventually(Duration::from_secs(5), "the group's leader outlived the end", || {
+            leader.try_wait().unwrap().is_some()
+        });
     }
 }

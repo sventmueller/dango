@@ -5,14 +5,14 @@ use std::cell::OnceCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::model::Phase;
 use super::model::RowKey;
-use super::panel::{self, GitPanel};
+use super::panel::GitPanel;
 use ide_ui_common::util::{guarded, item, separator, set_target, submenu};
 use ide_ui_common::workspace_host::Workspace;
 
@@ -25,6 +25,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEGitCommands"]
+    #[ivars = std::rc::Weak<crate::State>]
     pub(crate) struct GitCommands;
 
     unsafe impl NSObjectProtocol for GitCommands {}
@@ -32,18 +33,18 @@ define_class!(
     impl GitCommands {
         #[unsafe(method(ideGitStash:))]
         fn stash(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(|panel| panel.stashes().ask(panel)));
+            guarded((), || self.front(|panel| panel.stashes().ask(panel)));
         }
 
         #[unsafe(method(ideGitStashStaged:))]
         fn stash_staged(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(|panel| panel.stashes().stash_staged(panel)));
+            guarded((), || self.front(|panel| panel.stashes().stash_staged(panel)));
         }
 
         #[unsafe(method(ideGitApplyStash:))]
         fn apply(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                front(|panel| {
+                self.front(|panel| {
                     panel
                         .stashes()
                         .apply(panel, &panel.selected_keys(), ide_git::Unstash::Apply);
@@ -54,7 +55,7 @@ define_class!(
         #[unsafe(method(ideGitPopStash:))]
         fn pop(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                front(|panel| {
+                self.front(|panel| {
                     panel
                         .stashes()
                         .apply(panel, &panel.selected_keys(), ide_git::Unstash::Pop);
@@ -64,36 +65,36 @@ define_class!(
 
         #[unsafe(method(ideGitDropStash:))]
         fn drop_stash(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(|panel| panel.stashes().delete(panel, &panel.selected_keys())));
+            guarded((), || self.front(|panel| panel.stashes().delete(panel, &panel.selected_keys())));
         }
 
         #[unsafe(method(ideGitFinishStash:))]
         fn finish(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(|panel| panel.stashes().finish_conflict(panel)));
+            guarded((), || self.front(|panel| panel.stashes().finish_conflict(panel)));
         }
 
         #[unsafe(method(ideGitAbortStash:))]
         fn abort(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(|panel| panel.stashes().abort_conflict(panel)));
+            guarded((), || self.front(|panel| panel.stashes().abort_conflict(panel)));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitMessage:))]
         fn message(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(GitPanel::generate_message));
+            guarded((), || self.front(GitPanel::generate_message));
         }
 
         #[cfg(feature = "messages")]
         #[unsafe(method(ideGitShowSent:))]
         fn show_sent(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(GitPanel::show_sent));
+            guarded((), || self.front(GitPanel::show_sent));
         }
 
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
             guarded(false, || {
                 let Some(action) = item.action() else { return false };
-                front_panel().is_some_and(|panel| panel.can(action, &panel.selected_keys()))
+                self.front_panel().is_some_and(|panel| panel.can(action, &panel.selected_keys()))
             })
         }
     }
@@ -103,8 +104,9 @@ define_class!(
 pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     let commands = COMMANDS.with(|cell| {
         cell.get_or_init(|| {
+            let this = GitCommands::alloc(mtm).set_ivars(std::rc::Rc::downgrade(&crate::host::state()));
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
-            unsafe { msg_send![GitCommands::alloc(mtm), init] }
+            unsafe { msg_send![super(this), init] }
         })
         .clone()
     });
@@ -143,24 +145,27 @@ pub fn menu(mtm: MainThreadMarker) -> Retained<NSMenuItem> {
     submenu(mtm, "Git", items).0
 }
 
-/// The Git panel of the workspace in front.
-fn front_panel() -> Option<Retained<GitPanel>> {
-    let workspace = Workspace::frontmost()?;
-    crate::host::host().panel_ready(workspace.id());
-    panel::of(&workspace)
-}
+impl GitCommands {
+    /// The Git panel of the workspace in front.
+    fn front_panel(&self) -> Option<Retained<GitPanel>> {
+        let shared = self.ivars().upgrade()?;
+        let workspace = Workspace::frontmost()?;
+        crate::host::host().panel_ready(workspace.id());
+        shared.panels.of(workspace)
+    }
 
-/// Opens the Git panel of the workspace in front, where the command's result appears, and runs `f` on it.
-fn front(f: impl FnOnce(&GitPanel)) {
-    let Some(workspace) = Workspace::frontmost() else {
-        return;
-    };
-    crate::host::host().panel_ready(workspace.id());
-    let Some(panel) = GitPanel::attach(&workspace) else {
-        return;
-    };
-    crate::host::host().show_panel(workspace.id());
-    f(&panel);
+    /// Opens the Git panel of the workspace in front, where the command's result appears, and runs `f` on it.
+    fn front(&self, f: impl FnOnce(&GitPanel)) {
+        let (Some(shared), Some(workspace)) = (self.ivars().upgrade(), Workspace::frontmost()) else {
+            return;
+        };
+        crate::host::host().panel_ready(workspace.id());
+        let Some(panel) = GitPanel::attach(&shared, &workspace) else {
+            return;
+        };
+        crate::host::host().show_panel(workspace.id());
+        f(&panel);
+    }
 }
 
 impl GitPanel {

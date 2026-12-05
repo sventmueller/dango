@@ -32,25 +32,30 @@ pub(crate) fn run() {
     super::helpers::wait_until(
         move || open_flag.load(Ordering::SeqCst),
         move |_| {
-            super::helpers::after(WORK, move || {
-                let gone = crate::context::app().windows().get(closed_id.get()).is_none();
-                check(
-                    "a window that closed leaves the open ones",
-                    gone,
-                    format!("window {}", closed_id.get()),
-                );
-                check(
-                    "a worker's answer for a window that closed before it came is dropped",
-                    !reached_closed.load(Ordering::SeqCst),
-                    "",
-                );
-                check(
-                    "a worker's answer for an open window reaches it",
-                    reached_open.load(Ordering::SeqCst),
-                    "",
-                );
-                finish("app-context");
-            })
+            let late = Arc::clone(&reached_closed);
+            super::helpers::stays(
+                WORK,
+                move || !late.load(Ordering::SeqCst),
+                move |_| {
+                    let gone = crate::context::app().windows().get(closed_id.get()).is_none();
+                    check(
+                        "a window that closed leaves the open ones",
+                        gone,
+                        format!("window {}", closed_id.get()),
+                    );
+                    check(
+                        "a worker's answer for a window that closed before it came is dropped",
+                        !reached_closed.load(Ordering::SeqCst),
+                        "",
+                    );
+                    check(
+                        "a worker's answer for an open window reaches it",
+                        reached_open.load(Ordering::SeqCst),
+                        "",
+                    );
+                    finish("app-context");
+                },
+            )
         },
     );
 }
@@ -60,6 +65,7 @@ fn answer_later(id: WindowId) -> Arc<AtomicBool> {
     let reached = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&reached);
     std::thread::spawn(move || {
+        // The worker's time stands for work, so that the window closes before its answer.
         std::thread::sleep(WORK);
         window::deliver(id, move |controller| {
             flag.store(controller.id() == id, Ordering::SeqCst);

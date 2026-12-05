@@ -37,6 +37,7 @@ pub fn panel_accessory(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -
     Some(panel::of(state, workspace)?.buttons())
 }
 
-/// What the self-test reads from and does with a workspace's file list.
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

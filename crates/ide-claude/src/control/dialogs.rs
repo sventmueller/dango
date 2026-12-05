@@ -29,7 +29,6 @@ pub(crate) enum DialogRequest {
     McpClearAuth(String),
     /// Hands the CLI the address the browser landed on after a sign-in, when it could not catch it itself.
     McpCallbackUrl {
-        /// The server.
         server: String,
         /// The address with the sign-in's answer.
         url: String,
@@ -58,7 +57,6 @@ pub(crate) enum DialogRequest {
     ExportConversation,
     /// A question beside the conversation, which does not join it (`/btw`).
     SideQuestion {
-        /// The question.
         question: String,
         /// The earlier questions and answers beside this conversation.
         history: Vec<SideExchange>,
@@ -67,7 +65,6 @@ pub(crate) enum DialogRequest {
     SubmitFeedback {
         /// `bug` or `idea`.
         kind: String,
-        /// Its title.
         title: String,
         /// What the user wrote.
         description: String,

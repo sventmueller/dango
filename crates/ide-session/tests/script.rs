@@ -2,7 +2,7 @@
 //! the fan-out to a slow subscriber at a high event rate, steering, stopping a turn the agent began by itself, and
 //! the end of a session nobody follows.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 

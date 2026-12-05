@@ -49,10 +49,10 @@ mod jsonc;
 pub mod kept;
 mod launch;
 pub mod model;
-#[allow(unsafe_code, reason = "probes and signals processes through libc")]
+#[expect(unsafe_code, reason = "probes and signals processes through libc")]
 mod ownership;
 mod prepare;
-#[allow(unsafe_code, reason = "reads the user id from the kernel")]
+#[expect(unsafe_code, reason = "reads the user id from the kernel")]
 mod processes;
 pub mod protocol;
 pub mod replay;

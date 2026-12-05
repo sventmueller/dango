@@ -2,7 +2,7 @@
 //! request is declined at once, whose notifications never reach the thread or the subagent buffer, and which is left
 //! with `thread/unsubscribe`; on a server of its own and on the shared one.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod common;
 

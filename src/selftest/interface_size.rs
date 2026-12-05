@@ -3,7 +3,6 @@
 //! give it back as it was.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ide_core::settings::{Settings, keys};
 use ide_ui_common::ui_size;
@@ -15,8 +14,6 @@ use crate::window::{self, WindowController};
 const LARGE: f64 = 18.0;
 /// The editor's size the step sets.
 const EDITOR: f64 = 20.0;
-/// A pause for the window to lay itself out again, which has no state to wait for.
-const PAUSE: Duration = Duration::from_millis(600);
 
 /// What the step measures of the window.
 #[derive(Clone, Copy, Debug)]
@@ -68,7 +65,15 @@ pub(super) fn run(root: PathBuf, file: PathBuf, then: impl FnOnce(PathBuf) + 'st
     let before = seen(&controller, &file);
     let editor_before = Settings::load_user().get(&keys::FONT_SIZE);
     store(LARGE, EDITOR);
-    helpers::after(PAUSE, move || larger(root, file, before, editor_before, then));
+    drawn(&root.clone(), move || larger(root, file, before, editor_before, then));
+}
+
+/// Runs `then` once the window of `root` laid itself out and drew in the sizes just set.
+fn drawn(root: &Path, then: impl FnOnce() + 'static) {
+    match window_of(root).and_then(|controller| controller.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
 }
 
 fn larger(root: PathBuf, file: PathBuf, before: Seen, editor_before: f64, then: impl FnOnce(PathBuf) + 'static) {
@@ -94,7 +99,7 @@ fn larger(root: PathBuf, file: PathBuf, before: Seen, editor_before: f64, then: 
         format!("{} → {}", before.editor, large.editor),
     );
     store(ui_size::DEFAULT, editor_before);
-    helpers::after(PAUSE, move || back(root, file, before, then));
+    drawn(&root.clone(), move || back(root, file, before, then));
 }
 
 fn back(root: PathBuf, file: PathBuf, before: Seen, then: impl FnOnce(PathBuf) + 'static) {

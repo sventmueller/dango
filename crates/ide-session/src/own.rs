@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent_core::{AgentSession, Choice, SendFailure};
+use ide_agent_core::{AgentError, AgentSession, Choice, ErrorKind};
 use ide_core::explain::Explain;
 use ide_thread::{Thread, UserMessage};
 
@@ -33,11 +33,8 @@ impl AgentSession for Own {
         self.0.is_running()
     }
 
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.0.send(message).map(|()| None).map_err(|e| match e {
-            ide_agent::SessionError::Busy => SendFailure::Busy,
-            other => SendFailure::Failed(other.explain()),
-        })
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.0.send(message).map(|()| None).map_err(|e| own_error(&e))
     }
 
     fn cancel(&self) {
@@ -48,13 +45,23 @@ impl AgentSession for Own {
         self.0.stop();
     }
 
-    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
         let choice = match choice {
             Choice::Option(at) => ide_agent::Choice::Option(at),
             Choice::Dismiss => ide_agent::Choice::Dismiss,
         };
-        self.0.answer(request, choice).map_err(|e| e.explain())
+        self.0.answer(request, choice).map_err(|e| own_error(&e))
     }
+}
+
+/// The own agent's `error` as the driver takes it.
+fn own_error(error: &ide_agent::SessionError) -> AgentError {
+    let kind = match error {
+        ide_agent::SessionError::Busy => ErrorKind::Busy,
+        ide_agent::SessionError::Closed => ErrorKind::Closed,
+        ide_agent::SessionError::NoRequest => ErrorKind::Failed,
+    };
+    AgentError::new(kind, error.explain())
 }
 
 /// What the own agent tells `inbox`.

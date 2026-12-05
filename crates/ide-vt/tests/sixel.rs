@@ -1,7 +1,7 @@
 //! Sixel images in the terminal (E27, F24): written into cells at the cursor, the cursor below them or, with mode
 //! 8452, right of them, DECSDM's top left, and the answers that tell programs sixel is there.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use ide_vt::{Event, Size, Terminal};
 

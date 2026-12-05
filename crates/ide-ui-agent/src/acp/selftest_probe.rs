@@ -1,10 +1,6 @@
 //! What the self-test reads from and does with the parts of `acp.rs`, kept out of its production code.
 
 use super::*;
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use crate::tab_probe::Probe;
 
 impl Probe<'_> {

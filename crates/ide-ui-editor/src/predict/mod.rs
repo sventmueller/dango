@@ -220,7 +220,7 @@ pub(crate) fn moved(view: &EditorTextView) {
 
 /// Asks the provider about `view` once typing paused.
 pub fn request(view: &EditorTextView) {
-    request_in(&crate::state(), view);
+    request_in(view.cx(), view);
 }
 
 /// Asks the provider about `view` once typing paused, as `request` does, with the context at hand.
@@ -466,8 +466,8 @@ fn ask_from_editor(cx: &State, view: &EditorTextView) {
     let Some(window) = view.window() else { return };
     let name = provider::name(predictions.chosen().choice);
     let serial = view.ivars().serial;
+    let cx = std::rc::Rc::clone(view.cx());
     ask_consent(&window, name, move || {
-        let cx = crate::state();
         provider::consent_in(&cx);
         if let Some(view) = super::find_editor_in(&cx, serial) {
             request_in(&cx, &view);
@@ -525,7 +525,7 @@ fn toggle_language_in(cx: &State, id: &str) {
 
 /// A menu item or the status bar's button with `idePrediction:` was used.
 pub(crate) fn perform(view: &EditorTextView, sender: Option<&AnyObject>) {
-    let cx = crate::state();
+    let cx = view.cx();
     let tag = sender
         .and_then(|s| s.downcast_ref::<NSMenuItem>().map(NSMenuItem::tag))
         .or_else(|| sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSControl>().map(|c| c.tag())))
@@ -541,8 +541,8 @@ pub(crate) fn perform(view: &EditorTextView, sender: Option<&AnyObject>) {
             }
         }
         DROP => forget(view),
-        LANGUAGE => toggle_language_in(&cx, &language(view).0),
-        STATUS => status_pressed(&cx, view),
+        LANGUAGE => toggle_language_in(cx, &language(view).0),
+        STATUS => status_pressed(cx, view),
         _ => {}
     }
 }
@@ -609,7 +609,7 @@ pub fn with_menu_items(mtm: MainThreadMarker, code_menu: Retained<NSMenuItem>) -
 /// Adds the switch of edit prediction to the status bar's `stack` of `view`.
 pub(crate) fn status_items(mtm: MainThreadMarker, view: &EditorTextView, stack: &objc2_app_kit::NSStackView) {
     shown::status_item(mtm, view, stack, STATUS);
-    refresh_status(&crate::state(), view);
+    refresh_status(view.cx(), view);
 }
 
 /// What the status bar of `view` says about edit prediction, and whether its button does something.

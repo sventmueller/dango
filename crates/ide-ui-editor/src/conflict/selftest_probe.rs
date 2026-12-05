@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `conflict.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 /// The message and informative text of the question before the text of `view` goes, and its buttons, each with the

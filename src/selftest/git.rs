@@ -26,8 +26,8 @@ use ide_ui_git::selftest as panel;
 
 const SCENARIO: &str = "git";
 const WAIT: Duration = Duration::from_secs(25);
-/// Long enough for every view to draw itself again in the other appearance, or for a sheet to slide in.
-const APPEARANCE_SETTLE: Duration = Duration::from_millis(500);
+/// How long a sheet may take to show and slide in.
+const SHEET_IN: Duration = Duration::from_secs(5);
 
 const README: &str = "README.md";
 const LIBRARY: &str = "src/lib.rs";
@@ -188,21 +188,44 @@ pub(super) fn pictures(root: PathBuf, name: &'static str, then: fn(PathBuf)) {
     let app = NSApplication::sharedApplication(mtm);
     let dark = NSAppearance::appearanceNamed(crate::util::constant!(objc2_app_kit::NSAppearanceNameDarkAqua));
     app.setAppearance(dark.as_deref());
-    super::helpers::after(APPEARANCE_SETTLE, move || {
+    drawn(&root.clone(), move || {
         if let Some(window) = window_of(&root).and_then(|c| c.window()) {
             snapshot(&window, &format!("{name}-dark"));
         }
         if let Some(mtm) = MainThreadMarker::new() {
             NSApplication::sharedApplication(mtm).setAppearance(None);
         }
-        super::helpers::after(APPEARANCE_SETTLE, move || then(root));
+        drawn(&root.clone(), move || then(root));
     });
 }
 
-/// `pictures` once the sheet on the window of `root` has slid in; macOS 27 draws a sheet into its window, and a
-/// capture of the sheet's own window comes out blank.
+/// Runs `then` once the window of `root` drew itself as it stands, or at once when it is gone.
+fn drawn(root: &Path, then: impl FnOnce() + 'static) {
+    match window_of(root).and_then(|c| c.window()) {
+        Some(window) => super::helpers::wait_drawn(&window, then),
+        None => then(),
+    }
+}
+
+/// `pictures` once the sheet on the window of `root` has slid in, its frame unmoved between two looks; macOS 27 draws
+/// a sheet into its window, and a capture of the sheet's own window comes out blank.
 pub(super) fn sheet_pictures(root: PathBuf, name: &'static str, then: fn(PathBuf)) {
-    super::helpers::after(APPEARANCE_SETTLE, move || pictures(root, name, then));
+    let probe = root.clone();
+    let last = std::cell::Cell::new(None);
+    let still = move || {
+        let frame = window_of(&probe)
+            .and_then(|c| c.window())
+            .and_then(|w| w.attachedSheet())
+            .filter(|sheet| sheet.isVisible())
+            .map(|sheet| {
+                let f = sheet.frame();
+                [f.origin.x, f.origin.y, f.size.width, f.size.height]
+            });
+        frame.is_some() && last.replace(frame) == frame
+    };
+    super::helpers::wait_within(SHEET_IN, still, move |_| {
+        drawn(&root.clone(), move || pictures(root, name, then));
+    });
 }
 
 /// Ends the sheet on the window of `root` as a click on the button that gives `response` would, after typing `text`

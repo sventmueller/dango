@@ -88,7 +88,7 @@ fn opened(root: PathBuf) {
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| ready) else {
                 return give_up(SCENARIO, "the folder's factory reads the workflow file");
             };
-            cx.leitstand().command(&cx, &root, Command::ConfirmGates(hash));
+            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
             let probe = root.clone();
             wait_within(
                 SHORT,
@@ -118,7 +118,7 @@ fn start(root: PathBuf) {
         criteria: "- pause.txt says paused\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let probe = (root.clone(), id.clone());
@@ -165,7 +165,7 @@ fn sleep_and_wake(root: PathBuf, id: OrderId) {
         lock.requested && !lock.activity,
         format!("{lock:?}"),
     );
-    cx.leitstand().simulate_sleep(&cx, true);
+    cx.leitstand().simulate_sleep(&*cx, true);
     let probe = (root.clone(), id.clone());
     wait_within(
         SHORT,
@@ -180,7 +180,7 @@ fn sleep_and_wake(root: PathBuf, id: OrderId) {
                 state(&root, &id),
             );
             let cx = crate::context::app();
-            cx.leitstand().simulate_sleep(&cx, false);
+            cx.leitstand().simulate_sleep(&*cx, false);
             let probe = (root.clone(), id.clone());
             wait_within(
                 SHORT,
@@ -213,7 +213,7 @@ fn close_last_window(root: PathBuf, id: OrderId) {
     };
     let cx = crate::context::app();
     let name = tf("Auftrag „{}“", &[TITLE]);
-    let named = cx.leitstand().would_pause(&cx, &controller);
+    let named = crate::leitstand::would_pause(&cx, &controller);
     check(
         "closing the folder's last window would pause the order in its gate, though no session works",
         named.contains(&name) && crate::quit::running(&cx).contains(&name),

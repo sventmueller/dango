@@ -74,7 +74,7 @@ pub(crate) fn styled(font: CFRetained<CTFont>, typography: &Typography, bold: bo
             })
             .collect();
         let settings: Vec<&CFDictionary<CFString, CFType>> = settings.iter().map(|s| &**s).collect();
-        // SAFETY: As above.
+        // SAFETY: Core Text exports its attribute names when it loads and never changes them.
         keys.push(unsafe { kCTFontFeatureSettingsAttribute });
         features = Some(CFArray::from_objects(&settings));
     }
@@ -86,7 +86,7 @@ pub(crate) fn styled(font: CFRetained<CTFont>, typography: &Typography, bold: bo
         let amounts: Vec<CFRetained<CFNumber>> = variations.iter().map(|(_, v)| CFNumber::new_f64(*v)).collect();
         let axes: Vec<&CFNumber> = axes.iter().map(|a| &**a).collect();
         let amounts: Vec<&CFNumber> = amounts.iter().map(|a| &**a).collect();
-        // SAFETY: As above.
+        // SAFETY: Core Text exports its attribute names when it loads and never changes them.
         keys.push(unsafe { kCTFontVariationAttribute });
         variation = Some(CFDictionary::from_slices(&axes, &amounts));
     }
@@ -132,11 +132,11 @@ pub(crate) fn shape(font: &CTFont, text: &str, advance: f64) -> Option<Vec<Shape
     let attributes = CFDictionary::<CFString, CFType>::from_slices(&[font_key], &[&**font]);
     // SAFETY: The string and attributes are valid for the call.
     let attributed = unsafe { CFAttributedString::new(None, Some(&string), Some(attributes.as_opaque())) }?;
-    // SAFETY: As above.
+    // SAFETY: The attributed string is a valid, live Core Foundation object for the call.
     let line = unsafe { CTLine::with_attributed_string(&attributed) };
     // SAFETY: A line's glyph runs are an array of `CTRun`.
     let runs = unsafe { line.glyph_runs() };
-    // SAFETY: As above.
+    // SAFETY: Core Text documents the glyph runs of a line as an array of `CTRun`, which this cast names.
     let runs: &CFArray<CTRun> = unsafe { runs.cast_unchecked() };
     let mut shaped = Vec::with_capacity(units.len());
     for run in runs {

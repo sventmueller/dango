@@ -314,6 +314,7 @@ fn long_source(root: &Path) -> Source {
 fn tick(number: u64, exports: Rc<Exports>) {
     if export_seen::running(number) {
         exports.ticks.set(exports.ticks.get() + 1);
+        // A sampling rhythm, not a wait: each timer that fires in time is a turn the main thread took meanwhile.
         helpers::after(TICK, move || tick(number, exports));
     }
 }

@@ -1,27 +1,22 @@
-//! The self-test's hooks of `mod.rs`.
+//! The self-test's hooks of `containers_panel.rs`.
 
-use super::*;
+use objc2::rc::Retained;
+
+pub(crate) use ide_ui_containers::{ContainersPanel, Reach};
+
+use crate::window::WindowController;
 
 /// The panel of `controller`'s window, for the self-test.
 pub(crate) fn panel_of(controller: &WindowController) -> Option<Retained<ContainersPanel>> {
-    of(controller)
+    ide_ui_containers::panel_of(controller.context().containers(), controller.handle())
 }
 
 /// Does the command titled `title`, for the self-test; whether there is one.
 pub(crate) fn perform_titled(controller: &WindowController, title: &str) -> bool {
-    match COMMANDS.iter().find(|c| c.title() == title) {
-        Some(command) => {
-            perform(controller, command.tag());
-            true
-        }
-        None => false,
-    }
+    ide_ui_containers::perform_titled(controller.context().containers(), controller.handle(), title)
 }
 
 /// Whether the Containers menu's item titled `title` is enabled in `controller`'s window, for the self-test.
 pub(crate) fn enabled(controller: &WindowController, title: &str) -> bool {
-    COMMANDS
-        .iter()
-        .find(|c| c.title() == title)
-        .is_some_and(|c| validate(controller, &command_item(controller.mtm(), *c)))
+    ide_ui_containers::enabled(controller.context().containers(), controller.handle(), title)
 }

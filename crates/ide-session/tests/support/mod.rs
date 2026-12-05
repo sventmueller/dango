@@ -1,7 +1,7 @@
 //! What the driver's tests share: a registry whose hop to the main thread is a channel the test thread empties, the
 //! signals each subscriber was handed, and the stand-ins of the agents.
 
-#![allow(dead_code, reason = "each test file uses its own part")]
+#![expect(dead_code, reason = "each test file uses its own part")]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

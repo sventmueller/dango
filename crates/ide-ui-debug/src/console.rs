@@ -14,7 +14,7 @@ use objc2_app_kit::{
     NSAccessibility, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView,
     NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSAttributedString, NSDictionary, NSPoint, NSRange, NSRect, NSSize, NSString};
+use objc2_foundation::{NSAttributedString, NSDictionary, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::model::console::Console;
@@ -239,7 +239,7 @@ fn views(
     Retained<NSTextField>,
     Retained<NSTextField>,
 ) {
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+    let frame = ide_ui_common::style::START_FRAME;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
     scroll.setAutohidesScrollers(true);

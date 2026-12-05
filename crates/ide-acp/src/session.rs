@@ -18,9 +18,8 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest, Responder};
 use futures::channel::oneshot;
-use ide_agent_core::{AgentSession, Core, SendFailure, SessionState};
+use ide_agent_core::{AgentError, AgentSession, Core, SessionState};
 use ide_core::LockIgnoringPoison;
-use ide_core::explain::Explain;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -30,11 +29,13 @@ use crate::launch::Launch;
 use crate::mapping::Mapper;
 use crate::prompt;
 
+mod aside;
 mod ending;
-mod extras;
 #[cfg(feature = "fuzzing")]
 #[doc(hidden)]
 pub mod fuzzing;
+mod handover;
+mod sign_out;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
 const EXIT_GRACE: Duration = Duration::from_secs(1);
@@ -173,6 +174,16 @@ impl ide_agent_core::Failure for SessionError {
             _ => FailureKind::Other,
         }
     }
+
+    fn error_kind(&self) -> ide_agent_core::ErrorKind {
+        use ide_agent_core::ErrorKind;
+        match self {
+            SessionError::Closed => ErrorKind::Closed,
+            SessionError::Timeout(_) => ErrorKind::Timeout,
+            SessionError::Agent(_) => ErrorKind::Refused,
+            _ => ErrorKind::Failed,
+        }
+    }
 }
 
 impl From<ide_agent_core::StartError> for SessionError {
@@ -214,7 +225,7 @@ struct State {
     session: Option<acp::SessionId>,
     asks: HashMap<String, Ask>,
     /// The fork answering a question beside the conversation, while it does.
-    side: Option<extras::Side>,
+    side: Option<aside::Side>,
 }
 
 impl SessionState for State {
@@ -660,22 +671,14 @@ impl Session {
 }
 
 impl AgentSession for Session {
-    fn thread(&self) -> Arc<Thread> {
-        self.shared.core.snapshot()
-    }
+    ide_agent_core::core_calls!(shared.core, settings);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().session.is_some()
     }
 
-    fn is_ended(&self) -> bool {
-        self.shared.core.is_ended()
-    }
-
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.send(message)
-            .map(|()| None)
-            .map_err(|e| SendFailure::Failed(e.explain()))
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.send(message).map(|()| None).map_err(|e| AgentError::explained(&e))
     }
 
     /// Asks the agent to stop the turn; open permission requests are withdrawn.
@@ -684,7 +687,11 @@ impl AgentSession for Session {
             return;
         };
         self.shared.withdraw_asks();
-        let _ = connection.send_notification(acp::CancelNotification::new(session));
+        if let Err(error) = connection.send_notification(acp::CancelNotification::new(session))
+            && !self.shared.core.is_stopping()
+        {
+            self.shared.core.fail(SessionError::Agent(error.message));
+        }
     }
 
     /// Ends the session: the connection closes, then the supervisor stops the process after `grace`.
@@ -696,20 +703,12 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
-    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
-        self.answer(request, choice).map_err(|e| e.explain())
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
+        self.answer(request, choice).map_err(|e| AgentError::explained(&e))
     }
 
     fn settings(&self) -> Option<Capabilities> {
         Some(self.capabilities())
-    }
-
-    fn set_mode(&self, mode: &str) -> Result<(), String> {
-        Session::set_mode(self, mode).map_err(|e| e.explain())
-    }
-
-    fn set_option(&self, option: &str, value: &str) -> Result<(), String> {
-        Session::set_option(self, option, value).map_err(|e| e.explain())
     }
 }
 
@@ -808,7 +807,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
     let meta = launch.session_meta.as_ref().and_then(|m| m.as_object().cloned());
     let (can_load, servers) = {
         let state = shared.core.state();
-        let servers = extras::handover(launch.handed_servers(), &state.caps, &launch.env, &launch.cwd);
+        let servers = handover::handover(launch.handed_servers(), &state.caps, &launch.env, &launch.cwd);
         (state.caps.load_session, servers)
     };
     let opened = match launch.resume.clone().filter(|_| can_load) {

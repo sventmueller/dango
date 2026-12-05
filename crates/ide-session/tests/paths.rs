@@ -2,7 +2,7 @@
 //! `claude`: every kind of turn end, requests answered by the user, a schema for Codex's answer, a lost completion
 //! event of OpenCode (C62), and an ACP agent that cannot start in an untrusted workspace.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 

@@ -2,13 +2,14 @@
 //! every kind of event, permissions, forms, cancelling, steering, a crash, a failed turn, resuming, the version gate,
 //! the settings and the management calls; every request the client sends is checked against the schema.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ide_agent_core::testing::{message, wait};
 use ide_opencode::test_server::{COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION};
 use ide_opencode::{
     AgentSession, Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError,
@@ -20,7 +21,7 @@ use ide_thread::{
     TodoStatus, ToolOutput, ToolStatus, ToolView,
 };
 use serde_json::json;
-use support::run::{Events, Run, folder, idle, kinds, launch, message, ready, start, wait};
+use support::run::{Events, Run, folder, idle, kinds, launch, ready, start};
 
 fn pending_request(session: &Session) -> Option<String> {
     session.with_thread(|t| {
@@ -380,7 +381,7 @@ fn failure(scenario: &str, name: &str, resume: Option<&str>) -> Run {
         assert!(
             Instant::now() < deadline,
             "{scenario}: no failure in {:?}, sent {:?}",
-            run.events.0.lock().unwrap(),
+            *run.events.lock(),
             run.routes()
         );
         std::thread::sleep(Duration::from_millis(20));
@@ -537,8 +538,8 @@ fn a_version_read_before_the_start_is_not_read_again() {
 fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
     let (launch, _log) = launch("basic", "events-panic");
     let supervisor = Supervisor::new();
-    let events = Arc::new(Events::default());
-    let heard = events.clone();
+    let events = Events::new();
+    let heard = events.sink();
     let panicked = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let once = panicked.clone();
     let thread = Thread::new(ThreadId::from("t"), ide_opencode::AGENT, launch.cwd.clone());
@@ -547,7 +548,7 @@ fn a_panic_of_the_one_who_hears_costs_that_event_not_the_session() {
         if reading && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
             panic!("in what the event stream hands on");
         }
-        heard.0.lock().unwrap().push(e);
+        heard(e);
     })
     .unwrap();
     wait("an open session", || session.is_ready());

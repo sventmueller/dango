@@ -259,7 +259,7 @@ impl AgentTab {
     /// Bookmarks the session in the agents panel, or takes its bookmark away.
     pub fn toggle_bookmark(&self) {
         let on = self.state.borrow_mut().toggle_bookmark();
-        let state = crate::host::state();
+        let Some(state) = self.agents() else { return };
         crate::agent_panel::set_bookmarked(&state, &self.thread_id, on);
         self.refresh_in(&state);
         if let Some(controller) = self.controller() {
@@ -289,7 +289,7 @@ impl AgentTab {
         self.state.borrow_mut().set_custom_title(name.to_string());
         crate::agent_panel::rename(&self.thread_id, name);
         self.persist();
-        let state = crate::host::state();
+        let Some(state) = self.agents() else { return };
         self.refresh_in(&state);
         if let Some(controller) = self.controller() {
             super::changed(&state, &controller);
@@ -320,7 +320,9 @@ impl AgentTab {
     /// Opens the activity view of `part` of the session below `anchor`, else below the head's button for it.
     pub fn show_work(&self, part: Part, anchor: Option<&NSView>) {
         let fallback = ui::view(self.header.work_button(part));
-        crate::activity::show(self.key, part, anchor.unwrap_or(&fallback));
+        if let Some(tabs) = self.agents() {
+            crate::activity::show(&tabs, self.key, part, anchor.unwrap_or(&fallback));
+        }
     }
 
     /// Whether the list of `part` has anything to show, as its button in the head says.

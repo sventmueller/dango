@@ -16,9 +16,6 @@ use super::{check, finish, give_up, give_up_saying, helpers, skip, snapshot};
 use crate::editor::{self, EditorTextView};
 use crate::window::{self, WindowController};
 
-/// A turn of the run loop after the undo and redo of the quick fix, so that typing the call starts an undo step of
-/// its own; there is no state to wait for.
-const UNDO_TURN: Duration = Duration::from_millis(300);
 /// The longest the server may take to start, to index the project or to settle before a request.
 const WAIT: Duration = Duration::from_secs(180);
 /// The longest an answer may take once the server settled.
@@ -313,7 +310,7 @@ fn listed(ok: bool, took: Duration) {
                 check("one undo takes the quick fix back", undone, "");
             }
             picture(&format!("{}-fixed", case().scenario));
-            helpers::after(UNDO_TURN, call);
+            helpers::next_turn(call);
         },
     );
 }

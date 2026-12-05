@@ -19,6 +19,16 @@ mod fold;
 mod prompt;
 mod styled;
 
+/// After a panic halfway through changing the screen, the selection and the search's matches may name cells that no
+/// longer hold what they did, and a synchronized update may never end; they go.
+impl crate::fair::Repair for Own {
+    fn repair(&mut self) {
+        self.selection = None;
+        self.search = None;
+        self.sync_since = None;
+    }
+}
+
 /// The own core with what the session adds around it.
 #[derive(Debug)]
 pub(crate) struct Own {
@@ -477,6 +487,23 @@ mod tests {
         let cells = &snapshot.rows[0];
         assert_eq!((cells[0].ch, cells[0].zero_width.len()), (' ', 0));
         assert_eq!((cells[1].ch, cells[1].zero_width.clone()), ('e', vec!['\u{301}']));
+    }
+
+    #[test]
+    fn a_screen_a_panic_left_halfway_forgets_what_pointed_into_it() {
+        let screen = crate::fair::FairMutex::new(Own::new(Terminal::new(Size { columns: 10, lines: 2 }, 0)));
+        std::thread::scope(|scope| {
+            let halfway = scope.spawn(|| {
+                let mut own = screen.lock();
+                own.sync_since = Some(std::time::Instant::now());
+                own.hide_prompt = true;
+                panic!("halfway through a batch");
+            });
+            assert!(halfway.join().is_err());
+        });
+        let own = screen.lock();
+        assert_eq!(own.sync_since, None);
+        assert!(own.hide_prompt, "what does not point into the screen stays");
     }
 
     #[test]

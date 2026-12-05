@@ -9,19 +9,36 @@ use ide_thread::{Answer, Capabilities, PermissionRequest, Thread, UserMessage};
 use serde_json::Value;
 
 use crate::answer::{Choice, PermissionAnswer, PlanAnswer};
+use crate::error::AgentError;
 
-/// Why a prompt did not go out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SendFailure {
-    /// The session still starts the turn before, whose end already showed; the prompt goes out a moment later.
-    Busy,
-    /// The path refused it, in its own words.
-    Failed(String),
-}
+/// Hears how a call that goes on in the background ended, on another thread.
+pub type Done = Box<dyn FnOnce(Result<(), AgentError>) + Send>;
 
-/// What a path says it cannot do.
-pub fn unsupported(what: &str) -> String {
-    format!("this agent takes no {what}")
+/// The calls of [`AgentSession`] every path built on a [`Core`](crate::Core) answers alike, written into its
+/// `impl AgentSession`: the thread and its end from the core at the field path given, and with `settings`, the mode
+/// and setting switches of the session's own `set_mode` and `set_option`, whose error is a [`Failure`](crate::Failure).
+#[macro_export]
+macro_rules! core_calls {
+    ($($core:ident).+) => {
+        fn thread(&self) -> ::std::sync::Arc<::ide_thread::Thread> {
+            self.$($core).+.snapshot()
+        }
+
+        fn is_ended(&self) -> bool {
+            self.$($core).+.is_ended()
+        }
+    };
+    ($($core:ident).+, settings) => {
+        $crate::core_calls!($($core).+);
+
+        fn set_mode(&self, mode: &str) -> ::std::result::Result<(), $crate::AgentError> {
+            Self::set_mode(self, mode).map_err(|e| $crate::AgentError::explained(&e))
+        }
+
+        fn set_option(&self, option: &str, value: &str) -> ::std::result::Result<(), $crate::AgentError> {
+            Self::set_option(self, option, value).map_err(|e| $crate::AgentError::explained(&e))
+        }
+    };
 }
 
 /// A running session on one of the paths: send, stop, answer, read the thread. Clones of a session share it; the
@@ -44,7 +61,7 @@ pub trait AgentSession: Any {
 
     /// Sends `message`: it starts a turn, or goes into the one that runs where the path can; the agent's id for the
     /// message, where the path gives one.
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure>;
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError>;
 
     /// Whether a prompt can carry a schema for its answer (C63).
     fn takes_schema(&self) -> bool {
@@ -52,11 +69,11 @@ pub trait AgentSession: Any {
     }
 
     /// Starts a turn with `message` whose final answer follows the JSON schema `schema`.
-    fn submit_with_schema(&self, _message: UserMessage, _schema: Value) -> Result<(), SendFailure> {
-        Err(SendFailure::Failed(unsupported("schema for its answer")))
+    fn submit_with_schema(&self, _message: UserMessage, _schema: Value) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("schema for its answer"))
     }
 
-    /// Stops the running turn; background work goes on.
+    /// Stops the running turn; background work goes on. Where the agent refuses, the session tells it as a failure.
     fn cancel(&self);
 
     /// Ends the session and its process, which gets `grace` to end on its own before the supervisor's signals.
@@ -64,34 +81,36 @@ pub trait AgentSession: Any {
 
     /// Answers the permission request `request`; a path that only takes one of the request's options takes
     /// allowing once or refusing.
-    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), String> {
+    fn answer_permission(&self, request: &PermissionRequest, answer: PermissionAnswer) -> Result<(), AgentError> {
         let choice = answer.choice(request)?;
         self.answer_option(&request.request_id, choice)
     }
 
     /// Answers the request `request` with one of its options, or dismisses it.
-    fn answer_option(&self, _request: &str, _choice: Choice) -> Result<(), String> {
-        Err(unsupported("answer by the request's options"))
+    fn answer_option(&self, _request: &str, _choice: Choice) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("answer by the request's options"))
     }
 
     /// Answers the questions of `request`.
-    fn answer_questions(&self, _request: &str, _answers: Vec<Answer>) -> Result<(), String> {
-        Err(unsupported("answers to questions"))
+    fn answer_questions(&self, _request: &str, _answers: Vec<Answer>) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("answers to questions"))
     }
 
     /// Answers the plan `request`.
-    fn answer_plan(&self, _request: &str, _answer: PlanAnswer) -> Result<(), String> {
-        Err(unsupported("plans"))
+    fn answer_plan(&self, _request: &str, _answer: PlanAnswer) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("plans"))
     }
 
-    /// Stops the background task or subagent `task`; false where the path cannot.
+    /// Stops the background task or subagent `task`; false where the path cannot or the task or session has ended.
+    /// Where the agent refuses later, the session tells it as a failure.
     fn stop_task(&self, _task: &str) -> bool {
         false
     }
 
-    /// Switches the model of the running session, where the path can do that without starting again.
-    fn set_model(&self, _model: &str) -> Result<(), String> {
-        Err(unsupported("switch of the model"))
+    /// Switches the model of the running session, where the path can do that without starting again. Where the
+    /// agent refuses later, the session tells it as a failure.
+    fn set_model(&self, _model: &str) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("switch of the model"))
     }
 
     /// The modes and settings the session lets the user choose, as an ACP agent's; `None` where the path has its
@@ -101,18 +120,18 @@ pub trait AgentSession: Any {
     }
 
     /// Switches the session to the mode `mode` of its settings.
-    fn set_mode(&self, _mode: &str) -> Result<(), String> {
-        Err(unsupported("modes"))
+    fn set_mode(&self, _mode: &str) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("modes"))
     }
 
     /// Sets the setting `option` of its settings to `value`.
-    fn set_option(&self, _option: &str, _value: &str) -> Result<(), String> {
-        Err(unsupported("settings"))
+    fn set_option(&self, _option: &str, _value: &str) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("settings"))
     }
 
     /// Reads messages, waiting requests and usage from the agent again and hands the outcome to `done` on another
     /// thread; false where the path's stream cannot break off.
-    fn resync(&self, _done: Box<dyn FnOnce(Result<(), String>) + Send>) -> bool {
+    fn resync(&self, _done: Done) -> bool {
         false
     }
 }
@@ -124,6 +143,7 @@ mod tests {
     use ide_thread::{PermissionOption, RequestState, ThreadId};
 
     use super::*;
+    use crate::error::ErrorKind;
 
     /// A path that offers only the calls every session must take, and takes answers by option.
     struct Plain {
@@ -141,12 +161,12 @@ mod tests {
         fn is_ended(&self) -> bool {
             false
         }
-        fn submit(&self, _message: UserMessage) -> Result<Option<String>, SendFailure> {
+        fn submit(&self, _message: UserMessage) -> Result<Option<String>, AgentError> {
             Ok(None)
         }
         fn cancel(&self) {}
         fn stop(&self, _grace: Duration) {}
-        fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
+        fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
             self.options
                 .lock()
                 .expect("the answers")
@@ -168,8 +188,8 @@ mod tests {
         fn is_ended(&self) -> bool {
             true
         }
-        fn submit(&self, _message: UserMessage) -> Result<Option<String>, SendFailure> {
-            Err(SendFailure::Busy)
+        fn submit(&self, _message: UserMessage) -> Result<Option<String>, AgentError> {
+            Err(AgentError::new(ErrorKind::Busy, "busy"))
         }
         fn cancel(&self) {}
         fn stop(&self, _grace: Duration) {}
@@ -234,32 +254,37 @@ mod tests {
         assert!(!session.is_ready() && session.is_ended());
         assert_eq!(
             session.submit_with_schema(UserMessage::default(), Value::Null),
-            Err(SendFailure::Failed(unsupported("schema for its answer")))
+            Err(AgentError::unsupported("schema for its answer"))
         );
         assert_eq!(
             session.answer_permission(&request(vec![PermissionOption::AllowOnce]), PermissionAnswer::allow()),
-            Err(unsupported("answer by the request's options"))
+            Err(AgentError::unsupported("answer by the request's options"))
         );
         assert_eq!(
             session.answer_questions("q1", Vec::new()),
-            Err(unsupported("answers to questions"))
+            Err(AgentError::unsupported("answers to questions"))
         );
         assert_eq!(
             session.answer_plan("p1", PlanAnswer::Approve),
-            Err(unsupported("plans"))
+            Err(AgentError::unsupported("plans"))
         );
         assert!(!session.stop_task("task-1"));
-        assert_eq!(session.set_model("opus"), Err(unsupported("switch of the model")));
+        assert_eq!(
+            session.set_model("opus"),
+            Err(AgentError::unsupported("switch of the model"))
+        );
         assert_eq!(session.settings(), None);
-        assert_eq!(session.set_mode("plan"), Err(unsupported("modes")));
-        assert_eq!(session.set_option("effort", "high"), Err(unsupported("settings")));
+        assert_eq!(session.set_mode("plan"), Err(AgentError::unsupported("modes")));
+        assert_eq!(
+            session.set_option("effort", "high"),
+            Err(AgentError::unsupported("settings"))
+        );
         assert!(
             !session.resync(Box::new(|_| {})),
             "a stream that cannot break off has nothing to read again"
         );
-        assert_eq!(session.submit(UserMessage::default()), Err(SendFailure::Busy));
+        assert!(session.submit(UserMessage::default()).is_err_and(|e| e.is_busy()));
         session.cancel();
         session.stop(Duration::ZERO);
-        assert_eq!(unsupported("modes"), "this agent takes no modes");
     }
 }

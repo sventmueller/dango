@@ -14,7 +14,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
 
 use super::opening::opened;
-use super::{EditorTextView, conflict};
+use super::{EditorTextView, State, conflict};
 use crate::host::Then;
 
 /// How long the main thread waits for a read, a frame at 120 Hz: an answer within it opens the tab at once, as
@@ -71,10 +71,9 @@ impl Reads {
 
 /// Reads `path` on the disk lane and opens its tab: now if the read is quick, else once it is done. A second open
 /// while the read runs starts no second one, so the file still gets one document (E24).
-pub(super) fn open(workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
+pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
     let window = workspace.id();
-    let state = crate::state();
-    let reads = &state.editor().reads;
+    let reads = &cx.editor().reads;
     if reads.is_running(window, path) {
         return;
     }
@@ -104,11 +103,12 @@ fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Documen
     let Some(workspace) = Workspace::open(window) else {
         return;
     };
-    let waiting = crate::state().editor().reads.finish(window, path);
+    let cx = crate::state();
+    let waiting = cx.editor().reads.finish(window, path);
     if !workspace.select_tab(&path.to_string_lossy()) {
         opened(&workspace, path, document, font_size, preview);
     }
-    if let Some(view) = editor_in(&workspace, path) {
+    if let Some(view) = editor_in(&cx, &workspace, path) {
         for then in waiting {
             then(&view);
         }
@@ -120,16 +120,16 @@ pub(crate) fn with_opened(workspace: &Workspace, path: &Path, then: impl FnOnce(
     let Err(then) = crate::host::host().when_restored(workspace.id(), path, Box::new(then)) else {
         return;
     };
-    let state = crate::state();
-    if let Err(then) = state.editor().reads.wait(workspace.id(), path, then)
-        && let Some(view) = editor_in(workspace, path)
+    let cx = crate::state();
+    if let Err(then) = cx.editor().reads.wait(workspace.id(), path, then)
+        && let Some(view) = editor_in(&cx, workspace, path)
     {
         then(&view);
     }
 }
 
-fn editor_in(workspace: &Workspace, path: &Path) -> Option<Retained<EditorTextView>> {
-    super::editors_in(workspace)
+fn editor_in(cx: &State, workspace: &Workspace, path: &Path) -> Option<Retained<EditorTextView>> {
+    super::editors_in(cx, workspace)
         .into_iter()
         .find(|v| v.document().path() == Some(path))
 }

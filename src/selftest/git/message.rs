@@ -366,28 +366,28 @@ fn secret_found(root: PathBuf, ok: bool) {
         let Some(mtm) = objc2::MainThreadMarker::new() else {
             return;
         };
-        crate::settings::show_agent(mtm);
+        ide_ui_settings::selftest::show_agent(mtm);
         wait_on(
             root.clone(),
-            |_| crate::settings::commit_message_selftest::allowed().is_some(),
+            |_| ide_ui_settings::selftest::commit_message_selftest::allowed().is_some(),
             revoke,
         );
     });
 }
 
 fn revoke(root: PathBuf, ok: bool) {
-    let allowed = crate::settings::commit_message_selftest::allowed();
+    let allowed = ide_ui_settings::selftest::commit_message_selftest::allowed();
     check(
         "the settings name the provider the user allowed and can take it back",
         ok && allowed.as_ref().is_some_and(|(text, on)| text.contains("Stub") && *on),
         format!("{allowed:?}"),
     );
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         snapshot(&window, "git-message-settings");
         window.close();
     }
-    crate::settings::commit_message_selftest::revoke();
-    let after_revoke = crate::settings::commit_message_selftest::allowed();
+    ide_ui_settings::selftest::commit_message_selftest::revoke();
+    let after_revoke = ide_ui_settings::selftest::commit_message_selftest::allowed();
     check(
         "taking the consent back leaves no provider allowed",
         after_revoke.is_some_and(|(_, on)| !on) && Settings::load_user().get(&CONSENT).is_empty(),

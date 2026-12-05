@@ -405,14 +405,13 @@ fn opened_match(root: PathBuf, opened: bool) {
         editor.setSelectedRange(objc2_foundation::NSRange::new(end, 0));
         crate::editor::type_text(&editor, "// needle, not saved yet\n");
     }
-    helpers::after(std::time::Duration::from_millis(750), move || {
-        check(
-            "editing while search is hidden defers the refresh",
-            seen(&root).is_some_and(|seen| {
-                seen.settled && seen.files.iter().any(|(path, n)| path == "src/main.rs" && *n == 3)
-            }),
-            "",
-        );
+    let watched = root.clone();
+    let deferred = move || {
+        seen(&watched)
+            .is_some_and(|seen| seen.settled && seen.files.iter().any(|(path, n)| path == "src/main.rs" && *n == 3))
+    };
+    helpers::stays(std::time::Duration::from_millis(750), deferred, move |deferred| {
+        check("editing while search is hidden defers the refresh", deferred, "");
         if let Some(controller) = window_of(&root) {
             controller.show_search();
         }

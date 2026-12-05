@@ -1,6 +1,6 @@
 //! What the self-test reads from and does with the parts of `lib.rs`, kept out of its production code.
 
-#[allow(
+#[expect(
     unused_imports,
     reason = "the parts moved here use only some of their module's names"
 )]

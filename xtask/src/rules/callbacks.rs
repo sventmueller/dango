@@ -1,6 +1,7 @@
 //! The rules on the app's AppKit code that read single calls: no `mem::forget`, the body of every block the system
 //! calls is a `guarded(..)` (or `contained(..)`) call, alone or before the constant the block returns, so that a panic
-//! cannot unwind through the system's frames, and sizes come from `ide_ui_common::style`, not from literals.
+//! cannot unwind through the system's frames, and sizes and the views' starting frame come from
+//! `ide_ui_common::style`, not from literals.
 
 use syn::{Expr, Stmt};
 
@@ -13,12 +14,16 @@ const BLOCKS: [&str; 2] = ["RcBlock", "StackBlock"];
 const GUARDS: [&str; 2] = ["guarded", "contained"];
 
 /// The calls whose first argument is a size, by the end of their name.
-const SIZED: [&str; 4] = [
+const SIZED: [&str; 5] = [
     "FontOfSize",
     "FontOfSize_weight",
     "setSpacing",
     "setCustomSpacing_afterView",
+    "setPreferredMaxLayoutWidth",
 ];
+
+/// The size of `style::START_FRAME`, which a view starts with before it is laid out.
+const START_SIZE: (f64, f64) = (600.0, 400.0);
 
 /// The problems the hooks find.
 #[derive(Default)]
@@ -52,6 +57,12 @@ impl Hooks for Callbacks {
                     }
                     if let Some(name) = resolved.last() {
                         self.sized(cx, name, call.args.first(), line(path.path.segments[0].ident.span()));
+                    }
+                    if let [.., kind, new] = resolved.as_slice()
+                        && kind == "NSSize"
+                        && new == "new"
+                    {
+                        self.start_size(cx, call, line(path.path.segments[0].ident.span()));
                     }
                 }
             }
@@ -99,6 +110,16 @@ impl Callbacks {
             ));
         }
     }
+
+    fn start_size(&mut self, cx: &Cx, call: &syn::ExprCall, at: usize) {
+        let relative = &cx.source.relative;
+        let size: Vec<Option<f64>> = call.args.iter().map(number).collect();
+        if !relative.ends_with("/style.rs") && size == [Some(START_SIZE.0), Some(START_SIZE.1)] {
+            self.problems.push(format!(
+                "{relative}:{at}: a literal starting frame; take ide_ui_common::style::START_FRAME"
+            ));
+        }
+    }
 }
 
 /// Whether the closure body `body` is a call of a guard, or a block of nothing but one, perhaps followed by the
@@ -125,6 +146,20 @@ fn is_guarded(cx: &Cx, body: &Expr) -> bool {
             _ => false,
         },
         expr => is_guard(expr),
+    }
+}
+
+/// The value of `expr` when it is a number literal.
+fn number(expr: &Expr) -> Option<f64> {
+    match expr {
+        Expr::Lit(lit) => match &lit.lit {
+            syn::Lit::Int(int) => int.base10_parse().ok(),
+            syn::Lit::Float(float) => float.base10_parse().ok(),
+            _ => None,
+        },
+        Expr::Cast(cast) => number(&cast.expr),
+        Expr::Paren(paren) => number(&paren.expr),
+        _ => None,
     }
 }
 
@@ -215,6 +250,22 @@ mod tests {
             problems(
                 "crates/ide-ui-common/src/style.rs",
                 "fn f() { NSFont::systemFontOfSize(13.0); }"
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn literal_wrap_widths_and_starting_frames_are_found_outside_style() {
+        let code = "fn f() {\n    label.setPreferredMaxLayoutWidth(200.0);\n    \
+                    label.setPreferredMaxLayoutWidth(WIDTH);\n    \
+                    let a = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));\n    \
+                    let b = NSSize::new(600.0, 24.0);\n}\n";
+        assert_eq!(lines(&problems("src/a.rs", code)), ["src/a.rs:2", "src/a.rs:4"]);
+        assert!(
+            problems(
+                "crates/ide-ui-common/src/style.rs",
+                "const F: NSRect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));"
             )
             .is_empty()
         );

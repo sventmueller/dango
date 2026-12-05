@@ -15,7 +15,7 @@ mod coverage;
 mod deploy;
 mod deps;
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
+#[expect(unsafe_code, reason = "CoreGraphics' virtual displays and display configuration")]
 mod displays;
 mod focus;
 mod fuzz;

@@ -1,5 +1,9 @@
-## Welkom
-- De welkomstpagina van een werkruimte lijkt nu op die zonder map: bovenaan het Dango-symbool en de naam van de werkruimte, daaronder ‘Aan de slag’ en ‘Verdergaan’. De pagina is één blok met een vaste breedte, midden in het venster, zodat symbool en titel op hun plek blijven hoe lang de vermelde sessies ook zijn; een lange titel wordt ingekort en houdt zijn agent en leeftijd ernaast.
+## Editor
+- Zeer grote bestanden openen met veel minder geheugen: een bestand van 100 MB neemt nu ongeveer 300 MB in beslag in plaats van meer dan 540 MB.
+- Bestanden met meer dan ongeveer 600.000 regels tonen al hun regels; tot nu toe bleef de editor verderop leeg en toonde een sprong naar het einde niets.
+- Typen in een lang bestand met een taalserver hapert niet meer: de editor kleurt het scherm alleen opnieuw in als de diagnoses van de server echt veranderen, niet na elke toetsaanslag.
+- Elke toetsaanslag kost minder, ook met veel diagnoses aan het regeleinde.
+- In een Python-bestand werkt inklappen direct na het openen, op basis van inspringing tot de structuur van het bestand is gelezen.
 
-## Terminal
-- In een terminal waarvan het invoerveld nog niet is verschenen, opent het aanvullingsmenu terwijl je typt bij de prompt.
+## Agents
+- Een Claude-sessie stoppen die nergens aan werkt, meldt geen fout meer.

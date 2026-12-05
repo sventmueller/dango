@@ -48,14 +48,18 @@ pub struct Dictation {
     pub button: Retained<NSView>,
     /// The line of the status bar.
     pub line: Retained<NSTextField>,
-    /// What the app keeps of it, which `Host::dictate_into` gets back.
+    /// What the app keeps of it, which `DictationHost::dictate_into` gets back.
     pub kept: Box<dyn std::any::Any>,
 }
 
-/// What the agent tabs need of the app beside the workspace, which they reach through `ide_ui_common::workspace_host`.
-pub trait Host {
+/// The agent tabs' state, which the app keeps.
+pub trait StateHost {
     /// The agent tabs' state in the running app.
     fn state(&self) -> Rc<crate::State>;
+}
+
+/// What a prompt takes from the workspace: its terminal, editor selection, files and the pages of its windows.
+pub trait ContextHost {
     /// The label and recent text of the terminal in view in `workspace`, else of the one opened last.
     fn recent_output(&self, workspace: WorkspaceId) -> Option<(String, String)>;
     /// The selection of the editor in view in `workspace`, else of any of its editors that has one: its file, first
@@ -67,25 +71,17 @@ pub trait Host {
     /// Looks for the files below the base path of `workspace` that match `query`, at most `limit`, off the main
     /// thread.
     fn query_files(&self, workspace: WorkspaceId, query: &str, limit: usize, answer: Box<dyn FnOnce(Vec<Hit>) + Send>);
-    /// Opens a terminal tab of `workspace` in `cwd`.
-    fn open_terminal(&self, workspace: WorkspaceId, cwd: &Path);
-    /// Keeps the permission rules Claude's settings in `cwd` gained, so the settings can show them.
-    fn remember_claude_rules(&self, cwd: &Path);
-    /// A session finished a turn in `cwd`, which may be a worktree whose changes the Git state reads then.
-    fn turn_ended(&self, workspace: WorkspaceId, cwd: &Path);
-    /// A tool of a session in `cwd` that may change files ended, such as an edit or a command.
-    fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path) {
-        let _ = (workspace, cwd);
+    /// The windows of the tabs of `workspace`, in which `@browser` looks for a page.
+    fn tab_windows(&self, workspace: WorkspaceId) -> Vec<Retained<NSWindow>> {
+        let _ = workspace;
+        Vec::new()
     }
+}
+
+/// Whether an agent may start in a folder, and the user's trust in it.
+pub trait TrustPolicyHost {
     /// The user trusts `workspace`, whose agent tab works in `folder`.
     fn trust(&self, workspace: WorkspaceId, folder: &Path);
-    /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
-    fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str);
-    /// What the user picked last for the agent with the id `agent`.
-    fn agent_choice(&self, agent: &str) -> AgentChoice;
-    /// Keeps `choice` as what the user picked last for the agent with the id `agent`.
-    fn remember_choice(&self, agent: &str, choice: AgentChoice);
-
     /// Whether an agent starts in a workspace the user does not trust, without the project's configuration (phase
     /// 15 G4); otherwise the tab offers the trust and starts nothing.
     fn starts_untrusted(&self) -> bool {
@@ -96,6 +92,14 @@ pub trait Host {
         let _ = folder;
         false
     }
+}
+
+/// What the app keeps of the agents: the user's picks, their models, MCP servers and permission rules.
+pub trait ChoicesHost {
+    /// What the user picked last for the agent with the id `agent`.
+    fn agent_choice(&self, agent: &str) -> AgentChoice;
+    /// Keeps `choice` as what the user picked last for the agent with the id `agent`.
+    fn remember_choice(&self, agent: &str, choice: AgentChoice);
     /// The models the agent with the id `agent` offers, as its CLI just named them, for the settings.
     fn learned_models(&self, agent: &str, models: &[ModelChoice]) {
         let _ = (agent, models);
@@ -104,11 +108,30 @@ pub trait Host {
     fn mcp_store(&self) -> Arc<dyn McpStore> {
         Arc::new(ide_session::manage::AppFile)
     }
-    /// The windows of the tabs of `workspace`, in which `@browser` looks for a page.
-    fn tab_windows(&self, workspace: WorkspaceId) -> Vec<Retained<NSWindow>> {
-        let _ = workspace;
-        Vec::new()
+    /// Keeps the permission rules Claude's settings in `cwd` gained, so the settings can show them.
+    fn remember_claude_rules(&self, cwd: &Path);
+}
+
+/// What the app hears of a session's work.
+pub trait SessionEventsHost {
+    /// A session finished a turn in `cwd`, which may be a worktree whose changes the Git state reads then.
+    fn turn_ended(&self, workspace: WorkspaceId, cwd: &Path);
+    /// A tool of a session in `cwd` that may change files ended, such as an edit or a command.
+    fn tool_ended(&self, workspace: WorkspaceId, cwd: &Path) {
+        let _ = (workspace, cwd);
     }
+    /// Tells the user who looks elsewhere that the tab `key` of `workspace` finished or waits, as a notification.
+    fn post_notice(&self, workspace: WorkspaceId, key: &str, title: &str, body: &str);
+    /// The open editor of `path` takes what changed on disk.
+    fn reread_file(&self, path: &Path) {
+        let _ = path;
+    }
+}
+
+/// The app's other views an agent tab opens or fills: a terminal, the Git and Agents panels, the settings.
+pub trait ViewsHost {
+    /// Opens a terminal tab of `workspace` in `cwd`.
+    fn open_terminal(&self, workspace: WorkspaceId, cwd: &Path);
     /// Shows the changes of `workspace` in its Git panel, for `/diff`.
     fn show_changes(&self, workspace: WorkspaceId) {
         let _ = workspace;
@@ -121,10 +144,10 @@ pub trait Host {
     fn show_agents_settings(&self, mtm: MainThreadMarker) {
         let _ = mtm;
     }
-    /// The open editor of `path` takes what changed on disk.
-    fn reread_file(&self, path: &Path) {
-        let _ = path;
-    }
+}
+
+/// Dictation into a composer, which not every app has.
+pub trait DictationHost {
     /// A microphone for a composer; none where the app has no dictation.
     fn dictation(&self, mtm: MainThreadMarker) -> Option<Dictation> {
         let _ = mtm;
@@ -140,29 +163,73 @@ pub trait Host {
         let _ = text;
         false
     }
+}
 
-    /// The diagnostics the language servers published below `root`, for the own agent (E6).
-    #[cfg(feature = "own-agent")]
+/// What the own agent (E6) needs of the app.
+#[cfg(feature = "own-agent")]
+pub trait OwnAgentHost {
+    /// The diagnostics the language servers published below `root`, for the own agent.
     fn agent_diagnostics(&self, root: &Path) -> Arc<dyn ide_agent::Diagnostics>;
     /// Shows the settings' pane of the own agent.
-    #[cfg(feature = "own-agent")]
     fn show_agent_settings(&self, mtm: MainThreadMarker);
+}
+
+/// What the own agent needs of an app built without it: nothing.
+#[cfg(not(feature = "own-agent"))]
+pub trait OwnAgentHost {}
+
+#[cfg(not(feature = "own-agent"))]
+impl<T: ?Sized> OwnAgentHost for T {}
+
+/// What the checkpoints (I6) need of the app: its git and the editors' unsaved texts.
+#[cfg(feature = "checkpoints")]
+pub trait CheckpointsHost {
     /// The app's one git, once the login shell's environment is known; waits for it, so worker threads only.
-    #[cfg(feature = "checkpoints")]
     fn git(&self) -> Option<ide_git::Git>;
     /// The server git runs on for `folder` when it is in a remote workspace's copy, so that its checkpoints are taken
     /// there (phase 16 stage 7a); `None` for a folder of this Mac. Main thread only.
-    #[cfg(feature = "checkpoints")]
     fn git_server(&self, folder: &Path) -> Option<Arc<dyn ide_git::Server>> {
         let _ = folder;
         None
     }
-    /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint (I6).
-    #[cfg(feature = "checkpoints")]
+    /// The texts of the editors with unsaved changes to files below `root`, for a checkpoint.
     fn unsaved_buffers(&self, root: &Path) -> Vec<(PathBuf, Vec<u8>)>;
     /// Gives the editors of `workspace` back the unsaved texts a restored checkpoint held, opening the files not open.
-    #[cfg(feature = "checkpoints")]
     fn take_back_buffers(&self, workspace: WorkspaceId, buffers: Vec<(PathBuf, Vec<u8>)>);
+}
+
+/// What the checkpoints need of an app built without them: nothing.
+#[cfg(not(feature = "checkpoints"))]
+pub trait CheckpointsHost {}
+
+#[cfg(not(feature = "checkpoints"))]
+impl<T: ?Sized> CheckpointsHost for T {}
+
+/// What the agent tabs need of the app beside the workspace, which they reach through `ide_ui_common::workspace_host`.
+pub trait Host:
+    StateHost
+    + ContextHost
+    + TrustPolicyHost
+    + ChoicesHost
+    + SessionEventsHost
+    + ViewsHost
+    + DictationHost
+    + OwnAgentHost
+    + CheckpointsHost
+{
+}
+
+impl<T> Host for T where
+    T: StateHost
+        + ContextHost
+        + TrustPolicyHost
+        + ChoicesHost
+        + SessionEventsHost
+        + ViewsHost
+        + DictationHost
+        + OwnAgentHost
+        + CheckpointsHost
+{
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
@@ -202,10 +269,13 @@ pub(crate) mod tests {
         }
     }
 
-    impl Host for Bare {
+    impl StateHost for Bare {
         fn state(&self) -> Rc<crate::State> {
             Rc::new(crate::State::default())
         }
+    }
+
+    impl ContextHost for Bare {
         fn recent_output(&self, workspace: WorkspaceId) -> Option<(String, String)> {
             let _ = workspace;
             None
@@ -215,21 +285,15 @@ pub(crate) mod tests {
                 path: query.to_string(),
             }]);
         }
-        fn open_terminal(&self, _: WorkspaceId, cwd: &Path) {
-            self.tell(format!("terminal {}", cwd.display()));
-        }
-        fn remember_claude_rules(&self, cwd: &Path) {
-            self.tell(format!("rules {}", cwd.display()));
-        }
-        fn turn_ended(&self, _: WorkspaceId, cwd: &Path) {
-            self.tell(format!("turn {}", cwd.display()));
-        }
+    }
+
+    impl TrustPolicyHost for Bare {
         fn trust(&self, _: WorkspaceId, folder: &Path) {
             self.tell(format!("trust {}", folder.display()));
         }
-        fn post_notice(&self, _: WorkspaceId, key: &str, title: &str, body: &str) {
-            self.tell(format!("notice {key} {title} {body}"));
-        }
+    }
+
+    impl ChoicesHost for Bare {
         fn agent_choice(&self, agent: &str) -> AgentChoice {
             AgentChoice {
                 model: Some(agent.to_string()),
@@ -239,21 +303,44 @@ pub(crate) mod tests {
         fn remember_choice(&self, agent: &str, choice: AgentChoice) {
             self.tell(format!("choice {agent} {:?}", choice.model));
         }
-        #[cfg(feature = "own-agent")]
+        fn remember_claude_rules(&self, cwd: &Path) {
+            self.tell(format!("rules {}", cwd.display()));
+        }
+    }
+
+    impl SessionEventsHost for Bare {
+        fn turn_ended(&self, _: WorkspaceId, cwd: &Path) {
+            self.tell(format!("turn {}", cwd.display()));
+        }
+        fn post_notice(&self, _: WorkspaceId, key: &str, title: &str, body: &str) {
+            self.tell(format!("notice {key} {title} {body}"));
+        }
+    }
+
+    impl ViewsHost for Bare {
+        fn open_terminal(&self, _: WorkspaceId, cwd: &Path) {
+            self.tell(format!("terminal {}", cwd.display()));
+        }
+    }
+
+    impl DictationHost for Bare {}
+
+    #[cfg(feature = "own-agent")]
+    impl OwnAgentHost for Bare {
         fn agent_diagnostics(&self, _: &Path) -> Arc<dyn ide_agent::Diagnostics> {
             unreachable!("no own agent in these tests")
         }
-        #[cfg(feature = "own-agent")]
         fn show_agent_settings(&self, _: MainThreadMarker) {}
-        #[cfg(feature = "checkpoints")]
+    }
+
+    #[cfg(feature = "checkpoints")]
+    impl CheckpointsHost for Bare {
         fn git(&self) -> Option<ide_git::Git> {
             None
         }
-        #[cfg(feature = "checkpoints")]
         fn unsaved_buffers(&self, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             Vec::new()
         }
-        #[cfg(feature = "checkpoints")]
         fn take_back_buffers(&self, _: WorkspaceId, _: Vec<(PathBuf, Vec<u8>)>) {}
     }
 

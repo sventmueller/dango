@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 use ide_git::{Git, Policy, Status, StatusOptions};
@@ -137,7 +138,7 @@ impl Watch {
         if again {
             self.schedule(panel);
         }
-        let state = crate::host::state();
+        let Some(state) = panel.shared() else { return };
         #[cfg(feature = "worktrees")]
         if let Some(controller) = panel.controller()
             && panel.read().phase == Phase::Ready
@@ -197,14 +198,14 @@ impl Watch {
 
 impl GitPanel {
     /// The panel of `workspace`, built for its base path the first time and reading the repository from then on.
-    pub(crate) fn attach(workspace: &Workspace) -> Option<objc2::rc::Retained<GitPanel>> {
-        if let Some(panel) = crate::host::state().panels.of(*workspace) {
+    pub(crate) fn attach(shared: &Rc<crate::State>, workspace: &Workspace) -> Option<objc2::rc::Retained<GitPanel>> {
+        if let Some(panel) = shared.panels.of(*workspace) {
             return Some(panel);
         }
         let root = workspace.project_root()?;
         let root = root.canonicalize().unwrap_or(root);
-        let panel = GitPanel::new(workspace.mtm(), workspace, root);
-        crate::host::state().panels.insert(panel.id(), panel.clone());
+        let panel = GitPanel::new(workspace.mtm(), shared, workspace, root);
+        shared.panels.insert(panel.id(), panel.clone());
         panel.start_refresh();
         Some(panel)
     }

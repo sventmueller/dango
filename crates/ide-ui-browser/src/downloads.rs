@@ -26,6 +26,8 @@ pub(crate) struct Ivars {
     running: RefCell<Vec<(Retained<WKDownload>, Retained<NSURL>)>>,
     /// The tabs with a save panel open, by their web view, `None` for downloads whose tab is gone.
     asking: RefCell<Vec<Asking>>,
+    /// The browser's state, whose tabs a finished download tells.
+    browser: std::rc::Weak<super::host::State>,
 }
 
 /// The tab a save panel asks for; the view is kept so that no other takes its place in memory meanwhile.
@@ -93,8 +95,10 @@ define_class!(
                 if let Some(file) = self.take(download) {
                     mark_as_downloaded(download, &file);
                     // SAFETY: The download is valid during the delegate call that passed it.
-                    let tab = unsafe { download.webView() }
-                        .and_then(|web| super::tabs::tab_of(&super::host::state().tabs, &web));
+                    let tab = unsafe { download.webView() }.and_then(|web| {
+                        let browser = self.ivars().browser.upgrade()?;
+                        super::tabs::tab_of(&browser.tabs, &web)
+                    });
                     if let Some(tab) = tab {
                         tab.downloaded(&file);
                     }
@@ -121,16 +125,21 @@ pub(crate) struct Downloading {
     downloads: OnceCell<Retained<Downloads>>,
 }
 
-/// The delegate of every download of `downloading`, which lives as long as the app, so a download outlives the tab it
-/// started in.
+/// The delegate of every download of the browser `browser`, which lives as long as the app, so a download outlives the
+/// tab it started in.
 pub(crate) fn delegate(
-    downloading: &Downloading,
+    browser: &std::rc::Rc<super::host::State>,
     mtm: MainThreadMarker,
 ) -> Retained<ProtocolObject<dyn WKDownloadDelegate>> {
-    let downloads = downloading
+    let downloads = browser
+        .downloads
         .downloads
         .get_or_init(|| {
-            let this = Downloads::alloc(mtm).set_ivars(Ivars::default());
+            let ivars = Ivars {
+                browser: std::rc::Rc::downgrade(browser),
+                ..Ivars::default()
+            };
+            let this = Downloads::alloc(mtm).set_ivars(ivars);
             // SAFETY: NSObject's initializer, called once on the newly allocated object.
             unsafe { msg_send![super(this), init] }
         })

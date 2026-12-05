@@ -270,7 +270,7 @@ fn response_of(action: &str) -> Response {
     if action == dismiss {
         return Response::Dismissed;
     }
-    // SAFETY: As above.
+    // SAFETY: UserNotifications sets its exported identifiers when it loads and never changes them.
     let default = unsafe { UNNotificationDefaultActionIdentifier }.to_string();
     if action == default {
         return Response::Opened;

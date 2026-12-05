@@ -127,7 +127,7 @@ fn turned_off(view: &EditorTextView) {
     // SAFETY: An action the editor answers, sent to it with no sender, as the menu item without a target sends it.
     unsafe { app.sendAction_to_from(objc2::sel!(ideToggleStickyScroll:), Some(view), None) };
     let off = editor::sticky_shown(view);
-    // SAFETY: As above.
+    // SAFETY: An action the editor answers, sent to it with no sender, as the menu item without a target sends it.
     unsafe { app.sendAction_to_from(objc2::sel!(ideToggleStickyScroll:), Some(view), None) };
     let on = editor::sticky_shown(view);
     check(

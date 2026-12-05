@@ -37,11 +37,11 @@ pub(crate) fn run() {
             return give_up(NAME, "the stand-in's answer is written");
         }
         ide_ui_agent::set_test_claude(prepared.program());
-        crate::settings::show_agents(MainThreadMarker::from(&*controller));
+        ide_ui_settings::selftest::show_agents(MainThreadMarker::from(&*controller));
         let root = helpers::root("rules-project");
         helpers::wait_until(
             || {
-                crate::settings::stored_rules().is_some_and(|rules| {
+                ide_ui_settings::selftest::stored_rules().is_some_and(|rules| {
                     rules
                         .cells()
                         .iter()
@@ -54,7 +54,7 @@ pub(crate) fn run() {
 }
 
 fn listed(root: PathBuf) {
-    let Some(rules) = crate::settings::stored_rules() else {
+    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
         return give_up(NAME, "the Agents tab has Claude's rules");
     };
     let cells = rules.cells();
@@ -72,7 +72,7 @@ fn listed(root: PathBuf) {
         format!("{cells:?}"),
     );
     rules.reveal_end();
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         snapshot(&window, NAME);
     }
     let Some(row) = cells.iter().position(|row| row[1] == "Bash(git log:*)") else {
@@ -109,7 +109,7 @@ fn through_writer(root: PathBuf, row: usize) {
     );
     let old = stand_in().write("sub-edit-permission-rules.out.err", "error: unknown option '--json'\n");
     let code = stand_in().write("sub-edit-permission-rules.out.code", "1");
-    let Some(rules) = crate::settings::stored_rules() else {
+    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
         return give_up(NAME, "the Agents tab has Claude's rules");
     };
     if old.is_err() || code.is_err() {
@@ -133,10 +133,10 @@ fn without_writer(file: &std::path::Path) {
         text == SETTINGS.replace(",\n      \"Bash(git log:*)\"", ""),
         text.clone(),
     );
-    let Some(rules) = crate::settings::stored_rules() else {
+    let Some(rules) = ide_ui_settings::selftest::stored_rules() else {
         return give_up(NAME, "the Agents tab has Claude's rules");
     };
-    rules.reload();
+    rules.read_again();
     check(
         "the list shows the rule gone",
         !rules.cells().iter().any(|row| row[1] == "Bash(git log:*)")

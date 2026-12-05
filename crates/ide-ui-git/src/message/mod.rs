@@ -94,11 +94,13 @@ impl GitPanel {
     }
 
     fn start_message(&self, source: Source) {
-        let Some(repo) = self.repo() else { return };
+        let (Some(repo), Some(shared)) = (self.repo(), self.shared()) else {
+            return;
+        };
         if !self.begin(Task::Message, Some(ide_git::Cancel::new())) {
             return;
         }
-        let run = crate::host::state().message_runs.next();
+        let run = shared.message_runs.next();
         let files = {
             let state = self.read();
             if state.model.staged.is_empty() {

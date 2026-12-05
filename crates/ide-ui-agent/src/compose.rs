@@ -119,11 +119,12 @@ impl AgentTab {
             attachments,
             message_id: None,
         };
-        match controller.filter(|_| mention::mentions(&message.text, &Mention::Browser)) {
-            Some(controller) => {
-                let key = self.key;
-                context::browser(&controller, move |page| {
-                    if let Some(tab) = super::get(key) {
+        let browser = controller.filter(|_| mention::mentions(&message.text, &Mention::Browser));
+        match browser.zip(self.agents()) {
+            Some((controller, agents)) => {
+                let (key, tabs) = (self.key, std::rc::Rc::downgrade(&agents));
+                context::browser(&agents, &controller, move |page| {
+                    if let Some(tab) = tabs.upgrade().and_then(|tabs| tabs.tab(key)) {
                         let mut message = message;
                         message.attachments.extend(page);
                         tab.dispatch(message);

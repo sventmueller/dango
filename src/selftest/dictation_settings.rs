@@ -11,9 +11,9 @@ use objc2_foundation::{NSArray, NSString};
 use super::check;
 use super::helpers::wait_until;
 use super::settings_pages::{act, control};
-use crate::settings::dictation::LOCAL;
 use crate::util::ns;
 use ide_ui_dictation::selftest as dictation;
+use ide_ui_settings::selftest::DICTATION_LOCAL as LOCAL;
 
 const MODEL: LocalModel = LocalModel::Tiny;
 const LANGUAGE: Language = Language::Fr;
@@ -21,9 +21,9 @@ const POST_PROCESSING: PostProcessingMode = PostProcessingMode::Cleanup;
 const TERMS: [&str; 2] = ["Kubernetes", "Traefik"];
 
 pub(crate) fn run() {
-    let (offered, _) = crate::settings::dictation_rows();
+    let (offered, _) = ide_ui_settings::selftest::dictation_rows();
     let took = control(sel!(ideDictationLowspeakChoices:), Some(1)).is_some_and(|b| act(&b));
-    let (still_offered, _) = crate::settings::dictation_rows();
+    let (still_offered, _) = ide_ui_settings::selftest::dictation_rows();
     let lowspeak = ide_ui_dictation::lowspeak_choices();
     check(
         "the settings offer Lowspeak's choices once and take them over",
@@ -91,17 +91,17 @@ fn set_each() {
 
 /// The chosen model is missing, so the tab offers its download, which runs with progress and ends installed.
 fn download() {
-    let (_, shown) = crate::settings::dictation_rows();
+    let (_, shown) = ide_ui_settings::selftest::dictation_rows();
     let started =
         !ide_ui_dictation::installed(MODEL) && control(sel!(ideDictationDownload:), None).is_some_and(|b| act(&b));
     let shows = || ide_ui_dictation::downloading().is_some() || ide_ui_dictation::installed(MODEL);
     super::helpers::wait_until(shows, move |_| {
-        if let Some(window) = crate::settings::window() {
+        if let Some(window) = ide_ui_settings::selftest::window() {
             super::snapshot(&window, "dictation-settings-download");
         }
         let running = ide_ui_dictation::downloading().is_some();
         wait_until(
-            || ide_ui_dictation::installed(MODEL) && !crate::settings::dictation_rows().1,
+            || ide_ui_dictation::installed(MODEL) && !ide_ui_settings::selftest::dictation_rows().1,
             move |ok| {
                 check(
                     "a missing local model is offered for download in the settings and installed from there",

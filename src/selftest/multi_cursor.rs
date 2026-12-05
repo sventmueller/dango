@@ -5,7 +5,6 @@
 //! key and one chosen from the menu of a held key at every caret.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, sel};
@@ -20,8 +19,6 @@ use crate::window::{self, WindowController};
 
 const SCENARIO: &str = "multi-cursor";
 const PROJECT: &str = "multi-cursor-project";
-/// A turn of the event loop between steps, so that AppKit closes the undo group of one step's typing before the next.
-const EVENT_TURN: Duration = Duration::from_millis(100);
 
 const FAMILY: &str = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}";
 const ACCENTS: &str = "e1\ne2\ne3\n";
@@ -166,7 +163,7 @@ fn clicked_carets() {
         text(&view) == original,
         format!("{:?} {:?}", text(&view), edit::carets(&view)),
     );
-    helpers::after(EVENT_TURN, caret_above_an_emoji);
+    helpers::next_turn(caret_above_an_emoji);
 }
 
 /// The same UTF-16 column on the line above would fall inside the first emoji.
@@ -191,7 +188,7 @@ fn caret_above_an_emoji() {
     );
     undo(&view);
     edit::set_carets(&view, std::iter::once(0..0).collect());
-    helpers::after(EVENT_TURN, wrapped_line);
+    helpers::next_turn(wrapped_line);
 }
 
 fn wrapped_line() {
@@ -234,7 +231,7 @@ fn wrapped_line() {
         edit::carets(&view).len() == 1,
         format!("{:?}", edit::carets(&view)),
     );
-    helpers::after(EVENT_TURN, accents);
+    helpers::next_turn(accents);
 }
 
 /// The byte offset of UTF-16 offset `at` in `text`.

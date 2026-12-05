@@ -27,7 +27,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEGitBranchMenu"]
-    #[ivars = Workspace]
+    #[ivars = (Workspace, std::rc::Weak<crate::State>)]
     pub(super) struct BranchMenu;
 
     unsafe impl NSObjectProtocol for BranchMenu {}
@@ -35,7 +35,12 @@ define_class!(
     unsafe impl NSMenuDelegate for BranchMenu {
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
-            guarded((), || fill(*self.ivars(), menu));
+            guarded((), || {
+                let (controller, shared) = self.ivars();
+                if let Some(shared) = shared.upgrade() {
+                    fill(&shared, *controller, menu);
+                }
+            });
         }
     }
 );
@@ -65,12 +70,14 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
     item.setView(Some(&popup));
     item.setLabel(&ns(t("Branch")));
     item.setToolTip(Some(&ns(t("Branch wechseln oder anlegen"))));
+    let shared = crate::host::state();
+    let ivars = (*controller, std::rc::Rc::downgrade(&shared));
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
-    let menu: Retained<BranchMenu> = unsafe { msg_send![super(BranchMenu::alloc(mtm).set_ivars(*controller)), init] };
+    let menu: Retained<BranchMenu> = unsafe { msg_send![super(BranchMenu::alloc(mtm).set_ivars(ivars)), init] };
     if let Some(own) = popup.menu() {
         own.setDelegate(Some(ProtocolObject::from_ref(&*menu)));
     }
-    crate::host::state().toolbar_items.borrow_mut().push(Shown {
+    shared.toolbar_items.borrow_mut().push(Shown {
         item: Weak::from(&*item),
         popup: Weak::from(&*popup),
         controller: *controller,
@@ -78,9 +85,9 @@ pub fn toolbar_item(controller: &(impl AsWorkspace + ?Sized)) -> Retained<NSTool
     });
     set_hidden(&item, true);
     let panel = if crate::host::style().on_demand {
-        GitPanel::attach(controller)
+        GitPanel::attach(&shared, controller)
     } else {
-        super::panel::of(controller)
+        shared.panels.of(*controller)
     };
     if let Some(panel) = panel {
         panel.refresh_toolbar();
@@ -101,8 +108,8 @@ fn set_hidden(item: &NSToolbarItem, hidden: bool) {
 }
 
 /// Whether the branch of `controller`'s workspace shows in the toolbar of a window in front on screen.
-pub(crate) fn shows_branch(controller: Workspace) -> bool {
-    crate::host::state()
+pub(crate) fn shows_branch(shared: &crate::State, controller: Workspace) -> bool {
+    shared
         .toolbar_items
         .borrow()
         .iter()
@@ -117,8 +124,8 @@ pub(crate) fn shows_branch(controller: Workspace) -> bool {
 
 /// Puts the branches of `controller`'s panel below the head of the pull-down `menu` that is about to open; it stays as
 /// it is while they are the same, as AppKit asks again while an item is being chosen.
-fn fill(controller: Workspace, menu: &NSMenu) {
-    let Some(panel) = super::panel::of(&controller) else {
+fn fill(shared: &crate::State, controller: Workspace, menu: &NSMenu) {
+    let Some(panel) = shared.panels.of(controller) else {
         return;
     };
     let items = panel.branch_items();
@@ -141,7 +148,7 @@ impl GitPanel {
     pub(crate) fn refresh_toolbar(&self) {
         let Some(controller) = self.controller() else { return };
         let shown: Vec<(Retained<NSToolbarItem>, Retained<NSPopUpButton>)> = {
-            let state = crate::host::state();
+            let Some(state) = self.shared() else { return };
             let mut shown = state.toolbar_items.borrow_mut();
             shown.retain(|s| s.item.load().is_some() && s.controller.is_open());
             shown

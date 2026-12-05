@@ -135,13 +135,7 @@ pub(crate) fn alive(pid: i32) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-pub(crate) fn gone_within(pid: i32, limit: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-    while alive(pid) {
-        if Instant::now() > deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    true
+/// Waits until the process numbered `pid` is gone, failing with `what` if it is not within `limit`.
+pub(crate) fn gone_within(pid: i32, limit: Duration, what: &str) {
+    ide_core::testing::eventually(limit, what, || !alive(pid));
 }

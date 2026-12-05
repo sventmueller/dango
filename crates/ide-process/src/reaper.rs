@@ -5,10 +5,10 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, ExitStatus};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::{IgnoringPoison, LockIgnoringPoison, LockRepairing};
 
 use crate::Ending;
 
@@ -73,6 +73,26 @@ impl Reaper {
         }
     }
 
+    fn waiting(&self) -> MutexGuard<'_, HashMap<libc::pid_t, Waiting>> {
+        self.waiting
+            .lock_repairing("process reaper", |waiting| self.repair(waiting))
+    }
+
+    /// After a panic under the lock, an entry may wait for an end the queue was never asked to report: each is armed
+    /// again, and one whose process cannot be watched rings its bells now and leaves a child to the sweep.
+    fn repair(&self, waiting: &mut HashMap<libc::pid_t, Waiting>) {
+        waiting.retain(|&pid, entry| {
+            if entry.is_empty() {
+                return false;
+            }
+            if self.arm(pid).is_ok() || entry.reap.is_some() {
+                return true;
+            }
+            ring(std::mem::take(&mut entry.bells));
+            false
+        });
+    }
+
     /// Asks the queue to report the end of `pid` once.
     fn arm(&self, pid: libc::pid_t) -> io::Result<()> {
         let change = change(pid, libc::EV_ADD | libc::EV_ONESHOT);
@@ -115,7 +135,7 @@ impl Reaper {
         let Ok(pid) = libc::pid_t::try_from(child.id()) else {
             return Err((child, on_end));
         };
-        let mut waiting = self.waiting.lock_ignoring_poison();
+        let mut waiting = self.waiting();
         let entry = waiting.entry(pid).or_default();
         let fresh = entry.is_empty();
         entry.reap = Some(on_end);
@@ -150,7 +170,7 @@ impl Reaper {
 
     /// Lets `bell` ring when `pid` ends.
     fn watch(&self, pid: libc::pid_t, bell: &Arc<Bell>) -> Watched {
-        let mut waiting = self.waiting.lock_ignoring_poison();
+        let mut waiting = self.waiting();
         let entry = waiting.entry(pid).or_default();
         if entry.bells.iter().any(|b| Arc::ptr_eq(b, bell)) {
             return Watched::Armed;
@@ -174,7 +194,7 @@ impl Reaper {
     }
 
     fn unwatch(&self, pid: libc::pid_t, bell: &Arc<Bell>) {
-        let mut waiting = self.waiting.lock_ignoring_poison();
+        let mut waiting = self.waiting();
         let Some(entry) = waiting.get_mut(&pid) else {
             return;
         };
@@ -187,7 +207,7 @@ impl Reaper {
 
     /// Hands the end of `pid` to whoever waits for it.
     fn ended(&self, pid: libc::pid_t) {
-        let Some(entry) = self.waiting.lock_ignoring_poison().remove(&pid) else {
+        let Some(entry) = self.waiting().remove(&pid) else {
             return;
         };
         if let Some(on_end) = entry.reap {
@@ -201,7 +221,7 @@ impl Reaper {
     fn sweep(&self) {
         let mut found = Vec::new();
         {
-            let mut waiting = self.waiting.lock_ignoring_poison();
+            let mut waiting = self.waiting();
             let children: Vec<libc::pid_t> = waiting
                 .iter()
                 .filter(|(_, entry)| entry.reap.is_some())
@@ -513,6 +533,26 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(200));
         leader.kill().unwrap();
         leader.wait().unwrap();
+    }
+
+    #[test]
+    fn a_child_left_unarmed_by_a_panic_is_still_reaped_when_it_ends() {
+        let reaper = reaper().unwrap();
+        let child = Command::new("/bin/sh").args(["-c", "sleep 0.2"]).spawn().unwrap();
+        let pid = libc::pid_t::try_from(child.id()).unwrap();
+        let (tx, rx) = channel();
+        std::thread::scope(|scope| {
+            let halfway = scope.spawn(|| {
+                let mut waiting = reaper.waiting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                waiting.entry(pid).or_default().reap = Some(Box::new(move |ending| tx.send(ending).unwrap()));
+                panic!("before the queue was asked");
+            });
+            assert!(halfway.join().is_err());
+        });
+        drop(reaper.waiting());
+        assert!(!reaper.waiting.is_poisoned());
+        assert_eq!(rx.recv_timeout(LIMIT).unwrap(), Ending::Code(0));
+        drop(child);
     }
 
     #[test]

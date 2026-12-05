@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use ide_git::{Checkpoint, CheckpointThread, Checkpoints, CommitId, Git};
 
 use crate::id::TurnId;
@@ -15,21 +15,18 @@ use crate::inbox::{Inbound, Inbox};
 pub(crate) enum Report {
     /// The checkpoint before the prompt of `turn` was taken, or not.
     Taken {
-        /// The turn.
         turn: TurnId,
         /// The checkpoint, or why there is none.
         result: Result<Checkpoint, String>,
     },
     /// Recording the end of `turn` in its checkpoint failed.
     FinishFailed {
-        /// The turn.
         turn: TurnId,
         /// Why.
         message: String,
     },
     /// The end of `turn` is recorded in its checkpoint.
     Finished {
-        /// The turn.
         turn: TurnId,
         /// The commit of the checkpoint taken before the turn.
         started: CommitId,
@@ -59,7 +56,7 @@ impl Checkpointer {
 
     fn with<R>(&self, f: impl FnOnce(&Checkpoints, &CheckpointThread) -> ide_git::Result<R>) -> Result<R, String> {
         let thread = CheckpointThread::new(self.thread.clone()).map_err(|e| e.to_string())?;
-        let mut open = self.open.lock_ignoring_poison();
+        let mut open = self.open.lock_or_reset("checkpoints");
         let checkpoints = match open.take() {
             Some(checkpoints) => checkpoints,
             None => Checkpoints::open(&self.git, &self.folder).map_err(|e| e.to_string())?,

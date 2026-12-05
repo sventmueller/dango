@@ -3,10 +3,10 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ide_agent_core::{Event, Failure, FailureKind};
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use ide_thread::Change;
 
 use crate::id::SessionId;
@@ -82,7 +82,7 @@ pub(crate) enum Inbound {
     /// The event stream is open again.
     Resumed,
     /// Reconciling with the server after a gap ended.
-    Resynced(Result<(), String>),
+    Resynced(Result<(), ide_agent_core::AgentError>),
     /// Remote Control changed.
     RemoteControl,
     /// A sign-in ended: to the agent's account, or to the MCP server `server`.
@@ -124,8 +124,15 @@ impl Inbox {
         })
     }
 
+    /// What came; after a panic halfway through adding invalidations they cannot be trusted, so the next hop redraws
+    /// everything.
+    fn pending(&self) -> MutexGuard<'_, Pending> {
+        self.pending
+            .lock_repairing("session inbox", |pending| pending.changes = Coalesced::cleared())
+    }
+
     fn with(&self, f: impl FnOnce(&mut Pending)) {
-        f(&mut self.pending.lock_ignoring_poison());
+        f(&mut self.pending());
         self.poke();
     }
 
@@ -147,7 +154,7 @@ impl Inbox {
     /// Everything that came, emptied; what comes from now on asks for another hop.
     pub(crate) fn take(&self) -> Pending {
         self.scheduled.store(false, Ordering::SeqCst);
-        std::mem::take(&mut *self.pending.lock_ignoring_poison())
+        std::mem::take(&mut *self.pending())
     }
 
     /// What a session on any path tells its events to.
@@ -216,5 +223,23 @@ mod tests {
         ));
         inbox.push(Inbound::RemoteControl);
         assert_eq!(woken.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn invalidations_a_panic_cut_short_become_one_redraw() {
+        let inbox = Inbox::new(SessionId(4), Arc::new(|_: SessionId| {}));
+        let halfway = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            inbox.with(|pending| {
+                pending.changes.add([Change::Usage]);
+                panic!("halfway through the changes");
+            });
+        }));
+        assert!(halfway.is_err());
+        inbox.push(Inbound::Gap);
+        let mut pending = inbox.take();
+        assert_eq!(pending.changes.take(), [Change::Cleared]);
+        assert!(matches!(pending.inbound.as_slice(), [Inbound::Gap]));
+        inbox.changed(vec![Change::Usage]);
+        assert_eq!(inbox.take().changes.take(), [Change::Usage], "the repair is done once");
     }
 }

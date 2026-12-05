@@ -129,7 +129,7 @@ fn table_of(view: &NSView) -> Option<Retained<NSTableView>> {
         if let Ok(table) = view.clone().downcast::<NSTableView>() {
             return Some(table);
         }
-        // SAFETY: As above.
+        // SAFETY: A view's superview outlives the walk, which holds each one retained.
         next = unsafe { view.superview() };
     }
     None

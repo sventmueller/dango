@@ -132,7 +132,7 @@ fn write_soon(view: &EditorTextView, job: SaveJob, target: Option<PathBuf>) {
                 true => Err(SaveError::Io(ide_document::store::refused())),
                 false => pending.run(),
             };
-            let done = finish(&crate::state(), view, kept, Some(written), remote);
+            let done = finish(view.cx(), view, kept, Some(written), remote);
             ended(view, done);
         }
     }

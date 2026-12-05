@@ -1,6 +1,7 @@
 //! The browser tabs of every workspace, by the id of the window each lives in: opening, finding and closing them.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -8,7 +9,7 @@ use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 use splat_i18n::t;
 
 use super::address::{self, Address};
-use super::host::{host, state};
+use super::host::{State, host, state};
 use super::view::{BrowserView, Loader, TITLE_LIMIT, Wake};
 use ide_ui_common::util::main_soon;
 use ide_ui_common::workspace_host::{TabId, TabKind, Tabs, Workspace, WorkspaceId};
@@ -77,16 +78,16 @@ pub fn open_restored_tab(mtm: MainThreadMarker, workspace: WorkspaceId, url: &st
 /// Opens a browser tab titled `title` in `workspace` that keeps `url` as its address until it first shows; `shown` then
 /// gets what loads a page into it, for a page whose server starts only then.
 pub fn open_restored_page(
+    state: &Rc<State>,
     mtm: MainThreadMarker,
     workspace: WorkspaceId,
     title: &str,
     url: &str,
     shown: impl FnOnce(Loader) + 'static,
 ) {
-    let state = state();
     let asked = Address::Url(url.to_string());
     let view = BrowserView::waiting(
-        &state,
+        state,
         mtm,
         workspace,
         unique_key(&state.tabs),
@@ -98,9 +99,9 @@ pub fn open_restored_page(
 
 /// Reloads the open tabs of `workspace` that show a page of `origin`, such as `http://localhost:5173`, for a dev server
 /// that does not reload by itself after a file was saved (I7).
-pub fn reload_matching(workspace: WorkspaceId, origin: &str) {
+pub fn reload_matching(state: &State, workspace: WorkspaceId, origin: &str) {
     let Some(origin) = address::origin(origin) else { return };
-    let views = tabs_of(&state().tabs, workspace);
+    let views = tabs_of(&state.tabs, workspace);
     for view in views {
         if view.current_url().and_then(|url| address::origin(&url)).as_deref() == Some(origin.as_str()) {
             view.reload_page();
@@ -109,8 +110,8 @@ pub fn reload_matching(workspace: WorkspaceId, origin: &str) {
 }
 
 /// The addresses the browser tabs of `workspace` show.
-pub fn urls(workspace: WorkspaceId) -> Vec<String> {
-    tabs_of(&state().tabs, workspace)
+pub fn urls(state: &State, workspace: WorkspaceId) -> Vec<String> {
+    tabs_of(&state.tabs, workspace)
         .into_iter()
         .filter_map(|view| view.current_url())
         .collect()
@@ -223,8 +224,8 @@ pub fn perform(workspace: WorkspaceId, action: objc2::runtime::Sel) {
 }
 
 /// Whether the browser command `action` of the menu bar applies to the tab in front of `workspace`.
-pub fn validate(workspace: WorkspaceId, action: objc2::runtime::Sel) -> bool {
-    front(&state().tabs, workspace).is_some_and(|view| view.validate(Some(action)))
+pub fn validate(state: &State, workspace: WorkspaceId, action: objc2::runtime::Sel) -> bool {
+    front(&state.tabs, workspace).is_some_and(|view| view.validate(Some(action)))
 }
 
 /// The open browser tabs of `workspace` among `tabs`; forgets closed ones.

@@ -1,10 +1,6 @@
 //! What the self-test reads from and does with the parts of `tabs.rs`, kept out of its production code.
 
 use super::*;
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use ide_ui_common::workspace_host::WorkspaceId;
 
 /// What the self-test reads from a browser tab.

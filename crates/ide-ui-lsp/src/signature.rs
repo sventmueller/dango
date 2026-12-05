@@ -203,7 +203,7 @@ fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
             let (Some(view), Some(mtm)) = (editor::find_editor(serial), MainThreadMarker::new()) else {
                 return;
             };
-            let help = help(&editor::state().signature_help, mtm);
+            let help = help(&crate::state_of(&*view).signature_help, mtm);
             if help.asked.get() != asked || view.document().revision() != revision {
                 return;
             }
@@ -461,28 +461,10 @@ pub(crate) fn validate(state: &LspState, view: &dyn Editor, action: Sel) -> Opti
     })
 }
 
-/// What the self-test reads from the window.
 #[cfg(feature = "selftest")]
-pub mod selftest {
-    use crate::editor::Editor;
-
-    /// The text the window shows for `view`, and the part set apart as the active parameter; `None` when closed.
-    pub fn shown(view: &dyn Editor) -> Option<(String, String)> {
-        let help = super::open_for(&crate::host::state().signature_help, view)?;
-        let text = help.field.stringValue().to_string();
-        Some((text, help.announced.borrow().clone()))
-    }
-
-    /// The window, for a picture.
-    pub fn panel() -> Option<objc2::rc::Retained<objc2_app_kit::NSPanel>> {
-        crate::host::state()
-            .signature_help
-            .help
-            .borrow()
-            .as_ref()
-            .map(|h| h.panel.clone())
-    }
-}
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
 #[cfg(test)]
 mod tests {

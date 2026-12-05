@@ -58,10 +58,12 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
     #[cfg(feature = "checkpoints")]
     {
         let driver_records = tab.state.borrow().source().tab_session().is_some();
-        if let Some(checkpoint) = turn.filter(|_| !driver_records) {
+        if let Some(checkpoint) = turn.filter(|_| !driver_records)
+            && let Some(state) = tab.agents()
+        {
             let key = tab.key;
             let started = checkpoint.commit.clone();
-            store_for(&tab.cwd).finish(checkpoint, move |finished| {
+            store_for(&state, &tab.cwd).finish(checkpoint, move |finished| {
                 ide_ui_common::util::main_soon(move || {
                     if let Some(tab) = crate::get(key) {
                         tab.state.borrow_mut().checkpoint_finished(&started, &finished);
@@ -77,8 +79,7 @@ pub(crate) fn turn_ended(tab: &AgentTab) {
 /// The checkpoints of `folder`, such as the one an agent tab works in, opened once per folder; on the server for a
 /// remote workspace's.
 #[cfg(feature = "checkpoints")]
-pub(crate) fn store_for(folder: &std::path::Path) -> Store {
-    let state = crate::host::state();
+pub(crate) fn store_for(state: &crate::State, folder: &std::path::Path) -> Store {
     let host = crate::host::host();
     let server = host.git_server(folder);
     let mut stores = state.checkpoints.borrow_mut();
@@ -106,9 +107,10 @@ mod restoring {
 
     /// Brings `checkpoint` back for `tab` with `options`, then tells how it went.
     pub(crate) fn restore(tab: &AgentTab, checkpoint: ide_git::Checkpoint, options: RestoreOptions) {
+        let Some(state) = tab.agents() else { return };
         let key = tab.key;
         let again = checkpoint.clone();
-        store_for(&tab.cwd).restore(checkpoint, options, move |outcome| {
+        store_for(&state, &tab.cwd).restore(checkpoint, options, move |outcome| {
             main_soon(move || {
                 let state = crate::host::state();
                 if let Some(tab) = state.tab(key) {

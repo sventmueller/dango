@@ -39,8 +39,8 @@ impl Shown {
 pub(crate) struct Edits(Vec<(usize, Instant)>);
 
 /// Whether editors show diagnostics at the end of their lines.
-pub(crate) fn shown() -> bool {
-    crate::state().editor().line_diagnostics.get()
+pub(crate) fn shown(cx: &State) -> bool {
+    cx.editor().line_diagnostics.get()
 }
 
 /// Reads the setting again on next use.
@@ -49,8 +49,7 @@ pub(crate) fn forget(cx: &State) {
 }
 
 /// Turns diagnostics at the line's end on or off in every editor and remembers the choice.
-pub(crate) fn toggle() {
-    let cx = crate::state();
+pub(crate) fn toggle(cx: &State) {
     let shown = &cx.editor().line_diagnostics;
     let value = !shown.get();
     shown.0.set(Some(value));
@@ -78,12 +77,17 @@ pub(crate) fn validate(cx: &State, item: &NSMenuItem) -> Option<bool> {
 
 /// Edits of `view`: their lines wait before they show a diagnostic again.
 pub(crate) fn edited(view: &EditorTextView, changes: &[Change]) {
-    if !shown() {
+    if !shown(view.cx()) {
         return;
     }
     let now = Instant::now();
     let mut edits = view.ivars().line_edits.borrow_mut();
     edits.0.retain(|(_, at)| now.duration_since(*at) < REST);
+    // Typing on within lines that already wait moves the other insets as their diagnostics move, so what shows stays.
+    let unchanged = changes.iter().all(|change| {
+        let line = change.start.line;
+        line == change.old_end.line && line == change.new_end.line && edits.0.iter().any(|(busy, _)| *busy == line)
+    });
     for change in changes {
         for line in change.start.line..=change.new_end.line {
             edits.0.push((line, now));
@@ -91,12 +95,14 @@ pub(crate) fn edited(view: &EditorTextView, changes: &[Change]) {
     }
     drop(edits);
     view.later(objc2::sel!(ideDiagnosticsRested), REST.as_secs_f64() + 0.05);
-    refresh(view);
+    if !unchanged {
+        refresh(view);
+    }
 }
 
 /// Shows the diagnostics of `view` at the end of their lines, or none while the setting is off.
 pub(crate) fn refresh(view: &EditorTextView) {
-    if !shown() {
+    if !shown(view.cx()) {
         insets::clear(view, Layer::Diagnostics);
         return;
     }

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use ide_claude::anthropic::{BlockDelta, ContentBlock, Event, Usage};
+use ide_agent_core::anthropic::{BlockDelta, ContentBlock, Event, Usage};
 use serde_json::{Map, Value, json};
 
 use crate::chat::{Cancel, Delta, ErrorKind, ProviderError, Reply, Request, Stop, TurnUsage};

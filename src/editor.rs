@@ -38,7 +38,7 @@ impl EditorWindow for EditorTextView {
 
 /// Follows the settings `names` in every editor of `cx` and, with the size of their text, in its previews.
 pub(crate) fn settings_changed(cx: &AppContext, names: &[String]) {
-    ide_ui_editor::settings_changed(names);
+    ide_ui_editor::settings_changed(cx.editor(), names);
     if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
         crate::preview::font_size_changed(cx, Stored::load_user().get(&keys::FONT_SIZE));
     }
@@ -291,17 +291,17 @@ impl Tools for EditorHost {
     }
 
     fn prediction_changed(&self) {
-        crate::settings::prediction_changed();
+        self.0.with(|cx| ide_ui_settings::prediction_changed(cx.settings()));
     }
 
     fn show_prediction_settings(&self) {
         if let Some(mtm) = objc2::MainThreadMarker::new() {
-            crate::settings::show_prediction(mtm);
+            self.0.with(|cx| ide_ui_settings::show_prediction(cx.settings(), mtm));
         }
     }
 
     fn settings_window(&self) -> Option<Retained<NSWindow>> {
-        crate::settings::window()
+        self.0.with(|cx| ide_ui_settings::window(cx.settings()))?
     }
 }
 

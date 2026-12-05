@@ -254,6 +254,11 @@ pub(crate) fn laid_out(view: &EditorTextView) {
     let wide = (heights.start - ahead).max(0.0)..heights.end + ahead;
     let options = NSTextLayoutFragmentEnumerationOptions::empty();
     let before = view.ivars().viewport.seen.borrow().clone();
+    // After an edit the lines on screen are read alone, which every keystroke pays for; scrolling reads ahead later.
+    let edited = before
+        .as_ref()
+        .is_some_and(|before| before.key.is_some() && before.key != key(view));
+    let wide = if edited { heights.clone() } else { wide };
     let Some(seen) = before
         .filter(|before| before.key.is_some() && before.key == key(view))
         .and_then(|before| extend(view, &before, wide.clone()))

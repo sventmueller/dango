@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use block2::RcBlock;
 
-use ide_document::{Change, Unit};
+use ide_document::{Change, Text, Unit};
 use ide_lsp::SemanticTokens;
 use ide_lsp::lsp_types::{Diagnostic, DiagnosticSeverity, NumberOrString};
 use objc2::rc::{Retained, Weak};
@@ -81,7 +81,7 @@ impl Severity {
 }
 
 /// A diagnostic where it is in the document now, in UTF-16 code units.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Mark {
     pub(crate) range: Range<usize>,
     pub(crate) severity: Severity,
@@ -93,7 +93,7 @@ pub(crate) struct Mark {
 }
 
 /// A stretch the server gave a colour of its own.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Painted {
     /// The stretch, in UTF-16 offsets of the document.
     pub range: Range<usize>,
@@ -137,16 +137,8 @@ fn union(a: Option<Range<usize>>, b: Range<usize>) -> Range<usize> {
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     let old = &change.utf16;
     let (removed, added) = (old.end - old.start, change.text_utf16);
-    let behind = state.marks.partition_point(|m| m.range.start < old.end);
-    for mark in &mut state.marks[..behind] {
-        follow(&mut mark.range, change);
-    }
-    for mark in &mut state.marks[behind..] {
-        // An empty mark where nothing was removed stays in front of what is typed there, as `follow` keeps it.
-        if mark.range.end > old.start {
-            mark.range = mark.range.start - removed + added..mark.range.end - removed + added;
-        }
-    }
+    shift_marks(&mut state.marks, change);
+    arriving::edited(&mut state.arriving, change);
     let moved = state.repaint.edited.take().map(|mut range| {
         follow(&mut range, change);
         range
@@ -164,6 +156,29 @@ pub(crate) fn shift(state: &mut ViewState, change: &Change) {
         painted.range = painted.range.start - removed + added..painted.range.end - removed + added;
     }
     state.repaint.edited = Some(edited);
+    // An edit within one line leaves every diagnostic on its line, so their lines need not be found again.
+    let within_line = change.start.line == change.old_end.line && change.start.line == change.new_end.line;
+    state.line_marks = state
+        .line_marks
+        .take()
+        .filter(|(seen, _)| within_line && seen.get() + 1 == change.revision.get())
+        .map(|(_, lines)| (change.revision, lines));
+}
+
+/// Moves `marks`, ordered by start, with an edit.
+fn shift_marks(marks: &mut [Mark], change: &Change) {
+    let old = &change.utf16;
+    let (removed, added) = (old.end - old.start, change.text_utf16);
+    let behind = marks.partition_point(|m| m.range.start < old.end);
+    for mark in &mut marks[..behind] {
+        follow(&mut mark.range, change);
+    }
+    for mark in &mut marks[behind..] {
+        // An empty mark where nothing was removed stays in front of what is typed there, as `follow` keeps it.
+        if mark.range.end > old.start {
+            mark.range = mark.range.start - removed + added..mark.range.end - removed + added;
+        }
+    }
 }
 
 /// The tokens of `tokens`, ordered by place and apart from each other, that reach into `range`.
@@ -179,33 +194,55 @@ fn overlapping<'a>(tokens: &'a [Painted], range: &Range<usize>) -> &'a [Painted]
 /// Shows `diagnostics` of the server of slot `source` in `view`, in place of what that server sent before; the other
 /// servers' stay.
 pub(crate) fn set_diagnostics_from(view: &dyn Editor, source: u64, diagnostics: &[Diagnostic]) {
-    let mut marks: Vec<Mark> = {
-        let document = view.document();
-        diagnostics
-            .iter()
-            .map(|d| {
-                let code = match &d.code {
-                    Some(NumberOrString::String(code)) => format!(" [{code}]"),
-                    Some(NumberOrString::Number(code)) => format!(" [{code}]"),
-                    None => String::new(),
-                };
-                Mark {
-                    range: super::text::range(document.text(), d.range),
-                    severity: Severity::of(d),
-                    message: format!("{}{code}", d.message),
-                    diagnostic: d.clone(),
-                    source,
-                }
-            })
-            .collect()
-    };
-    let old = std::mem::take(&mut view.lsp().borrow_mut().marks);
-    marks = replaced(old, source, marks);
+    let marks = marks_of(view.document().text(), source, diagnostics);
+    view.lsp().borrow_mut().arriving.forget(source);
+    show_marks(view, source, marks, None);
+}
+
+/// `diagnostics` of the server of slot `source` as marks on `text`, ordered as the view keeps them.
+fn marks_of(text: &Text, source: u64, diagnostics: &[Diagnostic]) -> Vec<Mark> {
+    let mut marks: Vec<Mark> = diagnostics
+        .iter()
+        .map(|d| {
+            let code = match &d.code {
+                Some(NumberOrString::String(code)) => format!(" [{code}]"),
+                Some(NumberOrString::Number(code)) => format!(" [{code}]"),
+                None => String::new(),
+            };
+            Mark {
+                range: super::text::range(text, d.range),
+                severity: Severity::of(d),
+                message: format!("{}{code}", d.message),
+                diagnostic: d.clone(),
+                source,
+            }
+        })
+        .collect();
+    sort_marks(&mut marks);
+    marks
+}
+
+fn sort_marks(marks: &mut [Mark]) {
     marks.sort_by_key(|m| (m.range.start, std::cmp::Reverse(m.severity)));
+}
+
+/// Shows `marks` of the server of slot `source`, ordered by `sort_marks`, in place of what it sent before; `lines`
+/// are their lines, if they were found for the text as it is.
+fn show_marks(view: &dyn Editor, source: u64, marks: Vec<Mark>, lines: Option<LineMarks>) {
+    // A server sends its list again after each edit, mostly unchanged, and painting the screen anew costs milliseconds.
+    if same_marks(&view.lsp().borrow().marks, source, &marks) {
+        return;
+    }
+    let old = std::mem::take(&mut view.lsp().borrow_mut().marks);
+    let mut marks = replaced(old, source, marks);
+    // The other servers' marks follow the new ones in order, which the stable sort merges in one pass.
+    sort_marks(&mut marks);
+    let alone = marks.iter().all(|m| m.source == source);
+    let revision = view.document().revision();
     {
         let mut state = view.lsp().borrow_mut();
         state.marks = marks;
-        state.line_marks = None;
+        state.line_marks = lines.filter(|_| alone).map(|lines| (revision, Rc::new(lines)));
     }
     paint(view);
     view.redraw_gutter();
@@ -213,37 +250,83 @@ pub(crate) fn set_diagnostics_from(view: &dyn Editor, source: u64, diagnostics: 
     super::status::refresh(view);
 }
 
-pub(crate) fn set_tokens(view: &dyn Editor, tokens: &SemanticTokens) {
-    let painted: Vec<Painted> = {
-        let document = view.document();
-        let text = document.text();
-        let mut line_start = (u32::MAX, 0usize);
-        tokens
-            .tokens
-            .iter()
-            .filter_map(|token| {
-                let kind = token_of(tokens.kind(token)?)?;
-                if line_start.0 != token.line {
-                    let line = usize::try_from(token.line).ok()?;
-                    let byte = text.offset(line, 0, Unit::Utf16).ok()?;
-                    line_start = (token.line, text.byte_to_utf16(byte).ok()?);
-                }
-                let start = line_start.1 + usize::try_from(token.start).ok()?;
-                let end = start + usize::try_from(token.length).ok()?;
-                Some(Painted {
-                    range: start..end.min(text.len_utf16()),
-                    token: kind,
-                })
+/// The stretches `tokens` colour in `text`, the text they were computed for; decoding the tokens of a long document
+/// takes a while, so it runs off the main thread.
+pub(crate) fn painted(text: &Text, tokens: &SemanticTokens) -> Vec<Painted> {
+    let mut line_start = (u32::MAX, 0usize);
+    tokens
+        .tokens
+        .iter()
+        .filter_map(|token| {
+            let kind = token_of(tokens.kind(token)?)?;
+            if line_start.0 != token.line {
+                let line = usize::try_from(token.line).ok()?;
+                let byte = text.offset(line, 0, Unit::Utf16).ok()?;
+                line_start = (token.line, text.byte_to_utf16(byte).ok()?);
+            }
+            let start = line_start.1 + usize::try_from(token.start).ok()?;
+            let end = start + usize::try_from(token.length).ok()?;
+            Some(Painted {
+                range: start..end.min(text.len_utf16()),
+                token: kind,
             })
-            .collect()
+        })
+        .collect()
+}
+
+/// Shows `painted`, the server's colours for the document as it is: only the lines on screen whose colours changed,
+/// and those edits and scrolling left stale, are painted and drawn again.
+pub(crate) fn set_tokens(view: &dyn Editor, painted: Vec<Painted>) {
+    let visible = view.visible_utf16();
+    let (changed, due) = {
+        let mut state = view.lsp().borrow_mut();
+        let old = std::mem::replace(&mut state.tokens, painted);
+        let changed = (old != state.tokens).then(|| changed_within(&old, &state.tokens, &visible));
+        (changed, std::mem::take(&mut state.repaint))
     };
-    view.lsp().borrow_mut().tokens = painted;
-    paint(view);
-    view.redraw_text(&view.visible_utf16());
-    view.redraw_minimap();
+    let stale = if due.screen {
+        Some(visible.clone())
+    } else {
+        due.edited
+            .map(|edited| edited.start.max(visible.start)..edited.end.min(visible.end))
+            .filter(|range| !range.is_empty())
+    };
+    for range in [stale, changed.clone().flatten()].into_iter().flatten() {
+        paint_range(view, &range);
+        view.redraw_text(&range);
+    }
+    finish_paint(view);
+    if changed.is_some() {
+        view.redraw_minimap();
+    }
+}
+
+/// The stretch of `visible` in which `old` and `new` colour differently, if they do there.
+fn changed_within(old: &[Painted], new: &[Painted], visible: &Range<usize>) -> Option<Range<usize>> {
+    let (old, new) = (overlapping(old, visible), overlapping(new, visible));
+    let front = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    if front == old.len() && front == new.len() {
+        return None;
+    }
+    let back = old[front..]
+        .iter()
+        .rev()
+        .zip(new[front..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let differing = || old[front..old.len() - back].iter().chain(&new[front..new.len() - back]);
+    let start = differing().map(|p| p.range.start).min()?;
+    let end = differing().map(|p| p.range.end).max()?;
+    Some(start.max(visible.start)..end.min(visible.end)).filter(|range| !range.is_empty())
 }
 
 /// The marks of `old` from other servers than `source` with `new`, the marks `source` sends now (E140).
+/// Whether the marks of `source` among `old` are `new`, in the same order.
+fn same_marks(old: &[Mark], source: u64, new: &[Mark]) -> bool {
+    let mut kept = old.iter().filter(|m| m.source == source);
+    new.iter().all(|mark| kept.next() == Some(mark)) && kept.next().is_none()
+}
+
 fn replaced(old: Vec<Mark>, source: u64, mut new: Vec<Mark>) -> Vec<Mark> {
     new.extend(old.into_iter().filter(|m| m.source != source));
     new
@@ -294,10 +377,13 @@ pub fn line_marks(view: &dyn Editor) -> Rc<LineMarks> {
 
 fn find_line_marks(view: &dyn Editor) -> LineMarks {
     let state = view.lsp().borrow();
-    let document = view.document();
-    let text = document.text();
+    lines_of_marks(view.document().text(), &state.marks)
+}
+
+/// `marks`, ordered by `sort_marks`, by the line of `text` they start on.
+fn lines_of_marks(text: &Text, marks: &[Mark]) -> LineMarks {
     let mut lines = LineMarks::new();
-    for mark in state.marks.iter().filter(|m| m.severity >= Severity::Info) {
+    for mark in marks.iter().filter(|m| m.severity >= Severity::Info) {
         let Ok(byte) = text.utf16_to_byte(mark.range.start.min(text.len_utf16())) else {
             continue;
         };
@@ -553,6 +639,16 @@ mod tests {
     }
 
     #[test]
+    fn a_server_sending_its_marks_again_changes_nothing_while_another_or_a_new_one_does() {
+        let old = vec![mark(1, "a"), mark(2, "other"), mark(1, "b")];
+        assert!(same_marks(&old, 1, &[mark(1, "a"), mark(1, "b")]));
+        assert!(same_marks(&old, 3, &[]));
+        assert!(!same_marks(&old, 1, &[mark(1, "a")]));
+        assert!(!same_marks(&old, 1, &[mark(1, "a"), mark(1, "b"), mark(1, "c")]));
+        assert!(!same_marks(&old, 2, &[mark(2, "changed")]));
+    }
+
+    #[test]
     fn ranges_follow_edits_before_and_after_them_and_note_edits_inside() {
         let text = "0123456789";
         let mut after = 5..7;
@@ -651,6 +747,36 @@ mod tests {
     }
 
     #[test]
+    fn the_lines_of_the_diagnostics_outlast_an_edit_within_a_line_but_not_a_new_line() {
+        let found = || Some((ide_document::Revision::FIRST, Rc::new(LineMarks::new())));
+        let mut state = ViewState {
+            line_marks: found(),
+            ..ViewState::default()
+        };
+        let typed = change("ab\ncd\n", 1..1, "x");
+        shift(&mut state, &typed);
+        assert_eq!(state.line_marks.as_ref().map(|(seen, _)| *seen), Some(typed.revision));
+        state.line_marks = found();
+        shift(&mut state, &change("ab\ncd\n", 1..1, "\n"));
+        assert!(state.line_marks.is_none());
+    }
+
+    #[test]
+    fn new_tokens_repaint_only_the_stretch_on_screen_whose_colours_changed() {
+        let old: Vec<Painted> = [0..2, 4..6, 8..10, 12..14, 30..32].into_iter().map(painted).collect();
+        assert_eq!(changed_within(&old, &old, &(0..20)), None);
+        let mut new = old.clone();
+        new[2].token = Token::Math;
+        assert_eq!(changed_within(&old, &new, &(0..20)), Some(8..10));
+        new.insert(3, painted(11..12));
+        assert_eq!(changed_within(&old, &new, &(0..20)), Some(8..12));
+        assert_eq!(changed_within(&old, &new, &(0..9)), Some(8..9), "cut to the screen");
+        new[5].range = 30..33;
+        assert_eq!(changed_within(&old, &new, &(0..20)), Some(8..12), "off screen");
+        assert_eq!(changed_within(&old, &[], &(0..20)), Some(0..14));
+    }
+
+    #[test]
     fn token_types_map_to_the_palette_where_the_lexer_cannot_tell() {
         assert_eq!(token_of("struct"), Some(Token::Url));
         assert_eq!(token_of("function"), Some(Token::Math));
@@ -658,6 +784,8 @@ mod tests {
         assert_eq!(token_of("keyword"), None);
     }
 }
+
+pub(crate) mod arriving;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

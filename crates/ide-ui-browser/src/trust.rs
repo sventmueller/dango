@@ -57,14 +57,13 @@ fn normal_host(host: &str) -> String {
 }
 
 /// Whether the certificate `url`'s server showed last can be accepted.
-pub(crate) fn can_accept(url: &str) -> bool {
-    server_of(url).is_some_and(|server| super::host::state().certificates.refused.borrow().contains_key(&server))
+pub(crate) fn can_accept(state: &super::host::State, url: &str) -> bool {
+    server_of(url).is_some_and(|server| state.certificates.refused.borrow().contains_key(&server))
 }
 
 /// Accepts the certificate `url`'s server showed last; whether there was one.
-pub(crate) fn accept(url: &str) -> bool {
+pub(crate) fn accept(state: &super::host::State, url: &str) -> bool {
     let Some(server) = server_of(url) else { return false };
-    let state = super::host::state();
     let removed = state.certificates.refused.borrow_mut().remove(&server);
     let Some(exceptions) = removed else {
         return false;
@@ -76,6 +75,7 @@ pub(crate) fn accept(url: &str) -> bool {
 /// The answer to a server trust challenge: a credential for an accepted certificate of a development server, else
 /// macOS's own judgement, after noting a refused certificate so the user can accept it.
 pub(crate) fn answer(
+    state: &super::host::State,
     challenge: &NSURLAuthenticationChallenge,
 ) -> (NSURLSessionAuthChallengeDisposition, Option<Retained<NSURLCredential>>) {
     let default = (NSURLSessionAuthChallengeDisposition::PerformDefaultHandling, None);
@@ -94,7 +94,6 @@ pub(crate) fn answer(
         return default;
     };
     let server = (normal_host(&host), port);
-    let state = super::host::state();
     let accepted = state.certificates.accepted.borrow().get(&server).cloned();
     if let Some(exceptions) = accepted {
         // SAFETY: The trust is valid during the challenge, the exceptions are Security's own for this server; a

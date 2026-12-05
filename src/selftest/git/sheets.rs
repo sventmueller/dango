@@ -4,7 +4,6 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAlertSecondButtonReturn};
 use splat_i18n::{t, tf};
@@ -13,7 +12,7 @@ use super::{
     SCENARIO, answer_sheet, fixture_git, has, in_background, sheet_default_button, sheet_ready, sheet_text, wait_for,
     window_of, write,
 };
-use crate::selftest::{check, give_up, give_up_saying};
+use crate::selftest::{check, give_up, give_up_saying, helpers};
 use crate::window::WindowController;
 use ide_ui_git::selftest as panel;
 
@@ -23,8 +22,6 @@ const CREDENTIALS: &str = "credentials.txt";
 /// An access key in the shape gitleaks' `aws-access-token` rule looks for; it opens nothing.
 const FAKE_KEY: &str = "aws_access_key_id = AKIAQYLPMN5HHHFPZAM2\n";
 const SECRET_SUBJECT: &str = "Add credentials";
-/// How long a sheet takes to slide in and draw.
-const SHEET_SETTLE: Duration = Duration::from_millis(800);
 
 pub(crate) fn start(root: PathBuf) {
     let made =
@@ -73,9 +70,28 @@ fn commit_into_hook(root: PathBuf, ok: bool) {
     });
 }
 
-/// Goes on with `then` once a sheet whose buttons are in place has also drawn itself, for its picture.
+/// Goes on with `then` once a sheet whose buttons are in place has slid in, its frame the same in two looks in a row,
+/// and drawn itself, for its picture.
 fn settle(root: PathBuf, ok: bool, then: impl FnOnce(PathBuf, bool) + 'static) {
-    super::super::helpers::after(SHEET_SETTLE, move || then(root, ok));
+    if !ok {
+        return then(root, ok);
+    }
+    let folder = root.clone();
+    let last = std::cell::Cell::new(None);
+    let still = move || {
+        let frame = sheet_of(&folder)
+            .filter(|sheet| sheet.isVisible())
+            .map(|sheet| sheet.frame());
+        frame.is_some() && last.replace(frame) == frame
+    };
+    helpers::wait_until(still, move |_| match sheet_of(&root) {
+        Some(sheet) => helpers::wait_drawn(&sheet, move || then(root, ok)),
+        None => then(root, ok),
+    });
+}
+
+fn sheet_of(root: &Path) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    window_of(root)?.window()?.attachedSheet()
 }
 
 /// The picture `name` of the window of `root` with its sheet, taken from the screen: a capture of the sheet's own

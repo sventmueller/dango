@@ -17,11 +17,15 @@ use crate::work::Part;
 mod session;
 
 /// Opens the list of `part` of the session in tab `key` below `anchor`.
-pub(crate) fn show(key: AgentKey, part: Part, anchor: &NSView) {
+pub(crate) fn show(tabs: &Rc<crate::State>, key: AgentKey, part: Part, anchor: &NSView) {
+    let on = On {
+        tabs: Rc::downgrade(tabs),
+        key,
+    };
     let sections = move || {
         vec![Section::new(
             part.heading(),
-            session_lines(key, part, SystemTime::now()),
+            session_lines(&on, part, SystemTime::now()),
         )]
     };
     ide_ui_activity::show_list(key.get(), Rc::new(sections), anchor);
@@ -93,7 +97,10 @@ fn background_symbol(kind: &BackgroundKind) -> &'static str {
 /// that runs.
 fn agent_lines(tab: &AgentTab, now: SystemTime, all_subagents: bool) -> Vec<Line> {
     let thread = tab.view_snapshot();
-    let key = tab.key;
+    let key = On {
+        tabs: tab.agents.clone(),
+        key: tab.key,
+    };
     let tint = match thread.status() {
         Status::Running => Tint::Accent,
         Status::RequiresAction => Tint::Orange,
@@ -101,13 +108,17 @@ fn agent_lines(tab: &AgentTab, now: SystemTime, all_subagents: bool) -> Vec<Line
     };
     let mut line = Line::new("sparkle", tint, tab.title(), session_status(thread.status())).button(
         t("Zeigen"),
-        Action::new(format!("show-tab:{}", key.get()), move || on_tab(key, AgentTab::select)),
+        Action::new(format!("show-tab:{}", key.key.get()), {
+            let on = key.clone();
+            move || on.tab(AgentTab::select)
+        }),
     );
     if thread.status() != Status::Idle {
+        let on = key.clone();
         line = line.button(
             t("Stopp"),
-            Action::new(format!("stop-turn:{}", key.get()), move || {
-                on_tab(key, |tab| tab.stop_turn(Stop::Activity));
+            Action::new(format!("stop-turn:{}", key.key.get()), move || {
+                on.tab(|tab| tab.stop_turn(Stop::Activity));
             }),
         );
     }
@@ -117,19 +128,19 @@ fn agent_lines(tab: &AgentTab, now: SystemTime, all_subagents: bool) -> Vec<Line
             .subagents()
             .iter()
             .filter(|sub| all_subagents || sub.status == TaskStatus::Running)
-            .map(|sub| session::subagent_line(key, sub, now, true)),
+            .map(|sub| session::subagent_line(&key, sub, now, true)),
     );
     let background = thread
         .background()
         .iter()
         .filter(|b| !b.status.is_final() && Part::All.holds(&b.kind));
-    lines.extend(background.map(|item| session::background_line(key, item, now, true)));
+    lines.extend(background.map(|item| session::background_line(&key, item, now, true)));
     lines
 }
 
 /// The lines of `part` of the session in tab `key`.
-fn session_lines(key: AgentKey, part: Part, now: SystemTime) -> Vec<Line> {
-    let Some(tab) = crate::get(key) else {
+fn session_lines(key: &On, part: Part, now: SystemTime) -> Vec<Line> {
+    let Some(tab) = key.open() else {
         return Vec::new();
     };
     match part {
@@ -138,10 +149,24 @@ fn session_lines(key: AgentKey, part: Part, now: SystemTime) -> Vec<Line> {
     }
 }
 
-/// Does `act` to the tab with `key`, if it is still open.
-fn on_tab(key: AgentKey, act: impl FnOnce(&AgentTab)) {
-    if let Some(tab) = crate::get(key) {
-        act(&tab);
+/// The tab with `key` among those `tabs` holds, for what acts on it later.
+#[derive(Clone)]
+struct On {
+    tabs: std::rc::Weak<crate::State>,
+    key: AgentKey,
+}
+
+impl On {
+    /// The tab, if it is still open.
+    fn open(&self) -> Option<Rc<AgentTab>> {
+        self.tabs.upgrade()?.tab(self.key)
+    }
+
+    /// Does `act` to the tab, if it is still open.
+    fn tab(&self, act: impl FnOnce(&AgentTab)) {
+        if let Some(tab) = self.open() {
+            act(&tab);
+        }
     }
 }
 

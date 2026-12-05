@@ -22,10 +22,6 @@ const FUNCTIONS: usize = 2000;
 /// How much longer than a plain keystroke's the longest main thread step of a recolouring may take: half a frame at
 /// 60 Hz.
 const EXTRA: Duration = Duration::from_millis(8);
-/// How long the app may settle after opening the file before a measured part starts.
-const SETTLE: Duration = Duration::from_millis(1500);
-/// How long a plain keystroke's work may take to end.
-const KEYSTROKE: Duration = Duration::from_millis(500);
 /// How long colouring 10 000 lines may take in slices on a busy Mac.
 const COLOURED: Duration = Duration::from_secs(20);
 
@@ -58,6 +54,17 @@ fn screen_coloured(view: &EditorTextView, token: CodeToken) -> bool {
 
 fn settled(view: &EditorTextView) -> bool {
     view.document().is_highlighted() && editor::colours_painted(view)
+}
+
+/// Runs `then` once the editor `view` finds has painted its colours and the app's windows are drawn, which ends the
+/// work a keystroke starts in a plain editor: the end of a plain keystroke's measurement and the quiet a measured part
+/// starts in.
+pub(super) fn quiet(view: fn() -> Option<Retained<EditorTextView>>, then: impl FnOnce() + 'static) {
+    helpers::wait_within(
+        COLOURED,
+        move || view().is_some_and(|v| settled(&v)),
+        move |_| helpers::wait_windows_drawn(then),
+    );
 }
 
 pub(super) fn delete(view: &EditorTextView, range: NSRange) {
@@ -98,11 +105,7 @@ pub(crate) fn run() {
             let Some(view) = view else {
                 return give_up(SCENARIO, "the file of 10 000 lines opens");
             };
-            helpers::wait_within(
-                COLOURED,
-                move || settled(&view),
-                |_| helpers::after(SETTLE, plain_keystroke),
-            );
+            helpers::wait_within(COLOURED, move || settled(&view), |_| quiet(big, plain_keystroke));
         });
     });
 }
@@ -114,12 +117,12 @@ fn plain_keystroke() {
     };
     measure();
     helpers::type_at(&view, NSRange::new(11, 0), "xy");
-    helpers::after(KEYSTROKE, || {
+    quiet(big, || {
         let plain = stall::take_worst();
         if let Some(view) = big() {
             delete(&view, NSRange::new(11, 2));
         }
-        helpers::after(SETTLE, move || open_comment(plain));
+        quiet(big, move || open_comment(plain));
     });
 }
 

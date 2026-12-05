@@ -4,17 +4,13 @@ use std::cell::RefCell;
 use std::path::Path;
 
 use objc2::rc::Retained;
-use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, sel};
-use objc2_app_kit::{
-    NSColor, NSFont, NSImageView, NSLayoutAttribute, NSLineBreakMode, NSStackView, NSTextAlignment, NSTextField,
-    NSUserInterfaceLayoutOrientation, NSView,
-};
+use objc2_app_kit::{NSLineBreakMode, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView};
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::{t, tf};
 
 use super::{Panel, WindowController};
-use crate::util::{activate, auto_layout, borderless_button, label, ns, pin_inset, pin_sides, symbol};
+use crate::util::{activate, auto_layout, ns, pin_inset, pin_sides};
 use ide_ui_common::ui_size;
 
 /// How far the panel's title keeps from the sidebar's leading edge.
@@ -29,8 +25,6 @@ const TREE_OUTDENT: f64 = 4.0;
 const ACCESSORY_DROP: f64 = 2.0;
 /// How far a page keeps below the panel's title.
 const PAGE_GAP: f64 = 8.0;
-/// The size of the symbol of a place without content.
-const EMPTY_SYMBOL: f64 = 28.0;
 pub(crate) use ide_ui_common::panel::ACCESSORY_INSET;
 
 pub(crate) struct Panels {
@@ -221,26 +215,38 @@ impl Panels {
 
     fn page(&self, panel: Panel, project: Option<&Path>) -> Retained<NSView> {
         let mtm = self.mtm;
-        let state = match (panel, project) {
+        let name;
+        let (symbol, title, detail, button) = match (panel, project) {
             // Every panel needs a folder; without one they all show the same.
-            (_, None) => empty_state(
-                mtm,
+            (_, None) => (
                 "folder",
                 t("Kein Ordner geöffnet"),
                 t("Öffne einen Ordner, um mit ihm zu arbeiten."),
-                Some((t("Ordner öffnen …"), sel!(ideOpenFolder:))),
+                Some(EmptyButton::Link {
+                    title: t("Ordner öffnen …"),
+                    target: None,
+                    action: sel!(ideOpenFolder:),
+                }),
             ),
-            (Panel::Files, Some(folder)) => empty_state(
-                mtm,
-                "folder",
-                &folder
+            (Panel::Files, Some(folder)) => {
+                name = folder
                     .file_name()
-                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-                t("In Vorbereitung"),
-                None,
-            ),
-            (panel, _) => empty_state(mtm, panel.symbol(), panel.title(), t("In Vorbereitung"), None),
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                ("folder", name.as_str(), t("In Vorbereitung"), None)
+            }
+            (panel, _) => (panel.symbol(), panel.title(), t("In Vorbereitung"), None),
         };
+        let state = empty_state(
+            mtm,
+            EmptyState {
+                symbol,
+                title,
+                detail,
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button,
+            },
+        );
         let page = NSView::new(mtm);
         page.addSubview(&state);
         state.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -260,66 +266,12 @@ impl Panels {
     }
 }
 
+use ide_ui_common::panel::{EmptyButton, EmptyState, empty_state};
 pub(crate) use ide_ui_common::panel::{header_button, header_row};
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
-
-/// A symbol, a title, a line of explanation and maybe a button, centred, as macOS shows a place without content.
-pub(crate) fn empty_state(
-    mtm: MainThreadMarker,
-    symbol_name: &str,
-    title: &str,
-    detail: &str,
-    button: Option<(&str, Sel)>,
-) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::CenterX);
-    ui_size::follow_spacing(&stack, ide_ui_common::style::space::M);
-    let own = ide_ui_common::util::is_own_symbol(symbol_name);
-    let image = if own {
-        ide_ui_common::util::symbol_at(symbol_name, title, EMPTY_SYMBOL)
-    } else {
-        symbol(symbol_name, title)
-    };
-    if let Some(image) = image {
-        let view = NSImageView::imageViewWithImage(&image, mtm);
-        let (name, description) = (symbol_name.to_owned(), title.to_owned());
-        ui_size::keep(&*view, ui_size::Aspect::Symbol, move |view| {
-            let points = ui_size::scaled(EMPTY_SYMBOL);
-            if own {
-                view.setImage(ide_ui_common::util::symbol_at(&name, &description, points).as_deref());
-            }
-            view.setSymbolConfiguration(Some(
-                &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                    points,
-                    crate::util::constant!(objc2_app_kit::NSFontWeightLight),
-                ),
-            ));
-        });
-        view.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
-        stack.addArrangedSubview(&view);
-    }
-    let heading = label(mtm, title);
-    ui_size::set_font(&heading, &NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING));
-    heading.setAlignment(NSTextAlignment::Center);
-    stack.addArrangedSubview(&heading);
-    let explanation = NSTextField::wrappingLabelWithString(&ns(detail), mtm);
-    ui_size::set_system_font(&explanation, ide_ui_common::style::BODY);
-    explanation.setTextColor(Some(&NSColor::secondaryLabelColor()));
-    explanation.setAlignment(NSTextAlignment::Center);
-    explanation.setPreferredMaxLayoutWidth(200.0);
-    stack.addArrangedSubview(&explanation);
-    if let Some((title, action)) = button {
-        let button = borderless_button(mtm, title, None, action);
-        ui_size::set_system_font(&button, ide_ui_common::style::BODY);
-        button.setContentTintColor(Some(&NSColor::controlAccentColor()));
-        stack.addArrangedSubview(&button);
-    }
-    stack
-}
 
 /// Whether `page` is in a view.
 fn placed(page: &NSView) -> bool {

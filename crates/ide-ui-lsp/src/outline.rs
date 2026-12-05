@@ -98,6 +98,24 @@ pub fn take_parsed(view: &dyn Editor, symbols: Vec<(Range<usize>, Range<usize>, 
     view.later(sel!(ideBreadcrumbs), 0.0);
 }
 
+/// Whether symbols of the editor's own parse, as [`take_parsed`] takes them, would change the symbols shown: not while
+/// the server's show, nor when they are those shown, which the edits since moved along with the text.
+pub fn parsed_differ<'a>(
+    view: &dyn Editor,
+    mut symbols: impl ExactSizeIterator<Item = (&'a Range<usize>, &'a Range<usize>, &'a str)>,
+) -> bool {
+    let state = view.lsp().borrow();
+    if state.server_crumbs {
+        return false;
+    }
+    symbols.len() != state.crumbs.len()
+        || !state
+            .crumbs
+            .iter()
+            .zip(&mut symbols)
+            .all(|(crumb, (range, head, name))| crumb.range == *range && crumb.head == *head && crumb.name == name)
+}
+
 /// Keeps the symbols on their text while it changes, until the server sends new ones.
 pub(crate) fn shift(state: &mut ViewState, change: &Change) {
     for crumb in &mut state.crumbs {

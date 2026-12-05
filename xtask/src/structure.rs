@@ -1,5 +1,5 @@
-//! The checks that keep the code's shape as E98 wants it: no Rust file over a thousand lines, and models of panels and
-//! tabs that know nothing of AppKit and keep their fields to themselves. The models are read as syntax trees
+//! The checks that keep the code's shape as E98 wants it: no Rust file over a thousand lines, fewer and fewer over
+//! eight hundred, and models of panels and tabs that know nothing of AppKit and keep their fields to themselves. The models are read as syntax trees
 //! (`crate::source`), so comments, strings and unit tests do not count. It also runs the ratchets on the shape of
 //! types (`crate::shape`) and on unused dependencies (`crate::deps`), and the gate of the shared crates
 //! (`crate::shared`).
@@ -11,6 +11,12 @@ use crate::source::{Build, Cx, Hooks, Source, Workspace, line, walk};
 
 /// The most lines a Rust file may have.
 pub(crate) const MAX_LINES: usize = 1000;
+
+/// The lines past which a Rust file counts as long: it should be split before it reaches `MAX_LINES`.
+const SOFT_MAX_LINES: usize = 800;
+
+/// How many Rust files have more than `SOFT_MAX_LINES`, a ratchet held exactly like `MODEL_PUB_FIELDS`.
+const LONG_FILES: usize = 60;
 
 /// The public fields the models hold, a ratchet held exactly: a state whose fields anyone may set keeps its rules only
 /// as long as every caller follows them, so models hand out methods for their changes instead.
@@ -54,8 +60,12 @@ pub(crate) fn check() -> Result<(), String> {
 fn review(ws: &Workspace) -> (String, Vec<String>) {
     let mut problems = Vec::new();
     let mut pub_fields = 0;
+    let mut long = 0;
     for source in &ws.files {
         problems.extend(too_long(source));
+        if source.text.lines().count() > SOFT_MAX_LINES {
+            long += 1;
+        }
         if is_model(&source.relative) {
             let mut model = Model::default();
             walk(source, None, &mut model);
@@ -64,8 +74,10 @@ fn review(ws: &Workspace) -> (String, Vec<String>) {
         }
     }
     problems.extend(ratchet(pub_fields, MODEL_PUB_FIELDS));
+    problems.extend(long_files(long, LONG_FILES));
     let summary = format!(
-        "{} Rust files, none over {MAX_LINES} lines; no model that uses objc2, {pub_fields} public fields in the models",
+        "{} Rust files, none over {MAX_LINES} lines and {long} over {SOFT_MAX_LINES}; no model that uses objc2, \
+         {pub_fields} public fields in the models",
         ws.files.len()
     );
     (summary, problems)
@@ -80,6 +92,21 @@ fn ratchet(pub_fields: usize, limit: usize) -> Option<String> {
         std::cmp::Ordering::Less => Some(format!(
             "the models have {pub_fields} public fields, fewer than {limit}: lower MODEL_PUB_FIELDS in \
              xtask/src/structure.rs to {pub_fields}, so the count cannot rise again"
+        )),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
+/// The ratchet on the files over `SOFT_MAX_LINES`: more is a regression, fewer must lower the constant to the count.
+fn long_files(long: usize, limit: usize) -> Option<String> {
+    match long.cmp(&limit) {
+        std::cmp::Ordering::Greater => Some(format!(
+            "{long} Rust files have more than {SOFT_MAX_LINES} lines, more than {limit}; split the one that grew along \
+             its seams"
+        )),
+        std::cmp::Ordering::Less => Some(format!(
+            "{long} Rust files have more than {SOFT_MAX_LINES} lines, fewer than {limit}: lower LONG_FILES in \
+             xtask/src/structure.rs to {long}, so the count cannot rise again"
         )),
         std::cmp::Ordering::Equal => None,
     }
@@ -193,7 +220,7 @@ mod tests {
         review(&snippets(&[(path, code)]))
             .1
             .into_iter()
-            .filter(|p| !p.starts_with("the models have"))
+            .filter(|p| !p.starts_with("the models have") && !p.contains("Rust files have more than"))
             .collect()
     }
 
@@ -244,6 +271,25 @@ mod tests {
                     pub fn f() {}\npub use a::b;\n#[cfg(test)]\nmod tests {\n    struct T { pub x: u8 }\n}\n\
                     struct After {\n    pub\n    split: u8,\n}\nstruct Pair(pub u8, u8);\n";
         assert_eq!(pub_fields(text), 3);
+    }
+
+    #[test]
+    fn the_long_files_ratchet_fails_both_ways_with_the_value_to_put_in() {
+        assert_eq!(long_files(5, 5), None);
+        assert!(long_files(6, 5).unwrap().contains("more than 5"));
+        assert!(
+            long_files(4, 5)
+                .unwrap()
+                .contains("lower LONG_FILES in xtask/src/structure.rs to 4")
+        );
+    }
+
+    #[test]
+    fn a_file_counts_as_long_past_the_soft_limit_only() {
+        let at = "\n".repeat(SOFT_MAX_LINES);
+        let past = "\n".repeat(SOFT_MAX_LINES + 1);
+        let found = review(&snippets(&[("src/a.rs", at.as_str()), ("src/b.rs", past.as_str())]));
+        assert!(found.0.contains("1 over 800"), "{}", found.0);
     }
 
     #[test]

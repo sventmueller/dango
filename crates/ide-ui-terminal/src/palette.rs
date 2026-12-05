@@ -72,6 +72,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "TermPaletteDelegate"]
+    #[ivars = std::rc::Weak<crate::State>]
     struct Delegate;
 
     unsafe impl NSObjectProtocol for Delegate {}
@@ -79,7 +80,7 @@ define_class!(
     unsafe impl NSControlTextEditingDelegate for Delegate {
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn do_command(&self, _control: &NSControl, _view: &NSTextView, command: Sel) -> bool {
-            guarded(false, || command_key(command))
+            guarded(false, || self.ivars().upgrade().is_some_and(|state| command_key(&state, command)))
         }
     }
 
@@ -90,12 +91,12 @@ define_class!(
     impl Delegate {
         #[unsafe(method(controlTextDidChange:))]
         fn text_changed(&self, _notification: &NSNotification) {
-            guarded((), filter);
+            guarded((), || self.ivars().upgrade().map_or((), |state| filter(&state)));
         }
 
         #[unsafe(method(controlTextDidEndEditing:))]
         fn ended(&self, _notification: &NSNotification) {
-            guarded((), close);
+            guarded((), || self.ivars().upgrade().map_or((), |state| close_in(&state)));
         }
     }
 );
@@ -105,7 +106,7 @@ define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name = "TermPaletteRow"]
-    #[ivars = Cell<usize>]
+    #[ivars = (Cell<usize>, std::rc::Weak<crate::State>)]
     struct RowView;
 
     unsafe impl NSObjectProtocol for RowView {}
@@ -113,13 +114,13 @@ define_class!(
     impl RowView {
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, _event: &NSEvent) {
-            guarded((), || choose_row(self.ivars().get()));
+            guarded((), || self.choose());
         }
 
         #[unsafe(method(accessibilityPerformPress))]
         fn accessibility_press(&self) -> bool {
             guarded(false, || {
-                choose_row(self.ivars().get());
+                self.choose();
                 true
             })
         }
@@ -127,10 +128,18 @@ define_class!(
 );
 
 impl RowView {
-    fn new(mtm: MainThreadMarker, row: usize) -> Retained<RowView> {
-        let this = Self::alloc(mtm).set_ivars(Cell::new(row));
+    fn new(mtm: MainThreadMarker, state: &Rc<crate::State>, row: usize) -> Retained<RowView> {
+        let this = Self::alloc(mtm).set_ivars((Cell::new(row), Rc::downgrade(state)));
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
+    }
+
+    /// Runs the entry the row shows.
+    fn choose(&self) {
+        let (row, state) = self.ivars();
+        if let Some(state) = state.upgrade() {
+            choose_row(&state, row.get());
+        }
     }
 }
 
@@ -160,17 +169,17 @@ pub(crate) struct Palette {
     _delegate: Retained<Delegate>,
 }
 
-fn with_open<R>(f: impl FnOnce(&mut Palette) -> R) -> Option<R> {
-    crate::host::state().palette.borrow_mut().as_mut().map(f)
+fn with_open<R>(state: &crate::State, f: impl FnOnce(&mut Palette) -> R) -> Option<R> {
+    state.palette.borrow_mut().as_mut().map(f)
 }
 
-fn row(mtm: MainThreadMarker, index: usize, grouped: bool) -> Row {
+fn row(mtm: MainThreadMarker, state: &Rc<crate::State>, index: usize, grouped: bool) -> Row {
     let heading = label(mtm, "");
     heading.setFont(Some(&NSFont::boldSystemFontOfSize(ide_ui_common::style::SMALL)));
     heading.setTextColor(Some(&NSColor::secondaryLabelColor()));
     heading.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     heading.setHidden(true);
-    let view = RowView::new(mtm, index);
+    let view = RowView::new(mtm, state, index);
     view.setWantsLayer(true);
     if let Some(layer) = view.layer() {
         layer.setCornerRadius(if grouped { 8.0 } else { 6.0 });
@@ -358,12 +367,15 @@ pub fn open(window: &NSWindow, entries: Vec<Entry>, chosen: fn(usize)) {
 
 /// Opens the palette as `open` does, with `placeholder` in its empty field.
 pub fn open_with(window: &NSWindow, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
-    open_inner(window, placeholder, entries, Rc::new(chosen), None);
+    let state = crate::host::state();
+    open_inner(&state, window, placeholder, entries, Rc::new(chosen), None);
 }
 
 /// Opens a grouped palette driven by a background search. Closing the palette cancels its search.
 pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search: Rc<dyn Fn(String)>) {
+    let state = crate::host::state();
     if open_inner(
+        &state,
         window,
         placeholder,
         Vec::new(),
@@ -377,19 +389,20 @@ pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search
             choose_when_ready: false,
         }),
     ) {
-        filter();
+        filter(&state);
     }
 }
 
 fn open_inner(
+    state: &Rc<crate::State>,
     window: &NSWindow,
     placeholder: &str,
     entries: Vec<Entry>,
     chosen: Rc<dyn Fn(usize)>,
     grouped: Option<Grouped>,
 ) -> bool {
-    if is_open() {
-        close();
+    if state.palette.borrow().is_some() {
+        close_in(state);
         return false;
     }
     let Some(content) = window.contentView() else {
@@ -397,7 +410,7 @@ fn open_inner(
     };
     let mtm = window.mtm();
     let delegate: Retained<Delegate> = {
-        let this = Delegate::alloc(mtm).set_ivars(());
+        let this = Delegate::alloc(mtm).set_ivars(Rc::downgrade(state));
         // SAFETY: NSObject's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
     };
@@ -409,7 +422,7 @@ fn open_inner(
     };
     // SAFETY: The field holds its delegate weakly; the palette keeps the delegate as long as the field.
     unsafe { field.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
-    let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, index, quick_open)).collect();
+    let rows: Vec<Row> = (0..SHOWN).map(|index| row(mtm, state, index, quick_open)).collect();
     let nothing = label(mtm, t("Keine Treffer"));
     nothing.setTextColor(Some(&NSColor::secondaryLabelColor()));
     nothing.setFont(Some(&NSFont::systemFontOfSize(ide_ui_common::style::PAGE_HEADING)));
@@ -442,7 +455,7 @@ fn open_inner(
     ]);
     let previous = window.firstResponder().map(|responder| Weak::from_retained(&responder));
     let found = (0..entries.len()).collect();
-    *crate::host::state().palette.borrow_mut() = Some(Palette {
+    *state.palette.borrow_mut() = Some(Palette {
         root,
         field: field.clone(),
         rows,
@@ -456,7 +469,7 @@ fn open_inner(
         previous,
         _delegate: delegate,
     });
-    show();
+    show(state);
     if quick_open {
         // The search field needs its final bounds before it acquires a field editor.
         window.layoutIfNeeded();
@@ -472,7 +485,11 @@ pub fn is_open() -> bool {
 
 /// Closes the palette and gives the keyboard back.
 pub fn close() {
-    let Some(palette) = crate::host::state().palette.borrow_mut().take() else {
+    close_in(&crate::host::state());
+}
+
+fn close_in(state: &crate::State) {
+    let Some(palette) = state.palette.borrow_mut().take() else {
         return;
     };
     if let Some(grouped) = palette.grouped {
@@ -486,28 +503,28 @@ pub fn close() {
 }
 
 /// Runs the entry `found` shows at `index`.
-fn choose(index: usize) {
-    let Some((tag, chosen)) = with_open(|palette| {
+fn choose(state: &crate::State, index: usize) {
+    let Some((tag, chosen)) = with_open(state, |palette| {
         let entry = palette.found.get(index)?;
         Some((palette.entries[*entry].tag, palette.chosen.clone()))
     })
     .flatten() else {
         return;
     };
-    close();
+    close_in(state);
     // The handler is local to AppKit and may own the results it will open.
     ide_core::main_thread::after_frame(move || chosen(tag));
 }
 
 /// Runs the entry in row `row` of the list.
-fn choose_row(row: usize) {
-    if let Some(index) = with_open(|palette| palette.first + row) {
-        choose(index);
+fn choose_row(state: &crate::State, row: usize) {
+    if let Some(index) = with_open(state, |palette| palette.first + row) {
+        choose(state, index);
     }
 }
 
-fn confirm_selection() {
-    let selected = with_open(|palette| {
+fn confirm_selection(state: &crate::State) {
+    let selected = with_open(state, |palette| {
         if palette.found.is_empty() {
             if let Some(grouped) = &mut palette.grouped {
                 grouped.choose_when_ready = true;
@@ -518,36 +535,36 @@ fn confirm_selection() {
         }
     });
     if let Some(selected) = selected.flatten() {
-        choose(selected);
+        choose(state, selected);
     }
 }
 
 /// Arrows move through the list, Return runs, Escape closes; whether the command was handled.
-fn command_key(command: Sel) -> bool {
+fn command_key(state: &crate::State, command: Sel) -> bool {
     let step: isize = if command == sel!(moveUp:) {
         -1
     } else if command == sel!(moveDown:) {
         1
     } else if command == sel!(insertNewline:) {
-        confirm_selection();
+        confirm_selection(state);
         return true;
     } else if command == sel!(cancelOperation:) {
-        close();
+        close_in(state);
         return true;
     } else {
         return false;
     };
-    with_open(|palette| {
+    with_open(state, |palette| {
         let last = palette.found.len().saturating_sub(1);
         palette.selected = palette.selected.saturating_add_signed(step).min(last);
     });
-    show();
+    show(state);
     true
 }
 
 /// Finds anew what the field holds.
-fn filter() {
-    let search = with_open(|palette| {
+fn filter(state: &crate::State) {
+    let search = with_open(state, |palette| {
         let query = palette.field.stringValue().to_string();
         if let Some(grouped) = &mut palette.grouped {
             if grouped.query.as_ref() != Some(&query) {
@@ -570,7 +587,7 @@ fn filter() {
         palette.first = 0;
         None
     });
-    show();
+    show(state);
     if let Some((search, query)) = search.flatten() {
         search(query);
     }
@@ -579,7 +596,7 @@ fn filter() {
 /// Refreshes the query of an open grouped palette when its background index changes.
 pub fn refresh_grouped(cancel: &Cancel) {
     if !cancel.is_cancelled() {
-        let request = with_open(|palette| {
+        let request = with_open(&crate::host::state(), |palette| {
             let grouped = palette.grouped.as_ref()?;
             let query = grouped.query.as_ref().filter(|query| !query.trim().is_empty())?;
             Some((grouped.search.clone(), query.clone()))
@@ -602,7 +619,8 @@ pub fn show_grouped(
     if cancel.is_cancelled() || query.trim().is_empty() {
         return;
     }
-    let confirm = with_open(|palette| {
+    let state = crate::host::state();
+    let confirm = with_open(&state, |palette| {
         let Some(grouped) = &mut palette.grouped else {
             return false;
         };
@@ -629,9 +647,9 @@ pub fn show_grouped(
         }
         confirm
     });
-    show();
+    show(&state);
     if confirm == Some(true) {
-        confirm_selection();
+        confirm_selection(&state);
     }
 }
 
@@ -712,8 +730,8 @@ fn paint(row: &Row, entry: &Entry, selected: bool, grouped: Option<&Grouped>) {
 }
 
 /// Shows the rows around the selected entry.
-fn show() {
-    with_open(|palette| {
+fn show(state: &crate::State) {
+    with_open(state, |palette| {
         let (first, room) = viewport(palette);
         palette.first = first;
         let grouped = palette.grouped.as_ref();
@@ -758,9 +776,10 @@ fn show() {
 /// it found, the best first.
 #[cfg(feature = "selftest")]
 pub fn drive(query: &str, run: bool) -> Vec<String> {
-    with_open(|palette| palette.field.setStringValue(&ns(query)));
-    filter();
-    let titles = with_open(|palette| {
+    let state = crate::host::state();
+    with_open(&state, |palette| palette.field.setStringValue(&ns(query)));
+    filter(&state);
+    let titles = with_open(&state, |palette| {
         palette
             .found
             .iter()
@@ -769,7 +788,7 @@ pub fn drive(query: &str, run: bool) -> Vec<String> {
     })
     .unwrap_or_default();
     if run {
-        confirm_selection();
+        confirm_selection(&state);
     }
     titles
 }

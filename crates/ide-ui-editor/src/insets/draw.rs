@@ -317,7 +317,7 @@ fn draw_box(rect: NSRect, inset: &Inset, attributes: &NSDictionary<NSString, Any
         let tinted = super::attributes(font_size, &severity.color());
         // SAFETY: The attributes hold a font and a colour, as the method expects.
         let size = unsafe { symbol.sizeWithAttributes(Some(&tinted)) };
-        // SAFETY: As above.
+        // SAFETY: The attributes hold a font and a colour, as drawing a string with attributes expects.
         unsafe {
             symbol.drawAtPoint_withAttributes(NSPoint::new(x, top + (height - size.height) / 2.0), Some(&tinted))
         };

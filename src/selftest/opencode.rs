@@ -19,8 +19,6 @@ const PROJECT: &str = "opencode-project";
 const REGISTRY: &str = include_str!("../../crates/ide-acp/tests/fixtures/registry.json");
 /// The place of OpenCode in the "+" menu.
 const OPENCODE: usize = 3;
-/// A moment for the timeline to lay out the card it scrolled to.
-const SCROLL_SETTLE: Duration = Duration::from_millis(300);
 
 pub(super) fn log() -> PathBuf {
     ide_core::paths::home().join("opencode-test-log")
@@ -115,9 +113,10 @@ fn press_allow(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
         tab.timeline().scroll_to_end();
     }
-    helpers::after(SCROLL_SETTLE, move || {
-        then(tab_of(key).is_some_and(|t| t.timeline().press_last("Einmal erlauben", 0)));
-    });
+    helpers::wait_until(
+        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Einmal erlauben", 0)),
+        then,
+    );
 }
 
 /// Allowing the command once answers OpenCode's request, and the turn runs to its end.
@@ -225,9 +224,10 @@ fn press_answer(key: AgentKey, then: impl FnOnce(bool) + 'static) {
     if let Some(tab) = tab_of(key) {
         tab.timeline().scroll_to_end();
     }
-    helpers::after(SCROLL_SETTLE, move || {
-        then(tab_of(key).is_some_and(|t| t.timeline().press_last("Blue", 0)));
-    });
+    helpers::wait_until(
+        move || tab_of(key).is_some_and(|t| t.timeline().press_last("Blue", 0)),
+        then,
+    );
 }
 
 /// Rewinding the conversation to before the last prompt has OpenCode revert its session to before that message,

@@ -2,8 +2,6 @@
 //! characters outside the BMP and all three line breaks, each one undo step; then undoing walks back through every
 //! text in reverse and redoing forward to the last, with the document always holding what the view shows.
 
-use std::time::Duration;
-
 use objc2::rc::Retained;
 use objc2_app_kit::NSTextView;
 use objc2_foundation::NSRange;
@@ -20,8 +18,6 @@ const STEPS: usize = 60;
 const PIECES: [&str; 8] = ["a", "xyz", "ä", "😀", "e\u{301}", "\n", "\r\n", " "];
 
 const PROJECT: &str = "undo-project";
-/// A pause after the turn that made an edit, before the next one.
-const EVENT_TURN: Duration = Duration::from_millis(20);
 
 fn open() -> Option<Retained<EditorTextView>> {
     let root = helpers::root(PROJECT);
@@ -70,7 +66,7 @@ pub(crate) fn run() {
             };
             let texts = vec![held(&view)];
             // Opening and the first edit in one turn of the event loop would share an undo group.
-            helpers::after(EVENT_TURN, move || step(Random(0x00da_6e0d_1234_5678), texts, 0));
+            helpers::next_turn(move || step(Random(0x00da_6e0d_1234_5678), texts, 0));
         });
     });
 }
@@ -105,7 +101,7 @@ fn replace(view: &EditorTextView, mut random: Random, mut texts: Vec<String>, do
     // The next edit waits until AppKit closed the undo group of this one, which it does once the posted event passed.
     helpers::wait_until(
         || open().is_none_or(|view| view.undoManager().is_none_or(|undo| undo.groupingLevel() == 0)),
-        move |_| helpers::after(EVENT_TURN, move || step(random, texts, done + 1)),
+        move |_| helpers::next_turn(move || step(random, texts, done + 1)),
     );
 }
 

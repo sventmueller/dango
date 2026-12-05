@@ -387,6 +387,7 @@ fn fetch(local: u16, page: Arc<Mutex<Option<String>>>) {
                     return;
                 }
             }
+            // The forwarding announces no moment it starts to answer, so this thread tries again at intervals.
             std::thread::sleep(Duration::from_millis(300));
         }
     };

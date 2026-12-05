@@ -254,3 +254,30 @@ fn what_an_answer_replaces_is_handed_out_to_drop_and_an_equal_structure_keeps_it
     assert_eq!((discarded.trees.len(), discarded.structures.len()), (1, 1));
     assert!(syntax.discard().is_empty());
 }
+
+#[test]
+fn typing_within_a_line_moves_the_outline_but_not_the_folds() {
+    let (mut document, mut syntax) = parsed(Grammar::Rust, "fn a() {\n    1\n}\nfn b() {\n    2\n}\n");
+    assert!(syntax.folds_moved(), "the first structure brought the folds");
+    let first = syntax.structure().expect("a structure");
+    let change = document
+        .apply(Edit {
+            range_utf16: 3..3,
+            text: "x".into(),
+        })
+        .expect("an edit");
+    syntax.edited(&change);
+    settle(&mut syntax, &document);
+    let typed = syntax.structure().expect("a structure");
+    assert!(!std::sync::Arc::ptr_eq(&first, &typed), "the outline moved");
+    assert!(!syntax.folds_moved());
+    let change = document
+        .apply(Edit {
+            range_utf16: 9..9,
+            text: "\n".into(),
+        })
+        .expect("an edit");
+    syntax.edited(&change);
+    settle(&mut syntax, &document);
+    assert!(syntax.folds_moved());
+}

@@ -1,8 +1,6 @@
 //! What the keyboard's copy mode (F111) reads and does.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
-
-#[allow(
+#[expect(
     dead_code,
     reason = "the harness is shared with the session tests, which use the rest of it"
 )]

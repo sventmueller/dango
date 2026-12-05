@@ -5,7 +5,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::time::Duration;
 
-use ide_agent_core::{AgentSession, PermissionAnswer, SendFailure};
+use ide_agent_core::{AgentError, AgentSession, PermissionAnswer};
 use ide_thread::{PermissionRequest, Thread, UserMessage};
 
 /// What the model reads when a refusal carries no reason of its own; for the model, so not translated.
@@ -37,7 +37,7 @@ impl Backend {
         &self,
         message: UserMessage,
         schema: Option<serde_json::Value>,
-    ) -> Result<Option<String>, SendFailure> {
+    ) -> Result<Option<String>, AgentError> {
         match schema {
             Some(schema) => self.0.submit_with_schema(message, schema).map(|()| None),
             None => self.0.submit(message),
@@ -50,7 +50,7 @@ impl Backend {
         request: &PermissionRequest,
         allow: bool,
         reason: Option<&str>,
-    ) -> Result<(), String> {
+    ) -> Result<(), AgentError> {
         let answer = if allow {
             PermissionAnswer::allow()
         } else {
@@ -101,20 +101,20 @@ impl AgentSession for Replaying {
         false
     }
 
-    fn submit(&self, _message: UserMessage) -> Result<Option<String>, SendFailure> {
-        Err(SendFailure::Failed(ide_agent_core::unsupported("prompts")))
+    fn submit(&self, _message: UserMessage) -> Result<Option<String>, AgentError> {
+        Err(AgentError::unsupported("prompts"))
     }
 
     fn cancel(&self) {}
 
     fn stop(&self, _grace: Duration) {}
 
-    fn answer_permission(&self, _request: &PermissionRequest, _answer: PermissionAnswer) -> Result<(), String> {
-        Err(ide_agent_core::unsupported("answers"))
+    fn answer_permission(&self, _request: &PermissionRequest, _answer: PermissionAnswer) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("answers"))
     }
 
-    fn answer_questions(&self, _request: &str, _answers: Vec<ide_thread::Answer>) -> Result<(), String> {
-        Err(ide_agent_core::unsupported("answers"))
+    fn answer_questions(&self, _request: &str, _answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
+        Err(AgentError::unsupported("answers"))
     }
 }
 

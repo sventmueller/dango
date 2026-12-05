@@ -1,7 +1,7 @@
 //! A stand-in for the app: it hands the factory inputs at a set clock, keeps each order's log as the app would, and
 //! answers effects the way a healthy repository and agent would, unless a test scripts otherwise or holds them.
 
-#![allow(dead_code, reason = "each test file uses its own part of the harness")]
+#![expect(dead_code, reason = "each test file uses its own part of the harness")]
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -50,7 +50,6 @@ pub(crate) fn passing_verdict(order: &Order) -> String {
 /// The planner's default answer.
 pub(crate) const SPEC: &str = "# Spec\n\n## Criteria\n- exports CSV\n\n## Path scope\n- src/**\n\n## Risk\nlow\n";
 
-/// The app.
 pub(crate) struct App {
     pub(crate) factory: Factory,
     pub(crate) logs: BTreeMap<OrderId, String>,

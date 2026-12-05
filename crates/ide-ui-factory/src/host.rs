@@ -59,9 +59,8 @@ pub enum SpecAction {
     Discard,
 }
 
-/// What the Leitstand needs of the app's orchestrator and settings; the rest of a window it reaches through
-/// `ide_ui_common::workspace_host`. Every folder is a window's project root.
-pub trait Host {
+/// What the factory of a folder shows: its orders, their diffs and figures, and what the user should know about the folder.
+pub trait OrdersHost {
     /// The orders of `root` as the panel lists them; empty while the folder has none.
     fn panel(&self, root: &Path) -> Panel;
     /// Every order of `root` as the Leitstand tab's strip and table show them, before the tab's filter and sort;
@@ -77,22 +76,38 @@ pub trait Host {
     /// The diff of `order` of `root` by file with the id of each hunk, as last read for the diff it holds now; empty
     /// while it is being read (E224).
     fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)>;
+    /// Whether the factory of `root` has read its logs and drafts.
+    fn loaded(&self, root: &Path) -> bool;
+    /// What the user should know about the folder beyond its orders: errors of the workflow file, loosenings that
+    /// wait for confirmation (E190) and logs that could not be read at the start (E167).
+    fn notices(&self, root: &Path) -> FolderNotices;
+}
+
+/// The user's commands to the factory of a folder.
+pub trait CommandsHost {
+    /// Starts the order `order` in `root`, with an id and base commit the app chooses; its id, or why the factory
+    /// refused it.
+    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>>;
+    /// Hands the user's command `command`, one of `InputKind`'s user commands, to the factory of `root`; what it
+    /// refused, empty when it took the command.
+    fn send(&self, root: &Path, command: InputKind) -> Vec<Refusal>;
+    /// Allows or refuses the permission request `request` of the order's session that waits for the user, since
+    /// without O1 requests beyond an order's bounds reach the user (C72); what the factory refused.
+    fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool) -> Vec<Refusal>;
+    /// Confirms `loosening` for `root` on this Mac (E190).
+    fn confirm_loosening(&self, root: &Path, loosening: &Loosening);
+    /// Reads the issue of `order` again, if it came from one, to tell whether its text changed since the order came
+    /// in (E176); the order notes a change and its tab shows it.
+    fn check_issue(&self, root: &Path, order: &OrderId);
+}
+
+/// The drafts of orders of a folder, kept across restarts (E219).
+pub trait DraftsHost {
     /// What a draft checks against: the stage its orders could run in, the rules, whether the working copy has
     /// uncommitted changes, and what the app knows about each path (E185, E220).
     fn draft_context(&self, root: &Path) -> DraftContext;
-    /// The setup `root` still needs before its first order (E227); `None` once its check commands are confirmed.
-    fn setup(&self, root: &Path) -> Option<crate::model::setup::Setup>;
-    /// Takes the user's choices for the setup of `root`: the command lines in order, which offered paths are copied
-    /// and the sandbox level.
-    fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox);
-    /// Starts the trial run of the setup of `root`; views hear of its end through the folder's change.
-    fn try_setup(&self, root: &Path);
-    /// Writes the workflow file of `root` from its setup and confirms its check commands, once the trial passed.
-    fn confirm_setup(&self, root: &Path);
     /// The drafts of orders of `root`, oldest first (E219).
     fn drafts(&self, root: &Path) -> Vec<Draft>;
-    /// Whether the factory of `root` has read its logs and drafts.
-    fn loaded(&self, root: &Path) -> bool;
     /// An id for a new draft of `root`.
     fn new_draft_id(&self, root: &Path) -> String;
     /// Keeps `draft` of `root` as it reads now, across restarts.
@@ -104,12 +119,24 @@ pub trait Host {
     /// Starts `draft` of `root` as an order once its files are frozen; the outcome comes through
     /// [`crate::draft_started`].
     fn start_draft(&self, root: &Path, draft: Draft);
-    /// Starts the order `order` in `root`, with an id and base commit the app chooses; its id, or why the factory
-    /// refused it.
-    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>>;
-    /// Hands the user's command `command`, one of `InputKind`'s user commands, to the factory of `root`; what it
-    /// refused, empty when it took the command.
-    fn send(&self, root: &Path, command: InputKind) -> Vec<Refusal>;
+}
+
+/// The setup a folder needs before its first order (E227).
+pub trait SetupHost {
+    /// The setup `root` still needs before its first order (E227); `None` once its check commands are confirmed.
+    fn setup(&self, root: &Path) -> Option<crate::model::setup::Setup>;
+    /// Takes the user's choices for the setup of `root`: the command lines in order, which offered paths are copied
+    /// and the sandbox level.
+    fn choose_setup(&self, root: &Path, runs: &[String], copied: &[bool], sandbox: ide_factory::workflow::GateSandbox);
+    /// Starts the trial run of the setup of `root`; views hear of its end through the folder's change.
+    fn try_setup(&self, root: &Path);
+    /// Writes the workflow file of `root` from its setup and confirms its check commands, once the trial passed.
+    fn confirm_setup(&self, root: &Path);
+}
+
+/// What the Leitstand opens or posts beyond its own views: other tabs of a window, the forge's pages and
+/// notifications.
+pub trait OpenHost {
     /// Opens the diff of the order `order` against its base in `window`, in the diff tab of its worktree (C55).
     fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId);
     /// Opens the forge's page for a new merge request of `branch` in `window`'s browser tab, as the CI panel does
@@ -123,6 +150,12 @@ pub trait Host {
     fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId);
     /// Opens a terminal tab in `window` whose shell starts in `cwd`.
     fn open_terminal(&self, window: WorkspaceId, cwd: &Path);
+    /// Posts `notification` about an order of `root` (E175, I9); nothing while a self-test runs (R12).
+    fn notify(&self, root: &Path, notification: Notification);
+}
+
+/// The views the app builds for the Leitstand's tabs.
+pub trait ViewsHost {
     /// The specification of `order` as a document with inline comments for `window`, while it waits for G1 (E178,
     /// F63); `then` hears what the user does with it. `None` while there is none to show.
     fn spec_view(
@@ -132,8 +165,21 @@ pub trait Host {
         order: &OrderId,
         then: std::rc::Rc<dyn Fn(SpecAction)>,
     ) -> Option<Retained<objc2_app_kit::NSView>>;
-    /// Posts `notification` about an order of `root` (E175, I9); nothing while a self-test runs (R12).
-    fn notify(&self, root: &Path, notification: Notification);
+    /// A text field for a draft's description in `window`, with the project at `cwd`, that takes files and pictures
+    /// as the AI tab's composer does: Return starts a new line, a file from outside the project stays a file, and
+    /// Markdown is coloured; `owner` hears of every change.
+    fn description_field(
+        &self,
+        mtm: objc2::MainThreadMarker,
+        window: WorkspaceId,
+        cwd: &Path,
+        placeholder: &str,
+        owner: std::rc::Weak<dyn FieldOwner>,
+    ) -> std::rc::Rc<dyn DescriptionField>;
+}
+
+/// The user's defaults, the agents' models and the project's workflow file (E183).
+pub trait SettingsHost {
     /// The user's defaults for all projects (E183), as stored per Mac (E113).
     fn defaults(&self) -> UserDefaults;
     /// Stores `defaults` as the user's defaults and hands them to every factory.
@@ -146,27 +192,41 @@ pub trait Host {
     /// Writes `text` as the workflow file of `root` and has the factory read its rules again; the words of the
     /// failure.
     fn save_project_file(&self, root: &Path, text: &str) -> Result<(), Explained>;
-    /// Allows or refuses the permission request `request` of the order's session that waits for the user, since
-    /// without O1 requests beyond an order's bounds reach the user (C72); what the factory refused.
-    fn decide(&self, root: &Path, order: &OrderId, request: &RequestId, allow: bool) -> Vec<Refusal>;
-    /// What the user should know about the folder beyond its orders: errors of the workflow file, loosenings that
-    /// wait for confirmation (E190) and logs that could not be read at the start (E167).
-    fn notices(&self, root: &Path) -> FolderNotices;
-    /// Confirms `loosening` for `root` on this Mac (E190).
-    fn confirm_loosening(&self, root: &Path, loosening: &Loosening);
-    /// Reads the issue of `order` again, if it came from one, to tell whether its text changed since the order came
-    /// in (E176); the order notes a change and its tab shows it.
-    fn check_issue(&self, root: &Path, order: &OrderId);
 }
 
-/// A file a draft keeps a copy of (E219).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeptFile {
-    /// A file from outside the project.
-    File(PathBuf),
-    /// A pasted picture's PNG bytes, under a name.
-    Picture(String, Vec<u8>),
+/// What the Leitstand needs of the app's orchestrator and settings; the rest of a window it reaches through
+/// `ide_ui_common::workspace_host`. Every folder is a window's project root.
+pub trait Host: OrdersHost + CommandsHost + DraftsHost + SetupHost + OpenHost + ViewsHost + SettingsHost {}
+
+impl<T> Host for T where T: OrdersHost + CommandsHost + DraftsHost + SetupHost + OpenHost + ViewsHost + SettingsHost {}
+
+/// What a [`DescriptionField`] tells the view that holds it.
+pub trait FieldOwner {
+    /// The text or the attachments changed, by the user or as a picture arrived.
+    fn changed(&self);
 }
+
+/// A text field that takes files and pictures, built by the app.
+pub trait DescriptionField {
+    /// The field with its attachments.
+    fn view(&self) -> &objc2_app_kit::NSView;
+    /// What the user typed.
+    fn text(&self) -> String;
+    /// Puts `text` into the field, as the user's.
+    fn set_text(&self, text: &str);
+    /// What goes along with the text.
+    fn attachments(&self) -> Vec<ide_thread::Attachment>;
+    /// Makes `list` what goes along with the text.
+    fn set_attachments(&self, list: Vec<ide_thread::Attachment>);
+    /// What VoiceOver calls the text.
+    fn set_label(&self, label: &str);
+    /// Lets the user pick files and pictures to bring along.
+    fn attach(&self);
+    /// Takes pictures, files and text from a web page from a paste or a drop as attachments; whether there were any.
+    fn take_pasteboard(&self, pasteboard: &objc2_app_kit::NSPasteboard) -> bool;
+}
+
+pub use crate::model::draft::KeptFile;
 
 /// What the Leitstand tab shows above the fleet line.
 #[derive(Debug, Clone, Default)]

@@ -1,6 +1,7 @@
 //! Opening a file in an editor tab, and setting up the view: its font, its wrapping and what it follows.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use ide_core::signpost;
 use ide_document::Document;
@@ -12,28 +13,28 @@ use objc2_app_kit::{
     NSAccessibility, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollView,
     NSUserInterfaceLayoutDirection, NSView,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSDictionary, NSPoint, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::{
-    EditorTextView, changes, container, display_name, highlight, indent, insets, overlay, reading, style, tab_title,
-    update_dirty, vim, whitespace,
+    EditorTextView, State, changes, container, display_name, highlight, indent, insets, overlay, reading, style,
+    tab_title, update_dirty, vim, whitespace,
 };
 use crate::util::{FlagGuard, constant, ns};
 use ide_ui_common::workspace_host::{Files, TabId, Tabs, Workspace, WorkspaceId};
 
 /// Opens `path` in an editor tab of `workspace`, or brings its open tab to the front; with `preview` in the
 /// workspace's preview tab. Shows an alert when it cannot be read.
-pub(crate) fn open_tab(workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
+pub(crate) fn open_tab(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
     let key = path.to_string_lossy();
     if workspace.tab_with_key(&key).is_some() {
         if !preview {
-            keep_preview_of(workspace.id(), &key);
+            keep_preview_of(cx, workspace.id(), &key);
         }
         workspace.select_tab(&key);
         return;
     }
-    reading::open(workspace, path, font_size, preview);
+    reading::open(cx, workspace, path, font_size, preview);
 }
 
 pub(super) fn opened(
@@ -60,8 +61,7 @@ pub(super) fn opened(
     let view = add_tab(
         workspace,
         document,
-        Some(key),
-        &tab_title(path),
+        (Some(key), &tab_title(path)),
         font_size,
         preview,
         RecoveryId::new(),
@@ -78,7 +78,14 @@ pub(crate) fn open_recovered(workspace: &Workspace, recovered: Recovered, font_s
         Some(path) => (Some(path.to_string_lossy().into_owned()), tab_title(path)),
         None => (None, t("Ohne Titel").to_string()),
     };
-    let view = add_tab(workspace, recovered.into_document(), key, &title, font_size, false, id);
+    let view = add_tab(
+        workspace,
+        recovered.into_document(),
+        (key, &title),
+        font_size,
+        false,
+        id,
+    );
     update_dirty(&view);
     view
 }
@@ -127,20 +134,18 @@ pub(crate) fn new_untitled(workspace: &Workspace, font_size: f64) {
     add_tab(
         workspace,
         Document::untitled(""),
-        None,
-        t("Ohne Titel"),
+        (None, t("Ohne Titel")),
         font_size,
         false,
         RecoveryId::new(),
     );
 }
 
-/// Adds an editor tab, which takes the focus unless it is a preview the user is only looking at.
+/// Adds an editor tab with `key` and `title`, which takes the focus unless it is a preview the user is only looking at.
 pub(super) fn add_tab(
     workspace: &Workspace,
     document: Document,
-    key: Option<String>,
-    title: &str,
+    (key, title): (Option<String>, &str),
     font_size: f64,
     preview: bool,
     recovery: RecoveryId,
@@ -161,25 +166,23 @@ pub(super) fn add_tab(
 }
 
 /// The preview tab of `workspace` that a new preview replaces: one the user did not edit and that is still open.
-pub(crate) fn take_preview(workspace: &Workspace) -> Option<TabId> {
-    let (tab, key) = crate::state().previews.borrow_mut().remove(&workspace.id())?;
-    let edited = super::editor_of_tab(workspace, tab).is_some_and(|view| view.document().is_dirty());
+pub(crate) fn take_preview(cx: &State, workspace: &Workspace) -> Option<TabId> {
+    let (tab, key) = cx.previews.borrow_mut().remove(&workspace.id())?;
+    let edited = super::tab_editor(cx, workspace, tab).is_some_and(|view| view.document().is_dirty());
     (workspace.tab_with_key(&key) == Some(tab) && !edited).then_some(tab)
 }
 
 /// The preview tab of `workspace` with key `key` becomes a tab of its own.
-fn keep_preview_of(workspace: WorkspaceId, key: &str) {
-    let state = crate::state();
-    let mut previews = state.previews.borrow_mut();
+fn keep_preview_of(cx: &State, workspace: WorkspaceId, key: &str) {
+    let mut previews = cx.previews.borrow_mut();
     if previews.get(&workspace).is_some_and(|(_, shown)| shown == key) {
         previews.remove(&workspace);
     }
 }
 
 /// `tab` of `workspace` becomes a tab of its own if it was the preview, as after an edit.
-pub(crate) fn keep_if_preview(workspace: WorkspaceId, tab: TabId) {
-    let state = crate::state();
-    let mut previews = state.previews.borrow_mut();
+pub(crate) fn keep_if_preview(cx: &State, workspace: WorkspaceId, tab: TabId) {
+    let mut previews = cx.previews.borrow_mut();
     if previews.get(&workspace).is_some_and(|(shown, _)| *shown == tab) {
         previews.remove(&workspace);
     }
@@ -208,12 +211,9 @@ pub(super) fn build_editor(
     recovery: RecoveryId,
 ) -> (Retained<EditorTextView>, Retained<NSView>) {
     let mtm = workspace.mtm();
-    let view = EditorTextView::create(mtm, document, workspace.id(), recovery);
+    let view = EditorTextView::create(mtm, crate::state(), document, workspace.id(), recovery);
     configure(&view, font_size);
-    let scroll = NSScrollView::initWithFrame(
-        NSScrollView::alloc(mtm),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0)),
-    );
+    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), ide_ui_common::style::START_FRAME);
     scroll.setHasVerticalScroller(true);
     scroll.setHasHorizontalScroller(true);
     scroll.setAutohidesScrollers(true);
@@ -239,7 +239,7 @@ pub(super) fn build_editor(
 pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
     view.ivars().tab.set(Some(id));
     let serial = view.serial();
-    let state = crate::state();
+    let state = view.cx();
     let id = state.editors().next_id();
     state.editors().insert(id, Weak::from(view));
     {
@@ -257,8 +257,9 @@ pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
         ide_core::memory::give_back_soon();
     }
     // The server hears of the file, with the text as it is then, once the tab's first picture is on screen.
+    let cx = Rc::downgrade(state);
     crate::util::after_frame(move || {
-        if let Some(view) = crate::find_editor(serial) {
+        if let Some(view) = cx.upgrade().and_then(|cx| crate::find_editor_in(&cx, serial)) {
             let _interval = signpost::begin(signpost::name!("open lsp"));
             let view: &EditorTextView = &view;
             crate::lsp::opened(view);
@@ -399,7 +400,7 @@ pub(super) fn set_wrap(view: &EditorTextView, wrap: bool) {
     };
     container.setWidthTracksTextView(wrap);
     if !wrap {
-        container.setContainerSize(NSSize::new(1.0e7, 1.0e7));
+        container.setContainerSize(NSSize::new(1.0e7, f64::MAX));
     }
     view.setHorizontallyResizable(!wrap);
     if let Some(scroll) = view.enclosingScrollView() {

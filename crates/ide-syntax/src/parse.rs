@@ -1,5 +1,7 @@
 //! Parsing a document's text, from scratch or from the tree of an earlier revision and the edits since.
 
+use std::sync::Arc;
+
 use ide_document::{Change, Revision, Text};
 use tree_sitter::{InputEdit, Parser, Point, Tree};
 
@@ -14,6 +16,8 @@ pub struct Job {
     pub(crate) text: Text,
     /// The tree of an earlier revision with the edits that lead from its text to `text`.
     pub(crate) old: Option<(Tree, Vec<InputEdit>)>,
+    /// The structure the main thread holds now, which the answer is compared with here rather than there.
+    pub(crate) last: Option<Arc<Structure>>,
 }
 
 /// What a parse found, for the revision it parsed.
@@ -22,6 +26,10 @@ pub struct Answer {
     pub(crate) revision: Revision,
     pub(crate) tree: Option<Tree>,
     pub(crate) structure: Structure,
+    /// Whether the folds are those of the structure the main thread held when the parse started.
+    pub(crate) same_folds: bool,
+    /// Whether the outline is that structure's.
+    pub(crate) same_outline: bool,
 }
 
 impl Job {
@@ -43,11 +51,15 @@ impl Job {
             .as_ref()
             .map(|tree| Structure::of(self.grammar, tree, &self.text))
             .unwrap_or_default();
+        let same_folds = self.last.as_ref().is_some_and(|last| last.folds == structure.folds);
+        let same_outline = self.last.as_ref().is_some_and(|last| last.outline == structure.outline);
         Answer {
             generation: self.generation,
             revision: self.revision,
             tree,
             structure,
+            same_folds,
+            same_outline,
         }
     }
 }

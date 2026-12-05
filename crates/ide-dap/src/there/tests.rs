@@ -6,9 +6,9 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use ide_core::testing::{Scratch, scratch};
+use ide_core::testing::{Scratch, eventually, scratch};
 use ide_process::Supervisor;
 use serde_json::json;
 
@@ -16,6 +16,8 @@ use super::scripts::{self, Launch, SOCKET_MARK, quote};
 use super::*;
 use crate::adapter::{AdapterKind, Transport};
 use crate::prepare::StartError;
+
+const WAIT: Duration = Duration::from_secs(10);
 
 struct Sh {
     copy: PathBuf,
@@ -70,36 +72,23 @@ fn executable(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 }
 
-#[allow(unsafe_code, reason = "asks the kernel whether a process exists")]
+#[expect(unsafe_code, reason = "asks the kernel whether a process exists")]
 fn alive(pid: u32) -> bool {
     let pid = libc::pid_t::try_from(pid).unwrap();
     // SAFETY: Signal 0 only asks whether the process exists.
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
-fn gone_within(pid: u32, timeout: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while alive(pid) && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    !alive(pid)
-}
-
 /// Reads the number the adapter wrote into `file`, once it did.
 fn pid_in(file: &Path) -> u32 {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        if let Some(pid) = std::fs::read_to_string(file).ok().and_then(|t| t.trim().parse().ok()) {
-            return pid;
-        }
-        assert!(Instant::now() < deadline, "the adapter did not start");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let read = || std::fs::read_to_string(file).ok().and_then(|t| t.trim().parse().ok());
+    eventually(WAIT, "the adapter did not start", || read().is_some());
+    read().unwrap_or_default()
 }
 
 /// The script of `launch` run by `/bin/sh` in a process group of its own, as the server's sshd runs a command.
 /// The script in a session of its own, as sshd starts each command, so that its guard ends only what it started.
-#[allow(unsafe_code, reason = "starts the script in a session of its own")]
+#[expect(unsafe_code, reason = "starts the script in a session of its own")]
 fn run_there(dir: &Path, launch: &Launch) -> std::process::Child {
     let script = scripts::adapter(
         Some(&quote(&dir.join("tools").to_string_lossy())),
@@ -151,18 +140,10 @@ fn an_adapter_on_its_standard_streams_ends_with_everything_it_started_when_its_i
     let program = pid_in(&pid);
     assert!(alive(program));
     drop(input);
-    assert!(
-        gone_within(program, Duration::from_secs(10)),
-        "the program outlived the connection"
-    );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(
-        child.try_wait().unwrap().is_some(),
-        "the script outlived the connection"
-    );
+    eventually(WAIT, "the program outlived the connection", || !alive(program));
+    eventually(WAIT, "the script outlived the connection", || {
+        child.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
@@ -183,12 +164,10 @@ fn an_adapter_that_ends_by_itself_ends_the_script_and_its_programs() {
     };
     let mut child = run_there(&dir, &launch);
     let program = pid_in(&pid);
-    assert!(gone_within(program, Duration::from_secs(10)));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while child.try_wait().unwrap().is_none() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(child.try_wait().unwrap().is_some());
+    eventually(WAIT, "the program outlived the adapter", || !alive(program));
+    eventually(WAIT, "the script outlived the adapter", || {
+        child.try_wait().unwrap().is_some()
+    });
     drop(child.stdin.take());
 }
 
@@ -221,12 +200,8 @@ fn an_adapter_that_listens_gets_a_private_socket_which_goes_with_the_connection(
     assert_eq!(mode & 0o777, 0o700, "only its user reaches the socket");
     let program = pid_in(&pid);
     drop(child.stdin.take());
-    assert!(gone_within(program, Duration::from_secs(10)));
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while folder.exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(!folder.exists(), "the socket's folder stayed");
+    eventually(WAIT, "the adapter outlived the connection", || !alive(program));
+    eventually(WAIT, "the socket's folder stayed", || !folder.exists());
     let _ = child.wait();
 }
 

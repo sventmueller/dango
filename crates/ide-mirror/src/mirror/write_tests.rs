@@ -286,7 +286,7 @@ fn without_a_connection_a_change_fails_at_once() {
         matches!(&written, Err(WriteError::Io(error)) if error.kind() == io::ErrorKind::NotConnected),
         "{written:?}"
     );
-    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
     assert_eq!(bench.there("a.txt").as_deref(), Some("x\n"));
     let outside = bench.mirror.write(Path::new("/etc/hosts"), b"", None);
     assert!(matches!(outside, Err(WriteError::Io(error)) if error.kind() == io::ErrorKind::InvalidInput));

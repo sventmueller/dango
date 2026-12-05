@@ -4,7 +4,7 @@
 //! user's prompt went out after, and the own agent on an order and continuing a stored conversation.
 
 #![cfg(feature = "orders")]
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod support;
 

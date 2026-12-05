@@ -74,9 +74,10 @@ impl Metal {
         if !self.supported {
             return;
         }
+        let state = crate::host::state();
         if Self::in_front(view) {
             if self.hidden_since.take().is_some() {
-                crate::host::state().hidden.borrow_mut().forget(view.id());
+                state.hidden.borrow_mut().forget(view.id());
                 self.with_renderer(|renderer| renderer.set_visible(true));
                 self.take_missed(view);
             } else if !self.has_renderer() {
@@ -87,7 +88,7 @@ impl Metal {
             let since = Instant::now();
             self.hidden_since.set(Some(since));
             self.with_renderer(|renderer| renderer.set_visible(false));
-            let cooled = crate::host::state().hidden.borrow_mut().hide(id, place(view), since);
+            let cooled = state.hidden.borrow_mut().hide(id, place(view), since);
             ide_core::main_after(warm::PARK_AFTER, move || check_parking(id, since));
             for view in cooled {
                 if let Some(since) = crate::find(view).and_then(|view| view.ivars().metal.hidden_since.get()) {
@@ -180,8 +181,9 @@ fn place(view: &TerminalView) -> Option<warm::Place> {
 
 /// Parks the surface of terminal `id`, out of view since `since`, once its time came, or looks again then.
 fn check_parking(id: u64, since: Instant) {
+    let state = crate::host::state();
     let Some(view) = crate::find(id) else {
-        crate::host::state().hidden.borrow_mut().forget(id);
+        state.hidden.borrow_mut().forget(id);
         return;
     };
     let metal = &view.ivars().metal;
@@ -190,22 +192,18 @@ fn check_parking(id: u64, since: Instant) {
     }
     if Metal::in_front(&view) {
         metal.hidden_since.set(None);
-        crate::host::state().hidden.borrow_mut().forget(id);
+        state.hidden.borrow_mut().forget(id);
         metal.with_renderer(|renderer| renderer.set_visible(true));
         metal.take_missed(&view);
         return;
     }
-    let park_at = crate::host::state()
-        .hidden
-        .borrow()
-        .park_at(id)
-        .unwrap_or(since + warm::PARK_AFTER);
+    let park_at = state.hidden.borrow().park_at(id).unwrap_or(since + warm::PARK_AFTER);
     let now = Instant::now();
     if now < park_at {
         ide_core::main_after(park_at - now, move || check_parking(id, since));
         return;
     }
     metal.hidden_since.set(None);
-    crate::host::state().hidden.borrow_mut().forget(id);
+    state.hidden.borrow_mut().forget(id);
     metal.park_surface(&view);
 }

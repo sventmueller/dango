@@ -4,7 +4,6 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
 use ide_core::system::physical_footprint;
 use objc2::MainThreadMarker;
@@ -17,9 +16,6 @@ use crate::window::{Panel, WindowController};
 const NAME: &str = "memory";
 const WORKSPACES: usize = 6;
 const MIB: f64 = 1024.0 * 1024.0;
-/// Freed pages go back two seconds after a release (`ide_core::memory`), and a new workspace attaches its parts frame
-/// by frame.
-const SETTLE: Duration = Duration::from_secs(5);
 
 type Readings = Rc<RefCell<Vec<(String, f64)>>>;
 
@@ -51,13 +47,13 @@ fn add(folders: Rc<Vec<PathBuf>>, n: usize, readings: Readings) {
             if !opened {
                 return give_up(NAME, "the workspace opens");
             }
-            helpers::after(SETTLE, move || {
+            settled(move || {
                 read(&readings, format!("workspace {}", n + 1));
                 let Some(tab) = helpers::window_of(&folder).and_then(|w| ide_ui_agent::open_replay(&w)) else {
                     return give_up(NAME, "an AI tab opens");
                 };
                 tab.probe().feed(&super::agent::long_session());
-                helpers::after(SETTLE, move || {
+                settled(move || {
                     read(&readings, format!("AI tab {}", n + 1));
                     add(folders, n + 1, readings);
                 });
@@ -75,7 +71,7 @@ fn panel(folders: Rc<Vec<PathBuf>>, n: usize, readings: Readings) {
         return give_up(NAME, "the last workspace is open");
     };
     controller.activate_panel(panel);
-    helpers::after(SETTLE, move || {
+    settled(move || {
         read(&readings, format!("panel {panel:?}"));
         self::panel(folders, n + 1, readings);
     });
@@ -105,7 +101,7 @@ fn close(folders: &[PathBuf], readings: Readings) {
     helpers::wait_until(
         move || gone.iter().all(|folder| helpers::window_of(folder).is_none()),
         move |closed| {
-            helpers::after(SETTLE, move || {
+            settled(move || {
                 read(&readings, "one workspace left".into());
                 let kept: Vec<Panel> = (views.iter())
                     .filter(|(_, view)| view.load().is_some())
@@ -134,6 +130,15 @@ fn report(readings: &[(String, f64)], closed: bool) {
     if super::snappy::timed_run() {
         ide_core::perf::value("memory: six workspaces with an AI tab each", "MB", true, peak);
     }
+}
+
+/// Runs `then` once every window drew what the step attached and the freed pages went back, which
+/// `ide_core::memory` otherwise does two seconds after a release.
+fn settled(then: impl FnOnce() + 'static) {
+    helpers::wait_windows_drawn(move || {
+        ide_core::memory::give_back_now();
+        then();
+    });
 }
 
 fn read(readings: &Readings, what: String) {

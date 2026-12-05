@@ -7,7 +7,7 @@ mod lifecycle;
 mod positions;
 mod sync;
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::{IgnoringPoison, LockRepairing};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -503,7 +503,7 @@ impl Server {
 
 impl Inner {
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock_ignoring_poison()
+        self.state.lock_repairing("language server state", State::repair)
     }
 
     pub(crate) fn emit(&self, event: Event) {
@@ -532,5 +532,56 @@ mod tests {
         shared::<Server>();
         shared::<Ticket>();
         send::<Event>();
+    }
+
+    fn doc(sync: Told) -> Doc {
+        Doc {
+            language: "rust".into(),
+            version: 2,
+            text: Text::new("fn main() {}\n"),
+            sync,
+            tokens: Some(Previous {
+                result_id: None,
+                data: Arc::from([1_u32].as_slice()),
+            }),
+            pulled: Some(("1".into(), Vec::new())),
+            borrowed: false,
+        }
+    }
+
+    #[test]
+    fn a_repaired_state_sends_each_document_whole_with_its_next_change() {
+        let mut state = State {
+            status: Status::Running,
+            generation: 1,
+            process: None,
+            connection: None,
+            stderr: Arc::new(Mutex::new(Tail::new(STDERR_KEPT))),
+            capabilities: None,
+            raw: Value::Null,
+            encoding: Encoding::Utf16,
+            documents: HashMap::new(),
+            registrations: HashMap::new(),
+            settings: Value::Null,
+            crashes: 0,
+            running_since: None,
+        };
+        for (n, sync) in [Told::Synced, Told::NeedsOpen, Told::NeedsFullText]
+            .into_iter()
+            .enumerate()
+        {
+            let uri = uri::from_path(Path::new(&format!("/work/{n}.rs")));
+            state.documents.insert(uri, doc(sync));
+        }
+        state.repair();
+        let mut told: Vec<Told> = state.documents.values().map(|doc| doc.sync).collect();
+        told.sort_by_key(|sync| *sync as u8);
+        assert_eq!(told, [Told::NeedsOpen, Told::NeedsFullText, Told::NeedsFullText]);
+        assert!(
+            state
+                .documents
+                .values()
+                .all(|doc| doc.tokens.is_none() && doc.pulled.is_none())
+        );
     }
 }

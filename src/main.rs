@@ -49,6 +49,9 @@ use splat_i18n as i18n;
 
 pub(crate) use ide_ui_icons as file_icon;
 
+#[global_allocator]
+static ALLOCATOR: ide_core::memory::Allocator = ide_core::memory::Allocator;
+
 fn main() {
     // A remote workspace's stand-ins start the app this way to run an agent program there, its terminals to run their
     // shell there, and ssh as the askpass helper with its question as the only argument (E25).
@@ -88,17 +91,6 @@ fn main() {
         return;
     }
     i18n::install(&app::localized_strings());
-    ide_ui_common::workspace_host::install(&host::AppHost);
-    ide_ui_common::workbench::install(&host::AppHost);
-    ide_ui_debug::install(&host::AppHost);
-    ide_ui_export::install(&host::AppHost);
-    ide_ui_git::install(&host::AppHost);
-    ide_ui_activity::install(&host::AppHost);
-    ide_ui_agent::install(&host::AppHost);
-    ide_ui_browser::install(&host::AppHost);
-    ide_ui_lsp::install(&host::AppHost);
-    #[cfg(feature = "dictation")]
-    ide_ui_dictation::install(&host::AppHost);
     ide_core::diag::install(Box::new(|what, detail| diag::report(what, detail)));
     #[cfg(feature = "selftest")]
     selftest::prepare();

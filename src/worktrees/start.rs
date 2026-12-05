@@ -28,7 +28,7 @@ pub(crate) fn agents() -> Vec<(Agent, bool)> {
 
 /// Whether the window can start a worktree thread: its folder is trusted and a repository with a commit.
 pub(crate) fn can_start(controller: &WindowController) -> bool {
-    controller.is_trusted() && ide_ui_git::has_commit(controller)
+    controller.is_trusted() && ide_ui_git::has_commit(controller.context().git(), controller)
 }
 
 /// Asks for the title of a thread of the agent at `index` of [`agents`], then makes its worktree and opens the
@@ -70,7 +70,7 @@ fn start(controller: &WindowController, title: &str, agent: &Agent) {
     } else {
         title.to_string()
     };
-    ide_ui_git::create_tree(controller, title, agent.id().to_string());
+    ide_ui_git::create_tree(controller.context().git(), controller, title, agent.id().to_string());
 }
 
 /// Opens an AI tab whose session runs the thread's agent in the worktree of `tree`.

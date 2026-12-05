@@ -8,7 +8,7 @@ use ide_ui_agent::AgentKey;
 use objc2_app_kit::{NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
 use splat_i18n::t;
 
-use super::agent::{DRAWN, appearance, controller_of, picture, view_picture};
+use super::agent::{appearance, controller_of, picture, view_picture, when_drawn};
 use super::{check, give_up, helpers};
 use crate::util::constant;
 use crate::window::Panel;
@@ -82,7 +82,7 @@ fn opened(root: PathBuf, key: AgentKey, clicked: bool, then: fn(PathBuf)) {
         details.join(" | "),
     );
     appearance(&controller, constant!(NSAppearanceNameDarkAqua));
-    helpers::after(DRAWN, move || dark(root, key, then));
+    when_drawn(root, move |root| dark(root, key, then));
 }
 
 fn dark(root: PathBuf, key: AgentKey, then: fn(PathBuf)) {

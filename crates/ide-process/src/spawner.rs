@@ -30,7 +30,6 @@ mod tests {
     use std::process::Command;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::time::Instant;
 
     use super::*;
 
@@ -51,12 +50,10 @@ mod tests {
         let waiter = std::thread::spawn(move || child.wait());
         spawner.stop(id, Duration::from_millis(200));
         waiter.join().unwrap().unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !supervisor.running().is_empty() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        ide_core::testing::eventually(Duration::from_secs(5), "the stopped process is still listed", || {
+            supervisor.running().is_empty()
+        });
         assert!(hung_up.load(Ordering::SeqCst));
-        assert!(supervisor.running().is_empty());
     }
 
     #[test]

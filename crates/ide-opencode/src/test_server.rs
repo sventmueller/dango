@@ -16,7 +16,7 @@
 //! appended to that file as one JSON line with its method, path, query, body and whether it was authorized.
 
 mod data;
-mod extras;
+mod own_commands;
 mod turn;
 mod wire;
 
@@ -305,7 +305,7 @@ impl Hub {
         if let Some(answer) = self.recorded(method, &parts, &directory) {
             return ok(answer);
         }
-        if let Some(answer) = self.extras(request, &parts, &location, &directory) {
+        if let Some(answer) = self.own_command(request, &parts, &location, &directory) {
             return answer;
         }
         match (method, parts.as_slice()) {

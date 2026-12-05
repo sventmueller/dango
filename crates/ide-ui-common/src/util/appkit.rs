@@ -1,9 +1,10 @@
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, Sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSCellImagePosition, NSColor, NSControl, NSEventModifierFlags, NSImage, NSImageScaling,
-    NSImageSymbolConfiguration, NSMenu, NSMenuItem, NSTextField,
+    NSImageSymbolConfiguration, NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSOutlineViewDataSource,
+    NSOutlineViewDelegate, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
 };
 use objc2_foundation::{NSRect, NSString};
 
@@ -41,6 +42,56 @@ pub fn set_action(control: &NSControl, target: &AnyObject, action: Sel) {
         control.setTarget(Some(target));
         control.setAction(Some(action));
     }
+}
+
+/// Has a double click on a row of `view` send `action` to `target`, which becomes the target of its click too.
+pub fn set_double_action(view: &NSTableView, target: &AnyObject, action: Sel) {
+    assert!(answers(target, action), "the target has no action {action:?}");
+    // SAFETY: The target has a method for the action that takes the sender, checked above; AppKit holds the target as
+    // a zeroing weak reference, so one that is gone gets nothing.
+    unsafe {
+        view.setTarget(Some(target));
+        view.setDoubleAction(Some(action));
+    }
+}
+
+/// Makes `owner` the data source and the delegate of the outline `view`.
+pub fn set_outline_source<T>(view: &NSOutlineView, owner: &T)
+where
+    T: NSOutlineViewDataSource + NSOutlineViewDelegate + Message,
+{
+    // SAFETY: `owner` implements both protocols, which the types guarantee; NSOutlineView declares both properties
+    // `weak`, so AppKit holds the owner as a zeroing weak reference and asks nothing of one that is gone.
+    unsafe {
+        view.setDataSource(Some(ProtocolObject::from_ref(owner)));
+        view.setDelegate(Some(ProtocolObject::from_ref(owner)));
+    }
+}
+
+/// Makes `owner` the data source and the delegate of the table `view`.
+pub fn set_table_source<T>(view: &NSTableView, owner: &T)
+where
+    T: NSTableViewDataSource + NSTableViewDelegate + Message,
+{
+    // SAFETY: `owner` implements both protocols, which the types guarantee; NSTableView declares both properties
+    // `weak`, so AppKit holds the owner as a zeroing weak reference and asks nothing of one that is gone.
+    unsafe {
+        view.setDataSource(Some(ProtocolObject::from_ref(owner)));
+        view.setDelegate(Some(ProtocolObject::from_ref(owner)));
+    }
+}
+
+/// Gives `view` a context menu that `delegate` fills each time it opens.
+pub fn context_menu<D>(mtm: MainThreadMarker, view: &NSView, delegate: &D) -> Retained<NSMenu>
+where
+    D: NSMenuDelegate + Message,
+{
+    let menu = NSMenu::new(mtm);
+    menu.setDelegate(Some(ProtocolObject::from_ref(delegate)));
+    // SAFETY: The view holds the menu strongly and the menu its delegate as a zeroing weak reference, so neither can
+    // dangle; the menu is new and belongs to no other view.
+    unsafe { view.setMenu(Some(&menu)) };
+    menu
 }
 
 /// Has `item` send its action to `target` instead of along the responder chain.

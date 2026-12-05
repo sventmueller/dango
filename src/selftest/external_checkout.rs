@@ -26,8 +26,6 @@ const OPEN: usize = 20;
 const UNSAVED: usize = 3;
 const TYPED: &str = "mine ";
 const BRANCH: &str = "other";
-/// How long the watcher takes to start; it reports only what changes after that.
-const WATCHER_STARTS: Duration = Duration::from_secs(1);
 /// How long the checkout and the editors following it may take on a busy Mac.
 const SWITCHED: Duration = Duration::from_secs(60);
 /// How long what follows a checkout besides the editors, such as the Git panel and the file list, may go on after
@@ -123,7 +121,20 @@ fn opened(all: bool) {
             type_at(&view, NSRange::new(0, 0), TYPED);
         }
     }
-    helpers::after(WATCHER_STARTS, check_out);
+    // The watcher reports only what changes once it runs, so a clean file is changed until its editor follows.
+    let probe = path(UNSAVED);
+    let changed = format!("{}probe\n", on_main(UNSAVED));
+    let shows = |text: &str| open(UNSAVED).is_some_and(|view| text_of(&view) == text);
+    helpers::wait_until(
+        move || {
+            let _ = std::fs::write(&probe, &changed);
+            shows(changed.as_str())
+        },
+        move |_| {
+            let _ = std::fs::write(path(UNSAVED), on_main(UNSAVED));
+            helpers::wait_until(move || shows(on_main(UNSAVED).as_str()), |_| check_out());
+        },
+    );
 }
 
 /// Checks out the other branch on a thread of its own, as a program outside the app does.
@@ -142,6 +153,7 @@ fn check_out() {
     wait_within(
         SWITCHED,
         move || polled.lock_ignoring_poison().is_some() && followed(),
+        // The stall measurement covers a set span of the work after the checkout, which ends in no state of its own.
         move |_| helpers::after(SETTLE, move || switched(&result)),
     );
 }

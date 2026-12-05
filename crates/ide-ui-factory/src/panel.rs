@@ -9,19 +9,18 @@ use std::rc::Weak;
 
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
+use ide_ui_common::style;
 use ide_ui_common::util::{guarded, ns};
-use ide_ui_common::{style, ui_size};
 use ide_ui_common::{
     workbench::{Panel, Panels},
     workspace_host::Workspace,
 };
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSColor, NSControlTextEditingDelegate, NSImageView, NSLayoutAttribute, NSMenu, NSMenuDelegate, NSMenuItem,
-    NSOutlineView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSStackView, NSStackViewGravity, NSTableColumn,
-    NSTextAlignment, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSControlTextEditingDelegate, NSMenu, NSMenuDelegate, NSMenuItem, NSOutlineView, NSOutlineViewDataSource,
+    NSOutlineViewDelegate, NSStackView, NSStackViewGravity, NSTableColumn, NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
@@ -274,18 +273,10 @@ impl FactoryPanel {
         header.addArrangedSubview(&add);
         let outline: Retained<NSOutlineView> = PanelOutline::new(mtm, Nesting::UnderTitle).into_super();
         let scroll = ide_ui_common::panel::source_list_outline(mtm, &outline, "orders", t("Aufträge"));
-        // SAFETY: The outline holds its data source and delegate weakly; the state's registry keeps the panel alive.
-        unsafe {
-            outline.setDataSource(Some(ProtocolObject::from_ref(self)));
-            outline.setDelegate(Some(ProtocolObject::from_ref(self)));
-            outline.setTarget(Some(me));
-            outline.setAction(Some(sel!(ideFactoryClickRow:)));
-            outline.setDoubleAction(Some(sel!(ideFactoryOpenRow:)));
-        }
-        let menu = NSMenu::new(mtm);
-        menu.setDelegate(Some(ProtocolObject::from_ref(self)));
-        // SAFETY: The outline keeps the menu; its delegate, the panel, outlives the outline through the registry.
-        unsafe { outline.setMenu(Some(&menu)) };
+        ide_ui_common::util::set_outline_source(&outline, self);
+        ide_ui_common::util::set_action(&outline, me, sel!(ideFactoryClickRow:));
+        ide_ui_common::util::set_double_action(&outline, me, sel!(ideFactoryOpenRow:));
+        ide_ui_common::util::context_menu(mtm, &outline, self);
         let empty = empty_state(mtm, me);
         let page = ide_ui_common::panel::panel_page(mtm);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
@@ -491,46 +482,24 @@ impl FactoryPanel {
     }
 }
 
-/// The size the empty state draws the factory's symbol at.
-const EMPTY_SYMBOL: f64 = 28.0;
-
 /// The factory's symbol, "Noch kein Auftrag", what an order is and a button that starts the first, centred as the
 /// panels show a place without content.
 fn empty_state(mtm: MainThreadMarker, panel: &AnyObject) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::CenterX);
-    ui_size::follow_spacing(&stack, style::space::M);
-    let title = t("Noch kein Auftrag");
-    let symbol = move |points: f64| ide_ui_common::util::symbol_at(ide_ui_common::util::FACTORY_SYMBOL, title, points);
-    if let Some(image) = symbol(EMPTY_SYMBOL) {
-        let view = NSImageView::imageViewWithImage(&image, mtm);
-        ui_size::keep(&*view, ui_size::Aspect::Symbol, move |view| {
-            view.setImage(symbol(ui_size::scaled(EMPTY_SYMBOL)).as_deref());
-        });
-        view.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
-        stack.addArrangedSubview(&view);
-    }
-    let heading = ide_ui_common::util::label(mtm, title);
-    ui_size::set_font(&heading, &style::bold(style::HEADING));
-    heading.setAlignment(NSTextAlignment::Center);
-    stack.addArrangedSubview(&heading);
-    let explanation = NSTextField::wrappingLabelWithString(&ns(&crate::model::words::order_explained()), mtm);
-    ui_size::set_system_font(&explanation, style::BODY);
-    explanation.setTextColor(Some(&NSColor::secondaryLabelColor()));
-    explanation.setAlignment(NSTextAlignment::Center);
-    explanation.setPreferredMaxLayoutWidth(200.0);
-    stack.addArrangedSubview(&explanation);
-    let start = ide_ui_common::util::borderless_button(
+    ide_ui_common::panel::empty_state(
         mtm,
-        t("Ersten Auftrag anlegen …"),
-        Some(panel),
-        sel!(ideFactoryNewOrder:),
-    );
-    ui_size::set_system_font(&start, style::BODY);
-    start.setContentTintColor(Some(&NSColor::controlAccentColor()));
-    stack.addArrangedSubview(&start);
-    stack
+        ide_ui_common::panel::EmptyState {
+            symbol: ide_ui_common::util::FACTORY_SYMBOL,
+            title: t("Noch kein Auftrag"),
+            detail: &crate::model::words::order_explained(),
+            width: style::EXPLANATION_WIDTH,
+            semibold: true,
+            button: Some(ide_ui_common::panel::EmptyButton::Link {
+                title: t("Ersten Auftrag anlegen …"),
+                target: Some(panel),
+                action: sel!(ideFactoryNewOrder:),
+            }),
+        },
+    )
 }
 
 #[cfg(feature = "selftest")]

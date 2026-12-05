@@ -27,9 +27,7 @@ use crate::window;
 const SCENARIO: &str = "edit-prediction";
 const MAIN: &str = "fn main() {\n    let total = sc\n    let other = 1;\n}\n";
 const PROJECT: &str = "predict-project";
-/// A turn of the event loop after taking a proposal, so that AppKit closes its undo group before the undo.
-const EVENT_TURN: Duration = Duration::from_millis(50);
-/// Longer than the late stub's delay of 300 ms, so that its answer would have shown by then.
+/// How long the late answer is watched for, longer than the stub's delay of 300 ms so that it would have shown.
 const LATE_ANSWER: Duration = Duration::from_millis(600);
 
 /// The stub answering now.
@@ -236,7 +234,7 @@ fn ghost_shown() {
         text(&view).contains("total = scale(21, 2);\n") && counts().1 == 1 && kind(&view).is_none(),
         format!("{:?}, {:?}", text(&view), counts()),
     );
-    helpers::after(EVENT_TURN, undo_take);
+    helpers::next_turn(undo_take);
 }
 
 /// The menu item of edit prediction with `tag`: whether it is enabled for `view`.
@@ -316,16 +314,20 @@ fn escape() {
     answer(caret..caret, "le", Duration::from_millis(300));
     ask(&view);
     editor::type_text(&view, "l");
-    helpers::after(LATE_ANSWER, late);
+    helpers::stays(
+        LATE_ANSWER,
+        || main_view().is_none_or(|view| kind(&view).is_none()),
+        late,
+    );
 }
 
-fn late() {
+fn late(never_shown: bool) {
     let Some(view) = main_view() else {
         return give_up(SCENARIO, "main.rs opens in an editor");
     };
     check(
         "an answer that arrives after a further edit never shows",
-        kind(&view).is_none() && counts().0 >= 1,
+        never_shown && kind(&view).is_none() && counts().0 >= 1,
         format!("{:?}", predict::shown_proposal(&view)),
     );
     if let Some(undo) = view.undoManager() {
@@ -684,9 +686,9 @@ fn consent() {
     predict::provider::consent();
     let allowed = predict::chosen().consented();
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::settings::show_prediction(mtm);
+        ide_ui_settings::selftest::show_prediction(mtm);
     }
-    let tab = crate::settings::prediction_shown();
+    let tab = ide_ui_settings::selftest::prediction_shown();
     predict::provider::revoke_all();
     let revoked = !predict::chosen().consented();
     let restored = settings.set(&predict::model::PROVIDER, &predict::model::Choice::Off);
@@ -703,7 +705,7 @@ fn consent() {
                 .is_some_and(|(provider, _, line, can)| provider == "Ollama" && line.contains("ollama") && *can),
         format!("{waiting:?}, {tab:?}"),
     );
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         picture_window(&window, "predict-settings");
         window.close();
     }

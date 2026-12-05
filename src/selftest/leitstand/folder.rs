@@ -44,7 +44,7 @@ fn opened(scenario: &'static str, root: PathBuf, then: impl FnOnce(PathBuf) + 's
             let Some((hash, _)) = cx.leitstand().gates(&root).filter(|_| read) else {
                 return give_up(scenario, "the folder's factory reads the workflow file");
             };
-            cx.leitstand().command(&cx, &root, Command::ConfirmGates(hash));
+            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
             let probe = root.clone();
             wait_within(
                 CONFIRM,

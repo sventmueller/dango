@@ -8,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_app_kit::{NSTextContainer, NSTextContentStorage, NSTextStorage};
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::NSSize;
 
 use super::EditorTextView;
 use ide_ui_common::text_view::EditorSerial;
@@ -16,6 +16,8 @@ use ide_ui_common::workspace_host::{TabId, Workspace, WorkspaceId};
 
 /// What an editor holds beside its text system.
 pub struct ViewIvars {
+    /// The editors' state it is one of.
+    pub(crate) cx: std::rc::Rc<crate::State>,
     pub(crate) document: RefCell<Document>,
     /// Keeps the TextKit 2 text system alive; the view holds it only weakly.
     pub(super) _content: RefCell<Option<Retained<NSTextContentStorage>>>,
@@ -81,6 +83,7 @@ impl EditorTextView {
     /// A text view over `document` with a TextKit 2 text system of its own, whose copy against a crash is `recovery`.
     pub(crate) fn create(
         mtm: MainThreadMarker,
+        cx: std::rc::Rc<crate::State>,
         document: Document,
         workspace: WorkspaceId,
         recovery: RecoveryId,
@@ -88,11 +91,12 @@ impl EditorTextView {
         let content = NSTextContentStorage::new();
         let layout = crate::insets::GapLayoutManager::new();
         content.addTextLayoutManager(&layout);
-        let container = NSTextContainer::initWithSize(NSTextContainer::alloc(), NSSize::new(1.0e7, 1.0e7));
+        let container = NSTextContainer::initWithSize(NSTextContainer::alloc(), NSSize::new(1.0e7, f64::MAX));
         container.setWidthTracksTextView(false);
         layout.setTextContainer(Some(&container));
         let serial = ide_ui_common::text_view::new_serial();
         let ivars = ViewIvars {
+            cx,
             document: RefCell::new(document),
             _content: RefCell::new(Some(content)),
             applying: Cell::new(false),
@@ -130,7 +134,7 @@ impl EditorTextView {
             width_due: Cell::new(false),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         // SAFETY: NSTextView's designated initializer with a container of its own text system.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: frame, textContainer: &*container] };
         if let Some(content) = this.ivars()._content.borrow().as_ref() {
@@ -151,6 +155,11 @@ impl EditorTextView {
             storage.setDelegate(Some(ProtocolObject::from_ref(self)));
         }
         crate::long_lines::opened(self);
+    }
+
+    /// The editors' state it is one of.
+    pub(crate) fn cx(&self) -> &std::rc::Rc<crate::State> {
+        &self.ivars().cx
     }
 
     /// The size of its text in points.

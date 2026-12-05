@@ -19,8 +19,6 @@ const NAME: &str = "file-icons";
 const PROJECT: &str = "icons-project";
 /// How long the tree may take to list the folder.
 const LISTING: Duration = Duration::from_secs(10);
-/// A turn for the window to redraw in a new appearance before its picture, which no state tells of.
-const APPEARANCE_REDRAW: Duration = Duration::from_millis(400);
 
 /// A file of each kind, as the Files panel sorts them after the one folder.
 const FILES: &[&str] = &[
@@ -128,7 +126,15 @@ fn listed(root: PathBuf) {
     );
     picture(&controller, "file-icons");
     appearance(&controller, constant!(NSAppearanceNameDarkAqua));
-    helpers::after(APPEARANCE_REDRAW, move || dark(root));
+    drawn(&controller, move || dark(root));
+}
+
+/// Runs `then` once the window of `controller` drew itself in the appearance just set.
+fn drawn(controller: &crate::window::WindowController, then: impl FnOnce() + 'static) {
+    match controller.window() {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
 }
 
 fn dark(root: PathBuf) {
@@ -140,7 +146,7 @@ fn dark(root: PathBuf) {
         &controller,
         constant!(NSAppearanceNameAccessibilityHighContrastDarkAqua),
     );
-    helpers::after(APPEARANCE_REDRAW, move || contrast_dark(root));
+    drawn(&controller, move || contrast_dark(root));
 }
 
 fn contrast_dark(root: PathBuf) {
@@ -149,7 +155,7 @@ fn contrast_dark(root: PathBuf) {
     };
     picture(&controller, "file-icons-contrast-dark");
     appearance(&controller, constant!(NSAppearanceNameAccessibilityHighContrastAqua));
-    helpers::after(APPEARANCE_REDRAW, move || contrast(root));
+    drawn(&controller, move || contrast(root));
 }
 
 fn contrast(root: PathBuf) {

@@ -1,6 +1,6 @@
 //! The client against the fake server in `support/fake_server.rs`, a real process under a real supervisor.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use ide_core::testing::eventually;
 use ide_lsp::lsp_types::{
     ApplyWorkspaceEditResponse, CompletionContext, CompletionTriggerKind, Diagnostic, Position, Range,
     TextDocumentContentChangeEvent, Uri, WorkDoneProgress, WorkspaceEdit,
@@ -398,10 +399,9 @@ fn a_server_that_keeps_crashing_is_given_up_on_until_restarted_by_hand() {
     })
     .unwrap();
     assert!(server.wait_for(WAIT, |s| s == Status::Failed));
-    let deadline = Instant::now() + WAIT;
-    while *crashes.lock().unwrap() < 3 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    eventually(WAIT, "the first start and two restarts", || {
+        *crashes.lock().unwrap() >= 3
+    });
     assert_eq!(*crashes.lock().unwrap(), 3, "the first start and two restarts");
     server.restart();
     assert!(server.wait_for(WAIT, |s| s == Status::Starting
@@ -480,11 +480,9 @@ fn dropping_the_last_handle_stops_the_server() {
     drop(server);
     assert!(!supervisor.running().is_empty(), "a clone keeps it");
     drop(copy);
-    let deadline = Instant::now() + WAIT;
-    while !supervisor.running().is_empty() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(supervisor.running().is_empty());
+    eventually(WAIT, "the server outlived its last handle", || {
+        supervisor.running().is_empty()
+    });
 }
 
 #[test]

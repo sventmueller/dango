@@ -156,7 +156,7 @@ define_class!(
 
         #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
         fn action_became_download(&self, _web: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(&self.browser().downloads, self.mtm())));
+            guarded((), || web::adopt_download(download, &downloads::delegate(self.browser(), self.mtm())));
         }
 
         #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
@@ -166,7 +166,7 @@ define_class!(
             _response: &WKNavigationResponse,
             download: &WKDownload,
         ) {
-            guarded((), || web::adopt_download(download, &downloads::delegate(&self.browser().downloads, self.mtm())));
+            guarded((), || web::adopt_download(download, &downloads::delegate(self.browser(), self.mtm())));
         }
 
         #[unsafe(method(webView:didCommitNavigation:))]
@@ -846,7 +846,7 @@ impl BrowserView {
         let method = challenge.protectionSpace().authenticationMethod();
         let is = |known: &NSString| &*method == known;
         if is(constant!(objc2_foundation::NSURLAuthenticationMethodServerTrust)) {
-            let (disposition, credential) = trust::answer(challenge);
+            let (disposition, credential) = trust::answer(self.browser(), challenge);
             let pointer = credential
                 .as_ref()
                 .map_or(std::ptr::null_mut(), |c| Retained::as_ptr(c).cast_mut());
@@ -865,7 +865,10 @@ impl BrowserView {
 
     /// Accepts the certificate of the development server whose page failed, and asks for the page again.
     pub(super) fn proceed(&self) {
-        if self.current_url().is_some_and(|url| trust::accept(&url)) {
+        if self
+            .current_url()
+            .is_some_and(|url| trust::accept(self.browser(), &url))
+        {
             self.reload_page();
         }
     }
@@ -887,7 +890,8 @@ impl BrowserView {
     /// Shows the native page for `failure` at `url`, which "Try Again" then asks for.
     fn show_failure(&self, failure: Failure, url: Option<String>) {
         let parts = self.parts();
-        let proceed = failure == Failure::Insecure && url.as_deref().is_some_and(trust::can_accept);
+        let proceed =
+            failure == Failure::Insecure && url.as_deref().is_some_and(|url| trust::can_accept(self.browser(), url));
         parts.failure.show(&failure, url.as_deref(), proceed);
         parts.web.setHidden(true);
         if let Some(url) = url {

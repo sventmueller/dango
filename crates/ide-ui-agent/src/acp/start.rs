@@ -2,10 +2,6 @@
 //! missing, its sign-in, and its end.
 
 use super::*;
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use crate::tab_session::Launcher;
 
 impl Launcher {

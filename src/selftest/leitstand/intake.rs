@@ -18,7 +18,7 @@ use ide_factory::OrderId;
 use ide_factory::routing::{Agent, AgentStatus};
 use ide_factory::workflow::rules::Loosening;
 use ide_session::{End, Script, ScriptTurn, Step};
-use ide_ui_factory::Host;
+use ide_ui_factory::{CommandsHost, OrdersHost};
 
 use super::super::ci::stub::{Service, Stub};
 use super::super::helpers::wait_within;
@@ -62,7 +62,7 @@ fn issue_page() -> String {
 }
 
 fn host() -> crate::leitstand_ui::Orders {
-    crate::leitstand_ui::views_host(crate::context::app().leitstand().back())
+    crate::leitstand_ui::views_host(crate::context::app().back())
 }
 
 /// The orders of `root` with their title and the page of the issue they came from.

@@ -99,6 +99,9 @@ pub(crate) struct Syntax {
     markup: bool,
     lines: Vec<Option<Line>>,
     frontier: usize,
+    /// After a keystroke in lexed lines: once a line from the first of the pair on starts in the state it was lexed
+    /// from, the lines up to the second are known to be right, and the frontier skips them instead of comparing each.
+    resume: Option<(usize, usize)>,
     input: String,
     markdown: Option<markdown::Markdown>,
     indents: folding::Indents,
@@ -166,6 +169,7 @@ impl Syntax {
             markup,
             lines: vec![None; line_count],
             frontier: 0,
+            resume: None,
             input: String::new(),
             markdown: language
                 .filter(|l| l.is_markdown())
@@ -198,7 +202,15 @@ impl Syntax {
         let Some(first) = edits.iter().map(|edit| edit.first).min() else {
             return;
         };
+        let old_frontier = self.frontier;
         splice_lines(&mut self.lines, edits);
+        self.resume = match edits {
+            [edit] if old_frontier >= edit.first + edit.removed => {
+                Some((edit.first + edit.added, old_frontier + edit.added - edit.removed))
+            }
+            [edit] => self.resume.filter(|(_, until)| *until <= edit.first),
+            _ => None,
+        };
         self.frontier = self.frontier.min(first);
         if let Some(markdown) = &mut self.markdown {
             markdown.edited(edits, changes);
@@ -258,7 +270,11 @@ impl Syntax {
                 None => self.lines[first].as_ref().map(|l| l.start.clone()),
             }
             .unwrap_or_default();
+            let guessed = first > self.frontier;
             for n in first..end {
+                if guessed && !self.lexed_from(n, &state) {
+                    self.resume = None;
+                }
                 state = self.relex(text, n, state, &mut changed);
             }
         }
@@ -287,13 +303,26 @@ impl Syntax {
                     None => State::default(),
                     Some(previous) => self.lines[previous].as_ref().map(|l| l.end.clone()).unwrap_or_default(),
                 };
+                let kept = self.lexed_from(n, &state);
                 self.relex(text, n, state, changed);
                 self.frontier += 1;
+                if let Some((after, until)) = self.resume
+                    && (kept && n >= after || self.frontier >= until)
+                {
+                    self.frontier = self.frontier.max(until.min(self.lines.len()));
+                    self.resume = None;
+                    break;
+                }
             }
             if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return;
             }
         }
+    }
+
+    /// Whether line `n` is lexed from `state`.
+    fn lexed_from(&self, n: usize, state: &State) -> bool {
+        self.lines[n].as_ref().is_some_and(|line| line.start == *state)
     }
 
     /// Lexes line `n` from `state` unless it already was, and returns the state the next line starts in.

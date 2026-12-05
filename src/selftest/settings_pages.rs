@@ -27,9 +27,9 @@ use super::agent_stand_in::StandIn;
 use super::helpers::{self, answer_alert, answer_alert_saying, wait_until, when_alert_shows};
 use super::{check, finish, give_up};
 use crate::editor::predict::model::{self as predict, Choice, Local};
-use crate::settings::{AgentList as List, agent_selftest as agent};
 use crate::util::ns;
 use ide_ui_agent::own_agent;
+use ide_ui_settings::selftest::{AgentList as List, agent_selftest as agent};
 
 const NAME: &str = "settings-pages";
 const MODEL: &str = "stub-coder";
@@ -88,7 +88,7 @@ pub(crate) fn run() {
     let fixture = Fixture { root, url, elsewhere };
     helpers::wait_for_window(&fixture.root.clone(), move |_| {
         if let Some(mtm) = MainThreadMarker::new() {
-            crate::settings::show_agent(mtm);
+            ide_ui_settings::selftest::show_agent(mtm);
         }
         wait_until(|| agent_tab().is_some(), move |_| add_endpoint(fixture));
     });
@@ -136,11 +136,11 @@ fn prepare(root: &Path, elsewhere: &Path, url: &str) {
         agents.join("state.json"),
         json!({"current": installed("2.5.0"), "previous": installed("2.4.0")}).to_string(),
     );
-    crate::settings::remember_claude_rules(elsewhere);
+    ide_ui_settings::remember_claude_rules(elsewhere);
 }
 
 fn window() -> Option<Retained<NSWindow>> {
-    crate::settings::window()
+    ide_ui_settings::selftest::window()
 }
 
 fn tabs() -> Option<Retained<NSTabViewController>> {
@@ -269,8 +269,8 @@ fn through_sheet(
     );
 }
 
-fn agent_tab() -> Option<Retained<crate::settings::AgentSettings>> {
-    crate::settings::agent_tab()
+fn agent_tab() -> Option<Retained<ide_ui_settings::selftest::AgentSettings>> {
+    ide_ui_settings::selftest::agent_tab()
 }
 
 fn rows(list: List) -> Vec<Vec<String>> {
@@ -586,9 +586,9 @@ fn commit_messages(f: Fixture) {
                 automatic && commit_model().is_none() && field.is_some_and(|f| !f.isEnabled()),
                 "",
             );
-            let before = crate::settings::commit_message_selftest::allowed();
+            let before = ide_ui_settings::selftest::commit_message_selftest::allowed();
             let revoked = press(sel!(ideCommitMessageRevoke:));
-            let after = crate::settings::commit_message_selftest::allowed();
+            let after = ide_ui_settings::selftest::commit_message_selftest::allowed();
             check(
                 "the permission given to a provider is listed and taken back by its button",
                 revoked
@@ -602,7 +602,7 @@ fn commit_messages(f: Fixture) {
 }
 
 fn agents_line_of(name: &str) -> String {
-    crate::settings::agents_lines()
+    ide_ui_settings::selftest::agents_lines()
         .into_iter()
         .find(|line| line.contains(name))
         .unwrap_or_default()
@@ -610,7 +610,7 @@ fn agents_line_of(name: &str) -> String {
 
 fn agents(f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_agents(mtm);
+    ide_ui_settings::selftest::show_agents(mtm);
     wait_until(
         || agents_line_of("Codex").contains("Version"),
         move |_| {
@@ -647,7 +647,9 @@ fn stored_rule(f: Fixture) {
         })
     });
     let place = f.elsewhere.display().to_string();
-    let cells = crate::settings::stored_rules().map(|r| r.cells()).unwrap_or_default();
+    let cells = ide_ui_settings::selftest::stored_rules()
+        .map(|r| r.cells())
+        .unwrap_or_default();
     let row = cells.iter().position(|row| {
         row.first().is_some_and(|p| p.ends_with("rules-elsewhere"))
             && row.get(1).map(String::as_str) == Some(RULE_ELSEWHERE)
@@ -700,12 +702,14 @@ fn own_agent_tab(f: Fixture) {
 
 fn general(f: Fixture) {
     select_tab(0);
-    let general_shown =
-        || tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 0) && crate::settings::editor_switches().is_some();
+    let general_shown = || {
+        tabs().is_some_and(|t| t.selectedTabViewItemIndex() == 0)
+            && ide_ui_settings::selftest::editor_switches().is_some()
+    };
     wait_until(general_shown, move |_| {
         let hints = ide_ui_lsp::inlay::enabled();
         let flipped = press(sel!(ideToggleInlayHints:));
-        let switched = crate::settings::editor_switches();
+        let switched = ide_ui_settings::selftest::editor_switches();
         check(
             "the inlay hints' switch turns them over and shows it",
             flipped && ide_ui_lsp::inlay::enabled() != hints && switched.as_ref().is_some_and(|s| s.0 != hints),
@@ -754,13 +758,13 @@ fn general(f: Fixture) {
     });
 }
 
-fn local() -> Option<crate::settings::LocalShown> {
-    crate::settings::prediction_local()
+fn local() -> Option<ide_ui_settings::selftest::LocalShown> {
+    ide_ui_settings::selftest::prediction_local()
 }
 
 fn prediction(f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_prediction(mtm);
+    ide_ui_settings::selftest::show_prediction(mtm);
     let ollama = index_of(Choice::Ollama);
     let chosen = choose(sel!(idePredictionProvider:), ollama);
     wait_until(
@@ -834,12 +838,12 @@ fn copilot(f: Fixture) {
             }
             wait_until(
                 || {
-                    crate::settings::prediction_shown().is_some_and(|(_, copilot, allowed, _)| {
+                    ide_ui_settings::selftest::prediction_shown().is_some_and(|(_, copilot, allowed, _)| {
                         allowed.starts_with("Erlaubt") && !copilot.contains("startet")
                     })
                 },
                 move |allowed| {
-                    let shown = crate::settings::prediction_shown();
+                    let shown = ide_ui_settings::selftest::prediction_shown();
                     check(
                         "Copilot asks before code goes to GitHub, keeps the permission and says its server is missing",
                         pressed
@@ -852,7 +856,7 @@ fn copilot(f: Fixture) {
                         format!("{shown:?}"),
                     );
                     let revoked = press(sel!(idePredictionRevoke:));
-                    let shown = crate::settings::prediction_shown();
+                    let shown = ide_ui_settings::selftest::prediction_shown();
                     check(
                         "\"Erlaubnisse zurücknehmen\" takes the permission back",
                         revoked
@@ -885,9 +889,9 @@ fn index_of(choice: Choice) -> isize {
 
 fn plus_sheets(_f: Fixture) {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show_ci(&crate::context::app(), mtm);
+    ide_ui_settings::show_ci(crate::context::app().settings(), mtm);
     wait_until(
-        || crate::settings::ci_tab().is_some(),
+        || ide_ui_settings::selftest::ci_tab().is_some(),
         move |_| {
             through_sheet(
                 sel!(ideAddCiHost:),
@@ -896,10 +900,10 @@ fn plus_sheets(_f: Fixture) {
                 NSAlertSecondButtonReturn,
                 move |ci| {
                     if let Some(mtm) = MainThreadMarker::new() {
-                        crate::settings::show_servers(mtm);
+                        ide_ui_settings::selftest::show_servers(mtm);
                     }
                     wait_until(
-                        || crate::settings::servers_tab(&crate::context::app()).is_some(),
+                        || ide_ui_settings::selftest::servers_tab(crate::context::app().settings()).is_some(),
                         move |_| {
                             through_sheet(
                                 sel!(ideAddLanguageServer:),

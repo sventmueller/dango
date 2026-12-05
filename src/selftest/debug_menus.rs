@@ -26,7 +26,7 @@ use crate::debug::probe::{self as debug, Command};
 use crate::window::{Panel, WindowController};
 
 const SCENARIO: &str = "debug-menus";
-/// How long a command that should start nothing is given to show that it did not.
+/// How long a command that should start nothing is watched for starting something.
 const NOTHING_STARTS: Duration = Duration::from_millis(500);
 
 const LAUNCH_JSON: &str = r#"{
@@ -410,11 +410,13 @@ fn library_file(root: PathBuf) {
             controller.open_welcome();
             let before = seen(&root).sessions;
             let chosen = choose_in_menu(t("Aktuelles Programm debuggen"));
-            super::helpers::after(NOTHING_STARTS, move || {
+            let (watched, unchanged) = (root.clone(), before.clone());
+            let none_started = move || seen(&watched).sessions == unchanged;
+            super::helpers::stays(NOTHING_STARTS, none_started, move |none_started| {
                 let after = seen(&root).sessions;
                 check(
                     "without a file in front, debugging the current program starts nothing",
-                    chosen && after == before,
+                    chosen && none_started,
                     format!("{before:?}, then {after:?}"),
                 );
                 gutter_menu(root);
@@ -836,11 +838,11 @@ fn restarted(root: PathBuf, ok: bool) {
         shown && front_tab == Some(splat_i18n::tf("Debug-Konsole: {}", &["main.rs"])),
         format!("{front_tab:?}"),
     );
-    let listed = ide_ui_debug::activity(controller.handle());
+    let listed = ide_ui_debug::activity(controller.context().debug(), controller.handle());
     ide_ui_debug::show(controller.handle());
     let panel = controller.inspect().panel;
     if let Some((id, _, _)) = listed.first() {
-        ide_ui_debug::stop(controller.handle(), *id);
+        ide_ui_debug::stop(controller.context().debug(), controller.handle(), *id);
     }
     check(
         "the activity view lists the session, shows the debug panel and stops the session",

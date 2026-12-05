@@ -2,17 +2,21 @@
 //! statics that bypass the app context unless docs/thread-locals.md lists them (E97), state handed along rather than
 //! looked up (E143), no leaked objects, system callbacks inside `guarded`, sizes from `style.rs`, no thread whose
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
-//! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), and no
-//! write into a remote workspace's copy past `ide-mirror` (E207). They read the syntax
+//! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
+//! fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), self-test hooks
+//! only in `selftest_probe` modules and no more blanket exceptions from `missing_docs`. They read the syntax
 //! trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of tests and the self-test count as
 //! the compiler sees them.
 
 mod blocking;
 mod callbacks;
 mod copy_writes;
+mod docs;
 mod endings;
 mod errors;
 mod lookups;
+mod pauses;
+mod probes;
 mod statics;
 mod threads;
 
@@ -27,11 +31,13 @@ const SELFTEST: &str = "src/selftest";
 
 /// The AppKit crates split off the app (E99), which the rules cover like the app's own code. A list rather than the
 /// prefix `crates/ide-ui-`, so a crate that moves in under such a name is not covered unseen (F17 in docs/phase-15.md).
-const APP_UI_CRATES: [&str; 18] = [
+const APP_UI_CRATES: [&str; 22] = [
     "ide-ui-activity",
     "ide-ui-agent",
     "ide-ui-browser",
+    "ide-ui-ci",
     "ide-ui-common",
+    "ide-ui-containers",
     "ide-ui-debug",
     "ide-ui-dictation",
     "ide-ui-editor",
@@ -43,8 +49,10 @@ const APP_UI_CRATES: [&str; 18] = [
     "ide-ui-lsp",
     "ide-ui-preview",
     "ide-ui-remote",
+    "ide-ui-settings",
     "ide-ui-terminal",
     "ide-ui-terminal-render",
+    "ide-ui-tests",
     "ide-ui-workspaces",
 ];
 
@@ -54,19 +62,27 @@ const WORKSPACE: [&str; 3] = ["src", "crates", "xtask"];
 /// How many times the app's production code may look the app context up through `context::app()`, `try_app()`,
 /// `AppContext::get` or `AppContext::of_delegate`, or call a function that does, instead of being handed it or a
 /// window id (E97, E143); a ratchet: lower it whenever the count drops, it never rises.
-const APP_LOOKUPS: usize = 134;
+const APP_LOOKUPS: usize = 32;
 
 /// How many times the UI crates' production code may look their state up through their host's `state()` or call a
 /// function that does, instead of being handed it, a ratchet like `APP_LOOKUPS` (E143).
-const STATE_LOOKUPS: usize = 423;
+const STATE_LOOKUPS: usize = 232;
 
 /// How many calls into `std::fs` the app's production code may make, which wait on the disk wherever they run, a
 /// ratchet like `APP_LOOKUPS` (E197).
-const FS_CALLS: usize = 98;
+const FS_CALLS: usize = 57;
 
 /// How many `.recv()` calls the app's production code may make, which wait for a channel without a limit, a ratchet
 /// like `APP_LOOKUPS` (E197).
 const RECV_CALLS: usize = 1;
+
+/// How many fixed pauses (`helpers::after`, `sleep`) the self-test may make, each a duration the step is about, such
+/// as a key held, and none where it could wait for a state; a ratchet like `APP_LOOKUPS`.
+const SELFTEST_PAUSES: usize = 31;
+
+/// How many `expect(missing_docs)` attributes the workspace may hold, each sparing an item and all it holds the docs
+/// its exported names need, a ratchet like `APP_LOOKUPS`.
+const MISSING_DOCS: usize = 121;
 
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
@@ -82,9 +98,14 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
     let mut problems = Vec::new();
     let mut found = BTreeSet::new();
     let mut blocking = blocking::Blocking::default();
+    let mut pauses = 0;
     for source in &ws.files {
         problems.extend(hooked(source, ws, threads::Discarded::default()).problems);
         problems.extend(hooked(source, ws, copy_writes::CopyWrites::default()).problems);
+        if pauses::in_selftest(&source.relative) {
+            pauses += hooked(source, ws, pauses::Pauses::default()).found;
+        }
+        problems.extend(hooked(source, ws, probes::Probes::default()).problems);
         if !in_app(&source.relative) {
             continue;
         }
@@ -128,12 +149,28 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         ".recv() calls",
         "take the answer in a callback or with a deadline instead of waiting for it (E197)",
     ));
+    problems.extend(ratchet(
+        pauses,
+        SELFTEST_PAUSES,
+        "SELFTEST_PAUSES",
+        "fixed pauses in the self-test",
+        "wait for the state the step needs with wait_until, wait_for, wait_drawn or next_turn, or check a non-event with stays",
+    ));
+    let missing_docs = docs::count(ws);
+    problems.extend(ratchet(
+        missing_docs,
+        MISSING_DOCS,
+        "MISSING_DOCS",
+        "expect(missing_docs) attributes",
+        "document the items instead of sparing them",
+    ));
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
     Ok(format!(
         "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen; {} lookups of the app context ({}) and {} of the \
-         UI crates' state ({}); {} calls into std::fs and {} .recv() calls",
+         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} \
+         expect(missing_docs)",
         ws.files.len(),
         found.len(),
         lookups.app_total(),
@@ -142,6 +179,8 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         split(&lookups.state),
         blocking.fs(),
         blocking.recv(),
+        pauses,
+        missing_docs,
     ))
 }
 
@@ -229,7 +268,8 @@ mod tests {
                 "src/a.rs",
                 "static S: Mutex<u8> = Mutex::new(0);\nfn f() {\n    std::mem::forget(x);\n    let b = \
                  RcBlock::new(|| go());\n    let _ = Builder::new().spawn(g);\n    std::thread::spawn(h);\n    \
-                 let c = crate::context::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n",
+                 let c = crate::context::app();\n}\nfn e() -> Result<(), String> { Ok(()) }\n\
+                 #[cfg(feature = \"selftest\")]\nmod selftest {}\n",
             ),
             ("crates/ide-ui-export/src/lib.rs", ""),
         ]);
@@ -245,6 +285,8 @@ mod tests {
             "0 lookups of a UI crate's state (none), fewer than",
             "0 calls into std::fs, fewer than",
             "0 .recv() calls, fewer than",
+            "src/a.rs:11: a self-test module outside selftest_probe",
+            "0 expect(missing_docs) attributes, fewer than",
         ] {
             assert!(problems.contains(expected), "{expected} missing in\n{problems}");
         }

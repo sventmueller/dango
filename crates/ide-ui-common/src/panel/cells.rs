@@ -101,7 +101,7 @@ fn expandable_as_shown(outline: &NSOutlineView, item: &AnyObject) -> bool {
     };
     // SAFETY: The data source method with its signature; `item` is one the data source handed out.
     let wanted: bool = unsafe { msg_send![&*source, outlineView: outline, isItemExpandable: item] };
-    // SAFETY: As above.
+    // SAFETY: `item` is one the data source handed out, so the outline knows it.
     wanted == unsafe { outline.isExpandable(Some(item)) }
 }
 
@@ -125,7 +125,8 @@ fn add_shown(
     // SAFETY: The data source method with its signature; `parent` is nil or an item the data source handed out.
     let count: isize = unsafe { msg_send![source, outlineView: outline, numberOfChildrenOfItem: parent] };
     for index in 0..count {
-        // SAFETY: As above, for an index below the count the data source gave.
+        // SAFETY: The data source method with its signature, for an index below the count the data source gave and
+        // `parent` nil or one of its items.
         let child: Retained<AnyObject> =
             unsafe { msg_send![source, outlineView: outline, child: index, ofItem: parent] };
         // SAFETY: The item is one the data source handed out.

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use ide_core::testing::scratch;
 use lsp_types::{
     CreateFile, DocumentChangeOperation, DocumentChanges, OneOf, OptionalVersionedTextDocumentIdentifier, Position,
     Range, RenameFile, ResourceOp, TextDocumentEdit, TextEdit, WorkspaceEdit,
@@ -79,10 +80,6 @@ impl Editors for Mock {
             error,
         })
     }
-}
-
-fn scratch(name: &str) -> ide_core::testing::Scratch {
-    ide_core::testing::scratch(&format!("apply-{name}"))
 }
 
 fn uri(path: &Path) -> lsp_types::Uri {

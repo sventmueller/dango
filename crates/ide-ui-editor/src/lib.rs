@@ -132,6 +132,7 @@ pub use view::EditorTextView;
 
 #[cfg(not(feature = "selftest"))]
 pub(crate) use file::update_dirty;
+use host::state;
 #[cfg(feature = "lsp")]
 pub(crate) use line_diagnostics::refresh as diagnostics_changed;
 #[cfg(feature = "lsp")]
@@ -193,10 +194,6 @@ pub(crate) struct EditorState {
     offered: RefCell<Option<PathBuf>>,
 }
 
-pub(crate) fn state() -> std::rc::Rc<State> {
-    host::state()
-}
-
 /// The editors still open, in every workspace.
 pub fn all_editors() -> Vec<Retained<EditorTextView>> {
     state().editors().live()
@@ -214,7 +211,7 @@ pub fn find_editor_in(cx: &State, serial: EditorSerial) -> Option<Retained<Edito
 
 /// The editor of `path` in `workspace`.
 pub fn editor_for(workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> Option<Retained<EditorTextView>> {
-    editors_in(&workspace.as_workspace())
+    workspace_editors(&workspace.as_workspace())
         .into_iter()
         .find(|v| v.document().path() == Some(path))
 }
@@ -308,6 +305,7 @@ pub fn unsaved_texts(cx: &State, root: &Path) -> Vec<(PathBuf, ide_document::Tex
 /// each as one undoable step that leaves the editor unsaved.
 pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(PathBuf, Vec<u8>)>) {
     let workspace = workspace.as_workspace();
+    let cx = state();
     for (path, bytes) in buffers {
         let Ok(text) = String::from_utf8(bytes) else { continue };
         let apply = move |view: &EditorTextView| {
@@ -329,14 +327,16 @@ pub fn take_back_buffers(workspace: &(impl AsWorkspace + ?Sized), buffers: Vec<(
                     .as_deref()
                     .is_some_and(|real| held.canonicalize().is_ok_and(|h| h == real))
         };
-        if let Some(view) = all_editors()
+        if let Some(view) = cx
+            .editors()
+            .live()
             .into_iter()
             .find(|v| v.document().path().is_some_and(same))
         {
             apply(&view);
         } else {
             workspace.open_file(&path);
-            with_opened(&workspace, &path, apply);
+            reading::with_opened(&workspace, &path, apply);
         }
     }
 }
@@ -380,7 +380,13 @@ pub(crate) fn formatting_options(view: &EditorTextView) -> ide_lsp::lsp_types::F
 /// workspace's one preview tab, which the next preview replaces until the user edits or keeps it. A file that cannot
 /// be read shows an alert.
 pub fn open_tab(workspace: &(impl AsWorkspace + ?Sized), path: &Path, font_size: f64, preview: bool) {
-    opening::open_tab(&workspace.as_workspace(), &document_path(path), font_size, preview);
+    opening::open_tab(
+        &state(),
+        &workspace.as_workspace(),
+        &document_path(path),
+        font_size,
+        preview,
+    );
 }
 
 /// Opens an empty, untitled editor tab in `workspace`.
@@ -467,12 +473,12 @@ pub fn set_beside(view: &EditorTextView, beside: Option<&objc2_app_kit::NSView>)
 
 /// The editor in tab `id` of `workspace` is about to close.
 pub fn closing(workspace: &(impl AsWorkspace + ?Sized), id: TabId) {
-    if let Some(view) = editor_of_tab(workspace, id) {
+    let cx = state();
+    if let Some(view) = tab_editor(&cx, &workspace.as_workspace(), id) {
         let view: &EditorTextView = &view;
         lsp::closed(view);
         host::host().closing(view.serial());
-        state()
-            .editors()
+        cx.editors()
             .retain(|w| w.load().is_some_and(|v| !std::ptr::eq(&*v, view)));
     }
 }
@@ -487,23 +493,23 @@ pub fn tab_document(workspace: &(impl AsWorkspace + ?Sized), id: TabId) -> Optio
 /// Whether the editor in tab `id` of `workspace` may close: saved, or the user said so; `Later` when the user asked
 /// to save, and `again` hears once the write is over. `Yes` for a tab that is no editor.
 pub fn may_close(workspace: &(impl AsWorkspace + ?Sized), id: TabId, again: &Again) -> Answer {
-    closing::may_close(&workspace.as_workspace(), id, again)
+    closing::may_close(&state(), &workspace.as_workspace(), id, again)
 }
 
 /// The names of the documents in `workspace` whose text closing would lose: unsaved changes, and files gone from disk
 /// (E43).
 pub fn unsaved_in(workspace: &(impl AsWorkspace + ?Sized)) -> Vec<String> {
-    closing::unsaved_in(&workspace.as_workspace())
+    closing::unsaved_in(&state(), &workspace.as_workspace())
 }
 
 /// Gives up the changes in the editors of `workspace` and their crash copies, as "Nicht sichern" does.
 pub fn discard_changes(workspace: &(impl AsWorkspace + ?Sized)) {
-    closing::discard_changes(&workspace.as_workspace());
+    closing::discard_changes(&state(), &workspace.as_workspace());
 }
 
 /// Writes the copy of every editor of `workspace` that holds unsaved text, as after a close the user cancelled.
 pub fn store_copies(workspace: &(impl AsWorkspace + ?Sized)) {
-    closing::store_copies(&workspace.as_workspace());
+    closing::store_copies(&state(), &workspace.as_workspace());
 }
 
 /// Every editor keeps its copy and is asked again next time, as after a quit the user cancelled.
@@ -543,7 +549,7 @@ pub fn show_text(mtm: MainThreadMarker, message: &str, text: &str) {
 /// The editor of `workspace` that has the keyboard focus, else the one in view.
 pub fn focused_editor(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<EditorTextView>> {
     let workspace = workspace.as_workspace();
-    let mine = editors_in(&workspace);
+    let mine = workspace_editors(&workspace);
     let responder = workspace.window().and_then(|w| w.firstResponder());
     mine.iter()
         .find(|e| {
@@ -629,14 +635,25 @@ pub fn check_recovered(ids: &[RecoveryId]) {
 
 /// The editor of the document `tab` in `workspace`.
 pub fn editor_of_tab(workspace: &(impl AsWorkspace + ?Sized), tab: TabId) -> Option<Retained<EditorTextView>> {
-    editors_in(&workspace.as_workspace())
+    tab_editor(&state(), &workspace.as_workspace(), tab)
+}
+
+/// The editor of `cx` of the document `tab` in `workspace`.
+fn tab_editor(cx: &State, workspace: &Workspace, tab: TabId) -> Option<Retained<EditorTextView>> {
+    editors_in(cx, workspace)
         .into_iter()
         .find(|view| view.ivars().tab.get() == Some(tab))
 }
 
-/// The editors of `workspace`.
-fn editors_in(workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
-    all_editors()
+/// The open editors of `workspace`.
+fn workspace_editors(workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
+    editors_in(&state(), workspace)
+}
+
+/// The editors of `cx` in `workspace`.
+fn editors_in(cx: &State, workspace: &Workspace) -> Vec<Retained<EditorTextView>> {
+    cx.editors()
+        .live()
         .into_iter()
         .filter(|view| view.ivars().workspace == workspace.id())
         .collect()

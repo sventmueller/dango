@@ -263,20 +263,12 @@ impl WorkspacesPanel {
         let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), ide_ui_common::panel::LIST_FRAME);
         let scroll = ide_ui_common::panel::source_list_table(mtm, &table, "workspaces", t("Arbeitsbereiche"));
         rows::follow_row_height(&table);
-        // SAFETY: The table holds its data source and delegate weakly; the window's sidebar keeps the panel alive.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
         set_action(&table, self, sel!(ideWorkspaceClicked:));
-        // SAFETY: The panel answers the double action with a method that takes the sender; `set_action` checked it.
-        unsafe { table.setDoubleAction(Some(sel!(ideWorkspaceRename:))) };
+        ide_ui_common::util::set_double_action(&table, self, sel!(ideWorkspaceRename:));
         table.registerForDraggedTypes(&NSArray::from_retained_slice(&[ns(ROW_TYPE)]));
         table.setDraggingSourceOperationMask_forLocal(NSDragOperation::Move, true);
-        let menu = NSMenu::new(mtm);
-        menu.setDelegate(Some(ProtocolObject::from_ref(self)));
-        // SAFETY: The table keeps the menu; its delegate, the panel, outlives the table with the window's sidebar.
-        unsafe { table.setMenu(Some(&menu)) };
+        ide_ui_common::util::context_menu(mtm, &table, self);
         let header = ide_ui_common::panel::header_row(mtm);
         let me: &AnyObject = self.as_ref();
         header.addArrangedSubview(&ide_ui_common::panel::header_button(

@@ -13,7 +13,7 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec
         .filter_map(|s| Some((s.item.load()?, s.popup.load()?)))
         .map(|(item, popup)| {
             if let Some(menu) = popup.menu() {
-                fill(*controller, &menu);
+                fill(&state, *controller, &menu);
             }
             let hidden = if item.respondsToSelector(sel!(isHidden)) {
                 item.isHidden()
@@ -34,7 +34,8 @@ pub fn seen(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Option<(String, Vec
 /// Chooses the entry `title` of the toolbar's branch item of `controller`, as a click on it does; whether it is there.
 pub fn choose(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let controller = &controller.as_workspace();
-    let popup = crate::host::state()
+    let state = crate::host::state();
+    let popup = state
         .toolbar_items
         .borrow()
         .iter()
@@ -43,7 +44,7 @@ pub fn choose(controller: &(impl AsWorkspace + ?Sized), title: &str) -> bool {
     let Some(menu) = popup.and_then(|popup| popup.menu()) else {
         return false;
     };
-    fill(*controller, &menu);
+    fill(&state, *controller, &menu);
     let found = menu
         .itemArray()
         .iter()

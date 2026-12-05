@@ -23,7 +23,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentSession, Core, SendFailure, SessionState, Writer};
+use ide_agent_core::{AgentError, AgentSession, Core, SessionState, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -284,6 +284,7 @@ impl Shared {
         self.core.apply(updates);
     }
 
+    /// Asks the server to stop the turn; a refusal is told as a failure unless the session ends meanwhile.
     fn interrupt(self: &Arc<Self>) {
         let (thread, turn) = {
             let state = self.core.state();
@@ -291,7 +292,15 @@ impl Shared {
         };
         if let (Some(thread), Some(turn)) = (thread, turn) {
             let params = json!({"threadId": thread, "turnId": turn});
-            drop(self.call(method::TURN_INTERRUPT, params, None, reply::unit));
+            let after: After = Box::new(|result, shared| {
+                if let Err(error) = result
+                    && !shared.core.is_ended()
+                    && !shared.core.is_stopping()
+                {
+                    shared.core.fail(error.clone());
+                }
+            });
+            drop(self.call(method::TURN_INTERRUPT, params, Some(after), reply::unit));
         }
     }
 
@@ -603,37 +612,23 @@ impl Session {
     }
 }
 
-/// `error` as the driver takes a prompt's refusal.
-fn send_failure(error: SessionError) -> SendFailure {
-    match error {
-        SessionError::Busy => SendFailure::Busy,
-        other => SendFailure::Failed(other.to_string()),
-    }
-}
-
 impl AgentSession for Session {
-    fn thread(&self) -> Arc<Thread> {
-        self.shared.core.snapshot()
-    }
+    ide_agent_core::core_calls!(shared.core, settings);
 
     fn is_ready(&self) -> bool {
         !self.is_ended() && self.shared.core.state().thread_id.is_some()
     }
 
-    fn is_ended(&self) -> bool {
-        self.shared.core.is_ended()
-    }
-
-    fn submit(&self, message: UserMessage) -> Result<Option<String>, SendFailure> {
-        self.send(message).map(|()| None).map_err(send_failure)
+    fn submit(&self, message: UserMessage) -> Result<Option<String>, AgentError> {
+        self.send(message).map(|()| None).map_err(|e| AgentError::said(&e))
     }
 
     fn takes_schema(&self) -> bool {
         true
     }
 
-    fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), SendFailure> {
-        self.send_with_schema(message, schema).map_err(send_failure)
+    fn submit_with_schema(&self, message: UserMessage, schema: Value) -> Result<(), AgentError> {
+        self.send_with_schema(message, schema).map_err(|e| AgentError::said(&e))
     }
 
     /// Asks Codex to stop the turn; open requests are answered as dismissed and withdrawn.
@@ -662,18 +657,18 @@ impl AgentSession for Session {
         self.shared.core.stop(grace);
     }
 
-    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), String> {
-        self.answer(request, choice).map_err(|e| e.to_string())
+    fn answer_option(&self, request: &str, choice: Choice) -> Result<(), AgentError> {
+        self.answer(request, choice).map_err(|e| AgentError::said(&e))
     }
 
     /// Answers the questions of `request`, or the form of an MCP server with the answers as its fields.
-    fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), String> {
+    fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
         let form: serde_json::Map<String, Value> = (answers.iter())
             .map(|a| (a.question.clone(), Value::from(a.answer.clone())))
             .collect();
         Session::answer_questions(self, request, answers)
             .or_else(|_| self.answer_form(request, Value::Object(form)))
-            .map_err(|e| e.to_string())
+            .map_err(|e| AgentError::said(&e))
     }
 
     fn stop_task(&self, task: &str) -> bool {
@@ -683,20 +678,13 @@ impl AgentSession for Session {
     fn settings(&self) -> Option<ide_thread::Capabilities> {
         Some(self.capabilities().settings())
     }
-
-    fn set_mode(&self, mode: &str) -> Result<(), String> {
-        Session::set_mode(self, mode).map_err(|e| ide_core::explain::Explain::explain(&e))
-    }
-
-    fn set_option(&self, option: &str, value: &str) -> Result<(), String> {
-        Session::set_option(self, option, value).map_err(|e| ide_core::explain::Explain::explain(&e))
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
 
+    use ide_agent_core::testing;
     use ide_thread::ThreadId;
 
     use super::*;
@@ -704,10 +692,8 @@ mod tests {
     #[test]
     fn a_panic_on_the_reading_thread_ends_the_session_and_stops_the_server() {
         let dir = ide_core::testing::scratch("codex-reader-panic");
-        let script = dir.join("codex");
-        std::fs::write(&script, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let mut launch = Launch::new(script, vec![("PATH".into(), "/usr/bin:/bin".into())], dir.to_path_buf());
+        let script = testing::sleeper(&dir, "codex");
+        let mut launch = Launch::new(script, testing::env(&[]), dir.to_path_buf());
         launch.version = Some(crate::TESTED);
         let supervisor = Supervisor::new();
         let (tx, rx) = channel();
@@ -716,9 +702,7 @@ mod tests {
         let shared = session.shared.clone();
         let end = || shared.core.end_after_panic(|| shared.finish());
         ide_core::panic::contain("codex test", || panic!("in the mapper"), end);
-        let ended = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
-            .any(|event| matches!(event, Event::Ended { .. }));
-        assert!(ended, "the tab hears the end");
+        assert!(testing::hears_end(&rx), "the tab hears the end");
         assert!(session.is_ended());
         assert!(supervisor.wait(session.process(), Duration::from_secs(10)).is_some());
     }

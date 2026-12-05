@@ -4,7 +4,7 @@
 
 use std::time::SystemTime;
 
-use ide_agent_core::AgentSession;
+use ide_agent_core::{AgentError, AgentSession, ErrorKind};
 use ide_core::explain::{Explain, Explained};
 use ide_process::ProcessId;
 use splat_i18n::t;
@@ -139,7 +139,7 @@ impl Handle {
     /// Moves the running tool call `call` to the background, where the path can.
     pub fn background(&self, call: &str) {
         if let Inner::Claude(session) = &self.0 {
-            session.background(Some(call)).then(|_| ());
+            session.report(session.background(Some(call)));
         }
     }
 
@@ -160,15 +160,15 @@ impl Handle {
     /// Switches the session's reasoning effort to `level`, where the path can while it runs.
     pub fn set_effort(&self, level: &str) {
         if let Inner::Claude(session) = &self.0 {
-            session.set_effort(ide_claude::Effort::from(level)).then(|_| ());
+            session.report(session.set_effort(ide_claude::Effort::from(level)));
         }
     }
 
     /// Signs in with the agent's method `method`, which the agent runs itself; on another path than ACP, as if the
     /// session had ended.
-    pub fn authenticate(&self, method: &str) -> Result<(), String> {
+    pub fn authenticate(&self, method: &str) -> Result<(), AgentError> {
         match &self.0 {
-            Inner::Acp(session) => session.authenticate(method).map_err(|e| e.to_string()),
+            Inner::Acp(session) => session.authenticate(method).map_err(|e| AgentError::said(&e)),
             _ => Err(not_signed_in()),
         }
     }
@@ -216,7 +216,7 @@ impl Handle {
 
     /// Pairs a phone with the Mac's shared server: the code the user types on it and when it stops working. This
     /// runs the agent's program, so it runs off the main thread.
-    pub fn pair_phone(&self) -> Result<Pairing, String> {
+    pub fn pair_phone(&self) -> Result<Pairing, AgentError> {
         match &self.0 {
             Inner::Codex(session) => {
                 let launch = session.launch();
@@ -225,9 +225,9 @@ impl Handle {
                         code: pairing.code,
                         expires: pairing.expires,
                     })
-                    .map_err(|error| error.explain())
+                    .map_err(|error| AgentError::new(ErrorKind::Failed, error.explain()))
             }
-            _ => Err(crate::words::gone().0),
+            _ => Err(AgentError::new(ErrorKind::Closed, crate::words::gone().0)),
         }
     }
 
@@ -314,12 +314,12 @@ impl Handle {
 }
 
 /// What an ACP session that is not there says to a sign-in.
-fn not_signed_in() -> String {
-    ide_acp::SessionError::Closed.to_string()
+fn not_signed_in() -> AgentError {
+    AgentError::said(&ide_acp::SessionError::Closed)
 }
 
 /// What a sign-in says when no session is there to take it.
-pub fn no_session_to_sign_in() -> String {
+pub fn no_session_to_sign_in() -> AgentError {
     not_signed_in()
 }
 

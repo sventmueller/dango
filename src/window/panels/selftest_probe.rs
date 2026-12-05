@@ -1,9 +1,5 @@
 //! What the self-test reads from and does with the parts of `panels.rs`, kept out of its production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 /// Where the parts of a panel's title row sit, in the panel's coordinates.

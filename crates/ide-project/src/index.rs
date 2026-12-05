@@ -1,7 +1,7 @@
 //! The files of a project for quick open: found by a parallel walk that honours the ignore files, patched from the
 //! watcher, matched fuzzily on several threads.
 
-use ide_core::{IgnoringPoison, LockIgnoringPoison};
+use ide_core::{IgnoringPoison, LockIgnoringPoison, LockRepairing};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashSet};
 use std::fs;
@@ -9,7 +9,7 @@ use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
 use ignore::{DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkState};
@@ -498,7 +498,7 @@ impl QuickOpen {
 
     /// Passes a report of the watcher on to the index.
     pub fn changed(&self, event: &WatchEvent) {
-        let mut pending = self.shared.pending.lock_ignoring_poison();
+        let mut pending = self.shared.pending();
         match event {
             WatchEvent::Changed(changes) if !changes.rules_changed => {
                 pending.changes.dirs.extend(changes.dirs.iter().cloned());
@@ -544,6 +544,12 @@ impl Drop for QuickOpen {
 }
 
 impl Shared {
+    /// The changes not yet applied; after a panic halfway through adding some, the index is walked again instead.
+    fn pending(&self) -> MutexGuard<'_, Pending> {
+        self.pending
+            .lock_repairing("quick open changes", |pending| pending.rescan = true)
+    }
+
     fn keep_index(&self, on_indexed: &dyn Fn(Indexed)) {
         while let Some(work) = self.next_work() {
             let plan = match self.index.read().ignoring_poison().as_ref() {
@@ -564,7 +570,7 @@ impl Shared {
 
     /// Waits for changes to apply; `None` once quick open is dropped.
     fn next_work(&self) -> Option<Pending> {
-        let mut pending = self.pending.lock_ignoring_poison();
+        let mut pending = self.pending();
         while !pending.rescan && pending.changes == Changes::default() && !self.closed.is_cancelled() {
             pending = self.work.wait(pending).ignoring_poison();
         }
@@ -799,6 +805,28 @@ mod tests {
             }
             assert!(Instant::now() < deadline, "the new file never showed up");
         }
+    }
+
+    #[test]
+    fn changes_a_panic_cut_short_are_made_up_for_by_walking_again() {
+        let root = generate("index-repair", 2, 2);
+        let (indexed, built) = channel();
+        let quick = QuickOpen::start(&root, move |i| indexed.send(i).unwrap()).unwrap();
+        built.recv_timeout(Duration::from_secs(10)).unwrap();
+        write(&root, "src/module1/unheard.rs", "");
+        std::thread::scope(|scope| {
+            let halfway = scope.spawn(|| {
+                let _pending = quick.shared.pending.lock();
+                panic!("halfway through adding changes");
+            });
+            assert!(halfway.join().is_err());
+        });
+        quick.changed(&WatchEvent::Changed(Changes::default()));
+        built.recv_timeout(Duration::from_secs(10)).unwrap();
+        let (sender, answers) = channel();
+        quick.query("unheard", 1, move |hits| sender.send(hits).unwrap());
+        let hits = answers.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(hits.first().is_some_and(|h| h.path == "src/module1/unheard.rs"));
     }
 
     #[test]

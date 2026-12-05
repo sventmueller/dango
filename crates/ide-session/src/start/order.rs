@@ -155,9 +155,8 @@ mod tests {
     use super::*;
     use crate::order::Role;
 
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ide-session-start-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn scratch(name: &str) -> ide_core::testing::Scratch {
+        let dir = ide_core::testing::scratch(&format!("session-start-{name}"));
         std::fs::create_dir_all(dir.join(".claude")).unwrap();
         dir
     }
@@ -193,14 +192,13 @@ mod tests {
         let mut launch = ide_claude::Launch::new("/bin/claude", Vec::new(), "/data/worktrees/o-1");
         claude_order(&mut launch, &order(Some(&frozen)));
         let bounds = launch.order.clone().unwrap();
-        assert_eq!(bounds.frozen.as_deref(), Some(frozen.as_path()));
+        assert_eq!(bounds.frozen.as_deref(), Some(&*frozen));
         assert_eq!(
             bounds.frozen_settings,
             Some(serde_json::json!({"permissions": {"deny": ["Read(./.env)"], "ask": ["Bash(npm publish:*)"]}}))
         );
         assert!(!bounds.asks, "O1 refuses instead of asking");
         assert_eq!(frozen_claude_settings(&scratch("empty")), None);
-        let _ = std::fs::remove_dir_all(&frozen);
     }
 
     #[test]
@@ -219,6 +217,5 @@ mod tests {
         );
         std::fs::write(frozen.join("AGENTS.override.md"), "Override.\n").unwrap();
         assert_eq!(frozen_agents_md(&frozen).as_deref(), Some("Override.\n"));
-        let _ = std::fs::remove_dir_all(&frozen);
     }
 }

@@ -108,11 +108,8 @@ pub(crate) fn command_line(thread: &Thread, item: &BackgroundItem) -> Option<Str
 mod tests {
     use super::*;
 
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("agent-task-output-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn folder(name: &str) -> ide_core::testing::Scratch {
+        ide_core::testing::scratch(&format!("agent-task-output-{name}"))
     }
 
     #[test]
@@ -138,7 +135,6 @@ mod tests {
         assert_eq!(read_from(&log, Some(4)).unwrap(), (8, Change::Append("two ".into())));
         std::fs::write(&log, "new\n").unwrap();
         assert_eq!(read_from(&log, Some(8)).unwrap(), (4, Change::Replace("new\n".into())));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -154,7 +150,6 @@ mod tests {
         };
         assert!(text.starts_with("…\nxxx"));
         assert!(text.len() as u64 <= MAX_SHOWN + 4);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -195,7 +190,6 @@ mod tests {
                 ..
             }
         ));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

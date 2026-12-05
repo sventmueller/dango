@@ -21,6 +21,7 @@ use crate::window::{self, Panel, WindowController, workspaces};
 const SCENARIO: &str = "workspaces";
 /// The files the second folder's tabs show.
 const TABS: [&str; 3] = ["main.rs", "two.rs", "three.rs"];
+/// How long the window must stay where it is once the second folder's tabs joined it.
 const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
 
 #[derive(Clone)]
@@ -116,9 +117,13 @@ fn first(f: Folders) {
         },
         move |opened| {
             // The tab group settles its windows' sizes within the frames after the last tab joined it.
-            helpers::after(SETTLE, move || {
-                let b = window_of(&f.b).and_then(|w| w.screen_frame());
-                frames.borrow_mut().extend(b);
+            let (watched, folder) = (Rc::clone(&frames), f.b.clone());
+            let stays_put = move || {
+                let frame = window_of(&folder).and_then(|w| w.screen_frame());
+                watched.borrow_mut().extend(frame);
+                frame == place
+            };
+            helpers::stays(SETTLE, stays_put, move |_| {
                 check(
                     "the window stays where it is while the tabs of a folder with a place of its own open",
                     opened && place.is_some() && frames.borrow().iter().all(|frame| Some(*frame) == place),

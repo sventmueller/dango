@@ -135,24 +135,29 @@ pub(crate) fn run() {
         return give_up(NAME, "the scenario's folder is made");
     };
     crate::project::trust(&root);
-    crate::settings::show_agent(mtm);
+    ide_ui_settings::selftest::show_agent(mtm);
     settings(root, url);
 }
 
 /// The Agent settings show the endpoint, keep its key and load its models.
 fn settings(root: PathBuf, url: String) {
-    let Some(tab) = crate::settings::agent_tab() else {
+    let Some(tab) = ide_ui_settings::selftest::agent_tab() else {
         return give_up(NAME, "the settings have an Agent tab");
     };
-    crate::settings::agent_selftest::add_endpoint(&tab, ProviderKind::AnthropicCompatible, "Stub", "ftp://stub");
-    let refused = crate::settings::agent_selftest::shown(&tab).1;
+    ide_ui_settings::selftest::agent_selftest::add_endpoint(
+        &tab,
+        ProviderKind::AnthropicCompatible,
+        "Stub",
+        "ftp://stub",
+    );
+    let refused = ide_ui_settings::selftest::agent_selftest::shown(&tab).1;
     check(
         "an address that is not http is refused",
         refused.contains("ftp://stub"),
         refused,
     );
-    crate::settings::agent_selftest::add_endpoint(&tab, ProviderKind::AnthropicCompatible, "Stub", &url);
-    let rows = crate::settings::agent_selftest::rows(&tab, crate::settings::AgentList::Endpoints);
+    ide_ui_settings::selftest::agent_selftest::add_endpoint(&tab, ProviderKind::AnthropicCompatible, "Stub", &url);
+    let rows = ide_ui_settings::selftest::agent_selftest::rows(&tab, ide_ui_settings::selftest::AgentList::Endpoints);
     let Some(row) = rows.iter().position(|r| r.first().map(String::as_str) == Some("Stub")) else {
         return give_up_saying(NAME, "the added endpoint is listed", format!("{rows:?}"));
     };
@@ -161,8 +166,10 @@ fn settings(root: PathBuf, url: String) {
         rows.len() == 7 && rows[row][1] == url,
         format!("{rows:?}"),
     );
-    crate::settings::agent_selftest::set_key(&tab, row, "test-key");
-    let key = crate::settings::agent_selftest::rows(&tab, crate::settings::AgentList::Endpoints)[row][2].clone();
+    ide_ui_settings::selftest::agent_selftest::set_key(&tab, row, "test-key");
+    let key = ide_ui_settings::selftest::agent_selftest::rows(&tab, ide_ui_settings::selftest::AgentList::Endpoints)
+        [row][2]
+        .clone();
     check(
         "the key is kept in the keychain, not the settings",
         key == "im Schlüsselbund",
@@ -175,21 +182,21 @@ fn settings(root: PathBuf, url: String) {
         "",
     );
     sandbox_folders(&tab, &root);
-    crate::settings::agent_selftest::choose_endpoint(&tab, row);
+    ide_ui_settings::selftest::agent_selftest::choose_endpoint(&tab, row);
     soon(
         "the endpoint's models load",
         || {
-            crate::settings::agent_tab().is_some_and(|t| {
-                crate::settings::agent_selftest::shown(&t)
+            ide_ui_settings::selftest::agent_tab().is_some_and(|t| {
+                ide_ui_settings::selftest::agent_selftest::shown(&t)
                     .1
                     .contains("bietet ein Modell")
             })
         },
         move || {
-            if let Some(window) = crate::settings::window() {
+            if let Some(window) = ide_ui_settings::selftest::window() {
                 super::snapshot(&window, "own-agent-settings");
-                if let Some(tab) = crate::settings::agent_tab() {
-                    crate::settings::agent_selftest::reveal_folders(&tab);
+                if let Some(tab) = ide_ui_settings::selftest::agent_tab() {
+                    ide_ui_settings::selftest::agent_selftest::reveal_folders(&tab);
                 }
                 let bars = super::helpers::list_bars(&window);
                 check(
@@ -198,7 +205,7 @@ fn settings(root: PathBuf, url: String) {
                     format!("{bars:?}"),
                 );
                 super::snapshot(&window, "own-agent-settings-folders");
-                let reach = crate::settings::commit_message_selftest::reach();
+                let reach = ide_ui_settings::selftest::commit_message_selftest::reach();
                 check(
                     "the commit message part stays inside the column of the agent settings",
                     reach.is_some_and(|(reach, column)| reach <= column + 0.5),
@@ -228,13 +235,13 @@ fn settings(root: PathBuf, url: String) {
 
 /// The folders the sandbox allows are listed, removed and reach new threads. The self-test's home lies in the
 /// temporary folder, which the sandbox always allows, so the probes are folders outside it that exist on every Mac.
-fn sandbox_folders(tab: &crate::settings::AgentSettings, root: &std::path::Path) {
+fn sandbox_folders(tab: &ide_ui_settings::selftest::AgentSettings, root: &std::path::Path) {
     let shared = PathBuf::from("/Library/Fonts");
     let old = ide_core::paths::home().join("old-docs");
     let _ = std::fs::create_dir_all(&old);
-    crate::settings::agent_selftest::add_folders(tab, vec![shared.clone(), old.clone(), shared.clone()]);
-    crate::settings::agent_selftest::remove_folder(tab, 1);
-    let rows = crate::settings::agent_selftest::rows(tab, crate::settings::AgentList::Folders);
+    ide_ui_settings::selftest::agent_selftest::add_folders(tab, vec![shared.clone(), old.clone(), shared.clone()]);
+    ide_ui_settings::selftest::agent_selftest::remove_folder(tab, 1);
+    let rows = ide_ui_settings::selftest::agent_selftest::rows(tab, ide_ui_settings::selftest::AgentList::Folders);
     let kept = Settings::load_user().get(&own_agent::ALLOWED);
     check(
         "a sandbox folder is added once and removed again",

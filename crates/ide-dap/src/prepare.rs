@@ -59,7 +59,7 @@ impl std::error::Error for StartError {
 /// Starts a session for `config` in the project at `root`, only when the folder is `trusted`: builds what the
 /// configuration asks Cargo for, finds the adapter and starts it through the supervisor with the login shell's
 /// environment. Blocks while it builds and looks, so call it off the main thread; `line` hears the build's progress.
-#[allow(clippy::too_many_arguments, reason = "each is one thing a session is started from")]
+#[expect(clippy::too_many_arguments, reason = "each is one thing a session is started from")]
 pub fn start(
     adapters: &Adapters,
     root: &Path,

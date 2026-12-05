@@ -14,13 +14,13 @@ use super::store_for;
 /// prompt; `done` hears it on a worker thread, `None` when it failed. On the main thread.
 pub fn checkpoint_folder(folder: &Path, thread: &str, done: impl FnOnce(Option<Checkpoint>) + Send + 'static) {
     let buffers = crate::host::host().unsaved_buffers(folder);
-    store_for(folder).create(thread.to_string(), "self-test prompt".to_string(), buffers, done);
+    store_for(&crate::host::state(), folder).create(thread.to_string(), "self-test prompt".to_string(), buffers, done);
 }
 
 /// Records the end of the turn `checkpoint` started in `folder`; `done` hears the finished checkpoint on a worker
 /// thread, and nothing when it failed. On the main thread.
 pub fn finish_folder_checkpoint(folder: &Path, checkpoint: Checkpoint, done: impl FnOnce(Checkpoint) + Send + 'static) {
-    store_for(folder).finish(checkpoint, done);
+    store_for(&crate::host::state(), folder).finish(checkpoint, done);
 }
 
 /// Rewinds the code of `folder` to `checkpoint` as the rewind menu does, the unsaved texts it held going back into the
@@ -31,7 +31,7 @@ pub fn rewind_folder(
     checkpoint: Checkpoint,
     done: impl FnOnce(Result<Restore, String>) + Send + 'static,
 ) {
-    store_for(folder).restore(checkpoint, RestoreOptions::default(), move |outcome| {
+    store_for(&crate::host::state(), folder).restore(checkpoint, RestoreOptions::default(), move |outcome| {
         main_soon(move || {
             if let Ok(Restore::Restored(restored)) = &outcome {
                 crate::host::host().take_back_buffers(workspace, restored.buffers.clone());
@@ -47,5 +47,5 @@ pub fn forget_folder_checkpoints(
     thread: &str,
     done: impl FnOnce(Result<usize, String>) + Send + 'static,
 ) {
-    store_for(folder).delete_thread(thread.to_string(), done);
+    store_for(&crate::host::state(), folder).delete_thread(thread.to_string(), done);
 }

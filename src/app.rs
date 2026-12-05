@@ -56,10 +56,11 @@ define_class!(
             guarded((), || {
                 let mtm = self.mtm();
                 let leitstand = self.context().leitstand().back();
+                let back = self.context().back();
                 ide_core::settings::on_change(move |_, names| {
                     leitstand.settings_changed(names);
                     let names = names.to_vec();
-                    let back = leitstand.clone();
+                    let back = back.clone();
                     crate::util::main_soon(move || {
                         back.with(|cx| crate::terminal::settings_changed(cx, &names));
                         if names.iter().any(|name| name == ide_core::settings::keys::HIDDEN_PANELS.declared().name) {
@@ -243,7 +244,7 @@ define_class!(
 
         #[unsafe(method(ideShowSettings:))]
         fn show_settings(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::settings::show(&self.context(), self.mtm()));
+            guarded((), || ide_ui_settings::show(self.context().settings(), self.mtm()));
         }
     }
 );
@@ -251,13 +252,16 @@ define_class!(
 impl AppDelegate {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
         let context = Rc::new(AppContext::default());
-        context.leitstand().bind(&context, mtm);
-        context.agent().install_sessions(context.leitstand().tab_sessions());
-        crate::leitstand_ui::Orders::install(context.leitstand().back());
-        crate::host::TerminalHost::install(context.leitstand().back());
-        crate::window::FilesHost::install(context.leitstand().back());
-        crate::preview::PreviewHost::install(context.leitstand().back());
-        crate::editor::EditorHost::install(context.leitstand().back());
+        crate::leitstand::bind(&context, mtm);
+        crate::host::AppHost::install(context.back());
+        context
+            .agent()
+            .install_sessions(crate::leitstand::tab_sessions(context.back()));
+        crate::leitstand_ui::Orders::install(context.back());
+        crate::host::TerminalHost::install(context.back());
+        crate::window::FilesHost::install(context.back());
+        crate::preview::PreviewHost::install(context.back());
+        crate::editor::EditorHost::install(context.back());
         crate::terminal::keys::watch(&context);
         let views = context.factory_ui().clone();
         context
@@ -271,7 +275,7 @@ impl AppDelegate {
         });
         ide_ui_agent::own_agent::use_secrets(context.secrets().store());
         crate::ci_panel::use_secrets(context.secrets().store());
-        crate::remote::RemoteHost::install(&context, context.leitstand().back(), context.secrets().store());
+        crate::remote::RemoteHost::install(&context, context.back(), context.secrets().store());
         let this = Self::alloc(mtm).set_ivars(context);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -358,7 +362,7 @@ impl Quit {
         remember_open_projects(cx);
         let copies = crate::editor::quit();
         // Running orders pause with "app ended" before the supervisor ends their builders and gates (E167).
-        let orders = cx.leitstand().quit(cx);
+        let orders = cx.leitstand().quit(&**cx);
         let (done, written) = mpsc::channel();
         let queued = ide_core::lane::DISK.try_run(move || {
             let _ = done.send(());

@@ -29,13 +29,21 @@ const LINES: usize = 6;
 const PROJECT: &str = "scroll-project";
 /// One frame of the display, the pace at which a wheel or trackpad sends its events.
 const FRAME: Duration = Duration::from_millis(16);
-/// Long enough for the window server to show what the editor drew after a move, before the capture.
-const SHOWN: Duration = Duration::from_millis(60);
-/// Long enough for the window server to show the folds and carets placed all at once, before the first capture.
-const PLACED_SHOWN: Duration = Duration::from_millis(500);
 
 fn root() -> PathBuf {
     helpers::root(PROJECT)
+}
+
+/// Runs `then` once the editor's window drew what the last step changed and handed it to the window server, before a
+/// capture.
+fn shown(then: impl FnOnce() + 'static) {
+    match view().and_then(|view| view.window()) {
+        Some(window) => helpers::wait_drawn(&window, move || {
+            super::flush_to_screen();
+            then();
+        }),
+        None => then(),
+    }
 }
 
 fn view() -> Option<Retained<EditorTextView>> {
@@ -139,7 +147,7 @@ fn fold_and_place() {
         edit::folded(&view) == BLOCKS / 3 && edit::carets(&view).len() == BLOCKS / 3 * 2 + 1,
         format!("{} folded, {} carets", edit::folded(&view), edit::carets(&view).len()),
     );
-    helpers::after(PLACED_SHOWN, || step(0, Tally::default()));
+    shown(|| step(0, Tally::default()));
 }
 
 #[derive(Clone, Copy)]
@@ -245,7 +253,7 @@ fn take(index: usize, movement: Move, count: usize, tally: Tally) {
         draw_ahead(&view);
     }
     play(movement, count, move || {
-        helpers::after(SHOWN, move || look(index, before, tally));
+        shown(move || look(index, before, tally));
     });
 }
 
@@ -287,6 +295,7 @@ fn play(movement: Move, count: usize, then: impl FnOnce() + 'static) {
         Move::Swipe(points) => wheel(&view, CGScrollEventUnit::Pixel, points),
     }
     if count > 1 {
+        // A wheel or trackpad sends its events a frame apart, the pace the step plays.
         helpers::after(FRAME, move || play(movement, count - 1, then));
     } else {
         then();
@@ -363,7 +372,7 @@ fn look(index: usize, before: f64, mut tally: Tally) {
         }
         Err(error) => tally.note(CAPTURED, Some(format!("{label}: {error}"))),
     }
-    helpers::after(FRAME, move || step(index + 1, tally));
+    helpers::next_turn(move || step(index + 1, tally));
 }
 
 /// The part of `view` on screen, less a margin at the top and bottom where a line shows only in part.

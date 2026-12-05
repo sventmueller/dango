@@ -171,8 +171,8 @@ pub(super) fn take(ask: &PlanAsk, agent: AgentKey, entry: u64) -> Option<Asked> 
 }
 
 /// Closes the popover on view, dropping what was typed.
-pub(crate) fn close() {
-    close_in(&crate::host::state().plan.ask);
+pub(crate) fn close(state: &crate::State) {
+    close_in(&state.plan.ask);
 }
 
 /// Closes the popover `ask` holds, dropping what was typed.

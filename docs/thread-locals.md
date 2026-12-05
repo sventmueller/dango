@@ -98,6 +98,7 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `CALLS` | what the test host was asked | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `REMOTES` | the test host's remote workspaces | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `WINDOW` | the test's window | test | stays: self-test (test host) |
+| `crates/ide-ui-tests/src/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
 | `src/remote/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
 | `crates/ide-ui-workspaces/src/cell.rs` | `FONTS` | the fonts of the sidebar's rows at the interface size they were made for | app | stays: cache |
 | `crates/ide-vt/src/history.rs` | `COPIES` | how many rows were copied out of a history, only in tests | test | stays: self-test (a count the tests read) |
@@ -106,8 +107,8 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-vt/src/term/images.rs` | `ABOVE` | how many rows above the view snapshots looked at, only in tests | test | stays: self-test (a count the tests read) |
 | `crates/ide-vt/src/term/images.rs` | `SCANS` | how often the grid was looked through for anchors, only in tests | test | stays: self-test (a count the tests read) |
 | `src/activity/mod.rs` | `ACTIVITIES` | the activity items of every window's toolbar | from a window's first toolbar on | AppContext: `activity` (`ide_ui_activity::State`, reached through its `Host`) |
-| `src/ci_panel/log_tab.rs` | `TABS` | the CI log tabs of every window by id | from opening to closing | AppContext: `ci_log_tabs` |
-| `src/ci_panel/panel.rs` | `PANELS` | the CI panels of every window | from creation until replaced | AppContext: `ci_panels` |
+| `crates/ide-ui-ci/src/log_tab.rs` | `TABS` | the CI log tabs of every window by id | from opening to closing | AppContext: `ci` (`ide_ui_ci::State`, reached through its `Host`) |
+| `crates/ide-ui-ci/src/panel.rs` | `PANELS` | the CI panels of every window | from creation until replaced | AppContext: `ci` (`ide_ui_ci::State`, reached through its `Host`) |
 | `crates/ide-ui-editor/src/blame.rs` | `AT_LINE_END` | the setting "blame at the line end" as last chosen | app | stays: cache (of the setting) |
 | `crates/ide-ui-editor/src/blame.rs` | `CACHE` | blame results by file and commit | app, the oldest drop out | stays: cache |
 | `crates/ide-ui-editor/src/compare.rs` | `SHOWN` | the text views of open comparison tabs | while the tab is open | AppContext: `editor.comparisons` |
@@ -130,12 +131,12 @@ A thread-local may stay only for one of these reasons:
 | `src/selftest/git/message.rs` | `STUB` | the stub provider for commit messages | self-test run | stays: self-test (the stub server lives for the whole scenario and many plain function steps read it) |
 | `src/session.rs` | `QUITTING` | whether the app quits | from the quit on | AppContext: `session` |
 | `src/session.rs` | `WRITE_PENDING` | whether writing down the windows is scheduled | until it is written | AppContext: `session` |
-| `src/settings.rs` | `WINDOW` | the settings window with its controller | from the first opening on | AppContext: `settings.settings_window` |
-| `src/settings/agents.rs` | `PROGRESS` | how far running installations got, by agent | until the installation ends | AppContext: `settings.agent_registry` |
-| `src/settings/agents.rs` | `SHOWN` | the registry's ids in the order of its buttons | until it is filled again | AppContext: `settings.agent_registry` |
-| `src/settings/agents.rs` | `WINDOW` | the agent registry window | from the first opening on | AppContext: `settings.agent_registry` |
-| `src/settings/commit_message.rs` | `SHOWN` | the "commit messages" part of the settings on view | while it shows | AppContext: `settings.commit_message_settings` |
-| `src/settings/editor.rs` | `TAB` | the "editor" part of the settings on view | while it shows | AppContext: `settings.editor_settings` |
+| `crates/ide-ui-settings/src/lib.rs` | `WINDOW` | the settings window with its controller | from the first opening on | AppContext: `settings.settings_window` |
+| `crates/ide-ui-settings/src/agents.rs` | `PROGRESS` | how far running installations got, by agent | until the installation ends | AppContext: `settings.agent_registry` |
+| `crates/ide-ui-settings/src/agents.rs` | `SHOWN` | the registry's ids in the order of its buttons | until it is filled again | AppContext: `settings.agent_registry` |
+| `crates/ide-ui-settings/src/agents.rs` | `WINDOW` | the agent registry window | from the first opening on | AppContext: `settings.agent_registry` |
+| `crates/ide-ui-settings/src/commit_message.rs` | `SHOWN` | the "commit messages" part of the settings on view | while it shows | AppContext: `settings.commit_message_settings` |
+| `crates/ide-ui-settings/src/editor.rs` | `TAB` | the "editor" part of the settings on view | while it shows | AppContext: `settings.editor_settings` |
 | `src/updates.rs` | `CONTROLLER` | the Sparkle updater | app | stays: once per process |
 | `src/window/mod.rs` | `WINDOWS` | the open window controllers | from opening to just after closing | AppContext: `windows` (a `Registry` with an id per window) |
 | `src/window/new_tab_button.rs` | `BELOW_PLUS` | whether the last menu stood below the "+", for the self-test | until read | AppContext: `new_tab_menu` |
@@ -171,6 +172,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-agent/src/own_agent/mod.rs` | `STORE` | the app's store of secrets, handed over from the app context, where the keys are | once per process |
 | `crates/ide-ui-browser/src/host.rs` | `HOST` | the browser's `Host` | install-once hook |
 | `crates/ide-ui-browser/src/web.rs` | `NAME` | Safari's part of the user agent | cache |
+| `crates/ide-ui-ci/src/host.rs` | `HOST` | the CI panel's `Host` | install-once hook |
+| `crates/ide-ui-containers/src/host.rs` | `HOST` | the Containers panel's `Host` | install-once hook |
 | `crates/ide-ui-common/src/util/stall.rs` | `LAST` | when the main run loop last stepped | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `OBSERVER` | the run loop observer that times the main thread | once per process |
 | `crates/ide-ui-common/src/util/stall.rs` | `START` | the moment the stall times count from | once per process |
@@ -182,6 +185,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-lsp/src/host.rs` | `HOST` | the language servers' `Host` | install-once hook |
 | `crates/ide-ui-preview/src/host.rs` | `HOST` | the previews' `Host` | install-once hook |
 | `crates/ide-ui-remote/src/host.rs` | `HOST` | the remote workspaces' `Host` | install-once hook |
+| `crates/ide-ui-settings/src/host.rs` | `HOST` | the settings window's `Host` | install-once hook |
 | `crates/ide-ui-terminal-render/src/atlases.rs` | `ALIVE` | how many atlases exist, which the memory check reads | serial |
 | `crates/ide-ui-terminal-render/src/atlases.rs` | `MADE` | how many atlases were made | serial |
 | `crates/ide-ui-terminal-render/src/gpu.rs` | `PIPELINES` | how many pipelines were compiled | serial |
@@ -199,6 +203,7 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-terminal/src/host.rs` | `NEXT_ID` | the number of the next view | serial |
 | `crates/ide-ui-terminal/src/host.rs` | `OPTION_AS_META` | whether ⌥ is Meta, a setting the key handling reads | once per process |
 | `crates/ide-ui-terminal/src/mouse.rs` | `LINK_OPEN` | the lane that opens links | worker threads |
+| `crates/ide-ui-tests/src/host.rs` | `HOST` | the Tests panel's `Host` | install-once hook |
 | `crates/ide-ui-dictation/src/hub.rs` | `HOST` | the dictation's `Host` | install-once hook |
 | `crates/ide-ui-editor/src/host.rs` | `HOST` | the editor's `Host` | install-once hook |
 | `crates/ide-ui-export/src/lib.rs` | `HOST` | the export's `Host` | install-once hook |
@@ -208,13 +213,12 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-git/src/message/claude.rs` | `NEXT` | the number of the next empty folder `claude` runs in | serial |
 | `crates/ide-ui-git/src/work.rs` | `GIT` | the git program and its environment | once per process |
 | `crates/ide-ui-git/src/work.rs` | `LOCAL` | the thread of local git work | worker threads |
-| `src/ci_panel/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |
-| `src/ci_panel/work.rs` | `AUTH` | the CI tokens' source | once per process |
-| `src/ci_panel/work.rs` | `LANE` | the CI panel's worker threads | worker threads |
-| `src/ci_panel/work.rs` | `NETWORK` | the CI panel's HTTP transport | once per process |
-| `src/ci_panel/work.rs` | `STORE` | the app's store of secrets, handed over from the app context, where the tokens are | once per process |
+| `crates/ide-ui-ci/src/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |
+| `crates/ide-ui-ci/src/work.rs` | `AUTH` | the CI tokens' source | once per process |
+| `crates/ide-ui-ci/src/work.rs` | `LANE` | the CI panel's worker threads | worker threads |
+| `crates/ide-ui-ci/src/work.rs` | `NETWORK` | the CI panel's HTTP transport | once per process |
+| `crates/ide-ui-ci/src/work.rs` | `STORE` | the app's store of secrets, handed over from the app context, where the tokens are | once per process |
 | `crates/ide-ui-editor/src/recovery.rs` | `COPIES` | the thread that writes copies of unsaved text | worker threads |
-| `src/leitstand/mod.rs` | `GIT` | the thread of the orchestrator's git calls, one after the other | worker threads |
 | `crates/ide-ui-lsp/src/edits.rs` | `EDITS` | the thread that applies a server's workspace edits | worker threads |
 | `src/environment.rs` | `ENVIRONMENT` | the login shell's environment | once per process |
 | `src/environment.rs` | `READY` | whether that environment is read, for threads that wait for it | once per process |

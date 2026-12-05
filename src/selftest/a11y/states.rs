@@ -4,7 +4,6 @@
 //! thread, a browser tab, two panels, and the settings window.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
@@ -12,7 +11,7 @@ use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSButton, NSEventModifierFlags, NSTabViewController, NSView};
 
 use super::super::git::{answer_sheet, sheet_ready};
-use super::super::helpers::{after, wait_until};
+use super::super::helpers::{next_turn, wait_until, wait_windows_drawn};
 use super::{flows, keys, name, picture, walk, window_of};
 use crate::selftest::{check, give_up};
 use crate::window::{Panel, search_selftest};
@@ -21,8 +20,6 @@ use ide_ui_git::selftest as git;
 
 /// The file of the editor state, in a language whose server is not installed, so its status bar offers it.
 pub(crate) const SCRIPT: &str = "src/app.ts";
-/// How long a view takes to lay out and draw what it just got.
-const SETTLE: Duration = Duration::from_millis(600);
 pub(super) const SUBAGENT: &str =
     include_str!("../../../crates/ide-claude/tests/fixtures/recorded_subagent_background.ndjson");
 const EDIT: &str = include_str!("../../../crates/ide-claude/tests/fixtures/recorded_edit_diff.ndjson");
@@ -42,9 +39,9 @@ fn when(
     );
 }
 
-/// Goes on with `then` once the views had a moment to draw.
+/// Goes on with `then` once the app's windows, popovers and sheets among them, are drawn as they stand.
 fn settled(root: PathBuf, then: impl FnOnce(PathBuf) + 'static) {
-    after(SETTLE, move || then(root));
+    wait_windows_drawn(move || then(root));
 }
 
 pub(crate) fn start(root: PathBuf) {
@@ -235,9 +232,6 @@ fn agents_panel(root: PathBuf, key: AgentKey) {
     settled(root, move |root| activity(root, key));
 }
 
-/// How long the popover runs on while a button of it has the focus, past its updates each second.
-const TICKS: Duration = Duration::from_millis(2500);
-
 fn activity(root: PathBuf, key: AgentKey) {
     walk("the activity popover misses nothing");
     let button = ide_ui_activity::content().and_then(|view| first_button(&view));
@@ -252,20 +246,23 @@ fn activity(root: PathBuf, key: AgentKey) {
     let focused = window.makeFirstResponder(Some(&button));
     let address = Retained::as_ptr(&button) as usize;
     let before = ide_ui_activity::updated_in_place();
-    after(TICKS, move || {
-        let now = ide_ui_activity::content().and_then(|view| first_button(&view));
-        let kept = now.as_ref().is_some_and(|button| {
-            let same = Retained::as_ptr(button) as usize == address;
-            let responder = button.window().and_then(|w| w.firstResponder());
-            same && responder.is_some_and(|r| Retained::as_ptr(&r).cast::<AnyObject>() as usize == address)
-        });
-        let updates = ide_ui_activity::updated_in_place() - before;
-        check(
-            "the activity popover keeps the focus while its rows update",
-            focused && kept && updates > 0,
-            format!("focused {focused}, kept {kept}, {updates} updates in place"),
-        );
-        super::popover::rows_change(root, key, terminal_tab);
+    let updated = move || ide_ui_activity::updated_in_place() > before;
+    wait_until(updated, move |_| {
+        next_turn(move || {
+            let now = ide_ui_activity::content().and_then(|view| first_button(&view));
+            let kept = now.as_ref().is_some_and(|button| {
+                let same = Retained::as_ptr(button) as usize == address;
+                let responder = button.window().and_then(|w| w.firstResponder());
+                same && responder.is_some_and(|r| Retained::as_ptr(&r).cast::<AnyObject>() as usize == address)
+            });
+            let updates = ide_ui_activity::updated_in_place() - before;
+            check(
+                "the activity popover keeps the focus while its rows update",
+                focused && kept && updates > 0,
+                format!("focused {focused}, kept {kept}, {updates} updates in place"),
+            );
+            super::popover::rows_change(root, key, terminal_tab);
+        })
     });
 }
 
@@ -326,17 +323,17 @@ fn beside(root: PathBuf, ok: bool) {
         );
     }
     let Some(mtm) = MainThreadMarker::new() else { return };
-    crate::settings::show(&crate::context::app(), mtm);
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
     settled(root, settings_general);
 }
 
 fn settings_general(root: PathBuf) {
     walk("the general settings miss nothing");
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         crate::selftest::snapshot(&window, &format!("{}-settings", name()));
     }
     if let Some(mtm) = MainThreadMarker::new() {
-        crate::settings::show_terminal(mtm);
+        ide_ui_settings::selftest::show_terminal(mtm);
     }
     settled(root, settings_terminal);
 }
@@ -348,7 +345,7 @@ fn settings_terminal(root: PathBuf) {
 }
 
 fn select_settings_tab(index: isize) {
-    let tabs = crate::settings::window()
+    let tabs = ide_ui_settings::selftest::window()
         .and_then(|w| w.contentViewController())
         .and_then(|c| c.downcast::<NSTabViewController>().ok());
     if let Some(tabs) = tabs {
@@ -358,7 +355,7 @@ fn select_settings_tab(index: isize) {
 
 fn settings_ci(root: PathBuf) {
     walk("the CI settings miss nothing");
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         window.orderOut(None);
     }
     flows::start(root);

@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSColor, NSControlSize, NSLayoutConstraint, NSLayoutManager,
     NSScrollView, NSStackView, NSTextContainer, NSTextStorage, NSTextView, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSArray, NSEdgeInsets, NSObjectProtocol, NSRect, NSSize};
 use splat_i18n::t;
 
 use ide_ui_common::util::{activate, guarded, label, live, ns, pin_sides};
@@ -104,7 +104,7 @@ pub(crate) struct Views {
 impl Views {
     /// The views of the preview `key`, which VoiceOver calls `name`.
     pub(crate) fn new(mtm: MainThreadMarker, key: u64, name: &str) -> Views {
-        let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(600.0, 400.0));
+        let frame = ide_ui_common::style::START_FRAME;
         let page = Page::alloc(mtm).set_ivars(PageIvars {
             key: Cell::new(key),
             width: Cell::new(frame.size.width),

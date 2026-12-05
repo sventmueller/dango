@@ -191,7 +191,7 @@ define_class!(
                             window.close();
                         }
                     });
-                    (!self.is_last_tab() || self.context().leitstand().may_close(self.context(), self, self.mtm()))
+                    (!self.is_last_tab() || crate::leitstand::may_close(self.context(), self, self.mtm()))
                         && self.documents_may_close(&documents::ids_of(&tab.documents()), close)
                 }
                 None => true,
@@ -599,7 +599,7 @@ define_class!(
 
         #[unsafe(method(ideOpenAgentSettings:))]
         fn open_agent_settings_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || crate::settings::show_agent(self.mtm()));
+            guarded((), || ide_ui_settings::show_agent(self.context().settings(), self.mtm()));
         }
 
         #[unsafe(method(ideNewAcpThread:))]
@@ -640,17 +640,17 @@ define_class!(
 
         #[unsafe(method(ideShowSessionSubagents:))]
         fn show_session_subagents_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_agent::show_work(self, ide_ui_agent::work::Part::Subagents));
+            guarded((), || ide_ui_agent::show_work(self.context().agent(), self, ide_ui_agent::work::Part::Subagents));
         }
 
         #[unsafe(method(ideShowSessionBackground:))]
         fn show_session_background_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_agent::show_work(self, ide_ui_agent::work::Part::Background));
+            guarded((), || ide_ui_agent::show_work(self.context().agent(), self, ide_ui_agent::work::Part::Background));
         }
 
         #[unsafe(method(idePlanComment:))]
         fn plan_comment_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || ide_ui_agent::plan::comment_from_keyboard(self));
+            guarded((), || ide_ui_agent::plan::comment_from_keyboard(self.context().agent(), self));
         }
     }
 );
@@ -861,7 +861,7 @@ impl WindowController {
             }
             controller.close_windows(&weak);
         });
-        if !self.context().leitstand().may_close(self.context(), self, self.mtm())
+        if !crate::leitstand::may_close(self.context(), self, self.mtm())
             || !self.documents_may_close(&documents::ids_of(&documents), Rc::clone(&close))
         {
             return;

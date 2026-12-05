@@ -34,13 +34,13 @@ impl EditorTextView {
 
     /// Puts the view, its document and everything that follows them back in step, if a panic asked for it.
     pub(super) fn resync_due(&self) {
-        let cx = crate::state();
-        if crate::find_editor_in(&cx, self.ivars().serial).is_none() {
+        let cx = self.cx();
+        if crate::find_editor_in(cx, self.ivars().serial).is_none() {
             return;
         }
         let failed = self.ivars().recovering.resync(
             || self.string().to_string() != self.document().text().to_string(),
-            |step| self.resync_step(&cx, step),
+            |step| self.resync_step(cx, step),
         );
         if !failed.is_empty() {
             ide_core::diag::report("putting an editor back in step", format!("{failed:?} panicked"));
@@ -123,7 +123,7 @@ impl EditorTextView {
         if changes.is_empty() {
             return;
         }
-        let cx = crate::state();
+        let cx = self.cx();
         let mut lines = false;
         for change in changes {
             step(name!("edit: highlight"), || highlight::edited(self, change));
@@ -131,12 +131,12 @@ impl EditorTextView {
             step(name!("edit: structure"), || structure::edited(self, change));
             step(name!("edit: carets"), || multi::shift(self, change));
             step(name!("edit: insets"), || insets::shift(self, change));
-            step(name!("edit: notify"), || notify_change(&cx, self, change));
+            step(name!("edit: notify"), || notify_change(cx, self, change));
             lines |= change.start.line != change.new_end.line || change.start.line != change.old_end.line;
         }
         step(name!("edit: schedule highlight"), || highlight::schedule(self));
         step(name!("edit: parse"), || structure::schedule(self));
-        step(name!("edit: recovery"), || recovery::changed(&cx, self));
+        step(name!("edit: recovery"), || recovery::changed(cx, self));
         step(name!("edit: conflict"), || conflict::text_changed(self));
         step(name!("edit: dirty"), || file::update_dirty(self));
         step(name!("edit: change marks"), || changes::schedule(self));

@@ -20,7 +20,7 @@ fuzzing = []
 splat-i18n.workspace = true
 ide-secrets = { path = "../ide-secrets" }
 ide-net = { path = "../ide-net" }
-ide-claude = { path = "../ide-claude" }
+ide-agent-core = { path = "../ide-agent-core" }
 base64 = "0.23.1"
 globset = "0.4.22"
 ide-core = { path = "../ide-core" }

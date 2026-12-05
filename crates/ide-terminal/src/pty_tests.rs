@@ -107,7 +107,8 @@ fn an_interrupt_typed_into_the_terminal_ends_the_program_also_where_the_app_lead
 fn the_program_starts_with_default_signals_and_none_blocked() {
     // SAFETY: An empty set made by sigemptyset, then one signal added; both calls write only `blocked`.
     let mut blocked: libc::sigset_t = unsafe { std::mem::zeroed() };
-    // SAFETY: As above; pthread_sigmask changes only this test's thread, and the old mask comes back below.
+    // SAFETY: sigemptyset and sigaddset write only `blocked`; pthread_sigmask changes only this test's thread, and
+    // the old mask comes back below.
     unsafe {
         libc::sigemptyset(&raw mut blocked);
         libc::sigaddset(&raw mut blocked, libc::SIGINT);

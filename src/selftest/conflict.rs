@@ -6,7 +6,6 @@
 //! after giving up some editors' text keeps every text and its copy. An agent's writes follow in `agent`.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ide_document::recovery::{Recovery, RecoveryId};
 use objc2::runtime::AnyObject;
@@ -36,11 +35,6 @@ const DROPPED: &str = "dropped.txt";
 const GONE: &str = "gone.txt";
 
 const PROJECT: &str = "conflict-project";
-/// How long the watcher takes to start; it reports only what changes after that, and shows nothing to wait for.
-const WATCHER_STARTS: Duration = Duration::from_secs(1);
-/// How long the watcher takes to report a second change to a file whose bar already shows, which changes nothing on
-/// screen to wait for.
-const WATCHER_REPORTS: Duration = Duration::from_secs(3);
 
 fn root() -> PathBuf {
     helpers::root(PROJECT)
@@ -95,8 +89,12 @@ pub(crate) fn run() {
                 type_at(&view, NSRange::new(0, 0), ">");
             }
         }
-        helpers::after(WATCHER_STARTS, || {
+        // The watcher reports only what changes once it runs, so the clean file is written until its editor takes it.
+        let started = || {
             write(CLEAN, "von außen\n");
+            text(CLEAN) == "von außen\n"
+        };
+        wait_until(started, |_| {
             write(MERGED, "eins\nzwei\ndrei\nvier\nFÜNF\n");
             write(KEPT, "von außen\n");
             write(LOADED, "von außen\n");
@@ -148,7 +146,12 @@ fn changed_outside(arrived: bool) {
         text(MERGED),
     );
     write(MERGED, "eins\nzwei\ndrei\nvier\n5\n");
-    helpers::after(WATCHER_REPORTS, show_differences);
+    // A second change leaves the bar as it is, so the differences are opened until they show the latest version.
+    let reported = || {
+        press(MERGED, t("Unterschiede zeigen"));
+        crate::editor::compared(&root().join(MERGED)).is_some_and(|shown| shown.contains("    5       − 5\n"))
+    };
+    wait_until(reported, |_| show_differences());
 }
 
 fn show_differences() {
@@ -156,7 +159,6 @@ fn show_differences() {
         give_up(SCENARIO, "the folder's window is open");
         return;
     };
-    press(MERGED, t("Unterschiede zeigen"));
     let title = tf("{} (Platte ↔ Editor)", &[MERGED]);
     let shown = crate::editor::compared(&root().join(MERGED)).unwrap_or_default();
     check(

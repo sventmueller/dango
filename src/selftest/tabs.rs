@@ -3,7 +3,6 @@
 //! the setting off every file gets a tab of its own.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use ide_core::settings::{Settings, keys};
 use objc2::rc::Retained;
@@ -48,8 +47,13 @@ pub(super) fn run() {
     });
 }
 
-/// Long enough for the window to draw what changed before a picture, which has no state of its own to wait for.
-const DRAWN: Duration = Duration::from_millis(500);
+/// Runs `then` once the window of `root` drew what changed, or at once when it is gone.
+fn drawn(root: &Path, then: impl FnOnce() + 'static) {
+    match helpers::window_of(root).and_then(|c| c.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
+}
 
 fn window_of(root: &Path) -> Option<Retained<WindowController>> {
     let controller = window::open_windows()
@@ -84,7 +88,7 @@ fn first_preview(root: PathBuf) {
             ),
         spoken,
     );
-    helpers::after(DRAWN, move || replaced(root));
+    drawn(&root.clone(), move || replaced(root));
 }
 
 fn replaced(root: PathBuf) {
@@ -107,7 +111,7 @@ fn replaced(root: PathBuf) {
     );
     keeping(&controller, &root);
     turned_off(&controller, &root);
-    helpers::after(DRAWN, move || {
+    drawn(&root.clone(), move || {
         if let Some(window) = window_of(&root).and_then(|c| c.window()) {
             snapshot(&window, "tabs-kept");
         }
@@ -470,11 +474,11 @@ fn every_plus_entry(controller: &WindowController, root: &Path) {
 }
 
 fn settings_shown() -> bool {
-    crate::settings::window().is_some_and(|window| window.isVisible())
+    ide_ui_settings::selftest::window().is_some_and(|window| window.isVisible())
 }
 
 fn close_settings() {
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         window.close();
     }
 }

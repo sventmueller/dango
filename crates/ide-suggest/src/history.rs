@@ -7,12 +7,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ide_core::LockIgnoringPoison;
 use ide_core::lane::DISK;
 use ide_core::redact::{MASK, redact};
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use rusqlite::{Connection, params};
 
 use crate::rank::{Context, Index};
@@ -134,6 +134,10 @@ pub struct History {
     store: Option<Arc<Store>>,
 }
 
+fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
+    memory.lock_repairing("command history", |memory| *memory = memory.rebuilt())
+}
+
 /// Now in seconds since 1970.
 pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -151,7 +155,7 @@ impl History {
         if let Some(store) = &history.store {
             store.queue(move |store| {
                 let loaded = Memory::of(store.load());
-                let mut memory = memory.lock_ignoring_poison();
+                let mut memory = lock(&memory);
                 let recorded = std::mem::replace(&mut *memory, loaded);
                 for run in &recorded.entries {
                     memory.push(run.entry());
@@ -179,7 +183,7 @@ impl History {
         if let Some(store) = &self.store {
             store.write_soon(entry.clone());
         }
-        self.memory.lock_ignoring_poison().push(entry);
+        lock(&self.memory).push(entry);
     }
 
     /// The best command starting with `prefix` in `context`, to show after what was typed, up to its first masked
@@ -189,11 +193,7 @@ impl History {
             return None;
         }
         let context = as_kept(context);
-        let line = self
-            .memory
-            .lock_ignoring_poison()
-            .recent
-            .best_starting(prefix, &context)?;
+        let line = lock(&self.memory).recent.best_starting(prefix, &context)?;
         typable(line, prefix)
     }
 
@@ -202,7 +202,7 @@ impl History {
     pub fn next_command(&self, context: &Context) -> Option<String> {
         let context = as_kept(context);
         let previous = context.previous.as_deref()?;
-        let memory = self.memory.lock_ignoring_poison();
+        let memory = lock(&self.memory);
         let line = memory.followers.get(previous)?.index.best_except(previous, &context)?;
         typable(line, "")
     }
@@ -210,8 +210,7 @@ impl History {
     /// The commands containing `needle`, newest first, at most `limit`, as ⌃R lists them.
     pub fn search(&self, needle: &str, limit: usize) -> Vec<String> {
         let mut seen = std::collections::HashSet::new();
-        self.memory
-            .lock_ignoring_poison()
+        lock(&self.memory)
             .entries
             .iter()
             .rev()
@@ -224,7 +223,7 @@ impl History {
 
     /// How many commands are in memory.
     pub fn len(&self) -> usize {
-        self.memory.lock_ignoring_poison().entries.len()
+        lock(&self.memory).entries.len()
     }
 
     /// Whether no command is in memory.
@@ -311,6 +310,11 @@ impl Memory {
             memory.push(entry);
         }
         memory
+    }
+
+    /// The memory built again from its runs, for indices that a panic left halfway through a push.
+    fn rebuilt(&self) -> Memory {
+        Memory::of(self.entries.iter().map(Run::entry).collect())
     }
 
     fn shared(&mut self, entry: Entry) -> Run {

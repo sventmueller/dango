@@ -1461,7 +1461,7 @@ dependencies = [
  "base64 0.23.1",
  "globset",
  "ide-agent",
- "ide-claude",
+ "ide-agent-core",
  "ide-core",
  "ide-net",
  "ide-process",
@@ -1486,6 +1486,7 @@ dependencies = [
  "ide-process",
  "ide-thread",
  "ide-workspace-hack",
+ "serde",
  "serde_json",
 ]
 
@@ -1495,7 +1496,6 @@ version = "1.0.17"
 dependencies = [
  "block2",
  "dispatch2",
- "globset",
  "ide-acp",
  "ide-agent",
  "ide-ci",
@@ -1507,6 +1507,7 @@ dependencies = [
  "ide-document",
  "ide-factory",
  "ide-git",
+ "ide-leitstand",
  "ide-lsp",
  "ide-mirror",
  "ide-net",
@@ -1527,7 +1528,9 @@ dependencies = [
  "ide-ui-activity",
  "ide-ui-agent",
  "ide-ui-browser",
+ "ide-ui-ci",
  "ide-ui-common",
+ "ide-ui-containers",
  "ide-ui-debug",
  "ide-ui-dictation",
  "ide-ui-editor",
@@ -1539,7 +1542,9 @@ dependencies = [
  "ide-ui-lsp",
  "ide-ui-preview",
  "ide-ui-remote",
+ "ide-ui-settings",
  "ide-ui-terminal",
+ "ide-ui-tests",
  "ide-ui-workspaces",
  "ide-vim",
  "ide-workspace-hack",
@@ -1559,7 +1564,6 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2",
  "splat-decoder",
  "splat-git",
  "splat-i18n",
@@ -1706,6 +1710,36 @@ dependencies = [
  "serde",
  "serde_json",
  "splat-i18n",
+]
+
+[[package]]
+name = "ide-leitstand"
+version = "1.0.17"
+dependencies = [
+ "dispatch2",
+ "globset",
+ "ide-agent",
+ "ide-ci",
+ "ide-codex",
+ "ide-core",
+ "ide-factory",
+ "ide-git",
+ "ide-process",
+ "ide-product",
+ "ide-session",
+ "ide-test",
+ "ide-thread",
+ "ide-workspace-hack",
+ "libc",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "splat-i18n",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2034,6 +2068,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-ui-ci"
+version = "1.0.17"
+dependencies = [
+ "ide-agent",
+ "ide-ci",
+ "ide-core",
+ "ide-factory",
+ "ide-git",
+ "ide-process",
+ "ide-ui-agent",
+ "ide-ui-common",
+ "ide-ui-factory",
+ "ide-ui-git",
+ "ide-ui-remote",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-i18n",
+]
+
+[[package]]
 name = "ide-ui-common"
 version = "1.0.0"
 dependencies = [
@@ -2048,6 +2104,24 @@ dependencies = [
  "objc2-user-notifications",
  "splat-i18n",
  "splat-markdown",
+]
+
+[[package]]
+name = "ide-ui-containers"
+version = "1.0.17"
+dependencies = [
+ "ide-core",
+ "ide-docker",
+ "ide-mirror",
+ "ide-process",
+ "ide-ui-common",
+ "ide-ui-git",
+ "ide-ui-remote",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-i18n",
 ]
 
 [[package]]
@@ -2155,9 +2229,9 @@ dependencies = [
  "ide-core",
  "ide-factory",
  "ide-git",
+ "ide-leitstand",
  "ide-product",
  "ide-thread",
- "ide-ui-agent",
  "ide-ui-common",
  "ide-ui-git",
  "ide-workspace-hack",
@@ -2166,9 +2240,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "serde",
- "serde_json",
  "splat-i18n",
- "toml_edit",
 ]
 
 [[package]]
@@ -2228,7 +2300,7 @@ version = "1.0.17"
 dependencies = [
  "block2",
  "dispatch2",
- "ide-agent",
+ "ide-agent-core",
  "ide-core",
  "ide-document",
  "ide-lsp",
@@ -2288,6 +2360,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-ui-settings"
+version = "1.0.17"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "ide-acp",
+ "ide-agent",
+ "ide-ci",
+ "ide-claude",
+ "ide-core",
+ "ide-factory",
+ "ide-lsp",
+ "ide-net",
+ "ide-predict",
+ "ide-product",
+ "ide-session",
+ "ide-ui-agent",
+ "ide-ui-common",
+ "ide-ui-dictation",
+ "ide-ui-editor",
+ "ide-ui-factory",
+ "ide-ui-git",
+ "ide-ui-lsp",
+ "ide-workspace-hack",
+ "lowspeak",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-i18n",
+]
+
+[[package]]
 name = "ide-ui-terminal"
 version = "1.0.0"
 dependencies = [
@@ -2329,6 +2433,31 @@ dependencies = [
  "objc2-foundation",
  "objc2-metal",
  "objc2-quartz-core",
+]
+
+[[package]]
+name = "ide-ui-tests"
+version = "1.0.17"
+dependencies = [
+ "dispatch2",
+ "ide-core",
+ "ide-dap",
+ "ide-document",
+ "ide-mirror",
+ "ide-process",
+ "ide-remote",
+ "ide-secrets",
+ "ide-test",
+ "ide-ui-common",
+ "ide-ui-debug",
+ "ide-ui-editor",
+ "ide-ui-lsp",
+ "ide-ui-remote",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "splat-i18n",
 ]
 
 [[package]]

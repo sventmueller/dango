@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ide_lsp::lsp_types::{DocumentSymbol, Location, Range as LspRange, SymbolKind};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSButton, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenu, NSPanel, NSScrollView,
@@ -96,7 +96,7 @@ pub(super) fn offered(state: &LspState, view: &dyn Editor, action: objc2::runtim
 
 /// Goes to where `goto` leads from the symbol at the cursor.
 pub fn go_to(view: &dyn Editor, goto: Goto) {
-    go_to_at(&editor::state(), view, view.selectedRange().location, goto);
+    go_to_at(&crate::state_of(view), view, view.selectedRange().location, goto);
 }
 
 /// Goes to where `goto` leads from the symbol at UTF-16 offset `index`, or lists the places when there are several.
@@ -138,7 +138,7 @@ fn go_to_at(state: &LspState, view: &dyn Editor, index: usize, goto: Goto) {
 
 /// Lists the uses of the symbol at the cursor.
 pub fn references(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&editor::state(), view) else {
+    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
         return;
     };
     let index = view.selectedRange().location;
@@ -230,7 +230,7 @@ pub fn next_problem(view: &dyn Editor, forward: bool) {
 /// The symbols of the file in a menu at the cursor; choosing one goes there. They come from the server, and from the
 /// editor's own parse when no server serves the file or the server knows none (E233).
 pub fn symbols(view: &dyn Editor) {
-    let Some((server, uri)) = server_of(&editor::state(), view) else {
+    let Some((server, uri)) = server_of(&crate::state_of(view), view) else {
         parsed_symbols(view);
         return;
     };
@@ -304,7 +304,7 @@ fn show_symbols(view: &dyn Editor, rows: &[SymbolRow]) {
     // (docs/development.md); the scenario chooses from the menu it built instead.
     #[cfg(feature = "selftest")]
     if std::env::var_os("IDE_SELFTEST").is_some() {
-        crate::host::state().location_sheet.symbols.replace(Some(menu));
+        crate::state_of(view).location_sheet.symbols.replace(Some(menu));
         return;
     }
     let cursor = view.selectedRange().location;
@@ -351,6 +351,8 @@ struct Entry {
 pub(crate) struct SheetIvars {
     /// The window it shows over, by its id.
     window: WorkspaceId,
+    /// The crate's state, which holds the sheet while it shows.
+    state: std::rc::Weak<LspState>,
     entries: RefCell<Vec<Entry>>,
     sheet: RefCell<Option<Retained<NSPanel>>>,
     table: RefCell<Option<Retained<NSTableView>>>,
@@ -409,10 +411,6 @@ pub(crate) struct LocationSheets {
     /// The last menu of symbols, which the self-test reads instead of tracking it.
     #[cfg(feature = "selftest")]
     symbols: RefCell<Option<Retained<NSMenu>>>,
-}
-
-fn with_sheet<R>(f: impl FnOnce(&RefCell<Option<Retained<LocationSheet>>>) -> R) -> R {
-    f(&crate::host::state().location_sheet.sheet)
 }
 
 /// The line `line` of `path`, from `files`, which holds the texts of the open editors; another file is read once,
@@ -500,8 +498,10 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) {
         return;
     };
     let mtm = view.mtm();
+    let state = crate::state_of(view);
     let sheet = LocationSheet::alloc(mtm).set_ivars(SheetIvars {
         window: id,
+        state: std::rc::Rc::downgrade(&state),
         entries: RefCell::new(entries),
         sheet: RefCell::new(None),
         table: RefCell::new(None),
@@ -509,7 +509,7 @@ fn show_sheet(view: &dyn Editor, title: &str, entries: Vec<Entry>) {
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
     let sheet: Retained<LocationSheet> = unsafe { msg_send![super(sheet), init] };
     let panel = sheet.build(mtm, title);
-    with_sheet(|cell| *cell.borrow_mut() = Some(sheet.clone()));
+    *state.location_sheet.sheet.borrow_mut() = Some(sheet.clone());
     window.beginSheet_completionHandler(&panel, None);
     if let Some(table) = sheet.ivars().table.borrow().as_ref() {
         panel.makeFirstResponder(Some(table));
@@ -536,14 +536,8 @@ impl LocationSheet {
         table.setHeaderView(None);
         table.setStyle(NSTableViewStyle::Inset);
         table.setRowHeight(22.0);
-        // SAFETY: The table holds its data source, delegate and target weakly; the thread-local keeps the sheet
-        // alive, and the double action is a method of this object that takes the sender.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-            table.setTarget(Some(self));
-            table.setDoubleAction(Some(sel!(ideOpenLocation:)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
+        ide_ui_common::util::set_double_action(&table, self, sel!(ideOpenLocation:));
         table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(0), false);
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));
@@ -613,7 +607,9 @@ impl LocationSheet {
         {
             parent.endSheet(sheet);
         }
-        with_sheet(|cell| cell.borrow_mut().take());
+        if let Some(state) = self.ivars().state.upgrade() {
+            state.location_sheet.sheet.borrow_mut().take();
+        }
     }
 }
 

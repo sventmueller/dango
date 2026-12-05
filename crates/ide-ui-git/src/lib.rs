@@ -63,14 +63,13 @@ pub use text::ago;
 pub use toolbar::toolbar_item;
 #[cfg(feature = "selftest")]
 pub use toolbar::{choose as toolbar_choose, seen as toolbar_seen};
-pub use ui::empty_state;
 pub use work::git;
 
 /// The view of the workspace's Git panel, built the first time it shows and again after it stayed out of view for a
 /// while, which lets it go; `None` once the workspace closed.
 pub fn panel_view(workspace: &(impl AsWorkspace + ?Sized)) -> Option<Retained<NSView>> {
     let workspace = &workspace.as_workspace();
-    panel::GitPanel::attach(workspace).map(|panel| panel.built_ui().page.clone())
+    panel::GitPanel::attach(&host::state(), workspace).map(|panel| panel.built_ui().page.clone())
 }
 
 /// The buttons at the end of the title row of the workspace's Git panel, while [`panel_view`] has it built.
@@ -123,15 +122,15 @@ pub fn reveal_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), tree:
 /// Makes a worktree for a thread of the agent `agent` titled `title` in the workspace's repository and opens the thread
 /// there (I1).
 #[cfg(feature = "worktrees")]
-pub fn create_tree(workspace: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
-    if let Some(panel) = panel::of(workspace) {
+pub fn create_tree(state: &State, workspace: &(impl AsWorkspace + ?Sized), title: String, agent: String) {
+    if let Some(panel) = state.panels.of(workspace.as_workspace()) {
         panel.create_tree(title, agent);
     }
 }
 
 /// Whether the workspace's base path is a repository with a commit, as its Git panel read it last.
-pub fn has_commit(workspace: &(impl AsWorkspace + ?Sized)) -> bool {
-    panel::of(workspace).is_some_and(|panel| {
+pub fn has_commit(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> bool {
+    state.panels.of(workspace.as_workspace()).is_some_and(|panel| {
         let state = panel.read();
         state.phase == model::Phase::Ready && state.branch.commit.is_some()
     })
@@ -185,6 +184,7 @@ pub fn trust_changed_in(root: &Path) {
     }
 }
 
-/// What the self-test reads from and does with a workspace's Git panel, through the code its controls run.
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;

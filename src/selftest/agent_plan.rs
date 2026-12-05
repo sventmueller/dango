@@ -11,7 +11,7 @@ use objc2_foundation::NSRange;
 use serde_json::json;
 use splat_i18n::t;
 
-use super::agent::{DRAWN, appearance, controller_of, picture, tab_of, view_picture};
+use super::agent::{appearance, controller_of, picture, tab_of, view_picture, when_drawn};
 use super::{check, give_up, helpers};
 use crate::util::constant;
 use ide_ui_agent::plan::{self, PLAN_IN_CARD, PLAN_IN_DOC, PLAN_REJECT, PLAN_REVISE};
@@ -235,7 +235,7 @@ fn pictures(root: PathBuf, key: AgentKey, id: u64, next: Next) {
     };
     picture(&controller, "agent-plan-doc");
     appearance(&controller, constant!(NSAppearanceNameDarkAqua));
-    helpers::after(DRAWN, move || {
+    when_drawn(root, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
@@ -256,7 +256,7 @@ fn pictures(root: PathBuf, key: AgentKey, id: u64, next: Next) {
             );
             picture(&controller, "agent-plan-card-dark");
             appearance(&controller, constant!(NSAppearanceNameAqua));
-            helpers::after(DRAWN, move || {
+            when_drawn(root, move |root| {
                 if let Some(controller) = controller_of(&root) {
                     picture(&controller, "agent-plan-card");
                 }

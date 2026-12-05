@@ -1,7 +1,9 @@
-//! What the management calls of a session take and answer: the server, stored sessions, MCP servers, reverting,
-//! and the credentials, without their secrets; skills, plugins and saved permissions in `extras`.
+//! What the management calls of a session take and answer: the server, stored sessions, MCP servers, reverting, the
+//! credentials without their secrets, and generated text; skills, plugins and saved permissions in the child modules.
 
-mod extras;
+mod permissions;
+mod plugins;
+mod skills;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,8 +14,12 @@ use crate::capabilities::ModelRef;
 use crate::http::encode;
 use crate::session::SessionError;
 
-pub use extras::{Plugin, PluginSource, PluginState, SavedPermission, Skill};
-pub(crate) use extras::{generated, plugins, saved_permissions, skills};
+pub use permissions::SavedPermission;
+pub(crate) use permissions::saved_permissions;
+pub(crate) use plugins::plugins;
+pub use plugins::{Plugin, PluginSource, PluginState};
+pub use skills::Skill;
+pub(crate) use skills::skills;
 
 fn text(value: &Value, name: &str) -> Option<String> {
     value.get(name).and_then(Value::as_str).map(str::to_string)
@@ -26,6 +32,24 @@ fn time(value: Option<&Value>, name: &str) -> Option<SystemTime> {
 
 fn malformed(what: &str) -> SessionError {
     SessionError::Malformed(format!("{what} has another shape than the schema"))
+}
+
+/// The items of a list answer's `data`, read by `read`; an answer without that list has another shape.
+fn items<T>(result: &Value, what: &str, read: fn(&Value) -> Option<T>) -> Result<Vec<T>, SessionError> {
+    let list = result
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| malformed(what))?;
+    Ok(list.iter().filter_map(read).collect())
+}
+
+/// The text of `session.generate`.
+pub(crate) fn generated(result: Value) -> Result<String, SessionError> {
+    result
+        .pointer("/data/text")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| malformed("session.generate"))
 }
 
 /// The server as `GET /api/info` describes it.
@@ -410,6 +434,15 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn generated_text_reads_from_its_data() {
+        assert_eq!(
+            generated(json!({"data": {"text": "An aside.", "tokens": {}, "cost": 0.001}})).unwrap(),
+            "An aside."
+        );
+        assert!(generated(json!({"data": {}})).is_err());
+    }
 
     #[test]
     fn answers_of_the_management_calls_read_into_their_types() {

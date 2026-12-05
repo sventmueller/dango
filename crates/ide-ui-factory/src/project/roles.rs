@@ -9,7 +9,7 @@ use ide_factory::routing::RankEntry;
 use ide_factory::station::Role;
 use ide_ui_common::util::{guarded, label, ns, set_action};
 use objc2::rc::{Retained, Weak};
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSComboBox, NSControlSize, NSControlTextEditingDelegate, NSImage, NSMenu,
@@ -256,11 +256,7 @@ impl RolesEditor {
         }
         table.setRowHeight(26.0);
         table.setAccessibilityLabel(Some(&ns(t("Rangliste"))));
-        // SAFETY: The table holds its data source and delegate weakly; the sheet keeps the editor alive.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
         let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);

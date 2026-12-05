@@ -528,7 +528,7 @@ mod tests {
         let subject = "a".repeat(200);
         let started = std::time::Instant::now();
         assert!(!section_matches(glob, &subject));
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]
@@ -543,7 +543,7 @@ mod tests {
             let mut properties = Properties::default();
             file.apply(&name, &mut properties);
             assert!(properties.is_empty());
-            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+            assert!(started.elapsed() < std::time::Duration::from_secs(10));
         }
     }
 

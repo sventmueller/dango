@@ -160,12 +160,16 @@ impl WindowController {
     /// What the inspector says while nothing fills it.
     fn empty_inspector(&self) -> Retained<NSView> {
         let view = NSView::new(self.mtm());
-        let state = super::panels::empty_state(
+        let state = ide_ui_common::panel::empty_state(
             self.mtm(),
-            "sidebar.trailing",
-            t("Inspektor"),
-            t("Hier stehen die Variablen des angehaltenen Programms."),
-            None,
+            ide_ui_common::panel::EmptyState {
+                symbol: "sidebar.trailing",
+                title: t("Inspektor"),
+                detail: t("Hier stehen die Variablen des angehaltenen Programms."),
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button: None,
+            },
         );
         view.addSubview(&state);
         center_in(&state, &view);

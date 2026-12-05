@@ -161,7 +161,7 @@ fn debugged() {
         RUN,
         move || {
             let sessions = controller()
-                .map(|c| ide_ui_debug::activity(c.handle()))
+                .map(|c| ide_ui_debug::activity(c.context().debug(), c.handle()))
                 .unwrap_or_default();
             let found = sessions.iter().any(|(_, name, _)| name.contains("TestPass"));
             *polled.borrow_mut() = sessions;

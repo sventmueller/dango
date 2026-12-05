@@ -323,7 +323,7 @@ pub(crate) fn show_differences(view: &EditorTextView) {
     let state = view.ivars().file.conflict.borrow();
     let Some(State::Changed(disk)) = &*state else { return };
     let buffer = view.document().text().to_string();
-    super::compare::show(&workspace, &path, &disk.text, &buffer);
+    super::compare::show(view.cx(), &workspace, &path, &disk.text, &buffer);
 }
 
 /// Merges the file's changes into the editor's text against the version both started from: a clean merge as one undo

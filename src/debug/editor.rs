@@ -26,7 +26,10 @@ const INLINE_LENGTH: usize = 60;
 pub(crate) fn panel_and_path(editor: &EditorTextView) -> Option<(Retained<DebugPanel>, PathBuf)> {
     let controller = editor.controller()?;
     let path = editor.document().path()?.to_path_buf();
-    Some((ide_ui_debug::of(controller.handle())?, path))
+    Some((
+        ide_ui_debug::of(controller.context().debug(), controller.handle())?,
+        path,
+    ))
 }
 
 /// The editors of `controller`'s window.
@@ -42,7 +45,7 @@ fn editors_of(controller: &WindowController) -> Vec<Retained<EditorTextView>> {
 
 /// Shows the debugger's breakpoints, paused line and values in every editor of `controller`'s window.
 pub(crate) fn refresh_editors(controller: &WindowController) {
-    let Some(panel) = ide_ui_debug::of(controller.handle()) else {
+    let Some(panel) = ide_ui_debug::of(controller.context().debug(), controller.handle()) else {
         return;
     };
     for editor in editors_of(controller) {
@@ -66,7 +69,7 @@ pub(crate) fn gutter_click(editor: &EditorTextView, line: usize) -> bool {
         return false;
     };
     controller.attach_waiting_parts();
-    ide_ui_debug::gutter::click(controller.handle(), &path, line)
+    ide_ui_debug::gutter::click(controller.context().debug(), controller.handle(), &path, line)
 }
 
 /// The context menu of the line numbers of `editor` at `line`.
@@ -74,7 +77,7 @@ pub(crate) fn gutter_menu(editor: &EditorTextView, line: usize) -> Option<Retain
     let controller = editor.controller()?;
     let path = editor.document().path()?.to_path_buf();
     controller.attach_waiting_parts();
-    ide_ui_debug::gutter::menu(controller.handle(), &path, line)
+    ide_ui_debug::gutter::menu(controller.context().debug(), controller.handle(), &path, line)
 }
 
 /// How the line `line` of `editor` is marked in the gutter: its breakpoint, and whether the program is paused there.
@@ -82,7 +85,7 @@ pub(crate) fn gutter_mark(editor: &EditorTextView, line: usize) -> (Option<Look>
     let (Some(controller), Some(path)) = (editor.controller(), editor.document().path().map(Path::to_path_buf)) else {
         return (None, false);
     };
-    ide_ui_debug::gutter::mark(controller.handle(), &path, line)
+    ide_ui_debug::gutter::mark(controller.context().debug(), controller.handle(), &path, line)
 }
 
 /// How the lines of an editor are marked in the gutter.
@@ -108,7 +111,7 @@ pub(crate) fn gutter_marks(editor: &EditorTextView) -> GutterMarks {
     let Some(path) = document.path() else {
         return GutterMarks::default();
     };
-    let (looks, paused) = ide_ui_debug::gutter::marks(controller.handle(), path);
+    let (looks, paused) = ide_ui_debug::gutter::marks(controller.context().debug(), controller.handle(), path);
     GutterMarks { looks, paused }
 }
 

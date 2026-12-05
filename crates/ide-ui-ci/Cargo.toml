@@ -1,0 +1,33 @@
+[package]
+name = "ide-ui-ci"
+version.workspace = true
+description = "The CI panel: the runs of HEAD on GitHub Actions or GitLab CI with their jobs, logs in tabs, merge requests and issues, and the sign-in to the service"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-agent.workspace = true
+ide-ci.workspace = true
+ide-core.workspace = true
+ide-factory.workspace = true
+ide-git.workspace = true
+ide-process.workspace = true
+ide-ui-agent.workspace = true
+ide-ui-common.workspace = true
+ide-ui-factory.workspace = true
+ide-ui-git.workspace = true
+ide-ui-remote.workspace = true
+splat-i18n.workspace = true
+objc2 = { workspace = true, features = ["catch-all"] }
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# What the self-test reads of the panel and does with it, and the recorded agent a failure goes to.
+selftest = ["ide-ui-agent/selftest"]

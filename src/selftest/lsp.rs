@@ -36,9 +36,6 @@ const MAIN_TEXT: &str = "mod util;\n\nfn main() {\n    let total: u32 = util::do
 const UTIL_TEXT: &str = "pub fn double(n: u32) -> u32 {\n    n * 2\n}\n";
 
 const PROJECT: &str = "lsp-project";
-/// A turn of the run loop between the edits before formatting and the formatting, so that each is an undo step of
-/// its own; there is no state to wait for.
-const UNDO_TURN: Duration = Duration::from_millis(300);
 
 pub(super) fn root() -> PathBuf {
     helpers::root(PROJECT)
@@ -518,7 +515,7 @@ fn ugly() {
         edits.push((call..call, ";".into()));
     }
     ide_ui_lsp::apply_text_edits(&*view, edits);
-    helpers::after(UNDO_TURN, format);
+    helpers::next_turn(format);
 }
 
 /// Formats in a turn of the run loop of its own, so its undo step stays apart from the edit before it.

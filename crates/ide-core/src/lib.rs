@@ -20,10 +20,10 @@ pub mod lane;
 pub mod layout;
 pub mod log_file;
 pub mod main_guard;
-#[allow(unsafe_code, reason = "dispatch and the run loop take blocks")]
+#[expect(unsafe_code, reason = "dispatch and the run loop take blocks")]
 pub mod main_thread;
 pub mod mcp_servers;
-#[allow(unsafe_code, reason = "hands free pages back through libmalloc")]
+#[expect(unsafe_code, reason = "hands free pages back through libmalloc")]
 pub mod memory;
 pub mod panes;
 pub mod panic;
@@ -32,15 +32,15 @@ pub mod paths;
 #[cfg(any(test, feature = "testing"))]
 pub mod perf;
 pub mod prewarm;
-#[allow(unsafe_code, reason = "sets a thread's QoS class through libc")]
+#[expect(unsafe_code, reason = "sets a thread's QoS class through libc")]
 pub mod priority;
 pub mod redact;
 pub mod search_engine;
 pub mod settings;
 pub mod settings_sync;
-#[allow(unsafe_code, reason = "reads the user database through libc")]
+#[expect(unsafe_code, reason = "reads the user database through libc")]
 pub mod shell_env;
-#[allow(unsafe_code, reason = "calls os_log and os_signpost")]
+#[expect(unsafe_code, reason = "calls os_log and os_signpost")]
 pub mod signpost;
 pub mod small_file;
 pub mod spawner;
@@ -48,7 +48,7 @@ pub mod stamp;
 pub mod startup;
 mod store;
 pub mod sync;
-#[allow(unsafe_code, reason = "asks the kernel about processes through libc")]
+#[expect(unsafe_code, reason = "asks the kernel about processes through libc")]
 pub mod system;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -61,4 +61,4 @@ pub use identity::{Identity, identity, set_identity};
 pub use main_thread::{guarded, main_after, main_soon};
 pub use paths::{cache_dir, data_dir, home, logs_dir, set_home};
 pub use spawner::{Ending, OnStop, ProcessId, Processes, Spawner};
-pub use sync::{IgnoringPoison, LockIgnoringPoison};
+pub use sync::{IgnoringPoison, LockIgnoringPoison, LockRepairing};

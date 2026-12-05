@@ -74,15 +74,29 @@ fn a_full_screen_program_writing_in_pieces_shows_only_once_it_paused() {
     gather.stop();
 }
 
-#[test]
-fn output_at_a_prompt_shows_at_once() {
+/// How long the stage took to hand over one byte written at a prompt, which it must hand over as settled.
+fn echo_at_a_prompt() -> Duration {
     let (reader, mut writer) = pipe();
     let poller = Arc::new(polling::Poller::new().expect("a poller"));
     let gather = Gather::start(&reader, poller).expect("the stage starts");
     writer.write_all(b"x").expect("the pipe takes the echo");
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let seen = batches(&gather, 1);
+    let took = started.elapsed();
     assert_eq!(seen, vec![(1, true)]);
-    assert!(started.elapsed() < Duration::from_millis(50), "{:?}", started.elapsed());
     gather.stop();
+    took
+}
+
+#[test]
+fn output_at_a_prompt_shows_without_waiting_for_more() {
+    echo_at_a_prompt();
+}
+
+#[test]
+#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+fn budget_output_at_a_prompt_shows_at_once() {
+    let took = echo_at_a_prompt();
+    ide_core::perf::durations("ide-terminal: an echo at a prompt", &[took]);
+    assert!(took < Duration::from_millis(50), "{took:?}");
 }

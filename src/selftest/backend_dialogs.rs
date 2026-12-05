@@ -15,8 +15,8 @@ use super::dialog_shapes::{Function, check_shape};
 use super::{check, give_up_saying, helpers};
 use ide_ui_agent::AgentKey;
 
-mod codex_more;
-mod opencode_more;
+mod codex_commands;
+mod opencode_commands;
 
 const WAIT: Duration = Duration::from_secs(15);
 
@@ -225,7 +225,7 @@ fn codex_feedback(walk: Walk, then: Then) {
                     format!("{:?} {:?}", helpers::answered(), walk.said()),
                 );
                 walk.dismiss();
-                codex_more::run(walk, then);
+                codex_commands::run(walk, then);
             },
         );
     });
@@ -233,7 +233,7 @@ fn codex_feedback(walk: Walk, then: Then) {
 
 /// Signing out of OpenCode's active provider, then `then`; it ends the session, so it comes last.
 pub(super) fn opencode_sign_out(walk: Walk, then: impl FnOnce() + 'static) {
-    opencode_more::sign_out(walk, Box::new(then));
+    opencode_commands::sign_out(walk, Box::new(then));
 }
 
 /// OpenCode's overlays beyond `/status`, then `then`.
@@ -294,7 +294,7 @@ fn opencode_mcp_edit(walk: Walk, then: Then) {
                     memory(
                         walk,
                         Box::new(move || {
-                            config(walk, Box::new(move || export(walk, Box::new(move || opencode_more::run(walk, then)))))
+                            config(walk, Box::new(move || export(walk, Box::new(move || opencode_commands::run(walk, then)))))
                         }),
                     );
                 },

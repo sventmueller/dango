@@ -75,7 +75,7 @@ fn start(root: PathBuf) {
         criteria: "- kept.txt holds kept\n".into(),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let probe = (root.clone(), id.clone());

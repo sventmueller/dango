@@ -1,13 +1,14 @@
 //! The session against a stand-in for `claude`: a shell script that waits for `initialize`, prints canned frames
 //! and keeps everything the session writes. One ignored test runs the real CLI.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
-use ide_core::testing::scratch;
+use ide_core::testing::{eventually, scratch};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use ide_agent_core::testing::{self, wait_for};
 use ide_claude::control::{Backgrounded, ContextCount};
 use ide_claude::{
     AgentSession, ControlError, Effort, Event, Launch, PermissionAnswer, PermissionMode, RemoteControl, Session,
@@ -33,24 +34,15 @@ fn stand_in_answering(dir: &Path, answer: Value, frames: &[Value]) -> Launch {
     lines.extend_from_slice(frames);
     let fixture: String = lines.iter().map(|l| format!("{l}\n")).collect();
     std::fs::write(dir.join("fixture.ndjson"), fixture).unwrap();
-    let script = dir.join("claude");
-    std::fs::write(
-        &script,
+    let script = testing::script(
+        dir,
+        "claude",
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT.args\"\nread -r first\nprintf '%s\\n' \"$first\" > \"$OUT\"\ncat \"$FIXTURE\"\n[ -n \"$THEN_EXIT\" ] && exit 0\ncat >> \"$OUT\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let env = vec![
-        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
-        (
-            "FIXTURE".to_string(),
-            dir.join("fixture.ndjson").to_string_lossy().into_owned(),
-        ),
-        (
-            "OUT".to_string(),
-            dir.join("written.ndjson").to_string_lossy().into_owned(),
-        ),
-    ];
+    );
+    let env = testing::env(&[
+        ("FIXTURE", &dir.join("fixture.ndjson").to_string_lossy()),
+        ("OUT", &dir.join("written.ndjson").to_string_lossy()),
+    ]);
     Launch::new(script, env, dir)
 }
 
@@ -62,18 +54,6 @@ fn start(launch: &Launch, supervisor: &Supervisor) -> (Session, Receiver<Event>)
     })
     .unwrap();
     (session, rx)
-}
-
-/// Waits for an event `want` accepts.
-fn wait_for(rx: &Receiver<Event>, mut want: impl FnMut(&Event) -> bool) -> Event {
-    let deadline = Instant::now() + WAIT;
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let event = rx.recv_timeout(left).expect("the awaited event came in time");
-        if want(&event) {
-            return event;
-        }
-    }
 }
 
 fn written(dir: &Path) -> Vec<Value> {
@@ -973,10 +953,7 @@ fn foreground_subagents_and_long_commands_of_the_main_thread_move_to_the_backgro
         calls.sort();
         calls
     };
-    let deadline = Instant::now() + WAIT;
-    while moved().len() < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    eventually(WAIT, "two commands moved to the background", || moved().len() >= 2);
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(
         moved(),

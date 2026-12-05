@@ -55,6 +55,8 @@ const FILL_PRIORITY: f32 = 255.0;
 
 pub(crate) struct RootIvars {
     key: AgentKey,
+    /// The state that holds the agent tabs.
+    agents: std::rc::Weak<crate::State>,
     /// A picture of the view is being taken, which draws it instead of showing its layer's colour.
     picturing: Cell<bool>,
 }
@@ -104,7 +106,8 @@ define_class!(
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
             let taken = guarded(false, || {
-                let Some(tab) = super::get(self.ivars().key) else {
+                let tab = self.ivars().agents.upgrade().and_then(|agents| agents.tab(self.ivars().key));
+                let Some(tab) = tab else {
                     return false;
                 };
                 let card = &tab.composer.card;
@@ -172,6 +175,8 @@ pub struct AgentTab {
     pub(super) overlays: super::dialogs::Overlays,
     /// The tab itself, for what holds on to it without keeping it open, such as its overlay.
     pub(super) me: RefCell<std::rc::Weak<AgentTab>>,
+    /// The state that holds the agent tabs.
+    pub(super) agents: std::rc::Weak<crate::State>,
     /// The tabs that show the output of a background task, by task id.
     pub(super) outputs: RefCell<std::collections::HashMap<String, Weak<super::output_tab::OutputTab>>>,
     pub(super) launcher: super::tab_session::Launcher,
@@ -191,6 +196,11 @@ impl Drop for AgentTab {
 }
 
 impl AgentTab {
+    /// The state that holds the agent tabs, while the app runs.
+    pub(crate) fn agents(&self) -> Option<Rc<crate::State>> {
+        self.agents.upgrade()
+    }
+
     /// Whether the workspace still holds the tab, as it does while the window of a workspace off screen went.
     fn still_open(&self) -> bool {
         self.tab_id.get().is_some_and(|tab| self.controller.holds_tab(tab))
@@ -199,7 +209,7 @@ impl AgentTab {
     /// A new tab in the workspace's base path running `agent`, not started yet; `state` holds the agent tabs.
     pub(crate) fn open(
         controller: &Workspace,
-        state: &crate::State,
+        state: &Rc<crate::State>,
         agent: Agent,
         resume: Option<Resume>,
     ) -> Option<Rc<AgentTab>> {
@@ -210,7 +220,7 @@ impl AgentTab {
     /// A new tab of the workspace running `agent` in `cwd`, not started yet.
     pub(crate) fn open_in(
         controller: &Workspace,
-        state: &crate::State,
+        state: &Rc<crate::State>,
         agent: Agent,
         cwd: PathBuf,
         resume: Option<Resume>,
@@ -229,7 +239,7 @@ impl AgentTab {
     /// agent tabs and the app's session registry.
     pub(super) fn build(
         controller: &Workspace,
-        agents: &crate::State,
+        agents: &Rc<crate::State>,
         agent: Agent,
         cwd: PathBuf,
         thread: Thread,
@@ -240,9 +250,10 @@ impl AgentTab {
         let thread = Arc::new(thread);
         let (key, sessions) = agents.admit();
 
-        let target = AgentTarget::new(mtm, key);
+        let target = AgentTarget::new(mtm, key, agents);
         let this = AgentRoot::alloc(mtm).set_ivars(RootIvars {
             key,
+            agents: Rc::downgrade(agents),
             picturing: Cell::new(false),
         });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
@@ -250,7 +261,15 @@ impl AgentTab {
         let header = Header::new(mtm, &target);
         // Only Claude Code moves a running call to the background, and only for the tab's own session.
         let backgrounds = matches!(agent, Agent::Claude) && !matches!(source, Source::Driven(_));
-        let timeline = Timeline::new(mtm, key, &target, thread.clone(), cwd.clone(), backgrounds);
+        let timeline = Timeline::new(
+            mtm,
+            key,
+            &target,
+            thread.clone(),
+            cwd.clone(),
+            backgrounds,
+            agents.figures.clone(),
+        );
         let field = super::field::ComposeField::build(
             mtm,
             super::field::ComposerSetup {
@@ -269,8 +288,11 @@ impl AgentTab {
         let mic = composer.field.mic.as_ref();
         let status = StatusLine::new(mtm, key, &agents.context_gauges, mic.map(|mic| &*mic.line));
         if let Some(mic) = mic {
+            let tabs = Rc::downgrade(agents);
             let notice = move |text: &str| {
-                let controller = super::get(key).and_then(|tab| tab.controller());
+                let controller = (tabs.upgrade())
+                    .and_then(|tabs| tabs.tab(key))
+                    .and_then(|tab| tab.controller());
                 controller.inspect(|controller| controller.show_notice(text)).is_some()
             };
             crate::host::host().dictate_into(mic, &composer.field.text_view, Rc::new(notice));
@@ -310,6 +332,7 @@ impl AgentTab {
             menus: super::menus::Menus::default(),
             overlays: super::dialogs::Overlays::default(),
             me: RefCell::new(std::rc::Weak::new()),
+            agents: Rc::downgrade(agents),
             outputs: RefCell::default(),
             launcher: super::tab_session::Launcher::new(sessions),
             codex_remote: super::codex::remote::CodexRemote::default(),
@@ -533,7 +556,7 @@ impl AgentTab {
     /// Shows the thread as `snapshot` has it and reacts to how its status moved.
     pub(super) fn absorb(&self, snapshot: impl Into<Arc<Thread>>, changes: &[Change]) {
         let _interval = ide_core::signpost::begin(ide_core::signpost::name!("agent update"));
-        let cx = crate::host::state();
+        let Some(cx) = self.agents() else { return };
         let snapshot: Arc<Thread> = snapshot.into();
         let refresh = super::refresh::Refresh::of(&snapshot, changes);
         let before = self.state.borrow().status();
@@ -639,7 +662,9 @@ impl AgentTab {
 
     /// Brings the head, the composer, the status line and the overlays up to date with the state.
     pub(crate) fn refresh(&self) {
-        self.refresh_in(&crate::host::state());
+        if let Some(cx) = self.agents() {
+            self.refresh_in(&cx);
+        }
     }
 
     /// `refresh` with the plan's usage and the context breakdown that `cx` keeps.

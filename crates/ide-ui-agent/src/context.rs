@@ -70,16 +70,20 @@ impl Default for PageSelections {
 }
 
 /// Hands `selection` to what waits for the answer `key`, once.
-fn settle(key: u64, selection: Option<String>) {
-    let done = crate::host::state().page_selections.waiting.borrow_mut().remove(&key);
+fn settle(state: &crate::State, key: u64, selection: Option<String>) {
+    let done = state.page_selections.waiting.borrow_mut().remove(&key);
     if let Some(done) = done {
         done(selection);
     }
 }
 
 /// The page of the browser tab in view in `controller`'s window, else of any: its address, title and selected text,
-/// handed to `done` once the page answered or did not in time.
-pub(crate) fn browser(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnce(Option<Attachment>) + 'static) {
+/// handed to `done` once the page answered or did not in time; `state` keeps what waits for the page.
+pub(crate) fn browser(
+    state: &std::rc::Rc<crate::State>,
+    controller: &(impl AsWorkspace + ?Sized),
+    done: impl FnOnce(Option<Attachment>) + 'static,
+) {
     let controller = &controller.as_workspace();
     let mut found = Vec::new();
     for window in crate::host::host().tab_windows(controller.id()) {
@@ -101,7 +105,6 @@ pub(crate) fn browser(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnc
         .map(|s| s.to_string())
         .unwrap_or_default();
     let title = title.map(|t| t.to_string()).unwrap_or_default();
-    let state = crate::host::state();
     let selections = &state.page_selections;
     let key = selections.next.get();
     selections.next.set(key + 1);
@@ -110,20 +113,23 @@ pub(crate) fn browser(controller: &(impl AsWorkspace + ?Sized), done: impl FnOnc
         key,
         Box::new(move |selection: Option<String>| done(Some(page_attachment(&page.0, &page.1, selection)))),
     );
+    let waits = std::rc::Rc::downgrade(state);
     let answered = RcBlock::new(move |result: *mut AnyObject, _error: *mut NSError| {
         ide_ui_common::util::guarded((), || {
             // SAFETY: WebKit hands over the script's result, a string for this script, or null; it stays alive for the
             // call.
             let text = NonNull::new(result)
                 .and_then(|r| unsafe { r.as_ref() }.downcast_ref::<NSString>().map(|s| s.to_string()));
-            settle(key, text.filter(|t| !t.trim().is_empty()));
+            if let Some(state) = waits.upgrade() {
+                settle(&state, key, text.filter(|t| !t.trim().is_empty()));
+            }
         })
     });
     // SAFETY: The script only reads the selection; WebKit calls the block on the main thread.
     unsafe {
         web.evaluateJavaScript_completionHandler(&ns("window.getSelection().toString()"), Some(&answered));
     }
-    main_after(BROWSER_WAIT, move || settle(key, None));
+    main_after(BROWSER_WAIT, move || settle(&crate::host::state(), key, None));
 }
 
 fn page_attachment(url: &str, title: &str, selection: Option<String>) -> Attachment {

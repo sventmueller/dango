@@ -8,8 +8,6 @@
 //! `TERM_VT_BASELINE=1` keeps each kind's median in `target/perf/suite/core-baseline.json`; `TERM_VT_GATE=1` fails when
 //! a kind is more than 5 % slower than there (E6), or has no file or no baseline.
 
-#![allow(clippy::unwrap_used, reason = "a measurement, which fails loudly")]
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;

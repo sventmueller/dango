@@ -126,10 +126,8 @@ mod tests {
         assert_ne!(shell.knows("n100", &dir, &dir), Some(true));
     }
 
-    /// The shell sends its names in parts of under 4 KiB; each part is taken in once, not all of them again on the
-    /// next key, which made a long list quadratic.
-    #[test]
-    fn each_part_of_the_names_is_read_once() {
+    /// How long 3000 parts of names took, each followed by a key.
+    fn many_parts() -> std::time::Duration {
         let dir = std::env::temp_dir();
         let mut shell = Shell::default();
         shell.report(ShellReport::Path("/no-such-folder-here".into()));
@@ -140,10 +138,21 @@ mod tests {
             shell.report(ShellReport::MoreNames(chunk));
             assert_eq!(shell.knows("first", &dir, &dir), Some(true));
         }
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(3),
-            "{:?}",
-            started.elapsed()
-        );
+        started.elapsed()
+    }
+
+    #[test]
+    fn many_parts_of_names_keep_the_first() {
+        many_parts();
+    }
+
+    /// The shell sends its names in parts of under 4 KiB; each part is taken in once, not all of them again on the
+    /// next key, which made a long list quadratic.
+    #[test]
+    #[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+    fn budget_each_part_of_the_names_is_read_once() {
+        let took = many_parts();
+        ide_core::perf::durations("ide-ui-terminal: 3000 parts of the shell's names", &[took]);
+        assert!(took < std::time::Duration::from_secs(3), "{took:?}");
     }
 }

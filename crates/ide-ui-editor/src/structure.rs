@@ -4,7 +4,6 @@
 //! tree to the next parse.
 
 use std::ops::Range;
-use std::sync::Arc;
 
 use dispatch2::MainThreadBound;
 use ide_document::Change;
@@ -89,34 +88,42 @@ fn answered(view: &EditorTextView, answer: Option<Answer>) {
     let current = view.document().revision();
     let taken = {
         let mut parse = view.ivars().parse.borrow_mut();
-        let before = parse.syntax.structure();
         let structure = parse
             .syntax
             .take(answer, current)
             .then(|| parse.syntax.structure())
             .flatten();
         structure.map(|structure| {
-            let same = before.is_some_and(|before| Arc::ptr_eq(&before, &structure));
-            if !same {
+            let folds_moved = parse.syntax.folds_moved() || parse.folds.is_none();
+            if folds_moved {
                 parse.folds = Some(structure.folds.iter().map(|fold| (fold.start, fold.end)).collect());
             }
-            (structure, same)
+            (structure, folds_moved)
         })
     };
     discard(view);
-    let Some((structure, same)) = taken else {
+    let Some((structure, folds_moved)) = taken else {
         schedule(view);
         return;
     };
-    let crumbs = structure
+    // Typing moves the symbols shown along with the text, so a parse after it mostly finds them where they are.
+    let symbols = structure
         .outline
         .iter()
-        .map(|symbol| (symbol.range.clone(), symbol.head.clone(), symbol.name.clone()))
-        .collect();
-    crate::lsp::take_parsed_symbols(view, crumbs);
-    // An equal structure leaves the fold markers and the blocks of Sticky Scroll as they are.
-    if !same {
+        .map(|symbol| (&symbol.range, &symbol.head, symbol.name.as_str()));
+    let outline_moved = crate::lsp::parsed_symbols_differ(view, symbols);
+    if outline_moved {
+        let crumbs = structure
+            .outline
+            .iter()
+            .map(|symbol| (symbol.range.clone(), symbol.head.clone(), symbol.name.clone()))
+            .collect();
+        crate::lsp::take_parsed_symbols(view, crumbs);
+    }
+    // The gutter shows the folds and finds the blocks of Sticky Scroll again as it redraws.
+    if folds_moved {
         crate::redraw_gutter(view);
+    } else if outline_moved {
         crate::sticky::schedule(view, true);
     }
 }
@@ -129,12 +136,12 @@ fn discard(view: &EditorTextView) {
     }
 }
 
-/// The folds of the parse, empty until the first parse came back; `None` for a language without a grammar, which folds
-/// by indentation.
+/// The folds of the parse; `None` for a language without a grammar and until the first parse came back, which folds by
+/// indentation.
 pub(crate) fn folds(view: &EditorTextView) -> Option<Lines> {
     let parse = view.ivars().parse.borrow();
     parse.syntax.grammar()?;
-    Some(parse.folds.clone().unwrap_or_else(|| Lines::from([])))
+    parse.folds.clone()
 }
 
 /// The symbols of the parse as the menu of the file's symbols lists them.

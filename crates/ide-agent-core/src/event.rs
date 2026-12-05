@@ -71,4 +71,9 @@ pub enum FailureKind {
 pub trait Failure: Explain {
     /// What it means for the one who started the session.
     fn kind(&self) -> FailureKind;
+
+    /// What kind of failure it is when a call of the session returns it.
+    fn error_kind(&self) -> crate::ErrorKind {
+        crate::ErrorKind::Failed
+    }
 }

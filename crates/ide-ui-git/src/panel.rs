@@ -43,6 +43,8 @@ pub(crate) struct PanelIvars {
     history: History,
     stashes: Stashes,
     remote: Remote,
+    /// The Git panels of the app, which hold this one.
+    shared: std::rc::Weak<crate::State>,
 }
 
 define_class!(
@@ -495,9 +497,14 @@ impl WorkspacePart for GitPanel {
 }
 
 impl GitPanel {
-    pub(super) fn new(mtm: MainThreadMarker, controller: &Workspace, root: PathBuf) -> Retained<GitPanel> {
+    pub(super) fn new(
+        mtm: MainThreadMarker,
+        shared: &Rc<crate::State>,
+        controller: &Workspace,
+        root: PathBuf,
+    ) -> Retained<GitPanel> {
         let ivars = PanelIvars {
-            id: crate::host::state().panels.next_id(),
+            id: shared.panels.next_id(),
             controller: *controller,
             root,
             ui: RefCell::new(None),
@@ -508,6 +515,7 @@ impl GitPanel {
             history: History::default(),
             stashes: Stashes::default(),
             remote: Remote::default(),
+            shared: Rc::downgrade(shared),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(GitPanel::alloc(mtm).set_ivars(ivars)), init] }
@@ -515,6 +523,11 @@ impl GitPanel {
 
     pub(crate) fn id(&self) -> u64 {
         self.ivars().id
+    }
+
+    /// The Git panels of the app, while it runs.
+    pub(crate) fn shared(&self) -> Option<Rc<crate::State>> {
+        self.ivars().shared.upgrade()
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -599,7 +612,10 @@ impl GitPanel {
         let page_shows = self.ui().is_some_and(|ui| {
             !ui.page.isHiddenOrHasHiddenAncestor() && ui.page.window().is_some_and(|window| window.isVisible())
         });
-        page_shows || crate::toolbar::shows_branch(self.ivars().controller)
+        page_shows
+            || self
+                .shared()
+                .is_some_and(|shared| crate::toolbar::shows_branch(&shared, self.ivars().controller))
     }
 
     /// The page came into view: the list catches up with what changed while it was away, git is read where it changed

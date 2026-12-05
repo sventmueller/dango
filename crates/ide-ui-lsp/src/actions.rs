@@ -128,7 +128,7 @@ define_class!(
                     .and_then(|s| s.downcast_ref::<NSButton>())
                     .map_or(0, |button| button.tag());
                 if let Some(view) = u64::try_from(serial).ok().map(crate::EditorSerial::new).and_then(editor::find_editor) {
-                    open(&editor::state(), &*view, Kind::Fixes);
+                    open(&crate::state_of(&*view), &*view, Kind::Fixes);
                 }
             });
         }
@@ -210,7 +210,7 @@ fn rested(serial: EditorSerial) {
         return;
     }
     view.lsp().borrow_mut().actions.rest_until = None;
-    request(&editor::state(), &*view, Kind::Fixes, false);
+    request(&crate::state_of(&*view), &*view, Kind::Fixes, false);
 }
 
 /// The diagnostics of the server of slot `source` that touch `range`, with their ranges where their text is now.
@@ -240,6 +240,19 @@ struct Gathered {
     actions: Vec<CodeActionOrCommand>,
     origins: Vec<u64>,
     waiting: usize,
+}
+
+impl Gathered {
+    /// The answers so far; after a panic halfway through adding one, the actions and the slots they came from are cut
+    /// to the same length.
+    fn locked(gathered: &std::sync::Mutex<Gathered>) -> std::sync::MutexGuard<'_, Gathered> {
+        use ide_core::LockRepairing;
+        gathered.lock_repairing("code actions", |gathered| {
+            let both = gathered.actions.len().min(gathered.origins.len());
+            gathered.actions.truncate(both);
+            gathered.origins.truncate(both);
+        })
+    }
 }
 
 /// Asks every server of `view` for the actions of `kind` at the cursor; `show` lists them in a menu once all answered.
@@ -294,8 +307,7 @@ fn request(state: &LspState, view: &dyn Editor, kind: Kind, show: bool) {
                     ide_ui_common::diag::report("code actions", error);
                 }
                 {
-                    use ide_core::LockIgnoringPoison;
-                    gathered.lock_ignoring_poison().waiting -= 1;
+                    Gathered::locked(&gathered).waiting -= 1;
                 }
             }
         }
@@ -312,9 +324,8 @@ fn arrived(
     answer: Result<Vec<CodeActionOrCommand>, ide_lsp::Error>,
     gathered: &std::sync::Arc<std::sync::Mutex<Gathered>>,
 ) {
-    use ide_core::LockIgnoringPoison;
     let done = {
-        let mut gathered = gathered.lock_ignoring_poison();
+        let mut gathered = Gathered::locked(gathered);
         gathered.waiting = gathered.waiting.saturating_sub(1);
         match answer {
             Ok(actions) => {
@@ -337,7 +348,7 @@ fn arrived(
         return;
     }
     let (actions, origins) = {
-        let gathered = gathered.lock_ignoring_poison();
+        let gathered = Gathered::locked(gathered);
         (gathered.actions.clone(), gathered.origins.clone())
     };
     if kind == Kind::Fixes {
@@ -352,7 +363,7 @@ fn arrived(
         view.redraw_gutter();
     }
     if show {
-        present(&editor::state(), &*view, kind, actions, origins);
+        present(&crate::state_of(&*view), &*view, kind, actions, origins);
     }
 }
 
@@ -504,7 +515,7 @@ fn resolve(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
                 return;
             };
             match answer {
-                Ok(action) => perform(&editor::state(), &*view, origin, revision, &action),
+                Ok(action) => perform(&crate::state_of(&*view), &*view, origin, revision, &action),
                 Err(error) => failed(error.to_string()),
             }
         });
@@ -537,7 +548,7 @@ fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
         Err(failure) => failed(failure.message),
         Ok(()) => {
             if let (Some(command), Some(view)) = (command, editor::find_editor(serial)) {
-                execute(&editor::state(), &*view, origin, &command);
+                execute(&crate::state_of(&*view), &*view, origin, &command);
             }
         }
     });
@@ -604,7 +615,7 @@ pub fn place_bulb(view: &dyn Editor, gutter: &NSView, row: Option<NSRect>) {
         return;
     };
     let bulb = existing.unwrap_or_else(|| {
-        let bulb = make_bulb(&editor::state().code_actions, view);
+        let bulb = make_bulb(&crate::state_of(view).code_actions, view);
         view.lsp().borrow_mut().actions.bulb = Some(bulb.clone());
         bulb
     });
@@ -642,98 +653,33 @@ fn make_bulb(actions: &CodeActions, view: &dyn Editor) -> Retained<NSButton> {
     bulb
 }
 
-/// What the self-test reads from and does with code actions.
 #[cfg(feature = "selftest")]
-pub mod selftest {
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
-    use objc2_app_kit::NSAccessibility;
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
 
-    use crate::editor::Editor;
+    use super::*;
 
-    /// The titles of the menu of actions on screen for `view`, in order.
-    pub fn shown(view: &dyn Editor) -> Option<Vec<String>> {
-        let serial = view.lsp().borrow().serial;
-        let state = crate::host::state();
-        let shown = state.code_actions.shown.borrow();
-        let shown = shown.as_ref().filter(|s| s.serial == serial)?;
-        Some(
-            shown
-                .menu
-                .itemArray()
-                .iter()
-                .map(|item| item.title().to_string())
-                .collect(),
-        )
-    }
-
-    /// Closes the menu on screen and chooses its first item whose title starts with `title`, as a click does.
-    pub fn choose(title: &str) -> bool {
-        let state = crate::host::state();
-        let found = state.code_actions.shown.borrow().as_ref().and_then(|shown| {
-            shown.menu.cancelTrackingWithoutAnimation();
-            shown
-                .actions
-                .iter()
-                .position(|action| super::title(action).starts_with(title))
-        });
-        found.is_some_and(|index| {
-            super::choose(&state, index);
-            true
+    #[test]
+    fn actions_a_panic_left_without_their_slots_are_cut_to_match() {
+        let gathered = Arc::new(Mutex::new(Gathered {
+            actions: Vec::new(),
+            origins: Vec::new(),
+            waiting: 2,
+        }));
+        let held = Arc::clone(&gathered);
+        let _ = std::thread::spawn(move || {
+            let mut gathered = held.lock().unwrap();
+            gathered.origins.extend([1, 1]);
+            panic!("before the actions came along");
         })
-    }
-
-    /// Clicks the first item of the menu on screen whose title starts with `title`, which sends its action to the
-    /// menu's chooser as a click does; whether there was one.
-    pub fn click(title: &str) -> bool {
-        let menu = crate::host::state()
-            .code_actions
-            .shown
-            .borrow()
-            .as_ref()
-            .map(|shown| shown.menu.clone());
-        let Some(menu) = menu else { return false };
-        let index = menu
-            .itemArray()
-            .iter()
-            .position(|item| item.title().to_string().starts_with(title));
-        index
-            .and_then(|index| isize::try_from(index).ok())
-            .is_some_and(|index| {
-                menu.performActionForItemAtIndex(index);
-                true
-            })
-    }
-
-    /// Presses the bulb of `view` as a click does; whether it was on view.
-    pub fn press_bulb(view: &dyn Editor) -> bool {
-        let Some(bulb) = view.lsp().borrow().actions.bulb.clone() else {
-            return false;
-        };
-        let (Some(action), Some(mtm)) = (bulb.action(), objc2::MainThreadMarker::new()) else {
-            return false;
-        };
-        if bulb.isHidden() {
-            return false;
-        }
-        let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-        // SAFETY: The bulb's own action and target, with the bulb as the sender, as AppKit sends them on a click.
-        unsafe { app.sendAction_to_from(action, bulb.target().as_deref(), Some(&bulb)) }
-    }
-
-    /// Forgets the menu shown, so the next one is told apart.
-    pub fn forget() {
-        if let Some(shown) = crate::host::state().code_actions.shown.borrow_mut().take() {
-            shown.menu.cancelTrackingWithoutAnimation();
-        }
-    }
-
-    /// What VoiceOver calls the bulb of `view` while it shows, and its frame in the window.
-    pub fn bulb(view: &dyn Editor) -> Option<(String, objc2_foundation::NSRect)> {
-        let bulb = view.lsp().borrow().actions.bulb.clone()?;
-        if bulb.isHidden() || bulb.window().is_none() {
-            return None;
-        }
-        let label = bulb.accessibilityLabel().map(|l| l.to_string()).unwrap_or_default();
-        Some((label, bulb.convertRect_toView(bulb.bounds(), None)))
+        .join();
+        let gathered = Gathered::locked(&gathered);
+        assert!(gathered.origins.is_empty() && gathered.actions.is_empty());
+        assert_eq!(gathered.waiting, 2);
     }
 }

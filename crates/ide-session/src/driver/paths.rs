@@ -1,7 +1,7 @@
 //! What only one path offers to the user's session: its session by type and its handle, for its overlays, models,
 //! modes and management, and permission answers with any option a request offers.
 
-use ide_agent_core::{AgentSession, Choice};
+use ide_agent_core::{AgentError, AgentSession, Choice};
 use ide_thread::EntryKind;
 
 use super::{AnswerError, Driver};
@@ -50,12 +50,12 @@ impl Driver {
     }
 
     /// Switches the session to the mode `mode` of its settings; the path's words where it cannot.
-    pub fn set_mode(&self, mode: &str) -> Result<(), String> {
+    pub fn set_mode(&self, mode: &str) -> Result<(), AgentError> {
         self.backend.set_mode(mode)
     }
 
     /// Sets the setting `option` of its settings to `value`; the path's words where it cannot.
-    pub fn set_option(&self, option: &str, value: &str) -> Result<(), String> {
+    pub fn set_option(&self, option: &str, value: &str) -> Result<(), AgentError> {
         self.backend.set_option(option, value)
     }
 }

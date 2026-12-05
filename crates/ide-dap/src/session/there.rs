@@ -92,4 +92,4 @@ pub(super) fn dial(inner: &Inner, socket: &str) -> io::Result<Streams> {
 
 #[cfg(test)]
 #[path = "there_tests.rs"]
-mod tests;
+pub(super) mod tests;

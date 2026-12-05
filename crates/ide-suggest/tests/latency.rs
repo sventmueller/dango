@@ -1,6 +1,6 @@
 //! The instant stage's budget (PLAN section 3, E8): p99 under 2 ms per key for the history's suggestion and the
-//! spec's completion together, with a full history in memory. Debug builds only report the numbers; the budget is
-//! checked with `cargo test --release -p ide-suggest --test latency`.
+//! spec's completion together, with a full history in memory. Debug builds only report the numbers; `make perf` checks
+//! the budget with `cargo test --release -p ide-suggest --test latency -- --ignored`.
 
 use std::time::{Duration, Instant};
 
@@ -37,7 +37,8 @@ fn history() -> History {
 }
 
 #[test]
-fn every_key_of_the_instant_stage_stays_within_two_milliseconds() {
+#[ignore = "a timing budget (E25), run by make perf on an idle Mac"]
+fn budget_every_key_of_the_instant_stage_stays_within_two_milliseconds() {
     let dir = ide_core::testing::scratch("suggest-latency");
     std::fs::create_dir_all(dir.join("src/bin")).unwrap();
     let history = history();
@@ -65,6 +66,7 @@ fn every_key_of_the_instant_stage_stays_within_two_milliseconds() {
     let worst = times[times.len() - 1];
     println!("instant stage over {} keys: p99 {p99:?}, worst {worst:?}", times.len());
     if !cfg!(debug_assertions) {
+        ide_core::perf::durations("ide-suggest: a key of the instant stage, p99", &[p99]);
         assert!(p99 < Duration::from_millis(2), "p99 {p99:?}");
     }
 }

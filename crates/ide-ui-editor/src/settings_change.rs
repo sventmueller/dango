@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 use super::opening::set_font_size;
-use super::{EditorTextView, State, all_editors, blame, line_diagnostics, minimap, sticky, vim, whitespace};
+use super::{EditorTextView, State, blame, line_diagnostics, minimap, sticky, vim, whitespace};
 
 /// The smallest size the settings offer for the code.
 pub const FONT_MIN: f64 = 8.0;
@@ -48,9 +48,8 @@ impl Change {
     }
 }
 
-/// Follows the settings `names`, as the app wrote them, in every open editor.
-pub fn apply(names: &[String]) {
-    let cx = &crate::state();
+/// Follows the settings `names`, as the app wrote them, in every open editor of `cx`.
+pub fn apply(cx: &State, names: &[String]) {
     if names.iter().any(|name| name == keys::FONT_SIZE.declared().name) {
         follow_font_size(cx);
     }
@@ -102,8 +101,9 @@ fn settle(cx: &State) {
 }
 
 /// The open editor that `responder`, the view with the keyboard, belongs to: its text or a field of its find bar.
-fn around(responder: &NSView) -> Option<Retained<EditorTextView>> {
-    all_editors()
+fn around(cx: &State, responder: &NSView) -> Option<Retained<EditorTextView>> {
+    cx.editors()
+        .live()
         .into_iter()
         .find(|editor| match editor.enclosingScrollView() {
             Some(scroll) => responder.isDescendantOf(&scroll),
@@ -113,13 +113,15 @@ fn around(responder: &NSView) -> Option<Retained<EditorTextView>> {
 
 /// Whether `responder` is in an editor.
 pub fn holds(responder: &NSView) -> bool {
-    around(responder).is_some()
+    around(&crate::state(), responder).is_some()
 }
 
 /// Shows the text of the editor around `responder` `change` points larger, within the settings' range, or at the
 /// settings' size again for a change of 0; the settings stay as they are.
 pub fn zoom(responder: &NSView, change: f64) {
-    let Some(view) = around(responder) else { return };
+    let Some(view) = around(&crate::state(), responder) else {
+        return;
+    };
     let size = if change == 0.0 {
         crate::host::settings().font_size
     } else {

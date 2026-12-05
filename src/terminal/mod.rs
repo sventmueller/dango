@@ -134,7 +134,7 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
         .filter(|dir| dir.is_dir())
         .unwrap_or_else(ide_core::paths::home);
     let cx = controller.context();
-    cx.terminals().read_history(cx.leitstand().back());
+    cx.terminals().read_history(cx.back());
     let mtm = controller.mtm();
     let window = ide_ui_common::workspace_host::WindowId::new(controller.id().get());
     let (view, root) = TerminalView::new(mtm, window, cwd.clone());

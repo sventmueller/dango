@@ -1,15 +1,18 @@
 //! The Debug menu (E94, E101): every command of the debugger with Xcode's shortcuts, greyed out where it cannot run,
 //! acting on the debugger of the window in front.
 
+use std::rc::{Rc, Weak};
+
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::NSMenuItem;
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::model::Command;
-use super::panel::{self, DebugPanel};
+use super::panel::DebugPanel;
+use crate::State;
 use ide_ui_common::util::{guarded, item, ns, separator, set_target, submenu};
 use ide_ui_common::{
     workbench::{Panel, Panels},
@@ -21,6 +24,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "IDEDebugCommands"]
+    #[ivars = Weak<State>]
     pub(crate) struct DebugCommands;
 
     unsafe impl NSObjectProtocol for DebugCommands {}
@@ -30,7 +34,7 @@ define_class!(
         fn command(&self, sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(command) = command_of(sender)
-                    && let Some(panel) = front_panel()
+                    && let Some(panel) = self.front_panel()
                 {
                     panel.run_command(command);
                 }
@@ -39,24 +43,24 @@ define_class!(
 
         #[unsafe(method(ideDebugMenuStart:))]
         fn start(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(DebugPanel::start_chosen));
+            guarded((), || self.front(DebugPanel::start_chosen));
         }
 
         #[unsafe(method(ideDebugMenuCurrent:))]
         fn current(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(DebugPanel::debug_current_program));
+            guarded((), || self.front(DebugPanel::debug_current_program));
         }
 
         #[unsafe(method(ideDebugMenuAttach:))]
         fn attach(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(DebugPanel::ask_attach));
+            guarded((), || self.front(DebugPanel::ask_attach));
         }
 
         #[unsafe(method(ideDebugMenuBreakpoint:))]
         fn breakpoint(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some((window, path, line)) = caret_line()
-                    && let Some(panel) = panel::of(&window)
+                    && let Some(panel) = self.panel_of(window)
                 {
                     panel.toggle_breakpoint(&path, line);
                 }
@@ -65,12 +69,12 @@ define_class!(
 
         #[unsafe(method(ideDebugMenuConsole:))]
         fn console(&self, _sender: Option<&AnyObject>) {
-            guarded((), || front(DebugPanel::show_console));
+            guarded((), || self.front(DebugPanel::show_console));
         }
 
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
-            guarded(false, || validate(item))
+            guarded(false, || validate(item, self.front_panel()))
         }
     }
 );
@@ -93,9 +97,8 @@ fn command_of(sender: Option<&AnyObject>) -> Option<Command> {
 }
 
 /// Whether the item can run now, with its title saying what it does now.
-fn validate(item: &NSMenuItem) -> bool {
+fn validate(item: &NSMenuItem, panel: Option<Retained<DebugPanel>>) -> bool {
     let Some(action) = item.action() else { return false };
-    let panel = front_panel();
     if action == sel!(ideDebugMenuCommand:) {
         let Some(command) = command_of(Some(item)) else {
             return false;
@@ -175,28 +178,36 @@ pub(crate) fn menu(
     submenu(mtm, t("Debuggen"), items).0
 }
 
-/// The menu's target, which holds no state and aims at the window in front.
-pub(crate) fn target(mtm: MainThreadMarker) -> Retained<DebugCommands> {
+/// The menu's target, which aims at the window in front among the debuggers of `state`.
+pub(crate) fn target(mtm: MainThreadMarker, state: &Rc<State>) -> Retained<DebugCommands> {
+    let this = DebugCommands::alloc(mtm).set_ivars(Rc::downgrade(state));
     // SAFETY: NSObject's initializer, called once on the newly allocated object.
-    unsafe { msg_send![DebugCommands::alloc(mtm), init] }
+    unsafe { msg_send![super(this), init] }
 }
 
-/// The debugger of the window in front.
-fn front_panel() -> Option<Retained<DebugPanel>> {
-    let window = Workspace::frontmost()?;
-    window.parts_ready();
-    panel::of(&window)
-}
+impl DebugCommands {
+    /// The debugger of `window`, while the app runs.
+    fn panel_of(&self, window: Workspace) -> Option<Retained<DebugPanel>> {
+        self.ivars().upgrade()?.panels.of(window)
+    }
 
-/// Shows the debug panel of the window in front, where the command's result appears, and runs `f` on it.
-fn front(f: impl FnOnce(&DebugPanel)) {
-    let Some(controller) = Workspace::frontmost() else {
-        return;
-    };
-    controller.parts_ready();
-    let Some(panel) = panel::of(&controller) else { return };
-    controller.activate_panel(Panel::Debug);
-    f(&panel);
+    /// The debugger of the window in front.
+    fn front_panel(&self) -> Option<Retained<DebugPanel>> {
+        let window = Workspace::frontmost()?;
+        window.parts_ready();
+        self.panel_of(window)
+    }
+
+    /// Shows the debug panel of the window in front, where the command's result appears, and runs `f` on it.
+    fn front(&self, f: impl FnOnce(&DebugPanel)) {
+        let Some(controller) = Workspace::frontmost() else {
+            return;
+        };
+        controller.parts_ready();
+        let Some(panel) = self.panel_of(controller) else { return };
+        controller.activate_panel(Panel::Debug);
+        f(&panel);
+    }
 }
 
 /// The window in front, the file of its editor in front and the line its caret is on.

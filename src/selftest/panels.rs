@@ -21,8 +21,6 @@ const PROJECT: &str = "panels-project";
 const SHELL_START: Duration = Duration::from_secs(30);
 /// How long the window's processes may take to end once it closed.
 const WIND_DOWN: Duration = Duration::from_secs(8);
-/// A pause for the window to draw before a picture or a step that needs its layout, which has no state to wait for.
-const PAUSE: Duration = Duration::from_millis(600);
 /// The share of the left document that the tab of a.rs keeps.
 const SHARE: f64 = 0.35;
 
@@ -179,9 +177,21 @@ fn switching(root: PathBuf) {
     dragged_out(&controller, &root);
     select(&controller, tab_of(&controller, &root, "a.rs"));
     let file = root.join("a.rs");
-    helpers::after(PAUSE, move || {
-        super::interface_size::run(root, file, |root| helpers::after(PAUSE, move || beside(root)));
+    let probe = root.clone();
+    drawn(&probe, move || {
+        super::interface_size::run(root, file, |root| {
+            let probe = root.clone();
+            drawn(&probe, move || beside(root));
+        });
     });
+}
+
+/// Runs `then` once the window of `root` is drawn as it stands, or at once when it is gone.
+fn drawn(root: &Path, then: impl FnOnce() + 'static) {
+    match helpers::window_of(root).and_then(|controller| controller.window()) {
+        Some(window) => helpers::wait_drawn(&window, then),
+        None => then(),
+    }
 }
 
 /// A tab moved to a window of its own keeps the sidebar's picture while the other window has the sidebar, gets the
@@ -257,7 +267,8 @@ fn beside(root: PathBuf) {
         alive && shell_now() == Some(SHELL.load(Ordering::SeqCst)),
         format!("{:?}", shell_now()),
     );
-    helpers::after(PAUSE, move || closing_side(root));
+    let probe = root.clone();
+    drawn(&probe, move || closing_side(root));
 }
 
 /// Closing one of two documents leaves the other alone in its tab; closing a tab's only one closes the tab.
@@ -301,7 +312,8 @@ fn closing_side(root: PathBuf) {
                 == controller.selected_tab().and_then(|agent| controller.pane_of(agent)),
         shown(&controller),
     );
-    helpers::after(PAUSE, move || closing(root));
+    let probe = root.clone();
+    drawn(&probe, move || closing(root));
 }
 
 fn closing(root: PathBuf) {
@@ -354,7 +366,10 @@ fn reopen(root: PathBuf, expected: Vec<Vec<String>>, share: Option<f64>) {
     let (probe, wanted) = (root.clone(), expected.clone());
     helpers::wait_until(
         move || helpers::window_of(&probe).is_some_and(|c| c.window_tabs() == wanted && has_session(&c, SESSION)),
-        move |_| helpers::after(PAUSE, move || restored(root, expected, share)),
+        move |_| {
+            let probe = root.clone();
+            drawn(&probe, move || restored(root, expected, share));
+        },
     );
 }
 

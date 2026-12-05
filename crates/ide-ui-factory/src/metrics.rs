@@ -8,7 +8,7 @@ use ide_factory::metrics::Metrics;
 use ide_ui_common::style::space;
 use ide_ui_common::util::{guarded, label, ns, set_label};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate,
@@ -131,11 +131,7 @@ impl MetricsSection {
         let (sort, ascending) = self.ivars().view.borrow().sorting();
         let first = NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&ns(metrics_key_of(sort))), ascending);
         table.setSortDescriptors(&NSArray::from_retained_slice(&[first]));
-        // SAFETY: The table holds its data source and delegate weakly; the section owns the table.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
         let scroll = NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));

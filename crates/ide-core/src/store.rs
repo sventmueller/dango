@@ -471,11 +471,10 @@ pub(crate) mod tests {
     }
 
     fn written_soon(path: &Path) {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while with_files(|files| files.get(path).is_some_and(Entry::unwritten)) {
-            assert!(std::time::Instant::now() < until, "{} was not written", path.display());
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let unwritten = format!("{} was not written", path.display());
+        crate::testing::eventually(std::time::Duration::from_secs(10), &unwritten, || {
+            !with_files(|files| files.get(path).is_some_and(Entry::unwritten))
+        });
     }
 
     #[test]

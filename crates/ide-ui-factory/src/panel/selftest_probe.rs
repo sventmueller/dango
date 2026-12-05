@@ -1,6 +1,7 @@
 //! The self-test's hooks of `panel.rs`.
 
 use super::*;
+use objc2_app_kit::{NSImageView, NSTextField};
 
 use crate::selftest::{PanelRowSeen, PanelSeen};
 

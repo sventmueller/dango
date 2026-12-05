@@ -3,7 +3,7 @@
 use super::{
     Editor, LspState, REFRESH_DELAY, Slot, State, Workspace, actions, build_tags, complete, decorate, events, host,
     hover, language_of, lease, next_id, outline, project_symbols, registry, servers_of, serving_root, signature, slot,
-    status, text, version, workspace, workspace_or_new,
+    state_of, status, text, version, workspace, workspace_or_new,
 };
 use ide_core::settings::Settings;
 use ide_document::Change;
@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 /// An editor opened, or its file got a new name: it is opened on the server of its language.
 pub fn opened(view: &dyn Editor) {
-    opened_in(&host::state(), view);
+    opened_in(&state_of(view), view);
 }
 
 /// Opens `view` on its server, as `opened` does, with the crate's `state` at hand.
@@ -244,7 +244,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
         complete::shift(&mut state, change);
         outline::shift(&mut state, change);
     }
-    let state = host::state();
+    let state = state_of(view);
     let servers = servers_of(&state, view);
     for (_, server, uri) in &servers {
         let event = TextDocumentContentChangeEvent {
@@ -308,14 +308,14 @@ pub fn rescanned(folder: &Path) {
 
 /// The document was saved.
 pub fn saved(view: &dyn Editor) {
-    for (_, server, uri) in servers_of(&host::state(), view) {
+    for (_, server, uri) in servers_of(&state_of(view), view) {
         server.save(&uri);
     }
 }
 
 /// The editor closes.
 pub fn closed(view: &dyn Editor) {
-    let state = host::state();
+    let state = state_of(view);
     for (_, server, uri) in servers_of(&state, view) {
         server.close(&uri);
     }
@@ -327,10 +327,9 @@ pub fn closed(view: &dyn Editor) {
 
 /// The user trusts `root` now: its editors get their servers.
 pub fn trust_changed(root: &Path) {
-    let state = host::state();
     for view in host::all_editors() {
         if view.project_root().as_deref() == Some(root) {
-            opened_in(&state, &*view);
+            opened_in(&state_of(&*view), &*view);
         }
     }
 }

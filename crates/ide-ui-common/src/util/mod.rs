@@ -12,9 +12,9 @@ mod thread;
 mod undo;
 
 pub use appkit::{
-    acknowledge, borderless_button, four_colours, hide_from_voiceover, item, label, ns, section_label, separator,
-    set_action, set_label, set_shortcut, set_target, set_title_element, submenu, symbol, symbol_at, symbol_button,
-    tagged, tinted,
+    acknowledge, borderless_button, context_menu, four_colours, hide_from_voiceover, item, label, ns, section_label,
+    separator, set_action, set_double_action, set_label, set_outline_source, set_shortcut, set_table_source,
+    set_target, set_title_element, submenu, symbol, symbol_at, symbol_button, tagged, tinted,
 };
 pub use flipped::flipped;
 pub(crate) use guard::UndoGroupGuard;

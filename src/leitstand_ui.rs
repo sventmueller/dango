@@ -9,6 +9,7 @@ use ide_factory::panel::{Board, Fleet, Panel};
 use ide_factory::workflow::{UserDefaults, WORKFLOW_FILE};
 use ide_factory::{Condition, InputKind, OrderId, Refusal, Refused, WaitReason};
 use ide_ui_agent::plan::{Spec, SpecAnswer};
+use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use ide_ui_common::workbench::window_of;
 use ide_ui_common::workspace_host::WorkspaceId;
 use ide_ui_factory::KeptFile;
@@ -161,7 +162,7 @@ fn not_now() -> Vec<Refusal> {
     }]
 }
 
-impl ide_ui_factory::Host for Orders {
+impl ide_ui_factory::OrdersHost for Orders {
     fn panel(&self, root: &Path) -> Panel {
         self.0
             .with(|cx| cx.leitstand().panel(root))
@@ -185,6 +186,79 @@ impl ide_ui_factory::Host for Orders {
         self.0.with(|cx| cx.leitstand().detail(root, order)).flatten()
     }
 
+    fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)> {
+        self.0
+            .with(|cx| crate::leitstand::review_files(cx.leitstand(), root, order))
+            .unwrap_or_default()
+    }
+
+    fn loaded(&self, root: &Path) -> bool {
+        self.0.with(|cx| cx.leitstand().has(root)).unwrap_or(false)
+    }
+
+    fn notices(&self, root: &Path) -> ide_ui_factory::FolderNotices {
+        self.0
+            .with(|cx| {
+                let leitstand = cx.leitstand();
+                ide_ui_factory::FolderNotices {
+                    errors: leitstand.errors(root),
+                    loosenings: leitstand.pending_loosenings(root),
+                    problems: leitstand.restore_problems(root),
+                }
+            })
+            .unwrap_or_default()
+    }
+}
+
+impl ide_ui_factory::CommandsHost for Orders {
+    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>> {
+        self.0
+            .with(|cx| cx.leitstand().command(&**cx, root, Command::New(order)))
+            .flatten()
+            .ok_or_else(not_now)
+    }
+
+    fn send(&self, root: &Path, kind: InputKind) -> Vec<Refusal> {
+        let Some(command) = command(kind) else {
+            return not_now();
+        };
+        self.0
+            .with(|cx| {
+                let leitstand = cx.leitstand();
+                let command = gates_confirmed(leitstand, root, command);
+                leitstand.command(&**cx, root, command);
+                leitstand.refusals(root)
+            })
+            .unwrap_or_default()
+    }
+
+    fn decide(&self, root: &Path, order: &OrderId, request: &ide_factory::RequestId, allow: bool) -> Vec<Refusal> {
+        self.0
+            .with(|cx| {
+                let decide = Command::Decide {
+                    order: order.clone(),
+                    request: request.clone(),
+                    allow,
+                };
+                cx.leitstand().command(&**cx, root, decide);
+                cx.leitstand().refusals(root)
+            })
+            .unwrap_or_default()
+    }
+
+    fn confirm_loosening(&self, root: &Path, loosening: &ide_factory::workflow::rules::Loosening) {
+        self.0.with(|cx| {
+            cx.leitstand()
+                .command(&**cx, root, Command::ConfirmLoosening(loosening.clone()))
+        });
+    }
+
+    fn check_issue(&self, root: &Path, order: &OrderId) {
+        self.0.with(|cx| cx.leitstand().check_issue(root, order));
+    }
+}
+
+impl ide_ui_factory::DraftsHost for Orders {
     fn draft_context(&self, root: &Path) -> DraftContext {
         self.0
             .with(|cx| crate::leitstand::draft_context(cx.leitstand(), root))
@@ -195,10 +269,6 @@ impl ide_ui_factory::Host for Orders {
         self.0
             .with(|cx| crate::leitstand::drafts(cx.leitstand(), root))
             .unwrap_or_default()
-    }
-
-    fn loaded(&self, root: &Path) -> bool {
-        self.0.with(|cx| cx.leitstand().has(root)).unwrap_or(false)
     }
 
     fn new_draft_id(&self, root: &Path) -> String {
@@ -212,12 +282,24 @@ impl ide_ui_factory::Host for Orders {
             .with(|cx| crate::leitstand::save_draft(cx.leitstand(), root, draft));
     }
 
-    fn review_files(&self, root: &Path, order: &OrderId) -> Vec<(ide_git::FileDiff, Vec<ide_factory::HunkId>)> {
+    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<std::path::PathBuf> {
         self.0
-            .with(|cx| crate::leitstand::review_files(cx.leitstand(), root, order))
-            .unwrap_or_default()
+            .with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file))
+            .flatten()
     }
 
+    fn discard_draft(&self, root: &Path, draft: &str) {
+        self.0
+            .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
+    }
+
+    fn start_draft(&self, root: &Path, draft: Draft) {
+        self.0
+            .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
+    }
+}
+
+impl ide_ui_factory::SetupHost for Orders {
     fn setup(&self, root: &Path) -> Option<ide_ui_factory::model::setup::Setup> {
         self.0
             .with(|cx| crate::leitstand::setup(cx.leitstand(), root))
@@ -236,82 +318,9 @@ impl ide_ui_factory::Host for Orders {
     fn confirm_setup(&self, root: &Path) {
         self.0.with(|cx| crate::leitstand::confirm_setup(cx.leitstand(), root));
     }
+}
 
-    fn keep_file(&self, root: &Path, draft: &str, file: KeptFile) -> Option<std::path::PathBuf> {
-        self.0
-            .with(|cx| crate::leitstand::keep_file(cx.leitstand(), root, draft, &file))
-            .flatten()
-    }
-
-    fn discard_draft(&self, root: &Path, draft: &str) {
-        self.0
-            .with(|cx| crate::leitstand::discard_draft(cx.leitstand(), root, draft));
-    }
-
-    fn start_draft(&self, root: &Path, draft: Draft) {
-        self.0
-            .with(|cx| crate::leitstand::start_draft(cx.leitstand(), root, draft));
-    }
-
-    fn new_order(&self, root: &Path, order: NewOrder) -> Result<OrderId, Vec<Refusal>> {
-        self.0
-            .with(|cx| cx.leitstand().command(cx, root, Command::New(order)))
-            .flatten()
-            .ok_or_else(not_now)
-    }
-
-    fn send(&self, root: &Path, kind: InputKind) -> Vec<Refusal> {
-        let Some(command) = command(kind) else {
-            return not_now();
-        };
-        self.0
-            .with(|cx| {
-                let leitstand = cx.leitstand();
-                let command = gates_confirmed(leitstand, root, command);
-                leitstand.command(cx, root, command);
-                leitstand.refusals(root)
-            })
-            .unwrap_or_default()
-    }
-
-    fn notices(&self, root: &Path) -> ide_ui_factory::FolderNotices {
-        self.0
-            .with(|cx| {
-                let leitstand = cx.leitstand();
-                ide_ui_factory::FolderNotices {
-                    errors: leitstand.errors(root),
-                    loosenings: leitstand.pending_loosenings(root),
-                    problems: leitstand.restore_problems(root),
-                }
-            })
-            .unwrap_or_default()
-    }
-
-    fn confirm_loosening(&self, root: &Path, loosening: &ide_factory::workflow::rules::Loosening) {
-        self.0.with(|cx| {
-            cx.leitstand()
-                .command(cx, root, Command::ConfirmLoosening(loosening.clone()))
-        });
-    }
-
-    fn check_issue(&self, root: &Path, order: &OrderId) {
-        self.0.with(|cx| cx.leitstand().check_issue(root, order));
-    }
-
-    fn decide(&self, root: &Path, order: &OrderId, request: &ide_factory::RequestId, allow: bool) -> Vec<Refusal> {
-        self.0
-            .with(|cx| {
-                let decide = Command::Decide {
-                    order: order.clone(),
-                    request: request.clone(),
-                    allow,
-                };
-                cx.leitstand().command(cx, root, decide);
-                cx.leitstand().refusals(root)
-            })
-            .unwrap_or_default()
-    }
-
+impl ide_ui_factory::OpenHost for Orders {
     fn open_diff(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
         self.0.with(|cx| {
             let controller = cx.windows().get(window_of(window).get());
@@ -360,7 +369,7 @@ impl ide_ui_factory::Host for Orders {
     fn open_session(&self, window: WorkspaceId, root: &Path, order: &OrderId) {
         let opened = self
             .0
-            .with(|cx| cx.leitstand().open_tab(cx, window_of(window), root, order));
+            .with(|cx| crate::leitstand::open_tab(cx, window_of(window), root, order));
         if opened != Some(true) {
             // A session on a path the AI tab does not follow yet, or none that runs: the worktree is what there is.
             self.open_diff(window, root, order);
@@ -375,6 +384,12 @@ impl ide_ui_factory::Host for Orders {
         });
     }
 
+    fn notify(&self, _root: &Path, _notification: ide_ui_factory::Notification) {
+        // The runtime posts each notification from the factory's own effect; the views' would arrive twice.
+    }
+}
+
+impl ide_ui_factory::ViewsHost for Orders {
     fn spec_view(
         &self,
         _window: WorkspaceId,
@@ -399,10 +414,33 @@ impl ide_ui_factory::Host for Orders {
         Some(ide_ui_agent::plan::spec_view(mtm, Spec { markdown, answer }))
     }
 
-    fn notify(&self, _root: &Path, _notification: ide_ui_factory::Notification) {
-        // The runtime posts each notification from the factory's own effect; the views' would arrive twice.
+    fn description_field(
+        &self,
+        mtm: MainThreadMarker,
+        window: WorkspaceId,
+        cwd: &Path,
+        placeholder: &str,
+        owner: std::rc::Weak<dyn ide_ui_factory::FieldOwner>,
+    ) -> std::rc::Rc<dyn ide_ui_factory::DescriptionField> {
+        let adapter = std::rc::Rc::new(FieldAdapter(owner));
+        let weak: std::rc::Weak<dyn ComposerOwner> =
+            std::rc::Rc::downgrade(&(adapter.clone() as std::rc::Rc<dyn ComposerOwner>));
+        let setup = ComposerSetup {
+            cwd: cwd.to_path_buf(),
+            workspace: Some(window),
+            return_sends: false,
+            placeholder: placeholder.into(),
+            outside_as_files: true,
+            markdown: true,
+        };
+        std::rc::Rc::new(DescriptionField {
+            field: ComposeField::new(mtm, setup, weak),
+            _adapter: adapter,
+        })
     }
+}
 
+impl ide_ui_factory::SettingsHost for Orders {
     fn defaults(&self) -> UserDefaults {
         defaults()
     }
@@ -432,6 +470,58 @@ impl ide_ui_factory::Host for Orders {
             .map_err(|error| Explained::of(&error))?;
         self.0.with(|cx| cx.leitstand().reload_rules(root));
         Ok(())
+    }
+}
+
+/// Passes the compose field's changes on to the Leitstand's view, which the field holds only weakly.
+struct FieldAdapter(std::rc::Weak<dyn ide_ui_factory::FieldOwner>);
+
+impl ComposerOwner for FieldAdapter {
+    fn changed(&self) {
+        if let Some(owner) = self.0.upgrade() {
+            owner.changed();
+        }
+    }
+}
+
+/// The AI tab's compose field as a draft's description.
+struct DescriptionField {
+    field: std::rc::Rc<ComposeField>,
+    /// Keeps the adapter the field holds weakly.
+    _adapter: std::rc::Rc<FieldAdapter>,
+}
+
+impl ide_ui_factory::DescriptionField for DescriptionField {
+    fn view(&self) -> &objc2_app_kit::NSView {
+        self.field.view()
+    }
+
+    fn text(&self) -> String {
+        self.field.text()
+    }
+
+    fn set_text(&self, text: &str) {
+        self.field.set_text(text);
+    }
+
+    fn attachments(&self) -> Vec<ide_thread::Attachment> {
+        self.field.attachments()
+    }
+
+    fn set_attachments(&self, list: Vec<ide_thread::Attachment>) {
+        self.field.set_attachments(list);
+    }
+
+    fn set_label(&self, label: &str) {
+        self.field.set_label(label);
+    }
+
+    fn attach(&self) {
+        self.field.attach();
+    }
+
+    fn take_pasteboard(&self, pasteboard: &objc2_app_kit::NSPasteboard) -> bool {
+        self.field.take_pasteboard(pasteboard)
     }
 }
 

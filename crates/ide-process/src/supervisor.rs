@@ -11,6 +11,9 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::agent_tree::AgentTree;
 
 mod fence;
+mod repair;
+
+use repair::Locked;
 
 pub use ide_core::{Ending, ProcessId};
 
@@ -145,11 +148,7 @@ impl Subscription {
 impl Drop for Subscription {
     fn drop(&mut self) {
         if let Some(register) = self.register.upgrade() {
-            register
-                .0
-                .lock_ignoring_poison()
-                .listeners
-                .retain(|(id, _)| *id != self.id);
+            register.0.locked().listeners.retain(|(id, _)| *id != self.id);
         }
     }
 }
@@ -213,13 +212,13 @@ impl Supervisor {
     /// Stops keeping the end of `id` from `spawn_awaited`, for a caller that no longer waits for it.
     pub fn release(&self, id: ProcessId) {
         let (lock, _) = &*self.register;
-        let mut register = lock.lock_ignoring_poison();
+        let mut register = lock.locked();
         register.awaited.remove(&id);
         register.kept.remove(&id);
     }
 
     fn start(&self, mut command: Command, kind: Kind, label: String, awaited: bool) -> io::Result<Spawned> {
-        if let Some(refused) = self.register.0.lock_ignoring_poison().fences.refusal(&command, kind) {
+        if let Some(refused) = self.register.0.locked().fences.refusal(&command, kind) {
             return Err(refused);
         }
         command.process_group(0);
@@ -232,7 +231,7 @@ impl Supervisor {
         let info = self.add(pid, kind, label, Origin::Started);
         let id = info.id;
         if awaited {
-            self.register.0.lock_ignoring_poison().awaited.insert(id);
+            self.register.0.locked().awaited.insert(id);
         }
         let supervisor = self.clone();
         let announced = Arc::new(Mutex::new(Announced::Not));
@@ -288,7 +287,7 @@ impl Supervisor {
     /// What `stop` does first for `id`, such as closing its input or asking a language server to shut down.
     pub fn on_stop(&self, id: ProcessId, graceful: impl FnOnce() + Send + 'static) {
         let (lock, _) = &*self.register;
-        if let Some(entry) = lock.lock_ignoring_poison().entries.get_mut(&id) {
+        if let Some(entry) = lock.locked().entries.get_mut(&id) {
             entry.graceful = Some(Box::new(graceful));
         }
     }
@@ -297,7 +296,7 @@ impl Supervisor {
     /// dropped.
     pub fn subscribe(&self, listener: impl Fn(&Event) + Send + Sync + 'static) -> Subscription {
         let (lock, _) = &*self.register;
-        let mut register = lock.lock_ignoring_poison();
+        let mut register = lock.locked();
         register.next_listener += 1;
         let id = register.next_listener;
         register.listeners.push((id, Arc::new(listener)));
@@ -311,7 +310,7 @@ impl Supervisor {
     pub fn wait(&self, id: ProcessId, timeout: Duration) -> Option<Ending> {
         let deadline = Instant::now() + timeout;
         let (lock, changed) = &*self.register;
-        let mut register = lock.lock_ignoring_poison();
+        let mut register = lock.locked();
         loop {
             if let Some(ending) = register.kept.remove(&id) {
                 return Some(ending);
@@ -333,11 +332,7 @@ impl Supervisor {
     /// The processes that run now, oldest first.
     pub fn running(&self) -> Vec<ProcessInfo> {
         let (lock, _) = &*self.register;
-        lock.lock_ignoring_poison()
-            .entries
-            .values()
-            .map(|e| e.info.clone())
-            .collect()
+        lock.locked().entries.values().map(|e| e.info.clone()).collect()
     }
 
     /// Ends `id` in the background: its graceful step, then after `grace` SIGTERM to its group, then after another
@@ -350,20 +345,20 @@ impl Supervisor {
     /// Whether an agent still owns a shell, a command or a separately grouped worker.
     /// A missing process observation is treated as busy.
     pub fn agent_has_work(&self, id: ProcessId) -> bool {
-        let tree = self.register.0.lock_ignoring_poison().agent_trees.get(&id).cloned();
+        let tree = self.register.0.locked().agent_trees.get(&id).cloned();
         tree.is_none_or(|tree| tree.lock_ignoring_poison().has_work())
     }
 
     /// Whether shutdown has processes to clean up, including descendants whose leader exited.
     pub fn has_managed_processes(&self) -> bool {
-        let register = self.register.0.lock_ignoring_poison();
+        let register = self.register.0.locked();
         !register.entries.is_empty() || !register.agent_trees.is_empty()
     }
 
     /// Ends every process as `stop` does and returns once all are gone or `grace` has passed three times.
     pub fn shutdown(&self, grace: Duration) {
         let ids: HashSet<_> = {
-            let register = self.register.0.lock_ignoring_poison();
+            let register = self.register.0.locked();
             register
                 .entries
                 .keys()
@@ -380,7 +375,7 @@ impl Supervisor {
         let mut groups = vec![];
         let trees: Vec<_> = {
             let (lock, _) = &*self.register;
-            let mut register = lock.lock_ignoring_poison();
+            let mut register = lock.locked();
             for id in ids {
                 if let Some(entry) = register.entries.get_mut(id) {
                     groups.extend(libc::pid_t::try_from(entry.info.pid).ok());
@@ -418,7 +413,7 @@ impl Supervisor {
 
     fn origin(&self, id: ProcessId) -> Option<Origin> {
         let (lock, _) = &*self.register;
-        lock.lock_ignoring_poison().entries.get(&id).map(|e| e.info.origin)
+        lock.locked().entries.get(&id).map(|e| e.info.origin)
     }
 
     /// Whether all of `ids` ended and nothing is left in `groups` within `timeout`.
@@ -432,7 +427,7 @@ impl Supervisor {
         let (lock, _) = &*self.register;
         let watched = || {
             let registered: Vec<i32> = {
-                let register = lock.lock_ignoring_poison();
+                let register = lock.locked();
                 ids.iter()
                     .filter_map(|id| register.entries.get(id))
                     .filter(|e| e.info.origin == Origin::Registered)
@@ -456,7 +451,7 @@ impl Supervisor {
         let gone = || {
             self.prune_registered();
             let removed = {
-                let register = lock.lock_ignoring_poison();
+                let register = lock.locked();
                 ids.iter().all(|id| !register.entries.contains_key(id))
             };
             removed
@@ -474,7 +469,7 @@ impl Supervisor {
     fn prune_registered(&self) {
         let (lock, changed) = &*self.register;
         let gone: Vec<ProcessId> = {
-            let mut register = lock.lock_ignoring_poison();
+            let mut register = lock.locked();
             let gone: Vec<ProcessId> = register
                 .entries
                 .values()
@@ -504,7 +499,7 @@ impl Supervisor {
             None
         };
         let (lock, _) = &*self.register;
-        let mut register = lock.lock_ignoring_poison();
+        let mut register = lock.locked();
         register.next += 1;
         let info = ProcessInfo {
             id: ProcessId(register.next),
@@ -543,7 +538,7 @@ impl Supervisor {
             while let Some(register) = register.upgrade() {
                 let agents: Vec<u32> = register
                     .0
-                    .lock_ignoring_poison()
+                    .locked()
                     .entries
                     .values()
                     .filter(|e| e.info.kind == Kind::Agent)
@@ -551,7 +546,7 @@ impl Supervisor {
                     .collect();
                 let trees: Vec<_> = register
                     .0
-                    .lock_ignoring_poison()
+                    .locked()
                     .agent_trees
                     .iter()
                     .map(|(&id, tree)| (id, tree.clone()))
@@ -565,7 +560,7 @@ impl Supervisor {
                     })
                     .collect();
                 if !gone.is_empty() {
-                    let mut state = register.0.lock_ignoring_poison();
+                    let mut state = register.0.locked();
                     for id in gone {
                         state.agent_trees.remove(&id);
                     }
@@ -593,7 +588,7 @@ impl Supervisor {
             }
         }
         let (lock, changed) = &*self.register;
-        let mut register = lock.lock_ignoring_poison();
+        let mut register = lock.locked();
         register.entries.remove(&id);
         register.awaited.remove(&id);
         drop(register);
@@ -603,7 +598,7 @@ impl Supervisor {
     fn remove(&self, id: ProcessId, ending: Ending) {
         let (lock, changed) = &*self.register;
         let removed = {
-            let mut register = lock.lock_ignoring_poison();
+            let mut register = lock.locked();
             let removed = register.entries.remove(&id).is_some();
             if removed {
                 if register.ended.len() == ENDINGS_KEPT {
@@ -625,7 +620,7 @@ impl Supervisor {
     fn announce(&self, event: &Event) {
         let (lock, _) = &*self.register;
         let listeners: Vec<Listener> = lock
-            .lock_ignoring_poison()
+            .locked()
             .listeners
             .iter()
             .map(|(_, listener)| listener.clone())
@@ -663,6 +658,7 @@ mod tests {
 
     use super::*;
     use ide_core::system::{exists, group_exists};
+    use ide_core::testing::eventually;
 
     const GRACE: Duration = Duration::from_secs(2);
 
@@ -707,10 +703,9 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "exit 5"]);
         let spawned = supervisor.spawn(command, Kind::Tool, "sh").unwrap();
-        let deadline = Instant::now() + GRACE;
-        while heard.lock_ignoring_poison().len() < 2 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        eventually(GRACE, "the start and the end were heard", || {
+            heard.lock_ignoring_poison().len() >= 2
+        });
         let heard = heard.lock_ignoring_poison();
         assert!(
             matches!(
@@ -735,7 +730,7 @@ mod tests {
         assert_eq!(supervisor.wait(spawned.id, GRACE), Some(Ending::Code(0)));
         let heard: Vec<Event> = std::iter::from_fn(|| rx.recv_timeout(Duration::from_millis(200)).ok()).collect();
         assert_eq!(heard.len(), 2, "only the kept listener heard the start and the end");
-        assert_eq!(supervisor.register.0.lock_ignoring_poison().listeners.len(), 1);
+        assert_eq!(supervisor.register.0.locked().listeners.len(), 1);
     }
 
     #[test]
@@ -744,10 +739,9 @@ mod tests {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "exit 5"]);
         let awaited = supervisor.spawn_awaited(command, Kind::Git, "git").unwrap();
-        let deadline = Instant::now() + GRACE;
-        while supervisor.running().iter().any(|p| p.id == awaited.id) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        eventually(GRACE, "the awaited process ended", || {
+            !supervisor.running().iter().any(|p| p.id == awaited.id)
+        });
         let mut last = None;
         for _ in 0..ENDINGS_KEPT + 10 {
             let id = supervisor.spawn(sleeper(0), Kind::Tool, "sleep").unwrap().id;
@@ -756,7 +750,7 @@ mod tests {
         }
         assert!(supervisor.wait(last.unwrap(), Duration::ZERO).is_some());
         assert_eq!(supervisor.wait(awaited.id, GRACE), Some(Ending::Code(5)));
-        assert!(supervisor.register.0.lock_ignoring_poison().kept.is_empty());
+        assert!(supervisor.register.0.locked().kept.is_empty());
         assert_eq!(
             supervisor.wait(awaited.id, Duration::ZERO),
             Some(Ending::Unknown),
@@ -769,11 +763,8 @@ mod tests {
         let supervisor = Supervisor::new();
         let awaited = supervisor.spawn_awaited(sleeper(0), Kind::Git, "git").unwrap();
         supervisor.release(awaited.id);
-        let deadline = Instant::now() + GRACE;
-        while !supervisor.running().is_empty() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let register = supervisor.register.0.lock_ignoring_poison();
+        eventually(GRACE, "the released process ended", || supervisor.running().is_empty());
+        let register = supervisor.register.0.locked();
         assert!(register.kept.is_empty() && register.awaited.is_empty());
     }
 
@@ -800,11 +791,7 @@ mod tests {
         let grandchild: u32 = line.trim().parse().unwrap();
         assert!(exists(grandchild));
         supervisor.stop(spawned.id, GRACE);
-        let deadline = Instant::now() + GRACE * 3;
-        while exists(grandchild) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!exists(grandchild), "the grandchild survived");
+        eventually(GRACE * 3, "the grandchild survived", || !exists(grandchild));
     }
 
     #[test]
@@ -844,14 +831,6 @@ mod tests {
         (spawned, line.trim().parse().unwrap())
     }
 
-    fn gone_within(pid: u32, timeout: Duration) -> bool {
-        let deadline = Instant::now() + timeout;
-        while exists(pid) && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        !exists(pid)
-    }
-
     #[test]
     fn a_member_outliving_a_leader_that_ended_gracefully_is_ended_too() {
         let supervisor = Supervisor::new();
@@ -864,7 +843,7 @@ mod tests {
             matches!(supervisor.wait(spawned.id, Duration::ZERO), Some(Ending::Code(_))),
             "the leader ended by itself"
         );
-        assert!(gone_within(member, GRACE), "the member outlived its leader");
+        eventually(GRACE, "the member outlived its leader", || !exists(member));
     }
 
     #[test]
@@ -874,7 +853,7 @@ mod tests {
         let started = Instant::now();
         supervisor.shutdown(Duration::from_millis(300));
         assert!(supervisor.running().is_empty());
-        assert!(gone_within(member, GRACE), "the member survived SIGKILL");
+        eventually(GRACE, "the member survived SIGKILL", || !exists(member));
         assert!(started.elapsed() < Duration::from_secs(3));
         drop(spawned);
     }
@@ -911,9 +890,8 @@ mod tests {
         let stdin = Mutex::new(spawned.stdin);
         supervisor.on_stop(spawned.id, move || drop(stdin.lock_ignoring_poison().take()));
         supervisor.shutdown(Duration::from_millis(200));
-        let gone = gone_within(child, GRACE);
+        eventually(GRACE, "the child survived shutdown", || !exists(child));
         assert!(work, "a worker in an independent session prevents parking");
-        assert!(gone, "the child survived shutdown");
     }
 
     #[test]
@@ -934,7 +912,7 @@ mod tests {
         leader.wait().unwrap();
         supervisor.shutdown(Duration::from_millis(200));
         assert_eq!(supervisor.wait(id, Duration::ZERO), Some(Ending::Unknown));
-        assert!(gone_within(member, GRACE), "the member of a reaped leader survived");
+        eventually(GRACE, "the member of a reaped leader survived", || !exists(member));
     }
 
     #[test]
@@ -970,10 +948,8 @@ mod tests {
         let waiter = std::thread::spawn(move || child.wait());
         supervisor.stop(id, Duration::from_millis(200));
         waiter.join().unwrap().unwrap();
-        let deadline = Instant::now() + GRACE;
-        while !supervisor.running().is_empty() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(supervisor.running().is_empty());
+        eventually(GRACE, "the registered process is still listed", || {
+            supervisor.running().is_empty()
+        });
     }
 }

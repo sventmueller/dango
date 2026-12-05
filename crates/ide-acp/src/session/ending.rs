@@ -42,19 +42,24 @@ mod tests {
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
+    use ide_agent_core::testing;
     use ide_process::Supervisor;
     use ide_thread::{Thread, ThreadId};
 
-    use crate::{Event, Launch, Session};
+    use crate::{Launch, Session};
 
     #[test]
     fn a_panic_on_the_connection_s_thread_ends_the_session_and_stops_the_agent() {
         let dir = ide_core::testing::scratch("acp-connection-panic");
-        let script = dir.join("agent");
-        std::fs::write(&script, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let env = vec![("PATH".into(), "/usr/bin:/bin".into())];
-        let mut launch = Launch::new("stand-in", "Stand-in", script, Vec::new(), env, dir.to_path_buf());
+        let script = testing::sleeper(&dir, "agent");
+        let mut launch = Launch::new(
+            "stand-in",
+            "Stand-in",
+            script,
+            Vec::new(),
+            testing::env(&[]),
+            dir.to_path_buf(),
+        );
         launch.trusted = true;
         let supervisor = Supervisor::new();
         let (tx, rx) = channel();
@@ -63,9 +68,7 @@ mod tests {
         let shared = session.shared.clone();
         let end = || shared.core.end_after_panic(|| shared.finish(Ok(())));
         ide_core::panic::contain("acp test", || panic!("in the mapper"), end);
-        let ended = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
-            .any(|event| matches!(event, Event::Ended { .. }));
-        assert!(ended, "the tab hears the end");
+        assert!(testing::hears_end(&rx), "the tab hears the end");
         let stopped = supervisor.wait(shared.core.process(), Duration::from_secs(10));
         assert!(stopped.is_some(), "the agent is stopped and the supervisor forgets it");
     }

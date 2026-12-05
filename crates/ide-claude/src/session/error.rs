@@ -12,6 +12,7 @@ impl std::fmt::Display for SessionError {
             SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for an answer"),
             SessionError::Closed => f.write_str("the claude process has ended"),
             SessionError::Congested => f.write_str("the claude process does not read its input"),
+            SessionError::Control(error) => write!(f, "{error}"),
         }
     }
 }
@@ -27,6 +28,7 @@ impl ide_core::explain::Explain for SessionError {
             SessionError::UnknownRequest(_) => t("Diese Anfrage wartet nicht mehr auf eine Antwort.").to_string(),
             SessionError::Closed => t("Claude Code ist beendet.").to_string(),
             SessionError::Congested => t("Claude Code liest seine Eingabe nicht mehr.").to_string(),
+            SessionError::Control(error) => error.explain(),
         }
     }
 }

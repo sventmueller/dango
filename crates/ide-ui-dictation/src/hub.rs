@@ -11,7 +11,9 @@ mod keys;
 mod microphone;
 mod models;
 #[cfg(feature = "selftest")]
-pub mod selftest;
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -287,16 +289,13 @@ pub fn launched() {
         &state,
         constant!(objc2_app_kit::NSApplicationWillTerminateNotification),
         None,
-        |_| will_terminate(),
+        |state, _| will_terminate(state),
     );
 }
 
 /// whisper.cpp fails in its exit-time destructors while a model is loaded; what lowspeak's own app does on quit.
-fn will_terminate() {
-    let released = with_hub(&state(), |hub| {
-        hub.dictation.as_ref().is_none_or(|d| d.shutdown(SHUTDOWN))
-    })
-    .unwrap_or(true);
+fn will_terminate(state: &State) {
+    let released = with_hub(state, |hub| hub.dictation.as_ref().is_none_or(|d| d.shutdown(SHUTDOWN))).unwrap_or(true);
     lowspeak::util::filelog::flush_all();
     if !released {
         // SAFETY: Everything the app keeps is written by now; skipping the remaining exit handlers is the point.

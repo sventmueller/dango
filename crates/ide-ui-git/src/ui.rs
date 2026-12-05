@@ -5,11 +5,11 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBezelStyle, NSBorderType, NSBox, NSBoxType, NSButton, NSColor, NSControlSize, NSFont,
-    NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSMenu, NSPopUpButton,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSStackView, NSStackViewDistribution,
-    NSStackViewGravity, NSTextAlignment, NSTextField, NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
+    NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode, NSPopUpButton, NSProgressIndicator,
+    NSProgressIndicatorStyle, NSScrollView, NSStackView, NSStackViewDistribution, NSStackViewGravity, NSTextField,
+    NSTitlePosition, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use splat_i18n::t;
 
 use super::commit_field::CommitTextView;
@@ -19,7 +19,10 @@ use super::rows::GitOutlineView;
 use super::text::Problem;
 use ide_ui_common::panel::{header_button, header_row};
 use ide_ui_common::ui_size::{self, Aspect};
-use ide_ui_common::util::{activate, borderless_button, label, ns, pin_edges, pin_sides, set_action, symbol};
+use ide_ui_common::util::{
+    activate, borderless_button, context_menu, label, ns, pin_edges, pin_sides, set_action, set_double_action,
+    set_outline_source,
+};
 
 /// How far the panel's content keeps from the sidebar's edges: as far as the panel's title.
 pub(super) const MARGIN: f64 = 8.0;
@@ -194,7 +197,21 @@ impl Ui {
                 Some((t("Erneut versuchen"), sel!(ideGitRetry:))),
             ),
         };
-        let state = empty_state(mtm, panel, symbol_name, title, detail, button);
+        let state = ide_ui_common::panel::empty_state(
+            mtm,
+            ide_ui_common::panel::EmptyState {
+                symbol: symbol_name,
+                title,
+                detail,
+                width: crate::host::style().explanation_width,
+                semibold: false,
+                button: button.map(|(title, action)| ide_ui_common::panel::EmptyButton::Push {
+                    title,
+                    target: panel,
+                    action,
+                }),
+            },
+        );
         self.empty.addSubview(&state);
         state.setTranslatesAutoresizingMaskIntoConstraints(false);
         let raised = state
@@ -651,75 +668,9 @@ fn outline(mtm: MainThreadMarker, panel: &GitPanel) -> (Retained<NSScrollView>, 
     // Without a gap between rows the graph's lines run on from one commit to the next.
     view.setIntercellSpacing(NSSize::new(3.0, 0.0));
     view.setAllowsMultipleSelection(true);
-    // SAFETY: The outline view holds its data source and delegate weakly; the panel registry keeps the panel alive.
-    unsafe {
-        view.setDataSource(Some(ProtocolObject::from_ref(panel)));
-        view.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    }
+    set_outline_source(&view, panel);
     set_action(&view, panel, sel!(ideGitRowClicked:));
-    assert!(objc2_foundation::NSObjectProtocol::respondsToSelector(
-        panel,
-        sel!(ideGitRowDoubleClicked:)
-    ));
-    // SAFETY: The panel answers the double action with a method that takes the sender, checked above.
-    unsafe { view.setDoubleAction(Some(sel!(ideGitRowDoubleClicked:))) };
-    let menu = NSMenu::new(mtm);
-    menu.setDelegate(Some(ProtocolObject::from_ref(panel)));
-    // SAFETY: The view keeps the menu; its delegate, the panel, outlives the view through the registry.
-    unsafe { view.setMenu(Some(&menu)) };
+    set_double_action(&view, panel, sel!(ideGitRowDoubleClicked:));
+    context_menu(mtm, &view, panel);
     (scroll, view)
-}
-
-/// A symbol, a title, a line of explanation and maybe a button that sends `action` to the panel.
-pub fn empty_state(
-    mtm: MainThreadMarker,
-    panel: &objc2::runtime::AnyObject,
-    symbol_name: &str,
-    title: &str,
-    detail: &str,
-    button: Option<(&str, Sel)>,
-) -> Retained<NSStackView> {
-    let stack = NSStackView::new(mtm);
-    stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(NSLayoutAttribute::CenterX);
-    ui_size::follow_spacing(&stack, ide_ui_common::style::space::M);
-    stack.setEdgeInsets(NSEdgeInsets {
-        top: 0.0,
-        left: 0.0,
-        bottom: 0.0,
-        right: 0.0,
-    });
-    if let Some(image) = symbol(symbol_name, title) {
-        let view = NSImageView::imageViewWithImage(&image, mtm);
-        ui_size::keep(&*view, Aspect::Symbol, |view| {
-            view.setSymbolConfiguration(Some(
-                &objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(
-                    ui_size::scaled(28.0),
-                    ide_ui_common::constant!(objc2_app_kit::NSFontWeightLight),
-                ),
-            ));
-        });
-        view.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
-        stack.addArrangedSubview(&view);
-    }
-    let heading = label(mtm, title);
-    ui_size::set_font(&heading, &NSFont::boldSystemFontOfSize(ide_ui_common::style::HEADING));
-    heading.setAlignment(NSTextAlignment::Center);
-    stack.addArrangedSubview(&heading);
-    let explanation = NSTextField::wrappingLabelWithString(&ns(detail), mtm);
-    ui_size::set_system_font(&explanation, ide_ui_common::style::BODY);
-    explanation.setTextColor(Some(&NSColor::secondaryLabelColor()));
-    explanation.setAlignment(NSTextAlignment::Center);
-    explanation.setPreferredMaxLayoutWidth(crate::host::style().explanation_width);
-    stack.addArrangedSubview(&explanation);
-    if let Some((title, action)) = button {
-        // SAFETY: Without a target and an action the button sends nothing until `set_action` gives it both.
-        let button = unsafe { NSButton::buttonWithTitle_target_action(&ns(title), None, None, mtm) };
-        set_action(&button, panel, action);
-        button.setBezelStyle(NSBezelStyle::Push);
-        ui_size::follow_control_size(&button, NSControlSize::Regular);
-        ui_size::set_system_font(&button, NSFont::systemFontSize());
-        stack.addArrangedSubview(&button);
-    }
-    stack
 }

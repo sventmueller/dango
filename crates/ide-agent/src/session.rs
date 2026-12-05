@@ -2,7 +2,7 @@
 //! of its own while the user waits, approves or cancels. It is driven like an ACP session, so the AI tab can show
 //! both alike.
 
-use ide_core::LockIgnoringPoison;
+use ide_core::LockRepairing;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -157,7 +157,8 @@ pub(crate) struct Shared {
 
 impl Shared {
     pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock_ignoring_poison()
+        self.state
+            .lock_repairing("own agent session", |state| state.thread.repair())
     }
 
     /// Applies `updates` to the thread and tells the UI what changed.

@@ -2,7 +2,7 @@
 //! the loader itself, the output after a load waits for it, and once the load is finished or abandoned the screen and
 //! the answers are what loading while parsing gives.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use std::sync::Arc;
 

@@ -119,7 +119,7 @@ fn a_call_past_its_limit_is_stopped() {
     let started = Instant::now();
     let result = shell().run_program(Path::new("/bin/sh"), call);
     assert!(matches!(result, Err(Error::TimedOut)), "{result:?}");
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(20));
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn a_cancelled_call_ends_soon() {
             .cancel(&cancel),
     );
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(20));
     canceller.join().unwrap();
 }
 

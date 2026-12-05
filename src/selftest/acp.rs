@@ -12,7 +12,7 @@ use objc2_app_kit::{NSAlertFirstButtonReturn, NSAppearanceNameAqua, NSAppearance
 use ide_ui_agent::AgentKey;
 use splat_i18n::t;
 
-use super::agent::{appearance, controller_of, picture, tab_of, view_picture};
+use super::agent::{appearance, controller_of, picture, tab_of, view_picture, when_drawn};
 use super::{check, finish, give_up, give_up_saying, helpers};
 use crate::util::constant;
 use crate::window::Panel;
@@ -40,9 +40,6 @@ fn test_launch(scenario: &str, root: &PathBuf) -> Option<ide_acp::Launch> {
         root,
     ))
 }
-
-/// A moment for the timeline to lay out and draw what changed before a picture, which shows no state to wait for.
-const SETTLE: Duration = Duration::from_millis(300);
 
 /// Calls `then` once `ready` holds; after `limit` it fails `what` and ends the scenario.
 fn wait(what: &'static str, limit: Duration, ready: impl Fn() -> bool + 'static, then: impl FnOnce() + 'static) {
@@ -155,7 +152,7 @@ fn permission(root: PathBuf, key: AgentKey) {
         asked.options.len() == 3 && asked.tool_name == "ls -la",
         format!("{:?} for {}", asked.options, asked.tool_name),
     );
-    helpers::after(SETTLE, move || {
+    when_drawn(root, move |root| {
         let (Some(controller), Some(tab)) = (controller_of(&root), tab_of(key)) else {
             return give_up(NAME, "the folder's window and the AI tab are open");
         };
@@ -213,13 +210,13 @@ fn done(root: PathBuf, key: AgentKey) {
         activity.join(" | "),
     );
     tab.timeline().scroll_to_end();
-    helpers::after(SETTLE, move || {
+    when_drawn(root, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
         picture(&controller, "acp-done");
         appearance(&controller, constant!(NSAppearanceNameDarkAqua));
-        helpers::after(SETTLE, move || {
+        when_drawn(root, move |root| {
             let Some(controller) = controller_of(&root) else {
                 return give_up(NAME, "the folder's window is open");
             };
@@ -412,13 +409,13 @@ fn panel(root: PathBuf) {
             && offered.last().map(String::as_str) == Some(t("Agenten verwalten …")),
         offered.join(" | "),
     );
-    helpers::after(SETTLE, move || {
+    when_drawn(root, move |root| {
         let Some(controller) = controller_of(&root) else {
             return give_up(NAME, "the folder's window is open");
         };
         picture(&controller, "acp-panel");
-        crate::settings::show_agents(MainThreadMarker::from(&*controller));
-        let lines = crate::settings::agents_lines();
+        ide_ui_settings::selftest::show_agents(MainThreadMarker::from(&*controller));
+        let lines = ide_ui_settings::selftest::agents_lines();
         check(
             "the settings list every offered agent's state, not Gemini any more, and the loaded registry",
             lines.iter().any(|l| l.starts_with("Codex Bereit"))
@@ -428,7 +425,7 @@ fn panel(root: PathBuf) {
             lines.join(" | "),
         );
         helpers::wait_until(
-            || crate::settings::window().is_some_and(|w| w.isVisible()),
+            || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
             move |_| registry(root),
         );
     });
@@ -436,10 +433,10 @@ fn panel(root: PathBuf) {
 
 /// The registry's window from the settings' Agents tab, then the settings close.
 fn registry(root: PathBuf) {
-    if let Some(window) = crate::settings::window() {
+    if let Some(window) = ide_ui_settings::selftest::window() {
         super::snapshot(&window, "acp-agents");
     }
-    let window = crate::settings::open_register();
+    let window = ide_ui_settings::selftest::open_register();
     let listed = window.as_ref().map_or(0, |(_, ids)| ids.len());
     check(
         "the registry window lists every entry",
@@ -447,15 +444,15 @@ fn registry(root: PathBuf) {
         format!("{listed}"),
     );
     helpers::wait_until(
-        || crate::settings::register_window().is_some_and(|(w, _)| w.isVisible()),
+        || ide_ui_settings::selftest::register_window().is_some_and(|(w, _)| w.isVisible()),
         move |_| {
-            if let Some((window, _)) = crate::settings::register_window()
+            if let Some((window, _)) = ide_ui_settings::selftest::register_window()
                 && let Some(view) = window.contentView()
             {
                 view_picture(&view, "acp-register");
                 window.orderOut(None);
             }
-            if let Some(window) = crate::settings::window() {
+            if let Some(window) = ide_ui_settings::selftest::window() {
                 window.orderOut(None);
             }
             if let Some(controller) = controller_of(&root) {
@@ -581,7 +578,7 @@ fn missing(root: PathBuf) {
                 sandbox.contains("keine Sandbox"),
                 sandbox,
             );
-            helpers::after(SETTLE, move || {
+            when_drawn(root, move |root| {
                 let Some(controller) = controller_of(&root) else {
                     return give_up(NAME, "the folder's window is open");
                 };

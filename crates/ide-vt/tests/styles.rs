@@ -1,7 +1,7 @@
 //! Styles in the history (E4): its pages keep tables of their own, so a history of more colours than the screens'
 //! table can number keeps every colour, also across a resize that rewraps lines between screen and history.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 use ide_vt::color::Color;
 use ide_vt::{Size, Terminal};

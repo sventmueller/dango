@@ -1,7 +1,7 @@
 //! The agent's turn against a stub provider in a scratch project: tools that read, edit and run, the approvals the
 //! policy asks for, the sandbox, retries, cancelling and resuming a stored thread.
 
-#![allow(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
 
 mod common;
 
@@ -488,11 +488,9 @@ fn cancelling_while_a_fetched_page_is_silent_ends_the_fetch_at_once() {
     .unwrap();
     let run = start(config(&stub, &project, Approval::All, false, None));
     send(&run, "Read the page");
-    let asked = std::time::Instant::now() + Duration::from_secs(20);
-    while page.seen().is_empty() {
-        assert!(std::time::Instant::now() < asked, "the page was never fetched");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    ide_core::testing::eventually(Duration::from_secs(20), "the page was never fetched", || {
+        !page.seen().is_empty()
+    });
     let cancelled = std::time::Instant::now();
     run.session.cancel();
     let thread = idle(&run);

@@ -13,10 +13,10 @@ workspace = true
 [dependencies]
 ide-core.workspace = true
 ide-factory.workspace = true
+ide-leitstand.workspace = true
 ide-git.workspace = true
 ide-product.workspace = true
 ide-thread.workspace = true
-ide-ui-agent.workspace = true
 ide-ui-git.workspace = true
 ide-ui-common.workspace = true
 splat-i18n.workspace = true
@@ -25,9 +25,7 @@ objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true
 objc2-foundation.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 libc.workspace = true
-toml_edit = "0.25.21"
 ide-workspace-hack.workspace = true
 
 [features]

@@ -17,7 +17,7 @@ use super::helpers::{self, answer_alert, wait_until, wait_within, when_alert_sho
 use super::{check, finish};
 
 const SCENARIO: &str = "export";
-/// How long the renderer may take to deliver the formula of a cancelled export, which must then write nothing.
+/// How long a cancelled export is watched for writing its file once the renderer delivers the formula late.
 const LATE_FORMULA: Duration = Duration::from_secs(3);
 
 const TEXT: &str = "# Formeln\n\n$$x^2 + y^2$$\n\nInline $a_1$ im Satz.\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n\
@@ -223,15 +223,20 @@ fn cancelled(root: PathBuf, out: PathBuf) {
     let ending = Arc::clone(&outcome);
     let ended = move || ending.lock_ignoring_poison().is_some();
     wait_until(ended, move |_| {
-        helpers::after(LATE_FORMULA, move || {
-            let ended = outcome.lock_ignoring_poison().clone();
-            check(
-                "an export cancelled while its formula is drawn ends as cancelled and writes no file",
-                ended == Some(Outcome::Cancelled) && !path.exists(),
-                format!("{ended:?}, file {}", path.exists()),
-            );
-            save_panel(root);
-        })
+        let unwritten = path.clone();
+        helpers::stays(
+            LATE_FORMULA,
+            move || !unwritten.exists(),
+            move |unwritten| {
+                let ended = outcome.lock_ignoring_poison().clone();
+                check(
+                    "an export cancelled while its formula is drawn ends as cancelled and writes no file",
+                    ended == Some(Outcome::Cancelled) && unwritten,
+                    format!("{ended:?}, file {}", path.exists()),
+                );
+                save_panel(root);
+            },
+        )
     });
 }
 

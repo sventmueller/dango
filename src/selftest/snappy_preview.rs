@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSRange;
 
 use super::snappy::measure;
-use super::snappy_recolor::{delete, no_longer};
+use super::snappy_recolor::{delete, no_longer, quiet};
 use super::snappy_recolor_markdown::markdown;
 use super::{check, finish, give_up, helpers};
 use crate::editor::{self, EditorTextView};
@@ -24,9 +24,6 @@ const LINES_PER_SECTION: usize = 5;
 /// The line of a section with the paragraph typed into.
 const TEXT_LINE: usize = 2;
 const LAST_SECTION: &str = "Section 1999";
-const SETTLE: Duration = Duration::from_millis(1500);
-/// How long the work typing starts may go on, the preview's pause before it lays the text out included.
-const KEYSTROKE: Duration = Duration::from_millis(800);
 /// How long the first layout of 10 000 lines may take on a busy Mac.
 const SHOWN_WITHIN: Duration = Duration::from_secs(30);
 
@@ -136,7 +133,7 @@ pub(crate) fn run() {
                     check("the preview that opens with the file shows all of it", shown, "");
                     let closed = big().is_some_and(|view| crate::preview::close_beside(&view, false));
                     check("the preview closes for typing without it", closed, "");
-                    helpers::after(SETTLE, || {
+                    quiet(big, || {
                         plain(Typing::Word, |word| {
                             plain(Typing::Lines, move |lines| reopen(Plain { word, lines }));
                         });
@@ -154,12 +151,12 @@ fn plain(typing: Typing, then: impl FnOnce(Duration) + 'static) {
     };
     measure();
     let typed = insert(&view, typing);
-    helpers::after(KEYSTROKE, move || {
+    quiet(big, move || {
         let took = stall::take_worst();
         if let (Some(view), Some(typed)) = (big(), typed) {
             delete(&view, typed);
         }
-        helpers::after(SETTLE, move || then(took));
+        quiet(big, move || then(took));
     });
 }
 
@@ -173,7 +170,7 @@ fn reopen(plain: Plain) {
         || seen::shows(&path(), LAST_SECTION),
         move |shown| {
             check("the preview opens again and shows all of the file", shown, "");
-            helpers::after(SETTLE, move || {
+            quiet(big, move || {
                 typed_into(
                     Typing::Word,
                     plain,
@@ -193,9 +190,15 @@ fn scroll_to_middle(plain: Plain) {
     let middle = view.line_start(view.document().text().line_count() / 2).unwrap_or(0);
     view.scrollRangeToVisible(NSRange::new(middle, 0));
     view.displayIfNeeded();
-    helpers::after(SETTLE, move || {
+    quiet(big, move || {
         seen::settle(&path());
-        helpers::after(SETTLE, move || type_in_middle(plain));
+        let in_middle = || {
+            seen::top_line(&path())
+                .as_deref()
+                .and_then(section)
+                .is_some_and(|n| (900..1100).contains(&n))
+        };
+        helpers::wait_until(in_middle, move |_| quiet(big, move || type_in_middle(plain)));
     });
 }
 
@@ -268,7 +271,7 @@ fn typed_into(typing: Typing, plain: Plain, name: &'static str, then: impl FnOnc
         SHOWN_WITHIN,
         move || seen::shows(&path(), typing.shown()),
         move |shown| {
-            helpers::after(KEYSTROKE, move || {
+            quiet(big, move || {
                 no_longer(name, shown, plain.of(typing));
                 if let (Some(view), Some(typed)) = (big(), typed) {
                     delete(&view, typed);
@@ -278,7 +281,7 @@ fn typed_into(typing: Typing, plain: Plain, name: &'static str, then: impl FnOnc
                     move || !seen::shows(&path(), typing.shown()),
                     move |gone| {
                         check("the preview no longer shows the typing once it is deleted", gone, "");
-                        helpers::after(SETTLE, move || then(plain));
+                        quiet(big, move || then(plain));
                     },
                 );
             });

@@ -15,7 +15,7 @@ use crate::util::guarded;
 
 /// Starts the key monitor of the app with `cx`; once.
 pub(crate) fn watch(cx: &AppContext) {
-    let back = cx.leitstand().back();
+    let back = cx.back();
     let block = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         guarded(event.as_ptr(), || {
             // SAFETY: AppKit passes a live event for the call.

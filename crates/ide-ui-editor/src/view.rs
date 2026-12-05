@@ -286,15 +286,15 @@ define_class!(
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
             let answer = self.guarded(None, || {
-                let cx = crate::state();
-                crate::whitespace::validate(item)
-                    .or_else(|| crate::minimap::validate(&cx, item))
-                    .or_else(|| crate::sticky::validate(&cx, item))
-                    .or_else(|| crate::line_diagnostics::validate(&cx, item))
-                    .or_else(|| crate::vim::validate(&cx, item))
+                let cx = self.cx();
+                crate::whitespace::validate(cx, item)
+                    .or_else(|| crate::minimap::validate(cx, item))
+                    .or_else(|| crate::sticky::validate(cx, item))
+                    .or_else(|| crate::line_diagnostics::validate(cx, item))
+                    .or_else(|| crate::vim::validate(cx, item))
                     .or_else(|| crate::saving::validate(item))
                     .or_else(|| crate::host::tools().validate(self, item))
-                    .or_else(|| crate::predict::validate(&cx, self, item))
+                    .or_else(|| crate::predict::validate(cx, self, item))
                     .or_else(|| crate::lsp::inlay::validate(self, item))
                     .or_else(|| crate::blame::validate(self, item))
                     .or_else(|| crate::markdown::validate(self, item))
@@ -310,10 +310,15 @@ define_class!(
 
         #[unsafe(method(scrollRangeToVisible:))]
         fn scroll_range_to_visible(&self, range: NSRange) {
-            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-            let () = unsafe { msg_send![super(self), scrollRangeToVisible: range] };
+            // AppKit's own lays out and keeps every paragraph up to the range, which in a large file is far more than
+            // the text itself (E235).
+            let large = self.guarded(false, || self.document().is_large());
+            if !large {
+                // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+                let () = unsafe { msg_send![super(self), scrollRangeToVisible: range] };
+            }
             self.guarded((), || {
-                if self.document().is_large() {
+                if large {
                     crate::place::reveal_far(self, range.location);
                 }
                 crate::sticky::keep_clear(self, range);
@@ -779,7 +784,7 @@ define_class!(
 
         #[unsafe(method(ideToggleVimMode:))]
         fn toggle_vim(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::vim::toggle);
+            self.guarded((), || crate::vim::toggle(self.cx()));
         }
 
         #[unsafe(method(ideVimClose))]
@@ -790,7 +795,7 @@ define_class!(
         #[cfg(feature = "lsp")]
         #[unsafe(method(ideToggleDiagnosticsAtLineEnd:))]
         fn toggle_line_diagnostics(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::line_diagnostics::toggle);
+            self.guarded((), || crate::line_diagnostics::toggle(self.cx()));
         }
 
         #[cfg(feature = "sticky")]
@@ -824,7 +829,7 @@ define_class!(
         #[cfg(feature = "sticky")]
         #[unsafe(method(ideToggleStickyScroll:))]
         fn toggle_sticky(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::sticky::toggle);
+            self.guarded((), || crate::sticky::toggle(self.cx()));
         }
 
         #[cfg(feature = "minimap")]
@@ -836,12 +841,12 @@ define_class!(
         #[cfg(feature = "minimap")]
         #[unsafe(method(ideToggleMinimap:))]
         fn toggle_minimap(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::minimap::toggle);
+            self.guarded((), || crate::minimap::toggle(self.cx()));
         }
 
         #[unsafe(method(ideToggleWhitespace:))]
         fn toggle_whitespace(&self, _sender: Option<&AnyObject>) {
-            self.guarded((), crate::whitespace::toggle);
+            self.guarded((), || crate::whitespace::toggle(self.cx()));
         }
     }
 );

@@ -28,13 +28,13 @@ pub(crate) fn location() -> Option<Retained<NSURL>> {
 
 /// Opens the file at `path` in Splat, after an editor that has it open saved what it holds; a document that does
 /// not save stays here.
-pub(crate) fn open(path: &Path) {
+pub(crate) fn open(cx: &std::rc::Rc<crate::State>, path: &Path) {
     if location().is_none() {
         return;
     }
     let kept = path.to_path_buf();
     saved(
-        &crate::state(),
+        cx,
         path,
         Box::new(move |all| {
             if all {
@@ -115,7 +115,7 @@ define_class!(
                     .and_then(|object| object.downcast::<NSString>().ok())
                     .map(|path| PathBuf::from(path.to_string()));
                 if let Some(path) = path {
-                    open(&path);
+                    open(&crate::state(), &path);
                 }
             });
         }

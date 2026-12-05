@@ -1,10 +1,6 @@
 //! What the self-test reads from and does with the folder of a window, its tree, search and Open Quickly, kept out of
 //! the production code.
 
-#[allow(
-    unused_imports,
-    reason = "the parts moved here use only some of their module's names"
-)]
 use super::*;
 
 impl WindowController {

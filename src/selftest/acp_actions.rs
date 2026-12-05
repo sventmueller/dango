@@ -40,10 +40,6 @@ fn test_launch(root: &std::path::Path) -> Option<ide_acp::Launch> {
     ))
 }
 
-/// A moment for the timeline to lay out the cards it scrolled to, whose buttons a press needs; it shows no state to
-/// wait for.
-const SCROLL_SETTLE: Duration = Duration::from_millis(300);
-
 fn soon(what: &'static str, ready: impl Fn() -> bool + 'static, then: impl FnOnce() + 'static) {
     helpers::wait_within(Duration::from_secs(15), ready, move |ok| {
         if ok {
@@ -145,11 +141,8 @@ fn permission(root: PathBuf, key: AgentKey) {
                 return give_up(NAME, "the AI tab is open");
             };
             tab.timeline().scroll_to_end();
-            helpers::after(SCROLL_SETTLE, move || {
-                let Some(tab) = tab_of(key) else {
-                    return give_up(NAME, "the AI tab is open");
-                };
-                let pressed = tab.timeline().press_last("Immer erlauben", 0);
+            let press = move || tab_of(key).is_some_and(|t| t.timeline().press_last("Immer erlauben", 0));
+            helpers::wait_until(press, move |pressed| {
                 soon(
                     "the turn ends after the rule",
                     move || {

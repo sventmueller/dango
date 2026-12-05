@@ -125,11 +125,6 @@ pub(crate) fn remove(id: &ThreadId) {
     change(Change::Remove(id.clone()));
 }
 
-/// Whether the user bookmarked the thread `id`, as far as the bookmarks were read; they are read on first asking.
-pub fn is_bookmarked(id: &ThreadId) -> bool {
-    is_bookmarked_in(&crate::host::state(), id)
-}
-
 /// `is_bookmarked` with the bookmarks `state` keeps.
 pub(crate) fn is_bookmarked_in(state: &crate::State, id: &ThreadId) -> bool {
     let known = (state.agent_panels.store.bookmarks.borrow().as_ref()).map(|marks| marks.contains(id.as_str()));

@@ -1,7 +1,7 @@
 //! Restoring 30 clean file tabs and measuring the first edit, the first unopened tab switch and memory.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use ide_core::system::physical_footprint;
 use ide_process::Supervisor;
@@ -51,7 +51,7 @@ fn restore(controller: &WindowController, paths: &[PathBuf]) {
                 memory()
             ),
         );
-        helpers::after(Duration::ZERO, move || switch_to(window, other));
+        helpers::next_turn(move || switch_to(window, other));
     });
     if queued.is_err() {
         give_up(NAME, "the selected tab waits for its editor");
@@ -72,7 +72,7 @@ fn switch_to(window: ide_ui_common::workspace_host::WindowId, path: PathBuf) {
             true,
             format!("{} ms, {}", started.elapsed().as_millis(), memory()),
         );
-        helpers::after(Duration::ZERO, move || sample_input(window, edit));
+        helpers::next_turn(move || sample_input(window, edit));
     });
     if queued.is_err() {
         give_up(NAME, "the inactive tab still needs to load");

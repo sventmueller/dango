@@ -11,7 +11,7 @@ use ide_factory::station::Station;
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_common::workspace_host::{AgentStatus, TabDecor, TabId, TabKind, Tabs};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate,
@@ -251,13 +251,8 @@ impl BoardTab {
         let (sort, ascending) = self.ivars().view.borrow().sorting();
         let first = NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&ns(key_of(sort))), ascending);
         table.setSortDescriptors(&NSArray::from_retained_slice(&[first]));
-        // SAFETY: The table holds its data source, delegate and target weakly; the tab owns the table.
-        unsafe {
-            table.setDataSource(Some(ProtocolObject::from_ref(self)));
-            table.setDelegate(Some(ProtocolObject::from_ref(self)));
-            table.setTarget(Some(me));
-            table.setDoubleAction(Some(sel!(ideFactoryOpenRow:)));
-        }
+        ide_ui_common::util::set_table_source(&table, self);
+        ide_ui_common::util::set_double_action(&table, me, sel!(ideFactoryOpenRow:));
         let scroll = objc2_app_kit::NSScrollView::new(mtm);
         scroll.setHasVerticalScroller(true);
         scroll.setDocumentView(Some(&table));
@@ -324,12 +319,10 @@ impl BoardTab {
         self.ivars().target.root()
     }
 
-    /// Its window.
     pub(crate) fn window(&self) -> ide_ui_common::workspace_host::Workspace {
         self.ivars().target.window()
     }
 
-    /// Its tab.
     pub(crate) fn tab(&self) -> Option<TabId> {
         self.ivars().tab.get()
     }

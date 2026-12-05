@@ -11,11 +11,11 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use block2::RcBlock;
-use ide_core::LockIgnoringPoison;
+use ide_core::{LockIgnoringPoison, LockRepairing};
 use ide_terminal::{FrameSink, FrameSource, Snapshot};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -129,6 +129,14 @@ struct Shared {
     link: Mutex<Option<Shareable<Retained<CADisplayLink>>>>,
 }
 
+impl Shared {
+    /// What the surface draws from; after a panic halfway through changing it, the next display frame draws anew.
+    fn inputs(&self) -> MutexGuard<'_, Inputs> {
+        self.inputs
+            .lock_repairing("terminal surface", |inputs| inputs.dirty = true)
+    }
+}
+
 impl FrameSink for Shared {
     fn frame_ready(&self) {
         wake(self.id);
@@ -215,7 +223,7 @@ impl Renderer {
 
     /// Draws `overlay` over the frames from now on.
     pub fn set_overlay(&self, overlay: OverlayState) {
-        let same = self.shared.inputs.lock_ignoring_poison().overlay == overlay;
+        let same = self.shared.inputs().overlay == overlay;
         if !same {
             self.change(|inputs| inputs.overlay = overlay);
         }
@@ -244,7 +252,7 @@ impl Renderer {
 
     fn change(&self, f: impl FnOnce(&mut Inputs)) {
         {
-            let mut inputs = self.shared.inputs.lock_ignoring_poison();
+            let mut inputs = self.shared.inputs();
             f(&mut inputs);
             inputs.dirty = true;
         }
@@ -254,7 +262,7 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
-        self.shared.inputs.lock_ignoring_poison().closed = true;
+        self.shared.inputs().closed = true;
         wake(self.shared.id);
     }
 }
@@ -451,7 +459,7 @@ impl Surface {
     /// the surface lives on.
     fn wake_now(&mut self) -> bool {
         {
-            let inputs = self.shared.inputs.lock_ignoring_poison();
+            let inputs = self.shared.inputs();
             if inputs.closed {
                 return false;
             }
@@ -480,7 +488,7 @@ impl Surface {
     /// Takes what changed and draws into a drawable `next` hands out if anything did; whether the surface lives on.
     fn update(&mut self, next: &dyn Fn() -> Option<Retained<ProtocolObject<dyn CAMetalDrawable>>>) -> bool {
         let dirty = {
-            let mut inputs = self.shared.inputs.lock_ignoring_poison();
+            let mut inputs = self.shared.inputs();
             if inputs.closed {
                 return false;
             }

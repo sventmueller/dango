@@ -50,7 +50,7 @@ pub(crate) fn run() {
             before: 0,
             slowest: (Duration::ZERO, Duration::ZERO, Duration::ZERO, 0),
         }));
-        helpers::after(TURN, move || prepare_case(bench));
+        helpers::next_turn(move || prepare_case(bench));
     });
 }
 
@@ -141,7 +141,7 @@ fn attributes(text: &NSAttributedString, index: usize) -> (Option<String>, Optio
     let link_key = constant!(NSLinkAttributeName);
     // SAFETY: The caller only visits valid UTF-16 positions; a null range pointer asks for no range.
     let font = unsafe { text.attribute_atIndex_effectiveRange(font_key, index, std::ptr::null_mut()) };
-    // SAFETY: As above.
+    // SAFETY: The caller only visits valid UTF-16 positions; a null range pointer asks for no range.
     let link = unsafe { text.attribute_atIndex_effectiveRange(link_key, index, std::ptr::null_mut()) };
     (
         font.and_then(|font| font.downcast::<NSFont>().ok())
@@ -201,9 +201,6 @@ struct Benchmark {
 /// The running benchmark, carried from step to step.
 type Bench = Rc<RefCell<Benchmark>>;
 
-/// A turn of the event loop between the steps of the benchmark, so that each update is timed on its own and drawing
-/// in between is not counted; there is no state to wait for.
-const TURN: Duration = Duration::from_millis(50);
 /// How long rendering and laying out a finished answer's card of up to about 100 KB may take; 106 KB took 106 ms when
 /// measured, and about 400 ms while its text was laid out twice.
 const CARD: Duration = Duration::from_millis(200);
@@ -242,7 +239,7 @@ fn prepare_case(bench: Bench) {
         .unwrap_or(0);
     append(&tab, &CHUNK.repeat(bytes.saturating_sub(current) / CHUNK.len()));
     tab.timeline().settle();
-    helpers::after(TURN, move || begin_samples(bench));
+    helpers::next_turn(move || begin_samples(bench));
 }
 
 fn begin_samples(bench: Bench) {
@@ -257,6 +254,7 @@ fn begin_samples(bench: Bench) {
         bench.view = Some(view);
         bench.before = tab.timeline().built();
     }
+    // The gap is a stream's pace between updates, part of what is measured, so no state ends it.
     helpers::after(SAMPLE_GAP, move || sample(bench));
 }
 
@@ -279,6 +277,7 @@ fn sample(bench: Bench) {
     if done {
         finish_samples(bench);
     } else {
+        // The gap is a stream's pace between updates, part of what is measured, so no state ends it.
         helpers::after(SAMPLE_GAP, move || sample(bench));
     }
 }
@@ -378,7 +377,7 @@ fn finish_samples(bench: Bench) {
         bench.case += 1;
         bench.case == 4
     };
-    helpers::after(TURN, move || {
+    helpers::next_turn(move || {
         if !done {
             return prepare_case(bench);
         }

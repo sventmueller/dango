@@ -123,7 +123,7 @@ fn opened(root: PathBuf) {
             let Some((hash, _)) = cx.leitstand().gates(&root) else {
                 return give_up(SCENARIO, "the folder has a factory");
             };
-            cx.leitstand().command(&cx, &root, Command::ConfirmGates(hash));
+            cx.leitstand().command(&*cx, &root, Command::ConfirmGates(hash));
             wait_for_window(&root.clone(), move |controller| match controller {
                 Some(controller) => dialog(root, &controller),
                 None => give_up(SCENARIO, "the folder opens in a window"),
@@ -239,7 +239,7 @@ fn start(root: PathBuf, controller: &Retained<WindowController>) {
         criteria: format!("- {CRITERION}\n"),
         ..NewOrder::default()
     };
-    let Some(id) = cx.leitstand().command(&cx, &root, Command::New(order)) else {
+    let Some(id) = cx.leitstand().command(&*cx, &root, Command::New(order)) else {
         return give_up(SCENARIO, "the order comes in");
     };
     let probe = (root.clone(), id.clone());
@@ -396,7 +396,7 @@ fn narrow_sidebar(controller: &WindowController) {
 /// "Weiter" overrules the objection; the builder's next turn asks a question, and the order waits for the answer.
 fn overrule(root: PathBuf, id: OrderId) {
     let cx = crate::context::app();
-    cx.leitstand().command(&cx, &root, Command::Continue(id.clone()));
+    cx.leitstand().command(&*cx, &root, Command::Continue(id.clone()));
     let probe = (root.clone(), id.clone());
     wait_within(
         STATIONS,
