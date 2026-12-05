@@ -28,6 +28,8 @@ impl Host for Owner {
     fn show(&self, workspace: WorkspaceId) {
         if let Some(target) = self.member(workspace) {
             super::show(&target);
+        } else if let Some(owner) = self.0.load() {
+            super::coming::ask(owner.context().workspaces(), workspace);
         }
     }
 

@@ -44,12 +44,27 @@ pub(super) fn run() {
     if std::env::var("IDE_SELFTEST_LAUNCH").as_deref() == Ok("quit") {
         set_up(folders, 0);
     } else {
-        let probe = folders.clone();
-        wait_until(
-            move || probe.iter().all(|folder| window_of(folder).is_some()),
-            move |_| came_back(folders),
-        );
+        let front = folders[1].clone();
+        wait_until(move || window_of(&front).is_some(), move |_| listed_at_once(folders));
     }
+}
+
+/// As soon as the workspace that shows is back, its panel lists every workspace, also those still to come back.
+fn listed_at_once(folders: [PathBuf; 4]) {
+    let rows = window_of(&folders[1])
+        .and_then(|b| b.workspaces_panel())
+        .map(|panel| panel.row_texts())
+        .unwrap_or_default();
+    check(
+        "the panel lists all workspaces at once, not one after the other as they come back",
+        rows.len() == 4,
+        format!("{rows:?}"),
+    );
+    let probe = folders.clone();
+    wait_until(
+        move || probe.iter().all(|folder| window_of(folder).is_some()),
+        move |_| came_back(folders),
+    );
 }
 
 /// Opens the folders one after the other, each joining the window as a workspace.
