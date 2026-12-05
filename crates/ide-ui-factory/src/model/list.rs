@@ -95,6 +95,10 @@ pub fn agent(agent: Option<&str>, model: Option<&str>) -> String {
 /// A line of the panel's list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
+    /// The heading of the drafts with how many there are (E219).
+    Drafts(usize),
+    /// A draft by its id and label.
+    Draft(String, String),
     /// The heading of a station with how many orders stand there.
     Station(Station, usize),
     /// An order.
@@ -105,6 +109,8 @@ impl Line {
     /// What tells the line apart from the others, so the list keeps it open and selected.
     pub fn key(&self) -> Key {
         match self {
+            Line::Drafts(_) => Key::Drafts,
+            Line::Draft(id, _) => Key::Draft(id.clone()),
             Line::Station(station, _) => Key::Station(*station),
             Line::Order(order) => Key::Order(order.id.clone()),
         }
@@ -124,6 +130,8 @@ impl Line {
     pub fn look(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         match self {
+            Line::Drafts(count) => count.hash(&mut hasher),
+            Line::Draft(id, label) => (id, label).hash(&mut hasher),
             Line::Station(station, count) => (station, count).hash(&mut hasher),
             Line::Order(order) => (&order.id, &order.title, order.tone, &order.agent, &order.said).hash(&mut hasher),
         }
@@ -134,6 +142,10 @@ impl Line {
 /// What a line stands for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Key {
+    /// The drafts' heading.
+    Drafts,
+    /// A draft by its id.
+    Draft(String),
     /// A station's heading.
     Station(Station),
     /// An order.
@@ -150,7 +162,16 @@ pub struct List {
 impl List {
     /// The list of `panel`: a heading per station that has orders, its orders below it.
     pub fn new(panel: &Panel) -> List {
+        List::with_drafts(panel, &[])
+    }
+
+    /// The list of `panel` below the heading of `drafts` and their lines, given as id and label, where there are any.
+    pub fn with_drafts(panel: &Panel, drafts: &[(String, String)]) -> List {
         let mut lines = Vec::new();
+        if !drafts.is_empty() {
+            lines.push(Line::Drafts(drafts.len()));
+            lines.extend(drafts.iter().map(|(id, label)| Line::Draft(id.clone(), label.clone())));
+        }
         for (station, rows) in panel.groups() {
             lines.push(Line::Station(*station, rows.len()));
             lines.extend(rows.iter().map(|row| Line::Order(OrderLine::of(row))));
@@ -184,7 +205,7 @@ impl List {
             .iter()
             .filter_map(|line| match line {
                 Line::Station(station, _) => Some(*station),
-                Line::Order(_) => None,
+                _ => None,
             })
             .collect()
     }
@@ -196,8 +217,9 @@ impl List {
         for line in &self.lines {
             match line {
                 Line::Station(s, _) => inside = *s == station,
+                Line::Drafts(_) => inside = false,
                 Line::Order(order) if inside => orders.push(order),
-                Line::Order(_) => {}
+                Line::Order(_) | Line::Draft(..) => {}
             }
         }
         orders
@@ -211,7 +233,18 @@ impl List {
         })
     }
 
-    /// Whether the folder has no order that is still open.
+    /// The drafts' lines, as id and label.
+    pub fn drafts(&self) -> Vec<(&str, &str)> {
+        self.lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Draft(id, label) => Some((id.as_str(), label.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether the folder has neither a draft nor an order that is still open.
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }
@@ -282,6 +315,22 @@ mod tests {
             panic!("the list has an order");
         };
         assert!(order.spoken().ends_with("9 min"), "{}", order.spoken());
+    }
+
+    #[test]
+    fn drafts_come_first_under_their_heading() {
+        let factory = super::super::testing::waiting();
+        let panel = Panel::new(&factory, factory.now());
+        let list = List::with_drafts(&panel, &[("d1".into(), "Test".into())]);
+        assert_eq!(list.lines()[0], Line::Drafts(1));
+        assert_eq!(list.lines()[1].key(), Key::Draft("d1".into()));
+        assert_eq!(list.drafts(), [("d1", "Test")]);
+        assert_eq!(list.stations(), List::new(&panel).stations());
+        assert!(
+            List::with_drafts(&Panel::default(), &[("d1".into(), "Test".into())])
+                .stations()
+                .is_empty()
+        );
     }
 
     #[test]

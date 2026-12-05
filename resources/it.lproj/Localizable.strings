@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Altri comandi";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Un blocco deselezionato viene scartato all’accettazione; il resto diventa un nuovo stato che verifiche e revisore controllano di nuovo.";
 "Neuer Auftrag" = "Nuovo ordine di lavoro";
-"Optionen" = "Opzioni";
 "Risikoklasse" = "Classe di rischio";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Percorsi consentiti, ad esempio src/export/** (facoltativo)";
 "Erlaubte Pfade" = "Percorsi consentiti";

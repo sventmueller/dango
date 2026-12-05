@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Perintah lainnya";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Hunk yang tidak dicentang dibuang saat penerimaan; sisanya menjadi keadaan baru yang diperiksa ulang oleh langkah pemeriksaan dan peninjau.";
 "Neuer Auftrag" = "Order Kerja Baru";
-"Optionen" = "Opsi";
 "Risikoklasse" = "Kelas risiko";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Path yang diizinkan, misalnya src/export/** (opsional)";
 "Erlaubte Pfade" = "Path yang diizinkan";

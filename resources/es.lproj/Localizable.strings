@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Más comandos";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Un fragmento desmarcado se descarta en la aceptación; el resto forma un nuevo estado que los controles y el revisor vuelven a comprobar.";
 "Neuer Auftrag" = "Nueva orden de trabajo";
-"Optionen" = "Opciones";
 "Risikoklasse" = "Clase de riesgo";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Rutas permitidas, como src/export/** (opcional)";
 "Erlaubte Pfade" = "Rutas permitidas";

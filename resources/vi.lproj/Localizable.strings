@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Lệnh khác";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Khối thay đổi bị bỏ chọn sẽ bị loại bỏ khi nghiệm thu; phần còn lại tạo thành một trạng thái mới để các bước kiểm tra và người xem xét kiểm tra lại.";
 "Neuer Auftrag" = "Phiếu công việc mới";
-"Optionen" = "Tùy chọn";
 "Risikoklasse" = "Mức rủi ro";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Đường dẫn được phép, ví dụ src/export/** (tùy chọn)";
 "Erlaubte Pfade" = "Đường dẫn được phép";

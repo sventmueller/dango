@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Другие команды";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Снятый фрагмент при приемке отбрасывается; из остальных получается новое состояние, которое шаги проверки и рецензент проверяют заново.";
 "Neuer Auftrag" = "Новый заказ";
-"Optionen" = "Параметры";
 "Risikoklasse" = "Класс риска";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Разрешенные пути, например src/export/** (необязательно)";
 "Erlaubte Pfade" = "Разрешенные пути";

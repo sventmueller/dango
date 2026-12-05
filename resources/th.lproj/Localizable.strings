@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "คำสั่งเพิ่มเติม";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "ส่วนที่เปลี่ยนแปลงที่ไม่ได้เลือกจะถูกละทิ้งเมื่อตรวจรับ ส่วนที่เหลือจะกลายเป็นสถานะใหม่ที่ขั้นตอนการตรวจสอบและผู้ตรวจทานจะตรวจอีกครั้ง";
 "Neuer Auftrag" = "ใบสั่งงานใหม่";
-"Optionen" = "ตัวเลือก";
 "Risikoklasse" = "ระดับความเสี่ยง";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "พาธที่อนุญาต เช่น src/export/** (ไม่บังคับ)";
 "Erlaubte Pfade" = "พาธที่อนุญาต";

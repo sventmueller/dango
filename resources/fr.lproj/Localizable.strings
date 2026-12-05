@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Autres commandes";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Un bloc désélectionné est abandonné lors de l’acceptation ; le reste forme un nouvel état, que les contrôles et le relecteur vérifient à nouveau.";
 "Neuer Auftrag" = "Nouvel ordre de travail";
-"Optionen" = "Options";
 "Risikoklasse" = "Classe de risque";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Chemins autorisés, comme src/export/** (facultatif)";
 "Erlaubte Pfade" = "Chemins autorisés";

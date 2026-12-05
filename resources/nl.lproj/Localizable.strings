@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Meer commando's";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Een niet-aangevinkte hunk wordt bij de acceptatie weggegooid; de rest vormt een nieuwe toestand die de controles en de reviewer opnieuw controleren.";
 "Neuer Auftrag" = "Nieuwe werkorder";
-"Optionen" = "Opties";
 "Risikoklasse" = "Risicoklasse";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Toegestane paden, zoals src/export/** (optioneel)";
 "Erlaubte Pfade" = "Toegestane paden";

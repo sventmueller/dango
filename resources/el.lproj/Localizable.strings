@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Περισσότερες εντολές";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "Ένα τμήμα που δεν είναι επιλεγμένο απορρίπτεται κατά την αποδοχή· από τα υπόλοιπα προκύπτει νέα κατάσταση, την οποία οι έλεγχοι και ο αξιολογητής ελέγχουν ξανά.";
 "Neuer Auftrag" = "Νέο δελτίο εργασίας";
-"Optionen" = "Επιλογές";
 "Risikoklasse" = "Κατηγορία κινδύνου";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Επιτρεπόμενες διαδρομές, π.χ. src/export/** (προαιρετικό)";
 "Erlaubte Pfade" = "Επιτρεπόμενες διαδρομές";

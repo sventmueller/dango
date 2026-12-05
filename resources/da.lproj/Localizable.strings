@@ -2008,7 +2008,6 @@
 "Weitere Befehle" = "Flere kommandoer";
 "Ein abgewählter Abschnitt wird bei der Abnahme verworfen; aus dem Rest entsteht ein neuer Stand, den Prüfschritte und Prüfer erneut prüfen." = "En fravalgt blok kasseres ved accepten; resten bliver til en ny tilstand, som kontrollerne og revieweren kontrollerer igen.";
 "Neuer Auftrag" = "Ny arbejdsordre";
-"Optionen" = "Valgmuligheder";
 "Risikoklasse" = "Risikoklasse";
 "Erlaubte Pfade, etwa src/export/** (freiwillig)" = "Tilladte stier, f.eks. src/export/** (valgfrit)";
 "Erlaubte Pfade" = "Tilladte stier";

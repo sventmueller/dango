@@ -30,7 +30,7 @@ mod setup;
 mod side;
 
 /// How wide the side column with course and options is.
-const SIDE: f64 = 280.0;
+const SIDE: f64 = 380.0;
 
 /// The key of the tab of the draft `id`, which the window finds it by and the layout keeps (E64).
 pub(crate) fn tab_key(id: &str) -> String {
@@ -119,6 +119,11 @@ define_class!(
                     self.changed();
                 }
             });
+        }
+
+        #[unsafe(method(ideFactoryDraftAttach:))]
+        fn attach_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.ui().description.attach());
         }
 
         #[unsafe(method(ideFactoryDraftSetupChanged:))]
@@ -227,12 +232,19 @@ impl DraftTab {
     fn build(&self, mtm: MainThreadMarker) -> DraftUi {
         let me: &AnyObject = self.as_ref();
         let title = crate::actions::line_field(mtm, "", t("Titel"));
-        title.setFont(Some(&ide_ui_common::style::bold(ide_ui_common::style::PAGE_HEADING)));
-        title.setBezeled(false);
-        title.setDrawsBackground(false);
+        title.setFont(Some(&ide_ui_common::style::bold(ide_ui_common::style::HEADING)));
         // SAFETY: The field holds its delegate weakly; the tab outlives its own views.
         unsafe { title.setDelegate(Some(ProtocolObject::from_ref(self))) };
         let description = field::Description::new(mtm, self);
+        let attach = ui::button(
+            mtm,
+            t("Dateien oder Bilder anhängen"),
+            me,
+            sel!(ideFactoryDraftAttach:),
+            0,
+        );
+        attach.setImage(ide_ui_common::util::symbol("paperclip", "").as_deref());
+        attach.setImagePosition(objc2_app_kit::NSCellImagePosition::ImageLeading);
         let criteria = ui::column(mtm, space::XS);
         let add = ui::button(mtm, "+", me, sel!(ideFactoryDraftAddCriterion:), 0);
         ide_ui_common::util::set_label(&add, Some(t("Kriterium hinzufügen")));
@@ -245,15 +257,24 @@ impl DraftTab {
             &*setup.column as &NSView,
             &title,
             description.view(),
+            &attach,
             &heading,
             &criteria,
         ] {
             main.addArrangedSubview(view);
         }
+        main.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
+        main.setCustomSpacing_afterView(space::S, description.view());
+        main.setCustomSpacing_afterView(space::GROUP, &attach);
         main.setCustomSpacing_afterView(space::XS, &heading);
+        description
+            .view()
+            .setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
+        main.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
         let side = side::Side::new(mtm, me, self.ivars().draft.borrow().issue());
         let columns = ui::row(mtm, space::GROUP);
         columns.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
+        columns.setDistribution(objc2_app_kit::NSStackViewDistribution::Fill);
         columns.setEdgeInsets(objc2_foundation::NSEdgeInsets {
             top: space::M,
             left: space::GROUP,
@@ -262,6 +283,8 @@ impl DraftTab {
         });
         columns.addArrangedSubview(&main);
         columns.addArrangedSubview(&side.column);
+        side.column
+            .setHuggingPriority_forOrientation(999.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         self.addSubview(&columns);
         ide_ui_common::util::auto_layout(&[&columns]);
         ide_ui_common::util::pin_edges(&columns, self);
@@ -270,7 +293,9 @@ impl DraftTab {
             description
                 .view()
                 .heightAnchor()
-                .constraintGreaterThanOrEqualToConstant(240.0),
+                .constraintGreaterThanOrEqualToConstant(200.0),
+            main.heightAnchor()
+                .constraintEqualToAnchor_constant(&columns.heightAnchor(), -(space::M + space::GROUP)),
             description
                 .view()
                 .widthAnchor()

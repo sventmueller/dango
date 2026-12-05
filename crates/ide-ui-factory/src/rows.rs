@@ -22,6 +22,24 @@ const DETAIL: &str = "ideFactoryDetail";
 /// The view of `line`.
 pub(crate) fn view(mtm: MainThreadMarker, line: &Line) -> Retained<NSView> {
     match line {
+        Line::Drafts(count) => {
+            let title = tf("{} ({})", &[splat_i18n::t("Entwürfe"), &count.to_string()]);
+            ide_ui_common::panel::section_cell(mtm, &title).into_super()
+        }
+        Line::Draft(_, title) => {
+            let (row, _) = ide_ui_common::panel::icon_row(
+                mtm,
+                (
+                    "square.and.pencil",
+                    splat_i18n::t("Entwurf"),
+                    &NSColor::secondaryLabelColor(),
+                ),
+                title,
+                0,
+                &tf("{}, {}", &[title, splat_i18n::t("Entwurf")]),
+            );
+            row.into_super()
+        }
         Line::Station(station, count) => {
             let title = tf("{} ({})", &[words::station(*station), &count.to_string()]);
             ide_ui_common::panel::section_cell(mtm, &title).into_super()

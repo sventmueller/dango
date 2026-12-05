@@ -11,7 +11,9 @@ use std::rc::Rc;
 use ide_thread::Attachment;
 use ide_ui_agent::{ComposeField, ComposerOwner, ComposerSetup};
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSView;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSBox, NSBoxType, NSColor, NSTitlePosition, NSView};
+use objc2_foundation::NSSize;
 use splat_i18n::t;
 
 use super::DraftTab;
@@ -55,6 +57,8 @@ fn key(attachment: &Attachment) -> Option<String> {
 
 pub(super) struct Description {
     field: Rc<ComposeField>,
+    /// The text field's frame, which shows where the description goes.
+    frame: Retained<NSBox>,
     /// Keeps the owner the field holds weakly.
     owner: Rc<Owner>,
     /// The draft's file of each attachment seen, by its key.
@@ -78,15 +82,40 @@ impl Description {
         };
         let field = ComposeField::new(mtm, setup, weak);
         field.set_label(t("Beschreibung"));
+        let frame = NSBox::new(mtm);
+        frame.setBoxType(NSBoxType::Custom);
+        frame.setTitlePosition(NSTitlePosition::NoTitle);
+        frame.setFillColor(&NSColor::textBackgroundColor());
+        frame.setBorderColor(&NSColor::separatorColor());
+        frame.setBorderWidth(1.0);
+        ide_ui_common::ui_size::keep(&*frame, ide_ui_common::ui_size::Aspect::Layout, |frame| {
+            frame.setCornerRadius(ide_ui_common::ui_size::scaled(6.0));
+            frame.setContentViewMargins(NSSize::new(
+                ide_ui_common::ui_size::scaled(8.0),
+                ide_ui_common::ui_size::scaled(8.0),
+            ));
+        });
+        // NSBox sizes its content view by autoresizing, so the field is pinned inside it rather than made the content.
+        if let Some(content) = frame.contentView() {
+            content.addSubview(field.view());
+            ide_ui_common::util::auto_layout(&[field.view()]);
+            ide_ui_common::util::pin_edges(field.view(), &content);
+        }
         Description {
             field,
+            frame,
             owner,
             kept: RefCell::new(BTreeMap::new()),
         }
     }
 
     pub(super) fn view(&self) -> &NSView {
-        self.field.view()
+        &self.frame
+    }
+
+    /// Lets the user pick files and pictures to bring along.
+    pub(super) fn attach(&self) {
+        self.field.attach();
     }
 
     pub(super) fn text(&self) -> String {
