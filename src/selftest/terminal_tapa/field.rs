@@ -22,9 +22,27 @@ pub(super) fn record(run: Run) {
     let Some(view) = inspect::view(run.id) else {
         return stop(&run, "the terminal is open");
     };
-    let before = view.prompts();
-    view.type_text(&format!("{RECORDED}\r"));
-    after_prompt(run, before, raw_suggestion);
+    ide_suggest::warm_spec("git");
+    view.type_text("git che");
+    wait(
+        &run.clone(),
+        8,
+        |view| view.menu_entries().is_some(),
+        move |opened| {
+            let Some(view) = inspect::view(run.id) else {
+                return stop(&run, "the terminal is open");
+            };
+            check(
+                "without the input field ever shown, a word typed at the prompt opens the completion menu by itself",
+                opened,
+                format!("{:?} | {}", view.menu_entries(), screen(run.id)),
+            );
+            empty_line(&view);
+            let before = view.prompts();
+            view.type_text(&format!("{RECORDED}\r"));
+            after_prompt(run, before, raw_suggestion);
+        },
+    );
 }
 
 /// What the view suggests without the field, as its hook prints it: the suggestion first, `None` for none.

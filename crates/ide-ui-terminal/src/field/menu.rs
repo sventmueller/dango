@@ -400,15 +400,13 @@ impl CompletionMenu {
     /// Opens the menu for `text`, the field's or with `raw` the line at the prompt, with `auto` as one that opened by
     /// itself while typing; nothing with fewer than two candidates.
     pub(super) fn open(&self, view: &TerminalView, raw: bool, text: &str, auto: bool) {
-        let Some(font) = view.ivars().field.input().map(super::InputField::font) else {
-            return;
-        };
         let completion = view.ivars().completer.completion_for(view, text, raw);
         let every = Self::every_for(view, text, &completion);
         let found = merge(&completion, &every);
         if found.len() < 2 {
             return;
         }
+        let font = super::glue::FieldPart::font(view);
         let start = completion.start;
         let mtm = view.mtm();
         let background = NSVisualEffectView::new(mtm);
