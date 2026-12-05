@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Kodiranje datoteke ni znano; datoteka se nikoli ne shrani.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Mesto je zunaj besedila: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Datoteka je kopija s strežnika in nobena povezava z njim ni odprta.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ta datoteka ima zelo dolge vrstice, zato je odprta samo za branje, brez označevanja sintakse, strnjevanja in jezikovnega strežnika.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ta datoteka je zelo velika, zato je odprta samo za branje, brez označevanja sintakse, strnjevanja in jezikovnega strežnika.";

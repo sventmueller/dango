@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "ファイルのエンコーディングが不明なため、保存されることはありません。";
 "Die Stelle liegt außerhalb des Textes: {}" = "位置がテキストの範囲外です: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "このファイルはサーバのコピーで、サーバへの接続は開いていません。";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "このファイルは行が非常に長いため、構文の色分け、折りたたみ、言語サーバなしで読み出し専用として開いています。";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "このファイルは非常に大きいため、構文の色分け、折りたたみ、言語サーバなしで読み出し専用として開いています。";

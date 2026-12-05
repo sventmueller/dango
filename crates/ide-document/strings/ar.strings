@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "ترميز الملف غير معروف؛ لن يتم حفظه أبدًا.";
 "Die Stelle liegt außerhalb des Textes: {}" = "الموضع خارج النص: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "الملف نسخة من الخادم، ولا يوجد اتصال مفتوح به.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "يحتوي هذا الملف على أسطر طويلة جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "هذا الملف كبير جدًا، لذا فُتح للقراءة فقط، بدون تمييز الصيغة والطي وخادم اللغة.";

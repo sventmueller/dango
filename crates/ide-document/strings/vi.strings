@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Không rõ mã hóa của tệp; tệp không bao giờ được lưu.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Vị trí nằm ngoài văn bản: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Tệp là bản sao từ máy chủ và không có kết nối nào đến máy chủ đang mở.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tệp này có các dòng rất dài nên được mở ở chế độ chỉ đọc, không có tô sáng cú pháp, gấp mã và máy chủ ngôn ngữ.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tệp này rất lớn nên được mở ở chế độ chỉ đọc, không có tô sáng cú pháp, gấp mã và máy chủ ngôn ngữ.";

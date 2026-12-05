@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Kódování souboru je neznámé; soubor se nikdy neuloží.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Místo leží mimo text: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Soubor je kopií ze serveru a žádné spojení s ním není otevřené.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento soubor má velmi dlouhé řádky, a proto je otevřen jen pro čtení, bez zvýraznění syntaxe, sbalování a jazykového serveru.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tento soubor je velmi velký, a proto je otevřen jen pro čtení, bez zvýraznění syntaxe, sbalování a jazykového serveru.";

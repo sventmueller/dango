@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Enkode file tidak diketahui; file tidak pernah disimpan.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Posisi berada di luar teks: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "File ini adalah salinan dari server, dan tidak ada koneksi yang terbuka ke server itu.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "File ini memiliki baris yang sangat panjang, jadi dibuka hanya-baca, tanpa penyorotan sintaks, penciutan, dan server bahasa.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "File ini sangat besar, jadi dibuka hanya-baca, tanpa penyorotan sintaks, penciutan, dan server bahasa.";
