@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "La codifica del file è sconosciuta; non viene mai salvato.";
 "Die Stelle liegt außerhalb des Textes: {}" = "La posizione è fuori dal testo: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Il file è una copia dal server e non c’è alcuna connessione aperta con esso.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Questo file ha righe molto lunghe, quindi è aperto in sola lettura, senza evidenziazione della sintassi, compressione dei blocchi né server di linguaggio.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Questo file è molto grande, quindi è aperto in sola lettura, senza evidenziazione della sintassi, compressione dei blocchi né server di linguaggio.";

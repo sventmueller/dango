@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "קידוד הקובץ אינו ידוע; הוא לעולם לא יישמר.";
 "Die Stelle liegt außerhalb des Textes: {}" = "המיקום נמצא מחוץ לטקסט: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "הקובץ הוא עותק מהשרת, ואין חיבור פתוח אליו.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "בקובץ הזה יש שורות ארוכות מאוד ולכן הוא נפתח לקריאה בלבד, ללא הדגשת תחביר, קיפול ושרת שפה.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "הקובץ הזה גדול מאוד ולכן נפתח לקריאה בלבד, ללא הדגשת תחביר, קיפול ושרת שפה.";

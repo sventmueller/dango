@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Filens tegnkoding er ukjent; den lagres aldri.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Stedet ligger utenfor teksten: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Filen er en kopi fra serveren, og ingen forbindelse til den er åpen.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Denne filen har svært lange linjer og er derfor åpnet skrivebeskyttet, uten syntaksutheving, skjuling av blokker og språktjener.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Denne filen er svært stor og er derfor åpnet skrivebeskyttet, uten syntaksutheving, skjuling av blokker og språktjener.";

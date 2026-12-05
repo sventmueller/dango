@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Codificarea fișierului este necunoscută; fișierul nu este salvat niciodată.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Poziția se află în afara textului: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Fișierul este o copie de pe server și nicio conexiune cu acesta nu este deschisă.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier are rânduri foarte lungi, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Acest fișier este foarte mare, de aceea este deschis doar în citire, fără evidențierea sintaxei, restrângerea zonelor și server de limbaj.";

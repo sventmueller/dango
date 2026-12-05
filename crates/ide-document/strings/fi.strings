@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Tiedoston merkistökoodaus on tuntematon; sitä ei koskaan tallenneta.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Kohta on tekstin ulkopuolella: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Tiedosto on kopio palvelimelta, eikä yhteyttä siihen ole auki.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tässä tiedostossa on hyvin pitkiä rivejä, joten se on avattu vain luettavaksi ilman syntaksikorostusta, kutistamista ja kielipalvelinta.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Tämä tiedosto on hyvin suuri, joten se on avattu vain luettavaksi ilman syntaksikorostusta, kutistamista ja kielipalvelinta.";

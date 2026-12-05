@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Η κωδικοποίηση του αρχείου είναι άγνωστη, οπότε δεν αποθηκεύεται ποτέ.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Η θέση βρίσκεται εκτός του κειμένου: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Το αρχείο είναι αντίγραφο από τον διακομιστή και δεν υπάρχει ανοιχτή σύνδεση με αυτόν.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Αυτό το αρχείο έχει πολύ μεγάλες γραμμές και γι’ αυτό άνοιξε μόνο για ανάγνωση, χωρίς επισήμανση σύνταξης, σύμπτυξη και διακομιστή γλώσσας.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Αυτό το αρχείο είναι πολύ μεγάλο και γι’ αυτό άνοιξε μόνο για ανάγνωση, χωρίς επισήμανση σύνταξης, σύμπτυξη και διακομιστή γλώσσας.";

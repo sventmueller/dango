@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "L’encodage du fichier est inconnu ; il n’est jamais enregistré.";
 "Die Stelle liegt außerhalb des Textes: {}" = "L’emplacement se trouve hors du texte : {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Le fichier est une copie du serveur, et aucune connexion avec lui n’est ouverte.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ce fichier contient des lignes très longues, il est donc ouvert en lecture seule, sans coloration syntaxique, repli ni serveur de langage.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Ce fichier est très volumineux, il est donc ouvert en lecture seule, sans coloration syntaxique, repli ni serveur de langage.";

@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "ไม่ทราบการเข้ารหัสของไฟล์ ไฟล์จะไม่ถูกบันทึก";
 "Die Stelle liegt außerhalb des Textes: {}" = "ตำแหน่งอยู่นอกข้อความ: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "ไฟล์นี้เป็นสำเนาจากเซิร์ฟเวอร์ และไม่มีการเชื่อมต่อกับเซิร์ฟเวอร์ที่เปิดอยู่";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีบรรทัดที่ยาวมาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "ไฟล์นี้มีขนาดใหญ่มาก จึงเปิดแบบอ่านอย่างเดียว โดยไม่มีการเน้นไวยากรณ์ การยุบ และเซิร์ฟเวอร์ภาษา";

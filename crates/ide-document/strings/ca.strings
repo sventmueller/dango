@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "La codificació del fitxer és desconeguda; no es desa mai.";
 "Die Stelle liegt außerhalb des Textes: {}" = "La posició és fora del text: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "El fitxer és una còpia del servidor i no hi ha cap connexió oberta amb ell.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Aquest fitxer té línies molt llargues i per això s’ha obert només de lectura, sense ressaltat de sintaxi, plegat ni servidor de llenguatge.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Aquest fitxer és molt gran i per això s’ha obert només de lectura, sense ressaltat de sintaxi, plegat ni servidor de llenguatge.";

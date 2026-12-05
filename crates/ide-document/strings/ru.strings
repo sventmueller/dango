@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Кодировка файла неизвестна; он никогда не сохраняется.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Позиция находится за пределами текста: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Файл — копия с сервера, и соединение с ним не открыто.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "В этом файле очень длинные строки, поэтому он открыт только для чтения, без подсветки синтаксиса, сворачивания и языкового сервера.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Этот файл очень большой, поэтому он открыт только для чтения, без подсветки синтаксиса, сворачивания и языкового сервера.";

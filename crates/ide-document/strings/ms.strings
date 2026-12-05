@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Pengekodan fail tidak diketahui; fail tidak sekali-kali disimpan.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Kedudukan berada di luar teks: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Fail ini ialah salinan daripada pelayan, dan tiada sambungan terbuka kepadanya.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Fail ini mempunyai baris yang sangat panjang, jadi ia dibuka baca sahaja, tanpa penyerlahan sintaks, peruntuhan dan pelayan bahasa.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Fail ini sangat besar, jadi ia dibuka baca sahaja, tanpa penyerlahan sintaks, peruntuhan dan pelayan bahasa.";

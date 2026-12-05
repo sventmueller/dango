@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "The file's encoding is unknown; it is never saved.";
 "Die Stelle liegt außerhalb des Textes: {}" = "The place lies outside the text: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "The file is a copy from the server, and no connection to it is open.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file has very long lines, so it is open read-only, without syntax highlighting, folding or language server.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "This file is very large, so it is open read-only, without syntax highlighting, folding or language server.";

@@ -8,3 +8,5 @@
 "Die Kodierung der Datei ist unbekannt; sie wird nie gesichert." = "Dosyanın kodlaması bilinmiyor; asla kaydedilmez.";
 "Die Stelle liegt außerhalb des Textes: {}" = "Konum metnin dışında: {}";
 "Die Datei ist eine Kopie vom Server, und kein Weg zu ihm ist offen." = "Dosya sunucudan alınmış bir kopya ve sunucuyla açık bir bağlantı yok.";
+"Diese Datei hat sehr lange Zeilen und ist deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosyada çok uzun satırlar olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
+"Diese Datei ist sehr groß und deshalb schreibgeschützt geöffnet, ohne Syntaxhervorhebung, Einklappen und Sprachserver." = "Bu dosya çok büyük olduğu için sözdizimi vurgulama, katlama ve dil sunucusu olmadan salt okunur olarak açıldı.";
