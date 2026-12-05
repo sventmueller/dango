@@ -1,7 +1,5 @@
-## Software Factory
-- Draf pesanan baharu kini disusun sebagai borang macOS: penerangan berada dalam medan teks berbingkai yang memenuhi tab, “Lampirkan Fail atau Imej” di bawahnya membuka pemilih fail, dan pilihan di sebelah kanan sejajar dengan labelnya.
-- “Mula” hanya mendapat warna aksen apabila draf boleh dimulakan, jadi tajuknya kekal mudah dibaca selagi ada sesuatu yang menahannya; “Buang” dan “Mula” berada di tepi akhir.
-- Draf muncul dalam panel Software Factory sebagai kumpulan tersendiri, seperti stesen pesanan; satu klik membuka draf.
+## Selamat Datang
+- Halaman sambutan ruang kerja kini kelihatan seperti halaman tanpa folder: di atas ikon Dango dan nama ruang kerja, di bawahnya “Bermula” dan “Teruskan”. Halaman ini satu blok selebar tetap di tengah tetingkap, jadi ikon dan tajuk kekal di tempatnya walau sepanjang mana sesi yang disenaraikan; tajuk yang panjang dipendekkan dan kekal menunjukkan ejen serta usianya di sebelah.
 
-## Ruang Kerja
-- Semasa dilancarkan, senarai ruang kerja menunjukkan semuanya serentak: yang masih kembali sudah ada barisnya di tempatnya dari awal, dan mengklik salah satunya membawanya kembali seterusnya dan memaparkannya.
+## Terminal
+- Dalam terminal yang medan inputnya belum pernah dipaparkan, menu pelengkapan dibuka semasa anda menaip di gesaan.

@@ -1,7 +1,5 @@
-## Software Factory
-- Uuden tehtävän luonnos on rakennettu macOS-lomakkeeksi: kuvaus on kehystetyssä tekstikentässä, joka täyttää välilehden, sen alla oleva ”Liitä tiedostoja tai kuvia” avaa tiedostovalitsimen, ja oikean reunan valinnat ovat linjassa nimiensä kanssa.
-- ”Käynnistä” saa korostusvärin vasta, kun luonnos voi käynnistyä, joten sen otsikko pysyy luettavana niin kauan kuin jokin vielä estää sen; ”Hylkää” ja ”Käynnistä” ovat loppureunassa.
-- Luonnokset näkyvät Software Factory -paneelissa omana ryhmänään kuten tehtävien vaiheet; klikkaus avaa luonnoksen.
+## Tervetuloa
+- Työtilan tervetulosivu näyttää nyt samalta kuin sivu ilman kansiota: ylhäällä Dangon symboli ja työtilan nimi, sen alla ”Aloitus” ja ”Jatka”. Sivu on kiinteän levyinen lohko ikkunan keskellä, joten symboli ja otsikko pysyvät paikallaan, olivatpa luetellut istunnot kuinka pitkiä tahansa; pitkä otsikko lyhennetään ja sen agentti ja ikä pysyvät vieressä.
 
-## Työtilat
-- Käynnistettäessä työtilaluettelo näyttää kaikki työtilat kerralla: vielä palautuvat ovat rivillään paikoillaan alusta asti, ja klikkaus yhteen palauttaa sen seuraavaksi ja näyttää sen.
+## Pääte
+- Päätteessä, jonka syöttökenttä ei ole vielä näkynyt, ehdotusvalikko avautuu kirjoittaessasi kehotteeseen.

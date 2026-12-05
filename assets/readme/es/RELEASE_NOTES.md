@@ -1,7 +1,5 @@
-## Software Factory
-- El borrador de un encargo nuevo tiene forma de formulario de macOS: la descripción está en un campo de texto enmarcado que llena la pestaña, «Adjuntar archivos o imágenes» debajo abre un selector de archivos y las opciones de la derecha se alinean con sus etiquetas.
-- «Iniciar» solo toma el color de realce cuando el borrador puede empezar, así su título sigue legible mientras algo lo frena; «Descartar» e «Iniciar» están en el borde final.
-- Los borradores aparecen en el panel Software Factory como un grupo propio, como las estaciones de los encargos; un clic abre uno.
+## Bienvenida
+- La página de bienvenida de un espacio de trabajo ahora se parece a la que no tiene carpeta: el icono de Dango y el nombre del espacio arriba, y debajo «Empezar» y «Continuar». La página es un bloque de ancho fijo centrado en la ventana, así que el icono y el título no se mueven por largas que sean las sesiones listadas; un título largo se acorta y conserva al lado su agente y su antigüedad.
 
-## Espacios de trabajo
-- Al abrir la app, la lista de espacios de trabajo los muestra todos a la vez: los que aún están volviendo tienen su fila en su sitio desde el principio, y un clic en uno lo trae de vuelta el siguiente y lo muestra.
+## Terminal
+- En un terminal cuyo campo de entrada aún no se ha mostrado, el menú de sugerencias se abre al escribir en el prompt.

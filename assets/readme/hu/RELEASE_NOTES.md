@@ -1,7 +1,5 @@
-## Software Factory
-- Az új megbízás vázlata macOS-űrlapként épül fel: a leírás egy keretes szövegmezőben áll, amely kitölti a lapot, az alatta lévő „Fájlok vagy képek csatolása” fájlválasztót nyit, a jobb oldali beállítások pedig a címkéikhez igazodnak.
-- Az „Indítás” csak akkor kapja meg a kiemelőszínt, amikor a vázlat elindulhat, így a felirata olvasható marad, amíg valami még visszatartja; az „Elvetés” és az „Indítás” a záró szélen áll.
-- A vázlatok a Software Factory panelen külön csoportként jelennek meg, mint a megbízások állomásai; egy kattintás megnyit egyet.
+## Üdvözöljük
+- A munkaterület üdvözlőoldala most úgy néz ki, mint a mappa nélküli: felül a Dango ikonja és a munkaterület neve, alatta „Első lépések” és „Folytatás”. Az oldal egy rögzített szélességű, az ablak közepére igazított blokk, így az ikon és a cím a helyén marad, akármilyen hosszúak a felsorolt munkamenetek; a hosszú cím rövidül, mellette marad az ügynök és a kor.
 
-## Munkaterületek
-- Indításkor a munkaterületek listája mindet egyszerre mutatja: a még visszatérők sora az elejétől a helyén áll, és egy kattintás valamelyikre azt hozza vissza következőként, és megmutatja.
+## Terminál
+- Olyan terminálban, amelynek beviteli mezője még nem jelent meg, a kiegészítési menü gépelés közben megnyílik a parancssornál.

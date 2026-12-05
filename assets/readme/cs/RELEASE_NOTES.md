@@ -1,7 +1,5 @@
-## Software Factory
-- Koncept nové zakázky je uspořádaný jako formulář macOS: popis je v orámovaném textovém poli, které vyplňuje panel, „Připojit soubory nebo obrázky“ pod ním otevře výběr souborů a volby vpravo jsou zarovnané se svými popisky.
-- „Spustit“ dostane barvu zvýraznění, až když koncept může začít, takže jeho název zůstává čitelný, dokud ho něco brzdí; „Zahodit“ a „Spustit“ stojí u koncového okraje.
-- Koncepty se v panelu Software Factory zobrazují jako vlastní skupina, stejně jako fáze zakázek; kliknutím se koncept otevře.
+## Vítejte
+- Uvítací stránka pracovního prostoru teď vypadá jako ta bez složky: nahoře ikona Danga a název prostoru, pod nimi „Začínáme“ a „Pokračovat“. Stránka je jeden blok pevné šířky uprostřed okna, takže ikona a nadpis zůstávají na místě bez ohledu na délku uvedených relací; dlouhý název se zkrátí a vedle zůstane agent a stáří.
 
-## Pracovní prostory
-- Při spuštění seznam pracovních prostorů ukáže všechny najednou: ty, které se teprve vracejí, mají svůj řádek na místě od začátku, a kliknutí na jeden ho vrátí jako další a zobrazí ho.
+## Terminál
+- V terminálu, jehož vstupní pole se ještě nezobrazilo, se nabídka doplňování otevře při psaní na výzvě.

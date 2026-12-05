@@ -1,7 +1,5 @@
-## Software Factory
-- Udkastet til en ny opgave er bygget som en macOS-formular: beskrivelsen står i et tekstfelt med ramme, der fylder fanen, “Vedhæft arkiver eller billeder” under det åbner en filvælger, og indstillingerne til højre flugter med deres etiketter.
-- “Start” får først accentfarven, når udkastet kan starte, så titlen forbliver læselig, mens noget stadig holder det tilbage; “Kassér” og “Start” står ved den afsluttende kant.
-- Udkast vises i Software Factory-panelet som en gruppe for sig, ligesom opgavernes stationer; et klik åbner et.
+## Velkommen
+- Velkomstsiden for et arbejdsområde ligner nu den uden mappe: øverst Dango-symbolet og arbejdsområdets navn, derunder “Kom i gang” og “Fortsæt”. Siden er én blok med fast bredde centreret i vinduet, så symbol og titel bliver på deres plads, uanset hvor lange de viste sessioner er; en lang titel forkortes og beholder agent og alder ved siden af.
 
-## Arbejdsområder
-- Ved start viser listen over arbejdsområder dem alle på én gang: dem, der stadig er på vej tilbage, har deres række på plads fra begyndelsen, og et klik på et af dem henter det tilbage som det næste og viser det.
+## Terminal
+- I en terminal, hvis indtastningsfelt endnu ikke har været vist, åbner forslagsmenuen, mens du skriver ved prompten.

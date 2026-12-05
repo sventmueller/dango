@@ -1,7 +1,5 @@
-## Software Factory
-- The draft of a new order is laid out as a macOS form: the description sits in a framed text field that fills the tab, “Attach Files or Images” below it opens a file picker, and the options on the right line up with their labels.
-- “Start” only takes the accent colour once the draft can start, so its title stays legible while something still holds it back; “Discard” and “Start” sit at the trailing edge.
-- Drafts appear in the Software Factory panel as a group of their own, like the stations of the orders; a click opens one.
+## Welcome
+- The welcome page of a workspace now looks like the one without a folder: the Dango icon and the workspace’s name at the top, then “Get Started” and “Continue”. The page is one block of a fixed width centred in the window, so icon and title stay in place however long the listed sessions are; a long title is cut short and keeps its agent and age beside it.
 
-## Workspaces
-- At launch the workspace list shows every workspace at once: those still coming back have their rows in their places from the start, and a click on one brings it back next and shows it.
+## Terminal
+- In a terminal whose input field has not shown yet, the completion menu opens as you type at the prompt.

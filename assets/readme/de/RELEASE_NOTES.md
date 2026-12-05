@@ -1,7 +1,5 @@
-## Software Factory
-- Der Entwurf eines neuen Auftrags ist als macOS-Formular aufgebaut: Die Beschreibung steht in einem umrahmten Textfeld, das den Tab füllt, „Dateien oder Bilder anhängen“ darunter öffnet eine Dateiauswahl, und die Optionen rechts stehen bündig neben ihren Beschriftungen.
-- „Starten“ bekommt die Akzentfarbe erst, wenn der Entwurf starten kann, und bleibt so lesbar, solange noch etwas fehlt; „Verwerfen“ und „Starten“ stehen am rechten Rand.
-- Entwürfe erscheinen im Software-Factory-Panel als eigene Gruppe, wie die Stationen der Aufträge; ein Klick öffnet einen.
+## Willkommen
+- Die Willkommensseite eines Arbeitsbereichs sieht jetzt aus wie die ohne Ordner: oben das Dango-Symbol und der Name des Arbeitsbereichs, darunter „Loslegen“ und „Weitermachen“. Die Seite ist ein Block fester Breite, mittig im Fenster, sodass Symbol und Überschrift an ihrem Platz bleiben, wie lang die aufgeführten Sitzungen auch sind; ein langer Titel wird gekürzt und behält Agent und Alter daneben.
 
-## Arbeitsbereiche
-- Beim Start zeigt die Liste der Arbeitsbereiche alle auf einmal: Die noch zurückkehrenden stehen von Anfang an an ihrem Platz, und ein Klick auf einen holt ihn als Nächsten zurück und zeigt ihn.
+## Terminal
+- In einem Terminal, dessen Eingabefeld noch nicht zu sehen war, öffnet sich das Vorschlagsmenü beim Tippen am Prompt.

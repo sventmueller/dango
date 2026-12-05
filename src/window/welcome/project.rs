@@ -8,35 +8,26 @@ use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSFont, NSFontWeightSemibold, NSGridCellPlacement,
-    NSGridView, NSLayoutAttribute, NSLayoutPriorityDefaultHigh, NSLineBreakMode, NSScrollView, NSStackView,
-    NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSCellImagePosition, NSColor, NSFont, NSGridCellPlacement, NSGridView, NSLayoutAttribute,
+    NSLineBreakMode, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSArray;
 use splat_i18n::{t, tf};
 
 use super::super::WindowController;
-use super::{find, mark, resume};
-use crate::util::{activate, auto_layout, borderless_button, label, ns, pin_edges};
-
-/// The width of the page's column, which a narrower window shrinks.
-const CONTENT: f64 = 560.0;
-
-/// The room above the project's name.
-const TOP: f64 = space::GROUP * 2.0;
+use super::{find, layout, mark, resume};
+use crate::util::{borderless_button, label, ns};
 
 /// Fills `view` with the start page of the workspace on the folder `root`.
 pub(super) fn fill(controller: &WindowController, view: &NSView, root: &Path) {
     let mtm = controller.mtm();
     let column = stack(mtm, NSUserInterfaceLayoutOrientation::Vertical, space::L);
     let head = head(controller, root);
-    column.addArrangedSubview(&head);
-    column.setCustomSpacing_afterView(space::GROUP, &head);
     let starts = starts(controller);
     column.addArrangedSubview(&starts);
     column.setCustomSpacing_afterView(space::GROUP, &starts);
     column.addArrangedSubview(&resume::section(controller));
-    place(view, &column);
+    layout::place(view, &head, &column);
     show_status(controller, view);
 }
 
@@ -81,13 +72,7 @@ pub(super) fn show_name(controller: &WindowController, view: &NSView) {
 fn head(controller: &WindowController, root: &Path) -> Retained<NSStackView> {
     let mtm = controller.mtm();
     let (name, place) = name_and_place(controller, root);
-    let head = stack(mtm, NSUserInterfaceLayoutOrientation::Vertical, space::XS);
-    let title = label(mtm, &name);
-    title.setFont(Some(&NSFont::systemFontOfSize_weight(
-        style::DISPLAY,
-        crate::util::constant!(NSFontWeightSemibold),
-    )));
-    title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    let title = layout::title(mtm, &name);
     mark(&title, "welcome.title");
     let path = secondary(mtm, &place);
     path.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);
@@ -96,10 +81,7 @@ fn head(controller: &WindowController, root: &Path) -> Retained<NSStackView> {
     status.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     status.setHidden(true);
     mark(&status, "welcome.status");
-    for view in [&title, &path, &status] {
-        head.addArrangedSubview(view);
-    }
-    head
+    layout::header(mtm, &[&title, &path, &status])
 }
 
 /// A label in the secondary colour.
@@ -160,42 +142,6 @@ fn start_button(
     button.setImagePosition(NSCellImagePosition::ImageLeading);
     mark(&button, &format!("welcome.start.{index}"));
     button
-}
-
-/// Puts `column` into `view` in a scroll view, from the top, centred up to its width.
-fn place(view: &NSView, column: &NSStackView) {
-    let mtm = view.mtm();
-    let scroll = NSScrollView::new(mtm);
-    scroll.setHasVerticalScroller(true);
-    scroll.setAutohidesScrollers(true);
-    scroll.setDrawsBackground(false);
-    let document = ide_ui_common::util::flipped(mtm);
-    document.addSubview(column);
-    scroll.setDocumentView(Some(&document));
-    view.addSubview(&scroll);
-    auto_layout(&[&document, column]);
-    pin_edges(&scroll, view);
-    let clip = scroll.contentView();
-    let width = column.widthAnchor().constraintEqualToConstant(CONTENT);
-    width.setPriority(NSLayoutPriorityDefaultHigh);
-    activate([
-        document.topAnchor().constraintEqualToAnchor(&clip.topAnchor()),
-        document.leadingAnchor().constraintEqualToAnchor(&clip.leadingAnchor()),
-        document.widthAnchor().constraintEqualToAnchor(&clip.widthAnchor()),
-        column
-            .topAnchor()
-            .constraintEqualToAnchor_constant(&document.topAnchor(), TOP),
-        column
-            .bottomAnchor()
-            .constraintEqualToAnchor_constant(&document.bottomAnchor(), -space::GROUP),
-        column
-            .centerXAnchor()
-            .constraintEqualToAnchor(&document.centerXAnchor()),
-        column
-            .leadingAnchor()
-            .constraintGreaterThanOrEqualToAnchor_constant(&document.leadingAnchor(), space::GROUP),
-        width,
-    ]);
 }
 
 /// Fills the status line of the page in `view` with what the Git and the CI panel of the window read last; it hides

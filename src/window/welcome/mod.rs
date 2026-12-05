@@ -1,6 +1,7 @@
 //! The welcome tab. A window without a folder shows what to open and the folders opened recently (`start`); a
 //! workspace with a folder shows the project's start page (`project`) with what there is to continue (`resume`).
 
+mod layout;
 mod project;
 mod resume;
 #[cfg(feature = "selftest")]

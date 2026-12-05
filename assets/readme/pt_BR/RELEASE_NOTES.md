@@ -1,7 +1,5 @@
-## Software Factory
-- O rascunho de um novo pedido tem forma de formulário do macOS: a descrição fica em um campo de texto emoldurado que ocupa a aba, “Anexar Arquivos ou Imagens” abaixo abre um seletor de arquivos e as opções à direita se alinham aos seus rótulos.
-- “Iniciar” só ganha a cor de destaque quando o rascunho pode começar, então o título continua legível enquanto algo o impede; “Descartar” e “Iniciar” ficam na borda final.
-- Os rascunhos aparecem no painel Software Factory como um grupo próprio, como as estações dos pedidos; um clique abre um deles.
+## Bem-vindo
+- A página de boas-vindas de um espaço de trabalho agora se parece com a sem pasta: o ícone do Dango e o nome do espaço no topo, depois “Começar” e “Continuar”. A página é um bloco de largura fixa centralizado na janela, então ícone e título ficam no lugar não importa o tamanho das sessões listadas; um título longo é encurtado e mantém o agente e a idade ao lado.
 
-## Espaços de Trabalho
-- Ao abrir o app, a lista de espaços de trabalho mostra todos de uma vez: os que ainda estão voltando têm sua linha no lugar desde o início, e um clique em um deles o traz de volta em seguida e o mostra.
+## Terminal
+- Em um terminal cujo campo de entrada ainda não apareceu, o menu de sugestões abre enquanto você digita no prompt.
