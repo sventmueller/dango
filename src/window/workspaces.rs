@@ -5,6 +5,7 @@
 //! workspaces symbol is hidden, every workspace has a window of its own as before.
 
 mod closing;
+mod coming;
 mod panel;
 mod remote;
 #[cfg(feature = "selftest")]
@@ -26,6 +27,7 @@ use splat_i18n::t;
 use super::{Panel, WindowController, activity_bar};
 use crate::context::AppContext;
 pub(crate) use closing::{closes_app_instead, closes_group_instead, quit};
+pub(crate) use coming::Coming;
 pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::ask_for_machine;
 #[cfg(feature = "selftest")]
@@ -47,6 +49,10 @@ pub(crate) const POLICY: Policy = Policy {
 #[derive(Default)]
 pub(crate) struct Groups {
     windows: RefCell<Windows>,
+    /// The workspaces a launch has yet to put back.
+    coming: RefCell<Vec<Coming>>,
+    /// The workspace still to come back that a click asked for.
+    wanted: Cell<Option<u64>>,
     /// What the agent tabs' notifications said.
     #[cfg(feature = "selftest")]
     notices: RefCell<Vec<ide_ui_common::notify::Message>>,
@@ -117,8 +123,10 @@ pub(crate) fn members(controller: &WindowController) -> Vec<Retained<WindowContr
 
 /// The rows of the workspaces panel of `controller`'s window, in its order.
 pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::panel::Row> {
-    let selected = controller.context().workspaces().of(controller.id()).selected();
-    members(controller)
+    let groups = controller.context().workspaces();
+    let group = groups.of(controller.id());
+    let selected = group.selected();
+    let mut rows: Vec<_> = members(controller)
         .iter()
         .map(|member| ide_ui_workspaces::panel::Row {
             id: WorkspaceId::new(member.id().get()),
@@ -128,7 +136,9 @@ pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::pane
             status: member.workspace_status(),
             shown: selected.map_or(member.id() == controller.id(), |id| id == member.id().get()),
         })
-        .collect()
+        .collect();
+    coming::insert_rows(groups, &group, &mut rows);
+    rows
 }
 
 /// Shows workspace `target`: a window that shows comes to the front; else its windows come back at the place of the

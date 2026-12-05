@@ -1,5 +1,5 @@
 //! The workspaces that were off screen at the last quit come back after the windows show, one per turn of the main
-//! queue, each in its place of its group (E202).
+//! queue, each in its place of its group (E202); their rows show in the workspaces panel from the start.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -12,6 +12,7 @@ use super::{Restore, WindowRecord};
 use crate::context::AppContext;
 use crate::util::{main_on_run_loop, main_soon};
 use crate::window::WindowController;
+use crate::window::workspaces::Coming;
 
 /// The workspaces still to come back, by their place among the windows, and the groups they join.
 #[derive(Default)]
@@ -83,7 +84,36 @@ pub(super) struct Later {
 /// they are all back, so that a crash before keeps the last run's.
 pub(super) fn start(later: Later, mtm: MainThreadMarker) {
     later.cx.session().set_restoring(true);
+    later.cx.workspaces().expect(coming(&later));
+    for group in later.waiting.groups.values() {
+        crate::window::workspaces::refresh(&group.front);
+    }
     next(later, mtm);
+}
+
+/// The rows of the workspaces still to come back, each at its place among all workspaces of its group.
+fn coming(later: &Later) -> Vec<Coming> {
+    let untitled = splat_i18n::t("Ohne Ordner");
+    later
+        .waiting
+        .queue
+        .iter()
+        .filter_map(|&index| {
+            let record = &later.windows[index];
+            let group = record.group?;
+            let front = later.waiting.groups.get(&group)?;
+            Some(Coming {
+                front: front.front.id(),
+                slot: later.windows[..index]
+                    .iter()
+                    .filter(|other| other.group == Some(group))
+                    .count(),
+                id: Coming::id_of(index),
+                title: ide_workspaces::windows::title(record.name.as_deref(), record.project.as_deref(), untitled),
+                folder: record.project.clone(),
+            })
+        })
+        .collect()
 }
 
 fn next(later: Later, mtm: MainThreadMarker) {
@@ -104,10 +134,18 @@ fn step(mut later: Later, mtm: MainThreadMarker) {
     if later.cx.session().is_quitting() {
         return;
     }
-    let Some(index) = later.waiting.queue.pop_front() else {
+    let wanted = later.cx.workspaces().take_wanted();
+    let asked = wanted.and_then(|id| later.waiting.queue.iter().position(|&index| Coming::id_of(index) == id));
+    let queue = &mut later.waiting.queue;
+    let picked = match asked {
+        Some(at) => queue.remove(at),
+        None => queue.pop_front(),
+    };
+    let Some(index) = picked else {
         finish(later);
         return;
     };
+    later.cx.workspaces().arrived(Some(Coming::id_of(index)));
     let record = &later.windows[index];
     if let Some(group) = record.group.and_then(|group| later.waiting.groups.get_mut(&group))
         && !group.front.is_closed()
@@ -122,6 +160,9 @@ fn step(mut later: Later, mtm: MainThreadMarker) {
             record.name.clone(),
             at,
         );
+        if asked.is_some() {
+            crate::window::workspaces::show(&controller);
+        }
     }
     next(later, mtm);
 }
@@ -131,6 +172,7 @@ fn finish(later: Later) {
         cx, restore, remotes, ..
     } = later;
     drop(remotes);
+    cx.workspaces().arrived(None);
     cx.session().set_restoring(false);
     let files = restore.files;
     if !files.is_empty() {
