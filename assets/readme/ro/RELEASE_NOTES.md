@@ -1,7 +1,5 @@
-## Software Factory
-- Ciorna unei comenzi noi este așezată ca un formular macOS: descrierea stă într-un câmp de text încadrat care umple fila, „Atașați fișiere sau imagini” de dedesubt deschide un selector de fișiere, iar opțiunile din dreapta sunt aliniate cu etichetele lor.
-- „Porniți” primește culoarea de accent abia când ciorna poate porni, astfel titlul rămâne lizibil cât timp ceva o mai reține; „Renunțați” și „Porniți” stau la marginea finală.
-- Ciornele apar în panoul Software Factory ca un grup propriu, ca stațiile comenzilor; un clic deschide una.
+## Bun venit
+- Pagina de bun venit a unui spațiu de lucru arată acum ca cea fără dosar: sus pictograma Dango și numele spațiului, dedesubt „Începeți” și „Continuați”. Pagina este un bloc de lățime fixă centrat în fereastră, astfel încât pictograma și titlul rămân pe loc oricât de lungi ar fi sesiunile listate; un titlu lung este scurtat și își păstrează alături agentul și vechimea.
 
-## Spații de lucru
-- La pornire, lista spațiilor de lucru le arată pe toate odată: cele care încă revin au rândul la locul lor de la început, iar un clic pe unul îl aduce înapoi următorul și îl afișează.
+## Terminal
+- Într-un terminal al cărui câmp de introducere nu a apărut încă, meniul de completare se deschide pe măsură ce tastați la prompt.

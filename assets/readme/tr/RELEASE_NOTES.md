@@ -1,7 +1,5 @@
-## Software Factory
-- Yeni bir siparişin taslağı bir macOS formu olarak düzenlendi: açıklama sekmeyi dolduran çerçeveli bir metin alanında durur, altındaki “Dosya veya Görüntü Ekle” bir dosya seçici açar ve sağdaki seçenekler etiketleriyle hizalanır.
-- “Başlat” vurgu rengini yalnızca taslak başlayabildiğinde alır; böylece bir şey onu tuttuğu sürece başlığı okunur kalır. “At” ve “Başlat” bitiş kenarında durur.
-- Taslaklar Software Factory panelinde, siparişlerin istasyonları gibi kendi grubunda görünür; bir tıklama birini açar.
+## Hoş Geldiniz
+- Bir çalışma alanının karşılama sayfası artık klasörsüz olana benziyor: üstte Dango simgesi ve çalışma alanının adı, altında “Başlayın” ve “Devam Et”. Sayfa, pencerenin ortasında sabit genişlikte tek bir bloktur; böylece listelenen oturumlar ne kadar uzun olursa olsun simge ve başlık yerinde kalır. Uzun bir başlık kısaltılır ve aracısı ile yaşı yanında kalır.
 
-## Çalışma Alanları
-- Açılışta çalışma alanı listesi hepsini birden gösterir: hâlâ geri gelmekte olanların satırı baştan yerindedir ve birine tıklamak onu sıradaki olarak geri getirip gösterir.
+## Terminal
+- Giriş alanı henüz görünmemiş bir terminalde, istemde yazarken tamamlama menüsü açılır.

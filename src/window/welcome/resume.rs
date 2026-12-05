@@ -239,6 +239,10 @@ fn row(
     button.setTag(isize::try_from(index).unwrap_or(-1));
     button.setContentTintColor(Some(&NSColor::linkColor()));
     button.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    button.setContentCompressionResistancePriority_forOrientation(
+        objc2_app_kit::NSLayoutPriorityDefaultLow,
+        objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+    );
     mark(&button, &format!("welcome.continue.{kind}.{index}"));
     let detail = secondary(mtm, detail);
     detail.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);

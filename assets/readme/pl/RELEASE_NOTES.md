@@ -1,7 +1,5 @@
-## Software Factory
-- Szkic nowego zlecenia ma postać formularza macOS: opis znajduje się w obramowanym polu tekstowym wypełniającym kartę, „Załącz pliki lub obrazki” pod nim otwiera wybór plików, a opcje po prawej są wyrównane do swoich etykiet.
-- „Rozpocznij” dostaje kolor akcentu dopiero wtedy, gdy szkic może wystartować, więc jego tytuł pozostaje czytelny, dopóki coś go wstrzymuje; „Odrzuć” i „Rozpocznij” stoją przy krawędzi końcowej.
-- Szkice pojawiają się w panelu Software Factory jako osobna grupa, tak jak etapy zleceń; kliknięcie otwiera szkic.
+## Witaj
+- Strona powitalna obszaru roboczego wygląda teraz jak ta bez folderu: na górze ikona Dango i nazwa obszaru, pod nimi „Rozpocznij” i „Kontynuuj”. Strona to jeden blok o stałej szerokości wyśrodkowany w oknie, więc ikona i tytuł zostają na miejscu niezależnie od długości wymienionych sesji; długi tytuł jest skracany i zachowuje obok agenta i wiek.
 
-## Obszary robocze
-- Po uruchomieniu lista obszarów roboczych pokazuje wszystkie naraz: te, które jeszcze wracają, mają swój wiersz na miejscu od początku, a kliknięcie jednego z nich przywraca go jako następny i go pokazuje.
+## Terminal
+- W terminalu, którego pole wprowadzania jeszcze się nie pokazało, menu podpowiedzi otwiera się podczas pisania w wierszu poleceń.
