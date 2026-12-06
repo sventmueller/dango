@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… 还有 {} 行";
 "⌘Esc zum Fokussieren oder Verlassen" = "按 ⌘Esc 聚焦或离开";
 "Der Auftrag legt Modus und Sandbox fest" = "模式和沙盒由工单决定";
+"Auf dem Server ausführen?" = "在服务器上运行？";
+"Auf dem Server ausführen …" = "在服务器上运行…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在远程工作区中只会在你允许于服务器上运行程序后启动：智能体会执行命令并读取项目的规则。";

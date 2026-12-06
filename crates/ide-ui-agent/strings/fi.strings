@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} riviä lisää";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: siirry tähän tai pois";
 "Der Auftrag legt Modus und Sandbox fest" = "Työtilaus määrää tilan ja hiekkalaatikon";
+"Auf dem Server ausführen?" = "Suoritetaanko palvelimella?";
+"Auf dem Server ausführen …" = "Suorita palvelimella…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} käynnistyy etätyötilassa vasta, kun sallit ohjelmien suorittamisen palvelimella: agentit suorittavat komentoja ja lukevat projektin sääntöjä.";

@@ -454,11 +454,20 @@ pub(crate) fn environment_for(folder: &Path, wait: std::time::Duration) -> Vec<(
 }
 
 /// Has the agent tabs working in `base` whose session ended start it again, continuing their conversation, once they
-/// are in front or get a prompt, as when a remote workspace's connection came back; parked tabs stay parked.
+/// are in front or get a prompt, as when a remote workspace's connection came back; parked tabs stay parked. Tabs that
+/// waited for the user to let the workspace run programs on its server start at once once that is allowed.
 pub fn resume_in(base: &Path) {
-    for tab in all() {
-        let ended = matches!(tab.state.borrow().source(), crate::source::Source::Idle);
-        if ended && tab.cwd.starts_with(base) && !tab.parking.is_parked() {
+    for tab in all().into_iter().filter(|tab| tab.cwd.starts_with(base)) {
+        let (ended, waits) = {
+            let state = tab.state.borrow();
+            let waits = matches!(state.problem(), Some(crate::source::Problem::NotRunThere));
+            (matches!(state.source(), crate::source::Source::Idle), waits)
+        };
+        if waits {
+            if crate::host::host().runs_there(&tab.cwd) == Some(true) {
+                tab.launcher.start(&tab);
+            }
+        } else if ended && !tab.parking.is_parked() {
             tab.parking.defer();
             tab.parking.wake_deferred(&tab);
         }

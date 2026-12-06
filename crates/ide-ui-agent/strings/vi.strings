@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} dòng nữa";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc để đặt tiêu điểm hoặc rời khỏi";
 "Der Auftrag legt Modus und Sandbox fest" = "Phiếu công việc quyết định chế độ và sandbox";
+"Auf dem Server ausführen?" = "Chạy trên máy chủ?";
+"Auf dem Server ausführen …" = "Chạy trên máy chủ…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} chỉ khởi động trong không gian làm việc từ xa sau khi bạn cho phép chạy chương trình trên máy chủ: tác nhân chạy lệnh và đọc các quy tắc của dự án.";

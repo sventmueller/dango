@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Kijelölés bővítése";
 "Auswahl verkleinern" = "Kijelölés szűkítése";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "A(z) {} távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren: az ügynökök parancsokat futtatnak, és olvassák a projekt szabályait.";

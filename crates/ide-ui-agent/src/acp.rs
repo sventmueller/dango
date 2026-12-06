@@ -8,7 +8,6 @@
 pub use ide_session::agents::{AcpAgent, Agent, SandboxEffect, agent_name, set_offer};
 use ide_session::{LaunchError, PathKind};
 use ide_thread::{OptionValue, Thread};
-use ide_ui_common::workspace_host::Trust;
 use objc2::rc::Retained;
 use objc2_app_kit::NSColor;
 use splat_i18n::{t, tf};

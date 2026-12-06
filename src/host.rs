@@ -691,6 +691,14 @@ impl ide_ui_agent::TrustPolicyHost for AppHost {
     fn refuses_trust(&self, folder: &Path) -> bool {
         crate::agent_tab::refuses_trust(folder)
     }
+
+    fn runs_there(&self, folder: &Path) -> Option<bool> {
+        crate::debug::runs_there(folder)
+    }
+
+    fn ask_run_there(&self, folder: &Path) {
+        ide_ui_remote::ask_run_there(folder);
+    }
 }
 
 impl ide_ui_agent::ChoicesHost for AppHost {

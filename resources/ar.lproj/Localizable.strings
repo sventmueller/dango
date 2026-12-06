@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "توسيع التحديد";
 "Auswahl verkleinern" = "تقليص التحديد";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "لا يبدأ {} في مساحة عمل بعيدة إلا بعد أن تسمح بتشغيل البرامج على الخادم: ينفّذ الوكلاء الأوامر ويقرؤون قواعد المشروع.";

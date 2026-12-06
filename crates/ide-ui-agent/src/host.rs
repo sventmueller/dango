@@ -92,6 +92,16 @@ pub trait TrustPolicyHost {
         let _ = folder;
         false
     }
+    /// Whether the user let the remote workspace whose copy holds `folder` run programs on its server, which stands
+    /// in for the trust there, as no copy is ever trusted on this Mac (E209); `None` for a folder of this Mac.
+    fn runs_there(&self, folder: &Path) -> Option<bool> {
+        let _ = folder;
+        None
+    }
+    /// Asks whether the remote workspace whose copy holds `folder` may run programs on its server (E209).
+    fn ask_run_there(&self, folder: &Path) {
+        let _ = folder;
+    }
 }
 
 /// What the app keeps of the agents: the user's picks, their models, MCP servers and permission rules.
@@ -362,6 +372,11 @@ pub(crate) mod tests {
             "an untrusted folder starts without its configuration"
         );
         assert!(!app.refuses_trust(folder));
+        assert_eq!(
+            app.runs_there(folder),
+            None,
+            "a folder of this Mac is no remote workspace's"
+        );
         assert!(app.tab_windows(workspace).is_empty());
         app.learned_models("codex", &[]);
         app.show_changes(workspace);

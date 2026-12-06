@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} satır daha";
 "⌘Esc zum Fokussieren oder Verlassen" = "Odaklanmak veya ayrılmak için ⌘Esc";
 "Der Auftrag legt Modus und Sandbox fest" = "Modu ve korumalı alanı iş emri belirler";
+"Auf dem Server ausführen?" = "Sunucuda çalıştırılsın mı?";
+"Auf dem Server ausführen …" = "Sunucuda Çalıştır…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uzak çalışma alanında ancak sunucuda program çalıştırılmasına izin verdiğinizde başlar: Ajanlar komut çalıştırır ve projenin kurallarını okur.";

@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… linii suplimentare: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc pentru a focaliza sau a părăsi";
 "Der Auftrag legt Modus und Sandbox fest" = "Ordinul de lucru stabilește modul și sandboxul";
+"Auf dem Server ausführen?" = "Rulați pe server?";
+"Auf dem Server ausführen …" = "Rulați pe server…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} pornește într-un spațiu de lucru la distanță doar după ce permiteți rularea programelor pe server: agenții execută comenzi și citesc regulile proiectului.";

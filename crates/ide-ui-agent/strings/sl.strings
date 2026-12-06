@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… dodatne vrstice: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: fokus sem ali nazaj";
 "Der Auftrag legt Modus und Sandbox fest" = "Način in peskovnik določa delovni nalog";
+"Auf dem Server ausführen?" = "Zaženem na strežniku?";
+"Auf dem Server ausführen …" = "Zaženi na strežniku …";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se v oddaljenem delovnem prostoru zažene šele, ko dovolite izvajanje programov na strežniku: agenti izvajajo ukaze in berejo pravila projekta.";

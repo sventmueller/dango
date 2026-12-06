@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} baris lagi";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc untuk memfokuskan atau meninggalkan";
 "Der Auftrag legt Modus und Sandbox fest" = "Pesanan kerja menetapkan mod dan sandbox";
+"Auf dem Server ausführen?" = "Jalankan pada pelayan?";
+"Auf dem Server ausführen …" = "Jalankan pada Pelayan…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} hanya dimulakan dalam ruang kerja jauh selepas anda membenarkan program dijalankan pada pelayan: ejen menjalankan perintah dan membaca peraturan projek.";

@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… さらに{}行";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Escでフォーカスを移動または離れる";
 "Der Auftrag legt Modus und Sandbox fest" = "モードとサンドボックスは作業指示で決まります";
+"Auf dem Server ausführen?" = "サーバで実行しますか？";
+"Auf dem Server ausführen …" = "サーバで実行…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}はリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します: エージェントはコマンドを実行し、プロジェクトのルールを読み込みます。";

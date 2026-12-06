@@ -11,7 +11,7 @@ impl Launcher {
         let key = tab.key;
         let cwd = tab.cwd.clone();
         let agent = tab.agent.clone();
-        let trusted = tab.controller.is_trusted();
+        let trusted = crate::tab_trust::trusted(tab);
         if let Err(why) = ide_ui_common::util::spawn("acp-start", move || {
             let env = crate::environment_for(&cwd, std::time::Duration::from_secs(15));
             let prepared =
@@ -72,7 +72,7 @@ impl Launcher {
         let Some(sessions) = self.sessions().cloned() else {
             return tab.start_failed(launch_problem(LaunchError::Start(String::new()), kind));
         };
-        let mut launch = prepared.launch(resume, thread, tab.controller.is_trusted());
+        let mut launch = prepared.launch(resume, thread, crate::tab_trust::trusted(tab));
         git.hand_to(&mut launch);
         match crate::driven::Driven::start(&sessions, launch) {
             Ok((driven, first)) => {
@@ -136,7 +136,7 @@ impl Launcher {
     pub(crate) fn launch_program(&self, tab: &AgentTab) -> Option<String> {
         let agent = tab.agent.acp_agent()?;
         let env = &crate::environment_for(&tab.cwd, std::time::Duration::ZERO)[..];
-        ide_session::prepare::acp_program(&agent, env, &tab.cwd, tab.controller.is_trusted())
+        ide_session::prepare::acp_program(&agent, env, &tab.cwd, crate::tab_trust::trusted(tab))
             .map(|program| program.display().to_string())
     }
 }

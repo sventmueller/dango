@@ -26,7 +26,7 @@ impl Probe<'_> {
     /// What keeps the session from running, by name.
     pub fn problem_name(&self) -> Option<&'static str> {
         self.tab().state.borrow().problem().map(|p| match p {
-            Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad => "untrusted",
+            Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad | Problem::NotRunThere => "untrusted",
             #[cfg(feature = "own-agent")]
             Problem::NoModel => "no model",
             Problem::NotFound => "not found",

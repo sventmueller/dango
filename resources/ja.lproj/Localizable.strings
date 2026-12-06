@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "選択範囲を拡大";
 "Auswahl verkleinern" = "選択範囲を縮小";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}はリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します: エージェントはコマンドを実行し、プロジェクトのルールを読み込みます。";

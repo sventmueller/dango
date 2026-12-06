@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… อีก {} บรรทัด";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc เพื่อโฟกัสหรือออก";
 "Der Auftrag legt Modus und Sandbox fest" = "ใบสั่งงานเป็นผู้กำหนดโหมดและแซนด์บ็อกซ์";
+"Auf dem Server ausführen?" = "เรียกใช้บนเซิร์ฟเวอร์ไหม";
+"Auf dem Server ausführen …" = "เรียกใช้บนเซิร์ฟเวอร์…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} จะเริ่มทำงานในพื้นที่ทำงานระยะไกลหลังจากที่คุณอนุญาตให้เรียกใช้โปรแกรมบนเซิร์ฟเวอร์เท่านั้น: เอเจนต์จะเรียกใช้คำสั่งและอ่านกฎของโปรเจ็กต์";

@@ -2905,3 +2905,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Expand Selection";
 "Auswahl verkleinern" = "Shrink Selection";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} only starts in a remote workspace once you allow programs to run on the server: agents run commands and read the project's rules.";
