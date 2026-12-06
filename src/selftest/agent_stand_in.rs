@@ -185,7 +185,11 @@ fn initialize() -> Value {
     json!({
         "commands": [
             {"name": "deploy", "description": "Deploy to staging", "argumentHint": "<env>"},
-            {"name": "compact", "description": "Compact the conversation"}
+            {"name": "compact", "description": "Compact the conversation"},
+            {"name": "mcp", "description": "Manage MCP servers", "argumentHint": "[reconnect|enable|disable [<server>|all]]",
+             "builtin": true},
+            {"name": "config", "description": "Set a setting by key", "argumentHint": "key=value",
+             "aliases": ["settings"], "builtin": true}
         ],
         "models": [
             {"value": "default", "displayName": "Opus", "description": "Most capable",
@@ -207,7 +211,7 @@ fn uuid(n: u32) -> String {
 fn init(cwd: &Path) -> Value {
     json!({"type": "system", "subtype": "init", "cwd": cwd, "session_id": SESSION,
            "tools": ["AskUserQuestion", "Bash", "ExitPlanMode", "Task", "WebFetch", "Write"], "mcp_servers": [],
-           "model": "claude-opus-5-5", "permissionMode": "default", "slash_commands": ["deploy", "compact"],
+           "model": "claude-opus-5-5", "permissionMode": "default", "slash_commands": ["deploy", "compact", "mcp", "config"],
            "apiKeySource": "none", "claude_code_version": "2.1.319", "output_style": "default", "uuid": uuid(1)})
 }
 
