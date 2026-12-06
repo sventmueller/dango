@@ -95,6 +95,8 @@ A thread-local may stay only for one of these reasons:
 | `crates/ide-ui-preview/tests/pictures.rs` | `TABS` | the tabs the test host was asked to add | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/src/testing.rs` | `CALLS` | what the unit tests' host was asked | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/src/testing.rs` | `REMOTES` | the unit tests' remote workspaces | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/src/testing.rs` | `QUITTING` | whether the unit tests' app quits | test | stays: self-test (test host) |
+| `crates/ide-ui-remote/src/testing.rs` | `WINDOWS_ASKED` | how often the unit tests' host was asked for a window | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `CALLS` | what the test host was asked | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `REMOTES` | the test host's remote workspaces | test | stays: self-test (test host) |
 | `crates/ide-ui-remote/tests/sheets/stub.rs` | `WINDOW` | the test's window | test | stays: self-test (test host) |

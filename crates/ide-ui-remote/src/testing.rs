@@ -52,6 +52,8 @@ static STUB: Stub = Stub;
 thread_local! {
     static REMOTES: Remotes = Remotes::default();
     static CALLS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static QUITTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WINDOWS_ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl Host for Stub {
@@ -64,6 +66,7 @@ impl Host for Stub {
     }
 
     fn window_of(&self, _base: &Path) -> Option<Retained<NSWindow>> {
+        WINDOWS_ASKED.with(|asked| asked.set(asked.get() + 1));
         None
     }
 
@@ -112,6 +115,20 @@ impl Host for Stub {
     fn runs_there_changed(&self, remote: &Rc<Remote>) {
         note(format!("runs there changed {}", remote.target().host));
     }
+
+    fn is_quitting(&self) -> bool {
+        QUITTING.with(std::cell::Cell::get)
+    }
+}
+
+/// Has the app quit on this thread from now on, or not.
+pub(crate) fn set_quitting(quitting: bool) {
+    QUITTING.with(|cell| cell.set(quitting));
+}
+
+/// How often the app was asked for a workspace's window on this thread since the last look, then forgets it.
+pub(crate) fn windows_asked() -> usize {
+    WINDOWS_ASKED.with(|asked| asked.replace(0))
 }
 
 fn note(call: String) {

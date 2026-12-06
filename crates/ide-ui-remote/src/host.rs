@@ -51,6 +51,10 @@ pub trait Host {
     fn copy_changed(&self, _remote: &Rc<Remote>, _files: &[std::path::PathBuf], _rescan: bool) {}
     /// Whether `remote` may run programs on its server changed or became known (E209): its Git panel looks again.
     fn runs_there_changed(&self, _remote: &Rc<Remote>) {}
+    /// Whether the app is quitting, which ends every connection without the user losing one.
+    fn is_quitting(&self) -> bool {
+        false
+    }
 }
 
 static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();

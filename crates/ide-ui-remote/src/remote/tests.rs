@@ -9,7 +9,7 @@ use ide_mirror::{Listing, Trigger};
 use ide_remote::{State, Target};
 
 use super::{Remote, changed, from_home};
-use crate::testing::{Bench, Copy, calls};
+use crate::testing::{Bench, Copy, calls, set_quitting, windows_asked};
 
 #[test]
 fn the_home_folder_there_reads_as_a_tilde() {
@@ -67,6 +67,26 @@ fn every_state_of_the_connection_shows_and_a_closed_one_ends_the_forwards() {
     changed(&token, State::Closed);
     assert_eq!(remote.state(), State::Closed);
     assert_eq!(calls().len(), 4);
+}
+
+#[test]
+fn a_connection_that_ends_with_the_app_is_not_reported() {
+    let bench = Bench::new("remote-quit", "box", "app");
+    let token = bench.remote.token.clone();
+    changed(&token, State::Connected);
+    windows_asked();
+    changed(&token, State::Disconnected("gone".into()));
+    assert_eq!(
+        windows_asked(),
+        1,
+        "an end while the app runs is reported in the workspace's window"
+    );
+    changed(&token, State::Connected);
+    set_quitting(true);
+    changed(&token, State::Disconnected("killed".into()));
+    set_quitting(false);
+    assert_eq!(windows_asked(), 0, "quitting ends the connection without a sheet");
+    assert_eq!(bench.remote.state(), State::Disconnected("killed".into()));
 }
 
 #[test]
