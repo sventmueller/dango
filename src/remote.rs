@@ -116,6 +116,10 @@ impl Host for RemoteHost {
         self.passwords
     }
 
+    fn is_quitting(&self) -> bool {
+        self.back.with(|cx| cx.session().is_quitting()).unwrap_or(true)
+    }
+
     fn keychain_lane(&self) -> &'static Lane {
         ide_secrets::keychain_lane()
     }

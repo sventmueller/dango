@@ -514,6 +514,9 @@ fn find_agents(remote: &Rc<Remote>) {
 
 /// Tells about the end of the connection in the window of the workspace, offering to connect again.
 fn report(remote: &Rc<Remote>, message: &str, detail: &str) {
+    if host().is_quitting() {
+        return;
+    }
     let Some(window) = host().window_of(&remote.base) else {
         return;
     };
