@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} ακόμη γραμμές";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc για εστίαση ή έξοδο";
 "Der Auftrag legt Modus und Sandbox fest" = "Το δελτίο εργασίας ορίζει τη λειτουργία και το sandbox";
+"Auf dem Server ausführen?" = "Εκτέλεση στον διακομιστή;";
+"Auf dem Server ausführen …" = "Εκτέλεση στον διακομιστή…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "Το {} ξεκινά σε απομακρυσμένο χώρο εργασίας μόνο αφού επιτρέψετε την εκτέλεση προγραμμάτων στον διακομιστή: οι πράκτορες εκτελούν εντολές και διαβάζουν τους κανόνες του έργου.";

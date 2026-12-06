@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… nog {} regels";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc om te focussen of te verlaten";
 "Der Auftrag legt Modus und Sandbox fest" = "De werkorder bepaalt de modus en de sandbox";
+"Auf dem Server ausführen?" = "Uitvoeren op de server?";
+"Auf dem Server ausführen …" = "Voer uit op server…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} start in een externe werkruimte pas als je toestaat dat er programma’s op de server draaien: agents voeren commando’s uit en lezen de regels van het project.";

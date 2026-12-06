@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… أسطر إضافية: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "اضغط ⌘Esc للتركيز أو المغادرة";
 "Der Auftrag legt Modus und Sandbox fest" = "يحدد أمر العمل الوضع والبيئة المعزولة";
+"Auf dem Server ausführen?" = "التشغيل على الخادم؟";
+"Auf dem Server ausführen …" = "التشغيل على الخادم…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "لا يبدأ {} في مساحة عمل بعيدة إلا بعد أن تسمح بتشغيل البرامج على الخادم: ينفّذ الوكلاء الأوامر ويقرؤون قواعد المشروع.";

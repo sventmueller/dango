@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} और पंक्तियाँ";
 "⌘Esc zum Fokussieren oder Verlassen" = "फ़ोकस करने या बाहर आने के लिए ⌘Esc";
 "Der Auftrag legt Modus und Sandbox fest" = "मोड और सैंडबॉक्स वर्क ऑर्डर तय करता है";
+"Auf dem Server ausführen?" = "सर्वर पर चलाएँ?";
+"Auf dem Server ausführen …" = "सर्वर पर चलाएँ…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} रिमोट वर्कस्पेस में तभी शुरू होता है जब आप सर्वर पर प्रोग्राम चलाने की अनुमति देते हैं, क्योंकि एजेंट कमांड चलाते हैं और प्रोजेक्ट के नियम पढ़ते हैं।";

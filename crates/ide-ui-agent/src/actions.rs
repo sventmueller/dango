@@ -302,6 +302,11 @@ impl AgentTab {
         crate::host::host().trust(self.controller.id(), &self.cwd);
     }
 
+    /// Asks whether the remote workspace may run programs on its server, where the agent then starts.
+    pub(crate) fn ask_run_there(&self) {
+        crate::host::host().ask_run_there(&self.cwd);
+    }
+
     /// Starts the session again after it could not start or ended.
     pub fn retry(&self) {
         self.launcher.start(self);

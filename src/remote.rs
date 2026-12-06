@@ -109,6 +109,7 @@ impl Host for RemoteHost {
             tools::runs_there_changed(cx, &remote.base);
             crate::debug::trust_changed(cx, &remote.base);
         });
+        ide_ui_agent::resume_in(&remote.base);
     }
 
     fn passwords(&self) -> &'static dyn Passwords {

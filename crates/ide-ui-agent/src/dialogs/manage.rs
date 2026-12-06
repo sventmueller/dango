@@ -11,7 +11,7 @@ use ide_session::manage::model::Scope;
 use ide_session::manage::{ActionPlace, ActionTab, Place};
 pub(crate) use ide_session::manage::{Actions, Done, Manage};
 use ide_thread::{ThreadId, UserMessage};
-use ide_ui_common::workspace_host::{Notices, Trust};
+use ide_ui_common::workspace_host::Notices;
 use objc2::MainThreadMarker;
 
 use crate::acp::Agent;
@@ -33,7 +33,7 @@ pub(crate) fn of(tab: &AgentTab) -> Box<dyn Manage> {
         agent,
         cwd: tab.cwd.clone(),
         thread: state.thread().clone(),
-        trusted: tab.controller().is_some_and(|controller| controller.is_trusted()),
+        trusted: crate::tab_trust::trusted(tab),
         caps: state.acp_caps().cloned(),
         offer: state.source().offer(),
         environment: ide_ui_common::workspace_host::environment,

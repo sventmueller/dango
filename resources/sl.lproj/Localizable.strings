@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Razširi izbor";
 "Auswahl verkleinern" = "Skrči izbor";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se v oddaljenem delovnem prostoru zažene šele, ko dovolite izvajanje programov na strežniku: agenti izvajajo ukaze in berejo pravila projekta.";

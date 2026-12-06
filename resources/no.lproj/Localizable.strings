@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Utvid markering";
 "Auswahl verkleinern" = "Forminsk markering";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} starter i et eksternt arbeidsområde først når du tillater at programmer kjører på tjeneren: Agenter kjører kommandoer og leser prosjektets regler.";

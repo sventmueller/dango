@@ -344,6 +344,11 @@ define_class!(
             self.on_tab(AgentTab::trust_workspace);
         }
 
+        #[unsafe(method(ideAgentRunThere:))]
+        fn run_there(&self, _sender: Option<&AnyObject>) {
+            self.on_tab(AgentTab::ask_run_there);
+        }
+
         #[unsafe(method(ideAgentRetry:))]
         fn retry(&self, _sender: Option<&AnyObject>) {
             self.on_tab(AgentTab::retry);

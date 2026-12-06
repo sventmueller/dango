@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use ide_session::{AgentPath, FailureKind, Launch, LaunchError, UserChoices};
 use ide_thread::{Change, Thread};
-use ide_ui_common::workspace_host::Trust;
 use splat_i18n::tf;
 
 use super::driven::Driven;
@@ -127,7 +126,7 @@ impl Launcher {
         git: crate::checkpoint::Git,
     ) {
         thread.apply_all(super::waiting::shown(tab.state.borrow().queue()));
-        let Some(exe) = exe.filter(|exe| !exe.starts_with(&tab.cwd)) else {
+        let Some(exe) = exe.filter(|exe| !ide_process::tool::lies_in(exe, &tab.cwd)) else {
             tab.start_failed(Problem::NotFound);
             return;
         };
@@ -204,7 +203,7 @@ impl Launcher {
         launch.effort = picks.effort().map(str::to_string);
         launch.resume = resume;
         launch.thread = Some(thread);
-        launch.trusted = tab.controller.is_trusted();
+        launch.trusted = super::tab_trust::trusted(tab);
         launch
     }
 

@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Perluas Pilihan";
 "Auswahl verkleinern" = "Persempit Pilihan";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} baru dimulai di ruang kerja jarak jauh setelah Anda mengizinkan program berjalan di server: agen menjalankan perintah dan membaca aturan proyek.";

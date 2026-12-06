@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} líneas más";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc para entrar o salir";
 "Der Auftrag legt Modus und Sandbox fest" = "La orden de trabajo fija el modo y el sandbox";
+"Auf dem Server ausführen?" = "¿Ejecutar en el servidor?";
+"Auf dem Server ausführen …" = "Ejecutar en el servidor…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} solo se inicia en un espacio de trabajo remoto cuando permites ejecutar programas en el servidor: los agentes ejecutan comandos y leen las reglas del proyecto.";

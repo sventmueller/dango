@@ -139,6 +139,14 @@ pub(crate) fn problem(
                 &[agent],
             ),
         ),
+        Problem::NotRunThere => (
+            "lock.shield",
+            t("Auf dem Server ausführen?").to_string(),
+            tf(
+                "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts.",
+                &[agent],
+            ),
+        ),
         Problem::NotFound => (
             "exclamationmark.triangle",
             t("Claude Code nicht gefunden").to_string(),
@@ -210,6 +218,15 @@ fn buttons(mtm: MainThreadMarker, target: &AgentTarget, problem: &Problem) -> Ve
             ] {
                 buttons.push(ui::view(&ui::button(mtm, title, target, action, 0)));
             }
+        }
+        Problem::NotRunThere => {
+            buttons.push(ui::view(&ui::button(
+                mtm,
+                t("Auf dem Server ausführen …"),
+                target,
+                sel!(ideAgentRunThere:),
+                0,
+            )));
         }
         Problem::TooBroad => {}
         Problem::SignIn(_) => {

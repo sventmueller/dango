@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… עוד {} שורות";
 "⌘Esc zum Fokussieren oder Verlassen" = "‏‎⌘Esc למיקוד או ליציאה";
 "Der Auftrag legt Modus und Sandbox fest" = "הזמנת העבודה קובעת את המצב ואת ארגז החול";
+"Auf dem Server ausführen?" = "‏להריץ בשרת?";
+"Auf dem Server ausführen …" = "‏הרצה בשרת…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "‏{} מופעל בסביבת עבודה מרוחקת רק אחרי שתאשר הרצת תוכניות בשרת: סוכנים מריצים פקודות וקוראים את כללי הפרויקט.";

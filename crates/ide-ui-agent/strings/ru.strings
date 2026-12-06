@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… еще строк: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc — перейти сюда или выйти";
 "Der Auftrag legt Modus und Sandbox fest" = "Режим и песочницу задает заказ";
+"Auf dem Server ausführen?" = "Выполнять на сервере?";
+"Auf dem Server ausführen …" = "Выполнять на сервере…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} запускается в удаленной рабочей области, только когда Вы разрешите выполнять программы на сервере: агенты выполняют команды и читают правила проекта.";

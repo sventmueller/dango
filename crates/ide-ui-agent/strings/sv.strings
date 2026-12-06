@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} rader till";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc för att fokusera eller lämna";
 "Der Auftrag legt Modus und Sandbox fest" = "Arbetsordern bestämmer läge och sandlåda";
+"Auf dem Server ausführen?" = "Köra på servern?";
+"Auf dem Server ausführen …" = "Kör på servern…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} startar i en fjärrarbetsyta först när du tillåter att program körs på servern: agenter kör kommandon och läser projektets regler.";

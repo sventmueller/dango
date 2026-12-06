@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Vergroot selectie";
 "Auswahl verkleinern" = "Verklein selectie";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} start in een externe werkruimte pas als je toestaat dat er programma’s op de server draaien: agents voeren commando’s uit en lezen de regels van het project.";

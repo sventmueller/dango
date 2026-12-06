@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… további {} sor";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: fókusz ide vagy a fókusz elhagyása";
 "Der Auftrag legt Modus und Sandbox fest" = "A módot és a homokozót a munkarendelés határozza meg";
+"Auf dem Server ausführen?" = "Futtatás a szerveren?";
+"Auf dem Server ausführen …" = "Futtatás a szerveren…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "A(z) {} távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren: az ügynökök parancsokat futtatnak, és olvassák a projekt szabályait.";

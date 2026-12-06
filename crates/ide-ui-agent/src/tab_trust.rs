@@ -51,11 +51,11 @@ impl TrustNote {
     /// Shows the note while the agent of `tab` runs without the project's configuration: in an untrusted workspace
     /// other than the home folder, which is no project, unless the overlay offers the trust already.
     pub(super) fn show(&self, tab: &AgentTab, problem: Option<&Problem>) {
-        let hidden = tab.controller.is_trusted()
+        let hidden = trusted(tab)
             || tab.cwd == ide_core::home()
             || matches!(
                 problem,
-                Some(Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad)
+                Some(Problem::Untrusted(_) | Problem::NotTrusted | Problem::TooBroad | Problem::NotRunThere)
             );
         if self.view.isHidden() != hidden {
             self.view.setHidden(hidden);
@@ -100,12 +100,21 @@ impl TrustNote {
     }
 }
 
+/// Whether the agent of `tab` runs with the project's configuration: its workspace is trusted, or it is a remote one
+/// the user let run programs on its server.
+pub(crate) fn trusted(tab: &AgentTab) -> bool {
+    tab.controller.is_trusted() || crate::host::host().runs_there(&tab.cwd) == Some(true)
+}
+
 /// What keeps the session of `tab` in `controller` from starting where the app starts no agent in a folder the user
-/// does not trust: the folder is not trusted, or too broad to trust.
+/// does not trust: the folder is not trusted, too broad to trust, or a remote workspace's not yet let run there.
 pub(super) fn refused(tab: &AgentTab, controller: &Workspace) -> Option<Problem> {
     let host = crate::host::host();
     if host.starts_untrusted() || controller.is_trusted() {
         return None;
+    }
+    if let Some(runs) = host.runs_there(&tab.cwd) {
+        return (!runs).then_some(Problem::NotRunThere);
     }
     Some(if host.refuses_trust(&tab.cwd) {
         Problem::TooBroad

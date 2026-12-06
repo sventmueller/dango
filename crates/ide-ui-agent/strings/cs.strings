@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… další řádky: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc aktivuje nebo opustí";
 "Der Auftrag legt Modus und Sandbox fest" = "Režim a sandbox určuje zakázka";
+"Auf dem Server ausführen?" = "Spustit na serveru?";
+"Auf dem Server ausführen …" = "Spustit na serveru…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se ve vzdáleném pracovním prostoru spustí, až povolíte spouštění programů na serveru: agenti spouštějí příkazy a čtou pravidla projektu.";

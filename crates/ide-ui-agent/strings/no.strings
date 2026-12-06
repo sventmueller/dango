@@ -642,3 +642,6 @@
 "… {} weitere Zeilen" = "… {} linjer til";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc for å fokusere eller forlate";
 "Der Auftrag legt Modus und Sandbox fest" = "Arbeidsordren bestemmer modus og sandkasse";
+"Auf dem Server ausführen?" = "Kjøre på tjeneren?";
+"Auf dem Server ausführen …" = "Kjør på tjeneren…";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} starter i et eksternt arbeidsområde først når du tillater at programmer kjører på tjeneren: Agenter kjører kommandoer og leser prosjektets regler.";

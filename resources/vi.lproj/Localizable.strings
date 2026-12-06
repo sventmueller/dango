@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI: {}";
 "Auswahl erweitern" = "Mở rộng lựa chọn";
 "Auswahl verkleinern" = "Thu hẹp lựa chọn";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} chỉ khởi động trong không gian làm việc từ xa sau khi bạn cho phép chạy chương trình trên máy chủ: tác nhân chạy lệnh và đọc các quy tắc của dự án.";

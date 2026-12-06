@@ -2868,3 +2868,4 @@
 "CI: {}" = "CI：{}";
 "Auswahl erweitern" = "扩展选择范围";
 "Auswahl verkleinern" = "缩小选择范围";
+"{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在远程工作区中只会在你允许于服务器上运行程序后启动：智能体会执行命令并读取项目的规则。";

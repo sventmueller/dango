@@ -24,6 +24,8 @@ pub(crate) enum Problem {
     NotTrusted,
     /// The app refuses to trust the folder, as it is too broad, such as the home folder.
     TooBroad,
+    /// The user has not yet let the remote workspace run programs on its server (E209), which the overlay asks.
+    NotRunThere,
     /// No `claude` on the login shell's PATH.
     NotFound,
     /// The CLI has no usable sign-in.
