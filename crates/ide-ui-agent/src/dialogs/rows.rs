@@ -3,7 +3,7 @@
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAccessibility, NSButton, NSColor, NSView};
+use objc2_app_kit::{NSAccessibility, NSButton, NSColor, NSTextField, NSView};
 use splat_i18n::t;
 
 use super::Open;
@@ -38,9 +38,21 @@ pub(crate) fn pair(mtm: MainThreadMarker, name: Option<&str>, value: &str) -> Re
     let Some(name) = name else {
         return crate::ui::view(&value_view);
     };
-    let name_view = ui::label(mtm, name, &crate::style::body(), &NSColor::secondaryLabelColor());
-    ui::fixed_width(&name_view, NAME_WIDTH);
+    let name_view = name_label(mtm, name);
     crate::ui::view(&ui::row(mtm, 8.0, &[&name_view, &value_view]))
+}
+
+/// The name of a name-and-value row, wrapping in its column rather than cut short.
+fn name_label(mtm: MainThreadMarker, name: &str) -> Retained<NSTextField> {
+    let view = ui::wrapping(
+        mtm,
+        name,
+        &crate::style::body(),
+        &NSColor::secondaryLabelColor(),
+        NAME_WIDTH,
+    );
+    ui::fixed_width(&view, NAME_WIDTH);
+    view
 }
 
 /// A line of text in the secondary colour.
@@ -147,8 +159,7 @@ pub(crate) fn choice(
 
 /// A name and its control on one row, the name in the name column.
 pub(crate) fn labelled(mtm: MainThreadMarker, name: &str, control: &NSView) -> Retained<NSView> {
-    let name_view = ui::label(mtm, name, &crate::style::body(), &NSColor::secondaryLabelColor());
-    ui::fixed_width(&name_view, NAME_WIDTH);
+    let name_view = name_label(mtm, name);
     control.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Horizontal);
     ui::view(&ui::row(mtm, 8.0, &[&name_view, control]))
 }

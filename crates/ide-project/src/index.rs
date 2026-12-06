@@ -1,5 +1,5 @@
-//! The files of a project for quick open: found by a parallel walk that honours the ignore files, patched from the
-//! watcher, matched fuzzily on several threads.
+//! The files of a project for quick open: found by a parallel walk that honours the ignore files, with the files git
+//! tracks although a rule covers them, patched from the watcher, matched fuzzily on several threads.
 
 use ide_core::{IgnoringPoison, LockIgnoringPoison, LockRepairing};
 use std::cmp::Reverse;
@@ -41,14 +41,16 @@ pub struct FileIndex {
     root: PathBuf,
     /// Sorted, so the files below a folder lie together.
     files: Vec<Arc<str>>,
+    /// The files git tracks that the ignore rules cover, sorted, whether they are on disk now or not.
+    tracked: Vec<Arc<str>>,
 }
 
 impl FileIndex {
     /// Walks `root` on several threads; fails with `Interrupted` when `cancel` stops it.
     pub fn build(root: &Path, cancel: &Cancel) -> io::Result<FileIndex> {
         let root = root.canonicalize()?;
-        let files = walk_parallel(&root, cancel)?;
-        Ok(FileIndex { root, files })
+        let (files, tracked) = walk_all(&root, cancel)?;
+        Ok(FileIndex { root, files, tracked })
     }
 
     /// The project folder with links resolved.
@@ -83,7 +85,7 @@ impl FileIndex {
     #[cfg(test)]
     pub(crate) fn apply(&mut self, event: &WatchEvent, cancel: &Cancel) -> io::Result<()> {
         match self.plan(event, cancel)? {
-            Plan::Rebuild => self.files = walk_parallel(&self.root, cancel)?,
+            Plan::Rebuild => (self.files, self.tracked) = walk_all(&self.root, cancel)?,
             Plan::Edit(edit) => self.commit(edit),
         }
         Ok(())
@@ -156,7 +158,52 @@ impl FileIndex {
             }
             self.compare(&dir, &mut matcher, &mut edit, cancel)?;
         }
+        self.recheck_tracked(changes, &mut edit);
+        if changes.git_changed {
+            self.retrack(&mut edit);
+        }
         Ok(Plan::Edit(edit))
+    }
+
+    /// Reads which files git tracks again, as a checkout or `git add -f` changes which covered files belong in.
+    fn retrack(&self, edit: &mut Edit) {
+        let walked = |path: &str| self.files.binary_search_by(|f| (**f).cmp(path)).is_ok() && !self.is_tracked(path);
+        let mut now: Vec<Arc<str>> = crate::tracked::files(&self.root)
+            .into_iter()
+            .filter(|path| !walked(path) && !rules::in_git_dir(Path::new(path)))
+            .map(Arc::from)
+            .collect();
+        now.sort_unstable();
+        let holds = |list: &[Arc<str>], path: &str| list.binary_search_by(|f| (**f).cmp(path)).is_ok();
+        for old in self.tracked.iter().filter(|path| !holds(&now, path)) {
+            edit.gone.insert(old.to_string());
+        }
+        for new in now
+            .iter()
+            .filter(|path| !self.is_tracked(path) && on_disk(&self.root, path))
+        {
+            edit.added.push(new.clone());
+        }
+        edit.tracked = Some(now);
+    }
+
+    /// Notes the tracked files covered by a rule in the folders `changes` name that came or went.
+    fn recheck_tracked(&self, changes: &Changes, edit: &mut Edit) {
+        let dirs: Vec<String> = changes.dirs.iter().filter_map(|d| self.relative(d)).collect();
+        let subtrees: Vec<String> = changes.subtrees.iter().filter_map(|d| self.relative(d)).collect();
+        for path in &self.tracked {
+            let parent = Path::new(&**path).parent().and_then(Path::to_str).unwrap_or("");
+            let touched =
+                dirs.iter().any(|dir| dir == parent) || subtrees.iter().any(|s| Path::new(&**path).starts_with(s));
+            if !touched {
+                continue;
+            }
+            if on_disk(&self.root, path) {
+                edit.added.push(path.clone());
+            } else {
+                edit.gone.insert(path.to_string());
+            }
+        }
     }
 
     /// Notes how the files directly in `dir` and its subfolders differ from the disk.
@@ -200,10 +247,9 @@ impl FileIndex {
                 continue;
             };
             let Ok(file_type) = item.file_type() else { continue };
+            let path = format!("{prefix}{name}");
             if name == rules::GIT_DIR
-                || matcher
-                    .matched(format!("{prefix}{name}"), file_type.is_dir())
-                    .is_ignore()
+                || (matcher.matched(&path, file_type.is_dir()).is_ignore() && !self.is_tracked(&path))
             {
                 continue;
             }
@@ -228,7 +274,10 @@ impl FileIndex {
         Ok(())
     }
 
-    fn commit(&mut self, edit: Edit) {
+    fn commit(&mut self, mut edit: Edit) {
+        if let Some(tracked) = edit.tracked.take() {
+            self.tracked = tracked;
+        }
         let mut gone: Vec<Range<usize>> = edit
             .gone_below
             .iter()
@@ -259,6 +308,10 @@ impl FileIndex {
         self.files = merge(old, added);
     }
 
+    fn is_tracked(&self, relative: &str) -> bool {
+        self.tracked.binary_search_by(|f| (**f).cmp(relative)).is_ok()
+    }
+
     /// The positions of the files whose paths start with `prefix`.
     fn below(&self, prefix: &str) -> Range<usize> {
         let start = self.files.partition_point(|f| &**f < prefix);
@@ -283,6 +336,8 @@ struct Edit {
     gone_below: Vec<String>,
     added: Vec<Arc<str>>,
     walked: HashSet<String>,
+    /// The tracked files the rules cover, read again after git's folder changed.
+    tracked: Option<Vec<Arc<str>>>,
 }
 
 impl Edit {
@@ -358,6 +413,28 @@ fn walk_one(root: &Path, relative: &str, cancel: &Cancel) -> io::Result<Vec<Arc<
         found.extend(entry.ok().and_then(|entry| relative_file(root, &entry)));
     }
     Ok(found)
+}
+
+type Paths = Vec<Arc<str>>;
+
+/// The files the rules let through with the tracked ones they cover that are on disk, and those tracked ones.
+fn walk_all(root: &Path, cancel: &Cancel) -> io::Result<(Paths, Paths)> {
+    let files = walk_parallel(root, cancel)?;
+    let found = |path: &str| files.binary_search_by(|f| (**f).cmp(path)).is_ok();
+    let mut tracked: Vec<Arc<str>> = crate::tracked::files(root)
+        .into_iter()
+        .filter(|path| !found(path) && !rules::in_git_dir(Path::new(path)))
+        .map(Arc::from)
+        .collect();
+    tracked.sort_unstable();
+    let present = tracked.iter().filter(|path| on_disk(root, path)).cloned().collect();
+    Ok((merge(files, present), tracked))
+}
+
+/// Whether `relative` is a file below `root` the index lists.
+fn on_disk(root: &Path, relative: &str) -> bool {
+    let at = root.join(relative);
+    fs::symlink_metadata(&at).is_ok_and(|meta| is_indexed_file(&at, meta.file_type()))
 }
 
 fn walk_parallel(root: &Path, cancel: &Cancel) -> io::Result<Vec<Arc<str>>> {
@@ -503,6 +580,7 @@ impl QuickOpen {
             WatchEvent::Changed(changes) if !changes.rules_changed => {
                 pending.changes.dirs.extend(changes.dirs.iter().cloned());
                 pending.changes.subtrees.extend(changes.subtrees.iter().cloned());
+                pending.changes.git_changed |= changes.git_changed;
                 if pending.changes.dirs.len() + pending.changes.subtrees.len() > MAX_PENDING_DIRS {
                     pending.rescan = true;
                 }

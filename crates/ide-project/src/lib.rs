@@ -34,6 +34,7 @@ pub mod watch;
 mod rules;
 #[cfg(feature = "search")]
 mod text;
+mod tracked;
 
 pub use index::{FileIndex, Hit, Indexed, QuickOpen};
 #[cfg(feature = "search")]

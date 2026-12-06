@@ -210,8 +210,10 @@ fn description(name: &str, route: Route) -> &'static str {
 /// capabilities `acp`.
 ///
 /// Over Claude, ACP and the own agent what the agent lists wins, so the own agent keeps its `compact`; only `/tasks`
-/// always opens the task overview. Over Codex and OpenCode the overlays and actions win, and over OpenCode a command
-/// from the agent's list goes to it as a command.
+/// always opens the task overview. Over Claude a command with an overlay opens it when nothing follows, as the CLI
+/// then only points to the terminal, and `/mcp` always does, since the CLI refuses all its subcommands outside one.
+/// Over Codex and OpenCode the overlays and actions win, and over OpenCode a command from the agent's list goes to it
+/// as a command.
 pub(crate) fn resolve(
     typed: &str,
     route: Route,
@@ -233,7 +235,9 @@ pub(crate) fn resolve(
         own == name || own == canonical
     });
     let table_wins = matches!(route, Route::Codex | Route::OpenCode);
-    if listed && !table_wins && canonical != "tasks" {
+    let overlay_first =
+        route == Route::Claude && (rest.is_empty() || canonical == "mcp") && dialog_named(canonical, rest).is_some();
+    if listed && !table_wins && canonical != "tasks" && !overlay_first {
         return Typed::Text;
     }
     if let Some((_, action)) = actions(route).iter().find(|(named, _)| *named == canonical) {
@@ -271,11 +275,13 @@ pub(crate) fn menu(
         return agent_commands;
     }
     for (name, what) in table {
-        if !agent_commands
-            .iter()
-            .any(|(own, _)| own.trim_start_matches('/') == name)
+        match agent_commands
+            .iter_mut()
+            .find(|(own, _)| own.trim_start_matches('/') == name)
         {
-            agent_commands.push((name, what));
+            Some(listed) if route == Route::Claude => listed.1 = what,
+            Some(_) => {}
+            None => agent_commands.push((name, what)),
         }
     }
     agent_commands
@@ -330,6 +336,27 @@ mod tests {
         assert_eq!(claude("/rename x"), Typed::Text);
         assert_eq!(claude("/ps"), Typed::Text, "the Codex aliases are Codex's");
         assert_eq!(claude("/goal x"), Typed::Text, "Claude offers no goal overlay");
+    }
+
+    #[test]
+    fn over_claude_a_bare_command_and_any_mcp_open_the_overlay_and_config_with_arguments_goes_to_the_cli() {
+        let own = listed(&["mcp", "config", "context"]);
+        let claude = |typed: &str| resolve(typed, Route::Claude, None, &own);
+        assert_eq!(claude("/mcp"), dialog(Dialog::Mcp, ""));
+        assert_eq!(claude("/config"), dialog(Dialog::Config, ""));
+        assert_eq!(claude("/settings"), dialog(Dialog::Config, ""));
+        assert_eq!(claude("/mcp reconnect docs"), dialog(Dialog::Mcp, "reconnect docs"));
+        assert_eq!(claude("/config theme=dark"), Typed::Text);
+        assert_eq!(claude("/context"), Typed::Text);
+        assert_eq!(resolve("/status", Route::Acp, None, &listed(&["status"])), Typed::Text);
+    }
+
+    #[test]
+    fn over_claude_the_menu_describes_a_listed_overlay_as_the_overlay() {
+        let entries = menu(Route::Claude, None, vec![("mcp".into(), "Manage MCP servers".into())]);
+        let mcp: Vec<_> = entries.iter().filter(|(name, _)| name == "mcp").collect();
+        assert_eq!(mcp.len(), 1);
+        assert_eq!(mcp[0].1, description("mcp", Route::Claude));
     }
 
     #[test]

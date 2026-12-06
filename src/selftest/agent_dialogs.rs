@@ -36,6 +36,14 @@ pub(super) const LOCAL: [&str; 15] = [
     "/resume",
     "/tasks",
 ];
+
+/// `LOCAL` without the commands the stand-in's CLI lists itself, which the menu shows among the CLI's.
+pub(super) fn local_besides_cli() -> Vec<&'static str> {
+    LOCAL
+        .into_iter()
+        .filter(|name| !["/mcp", "/config"].contains(name))
+        .collect()
+}
 const EXPORTED: &str = "> Hallo\n\nHallo! Wie kann ich helfen?\n";
 
 fn stand_in() -> StandIn {

@@ -12,6 +12,7 @@ use ide_thread::{EntryKind, Status};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSMenu};
 use serde_json::Value;
+use splat_i18n::t;
 
 use super::agent::{controller_of, picture, tab_of};
 use super::agent_stand_in::{AREAS, COLOUR, EXTRAS, SESSION, StandIn, TESTS};
@@ -246,13 +247,14 @@ fn menus(root: PathBuf, key: AgentKey) {
         args.join(" "),
     );
     let slash = tab.probe().menu(TabMenu::Slash);
-    let tip = slash.itemAtIndex(0).and_then(|i| i.toolTip()).map(|t| t.to_string());
+    let tip = |index| Some(slash.itemAtIndex(index)?.toolTip()?.to_string());
     check(
-        "the slash menu lists the CLI's commands with what they do",
-        titles(&slash)[..2] == ["/deploy", "/compact"]
-            && titles(&slash)[2..] == super::agent_dialogs::LOCAL
-            && tip.as_deref() == Some("Deploy to staging"),
-        format!("{:?}, {tip:?}", titles(&slash)),
+        "the slash menu lists the CLI's commands with what they do, and the overlays' where the CLI has the same",
+        titles(&slash)[..4] == ["/deploy", "/compact", "/mcp", "/config"]
+            && titles(&slash)[4..] == super::agent_dialogs::local_besides_cli()[..]
+            && tip(0).as_deref() == Some("Deploy to staging")
+            && tip(2).as_deref() == Some(t("MCP-Server einrichten, anmelden und schalten")),
+        format!("{:?}, {:?}, {:?}", titles(&slash), tip(0), tip(2)),
     );
     slash.performActionForItemAtIndex(0);
     check(
