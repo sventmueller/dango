@@ -213,16 +213,17 @@ fn turn_notes(thread: &Thread) -> (String, String) {
     if thread.activity() == Some(Activity::Compacting) {
         activity.push(t("Verdichte …").to_string());
     }
+    // A long turn compacts again and again; the line names the last time, the transcript each one.
+    let compacted = entries[start..].iter().rev().find_map(|entry| match &entry.kind {
+        EntryKind::Notice(notice @ Notice::Compaction { .. }) => notice.freed_tokens(),
+        _ => None,
+    });
+    activity.extend(compacted.map(|freed| tf("Verdichtet · {} Tokens frei", &[&format::tokens(freed)])));
     for entry in &entries[start..] {
         let EntryKind::Notice(notice) = &entry.kind else {
             continue;
         };
         match notice {
-            Notice::Compaction { .. } => {
-                if let Some(freed) = notice.freed_tokens() {
-                    activity.push(tf("Verdichtet · {} Tokens frei", &[&format::tokens(freed)]));
-                }
-            }
             Notice::Retrying {
                 attempt, max_attempts, ..
             } if thread.status() != ide_thread::Status::Idle => {
@@ -236,6 +237,34 @@ fn turn_notes(thread: &Thread) -> (String, String) {
         }
     }
     (activity.join(" · "), problem)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ide_thread::{ThreadId, Update};
+
+    fn compacted(thread: &mut Thread, before: u64, after: u64) {
+        thread.apply(Update::Put {
+            lane: Lane::Main,
+            key: None,
+            at: std::time::UNIX_EPOCH,
+            entry: EntryKind::Notice(Notice::Compaction {
+                manual: false,
+                tokens_before: before,
+                tokens_after: Some(after),
+            }),
+        });
+    }
+
+    #[test]
+    fn a_turn_that_compacts_again_and_again_names_its_last_compaction_once() {
+        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/tmp");
+        compacted(&mut thread, 366_860, 30_150);
+        compacted(&mut thread, 367_252, 27_122);
+        compacted(&mut thread, 367_611, 23_630);
+        assert_eq!(turn_notes(&thread).0, "Verdichtet · 344 k Tokens frei");
+    }
 }
 
 #[cfg(feature = "selftest")]
