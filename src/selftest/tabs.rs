@@ -178,7 +178,15 @@ fn plus(root: PathBuf) {
         if let Some(&first) = controller.window_tab_ids().first().and_then(|ids| ids.first()) {
             controller.select_tab_by_id(first);
         }
+        crate::window::move_front_tab(&controller, 40.0);
+        let moved = crate::window::tab_frames(&controller).first().copied();
         let chosen = controller.choose_from_plus_menu(&[t("Terminal")]);
+        let placed = crate::window::tab_frames(&controller).last().copied();
+        check(
+            "a new tab opens where the window stands after it moved, not where the last tab stood before",
+            moved.is_some() && placed == moved,
+            format!("moved {moved:?}, new tab {placed:?}"),
+        );
         let bar = controller.window_tabs();
         check(
             "the menu offers what a tab can show, and its entry opens a new tab at the end of the tab bar straight away",
@@ -190,6 +198,12 @@ fn plus(root: PathBuf) {
                     .and_then(|titles| titles.first())
                     .is_some_and(|title| title.starts_with(t("Terminal"))),
             format!("{titles:?}, {bar:?}"),
+        );
+        let press = crate::window::press_behind_front(&controller);
+        check(
+            "a press addressed to a window tab that went behind reaches the tab in front, one on the tab in front stays",
+            press.is_some_and(|(behind, front, moved, stays)| behind != front && moved == Some(front) && stays),
+            format!("{press:?}"),
         );
         every_plus_entry(&controller, &root);
         super::git::pictures(root, "tabs-icons", navigation);
@@ -267,6 +281,16 @@ fn navigation(root: PathBuf) {
         "the toolbar's back is enabled once there is a place to go back to, forward only after going back",
         before == [true, false] && enabled(&group) == [true, false],
         format!("before {before:?}, after {:?}", enabled(&group)),
+    );
+    let mut further = Vec::new();
+    for _ in 0..3 {
+        crate::navigation::go(&controller, true);
+        further.push(front_place(&controller));
+    }
+    check(
+        "opening a file leaves no place at the end of its text, where the text view puts the cursor as the text arrives",
+        !further.contains(&name("long.txt", text.len())),
+        format!("{further:?}"),
     );
     toolbar_items(&controller);
     if let Some(window) = controller.window() {

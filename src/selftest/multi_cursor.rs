@@ -1,8 +1,8 @@
 //! The `multi-cursor` scenario (E234): three carets added by ⌥-click on lines with an emoji of several code points, an
-//! `é` of a letter and a combining accent, and tabs before them; typing, deleting and undo at every caret; a caret
-//! added above that keeps to whole characters, and one added below on the same wrapped line; three lines pasted onto
-//! three carets, one of them far into a wrapped line, and taken back with one undo; Esc; an accent typed with a dead
-//! key and one chosen from the menu of a held key at every caret.
+//! `é` of a letter and a combining accent, and tabs before them; typing, deleting and undo at every caret, what is
+//! typed in a row one step; a caret added above that keeps to whole characters, and one added below on the same
+//! wrapped line; three lines pasted onto three carets, one of them far into a wrapped line, and taken back with one
+//! undo; Esc; an accent typed with a dead key and one chosen from the menu of a held key at every caret.
 
 use std::path::PathBuf;
 
@@ -70,10 +70,17 @@ fn type_str(view: &EditorTextView, s: &str) {
     }
 }
 
+/// Undoes as the Edit menu does, through the view, which first closes what was typed at several carets.
 fn undo(view: &EditorTextView) {
-    if let Some(undo) = view.undoManager() {
-        undo.undo();
-    }
+    let sender: Option<&objc2::runtime::AnyObject> = None;
+    // SAFETY: The editor answers undo:, which returns nothing, with an optional sender.
+    let () = unsafe { objc2::msg_send![view, undo: sender] };
+}
+
+fn redo(view: &EditorTextView) {
+    let sender: Option<&objc2::runtime::AnyObject> = None;
+    // SAFETY: The editor answers redo:, which returns nothing, with an optional sender.
+    let () = unsafe { objc2::msg_send![view, redo: sender] };
 }
 
 pub(crate) fn run() {
@@ -145,23 +152,30 @@ fn clicked_carets() {
             && after == [a + 2..a + 2, b + 4..b + 4, c + 6..c + 6],
         format!("{typed:?} {after:?}"),
     );
-    undo(&view);
-    let undone = text(&view);
+    // TextKit keeps a laid-out range past the text's end when typing undo runs in the turn of several typed keys,
+    // which the Edit menu's undo, an event of its own after the window drew, never does.
+    let Some(window) = view.window() else {
+        return give_up(SCENARIO, "the editor is in a window");
+    };
+    helpers::wait_drawn(&window, move || undo_typed(&view, &original, after));
+}
+
+fn undo_typed(view: &EditorTextView, original: &str, after: Vec<std::ops::Range<usize>>) {
+    undo(view);
+    let undone = text(view);
     check(
-        "one undo takes the last keystroke back at every caret",
-        undone == original.replace('A', "aA").replace('B', "aB").replace('C', "aC"),
+        "one undo takes what was typed in a row back at every caret",
+        undone == original,
         format!("{undone:?}"),
     );
-    if let Some(manager) = view.undoManager() {
-        manager.redo();
-    }
-    edit::set_carets(&view, after);
-    command(&view, sel!(deleteBackward:));
-    command(&view, sel!(deleteBackward:));
+    redo(view);
+    edit::set_carets(view, after);
+    command(view, sel!(deleteBackward:));
+    command(view, sel!(deleteBackward:));
     check(
         "deleting backwards takes the typed text out at every caret and nothing before it",
-        text(&view) == original,
-        format!("{:?} {:?}", text(&view), edit::carets(&view)),
+        text(view) == original,
+        format!("{:?} {:?}", text(view), edit::carets(view)),
     );
     helpers::next_turn(caret_above_an_emoji);
 }

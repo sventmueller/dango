@@ -818,6 +818,7 @@
 "{} % Kontext" = "%{} bağlam";
 "{} Dateien geändert." = "{} dosya değiştirildi.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} dosya geri yüklendi, {} dosya kaldırıldı.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 dosya geri yüklendi, {} dosya kaldırıldı.";
 "{} M" = "{} M";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token bağlam";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Yalnızca Başarısızlar";
 "Tests nur in vertrauten Ordnern" = "Testler yalnızca güvenilen klasörlerde";
 "Keine Tests gefunden" = "Test bulunamadı";
+"Unterstützte Testwerkzeuge: {}" = "Desteklenen test araçları: {}";
 "{} ausführen" = "Çalıştırılıyor: {}";
 "{} auflisten" = "Listeleniyor: {}";
 "Ausführen" = "Çalıştır";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} başarısız oldu: {}";
 "{} wurde nicht gefunden." = "Bulunamadı: {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listeleme projeyi derler; ↻ düğmesine basın";
+"{} konnte die Tests nicht auflisten." = "{} testleri listeleyemedi.";
 "Noch keine Tests ausgeführt" = "Henüz test çalıştırılmadı";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Sonuçları burada görmek için testleri çalıştırın.";
 "Läuft … {}" = "Çalışıyor … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Parola (isteğe bağlı, Anahtar Zinciri’nde)";
 "Passwort für {}" = "{} için parola";
 "Port (leer: wie ssh)" = "Port (boş: ssh gibi)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminaller ve aracılar ssh’nin bu şekilde ulaştığı bilgisayarda çalışır; dosyaları bu Mac’teki bir kopya okur, orada henüz Git yoktur.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminaller ve aracılar ssh’nin bu şekilde ulaştığı bilgisayarda çalışır; dosyaları bu Mac’teki bir kopya okur. Git ve projenin diğer programları, izin verdiğinizde orada çalışır.";
 "Die Kopie von {} hält an" = "{} kopyası duraklatıldı";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Oradaki klasör hiç dosya bildirmiyor; kopya olduğu gibi kalır.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Oradaki klasörde {} dosya var; kopya yalnızca ilk 100.000 dosyayı alır.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Seçimi Genişlet";
 "Auswahl verkleinern" = "Seçimi Daralt";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uzak çalışma alanında ancak sunucuda program çalıştırılmasına izin verdiğinizde başlar: Ajanlar komut çalıştırır ve projenin kurallarını okur.";
+"Noch keine Sitzung" = "Henüz oturum yok";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Bu klasördeki ajan oturumları burada görünür.";
+"Ordner nicht gefunden" = "Klasör bulunamadı";

@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % du contexte";
 "{} Dateien geändert." = "{} fichiers modifiés.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fichiers restaurés, {} supprimés.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fichier restauré, {} supprimés.";
 "{} Installationen" = "{} installations";
 "{} Kommentare sind noch nicht gesendet." = "{} commentaires n’ont pas encore été envoyés.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Exécuter sur le serveur ?";
 "Auf dem Server ausführen …" = "Exécuter sur le serveur…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} ne démarre dans un espace de travail distant qu’une fois que vous autorisez l’exécution de programmes sur le serveur : les agents exécutent des commandes et lisent les règles du projet.";
+"Noch keine Sitzung" = "Aucune session pour l’instant";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Les sessions des agents dans ce dossier apparaissent ici.";

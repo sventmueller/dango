@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CompletionContext, CompletionItem, CompletionResponse,
-    CompletionTextEdit, Diagnostic, DocumentDiagnosticReport, DocumentDiagnosticReportKind,
+    CompletionTextEdit, Diagnostic, DocumentChanges, DocumentDiagnosticReport, DocumentDiagnosticReportKind,
     DocumentDiagnosticReportResult, DocumentSymbol, DocumentSymbolResponse, FoldingRange, FormattingOptions,
     GotoDefinitionResponse, HoverContents, InlayHint, InsertTextFormat, Location, LocationLink, MarkedString,
-    MarkupKind, Position, PrepareRenameResponse, Range, SignatureHelp, SignatureHelpContext, SymbolInformation,
-    TextEdit, Uri, WorkspaceEdit,
+    MarkupKind, OneOf, OptionalVersionedTextDocumentIdentifier, Position, PrepareRenameResponse, Range, SignatureHelp,
+    SignatureHelpContext, SymbolInformation, TextDocumentEdit, TextEdit, Uri, WorkspaceEdit,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -415,7 +415,7 @@ impl Server {
                 Ok(json!({"textDocument": {"uri": uri}, "range": range, "context": context}))
             },
             |answer: Option<Vec<CodeActionOrCommand>>, uri, mapper| {
-                let mut actions = answer.unwrap_or_default();
+                let mut actions: Vec<_> = answer.unwrap_or_default().into_iter().map(client_edit).collect();
                 mapper.recount(uri, &mut actions);
                 Ok(actions)
             },
@@ -741,6 +741,45 @@ fn markdown(contents: HoverContents) -> String {
     }
 }
 
+/// `action` as the edit it stands for where its command is one that VS Code's extension carries out itself instead
+/// of the server, as the CSS server's quick fixes are, with the document's URI, version and edits as arguments.
+fn client_edit(action: CodeActionOrCommand) -> CodeActionOrCommand {
+    let CodeActionOrCommand::Command(command) = &action else {
+        return action;
+    };
+    let Some([uri, version, edits]) = command
+        .arguments
+        .as_deref()
+        .filter(|_| command.command == "_css.applyCodeAction")
+    else {
+        return action;
+    };
+    let parsed = (
+        serde_json::from_value::<Uri>(uri.clone()),
+        version.as_i64().and_then(|v| i32::try_from(v).ok()),
+        serde_json::from_value::<Vec<TextEdit>>(edits.clone()),
+    );
+    let (Ok(uri), Some(version), Ok(edits)) = parsed else {
+        return action;
+    };
+    let change = TextDocumentEdit {
+        text_document: OptionalVersionedTextDocumentIdentifier {
+            uri,
+            version: Some(version),
+        },
+        edits: edits.into_iter().map(OneOf::Left).collect(),
+    };
+    CodeActionOrCommand::CodeAction(CodeAction {
+        title: command.title.clone(),
+        kind: Some(CodeActionKind::QUICKFIX),
+        edit: Some(WorkspaceEdit {
+            document_changes: Some(DocumentChanges::Edits(vec![change])),
+            ..WorkspaceEdit::default()
+        }),
+        ..CodeAction::default()
+    })
+}
+
 /// `text` with every character Markdown could read as syntax escaped.
 fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
@@ -807,5 +846,39 @@ mod tests {
             ..CompletionItem::default()
         };
         assert_eq!(insertion(&label).snippet.tabstops[0].spans, [snippet::Span::new(3, 3)]);
+    }
+
+    #[test]
+    fn the_css_servers_quick_fix_command_becomes_its_edit() {
+        let edit = json!({"range": {"start": {"line": 3, "character": 2}, "end": {"line": 3, "character": 6}}, "newText": "color"});
+        let command = |name: &str, arguments| {
+            CodeActionOrCommand::Command(lsp_types::Command {
+                title: "Rename to 'color'".into(),
+                command: name.into(),
+                arguments: Some(arguments),
+            })
+        };
+        let CodeActionOrCommand::CodeAction(action) = client_edit(command(
+            "_css.applyCodeAction",
+            vec![json!("file:///p/a.css"), json!(7), json!([edit])],
+        )) else {
+            panic!("the command stayed a command");
+        };
+        assert_eq!(action.title, "Rename to 'color'");
+        let Some(DocumentChanges::Edits(changes)) = action.edit.and_then(|e| e.document_changes) else {
+            panic!("no edit");
+        };
+        assert_eq!(changes[0].text_document.version, Some(7));
+        let OneOf::Left(edit) = &changes[0].edits[0] else {
+            panic!("an annotated edit")
+        };
+        assert_eq!((edit.new_text.as_str(), edit.range.start.character), ("color", 2));
+        let other = command(
+            "eslint.applySingleFix",
+            vec![json!("file:///p/a.css"), json!(7), json!([])],
+        );
+        assert_eq!(client_edit(other.clone()), other);
+        let short = command("_css.applyCodeAction", vec![json!("file:///p/a.css")]);
+        assert_eq!(client_edit(short.clone()), short);
     }
 }

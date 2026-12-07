@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % du contexte";
 "{} Dateien geändert." = "{} fichiers modifiés.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fichiers restaurés, {} supprimés.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fichier restauré, {} supprimés.";
 "{} M" = "{} M";
 "{} Tokens" = "{} jetons";
 "{} Tokens Kontext" = "{} jetons de contexte";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Échecs uniquement";
 "Tests nur in vertrauten Ordnern" = "Tests uniquement dans les dossiers de confiance";
 "Keine Tests gefunden" = "Aucun test trouvé";
+"Unterstützte Testwerkzeuge: {}" = "Outils de test pris en charge : {}";
 "{} ausführen" = "Exécution de {}";
 "{} auflisten" = "Listage des tests de {}";
 "Ausführen" = "Exécuter";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Échec de {} : {}";
 "{} wurde nicht gefunden." = "{} est introuvable.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Lister compile le projet ; appuyez sur ↻";
+"{} konnte die Tests nicht auflisten." = "{} n’a pas pu lister les tests.";
 "Noch keine Tests ausgeführt" = "Aucun test exécuté pour l’instant";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Exécutez les tests pour voir leurs résultats ici.";
 "Läuft … {}" = "En cours … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Mot de passe (facultatif, dans le trousseau)";
 "Passwort für {}" = "Mot de passe pour {}";
 "Port (leer: wie ssh)" = "Port (vide : comme ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Les terminaux et les agents tournent sur l’ordinateur que ssh atteint ainsi ; une copie sur ce Mac lit les fichiers, Git n’y est pas encore disponible.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Les terminaux et les agents tournent sur l’ordinateur que ssh atteint ainsi ; une copie sur ce Mac lit les fichiers. Git et les autres programmes du projet y tournent dès que vous l’autorisez.";
 "Die Kopie von {} hält an" = "La copie de {} est en pause";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Le dossier distant ne signale aucun fichier ; la copie reste telle quelle.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Le dossier distant contient {} fichiers ; la copie ne prend que les 100 000 premiers.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Étendre la sélection";
 "Auswahl verkleinern" = "Réduire la sélection";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} ne démarre dans un espace de travail distant qu’une fois que vous autorisez l’exécution de programmes sur le serveur : les agents exécutent des commandes et lisent les règles du projet.";
+"Noch keine Sitzung" = "Aucune session pour l’instant";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Les sessions des agents dans ce dossier apparaissent ici.";
+"Ordner nicht gefunden" = "Dossier introuvable";

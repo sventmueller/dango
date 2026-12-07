@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % kontekstista";
 "{} Dateien geändert." = "{} tiedostoa muutettu.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} tiedostoa palautettu, {} poistettu.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 tiedosto palautettu, {} poistettu.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokenia";
 "{} Tokens Kontext" = "{} tokenia kontekstia";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Vain epäonnistuneet";
 "Tests nur in vertrauten Ordnern" = "Testit vain luotetuissa kansioissa";
 "Keine Tests gefunden" = "Testejä ei löytynyt";
+"Unterstützte Testwerkzeuge: {}" = "Tuetut testityökalut: {}";
 "{} ausführen" = "Suoritetaan: {}";
 "{} auflisten" = "Listataan: {}";
 "Ausführen" = "Suorita";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} epäonnistui: {}";
 "{} wurde nicht gefunden." = "Kohdetta ei löytynyt: {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Luettelointi koostaa projektin; paina ↻";
+"{} konnte die Tests nicht auflisten." = "{} ei voinut luetella testejä.";
 "Noch keine Tests ausgeführt" = "Testejä ei ole vielä ajettu";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Aja testit nähdäksesi niiden tulokset tässä.";
 "Läuft … {}" = "Käynnissä … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Salasana (valinnainen, avainnippuun)";
 "Passwort für {}" = "Salasana kohteelle {}";
 "Port (leer: wie ssh)" = "Portti (tyhjä: kuten ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Päätteet ja agentit toimivat tietokoneessa, johon ssh näin yhdistää; tämän Macin kopio lukee tiedostot, Gitiä siellä ei vielä ole.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Päätteet ja agentit toimivat tietokoneessa, johon ssh näin yhdistää; tämän Macin kopio lukee tiedostot. Git ja projektin muut ohjelmat toimivat siellä, kun sallit sen.";
 "Die Kopie von {} hält an" = "Kohteen {} kopio on keskeytetty";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Kansio siellä ei ilmoita tiedostoja; kopio pysyy ennallaan.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Kansiossa siellä on {} tiedostoa; kopio ottaa vain ensimmäiset 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Laajenna valintaa";
 "Auswahl verkleinern" = "Supista valintaa";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} käynnistyy etätyötilassa vasta, kun sallit ohjelmien suorittamisen palvelimella: agentit suorittavat komentoja ja lukevat projektin sääntöjä.";
+"Noch keine Sitzung" = "Ei vielä istuntoja";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tämän kansion agenttien istunnot näkyvät tässä.";
+"Ordner nicht gefunden" = "Kansiota ei löytynyt";

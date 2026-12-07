@@ -21,6 +21,32 @@ impl OrderTab {
                 .filter(|view| view.downcast_ref::<NSPopUpButton>().is_none())
                 .filter_map(|view| view.downcast_ref::<NSButton>().map(|b| b.title().to_string()))
                 .collect(),
+            strip_spread: ui
+                .body
+                .arrangedSubviews()
+                .iter()
+                .find(|view| {
+                    objc2_app_kit::NSAccessibility::accessibilityLabel(&**view)
+                        .is_some_and(|label| label.to_string() == t("Stationen"))
+                })
+                .is_some_and(|strip| {
+                    let horizontal = NSLayoutConstraintOrientation::Horizontal;
+                    let column = ui.body.constraints();
+                    let pull = strip
+                        .constraintsAffectingLayoutForOrientation(horizontal)
+                        .iter()
+                        .filter(|constraint| column.containsObject(constraint) && constraint.priority() < 1000.0)
+                        .map(|constraint| constraint.priority())
+                        .fold(0.0, f32::max);
+                    let hug = std::iter::once(strip.clone())
+                        .chain(strip.subviews().iter())
+                        .map(|view| {
+                            view.downcast_ref::<NSStackView>()
+                                .map_or(0.0, |stack| stack.huggingPriorityForOrientation(horizontal))
+                        })
+                        .fold(f32::MAX, f32::min);
+                    strip.frame().size.width > strip.fittingSize().width + 1.0 || hug <= pull
+                }),
         };
         for view in [&*ui.condition as &NSView, &ui.request.card, &ui.body] {
             collect(view, &mut seen);

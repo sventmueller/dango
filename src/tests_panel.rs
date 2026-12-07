@@ -68,6 +68,13 @@ pub(crate) fn gutter_mark(editor: &EditorTextView, line: usize) -> Option<State>
     ide_ui_tests::gutter_mark(controller.context().tests(), editor, line)
 }
 
+/// Whether the gutter of `editor` shows a test's symbol at any line.
+pub(crate) fn has_marks(editor: &EditorTextView) -> bool {
+    editor
+        .controller()
+        .is_some_and(|c| ide_ui_tests::has_marks(c.context().tests(), editor))
+}
+
 /// A click on the gutter's test symbol at `line` of `editor`, from 0: runs the test, or debugs it with ⌥; whether
 /// there was one.
 pub(crate) fn gutter_click(editor: &EditorTextView, line: usize, debugging: bool) -> bool {

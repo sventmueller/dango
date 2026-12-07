@@ -1,6 +1,7 @@
 //! The tab bar's "+": a press, short or held, opens the menu of what a tab can show below it, whose entry opens in a
 //! new tab straight away (E79); ⌘T opens the same menu. The "+" is AppKit's own and would open an empty window tab,
-//! so a monitor of the app's mouse presses takes the ones on it.
+//! so a monitor of the app's mouse presses takes the ones on it. The same monitor hands a press on a window tab that just
+//! went behind to the tab in front (`stale_press`).
 
 use std::cell::{Cell, RefCell};
 use std::ptr::NonNull;
@@ -38,11 +39,16 @@ pub(crate) fn install() {
     let block = RcBlock::new(|event: NonNull<NSEvent>| -> *mut NSEvent {
         guarded(event.as_ptr(), || {
             // SAFETY: AppKit passes a live event for the call.
-            let taken = pressed(unsafe { event.as_ref() });
-            if taken { std::ptr::null_mut() } else { event.as_ptr() }
+            let given = unsafe { event.as_ref() };
+            let moved = super::stale_press::retargeted(given);
+            if pressed(moved.as_deref().unwrap_or(given)) {
+                return std::ptr::null_mut();
+            }
+            moved.map_or(event.as_ptr(), Retained::autorelease_return)
         })
     });
-    // SAFETY: The block returns the event it was given, or none for a press it handled itself.
+    // SAFETY: The block returns the event it was given, the same press for another window, or none for a press it handled
+    // itself.
     let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseDown, &block) };
     MONITOR.with(|slot| *slot.borrow_mut() = monitor);
 }

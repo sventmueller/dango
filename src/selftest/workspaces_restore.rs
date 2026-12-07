@@ -2,7 +2,8 @@
 //! one window, the second one renamed and showing, the third one with its tabs closed, the fourth untrusted, and closes the app's last window with
 //! its close button, which quits as in Tapa; the second checks that the group comes back exactly so: its order, the
 //! name, the workspace that shows on screen with the others off screen, the one whose tabs closed with the welcome tab, and the
-//! untrusted one asking whether to trust its folder only once it shows.
+//! untrusted one asking whether to trust its folder only once it shows, and the first one, off screen, keeping the order
+//! of its tabs although the one in front came back before the others.
 
 use std::path::{Path, PathBuf};
 
@@ -15,9 +16,11 @@ use crate::window::{WindowController, workspaces};
 
 const SCENARIO: &str = "workspaces-restore";
 const NAME: &str = "Kunde";
+const FILES: [&str; 2] = ["main.rs", "lib.rs"];
 
 fn folder(name: &str, trusted: bool) -> PathBuf {
-    let root = helpers::make_project(name, &[("main.rs", "fn main() {}\n")]).unwrap_or_else(|_| helpers::root(name));
+    let root = helpers::make_project(name, &[(FILES[0], "fn main() {}\n"), (FILES[1], "pub fn f() {}\n")])
+        .unwrap_or_else(|_| helpers::root(name));
     if trusted {
         crate::project::trust(&root);
     }
@@ -75,8 +78,36 @@ fn set_up(folders: [PathBuf; 4], next: usize) {
     open(&folder);
     wait_until(
         move || window_of(&folder).is_some_and(|w| shown(&w)),
-        move |_| set_up(folders, next + 1),
+        move |_| {
+            if next == 0 {
+                open_files(&folders[0]);
+            }
+            set_up(folders, next + 1)
+        },
     );
+}
+
+/// The welcome tab and both files in their own tabs, the middle one in front, so that it comes back before the others.
+fn open_files(folder: &Path) {
+    let Some(controller) = window_of(folder) else {
+        return give_up(SCENARIO, "the first folder is open");
+    };
+    for file in FILES {
+        controller.open_file(&folder.join(file));
+    }
+    controller.select_tab(&folder.join(FILES[0]).to_string_lossy());
+    check(
+        "the first workspace has the welcome tab and both files in their order",
+        controller.window_tabs() == expected_tabs(),
+        format!("{:?}", controller.window_tabs()),
+    );
+}
+
+fn expected_tabs() -> Vec<Vec<String>> {
+    std::iter::once(t("Willkommen"))
+        .chain(FILES)
+        .map(|title| vec![title.to_string()])
+        .collect()
 }
 
 /// Names the middle workspace, closes every tab of the last one, shows the middle one and closes the window.
@@ -209,6 +240,23 @@ fn came_back(folders: [PathBuf; 4]) {
                 "showing an untrusted workspace asks whether to trust its folder",
                 shown_with_question,
                 "",
+            );
+            kept_order(folders);
+        },
+    );
+}
+
+/// The tabs of a workspace off screen that open after the one in front take their place in its order, not the end.
+fn kept_order(folders: [PathBuf; 4]) {
+    let probe = folders[0].clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|a| !a.restoring_later()),
+        move |_| {
+            let tabs = window_of(&folders[0]).map(|a| a.window_tabs()).unwrap_or_default();
+            check(
+                "a workspace off screen keeps the order of its tabs, the one in front among them",
+                tabs == expected_tabs(),
+                format!("{tabs:?}"),
             );
             finish(SCENARIO);
         },

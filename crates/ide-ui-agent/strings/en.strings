@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % context";
 "{} Dateien geändert." = "{} files changed.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} files restored, {} removed.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 file restored, {} removed.";
 "{} Installationen" = "{} installs";
 "{} Kommentare sind noch nicht gesendet." = "{} comments have not been sent yet.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Run on the server?";
 "Auf dem Server ausführen …" = "Run on the Server…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} only starts in a remote workspace once you allow programs to run on the server: agents run commands and read the project's rules.";
+"Noch keine Sitzung" = "No Sessions Yet";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agent sessions in this folder appear here.";

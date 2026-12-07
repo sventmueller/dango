@@ -49,6 +49,8 @@ pub(crate) struct AgentPanel {
     view: Retained<NSStackView>,
     sessions: Retained<NSOutlineView>,
     sessions_source: Retained<Source>,
+    /// What the panel shows over its list while the folder has no session.
+    empty: Retained<NSStackView>,
     show_archived: Cell<bool>,
     scheduled: Cell<bool>,
     /// The latest reading of the lists, so that an older one a worker answers late is dropped.
@@ -181,6 +183,7 @@ impl AgentPanel {
         let mtm = controller.mtm();
         let agents = agents::Agents::new(controller, state);
         let (sessions, sessions_source) = sessions::outline(mtm);
+        let empty = agents.empty_state();
         let view = NSStackView::new(mtm);
         view.setOrientation(objc2_app_kit::NSUserInterfaceLayoutOrientation::Vertical);
         view.setAlignment(NSLayoutAttribute::Leading);
@@ -201,6 +204,7 @@ impl AgentPanel {
             view,
             sessions,
             sessions_source,
+            empty,
             show_archived: Cell::new(false),
             scheduled: Cell::new(false),
             reading: Cell::new(0),
@@ -229,7 +233,30 @@ impl AgentPanel {
             .constraintEqualToAnchor_constant(&panel.view.widthAnchor(), -SIDE - ACCESSORY_INSET)
             .setActive(true);
         panel.sessions.setAccessibilityLabel(Some(&ns(t("Sitzungen"))));
+        panel.place_empty_state(&scroll);
         panel
+    }
+
+    /// Lays the empty state over the list rather than in its place, so that the list's context menu still offers the
+    /// archive.
+    fn place_empty_state(&self, scroll: &NSScrollView) {
+        let empty = &self.empty;
+        empty.setHidden(true);
+        self.view.addSubview(empty);
+        empty.setTranslatesAutoresizingMaskIntoConstraints(false);
+        let raised = empty
+            .centerYAnchor()
+            .constraintEqualToAnchor_constant(&scroll.centerYAnchor(), -40.0);
+        ui_size::follow_length(&raised, -40.0);
+        raised.setActive(true);
+        empty
+            .centerXAnchor()
+            .constraintEqualToAnchor(&scroll.centerXAnchor())
+            .setActive(true);
+        empty
+            .widthAnchor()
+            .constraintLessThanOrEqualToAnchor(&scroll.widthAnchor())
+            .setActive(true);
     }
 
     /// Reads the index and the open tabs `state` holds again and shows them.
@@ -288,6 +315,7 @@ impl AgentPanel {
             codex: lists.codex,
             bookmarks: &lists.bookmarks,
         });
+        self.empty.setHidden(lists.archived || !model.is_empty());
         self.sessions_source.show(&self.sessions, model);
     }
 

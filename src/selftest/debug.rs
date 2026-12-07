@@ -639,10 +639,14 @@ fn waiting(root: PathBuf) {
     let probe = root.clone();
     wait_until(
         move || {
+            // The console draws what came once a frame, so its note may follow the phase by one.
             front(&probe).and_then(|c| debug::seen(&c)).is_some_and(|s| {
                 s.sessions
                     .iter()
                     .any(|(_, phase)| phase == t("Wartet auf Freigabe durch macOS …"))
+                    && s.consoles
+                        .iter()
+                        .any(|(_, text, _)| text.contains("DevToolsSecurity -enable"))
             })
         },
         move |ok| {

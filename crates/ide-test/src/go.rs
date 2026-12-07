@@ -61,6 +61,20 @@ fn events(output: &str) -> impl Iterator<Item = Event> + '_ {
         .filter_map(|line| serde_json::from_str::<Event>(line).ok())
 }
 
+pub(crate) fn readable(output: &str) -> String {
+    let mut text = String::new();
+    for line in output.lines() {
+        match serde_json::from_str::<Event>(line) {
+            Ok(event) => text.push_str(event.output.as_deref().unwrap_or_default()),
+            Err(_) => {
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+    }
+    text
+}
+
 pub(crate) fn tests(_root: &Path, output: &str) -> Vec<Test> {
     events(output)
         .filter(|e| e.action == "output" && e.test.is_none())

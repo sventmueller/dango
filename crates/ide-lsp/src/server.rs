@@ -402,6 +402,15 @@ impl Server {
         }
     }
 
+    /// Whether `uri` is open through `open_borrowed` and no editor took it over since.
+    pub fn is_borrowed(&self, uri: &Uri) -> bool {
+        self.inner()
+            .lock()
+            .documents
+            .get(&uri::normalize(uri))
+            .is_some_and(|doc| doc.borrowed)
+    }
+
     /// Whether `uri` is open on this server.
     pub fn is_open(&self, uri: &Uri) -> bool {
         self.inner().lock().documents.contains_key(&uri::normalize(uri))

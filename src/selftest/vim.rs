@@ -6,7 +6,7 @@
 //! a second editor beside it; and an agent's change during an insert pass is an undo step of its own. Then the
 //! prompt and `:s` through the input context, the marked match, keys that wait for a character, insert in a Visual
 //! block, `gv`, `=`, a paste after a visual delete and undo, and `:q`, `:wq`, `:x` and `:q!` closing only their own
-//! document.
+//! document; last, `u` on what was typed at two carets before Vim came on.
 
 use std::path::PathBuf;
 
@@ -599,6 +599,24 @@ fn turn_off(view: Retained<EditorTextView>) {
         off.is_none(),
         format!("{off:?}"),
     );
+    carets_then_vim(&view);
     let _ = editor::save_all();
     finish(SCENARIO);
+}
+
+/// What was typed at two carets before Vim came on is one step, which `u` takes back as the Edit menu would.
+fn carets_then_vim(view: &EditorTextView) {
+    let before = text(view);
+    editor::selftest::set_carets(view, vec![0..0, 1..1]);
+    keys(view, "XY");
+    let typed = text(view);
+    editor::toggle_vim();
+    keys(view, "u");
+    let undone = text(view);
+    editor::toggle_vim();
+    check(
+        "u in Vim takes back at once what was typed at two carets before Vim came on",
+        typed != before && undone == before,
+        format!("{typed:?} / {undone:?}"),
+    );
 }

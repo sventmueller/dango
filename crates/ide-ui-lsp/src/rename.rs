@@ -121,7 +121,7 @@ pub fn rename_to(view: &dyn Editor, index: usize, name: &str) {
             };
             let problem = match answer {
                 Ok(Some(edit)) => {
-                    return super::edits::apply_workspace_edit(&folder, &edit, |applied| {
+                    return super::edits::apply_workspace_edit(&crate::state_of(&*view), &folder, &edit, |applied| {
                         if let (Err(failure), Some(mtm)) = (applied, objc2::MainThreadMarker::new()) {
                             warn(mtm, t("Umbenennen fehlgeschlagen"), &failure.message);
                         }
@@ -233,7 +233,7 @@ fn finished(serial: EditorSerial, id: u64, answer: Option<Result<Vec<TextEdit>, 
     match answer {
         Some(Ok(edits)) if view.document().revision() == pending.revision && !edits.is_empty() => {
             let ranges = super::edits::ranges(&*view, &edits);
-            super::edits::apply_text_edits(&*view, ranges);
+            super::edits::apply_formatting(&*view, ranges);
         }
         Some(Err(error)) => ide_ui_common::diag::report("formatting", error),
         _ => {}
@@ -324,7 +324,7 @@ fn fix_all(state: &LspState, view: &dyn Editor, server: &ide_lsp::Server, uri: &
                 (Some(edit), Some(folder)) if view.document().revision() == pending.revision => {
                     // What waits stays here on the main thread until the edit is applied.
                     state.formatting.hold(serial, pending);
-                    super::edits::apply_workspace_edit(&folder, &edit, move |_| {
+                    super::edits::apply_workspace_edit(&state, &folder, &edit, move |_| {
                         main_soon(move || resume(serial, id));
                     });
                 }

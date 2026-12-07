@@ -398,6 +398,7 @@ fn perform(view: &EditorTextView, effect: Effect) {
     match effect {
         Effect::Undo(count) | Effect::Redo(count) => {
             let undo = matches!(effect, Effect::Undo(_));
+            crate::multi::end_typing(view);
             if let Some(manager) = view.undoManager() {
                 for _ in 0..count {
                     if undo { manager.undo() } else { manager.redo() }

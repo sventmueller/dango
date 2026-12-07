@@ -8,11 +8,12 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOn, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextField, NSView,
+    NSButton, NSControlStateValueOn, NSLayoutConstraint, NSPopUpButton, NSStackView, NSStackViewGravity, NSTextField,
+    NSView,
 };
 use splat_i18n::{t, tf};
 
-use super::{SIDE, message_color, selected, state};
+use super::{NARROWEST, message_color, selected, state};
 use crate::model::draft::{Draft, DraftContext, RISKS, risk_title};
 use crate::project::form::Form;
 use crate::ui;
@@ -29,6 +30,10 @@ pub(super) struct Side {
     pub(super) budget: Retained<NSTextField>,
     pub(super) skip: Retained<NSButton>,
     pub(super) messages: Retained<NSTextField>,
+    explanation: Retained<NSTextField>,
+    issue: Option<Retained<NSTextField>>,
+    /// The widths of the fields beside the titles.
+    field_widths: Vec<Retained<NSLayoutConstraint>>,
     pub(super) start: Retained<NSButton>,
     #[cfg_attr(not(feature = "selftest"), expect(dead_code, reason = "pressed by the self-test"))]
     pub(super) discard: Retained<NSButton>,
@@ -52,8 +57,11 @@ fn field(mtm: MainThreadMarker, me: &AnyObject, placeholder: &str) -> Retained<N
     field
 }
 
-/// How wide the notes beside the course are, the side column less its titles.
-const NOTE: f64 = SIDE - 120.0;
+/// How much of the column the options' titles take; the notes beside the course and the fields have the rest.
+const TITLES: f64 = 120.0;
+
+/// How wide the notes beside the course are until the tab fits the column to its width.
+const NOTE: f64 = NARROWEST - TITLES;
 
 /// `control` titled `words` in the form's next row, which VoiceOver reads as its title.
 fn row(form: &Form, words: &str, control: &NSView) {
@@ -74,11 +82,14 @@ impl Side {
         for view in [&*planned as &NSView, &why, &direct, &chain] {
             course.addArrangedSubview(view);
         }
-        course.addArrangedSubview(&ui::note(
+        let explanation = ui::note(
             mtm,
-            t("Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien."),
+            t(
+                "Mit Planung schreibt ein Planer aus deiner Beschreibung Spezifikation und Kriterien, die du freigibst. Direkt baut der Builder nach deinen Kriterien.",
+            ),
             NOTE,
-        ));
+        );
+        course.addArrangedSubview(&explanation);
         course.setCustomSpacing_afterView(space::M, &chain);
         row(&form, t("Ablauf"), &course);
         let risk = NSPopUpButton::new(mtm);
@@ -102,24 +113,28 @@ impl Side {
             )
         };
         form.row("", &skip);
-        for control in [&*scope, &*budget] {
-            control.widthAnchor().constraintEqualToConstant(NOTE).setActive(true);
-        }
+        let field_widths: Vec<_> = [&*scope, &*budget]
+            .into_iter()
+            .map(|control| control.widthAnchor().constraintEqualToConstant(NOTE))
+            .collect();
+        ide_ui_common::util::activate(field_widths.iter().cloned());
         let column = ui::column(mtm, space::L);
         form.grid
             .setContentHuggingPriority_forOrientation(999.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
         column.addArrangedSubview(&form.grid);
-        if let Some(number) = issue {
-            column.addArrangedSubview(&ui::note(
+        let issue = issue.map(|number| {
+            let note = ui::note(
                 mtm,
                 &tf(
                     "Titel und Beschreibung stammen aus Issue #{}. Der Text geht als Fremdtext an die Agenten, und die Spezifikation braucht immer die Freigabe.",
                     &[&number.to_string()],
                 ),
-                SIDE,
-            ));
-        }
-        let messages = ui::note(mtm, "", SIDE);
+                NARROWEST,
+            );
+            column.addArrangedSubview(&note);
+            note
+        });
+        let messages = ui::note(mtm, "", NARROWEST);
         column.addArrangedSubview(&messages);
         let start = ui::button(mtm, t("Starten"), me, sel!(ideFactoryDraftStart:), 0);
         start.setKeyEquivalent(&ns("\r"));
@@ -130,7 +145,10 @@ impl Side {
         buttons.addView_inGravity(&start, NSStackViewGravity::Trailing);
         column.addArrangedSubview(&buttons);
         column.setCustomSpacing_afterView(space::GROUP, &form.grid);
-        buttons.widthAnchor().constraintEqualToConstant(SIDE).setActive(true);
+        buttons
+            .widthAnchor()
+            .constraintEqualToAnchor(&column.widthAnchor())
+            .setActive(true);
         Side {
             column,
             planned,
@@ -142,8 +160,25 @@ impl Side {
             budget,
             skip,
             messages,
+            explanation,
+            issue,
+            field_widths,
             start,
             discard,
+        }
+    }
+
+    /// Narrows the column to `width`: the notes wrap within it and the fields take what the titles leave.
+    pub(super) fn fit(&self, width: f64) {
+        for note in [&self.why, &self.chain, &self.explanation] {
+            // Not `ui::wrap`: the course's stack is as narrow as its radio buttons, so a note that gives way gets cut.
+            note.setPreferredMaxLayoutWidth(width - TITLES);
+        }
+        for constraint in &self.field_widths {
+            constraint.setConstant(width - TITLES);
+        }
+        for note in self.issue.iter().chain([&self.messages]) {
+            ui::wrap(note, width);
         }
     }
 
@@ -166,8 +201,9 @@ impl Side {
         );
     }
 
-    /// Shows the course `draft` takes under `cx`, the chain of agents, `lines` and whether it can start.
-    pub(super) fn show(&self, draft: &Draft, cx: &DraftContext, lines: &[String], ok: bool) {
+    /// Shows the course `draft` takes under `cx`, the chain of agents, `lines`, in red as an `error`, and whether it
+    /// can start.
+    pub(super) fn show(&self, draft: &Draft, cx: &DraftContext, lines: &[String], ok: bool, error: bool) {
         let flow = draft.flow(cx);
         self.planned.setEnabled(cx.can_plan());
         self.planned.setState(state(flow == Flow::Planned));
@@ -182,7 +218,7 @@ impl Side {
         self.skip
             .setEnabled(cx.skip_allowed() && draft.issue().is_none() && flow == Flow::Planned);
         self.messages.setStringValue(&ns(&lines.join("\n")));
-        self.messages.setTextColor(Some(&message_color(ok)));
+        self.messages.setTextColor(Some(&message_color(!error)));
         self.messages.setHidden(lines.is_empty());
         self.start.setEnabled(ok);
         // A disabled button drawn as the main action keeps its tint and leaves its title barely legible.

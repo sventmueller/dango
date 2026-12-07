@@ -3,8 +3,9 @@
 
 use ide_core::LockIgnoringPoison;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use dispatch2::MainThreadBound;
 use ide_lsp::Reply;
@@ -16,6 +17,7 @@ use objc2_foundation::{NSFileManager, NSURL};
 use splat_i18n::t;
 
 use super::apply::{Failure, StepError};
+use crate::LspState;
 use crate::editor::Editor;
 use crate::host as editor;
 use crate::joint::Joint;
@@ -29,6 +31,42 @@ pub fn apply_text_edits(view: &dyn Editor, edits: Vec<(Range<usize>, String)>) -
     ide_ui_common::text_view::apply_edits(view, &storage, ide_document::back_to_front(edits))
 }
 
+/// Applies a server's formatting `edits`, UTF-16 ranges of `view`'s text as it is now, as the characters they
+/// change, as one undoable step: a server may replace the whole text to format it, as the CSS server does, which would carry the
+/// cursor to its end.
+pub(crate) fn apply_formatting(view: &dyn Editor, edits: Vec<(Range<usize>, String)>) {
+    let Some(text) = formatted(view.document().text(), edits.clone()) else {
+        apply_text_edits(view, edits);
+        return;
+    };
+    let changes = view.document_mut().reformat(&text);
+    match changes {
+        Ok(changes) => view.apply_model_changes(&changes),
+        Err(error) => ide_ui_common::diag::report("applying a server's formatting", error),
+    }
+}
+
+/// The text that formatting `edits`, UTF-16 ranges of `text` that do not overlap, make of it, with the line break
+/// that ends `text`, which the HTML server drops unless a setting of its own asks to keep it; `None` when an edit lies
+/// outside the text.
+fn formatted(text: &ide_document::Text, edits: Vec<(Range<usize>, String)>) -> Option<String> {
+    let old = text.to_string();
+    let mut out = old.clone();
+    for (range, new) in ide_document::back_to_front(edits) {
+        let start = text.utf16_to_byte(range.start).ok()?;
+        let end = text.utf16_to_byte(range.end).ok()?;
+        out.replace_range(start..end, &new);
+    }
+    let ending = ["\r\n", "\n"].into_iter().find(|ending| old.ends_with(ending));
+    if let Some(ending) = ending
+        && !out.is_empty()
+        && !out.ends_with('\n')
+    {
+        out.push_str(ending);
+    }
+    Some(out)
+}
+
 /// `edits` of the protocol as ranges of `view`'s current text.
 pub(crate) fn ranges(view: &dyn Editor, edits: &[TextEdit]) -> Vec<(Range<usize>, String)> {
     let document = view.document();
@@ -39,12 +77,9 @@ pub(crate) fn ranges(view: &dyn Editor, edits: &[TextEdit]) -> Vec<(Range<usize>
 }
 
 /// Applies `edit` to the files under `folder` and to every open editor (Review C1), on the disk lane, and tells `done`
-/// on the main thread.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
-pub fn apply_workspace_edit(
+/// on the main thread; the closed files it wrote stay open on the servers of `state`.
+pub(crate) fn apply_workspace_edit(
+    state: &LspState,
     folder: &Path,
     edit: &WorkspaceEdit,
     done: impl FnOnce(Result<(), Failure>) + Send + 'static,
@@ -61,16 +96,29 @@ pub fn apply_workspace_edit(
         )
     });
     let (recorded, settled) = joint.unzip();
+    let servers =
+        MainThreadMarker::new().and_then(|mtm| Some(MainThreadBound::new(super::workspace(state, folder)?, mtm)));
+    let wrote = Arc::new(Mutex::new(vec![]));
+    let lane_wrote = wrote.clone();
     let (folder, edit) = (folder.to_path_buf(), edit.clone());
-    let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+    let done = Arc::new(Mutex::new(Some(done)));
     let answer = done.clone();
     let queued = EDITS.ask(
-        move || super::apply::apply(&folder, &edit, &mut FromLane { joint: recorded }),
+        move || {
+            let mut editors = FromLane {
+                joint: recorded,
+                wrote: lane_wrote,
+            };
+            super::apply::apply(&folder, &edit, &mut editors)
+        },
         move |result| {
             let result = result.unwrap_or_else(|| Err(not_run()));
             ide_ui_common::util::main_soon(move || {
                 if let (Some(mtm), Some(joint)) = (MainThreadMarker::new(), &settled) {
                     joint.get(mtm).settle(result.is_ok());
+                }
+                if let (Some(mtm), Some(servers)) = (MainThreadMarker::new(), &servers) {
+                    super::kept::keep(servers.get(mtm), &wrote.lock_ignoring_poison());
                 }
                 if let Some(done) = answer.lock_ignoring_poison().take() {
                     done(result);
@@ -125,6 +173,8 @@ static EDITS: ide_core::lane::Lane =
 /// thread.
 struct FromLane {
     joint: Option<MainThreadBound<Rc<Joint>>>,
+    /// The closed files written, with their text.
+    wrote: Arc<Mutex<Vec<(PathBuf, String)>>>,
 }
 
 impl FromLane {
@@ -169,6 +219,13 @@ impl super::apply::Editors for FromLane {
     }
 
     fn written(&mut self, path: &Path, bytes: Option<(Vec<u8>, Vec<u8>)>) {
+        if let Some((_, after)) = &bytes
+            && let Ok(text) = std::str::from_utf8(after)
+        {
+            self.wrote
+                .lock_ignoring_poison()
+                .push((path.to_path_buf(), text.to_string()));
+        }
         let this = &*self;
         on_main(move |mtm| this.open(mtm).written(path, bytes));
     }
@@ -266,4 +323,30 @@ pub fn question(
                 .and_then(|i| actions.get(i).cloned());
             answered(chosen);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn edits_in_utf16_make_the_new_text_back_to_front() {
+        let text = ide_document::Text::new("a😀b\nc\n");
+        let edits = vec![(0..1, "x".into()), (3..4, "yy".into()), (5..5, "z".into())];
+        assert_eq!(formatted(&text, edits).as_deref(), Some("x😀yy\nzc\n"));
+        assert_eq!(formatted(&text, vec![(0..99, String::new())]), None);
+    }
+
+    #[test]
+    fn formatting_keeps_the_line_break_that_ends_the_text() {
+        let whole = |text: &str, new: &str| {
+            let text = ide_document::Text::new(text);
+            let all = 0..text.to_string().encode_utf16().count();
+            formatted(&text, vec![(all, new.to_string())])
+        };
+        assert_eq!(whole("<p>\n</p>\n", "<p></p>").as_deref(), Some("<p></p>\n"));
+        assert_eq!(whole("<p>\r\n</p>\r\n", "<p></p>").as_deref(), Some("<p></p>\r\n"));
+        assert_eq!(whole("<p>\n</p>", "<p></p>").as_deref(), Some("<p></p>"));
+        assert_eq!(whole("\n", "").as_deref(), Some(""));
+    }
 }

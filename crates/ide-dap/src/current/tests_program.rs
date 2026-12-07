@@ -84,10 +84,12 @@ pub fn test_program(
             AdapterKind::Go,
             object(json!({"mode": "test", "program": package, "cwd": package, "args": args})),
         ),
+        // A test runner such as pytest exits with SystemExit(1) after a failed test, where debugpy stops by default.
         TestProgram::PythonModule { module, args, cwd } => (
             AdapterKind::Python,
             object(
-                json!({"module": module, "args": args, "cwd": cwd, "console": "internalConsole", "justMyCode": false}),
+                json!({"module": module, "args": args, "cwd": cwd, "console": "internalConsole", "justMyCode": false,
+                          "breakOnSystemExit": []}),
             ),
         ),
         TestProgram::Node { program, args, cwd } => (
@@ -278,7 +280,7 @@ mod tests {
         assert_eq!(
             json!(python.arguments),
             json!({"module": "pytest", "args": ["tests/test_a.py::test_one"], "cwd": "/p",
-                   "console": "internalConsole", "justMyCode": false})
+                   "console": "internalConsole", "justMyCode": false, "breakOnSystemExit": []})
         );
 
         let node = launched(&TestProgram::Node {

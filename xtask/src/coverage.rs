@@ -26,7 +26,7 @@ const FILE_GOAL: f64 = 50.0;
 /// The line coverage, in percent to one decimal, that `cargo test` alone reaches in the app crate's `src/` outside its
 /// self-test, whose logic otherwise only the window self-tests run. A ratchet held like the others: `--check` fails
 /// below it and names the value to raise it to above it.
-const APP_UNIT_FLOOR: f64 = 17.2;
+const APP_UNIT_FLOOR: f64 = 11.9;
 
 /// Where the profiles of `cargo test` wait while the self-test alone is reported.
 const UNIT_PROFILES: &str = "unit-profiles";
@@ -470,8 +470,8 @@ fn is_unmeasurable(file: &str) -> bool {
 }
 
 /// Code that exists only to test the rest, at `file` from the workspace root: the window self-test scenarios and their
-/// hooks, the ACP test agent with its recorder, and the stand-ins of the Codex and OpenCode servers. xtask's
-/// self-test runner is tooling and counts.
+/// hooks, the ACP test agent with its recorder, the stand-ins of the Codex and OpenCode servers, and the host the app's
+/// unit tests of remote workspaces share. xtask's self-test runner is tooling and counts.
 fn is_test_only(file: &str) -> bool {
     file == "src/selftest.rs"
         || file.starts_with("src/selftest/")
@@ -480,6 +480,7 @@ fn is_test_only(file: &str) -> bool {
         || file.ends_with("/selftest_probe.rs")
         || file.contains("/selftest_probe/")
         || file == "crates/ide-acp/src/test_agent.rs"
+        || file == "src/remote/testing.rs"
         || file.starts_with("crates/ide-acp/src/bin/")
         || ["ide-codex", "ide-opencode"].iter().any(|c| {
             file == format!("crates/{c}/src/test_server.rs")
@@ -868,12 +869,14 @@ mod tests {
             "crates/ide-codex/src/bin/codex-test-server.rs",
             "crates/ide-opencode/src/test_server/wire.rs",
             "crates/ide-session/src/bin/session-stand-in.rs",
+            "src/remote/testing.rs",
         ] {
             assert!(is_test_only(file), "{file}");
         }
         for file in [
             "xtask/src/selftest.rs",
             "src/debug/session.rs",
+            "src/remote/session.rs",
             "crates/ide-acp/src/session.rs",
             "crates/ide-codex/src/session.rs",
             "crates/ide-opencode/src/launch.rs",

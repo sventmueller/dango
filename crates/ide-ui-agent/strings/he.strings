@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% מההקשר";
 "{} Dateien geändert." = "{} קבצים שונו.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} קבצים שוחזרו, {} הוסרו.";
+"Eine Datei wiederhergestellt, {} entfernt." = "קובץ אחד שוחזר, {} הוסרו.";
 "{} Installationen" = "התקנות: {}";
 "{} Kommentare sind noch nicht gesendet." = "{} הערות עדיין לא נשלחו.";
 "{} M" = "{}M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "‏להריץ בשרת?";
 "Auf dem Server ausführen …" = "‏הרצה בשרת…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "‏{} מופעל בסביבת עבודה מרוחקת רק אחרי שתאשר הרצת תוכניות בשרת: סוכנים מריצים פקודות וקוראים את כללי הפרויקט.";
+"Noch keine Sitzung" = "עדיין אין סשנים";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "הסשנים של הסוכנים בתיקיה זו מופיעים כאן.";

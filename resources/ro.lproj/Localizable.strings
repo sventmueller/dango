@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % din context";
 "{} Dateien geändert." = "Fișiere modificate: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Fișiere restabilite: {}, eliminate: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fișier restabilit, eliminate: {}.";
 "{} M" = "{} M";
 "{} Tokens" = "tokenuri: {}";
 "{} Tokens Kontext" = "Tokenuri în context: {}";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Doar eșuate";
 "Tests nur in vertrauten Ordnern" = "Teste doar în dosarele de încredere";
 "Keine Tests gefunden" = "Nu s-a găsit niciun test";
+"Unterstützte Testwerkzeuge: {}" = "Instrumente de testare acceptate: {}";
 "{} ausführen" = "Se rulează {}";
 "{} auflisten" = "Se listează {}";
 "Ausführen" = "Rulați";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} a eșuat: {}";
 "{} wurde nicht gefunden." = "{} nu a fost găsit.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listarea construiește proiectul; apăsați ↻";
+"{} konnte die Tests nicht auflisten." = "{} nu a putut lista testele.";
 "Noch keine Tests ausgeführt" = "Niciun test rulat încă";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Rulați testele pentru a vedea aici rezultatele.";
 "Läuft … {}" = "Rulează … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Parolă (opțională, în portchei)";
 "Passwort für {}" = "Parolă pentru {}";
 "Port (leer: wie ssh)" = "Port (gol: ca ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminalele și agenții rulează pe computerul la care ajunge ssh astfel; fișierele sunt citite de o copie pe acest Mac, Git nu este încă disponibil acolo.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminalele și agenții rulează pe computerul la care ajunge ssh astfel; fișierele sunt citite de o copie pe acest Mac. Git și celelalte programe ale proiectului rulează acolo imediat ce permiteți acest lucru.";
 "Die Kopie von {} hält an" = "Copia lui {} este în pauză";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Dosarul de acolo nu raportează niciun fișier; copia rămâne așa cum este.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Dosarul de acolo are {} fișiere; copia preia doar primele 100.000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Extindeți selecția";
 "Auswahl verkleinern" = "Restrângeți selecția";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} pornește într-un spațiu de lucru la distanță doar după ce permiteți rularea programelor pe server: agenții execută comenzi și citesc regulile proiectului.";
+"Noch keine Sitzung" = "Nicio sesiune încă";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesiunile agenților din acest dosar apar aici.";
+"Ordner nicht gefunden" = "Dosarul nu a fost găsit";

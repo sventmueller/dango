@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % de contexto";
 "{} Dateien geändert." = "{} archivos modificados.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} archivos restaurados, {} eliminados.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 archivo restaurado, {} eliminados.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokens";
 "{} Tokens Kontext" = "{} tokens de contexto";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Solo fallidas";
 "Tests nur in vertrauten Ordnern" = "Pruebas solo en carpetas de confianza";
 "Keine Tests gefunden" = "No se encontraron pruebas";
+"Unterstützte Testwerkzeuge: {}" = "Herramientas de pruebas compatibles: {}";
 "{} ausführen" = "Ejecutando {}";
 "{} auflisten" = "Listando {}";
 "Ausführen" = "Ejecutar";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Ha fallado {}: {}";
 "{} wurde nicht gefunden." = "No se ha encontrado {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listar compila el proyecto; pulsa ↻ para listar";
+"{} konnte die Tests nicht auflisten." = "{} no pudo listar las pruebas.";
 "Noch keine Tests ausgeführt" = "Aún no se han ejecutado pruebas";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Ejecuta las pruebas para ver aquí sus resultados.";
 "Läuft … {}" = "En curso … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Contraseña (opcional, en el llavero)";
 "Passwort für {}" = "Contraseña para {}";
 "Port (leer: wie ssh)" = "Puerto (vacío: como ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Los terminales y los agentes se ejecutan en el ordenador al que ssh llega así; una copia en este Mac lee los archivos, allí aún no hay Git.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Los terminales y los agentes se ejecutan en el ordenador al que ssh llega así; una copia en este Mac lee los archivos. Git y los demás programas del proyecto se ejecutan allí en cuanto lo permitas.";
 "Die Kopie von {} hält an" = "La copia de {} está en pausa";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "La carpeta remota no informa de ningún archivo; la copia se queda como está.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "La carpeta remota tiene {} archivos; la copia solo toma los primeros 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Expandir selección";
 "Auswahl verkleinern" = "Reducir selección";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} solo se inicia en un espacio de trabajo remoto cuando permites ejecutar programas en el servidor: los agentes ejecutan comandos y leen las reglas del proyecto.";
+"Noch keine Sitzung" = "Aún no hay sesiones";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Aquí aparecen las sesiones de los agentes en esta carpeta.";
+"Ordner nicht gefunden" = "No se ha encontrado la carpeta";

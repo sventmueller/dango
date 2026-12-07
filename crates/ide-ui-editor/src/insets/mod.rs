@@ -233,9 +233,13 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
         }
     }
     insets.sort_by_key(|inset| inset.at);
-    let changed = {
+    let (changed, line_ends) = {
         let state = view.ivars().insets.borrow();
-        measure::changed_span(layer_insets(&state, layer).map_or(&[], Vec::as_slice), &insets)
+        let old: &[Inset] = layer_insets(&state, layer).map_or(&[], Vec::as_slice);
+        (
+            measure::changed_span(old, &insets),
+            measure::changed_line_ends(old, &insets),
+        )
     };
     {
         let mut state = view.ivars().insets.borrow_mut();
@@ -258,7 +262,25 @@ pub fn set(view: &EditorTextView, layer: Layer, mut insets: Vec<Inset>) {
     if let Some(span) = changed {
         redraw_text(view, span);
     }
+    renew_paragraphs(view, &line_ends);
     super::overlay::redraw(view);
+}
+
+/// Has the text storage hand TextKit the paragraphs at `offsets` anew, one by one so that the lines between stay: TextKit
+/// sizes the drawing of a paragraph only when it gets one, so an inset that comes or goes at the end of an unchanged
+/// line would not show, or stay, until the line is edited.
+fn renew_paragraphs(view: &EditorTextView, offsets: &[usize]) {
+    let Some(storage) = view.storage() else { return };
+    let length = storage.length();
+    if offsets.is_empty() || length == 0 || view.hasMarkedText() {
+        return;
+    }
+    for &at in offsets {
+        let range = NSRange::new(at.min(length - 1), 1);
+        with_editing(&storage, || {
+            storage.edited_range_changeInLength(objc2_app_kit::NSTextStorageEditActions::EditedAttributes, range, 0);
+        });
+    }
 }
 
 /// Has TextKit lay out and draw the paragraphs of `span` again, which draw their insets.

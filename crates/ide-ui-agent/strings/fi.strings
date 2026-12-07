@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % kontekstista";
 "{} Dateien geändert." = "{} tiedostoa muutettu.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} tiedostoa palautettu, {} poistettu.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 tiedosto palautettu, {} poistettu.";
 "{} Installationen" = "{} asennusta";
 "{} Kommentare sind noch nicht gesendet." = "{} kommenttia on vielä lähettämättä.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Suoritetaanko palvelimella?";
 "Auf dem Server ausführen …" = "Suorita palvelimella…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} käynnistyy etätyötilassa vasta, kun sallit ohjelmien suorittamisen palvelimella: agentit suorittavat komentoja ja lukevat projektin sääntöjä.";
+"Noch keine Sitzung" = "Ei vielä istuntoja";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tämän kansion agenttien istunnot näkyvät tässä.";

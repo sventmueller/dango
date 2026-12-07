@@ -215,6 +215,7 @@ fn arrived(
             }
             let same = state.inlay_requests.shown.borrow_mut().insert(serial, revision) == Some(revision);
             view.set_inlay_hints(hints, same.then_some(lines));
+            super::signature::relaid(&state.signature_help, &*view);
         }
         Ok(_) => view.later(sel!(ideInlayHints), SCROLL_DELAY),
         Err(ide_lsp::Error::Server { code, .. }) if code == CONTENT_MODIFIED => {

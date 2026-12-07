@@ -35,6 +35,51 @@ pub fn gutter_rows(view: &EditorTextView) -> Vec<(usize, f64, f64)> {
         .collect()
 }
 
+/// How far above the first line on screen in `view` its line number column shows that line's number, in points on
+/// screen, for the self-test.
+pub fn gutter_offset(view: &EditorTextView) -> Option<f64> {
+    let gutter = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load)?;
+    gutter.offset_from(view)
+}
+
+/// Whether the line number column of `view` holds a test's symbol whole before the numbers, for the self-test.
+pub fn gutter_holds_test_symbol(view: &EditorTextView) -> bool {
+    view.ivars()
+        .around
+        .gutter
+        .borrow()
+        .as_ref()
+        .and_then(Weak::load)
+        .is_some_and(|gutter| gutter.holds_test_symbol())
+}
+
+/// Shows or hides the find bar over `view` as the Find menu's items do, for the self-test.
+pub fn show_find_bar(view: &EditorTextView, shown: bool) {
+    use objc2::MainThreadOnly;
+    use objc2_app_kit::NSTextFinderAction;
+    let item = objc2_app_kit::NSMenuItem::new(view.mtm());
+    let action = if shown {
+        NSTextFinderAction::ShowFindInterface
+    } else {
+        NSTextFinderAction::HideFindInterface
+    };
+    item.setTag(action.0);
+    // SAFETY: A menu item tagged with a finder action, the sender the Find menu's items are.
+    unsafe { view.performTextFinderAction(Some(&item)) };
+}
+
+/// Whether the find bar shows over `view`, and how far down its scroll view shows the top of the text, for the
+/// self-test.
+pub fn find_bar(view: &EditorTextView) -> (bool, f64) {
+    use objc2_app_kit::NSTextFinderBarContainer;
+    view.enclosingScrollView().map_or((false, 0.0), |scroll| {
+        (
+            NSTextFinderBarContainer::isFindBarVisible(&*scroll),
+            -scroll.contentView().bounds().origin.y,
+        )
+    })
+}
+
 /// The logical lines `view` shows, the first to the last on screen, for the self-test.
 pub fn visible_line_range(view: &EditorTextView) -> std::ops::Range<usize> {
     let rect = view.visibleRect();
@@ -61,6 +106,11 @@ pub fn editors_of(workspace: &(impl AsWorkspace + ?Sized)) -> Vec<(TabId, Retain
 /// What the bar above `view` says and offers while it shows, for the self-test.
 pub fn conflict_bar(view: &EditorTextView) -> Option<(String, Vec<String>)> {
     conflict::inspect(view)
+}
+
+/// How far the last button of the bar above `view` ends before the bar's trailing edge, for the self-test.
+pub fn conflict_buttons_gap(view: &EditorTextView) -> Option<f64> {
+    conflict::buttons_gap(view)
 }
 
 /// The message, informative text and buttons with their keys of the question before the text of a gone file's editor

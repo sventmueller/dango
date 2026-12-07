@@ -82,6 +82,10 @@ pub(crate) fn timeline_texts(detail: &Detail) -> Vec<String> {
 fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<Retained<NSTextField>> {
     section(mtm, body, t("Stationen"));
     let strip = ui::row(mtm, space::M);
+    // A stack view hugs only at the low priority the column pulls it wide with, so a station came out spread across the
+    // tab now and then.
+    strip.setHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
+    strip.setAccessibilityLabel(Some(&ns(t("Stationen"))));
     for stage in detail.timeline() {
         let passage = passage_words(stage.passage());
         let tint = match stage.passage() {
@@ -94,6 +98,7 @@ fn timeline(mtm: MainThreadMarker, body: &NSStackView, detail: &Detail) -> Vec<R
             name.setTextColor(Some(&NSColor::secondaryLabelColor()));
         }
         let item = marked(mtm, stage.symbol(), passage, &tint, &name);
+        item.setHuggingPriority_forOrientation(750.0, NSLayoutConstraintOrientation::Horizontal);
         item.setToolTip(Some(&ns(&stage.words())));
         strip.addArrangedSubview(&item);
     }

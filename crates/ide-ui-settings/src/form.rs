@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSUserInterfaceItemIdentification,
     NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSArray, NSLocale, NSPoint, NSRect, NSSize};
 
 use ide_ui_common::util::{activate, fixed_size, label, ns};
 
@@ -334,4 +334,30 @@ pub(crate) fn cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
         field.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
     cell.into_super()
+}
+
+/// Dollars with two decimals, written with a decimal comma where the user's locale writes one; the fields read both.
+pub(crate) fn dollars(value: f64) -> String {
+    dollars_with(value, &NSLocale::currentLocale().decimalSeparator().to_string())
+}
+
+fn dollars_with(value: f64, separator: &str) -> String {
+    let text = format!("{value:.2}");
+    if separator == "," { text.replace('.', ",") } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dollars_with;
+
+    #[test]
+    fn dollars_take_the_decimal_comma_of_a_locale_that_writes_one() {
+        assert_eq!(dollars_with(1.5, ","), "1,50");
+        assert_eq!(dollars_with(1.5, "."), "1.50");
+        assert_eq!(dollars_with(2.0, "\u{66b}"), "2.00");
+        assert_eq!(
+            ide_ui_factory::model::settings::read_dollars(&dollars_with(4.5, ",")),
+            Ok(Some(4.5))
+        );
+    }
 }

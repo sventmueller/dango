@@ -31,6 +31,8 @@ pub(crate) struct Running {
     pub(crate) reports: Vec<Option<Report>>,
     /// The board's revision of the run's tool right after the run's reports were last applied.
     pub(crate) applied: Option<u64>,
+    /// The user stopped it, so the tests it ends report failures that are no outcome of theirs.
+    pub(crate) stopped: bool,
     /// What keeps a run on a remote workspace's server going, which ends it there once dropped (E216).
     #[expect(dead_code, reason = "held for its drop, which ends the run there")]
     pub(crate) there: Option<there::Kept>,
@@ -119,6 +121,7 @@ pub(crate) fn start(
         progress: Some(Progress::default()),
         reports: Vec::new(),
         applied: None,
+        stopped: false,
         there: None,
     })
 }
@@ -203,7 +206,7 @@ pub(crate) fn look(look: Look) -> Polled {
         polled.reports = reading.changed();
     }
     if done {
-        polled.output = Some(output.lock_ignoring_poison().clone());
+        polled.output = Some(tool.readable(&output.lock_ignoring_poison()));
     }
     polled.progress = progress;
     polled
@@ -239,8 +242,17 @@ fn from_file(file: &Path, progress: &mut Progress, done: bool, restarted: &mut b
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// The reports of `running` that say what became of their tests: none of the failures once the user stopped it.
+pub(crate) fn outcomes(running: &Running, mut reports: Vec<(usize, Report)>) -> Vec<(usize, Report)> {
+    if running.stopped {
+        reports.retain(|(_, report)| report.state() != ide_test::State::Failed);
+    }
+    reports
+}
+
 /// Stops the run.
-pub(crate) fn stop(running: &Running) {
+pub(crate) fn stop(running: &mut Running) {
+    running.stopped = true;
     Supervisor::global().stop(running.id, Duration::from_secs(2));
 }
 
@@ -342,10 +354,34 @@ sleep 0.3"#;
         let names: Vec<String> = ended.tests.expect("the tests").into_iter().map(|t| t.id.name).collect();
         assert_eq!(names, ["tests::adds", "tests::nested::inner"]);
 
-        let mut endless = start(10, &command(&root, "sleep 30", None), &env(), "endless", false).expect("the run");
-        stop(&endless);
-        let (_, stopped) = poll_to_end(&mut endless, Tool::Cargo, &root);
+        let endless = r#"echo '     Running unittests src/lib.rs (/t/deps/sample-0123456789abcdef)'
+echo 'test tests::fails ... FAILED'
+trap "echo 'test tests::slow ... FAILED'; exit 101" TERM
+sleep 30 & wait"#;
+        let mut endless = start(10, &command(&root, endless, None), &env(), "endless", false).expect("the run");
+        let mut before = Vec::new();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !last(&before, "tests::fails").contains("Failed") {
+            assert!(
+                Instant::now() < deadline,
+                "the failure before the stop never came: {before:?}"
+            );
+            let mut polled = look(endless.look(Tool::Cargo, &root).expect("no poll has the run"));
+            before.extend(outcomes(&endless, std::mem::take(&mut polled.reports)));
+            endless.progress = Some(polled.progress);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        stop(&mut endless);
+        let (after, stopped) = poll_to_end(&mut endless, Tool::Cargo, &root);
         assert_ne!(stopped.ending, Some(Ending::Code(0)), "a stopped run did not pass");
+        assert!(
+            last(&after, "tests::slow").contains("Failed"),
+            "stopping fails the test that ran: {after:?}"
+        );
+        assert!(
+            !last(&outcomes(&endless, after), "tests::slow").contains("Failed"),
+            "but that is no outcome of the test"
+        );
     }
 
     #[test]

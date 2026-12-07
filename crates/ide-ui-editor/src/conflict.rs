@@ -65,6 +65,8 @@ impl Bar {
         let row = NSStackView::new(mtm);
         row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         row.setSpacing(ide_ui_common::style::space::M);
+        // The gap before the buttons gives way before their stack grows, which would leave them beside the message.
+        row.setHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
         row.setEdgeInsets(NSEdgeInsets {
             top: 0.0,
             left: 0.0,
@@ -246,11 +248,18 @@ fn set(view: &EditorTextView, state: Option<State>) {
     refresh(view);
 }
 
-/// Shows the bar for the view's state, or hides it; a large file's notice shows while nothing else does (E235).
+/// Shows the bar for the view's state, or hides it; while nothing else shows, it says why a large file (E235), one
+/// whose text could not be read as it is, or one the file system protects takes no typing.
 pub(crate) fn refresh(view: &EditorTextView) {
     let name = view.document().path().map(display_name).unwrap_or_default();
+    let unexplained = view.document().read_only().is_some_and(|why| {
+        matches!(
+            why,
+            ide_document::ReadOnly::Binary | ide_document::ReadOnly::Undecodable | ide_document::ReadOnly::Protected
+        )
+    });
     let shown = match &*view.ivars().file.conflict.borrow() {
-        None if view.document().is_large() => Some((
+        None if view.document().is_large() || unexplained => Some((
             view.document().read_only().map(|why| why.explain()).unwrap_or_default(),
             Vec::new(),
         )),

@@ -120,6 +120,14 @@
               {
                 "kind": "cli",
                 "name": "codex"
+              },
+              {
+                "kind": "document",
+                "path": "/p/docs/plan.pdf"
+              },
+              {
+                "kind": "drawing",
+                "path": "/p/assets/logo.svg"
               }
             ],
             "selected": 1

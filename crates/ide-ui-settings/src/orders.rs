@@ -54,6 +54,8 @@ struct OrdersUi {
     model: Retained<NSComboBox>,
     effort: Retained<NSComboBox>,
     reviewer: Retained<NSPopUpButton>,
+    /// Remove, up and down, which act on the selected entry.
+    edits: [Retained<NSButton>; 3],
     limits: Vec<Retained<NSTextField>>,
     budgets: [Retained<NSTextField>; 2],
     providers: Vec<Retained<NSTextField>>,
@@ -72,6 +74,7 @@ struct RolesPart {
     model: Retained<NSComboBox>,
     effort: Retained<NSComboBox>,
     reviewer: Retained<NSPopUpButton>,
+    edits: [Retained<NSButton>; 3],
 }
 
 define_class!(
@@ -331,6 +334,7 @@ impl OrdersSettings {
             model,
             effort,
             reviewer,
+            edits: [remove, up, down],
         }
     }
 
@@ -404,6 +408,7 @@ impl OrdersSettings {
             model: roles.model,
             effort: roles.effort,
             reviewer: roles.reviewer,
+            edits: roles.edits,
             limits,
             budgets,
             providers,
@@ -426,7 +431,7 @@ impl OrdersSettings {
         for (limit, field) in LIMITS.into_iter().zip(&ui.limits) {
             field.setStringValue(&ns(&form.limit(limit).to_string()));
         }
-        let dollars = |amount: Option<f64>| amount.map(|d| format!("{d:.2}")).unwrap_or_default();
+        let dollars = |amount: Option<f64>| amount.map(form::dollars).unwrap_or_default();
         let (order, day) = form.budgets();
         for (field, amount) in ui.budgets.iter().zip([order, day]) {
             field.setStringValue(&ns(&dollars(amount)));
@@ -453,7 +458,7 @@ impl OrdersSettings {
         self.show_entry();
     }
 
-    /// Shows model and effort of the selected entry.
+    /// Shows model and effort of the selected entry and offers only the edits that do something to it.
     fn show_entry(&self) {
         let form = self.ivars().form.borrow();
         let ui = self.ui();
@@ -471,6 +476,11 @@ impl OrdersSettings {
         ide_ui_factory::fill_choices(&ui.effort, &efforts, &placeholder, effort.as_deref());
         ui.model.setEnabled(entry.is_some());
         ui.effort.setEnabled(entry.is_some());
+        let (at, count) = (self.selected(), form.list(self.role()).len());
+        let [remove, up, down] = &ui.edits;
+        remove.setEnabled(entry.is_some());
+        up.setEnabled(entry.is_some() && at.is_some_and(|at| at > 0));
+        down.setEnabled(entry.is_some() && at.is_some_and(|at| at + 1 < count));
     }
 
     fn selected(&self) -> Option<usize> {

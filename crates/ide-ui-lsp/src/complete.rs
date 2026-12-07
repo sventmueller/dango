@@ -1,6 +1,6 @@
-//! Completion: a list below the cursor that typing filters, while the editor keeps the keyboard. Return or Tab
-//! inserts the chosen item with its extra edits, such as an import, as one undoable step; a snippet's tab stops are
-//! then visited with Tab.
+//! Completion: a list below the cursor that typing filters, while the editor keeps the keyboard; a cursor moved
+//! elsewhere closes it. Return, Tab or a click inserts the chosen item with its extra edits, such as an import, as one
+//! undoable step; a snippet's tab stops are then visited with Tab.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use ide_document::Change;
 use ide_lsp::lsp_types::{CompletionContext, CompletionItem, CompletionTriggerKind};
 use ide_lsp::{Completions, Ticket};
 use objc2::rc::Retained;
-use objc2::runtime::{NSObject, Sel};
+use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBackingStoreType, NSColor, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSPanel, NSScrollView,
@@ -48,6 +48,8 @@ pub(crate) struct ListIvars {
     shown: RefCell<Vec<usize>>,
     /// Where the word being completed starts, in UTF-16 code units.
     start: Cell<usize>,
+    /// Where the cursor was when the list last followed it; a move anywhere else closes the list.
+    followed: Cell<usize>,
     /// The server said that typing further needs a new list.
     incomplete: Cell<bool>,
     /// Counts requests, so that an answer to an older one is dropped.
@@ -100,6 +102,18 @@ define_class!(
             ide_ui_common::util::guarded((), || self.resolve_selected());
         }
     }
+
+    impl CompletionList {
+        #[unsafe(method(rowClicked:))]
+        fn row_clicked(&self, _sender: Option<&AnyObject>) {
+            ide_ui_common::util::guarded((), || {
+                let clicked = self.ivars().table.borrow().as_ref().map(|table| table.clickedRow());
+                if clicked.is_some_and(|row| row >= 0) {
+                    self.accept();
+                }
+            });
+        }
+    }
 );
 
 /// The completion list on view.
@@ -123,6 +137,7 @@ fn list(completion: &Completion, mtm: MainThreadMarker) -> Retained<CompletionLi
                 filled: Cell::new(0),
                 shown: RefCell::new(vec![]),
                 start: Cell::new(0),
+                followed: Cell::new(0),
                 incomplete: Cell::new(false),
                 asked: Cell::new(0),
                 resolved: RefCell::new(HashMap::new()),
@@ -219,10 +234,7 @@ fn request(state: &LspState, view: &dyn Editor, trigger: Option<String>) {
                 let Some(view) = editor::find_editor(serial) else {
                     return;
                 };
-                let list = list(&crate::state_of(&*view).completion, view.mtm());
-                if list.ivars().asked.get() == asked {
-                    list.show_from(&*view, origin, asked, completions);
-                }
+                list(&crate::state_of(&*view).completion, view.mtm()).show_from(&*view, origin, asked, completions);
             });
         });
     }
@@ -305,6 +317,16 @@ pub(crate) fn after_command(completion: &Completion, view: &dyn Editor, command:
     }
 }
 
+/// The cursor of `view` settled: the list closes unless typing moved it there, which the list already followed.
+pub(crate) fn moved(completion: &Completion, view: &dyn Editor) {
+    if let Some(list) = open_for(completion, view) {
+        let range = view.selectedRange();
+        if range.length > 0 || range.location != list.ivars().followed.get() {
+            list.close();
+        }
+    }
+}
+
 /// Closes the list of `completion` if it belongs to `view`.
 pub(crate) fn dismiss_for(completion: &Completion, view: &dyn Editor) {
     if let Some(list) = open_for(completion, view) {
@@ -347,9 +369,12 @@ impl CompletionList {
         editor::find_editor(self.ivars().view.get()?)
     }
 
-    /// Takes the answer of the server of slot `origin` to request `asked`: the first answer of a request puts its
-    /// items in place, later ones join them.
+    /// Takes the answer of the server of slot `origin` to request `asked`, unless a later request or closing the list
+    /// replaced it: the first answer of a request puts its items in place, later ones join them.
     fn show_from(&self, view: &dyn Editor, origin: u64, asked: u64, completions: Completions) {
+        if self.ivars().asked.get() != asked {
+            return;
+        }
         if self.ivars().filled.get() == asked && self.view().is_some() {
             let count = completions.items.len();
             self.ivars().items.borrow_mut().extend(completions.items);
@@ -397,6 +422,7 @@ impl CompletionList {
         let Some(view) = self.view() else { return };
         let start = self.ivars().start.get();
         let cursor = view.selectedRange().location;
+        self.ivars().followed.set(cursor);
         if cursor < start {
             self.close();
             return;
@@ -444,7 +470,7 @@ impl CompletionList {
         let empty = shown.is_empty();
         *self.ivars().shown.borrow_mut() = shown;
         if empty {
-            self.close();
+            self.hide();
             return;
         }
         if let Some(table) = self.ivars().table.borrow().as_ref() {
@@ -477,6 +503,12 @@ impl CompletionList {
         table.setIntercellSpacing(NSSize::new(0.0, 0.0));
         table.setRefusesFirstResponder(true);
         ide_ui_common::util::set_table_source(&table, self);
+        // SAFETY: The table holds its target weakly, and the list, which lives as long as the `Completion` that owns
+        // it, answers `rowClicked:`.
+        unsafe {
+            table.setTarget(Some(self));
+            table.setAction(Some(sel!(rowClicked:)));
+        }
         let scroll = NSScrollView::new(mtm);
         scroll.setDocumentView(Some(&table));
         scroll.setHasVerticalScroller(true);
@@ -587,10 +619,17 @@ impl CompletionList {
         self.close();
         if let Some(item) = item {
             insert(&*view, &item, start);
+            super::signature::completed(&super::state_of(&*view), &*view);
         }
     }
 
     pub(crate) fn close(&self) {
+        self.hide();
+        self.ivars().asked.set(self.ivars().asked.get() + 1);
+    }
+
+    /// Takes the list off the screen while the answers of other servers to its request may still bring it back.
+    fn hide(&self) {
         if let Some(panel) = self.ivars().panel.borrow().as_ref() {
             if let Some(parent) = panel.parentWindow() {
                 parent.removeChildWindow(panel);
@@ -600,7 +639,6 @@ impl CompletionList {
         if let Some(ticket) = self.ivars().resolving.borrow_mut().take() {
             ticket.cancel();
         }
-        self.ivars().asked.set(self.ivars().asked.get() + 1);
     }
 }
 

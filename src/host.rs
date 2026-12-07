@@ -494,8 +494,8 @@ impl ide_ui_debug::Host for AppHost {
     }
 }
 
-/// Opens `path` in `c`'s window with the caret at the start of `line`.
-fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
+/// Opens `path` in `c`'s window with the caret at the start of `line`, counted from 0.
+pub(crate) fn reveal_line_in(c: &WindowController, path: &Path, line: usize) {
     c.open_file(path);
     // The keyboard focus stays where it is, such as in the list of frames the user goes through.
     crate::editor::with_opened(c, path, move |editor| {

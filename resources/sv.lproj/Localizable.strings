@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % kontext";
 "{} Dateien geändert." = "{} filer ändrade.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} filer återställda, {} borttagna.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fil återställd, {} borttagna.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokens";
 "{} Tokens Kontext" = "{} tokens kontext";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Bara misslyckade";
 "Tests nur in vertrauten Ordnern" = "Tester bara i betrodda mappar";
 "Keine Tests gefunden" = "Inga tester hittades";
+"Unterstützte Testwerkzeuge: {}" = "Testverktyg som stöds: {}";
 "{} ausführen" = "Kör {}";
 "{} auflisten" = "Listar {}";
 "Ausführen" = "Kör";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} misslyckades: {}";
 "{} wurde nicht gefunden." = "{} hittades inte.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listningen bygger projektet; tryck på ↻";
+"{} konnte die Tests nicht auflisten." = "{} kunde inte lista testerna.";
 "Noch keine Tests ausgeführt" = "Inga tester har körts ännu";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Kör testerna för att se resultaten här.";
 "Läuft … {}" = "Körs … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Lösenord (valfritt, i nyckelring)";
 "Passwort für {}" = "Lösenord för {}";
 "Port (leer: wie ssh)" = "Port (tomt: som ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminaler och agenter körs på datorn som ssh når på det här sättet; en kopia på den här Macen läser filerna, Git finns inte där än.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminaler och agenter körs på datorn som ssh når på det här sättet; en kopia på den här Macen läser filerna. Git och projektets andra program körs där så snart du tillåter det.";
 "Die Kopie von {} hält an" = "Kopian av {} har pausats";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Mappen där rapporterar inga filer; kopian förblir som den är.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Mappen där har {} filer; kopian tar bara med de första 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Utöka markering";
 "Auswahl verkleinern" = "Minska markering";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} startar i en fjärrarbetsyta först när du tillåter att program körs på servern: agenter kör kommandon och läser projektets regler.";
+"Noch keine Sitzung" = "Inga sessioner ännu";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agenternas sessioner i den här mappen visas här.";
+"Ordner nicht gefunden" = "Mappen hittades inte";

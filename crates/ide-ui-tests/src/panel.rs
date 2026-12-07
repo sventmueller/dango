@@ -72,6 +72,10 @@ pub struct PanelIvars {
     scroll: RefCell<Option<Retained<NSView>>>,
     /// What the panel shows before the first run.
     empty: RefCell<Option<Retained<NSView>>>,
+    /// What the panel shows when the folder has no tool that runs tests.
+    none_found: RefCell<Option<Retained<NSView>>>,
+    /// Whether the last search for the folder's tools found none.
+    found_none: Cell<bool>,
     spinner: RefCell<Option<Retained<NSProgressIndicator>>>,
     status: RefCell<Option<Retained<NSTextField>>>,
     /// The row of the spinner and the status, hidden while neither has anything to show.
@@ -178,7 +182,7 @@ define_class!(
         #[unsafe(method(ideTestsStop:))]
         fn stop(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                for (_, running) in self.ivars().runs.borrow().iter() {
+                for (_, running) in self.ivars().runs.borrow_mut().iter_mut() {
                     run::stop(running);
                 }
             });
@@ -236,6 +240,8 @@ impl TestsPanel {
             table: RefCell::new(None),
             scroll: RefCell::new(None),
             empty: RefCell::new(None),
+            none_found: RefCell::new(None),
+            found_none: Cell::new(false),
             spinner: RefCell::new(None),
             status: RefCell::new(None),
             status_row: RefCell::new(None),
@@ -312,11 +318,29 @@ impl TestsPanel {
                 }),
             },
         );
+        let tools: Vec<&str> = Tool::ALL.iter().map(|tool| tool.name()).collect();
+        let none_found = ide_ui_common::panel::empty_state(
+            mtm,
+            ide_ui_common::panel::EmptyState {
+                symbol: "checklist",
+                title: t("Keine Tests gefunden"),
+                detail: &tf("Unterstützte Testwerkzeuge: {}", &[&tools.join(", ")]),
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button: Some(ide_ui_common::panel::EmptyButton::Link {
+                    title: t("Tests suchen"),
+                    target: Some(target),
+                    action: sel!(ideTestsList:),
+                }),
+            },
+        );
         let page = ide_ui_common::panel::panel_page(mtm);
         scroll.setHidden(true);
+        none_found.setHidden(true);
         page.addView_inGravity(&status_row, NSStackViewGravity::Top);
         page.addView_inGravity(&scroll, NSStackViewGravity::Top);
         page.addView_inGravity(&empty, NSStackViewGravity::Center);
+        page.addView_inGravity(&none_found, NSStackViewGravity::Center);
         status_row
             .widthAnchor()
             .constraintEqualToAnchor(&page.widthAnchor())
@@ -324,6 +348,7 @@ impl TestsPanel {
         *self.ivars().table.borrow_mut() = Some(table);
         *self.ivars().scroll.borrow_mut() = Some(scroll.into_super());
         *self.ivars().empty.borrow_mut() = Some(empty.into_super());
+        *self.ivars().none_found.borrow_mut() = Some(none_found.into_super());
         *self.ivars().spinner.borrow_mut() = Some(spinner);
         *self.ivars().status.borrow_mut() = Some(status);
         *self.ivars().status_row.borrow_mut() = Some(status_row);
@@ -355,7 +380,8 @@ impl TestsPanel {
     fn list_found(&self, all: bool) {
         let tools = self.ivars().tools.borrow().clone();
         if tools.is_empty() {
-            self.say(t("Keine Tests gefunden"));
+            self.say("");
+            self.show_state();
             return;
         }
         let waiting = !all && tools.iter().all(|(tool, _)| tool.lists_by_building());
@@ -511,12 +537,15 @@ impl TestsPanel {
             let board = self.ivars().board.borrow();
             board.last_run.is_some() || !board.entries().is_empty()
         };
-        if let (Some(scroll), Some(empty)) = (
+        let none = !known && self.ivars().found_none.get();
+        if let (Some(scroll), Some(empty), Some(none_found)) = (
             self.ivars().scroll.borrow().as_ref(),
             self.ivars().empty.borrow().as_ref(),
+            self.ivars().none_found.borrow().as_ref(),
         ) {
             scroll.setHidden(!known);
-            empty.setHidden(known);
+            empty.setHidden(known || none);
+            none_found.setHidden(!none);
         }
         let busy = self.ivars().runs.borrow().iter().any(|(_, r)| !r.listing);
         if let Some(spinner) = self.ivars().spinner.borrow().as_ref() {
@@ -730,6 +759,10 @@ fn status_row(
     let row = ide_ui_common::panel::padded(mtm, &status);
     ui_size::follow_spacing(&row, ide_ui_common::style::space::S);
     row.insertArrangedSubview_atIndex(&spinner, 0);
+    row.setHuggingPriority_forOrientation(
+        objc2_app_kit::NSLayoutPriorityDefaultHigh,
+        objc2_app_kit::NSLayoutConstraintOrientation::Vertical,
+    );
     row.setHidden(true);
     (row, status, spinner)
 }

@@ -7,8 +7,8 @@ use ide_document::typing::{self, Step};
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadOnly};
-use objc2_app_kit::NSTextField;
 use objc2_app_kit::NSTextInputClient;
+use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSTextField};
 use objc2_foundation::{NSAttributedString, NSNotFound, NSPoint, NSRange, NSRect, NSSize, NSString};
 use splat_i18n::t;
 
@@ -52,6 +52,10 @@ fn make(view: &EditorTextView, start: usize, step: Step) {
                 view.setSelectedRange(range(select));
             }
         }
+        Step::Retype { range: typed, text } => {
+            view.setSelectedRange(range(typed));
+            insert(view, &text);
+        }
         Step::Replace { range: replaced, text } => replace(view, range(replaced), &text),
     }
 }
@@ -59,6 +63,36 @@ fn make(view: &EditorTextView, start: usize, step: Step) {
 fn insert(view: &EditorTextView, text: &str) {
     // SAFETY: The inserted object is an NSString, one of the two types this method accepts.
     unsafe { view.insertText_replacementRange(&ns(text), NSRange::new(NSNotFound.cast_unsigned(), 0)) };
+}
+
+/// macOS's "period with double-space" comes from the input system as ". " in place of the space before the caret,
+/// whatever the view's substitution switches say; in code the second space stays a space. Whether it was that.
+pub(crate) fn double_space(view: &EditorTextView, object: &AnyObject, replacement: NSRange) -> bool {
+    let selection = view.selectedRange();
+    let substituted = replacement.length == 1
+        && selection.length == 0
+        && replacement.location + 1 == selection.location
+        && text_of(object).as_deref() == Some(". ")
+        && piece(view, replacement.location, selection.location).1 == " ";
+    if substituted {
+        insert(view, " ");
+    }
+    substituted
+}
+
+/// Offers a key with ⌥ but without ⌘ or ⌃, such as ⌥⇧F, to the menu bar before the view types the character it makes:
+/// AppKit hands such keys to the text view first, so a menu item with that shortcut would never fire. Whether one did.
+pub(crate) fn menu_shortcut(view: &EditorTextView, event: &NSEvent) -> bool {
+    let flags = event.modifierFlags();
+    if !flags.contains(NSEventModifierFlags::Option)
+        || flags.intersects(NSEventModifierFlags::Command | NSEventModifierFlags::Control)
+        || view.hasMarkedText()
+    {
+        return false;
+    }
+    NSApplication::sharedApplication(view.mtm())
+        .mainMenu()
+        .is_some_and(|menu| menu.performKeyEquivalent(event))
 }
 
 /// Closes brackets and quotes as they are typed, steps over a closing one already there, and wraps a selection in a
@@ -81,19 +115,42 @@ pub(crate) fn typed(view: &EditorTextView, object: &AnyObject, replacement: NSRa
     true
 }
 
-/// A new line indented like the one above, one level deeper after an opening bracket or colon; between a bracket pair
-/// the closing one moves to a line of its own.
+/// A new line indented like the one above, one level deeper after an opening bracket, colon or block word, with a line
+/// that a word such as `end` starts moved one level back; between a bracket pair the closing one moves to a line of its
+/// own.
 pub(crate) fn newline(view: &EditorTextView) {
     let selection = view.selectedRange();
-    let line = view.string().lineRangeForRange(NSRange::new(selection.location, 0));
-    let (start, piece) = piece(view, line.location, selection.end() + 1);
+    let string = view.string();
+    let line = string.lineRangeForRange(NSRange::new(selection.location, 0));
+    let (start, piece) = piece(view, written_above(&string, line.location), selection.end() + 1);
     let ending = super::indent::newline(view).as_str().to_string();
     let unit = view.ivars().indent.borrow().clone();
-    make(
-        view,
-        start,
-        typing::newline(&piece, within(selection, start), &ending, &unit),
-    );
+    let step = typing::newline(&piece, within(selection, start), &ending, &unit, &blocks(view));
+    make(view, start, step);
+}
+
+/// Where the nearest line above the one starting at `line` that is not blank starts, or the text's start.
+fn written_above(string: &NSString, line: usize) -> usize {
+    let mut from = line;
+    while from > 0 {
+        let above = string.lineRangeForRange(NSRange::new(from - 1, 0));
+        from = above.location;
+        if !string.substringWithRange(above).to_string().trim().is_empty() {
+            break;
+        }
+    }
+    from
+}
+
+/// The block words of the view's language, or of its file's extension for a language splat does not colour, such as
+/// Lua.
+pub(crate) fn blocks(view: &EditorTextView) -> typing::Blocks {
+    let document = view.document();
+    let name = document
+        .language()
+        .map(|language| language.name().to_string())
+        .or_else(|| Some(document.path()?.extension()?.to_str()?.to_ascii_lowercase()));
+    name.map_or_else(typing::Blocks::default, |name| typing::Blocks::named(&name))
 }
 
 /// Inserts one level of indentation, or indents every selected line.
@@ -103,6 +160,20 @@ pub(crate) fn tab(view: &EditorTextView) {
     let (start, piece) = piece(view, lines.location, lines.end());
     let unit = view.ivars().indent.borrow().clone();
     make(view, start, typing::tab(&piece, within(selection, start), &unit));
+}
+
+/// Takes one level of indentation from every line the selection touches.
+pub(crate) fn untab(view: &EditorTextView) {
+    let selection = view.selectedRange();
+    let lines = view.string().lineRangeForRange(selection);
+    let (start, piece) = piece(view, lines.location, lines.end());
+    let unit = view.ivars().indent.borrow().clone();
+    let Some(outdent) = typing::untab(&piece, within(selection, start), &unit) else {
+        return;
+    };
+    let replaced = NSRange::new(outdent.range.start + start, outdent.range.len());
+    replace(view, replaced, &outdent.text);
+    view.setSelectedRange(NSRange::new(outdent.select.start + start, outdent.select.len()));
 }
 
 /// Comments the selected lines out, or in again when all of them are comments.

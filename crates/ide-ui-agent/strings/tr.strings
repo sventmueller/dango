@@ -565,6 +565,7 @@
 "{} % Kontext" = "%{} bağlam";
 "{} Dateien geändert." = "{} dosya değiştirildi.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} dosya geri yüklendi, {} dosya kaldırıldı.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 dosya geri yüklendi, {} dosya kaldırıldı.";
 "{} Installationen" = "{} yükleme";
 "{} Kommentare sind noch nicht gesendet." = "{} yorum henüz gönderilmedi.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Sunucuda çalıştırılsın mı?";
 "Auf dem Server ausführen …" = "Sunucuda Çalıştır…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uzak çalışma alanında ancak sunucuda program çalıştırılmasına izin verdiğinizde başlar: Ajanlar komut çalıştırır ve projenin kurallarını okur.";
+"Noch keine Sitzung" = "Henüz oturum yok";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Bu klasördeki ajan oturumları burada görünür.";

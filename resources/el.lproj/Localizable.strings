@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% συμφραζομένων";
 "{} Dateien geändert." = "Άλλαξαν {} αρχεία.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Επαναφέρθηκαν {} αρχεία, αφαιρέθηκαν {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Επαναφέρθηκε 1 αρχείο, αφαιρέθηκαν {}.";
 "{} M" = "{} εκ.";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token συμφραζομένων";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Μόνο αποτυχημένες";
 "Tests nur in vertrauten Ordnern" = "Δοκιμές μόνο σε έμπιστους φακέλους";
 "Keine Tests gefunden" = "Δεν βρέθηκαν δοκιμές";
+"Unterstützte Testwerkzeuge: {}" = "Υποστηριζόμενα εργαλεία δοκιμών: {}";
 "{} ausführen" = "Εκτέλεση {}";
 "{} auflisten" = "Απαρίθμηση {}";
 "Ausführen" = "Εκτέλεση";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Το {} απέτυχε: {}";
 "{} wurde nicht gefunden." = "Το {} δεν βρέθηκε.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Η απαρίθμηση δομεί το έργο· πατήστε ↻";
+"{} konnte die Tests nicht auflisten." = "Το {} δεν μπόρεσε να απαριθμήσει τους ελέγχους.";
 "Noch keine Tests ausgeführt" = "Δεν έχουν εκτελεστεί ακόμη έλεγχοι";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Εκτελέστε τους ελέγχους για να δείτε εδώ τα αποτελέσματά τους.";
 "Läuft … {}" = "Εκτελείται … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Συνθηματικό (προαιρετικό, στην κλειδοθήκη)";
 "Passwort für {}" = "Συνθηματικό για {}";
 "Port (leer: wie ssh)" = "Θύρα (κενό: όπως το ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Τα τερματικά και οι πράκτορες εκτελούνται στον υπολογιστή που φτάνει έτσι το ssh· τα αρχεία τα διαβάζει ένα αντίγραφο σε αυτό το Mac, Git δεν υπάρχει ακόμη εκεί.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Τα τερματικά και οι πράκτορες εκτελούνται στον υπολογιστή που φτάνει έτσι το ssh· τα αρχεία τα διαβάζει ένα αντίγραφο σε αυτό το Mac. Το Git και τα άλλα προγράμματα του έργου εκτελούνται εκεί μόλις το επιτρέψετε.";
 "Die Kopie von {} hält an" = "Το αντίγραφο του {} είναι σε παύση";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Ο φάκελος εκεί δεν αναφέρει κανένα αρχείο· το αντίγραφο μένει όπως είναι.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Ο φάκελος εκεί έχει {} αρχεία· το αντίγραφο παίρνει μόνο τα πρώτα 100.000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Επέκταση επιλογής";
 "Auswahl verkleinern" = "Σμίκρυνση επιλογής";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "Το {} ξεκινά σε απομακρυσμένο χώρο εργασίας μόνο αφού επιτρέψετε την εκτέλεση προγραμμάτων στον διακομιστή: οι πράκτορες εκτελούν εντολές και διαβάζουν τους κανόνες του έργου.";
+"Noch keine Sitzung" = "Δεν υπάρχει ακόμη συνεδρία";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Οι συνεδρίες των πρακτόρων σε αυτόν τον φάκελο εμφανίζονται εδώ.";
+"Ordner nicht gefunden" = "Ο φάκελος δεν βρέθηκε";

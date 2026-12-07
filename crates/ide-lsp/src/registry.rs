@@ -226,6 +226,15 @@ impl Registry {
                     config.settings = json!({"json": {"validate": {"enable": true}}});
                 }
             }
+            Language::Lua => {
+                // The editor has no lexer for Lua, so the server colours its keywords, strings and numbers as well;
+                // placeholders in completions and inlay hints are off in the server unless asked for.
+                config.settings = json!({"Lua": {
+                    "semantic": {"keyword": true},
+                    "completion": {"callSnippet": "Replace"},
+                    "hint": {"enable": true},
+                }});
+            }
             Language::Yaml => {
                 // Otherwise the server fetches the schema catalog from schemastore.org whenever it starts.
                 config.settings = json!({"yaml": {"schemaStore": {"enable": false}}});
@@ -251,6 +260,10 @@ impl Registry {
                     .join("jdtls")
                     .join(ide_core::paths::project_key(root));
                 config.args.extend(["-data".into(), data.display().to_string()]);
+                // Without it jdtls answers every signature help request with no signature.
+                let options = json!({"signatureHelp": {"enabled": true}});
+                config.settings = json!({"java": options.clone()});
+                config.initialization_options = Some(json!({"settings": {"java": options}}));
             }
             _ => {}
         }
@@ -951,13 +964,25 @@ mod tests {
         assert_eq!(json.initialization_options.unwrap()["provideFormatter"], true);
         assert_eq!(json.settings["json"]["validate"]["enable"], true);
         assert_eq!(config(Language::Yaml).settings["yaml"]["schemaStore"]["enable"], false);
+        let lua = config(Language::Lua).settings;
+        assert_eq!(
+            (
+                &lua["Lua"]["semantic"]["keyword"],
+                &lua["Lua"]["completion"]["callSnippet"],
+                &lua["Lua"]["hint"]["enable"]
+            ),
+            (&json!(true), &json!("Replace"), &json!(true))
+        );
         let python = config(Language::Python);
         assert_eq!((python.settings, python.initialization_options), (Value::Null, None));
         let php = config(Language::Php).initialization_options.unwrap();
         assert!(php["storagePath"].as_str().unwrap().ends_with("/intelephense"), "{php}");
-        let java = config(Language::Java).args;
-        assert_eq!(java[..2], ["--stdio", "-data"]);
-        assert!(java[2].contains("/jdtls/"), "{java:?}");
+        let java = config(Language::Java);
+        assert_eq!(java.args[..2], ["--stdio", "-data"]);
+        assert!(java.args[2].contains("/jdtls/"), "{:?}", java.args);
+        assert_eq!(java.settings["java"]["signatureHelp"]["enabled"], true);
+        let java = java.initialization_options.unwrap();
+        assert_eq!(java["settings"]["java"]["signatureHelp"]["enabled"], true);
         assert_eq!(registry.tools(), tools);
     }
 }

@@ -71,6 +71,11 @@ pub(crate) fn quitting(cx: &AppContext) {
     cx.session().quitting.set(true);
 }
 
+/// Whether the app quits, after it wrote down what the next launch puts back.
+pub(crate) fn is_quitting(cx: &AppContext) -> bool {
+    cx.session().quitting.get()
+}
+
 /// The windows or their tabs changed; the record follows a moment later.
 pub(crate) fn changed() {
     let cx = app();

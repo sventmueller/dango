@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% di contesto";
 "{} Dateien geändert." = "{} file modificati.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} file ripristinati, {} rimossi.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 file ripristinato, {} rimossi.";
 "{} M" = "{} M";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token di contesto";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Solo non riusciti";
 "Tests nur in vertrauten Ordnern" = "Test solo nelle cartelle attendibili";
 "Keine Tests gefunden" = "Nessun test trovato";
+"Unterstützte Testwerkzeuge: {}" = "Strumenti di test supportati: {}";
 "{} ausführen" = "Esecuzione di {}";
 "{} auflisten" = "Elenco dei test di {}";
 "Ausführen" = "Esegui";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} non è riuscito: {}";
 "{} wurde nicht gefunden." = "Impossibile trovare {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "L’elenco compila il progetto; premi ↻";
+"{} konnte die Tests nicht auflisten." = "{} non è riuscito a elencare i test.";
 "Noch keine Tests ausgeführt" = "Nessun test ancora eseguito";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Esegui i test per vederne qui i risultati.";
 "Läuft … {}" = "In esecuzione … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Password (facoltativa, nel portachiavi)";
 "Passwort für {}" = "Password per {}";
 "Port (leer: wie ssh)" = "Porta (vuoto: come ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminali e agenti vengono eseguiti sul computer che ssh raggiunge così; una copia su questo Mac legge i file, Git lì non c’è ancora.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminali e agenti vengono eseguiti sul computer che ssh raggiunge così; una copia su questo Mac legge i file. Git e gli altri programmi del progetto vengono eseguiti lì appena lo consenti.";
 "Die Kopie von {} hält an" = "La copia di {} è in pausa";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "La cartella remota non segnala alcun file; la copia resta com’è.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "La cartella remota contiene {} file; la copia prende solo i primi 100.000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Espandi selezione";
 "Auswahl verkleinern" = "Riduci selezione";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} si avvia in uno spazio di lavoro remoto solo dopo che consenti di eseguire programmi sul server: gli agenti eseguono comandi e leggono le regole del progetto.";
+"Noch keine Sitzung" = "Ancora nessuna sessione";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Qui compaiono le sessioni degli agenti in questa cartella.";
+"Ordner nicht gefunden" = "Impossibile trovare la cartella";

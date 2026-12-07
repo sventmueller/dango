@@ -53,7 +53,8 @@ pub struct Entry {
     pub(crate) size: u64,
     /// When the content last changed.
     pub(crate) modified: Option<SystemTime>,
-    /// Hidden by `.gitignore`, `.ignore`, `.git/info/exclude` or the global excludes.
+    /// Hidden by `.ignore`, or by `.gitignore`, `.git/info/exclude` or the global excludes unless git tracks the file
+    /// or, for a folder, a file below it.
     pub(crate) is_ignored: bool,
     /// Hidden by the system with the hidden flag.
     pub(crate) is_hidden: bool,
@@ -80,6 +81,10 @@ pub struct Tree {
     rules: IncrementalIgnore,
     /// What git alone ignores, read once a change is asked about.
     git_rules: Option<IncrementalIgnore>,
+    /// The files git tracks, relative and sorted, read once the rules cover an entry; git ignores none of them.
+    tracked: Option<Vec<String>>,
+    /// What the `.ignore` files alone hide, which they do even for a file git tracks.
+    ignore_files: Option<IncrementalIgnore>,
     loaded: HashMap<PathBuf, Arc<[Entry]>>,
 }
 
@@ -93,6 +98,8 @@ impl Tree {
         Ok(Tree {
             rules: rules::matcher(&root),
             git_rules: None,
+            tracked: None,
+            ignore_files: None,
             root,
             options,
             loaded: HashMap::new(),
@@ -160,7 +167,7 @@ impl Tree {
     }
 
     fn patch(&mut self, changes: &Changes) -> Vec<PathBuf> {
-        if changes.rules_changed {
+        if changes.rules_changed || (changes.git_changed && self.tracked_changed()) {
             return self.reload_all();
         }
         let mut stale: Vec<PathBuf> = changes
@@ -211,11 +218,46 @@ impl Tree {
                 .get_or_insert_with(|| rules::git_matcher(&self.root))
                 .matched(relative, is_dir)
                 .is_ignore()
+            && !self.tracks(relative, is_dir)
+    }
+
+    /// Whether git tracks `relative`, or for a folder a file below it.
+    fn tracks(&mut self, relative: &Path, is_dir: bool) -> bool {
+        let Some(relative) = relative.to_str() else {
+            return false;
+        };
+        let tracked = self.tracked.get_or_insert_with(|| sorted_tracked(&self.root));
+        if is_dir {
+            let folder = format!("{relative}/");
+            let at = tracked.partition_point(|file| *file < folder);
+            tracked.get(at).is_some_and(|file| file.starts_with(&folder))
+        } else {
+            tracked.binary_search_by(|file| file.as_str().cmp(relative)).is_ok()
+        }
+    }
+
+    /// Whether an entry the rules cover is listed all the same, as git tracks it and no `.ignore` file hides it.
+    fn shown_for_git(&mut self, relative: &Path, is_dir: bool) -> bool {
+        self.tracks(relative, is_dir)
+            && !self
+                .ignore_files
+                .get_or_insert_with(|| rules::ignore_file_matcher(&self.root))
+                .matched(relative, is_dir)
+                .is_ignore()
+    }
+
+    /// Whether git's index lists other files than when the tree read it, as after `git add -f` or `git rm --cached`.
+    fn tracked_changed(&self) -> bool {
+        self.tracked
+            .as_ref()
+            .is_some_and(|before| *before != sorted_tracked(&self.root))
     }
 
     fn reload_all(&mut self) -> Vec<PathBuf> {
         self.rules = rules::matcher(&self.root);
         self.git_rules = None;
+        self.tracked = None;
+        self.ignore_files = None;
         let dirs = self.loaded.keys().cloned().collect();
         self.reload(dirs)
     }
@@ -277,7 +319,9 @@ impl Tree {
             if name == rules::GIT_DIR || name == FINDER_STORE {
                 continue;
             }
-            let is_ignored = self.rules.matched(relative.join(&name), own.is_dir()).is_ignore();
+            let below = relative.join(&name);
+            let is_ignored =
+                self.rules.matched(&below, own.is_dir()).is_ignore() && !self.shown_for_git(&below, own.is_dir());
             let is_hidden = flagged_hidden(&own);
             if !self.options.show_ignored && (is_ignored || is_hidden) {
                 continue;
@@ -312,6 +356,12 @@ impl Tree {
         entries.sort_by_cached_key(|entry| (entry.kind != Kind::Dir, NameKey::new(&entry.name)));
         Ok(entries)
     }
+}
+
+fn sorted_tracked(root: &Path) -> Vec<String> {
+    let mut files = crate::tracked::files(root);
+    files.sort_unstable();
+    files
 }
 
 fn kind_of(metadata: &fs::Metadata) -> Kind {
@@ -352,7 +402,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
-    use crate::testing::{scratch, write};
+    use crate::testing::{git, scratch, write};
 
     fn project(name: &str) -> ide_core::testing::Scratch {
         let root = scratch(name);
@@ -573,6 +623,42 @@ mod tests {
         };
         assert!(tree.concerns_git(&WatchEvent::Changed(in_git)));
         assert!(tree.concerns_git(&WatchEvent::Rescan(crate::RescanReason::Dropped)));
+    }
+
+    #[test]
+    fn a_file_git_tracks_and_its_folder_are_not_ignored_and_a_change_to_it_concerns_git() {
+        let root = scratch("tree-tracked");
+        git(&root, &["init", "-q"]);
+        write(&root, ".gitignore", "/docs/\n");
+        write(&root, ".ignore", "vendor/\n");
+        write(&root, "docs/plan.md", "");
+        write(&root, "docs/local.md", "");
+        write(&root, "vendor/lib.rs", "");
+        git(&root, &["add", "-f", "docs/plan.md", "vendor/lib.rs"]);
+        let mut tree = Tree::new(&root, TreeOptions::default()).unwrap();
+        let docs = root.join("docs");
+        assert_eq!(
+            names(tree.expand(&root).unwrap()),
+            ["docs", ".gitignore", ".ignore"],
+            "an `.ignore` file hides even what git tracks"
+        );
+        assert_eq!(names(tree.expand(&docs).unwrap()), ["plan.md"]);
+        let edited = |file: &str| {
+            WatchEvent::Changed(Changes {
+                files: [(root.join(file), crate::FileChange::Changed)].into(),
+                dirs: BTreeSet::from([docs.clone()]),
+                ..Changes::default()
+            })
+        };
+        assert!(tree.concerns_git(&edited("docs/plan.md")));
+        assert!(!tree.concerns_git(&edited("docs/local.md")));
+        git(&root, &["add", "-f", "docs/local.md"]);
+        let added = Changes {
+            git_changed: true,
+            ..Changes::default()
+        };
+        assert!(tree.apply(&WatchEvent::Changed(added)).contains(&docs));
+        assert_eq!(names(tree.children(&docs).unwrap()), ["local.md", "plan.md"]);
     }
 
     #[test]

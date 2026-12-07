@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% konteks";
 "{} Dateien geändert." = "{} fail diubah.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fail dipulihkan, {} dikeluarkan.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fail dipulihkan, {} dikeluarkan.";
 "{} M" = "{} M";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token konteks";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Hanya yang Gagal";
 "Tests nur in vertrauten Ordnern" = "Ujian hanya dalam folder dipercayai";
 "Keine Tests gefunden" = "Tiada ujian ditemui";
+"Unterstützte Testwerkzeuge: {}" = "Alat ujian yang disokong: {}";
 "{} ausführen" = "Menjalankan {}";
 "{} auflisten" = "Menyenaraikan {}";
 "Ausführen" = "Jalankan";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} gagal: {}";
 "{} wurde nicht gefunden." = "{} tidak ditemui.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Penyenaraian membina projek; tekan ↻";
+"{} konnte die Tests nicht auflisten." = "{} tidak dapat menyenaraikan ujian.";
 "Noch keine Tests ausgeführt" = "Belum ada ujian dijalankan";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Jalankan ujian untuk melihat keputusannya di sini.";
 "Läuft … {}" = "Sedang berjalan … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Kata Laluan (pilihan, dalam rantai kunci)";
 "Passwort für {}" = "Kata Laluan untuk {}";
 "Port (leer: wie ssh)" = "Port (kosong: seperti ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminal dan ejen berjalan pada komputer yang dicapai ssh dengan cara ini; salinan pada Mac ini membaca fail, Git belum ada di sana.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminal dan ejen berjalan pada komputer yang dicapai ssh dengan cara ini; salinan pada Mac ini membaca fail. Git dan program projek yang lain berjalan di sana sebaik sahaja anda membenarkannya.";
 "Die Kopie von {} hält an" = "Salinan {} dijeda";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Folder di sana tidak melaporkan sebarang fail; salinan kekal seperti sedia ada.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Folder di sana mempunyai {} fail; salinan hanya mengambil 100,000 yang pertama.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Kembangkan Pilihan";
 "Auswahl verkleinern" = "Kecilkan Pilihan";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} hanya dimulakan dalam ruang kerja jauh selepas anda membenarkan program dijalankan pada pelayan: ejen menjalankan perintah dan membaca peraturan projek.";
+"Noch keine Sitzung" = "Belum ada sesi";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesi ejen dalam folder ini dipaparkan di sini.";
+"Ordner nicht gefunden" = "Folder tidak ditemui";

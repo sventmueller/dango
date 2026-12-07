@@ -818,6 +818,7 @@
 "{} % Kontext" = "컨텍스트 {}%";
 "{} Dateien geändert." = "파일 {}개가 변경되었습니다.";
 "{} Dateien wiederhergestellt, {} entfernt." = "파일 {}개가 복원되고 {}개가 제거되었습니다.";
+"Eine Datei wiederhergestellt, {} entfernt." = "파일 1개가 복원되고 {}개가 제거되었습니다.";
 "{} M" = "{}M";
 "{} Tokens" = "{} 토큰";
 "{} Tokens Kontext" = "컨텍스트 {} 토큰";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "실패한 항목만";
 "Tests nur in vertrauten Ordnern" = "테스트는 신뢰하는 폴더에서만";
 "Keine Tests gefunden" = "테스트를 찾을 수 없음";
+"Unterstützte Testwerkzeuge: {}" = "지원되는 테스트 도구: {}";
 "{} ausführen" = "{} 실행 중";
 "{} auflisten" = "{} 테스트 나열 중";
 "Ausführen" = "실행";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} 실패: {}";
 "{} wurde nicht gefunden." = "{}을(를) 찾을 수 없습니다.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "목록을 만들면 프로젝트가 빌드됩니다. ↻를 누르세요";
+"{} konnte die Tests nicht auflisten." = "{}이(가) 테스트 목록을 만들지 못했습니다.";
 "Noch keine Tests ausgeführt" = "아직 실행한 테스트가 없습니다";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "테스트를 실행하면 여기에 결과가 표시됩니다.";
 "Läuft … {}" = "실행 중 … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "암호(선택 사항, 키체인에 저장)";
 "Passwort für {}" = "{}의 암호";
 "Port (leer: wie ssh)" = "포트(비우면 ssh 설정대로)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "터미널과 에이전트는 ssh가 이렇게 연결하는 컴퓨터에서 실행됩니다. 파일은 이 Mac의 사본이 읽으며, 그곳에서는 아직 Git을 사용할 수 없습니다.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "터미널과 에이전트는 ssh가 이렇게 연결하는 컴퓨터에서 실행됩니다. 파일은 이 Mac의 사본이 읽습니다. Git과 프로젝트의 다른 프로그램은 허용하면 그곳에서 실행됩니다.";
 "Die Kopie von {} hält an" = "{}의 사본이 일시 정지되었습니다";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "원격 폴더가 파일을 보고하지 않습니다. 사본은 그대로 유지됩니다.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "원격 폴더에 파일이 {}개 있습니다. 사본은 처음 100,000개만 가져옵니다.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "선택 영역 확장";
 "Auswahl verkleinern" = "선택 영역 축소";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}은(는) 원격 작업 공간에서 서버의 프로그램 실행을 허용한 후에만 시작됩니다. 에이전트는 명령을 실행하고 프로젝트의 규칙을 읽습니다.";
+"Noch keine Sitzung" = "아직 세션이 없습니다";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "이 폴더의 에이전트 세션이 여기에 표시됩니다.";
+"Ordner nicht gefunden" = "폴더를 찾을 수 없음";

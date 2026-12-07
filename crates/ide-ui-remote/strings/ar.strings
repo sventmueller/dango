@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "المنفذ (فارغ: كما في ssh)";
 "Schließen" = "إغلاق";
 "Sichern" = "حفظ";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "تعمل الطرفيات والوكلاء على الكمبيوتر الذي يصل إليه ssh بهذه البيانات؛ تقرأ نسخة على هذا الـMac الملفات، ولا يتوفر Git هناك بعد.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "تعمل الطرفيات والوكلاء على الكمبيوتر الذي يصل إليه ssh بهذه البيانات؛ تقرأ نسخة على هذا الـMac الملفات. يعمل Git وبرامج المشروع الأخرى هناك بمجرد أن تسمح بذلك.";
 "Unbekannter Host-Schlüssel bei {}" = "مفتاح مضيف غير معروف لدى {}";
 "Verbinde mit {} …" = "جارٍ الاتصال بـ {}…";
 "Verbinden" = "اتصال";

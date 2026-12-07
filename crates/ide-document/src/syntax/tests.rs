@@ -81,6 +81,10 @@ fn lines_lexed_one_by_one_colour_as_the_whole_text_does() {
         ("yaml", "a: \"b\\\nc\" d: e\nf: g\n"),
         ("go", "x := `raw\n` + \"s\"\n/* c */ y := 2\n"),
         ("sql", "SELECT /* a\nb */ x -- y\nFROM t\n"),
+        (
+            "css",
+            ".a:hover, b {\n  color: /* c\nd */ red; content: \"x\\\ny\" #fff;\n}\n@media (x: 1) { a { b: c } }\n",
+        ),
     ] {
         let language = Language::named(language).unwrap();
         assert_eq!(

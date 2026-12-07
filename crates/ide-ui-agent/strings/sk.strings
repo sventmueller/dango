@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % kontextu";
 "{} Dateien geändert." = "Zmenené súbory: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Obnovené súbory: {}, odstránené: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Obnovený 1 súbor, odstránené: {}.";
 "{} Installationen" = "Inštalácie: {}";
 "{} Kommentare sind noch nicht gesendet." = "Počet neodoslaných komentárov: {}.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Spustiť na serveri?";
 "Auf dem Server ausführen …" = "Spustiť na serveri…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} sa vo vzdialenom pracovnom priestore spustí, až keď povolíte spúšťanie programov na serveri: agenti spúšťajú príkazy a čítajú pravidlá projektu.";
+"Noch keine Sitzung" = "Zatiaľ žiadna relácia";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tu sa zobrazujú relácie agentov v tomto priečinku.";

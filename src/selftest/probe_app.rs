@@ -77,19 +77,26 @@ fn probe_texts_and_folder(mtm: MainThreadMarker) {
         window::open_projects(&crate::context::app()).contains(&canonical),
         format!("{:?}", window::open_projects(&crate::context::app())),
     );
-    let Some(controller) = window::open_windows()
-        .into_iter()
-        .find(|w| w.project().as_ref() == Some(&canonical))
-    else {
+    if !window::open_windows()
+        .iter()
+        .any(|w| w.project().as_ref() == Some(&canonical))
+    {
         give_up("probe", "the opened folder has its window");
         return;
-    };
-    check("an untrusted folder asks for trust", controller.has_sheet(), "");
-    clicks_pass_through(mtm);
-    let probe = canonical.clone();
+    }
+    // The question waits until the window shows, which AppKit may report only after this call.
+    let asking = canonical.clone();
     helpers::wait_until(
-        move || window::for_project(&probe).is_some_and(|c| c.tree_rows() > 0),
-        move |_| probe_ignored(canonical),
+        move || window::for_project(&asking).is_some_and(|c| c.has_sheet()),
+        move |asked| {
+            check("an untrusted folder asks for trust", asked, "");
+            clicks_pass_through(mtm);
+            let probe = canonical.clone();
+            helpers::wait_until(
+                move || window::for_project(&probe).is_some_and(|c| c.tree_rows() > 0),
+                move |_| probe_ignored(canonical),
+            );
+        },
     );
 }
 

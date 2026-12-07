@@ -1,4 +1,5 @@
-//! What the view asks of AppKit for itself: hearing the mouse move, and calls on a later turn of the run loop.
+//! What the view asks of AppKit for itself: hearing the mouse move, calls on a later turn of the run loop, and the
+//! window's undo.
 
 use objc2::AnyThread;
 use objc2::runtime::Sel;
@@ -53,6 +54,32 @@ impl EditorTextView {
         unsafe {
             let modes = objc2_foundation::NSArray::from_slice(&[objc2_foundation::NSRunLoopCommonModes]);
             object.performSelector_withObject_afterDelay_inModes(selector, None, 0.0, &modes);
+        }
+    }
+
+    /// Whether `item` can undo or redo, as the window says, with the title it gives the item; `None` for other items.
+    pub(super) fn validate_undo(&self, item: &objc2_app_kit::NSMenuItem) -> Option<bool> {
+        let action = item.action()?;
+        if action != objc2::sel!(undo:) && action != objc2::sel!(redo:) {
+            return None;
+        }
+        let window = self.window()?;
+        // SAFETY: NSWindow validates the undo actions it answers, with the menu item as the one argument.
+        Some(unsafe { objc2::msg_send![&*window, validateMenuItem: item] })
+    }
+
+    /// Hands `undo:` or `redo:` to the window, which undoes as it would without this view in the way, once what was
+    /// typed at several carets is a closed step: the undo manager throws while a group of the top level is open.
+    pub(super) fn window_undo(&self, action: Sel, sender: Option<&objc2::runtime::AnyObject>) {
+        crate::multi::end_typing(self);
+        let Some(window) = self.window() else { return };
+        // SAFETY: NSWindow answers both actions, which return nothing, with the sender as their one argument.
+        unsafe {
+            if action == objc2::sel!(undo:) {
+                let _: () = objc2::msg_send![&*window, undo: sender];
+            } else {
+                let _: () = objc2::msg_send![&*window, redo: sender];
+            }
         }
     }
 }

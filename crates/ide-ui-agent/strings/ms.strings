@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% konteks";
 "{} Dateien geändert." = "{} fail diubah.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fail dipulihkan, {} dikeluarkan.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fail dipulihkan, {} dikeluarkan.";
 "{} Installationen" = "{} pemasangan";
 "{} Kommentare sind noch nicht gesendet." = "{} ulasan belum dihantar.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Jalankan pada pelayan?";
 "Auf dem Server ausführen …" = "Jalankan pada Pelayan…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} hanya dimulakan dalam ruang kerja jauh selepas anda membenarkan program dijalankan pada pelayan: ejen menjalankan perintah dan membaca peraturan projek.";
+"Noch keine Sitzung" = "Belum ada sesi";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesi ejen dalam folder ini dipaparkan di sini.";

@@ -1,0 +1,99 @@
+//! Grouping a window's tabs anew out of sight, where AppKit's own moves leave the tab bar out of step with the windows
+//! of its group: clicks on the bar then land on the tab beside the one they show, and "Merge All Windows" leaves tabs
+//! behind.
+
+use std::rc::Rc;
+
+use ide_ui_workspaces::swap::{hide, still};
+use objc2::rc::Retained;
+use objc2_app_kit::{NSWindow, NSWindowOrderingMode};
+
+use crate::window::WindowController;
+use crate::window::tabs::TabWindow;
+
+/// Groups `windows` anew out of sight as the tabs of `front`'s group, in their order, `front` staying in front.
+fn regroup_around(front: &NSWindow, windows: &[Retained<NSWindow>]) {
+    let Some(at) = windows.iter().position(|window| std::ptr::eq(&**window, front)) else {
+        return;
+    };
+    let (before, after) = (&windows[..at], &windows[at + 1..]);
+    if before.is_empty() && after.is_empty() {
+        return;
+    }
+    still(|| {
+        for window in before.iter().chain(after) {
+            hide(window);
+        }
+        for window in before {
+            front.addTabbedWindow_ordered(window, NSWindowOrderingMode::Below);
+        }
+        let mut last = front;
+        for window in after {
+            last.addTabbedWindow_ordered(window, NSWindowOrderingMode::Above);
+            last = window;
+        }
+        if let Some(group) = front.tabGroup() {
+            group.setSelectedWindow(Some(front));
+        }
+    });
+}
+
+/// Groups the tabs of `controller`'s window anew where they stand, so that its tab bar shows each of them.
+pub(in crate::window) fn regroup_tabs(controller: &WindowController) {
+    if controller.is_away() || controller.in_full_screen() {
+        return;
+    }
+    let Some(front) = controller.current_tab() else { return };
+    let Some(group) = front.window.tabGroup() else { return };
+    let windows: Vec<Retained<NSWindow>> = group.windows().iter().collect();
+    regroup_around(&front.window, &windows);
+    reshow_titles(controller);
+    controller.list_front_tabs();
+}
+
+/// Gives each tab of `controller` its title again, as a tab draws the icon of its attributed title only when it gets
+/// the title in its tab group, which a tab grouped anew left.
+pub(in crate::window) fn reshow_titles(controller: &WindowController) {
+    for tab in controller.open_tabs() {
+        let title = tab.shown_title();
+        if !title.is_empty() {
+            tab.show_title(&title);
+        }
+    }
+}
+
+/// The tabs of `controller`'s workspace in windows of their own beside the tab group in front, as a tab moved to a new
+/// window leaves them.
+pub(in crate::window) fn tabs_apart(controller: &WindowController) -> Vec<Rc<TabWindow>> {
+    let Some(front) = controller.current_tab() else {
+        return Vec::new();
+    };
+    let grouped: Vec<Retained<NSWindow>> = front
+        .window
+        .tabbedWindows()
+        .map_or_else(|| vec![front.window.clone()], |tabbed| tabbed.iter().collect());
+    controller
+        .ordered_tabs()
+        .into_iter()
+        .filter(|tab| !grouped.iter().any(|window| std::ptr::eq(&**window, &*tab.window)))
+        .collect()
+}
+
+/// Brings every tab of `controller`'s workspace into the tab group in front, the others after its own in their order,
+/// in place of AppKit's "Merge All Windows".
+pub(in crate::window) fn merge_tabs(controller: &WindowController) {
+    let apart = tabs_apart(controller);
+    let Some(front) = controller.current_tab() else { return };
+    if apart.is_empty() || controller.in_full_screen() {
+        return;
+    }
+    let mut windows: Vec<Retained<NSWindow>> = front
+        .window
+        .tabbedWindows()
+        .map_or_else(|| vec![front.window.clone()], |tabbed| tabbed.iter().collect());
+    windows.extend(apart.iter().map(|tab| tab.window.clone()));
+    regroup_around(&front.window, &windows);
+    reshow_titles(controller);
+    controller.list_front_tabs();
+    crate::session::changed();
+}

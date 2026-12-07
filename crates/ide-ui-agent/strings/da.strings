@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % kontekst";
 "{} Dateien geändert." = "{} arkiver ændret.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} arkiver gendannet, {} fjernet.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 arkiv gendannet, {} fjernet.";
 "{} Installationen" = "{} installationer";
 "{} Kommentare sind noch nicht gesendet." = "{} kommentarer er ikke sendt endnu.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Kør på serveren?";
 "Auf dem Server ausführen …" = "Kør på serveren…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} starter først i et fjernarbejdsområde, når du tillader, at programmer kører på serveren: agenter kører kommandoer og læser projektets regler.";
+"Noch keine Sitzung" = "Ingen sessioner endnu";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agenternes sessioner i denne mappe vises her.";

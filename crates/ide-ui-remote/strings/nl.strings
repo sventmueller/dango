@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Poort (leeg: zoals ssh)";
 "Schließen" = "Sluit";
 "Sichern" = "Bewaar";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminals en agenten draaien op de computer die ssh zo bereikt; een kopie op deze Mac leest de bestanden, Git is daar nog niet beschikbaar.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminals en agenten draaien op de computer die ssh zo bereikt; een kopie op deze Mac leest de bestanden. Git en de andere programma’s van het project draaien daar zodra je het toestaat.";
 "Unbekannter Host-Schlüssel bei {}" = "Onbekende hostsleutel bij {}";
 "Verbinde mit {} …" = "Verbinden met {}…";
 "Verbinden" = "Verbind";

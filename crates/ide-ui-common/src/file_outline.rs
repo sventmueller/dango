@@ -100,14 +100,15 @@ impl FileOutline {
 
 pub use crate::panel::outdent;
 
-/// A folder's chevron, pointing down when it is open, at the interface size.
+/// A folder's chevron, pointing down when it is open and the way the interface reads when it is not, at the interface
+/// size; AppKit turns `chevron.forward` for a right-to-left interface, `chevron.right` it leaves as it is.
 pub fn chevron(open: bool) -> Option<Retained<NSImage>> {
     let points = crate::ui_size::scaled(CHEVRON_POINTS);
     let key = (open, points.to_bits());
     if let Some(image) = CHEVRONS.with(|cache| cache.borrow().get(&key).cloned()) {
         return Some(image);
     }
-    let name = if open { "chevron.down" } else { "chevron.right" };
+    let name = if open { "chevron.down" } else { "chevron.forward" };
     let configuration = NSImageSymbolConfiguration::configurationWithPointSize_weight(
         points,
         crate::constant!(objc2_app_kit::NSFontWeightSemibold),

@@ -7,7 +7,7 @@ use std::ops::Range;
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSDictionary, NSString};
 
-use super::{Inset, MARGIN, PADDING, ghost_attributes, shown_text};
+use super::{Inset, MARGIN, PADDING, Place, ghost_attributes, shown_text};
 use crate::util::ns;
 use objc2_app_kit::NSStringDrawing;
 
@@ -78,6 +78,22 @@ pub(super) fn changed_span(old: &[Inset], new: &[Inset]) -> Option<Range<usize>>
     }
 }
 
+/// The offsets of the insets at a line's end that `new` has and `old` lacks or the other way round, each once.
+pub(super) fn changed_line_ends(old: &[Inset], new: &[Inset]) -> Vec<usize> {
+    let same = |a: &Inset, b: &Inset| a.at == b.at && a.text == b.text && a.ghost == b.ghost;
+    let missing = |from: &[Inset], inset: &Inset| !from.iter().any(|other| same(inset, other));
+    let mut offsets: Vec<usize> = old
+        .iter()
+        .filter(|inset| missing(new, inset))
+        .chain(new.iter().filter(|inset| missing(old, inset)))
+        .filter(|inset| inset.place == Place::LineEnd)
+        .map(|inset| inset.at)
+        .collect();
+    offsets.sort_unstable();
+    offsets.dedup();
+    offsets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,5 +115,21 @@ mod tests {
         assert_eq!(changed_span(&[], &old[..1]), Some(1..2));
         let reordered = [inset(1, "a"), inset(5, "c"), inset(5, "b"), inset(9, "d")];
         assert_eq!(changed_span(&old, &reordered), None, "the same insets at one place");
+    }
+
+    #[test]
+    fn the_changed_line_ends_are_those_that_came_went_or_changed_their_text() {
+        let end = |at: usize, text: &str| Inset::new(at, text, Place::LineEnd);
+        let old = [inset(2, "hint"), end(10, "blame"), end(30, "error")];
+        assert_eq!(changed_line_ends(&old, &old), Vec::<usize>::new());
+        let moved = [inset(4, "hint"), end(50, "blame"), end(30, "error")];
+        assert_eq!(
+            changed_line_ends(&old, &moved),
+            [10, 50],
+            "inline insets go by their kern"
+        );
+        let retold = [inset(2, "hint"), end(10, "Uncommitted"), end(30, "error")];
+        assert_eq!(changed_line_ends(&old, &retold), [10]);
+        assert_eq!(changed_line_ends(&old, &[]), [10, 30]);
     }
 }

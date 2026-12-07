@@ -39,7 +39,7 @@ impl Chrome {
     pub(crate) fn new(mtm: MainThreadMarker, target: &AnyObject, back: Sel) -> Chrome {
         let view = NSView::new(mtm);
         let button = ide_ui_common::util::borderless_button(mtm, t("Arbeitsbereiche"), Some(target), back);
-        button.setImage(ide_ui_common::util::symbol("chevron.left", "").as_deref());
+        button.setImage(ide_ui_common::util::symbol("chevron.backward", "").as_deref());
         ui_size::keep(&*button, ui_size::Aspect::Symbol, |button| {
             button.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(
                 ui_size::scaled(CHEVRON_POINTS),

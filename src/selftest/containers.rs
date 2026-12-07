@@ -285,6 +285,38 @@ fn tree() {
                         .join("; "),
                 );
             }
+            ages();
+        },
+    );
+}
+
+/// The read of the containers alone, which the panel makes every minute while it shows, brings Docker's newer words
+/// for their state, such as an age that no event announces.
+fn ages() {
+    let project = ide_docker::project_of(&root().join("compose.yaml"));
+    let older = containers(&project).replace("Up 2 hours", "Up 3 hours");
+    if let Err(error) = std::fs::write(tools().join("ps.jsonl"), older) {
+        return give_up_saying(SCENARIO, "the stand-in lists the containers later", error.to_string());
+    }
+    if let Some(panel) = the_panel() {
+        panel.age_now();
+    }
+    wait_within(
+        Duration::from_secs(10),
+        || row("db").is_some_and(|r| r.2.contains("3 hours")),
+        move |aged| {
+            check(
+                "a panel that shows reads its containers again for the ages Docker words their state with",
+                aged,
+                format!("{:?}", row("db")),
+            );
+            if let Err(error) = std::fs::write(tools().join("ps.jsonl"), containers(&project)) {
+                return give_up_saying(
+                    SCENARIO,
+                    "the stand-in lists the containers as before",
+                    error.to_string(),
+                );
+            }
             container_commands();
         },
     );

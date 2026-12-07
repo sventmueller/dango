@@ -142,7 +142,7 @@ pub(super) fn card(ctx: &Ctx<'_>, id: EntryId, notice: &Notice) -> Retained<NSVi
     if output.is_some() {
         views.push(ui::view(&disclosure(ctx, id, Part::Detail)));
     }
-    if is_auth(notice) {
+    if ctx.signs_in_by_terminal && is_auth(notice) {
         views.push(ui::view(&ui::link(
             mtm,
             t("claude im Terminal anmelden"),

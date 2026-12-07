@@ -818,6 +818,7 @@
 "{} % Kontext" = "Kontekst: {} %";
 "{} Dateien geändert." = "Spremenjene datoteke: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Obnovljene datoteke: {}, odstranjene: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Obnovljena 1 datoteka, odstranjene: {}.";
 "{} M" = "{} M";
 "{} Tokens" = "Žetoni: {}";
 "{} Tokens Kontext" = "Žetoni konteksta: {}";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Samo neuspeli";
 "Tests nur in vertrauten Ordnern" = "Testi samo v zaupanja vrednih mapah";
 "Keine Tests gefunden" = "Ni najdenih testov";
+"Unterstützte Testwerkzeuge: {}" = "Podprta orodja za testiranje: {}";
 "{} ausführen" = "Izvajanje: {}";
 "{} auflisten" = "Seznam testov: {}";
 "Ausführen" = "Zaženi";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Program {} ni uspel: {}";
 "{} wurde nicht gefunden." = "{} ni bilo najdeno.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Seznam zgradi projekt; pritisnite ↻";
+"{} konnte die Tests nicht auflisten." = "{} ni mogel izpisati testov.";
 "Noch keine Tests ausgeführt" = "Testi še niso bili zagnani";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Zaženite teste, da tukaj vidite njihove rezultate.";
 "Läuft … {}" = "V teku … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Geslo (neobvezno, v obesku za ključe)";
 "Passwort für {}" = "Geslo za {}";
 "Port (leer: wie ssh)" = "Vrata (prazno: kot ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminali in agenti tečejo na računalniku, do katerega ssh tako dostopa; datoteke bere kopija na tem Macu, Gita tam še ni.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminali in agenti tečejo na računalniku, do katerega ssh tako dostopa; datoteke bere kopija na tem Macu. Git in drugi programi projekta tečejo tam, ko to dovolite.";
 "Die Kopie von {} hält an" = "Kopija {} je zaustavljena";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Mapa tam ne javlja nobene datoteke; kopija ostane, kakršna je.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Mapa tam ima {} datotek; kopija prevzame samo prvih 100.000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Razširi izbor";
 "Auswahl verkleinern" = "Skrči izbor";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se v oddaljenem delovnem prostoru zažene šele, ko dovolite izvajanje programov na strežniku: agenti izvajajo ukaze in berejo pravila projekta.";
+"Noch keine Sitzung" = "Še ni sej";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tukaj so prikazane seje agentov v tej mapi.";
+"Ordner nicht gefunden" = "Mape ni bilo mogoče najti";

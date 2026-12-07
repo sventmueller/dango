@@ -371,6 +371,35 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
                 window.displayIfNeeded();
                 snapshot(&window, "leitstand-order-acceptance");
             }
+            ageing(root, id);
+        },
+    );
+}
+
+/// The age under the station strip moves on while the order waits for acceptance and no order runs (B127).
+fn ageing(root: PathBuf, id: OrderId) {
+    let age = |root: &Path, id: &OrderId| {
+        let prefix = splat_i18n::tf("vor {}", &[""]);
+        let controller = helpers::window_of(root)?;
+        let seen = ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id)?;
+        seen.texts
+            .into_iter()
+            .find(|text| text.contains(&format!(" · {prefix}")))
+    };
+    let before = age(&root, &id);
+    let probe = (root.clone(), id.clone(), before.clone());
+    wait_within(
+        Duration::from_secs(3),
+        move || age(&probe.0, &probe.1) != probe.2,
+        move |moved| {
+            check(
+                "the age under the station strip moves on while the order waits and no order runs",
+                before.is_some() && moved,
+                format!("{before:?} → {:?}", age(&root, &id)),
+            );
+            let Some(controller) = helpers::window_of(&root) else {
+                return give_up(SCENARIO, "the folder has a window");
+            };
             let Some(tree) = crate::context::app().leitstand().worktree(&root, &id) else {
                 return give_up(SCENARIO, "the order has a worktree at acceptance");
             };
@@ -386,6 +415,11 @@ fn acceptance_tab(root: PathBuf, id: OrderId) {
 /// path's missing figures are bookkeeping, not deviations; "Commit …" stays folded under "Details".
 fn report(controller: &crate::window::WindowController, id: &OrderId) {
     let seen = ide_ui_factory::selftest::order(controller.handle(), controller.context().factory_ui(), id);
+    check(
+        "the station strip stands as wide as its stations, and they hug harder than the column pulls them wide (B126)",
+        seen.as_ref().is_some_and(|seen| !seen.strip_spread),
+        format!("{:?}", seen.as_ref().map(|seen| seen.strip_spread)),
+    );
     let texts = seen.map(|seen| seen.texts).unwrap_or_default();
     check(
         "the test report is valid, has passed all three checks it ran and names no deviation for missing figures",

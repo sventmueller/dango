@@ -117,7 +117,8 @@ fn reopenable(controller: &WindowController, id: TabId, kind: TabKind, key: Opti
                 }),
             }
         }
-        TabKind::Diff | TabKind::Log | TabKind::Plan | TabKind::Preview | TabKind::File => None,
+        TabKind::Preview => key.and_then(crate::preview::kept),
+        TabKind::Diff | TabKind::Log | TabKind::Plan | TabKind::File => None,
     }
 }
 
@@ -248,7 +249,7 @@ fn restore_tab(
     }
     tab.refresh();
     let first = tab.focused().map(|doc| doc.id);
-    // A preview is not saved, as it opens with its Markdown editor when nothing else is beside it.
+    // A Markdown preview is not saved, as it opens with its editor when nothing else is beside it.
     if tab.documents().len() == 1
         && let Some(id) = first
     {
@@ -285,6 +286,9 @@ impl Documents<'_, '_> {
         if let Some(crate::browser::KeptPage { url }) = tab.read() {
             crate::browser::open_tab(controller, Some(&url));
             return true;
+        }
+        if let Some(opened) = crate::preview::reopen(controller, tab) {
+            return opened;
         }
         // The Leitstand's tabs only show what the factory knows; orders come back paused on their own (E167).
         if tab.is::<ide_ui_factory::KeptLeitstand>() {

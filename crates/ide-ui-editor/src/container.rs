@@ -142,8 +142,8 @@ fn own_parts(
     (bar, body, split)
 }
 
-/// Redraws the line number column of `view`, after its diagnostics changed, once for any number of asks in a turn of
-/// the run loop.
+/// Redraws the line number column of `view`, after its diagnostics or tests changed, once for any number of asks in a
+/// turn of the run loop.
 pub fn redraw_gutter(view: &EditorTextView) {
     if view.ivars().around.due.replace(true) {
         return;
@@ -159,6 +159,7 @@ pub fn redraw_gutter(view: &EditorTextView) {
 fn redraw_gutter_now(view: &EditorTextView) {
     view.ivars().around.due.set(false);
     if let Some(gutter) = view.ivars().around.gutter.borrow().as_ref().and_then(Weak::load) {
+        gutter.fit();
         gutter.redraw();
     }
     minimap::redraw(view);

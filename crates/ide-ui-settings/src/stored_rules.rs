@@ -12,8 +12,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSButton, NSControlTextEditingDelegate, NSTableColumn, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSView,
+    NSAccessibility, NSButton, NSControlTextEditingDelegate, NSTableColumn, NSTableView,
+    NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSView,
 };
 use objc2_foundation::{NSNotification, NSObjectProtocol};
 use splat_i18n::t;
@@ -29,6 +29,9 @@ const FOLDERS: ide_core::settings::StateKey<Vec<PathBuf>> =
     ide_core::settings::StateKey::new("claudeRuleFolders", Vec::new);
 
 const HEIGHT: f64 = 110.0;
+const RULE_WIDTH: f64 = 170.0;
+/// What the list takes beside its columns: the spacing between them, its border and the scroller.
+const COLUMN_SLACK: f64 = 44.0;
 
 /// Notes `folder` as one where Claude stored a rule, so the settings list its rules even once it left the recent
 /// folders.
@@ -76,6 +79,19 @@ fn rows() -> Vec<Row> {
             })
         })
         .collect()
+}
+
+/// The width of the last column that shows where each rule applies whole, as a path cut in the middle still says which
+/// project it is.
+fn scope_width(mtm: MainThreadMarker) -> f64 {
+    [Scope::Local, Scope::Project]
+        .into_iter()
+        .map(|scope| {
+            form::cell(mtm, &ide_ui_agent::scope_name(&scope.into()))
+                .fittingSize()
+                .width
+        })
+        .fold(0.0, f64::max)
 }
 
 /// The texts of `row` as the list shows them: project, rule, where it applies.
@@ -159,12 +175,23 @@ impl StoredRules {
     /// The section: its heading and note, the list with its remove button, and what holds for ACP agents.
     pub(crate) fn views(&self) -> Vec<Retained<NSView>> {
         let mtm = self.mtm();
+        let scope = scope_width(mtm);
+        let project = (form::WIDTH - RULE_WIDTH - scope - COLUMN_SLACK).max(RULE_WIDTH / 2.0);
         let (table, scroll) = form::table(
             mtm,
             self,
-            &[(t("Projekt"), 170.0), (t("Regel"), 170.0), (t("Gilt für"), 0.0)],
+            &[
+                (t("Projekt"), project),
+                (t("Regel"), RULE_WIDTH),
+                (t("Gilt für"), scope),
+            ],
             HEIGHT,
         );
+        // The project column gives up the room the border and the scroller take, so the last one keeps its width.
+        table.setColumnAutoresizingStyle(NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle);
+        if let Some(last) = table.tableColumns().lastObject() {
+            last.setWidth(scope);
+        }
         table.setAccessibilityLabel(Some(&ns(t("Gespeicherte Regeln von Claude"))));
         let remove = list_bar::button(mtm, false, t("Regel entfernen"), self, sel!(ideRemoveStoredRule:));
         let views = vec![

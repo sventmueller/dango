@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "ポート(空欄: ssh の設定どおり)";
 "Schließen" = "閉じる";
 "Sichern" = "保存";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "ターミナルとエージェントは、ssh がこの設定で接続するコンピュータで動作します。ファイルはこの Mac 上のコピーが読み込みます。そこではまだ Git は使えません。";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "ターミナルとエージェントは、ssh がこの設定で接続するコンピュータで動作します。ファイルはこの Mac 上のコピーが読み込みます。Git とプロジェクトのほかのプログラムは、許可するとそこで動作します。";
 "Unbekannter Host-Schlüssel bei {}" = "{} のホスト鍵が不明です";
 "Verbinde mit {} …" = "{} に接続中…";
 "Verbinden" = "接続";

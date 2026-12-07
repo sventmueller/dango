@@ -257,6 +257,9 @@ pub struct OrderSeen {
     pub buttons: Vec<(String, bool)>,
     /// The titles of the buttons in its command bar, the next step first.
     pub bar: Vec<String>,
+    /// Whether the station strip stands wider than its stations, or it or a station hugs no harder than the column
+    /// pulls it wide.
+    pub strip_spread: bool,
 }
 
 /// What a row of the dialog "Software Factory für <Ordner>" shows, as the self-test reads it.

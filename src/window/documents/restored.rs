@@ -226,3 +226,26 @@ impl WindowController {
         }
     }
 }
+
+/// The restored tab of `controller`'s window that waits to load the file at `path` until it shows.
+pub(in crate::window) fn restored_waiting(controller: &WindowController, path: &Path) -> Option<TabId> {
+    let resolved = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let wanted = resolved(path);
+    let pending = controller.ivars().documents.restored.pending.borrow();
+    pending
+        .iter()
+        .find(|(_, file)| resolved(&file.path) == wanted)
+        .map(|(id, _)| *id)
+}
+
+/// Loads the editor of `controller`'s restored tab `id` now, in front or not, and hands it to `ready`.
+pub(in crate::window) fn load_restored_now(
+    controller: &WindowController,
+    id: TabId,
+    ready: impl FnOnce(&EditorTextView) + 'static,
+) {
+    if let Some(file) = controller.ivars().documents.restored.pending.borrow_mut().get_mut(&id) {
+        file.ready.push(Box::new(ready));
+    }
+    controller.load_restored_editor(id);
+}

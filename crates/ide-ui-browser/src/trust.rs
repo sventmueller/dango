@@ -6,7 +6,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use objc2::rc::Retained;
-use objc2::{ClassType, msg_send};
+use objc2::runtime::AnyObject;
+use objc2::{ClassType, Message, msg_send, sel};
 use objc2_core_foundation::{CFData, CFRetained};
 use objc2_foundation::{NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition};
 use objc2_security::SecTrust;
@@ -70,6 +71,20 @@ pub(crate) fn accept(state: &super::host::State, url: &str) -> bool {
     };
     state.certificates.accepted.borrow_mut().insert(server, exceptions);
     true
+}
+
+/// The challenge behind `challenge`: WebKit hands a proxy that answers the challenge's methods only by forwarding
+/// them, which the checked message sends of a debug build take for missing; `None` for an object that is neither.
+pub(crate) fn unwrapped(challenge: &NSURLAuthenticationChallenge) -> Option<Retained<NSURLAuthenticationChallenge>> {
+    let class = AnyObject::class(challenge);
+    if class.instance_method(sel!(protectionSpace)).is_some() {
+        return Some(challenge.retain());
+    }
+    class.instance_method(sel!(forwardingTargetForSelector:))?;
+    // SAFETY: forwardingTargetForSelector: takes a selector and returns the object its messages go to, or nil.
+    let target: Option<Retained<AnyObject>> =
+        unsafe { msg_send![challenge, forwardingTargetForSelector: sel!(protectionSpace)] };
+    target?.downcast::<NSURLAuthenticationChallenge>().ok()
 }
 
 /// The answer to a server trust challenge: a credential for an accepted certificate of a development server, else

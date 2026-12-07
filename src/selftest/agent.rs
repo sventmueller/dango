@@ -180,6 +180,7 @@ pub(crate) fn run() {
 fn opened(controller: objc2::rc::Retained<WindowController>) {
     let root = helpers::root("agent-project");
     check("a trusted folder does not ask again", !controller.has_sheet(), "");
+    super::agent_context::no_sessions_yet(&controller);
     let before = controller.window().map(|w| w.frame());
     let Some(tab) = ide_ui_agent::open_replay(&controller) else {
         return give_up(NAME, "an AI tab opens");
@@ -603,13 +604,14 @@ fn panel(root: PathBuf, key: AgentKey) {
         status.last() == Some(&wanted),
         status.join(" | "),
     );
-    let rows = ide_ui_agent::agent_panel::inspect(&controller)
-        .map(|seen| seen.rows)
-        .unwrap_or_default();
+    let seen = ide_ui_agent::agent_panel::inspect(&controller);
+    let (rows, empty) = seen.map_or((Vec::new(), true), |seen| (seen.rows, seen.empty_state));
     check(
-        "the AI panel lists the open session as an AI session, marked open, without its agent's name",
-        rows.iter()
-            .any(|(kind, open, title)| *kind == "AI" && *open && *title == tab.title()),
+        "the AI panel lists the open session as an AI session, marked open, without its agent's name or its empty state",
+        !empty
+            && rows
+                .iter()
+                .any(|(kind, open, title)| *kind == "AI" && *open && *title == tab.title()),
         format!("{rows:?}"),
     );
     let edges = ide_ui_agent::agent_panel::edges(&controller);

@@ -15,7 +15,7 @@ use ide_terminal::{Point, Rgb};
 use objc2::rc::Weak;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSBeep, NSColor, NSModalResponseOK, NSSavePanel};
-use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle};
+use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSSize};
 use splat_i18n::tf;
 
 use self::overlay::{BlockOverlay, Look};
@@ -117,7 +117,7 @@ impl Blocks {
             foreground,
             background,
         };
-        overlay.show(shown, metrics.cell_height, &look);
+        overlay.show(shown, NSSize::new(metrics.cell_width, metrics.cell_height), &look);
     }
 
     /// Block `id`, else the one the block actions act on.

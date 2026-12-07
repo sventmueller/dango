@@ -503,6 +503,16 @@ pub fn of_workspace(controller: &(impl AsWorkspace + ?Sized)) -> Vec<Rc<AgentTab
     host::state().tabs_of(&controller.as_workspace())
 }
 
+/// A tab of `controller`'s window came to the front: an AI tab whose composer kept the focus offers the editor's
+/// selection again, since the focus of a window tab does not move when another tab comes forward.
+pub fn came_to_front(state: &State, controller: &(impl AsWorkspace + ?Sized)) {
+    for tab in state.tabs_of(&controller.as_workspace()) {
+        if tab.composer.has_focus() {
+            tab.offer_selection();
+        }
+    }
+}
+
 /// The open tab of `controller`'s workspace that shows the agent session `session`.
 fn find_session_in(state: &State, controller: &Workspace, session: &str) -> Option<Rc<AgentTab>> {
     state

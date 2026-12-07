@@ -1,10 +1,12 @@
 //! The controller of the files panel: hands the view's events to the model and carries out the effects it returns, on
 //! the file system, the pasteboard, in the Finder and in the window.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use ide_core::explain::Explain;
 use ide_project::Entry;
 use ide_project::files_panel::{
     Changes, Command, Effect, Kind, Live, MenuEntry, Model, Naming, changes, is_inside, valid_name,
@@ -19,13 +21,16 @@ use objc2_app_kit::{
     NSOutlineView, NSPasteboard, NSPasteboardTypeString, NSTableViewAnimationOptions, NSTextField, NSWorkspace,
 };
 use objc2_foundation::{NSArray, NSFileManager, NSMutableIndexSet, NSPoint, NSRect, NSSize, NSURL};
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::host::Side;
 use crate::view::{FileTreeSource, Pending, path_of};
 
 /// How long a folder's entries may take to read before the folder shows a spinner.
 const SPINNER_AFTER: Duration = Duration::from_millis(100);
+
+/// How often the list looks whether its folder, which went away, is back.
+const ROOT_RECHECK: Duration = Duration::from_secs(2);
 
 impl FileTreeSource {
     pub(crate) fn row_clicked(&self, view: &NSOutlineView, row: isize) {
@@ -216,10 +221,41 @@ impl FileTreeSource {
                     self.open_inside(view, &new);
                 }
             }
+            // The folder itself came back after it was gone.
+            (None, None) if dir == ivars.folder.root() => {
+                ivars.shown.borrow_mut().insert(dir.to_path_buf(), new.clone());
+                self.reload_folder(view, dir);
+            }
             (None, None) => return,
+        }
+        if dir == ivars.folder.root() {
+            crate::gone::show(self.mtm(), &ivars.page, dir, entries.is_none());
+            if entries.is_none() {
+                let id = ivars.id;
+                main_after(ROOT_RECHECK, move || {
+                    crate::panel::with(id, |source| source.ivars().folder.recheck_root());
+                });
+            }
         }
         if entries.is_none() {
             ivars.shown.borrow_mut().remove(dir);
+            if let Some(kind) = ivars.folder.take_refusal(dir) {
+                self.refused(view, dir, kind, waiting.is_some_and(|waiting| !waiting.deep));
+            }
+        }
+    }
+
+    /// Closes the folder `dir` again, which could not be read, and says why where the user opened it, as the Finder
+    /// does: an empty folder would look like one without entries.
+    fn refused(&self, view: &NSOutlineView, dir: &Path, kind: io::ErrorKind, tell: bool) {
+        if let Some(item) = self.item_of(dir) {
+            // SAFETY: The item is one the data source handed this view.
+            unsafe { view.collapseItem(Some(&item)) };
+        }
+        if tell {
+            let name = dir.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+            let message = tf("„{}“ lässt sich nicht öffnen.", &[&name]);
+            warn(self.mtm(), &message, &io::Error::from(kind).explain());
         }
     }
 

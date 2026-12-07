@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Θύρα (κενό: όπως το ssh)";
 "Schließen" = "Κλείσιμο";
 "Sichern" = "Αποθήκευση";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Τα τερματικά και οι πράκτορες εκτελούνται στον υπολογιστή που φτάνει έτσι το ssh· τα αρχεία τα διαβάζει ένα αντίγραφο σε αυτό το Mac, Git δεν υπάρχει ακόμη εκεί.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Τα τερματικά και οι πράκτορες εκτελούνται στον υπολογιστή που φτάνει έτσι το ssh· τα αρχεία τα διαβάζει ένα αντίγραφο σε αυτό το Mac. Το Git και τα άλλα προγράμματα του έργου εκτελούνται εκεί μόλις το επιτρέψετε.";
 "Unbekannter Host-Schlüssel bei {}" = "Άγνωστο κλειδί κεντρικού υπολογιστή στο {}";
 "Verbinde mit {} …" = "Σύνδεση με {}…";
 "Verbinden" = "Σύνδεση";

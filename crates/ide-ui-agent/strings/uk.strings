@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % контексту";
 "{} Dateien geändert." = "Змінено файлів: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Відновлено файлів: {}, вилучено: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Відновлено 1 файл, вилучено: {}.";
 "{} Installationen" = "Інсталяцій: {}";
 "{} Kommentare sind noch nicht gesendet." = "Ненадісланих коментарів: {}.";
 "{} M" = "{} млн";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Виконувати на сервері?";
 "Auf dem Server ausführen …" = "Виконувати на сервері…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} запускається у віддаленому робочому просторі, лише коли ви дозволите виконувати програми на сервері: агенти виконують команди й читають правила проєкту.";
+"Noch keine Sitzung" = "Сеансів ще немає";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Тут з’являються сеанси агентів у цій папці.";

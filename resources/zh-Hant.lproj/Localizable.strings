@@ -818,6 +818,7 @@
 "{} % Kontext" = "上下文 {}%";
 "{} Dateien geändert." = "已修改 {} 個檔案。";
 "{} Dateien wiederhergestellt, {} entfernt." = "已復原 {} 個檔案，移除 {} 個。";
+"Eine Datei wiederhergestellt, {} entfernt." = "已復原 1 個檔案，移除 {} 個。";
 "{} M" = "{} M";
 "{} Tokens" = "{} Token";
 "{} Tokens Kontext" = "上下文 {} Token";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "僅失敗項目";
 "Tests nur in vertrauten Ordnern" = "測試只在受信任的檔案夾中執行";
 "Keine Tests gefunden" = "找不到測試";
+"Unterstützte Testwerkzeuge: {}" = "支援的測試工具：{}";
 "{} ausführen" = "正在執行 {}";
 "{} auflisten" = "正在列出 {}";
 "Ausführen" = "執行";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} 失敗：{}";
 "{} wurde nicht gefunden." = "找不到 {}。";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "列出會建置專案；請按 ↻";
+"{} konnte die Tests nicht auflisten." = "{} 無法列出測試。";
 "Noch keine Tests ausgeführt" = "尚未執行測試";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "執行測試後，結果會顯示在這裡。";
 "Läuft … {}" = "執行中 … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "密碼(選填,儲存在鑰匙圈中)";
 "Passwort für {}" = "{} 的密碼";
 "Port (leer: wie ssh)" = "埠(留空:與 ssh 相同)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "終端機和代理程式在 ssh 以此方式連線的電腦上執行;檔案由這台 Mac 上的副本讀取，該處尚無 Git。";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "終端機和代理程式在 ssh 以此方式連線的電腦上執行;檔案由這台 Mac 上的副本讀取。Git 和專案的其他程式在你允許後於該處執行。";
 "Die Kopie von {} hält an" = "{} 的副本已暫停";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "遠端檔案夾未回報任何檔案；副本保持不變。";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "遠端檔案夾有 {} 個檔案；副本只接收前 100,000 個。";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "擴大選取範圍";
 "Auswahl verkleinern" = "縮小選取範圍";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在遠端工作區中只會在你允許於伺服器上執行程式後啟動：代理程式會執行指令並讀取專案的規則。";
+"Noch keine Sitzung" = "尚無工作階段";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此檔案夾中代理程式的工作階段會顯示在這裡。";
+"Ordner nicht gefunden" = "找不到檔案夾";

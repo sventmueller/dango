@@ -27,11 +27,9 @@ pub(super) fn menu_item(mtm: MainThreadMarker, keys: &super::Keys) -> Retained<N
     )
 }
 
-/// Opens the palette over `window` with the commands that work in it, or closes the one open.
-pub(crate) fn open(window: &NSWindow) {
-    if palette::is_open() {
-        return palette::close();
-    }
+/// Opens the palette over `over`, the content of `window`'s tab, with the commands that work in the window, or closes
+/// the one open there.
+pub(crate) fn open(window: &NSWindow, over: &objc2_app_kit::NSView) {
     let Ok(number) = u32::try_from(window.windowNumber()) else {
         return;
     };
@@ -44,7 +42,7 @@ pub(crate) fn open(window: &NSWindow) {
         entries: Vec::new(),
     };
     walk.menu(&bar, &[], &[]);
-    palette::open(window, walk.entries, run);
+    palette::open_over(over, walk.entries, run);
 }
 
 /// The menu bar's walk, which collects the entries.

@@ -25,6 +25,7 @@ impl Mapper {
         }
         let mut usage = self.result_usage(r);
         let rejected = rewind_rejected(r);
+        self.turn_error = None;
         if rejected.is_none() {
             usage.turn = Some(self.turn_usage(r));
         }
@@ -41,6 +42,7 @@ impl Mapper {
                     _ => r.subtype.clone(),
                 };
                 let kind = if auth { ErrorKind::Auth } else { ErrorKind::Turn };
+                self.turn_error = Some(message.clone());
                 out.push(notice(now, Notice::Error { kind, message }));
             }
         } else if aborted {

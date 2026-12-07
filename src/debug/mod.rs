@@ -37,6 +37,11 @@ pub(crate) fn shown(controller: &WindowController) {
     }
 }
 
+/// The `.vscode/launch.json` of `root` changed: its configurations are read again if they were.
+pub(crate) fn launch_changed(cx: &crate::context::AppContext, root: &Path) {
+    ide_ui_debug::launch_changed(cx.debug(), root);
+}
+
 /// The user trusts `root` now: its configurations are read and sessions may start.
 pub(crate) fn trust_changed(cx: &crate::context::AppContext, root: &Path) {
     ide_ui_debug::trust_changed(cx.debug(), root);

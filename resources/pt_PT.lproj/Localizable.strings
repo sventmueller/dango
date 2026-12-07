@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% do contexto";
 "{} Dateien geändert." = "{} ficheiros alterados.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} ficheiros restaurados, {} removidos.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 ficheiro restaurado, {} removidos.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokens";
 "{} Tokens Kontext" = "{} tokens de contexto";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Apenas falhados";
 "Tests nur in vertrauten Ordnern" = "Testes apenas em pastas de confiança";
 "Keine Tests gefunden" = "Nenhum teste encontrado";
+"Unterstützte Testwerkzeuge: {}" = "Ferramentas de testes suportadas: {}";
 "{} ausführen" = "A executar {}";
 "{} auflisten" = "A listar {}";
 "Ausführen" = "Executar";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} falhou: {}";
 "{} wurde nicht gefunden." = "Não foi possível encontrar {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listar compila o projeto; prima ↻";
+"{} konnte die Tests nicht auflisten." = "{} não conseguiu listar os testes.";
 "Noch keine Tests ausgeführt" = "Ainda não foram executados testes";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Execute os testes para ver aqui os resultados.";
 "Läuft … {}" = "Em execução … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Palavra-passe (opcional, no porta-chaves)";
 "Passwort für {}" = "Palavra-passe para {}";
 "Port (leer: wie ssh)" = "Porta (vazio: como no ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Os terminais e os agentes correm no computador que o ssh alcança assim; uma cópia neste Mac lê os ficheiros, o Git ainda não está disponível lá.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Os terminais e os agentes correm no computador que o ssh alcança assim; uma cópia neste Mac lê os ficheiros. O Git e os outros programas do projeto correm lá assim que o permitir.";
 "Die Kopie von {} hält an" = "A cópia de {} está em pausa";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "A pasta remota não indica nenhum ficheiro; a cópia fica como está.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "A pasta remota tem {} ficheiros; a cópia só fica com os primeiros 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Expandir seleção";
 "Auswahl verkleinern" = "Reduzir seleção";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} só arranca num espaço de trabalho remoto depois de permitir a execução de programas no servidor: os agentes executam comandos e leem as regras do projeto.";
+"Noch keine Sitzung" = "Ainda não há sessões";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "As sessões dos agentes nesta pasta aparecem aqui.";
+"Ordner nicht gefunden" = "Pasta não encontrada";

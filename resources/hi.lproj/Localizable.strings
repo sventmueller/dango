@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% कॉन्टेक्स्ट";
 "{} Dateien geändert." = "{} फ़ाइलें बदली गईं।";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} फ़ाइलें पुनर्स्थापित की गईं, {} हटाई गईं।";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 फ़ाइल पुनर्स्थापित की गई, {} हटाई गईं।";
 "{} M" = "{} M";
 "{} Tokens" = "{} टोकन";
 "{} Tokens Kontext" = "{} टोकन कॉन्टेक्स्ट";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "केवल विफल";
 "Tests nur in vertrauten Ordnern" = "टेस्ट केवल भरोसेमंद फ़ोल्डर में";
 "Keine Tests gefunden" = "कोई टेस्ट नहीं मिला";
+"Unterstützte Testwerkzeuge: {}" = "समर्थित टेस्ट टूल: {}";
 "{} ausführen" = "{} चल रहा है";
 "{} auflisten" = "{} टेस्ट की सूची बना रहा है";
 "Ausführen" = "चलाएँ";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} विफल रहा : {}";
 "{} wurde nicht gefunden." = "{} नहीं मिला।";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "सूची बनाने से प्रोजेक्ट बिल्ड होता है; ↻ दबाएँ";
+"{} konnte die Tests nicht auflisten." = "{} परीक्षणों की सूची नहीं बना सका।";
 "Noch keine Tests ausgeführt" = "अभी तक कोई टेस्ट नहीं चला";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "परिणाम यहाँ देखने के लिए टेस्ट चलाएँ।";
 "Läuft … {}" = "चल रहा है … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "पासवर्ड (वैकल्पिक, कीचेन में)";
 "Passwort für {}" = "{} के लिए पासवर्ड";
 "Port (leer: wie ssh)" = "पोर्ट (खाली: ssh के अनुसार)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "टर्मिनल और एजेंट उस कंप्यूटर पर चलते हैं जिस तक ssh इस तरह पहुँचता है; फ़ाइलें इस Mac पर एक कॉपी पढ़ती है, वहाँ Git अभी उपलब्ध नहीं है।";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "टर्मिनल और एजेंट उस कंप्यूटर पर चलते हैं जिस तक ssh इस तरह पहुँचता है; फ़ाइलें इस Mac पर एक कॉपी पढ़ती है। Git और प्रोजेक्ट के दूसरे प्रोग्राम वहाँ तभी चलते हैं जब आप इसकी अनुमति देते हैं।";
 "Die Kopie von {} hält an" = "{} की कॉपी रुकी हुई है";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "वहाँ का फ़ोल्डर कोई फ़ाइल नहीं बताता; कॉपी जैसी है वैसी रहती है।";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "वहाँ के फ़ोल्डर में {} फ़ाइलें हैं; कॉपी केवल पहली 1,00,000 लेती है।";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "चयन बढ़ाएँ";
 "Auswahl verkleinern" = "चयन घटाएँ";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} रिमोट वर्कस्पेस में तभी शुरू होता है जब आप सर्वर पर प्रोग्राम चलाने की अनुमति देते हैं, क्योंकि एजेंट कमांड चलाते हैं और प्रोजेक्ट के नियम पढ़ते हैं।";
+"Noch keine Sitzung" = "अभी तक कोई सेशन नहीं";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "इस फ़ोल्डर में एजेंटों के सेशन यहाँ दिखते हैं।";
+"Ordner nicht gefunden" = "फ़ोल्डर नहीं मिला";

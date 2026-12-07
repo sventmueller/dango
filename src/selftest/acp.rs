@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use ide_thread::{EntryKind, Lane, Notice, Status, ToolOutput, ToolStatus};
 use objc2::MainThreadMarker;
+use objc2::rc::Retained;
 use objc2_app_kit::{NSAlertFirstButtonReturn, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
 
 use ide_ui_agent::AgentKey;
@@ -431,7 +432,8 @@ fn panel(root: PathBuf) {
     });
 }
 
-/// The registry's window from the settings' Agents tab, then the settings close.
+/// The registry's window from the settings' Agents tab; "Tab schließen" closes it in front of the folder's window,
+/// then the settings.
 fn registry(root: PathBuf) {
     if let Some(window) = ide_ui_settings::selftest::window() {
         super::snapshot(&window, "acp-agents");
@@ -450,17 +452,45 @@ fn registry(root: PathBuf) {
                 && let Some(view) = window.contentView()
             {
                 view_picture(&view, "acp-register");
-                window.orderOut(None);
             }
-            if let Some(window) = ide_ui_settings::selftest::window() {
-                window.orderOut(None);
-            }
-            if let Some(controller) = controller_of(&root) {
-                controller.activate_panel(Panel::Files);
-            }
-            sign_in(root);
+            close_in_front(root);
         },
     );
+}
+
+/// "Tab schließen" with the registry's panel and then the settings in front of the folder's window. A self-test has
+/// no key window, so the window in front goes in as the menu command would find it.
+fn close_in_front(root: PathBuf) {
+    let Some(controller) = controller_of(&root) else {
+        return give_up(NAME, "the folder's window is open");
+    };
+    let before = controller.tab_ids().len();
+    let fronts = [
+        (
+            "\"Tab schließen\" closes the registry's panel in front, not a tab of the folder's window behind it",
+            ide_ui_settings::selftest::register_window().map(|(window, _)| Retained::into_super(window)),
+        ),
+        (
+            "\"Tab schließen\" closes the settings in front, not a tab of the folder's window behind them",
+            ide_ui_settings::selftest::window(),
+        ),
+    ];
+    for (name, window) in fronts {
+        let front = window.clone().and_then(crate::window::closable);
+        crate::window::close_tab_or_front(&controller, front.clone());
+        let open = window.is_some_and(|window| window.isVisible());
+        let after = controller.tab_ids().len();
+        check(
+            name,
+            front.is_some() && !open && after == before,
+            format!(
+                "closable {}, still open {open}, tabs {before} → {after}",
+                front.is_some()
+            ),
+        );
+    }
+    controller.activate_panel(Panel::Files);
+    sign_in(root);
 }
 
 /// An agent that wants a sign-in first opens its session after it.

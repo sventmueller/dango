@@ -78,6 +78,9 @@ pub fn bar(mtm: MainThreadMarker, view: &dyn Editor) -> Retained<NSView> {
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
     stack.setSpacing(ide_ui_common::style::space::L);
+    // A view that holds others, such as dictation's microphone, grows as readily as the gap between the two sides, so
+    // the gap gives way first and the trailing items stay at the trailing edge.
+    stack.setHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     stack.setEdgeInsets(NSEdgeInsets {
         top: 0.0,
         left: 10.0,

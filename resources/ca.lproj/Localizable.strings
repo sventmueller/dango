@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % del context";
 "{} Dateien geändert." = "{} fitxers modificats.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fitxers restaurats, {} eliminats.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fitxer restaurat, {} eliminats.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokens";
 "{} Tokens Kontext" = "{} tokens de context";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Només les fallides";
 "Tests nur in vertrauten Ordnern" = "Proves només en carpetes de confiança";
 "Keine Tests gefunden" = "No s’ha trobat cap prova";
+"Unterstützte Testwerkzeuge: {}" = "Eines de proves compatibles: {}";
 "{} ausführen" = "Executant {}";
 "{} auflisten" = "Llistant {}";
 "Ausführen" = "Executa";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} ha fallat: {}";
 "{} wurde nicht gefunden." = "No s’ha trobat {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Llistar construeix el projecte; premeu ↻ per llistar";
+"{} konnte die Tests nicht auflisten." = "{} no ha pogut llistar les proves.";
 "Noch keine Tests ausgeführt" = "Encara no s'ha executat cap prova";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Executa les proves per veure'n els resultats aquí.";
 "Läuft … {}" = "En execució … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Contrasenya (opcional, al clauer)";
 "Passwort für {}" = "Contrasenya per a {}";
 "Port (leer: wie ssh)" = "Port (buit: com ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Els terminals i els agents s’executen a l’ordinador que ssh hi arriba així; una còpia en aquest Mac llegeix els fitxers, allà encara no hi ha Git.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Els terminals i els agents s’executen a l’ordinador que ssh hi arriba així; una còpia en aquest Mac llegeix els fitxers. El Git i els altres programes del projecte s’hi executen quan ho permetis.";
 "Die Kopie von {} hält an" = "La còpia de {} està en pausa";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "La carpeta remota no informa de cap fitxer; la còpia es queda com està.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "La carpeta remota té {} fitxers; la còpia només agafa els primers 100.000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Amplia la selecció";
 "Auswahl verkleinern" = "Redueix la selecció";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} només s’inicia en un espai de treball remot quan permets executar programes al servidor: els agents executen ordres i llegeixen les regles del projecte.";
+"Noch keine Sitzung" = "Encara no hi ha cap sessió";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Aquí apareixen les sessions dels agents en aquesta carpeta.";
+"Ordner nicht gefunden" = "No s’ha trobat la carpeta";

@@ -8,13 +8,16 @@ use objc2_app_kit::{
     NSColor, NSEvent, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollElasticity, NSScrollView,
     NSStringDrawing, NSTextLayoutFragment, NSUserInterfaceLayoutDirection, NSView, NSViewFrameDidChangeNotification,
 };
-use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSDictionary, NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
 use super::view::EditorTextView;
 use crate::util::{constant, guarded, ns};
 
 /// Where the numbers begin, level with the left edge of the tab bar; diagnostic dots sit in the margin before.
 const NUMBERS_LEFT: f64 = 6.0;
+
+/// The margin before the numbers in a text with tests, which holds a test's symbol whole.
+const TEST_MARGIN: f64 = 14.0;
 
 /// Between the numbers and the strip of fold triangles.
 const NUMBERS_GAP: f64 = 3.0;
@@ -51,13 +54,14 @@ fn light_number_attributes(font_size: f64) -> Retained<NSDictionary<NSString, ob
     )
 }
 
-/// The column's width for a text of `lines` lines in `font_size`: as wide as its highest number needs.
-pub(crate) fn width_for(lines: usize, font_size: f64) -> f64 {
+/// The column's width for a text of `lines` lines in `font_size` with `margin` before the numbers: as wide as its
+/// highest number needs.
+pub(crate) fn width_for(lines: usize, font_size: f64, margin: f64) -> f64 {
     let digits = lines.max(1).to_string();
     let widest = ns(&"0".repeat(digits.len()));
     // SAFETY: The attributes hold a font and a colour, as the method expects.
     let numbers = unsafe { widest.sizeWithAttributes(Some(&number_attributes(font_size))) }.width;
-    (NUMBERS_LEFT + numbers + NUMBERS_GAP + FOLD_WIDTH + CHANGE_STRIP).ceil()
+    (margin + numbers + NUMBERS_GAP + FOLD_WIDTH + CHANGE_STRIP).ceil()
 }
 
 /// What the numbers are drawn with in one size of the text: their attributes and the width of each digit, so a row
@@ -116,6 +120,8 @@ pub(crate) struct GutterIvars {
     hovered: std::cell::Cell<bool>,
     /// The constraint that holds the column's width, which follows the number of lines.
     width: std::cell::RefCell<Option<Retained<objc2_app_kit::NSLayoutConstraint>>>,
+    /// Where the numbers begin: [`NUMBERS_LEFT`], or [`TEST_MARGIN`] while the text has tests.
+    margin: std::cell::Cell<f64>,
     /// The resizing of the text it follows, which ends with the column.
     watches: std::cell::RefCell<Vec<crate::util::Observation>>,
 }
@@ -210,7 +216,7 @@ impl LineNumbers {
             let _ = self.click_change(event);
         } else if (fold - 3.0..fold + FOLD_WIDTH).contains(&x) {
             self.fold_click(event);
-        } else if x < NUMBERS_LEFT
+        } else if x < self.ivars().margin.get()
             && let Some(editor) = self.ivars().editor.load()
             && let Some(line) = self.line_of(&editor, event)
             && crate::host::tools().run_test(
@@ -252,7 +258,17 @@ impl LineNumbers {
         let Some(editor) = self.ivars().editor.load() else {
             return;
         };
-        let width = width_for(editor.document().text().line_count(), editor.ivars().font_size.get());
+        let margin = if crate::host::tools().has_tests(&editor) {
+            TEST_MARGIN
+        } else {
+            NUMBERS_LEFT
+        };
+        self.ivars().margin.set(margin);
+        let width = width_for(
+            editor.document().text().line_count(),
+            editor.ivars().font_size.get(),
+            margin,
+        );
         if let Some(constraint) = self.ivars().width.borrow().as_ref()
             && (constraint.constant() - width).abs() > 0.5
         {
@@ -282,7 +298,14 @@ impl LineNumbers {
         let (Some(theirs), Some(ours)) = (editor.enclosingScrollView(), self.enclosingScrollView()) else {
             return;
         };
-        let y = theirs.contentView().bounds().origin.y;
+        let theirs = theirs.contentView();
+        let y = theirs.bounds().origin.y;
+        // The find bar makes room for itself as a top inset of the text's clip view, which then scrolls above the
+        // text's top; a clip view without that inset holds its origin at the top.
+        let insets = column_insets(theirs.contentInsets(), y);
+        if ours.contentInsets() != insets {
+            ours.setContentInsets(insets);
+        }
         let clip = ours.contentView();
         let origin = clip.bounds().origin;
         if origin.y.to_bits() != y.to_bits() || origin.x != 0.0 {
@@ -389,7 +412,7 @@ impl LineNumbers {
         let size = 5.0;
         let dot = NSRect::new(
             NSPoint::new(
-                (NUMBERS_LEFT - size) / 2.0,
+                (row.size.width - size) / 2.0,
                 row.origin.y + (row.size.height - size) / 2.0,
             ),
             NSSize::new(size, size),
@@ -470,6 +493,7 @@ impl LineNumbers {
             looks: std::cell::RefCell::new(None),
             hovered: std::cell::Cell::new(false),
             width: std::cell::RefCell::new(None),
+            margin: std::cell::Cell::new(NUMBERS_LEFT),
             watches: std::cell::RefCell::new(Vec::new()),
         });
         // SAFETY: NSView's initializer, called once on the newly allocated object.
@@ -536,8 +560,9 @@ impl LineNumbers {
                 (rect.origin.y, rect.size.height)
             }
         };
-        let numbers = self.fold_left() - NUMBERS_GAP - NUMBERS_LEFT;
-        Some(NSRect::new(NSPoint::new(NUMBERS_LEFT, y), NSSize::new(numbers, height)))
+        let margin = self.ivars().margin.get();
+        let numbers = self.fold_left() - NUMBERS_GAP - margin;
+        Some(NSRect::new(NSPoint::new(margin, y), NSSize::new(numbers, height)))
     }
 
     /// Draws `row` at `band` of the column if `number` says whether with its number, and collects its tooltips.
@@ -551,7 +576,7 @@ impl LineNumbers {
         tips: &mut Vec<Tip>,
     ) {
         let line = row.line - 1;
-        let margin = NSRect::new(band.origin, NSSize::new(NUMBERS_LEFT, row.height));
+        let margin = NSRect::new(band.origin, NSSize::new(self.ivars().margin.get(), row.height));
         let diagnostic = marks.diagnostics.get(&line);
         if let Some((_, message)) = diagnostic {
             tips.push((margin, message.clone()));
@@ -599,6 +624,9 @@ impl LineNumbers {
         if let Some((severity, _)) = diagnostic {
             Self::mark(margin, *severity);
         } else if let Some(mark) = crate::host::tools().test_mark(editor, line) {
+            if self.ivars().margin.get() < TEST_MARGIN {
+                crate::container::redraw_gutter(editor);
+            }
             draw_test_mark(margin, &mark);
         }
     }
@@ -640,6 +668,17 @@ fn rows_between(editor: &EditorTextView, top: f64, bottom: f64) -> Vec<Row> {
         return Vec::new();
     }
     rows_of(editor, &super::viewport::seen_between(editor, top, bottom), top, bottom)
+}
+
+/// The insets that let the column's scroll view scroll to `y`, where the text's clip view, inset by `theirs`, is
+/// scrolled.
+fn column_insets(theirs: NSEdgeInsets, y: f64) -> NSEdgeInsets {
+    NSEdgeInsets {
+        top: theirs.top.max(-y).max(0.0),
+        left: 0.0,
+        bottom: theirs.bottom.max(0.0),
+        right: 0.0,
+    }
 }
 
 /// The lines, from 0, that `rows` hold.
@@ -732,10 +771,10 @@ fn draw_test_mark(row: NSRect, mark: &crate::host::TestMark) {
     let Some(image) = crate::util::symbol(mark.symbol, mark.description) else {
         return;
     };
-    let size = (row.size.height - 4.0).clamp(6.0, 11.0);
+    let size = (row.size.height - 4.0).clamp(6.0, TEST_MARGIN - 3.0);
     let rect = NSRect::new(
         NSPoint::new(
-            (NUMBERS_LEFT - size) / 2.0,
+            (row.size.width - size) / 2.0,
             row.origin.y + (row.size.height - size) / 2.0,
         ),
         NSSize::new(size, size),
@@ -747,17 +786,7 @@ fn draw_test_mark(row: NSRect, mark: &crate::host::TestMark) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::number_width;
-
-    #[test]
-    fn a_number_is_as_wide_as_its_digits() {
-        let digits = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0];
-        assert!((number_width(0, &digits) - 1.0).abs() < f64::EPSILON);
-        assert!((number_width(109, &digits) - 13.0).abs() < f64::EPSILON);
-        assert!((number_width(7, &digits) - 8.0).abs() < f64::EPSILON);
-    }
-}
+mod tests;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

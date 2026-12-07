@@ -565,6 +565,7 @@
 "{} % Kontext" = "上下文 {}%";
 "{} Dateien geändert." = "已更改 {} 个文件。";
 "{} Dateien wiederhergestellt, {} entfernt." = "已恢复 {} 个文件，移除 {} 个。";
+"Eine Datei wiederhergestellt, {} entfernt." = "已恢复 1 个文件，移除 {} 个。";
 "{} Installationen" = "{} 次安装";
 "{} Kommentare sind noch nicht gesendet." = "有 {} 条评论尚未发送。";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "在服务器上运行？";
 "Auf dem Server ausführen …" = "在服务器上运行…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在远程工作区中只会在你允许于服务器上运行程序后启动：智能体会执行命令并读取项目的规则。";
+"Noch keine Sitzung" = "尚无会话";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此文件夹中智能体的会话会显示在这里。";

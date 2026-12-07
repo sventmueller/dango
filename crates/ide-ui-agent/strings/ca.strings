@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % del context";
 "{} Dateien geändert." = "{} fitxers modificats.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fitxers restaurats, {} eliminats.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fitxer restaurat, {} eliminats.";
 "{} Installationen" = "{} instal·lacions";
 "{} Kommentare sind noch nicht gesendet." = "Hi ha {} comentaris que encara no s’han enviat.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Executar al servidor?";
 "Auf dem Server ausführen …" = "Executa al servidor…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} només s’inicia en un espai de treball remot quan permets executar programes al servidor: els agents executen ordres i llegeixen les regles del projecte.";
+"Noch keine Sitzung" = "Encara no hi ha cap sessió";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Aquí apareixen les sessions dels agents en aquesta carpeta.";

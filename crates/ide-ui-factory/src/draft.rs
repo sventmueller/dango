@@ -13,10 +13,10 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSPopUpButton,
-    NSStackView, NSTextField, NSTextFieldDelegate, NSView,
+    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSLayoutConstraint,
+    NSLayoutConstraintOrientation, NSPopUpButton, NSStackView, NSTextField, NSTextFieldDelegate, NSView,
 };
-use objc2_foundation::{NSNotification, NSObjectProtocol};
+use objc2_foundation::{NSNotification, NSObjectProtocol, NSSize};
 use splat_i18n::{t, tf};
 
 use crate::actions::Target;
@@ -29,8 +29,11 @@ mod field;
 mod setup;
 mod side;
 
-/// How wide the side column with course and options is.
+/// How wide the side column with course and options is where the tab has room.
 const SIDE: f64 = 380.0;
+
+/// The narrowest the side column and the description's column get; below that the window grows.
+const NARROWEST: f64 = 300.0;
 
 /// The key of the tab of the draft `id`, which the window finds it by and the layout keeps (E64).
 pub(crate) fn tab_key(id: &str) -> String {
@@ -59,6 +62,7 @@ struct DraftUi {
     criteria: Retained<NSStackView>,
     side: side::Side,
     setup: setup::SetupView,
+    side_width: Retained<NSLayoutConstraint>,
 }
 
 define_class!(
@@ -84,6 +88,13 @@ define_class!(
         #[unsafe(method(ideFactoryDraftChanged:))]
         fn changed_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.changed());
+        }
+
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: NSSize) {
+            // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
+            let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
+            guarded((), || self.fit());
         }
 
         #[unsafe(method(ideFactoryDraftFlow:))]
@@ -288,8 +299,10 @@ impl DraftTab {
         self.addSubview(&columns);
         ide_ui_common::util::auto_layout(&[&columns]);
         ide_ui_common::util::pin_edges(&columns, self);
+        let side_width = side.column.widthAnchor().constraintEqualToConstant(NARROWEST);
         ide_ui_common::util::activate([
-            side.column.widthAnchor().constraintEqualToConstant(SIDE),
+            side_width.clone(),
+            criteria.widthAnchor().constraintEqualToAnchor(&main.widthAnchor()),
             description
                 .view()
                 .heightAnchor()
@@ -308,7 +321,24 @@ impl DraftTab {
             criteria,
             side,
             setup,
+            side_width,
         }
+    }
+
+    /// Shares the tab's width between the description's column and the options, each between `NARROWEST` and its
+    /// widest, so that neither holds the window wider than it is.
+    fn fit(&self) {
+        let Some(ui) = self.ivars().ui.get() else {
+            return;
+        };
+        let room = self.frame().size.width - 3.0 * space::GROUP;
+        if room < 1.0 {
+            return;
+        }
+        let side = (room - NARROWEST).clamp(NARROWEST, SIDE);
+        ui.side_width.setConstant(side);
+        ui.side.fit(side);
+        ui.setup.fit((room - side).max(NARROWEST));
     }
 
     fn ui(&self) -> &DraftUi {
@@ -350,13 +380,14 @@ impl DraftTab {
         unsafe { field.setDelegate(Some(ProtocolObject::from_ref(self))) };
         let remove = ui::button(mtm, "−", me, sel!(ideFactoryDraftRemoveCriterion:), 0);
         ide_ui_common::util::set_label(&remove, Some(t("Kriterium entfernen")));
+        field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
         let line = ui::row(mtm, space::S);
         line.addArrangedSubview(&field);
         line.addArrangedSubview(&remove);
-        self.ui().criteria.addArrangedSubview(&line);
-        field
-            .widthAnchor()
-            .constraintGreaterThanOrEqualToConstant(320.0)
+        let criteria = &self.ui().criteria;
+        criteria.addArrangedSubview(&line);
+        line.widthAnchor()
+            .constraintEqualToAnchor(&criteria.widthAnchor())
             .setActive(true);
         field
     }
@@ -404,12 +435,16 @@ impl DraftTab {
         let cx = self.ivars().cx.borrow();
         let mut lines = draft.messages(&cx);
         lines.extend(self.ivars().refused.borrow().iter().cloned());
-        let ok = draft.can_start(&cx) && self.ivars().refused.borrow().is_empty();
-        self.ui().side.show(&draft, &cx, &lines, ok);
+        let refused = !self.ivars().refused.borrow().is_empty();
+        let ok = draft.can_start(&cx) && !refused;
+        // What a new draft still lacks is no error yet, so it shows in grey until the user wrote or tried to start.
+        let error = !ok && (refused || !untouched(&draft));
+        self.ui().side.show(&draft, &cx, &lines, ok, error);
         let chain = cx.chain(draft.flow(&cx));
         self.ui()
             .setup
             .show(self, host().setup(self.root()).as_ref(), chain.as_deref());
+        self.fit();
     }
 
     fn start(&self) {
@@ -476,6 +511,15 @@ impl DraftTab {
             self.window_of().close_tab(tab);
         }
     }
+}
+
+/// Whether the user has written nothing into `draft` yet.
+fn untouched(draft: &Draft) -> bool {
+    [draft.title(), draft.description(), draft.scope(), draft.budget()]
+        .iter()
+        .all(|text| text.trim().is_empty())
+        && draft.files().is_empty()
+        && draft.criteria().iter().all(|criterion| criterion.trim().is_empty())
 }
 
 /// The state of a radio button.

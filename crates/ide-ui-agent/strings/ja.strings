@@ -565,6 +565,7 @@
 "{} % Kontext" = "コンテキスト{}%";
 "{} Dateien geändert." = "{}個のファイルを変更しました。";
 "{} Dateien wiederhergestellt, {} entfernt." = "{}個のファイルを復元し、{}個を削除しました。";
+"Eine Datei wiederhergestellt, {} entfernt." = "1個のファイルを復元し、{}個を削除しました。";
 "{} Installationen" = "{}件のインストール";
 "{} Kommentare sind noch nicht gesendet." = "未送信のコメントが{}件あります。";
 "{} M" = "{}M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "サーバで実行しますか？";
 "Auf dem Server ausführen …" = "サーバで実行…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}はリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します: エージェントはコマンドを実行し、プロジェクトのルールを読み込みます。";
+"Noch keine Sitzung" = "セッションはまだありません";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "このフォルダでのエージェントのセッションがここに表示されます。";

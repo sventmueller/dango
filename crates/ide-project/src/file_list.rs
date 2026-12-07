@@ -187,6 +187,13 @@ mod tests {
     use crate::testing::{scratch, write};
     use crate::watch::Changes;
 
+    /// Held by the tests that keep a walk, as the repair after a panic drops every kept walk.
+    static ALONE: Mutex<()> = Mutex::new(());
+
+    fn alone() -> MutexGuard<'static, ()> {
+        ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     #[test]
     fn the_walk_applies_ignore_rules_and_refuses_the_home_folder() {
         let root = scratch("file-index");
@@ -205,6 +212,7 @@ mod tests {
 
     #[test]
     fn a_panic_halfway_through_dropping_stale_walks_drops_them_all() {
+        let _alone = alone();
         let root = scratch("file-index-repair");
         write(root.path(), "a.rs", "");
         let cancel = Cancel::new();
@@ -244,6 +252,7 @@ mod tests {
 
     #[test]
     fn a_followed_walk_is_kept_until_a_file_it_would_list_comes_or_goes() {
+        let _alone = alone();
         let root = scratch("file-index-kept");
         write(root.path(), ".gitignore", "target/\n");
         write(root.path(), "src/main.rs", "");

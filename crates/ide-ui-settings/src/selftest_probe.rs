@@ -12,6 +12,7 @@ pub mod selftest {
     pub use crate::ci::{List as CiList, selftest as ci_selftest};
     pub use crate::commit_message::selftest as commit_message_selftest;
     pub use crate::editor::shown as editor_switches;
+    pub use crate::general::switch_on as general_switch;
     pub use crate::predict::{LocalShown, local_shown as prediction_local, shown as prediction_shown};
     pub use crate::servers::selftest as servers_selftest;
 

@@ -121,4 +121,25 @@ mod tests {
             (ErrorKind::Unsupported, "this agent takes no modes")
         );
     }
+
+    #[derive(Debug)]
+    struct Refused;
+
+    impl Explain for Refused {
+        fn explain(&self) -> String {
+            "Der Agent hat abgelehnt.".into()
+        }
+    }
+
+    impl Failure for Refused {
+        fn kind(&self) -> FailureKind {
+            FailureKind::Other
+        }
+    }
+
+    #[test]
+    fn a_path_error_without_a_kind_of_its_own_fails_the_call() {
+        assert_eq!(Refused.error_kind(), ErrorKind::Failed);
+        assert_eq!(AgentError::explained(&Refused).kind, ErrorKind::Failed);
+    }
 }

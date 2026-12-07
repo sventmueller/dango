@@ -1,5 +1,6 @@
 use super::*;
 use crate::syntax::Language;
+use std::ops::Range;
 
 /// Marks a caret in the texts of the tables.
 const CARET: char = '│';
@@ -64,6 +65,10 @@ fn apply(text: &str, selection: Range<usize>, step: Step) -> (String, Range<usiz
         Step::Type { text: typed, select } => {
             let end = selection.start + utf16_len(&typed);
             (replaced(text, selection, &typed), select.unwrap_or(end..end))
+        }
+        Step::Retype { range, text: typed } => {
+            let end = range.start + utf16_len(&typed);
+            (replaced(text, range, &typed), end..end)
         }
         Step::Replace { range, text: new } => {
             let start = range.start;
@@ -264,14 +269,133 @@ fn return_indents_like_the_line_above_and_deeper_after_an_opening() {
         ),
     ];
     for (before, ending, unit, after, what) in table {
-        let step = |text: &str, selection| newline(text, selection, ending, unit);
+        let step = |text: &str, selection| newline(text, selection, ending, unit, &Blocks::default());
         assert_eq!(at_each(before, step), *after, "{what}");
     }
 }
 
 #[test]
+fn return_follows_the_words_that_open_and_close_blocks() {
+    let table: &[(&str, &str, &str, &str)] = &[
+        ("ruby", "def greet(name)│", "def greet(name)\n  │", "after def"),
+        (
+            "ruby",
+            "  items.each do |item|│",
+            "  items.each do |item|\n    │",
+            "after do and its parameters",
+        ),
+        ("ruby", "def f; end│", "def f; end\n│", "a block closed on its own line"),
+        ("ruby", "# def f│", "# def f\n│", "a comment"),
+        (
+            "ruby",
+            "def f\n  x\n  end│",
+            "def f\n  x\nend\n│",
+            "end goes back to its def",
+        ),
+        (
+            "ruby",
+            "def f\n  x\nend│",
+            "def f\n  x\nend\n│",
+            "an end already back stays",
+        ),
+        (
+            "ruby",
+            "if a\n  b\n  else│",
+            "if a\n  b\nelse\n  │",
+            "else goes back and opens",
+        ),
+        (
+            "ruby",
+            "case a\n  when 1│",
+            "case a\nwhen 1\n  │",
+            "when lines up with case",
+        ),
+        (
+            "ruby",
+            "  ending = 1│",
+            "  ending = 1\n  │",
+            "a word that only starts like end",
+        ),
+        ("bash", "if [ -f x ]; then│", "if [ -f x ]; then\n  │", "after then"),
+        (
+            "bash",
+            "for f in *; do\n  echo $f\n  done│",
+            "for f in *; do\n  echo $f\ndone\n│",
+            "done goes back",
+        ),
+        ("bash", "echo done│", "echo done\n│", "a closing word inside the line"),
+        (
+            "lua",
+            "local function f(a)│",
+            "local function f(a)\n  │",
+            "after a function",
+        ),
+        (
+            "lua",
+            "foo(function() bar() end)│",
+            "foo(function() bar() end)\n│",
+            "a function closed on its line",
+        ),
+        (
+            "lua",
+            "if a then\n  b\n  elseif c then│",
+            "if a then\n  b\nelseif c then\n  │",
+            "elseif goes back and opens",
+        ),
+        (
+            "python",
+            "if a:\n    b\n    else:│",
+            "if a:\n    b\nelse:\n    │",
+            "else goes back and opens",
+        ),
+        (
+            "python",
+            "def f(a):\n    if a:\n        return a│",
+            "def f(a):\n    if a:\n        return a\n    │",
+            "a return ends its block",
+        ),
+        ("python", "    pass│", "    pass\n│", "so does pass"),
+        (
+            "python",
+            "    raise Error(│",
+            "    raise Error(\n        │",
+            "unless the line opens a bracket",
+        ),
+        (
+            "python",
+            "    returned = 1│",
+            "    returned = 1\n    │",
+            "a word that only starts like return",
+        ),
+        ("rust", "  end│", "  end\n  │", "a language of brackets"),
+    ];
+    for (language, before, after, what) in table {
+        let unit = if *language == "python" { "    " } else { "  " };
+        let step = |text: &str, selection| newline(text, selection, "\n", unit, &Blocks::named(language));
+        assert_eq!(at_each(before, step), *after, "{language}: {what}");
+    }
+}
+
+#[test]
+fn reindenting_follows_the_block_words() {
+    let ruby = "def f\nif a\nb\nelse\nc\nend\nend\n";
+    let Step::Replace { text, .. } = reindent(ruby, 0..utf16_len(ruby), "  ", &Blocks::named("ruby")) else {
+        panic!("a replacement");
+    };
+    assert_eq!(text, "def f\n  if a\n    b\n  else\n    c\n  end\nend\n");
+    let python = "def f(a):\nif a:\nreturn a\nelif b:\npass\nx = 0\nreturn x\n";
+    let Step::Replace { text, .. } = reindent(python, 0..utf16_len(python), "    ", &Blocks::named("python")) else {
+        panic!("a replacement");
+    };
+    assert_eq!(
+        text,
+        "def f(a):\n    if a:\n        return a\n    elif b:\n        pass\n    x = 0\n    return x\n"
+    );
+}
+
+#[test]
 fn return_at_every_caret_splits_each_pair() {
-    let step = |text: &str, selection| newline(text, selection, "\n", "    ");
+    let step = |text: &str, selection| newline(text, selection, "\n", "    ", &Blocks::default());
     assert_eq!(at_each("a {│}\nb {│}", step), "a {\n    │\n}\nb {\n    │\n}");
     assert_eq!(at_each("  x│\ny│", step), "  x\n  │\ny\n│");
 }
@@ -310,6 +434,61 @@ fn tab_inserts_a_unit_or_indents_the_selected_lines() {
 fn tab_at_every_caret_indents_each() {
     let step = |text: &str, selection| tab(text, selection, "  ");
     assert_eq!(at_each("│a\n│b", step), "  │a\n  │b");
+}
+
+#[test]
+fn shift_tab_takes_one_level_from_each_line_and_keeps_the_lines_selected() {
+    let outdent = |text: &str, selection: Range<usize>| untab(text, selection, "  ");
+    assert_eq!(
+        outdent("  a\n    b\nc\n", 1..6),
+        Some(Outdent {
+            range: 0..10,
+            text: "a\n  b\n".into(),
+            select: 0..6
+        }),
+        "two lines, the third one untouched"
+    );
+    assert_eq!(
+        outdent("    let x;\n", 6..6).map(|o| (o.text, o.select)),
+        Some(("  let x;\n".into(), 4..4)),
+        "a caret moves with its text"
+    );
+    assert_eq!(
+        outdent("  a\n", 1..1).map(|o| o.select),
+        Some(0..0),
+        "a caret in the white space goes to the start"
+    );
+    assert_eq!(
+        outdent("\t\ta\n", 0..0).map(|o| o.text),
+        Some("\ta\n".into()),
+        "a tab counts as wide as the unit"
+    );
+    assert_eq!(
+        outdent("   x\n", 0..0).map(|o| o.text),
+        Some(" x\n".into()),
+        "no more than one unit"
+    );
+    assert_eq!(
+        outdent("a\r\n  b\r\n", 0..5).map(|o| o.text),
+        Some("a\r\nb\r\n".into()),
+        "CRLF lines"
+    );
+    assert_eq!(
+        outdent("  a\n  \n    b\n", 0..12).map(|o| o.text),
+        Some("a\n  \n  b\n".into()),
+        "lines of white space stay, as Tab leaves them, so that it undoes Tab"
+    );
+    assert_eq!(
+        outdent("a\n    \n", 3..3).map(|o| o.text),
+        Some("  \n".into()),
+        "a caret on a line of white space still takes a level"
+    );
+    assert_eq!(outdent("a\nb\n", 0..3), None, "nothing to take");
+    assert_eq!(
+        outdent("  a\n  b\n", 0..4).map(|o| o.range),
+        Some(0..4),
+        "not the line the selection only reaches the start of"
+    );
 }
 
 #[test]
@@ -376,7 +555,8 @@ fn the_comment_marker_follows_the_language() {
 #[test]
 fn reindenting_follows_the_line_above_and_the_brackets_as_return_does() {
     let whole = |text: &str, unit: &str| {
-        let Step::Replace { range, text: indented } = reindent(text, 0..utf16_len(text), unit) else {
+        let Step::Replace { range, text: indented } = reindent(text, 0..utf16_len(text), unit, &Blocks::default())
+        else {
             panic!("a replacement");
         };
         assert_eq!(range, 0..utf16_len(text));
@@ -386,7 +566,7 @@ fn reindenting_follows_the_line_above_and_the_brackets_as_return_does() {
     assert_eq!(whole("if x:\n  y\nz\n", "\t"), "if x:\n\ty\n\tz\n");
     assert_eq!(whole("f(\r\n  a,\r\n   \r\n)", "  "), "f(\r\n  a,\r\n\r\n)");
     assert_eq!(whole("\t\ta {\n}\n", "    "), "a {\n}\n");
-    let second = reindent("  a\nb\n", 4..5, "    ");
+    let second = reindent("  a\nb\n", 4..5, "    ", &Blocks::default());
     assert_eq!(
         second,
         Step::Replace {
@@ -395,7 +575,7 @@ fn reindenting_follows_the_line_above_and_the_brackets_as_return_does() {
         },
         "the line above the selection counts as it is"
     );
-    let below_blank = reindent("  a {\n\n  b\n", 7..7, "  ");
+    let below_blank = reindent("  a {\n\n  b\n", 7..7, "  ", &Blocks::default());
     assert_eq!(
         below_blank,
         Step::Replace {
@@ -418,8 +598,8 @@ fn a_piece_of_the_text_gives_the_same_step_as_the_whole() {
         typed(whole, 16..16, ')')
     );
     assert_eq!(
-        shifted(newline(piece, 6..6, "\n", "    "), 9),
-        newline(whole, 15..15, "\n", "    ")
+        shifted(newline(piece, 6..6, "\n", "    ", &Blocks::default()), 9),
+        newline(whole, 15..15, "\n", "    ", &Blocks::default())
     );
     assert_eq!(shifted(tab(piece, 0..9, "  "), 9), tab(whole, 9..18, "  "));
 }
@@ -432,6 +612,7 @@ fn shifted(step: Step, by: usize) -> Step {
             text,
             select: select.map(range),
         },
+        Step::Retype { range: r, text } => Step::Retype { range: range(r), text },
         Step::Replace { range: r, text } => Step::Replace { range: range(r), text },
     }
 }

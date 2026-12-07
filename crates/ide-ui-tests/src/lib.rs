@@ -21,7 +21,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::NSMenuItem;
 use splat_i18n::{t, tf};
 
-pub use gutter::{gutter_click, gutter_items, gutter_mark};
+pub use gutter::{gutter_click, gutter_items, gutter_mark, has_marks};
 pub use host::{Host, State, TrustHost, install};
 pub use panel::{TestsPanel, state_symbol};
 
@@ -122,15 +122,12 @@ pub(crate) fn debug(panel: &TestsPanel, tool: Tool, id: &TestId) {
         return;
     };
     let program = match target {
-        DebugTarget::Native { build, args } => {
-            let target = id.package.clone();
-            ide_dap::TestProgram::Native {
-                build: build.args,
-                cwd: build.cwd,
-                target,
-                args,
-            }
-        }
+        DebugTarget::Native { build, target, args } => ide_dap::TestProgram::Native {
+            build: build.args,
+            cwd: build.cwd,
+            target,
+            args,
+        },
         DebugTarget::Go { package, args } => ide_dap::TestProgram::Go { package, args },
         DebugTarget::PythonModule { module, args, cwd } => ide_dap::TestProgram::PythonModule { module, args, cwd },
         DebugTarget::Node { program, args, cwd } => ide_dap::TestProgram::Node { program, args, cwd },

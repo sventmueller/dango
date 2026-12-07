@@ -13,8 +13,8 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSButton, NSColor, NSEvent, NSFont, NSStackView, NSTextField, NSTrackingArea,
-    NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
+    NSAutoresizingMaskOptions, NSButton, NSColor, NSEvent, NSFont, NSLayoutConstraint, NSLineBreakMode, NSStackView,
+    NSTextField, NSTrackingArea, NSTrackingAreaOptions, NSUserInterfaceLayoutOrientation, NSView, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSEdgeInsets, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
@@ -25,6 +25,10 @@ use ide_ui_common::util::{guarded, label, ns, set_action, symbol_button};
 
 /// Room kept free at the right edge for the scrollbar.
 const RIGHT: f64 = 18.0;
+/// The narrowest status the bar shows, cut short; with less room it shows only its buttons.
+const MIN_STATUS: f64 = 60.0;
+/// The status's width while nothing limits it.
+const UNLIMITED: f64 = 10_000.0;
 
 /// How the header is set: in the terminal's face and size, its foreground on its background.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +43,7 @@ pub(crate) struct Look {
 pub(crate) struct Ivars {
     view: u64,
     shown: RefCell<BlocksView>,
+    cell_width: Cell<f64>,
     cell_height: Cell<f64>,
     /// The overlay's size when its parts were last placed.
     size: Cell<NSSize>,
@@ -53,6 +58,8 @@ pub(crate) struct Ivars {
     font: RefCell<Option<(String, u64, Retained<NSFont>)>>,
     bar: Retained<NSStackView>,
     status: Retained<NSTextField>,
+    /// The widest the status may be, so that the bar leaves the command's text free.
+    status_room: Retained<NSLayoutConstraint>,
     copy: Retained<NSButton>,
     save: Retained<NSButton>,
     fold: Retained<NSButton>,
@@ -176,6 +183,9 @@ impl BlockOverlay {
         header.setHidden(true);
         header.setToolTip(Some(&ns(t("Zum Befehl springen"))));
         let status = small_label(mtm);
+        status.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+        let status_room = status.widthAnchor().constraintLessThanOrEqualToConstant(UNLIMITED);
+        status_room.setActive(true);
         let placeholder = sel!(termBlockCopy:);
         let copy = symbol_button(mtm, "doc.on.doc", t("Ausgabe kopieren"), 12.0, None, placeholder);
         let save = symbol_button(
@@ -210,6 +220,7 @@ impl BlockOverlay {
         let ivars = Ivars {
             view,
             shown: RefCell::new(BlocksView::default()),
+            cell_width: Cell::new(8.0),
             cell_height: Cell::new(16.0),
             size: Cell::new(NSSize::new(0.0, 0.0)),
             gutter: GutterView::new(mtm, frame.size.height),
@@ -221,6 +232,7 @@ impl BlockOverlay {
             font: RefCell::new(None),
             bar,
             status,
+            status_room,
             copy,
             save,
             fold,
@@ -260,16 +272,18 @@ impl BlockOverlay {
         this
     }
 
-    /// Shows `view` with lines `cell_height` high, the header set as `look` says; changes only what differs from
-    /// what shows, and with the same blocks at the same size only the header's text, whose running time goes on.
-    pub(crate) fn show(&self, view: BlocksView, cell_height: f64, look: &Look) {
+    /// Shows `view` in cells of size `cell`, the header set as `look` says; changes only what differs from what
+    /// shows, and with the same blocks at the same size only the header's text, whose running time goes on.
+    pub(crate) fn show(&self, view: BlocksView, cell: NSSize, look: &Look) {
         let ivars = self.ivars();
         let size = self.bounds().size;
-        let same = ivars.cell_height.get().to_bits() == cell_height.to_bits()
+        let same = ivars.cell_height.get().to_bits() == cell.height.to_bits()
+            && ivars.cell_width.get().to_bits() == cell.width.to_bits()
             && ivars.size.get() == size
             && *ivars.shown.borrow() == view;
         if !same {
-            ivars.cell_height.set(cell_height);
+            ivars.cell_width.set(cell.width);
+            ivars.cell_height.set(cell.height);
             ivars.size.set(size);
             *ivars.shown.borrow_mut() = view;
         }
@@ -449,8 +463,8 @@ impl BlockOverlay {
         ivars
             .fold
             .setEnabled(has_output && model::gutter(&block.block) != Some(Gutter::Running));
-        let size = ivars.bar.fittingSize();
         let width = self.bounds().size.width;
+        let size = self.fit_bar(block, width);
         let header = if shown.sticky.is_some() {
             INSET_Y + ivars.cell_height.get()
         } else {
@@ -467,6 +481,30 @@ impl BlockOverlay {
         }
     }
 
+    /// The bar's size once its status is cut short or left out where the whole bar would cover the text of the
+    /// block's prompt line.
+    fn fit_bar(&self, block: &ShownBlock, width: f64) -> NSSize {
+        let ivars = self.ivars();
+        ivars.status_room.setConstant(UNLIMITED);
+        if ivars.status.isHidden() {
+            ivars.status.setHidden(false);
+        }
+        let whole = ivars.bar.fittingSize();
+        let room = match block.prompt_line {
+            Some(_) => {
+                let text = INSET_X + block.heading.chars().count() as f64 * ivars.cell_width.get();
+                width - RIGHT - text - ivars.cell_width.get()
+            }
+            None => width,
+        };
+        match status_fit(room, whole.width, ivars.status.fittingSize().width) {
+            StatusFit::Whole => return whole,
+            StatusFit::Cut(status) => ivars.status_room.setConstant(status),
+            StatusFit::Left => ivars.status.setHidden(true),
+        }
+        ivars.bar.fittingSize()
+    }
+
     fn hit(&self, point: NSPoint) -> Option<Retained<NSView>> {
         if self.isHidden() {
             return None;
@@ -479,10 +517,27 @@ impl BlockOverlay {
         if inside(&ivars.bar) {
             return ivars.bar.hitTest(local);
         }
-        if inside(&ivars.header) || (local.x < INSET_X && self.gutter_block(local.y).is_some()) {
+        if inside(&ivars.header)
+            || (local.x < INSET_X && self.gutter_block(local.y).is_some())
+            || self.chip_block(local).is_some()
+        {
             return Some(self.retain().into_super());
         }
         None
+    }
+
+    /// The folded block whose line `n Zeilen ausgeblendet` is at `local`.
+    fn chip_block(&self, local: NSPoint) -> Option<u64> {
+        let ivars = self.ivars();
+        let shown = ivars.shown.borrow();
+        let chips = ivars.chips.borrow();
+        shown
+            .blocks
+            .iter()
+            .filter(|block| block.folded)
+            .zip(chips.iter())
+            .find(|(_, chip)| !chip.isHidden() && contains(chip.frame(), local))
+            .map(|(block, _)| block.block.id)
     }
 
     fn gutter_block(&self, y: f64) -> Option<u64> {
@@ -493,10 +548,17 @@ impl BlockOverlay {
             .map(|block| block.block.id)
     }
 
-    /// A click on the header jumps to its command, one in the gutter selects the block there.
+    /// A click on the header jumps to its command, one in the gutter selects the block there, and one on the line of a
+    /// folded block's hidden lines unfolds it.
     fn clicked(&self, event: &NSEvent) {
         let local = self.convertPoint_fromView(event.locationInWindow(), None);
         let ivars = self.ivars();
+        if let Some(id) = self.chip_block(local) {
+            if let Some(view) = crate::find(ivars.view) {
+                view.toggle_block(Some(id));
+            }
+            return;
+        }
         let id = if !ivars.header.isHidden() && contains(ivars.header.frame(), local) {
             ivars.shown.borrow().sticky.as_ref().map(|sticky| sticky.block.id)
         } else {
@@ -527,3 +589,42 @@ impl BlockOverlay {
         Some(f(&view, id))
     }
 }
+
+/// How the bar's status fits beside the text of a prompt line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum StatusFit {
+    Whole,
+    /// Cut short to this width.
+    Cut(f64),
+    /// Left out, the bar showing only its buttons.
+    Left,
+}
+
+/// How the status, `status` wide in a bar `bar` wide, fits into `room`.
+fn status_fit(room: f64, bar: f64, status: f64) -> StatusFit {
+    if bar <= room {
+        return StatusFit::Whole;
+    }
+    let left = room - (bar - status);
+    if left >= MIN_STATUS {
+        StatusFit::Cut(left)
+    } else {
+        StatusFit::Left
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_status_gives_way_to_the_prompt_lines_text() {
+        assert_eq!(status_fit(400.0, 300.0, 200.0), StatusFit::Whole);
+        assert_eq!(status_fit(250.0, 300.0, 200.0), StatusFit::Cut(150.0));
+        assert_eq!(status_fit(150.0, 300.0, 200.0), StatusFit::Left);
+        assert_eq!(status_fit(-40.0, 300.0, 200.0), StatusFit::Left);
+    }
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

@@ -69,6 +69,15 @@ pub fn regroup(
         window.setAnimationBehavior(NSWindowAnimationBehavior::None);
     }
     still(|| {
+        // AppKit's tab bar keeps a window added again to its group at its old place while the group moves it, so clicks
+        // on the bar would land on its neighbour.
+        if let Some(group) = shown.tabGroup() {
+            for window in before.iter().chain(after) {
+                if window.tabGroup().is_some_and(|theirs| std::ptr::eq(&*theirs, &*group)) {
+                    group.removeWindow(window);
+                }
+            }
+        }
         for window in before {
             shown.addTabbedWindow_ordered(window, NSWindowOrderingMode::Below);
         }

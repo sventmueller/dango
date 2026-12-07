@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Porta (vazio: como no ssh)";
 "Schließen" = "Fechar";
 "Sichern" = "Guardar";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Os terminais e os agentes correm no computador que o ssh alcança assim; uma cópia neste Mac lê os ficheiros, o Git ainda não está disponível lá.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Os terminais e os agentes correm no computador que o ssh alcança assim; uma cópia neste Mac lê os ficheiros. O Git e os outros programas do projeto correm lá assim que o permitir.";
 "Unbekannter Host-Schlüssel bei {}" = "Chave de anfitrião desconhecida em {}";
 "Verbinde mit {} …" = "A ligar a {}…";
 "Verbinden" = "Ligar";

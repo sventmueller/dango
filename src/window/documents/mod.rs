@@ -4,10 +4,13 @@
 
 mod front;
 mod pane_commands;
+mod regroup;
 mod restored;
 mod split_mode;
 
 pub(super) use pane_commands::side_with_option;
+pub(in crate::window) use regroup::{merge_tabs, regroup_tabs, reshow_titles, tabs_apart};
+pub(in crate::window) use restored::{load_restored_now, restored_waiting};
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -520,9 +523,13 @@ impl WindowController {
         } else {
             None
         };
-        last.as_ref()
-            .unwrap_or(&current.window)
-            .addTabbedWindow_ordered(&tab.window, NSWindowOrderingMode::Above);
+        let target = last.as_ref().unwrap_or(&current.window);
+        // A tab out of view keeps the place it had before the user moved the window, and AppKit moves the whole group
+        // to the place of the tab a new one joins.
+        if !self.in_full_screen() {
+            target.setFrame_display(current.window.frame(), false);
+        }
+        target.addTabbedWindow_ordered(&tab.window, NSWindowOrderingMode::Above);
     }
 }
 

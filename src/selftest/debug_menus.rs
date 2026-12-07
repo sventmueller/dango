@@ -177,6 +177,30 @@ fn configurations(root: PathBuf) {
         items.iter().map(|(t, on)| (t.as_str(), *on)).eq(expected),
         format!("{items:?}"),
     );
+    let _ = std::fs::write(
+        root.join(".vscode/launch.json"),
+        LAUNCH_JSON.replace("\"Windows only\"", "\"Windows only, renamed\""),
+    );
+    let probe = root.clone();
+    let renamed = move || {
+        front(&probe)
+            .is_some_and(|c| debug::configuration_items(&c).contains(&("Windows only, renamed".to_string(), false)))
+    };
+    wait_until(renamed, move |ok| {
+        check(
+            "a changed launch.json comes in the configuration menu while the folder stays open",
+            ok,
+            String::new(),
+        );
+        scripted_run(root);
+    });
+}
+
+/// The chosen configuration runs on the scripted adapter to its end.
+fn scripted_run(root: PathBuf) {
+    let Some(controller) = front(&root) else {
+        return give_up(SCENARIO, "the folder stays open");
+    };
     let started = debug::start_configuration(&controller, "Scripted run");
     let chosen = debug::chosen_configuration(&controller);
     let probe = root.clone();
@@ -186,7 +210,7 @@ fn configurations(root: PathBuf) {
             let text = console(&root, "Scripted run").map(|(text, _)| text).unwrap_or_default();
             let ended = t("Das Programm endete mit Code {}.").replace("{}", "0");
             check(
-                "a chosen configuration is kept and runs on its adapter to its end, which its console tells",
+                "a chosen configuration is kept, shows in its menu and runs on its adapter to its end, which its console tells",
                 started
                     && chosen.as_deref() == Some("Scripted run")
                     && ok

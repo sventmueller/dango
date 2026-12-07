@@ -843,10 +843,15 @@ impl BrowserView {
         challenge: &NSURLAuthenticationChallenge,
         done: block2::RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
     ) {
+        let Some(challenge) = trust::unwrapped(challenge) else {
+            let default = NSURLSessionAuthChallengeDisposition::PerformDefaultHandling;
+            done.call((default, std::ptr::null_mut()));
+            return;
+        };
         let method = challenge.protectionSpace().authenticationMethod();
         let is = |known: &NSString| &*method == known;
         if is(constant!(objc2_foundation::NSURLAuthenticationMethodServerTrust)) {
-            let (disposition, credential) = trust::answer(self.browser(), challenge);
+            let (disposition, credential) = trust::answer(self.browser(), &challenge);
             let pointer = credential
                 .as_ref()
                 .map_or(std::ptr::null_mut(), |c| Retained::as_ptr(c).cast_mut());
@@ -854,7 +859,7 @@ impl BrowserView {
         } else if is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPBasic))
             || is(constant!(objc2_foundation::NSURLAuthenticationMethodHTTPDigest))
         {
-            dialogs::login(self.window().as_deref(), challenge, done);
+            dialogs::login(self.window().as_deref(), &challenge, done);
         } else {
             done.call((
                 NSURLSessionAuthChallengeDisposition::RejectProtectionSpace,

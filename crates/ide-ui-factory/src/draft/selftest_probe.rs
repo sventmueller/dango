@@ -59,22 +59,36 @@ impl DraftTab {
         }
         ui.side.scope.setStringValue(&ns(&typed.scope));
         ui.side.budget.setStringValue(&ns(&typed.budget));
-        if let Some(command) = &typed.setup_command
-            && let Some(field) = self.setup_fields().first()
-        {
-            field.setStringValue(&ns(command));
+        if let Some(command) = &typed.setup_command {
+            self.type_setup_command(command);
         }
         self.changed();
     }
 
+    /// Types `command` into the first check command field a character at a time, each into the field being edited
+    /// then, as the keyboard does.
+    fn type_setup_command(&self, command: &str) {
+        let (Some(field), Some(window)) = (self.setup_fields().into_iter().next(), self.window()) else {
+            return;
+        };
+        window.makeFirstResponder(Some(&field));
+        // NSNotFound as the replacement range inserts at the selection.
+        let nowhere = objc2_foundation::NSRange::new(objc2_foundation::NSNotFound.cast_unsigned(), 0);
+        for c in command.chars() {
+            let Some(editor) = window
+                .firstResponder()
+                .and_then(|r| r.downcast::<objc2_app_kit::NSTextView>().ok())
+            else {
+                return;
+            };
+            let typed = ns(&c.to_string());
+            // SAFETY: A string is what the field editor takes, as from the keyboard.
+            unsafe { objc2_app_kit::NSTextInputClient::insertText_replacementRange(&*editor, &typed, nowhere) };
+        }
+    }
+
     fn setup_fields(&self) -> Vec<Retained<NSTextField>> {
-        self.ui()
-            .setup
-            .commands
-            .arrangedSubviews()
-            .iter()
-            .filter_map(|view| view.downcast::<NSTextField>().ok().filter(|f| f.isEditable()))
-            .collect()
+        self.ui().setup.fields()
     }
 
     fn setup_seen(&self) -> Option<SetupSeen> {

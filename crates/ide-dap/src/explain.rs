@@ -13,7 +13,7 @@ impl Explain for CurrentError {
             }
             CurrentError::Unsupported(language) => tf(
                 "Für {}-Dateien gibt es keinen Debugger ohne Startkonfiguration.",
-                &[language],
+                &[language_name(language)],
             ),
             CurrentError::Missing(program) => tf("{} ist nicht installiert.", &[program]),
             CurrentError::NoPackage => t("Die Datei gehört zu keinem Cargo-Paket.").into(),
@@ -29,6 +29,33 @@ impl Explain for CurrentError {
                 &[package],
             ),
         }
+    }
+}
+
+/// The name people know the language of the document language id `id` by.
+fn language_name(id: &str) -> &str {
+    match id {
+        "c" => "C",
+        "cpp" => "C++",
+        "objective-c" => "Objective-C",
+        "objective-cpp" => "Objective-C++",
+        "swift" => "Swift",
+        "csharp" => "C#",
+        "java" => "Java",
+        "lua" => "Lua",
+        "php" => "PHP",
+        "ruby" => "Ruby",
+        "shellscript" => "Shell",
+        "css" => "CSS",
+        "scss" => "SCSS",
+        "less" => "Less",
+        "html" => "HTML",
+        "json" | "jsonc" => "JSON",
+        "yaml" => "YAML",
+        "toml" => "TOML",
+        "markdown" => "Markdown",
+        "go.mod" | "go.work" => "Go",
+        other => other,
     }
 }
 
@@ -73,7 +100,7 @@ mod tests {
             ),
             (
                 CurrentError::Unsupported("cpp".into()),
-                "Für cpp-Dateien gibt es keinen Debugger ohne Startkonfiguration.",
+                "Für C++-Dateien gibt es keinen Debugger ohne Startkonfiguration.",
             ),
             (CurrentError::Missing("cargo"), "cargo ist nicht installiert."),
             (CurrentError::NoPackage, "Die Datei gehört zu keinem Cargo-Paket."),

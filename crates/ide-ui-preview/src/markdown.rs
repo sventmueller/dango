@@ -501,6 +501,7 @@ impl Preview {
         };
         if whole {
             super::sync::while_moving(self, replace);
+            self.views.text.setNeedsDisplay(true);
         } else {
             let changes: Vec<_> = set.iter().map(|(replaced, out)| (*replaced, out.length())).collect();
             super::sync::keeping_top(self, &changes, replace);

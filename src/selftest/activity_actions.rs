@@ -80,11 +80,23 @@ fn typed(root: PathBuf, key: AgentKey) {
                 tab.is_some() && leads == tab,
                 format!("child {child:?} → {leads:?}, terminal {tab:?}"),
             );
-            let titles = helpers::window_of(&root).map(|c| c.tab_titles()).unwrap_or_default();
+            titled(root, key, tab);
+        },
+    );
+}
+
+/// The tab takes the title the shell set a moment after the output that set it shows.
+fn titled(root: PathBuf, key: AgentKey, tab: Option<TabId>) {
+    let probe = root.clone();
+    let titles = move || helpers::window_of(&probe).map(|c| c.tab_titles()).unwrap_or_default();
+    let shown = titles.clone();
+    helpers::wait_until(
+        move || titles().iter().any(|title| title.contains(TITLE)),
+        move |ok| {
             check(
                 "a title the shell sets becomes the terminal tab's title",
-                titles.iter().any(|title| title.contains(TITLE)),
-                format!("{titles:?}"),
+                ok,
+                format!("{:?}", shown()),
             );
             popover(root, key, tab);
         },

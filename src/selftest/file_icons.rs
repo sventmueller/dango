@@ -11,7 +11,7 @@ use objc2_app_kit::{
 };
 
 use super::agent::{appearance, controller_of, picture};
-use super::{check, finish, give_up, helpers, snapshot};
+use super::{check, finish, give_up, give_up_saying, helpers, snapshot};
 use crate::util::constant;
 use crate::window::Panel;
 
@@ -190,5 +190,38 @@ fn quick_open(root: PathBuf) {
         panel.displayIfNeeded();
         snapshot(&panel, "file-icons-quick-open");
     }
-    finish(NAME);
+    gone(root);
+}
+
+/// The folder renamed on disk leaves a note in the Files panel in place of an empty list, and the list comes back with
+/// the folder (B93).
+fn gone(root: PathBuf) {
+    let away = root.with_file_name(format!("{PROJECT}-away"));
+    if let Err(error) = std::fs::rename(&root, &away) {
+        return give_up_saying(NAME, "the folder is renamed on disk", error.to_string());
+    }
+    let probe = root.clone();
+    helpers::wait_within(
+        LISTING,
+        move || controller_of(&probe).is_some_and(|c| ide_ui_files::selftest::folder_gone(&*c)),
+        move |shown| {
+            let back = std::fs::rename(&away, &root).is_ok();
+            let probe = root.clone();
+            helpers::wait_within(
+                LISTING,
+                move || {
+                    controller_of(&probe)
+                        .is_some_and(|c| !ide_ui_files::selftest::folder_gone(&*c) && c.tree_rows() == expected_rows())
+                },
+                move |listed| {
+                    check(
+                        "a folder renamed on disk says so in the Files panel, and its list comes back with it",
+                        shown && back && listed,
+                        format!("note {shown}, renamed back {back}, listed again {listed}"),
+                    );
+                    finish(NAME);
+                },
+            );
+        },
+    );
 }

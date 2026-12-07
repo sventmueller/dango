@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_core::LockIgnoringPoison;
 use serde_json::Value;
@@ -217,7 +217,7 @@ fn prompt_text(record: &Value) -> Option<String> {
 
 /// The main conversation of a transcript as frames, read one at a time, for `Mapper::for_history`; records it cannot
 /// read are skipped.
-pub(crate) fn frames(path: &Path) -> std::io::Result<impl Iterator<Item = Message>> {
+pub(crate) fn frames(path: &Path) -> std::io::Result<impl Iterator<Item = (Option<SystemTime>, Message)>> {
     let file = File::open(path)?;
     Ok(BufReader::new(file)
         .lines()
@@ -227,8 +227,33 @@ pub(crate) fn frames(path: &Path) -> std::io::Result<impl Iterator<Item = Messag
             record.get("isSidechain").and_then(Value::as_bool) != Some(true)
                 && record.get("isMeta").and_then(Value::as_bool) != Some(true)
         })
-        .filter_map(frame)
-        .filter(|message| !matches!(message, Message::Unknown(_) | Message::Malformed(_))))
+        .filter_map(|record| {
+            let at = record.get("timestamp").and_then(Value::as_str).and_then(utc_time);
+            frame(record).map(|message| (at, message))
+        })
+        .filter(|(_, message)| !matches!(message, Message::Unknown(_) | Message::Malformed(_))))
+}
+
+/// The time `text` names in the form the CLI writes into its transcripts, such as `2026-11-09T22:00:00.123Z`.
+fn utc_time(text: &str) -> Option<SystemTime> {
+    let (date, clock) = text.strip_suffix('Z')?.split_once('T')?;
+    let mut date = date.splitn(3, '-').map(str::parse::<i64>);
+    let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
+    let (clock, fraction) = clock.split_once('.').unwrap_or((clock, ""));
+    let mut clock = clock.splitn(3, ':').map(str::parse::<u64>);
+    let (hour, minute, second) = (clock.next()?.ok()?, clock.next()?.ok()?, clock.next()?.ok()?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let millis = format!("{fraction:0<3}").get(..3)?.parse::<u64>().ok()?;
+    // Days since 1970 in the Gregorian calendar, after Howard Hinnant's `days_from_civil`.
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = u64::try_from(era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468).ok()?;
+    let seconds = days * 86_400 + hour * 3_600 + minute * 60 + second;
+    Some(UNIX_EPOCH + Duration::from_secs(seconds) + Duration::from_millis(millis))
 }
 
 /// The frame a transcript record stands for: a slash command as the user typed it, and its output as the CLI sent
@@ -287,11 +312,13 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
     Some(&text[start..end])
 }
 
-/// `thread` with the main conversation of the transcript at `path`, to show before resuming the session.
+/// `thread` with the main conversation of the transcript at `path`, to show before resuming the session; a record
+/// without its time gets the one before it, the first the transcript's.
 pub fn rebuild(mut thread: Thread, path: &Path) -> std::io::Result<Thread> {
-    let at = std::fs::metadata(path)?.modified()?;
+    let mut at = std::fs::metadata(path)?.modified()?;
     let mut mapper = Mapper::for_history();
-    for message in frames(path)? {
+    for (written, message) in frames(path)? {
+        at = written.unwrap_or(at);
         let updates = mapper.map(&message, at);
         thread.apply_all(updates);
     }
@@ -359,6 +386,31 @@ mod tests {
             .map(|e| (e.uuid.as_deref(), e.follows.as_deref()))
             .collect();
         assert_eq!(frames, [(Some("u1"), None), (Some("a1"), Some("u1"))]);
+    }
+
+    #[test]
+    fn a_rebuilt_session_shows_each_message_at_the_time_it_was_written() {
+        let folder = scratch("times");
+        let path = folder.join("s4.jsonl");
+        let transcript = [
+            r#"{"type":"user","uuid":"u1","timestamp":"2026-12-07T00:21:33.250Z","message":{"role":"user","content":[{"type":"text","text":"Hi"}]}}"#,
+            r#"{"type":"assistant","uuid":"a1","timestamp":"2026-12-07T00:22:00Z","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Hello."}]}}"#,
+        ];
+        std::fs::write(&path, transcript.join("\n")).unwrap();
+        let thread = rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", &folder), &path).unwrap();
+        let millis: Vec<u128> = thread
+            .entries(&ide_thread::Lane::Main)
+            .iter()
+            .map(|e| e.at.duration_since(UNIX_EPOCH).unwrap().as_millis())
+            .collect();
+        assert_eq!(millis, [1_796_602_893_250, 1_796_602_920_000]);
+        assert_eq!(
+            utc_time("2026-12-07T00:21:33.5Z"),
+            Some(UNIX_EPOCH + Duration::from_millis(1_796_602_893_500))
+        );
+        assert_eq!(utc_time("1970-01-01T00:00:00Z"), Some(UNIX_EPOCH));
+        assert_eq!(utc_time("2026-13-07T00:21:33Z"), None);
+        assert_eq!(utc_time("yesterday"), None);
     }
 
     #[test]

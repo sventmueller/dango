@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Port (tom: som ssh)";
 "Schließen" = "Lukk";
 "Sichern" = "Lagre";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminaler og agenter kjører på datamaskinen ssh når på denne måten; en kopi på denne Macen leser filene, Git finnes ikke der ennå.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminaler og agenter kjører på datamaskinen ssh når på denne måten; en kopi på denne Macen leser filene. Git og prosjektets andre programmer kjører der så snart du tillater det.";
 "Unbekannter Host-Schlüssel bei {}" = "Ukjent vertsnøkkel hos {}";
 "Verbinde mit {} …" = "Kobler til {}…";
 "Verbinden" = "Koble til";

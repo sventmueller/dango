@@ -36,10 +36,8 @@ pub struct Resume {
 pub fn past_sessions(env: &[(String, String)], cwd: &Path, limit: usize) -> Vec<(Resume, SystemTime)> {
     let config = config_dir(env);
     let index = ThreadIndex::open(&ThreadIndex::default_dir());
-    let mut past: Vec<(Resume, SystemTime)> = index
-        .list(&ide_thread::Filter::default())
+    let mut past: Vec<(Resume, SystemTime)> = entries_of(&index, cwd)
         .into_iter()
-        .filter(|e| e.cwd.as_deref() == Some(cwd))
         .filter_map(|e| {
             let session = e.session.as_deref()?;
             Some((
@@ -62,8 +60,17 @@ pub fn past_sessions(env: &[(String, String)], cwd: &Path, limit: usize) -> Vec<
             .into_iter()
             .filter(|(r, _)| !known.contains(&r.session)),
     );
-    past.sort_by_key(|(_, when)| std::cmp::Reverse(*when));
+    let mut past = newest_per_session(past);
     past.truncate(limit);
+    past
+}
+
+/// `past` newest first, each session once: a rewound tab and the conversation it kept share one until the tab's
+/// branch sends its first prompt.
+fn newest_per_session(mut past: Vec<(Resume, SystemTime)>) -> Vec<(Resume, SystemTime)> {
+    past.sort_by_key(|(_, when)| std::cmp::Reverse(*when));
+    let mut seen = BTreeSet::new();
+    past.retain(|(resume, _)| seen.insert(resume.session.clone()));
     past
 }
 
@@ -92,10 +99,9 @@ fn find_past_in(
     session: &str,
     codex: impl FnOnce() -> Vec<(Resume, SystemTime)>,
 ) -> Option<Resume> {
-    let entry = index
-        .list(&ide_thread::Filter::default())
+    let entry = entries_of(index, cwd)
         .into_iter()
-        .find(|e| e.cwd.as_deref() == Some(cwd) && e.session.as_deref() == Some(session));
+        .find(|e| e.session.as_deref() == Some(session));
     if let Some(entry) = entry {
         return Some(indexed(entry, session, transcript_in(config, cwd, session)));
     }
@@ -107,6 +113,27 @@ fn find_past_in(
         .filter(|(resume, _)| resume.session == session)
         .min_by_key(|(_, when)| std::cmp::Reverse(*when))
         .map(|(resume, _)| resume)
+}
+
+/// The index's entries of `cwd`, newest first, as `without_mislabelled` leaves them.
+fn entries_of<'a>(index: &'a ThreadIndex, cwd: &Path) -> Vec<&'a ide_thread::IndexEntry> {
+    without_mislabelled(
+        (index.list(&ide_thread::Filter::default()).into_iter())
+            .filter(|e| e.cwd.as_deref() == Some(cwd))
+            .collect(),
+    )
+}
+
+/// `entries` without the copies that rewinding a Codex or OpenCode conversation once listed as Claude's under that
+/// agent's session, which resume nothing.
+pub fn without_mislabelled(entries: Vec<&ide_thread::IndexEntry>) -> Vec<&ide_thread::IndexEntry> {
+    let claude = |e: &ide_thread::IndexEntry| e.agent == crate::agents::CLAUDE;
+    let foreign: BTreeSet<&str> = (entries.iter().filter(|e| !claude(e)))
+        .filter_map(|e| e.session.as_deref())
+        .collect();
+    (entries.iter().copied())
+        .filter(|e| !claude(e) || !e.session.as_deref().is_some_and(|s| foreign.contains(s)))
+        .collect()
 }
 
 fn indexed(entry: &ide_thread::IndexEntry, session: &str, transcript: Option<PathBuf>) -> Resume {
@@ -392,6 +419,24 @@ mod tests {
         };
         index.upsert(entry("t1", "indexed", false)).unwrap();
         index.upsert(entry("t2", "archived", true)).unwrap();
+        let kept = ide_thread::IndexEntry {
+            title: "Kept · before the rewind".into(),
+            last_activity: SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1),
+            ..entry("t3", "indexed", false)
+        };
+        index.upsert(kept).unwrap();
+        let opencode = ide_thread::IndexEntry {
+            title: "OpenCode".into(),
+            agent: "opencode".into(),
+            ..entry("t4", "ses_open", false)
+        };
+        index.upsert(opencode).unwrap();
+        let mislabelled = ide_thread::IndexEntry {
+            title: "OpenCode · before the rewind".into(),
+            last_activity: SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(2),
+            ..entry("t5", "ses_open", false)
+        };
+        index.upsert(mislabelled).unwrap();
         let codex = || {
             let thread = Resume {
                 session: "codex".into(),
@@ -405,8 +450,12 @@ mod tests {
         let find = |session: &str| find_past_in(&index, &config, cwd, session, codex);
 
         let indexed = find("indexed").unwrap();
-        assert_eq!(indexed.thread, Some(ide_thread::ThreadId::from("t1")));
-        assert_eq!(indexed.title.as_deref(), Some("Kept"));
+        assert_eq!(
+            indexed.thread,
+            Some(ide_thread::ThreadId::from("t3")),
+            "the newest entry of the session"
+        );
+        assert_eq!(indexed.title.as_deref(), Some("Kept · before the rewind"));
         assert_eq!(indexed.transcript, Some(folder.join("indexed.jsonl")));
         let terminal = find("terminal").unwrap();
         assert_eq!(
@@ -415,7 +464,34 @@ mod tests {
         );
         assert_eq!(terminal.transcript, Some(folder.join("terminal.jsonl")));
         assert_eq!(find("codex").unwrap().agent.as_deref(), Some("codex"));
+        assert_eq!(
+            find("ses_open").unwrap().thread,
+            Some(ide_thread::ThreadId::from("t4")),
+            "a copy listed as Claude's under OpenCode's session is passed over"
+        );
         assert!(find("archived").is_none(), "the listing leaves archived threads out");
         assert!(find("missing").is_none());
+    }
+
+    #[test]
+    fn a_session_two_entries_share_is_listed_once_with_the_newer() {
+        let resume = |session: &str, title: &str| Resume {
+            session: session.into(),
+            thread: None,
+            title: Some(title.into()),
+            transcript: None,
+            agent: None,
+        };
+        let at = |secs| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let past = vec![
+            (resume("s1", "Tab"), at(1)),
+            (resume("s2", "Other"), at(3)),
+            (resume("s1", "Tab · before the rewind"), at(2)),
+        ];
+        let titles: Vec<_> = newest_per_session(past)
+            .into_iter()
+            .map(|(r, _)| r.title.unwrap_or_default())
+            .collect();
+        assert_eq!(titles, ["Other", "Tab · before the rewind"]);
     }
 }

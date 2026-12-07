@@ -565,6 +565,7 @@
 "{} % Kontext" = "컨텍스트 {}%";
 "{} Dateien geändert." = "파일 {}개가 변경되었습니다.";
 "{} Dateien wiederhergestellt, {} entfernt." = "파일 {}개가 복원되고 {}개가 제거되었습니다.";
+"Eine Datei wiederhergestellt, {} entfernt." = "파일 1개가 복원되고 {}개가 제거되었습니다.";
 "{} Installationen" = "설치 {}회";
 "{} Kommentare sind noch nicht gesendet." = "보내지 않은 댓글이 {}개 있습니다.";
 "{} M" = "{}M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "서버에서 실행하겠습니까?";
 "Auf dem Server ausführen …" = "서버에서 실행…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}은(는) 원격 작업 공간에서 서버의 프로그램 실행을 허용한 후에만 시작됩니다. 에이전트는 명령을 실행하고 프로젝트의 규칙을 읽습니다.";
+"Noch keine Sitzung" = "아직 세션이 없습니다";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "이 폴더의 에이전트 세션이 여기에 표시됩니다.";

@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% kontekstu";
 "{} Dateien geändert." = "Zmienione pliki: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Przywrócone pliki: {}, usunięte: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Przywrócono 1 plik, usunięte: {}.";
 "{} M" = "{} M";
 "{} Tokens" = "tokeny: {}";
 "{} Tokens Kontext" = "tokeny kontekstu: {}";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Tylko nieudane";
 "Tests nur in vertrauten Ordnern" = "Testy tylko w zaufanych folderach";
 "Keine Tests gefunden" = "Nie znaleziono testów";
+"Unterstützte Testwerkzeuge: {}" = "Obsługiwane narzędzia testowe: {}";
 "{} ausführen" = "Uruchamianie: {}";
 "{} auflisten" = "Pobieranie listy testów: {}";
 "Ausführen" = "Uruchom";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} – niepowodzenie: {}";
 "{} wurde nicht gefunden." = "Nie znaleziono: {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Wyświetlenie listy buduje projekt; naciśnij ↻";
+"{} konnte die Tests nicht auflisten." = "{} nie mógł wyświetlić listy testów.";
 "Noch keine Tests ausgeführt" = "Nie uruchomiono jeszcze testów";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Uruchom testy, aby zobaczyć tutaj ich wyniki.";
 "Läuft … {}" = "Działa … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Hasło (opcjonalne, w pęku kluczy)";
 "Passwort für {}" = "Hasło do {}";
 "Port (leer: wie ssh)" = "Port (puste: jak ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminale i agenci działają na komputerze, do którego ssh tak dociera; pliki czyta kopia na tym Macu, Gita tam jeszcze nie ma.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminale i agenci działają na komputerze, do którego ssh tak dociera; pliki czyta kopia na tym Macu. Git i inne programy projektu działają tam, gdy na to pozwolisz.";
 "Die Kopie von {} hält an" = "Kopia {} jest wstrzymana";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Folder tam nie zgłasza żadnych plików; kopia pozostaje bez zmian.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Folder tam ma {} plików; kopia przyjmuje tylko pierwsze 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Rozszerz zaznaczenie";
 "Auswahl verkleinern" = "Zmniejsz zaznaczenie";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uruchamia się w zdalnym obszarze roboczym dopiero, gdy zezwolisz na uruchamianie programów na serwerze: agenty wykonują polecenia i czytają reguły projektu.";
+"Noch keine Sitzung" = "Brak jeszcze sesji";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tutaj pojawiają się sesje agentów w tym folderze.";
+"Ordner nicht gefunden" = "Nie znaleziono folderu";

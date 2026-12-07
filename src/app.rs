@@ -67,6 +67,7 @@ define_class!(
                             back.with(|cx| crate::window::workspaces::symbols_changed(cx));
                         }
                         back.with(|cx| crate::editor::settings_changed(cx, &names));
+                        back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
                         interface_size_changed(&names);
                         crate::agent_tab::settings_changed(&names);
                         if let Some(mtm) = MainThreadMarker::new() {
@@ -111,8 +112,12 @@ define_class!(
         #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
         fn should_reopen(&self, _app: &NSApplication, visible: bool) -> bool {
             guarded(true, || {
+                let cx = self.context();
+                if crate::session::is_quitting(&cx) {
+                    return false;
+                }
                 if !visible {
-                    WindowController::open(&self.context(), self.mtm(), None);
+                    WindowController::open(&cx, self.mtm(), None);
                 }
                 true
             })
@@ -127,6 +132,11 @@ define_class!(
                     .map(|path| PathBuf::from(path.to_string()))
                     .collect();
                 let cx = self.context();
+                // A Dock click or `open` right after ⌘Q reaches the instance that still writes, which would show a
+                // window only to take it away with it.
+                if crate::session::is_quitting(&cx) {
+                    return;
+                }
                 // macOS hands over what a launch opens before the launch is done; the session comes back first.
                 if !cx.early_opens().launched.get() {
                     cx.early_opens().paths.borrow_mut().extend(paths);
@@ -146,6 +156,9 @@ define_class!(
         #[unsafe(method(menuNeedsUpdate:))]
         fn menu_needs_update(&self, menu: &NSMenu) {
             guarded((), || {
+                if crate::menu::own_merge(menu) {
+                    return;
+                }
                 let terminal = crate::terminal::show_shortcuts(&self.context(), menu, true);
                 if !crate::menu::hide_tab_bar_toggle(menu) && !terminal {
                     fill_recent_menu(self, menu);
@@ -166,7 +179,9 @@ define_class!(
         fn validate_menu_item(&self, item: &NSMenuItem) -> bool {
             guarded(true, || {
                 crate::terminal::tick_secure_entry(item);
-                true
+                let closes = [sel!(ideCloseTab:), sel!(ideCloseWindow:)];
+                !item.action().is_some_and(|action| closes.contains(&action))
+                    || window::closable_key_window(self.mtm()).is_some()
             })
         }
     }
@@ -242,12 +257,29 @@ define_class!(
             guarded((), || crate::command_line::install(self.mtm()));
         }
 
+        /// Reached when no folder's window is the main one, as while the settings are.
+        #[unsafe(method(ideCloseTab:))]
+        fn close_tab(&self, _sender: Option<&AnyObject>) {
+            guarded((), || close_key_window(self.mtm()));
+        }
+
+        #[unsafe(method(ideCloseWindow:))]
+        fn close_window(&self, _sender: Option<&AnyObject>) {
+            guarded((), || close_key_window(self.mtm()));
+        }
+
         #[unsafe(method(ideShowSettings:))]
         fn show_settings(&self, _sender: Option<&AnyObject>) {
             guarded((), || ide_ui_settings::show(self.context().settings(), self.mtm()));
         }
     }
 );
+
+fn close_key_window(mtm: MainThreadMarker) {
+    if let Some(key) = window::closable_key_window(mtm) {
+        key.performClose(None);
+    }
+}
 
 impl AppDelegate {
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {

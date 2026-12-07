@@ -169,6 +169,8 @@ pub(crate) struct Ctx<'a> {
     pub(crate) live: &'a RefCell<Vec<Live>>,
     /// Whether the session can move a running tool call to the background.
     pub(crate) backgrounds: bool,
+    /// Whether the agent signs in by `claude` in a terminal, which an error asking for a sign-in offers.
+    pub(crate) signs_in_by_terminal: bool,
     /// Inside a subagent's card, where cards are smaller.
     pub(crate) nested: bool,
     pub(crate) now: SystemTime,

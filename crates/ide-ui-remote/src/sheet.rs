@@ -48,7 +48,7 @@ pub(crate) fn ask(
     };
     let alert = Alert::new(mtm, heading)
         .informative(t(
-            "Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht.",
+            "Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst.",
         ))
         .accessory(&stack)
         .button(action, Role::Plain)

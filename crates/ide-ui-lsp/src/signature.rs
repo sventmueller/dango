@@ -1,14 +1,16 @@
 //! Signature help (E84): the signature of the call around the cursor in a small window above it, on the system's
 //! material and never taking the keyboard, with the active parameter set apart and read out by VoiceOver. The server's
-//! trigger characters and "Editor ▸ Parameter zeigen" open it; ↑ and ↓ page through overloads while no completion list
-//! shows; Esc closes it, and so does leaving the call, when the server no longer names a signature.
+//! trigger characters, typed or left by a completion, and "Editor ▸ Parameter zeigen" open it; ↑ and ↓ page through
+//! overloads while no completion list shows; Esc closes it, and so does leaving the call, when the server no longer
+//! names a signature.
 
 use ide_document::Revision;
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 use ide_lsp::lsp_types::{
-    Documentation, ParameterLabel, SignatureHelp, SignatureHelpContext, SignatureHelpTriggerKind, SignatureInformation,
+    Documentation, MarkupKind, ParameterLabel, SignatureHelp, SignatureHelpContext, SignatureHelpTriggerKind,
+    SignatureInformation,
 };
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
@@ -158,6 +160,29 @@ pub(crate) fn typed(state: &LspState, view: &dyn Editor, typed: &str) {
     request(state, view, context);
 }
 
+/// A completion was inserted into `view`: when it left the cursor behind a trigger character, such as the parenthesis
+/// of a call, the window opens as if that character had been typed.
+pub(crate) fn completed(state: &LspState, view: &dyn Editor) {
+    let cursor = view.selectedRange().location;
+    if cursor == 0 {
+        return;
+    }
+    let before = view
+        .string()
+        .substringWithRange(NSRange::new(cursor - 1, 1))
+        .to_string();
+    if !triggers(state, view).0.contains(&before) {
+        return;
+    }
+    let context = SignatureHelpContext {
+        trigger_kind: SignatureHelpTriggerKind::TRIGGER_CHARACTER,
+        trigger_character: Some(before),
+        is_retrigger: open_for(&state.signature_help, view).is_some(),
+        active_signature_help: None,
+    };
+    request(state, view, context);
+}
+
 /// The cursor moved or the text changed while the window shows: it follows, or closes once the cursor left the call.
 pub(crate) fn moved(state: &LspState, view: &dyn Editor) {
     let Some(help) = open_for(&state.signature_help, view) else {
@@ -203,8 +228,25 @@ fn request(state: &LspState, view: &dyn Editor, context: SignatureHelpContext) {
             let (Some(view), Some(mtm)) = (editor::find_editor(serial), MainThreadMarker::new()) else {
                 return;
             };
-            let help = help(&crate::state_of(&*view).signature_help, mtm);
-            if help.asked.get() != asked || view.document().revision() != revision {
+            let state = crate::state_of(&*view);
+            let help = help(&state.signature_help, mtm);
+            if help.asked.get() != asked {
+                return;
+            }
+            if view.document().revision() != revision {
+                // While the window is closed, keystrokes after a trigger character ask nothing of their own.
+                let open = open_for(&state.signature_help, &*view);
+                let context = SignatureHelpContext {
+                    trigger_kind: if open.is_some() {
+                        SignatureHelpTriggerKind::CONTENT_CHANGE
+                    } else {
+                        SignatureHelpTriggerKind::INVOKED
+                    },
+                    trigger_character: None,
+                    is_retrigger: open.is_some(),
+                    active_signature_help: open.and_then(|open| current(&open)),
+                };
+                request(&state, &*view, context);
                 return;
             }
             match answer {
@@ -238,6 +280,13 @@ pub(crate) fn command(shown: &ShownSignature, view: &dyn Editor, command: Sel) -
     help.active.set((help.active.get() + by) % count);
     render(&help, view);
     true
+}
+
+/// Inlay hints moved the text of `view`: the window goes back above the cursor.
+pub(crate) fn relaid(shown: &ShownSignature, view: &dyn Editor) {
+    if let Some(help) = open_for(shown, view) {
+        place(&help, view, help.panel.frame().size);
+    }
 }
 
 /// Closes the window of `shown` if it shows for `view`.
@@ -291,10 +340,11 @@ fn parameter_range(signature: &SignatureInformation, index: usize) -> Option<Ran
     }
 }
 
-fn documentation_text(documentation: &Documentation) -> &str {
+/// The text of `documentation`, and whether it is Markdown.
+fn documentation_text(documentation: &Documentation) -> (&str, bool) {
     match documentation {
-        Documentation::String(text) => text,
-        Documentation::MarkupContent(markup) => &markup.value,
+        Documentation::String(text) => (text, false),
+        Documentation::MarkupContent(markup) => (&markup.value, markup.kind == MarkupKind::Markdown),
     }
 }
 
@@ -303,13 +353,18 @@ fn note(signature: &SignatureInformation, parameter: Option<usize>) -> Option<St
     let of_parameter = parameter
         .and_then(|i| signature.parameters.as_ref()?.get(i)?.documentation.as_ref())
         .map(documentation_text);
-    let text = of_parameter.or_else(|| signature.documentation.as_ref().map(documentation_text))?;
+    let (text, markdown) = of_parameter.or_else(|| signature.documentation.as_ref().map(documentation_text))?;
     let paragraph: Vec<&str> = text
         .trim()
         .lines()
         .take_while(|line| !line.trim().is_empty() && !line.starts_with("```"))
         .collect();
     let joined = paragraph.join(" ");
+    let joined = if markdown {
+        super::markdown::plain(&joined)
+    } else {
+        joined
+    };
     (!joined.is_empty()).then_some(joined)
 }
 
@@ -531,5 +586,19 @@ mod tests {
         }
         assert_eq!(note(&documented, Some(0)).as_deref(), Some("The a."));
         assert_eq!(note(&signature("g()", vec![]), None), None);
+    }
+
+    #[test]
+    fn a_markdown_note_reads_without_its_marks() {
+        let mut log = signature("log(...data: any[]): void", vec![]);
+        log.documentation = Some(Documentation::MarkupContent(ide_lsp::lsp_types::MarkupContent {
+            kind: MarkupKind::Markdown,
+            value: "The **`console.log()`** static method outputs a message.\n\n[MDN](https://developer.mozilla.org)"
+                .into(),
+        }));
+        assert_eq!(
+            note(&log, None).as_deref(),
+            Some("The console.log() static method outputs a message.")
+        );
     }
 }

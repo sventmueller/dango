@@ -943,7 +943,9 @@ fn a_borrowed_document_closes_again_unless_an_editor_took_it_over() {
         !f.server.open_borrowed(&taken, "go", "package again\n"),
         "an open document stays as it is"
     );
+    assert!(f.server.is_borrowed(&taken));
     f.server.open(&taken, "go", 1, "package taken\n");
+    assert!(!f.server.is_borrowed(&taken), "the editor took it over");
     f.server.close_borrowed(&lent);
     f.server.close_borrowed(&taken);
     assert!(!f.server.is_open(&lent));

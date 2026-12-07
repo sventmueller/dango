@@ -33,6 +33,14 @@ struct Suite {
     kind: String,
 }
 
+pub(crate) fn readable(output: &str) -> String {
+    output
+        .lines()
+        .filter(|line| serde_json::from_str::<Line>(line).is_err())
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
 pub(crate) fn list(root: &Path) -> Command {
     command("cargo", &["nextest", "list", "--message-format", "json"], root)
 }
@@ -70,8 +78,14 @@ pub(crate) fn binary_id(package: &str, kind: &str, binary: &str) -> String {
     }
 }
 
+/// The tests of the list that `output` holds on a line of its own, among the lines Cargo and nextest print on stderr.
 pub(crate) fn tests(output: &str) -> Vec<Test> {
-    let Ok(list) = serde_json::from_str::<serde_json::Value>(output) else {
+    let Some(list) = output
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|value| value.get("rust-suites").is_some())
+    else {
         return Vec::new();
     };
     let Some(suites) = list.get("rust-suites").and_then(|s| s.as_object()) else {

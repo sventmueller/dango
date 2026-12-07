@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % من السياق";
 "{} Dateien geändert." = "تم تغيير {} من الملفات.";
 "{} Dateien wiederhergestellt, {} entfernt." = "تمت استعادة {} من الملفات، وإزالة {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "تمت استعادة ملف واحد، وإزالة {}.";
 "{} Installationen" = "مرات التثبيت: {}";
 "{} Kommentare sind noch nicht gesendet." = "تعليقات لم تُرسَل بعد (العدد: {}).";
 "{} M" = "{} مليون";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "التشغيل على الخادم؟";
 "Auf dem Server ausführen …" = "التشغيل على الخادم…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "لا يبدأ {} في مساحة عمل بعيدة إلا بعد أن تسمح بتشغيل البرامج على الخادم: ينفّذ الوكلاء الأوامر ويقرؤون قواعد المشروع.";
+"Noch keine Sitzung" = "لا توجد جلسات بعد";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "تظهر هنا جلسات الوكلاء في هذا المجلد.";

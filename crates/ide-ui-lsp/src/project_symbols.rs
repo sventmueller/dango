@@ -170,11 +170,34 @@ fn surveyed(state: &LspState, folder: &Path, plan: Vec<Planned>) {
     ask(state, folder);
 }
 
-/// Renews the lease of every slot the search of `folder` holds and queues the planned servers that do not run.
+/// Renews the lease of every slot the search of `folder` holds, takes the planned servers that already run for the
+/// window's editors, and queues the planned servers that do not run.
 fn renew(state: &LspState, folder: &Path, now: Instant) {
     let mut leases = state.server_leases.leases.borrow_mut();
     let Some(lease) = leases.get_mut(folder) else { return };
     lease.slots.retain(|id| slot(state, folder, *id).is_some());
+    if let Plan::Ready(plan) = &lease.plan {
+        let running: Vec<(u64, Language, PathBuf)> = workspace(state, folder)
+            .map(|w| {
+                w.slots
+                    .borrow()
+                    .iter()
+                    .map(|s| (s.id, s.language.clone(), s.root.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let (taken, missing) = needed(plan, &running);
+        for id in taken {
+            if !lease.slots.contains(&id) {
+                lease.slots.push(id);
+            }
+        }
+        for wanted in missing {
+            if !lease.queue.contains(&wanted) {
+                lease.queue.push_back(wanted);
+            }
+        }
+    }
     for id in &lease.slots {
         if let Some(slot) = slot(state, folder, *id) {
             let mut hold = slot.hold.get();
@@ -183,22 +206,22 @@ fn renew(state: &LspState, folder: &Path, now: Instant) {
             end_later(folder, &slot);
         }
     }
-    let Plan::Ready(plan) = &lease.plan else { return };
-    let running: Vec<(Language, PathBuf)> = workspace(state, folder)
-        .map(|w| {
-            w.slots
-                .borrow()
-                .iter()
-                .map(|s| (s.language.clone(), s.root.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
+}
+
+/// Of the servers `plan` needs, the slots among `running` that already serve them, and those no slot serves yet.
+fn needed(plan: &[Planned], running: &[(u64, Language, PathBuf)]) -> (Vec<u64>, Vec<(Language, PathBuf)>) {
+    let mut taken = vec![];
+    let mut missing = vec![];
     for planned in plan {
-        let wanted = (planned.language.clone(), planned.root.clone());
-        if !running.contains(&wanted) && !lease.queue.contains(&wanted) {
-            lease.queue.push_back(wanted);
+        match running
+            .iter()
+            .find(|(_, language, root)| *language == planned.language && *root == planned.root)
+        {
+            Some((id, ..)) => taken.push(*id),
+            None => missing.push((planned.language.clone(), planned.root.clone())),
         }
     }
+    (taken, missing)
 }
 
 /// Starts queued servers while fewer than two start, and lets go of servers that cannot search symbols.
@@ -529,3 +552,26 @@ fn let_go(leases: &Leases, folder: &Path, closed: bool) {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_that_already_runs_for_an_editor_is_taken_instead_of_started() {
+        let planned = |language: Language, root: &str| Planned {
+            language,
+            root: PathBuf::from(root),
+            seeds: vec![],
+        };
+        let plan = [planned(Language::Go, "/p"), planned(Language::TypeScript, "/p/web")];
+        let running = [
+            (7, Language::Go, PathBuf::from("/p")),
+            (8, Language::TypeScript, PathBuf::from("/p")),
+        ];
+        assert_eq!(
+            needed(&plan, &running),
+            (vec![7], vec![(Language::TypeScript, PathBuf::from("/p/web"))])
+        );
+    }
+}

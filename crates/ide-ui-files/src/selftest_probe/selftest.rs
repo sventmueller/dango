@@ -108,6 +108,11 @@ pub fn menu_titles(workspace: &(impl AsWorkspace + ?Sized), path: &Path) -> Vec<
         .collect()
 }
 
+/// Whether the file list of `workspace` says that its folder is gone.
+pub fn folder_gone(workspace: &(impl AsWorkspace + ?Sized)) -> bool {
+    crate::of(&crate::host::state(), workspace).is_some_and(|panel| crate::gone::shown(&panel.0.ivars().page))
+}
+
 /// Whether the watcher of the file list of `workspace` runs, which it does only while the list is built.
 pub fn watching(workspace: &(impl AsWorkspace + ?Sized)) -> bool {
     crate::of(&crate::host::state(), workspace).is_some_and(|panel| panel.0.ivars().folder.is_watching())

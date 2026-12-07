@@ -3,6 +3,7 @@
 use super::*;
 
 pub use crate::highlight::colours_painted;
+pub use crate::output::output_field;
 pub use crate::overlay::LAID_OUT;
 
 mod probe;

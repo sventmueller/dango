@@ -56,7 +56,7 @@ pub(crate) fn has_config(file: &Path, root: &Path) -> bool {
 }
 
 /// Whether Prettier formats files like `file` by itself, without plugins.
-pub(crate) fn knows(file: &Path) -> bool {
+pub fn knows(file: &Path) -> bool {
     let extension = file.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
     matches!(
         extension.as_deref(),

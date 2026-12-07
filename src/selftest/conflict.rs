@@ -54,6 +54,22 @@ fn bar_of(name: &str) -> Option<(String, Vec<String>)> {
         .and_then(|view| crate::editor::conflict_bar(&view))
 }
 
+fn buttons_gap(name: &str) -> Option<f64> {
+    controller()
+        .and_then(|c| editor(&c, name))
+        .and_then(|view| crate::editor::conflict_buttons_gap(&view))
+}
+
+/// The bar's content margin is 10 pt; a gap much wider means the buttons sit beside the message instead.
+fn check_buttons_trail(what: &'static str, name: &str) {
+    let gap = buttons_gap(name);
+    check(
+        what,
+        gap.is_some_and(|gap| gap < 20.0),
+        format!("{gap:?} pt after the last button"),
+    );
+}
+
 fn text(name: &str) -> String {
     controller()
         .and_then(|c| editor(&c, name))
@@ -136,6 +152,7 @@ fn changed_outside(arrived: bool) {
         if let Some(window) = controller.window() {
             snapshot(&window, "conflict-bar");
         }
+        check_buttons_trail("the bar's buttons stand at its trailing edge", MERGED);
         if let Some(view) = editor(&controller, MERGED) {
             type_at(&view, NSRange::new(utf16_len(">eins"), 0), "!");
         }
@@ -243,6 +260,7 @@ fn deleted(arrived: bool) {
         if let Some(window) = controller.window() {
             snapshot(&window, "conflict-deleted");
         }
+        check_buttons_trail("a deleted file's bar has its buttons at the trailing edge too", SAVED);
     }
     press(SAVED, t("Sichern"));
     let written = || bar_of(SAVED).is_none() && !dirty(SAVED);
@@ -311,8 +329,23 @@ fn close_unedited() {
     });
 }
 
-/// Closes the editor of a deleted file with changes of its own: cancels first, then lets the text go.
+/// Closes the editor of a deleted file with changes of its own once its crash copy is written: cancels first, then
+/// lets the text go.
 fn close_edited() {
+    let copy = controller()
+        .and_then(|c| editor(&c, CLOSED))
+        .map(|view| crate::editor::recovery_of(&view));
+    let waited = copy.clone();
+    // The copy is written once typing rested for a while, which a fast run may not have reached yet.
+    wait_until(move || stored(waited.as_ref()), move |_| cancel_edited(copy));
+}
+
+fn stored(copy: Option<&RecoveryId>) -> bool {
+    let pending = Recovery::in_data_dir().pending().unwrap_or_default();
+    copy.is_some_and(|id| pending.iter().any(|p| &p.id == id))
+}
+
+fn cancel_edited(copy: Option<RecoveryId>) {
     let question = question_of(CLOSED);
     let expected = (
         tf("Ungesicherte Änderungen an „{}“ verwerfen?", &[CLOSED]),
@@ -324,13 +357,6 @@ fn close_edited() {
         question == expected,
         format!("{question:?}"),
     );
-    let copy = controller()
-        .and_then(|c| editor(&c, CLOSED))
-        .map(|view| crate::editor::recovery_of(&view));
-    let stored = move || {
-        let pending = Recovery::in_data_dir().pending().unwrap_or_default();
-        copy.as_ref().is_some_and(|id| pending.iter().any(|p| &p.id == id))
-    };
     picture_alert("conflict-close-edited");
     let cancelled = answer_alert_saying(expected.0.clone(), NSAlertThirdButtonReturn);
     press(CLOSED, t("Schließen"));
@@ -342,11 +368,11 @@ fn close_edited() {
             && text(CLOSED) == format!(">{CLOSED}\nzweite Zeile\n")
             && dirty(CLOSED)
             && bar_of(CLOSED).is_some()
-            && stored(),
+            && stored(copy.as_ref()),
         format!(
             "asked {}, copy kept {}, {}",
             cancelled.get(),
-            stored(),
+            stored(copy.as_ref()),
             after.join(", ")
         ),
     );
@@ -354,7 +380,7 @@ fn close_edited() {
     press(CLOSED, t("Schließen"));
     let answered = discarded.get();
     wait_until(
-        move || !stored(),
+        move || !stored(copy.as_ref()),
         move |gone| {
             let after = titles();
             check(
