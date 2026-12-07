@@ -469,7 +469,7 @@ pub(crate) fn path_of(item: &AnyObject) -> Option<PathBuf> {
     RowItems::<PathBuf>::key_of(item)
 }
 
-/// Points the chevron of the folder that opened or closed down or right.
+/// Points the chevron of the folder that opened or closed down or the way the interface reads.
 fn turn_chevron(notification: &NSNotification, open: bool) {
     let Some(view) = notification
         .object()

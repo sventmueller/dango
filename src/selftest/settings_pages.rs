@@ -6,7 +6,8 @@
 //! back, asks before updating it, removes a rule Claude stored for a folder without window and leads to the Agent tab.
 //! The General tab switches inlay hints, a language's hints and blame; the tab of edit prediction lists the local
 //! server's models, keeps its address, model and exclusions, warns about a model of no known family, asks before
-//! Copilot gets code and takes that back. The CI and language server tabs ask in a sheet for what "+" adds.
+//! Copilot gets code and takes that back. The CI and language server tabs ask in a sheet for what "+" adds, and the
+//! ranking of the Software Factory tab offers its edits only for an entry they act on.
 
 use std::path::{Path, PathBuf};
 
@@ -30,8 +31,10 @@ use crate::editor::predict::model::{self as predict, Choice, Local};
 use crate::util::ns;
 use ide_ui_agent::own_agent;
 use ide_ui_settings::selftest::{AgentList as List, agent_selftest as agent};
+use splat_i18n::t;
 
 const NAME: &str = "settings-pages";
+const ORDERS_TAB: isize = 4;
 const MODEL: &str = "stub-coder";
 const OLLAMA_MODEL: &str = "qwen2.5-coder:1.5b";
 /// The agent preset whose installation the scenario fakes, the first of the Agents tab.
@@ -489,9 +492,19 @@ fn prices(f: Fixture) {
         NSAlertFirstButtonReturn,
         move |shown| {
             let listed = rows(List::Prices);
+            let point = objc2_foundation::NSLocale::currentLocale()
+                .decimalSeparator()
+                .to_string();
+            let money = |text: &str| {
+                if point == "," {
+                    text.replace('.', ",")
+                } else {
+                    text.to_string()
+                }
+            };
             check(
-                "a price is kept per million tokens, with a comma as decimal point too",
-                shown.is_some() && listed == vec![vec!["gpt-x".to_string(), "1.50".into(), "6.00".into()]],
+                "a price is kept per million tokens, with a comma as decimal point too, and shown as the locale writes it",
+                shown.is_some() && listed == vec![vec!["gpt-x".to_string(), money("1.50"), money("6.00")]],
                 format!("{listed:?}"),
             );
             through_sheet(
@@ -916,7 +929,7 @@ fn plus_sheets(_f: Fixture) {
                                         ci.is_some() && servers.is_some(),
                                         format!("{ci:?} {servers:?}"),
                                     );
-                                    finish(NAME);
+                                    ranking_edits();
                                 },
                             );
                         },
@@ -925,4 +938,37 @@ fn plus_sheets(_f: Fixture) {
             );
         },
     );
+}
+
+/// With no entry selected the ranking's remove and moves are greyed out, and the first entry cannot move up.
+fn ranking_edits() {
+    select_tab(ORDERS_TAB);
+    let is_ranking = |table: &Retained<NSTableView>| {
+        table
+            .tableColumns()
+            .firstObject()
+            .is_some_and(|column| column.title().to_string() == t("Rangliste"))
+    };
+    let Some(ranking) = window().and_then(|w| all_in::<NSTableView>(&w).into_iter().find(is_ranking)) else {
+        return give_up(NAME, "the Software Factory tab shows its ranking");
+    };
+    let enabled = |action: Sel, tag| control(action, tag).is_some_and(|c| c.isEnabled());
+    let edits = || {
+        [
+            enabled(sel!(ideOrdersRemove:), None),
+            enabled(sel!(ideOrdersShift:), Some(0)),
+            enabled(sel!(ideOrdersShift:), Some(1)),
+        ]
+    };
+    ranking.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::new(), false);
+    let none = edits();
+    ranking.selectRowIndexes_byExtendingSelection(&objc2_foundation::NSIndexSet::indexSetWithIndex(0), false);
+    let first = edits();
+    let more = ranking.numberOfRows() > 1;
+    check(
+        "the ranking offers remove and the moves only for a selected entry that can move",
+        none == [false; 3] && first == [true, false, more],
+        format!("none selected {none:?}, the first {first:?}"),
+    );
+    finish(NAME);
 }

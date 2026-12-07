@@ -263,6 +263,7 @@ pub fn changed(view: &dyn Editor, change: &Change) {
     if !view.lsp().borrow().marks.is_empty() || !view.lsp().borrow().tokens.is_empty() {
         view.later(sel!(ideDecorate), 0.0);
     }
+    hover::dismiss(view);
 }
 
 /// The watcher of the window of `folder` saw `files` change: each running server hears of those it watches, which
@@ -275,6 +276,7 @@ pub fn files_changed(
         return;
     };
     build_tags::files_changed(&workspace, folder, files);
+    super::kept::refresh(&workspace, files);
     for slot in workspace.slots.borrow().iter() {
         if let State::Running(server) = &*slot.state.borrow() {
             match server.files_changed(files.clone()) {

@@ -1,6 +1,6 @@
 //! Typing help as edits for the view to make: brackets and quotes closed as they are typed and stepped over, a new
-//! line indented like the one above and lines indented anew by the same rule, Tab over several lines, and lines
-//! commented out and in again.
+//! line indented like the one above, deeper after an opening bracket or block word, and lines indented anew by the same
+//! rule, Tab and Shift-Tab over several lines, and lines commented out and in again.
 //!
 //! Every function works on a piece of the text and a selection in it, both in AppKit's UTF-16 units, and returns the
 //! `Step` the view makes. The piece may be the whole text; what it must hold at least is said at each function. Lines
@@ -21,6 +21,13 @@ pub enum Step {
         text: String,
         /// What is selected after it.
         select: Option<Range<usize>>,
+    },
+    /// `range` becomes `text` as typed, with the caret after it.
+    Retype {
+        /// What is typed over.
+        range: Range<usize>,
+        /// What goes in.
+        text: String,
     },
     /// `range` becomes `text`, as an undo step of its own, and the new text is selected.
     Replace {
@@ -66,15 +73,30 @@ pub fn typed(text: &str, selection: Range<usize>, typed: char) -> Option<Step> {
 }
 
 /// What Return over `selection` of `text` does: a new line with `ending`, indented like the line above, one `unit`
-/// deeper after an opening bracket or a colon; between a bracket pair the closing one goes to a line of its own.
+/// deeper after an opening bracket, a colon or a word of `blocks` that opens one; between a bracket pair the closing one
+/// goes to a line of its own. A line that starts with a word closing a block, such as `end`, goes one `unit` back first
+/// unless it already lies less deep than the line above it that is not blank.
 ///
-/// `text` holds at least the selection's line up to its start, the selection and the character after it.
-pub fn newline(text: &str, selection: Range<usize>, ending: &str, unit: &str) -> Step {
+/// `text` holds at least the line above the selection's that is not blank, the selection's line up to its start, the
+/// selection and the character after it.
+pub fn newline(text: &str, selection: Range<usize>, ending: &str, unit: &str, blocks: &Blocks) -> Step {
     let start = byte_of(text, selection.start);
     let line_start = text[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
     let before = &text[line_start..start];
     let indent: String = before.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
-    let opens = before.trim_end().ends_with(['{', '(', '[', ':']);
+    let opens = opens(before, blocks);
+    let body = &before[indent.len()..];
+    let above = last_written(&text[..line_start]).map_or(0, |line| indentation(line).len());
+    if blocks.closes(body) && indent.len() >= above {
+        let less = one_level_less(&indent, unit);
+        if less != indent {
+            let deeper = if opens { unit } else { "" };
+            return Step::Retype {
+                range: utf16_len(&text[..line_start])..selection.end,
+                text: format!("{less}{body}{ending}{less}{deeper}"),
+            };
+        }
+    }
     let next = text[byte_of(text, selection.end)..].chars().next();
     let closes = next.is_some_and(|n| "}])".contains(n));
     if opens && closes {
@@ -89,12 +111,129 @@ pub fn newline(text: &str, selection: Range<usize>, ending: &str, unit: &str) ->
             text: format!("{ending}{indent}{unit}"),
             select: None,
         }
+    } else if blocks.leaves(body) {
+        Step::Type {
+            text: format!("{ending}{}", one_level_less(&indent, unit)),
+            select: None,
+        }
     } else {
         Step::Type {
             text: format!("{ending}{indent}"),
             select: None,
         }
     }
+}
+
+/// How a language marks blocks with words rather than brackets, which Return and reindenting follow as they follow
+/// brackets.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Blocks {
+    /// A line that starts with one of these opens a block, unless its last word is `end`.
+    leading: &'static [&'static str],
+    /// A line that ends with one of these opens a block; a Ruby block's `|parameters|` after it do not count.
+    trailing: &'static [&'static str],
+    /// A line that holds one of these anywhere opens a block, unless its last word is `end`.
+    anywhere: &'static [&'static str],
+    /// A line that starts with one of these closes the block above it.
+    closing: &'static [&'static str],
+    /// A line that starts with one of these is the last of its block, so the line after it goes one level out.
+    leaving: &'static [&'static str],
+    /// The marker of a line comment; a commented line opens nothing.
+    comment: &'static str,
+}
+
+impl Blocks {
+    /// The block words of the language splat calls `name`, or of files with the extension `name`; none for a language
+    /// that marks its blocks with brackets alone.
+    pub fn named(name: &str) -> Blocks {
+        match name {
+            "ruby" => Blocks {
+                leading: &[
+                    "def", "class", "module", "if", "unless", "while", "until", "case", "begin", "for", "else",
+                    "elsif", "when", "rescue", "ensure",
+                ],
+                trailing: &["do"],
+                closing: &["end", "else", "elsif", "when", "rescue", "ensure"],
+                comment: "#",
+                ..Blocks::default()
+            },
+            "bash" => Blocks {
+                trailing: &["then", "do", "else"],
+                closing: &["fi", "done", "esac", "else", "elif"],
+                comment: "#",
+                ..Blocks::default()
+            },
+            "lua" => Blocks {
+                trailing: &["then", "do", "else", "repeat"],
+                anywhere: &["function"],
+                closing: &["end", "else", "elseif", "until"],
+                comment: "--",
+                ..Blocks::default()
+            },
+            "python" => Blocks {
+                closing: &["else", "elif", "except", "finally"],
+                leaving: &["return", "pass", "raise", "break", "continue"],
+                comment: "#",
+                ..Blocks::default()
+            },
+            _ => Blocks::default(),
+        }
+    }
+
+    /// Whether `line` opens a block by one of its words.
+    fn opens(&self, line: &str) -> bool {
+        let line = line.trim();
+        if line.is_empty() || (!self.comment.is_empty() && line.starts_with(self.comment)) {
+            return false;
+        }
+        let mut ending = line;
+        if let Some(open) = line.strip_suffix('|').and_then(|rest| rest.rfind('|')) {
+            ending = line[..open].trim_end();
+        }
+        let open_ended = words(line).last() != Some("end");
+        self.trailing.iter().any(|word| {
+            ending
+                .strip_suffix(word)
+                .is_some_and(|rest| rest.chars().next_back().is_none_or(|c| !is_word(c)))
+        }) || (open_ended && self.leading.iter().any(|word| starts_with_word(line, word)))
+            || (open_ended && words(line).any(|word| self.anywhere.contains(&word)))
+    }
+
+    /// Whether `body`, a line without its indentation, starts with a word that closes a block.
+    fn closes(&self, body: &str) -> bool {
+        self.closing.iter().any(|word| starts_with_word(body, word))
+    }
+
+    /// Whether `body`, a line without its indentation, starts with a word that ends the block it is in.
+    fn leaves(&self, body: &str) -> bool {
+        self.leaving.iter().any(|word| starts_with_word(body, word))
+    }
+}
+
+/// Whether a new line after `line` goes one level deeper: after an opening bracket, a colon or a block word.
+fn opens(line: &str, blocks: &Blocks) -> bool {
+    line.trim_end().ends_with(['{', '(', '[', ':']) || blocks.opens(line)
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn words(line: &str) -> impl Iterator<Item = &str> {
+    line.split(|c: char| !is_word(c)).filter(|word| !word.is_empty())
+}
+
+fn starts_with_word(line: &str, word: &str) -> bool {
+    line.strip_prefix(word)
+        .is_some_and(|rest| rest.chars().next().is_none_or(|c| !is_word(c)))
+}
+
+/// The last line of `text` that is not blank, without its line break.
+fn last_written(text: &str) -> Option<&str> {
+    split_lines(text)
+        .map(|line| line.trim_end_matches(['\n', '\r']))
+        .filter(|line| !line.trim().is_empty())
+        .last()
 }
 
 /// What Tab over `selection` of `text` does: one `unit` in place of a selection within a line, else each selected
@@ -125,18 +264,73 @@ pub fn tab(text: &str, selection: Range<usize>, unit: &str) -> Step {
     }
 }
 
+/// What Shift-Tab changes: `range` of the text becomes `text`, then `select` of the text after it is selected; in
+/// UTF-16 units of the piece it was worked out on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Outdent {
+    /// What is replaced.
+    pub range: Range<usize>,
+    /// What goes in.
+    pub text: String,
+    /// What is selected after it.
+    pub select: Range<usize>,
+}
+
+/// What Shift-Tab over `selection` of `text` does: each line it touches loses up to one `unit` of the white space it
+/// starts with, a tab as wide as `unit`. A selection over several lines leaves blank lines alone and selects the new
+/// lines, as `tab` does; one within a line moves with its text. `None` when no line starts with white space.
+///
+/// `text` holds at least the whole lines the selection touches.
+pub fn untab(text: &str, selection: Range<usize>, unit: &str) -> Option<Outdent> {
+    let lines = lines_of(text, &selection);
+    let width = unit.chars().count().max(1);
+    let selected = &text[byte_of(text, selection.start)..byte_of(text, selection.end)];
+    let several = selected.contains(['\n', '\r']);
+    let (mut outdented, mut first_cut) = (String::new(), None);
+    for line in split_lines(&text[lines.clone()]) {
+        if several && line.trim().is_empty() {
+            outdented.push_str(line);
+            continue;
+        }
+        let mut seen = 0;
+        let cut: usize = line
+            .chars()
+            .take_while(|&c| {
+                let fits = seen < width && (c == ' ' || c == '\t');
+                seen += if c == '\t' { width } else { 1 };
+                fits
+            })
+            .map(char::len_utf8)
+            .sum();
+        first_cut.get_or_insert(cut);
+        outdented.push_str(&line[cut..]);
+    }
+    if outdented.len() == lines.len() {
+        return None;
+    }
+    let range = utf16_range(text, lines);
+    let select = if several {
+        range.start..range.start + utf16_len(&outdented)
+    } else {
+        let cut = first_cut.unwrap_or_default();
+        let moved = |at: usize| at.saturating_sub(cut).max(range.start);
+        moved(selection.start)..moved(selection.end)
+    };
+    Some(Outdent {
+        range,
+        text: outdented,
+        select,
+    })
+}
+
 /// What Vim's `=` makes of the lines `selection` touches in `text`, by the rule of `newline`: each line indented like
-/// the line above it that is not blank, one `unit` deeper after an opening bracket or a colon, and one `unit` less
-/// where it starts with a closing bracket; blank lines lose their white space.
+/// the line above it that is not blank, one `unit` deeper after an opening bracket, a colon or a word of `blocks` that
+/// opens one, and one `unit` less where it starts with a closing bracket or word; blank lines lose their white space.
 ///
 /// `text` holds at least the whole lines the selection touches and those before them up to one that is not blank.
-pub fn reindent(text: &str, selection: Range<usize>, unit: &str) -> Step {
+pub fn reindent(text: &str, selection: Range<usize>, unit: &str, blocks: &Blocks) -> Step {
     let lines = lines_of(text, &selection);
-    let mut above = split_lines(&text[..lines.start])
-        .map(|line| line.trim_end_matches(['\n', '\r']))
-        .filter(|line| !line.trim().is_empty())
-        .last()
-        .map(str::to_string);
+    let mut above = last_written(&text[..lines.start]).map(str::to_string);
     let mut indented = String::new();
     for line in split_lines(&text[lines.clone()]) {
         let content = line.trim_end_matches(['\n', '\r']);
@@ -146,13 +340,15 @@ pub fn reindent(text: &str, selection: Range<usize>, unit: &str) -> Step {
             continue;
         }
         let mut indent = above.as_deref().map(indentation).unwrap_or_default().to_string();
-        if above
+        let left = above
             .as_deref()
-            .is_some_and(|above| above.trim_end().ends_with(['{', '(', '[', ':']))
-        {
+            .filter(|above| !opens(above, blocks))
+            .is_some_and(|above| blocks.leaves(above.trim_start()));
+        if above.as_deref().is_some_and(|above| opens(above, blocks)) {
             indent.push_str(unit);
         }
-        if body.starts_with(['}', ']', ')']) {
+        // Leaving a block already took the level a closing word would take: `else` after `return` lines up with its `if`.
+        if left || body.starts_with(['}', ']', ')']) || blocks.closes(body) {
             indent = one_level_less(&indent, unit);
         }
         let line = format!("{indent}{body}");

@@ -319,9 +319,13 @@ pub fn start_configuration(controller: &(impl AsWorkspace + ?Sized), title: &str
     true
 }
 
-/// The configuration the panel keeps as chosen.
+/// The configuration the panel keeps as chosen, if its menu shows it once it read the configurations again.
 pub fn chosen_configuration(controller: &(impl AsWorkspace + ?Sized)) -> Option<String> {
-    of(controller)?.read().configuration.clone()
+    let panel = of(controller)?;
+    panel.load_configurations();
+    let kept = panel.read().configuration.clone()?;
+    let shown = panel.ui().configurations.titleOfSelectedItem()?.to_string();
+    (kept == shown).then_some(kept)
 }
 
 /// Whether the panel waits for the user to pick a process.

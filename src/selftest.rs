@@ -651,6 +651,8 @@ fn probe_project(root: PathBuf, rows_before: isize) {
     );
     let file = root.join("src/main.rs");
     if let Some(editor) = crate::editor::editor_of(&controller, &file) {
+        // A file opens with the caret at its start.
+        editor.setSelectedRange(objc2_foundation::NSRange::new(editor.string().length(), 0));
         type_into(&editor, "\nfn later() {");
         crate::editor::type_newline(&editor);
         type_into(&editor, "let x = 1;");

@@ -9,6 +9,7 @@
 
 mod controller;
 mod folder;
+mod gone;
 mod header;
 mod host;
 mod hover;

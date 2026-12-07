@@ -42,6 +42,8 @@ pub struct Inspection {
     pub rows: Vec<(&'static str, bool, String)>,
     /// The titles of the "new session" menu.
     pub new_session: Vec<String>,
+    /// Whether the panel says the folder has no session yet.
+    pub empty_state: bool,
 }
 
 /// In the panel's coordinates, where the content of each row of the list begins and where it ends.
@@ -91,6 +93,7 @@ pub fn inspect(controller: &(impl AsWorkspace + ?Sized)) -> Option<Inspection> {
     Some(Inspection {
         rows: panel.sessions_source.rows(),
         new_session: panel.agents.menu_titles(),
+        empty_state: !panel.empty.isHidden(),
     })
 }
 

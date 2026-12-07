@@ -31,6 +31,7 @@ mod hover;
 pub mod inlay;
 mod install;
 mod joint;
+mod kept;
 mod lease;
 mod lifecycle;
 pub use lifecycle::{changed, closed, files_changed, opened, rescanned, saved, trust_changed, window_closed};
@@ -298,8 +299,16 @@ pub fn validate(view: &dyn Editor, action: Option<objc2::runtime::Sel>) -> Optio
     ];
     let state = state_of(view);
     if code.contains(&action) {
-        let parsed = action == sel!(ideSymbols:) && view.has_parsed_symbols();
-        return Some(parsed || server_of(&state, view).is_some());
+        let server = server_of(&state, view);
+        let offers = |capability, method| server.as_ref().is_some_and(|(s, _)| s.offers(capability, method));
+        return Some(if action == sel!(ideFormat:) {
+            let formats = offers("documentFormattingProvider", "textDocument/formatting");
+            server.is_some() && prettier::may_format(formats, view.document().path())
+        } else if action == sel!(ideRename:) {
+            offers("renameProvider", "textDocument/rename")
+        } else {
+            (action == sel!(ideSymbols:) && view.has_parsed_symbols()) || server.is_some()
+        });
     }
     if let Some(offered) = navigate::offered(&state, view, action) {
         return Some(offered);
@@ -354,6 +363,7 @@ pub fn after_command(view: &dyn Editor, command: objc2::runtime::Sel) {
 pub fn selection_moved(view: &dyn Editor) {
     outline::selection_moved(view);
     let state = state_of(view);
+    complete::moved(&state.completion, view);
     actions::moved(&state, view);
     signature::moved(&state, view);
 }
@@ -569,10 +579,11 @@ fn semantic_tokens(view: &dyn Editor, server: &Server, uri: &Uri) {
     let serial = view.lsp().borrow().serial;
     let revision = view.document().revision();
     let text = view.document().text().clone();
+    let lexed = view.document().language().is_some();
     let _ = server.semantic_tokens(uri, move |answer| match answer {
         Ok(tokens) => {
             let decoding = ide_core::lane::WORK.ask(
-                move || decorate::painted(&text, &tokens),
+                move || decorate::painted(&text, &tokens, lexed),
                 move |painted| main_soon(move || tokens_decoded(serial, revision, painted)),
             );
             if decoding.is_err() {

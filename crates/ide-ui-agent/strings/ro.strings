@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % din context";
 "{} Dateien geändert." = "Fișiere modificate: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Fișiere restabilite: {}, eliminate: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fișier restabilit, eliminate: {}.";
 "{} Installationen" = "Instalări: {}";
 "{} Kommentare sind noch nicht gesendet." = "Comentarii netrimise: {}.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Rulați pe server?";
 "Auf dem Server ausführen …" = "Rulați pe server…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} pornește într-un spațiu de lucru la distanță doar după ce permiteți rularea programelor pe server: agenții execută comenzi și citesc regulile proiectului.";
+"Noch keine Sitzung" = "Nicio sesiune încă";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesiunile agenților din acest dosar apar aici.";

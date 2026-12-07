@@ -565,6 +565,7 @@
 "{} % Kontext" = "Kontekst: {} %";
 "{} Dateien geändert." = "Spremenjene datoteke: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Obnovljene datoteke: {}, odstranjene: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Obnovljena 1 datoteka, odstranjene: {}.";
 "{} Installationen" = "Namestitev: {}";
 "{} Kommentare sind noch nicht gesendet." = "Neposlani komentarji: {}.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Zaženem na strežniku?";
 "Auf dem Server ausführen …" = "Zaženi na strežniku …";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se v oddaljenem delovnem prostoru zažene šele, ko dovolite izvajanje programov na strežniku: agenti izvajajo ukaze in berejo pravila projekta.";
+"Noch keine Sitzung" = "Še ni sej";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tukaj so prikazane seje agentov v tej mapi.";

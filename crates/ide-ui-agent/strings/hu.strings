@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% kontextus";
 "{} Dateien geändert." = "{} fájl módosítva.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fájl visszaállítva, {} eltávolítva.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fájl visszaállítva, {} eltávolítva.";
 "{} Installationen" = "{} telepítés";
 "{} Kommentare sind noch nicht gesendet." = "{} megjegyzés még nincs elküldve.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Futtatás a szerveren?";
 "Auf dem Server ausführen …" = "Futtatás a szerveren…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "A(z) {} távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren: az ügynökök parancsokat futtatnak, és olvassák a projekt szabályait.";
+"Noch keine Sitzung" = "Még nincs munkamenet";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Itt jelennek meg az ügynökök munkamenetei ebben a mappában.";

@@ -8,7 +8,7 @@ pub use super::actions::selftest as code_action_menu;
 
 pub use super::complete::selftest as completion;
 
-pub use super::edits::{apply_workspace_edit, question as server_question};
+pub use super::edits::question as server_question;
 
 pub use super::hover::shown_text as hover_text;
 
@@ -16,7 +16,7 @@ mod probe;
 
 pub use probe::{
     companion_running, install_companions, install_main, language_name, marks_of, quiet_for, server_program,
-    server_running, token_count,
+    server_running, server_settings, token_count,
 };
 
 pub use super::rename::rename_to;
@@ -33,4 +33,13 @@ pub(crate) fn main_slot(view: &dyn Editor) -> u64 {
 /// Shows `diagnostics` in `view` as if its server had sent them, for the self-test.
 pub fn show_diagnostics(view: &dyn Editor, diagnostics: &[ide_lsp::lsp_types::Diagnostic]) {
     decorate::set_diagnostics(view, diagnostics);
+}
+
+/// Applies `edit` to the files under `folder` and to every open editor, as a server's workspace edit does.
+pub fn apply_workspace_edit(
+    folder: &Path,
+    edit: &ide_lsp::lsp_types::WorkspaceEdit,
+    done: impl FnOnce(Result<(), crate::apply::Failure>) + Send + 'static,
+) {
+    super::edits::apply_workspace_edit(&crate::host::state(), folder, edit, done);
 }

@@ -386,7 +386,8 @@ pub(crate) fn open(state: &LspState, view: &dyn Editor, kind: Kind) {
     }
 }
 
-/// The actions of `kind` among `actions`, the preferred first, each with its origin.
+/// The actions of `kind` among `actions`, the preferred first, each with its origin. The fixes leave out the disabled
+/// ones, as the protocol asks of a bulb's menu; a menu of refactorings shows them greyed out with their reason.
 fn ordered(kind: Kind, actions: Vec<(u64, CodeActionOrCommand)>) -> Vec<(u64, CodeActionOrCommand)> {
     let preferred = |(_, action): &(u64, CodeActionOrCommand)| {
         matches!(
@@ -400,9 +401,17 @@ fn ordered(kind: Kind, actions: Vec<(u64, CodeActionOrCommand)>) -> Vec<(u64, Co
     let (mut first, rest): (Vec<_>, Vec<_>) = actions
         .into_iter()
         .filter(|(_, action)| kind.admits(action))
+        .filter(|(_, action)| kind != Kind::Fixes || !disabled(action))
         .partition(preferred);
     first.extend(rest);
     first
+}
+
+fn disabled(action: &CodeActionOrCommand) -> bool {
+    matches!(
+        action,
+        CodeActionOrCommand::CodeAction(CodeAction { disabled: Some(_), .. })
+    )
 }
 
 fn title(action: &CodeActionOrCommand) -> &str {
@@ -544,7 +553,7 @@ fn perform(state: &LspState, view: &dyn Editor, origin: u64, revision: Revision,
     };
     let serial = view.lsp().borrow().serial;
     let command = action.command.clone();
-    super::edits::apply_workspace_edit(&folder, edit, move |applied| match applied {
+    super::edits::apply_workspace_edit(state, &folder, edit, move |applied| match applied {
         Err(failure) => failed(failure.message),
         Ok(()) => {
             if let (Some(command), Some(view)) = (command, editor::find_editor(serial)) {
@@ -594,13 +603,10 @@ pub(crate) fn validate(state: &LspState, view: &dyn Editor, action: objc2::runti
 pub fn bulb_line(view: &dyn Editor) -> Option<usize> {
     let state = view.lsp().try_borrow().ok()?;
     let found = state.actions.found.as_ref()?;
-    let offers = found.actions.iter().any(|action| {
-        Kind::Fixes.admits(action)
-            && !matches!(
-                action,
-                CodeActionOrCommand::CodeAction(CodeAction { disabled: Some(_), .. })
-            )
-    });
+    let offers = found
+        .actions
+        .iter()
+        .any(|action| Kind::Fixes.admits(action) && !disabled(action));
     (offers && found.revision == view.document().revision()).then_some(found.line)
 }
 
@@ -681,5 +687,34 @@ mod tests {
         let gathered = Gathered::locked(&gathered);
         assert!(gathered.origins.is_empty() && gathered.actions.is_empty());
         assert_eq!(gathered.waiting, 2);
+    }
+
+    #[test]
+    fn the_fixes_leave_out_disabled_actions_that_refactorings_show() {
+        let action = |title: &str, kind: &str, disabled: bool| {
+            CodeActionOrCommand::CodeAction(CodeAction {
+                title: title.into(),
+                kind: Some(CodeActionKind::from(kind.to_string())),
+                disabled: disabled.then(|| ide_lsp::lsp_types::CodeActionDisabled {
+                    reason: "Nothing to extract here".into(),
+                }),
+                ..CodeAction::default()
+            })
+        };
+        let offered = || {
+            vec![
+                (1, action("Remove unused declaration", "quickfix", false)),
+                (1, action("Extract to type alias", "refactor.extract", true)),
+                (1, action("Move to a new file", "refactor.move", false)),
+            ]
+        };
+        let titles = |kind| -> Vec<String> {
+            ordered(kind, offered())
+                .iter()
+                .map(|(_, a)| title(a).to_string())
+                .collect()
+        };
+        assert_eq!(titles(Kind::Fixes), ["Remove unused declaration", "Move to a new file"]);
+        assert_eq!(titles(Kind::Refactor), ["Extract to type alias", "Move to a new file"]);
     }
 }

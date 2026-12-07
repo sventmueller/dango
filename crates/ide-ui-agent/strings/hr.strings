@@ -565,6 +565,7 @@
 "{} % Kontext" = "{} % konteksta";
 "{} Dateien geändert." = "Promijenjene datoteke: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Vraćene datoteke: {}, uklonjene: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Vraćena 1 datoteka, uklonjene: {}.";
 "{} Installationen" = "Instalacije: {}";
 "{} Kommentare sind noch nicht gesendet." = "Neposlanih komentara: {}.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Pokrenuti na poslužitelju?";
 "Auf dem Server ausführen …" = "Pokreni na poslužitelju…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se u udaljenom radnom prostoru pokreće tek kad dopustite pokretanje programa na poslužitelju: agenti izvršavaju naredbe i čitaju pravila projekta.";
+"Noch keine Sitzung" = "Još nema sesija";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Ovdje se prikazuju sesije agenata u ovoj mapi.";

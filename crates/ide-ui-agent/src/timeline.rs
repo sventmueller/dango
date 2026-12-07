@@ -156,8 +156,28 @@ pub(super) struct Correction {
 /// What the cards take from the session behind the timeline.
 struct Session {
     cwd: PathBuf,
+    abilities: Abilities,
+}
+
+/// What the agent behind a timeline can do, which its cards offer.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Abilities {
     /// Whether the session can move a running tool call to the background.
-    backgrounds: bool,
+    pub(crate) backgrounds: bool,
+    /// Whether the agent signs in by `claude` in a terminal, which an error asking for a sign-in offers.
+    pub(crate) signs_in_by_terminal: bool,
+}
+
+impl Abilities {
+    /// What `agent` can do in a tab, whose session is `driven` when the tab only shows one it did not start.
+    pub(crate) fn of(agent: &crate::acp::Agent, driven: bool) -> Abilities {
+        let claude = matches!(agent, crate::acp::Agent::Claude);
+        Abilities {
+            // Only Claude Code moves a running call to the background, and only for the tab's own session.
+            backgrounds: claude && !driven,
+            signs_in_by_terminal: claude,
+        }
+    }
 }
 
 /// The figures the cards show as formulas or diagrams.
@@ -224,7 +244,7 @@ impl Timeline {
         target: &AgentTarget,
         thread: Arc<Thread>,
         cwd: PathBuf,
-        backgrounds: bool,
+        abilities: Abilities,
         answers: Rc<crate::figures::Figures>,
     ) -> Timeline {
         let frame = ide_ui_common::style::START_FRAME;
@@ -269,7 +289,7 @@ impl Timeline {
             scroll,
             table,
             target: target.retain(),
-            session: Session { cwd, backgrounds },
+            session: Session { cwd, abilities },
             thread: RefCell::new(thread),
             rows: RefCell::new(rows),
             positions: RefCell::new(positions),

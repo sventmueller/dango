@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "พอร์ต (ว่าง: ตาม ssh)";
 "Schließen" = "ปิด";
 "Sichern" = "บันทึก";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "เทอร์มินัลและเอเจนต์ทำงานบนคอมพิวเตอร์ที่ ssh เข้าถึงด้วยข้อมูลนี้ สำเนาบน Mac เครื่องนี้อ่านไฟล์ ที่นั่นยังไม่มี Git";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "เทอร์มินัลและเอเจนต์ทำงานบนคอมพิวเตอร์ที่ ssh เข้าถึงด้วยข้อมูลนี้ สำเนาบน Mac เครื่องนี้อ่านไฟล์ Git และโปรแกรมอื่นของโปรเจกต์จะทำงานที่นั่นเมื่อคุณอนุญาต";
 "Unbekannter Host-Schlüssel bei {}" = "คีย์โฮสต์ที่ไม่รู้จักที่ {}";
 "Verbinde mit {} …" = "กำลังเชื่อมต่อกับ {}…";
 "Verbinden" = "เชื่อมต่อ";

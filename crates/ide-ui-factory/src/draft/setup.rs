@@ -2,23 +2,26 @@
 //! worktrees copy along, the path dependencies they reach, the sandbox level and the agents per role, then the trial
 //! run on the base branch and "Einrichtung bestätigen", which only a green trial of the same choices allows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use ide_factory::workflow::GateSandbox;
 use ide_ui_common::style::space;
 use ide_ui_common::util::ns;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSButton, NSControlStateValueOn, NSPopUpButton, NSStackView, NSTextField, NSView};
+use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
+use objc2_app_kit::{
+    NSButton, NSControlStateValueOn, NSLayoutConstraint, NSPopUpButton, NSStackView, NSTextField, NSView,
+};
+use objc2_foundation::NSRange;
 use splat_i18n::{t, tf};
 
-use super::{DraftTab, message_color, selected, state};
+use super::{DraftTab, NARROWEST, message_color, selected, state};
 use crate::model::settings::gate_sandbox_words;
 use crate::model::setup::{Setup, Trial};
 use crate::ui;
 
-/// How wide the setup's notes are.
+/// How wide the setup's notes and command fields are at most.
 const WIDTH: f64 = 560.0;
 
 pub(super) struct SetupView {
@@ -34,6 +37,9 @@ pub(super) struct SetupView {
     pub(super) confirm: Retained<NSButton>,
     /// The commands' names and the offered paths the rows were built for.
     shape: RefCell<Option<(Vec<String>, Vec<String>)>>,
+    /// How wide the command fields are, as the tab fits the setup to its width.
+    width: Cell<f64>,
+    field_widths: RefCell<Vec<Retained<NSLayoutConstraint>>>,
 }
 
 impl SetupView {
@@ -44,11 +50,11 @@ impl SetupView {
         column.addArrangedSubview(&ui::note(
             mtm,
             t("Vor dem ersten Auftrag läuft der Prüfbefehl einmal auf dem Basis-Branch. Ist er grün, schreibt „Einrichtung bestätigen“ die Datei .dango/factory.toml."),
-            WIDTH,
+            NARROWEST,
         ));
         let commands = ui::column(mtm, space::XS);
         let copies = ui::column(mtm, space::XS);
-        let dependencies = ui::note(mtm, "", WIDTH);
+        let dependencies = ui::note(mtm, "", NARROWEST);
         let sandbox = NSPopUpButton::new(mtm);
         for level in GateSandbox::ALL {
             sandbox.addItemWithTitle(&ns(gate_sandbox_words(level)));
@@ -59,9 +65,9 @@ impl SetupView {
         ide_ui_common::util::set_title_element(&sandbox, &caption);
         level.addArrangedSubview(&caption);
         level.addArrangedSubview(&sandbox);
-        let roles = ui::note(mtm, "", WIDTH);
-        let trial = ui::note(mtm, "", WIDTH);
-        let excerpt = ui::code(mtm, "", WIDTH);
+        let roles = ui::note(mtm, "", NARROWEST);
+        let trial = ui::note(mtm, "", NARROWEST);
+        let excerpt = ui::code(mtm, "", NARROWEST);
         let try_run = ui::button(mtm, t("Probelauf"), me, sel!(ideFactoryDraftTrial:), 0);
         let confirm = ui::button(
             mtm,
@@ -70,7 +76,6 @@ impl SetupView {
             sel!(ideFactoryDraftConfirmSetup:),
             0,
         );
-        ui::prominent(&confirm, true);
         let buttons = ui::row(mtm, space::M);
         buttons.addArrangedSubview(&try_run);
         buttons.addArrangedSubview(&confirm);
@@ -100,6 +105,18 @@ impl SetupView {
             try_run,
             confirm,
             shape: RefCell::new(None),
+            width: Cell::new(NARROWEST),
+            field_widths: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Narrows the setup to `width`, up to its widest: its notes wrap there and the command fields take it.
+    pub(super) fn fit(&self, width: f64) {
+        let width = width.min(WIDTH);
+        self.width.set(width);
+        ui::wrap(&self.column, width);
+        for constraint in self.field_widths.borrow().iter() {
+            constraint.setConstant(width);
         }
     }
 
@@ -113,7 +130,9 @@ impl SetupView {
         }
         let mtm = tab.mtm();
         let me: &AnyObject = tab.as_ref();
+        let editing = self.editing();
         ui::clear(&self.commands);
+        self.field_widths.borrow_mut().clear();
         let caption = ide_ui_common::util::label(mtm, t("Prüfbefehl"));
         self.commands.addArrangedSubview(&caption);
         let lines: Vec<(&str, &str)> = if setup.commands().is_empty() {
@@ -131,7 +150,12 @@ impl SetupView {
             // SAFETY: The field holds its delegate weakly; the tab outlives its own views.
             unsafe { field.setDelegate(Some(ProtocolObject::from_ref(tab))) };
             self.commands.addArrangedSubview(&field);
-            ide_ui_common::util::activate([field.widthAnchor().constraintEqualToConstant(WIDTH)]);
+            let field_width = field.widthAnchor().constraintEqualToConstant(self.width.get());
+            field_width.setActive(true);
+            self.field_widths.borrow_mut().push(field_width);
+        }
+        if let Some((index, range)) = editing {
+            self.edit_again(index, range);
         }
         ui::clear(&self.copies);
         if !setup.copy().is_empty() {
@@ -152,6 +176,36 @@ impl SetupView {
             self.copies.addArrangedSubview(&check);
         }
         *self.shape.borrow_mut() = shape;
+    }
+
+    /// The command fields, in order.
+    pub(super) fn fields(&self) -> Vec<Retained<NSTextField>> {
+        (self.commands.arrangedSubviews().iter())
+            .filter_map(|view| {
+                view.downcast_ref::<NSTextField>()
+                    .filter(|f| f.isEditable())
+                    .map(|f| f.retain())
+            })
+            .collect()
+    }
+
+    /// The command field being typed in, by its place among them, and the selection in it.
+    fn editing(&self) -> Option<(usize, NSRange)> {
+        (self.fields().iter().enumerate()).find_map(|(i, field)| field.currentEditor().map(|e| (i, e.selectedRange())))
+    }
+
+    /// Goes on typing in the command field at `index` with `range` selected, as before its row was built again: the
+    /// first character typed into the empty field names the command, which builds the rows anew.
+    fn edit_again(&self, index: usize, range: NSRange) {
+        let (Some(field), Some(window)) = (self.fields().into_iter().nth(index), self.commands.window()) else {
+            return;
+        };
+        window.makeFirstResponder(Some(&field));
+        let length = field.stringValue().length();
+        let location = range.location.min(length);
+        if let Some(editor) = field.currentEditor() {
+            editor.setSelectedRange(NSRange::new(location, range.length.min(length - location)));
+        }
     }
 
     /// Shows `setup`, or hides itself without one; `chain` names the agents of the draft's course.
@@ -197,6 +251,8 @@ impl SetupView {
             t("Probelauf")
         }));
         self.confirm.setEnabled(setup.can_confirm());
+        // As with "Starten": a disabled button drawn as the main action leaves its title barely legible.
+        ui::prominent(&self.confirm, setup.can_confirm());
     }
 
     /// The user's choices: the command lines in order, which offered paths are copied and the sandbox level.

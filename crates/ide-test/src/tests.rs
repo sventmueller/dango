@@ -94,6 +94,15 @@ fn nextest_lists_its_suites_and_reads_the_libtest_json_of_0_9_152_as_it_goes() {
             .iter()
             .any(|t| t.id.package == "sample" && t.id.name == "tests::nested::inner")
     );
+    let mixed = format!(
+        "   Compiling sample v0.1.0\n    Finished `test` profile [unoptimized] target(s) in 0.40s\n{}\n",
+        fixture("nextest", "list-0.9.151.json")
+    );
+    assert_eq!(
+        Tool::Nextest.tests(&root, &mixed).len(),
+        tests.len(),
+        "the panel reads Cargo's stderr with the list"
+    );
     let run = fixture("nextest", "run-0.9.152.jsonl");
     let reports = Tool::Nextest.reports(&root, &run);
     assert_eq!(state(&reports, "tests::adds"), State::Passed);
@@ -347,11 +356,38 @@ fn one_test_runs_and_debugs_with_its_own_filter() {
         ["--", "api_works", "--exact"]
     );
     match Tool::Cargo.debug(root, &rust).unwrap() {
-        DebugTarget::Native { build, args } => {
-            assert!(build.args.contains(&"ide-debug".to_string()) && build.args.contains(&"api".to_string()));
+        DebugTarget::Native { build, target, args } => {
+            assert_eq!(build.args[..2], ["test", "--no-run"]);
+            assert!(build.args.contains(&"ide-debug".to_string()));
+            assert!(
+                !build.args.contains(&"api".to_string()),
+                "libtest's name says no kind: {build:?}"
+            );
+            assert_eq!(target, "api");
             assert_eq!(args, ["api_works", "--exact", "--nocapture"]);
         }
         other => panic!("{other:?}"),
+    }
+    for (package, only, target) in [
+        ("my-crate", "-p my-crate --lib", "my_crate"),
+        ("my-crate::bin/tool", "-p my-crate --bin tool", "tool"),
+        ("my-crate::api", "-p my-crate --test api", "api"),
+        ("my-crate::bench/speed", "-p my-crate --bench speed", "speed"),
+    ] {
+        let id = TestId {
+            package: package.into(),
+            file: None,
+            name: "works".into(),
+        };
+        match Tool::Nextest.debug(root, &id).unwrap() {
+            DebugTarget::Native {
+                build, target: named, ..
+            } => {
+                assert!(build.args.join(" ").ends_with(only), "{package}: {:?}", build.args);
+                assert_eq!(named, target, "{package}");
+            }
+            other => panic!("{other:?}"),
+        }
     }
     let go = TestId {
         package: "example.com/m/sub".into(),
@@ -493,4 +529,18 @@ fn test_files_are_told_apart_by_the_names_their_tools_give_them() {
     ] {
         assert!(!named_as_test(Path::new(other)), "{other}");
     }
+}
+
+#[test]
+fn the_output_of_go_and_nextest_reads_as_text_without_their_json_events() {
+    let go = Tool::Go.readable(&fixture("go", "run-1.27.jsonl"));
+    assert!(go.contains("--- FAIL: TestFail"), "{go}");
+    assert!(!go.lines().any(|line| line.starts_with('{')), "{go}");
+    let build = "# example.com/sample\n./sample.go:3:1: syntax error\n";
+    assert_eq!(Tool::Go.readable(build), build);
+    let nextest = "{\"type\":\"test\",\"event\":\"ok\",\"name\":\"sample$tests::adds\"}\n        PASS [   0.007s] (1/2) sample tests::adds\n";
+    assert_eq!(
+        Tool::Nextest.readable(nextest),
+        "        PASS [   0.007s] (1/2) sample tests::adds\n"
+    );
 }

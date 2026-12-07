@@ -195,6 +195,10 @@ pub trait Tools {
     fn test_mark(&self, _view: &EditorTextView, _line: usize) -> Option<TestMark> {
         None
     }
+    /// Whether the gutter of `view` shows a test's symbol at any line, which then needs the room for it.
+    fn has_tests(&self, _view: &EditorTextView) -> bool {
+        false
+    }
     /// Sets or clears the breakpoint of `line`; whether it did.
     fn toggle_breakpoint(&self, _view: &EditorTextView, _line: usize) -> bool {
         false

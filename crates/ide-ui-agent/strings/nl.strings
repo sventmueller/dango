@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% context";
 "{} Dateien geändert." = "{} bestanden gewijzigd.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} bestanden hersteld, {} verwijderd.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 bestand hersteld, {} verwijderd.";
 "{} Installationen" = "{} installaties";
 "{} Kommentare sind noch nicht gesendet." = "{} opmerkingen zijn nog niet verstuurd.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Uitvoeren op de server?";
 "Auf dem Server ausführen …" = "Voer uit op server…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} start in een externe werkruimte pas als je toestaat dat er programma’s op de server draaien: agents voeren commando’s uit en lezen de regels van het project.";
+"Noch keine Sitzung" = "Nog geen sessies";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sessies van agents in deze map verschijnen hier.";

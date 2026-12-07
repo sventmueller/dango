@@ -1,8 +1,8 @@
 //! More than one caret: ⌥-click adds one, ⌥-drag selects a column, ⌃⇧↑/↓ add one above or below, ⌘D the next
 //! occurrence of the selection. NSTextView keeps one selection and drops empty ranges from several, so the others
-//! live here, and every edit or move runs once per caret, from the last to the first, as one undoable step; the
-//! document model and the language server see each edit as it is made. Marked text of an input method sits at the
-//! view's caret only and goes in at each once it is typed.
+//! live here, and every edit or move runs once per caret, from the last to the first, as one undoable step, and what
+//! is typed in a row at them is one together; the document model and the language server see each edit as it is
+//! made. Marked text of an input method sits at the view's caret only and goes in at each once it is typed.
 
 use std::ops::Range;
 
@@ -30,6 +30,8 @@ pub(crate) struct Carets {
     selecting: bool,
     /// Set while the marked text is committed at the view's caret alone, before the typed text goes in at each.
     committing: bool,
+    /// Set while what is typed at every caret gathers in one undo group of its own.
+    typing: bool,
 }
 
 fn range_of(r: NSRange) -> Range<usize> {
@@ -58,6 +60,7 @@ pub(crate) fn replaying(view: &EditorTextView) -> bool {
 
 /// Back to one caret.
 pub(crate) fn clear(view: &EditorTextView) {
+    end_typing(view);
     let had = !view.ivars().carets.borrow().extra.is_empty();
     view.ivars().carets.borrow_mut().extra.clear();
     if had {
@@ -210,8 +213,50 @@ pub(crate) fn insert(view: &EditorTextView, text: &AnyObject, replacement: NSRan
         clear(view);
         return false;
     }
+    begin_typing(view);
     at_every_caret(view, |view, _| insert_text(view, text));
     true
+}
+
+/// Keeps what is typed at every caret one undoable step, as typing at one caret is, until the carets go, another
+/// command runs or the view loses the focus: each key would be a step of its own, since the carets' edits lie apart.
+fn begin_typing(view: &EditorTextView) {
+    let Some(undo) = view.undoManager() else { return };
+    if view.ivars().carets.borrow().typing && !undo.groupsByEvent() {
+        // The view's undo closes this group before it takes it back (`window_undo`).
+        if undo.groupingLevel() == 0 {
+            undo.beginUndoGrouping();
+        }
+        return;
+    }
+    view.breakUndoCoalescing();
+    if undo.groupsByEvent() && undo.groupingLevel() == 1 {
+        undo.endUndoGrouping();
+    }
+    if undo.groupingLevel() != 0 {
+        return;
+    }
+    // The group stays at the top level, which undo may close; nested in the run loop's, undo would throw.
+    undo.setGroupsByEvent(false);
+    undo.beginUndoGrouping();
+    view.ivars().carets.borrow_mut().typing = true;
+}
+
+/// Closes the undo group of what was typed at every caret.
+pub(crate) fn end_typing(view: &EditorTextView) {
+    let Ok(mut carets) = view.ivars().carets.try_borrow_mut() else {
+        return;
+    };
+    if !std::mem::take(&mut carets.typing) {
+        return;
+    }
+    drop(carets);
+    if let Some(undo) = view.undoManager() {
+        if undo.groupingLevel() == 1 {
+            undo.endUndoGrouping();
+        }
+        undo.setGroupsByEvent(true);
+    }
 }
 
 /// Selects at every caret what `replacement` takes around the view's caret, in whole characters; whether it holds
@@ -266,6 +311,11 @@ pub(crate) fn command(view: &EditorTextView, command: Sel) -> bool {
         clear(view);
         return false;
     }
+    if name.starts_with("insert") {
+        begin_typing(view);
+    } else {
+        end_typing(view);
+    }
     // SAFETY: The selector is one the keyboard sent this view, which it answers as it did a moment ago.
     at_every_caret(view, |view, _| unsafe { view.doCommandBySelector(command) });
     true
@@ -290,6 +340,7 @@ pub(crate) fn paste(view: &EditorTextView) -> bool {
     expect(unreachable_pub, reason = "the self-test re-exports it")
 )]
 pub fn paste_text(view: &EditorTextView, text: &str) {
+    end_typing(view);
     let pieces = carets::pieces(text, all(view).0.len());
     at_every_caret(view, |view, index| {
         insert_text(view, &ns(pieces.get(index).map_or("", String::as_str)));
@@ -330,6 +381,7 @@ pub(crate) fn cut(view: &EditorTextView) -> bool {
     if !copy(view) {
         return false;
     }
+    end_typing(view);
     at_every_caret(view, |view, _| {
         if view.selectedRange().length > 0 {
             insert_text(view, &ns(""));

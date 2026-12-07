@@ -101,7 +101,7 @@ pub(crate) fn rewind_conversation(tab: &AgentTab, id: u64) {
     {
         return;
     }
-    crate::rewind::cut_conversation(tab, &thread, &entry);
+    crate::rewind::cut_conversation(tab, &thread, &entry, true);
 }
 
 /// Asks Codex or OpenCode to drop the turn `turn` and every later one from its stored thread, then cuts the
@@ -121,7 +121,7 @@ pub(crate) fn revert_in_agent(tab: &AgentTab, turn: &str, id: u64) -> bool {
                     let thread = tab.snapshot();
                     let entry = thread.entries(&Lane::Main).iter().find(|e| e.id.get() == id).cloned();
                     if let Some(entry) = entry {
-                        crate::rewind::cut_conversation(&tab, &thread, &entry);
+                        crate::rewind::cut_conversation(&tab, &thread, &entry, false);
                     }
                 }
                 Err(why) => ide_ui_common::diag::report("rewinding the agent's thread", why.0),
@@ -132,8 +132,9 @@ pub(crate) fn revert_in_agent(tab: &AgentTab, turn: &str, id: u64) -> bool {
     handle.is_some_and(|handle| handle.revert(turn, then))
 }
 
-/// Ends the session and starts it again as a branch before the prompt `entry` of `thread`.
-pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry) {
+/// Ends the session and starts it again as a branch before the prompt `entry` of `thread`; the history keeps the
+/// session as it was when `intact`, which a session the agent reverted is not.
+pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry, intact: bool) {
     let EntryKind::UserMessage(message) = &entry.kind else {
         return;
     };
@@ -144,7 +145,7 @@ pub(crate) fn cut_conversation(tab: &AgentTab, thread: &Thread, entry: &Entry) {
         .unwrap_or_default();
     let rewind = thread.rewind_before(entry.id);
     let kept = kept_before(thread, entry.id);
-    let kept_entry = crate::rewind::keep_in_history(tab, &session);
+    let kept_entry = intact.then(|| crate::rewind::keep_in_history(tab, &session)).flatten();
     let replaying = {
         let mut state = tab.state.borrow_mut();
         let old = state.end();
@@ -212,7 +213,7 @@ pub(crate) fn keep_in_history(tab: &AgentTab, session: &str) -> Option<ide_threa
     let entry = IndexEntry {
         id: id.clone(),
         title: tf("{} · vor dem Zurückspulen", &[&tab.title()]),
-        agent: ide_session::agents::CLAUDE.to_string(),
+        agent: tab.agent.id().to_string(),
         group: None,
         archived: false,
         last_activity: SystemTime::now(),

@@ -288,6 +288,11 @@ impl GitPanel {
         let undo = self.composer().undo();
         if undo.canUndo() {
             undo.undo();
+            // Undone from the link, the text view reports no change of its text, which ⌘Z in the field does.
+            if let Some(ui) = self.ui() {
+                ui.show_placeholder();
+            }
+            self.message_edited();
         }
     }
 

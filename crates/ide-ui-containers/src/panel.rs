@@ -36,6 +36,10 @@ const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
 /// How long changes gather before the panel reads Docker again.
 const SETTLE: Duration = Duration::from_millis(400);
 
+/// How often the panel reads its containers again while it shows: Docker words their state with an age, such as
+/// "Up 5 minutes", that no event updates.
+const AGES: Duration = Duration::from_secs(60);
+
 pub struct PanelIvars {
     id: u64,
     window: WindowId,
@@ -71,6 +75,8 @@ pub struct PanelIvars {
     started: Cell<bool>,
     /// A retry came while the panel was hidden and waits for it to show.
     waiting: Cell<bool>,
+    /// Whether a read of the containers' ages is due after `AGES`.
+    aging: Cell<bool>,
     /// The PATH the self-test gives in place of the login shell's, to a stand-in `docker` or none.
     #[cfg(feature = "selftest")]
     path: RefCell<Option<String>>,
@@ -205,6 +211,7 @@ impl ContainersPanel {
             asked: Cell::new(0),
             started: Cell::new(false),
             waiting: Cell::new(false),
+            aging: Cell::new(false),
             #[cfg(feature = "selftest")]
             path: RefCell::new(None),
         });
@@ -360,6 +367,7 @@ impl ContainersPanel {
                 self.ivars().failures.set(0);
                 if started {
                     self.watch();
+                    self.keep_ages();
                 }
             }
             Reach::NotRunning(_) if started => self.retry_later(),
@@ -419,6 +427,56 @@ impl ContainersPanel {
                 *self.ivars().reach.borrow_mut() = Reach::NotRunning(error.explain());
                 self.retry_later();
             }
+        }
+    }
+
+    /// Reads the containers again after `AGES`, unless such a read is due already.
+    fn keep_ages(&self) {
+        if self.ivars().aging.replace(true) {
+            return;
+        }
+        let id = self.id();
+        main_after(AGES, move || crate::with_panel(id, ContainersPanel::age));
+    }
+
+    /// Reads the containers again while the panel shows and Docker answers, and keeps doing so; a read of everything
+    /// starts it again after Docker stopped answering.
+    pub(crate) fn age(&self) {
+        self.ivars().aging.set(false);
+        if !matches!(*self.ivars().reach.borrow(), Reach::Ready) {
+            return;
+        }
+        if self.shown_now() && !self.waits_for_server() {
+            self.read_containers();
+        }
+        self.keep_ages();
+    }
+
+    /// Lists the containers again on a worker thread, as `docker ps` words them now, unless a read of everything
+    /// comes first.
+    fn read_containers(&self) {
+        let context = self.context();
+        let id = self.id();
+        let asked = self.ivars().asked.get();
+        let source = self.source();
+        let spawned = ide_ui_common::util::spawn("docker-ps", move || {
+            ide_core::priority::set_qos(ide_core::priority::Qos::Utility);
+            let listed = source
+                .place(ENVIRONMENT_WAIT)
+                .run(&ide_docker::list_containers(&context));
+            main_soon(move || {
+                crate::with_panel(id, |panel| {
+                    if let Ok(out) = listed
+                        && panel.ivars().asked.get() == asked
+                    {
+                        panel.ivars().board.borrow_mut().containers = ide_docker::containers(&out);
+                        panel.show();
+                    }
+                });
+            });
+        });
+        if let Err(error) = spawned {
+            ide_ui_common::diag::report("reading Docker's containers", error);
         }
     }
 

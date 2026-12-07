@@ -14,7 +14,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBox, NSButton, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton, NSStackView,
+    NSButton, NSLayoutConstraintOrientation, NSMenuItem, NSPopUpButton, NSStackView,
     NSStackViewVisibilityPriorityDetachOnlyIfNecessary, NSStackViewVisibilityPriorityMustHold, NSTextField, NSView,
 };
 use objc2_foundation::{NSObjectProtocol, NSPoint, NSRect, NSSize};
@@ -25,6 +25,7 @@ use crate::host::{SpecAction, host};
 use crate::model::detail::{AcceptBlock, Command, Detail};
 use crate::ui;
 use ide_ui_common::style::space;
+use request::{RequestUi, request_card, show_request};
 
 /// How wide the tab's text wraps before the tab knows its width.
 const WIDTH: f64 = 640.0;
@@ -53,6 +54,8 @@ pub(crate) struct OrderIvars {
     stale: Cell<bool>,
     /// The timeline's labels, whose ages move on without the rest of the tab.
     ages: RefCell<Vec<Retained<NSTextField>>>,
+    /// Whether the tab reads the order again once the timeline's age reads differently.
+    ageing: Cell<bool>,
     /// The sections the user turned down for G2.
     rejected: RefCell<BTreeSet<HunkId>>,
     /// The files the user looked through in the review (E224).
@@ -114,6 +117,16 @@ define_class!(
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             guarded((), || self.width_changed(size.width));
+        }
+
+        #[unsafe(method(ideFactoryOrderAged))]
+        fn aged(&self) {
+            guarded((), || {
+                self.ivars().ageing.set(false);
+                if ui::on_screen(self) {
+                    self.reload();
+                }
+            });
         }
 
         #[unsafe(method(ideFactoryAnswer:))]
@@ -210,6 +223,7 @@ impl OrderTab {
             shown: Cell::new(false),
             stale: Cell::new(false),
             ages: RefCell::new(Vec::new()),
+            ageing: Cell::new(false),
             rejected: RefCell::new(BTreeSet::new()),
             viewed: RefCell::new(BTreeSet::new()),
             review: OnceCell::new(),
@@ -359,15 +373,48 @@ impl OrderTab {
         }
     }
 
-    /// Reads the order again if a reload came while the tab was out of view and it is in view now.
+    /// Reads the order again if it is in view now and a reload came while it was out of view, or its ages stopped.
     pub(crate) fn catch_up(&self) {
-        if self.ivars().stale.get() && ui::on_screen(self) {
+        if (self.ivars().stale.get() || !self.ivars().ageing.get()) && ui::on_screen(self) {
             self.reload();
         }
     }
 
     /// Shows the detail read last: built anew if it changed, else only the timeline's ages move on.
     fn show_detail(&self) {
+        self.show_read();
+        self.keep_ageing();
+    }
+
+    /// Reads the order again when the timeline's age next reads differently, while the tab is in view; the factory's
+    /// own steps, which read it too, stop once no order runs.
+    fn keep_ageing(&self) {
+        if self.ivars().ageing.get() || !ui::on_screen(self) {
+            return;
+        }
+        let next = self.detail().and_then(|detail| {
+            detail
+                .timeline()
+                .iter()
+                .filter(|stage| stage.passage() == crate::model::detail::Passage::Current)
+                .filter_map(|stage| stage.age_moves_in())
+                .min()
+        });
+        let Some(next) = next else { return };
+        self.ivars().ageing.set(true);
+        let object: &objc2::runtime::NSObject = self;
+        // SAFETY: `ideFactoryOrderAged` takes no argument; the run loop retains the tab until the call.
+        unsafe {
+            objc2_foundation::NSObjectNSDelayedPerforming::performSelector_withObject_afterDelay(
+                object,
+                sel!(ideFactoryOrderAged),
+                None,
+                next.as_secs_f64(),
+            );
+        }
+    }
+
+    fn show_read(&self) {
         let detail = self.detail();
         if !self.ivars().shown.replace(true) {
             self.show(detail.as_ref());
@@ -613,99 +660,6 @@ fn tooltip(command: Command) -> Option<&'static str> {
     }
 }
 
-/// The card of a request that waits for the user: what it asks, the field of the answer for a question, "Erlauben"
-/// and "Ablehnen" for a permission (E221).
-struct RequestUi {
-    card: Retained<NSBox>,
-    /// What to do, or where to read the request when the log does not hold its text.
-    note: Retained<NSTextField>,
-    question: Retained<NSTextField>,
-    /// What the tool would run on, left to right (E3).
-    command: Retained<NSTextField>,
-    answer_line: Retained<NSStackView>,
-    answer: Retained<NSTextField>,
-    permission: Retained<NSStackView>,
-}
-
-fn request_card(mtm: MainThreadMarker, me: &AnyObject) -> RequestUi {
-    let card = NSBox::new(mtm);
-    let column = ui::column(mtm, space::S);
-    let question = ui::text(mtm, "", WIDTH);
-    let command = ui::code(mtm, "", WIDTH);
-    for label in [&question, &command] {
-        label.setSelectable(true);
-    }
-    let note = ui::note(mtm, "", WIDTH);
-    let answer = crate::actions::line_field(mtm, "", t("Antwort"));
-    answer
-        .widthAnchor()
-        .constraintGreaterThanOrEqualToConstant(160.0)
-        .setActive(true);
-    answer.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
-    let send = ui::button(mtm, t("Antwort senden"), me, sel!(ideFactoryAnswer:), 0);
-    let answer_line = ui::row(mtm, space::M);
-    answer_line.addArrangedSubview(&answer);
-    answer_line.addArrangedSubview(&send);
-    let permission = ui::row(mtm, space::M);
-    permission.addArrangedSubview(&ui::button(mtm, t("Erlauben"), me, sel!(ideFactoryAllow:), 0));
-    permission.addArrangedSubview(&ui::button(mtm, t("Ablehnen"), me, sel!(ideFactoryRefuse:), 0));
-    for view in [&*question as &NSView, &command, &note, &answer_line, &permission] {
-        column.addArrangedSubview(view);
-    }
-    card.setContentView(Some(&column));
-    card.setHidden(true);
-    RequestUi {
-        card,
-        note,
-        question,
-        command,
-        answer_line,
-        answer,
-        permission,
-    }
-}
-
-/// Shows what the request of `detail` asks, or hides the card when none waits.
-fn show_request(request: &RequestUi, detail: &Detail) {
-    let Some(asked) = detail.asked().filter(|_| detail.request().is_some()) else {
-        request.card.setHidden(true);
-        return;
-    };
-    request.card.setHidden(false);
-    let known = !asked.text.is_empty();
-    let (title, note) = match (&asked.tool, known) {
-        (Some(tool), _) => (
-            tf("Freigabe: {}", &[tool]),
-            t(
-                "Der Agent möchte das außerhalb der Grenzen des Auftrags ausführen. „Ablehnen“ sagt ihm, dass er ohne auskommen muss.",
-            ),
-        ),
-        (None, true) => (
-            t("Rückfrage des Agenten").to_string(),
-            t("Der Auftrag wartet, bis du antwortest."),
-        ),
-        (None, false) => (
-            t("Anfrage des Agenten").to_string(),
-            t(
-                "Der Auftrag wartet auf deine Antwort oder Freigabe. Frage und Befehl stehen in der Sitzung des Agenten.",
-            ),
-        ),
-    };
-    request.card.setTitle(&ns(&title));
-    request.note.setStringValue(&ns(note));
-    let permission = asked.tool.is_some();
-    request
-        .question
-        .setStringValue(&ns(if permission { "" } else { &asked.text }));
-    request.question.setHidden(permission || !known);
-    request
-        .command
-        .setStringValue(&ns(if permission { &asked.text } else { "" }));
-    request.command.setHidden(!permission || !known);
-    request.answer_line.setHidden(permission);
-    request.permission.setHidden(!permission && known);
-}
-
 /// "Weitere Befehle": a pull-down with every command in the order of [`Command::ALL`], the item per command beside.
 fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>, Vec<Retained<NSMenuItem>>) {
     let more = NSPopUpButton::initWithFrame_pullsDown(
@@ -763,6 +717,7 @@ pub(crate) fn for_root(state: &crate::host::State, root: &std::path::Path) -> Ve
         .collect()
 }
 
+mod request;
 mod review;
 #[cfg(feature = "selftest")]
 mod selftest_probe;

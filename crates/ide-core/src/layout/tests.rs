@@ -121,7 +121,7 @@ fn a_stored_layout_of_version_four_is_written_again_byte_for_byte() {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, STORED).unwrap();
     let layout = load_from(file.clone()).expect("the fixture reads");
-    assert_eq!(layout.document_count(), 10);
+    assert_eq!(layout.document_count(), 12);
     let kinds: Vec<&str> = layout
         .tabs
         .iter()
@@ -140,7 +140,9 @@ fn a_stored_layout_of_version_four_is_written_again_byte_for_byte() {
             "agent",
             "debug",
             "cli",
-            "cli"
+            "cli",
+            "document",
+            "drawing"
         ]
     );
     save_to(file.clone(), &layout).unwrap();

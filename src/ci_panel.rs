@@ -86,8 +86,8 @@ pub(crate) fn shown(controller: &WindowController) {
 }
 
 /// Something changed below `root`; the panel reads again when HEAD moved.
-pub(crate) fn changed(root: &Path) {
-    ide_ui_ci::changed(crate::context::app().ci(), root);
+pub(crate) fn changed(cx: &AppContext, root: &Path) {
+    ide_ui_ci::changed(cx.ci(), root);
 }
 
 /// The window of `controller` closes: a login it waits for stops and lets the callback port go, and its panel goes.

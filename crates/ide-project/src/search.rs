@@ -1,5 +1,5 @@
-//! Project search with ripgrep's matcher and searcher, over the files the ignore rules leave, on several threads, with
-//! results handed over file by file as they are found.
+//! Project search with ripgrep's matcher and searcher, over the files the ignore rules leave and those git tracks
+//! although its own rules cover them, on several threads, with results handed over file by file as they are found.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -14,7 +14,7 @@ use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::overrides::{Override, OverrideBuilder};
-use ignore::{DirEntry, WalkState};
+use ignore::{DirEntry, IncrementalIgnore, WalkState};
 
 use crate::{Cancel, rules, text};
 
@@ -45,7 +45,7 @@ pub struct SearchOptions {
     /// Whether a match must start and end at a word boundary.
     pub(crate) whole_word: bool,
     /// Globs in `.gitignore` syntax of the files to search, such as `*.rs` or `src`; empty for all. A file one of them
-    /// names is searched even if an ignore file hides it, unless it lies in an ignored folder.
+    /// names is searched even if an ignore file hides it, unless it lies in an ignored folder and git does not track it.
     pub include: Vec<String>,
     /// Globs in `.gitignore` syntax of files and folders to leave out.
     pub(crate) exclude: Vec<String>,
@@ -193,10 +193,12 @@ pub fn search_with(
             ..Summary::default()
         });
     }
+    let overrides = build_overrides(&root, options)?;
     let mut walker = rules::walker(&root, &root, !options.include_ignored);
     walker
-        .overrides(build_overrides(&root, options)?)
+        .overrides(overrides.clone())
         .max_filesize(Some(options.max_file_size));
+    let tracked_root = (!options.include_ignored).then_some(root.as_path());
     let stop = Cancel::new();
     let binary = AtomicUsize::new(0);
     let mut summary = Summary::default();
@@ -214,12 +216,16 @@ pub fn search_with(
         scope.spawn(move || {
             walk.run(|| {
                 let sender = sender.clone();
-                let mut searcher = SearcherBuilder::new()
-                    .binary_detection(BinaryDetection::quit(0))
-                    .line_number(true)
-                    .build();
+                let mut searcher = searcher();
                 Box::new(move |entry| context.visit(entry, &mut searcher, &sender))
             });
+            let hidden = tracked_root.map(|root| tracked_but_hidden(root, &overrides, options.max_file_size));
+            let mut searcher = searcher();
+            for path in hidden.unwrap_or_default() {
+                if matches!(context.visit_path(path, &mut searcher, &sender), WalkState::Quit) {
+                    break;
+                }
+            }
         });
         for mut found in &results {
             let left = options.max_results - summary.matches;
@@ -264,6 +270,18 @@ impl Context<'_> {
         if !self.searchable(&entry) {
             return WalkState::Continue;
         }
+        self.visit_path(entry.into_path(), searcher, sender)
+    }
+
+    fn visit_path(
+        &self,
+        path: PathBuf,
+        searcher: &mut Searcher,
+        sender: &std::sync::mpsc::SyncSender<FileResult>,
+    ) -> WalkState {
+        if self.cancel.is_cancelled() || self.stop.is_cancelled() {
+            return WalkState::Quit;
+        }
         let mut collector = Collector {
             matcher: self.matcher,
             lines: Vec::new(),
@@ -274,9 +292,9 @@ impl Context<'_> {
             stop: self.stop,
         };
         // A file that vanished or cannot be read is left out like ripgrep does, without failing the search.
-        let _ = match self.buffers.get(entry.path()) {
+        let _ = match self.buffers.get(&path) {
             Some(text) => searcher.search_slice(self.matcher, text.as_bytes(), &mut collector),
-            None => searcher.search_path(self.matcher, entry.path(), &mut collector),
+            None => searcher.search_path(self.matcher, &path, &mut collector),
         };
         if collector.binary {
             self.binary.fetch_add(1, Ordering::Relaxed);
@@ -286,7 +304,7 @@ impl Context<'_> {
             return WalkState::Continue;
         }
         let found = FileResult {
-            path: entry.into_path(),
+            path,
             lines: collector.lines,
         };
         match sender.send(found) {
@@ -357,6 +375,57 @@ pub(crate) fn build_matcher(options: &SearchOptions) -> Result<RegexMatcher, Sea
         .line_terminator(Some(b'\n'))
         .build(&options.pattern)
         .map_err(|e| SearchError::Pattern(e.to_string()))
+}
+
+fn searcher() -> Searcher {
+    SearcherBuilder::new()
+        .binary_detection(BinaryDetection::quit(0))
+        .line_number(true)
+        .build()
+}
+
+/// The files below `root` git tracks that git's own rules keep from the walk, which the search takes too, as git
+/// ignores no tracked file and quick open lists them; what the search's globs or an `.ignore` file leave out stays out.
+fn tracked_but_hidden(root: &Path, overrides: &Override, max_file_size: u64) -> Vec<PathBuf> {
+    let tracked = crate::tracked::files(root);
+    if tracked.is_empty() {
+        return Vec::new();
+    }
+    let mut rules = Rules {
+        all: rules::matcher(root),
+        ignore_files: rules::ignore_file_matcher(root),
+    };
+    tracked
+        .iter()
+        .map(Path::new)
+        .filter(|path| !rules::in_git_dir(path) && hidden_by_git(path, overrides, &mut rules))
+        .map(|path| root.join(path))
+        .filter(|path| fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= max_file_size))
+        .collect()
+}
+
+struct Rules {
+    all: IncrementalIgnore,
+    ignore_files: IncrementalIgnore,
+}
+
+/// Whether the walk leaves out `path`, relative to the root, for a rule of git's at it or a folder above it, and not
+/// for the search's globs or an `.ignore` file.
+fn hidden_by_git(path: &Path, overrides: &Override, rules: &mut Rules) -> bool {
+    let mut levels: Vec<&Path> = path.ancestors().filter(|level| !level.as_os_str().is_empty()).collect();
+    levels.reverse();
+    let mut hidden = false;
+    for level in levels {
+        let is_dir = level != path;
+        // The search's globs decide before the ignore files, as in the walk.
+        match overrides.matched(level, is_dir) {
+            found if found.is_ignore() => return false,
+            found if found.is_whitelist() => {}
+            _ if rules.ignore_files.matched(level, is_dir).is_ignore() => return false,
+            _ => hidden |= rules.all.matched(level, is_dir).is_ignore(),
+        }
+    }
+    hidden
 }
 
 fn build_overrides(root: &Path, options: &SearchOptions) -> Result<Override, SearchError> {
@@ -631,5 +700,48 @@ mod tests {
         );
         assert!(!indented.preview.cut_before);
         assert_eq!(lines["a.md"].preview.text, "needle in docs");
+    }
+
+    #[test]
+    fn a_tracked_file_the_rules_cover_is_searched_once_unless_the_globs_leave_it_out() {
+        let root = scratch("search-tracked");
+        let git = |args: &[&str]| crate::testing::git(&root, args);
+        write(&root, ".gitignore", "/docs/\n*.log\n");
+        write(&root, ".ignore", "vendor/\n");
+        for file in [
+            "src/main.rs",
+            "docs/plan.md",
+            "docs/local.md",
+            "kept.log",
+            "vendor/lib.rs",
+        ] {
+            write(&root, file, "needle\n");
+        }
+        git(&["init", "-q"]);
+        git(&["add", ".gitignore", "src/main.rs", "vendor/lib.rs"]);
+        git(&["add", "-f", "docs/plan.md", "kept.log"]);
+        let with = |change: fn(&mut SearchOptions)| {
+            let mut options = SearchOptions::new("needle");
+            change(&mut options);
+            run(&root, &options).0.into_keys().collect::<Vec<_>>()
+        };
+        assert_eq!(
+            with(|_| {}),
+            ["docs/plan.md", "kept.log", "src/main.rs"],
+            "an untracked file the rules cover stays out, and a tracked one an `.ignore` file covers"
+        );
+        assert_eq!(with(|o| o.include = vec!["*.md".into()]), ["docs/plan.md"]);
+        assert_eq!(with(|o| o.exclude = vec!["docs".into()]), ["kept.log", "src/main.rs"]);
+        assert_eq!(
+            with(|o| o.include_ignored = true),
+            [
+                "docs/local.md",
+                "docs/plan.md",
+                "kept.log",
+                "src/main.rs",
+                "vendor/lib.rs"
+            ],
+            "with the ignored files each is found once"
+        );
     }
 }

@@ -10,8 +10,9 @@ use crate::types::{Capabilities, ExceptionFilter};
 /// The filter that stops where a Rust program panics; CodeLLDB offers it under this id.
 pub(crate) const RUST_PANIC: &str = "rust_panic";
 
-/// The function of the Rust standard library every panic passes once its message is written.
-const PANIC_FUNCTION: &str = "rust_panic";
+/// The function of the Rust standard library every panic passes once its message is written, under both of its names:
+/// newer toolchains put it in the `__rustc` namespace, where LLDB no longer finds it by the short name.
+const PANIC_FUNCTIONS: [&str; 2] = ["rust_panic", "__rustc::rust_panic"];
 
 /// The languages a project is written in, as far as the files at its root tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +108,7 @@ pub(crate) fn split(filters: &[String], caps: &Capabilities) -> (Vec<String>, Ve
         .filter(|f| !(by_function && *f == RUST_PANIC))
         .cloned()
         .collect();
-    (filters, if panic { vec![PANIC_FUNCTION] } else { Vec::new() })
+    (filters, if panic { PANIC_FUNCTIONS.to_vec() } else { Vec::new() })
 }
 
 #[cfg(test)]
@@ -194,7 +195,7 @@ mod tests {
         let wanted = vec![RUST_PANIC.to_string(), "cpp_throw".to_string()];
         assert_eq!(
             split(&wanted, &lldb_dap()),
-            (vec!["cpp_throw".to_string()], vec![PANIC_FUNCTION])
+            (vec!["cpp_throw".to_string()], vec!["rust_panic", "__rustc::rust_panic"])
         );
         assert_eq!(split(&["cpp_throw".into()], &lldb_dap()).1, Vec::<&str>::new());
         let no_functions = Capabilities {

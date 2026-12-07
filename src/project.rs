@@ -28,7 +28,8 @@ pub(crate) type CopyHook = ide_ui_remote::WatcherHook;
 impl Project {
     /// Starts reading the top of `root` and watching it; folders read reach `crate::window::tree_listed`, changed
     /// folders the tree, the open editors and the project search, changed files `ide_ui_lsp::files_changed`, every
-    /// change `ide_ui_git::changed` and `crate::ci_panel::changed`, and a change in `.git` the editors' change marks,
+    /// change `ide_ui_git::changed` and `crate::ci_panel::changed`, a changed `.vscode/launch.json` the debugger's
+    /// configurations, and a change in `.git` the editors' change marks,
     /// all on the main thread; a missed change reaches the language servers too. In a remote workspace `copy` hears
     /// of changed files, so that what someone else changed in the copy is set right.
     pub(crate) fn open(root: &Path, copy: Option<CopyHook>) -> std::io::Result<Project> {
@@ -116,9 +117,17 @@ fn hearing(
             });
         }
         let root = window_root.clone();
+        let launch = match &event {
+            WatchEvent::Changed(changes) => changes.files.contains_key(&root.join(".vscode/launch.json")),
+            WatchEvent::Rescan(_) => true,
+        };
         main_soon(move || {
             ide_ui_git::changed(&root);
-            crate::ci_panel::changed(&root);
+            let cx = crate::context::app();
+            crate::ci_panel::changed(&cx, &root);
+            if launch {
+                crate::debug::launch_changed(&cx, &root);
+            }
         });
         let (git, files) = match &event {
             WatchEvent::Changed(changes) => (

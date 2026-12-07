@@ -195,7 +195,7 @@ fn drawn(root: &Path, then: impl FnOnce() + 'static) {
 }
 
 /// A tab moved to a window of its own keeps the sidebar's picture while the other window has the sidebar, gets the
-/// sidebar back in front, and joins again with "Merge All Windows".
+/// sidebar back in front, and joins again with "Alle Fenster zusammenführen".
 fn dragged_out(controller: &WindowController, root: &Path) {
     let c = tab_of(controller, root, "c.rs");
     select(controller, c);
@@ -220,10 +220,10 @@ fn dragged_out(controller: &WindowController, root: &Path) {
         apart_ok && sidebar_in_front(controller) && controller.tab_windows().len() == 4,
         format!("alone {alone}, pictures {pictures:?}, {}", shown(controller)),
     );
-    window.mergeAllWindows(None);
+    crate::window::merge_all_windows(controller);
     let grouped = window.tabbedWindows().map_or(0, |tabbed| tabbed.count());
     check(
-        "\"Merge All Windows\" brings it back into the tab bar",
+        "\"Alle Fenster zusammenführen\" brings it back into the tab bar",
         grouped == 4,
         format!("{grouped} in the group"),
     );

@@ -83,6 +83,12 @@ pub(crate) fn formats(view: &dyn Editor) -> bool {
     run_for(view).is_some()
 }
 
+/// Whether formatting may change `file` beside a running server: the server formats documents, or Prettier formats
+/// files of its kind, as far as a menu can tell without reading the project's configuration from the disk.
+pub(crate) fn may_format(server_formats: bool, file: Option<&Path>) -> bool {
+    server_formats || file.is_some_and(prettier::knows)
+}
+
 /// Formats `view` with Prettier and calls `then` afterwards, also when it failed, took too long or the text changed
 /// meanwhile; `false` when Prettier does not format this document, and `then` was not called.
 pub(crate) fn format(state: &LspState, view: &dyn Editor, then: Option<Then>) -> Result<(), Option<Then>> {
@@ -169,7 +175,7 @@ fn finished(state: &LspState, serial: EditorSerial, id: u64, revision: Revision,
     match outcome {
         Outcome::Formatted(text) if view.document().revision() == revision => {
             if text != view.document().text().to_string() {
-                let changes = view.document_mut().replace_all(&text);
+                let changes = view.document_mut().reformat(&text);
                 match changes {
                     Ok(changes) => view.apply_model_changes(&changes),
                     Err(error) => ide_ui_common::diag::report("applying Prettier's formatting", error),
@@ -183,5 +189,18 @@ fn finished(state: &LspState, serial: EditorSerial, id: u64, revision: Revision,
     }
     if let Some(then) = then {
         then(&*view);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatting_is_offered_where_the_server_formats_or_prettier_knows_the_kind_of_file() {
+        assert!(!may_format(false, Some(Path::new("/p/main.py"))));
+        assert!(may_format(true, Some(Path::new("/p/main.py"))));
+        assert!(may_format(false, Some(Path::new("/p/app.ts"))));
+        assert!(!may_format(false, None));
     }
 }

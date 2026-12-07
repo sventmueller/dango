@@ -124,21 +124,43 @@ fn ask(view: &dyn Editor, index: usize) {
         state.hover.asked += 1;
         (state.serial, state.hover.asked)
     };
+    let problems: Vec<String> = view
+        .lsp()
+        .borrow()
+        .marks
+        .iter()
+        .filter(|m| m.range.contains(&index) || m.range.start == index)
+        .map(|m| m.message.clone())
+        .collect();
     let _ = server.hover(&uri, position, move |answer| {
-        let Ok(Some(hover)) = answer else { return };
+        let hover = answer.ok().flatten();
         main_soon(move || {
             let Some(view) = editor::find_editor(serial) else {
                 return;
             };
-            if view.lsp().borrow().hover.asked != asked || hover.markdown.trim().is_empty() {
+            let said = hover.as_ref().map_or("", |h| h.markdown.as_str());
+            let Some(markdown) = joined(&problems, said) else {
+                return;
+            };
+            if view.lsp().borrow().hover.asked != asked {
                 return;
             }
             let range = hover
-                .range
+                .and_then(|h| h.range)
                 .map_or(index..index + 1, |r| text::range(view.document().text(), r));
-            show(&*view, range, &hover.markdown);
+            show(&*view, range, &markdown);
         });
     });
+}
+
+/// The messages of the problems at a place above what the server says about it; `None` when both are empty.
+fn joined(problems: &[String], said: &str) -> Option<String> {
+    let said = said.trim();
+    let mut parts: Vec<&str> = problems.iter().map(String::as_str).collect();
+    if !said.is_empty() {
+        parts.push(said);
+    }
+    (!parts.is_empty()).then(|| parts.join("\n\n---\n\n"))
 }
 
 /// Shows `markdown` in a popover at `range`.
@@ -157,7 +179,13 @@ pub fn show(view: &dyn Editor, range: Range<usize>, markdown: &str) {
     popover.setAnimates(false);
     popover.setContentViewController(Some(&controller));
     popover.setContentSize(size);
-    popover.showRelativeToRect_ofView_preferredEdge(rect, view, NSRectEdge::MaxY);
+    // A transient popover swallows a click inside the rectangle it is shown for, so it hangs from the text's lower
+    // edge only and a click on the text still moves the cursor there.
+    let edge = NSRect::new(
+        NSPoint::new(rect.origin.x, rect.origin.y + rect.size.height - 1.0),
+        NSSize::new(rect.size.width, 1.0),
+    );
+    popover.showRelativeToRect_ofView_preferredEdge(edge, view, NSRectEdge::MaxY);
     let mut state = view.lsp().borrow_mut();
     state.hover.popover = Some(popover);
     state.hover.about = Some(rect);
@@ -217,3 +245,20 @@ pub fn dismiss(view: &dyn Editor) {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+#[cfg(test)]
+mod tests {
+    use super::joined;
+
+    #[test]
+    fn a_problem_shows_above_what_the_server_says() {
+        let problem = vec!["Type 'string' is not assignable to type 'number'.".to_string()];
+        assert_eq!(
+            joined(&problem, "```ts\nconst bad: number\n```\n").as_deref(),
+            Some("Type 'string' is not assignable to type 'number'.\n\n---\n\n```ts\nconst bad: number\n```")
+        );
+        assert_eq!(joined(&problem, " ").as_deref(), Some(problem[0].as_str()));
+        assert_eq!(joined(&[], "x").as_deref(), Some("x"));
+        assert_eq!(joined(&[], "\n"), None);
+    }
+}

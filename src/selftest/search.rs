@@ -215,6 +215,14 @@ fn chevrons_line_up(root: &Path) {
 }
 
 fn closed_folder_chevron(outline: &objc2_app_kit::NSOutlineView, page: &objc2_app_kit::NSView) -> Option<f64> {
+    let image = closed_folder_image(outline)?;
+    ink_start(&image, page)
+}
+
+/// The image view that shows the chevron of the first closed folder of the folder tree `outline`.
+pub(super) fn closed_folder_image(
+    outline: &objc2_app_kit::NSOutlineView,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSImageView>> {
     (0..outline.numberOfRows()).find_map(|row| {
         let item = outline.itemAtRow(row)?;
         // SAFETY: The item belongs to the outline, which asks its own data source.
@@ -227,8 +235,7 @@ fn closed_folder_chevron(outline: &objc2_app_kit::NSOutlineView, page: &objc2_ap
             .downcast::<objc2_app_kit::NSTableCellView>()
             .ok()?;
         // SAFETY: The cell is one of the folder tree's, which set an image view on it.
-        let image = unsafe { cell.imageView() }?;
-        ink_start(&image, page)
+        unsafe { cell.imageView() }
     })
 }
 

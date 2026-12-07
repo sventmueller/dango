@@ -137,19 +137,20 @@ pub(crate) fn keep_copies(cx: &State) {
 }
 
 fn unsaved_may_go(cx: &State, mtm: MainThreadMarker, again: &Again) -> Answer {
-    let count = unsaved(cx).len();
-    if count == 0 {
-        return Answer::Yes;
-    }
-    let response = Alert::new(
-        mtm,
-        &tf("{} Dateien haben ungesicherte Änderungen.", &[&count.to_string()]),
-    )
-    .informative(t("Ohne Sichern gehen deine Änderungen verloren."))
-    .button(t("Alle sichern"), Role::Plain)
-    .button(t("Nicht sichern"), Role::Plain)
-    .button(t("Abbrechen"), Role::Plain)
-    .run_modal();
+    let (message, save) = match unsaved(cx).as_slice() {
+        [] => return Answer::Yes,
+        [one] => (tf("„{}“ hat ungesicherte Änderungen.", &[&name_of(one)]), t("Sichern")),
+        many => (
+            tf("{} Dateien haben ungesicherte Änderungen.", &[&many.len().to_string()]),
+            t("Alle sichern"),
+        ),
+    };
+    let response = Alert::new(mtm, &message)
+        .informative(t("Ohne Sichern gehen deine Änderungen verloren."))
+        .button(save, Role::Plain)
+        .button(t("Nicht sichern"), Role::Plain)
+        .button(t("Abbrechen"), Role::Plain)
+        .run_modal();
     if response == NSAlertFirstButtonReturn {
         save_each(unsaved(cx), Rc::clone(again))
     } else if response == NSAlertSecondButtonReturn {
@@ -168,12 +169,14 @@ pub(crate) fn unsaved_in(cx: &State, workspace: &Workspace) -> Vec<String> {
     editors_in(cx, workspace)
         .into_iter()
         .filter(|view| view.document().is_dirty() || conflict::is_gone(view))
-        .map(|view| {
-            view.document()
-                .path()
-                .map_or_else(|| t("Ohne Titel").to_string(), display_name)
-        })
+        .map(|view| name_of(&view))
         .collect()
+}
+
+fn name_of(view: &EditorTextView) -> String {
+    view.document()
+        .path()
+        .map_or_else(|| t("Ohne Titel").to_string(), display_name)
 }
 
 /// Gives up the changes in the editors of `workspace`'s window and their crash copies, as "Nicht sichern" does.

@@ -565,6 +565,7 @@
 "{} % Kontext" = "บริบท {}%";
 "{} Dateien geändert." = "เปลี่ยนแปลงไฟล์ {} รายการ";
 "{} Dateien wiederhergestellt, {} entfernt." = "กู้คืนไฟล์ {} รายการ เอาออก {} รายการ";
+"Eine Datei wiederhergestellt, {} entfernt." = "กู้คืนไฟล์ 1 รายการ เอาออก {} รายการ";
 "{} Installationen" = "ติดตั้ง {} ครั้ง";
 "{} Kommentare sind noch nicht gesendet." = "มีความคิดเห็น {} รายการที่ยังไม่ได้ส่ง";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "เรียกใช้บนเซิร์ฟเวอร์ไหม";
 "Auf dem Server ausführen …" = "เรียกใช้บนเซิร์ฟเวอร์…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} จะเริ่มทำงานในพื้นที่ทำงานระยะไกลหลังจากที่คุณอนุญาตให้เรียกใช้โปรแกรมบนเซิร์ฟเวอร์เท่านั้น: เอเจนต์จะเรียกใช้คำสั่งและอ่านกฎของโปรเจ็กต์";
+"Noch keine Sitzung" = "ยังไม่มีเซสชัน";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "เซสชันของเอเจนต์ในโฟลเดอร์นี้จะแสดงที่นี่";

@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% συμφραζομένων";
 "{} Dateien geändert." = "Άλλαξαν {} αρχεία.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Επαναφέρθηκαν {} αρχεία, αφαιρέθηκαν {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Επαναφέρθηκε 1 αρχείο, αφαιρέθηκαν {}.";
 "{} Installationen" = "{} εγκαταστάσεις";
 "{} Kommentare sind noch nicht gesendet." = "{} σχόλια δεν έχουν σταλεί ακόμη.";
 "{} M" = "{} εκ.";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Εκτέλεση στον διακομιστή;";
 "Auf dem Server ausführen …" = "Εκτέλεση στον διακομιστή…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "Το {} ξεκινά σε απομακρυσμένο χώρο εργασίας μόνο αφού επιτρέψετε την εκτέλεση προγραμμάτων στον διακομιστή: οι πράκτορες εκτελούν εντολές και διαβάζουν τους κανόνες του έργου.";
+"Noch keine Sitzung" = "Δεν υπάρχει ακόμη συνεδρία";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Οι συνεδρίες των πρακτόρων σε αυτόν τον φάκελο εμφανίζονται εδώ.";

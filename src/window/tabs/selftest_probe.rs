@@ -22,6 +22,15 @@ impl TabWindow {
         &self.format_bar
     }
 
+    /// The frame of the format bar that shows in window coordinates: the tab's own over all panes, else the first
+    /// pane's.
+    pub(crate) fn format_bar_frame(&self) -> Option<NSRect> {
+        let view = &self.format_bar.view;
+        (!view.isHidden() && view.window().is_some())
+            .then(|| view.convertRect_toView(view.bounds(), None))
+            .or_else(|| self.panes.format_bar_frames().into_iter().next())
+    }
+
     /// The share of the first of two parts side by side.
     pub(crate) fn share(&self) -> Option<f64> {
         self.panes.first_share()

@@ -1,12 +1,14 @@
 //! The folder a file list shows: the tree, read one folder at a time on the disk lane, and the watcher that keeps it
 //! current as long as the folder exists.
 
+use std::collections::HashMap;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use ide_core::LockIgnoringPoison;
 use ide_core::main_thread::main_soon;
-use ide_project::{Entry, Tree, TreeOptions, WatchEvent, Watcher};
+use ide_project::{Entry, RescanReason, Tree, TreeOptions, WatchEvent, Watcher};
 
 /// A folder of the tree with its entries as last read, `None` once the tree no longer follows it.
 pub type Listing = (PathBuf, Option<Arc<[Entry]>>);
@@ -21,6 +23,8 @@ pub struct Folder {
     tree: Arc<Mutex<Tree>>,
     show: Show,
     watcher: Option<Watcher>,
+    /// Why the folders that were opened last could not be read, until someone asks.
+    refused: Arc<Mutex<HashMap<PathBuf, io::ErrorKind>>>,
 }
 
 impl Folder {
@@ -47,6 +51,7 @@ impl Folder {
             tree,
             show,
             watcher,
+            refused: Arc::default(),
         };
         folder.expand(&folder.root);
         Ok(folder)
@@ -62,14 +67,25 @@ impl Folder {
         &self.root
     }
 
-    /// Reads the folder `dir` unless the tree holds it, and shows its entries.
+    /// Reads the folder `dir` unless the tree holds it, and shows its entries; one that cannot be read lists as none,
+    /// and [`Folder::take_refusal`] says why.
     pub fn expand(&self, dir: &Path) {
         let dir = dir.to_path_buf();
+        let refused = self.refused.clone();
         self.on_disk(move |tree| {
-            // A folder that cannot be read lists as none.
-            let _ = tree.expand(&dir);
+            let failed = tree.expand(&dir).err().map(|error| error.kind());
+            let mut refused = refused.lock_ignoring_poison();
+            match failed {
+                Some(kind) => refused.insert(dir.clone(), kind),
+                None => refused.remove(&dir),
+            };
             vec![dir]
         });
+    }
+
+    /// Why the folder `dir` could not be read when it was last opened, once.
+    pub fn take_refusal(&self, dir: &Path) -> Option<io::ErrorKind> {
+        self.refused.lock_ignoring_poison().remove(dir)
     }
 
     /// Forgets `dir` and every folder below it, after what was asked before.
@@ -84,6 +100,13 @@ impl Folder {
     /// Lists with `options` from now on, and shows the folders that changed.
     pub fn set_options(&self, options: TreeOptions) {
         self.on_disk(move |tree| tree.set_options(options));
+    }
+
+    /// Reads every open folder again once the root, which was gone, is back, as its watcher does not report that; else
+    /// shows the root as still gone.
+    pub fn recheck_root(&self) {
+        let root = self.root.clone();
+        self.on_disk(move |tree| recheck(tree, root));
     }
 
     /// Runs `work` with the tree on the disk lane and shows the folders it names, as they are then.
@@ -126,11 +149,88 @@ impl Follower {
     }
 }
 
+/// The folders to show once more after a look whether `root`, which was gone, is back.
+fn recheck(tree: &mut Tree, root: PathBuf) -> Vec<PathBuf> {
+    if !root.is_dir() {
+        return vec![root];
+    }
+    // The tree dropped the root when it could not read it; the folders that were open may still hold entries.
+    let _ = tree.expand(&root);
+    let mut dirs = tree.apply(&WatchEvent::Rescan(RescanReason::Dropped));
+    if !dirs.contains(&root) {
+        dirs.push(root);
+    }
+    dirs
+}
+
 fn listings(tree: &Tree, dirs: Vec<PathBuf>) -> Vec<Listing> {
     dirs.into_iter()
         .map(|dir| {
-            let entries = tree.listed(&dir);
+            // The root that went away reads as empty once its entries left with it; it lists as none, as it is gone.
+            let gone = dir == tree.root() && !dir.is_dir();
+            let entries = tree.listed(&dir).filter(|_| !gone);
             (dir, entries)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    use ide_core::testing::{Scratch, eventually};
+
+    use super::*;
+
+    #[test]
+    fn a_root_that_went_away_lists_as_none_until_it_is_back() {
+        let scratch = Scratch::new("files-root-gone");
+        std::fs::create_dir(scratch.path().join("project")).unwrap();
+        std::fs::write(scratch.path().join("project/a.txt"), "").unwrap();
+        let mut tree = Tree::new(&scratch.path().join("project"), TreeOptions { show_ignored: false }).unwrap();
+        let root = tree.root().to_path_buf();
+        tree.expand(&root).unwrap();
+        let moved = root.with_file_name("moved");
+        std::fs::rename(&root, &moved).unwrap();
+        let dirs = tree.apply(&WatchEvent::Rescan(RescanReason::Dropped));
+        assert_eq!(listings(&tree, dirs), [(root.clone(), None)]);
+        let dirs = recheck(&mut tree, root.clone());
+        assert_eq!(listings(&tree, dirs), [(root.clone(), None)]);
+        std::fs::rename(&moved, &root).unwrap();
+        let dirs = recheck(&mut tree, root.clone());
+        let listed = listings(&tree, dirs);
+        let names: Vec<_> = listed
+            .iter()
+            .flat_map(|(_, entries)| entries.iter().flat_map(|e| e.iter()))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(names, ["a.txt"]);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_read_says_why_once() {
+        let scratch = Scratch::new("files-refused");
+        std::fs::create_dir(scratch.path().join("locked")).unwrap();
+        let options = TreeOptions { show_ignored: false };
+        let unwatched = |_: &Path, _| Err(io::Error::other("not watched"));
+        let folder = Folder::open(scratch.path(), options, |_, _| (), unwatched).unwrap();
+        let locked = folder.root().join("locked");
+        std::fs::set_permissions(&locked, Permissions::from_mode(0o000)).unwrap();
+        folder.expand(&locked);
+        let mut refusal = None;
+        eventually(Duration::from_secs(5), "the folder is read", || {
+            refusal = folder.take_refusal(&locked);
+            refusal.is_some()
+        });
+        std::fs::set_permissions(&locked, Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(refusal, Some(io::ErrorKind::PermissionDenied));
+        assert_eq!(folder.take_refusal(&locked), None);
+        folder.expand(&locked);
+        eventually(Duration::from_secs(5), "the folder is read again", || {
+            folder.tree.lock_ignoring_poison().listed(&locked).is_some()
+        });
+        assert_eq!(folder.take_refusal(&locked), None);
+    }
 }

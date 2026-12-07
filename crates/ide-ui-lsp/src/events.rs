@@ -72,7 +72,7 @@ pub(super) fn event_arrived(folder: &Path, id: u64, event: Event) {
                 inlay::request_in(&state, &*view);
             }
         }
-        Event::ApplyEdit { edit, reply, .. } => edits::apply_workspace_edit(folder, &edit, move |applied| {
+        Event::ApplyEdit { edit, reply, .. } => edits::apply_workspace_edit(&state, folder, &edit, move |applied| {
             reply.send(ide_lsp::lsp_types::ApplyWorkspaceEditResponse {
                 applied: applied.is_ok(),
                 failed_change: applied

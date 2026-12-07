@@ -443,7 +443,7 @@ pub(crate) fn reindent_lines(view: &EditorTextView, lines: std::ops::Range<usize
         .line_start(lines.end)
         .unwrap_or_else(|| view.document().text().len_utf16());
     let ide_document::typing::Step::Replace { range, text: indented } =
-        ide_document::typing::reindent(&text, start..end, &unit)
+        ide_document::typing::reindent(&text, start..end, &unit, &super::editing::blocks(view))
     else {
         return;
     };

@@ -1,10 +1,16 @@
 //! Replacing the matches of a search. An open document takes the replacement through its editor as one undo step per
-//! file (E24); a closed file is read, changed and written through the document model as saving writes it, keeping its
-//! encoding, byte order mark and line endings, on a thread of its own.
+//! file (E24), a tab restored from the last run but not shown yet loads its editor for it; a closed file is read,
+//! changed and written through the document model as saving writes it, keeping its encoding, byte order mark and line
+//! endings, on a thread of its own.
 
+use std::cell::{Cell, RefCell};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
+
+use dispatch2::MainThreadBound;
+use objc2::MainThreadMarker;
 
 use ide_core::explain::Explain;
 use ide_document::{Document, Edit, EditError, ReadOnly, SaveError, Store};
@@ -14,6 +20,7 @@ use objc2::rc::Retained;
 use super::model::Only;
 use crate::editor::EditorTextView;
 use crate::util::main_soon;
+use crate::window::documents;
 
 /// What a replacement did.
 #[derive(Debug, Default)]
@@ -24,6 +31,12 @@ pub(super) struct Done {
 }
 
 impl Done {
+    fn merge(&mut self, other: Done) {
+        self.replaced += other.replaced;
+        self.files += other.files;
+        self.problems.extend(other.problems);
+    }
+
     fn count(&mut self, path: &Path, result: Result<usize, Failure>) {
         match result {
             Ok(0) => {}
@@ -68,43 +81,142 @@ pub(super) struct How {
     pub(super) store: Option<Arc<dyn Store>>,
 }
 
-/// Replaces in `files` as `how` says, in the editors of `cx` where one shows a file; `done` runs on the main thread
-/// once every file is done.
+type Report = Box<dyn FnOnce(Done)>;
+
+/// What a replacement still waits for before it says what it did, on the main thread.
+struct Gather {
+    result: RefCell<Done>,
+    waiting: Cell<usize>,
+    done: RefCell<Option<Report>>,
+}
+
+impl Gather {
+    fn count(&self, path: &Path, result: Result<usize, Failure>) {
+        self.result.borrow_mut().count(path, result);
+    }
+
+    fn wait(&self) {
+        self.waiting.set(self.waiting.get() + 1);
+    }
+
+    fn release(&self) {
+        let left = self.waiting.get().saturating_sub(1);
+        self.waiting.set(left);
+        if left == 0
+            && let Some(done) = self.done.borrow_mut().take()
+        {
+            done(std::mem::take(&mut *self.result.borrow_mut()));
+        }
+    }
+}
+
+/// The file of a restored tab whose editor loads for the replacement; dropped unused, as when the file no longer
+/// opens or the tab closed meanwhile, it replaces in the file itself.
+struct Waiting {
+    path: PathBuf,
+    how: Rc<How>,
+    gather: Rc<Gather>,
+    used: bool,
+}
+
+impl Waiting {
+    fn take(mut self, view: &EditorTextView) {
+        self.used = true;
+        let How {
+            options, with, only, ..
+        } = &*self.how;
+        self.gather.count(&self.path, in_editor(view, options, with, only));
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        if !self.used {
+            let How {
+                options,
+                with,
+                only,
+                store,
+            } = &*self.how;
+            self.gather
+                .count(&self.path, in_file(&self.path, options, with, only, store.clone()));
+        }
+        self.gather.release();
+    }
+}
+
+/// Replaces in `closed`, the files no editor shows, on a thread of its own and counts them into `gather` then.
+fn in_closed(closed: Vec<PathBuf>, how: &How, gather: &Rc<Gather>) {
+    if closed.is_empty() {
+        return;
+    }
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let (options, with, only, store) = (
+        how.options.clone(),
+        how.with.clone(),
+        how.only.clone(),
+        how.store.clone(),
+    );
+    gather.wait();
+    let bound = MainThreadBound::new(Rc::clone(gather), mtm);
+    let spawned = crate::util::spawn("ide-replace", move || {
+        ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
+        let mut result = Done::default();
+        for path in &closed {
+            result.count(path, in_file(path, &options, &with, &only, store.clone()));
+        }
+        main_soon(move || {
+            if let Some(mtm) = MainThreadMarker::new() {
+                let gather = bound.get(mtm);
+                gather.result.borrow_mut().merge(result);
+                gather.release();
+            }
+        });
+    });
+    if let Err(error) = spawned {
+        crate::diag::report("replacing in closed files", error);
+        gather.release();
+    }
+}
+
+/// Replaces in `files` as `how` says, in the editors of `cx` where one shows a file or a restored tab waits to show
+/// one; `done` runs on the main thread once every file is done.
 pub(super) fn replace(
     cx: &crate::context::AppContext,
     files: Vec<PathBuf>,
     how: How,
-    done: impl FnOnce(Done) + Send + 'static,
+    done: impl FnOnce(Done) + 'static,
 ) {
-    let How {
-        options,
-        with,
-        only,
-        store,
-    } = how;
-    let mut result = Done::default();
+    let gather = Rc::new(Gather {
+        result: RefCell::new(Done::default()),
+        waiting: Cell::new(1),
+        done: RefCell::new(Some(Box::new(done))),
+    });
+    let how = Rc::new(how);
     let mut closed = Vec::new();
     let editors = with_files(cx.editors().live());
+    let windows = cx.windows().all();
     for path in files {
-        match editor_of(&editors, &path) {
-            Some(view) => result.count(&path, in_editor(view, &options, &with, &only)),
-            None => closed.push(path),
+        if let Some(view) = editor_of(&editors, &path) {
+            gather.count(&path, in_editor(view, &how.options, &how.with, &how.only));
+        } else if let Some((window, id)) = windows
+            .iter()
+            .find_map(|window| documents::restored_waiting(window, &path).map(|id| (window, id)))
+        {
+            gather.wait();
+            let waiting = Waiting {
+                path: path.clone(),
+                how: Rc::clone(&how),
+                gather: Rc::clone(&gather),
+                used: false,
+            };
+            documents::load_restored_now(window, id, move |view| waiting.take(view));
+        } else {
+            closed.push(path);
         }
     }
-    if closed.is_empty() {
-        done(result);
-        return;
-    }
-    let spawned = crate::util::spawn("ide-replace", move || {
-        ide_core::priority::set_qos(ide_core::priority::Qos::UserInitiated);
-        for path in &closed {
-            result.count(path, in_file(path, &options, &with, &only, store.clone()));
-        }
-        main_soon(move || done(result));
-    });
-    if let Err(error) = spawned {
-        crate::diag::report("replacing in closed files", error);
-    }
+    in_closed(closed, &how, &gather);
+    gather.release();
 }
 
 /// The editors of files among `editors`, each with the resolved path of its file, read once for all the files of a

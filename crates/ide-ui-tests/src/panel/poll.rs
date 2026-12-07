@@ -28,7 +28,9 @@ impl TestsPanel {
             move |tools| {
                 main_soon(move || {
                     crate::with_panel(id, |panel| {
-                        *panel.ivars().tools.borrow_mut() = tools.unwrap_or_default();
+                        let tools = tools.unwrap_or_default();
+                        panel.ivars().found_none.set(tools.is_empty());
+                        *panel.ivars().tools.borrow_mut() = tools;
                         if let Some(then) = later.lock_ignoring_poison().take() {
                             then(panel);
                         }
@@ -37,7 +39,9 @@ impl TestsPanel {
             },
         );
         if queued.is_err() {
-            *self.ivars().tools.borrow_mut() = ide_test::tools(self.root(), path.as_deref());
+            let tools = ide_test::tools(self.root(), path.as_deref());
+            self.ivars().found_none.set(tools.is_empty());
+            *self.ivars().tools.borrow_mut() = tools;
             if let Some(then) = then.lock_ignoring_poison().take() {
                 then(self);
             }
@@ -68,8 +72,8 @@ impl TestsPanel {
                         let mut started = started.flatten();
                         crate::with_panel(id, |panel| panel.started(tool, listing, started.take()));
                         // The window closed while the run started.
-                        if let Some(Ok(running)) = started {
-                            run::stop(&running);
+                        if let Some(Ok(mut running)) = started {
+                            run::stop(&mut running);
                         }
                     });
                 },
@@ -144,10 +148,11 @@ impl TestsPanel {
     /// Takes what the worker read of the runs.
     fn polled(&self, listing: bool, answers: Vec<run::Polled>) {
         self.ivars().polling.set(false);
-        let still = {
+        let (still, refused) = {
             let mut runs = self.ivars().runs.borrow_mut();
             let mut board = self.ivars().board.borrow_mut();
             let mut ended = Vec::new();
+            let mut refused = Vec::new();
             for answer in answers {
                 let Some((tool, running)) = runs.iter_mut().find(|(_, r)| r.key == answer.key) else {
                     continue;
@@ -160,9 +165,13 @@ impl TestsPanel {
                 if let Some(tests) = answer.tests {
                     board.listed(*tool, tests);
                 } else if !running.listing {
-                    apply(&mut board, *tool, running, answer.reports);
+                    let reports = run::outcomes(running, answer.reports);
+                    apply(&mut board, *tool, running, reports);
                 }
                 if let Some(ending) = answer.ending {
+                    if running.listing && !matches!(ending, Ending::Code(0)) {
+                        refused.push(listing_refused(*tool, answer.output.as_deref()));
+                    }
                     *self.ivars().output.borrow_mut() = answer.output.unwrap_or_default();
                     ended.push((answer.key, matches!(ending, Ending::Code(_))));
                 }
@@ -181,7 +190,7 @@ impl TestsPanel {
                     }
                 }
             }
-            !runs.is_empty() || self.ivars().starting.get() > 0
+            (!runs.is_empty() || self.ivars().starting.get() > 0, refused)
         };
         self.show();
         let revision = self.ivars().board.borrow().revision();
@@ -189,11 +198,29 @@ impl TestsPanel {
             crate::gutter::marks_changed(self);
         }
         let summary = summary(&self.ivars().board.borrow());
+        let listed = self.ivars().board.borrow().entries().len();
         if still {
             if !listing {
                 self.say(&tf("Läuft … {}", &[&summary]));
             }
             self.poll_later(listing);
+        } else if let Some(refused) = refused.first().filter(|_| listing && listed == 0) {
+            self.say(refused);
+        } else if listing
+            && self
+                .ivars()
+                .board
+                .borrow()
+                .entries()
+                .iter()
+                .all(|entry| entry.state == ide_test::State::NotRun)
+        {
+            // Where nothing is listed, the hint in the middle of the panel says so already.
+            self.say(if listed == 0 {
+                ""
+            } else {
+                t("Noch keine Tests ausgeführt")
+            });
         } else {
             self.say(&tf("Fertig: {}", &[&summary]));
         }
@@ -217,4 +244,13 @@ fn apply(board: &mut Board, tool: Tool, running: &mut Running, changed: Vec<(usi
     };
     board.reported(tool, reports);
     running.applied = Some(board.tool_revision(tool));
+}
+
+/// What the panel says when `tool` could not list the tests: that, and the last line it printed, which names the cause.
+fn listing_refused(tool: Tool, output: Option<&str>) -> String {
+    let said = tf("{} konnte die Tests nicht auflisten.", &[tool.name()]);
+    match output.and_then(|output| output.lines().map(str::trim).rfind(|line| !line.is_empty())) {
+        Some(cause) => format!("{said} {cause}"),
+        None => said,
+    }
 }

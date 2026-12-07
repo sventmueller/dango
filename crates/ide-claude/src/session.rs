@@ -24,10 +24,7 @@ use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
 use ide_core::path_map::PathMap;
 use ide_process::{ProcessId, Supervisor};
-use ide_thread::{
-    Answer as QuestionAnswer, Decision, EntryKind, ErrorKind, Lane, Notice, PermissionRequest, Thread, Update,
-    UserMessage,
-};
+use ide_thread::{Answer as QuestionAnswer, Decision, PermissionRequest, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
@@ -932,15 +929,7 @@ impl Shared {
             let mut updates = state.mapper.ended(now);
             if !self.core.is_stopping() {
                 let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default();
-                updates.push(Update::Put {
-                    lane: Lane::Main,
-                    key: None,
-                    at: now,
-                    entry: EntryKind::Notice(Notice::Error {
-                        kind: ErrorKind::Process,
-                        message: last.trim().to_string(),
-                    }),
-                });
+                updates.extend(state.mapper.exited(last, now));
             }
             updates
         };

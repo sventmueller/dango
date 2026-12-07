@@ -39,6 +39,8 @@ pub(crate) struct ConsoleTab {
     finished: Retained<NSTextField>,
     /// How far ↑ went back through what was asked.
     back: Cell<Option<usize>>,
+    /// Output came that the view does not show yet.
+    due: Cell<bool>,
 }
 
 impl ConsoleTab {
@@ -74,6 +76,7 @@ impl ConsoleTab {
             input,
             finished,
             back: Cell::new(None),
+            due: Cell::new(false),
         });
         console.show_all();
         console
@@ -88,9 +91,29 @@ impl ConsoleTab {
     }
 
     /// Adds `text` of `kind` and shows it.
-    pub(crate) fn push(&self, kind: ConsoleKind, text: &str) {
+    pub(crate) fn push(self: &Rc<Self>, kind: ConsoleKind, text: &str) {
         self.model.borrow_mut().push(kind, text);
-        self.show_all();
+        self.show_soon();
+    }
+
+    /// Adds a message of the debug adapter, on lines apart from the program's output.
+    pub(crate) fn push_message(self: &Rc<Self>, text: &str) {
+        self.model.borrow_mut().push_message(text);
+        self.show_soon();
+    }
+
+    /// Shows what came once the main thread took in all that is waiting, so a program that writes fast is drawn once
+    /// per frame rather than per line.
+    fn show_soon(self: &Rc<Self>) {
+        if self.due.replace(true) {
+            return;
+        }
+        let console = Rc::downgrade(self);
+        ide_ui_common::util::after_frame(move || {
+            if let Some(console) = console.upgrade() {
+                console.show_all();
+            }
+        });
     }
 
     /// Takes the expression the user typed; `None` when there is nothing to evaluate.
@@ -142,6 +165,7 @@ impl ConsoleTab {
 
     /// Shows the whole history and, once it is over, the note instead of the field.
     fn show_all(&self) {
+        self.due.set(false);
         let model = self.model.borrow();
         // SAFETY: The view keeps its text storage alive; asking for it keeps a TextKit 2 view on TextKit 2.
         let Some(storage) = (unsafe { self.text.textStorage() }) else {

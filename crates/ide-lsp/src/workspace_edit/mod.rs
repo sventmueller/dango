@@ -319,6 +319,8 @@ fn check(folder: &Path, steps: Vec<Step>, editors: &impl Editors) -> Result<Vec<
                 let open = editors.version(&plan.origin(&path));
                 let fresh = match (version, open) {
                     (Some(wanted), Some(open)) => wanted == open,
+                    // gopls names version 0 for a file no editor opened, meaning the file as it is on disk.
+                    (Some(0), None) => true,
                     (Some(_), None) => plan.created.contains(&path),
                     (None, _) => true,
                 };

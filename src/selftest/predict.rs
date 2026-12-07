@@ -651,7 +651,11 @@ fn secret_found() {
     let end = after_text(&view, "\"\n");
     caret_at_byte(&view, end);
     ask(&view);
-    when(|view| counts().0 >= 1 && status_says_secret(view, false), secret_gone);
+    // The pause shows in the status of the file with the secret, not in that of `main.rs`, which `when` watches.
+    helpers::wait_until(
+        || open("src/secret.rs").is_some_and(|view| counts().0 >= 1 && status_says_secret(&view, false)),
+        |_| secret_gone(),
+    );
 }
 
 fn secret_gone() {

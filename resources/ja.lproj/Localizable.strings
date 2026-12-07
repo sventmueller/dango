@@ -818,6 +818,7 @@
 "{} % Kontext" = "コンテキスト{}%";
 "{} Dateien geändert." = "{}個のファイルを変更しました。";
 "{} Dateien wiederhergestellt, {} entfernt." = "{}個のファイルを復元し、{}個を削除しました。";
+"Eine Datei wiederhergestellt, {} entfernt." = "1個のファイルを復元し、{}個を削除しました。";
 "{} M" = "{}M";
 "{} Tokens" = "{}トークン";
 "{} Tokens Kontext" = "{}トークンのコンテキスト";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "失敗のみ";
 "Tests nur in vertrauten Ordnern" = "テストは信頼されたフォルダでのみ";
 "Keine Tests gefunden" = "テストが見つかりません";
+"Unterstützte Testwerkzeuge: {}" = "対応しているテストツール: {}";
 "{} ausführen" = "{}を実行中";
 "{} auflisten" = "{}でテストを一覧表示中";
 "Ausführen" = "実行";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{}に失敗しました: {}";
 "{} wurde nicht gefunden." = "{}が見つかりませんでした。";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "一覧表示ではプロジェクトをビルドします。↻ を押してください";
+"{} konnte die Tests nicht auflisten." = "{} はテストを一覧表示できませんでした。";
 "Noch keine Tests ausgeführt" = "まだテストを実行していません";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "テストを実行すると、ここに結果が表示されます。";
 "Läuft … {}" = "実行中 … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "パスワード(オプション、キーチェーンに保存)";
 "Passwort für {}" = "{} のパスワード";
 "Port (leer: wie ssh)" = "ポート(空欄: ssh の設定どおり)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "ターミナルとエージェントは、ssh がこの設定で接続するコンピュータで動作します。ファイルはこの Mac 上のコピーが読み込みます。そこではまだ Git は使えません。";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "ターミナルとエージェントは、ssh がこの設定で接続するコンピュータで動作します。ファイルはこの Mac 上のコピーが読み込みます。Git とプロジェクトのほかのプログラムは、許可するとそこで動作します。";
 "Die Kopie von {} hält an" = "{} のコピーを一時停止しています";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "リモートのフォルダはファイルを報告していません。コピーはそのままです。";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "リモートのフォルダには {} 個のファイルがあります。コピーは最初の 100,000 個だけを取り込みます。";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "選択範囲を拡大";
 "Auswahl verkleinern" = "選択範囲を縮小";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}はリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します: エージェントはコマンドを実行し、プロジェクトのルールを読み込みます。";
+"Noch keine Sitzung" = "セッションはまだありません";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "このフォルダでのエージェントのセッションがここに表示されます。";
+"Ordner nicht gefunden" = "フォルダが見つかりません";

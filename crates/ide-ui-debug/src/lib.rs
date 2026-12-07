@@ -62,6 +62,13 @@ pub fn trust_changed(state: &State, root: &Path) {
     }
 }
 
+/// The `.vscode/launch.json` of `root` changed: its configurations are read again if they were.
+pub fn launch_changed(state: &State, root: &Path) {
+    for panel in state.panels.for_root(root) {
+        panel.configure_again();
+    }
+}
+
 /// `window` closes: its sessions stop, a launched program with them, an attached one let go, and its panel goes.
 pub fn window_closed(state: &State, window: Workspace) {
     if let Some(panel) = state.panels.of(window) {

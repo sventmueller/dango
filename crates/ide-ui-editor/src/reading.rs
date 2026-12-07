@@ -31,21 +31,26 @@ struct Read {
     window: WorkspaceId,
     path: PathBuf,
     waiting: Vec<Then>,
+    kept: bool,
 }
 
 impl Reads {
-    fn is_running(&self, window: WorkspaceId, path: &Path) -> bool {
-        self.running
-            .borrow()
-            .iter()
-            .any(|r| r.window == window && r.path == path)
+    /// Whether the read of `path` in `window` runs; an open that is no preview's while it runs keeps the tab it opens.
+    fn join(&self, window: WorkspaceId, path: &Path, preview: bool) -> bool {
+        let mut running = self.running.borrow_mut();
+        let Some(read) = running.iter_mut().find(|r| r.window == window && r.path == path) else {
+            return false;
+        };
+        read.kept |= !preview;
+        true
     }
 
-    fn start(&self, window: WorkspaceId, path: PathBuf) {
+    fn start(&self, window: WorkspaceId, path: PathBuf, preview: bool) {
         self.running.borrow_mut().push(Read {
             window,
             path,
             waiting: Vec::new(),
+            kept: !preview,
         });
     }
 
@@ -61,11 +66,12 @@ impl Reads {
         }
     }
 
-    /// Ends the read of `path` in `window`, with what waited for it.
-    fn finish(&self, window: WorkspaceId, path: &Path) -> Vec<Then> {
+    /// Ends the read of `path` in `window`, with what waited for it and whether its tab is to be kept.
+    fn finish(&self, window: WorkspaceId, path: &Path) -> (Vec<Then>, bool) {
         let mut running = self.running.borrow_mut();
         let at = running.iter().position(|r| r.window == window && r.path == path);
-        at.map(|at| running.remove(at).waiting).unwrap_or_default()
+        at.map(|at| running.remove(at))
+            .map_or((Vec::new(), false), |read| (read.waiting, read.kept))
     }
 }
 
@@ -74,7 +80,7 @@ impl Reads {
 pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
     let window = workspace.id();
     let reads = &cx.editor().reads;
-    if reads.is_running(window, path) {
+    if reads.join(window, path, preview) {
         return;
     }
     let read = path.to_path_buf();
@@ -85,10 +91,10 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
     match answer {
         Ok(Answer::Now(document)) => opened(workspace, path, finished(document), font_size, preview),
         Ok(Answer::Later(pending)) => {
-            reads.start(window, path.to_path_buf());
+            reads.start(window, path.to_path_buf(), preview);
             let path = path.to_path_buf();
             pending.then(move |document| {
-                crate::util::main_soon(move || open_late(window, &path, finished(document), font_size, preview));
+                crate::util::main_soon(move || open_late(window, &path, finished(document), font_size));
             });
         }
         Err(_) => opened(workspace, path, Document::open(path), font_size, preview),
@@ -99,14 +105,14 @@ fn finished(document: Option<std::io::Result<Document>>) -> std::io::Result<Docu
     document.unwrap_or_else(|| Err(std::io::ErrorKind::Interrupted.into()))
 }
 
-fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Document>, font_size: f64, preview: bool) {
+fn open_late(window: WorkspaceId, path: &Path, document: std::io::Result<Document>, font_size: f64) {
     let Some(workspace) = Workspace::open(window) else {
         return;
     };
     let cx = crate::state();
-    let waiting = cx.editor().reads.finish(window, path);
+    let (waiting, kept) = cx.editor().reads.finish(window, path);
     if !workspace.select_tab(&path.to_string_lossy()) {
-        opened(&workspace, path, document, font_size, preview);
+        opened(&workspace, path, document, font_size, !kept);
     }
     if let Some(view) = editor_in(&cx, &workspace, path) {
         for then in waiting {
@@ -177,20 +183,40 @@ mod tests {
         let reads = Reads::default();
         let (one, two) = (WorkspaceId::new(1), WorkspaceId::new(2));
         let path = Path::new("/tmp/notes.md");
-        assert!(!reads.is_running(one, path));
+        assert!(!reads.join(one, path, true));
         assert!(
             reads.wait(one, path, then()).is_err(),
             "no read runs, so the caller runs it now"
         );
-        reads.start(one, path.to_path_buf());
-        assert!(reads.is_running(one, path));
-        assert!(!reads.is_running(two, path), "the read is the window's own");
+        reads.start(one, path.to_path_buf(), true);
+        assert!(reads.join(one, path, true));
+        assert!(!reads.join(two, path, true), "the read is the window's own");
         assert!(reads.wait(one, path, then()).is_ok());
         assert!(reads.wait(one, path, then()).is_ok());
         assert!(reads.wait(two, path, then()).is_err());
-        assert_eq!(reads.finish(one, path).len(), 2);
-        assert!(!reads.is_running(one, path));
-        assert!(reads.finish(one, path).is_empty());
+        let (waiting, kept) = reads.finish(one, path);
+        assert_eq!((waiting.len(), kept), (2, false));
+        assert!(!reads.join(one, path, true));
+        assert!(reads.finish(one, path).0.is_empty());
+    }
+
+    #[test]
+    fn an_open_that_is_no_previews_while_the_read_runs_keeps_the_tab() {
+        let reads = Reads::default();
+        let window = WorkspaceId::new(1);
+        let path = Path::new("/tmp/index.html");
+        reads.start(window, path.to_path_buf(), true);
+        assert!(
+            reads.join(window, path, false),
+            "the double click starts no second read"
+        );
+        assert!(reads.join(window, path, true));
+        assert!(
+            reads.finish(window, path).1,
+            "a later single click does not make it a preview again"
+        );
+        reads.start(window, path.to_path_buf(), false);
+        assert!(reads.finish(window, path).1);
     }
 
     #[test]

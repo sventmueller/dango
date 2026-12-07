@@ -196,6 +196,23 @@ fn a_stale_version_drops_the_whole_edit_before_anything_changes() {
 }
 
 #[test]
+fn version_0_of_a_file_no_editor_shows_is_the_file_on_disk() {
+    let dir = scratch("version-0");
+    let (closed, open) = (dir.join("closed.go"), dir.join("open.go"));
+    std::fs::write(&closed, "Add(1, 2)\n").unwrap();
+    std::fs::write(&open, "func Add() {}\n").unwrap();
+    let mut editors = Mock::default();
+    editors.show(&open, "func Add() {}\n", 3);
+    let edit = operations(vec![
+        change(&open, Some(3), vec![replace(5, 8, "Sum")]),
+        change(&closed, Some(0), vec![replace(0, 3, "Sum")]),
+    ]);
+    assert_eq!(apply(&dir, &edit, &mut editors), Ok(()));
+    assert_eq!(editors.text(&open), "func Sum() {}\n");
+    assert_eq!(read(&closed), "Sum(1, 2)\n");
+}
+
+#[test]
 fn a_symlink_out_of_the_folder_drops_the_whole_edit() {
     let dir = scratch("symlink");
     let outside = scratch("symlink-outside");

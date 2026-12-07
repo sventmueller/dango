@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% kontextus";
 "{} Dateien geändert." = "{} fájl módosítva.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} fájl visszaállítva, {} eltávolítva.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fájl visszaállítva, {} eltávolítva.";
 "{} M" = "{} M";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token kontextus";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Csak a sikertelenek";
 "Tests nur in vertrauten Ordnern" = "Tesztek csak megbízható mappákban";
 "Keine Tests gefunden" = "Nem található teszt";
+"Unterstützte Testwerkzeuge: {}" = "Támogatott tesztelőeszközök: {}";
 "{} ausführen" = "Futtatás: {}";
 "{} auflisten" = "Listázás: {}";
 "Ausführen" = "Futtatás";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "A(z) {} futása nem sikerült: {}";
 "{} wurde nicht gefunden." = "A(z) {} nem található.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "A listázás lefordítja a projektet; nyomja meg a ↻ gombot";
+"{} konnte die Tests nicht auflisten." = "A(z) {} nem tudta listázni a teszteket.";
 "Noch keine Tests ausgeführt" = "Még nem futott teszt";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Futtassa a teszteket, hogy itt lássa az eredményeiket.";
 "Läuft … {}" = "Fut … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Jelszó (nem kötelező, a kulcskarikában)";
 "Passwort für {}" = "Jelszó ehhez: {}";
 "Port (leer: wie ssh)" = "Port (üres: ahogy az ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "A terminálok és az ügynökök azon a számítógépen futnak, amelyet az ssh így ér el; a fájlokat egy másolat olvassa ezen a Macen, Git ott még nincs.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "A terminálok és az ügynökök azon a számítógépen futnak, amelyet az ssh így ér el; a fájlokat egy másolat olvassa ezen a Macen. A Git és a projekt többi programja ott fut, amint engedélyezi.";
 "Die Kopie von {} hält an" = "{} másolata szünetel";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Az ottani mappa nem jelez fájlokat; a másolat változatlan marad.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Az ottani mappában {} fájl van; a másolat csak az első 100 000-et veszi át.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Kijelölés bővítése";
 "Auswahl verkleinern" = "Kijelölés szűkítése";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "A(z) {} távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren: az ügynökök parancsokat futtatnak, és olvassák a projekt szabályait.";
+"Noch keine Sitzung" = "Még nincs munkamenet";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Itt jelennek meg az ügynökök munkamenetei ebben a mappában.";
+"Ordner nicht gefunden" = "A mappa nem található";

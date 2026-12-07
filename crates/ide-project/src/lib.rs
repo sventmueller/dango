@@ -60,6 +60,21 @@ pub(crate) mod testing {
         std::fs::write(path, content).unwrap();
     }
 
+    /// Runs `git args` in `root` with a name and address for commits, and fails the test if git does.
+    pub(crate) fn git(root: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.org"])
+            .args(args)
+            .current_dir(root)
+            .output()
+            .expect("git runs");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     /// A list of the one range `range`.
     pub(crate) fn one(range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
         vec![range]

@@ -1,15 +1,17 @@
 //! The `panes` scenario (E145): splitting takes the window's tabs into panes, right and below, nested, each with a bar of
 //! its own in place of the window's; a file opens in a native tab of its own while the window is not split and in the
 //! active pane once it is; tabs move between panes and to a pane's edge; a pane fills the window and closes; the
-//! commands of a pane's bar and of the menu and the tree's Option click and pane menu act on panes; a terminal
-//! and an AI thread keep running behind another document; the panes come back when the folder opens again; and the
-//! last pane but one closing gives the documents native tabs again.
+//! commands of a pane's bar and of the menu and the tree's Option click and pane menu act on panes; a Markdown
+//! document's format bar sits in its own pane; a terminal and an AI thread keep running behind another document; the
+//! panes come back when the folder opens again; and the last pane but one closing gives the documents native tabs
+//! again.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
+use objc2_foundation::NSRect;
 use splat_i18n::{t, tf};
 
 use super::{check, finish, give_up_saying, helpers, snapshot};
@@ -19,6 +21,7 @@ use crate::window::{TabId, WindowController};
 const SCENARIO: &str = "panes";
 const PROJECT: &str = "panes-project";
 const FILES: [&str; 5] = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"];
+const NOTES: &str = "notes.md";
 /// How long a terminal and an AI thread behind another document must keep running.
 const BEHIND: Duration = Duration::from_millis(1500);
 const SESSION: &str = "51e1f7e5-0000-4000-8000-0000000000cc";
@@ -60,7 +63,8 @@ pub(super) fn run() {
         .iter()
         .map(|name| format!("// {name}\nfn main() {{}}\n"))
         .collect();
-    let files: Vec<(&str, &str)> = FILES.iter().copied().zip(texts.iter().map(String::as_str)).collect();
+    let mut files: Vec<(&str, &str)> = FILES.iter().copied().zip(texts.iter().map(String::as_str)).collect();
+    files.push((NOTES, "# Notes\n\nA line.\n"));
     helpers::open_project(SCENARIO, PROJECT, &files, |_| opened(helpers::root(PROJECT)));
 }
 
@@ -102,6 +106,83 @@ fn opened(root: PathBuf) {
     check(
         "a file opened in a split window lands in the active pane, also the empty one",
         controller.pane_shape() == "H([a.rs*, b.rs] [c.rs, d.rs*]!)" && controller.tab_windows().len() == 1,
+        controller.pane_shape(),
+    );
+    drawn(&root.clone(), move || format_bar(root));
+}
+
+/// Whether two heights in window coordinates are the same.
+fn level(a: f64, b: f64) -> bool {
+    (a - b).abs() < 0.5
+}
+
+/// A Markdown document opened in a split window has its format bar in its own pane, below that pane's bar and as wide
+/// as the pane, every pane's bar stays where it was, and the format bar stays as another pane takes the focus (E195);
+/// the document goes again with its preview.
+fn format_bar(root: PathBuf) {
+    let Some(controller) = window_of(&root) else { return };
+    let (before, _) = crate::window::pane_frames(&controller);
+    controller.open_file(&root.join(NOTES));
+    let probe = root.clone();
+    helpers::wait_until(
+        move || {
+            helpers::window_of(&probe).is_some_and(|controller| crate::window::pane_frames(&controller).1.is_some())
+        },
+        move |_| format_bar_placed(root, &before),
+    );
+}
+
+/// Checks where the format bar of the Markdown document that opened sits, `before` holding each pane's frame and its
+/// bar's from before it did, and closes the document again.
+fn format_bar_placed(root: PathBuf, before: &[(usize, NSRect, NSRect)]) {
+    let Some(controller) = window_of(&root) else { return };
+    lay_out(&controller);
+    let notes = tab_of(&controller, &root, NOTES);
+    let pane = notes.and_then(|id| controller.pane_of(id));
+    let (panes, bar) = crate::window::pane_frames(&controller);
+    let own = panes.iter().find(|(number, _, _)| Some(*number) == pane);
+    let placed = own.zip(bar).is_some_and(|((_, frame, tabs), bar)| {
+        level(bar.origin.x, frame.origin.x)
+            && level(bar.size.width, frame.size.width)
+            && level(bar.origin.y + bar.size.height, tabs.origin.y)
+    });
+    let kept = !before.is_empty()
+        && before.iter().all(|(number, _, tabs)| {
+            panes
+                .iter()
+                .find(|(other, _, _)| other == number)
+                .is_some_and(|(_, _, now)| level(now.origin.y, tabs.origin.y))
+        });
+    check(
+        "a Markdown document in a split window has its format bar below its own pane's bar, as wide as that pane, and \
+         no pane's bar moves",
+        placed && kept,
+        format!("pane {pane:?}, bar {bar:?}, panes {panes:?}, before {before:?}"),
+    );
+    if let Some(window) = controller.window() {
+        snapshot(&window, "panes-format-bar");
+    }
+    select(&controller, tab_of(&controller, &root, "a.rs"));
+    lay_out(&controller);
+    let (_, still) = crate::window::pane_frames(&controller);
+    let kept_bar = bar.zip(still).is_some_and(|(was, now)| {
+        level(now.origin.x, was.origin.x)
+            && level(now.origin.y, was.origin.y)
+            && level(now.size.height, was.size.height)
+    });
+    check(
+        "the format bar stays over its document as another pane takes the focus, so the document does not move",
+        kept_bar && tab_of(&controller, &root, "a.rs").and_then(|id| controller.pane_of(id)) != pane,
+        format!("{bar:?} then {still:?}"),
+    );
+    if let Some(notes) = notes {
+        controller.close_tab(notes);
+    }
+    select(&controller, tab_of(&controller, &root, "d.rs"));
+    lay_out(&controller);
+    check(
+        "the Markdown document closes with its preview and leaves the panes as they were",
+        controller.pane_shape() == "H([a.rs*, b.rs] [c.rs, d.rs*]!)",
         controller.pane_shape(),
     );
     drawn(&root.clone(), move || below(root));

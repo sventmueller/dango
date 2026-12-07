@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "पोर्ट (खाली: ssh के अनुसार)";
 "Schließen" = "बंद करें";
 "Sichern" = "सहेजें";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "टर्मिनल और एजेंट उस कंप्यूटर पर चलते हैं जिस तक ssh इस तरह पहुँचता है; फ़ाइलें इस Mac पर एक कॉपी पढ़ती है, वहाँ Git अभी उपलब्ध नहीं है।";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "टर्मिनल और एजेंट उस कंप्यूटर पर चलते हैं जिस तक ssh इस तरह पहुँचता है; फ़ाइलें इस Mac पर एक कॉपी पढ़ती है। Git और प्रोजेक्ट के दूसरे प्रोग्राम वहाँ तभी चलते हैं जब आप इसकी अनुमति देते हैं।";
 "Unbekannter Host-Schlüssel bei {}" = "{} पर अज्ञात होस्ट कुंजी";
 "Verbinde mit {} …" = "{} से कनेक्ट हो रहा है…";
 "Verbinden" = "कनेक्ट करें";

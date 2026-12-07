@@ -1,6 +1,7 @@
 //! The context and cost step of the `agent` scenario (I3): a recording with two turns, each followed by the CLI's
 //! context answer, shows the session's and the last turn's cost in the status line; the gauge opens the breakdown
-//! only once the CLI answered (E21); the AI panel's session row shows the cost. Pictures in light and dark.
+//! only once the CLI answered (E21); the AI panel's session row shows the cost, and before the first session the
+//! panel says there is none. Pictures in light and dark.
 
 use std::path::PathBuf;
 
@@ -121,4 +122,20 @@ pub(super) fn usage_windows() -> Vec<ide_session::UsageWindow> {
         window("five_hour", 42.0, "2026-11-09T22:00:00Z"),
         window("seven_day", 79.0, "2026-11-12T03:00:00Z"),
     ]
+}
+
+/// The AI panel of a folder without a session says so; the panel shown before comes back.
+pub(super) fn no_sessions_yet(controller: &crate::window::WindowController) {
+    let shown = controller.inspect().panel;
+    let empty = shown.is_some_and(|shown| {
+        controller.activate_panel(Panel::Agents);
+        let seen = ide_ui_agent::agent_panel::inspect(controller);
+        controller.activate_panel(shown);
+        seen.is_some_and(|seen| seen.empty_state)
+    });
+    check(
+        "the AI panel of a folder without a session says so",
+        empty,
+        format!("sidebar showed {shown:?}"),
+    );
 }

@@ -75,6 +75,14 @@ fn files(root: PathBuf, ok: bool) {
     walk("the files panel misses nothing");
     picture(&root, "files");
     let Some(controller) = window_of(&root) else { return };
+    let closed = controller
+        .file_tree_outline()
+        .and_then(|outline| crate::selftest::search::closed_folder_image(&outline));
+    check(
+        "a closed folder's chevron points the way the interface reads",
+        closed.and_then(|image| super::points_ahead(&image)) == Some(true),
+        "",
+    );
     controller.show_search();
     if let Some(panel) = controller.search_panel() {
         search_selftest::type_query(&panel, "greet");
@@ -93,6 +101,14 @@ fn search(root: PathBuf, ok: bool) {
     check("the project search finds the file", ok, "");
     walk("the project search misses nothing");
     let Some(controller) = window_of(&root) else { return };
+    let replace = controller
+        .search_panel()
+        .and_then(|panel| search_selftest::replace_chevron(&panel));
+    check(
+        "the closed replace chevron points the way the interface reads",
+        replace.and_then(|chevron| super::points_ahead(&chevron)) == Some(true),
+        "",
+    );
     controller.quick_open_with("app");
     when(root, |c| !c.quick_open_hits().is_empty(), quick_open);
 }

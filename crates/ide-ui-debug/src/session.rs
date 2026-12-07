@@ -39,6 +39,7 @@ const ENVIRONMENT_WAIT: Duration = Duration::from_secs(30);
 /// The tags of the configuration menu's own entries; launch.json's entries have their place from 0.
 const CURRENT_TAG: isize = -1;
 const ATTACH_TAG: isize = -2;
+const SEPARATOR_TAG: isize = -4;
 
 impl DebugPanel {
     /// Whether a session can start now: in a trusted folder, while no other is being started.
@@ -116,15 +117,21 @@ impl DebugPanel {
             entry.setEnabled(enabled);
             menu.addItem(&entry);
         };
+        let separator = || {
+            let line = NSMenuItem::separatorItem(mtm);
+            // A separator's tag is 0, the first configuration's, which selecting by tag would pick instead.
+            line.setTag(SEPARATOR_TAG);
+            menu.addItem(&line);
+        };
         add(t("Aktuelles Programm debuggen"), CURRENT_TAG, true);
         let links = self.ivars().links.borrow();
         if !links.configurations.is_empty() {
-            menu.addItem(&NSMenuItem::separatorItem(mtm));
+            separator();
         }
         for (index, entry) in links.configurations.iter().enumerate() {
             add(&entry.name, isize::try_from(index).unwrap_or(-3), entry.config.is_ok());
         }
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
+        separator();
         add(t("An Prozess anhängen …"), ATTACH_TAG, true);
         let chosen = self.read().configuration.clone();
         let index = chosen
@@ -567,12 +574,11 @@ impl DebugPanel {
     }
 
     fn output(&self, id: u64, output: &ide_dap::Output) {
-        let kind = match output.category {
-            ide_dap::OutputCategory::Stderr => ConsoleKind::Error,
-            _ => ConsoleKind::Output,
-        };
-        if let Some(console) = self.console_for(id) {
-            console.push(kind, &output.text);
+        let Some(console) = self.console_for(id) else { return };
+        match output.category {
+            ide_dap::OutputCategory::Stdout => console.push(ConsoleKind::Output, &output.text),
+            ide_dap::OutputCategory::Stderr => console.push(ConsoleKind::Error, &output.text),
+            _ => console.push_message(&output.text),
         }
     }
 

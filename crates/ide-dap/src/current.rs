@@ -321,8 +321,9 @@ fn target(value: &Value) -> Option<Target> {
     })
 }
 
-/// What to build for `file`: its own target if it is a target's root, the unit tests if it has tests, otherwise
-/// the package's binary; a library's file without tests has nothing to run.
+/// What to build for `file`: its own target if it is a target's root, the unit tests if it is a library's file with
+/// tests, otherwise the package's binary; a library's file without tests has nothing to run. A binary's root runs the
+/// binary even with tests in it, which are debugged one at a time instead.
 fn plan(package: &str, targets: &[Target], file: &Path, source: &str) -> Result<Plan, CurrentError> {
     let make = |command, selector, target: &str, kind| Plan {
         package: package.to_string(),
@@ -333,11 +334,8 @@ fn plan(package: &str, targets: &[Target], file: &Path, source: &str) -> Result<
     };
     let has = |t: &Target, kind: &str| t.kinds.iter().any(|k| k == kind);
     if let Some(own) = targets.iter().find(|t| t.src_path == file) {
-        if has(own, "bin") && !source.contains("#[test]") {
-            return Ok(make("build", "--bin", &own.name, "bin"));
-        }
         if has(own, "bin") {
-            return Ok(make("test", "--bin", &own.name, "bin"));
+            return Ok(make("build", "--bin", &own.name, "bin"));
         }
         if has(own, "test") {
             return Ok(make("test", "--test", &own.name, "test"));
@@ -557,8 +555,12 @@ mod tests {
             Ok(("app".into(), "build", "--bin"))
         );
         assert_eq!(
-            planned("/p/src/main.rs", "#[test] fn t() {}"),
-            Ok(("app".into(), "test", "--bin"))
+            planned(
+                "/p/src/main.rs",
+                "fn main() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}"
+            ),
+            Ok(("app".into(), "build", "--bin")),
+            "a binary's root with tests still runs the binary"
         );
     }
 

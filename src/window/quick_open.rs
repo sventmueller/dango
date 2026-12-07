@@ -1,5 +1,5 @@
-//! Open Quickly (⌘P): a panel over the window that finds files of the folder by a few typed letters, or with a `#`
-//! before them the project's symbols, which the language servers search (E85).
+//! Open Quickly (⌘P): a panel over the window that finds files of the folder by a few typed letters, with `:12`
+//! after them at that line, or with a `#` before them the project's symbols, which the language servers search (E85).
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -49,6 +49,20 @@ impl Rows {
 /// The query after the `#` that asks for symbols, or `None` for a file query.
 fn symbol_query(query: &str) -> Option<&str> {
     query.strip_prefix('#')
+}
+
+/// A file query without the line it names at its end, as in `main.rs:12` or `main.rs:12:5`, and that line from 1.
+fn line_query(query: &str) -> (&str, Option<usize>) {
+    let number = |s: &str| (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse::<usize>().ok());
+    let (rest, last) = match query.rsplit_once(':') {
+        Some((rest, last)) if number(last).is_some() => (rest, last),
+        _ => return (query, None),
+    };
+    let (file, line) = match rest.rsplit_once(':') {
+        Some((file, line)) if number(line).is_some() => (file, line),
+        _ => (rest, last),
+    };
+    (file, number(line).flatten().filter(|line| *line > 0))
 }
 
 pub(crate) struct QuickIvars {
@@ -289,7 +303,7 @@ impl QuickOpenPanel {
             if !query.trim().is_empty() && self.ivars().hits.borrow().len() == 0 {
                 self.set_status(Some(t("Wird gesucht …")));
             }
-            controller.query_files(&query, RESULTS, move |hits| {
+            controller.query_files(line_query(&query).0, RESULTS, move |hits| {
                 main_soon(move || super::registry::quick_open_answered(&root, asked, hits));
             });
             return;
@@ -457,11 +471,22 @@ impl QuickOpenPanel {
             Rows::Files(hits) => (hits.get(row).cloned(), None),
             Rows::Symbols(symbols) => (None, symbols.get(row).cloned()),
         };
+        let query = self
+            .ivars()
+            .field
+            .borrow()
+            .as_ref()
+            .map(|f| f.stringValue().to_string());
+        let line = query.as_deref().and_then(|query| line_query(query).1);
         self.close();
         if let Some(symbol) = symbol {
             ide_ui_lsp::open_symbol(&self.ivars().root, &symbol);
         } else if let (Some(hit), Some(controller)) = (hit, self.ivars().controller.load()) {
-            controller.open_file(&self.ivars().root.join(&hit.path));
+            let path = self.ivars().root.join(&hit.path);
+            match line {
+                Some(line) => crate::host::reveal_line_in(&controller, &path, line - 1),
+                None => controller.open_file(&path),
+            }
         }
     }
 
@@ -582,7 +607,7 @@ fn hit_view(mtm: MainThreadMarker, hit: &Hit) -> Retained<NSView> {
 
 #[cfg(test)]
 mod tests {
-    use super::symbol_query;
+    use super::{line_query, symbol_query};
 
     #[test]
     fn a_leading_hash_asks_for_symbols() {
@@ -590,5 +615,15 @@ mod tests {
         assert_eq!(symbol_query("#"), Some(""));
         assert_eq!(symbol_query("main.rs"), None);
         assert_eq!(symbol_query("a#b"), None);
+    }
+
+    #[test]
+    fn a_line_after_the_file_is_where_it_opens() {
+        assert_eq!(line_query("main.rs:12"), ("main.rs", Some(12)));
+        assert_eq!(line_query("src/main.rs:12:5"), ("src/main.rs", Some(12)));
+        assert_eq!(line_query("main.rs:"), ("main.rs:", None));
+        assert_eq!(line_query("main.rs:0"), ("main.rs", None));
+        assert_eq!(line_query("main.rs"), ("main.rs", None));
+        assert_eq!(line_query("C:x"), ("C:x", None));
     }
 }

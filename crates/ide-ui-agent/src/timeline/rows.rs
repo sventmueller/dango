@@ -70,7 +70,8 @@ impl Timeline {
                 cwd: &self.session.cwd,
                 inputs: &self.inputs,
                 live: &self.live,
-                backgrounds: self.session.backgrounds,
+                backgrounds: self.session.abilities.backgrounds,
+                signs_in_by_terminal: self.session.abilities.signs_in_by_terminal,
                 nested: false,
                 now: SystemTime::now(),
             };

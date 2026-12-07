@@ -293,7 +293,16 @@ impl GitPanel {
         let id = self.id();
         work::long(
             move || repo.switch_branch(&name),
-            move |result| with_panel(id, |panel| panel.remote().done(panel, result)),
+            move |result| {
+                with_panel(id, |panel| {
+                    let refused = !matches!(result, Some(Ok(())));
+                    panel.remote().done(panel, result);
+                    // A refused switch leaves nothing for the refresh to redraw, so the popup would keep the branch picked.
+                    if refused {
+                        panel.update_header();
+                    }
+                })
+            },
         );
     }
 

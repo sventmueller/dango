@@ -46,6 +46,17 @@ pub fn server_running(view: &dyn Editor) -> Result<bool, String> {
     }
 }
 
+/// The settings the server of `view` answers `workspace/configuration` with once it runs, for the self-test.
+pub fn server_settings(view: &dyn Editor) -> Option<serde_json::Value> {
+    let root = view.project_root()?;
+    let id = view.lsp().borrow().slot?;
+    let slot = slot(&crate::host::state(), &root, id)?;
+    match &*slot.state.borrow() {
+        State::Running(server) => Some(server.settings()),
+        _ => None,
+    }
+}
+
 /// The label and program of the server of `view` once it runs, for the self-test.
 pub fn server_program(view: &dyn Editor) -> Option<(String, std::path::PathBuf)> {
     let root = view.project_root()?;

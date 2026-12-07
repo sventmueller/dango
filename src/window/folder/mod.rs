@@ -41,6 +41,8 @@ pub(super) struct State {
     waiting_part: Cell<Option<usize>>,
     /// Counts the folders the window took up, so a part waiting for an earlier one does not attach.
     attachments: Cell<u64>,
+    /// Whether the question whether the user trusts the folder waits for the window to show (`ask_waiting_trust`).
+    trust_waits: Cell<bool>,
 }
 
 impl State {
@@ -54,6 +56,7 @@ impl State {
             quick_open: RefCell::default(),
             waiting_part: Cell::default(),
             attachments: Cell::default(),
+            trust_waits: Cell::default(),
         }
     }
 }
@@ -116,6 +119,12 @@ impl WindowController {
             return;
         }
         let Some(window) = self.window() else { return };
+        // AppKit turns off the tab bars of all windows while a sheet shows, so one on a window off screen, as a
+        // workspace's that does not show, would leave the tabs on screen ignoring clicks.
+        if !self.is_on_screen() {
+            self.ivars().folder.trust_waits.set(true);
+            return;
+        }
         if crate::project::too_broad(&root) {
             let message = splat_i18n::tf("„{}“ lässt sich nicht als Ganzes vertrauen", &[&folder_name(&root)]);
             Alert::new(self.mtm(), &message)
@@ -267,6 +276,22 @@ pub(crate) fn trust_folder(controller: &WindowController, folder: &Path) {
 pub(crate) fn rescan_folder(controller: &WindowController) {
     if let Some(project) = controller.ivars().folder.workspace.borrow().as_ref() {
         project.rescan();
+    }
+}
+
+/// Asks whether the user trusts the folder of `controller`'s window once the window shows, if the question waited for
+/// that.
+pub(in crate::window) fn ask_waiting_trust(controller: &WindowController) {
+    let waits = &controller.ivars().folder.trust_waits;
+    if !waits.get() || !controller.is_on_screen() {
+        return;
+    }
+    waits.set(false);
+    if let Some(root) = controller
+        .project_root()
+        .filter(|root| !crate::project::is_trusted(root))
+    {
+        controller.ask_trust(root);
     }
 }
 

@@ -97,3 +97,33 @@ fn a_tick_alone_leaves_the_model_equal_while_the_age_on_its_timeline_moves_on() 
         words(&later)
     );
 }
+
+#[test]
+fn an_acceptance_that_stands_through_a_second_review_shows_as_passed() {
+    use Station::{Acceptance, Build, Done, Intake, Review, Spec, TakeOver};
+    let base_moved = [Intake, Build, Review, Acceptance, TakeOver, Review, TakeOver, Done];
+    assert_eq!(passage(Acceptance, Done, &base_moved, true), Passage::Passed);
+    assert_eq!(passage(Spec, Done, &base_moved, true), Passage::Skipped);
+    let sent_back = [Intake, Build, Review, Acceptance, Build];
+    assert_eq!(passage(Acceptance, Build, &sent_back, true), Passage::Ahead);
+    assert_eq!(passage(Review, Build, &sent_back, true), Passage::Ahead);
+    assert_eq!(passage(Intake, Build, &sent_back, true), Passage::Passed);
+    assert_eq!(passage(TakeOver, Build, &sent_back, true), Passage::Ahead);
+}
+
+#[test]
+fn a_stage_age_moves_on_at_the_next_second_and_after_a_minute_at_the_next_minute() {
+    let stage = |entered: Option<u64>, read: u64| Stage {
+        station: Station::Acceptance,
+        passage: Passage::Current,
+        head: String::new(),
+        entered,
+        agent: None,
+        read_at: ReadAt(read),
+    };
+    let ms = std::time::Duration::from_millis;
+    assert_eq!(stage(Some(1_000), 43_500).age_moves_in(), Some(ms(500)));
+    assert_eq!(stage(Some(0), 125_000).age_moves_in(), Some(ms(55_000)));
+    assert_eq!(stage(Some(0), 60_000).age_moves_in(), Some(ms(60_000)));
+    assert_eq!(stage(None, 5_000).age_moves_in(), None);
+}

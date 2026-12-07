@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Port (üres: ahogy az ssh)";
 "Schließen" = "Bezárás";
 "Sichern" = "Mentés";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "A terminálok és az ügynökök azon a számítógépen futnak, amelyet az ssh így ér el; a fájlokat egy másolat olvassa ezen a Macen, Git ott még nincs.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "A terminálok és az ügynökök azon a számítógépen futnak, amelyet az ssh így ér el; a fájlokat egy másolat olvassa ezen a Macen. A Git és a projekt többi programja ott fut, amint engedélyezi.";
 "Unbekannter Host-Schlüssel bei {}" = "Ismeretlen gazdagépkulcs: {}";
 "Verbinde mit {} …" = "Kapcsolódás: {}…";
 "Verbinden" = "Kapcsolódás";

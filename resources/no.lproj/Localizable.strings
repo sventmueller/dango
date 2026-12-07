@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % kontekst";
 "{} Dateien geändert." = "{} filer endret.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} filer gjenopprettet, {} fjernet.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 fil gjenopprettet, {} fjernet.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokener";
 "{} Tokens Kontext" = "{} tokener kontekst";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Bare mislykkede";
 "Tests nur in vertrauten Ordnern" = "Tester bare i klarerte mapper";
 "Keine Tests gefunden" = "Fant ingen tester";
+"Unterstützte Testwerkzeuge: {}" = "Støttede testverktøy: {}";
 "{} ausführen" = "Kjører {}";
 "{} auflisten" = "Lister {}";
 "Ausführen" = "Kjør";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} mislyktes: {}";
 "{} wurde nicht gefunden." = "{} ble ikke funnet.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Opplisting bygger prosjektet; trykk ↻";
+"{} konnte die Tests nicht auflisten." = "{} kunne ikke liste opp testene.";
 "Noch keine Tests ausgeführt" = "Ingen tester kjørt ennå";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Kjør testene for å se resultatene her.";
 "Läuft … {}" = "Kjører … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Passord (valgfritt, i nøkkelring)";
 "Passwort für {}" = "Passord for {}";
 "Port (leer: wie ssh)" = "Port (tom: som ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminaler og agenter kjører på datamaskinen ssh når på denne måten; en kopi på denne Macen leser filene, Git finnes ikke der ennå.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminaler og agenter kjører på datamaskinen ssh når på denne måten; en kopi på denne Macen leser filene. Git og prosjektets andre programmer kjører der så snart du tillater det.";
 "Die Kopie von {} hält an" = "Kopien av {} har stanset";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Mappen der melder ingen filer; kopien forblir som den er.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Mappen der har {} filer; kopien tar bare med de første 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Utvid markering";
 "Auswahl verkleinern" = "Forminsk markering";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} starter i et eksternt arbeidsområde først når du tillater at programmer kjører på tjeneren: Agenter kjører kommandoer og leser prosjektets regler.";
+"Noch keine Sitzung" = "Ingen økter ennå";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agentenes økter i denne mappen vises her.";
+"Ordner nicht gefunden" = "Fant ikke mappen";

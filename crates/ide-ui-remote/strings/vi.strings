@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Cổng (trống: như ssh)";
 "Schließen" = "Đóng";
 "Sichern" = "Lưu";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminal và tác tử chạy trên máy tính mà ssh kết nối theo cách này; một bản sao trên máy Mac này đọc các tệp, ở đó chưa có Git.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminal và tác tử chạy trên máy tính mà ssh kết nối theo cách này; một bản sao trên máy Mac này đọc các tệp. Git và các chương trình khác của dự án chạy ở đó khi bạn cho phép.";
 "Unbekannter Host-Schlüssel bei {}" = "Khóa máy chủ không xác định tại {}";
 "Verbinde mit {} …" = "Đang kết nối tới {}…";
 "Verbinden" = "Kết nối";

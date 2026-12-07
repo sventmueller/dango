@@ -233,6 +233,11 @@ fn mcp_overlay(root: PathBuf, key: AgentKey) {
                     && shows(key, "Anmelden"),
                 format!("{:?}", texts(key)),
             );
+            check(
+                "the send button rests once /mcp emptied the composer",
+                tab_of(key).is_some_and(|tab| !tab.probe().send_enabled()),
+                "",
+            );
             if let Some(controller) = controller_of(&root) {
                 picture(&controller, "agent-dialog-mcp");
             }

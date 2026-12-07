@@ -98,6 +98,8 @@ pub struct Mapper {
     sent: HashSet<String>,
     /// Whether the last status sent was other than idle.
     busy: bool,
+    /// The error the last turn ended with, which the CLI also writes as its last words before it exits.
+    turn_error: Option<String>,
 }
 
 /// What the CLI counts for the whole session: its cost and tokens over all models.
@@ -247,6 +249,23 @@ impl Mapper {
             | Message::Unknown(_)
             | Message::Malformed(_) => Vec::new(),
         }
+    }
+
+    /// The error notice for a CLI that exited on its own with `last` as its last line of error output, unless the
+    /// turn's error already said it.
+    pub fn exited(&self, last: &str, now: SystemTime) -> Option<Update> {
+        let last = last.trim();
+        if !last.is_empty() && self.turn_error.as_deref().is_some_and(|e| e.contains(last)) {
+            return None;
+        }
+        let message = last.to_string();
+        Some(notice(
+            now,
+            Notice::Error {
+                kind: ErrorKind::Process,
+                message,
+            },
+        ))
     }
 
     /// The updates for a message the user sends, with `uuid` as the CLI's id for it.
@@ -512,5 +531,35 @@ mod tests {
         assert_eq!(statuses(&mut mapper, result), [Status::Idle]);
         let mut history = Mapper::for_history();
         assert!(statuses(&mut history, &start("null")).is_empty());
+    }
+
+    #[test]
+    fn an_exit_that_repeats_the_turn_error_adds_no_second_notice() {
+        let said = "Error: --resume requires a valid session ID";
+        let frame = format!(
+            r#"{{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["{said}"],"result":null}}"#
+        );
+        let mut mapper = Mapper::new();
+        let errors = |updates: &[Update]| {
+            updates
+                .iter()
+                .filter(|u| {
+                    matches!(
+                        u,
+                        Update::Put {
+                            entry: EntryKind::Notice(Notice::Error { .. }),
+                            ..
+                        }
+                    )
+                })
+                .count()
+        };
+        assert_eq!(
+            errors(&mapper.map(&crate::protocol::parse(&frame).unwrap(), SystemTime::UNIX_EPOCH)),
+            1
+        );
+        assert!(mapper.exited(&format!("{said}\n"), SystemTime::UNIX_EPOCH).is_none());
+        assert!(mapper.exited("Killed: 9", SystemTime::UNIX_EPOCH).is_some());
+        assert!(Mapper::new().exited(said, SystemTime::UNIX_EPOCH).is_some());
     }
 }

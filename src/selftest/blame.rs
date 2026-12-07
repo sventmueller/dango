@@ -160,11 +160,33 @@ fn line_end() {
                 drawn.iter().any(|s| s.layer == Layer::Blame && !s.in_gap) && insets::kerns(&view).is_empty(),
                 format!("{drawn:?}"),
             );
-            picture("blame-line-end");
+            let ink = drawn_ink(&view);
+            check(
+                "it shows on screen without the line being edited",
+                ink.is_some_and(|ink| ink > 50),
+                format!("{ink:?} pixels of ink"),
+            );
             send(&view, objc2::sel!(ideToggleBlameColumn:));
             wait_until(|| blamed().is_some_and(|v| !column(&v).is_empty()), |_| column_blocks());
         },
     );
+}
+
+/// The pixels of ink where blame shows at a line's end, on a real capture of the window, which is kept as the picture
+/// `blame-line-end`: TextKit draws a paragraph again only when it gets it anew, which an unchanged line does not.
+fn drawn_ink(view: &EditorTextView) -> Option<usize> {
+    let shown = insets::shown(view)
+        .into_iter()
+        .find(|s| s.layer == Layer::Blame && !s.in_gap)?;
+    let window = view.window()?;
+    let path = super::picture_path("blame-line-end").unwrap_or_else(|| std::env::temp_dir().join("blame-line-end.png"));
+    window.displayIfNeeded();
+    super::flush_to_screen();
+    if !super::capture(&["-o", "-l", &window.windowNumber().to_string()], &path) {
+        return None;
+    }
+    let picture = super::editor_scroll::picture::Picture::load(&path, view).ok()?;
+    Some(picture.ink(view, shown.rect, 40).marked)
 }
 
 fn view_line_end() -> Option<String> {

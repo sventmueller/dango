@@ -1,12 +1,12 @@
-//! The panel's "+ Neue Sitzung": the agents a session can start with now, and the way to the settings' Agents tab,
-//! where agents are installed and managed (E58).
+//! The panel's "+ Neue Sitzung" and its empty state: the agents a session can start with now, and the way to the
+//! settings' Agents tab, where agents are installed and managed (E58).
 
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSMenu, NSMenuItem, NSView};
+use objc2_app_kit::{NSButton, NSColor, NSMenu, NSMenuItem, NSStackView, NSView};
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint};
 use splat_i18n::t;
 
@@ -105,6 +105,26 @@ impl Agents {
         ide_ui_common::ui_size::set_font(&button, &crate::style::small());
         button.setContentTintColor(Some(&NSColor::linkColor()));
         button
+    }
+
+    /// What the panel shows while the folder has no session, with the way to start one.
+    pub(super) fn empty_state(&self) -> Retained<NSStackView> {
+        let target: &AnyObject = &self.target;
+        ide_ui_common::panel::empty_state(
+            self.mtm,
+            ide_ui_common::panel::EmptyState {
+                symbol: "sparkles",
+                title: t("Noch keine Sitzung"),
+                detail: t("Hier erscheinen die Sitzungen der Agenten in diesem Ordner."),
+                width: ide_ui_common::style::EXPLANATION_WIDTH,
+                semibold: false,
+                button: Some(ide_ui_common::panel::EmptyButton::Link {
+                    title: t("Neue Sitzung"),
+                    target: Some(target),
+                    action: sel!(ideAgentsNewSession:),
+                }),
+            },
+        )
     }
 }
 

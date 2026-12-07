@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % kontextu";
 "{} Dateien geändert." = "Zmenené súbory: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Obnovené súbory: {}, odstránené: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Obnovený 1 súbor, odstránené: {}.";
 "{} M" = "{} M";
 "{} Tokens" = "tokeny: {}";
 "{} Tokens Kontext" = "tokeny kontextu: {}";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Len neúspešné";
 "Tests nur in vertrauten Ordnern" = "Testy len v dôveryhodných priečinkoch";
 "Keine Tests gefunden" = "Nenašli sa žiadne testy";
+"Unterstützte Testwerkzeuge: {}" = "Podporované testovacie nástroje: {}";
 "{} ausführen" = "Spúšťanie: {}";
 "{} auflisten" = "Výpis testov: {}";
 "Ausführen" = "Spustiť";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Program {} zlyhal: {}";
 "{} wurde nicht gefunden." = "{} sa nenašlo.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Výpis zostaví projekt; stlačte ↻";
+"{} konnte die Tests nicht auflisten." = "{} nemohol vypísať testy.";
 "Noch keine Tests ausgeführt" = "Zatiaľ neboli spustené žiadne testy";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Spustite testy a uvidíte tu ich výsledky.";
 "Läuft … {}" = "Beží … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Heslo (voliteľné, v kľúčenke)";
 "Passwort für {}" = "Heslo pre {}";
 "Port (leer: wie ssh)" = "Port (prázdne: ako ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminály a agenti bežia na počítači, ku ktorému sa ssh takto pripojí; súbory číta kópia na tomto Macu, Git tam zatiaľ nie je.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminály a agenti bežia na počítači, ku ktorému sa ssh takto pripojí; súbory číta kópia na tomto Macu. Git a ďalšie programy projektu tam pobežia, hneď ako to povolíte.";
 "Die Kopie von {} hält an" = "Kópia {} je pozastavená";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Priečinok tam nehlási žiadne súbory; kópia zostáva, ako je.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Priečinok tam má {} súborov; kópia prevezme len prvých 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Rozšíriť výber";
 "Auswahl verkleinern" = "Zúžiť výber";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} sa vo vzdialenom pracovnom priestore spustí, až keď povolíte spúšťanie programov na serveri: agenti spúšťajú príkazy a čítajú pravidlá projektu.";
+"Noch keine Sitzung" = "Zatiaľ žiadna relácia";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tu sa zobrazujú relácie agentov v tomto priečinku.";
+"Ordner nicht gefunden" = "Priečinok sa nenašiel";

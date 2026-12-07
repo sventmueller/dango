@@ -38,6 +38,7 @@ pub(crate) fn install(app: &NSApplication, delegate: &AppDelegate, mtm: MainThre
     for menu in [view_item.submenu(), edit_item.submenu()].into_iter().flatten() {
         menu.setDelegate(Some(shows_shortcuts));
     }
+    window_menu.setDelegate(Some(shows_shortcuts));
     for entry in [
         app_menu(app, mtm, &keys),
         file_menu(delegate, mtm, &keys),
@@ -70,6 +71,26 @@ pub(crate) fn hide_tab_bar_toggle(menu: &NSMenu) -> bool {
     }
     for entry in items.iter().filter(|entry| entry.action() == Some(sel!(toggleTabBar:))) {
         entry.setHidden(true);
+    }
+    true
+}
+
+/// Points AppKit's "Alle Fenster zusammenführen" in the window `menu` at the window's own, as AppKit's leaves tabs
+/// behind once a tab group gave one up; whether `menu` is the window menu.
+pub(crate) fn own_merge(menu: &NSMenu) -> bool {
+    let items = menu.itemArray();
+    if !items
+        .iter()
+        .any(|entry| entry.action() == Some(sel!(ideNextWorkspace:)))
+    {
+        return false;
+    }
+    for entry in items
+        .iter()
+        .filter(|entry| entry.action() == Some(sel!(mergeAllWindows:)))
+    {
+        // SAFETY: Without a target the item sends its action along the responder chain, where the window answers it.
+        unsafe { entry.setAction(Some(sel!(ideMergeAllWindows:))) };
     }
     true
 }

@@ -22,6 +22,7 @@ use splat_i18n::tf;
 
 pub(crate) use ide_core::panes::{PaneId, Side};
 pub(crate) use pane::Pane;
+pub(in crate::window) use pane::format_slot;
 use split::Split;
 
 use super::tabs::Document;
@@ -283,6 +284,18 @@ impl Panes {
             .find(|id| panes.get(id).is_some_and(|pane| pane.holds_view(view)))
     }
 
+    /// Shows each pane's own format bar over the Markdown document in front of it, focused or not, while the window
+    /// tab is split, so no pane moves as the focus does (E195); hides them all while it is not.
+    pub(crate) fn show_format_bars(&self, controller: &WindowController) {
+        let fronts = self.read(format_panes);
+        for id in self.all() {
+            let Some(pane) = self.view(id) else { continue };
+            let front = fronts.iter().find(|(pane, _)| *pane == id).map(|(_, front)| *front);
+            let subject = front.and_then(|front| crate::markdown::bar_subject(controller, front));
+            pane.show_format_bar(subject.as_deref());
+        }
+    }
+
     /// The view to give the keyboard focus to in `pane`: in its document in front, or the empty pane.
     pub(crate) fn focus_target(&self, pane: PaneId) -> Option<Retained<NSView>> {
         let front = self.front(pane);
@@ -461,8 +474,23 @@ impl Panes {
     }
 }
 
+/// The panes that may show a format bar of their own, with the document in front of each (E195): every pane but a
+/// preview's beside its document while `tree` is split, none while it is not, where one bar spans the document and its
+/// preview.
+fn format_panes<D: Copy + Eq>(tree: &PaneTree<D>) -> Vec<(PaneId, D)> {
+    if !tree.is_split() {
+        return Vec::new();
+    }
+    tree.all()
+        .into_iter()
+        .filter_map(|id| tree.pane(id).map(|pane| (id, pane)))
+        .filter(|(_, pane)| pane.companion_of().is_none())
+        .filter_map(|(id, pane)| Some((id, pane.front()?)))
+        .collect()
+}
+
 /// Whether `view` sits directly in `parent`.
-fn is_in(view: &NSView, parent: &NSView) -> bool {
+pub(in crate::window) fn is_in(view: &NSView, parent: &NSView) -> bool {
     // SAFETY: Asking a view for its superview on the main thread, where views live.
     let superview = unsafe { view.superview() };
     superview.is_some_and(|superview| std::ptr::eq(&*superview, parent))
@@ -479,5 +507,51 @@ fn place_in_order(parent: &NSView, views: &[Retained<NSView>]) {
             }
         }
         next = Some(view);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_core::panes::{PaneTree, Place, Side};
+
+    use super::format_panes;
+
+    #[test]
+    fn the_format_bar_spans_a_tab_not_split_and_each_pane_of_a_split_one_has_its_own() {
+        let mut tree = PaneTree::new();
+        tree.insert("notes.md", Place::Active);
+        tree.insert("main.rs", Place::Active);
+        tree.mark_focused("notes.md");
+        tree.insert(
+            "preview",
+            Place::Beside {
+                anchor: "notes.md",
+                side: Side::Right,
+                companion: true,
+            },
+        );
+        assert_eq!(
+            format_panes(&tree),
+            [],
+            "over the document and its preview, which is no split"
+        );
+        tree.mark_focused("main.rs");
+        let split = tree.split_active(Side::Right);
+        assert!(
+            split.is_some_and(|(_, moved)| moved == Some("main.rs")) && tree.is_split(),
+            "main.rs moved into a pane of its own"
+        );
+        tree.mark_focused("main.rs");
+        let (notes, main) = (tree.pane_of("notes.md"), tree.pane_of("main.rs"));
+        assert!(notes.is_some() && notes != Some(tree.active()));
+        let shown: Vec<_> = format_panes(&tree)
+            .into_iter()
+            .map(|(pane, front)| (Some(pane), front))
+            .collect();
+        assert_eq!(
+            shown,
+            [(notes, "notes.md"), (main, "main.rs")],
+            "each pane for its document in front, focused or not, and none for the preview"
+        );
     }
 }

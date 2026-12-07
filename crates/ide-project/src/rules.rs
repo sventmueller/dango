@@ -44,6 +44,17 @@ pub(crate) fn git_matcher(root: &Path) -> IncrementalIgnore {
     builder.build_matchers().swap_remove(0)
 }
 
+/// The rules of the `.ignore` files alone, which keep out of searches and the tree even what git tracks.
+pub(crate) fn ignore_file_matcher(root: &Path) -> IncrementalIgnore {
+    let mut builder = WalkBuilder::new(root);
+    builder
+        .standard_filters(false)
+        .ignore(true)
+        .parents(true)
+        .current_dir(root);
+    builder.build_matchers().swap_remove(0)
+}
+
 /// Whether `relative` lies in git's folder of the project or of a repository nested in it.
 pub(crate) fn in_git_dir(relative: &Path) -> bool {
     relative.components().any(|c| c.as_os_str() == GIT_DIR)

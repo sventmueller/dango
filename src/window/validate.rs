@@ -86,6 +86,9 @@ impl WindowController {
                 .get(index)
                 .is_some_and(|(_, usable)| *usable);
         }
+        if action == Some(sel!(ideMergeAllWindows:)) {
+            return !super::documents::tabs_apart(self).is_empty();
+        }
         if action == Some(sel!(ideNextTab:)) || action == Some(sel!(idePreviousTab:)) {
             return self
                 .window()

@@ -111,6 +111,10 @@ const PARTS: &[Part] = &[
         remote: true,
     },
     Part {
+        trust_changed: |cx, _| ide_ui_editor::predict::follow_settings(cx.editor()),
+        ..Part::NONE
+    },
+    Part {
         trust_changed: |_, root| ide_ui_lsp::trust_changed(root),
         closed: |controller| {
             if let Some(root) = controller.project_root() {

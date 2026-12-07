@@ -35,6 +35,14 @@ pub(crate) fn bar_subject(controller: &WindowController, focused: TabId) -> Opti
         .filter(|view| is_markdown(view))
 }
 
+/// Shows `bar` for the Markdown editor `subject`, titled with its file's name, or hides it without one.
+pub(crate) fn show_bar(bar: &FormatBar, subject: Option<&EditorTextView>) {
+    let title = subject
+        .and_then(|view| view.document().path().map(crate::editor::display_name))
+        .unwrap_or_default();
+    bar.show(subject, &title);
+}
+
 /// An editor opened `view` at the user's request: a Markdown file gets its preview beside it, if the user wants that.
 pub(crate) fn opened(view: &EditorTextView) {
     use ide_core::settings::{Settings, keys};

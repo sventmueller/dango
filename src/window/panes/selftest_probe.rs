@@ -45,6 +45,29 @@ impl Panes {
             .collect()
     }
 
+    /// The frame of each pane's own format bar that shows, in window coordinates.
+    pub(crate) fn format_bar_frames(&self) -> Vec<objc2_foundation::NSRect> {
+        self.all()
+            .into_iter()
+            .filter_map(|id| self.view(id))
+            .filter_map(|pane| {
+                let view = pane.format_bar.get()?.view.clone();
+                (!view.isHidden() && view.window().is_some()).then(|| view.convertRect_toView(view.bounds(), None))
+            })
+            .collect()
+    }
+
+    /// Each pane that shows by its number, with its frame and the frame of its tab bar, in window coordinates.
+    pub(crate) fn frames(&self) -> Vec<(usize, objc2_foundation::NSRect, objc2_foundation::NSRect)> {
+        let on_screen = |view: &NSView| view.convertRect_toView(view.bounds(), None);
+        self.all()
+            .into_iter()
+            .filter_map(|id| Some((id.number(), self.view(id)?)))
+            .filter(|(_, pane)| !pane.host.isHidden())
+            .map(|(number, pane)| (number, on_screen(&pane.host), on_screen(&pane.bar.view)))
+            .collect()
+    }
+
     /// The point, in window coordinates, at `x` and `y` of the width and height of the documents of the pane
     /// `number`, measured from its bottom left.
     pub(crate) fn point_in(&self, number: usize, x: f64, y: f64) -> Option<objc2_foundation::NSPoint> {

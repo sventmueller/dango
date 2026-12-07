@@ -32,6 +32,7 @@ use crate::editor::{self, EditorTextView};
 use crate::util::ns;
 use crate::window::{self, WindowController};
 
+mod find_bar;
 mod undo_across;
 
 const SCENARIO: &str = "editor-commands";
@@ -222,6 +223,22 @@ fn returns() {
         "Tab over several lines indents each of them but the empty one and keeps them selected",
         indented == (wanted.clone(), (0, utf16_len(&wanted))),
         format!("{indented:?}"),
+    );
+    next(move || outdent(&script, &deeper, &wanted));
+}
+
+/// Shift-Tab, in a turn of its own so that its undo step is not the one of the Tab before it.
+fn outdent(script: &EditorTextView, deeper: &str, indented: &str) {
+    send(script, sel!(insertBacktab:));
+    let outdented = (text_of(script), selection(script));
+    if let Some(undo) = script.undoManager() {
+        undo.undo();
+    }
+    let undone = text_of(script);
+    check(
+        "Shift-Tab over the same lines takes that level away again as one undo step and keeps them selected",
+        outdented == (deeper.to_string(), (0, utf16_len(deeper))) && undone == indented,
+        format!("{outdented:?}, undone {undone:?}"),
     );
     next(comments);
 }
@@ -490,8 +507,9 @@ fn option_mouse() {
 }
 
 /// Clicks in the line number column: the fold strip folds and unfolds, a number sets and clears a breakpoint, the
-/// change strip of an unchanged line opens nothing, a right click offers the breakpoint's menu, and the column
-/// follows the mouse entering and leaving, for the open folds' triangles.
+/// change strip of an unchanged line opens nothing, a right click offers the breakpoint's menu, the column follows
+/// the mouse entering and leaving, for the open folds' triangles, and stays beside the lines while the find bar shows
+/// (in `find_bar`).
 fn gutter() {
     use objc2_app_kit::NSEventType;
     let (Some(controller), Some(main)) = (controller(), open("src/main.rs")) else {
@@ -539,11 +557,13 @@ fn gutter() {
         format!("{entered} {left}"),
     );
     last_line_number(&main);
-    editor::new_untitled(&controller, 13.0);
-    wait_until(
-        || self::controller().is_some_and(|c| helpers::editor(&c, t("Ohne Titel")).is_some()),
-        |_| empty_line_number(),
-    );
+    find_bar::run(&main, move || {
+        editor::new_untitled(&controller, 13.0);
+        wait_until(
+            || self::controller().is_some_and(|c| helpers::editor(&c, t("Ohne Titel")).is_some()),
+            |_| empty_line_number(),
+        );
+    });
 }
 
 /// An empty document's only line has its number beside the caret.
@@ -666,6 +686,33 @@ fn completion_keys() {
         left == (true, (13, 0)) && completion::shown(&*view).is_empty(),
         format!("{left:?}"),
     );
+    completion::answers(&*view, &[&[], &["able", "beta"]]);
+    let joined = completion::shown(&*view);
+    press(&view, sel!(cancelOperation:));
+    check(
+        "a server's answer without items leaves the request open to the answer of the file's other server",
+        joined == ["able", "beta"],
+        format!("{joined:?}"),
+    );
+    completion::show(&*view, &LABELS);
+    view.setSelectedRange(NSRange::new(0, 0));
+    let watched = view.clone();
+    wait_until(
+        move || completion::shown(&*watched).is_empty(),
+        move |closed| {
+            check(
+                "a cursor put elsewhere, as a click in the text puts it, closes the list, which Return would insert there",
+                closed,
+                format!("closed {closed}"),
+            );
+            snippet_tabs(view);
+        },
+    );
+}
+
+/// Tab through a snippet's stops, past the last one, and Esc ending it.
+fn snippet_tabs(view: Retained<EditorTextView>) {
+    use ide_ui_lsp::completion;
     completion::snippet(&*view, std::iter::once(4..5).collect());
     press(&view, sel!(insertTab:));
     let stop = selection(&view);

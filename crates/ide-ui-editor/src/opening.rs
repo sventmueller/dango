@@ -13,7 +13,7 @@ use objc2_app_kit::{
     NSAccessibility, NSColor, NSFontAttributeName, NSForegroundColorAttributeName, NSScrollView,
     NSUserInterfaceLayoutDirection, NSView,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSSize, NSString};
+use objc2_foundation::{NSDictionary, NSPoint, NSRange, NSSize, NSString};
 use splat_i18n::{t, tf};
 
 use super::{
@@ -248,8 +248,10 @@ pub(super) fn finish_editor(view: &EditorTextView, id: TabId) {
     }
     crate::structure::schedule(view);
     crate::markdown::refresh_bar(view);
-    if view.document().is_large() {
+    if view.document().read_only().is_some() {
         super::conflict::refresh(view);
+    }
+    if view.document().is_large() {
         // Reading and showing it freed copies of its text as large as itself, which the allocator would keep; TextKit
         // frees some of its own only once the first frame is drawn.
         ide_core::memory::give_back_now();
@@ -310,6 +312,8 @@ pub(super) fn configure(view: &EditorTextView, font_size: f64) {
             let string = owned_ns(text).unwrap_or_else(|| ns(&view.document().text().to_string()));
             view.setString(&string);
         });
+        // `setString` leaves the cursor at the end of the text.
+        view.setSelectedRange(NSRange::new(0, 0));
     }
     indent::configure(view);
     // Markdown is prose, whose paragraphs are single long lines; VS Code wraps it by default as well.

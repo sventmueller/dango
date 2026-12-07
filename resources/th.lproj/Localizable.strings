@@ -818,6 +818,7 @@
 "{} % Kontext" = "บริบท {}%";
 "{} Dateien geändert." = "เปลี่ยนแปลงไฟล์ {} รายการ";
 "{} Dateien wiederhergestellt, {} entfernt." = "กู้คืนไฟล์ {} รายการ เอาออก {} รายการ";
+"Eine Datei wiederhergestellt, {} entfernt." = "กู้คืนไฟล์ 1 รายการ เอาออก {} รายการ";
 "{} M" = "{} M";
 "{} Tokens" = "{} โทเค็น";
 "{} Tokens Kontext" = "บริบท {} โทเค็น";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "เฉพาะที่ล้มเหลว";
 "Tests nur in vertrauten Ordnern" = "การทดสอบเฉพาะในโฟลเดอร์ที่เชื่อถือ";
 "Keine Tests gefunden" = "ไม่พบการทดสอบ";
+"Unterstützte Testwerkzeuge: {}" = "เครื่องมือทดสอบที่รองรับ: {}";
 "{} ausführen" = "กำลังเรียกใช้ {}";
 "{} auflisten" = "กำลังแสดงรายการ {}";
 "Ausführen" = "เรียกใช้";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} ล้มเหลว: {}";
 "{} wurde nicht gefunden." = "ไม่พบ {}";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "การแสดงรายการจะบิลด์โปรเจกต์ กด ↻";
+"{} konnte die Tests nicht auflisten." = "{} ไม่สามารถแสดงรายการการทดสอบได้";
 "Noch keine Tests ausgeführt" = "ยังไม่ได้รันการทดสอบ";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "รันการทดสอบเพื่อดูผลลัพธ์ที่นี่";
 "Läuft … {}" = "กำลังทำงาน … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "รหัสผ่าน (ไม่บังคับ เก็บในพวงกุญแจ)";
 "Passwort für {}" = "รหัสผ่านสำหรับ {}";
 "Port (leer: wie ssh)" = "พอร์ต (ว่าง: ตาม ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "เทอร์มินัลและเอเจนต์ทำงานบนคอมพิวเตอร์ที่ ssh เข้าถึงด้วยข้อมูลนี้ สำเนาบน Mac เครื่องนี้อ่านไฟล์ ที่นั่นยังไม่มี Git";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "เทอร์มินัลและเอเจนต์ทำงานบนคอมพิวเตอร์ที่ ssh เข้าถึงด้วยข้อมูลนี้ สำเนาบน Mac เครื่องนี้อ่านไฟล์ Git และโปรแกรมอื่นของโปรเจกต์จะทำงานที่นั่นเมื่อคุณอนุญาต";
 "Die Kopie von {} hält an" = "สำเนาของ {} หยุดชั่วคราว";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "โฟลเดอร์ที่นั่นไม่รายงานไฟล์ใดเลย สำเนายังคงเดิม";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "โฟลเดอร์ที่นั่นมี {} ไฟล์ สำเนารับเฉพาะ 100,000 ไฟล์แรก";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "ขยายการเลือก";
 "Auswahl verkleinern" = "ลดการเลือก";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} จะเริ่มทำงานในพื้นที่ทำงานระยะไกลหลังจากที่คุณอนุญาตให้เรียกใช้โปรแกรมบนเซิร์ฟเวอร์เท่านั้น: เอเจนต์จะเรียกใช้คำสั่งและอ่านกฎของโปรเจ็กต์";
+"Noch keine Sitzung" = "ยังไม่มีเซสชัน";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "เซสชันของเอเจนต์ในโฟลเดอร์นี้จะแสดงที่นี่";
+"Ordner nicht gefunden" = "ไม่พบโฟลเดอร์";

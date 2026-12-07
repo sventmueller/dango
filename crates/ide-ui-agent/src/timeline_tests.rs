@@ -51,3 +51,15 @@ fn running_hooks_get_no_row_until_they_fail() {
     hook(&mut thread, "c", HookOutcome::Error);
     assert_eq!(shown(&thread, false).len(), 2);
 }
+
+#[test]
+fn only_a_claude_tab_offers_signing_in_with_claude() {
+    use crate::acp::Agent;
+    let claude = Abilities::of(&Agent::Claude, false);
+    assert!(claude.signs_in_by_terminal && claude.backgrounds);
+    assert!(!Abilities::of(&Agent::Claude, true).backgrounds);
+    for agent in [Agent::Codex, Agent::OpenCode] {
+        let abilities = Abilities::of(&agent, false);
+        assert!(!abilities.signs_in_by_terminal && !abilities.backgrounds, "{agent:?}");
+    }
+}

@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % من السياق";
 "{} Dateien geändert." = "تم تغيير {} من الملفات.";
 "{} Dateien wiederhergestellt, {} entfernt." = "تمت استعادة {} من الملفات، وإزالة {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "تمت استعادة ملف واحد، وإزالة {}.";
 "{} M" = "{} مليون";
 "{} Tokens" = "{} رمز مميز";
 "{} Tokens Kontext" = "{} رمز مميز من السياق";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "الفاشلة فقط";
 "Tests nur in vertrauten Ordnern" = "الاختبارات في المجلدات الموثوقة فقط";
 "Keine Tests gefunden" = "لم يتم العثور على اختبارات";
+"Unterstützte Testwerkzeuge: {}" = "أدوات الاختبار المدعومة: {}";
 "{} ausführen" = "تشغيل {}";
 "{} auflisten" = "سرد اختبارات {}";
 "Ausführen" = "تشغيل";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "فشل {}: {}";
 "{} wurde nicht gefunden." = "لم يتم العثور على {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "يؤدي الإدراج إلى بناء المشروع؛ اضغط ↻ للإدراج";
+"{} konnte die Tests nicht auflisten." = "تعذّر على {} إدراج الاختبارات.";
 "Noch keine Tests ausgeführt" = "لم تُشغَّل أي اختبارات بعد";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "شغّل الاختبارات لترى نتائجها هنا.";
 "Läuft … {}" = "قيد التشغيل … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "كلمة السر (اختيارية، في سلسلة المفاتيح)";
 "Passwort für {}" = "كلمة السر لـ {}";
 "Port (leer: wie ssh)" = "المنفذ (فارغ: كما في ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "تعمل الطرفيات والوكلاء على الكمبيوتر الذي يصل إليه ssh بهذه البيانات؛ تقرأ نسخة على هذا الـMac الملفات، ولا يتوفر Git هناك بعد.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "تعمل الطرفيات والوكلاء على الكمبيوتر الذي يصل إليه ssh بهذه البيانات؛ تقرأ نسخة على هذا الـMac الملفات. يعمل Git وبرامج المشروع الأخرى هناك بمجرد أن تسمح بذلك.";
 "Die Kopie von {} hält an" = "نسخة {} متوقفة مؤقتًا";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "لا يُبلغ المجلد هناك عن أي ملفات؛ تبقى النسخة كما هي.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "يحتوي المجلد هناك على {} ملف؛ تأخذ النسخة أول 100000 فقط.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "توسيع التحديد";
 "Auswahl verkleinern" = "تقليص التحديد";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "لا يبدأ {} في مساحة عمل بعيدة إلا بعد أن تسمح بتشغيل البرامج على الخادم: ينفّذ الوكلاء الأوامر ويقرؤون قواعد المشروع.";
+"Noch keine Sitzung" = "لا توجد جلسات بعد";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "تظهر هنا جلسات الوكلاء في هذا المجلد.";
+"Ordner nicht gefunden" = "لم يتم العثور على المجلد";

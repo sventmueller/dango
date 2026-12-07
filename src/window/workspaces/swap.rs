@@ -110,12 +110,14 @@ impl WindowController {
         if let Some(look) = look {
             self.take_look(look);
         }
+        crate::window::documents::reshow_titles(self);
         front.window.makeKeyAndOrderFront(None);
         self.make_current(&front);
         let collapsed = look.map_or_else(|| front.sidebar_collapsed(), |look| look.collapsed);
         self.fit_sidebar(&front, collapsed);
         self.sync_tab_bar(&front);
         self.list_front_tabs();
+        crate::window::folder::ask_waiting_trust(self);
     }
 
     /// Groups the window's tabs anew in their order out of sight at `place`, the one in front ordered in behind
@@ -175,4 +177,24 @@ impl WindowController {
             self.set_panel_open(look.open);
         }
     }
+}
+
+/// Puts `tab`, opened while `controller`'s window is off screen, beside `anchor` in the order the tabs come back in,
+/// before it for `Below` and after it for `Above`, as AppKit keeps no order among windows out of their tab group;
+/// whether the window is off screen.
+pub(in crate::window) fn place_away(
+    controller: &WindowController,
+    tab: &Rc<TabWindow>,
+    anchor: &Rc<TabWindow>,
+    ordering: NSWindowOrderingMode,
+) -> bool {
+    let mut away = controller.ivars().workspace.away.borrow_mut();
+    let Some(away) = away.as_mut() else { return false };
+    let index = match away.tabs.iter().position(|kept| Rc::ptr_eq(kept, anchor)) {
+        Some(at) if ordering == NSWindowOrderingMode::Below => at,
+        Some(at) => at + 1,
+        None => away.tabs.len(),
+    };
+    away.tabs.insert(index, tab.clone());
+    true
 }

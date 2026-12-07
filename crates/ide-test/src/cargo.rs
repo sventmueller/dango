@@ -122,7 +122,9 @@ impl Lines {
 
 /// The test program built in the profile `ide-debug` into a folder of its own, as the debugger builds Rust, run with
 /// the test's exact name.
-pub(crate) fn debug(root: &Path, test: &TestId) -> DebugTarget {
+/// How to debug `test`, whose package is a binary id of nextest's where `nextest` says so, else the name of the test
+/// program libtest's `Running` line gives.
+pub(crate) fn debug(root: &Path, test: &TestId, nextest: bool) -> DebugTarget {
     let mut build = command(
         "cargo",
         &["test", "--no-run", "--message-format=json", "--profile", "ide-debug"],
@@ -132,12 +134,38 @@ pub(crate) fn debug(root: &Path, test: &TestId) -> DebugTarget {
         "CARGO_TARGET_DIR".into(),
         root.join("target/ide-debug").display().to_string(),
     ));
-    if !test.package.is_empty() && !test.package.ends_with("(doc)") {
-        build.args.extend(["--test".into(), test.package.clone()]);
-    }
+    let (only, target) = test_target(&test.package, nextest);
+    build.args.extend(only);
     DebugTarget::Native {
         build,
+        target,
         args: vec![test.name.clone(), "--exact".into(), "--nocapture".into()],
+    }
+}
+
+/// The arguments that build only the test program `package` names, and the name of its Cargo target. A program's
+/// name from libtest does not say whether it is a library, a binary or a test, so all of them build then.
+fn test_target(package: &str, nextest: bool) -> (Vec<String>, String) {
+    if package.is_empty() || package.ends_with("(doc)") {
+        return (Vec::new(), String::new());
+    }
+    let only = |package: &str, flag: &str, name: Option<&str>| {
+        let mut args = vec!["-p".to_string(), package.to_string(), flag.to_string()];
+        args.extend(name.map(str::to_string));
+        args
+    };
+    match package.split_once("::") {
+        None if nextest => (only(package, "--lib", None), package.replace('-', "_")),
+        None => (Vec::new(), package.to_string()),
+        Some((package, binary)) => {
+            let (flag, name) = match binary.split_once('/') {
+                Some(("bin", name)) => ("--bin", name),
+                Some(("example", name)) => ("--example", name),
+                Some(("bench", name)) => ("--bench", name),
+                _ => ("--test", binary),
+            };
+            (only(package, flag, Some(name)), name.to_string())
+        }
     }
 }
 

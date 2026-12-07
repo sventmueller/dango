@@ -1,7 +1,8 @@
 //! Window tabs (E60): every document gets a native macOS tab, an `NSWindow` of its own in the folder's tab group with
 //! its own toolbar and split view; the folder's one sidebar moves into the tab in front. A window tab shows its
 //! documents in panes (E145); while no pane holds more than one, the documents after the first have a small badge at
-//! their top that names them and closes them. A Markdown document in front puts the format bar over all panes (E195).
+//! their top that names them and closes them. A Markdown document in front puts the format bar over all panes (E195),
+//! or over its own pane while the tab is split.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -28,7 +29,7 @@ use super::agent_choices::AgentChoices;
 use super::panes::{PaneId, Panes, Place};
 use super::progress_ring::ProgressRing;
 use crate::terminal::Ring;
-use crate::util::{activate, fixed_size, item, ns, pin_edges, pin_sides, separator, submenu, symbol};
+use crate::util::{activate, fixed_size, item, ns, pin_edges, separator, submenu, symbol};
 use ide_ui_common::ui_size;
 
 const WINDOW_SIZE: NSSize = NSSize::new(1240.0, 780.0);
@@ -41,6 +42,7 @@ const ICON_HEIGHT: f64 = 14.0;
 const ICON_POINTS: f64 = 11.0;
 
 pub(crate) use ide_ui_common::workspace_host::{TabId, TabKind};
+mod format_place;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;
@@ -335,7 +337,7 @@ pub(crate) struct TabWindow {
     /// The documents' area and the notes over it.
     content: Retained<NSView>,
     pub(super) panes: Panes,
-    /// The format bar over the panes while a Markdown document is in front (E195).
+    /// The format bar over all panes while a Markdown document is in front and the tab is not split (E195).
     format_bar: crate::markdown::FormatBar,
     /// What the tab's controller is, for the panes' bars.
     controller: Weak<WindowController>,
@@ -417,7 +419,7 @@ impl TabWindow {
         // Above the content's, so resizing the window resizes the content and the sidebar keeps its width.
         sidebar.setHoldingPriority(260.0);
 
-        let (content, format_bar, documents) = content_views(mtm);
+        let (content, format_bar, documents) = format_place::content_views(mtm);
         let panes = Panes::new(mtm, documents);
         let content_controller = NSViewController::new(mtm);
         content_controller.setView(&content);
@@ -566,14 +568,12 @@ impl TabWindow {
     /// bar, the panes' bars or the badges.
     pub(crate) fn refresh(&self) {
         if let Some(controller) = self.controller.load() {
-            let subject = self
-                .focused()
+            let subject = (!self.panes.is_split())
+                .then(|| self.focused())
+                .flatten()
                 .and_then(|doc| crate::markdown::bar_subject(&controller, doc.id));
-            let title = subject
-                .as_ref()
-                .and_then(|view| view.document().path().map(crate::editor::display_name))
-                .unwrap_or_default();
-            self.format_bar.show(subject.as_deref(), &title);
+            crate::markdown::show_bar(&self.format_bar, subject.as_deref());
+            self.panes.show_format_bars(&controller);
             self.panes.settle(&controller, subject.is_some());
         }
         let documents = self.documents();
@@ -598,8 +598,8 @@ impl TabWindow {
         self.show_accessory(&documents);
     }
 
-    /// Shows beside the title the dot of the first document that has one, else the progress ring of the first whose
-    /// program reports progress.
+    /// Shows beside the title the dot of the first document that has one, else a grey dot for unsaved changes, else
+    /// the progress ring of the first whose program reports progress.
     pub(crate) fn refresh_accessory(&self) {
         self.show_accessory(&self.documents());
         if let Some(controller) = self.controller.load() {
@@ -609,20 +609,26 @@ impl TabWindow {
 
     fn show_accessory(&self, documents: &[Rc<Document>]) {
         let status = documents.iter().find_map(|doc| doc.status.borrow().clone());
+        // macOS draws no mark for an edited window on its tab, so a tab in the background would hide unsaved text.
+        let unsaved = documents.iter().find(|doc| doc.dirty.get());
         if let Some(color) = &status {
             self.status.setContentTintColor(Some(color));
             objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, Some(&ns(status_words(color))));
+        } else if let Some(doc) = unsaved {
+            self.status.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+            let words = tf("„{}“ hat ungesicherte Änderungen.", &[&doc.title()]);
+            objc2_app_kit::NSAccessibility::setAccessibilityLabel(&*self.status, Some(&ns(&words)));
         }
         let progress = documents.iter().find_map(|doc| doc.progress.get());
         let dot: &NSView = &self.status;
         let ring: &NSView = &self.ring;
-        let wanted = match (&status, progress) {
-            (Some(_), _) => Some(dot),
-            (None, Some(progress)) => {
+        let wanted = match (&status, unsaved, progress) {
+            (Some(_), _, _) | (None, Some(_), _) => Some(dot),
+            (None, None, Some(progress)) => {
                 self.ring.show(progress);
                 Some(ring)
             }
-            (None, None) => None,
+            (None, None, None) => None,
         };
         if !wanted.is_some_and(|view| std::ptr::eq(view, ring)) {
             self.ring.clear();
@@ -781,34 +787,6 @@ fn attributed(text: &str, font: &NSFont) -> Retained<NSAttributedString> {
 }
 
 /// Titles the tab of `tab` and the badges of its documents anew whenever the interface size changes.
-/// The documents' area of a window tab, below the title bar and the tab bar, which the content reaches under, so the
-/// panes' bars and badges show; the format bar on top and the view the panes fill under it.
-fn content_views(mtm: MainThreadMarker) -> (Retained<NSView>, crate::markdown::FormatBar, Retained<NSView>) {
-    let content = NSView::new(mtm);
-    let area = NSView::new(mtm);
-    content.addSubview(&area);
-    pin_sides(&area, &content, 0.0);
-    activate([
-        area.topAnchor()
-            .constraintEqualToAnchor(&content.safeAreaLayoutGuide().topAnchor()),
-        area.bottomAnchor().constraintEqualToAnchor(&content.bottomAnchor()),
-    ]);
-    let format_bar = crate::markdown::FormatBar::new(mtm);
-    let documents = NSView::new(mtm);
-    for part in [&*format_bar.view, &*documents] {
-        area.addSubview(part);
-        pin_sides(part, &area, 0.0);
-    }
-    activate([
-        format_bar.view.topAnchor().constraintEqualToAnchor(&area.topAnchor()),
-        documents
-            .topAnchor()
-            .constraintEqualToAnchor(&format_bar.view.bottomAnchor()),
-        documents.bottomAnchor().constraintEqualToAnchor(&area.bottomAnchor()),
-    ]);
-    (content, format_bar, documents)
-}
-
 fn follow_interface_size(tab: &Rc<TabWindow>) {
     let weak = Rc::downgrade(tab);
     let first = Cell::new(true);

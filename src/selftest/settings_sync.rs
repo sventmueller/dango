@@ -1,7 +1,7 @@
 //! The `settings-sync` scenario (B28, E112–E114) in a folder the scenario picks in place of iCloud Drive's: turning the
 //! sync on writes this Mac's file, another Mac's newer change arrives through the file presenter and reaches the
-//! editors, a shortcut syncs into `keybindings.json`, a local change goes out with a clock above everybody's, and a
-//! file of a newer app version pauses the sync with a note.
+//! editors, a shortcut syncs into `keybindings.json`, the open settings window shows such a change, a local change goes
+//! out with a clock above everybody's, and a file of a newer app version pauses the sync with a note.
 
 use std::time::Duration;
 
@@ -94,6 +94,44 @@ fn arrives(folder: std::path::PathBuf) {
                 arrives_ok(arrived, &shortcuts, shown),
                 format!("minimap {arrived}, keybindings {shortcuts:?}, menu {shown}"),
             );
+            shows_in_window(folder);
+        },
+    );
+}
+
+/// Another Mac's change shows in the settings window while it is open, not only once it opens again (B130).
+fn shows_in_window(folder: std::path::PathBuf) {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        return;
+    };
+    ide_ui_settings::show(crate::context::app().settings(), mtm);
+    let title = splat_i18n::t("Markdown-Vorschau automatisch daneben öffnen");
+    let wanted = !Settings::load_user().get(&keys::MARKDOWN_PREVIEW);
+    let shown_before = ide_ui_settings::selftest::general_switch(title);
+    let file = other(
+        "zz-third-mac",
+        Settings::schema_version(),
+        &[("markdownPreviewBeside", json!(wanted), 5)],
+    );
+    let bytes = serde_json::to_vec(&file).unwrap_or_default();
+    if let Err(error) = std::fs::write(folder.join("zz-third-mac.json"), bytes) {
+        return give_up_saying(SCENARIO, "a third Mac's file is written", error.to_string());
+    }
+    wait_within(
+        Duration::from_secs(15),
+        move || ide_ui_settings::selftest::general_switch(title) == Some(wanted),
+        move |shown| {
+            check(
+                "another Mac's change shows in the open settings window without opening it again",
+                shown_before == Some(!wanted) && shown,
+                format!(
+                    "before {shown_before:?}, now {:?}, wanted {wanted}",
+                    ide_ui_settings::selftest::general_switch(title)
+                ),
+            );
+            if let Some(window) = ide_ui_settings::selftest::window() {
+                window.orderOut(None);
+            }
             goes_out(folder);
         },
     );

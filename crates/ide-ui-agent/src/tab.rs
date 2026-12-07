@@ -259,15 +259,14 @@ impl AgentTab {
         // SAFETY: NSView's initializer, called once on the newly allocated object.
         let root: Retained<AgentRoot> = unsafe { msg_send![super(this), init] };
         let header = Header::new(mtm, &target);
-        // Only Claude Code moves a running call to the background, and only for the tab's own session.
-        let backgrounds = matches!(agent, Agent::Claude) && !matches!(source, Source::Driven(_));
+        let abilities = crate::timeline::Abilities::of(&agent, matches!(source, Source::Driven(_)));
         let timeline = Timeline::new(
             mtm,
             key,
             &target,
             thread.clone(),
             cwd.clone(),
-            backgrounds,
+            abilities,
             agents.figures.clone(),
         );
         let field = super::field::ComposeField::build(

@@ -106,6 +106,13 @@ impl Stage {
         }
     }
 
+    /// How long until its age in [`Self::words`] reads differently, in seconds and then in minutes.
+    pub fn age_moves_in(&self) -> Option<std::time::Duration> {
+        let age = self.read_at.0.saturating_sub(self.entered?);
+        let step = if age < 60_000 { 1_000 } else { 60_000 };
+        Some(std::time::Duration::from_millis(step - age % step))
+    }
+
     /// "Bau – erledigt · 12 min · 1,20 $ · vor 3 min · claude · opus", its age as of the time it was read.
     pub fn words(&self) -> String {
         let age = self
@@ -915,9 +922,9 @@ fn timeline(order: &Order, now: u64) -> Vec<Stage> {
         .collect()
 }
 
-/// Where `station` stands for an order at `current` that entered the stations `visits` in this order: passed only if
-/// the order left it forward and has not gone back before it since, as "Zurück an den Builder" or a partial
-/// acceptance does.
+/// Where `station` stands for an order at `current` that entered the stations `visits`: passed once the order is
+/// beyond a station it entered, though it went back before it since and kept what it decided there, as an acceptance
+/// that stands while the reviewer checks a new base; a station after the current one is ahead again.
 fn passage(station: Station, current: Station, visits: &[Station], spec_skipped: bool) -> Passage {
     if station == current {
         return Passage::Current;
@@ -925,11 +932,7 @@ fn passage(station: Station, current: Station, visits: &[Station], spec_skipped:
     if station == Station::Spec && spec_skipped {
         return Passage::Skipped;
     }
-    let Some(last) = visits.iter().rposition(|s| *s == station) else {
-        return Passage::Ahead;
-    };
-    let since = &visits[last + 1..];
-    if !since.is_empty() && since.iter().all(|s| *s > station) {
+    if station < current && visits.contains(&station) {
         Passage::Passed
     } else {
         Passage::Ahead

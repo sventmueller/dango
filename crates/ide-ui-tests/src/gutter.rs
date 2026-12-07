@@ -187,6 +187,19 @@ pub fn gutter_mark(state: &crate::State, editor: &EditorTextView, line: usize) -
     marks.get(&path)?.by_line.get(&line).copied()
 }
 
+/// Whether the gutter of `editor` shows a test's symbol at any line, as far as it drew it; it lists no tests for it.
+pub fn has_marks(state: &crate::State, editor: &EditorTextView) -> bool {
+    let (Some(panel), Some(path)) = (panel_of(state, editor), editor.document().path().map(Path::to_path_buf)) else {
+        return false;
+    };
+    panel
+        .ivars()
+        .marks
+        .borrow()
+        .get(&path)
+        .is_some_and(|marks| !marks.by_line.is_empty())
+}
+
 /// A click on the gutter's test symbol at `line` of `editor`, from 0: runs the test, or debugs it with ⌥; whether
 /// there was one.
 pub fn gutter_click(state: &crate::State, editor: &EditorTextView, line: usize, debugging: bool) -> bool {

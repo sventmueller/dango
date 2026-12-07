@@ -818,6 +818,7 @@
 "{} % Kontext" = "Kontext: {} %";
 "{} Dateien geändert." = "Změněné soubory: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Obnovené soubory: {}, odstraněné: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Obnoven 1 soubor, odstraněné: {}.";
 "{} M" = "{} mil.";
 "{} Tokens" = "{} tokenů";
 "{} Tokens Kontext" = "{} tokenů kontextu";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Jen neúspěšné";
 "Tests nur in vertrauten Ordnern" = "Testy jen v důvěryhodných složkách";
 "Keine Tests gefunden" = "Nenalezeny žádné testy";
+"Unterstützte Testwerkzeuge: {}" = "Podporované testovací nástroje: {}";
 "{} ausführen" = "Spouštění: {}";
 "{} auflisten" = "Výpis testů: {}";
 "Ausführen" = "Spustit";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "Program {} selhal: {}";
 "{} wurde nicht gefunden." = "{} nebylo nalezeno.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Výpis sestaví projekt; pro výpis stiskněte ↻";
+"{} konnte die Tests nicht auflisten." = "{} nemohl vypsat testy.";
 "Noch keine Tests ausgeführt" = "Zatím nebyly spuštěny žádné testy";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Spusťte testy a uvidíte zde jejich výsledky.";
 "Läuft … {}" = "Běží … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Heslo (volitelné, v klíčence)";
 "Passwort für {}" = "Heslo pro {}";
 "Port (leer: wie ssh)" = "Port (prázdné: jako ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminály a agenti běží na počítači, ke kterému se ssh takto připojí; soubory čte kopie na tomto Macu, Git tam zatím není.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminály a agenti běží na počítači, ke kterému se ssh takto připojí; soubory čte kopie na tomto Macu. Git a další programy projektu tam poběží, jakmile to povolíte.";
 "Die Kopie von {} hält an" = "Kopie {} je pozastavena";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Složka tam nehlásí žádné soubory; kopie zůstává, jak je.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Složka tam má {} souborů; kopie převezme jen prvních 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Rozšířit výběr";
 "Auswahl verkleinern" = "Zúžit výběr";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se ve vzdáleném pracovním prostoru spustí, až povolíte spouštění programů na serveru: agenti spouštějí příkazy a čtou pravidla projektu.";
+"Noch keine Sitzung" = "Zatím žádná relace";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Zde se zobrazují relace agentů v této složce.";
+"Ordner nicht gefunden" = "Složka nebyla nalezena";

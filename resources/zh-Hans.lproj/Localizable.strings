@@ -818,6 +818,7 @@
 "{} % Kontext" = "上下文 {}%";
 "{} Dateien geändert." = "已更改 {} 个文件。";
 "{} Dateien wiederhergestellt, {} entfernt." = "已恢复 {} 个文件，移除 {} 个。";
+"Eine Datei wiederhergestellt, {} entfernt." = "已恢复 1 个文件，移除 {} 个。";
 "{} M" = "{} M";
 "{} Tokens" = "{} Token";
 "{} Tokens Kontext" = "上下文 {} Token";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "仅失败项";
 "Tests nur in vertrauten Ordnern" = "测试仅在受信任的文件夹中运行";
 "Keine Tests gefunden" = "未找到测试";
+"Unterstützte Testwerkzeuge: {}" = "支持的测试工具：{}";
 "{} ausführen" = "正在运行 {}";
 "{} auflisten" = "正在列出 {}";
 "Ausführen" = "运行";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} 失败：{}";
 "{} wurde nicht gefunden." = "未找到 {}。";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "列出会构建项目；请按 ↻";
+"{} konnte die Tests nicht auflisten." = "{} 无法列出测试。";
 "Noch keine Tests ausgeführt" = "尚未运行测试";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "运行测试后，结果会显示在这里。";
 "Läuft … {}" = "正在运行 … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "密码(可选,存储在钥匙串中)";
 "Passwort für {}" = "{} 的密码";
 "Port (leer: wie ssh)" = "端口(留空:与 ssh 相同)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "终端和代理在 ssh 以此方式连接的电脑上运行;文件由这台 Mac 上的副本读取，那里还没有 Git。";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "终端和代理在 ssh 以此方式连接的电脑上运行;文件由这台 Mac 上的副本读取。Git 和项目的其他程序在你允许后在那里运行。";
 "Die Kopie von {} hält an" = "{} 的副本已暂停";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "远程文件夹未报告任何文件；副本保持不变。";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "远程文件夹有 {} 个文件；副本只接收前 100,000 个。";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "扩展选择范围";
 "Auswahl verkleinern" = "缩小选择范围";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在远程工作区中只会在你允许于服务器上运行程序后启动：智能体会执行命令并读取项目的规则。";
+"Noch keine Sitzung" = "尚无会话";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此文件夹中智能体的会话会显示在这里。";
+"Ordner nicht gefunden" = "未找到文件夹";

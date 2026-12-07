@@ -74,6 +74,7 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
     {
         let mut cell = state.settings_window.window.borrow_mut();
         let (window, controller) = cell.get_or_insert_with(|| window::build(state, mtm));
+        controller.reload();
         controller.ivars().terminal.reload();
         controller.ivars().ci.reload();
         controller.ivars().agents.reload(state);
@@ -117,6 +118,15 @@ pub fn agents_changed(state: &State) {
     if let Some(agents) = agents_tab_now(state) {
         agents.reload(state);
         fit(state, AGENTS_TAB);
+    }
+}
+
+/// Something else changed the settings, another Mac, a menu or the sidebar; an open settings window shows the General
+/// tab's again.
+pub fn settings_changed(state: &State) {
+    if let Some((_, controller)) = state.settings_window.window.borrow().as_ref() {
+        controller.reload();
+        editor::reload(state);
     }
 }
 

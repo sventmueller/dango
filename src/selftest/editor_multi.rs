@@ -46,13 +46,14 @@ fn command(view: &EditorTextView, command: objc2::runtime::Sel) {
     unsafe { view.doCommandBySelector(command) };
 }
 
+/// Undoes and redoes as the Edit menu does, through the view, which first closes what was typed at several carets.
 fn undo_redo(view: &EditorTextView) -> String {
-    let Some(undo) = view.undoManager() else {
-        return String::new();
-    };
-    undo.undo();
+    let sender: Option<&objc2::runtime::AnyObject> = None;
+    // SAFETY: The editor answers undo: and redo:, which return nothing, with an optional sender.
+    let () = unsafe { objc2::msg_send![view, undo: sender] };
     let undone = text(view);
-    undo.redo();
+    // SAFETY: As above.
+    let () = unsafe { objc2::msg_send![view, redo: sender] };
     undone
 }
 
@@ -94,15 +95,20 @@ fn carets_type_and_delete() {
         carets == [0..0, 6..6, 11..11],
         format!("{carets:?}"),
     );
-    type_str(&view, "x");
+    type_str(&view, "xy");
     let typed = edit::carets(&view);
     check(
         "typing goes to every caret",
-        text(&view) == "xalpha\nxbeta\nxgamma\n",
+        text(&view) == "xyalpha\nxybeta\nxygamma\n",
         text(&view),
     );
-    check("one undo takes it back everywhere", undo_redo(&view) == LINES, "");
+    check(
+        "one undo takes back all that was typed, everywhere",
+        undo_redo(&view) == LINES,
+        "",
+    );
     edit::set_carets(&view, typed);
+    command(&view, sel!(deleteBackward:));
     command(&view, sel!(deleteBackward:));
     check(
         "deleting backwards works at every caret",

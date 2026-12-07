@@ -53,3 +53,18 @@ pub(crate) fn press(view: &EditorTextView, title: &str) -> bool {
         true
     })
 }
+
+/// How far the bar's last button ends before the bar's trailing edge as the editor lays it out, for the self-test.
+pub(crate) fn buttons_gap(view: &EditorTextView) -> Option<f64> {
+    let bar = view.ivars().around.bar.borrow();
+    let bar = bar.as_ref()?;
+    if bar.view.isHidden() {
+        return None;
+    }
+    if let Some(content) = bar.view.window().and_then(|window| window.contentView()) {
+        content.layoutSubtreeIfNeeded();
+    }
+    let last = bar.buttons.arrangedSubviews().iter().last()?;
+    let frame = bar.view.convertRect_fromView(last.bounds(), Some(&last));
+    Some(bar.view.bounds().size.width - (frame.origin.x + frame.size.width))
+}

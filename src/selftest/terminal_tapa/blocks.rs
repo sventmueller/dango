@@ -1,5 +1,6 @@
 //! Command blocks and the find bar: blocks switched on in the settings, two commands of which one fails, the prompt
-//! jumps, selecting the last block, copying its output, handing it to an agent, and searching the terminal.
+//! jumps, selecting the last block, copying its output, folding it and unfolding it by a click on its hidden lines,
+//! handing it to an agent, and searching the terminal.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -149,6 +150,23 @@ fn select_and_copy(run: Run) {
             && selection.contains(&format!("\n{FAILED_OUTPUT}"))
             && pasted.trim() == FAILED_OUTPUT,
         format!("selected {selection:?}, pasted {pasted:?}"),
+    );
+    unfold_by_hint(run);
+}
+
+/// Folding the last block shows the line of its hidden lines, and a click on that line unfolds it.
+fn unfold_by_hint(run: Run) {
+    let Some(view) = inspect::view(run.id) else {
+        return stop(&run, "the terminal is open");
+    };
+    let folded = command(&run, t("Block ein-/ausklappen"));
+    let before = view.blocks_report();
+    let clicked = view.click_folded_hint();
+    let after = view.blocks_report();
+    check(
+        "a click on the line of a folded block's hidden lines unfolds it",
+        folded && before.contains(" folded") && clicked && !after.contains(" folded"),
+        format!("folded {folded}, clicked {clicked}: {before} → {after}"),
     );
     to_agent(run);
 }

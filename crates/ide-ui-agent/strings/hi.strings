@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% कॉन्टेक्स्ट";
 "{} Dateien geändert." = "{} फ़ाइलें बदली गईं।";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} फ़ाइलें पुनर्स्थापित की गईं, {} हटाई गईं।";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 फ़ाइल पुनर्स्थापित की गई, {} हटाई गईं।";
 "{} Installationen" = "{} इंस्टॉल";
 "{} Kommentare sind noch nicht gesendet." = "{} टिप्पणियाँ अभी भेजी नहीं गई हैं।";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "सर्वर पर चलाएँ?";
 "Auf dem Server ausführen …" = "सर्वर पर चलाएँ…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} रिमोट वर्कस्पेस में तभी शुरू होता है जब आप सर्वर पर प्रोग्राम चलाने की अनुमति देते हैं, क्योंकि एजेंट कमांड चलाते हैं और प्रोजेक्ट के नियम पढ़ते हैं।";
+"Noch keine Sitzung" = "अभी तक कोई सेशन नहीं";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "इस फ़ोल्डर में एजेंटों के सेशन यहाँ दिखते हैं।";

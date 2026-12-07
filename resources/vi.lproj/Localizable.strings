@@ -818,6 +818,7 @@
 "{} % Kontext" = "{}% ngữ cảnh";
 "{} Dateien geändert." = "Đã thay đổi {} tệp.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Đã khôi phục {} tệp, đã xóa {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Đã khôi phục 1 tệp, đã xóa {}.";
 "{} M" = "{} M";
 "{} Tokens" = "{} token";
 "{} Tokens Kontext" = "{} token ngữ cảnh";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Chỉ thất bại";
 "Tests nur in vertrauten Ordnern" = "Kiểm thử chỉ trong thư mục tin cậy";
 "Keine Tests gefunden" = "Không tìm thấy kiểm thử nào";
+"Unterstützte Testwerkzeuge: {}" = "Công cụ kiểm thử được hỗ trợ: {}";
 "{} ausführen" = "Đang chạy {}";
 "{} auflisten" = "Đang liệt kê {}";
 "Ausführen" = "Chạy";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} không thành công: {}";
 "{} wurde nicht gefunden." = "Không tìm thấy {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Liệt kê sẽ dựng dự án; nhấn ↻";
+"{} konnte die Tests nicht auflisten." = "{} không thể liệt kê các bài kiểm thử.";
 "Noch keine Tests ausgeführt" = "Chưa chạy kiểm thử nào";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Chạy kiểm thử để xem kết quả tại đây.";
 "Läuft … {}" = "Đang chạy … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Mật khẩu (tùy chọn, trong chuỗi khóa)";
 "Passwort für {}" = "Mật khẩu cho {}";
 "Port (leer: wie ssh)" = "Cổng (trống: như ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminal và tác tử chạy trên máy tính mà ssh kết nối theo cách này; một bản sao trên máy Mac này đọc các tệp, ở đó chưa có Git.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminal và tác tử chạy trên máy tính mà ssh kết nối theo cách này; một bản sao trên máy Mac này đọc các tệp. Git và các chương trình khác của dự án chạy ở đó khi bạn cho phép.";
 "Die Kopie von {} hält an" = "Bản sao của {} đang tạm dừng";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Thư mục ở đó không báo tệp nào; bản sao giữ nguyên.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "Thư mục ở đó có {} tệp; bản sao chỉ lấy 100.000 tệp đầu tiên.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Mở rộng lựa chọn";
 "Auswahl verkleinern" = "Thu hẹp lựa chọn";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} chỉ khởi động trong không gian làm việc từ xa sau khi bạn cho phép chạy chương trình trên máy chủ: tác nhân chạy lệnh và đọc các quy tắc của dự án.";
+"Noch keine Sitzung" = "Chưa có phiên nào";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Các phiên của tác nhân trong thư mục này hiển thị tại đây.";
+"Ordner nicht gefunden" = "Không tìm thấy thư mục";

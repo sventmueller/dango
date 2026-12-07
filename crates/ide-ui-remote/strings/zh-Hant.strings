@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "埠(留空:與 ssh 相同)";
 "Schließen" = "關閉";
 "Sichern" = "儲存";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "終端機和代理程式在 ssh 以此方式連線的電腦上執行;檔案由這台 Mac 上的副本讀取，該處尚無 Git。";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "終端機和代理程式在 ssh 以此方式連線的電腦上執行;檔案由這台 Mac 上的副本讀取。Git 和專案的其他程式在你允許後於該處執行。";
 "Unbekannter Host-Schlüssel bei {}" = "{} 的主機密鑰不明";
 "Verbinde mit {} …" = "正在連線到 {}…";
 "Verbinden" = "連線";

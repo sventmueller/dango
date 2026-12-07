@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% do contexto";
 "{} Dateien geändert." = "{} ficheiros alterados.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} ficheiros restaurados, {} removidos.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 ficheiro restaurado, {} removidos.";
 "{} Installationen" = "{} instalações";
 "{} Kommentare sind noch nicht gesendet." = "{} comentários ainda não foram enviados.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Executar no servidor?";
 "Auf dem Server ausführen …" = "Executar no servidor…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} só arranca num espaço de trabalho remoto depois de permitir a execução de programas no servidor: os agentes executam comandos e leem as regras do projeto.";
+"Noch keine Sitzung" = "Ainda não há sessões";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "As sessões dos agentes nesta pasta aparecem aqui.";

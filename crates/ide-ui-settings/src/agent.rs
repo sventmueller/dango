@@ -250,7 +250,6 @@ impl AgentSettings {
     /// What column `column` of row `row` of `list` shows; `None` past its last column. Only the column of an
     /// endpoint's key asks the keychain, once for its cell.
     fn cell_text(&self, list: List, row: usize, column: usize) -> Option<String> {
-        let dollars = |value: f64| format!("{value:.2}");
         match list {
             List::Endpoints => {
                 let endpoints = self.ivars().endpoints.borrow();
@@ -265,7 +264,7 @@ impl AgentSettings {
             List::Prices => {
                 let prices = self.ivars().prices.borrow();
                 let (model, price) = prices.get(row)?;
-                [model.clone(), dollars(price.input), dollars(price.output)]
+                [model.clone(), form::dollars(price.input), form::dollars(price.output)]
                     .into_iter()
                     .nth(column)
             }

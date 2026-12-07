@@ -37,8 +37,7 @@ pub fn accept(view: &dyn Editor, label: &str) -> bool {
     crate::complete::command(&state.completion, view, objc2::sel!(insertNewline:))
 }
 
-/// Opens the list for `view` with items of `labels`, as an answer of its server would.
-pub fn show(view: &dyn Editor, labels: &[&str]) {
+fn completions(labels: &[&str]) -> ide_lsp::Completions {
     let items = labels
         .iter()
         .map(|label| ide_lsp::lsp_types::CompletionItem {
@@ -46,13 +45,25 @@ pub fn show(view: &dyn Editor, labels: &[&str]) {
             ..Default::default()
         })
         .collect();
-    crate::complete::list(&crate::host::state().completion, view.mtm()).show(
-        view,
-        ide_lsp::Completions {
-            incomplete: false,
-            items,
-        },
-    );
+    ide_lsp::Completions {
+        incomplete: false,
+        items,
+    }
+}
+
+/// Opens the list for `view` with items of `labels`, as an answer of its server would.
+pub fn show(view: &dyn Editor, labels: &[&str]) {
+    crate::complete::list(&crate::host::state().completion, view.mtm()).show(view, completions(labels));
+}
+
+/// Opens the list for `view` as the servers of a file answer one request, each with its labels in `answers`.
+pub fn answers(view: &dyn Editor, answers: &[&[&str]]) {
+    let list = crate::complete::list(&crate::host::state().completion, view.mtm());
+    let asked = list.ivars().asked.get() + 1;
+    list.ivars().asked.set(asked);
+    for (origin, labels) in (1..).zip(answers) {
+        list.show_from(view, origin, asked, completions(labels));
+    }
 }
 
 /// Starts filling in a snippet whose tab stops still to visit are `stops`, in UTF-16 code units.

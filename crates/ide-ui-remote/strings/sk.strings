@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Port (prázdne: ako ssh)";
 "Schließen" = "Zatvoriť";
 "Sichern" = "Uložiť";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminály a agenti bežia na počítači, ku ktorému sa ssh takto pripojí; súbory číta kópia na tomto Macu, Git tam zatiaľ nie je.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminály a agenti bežia na počítači, ku ktorému sa ssh takto pripojí; súbory číta kópia na tomto Macu. Git a ďalšie programy projektu tam pobežia, hneď ako to povolíte.";
 "Unbekannter Host-Schlüssel bei {}" = "Neznámy kľúč hostiteľa pri {}";
 "Verbinde mit {} …" = "Pripája sa k {}…";
 "Verbinden" = "Pripojiť";

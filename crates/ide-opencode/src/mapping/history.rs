@@ -11,6 +11,8 @@ impl Mapper {
     /// The thread's entries for `messages`, oldest first: what the thread showed goes first.
     pub(crate) fn history(&mut self, messages: &[Value], at: SystemTime) -> Vec<Update> {
         let mut out = vec![Update::Clear];
+        // A failed answer and the turn's end both store the error, which the live stream shows once.
+        let mut answer_failed = false;
         for message in messages {
             let Some(id) = text(message, "id") else {
                 continue;
@@ -26,8 +28,12 @@ impl Mapper {
                     };
                     out.push(put(format!("user:{id}"), created, EntryKind::UserMessage(user)));
                     out.push(super::chain(format!("user:{id}"), id));
+                    answer_failed = false;
                 }
-                Some("assistant") => out.extend(self.assistant(message, id, created)),
+                Some("assistant") => {
+                    answer_failed |= message.get("error").is_some_and(Value::is_object);
+                    out.extend(self.assistant(message, id, created));
+                }
                 Some("compaction") if text(message, "status") == Some("completed") => {
                     let notice = Notice::Compaction {
                         manual: text(message, "reason") == Some("manual"),
@@ -39,7 +45,12 @@ impl Mapper {
                     };
                     out.push(put(format!("compaction:{id}"), created, EntryKind::Notice(notice)));
                 }
-                Some("idle") => out.extend(self.idle(message, id, created)),
+                Some("idle") => {
+                    if !(answer_failed && text(message, "outcome") == Some("failed")) {
+                        out.extend(self.idle(message, id, created));
+                    }
+                    answer_failed = false;
+                }
                 Some("shell") => out.push(shell(message, id, created)),
                 _ => {}
             }
@@ -192,4 +203,49 @@ fn shell(message: &Value, id: &str, created: SystemTime) -> Update {
             });
     call.started = Some(created);
     put(format!("shell:{id}"), created, EntryKind::ToolCall(call))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn errors(updates: &[Update]) -> usize {
+        updates
+            .iter()
+            .filter(|u| {
+                matches!(
+                    u,
+                    Update::Put {
+                        entry: EntryKind::Notice(Notice::Error { .. }),
+                        ..
+                    }
+                )
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_failed_answer_shows_its_error_once_though_the_turn_end_stores_it_too() {
+        let error = json!({"type": "provider.auth", "message": "Not in your tier", "status": 403});
+        let turn = |n: u32, answer_error: Option<&Value>| {
+            let mut answer = json!({"id": format!("a{n}"), "type": "assistant", "time": {"created": n}, "content": []});
+            if let Some(e) = answer_error {
+                answer["error"] = e.clone();
+            }
+            vec![
+                json!({"id": format!("u{n}"), "type": "user", "time": {"created": n}, "text": "Go"}),
+                answer,
+                json!({"id": format!("i{n}"), "type": "idle", "time": {"created": n}, "outcome": "failed", "error": error}),
+            ]
+        };
+        let mut mapper = Mapper::new(1);
+        let both = turn(1, Some(&error));
+        assert_eq!(errors(&mapper.history(&both, SystemTime::UNIX_EPOCH)), 1);
+        let end_only = turn(2, None);
+        assert_eq!(errors(&mapper.history(&end_only, SystemTime::UNIX_EPOCH)), 1);
+        let two: Vec<Value> = both.into_iter().chain(end_only).collect();
+        assert_eq!(errors(&mapper.history(&two, SystemTime::UNIX_EPOCH)), 2);
+    }
 }

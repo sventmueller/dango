@@ -149,7 +149,7 @@ impl Views {
     pub(super) fn set_replace_shown(&self, shown: bool) {
         self.replace_row.setHidden(!shown);
         self.replace_toggle
-            .setImage(symbol(if shown { "chevron.down" } else { "chevron.right" }, "").as_deref());
+            .setImage(symbol(if shown { "chevron.down" } else { "chevron.forward" }, "").as_deref());
         self.replace_toggle.setState(if shown {
             NSControlStateValueOn
         } else {
@@ -175,7 +175,7 @@ impl Views {
     pub(super) fn set_globs_shown(&self, shown: bool) {
         self.globs.setHidden(!shown);
         self.disclosure
-            .setImage(symbol(if shown { "chevron.down" } else { "chevron.right" }, "").as_deref());
+            .setImage(symbol(if shown { "chevron.down" } else { "chevron.forward" }, "").as_deref());
         self.disclosure.setState(if shown {
             NSControlStateValueOn
         } else {
@@ -283,7 +283,7 @@ fn toggle_color(on: bool) -> Retained<NSColor> {
 /// The chevron before the search field that shows the replace field, as in VS Code.
 fn replace_toggle(mtm: MainThreadMarker, panel: &SearchPanel) -> Retained<NSButton> {
     let name = t("Ersetzen ein- oder ausblenden");
-    let image = symbol("chevron.right", name).unwrap_or_default();
+    let image = symbol("chevron.forward", name).unwrap_or_default();
     // SAFETY: A nil target sends the action along the responder chain until `set_action` names the panel.
     let button =
         unsafe { NSButton::buttonWithImage_target_action(&image, None, Some(sel!(ideSearchToggleReplace:)), mtm) };
@@ -343,7 +343,7 @@ fn replace_row(
 /// way the chevron points, and the title, which opens them as well.
 fn disclosure(mtm: MainThreadMarker, panel: &SearchPanel) -> (Retained<NSStackView>, Retained<NSButton>) {
     let title = t("Dateien ein- und ausschließen");
-    let image = symbol("chevron.right", "").unwrap_or_default();
+    let image = symbol("chevron.forward", "").unwrap_or_default();
     // SAFETY: A nil target sends the action along the responder chain until `set_action` names the panel.
     let chevron = unsafe { NSButton::buttonWithImage_target_action(&image, None, Some(sel!(ideSearchDisclose:)), mtm) };
     set_action(&chevron, panel, sel!(ideSearchDisclose:));

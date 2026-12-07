@@ -24,6 +24,50 @@ use crate::leitstand::Back;
 use crate::util::ns;
 use crate::window::{TabId, TabKind, WindowController};
 
+/// What starts the key of a drawing's tab, before its file's path.
+const DRAWING: &str = "preview:";
+
+/// A picture, PDF or other document the preview shows in a tab of its own, as the layout keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct KeptDocument {
+    pub(crate) path: PathBuf,
+}
+
+impl ide_core::layout::Kind for KeptDocument {
+    const NAME: &'static str = "document";
+}
+
+/// The drawing of an SVG file, as the layout keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct KeptDrawing {
+    pub(crate) path: PathBuf,
+}
+
+impl ide_core::layout::Kind for KeptDrawing {
+    const NAME: &'static str = "drawing";
+}
+
+/// How the preview tab with the key `key` opens again; none for a Markdown preview, which opens with its editor.
+pub(crate) fn kept(key: &str) -> Option<ide_core::layout::Tab> {
+    match key.strip_prefix(DRAWING) {
+        Some(path) => ide_core::layout::Tab::new(&KeptDrawing { path: path.into() }),
+        None if is_document(Path::new(key)) => ide_core::layout::Tab::new(&KeptDocument { path: key.into() }),
+        None => None,
+    }
+}
+
+/// Opens `tab` again if it is a document's or a drawing's whose file is still there; none for another kind.
+pub(crate) fn reopen(controller: &WindowController, tab: &ide_core::layout::Tab) -> Option<bool> {
+    if let Some(KeptDocument { path }) = tab.read() {
+        return Some(path.is_file() && open_document(controller, &path, false));
+    }
+    let KeptDrawing { path } = tab.read()?;
+    if path.is_file() {
+        ide_ui_preview::open_drawing(controller.handle().id(), &path);
+    }
+    Some(path.is_file())
+}
+
 /// Opens `path` in a tab of `controller` that shows it, or in the preview tab; `false` for a file an editor takes.
 pub(crate) fn open_document(controller: &WindowController, path: &Path, preview: bool) -> bool {
     ide_ui_preview::open_document(controller.handle().id(), path, preview)
@@ -217,7 +261,7 @@ impl ide_ui_preview::Host for PreviewHost {
     }
 
     fn drawing_key(&self, path: &Path) -> String {
-        format!("preview:{}", path.display())
+        format!("{DRAWING}{}", path.display())
     }
 
     fn select_document(&self, workspace: WorkspaceId, key: &str, preview: bool) -> bool {

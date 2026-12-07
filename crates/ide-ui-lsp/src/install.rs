@@ -37,8 +37,9 @@ pub(crate) fn server_status(state: &LspState, view: &dyn Editor) -> (String, sta
 pub(crate) const DECLINED: ide_core::settings::Key<Vec<String>> =
     ide_core::settings::Key::user("companionsDeclined", ide_core::settings::Sharing::PerMac, Vec::new);
 
-/// The slot whose state the status bar of `view` shows: a second server that wants attention, such as one missing,
-/// installing, failed or with a notice, else the main one (E140).
+/// The slot whose state the status bar of `view` shows: the main one while it is missing, installing or failed, else a
+/// second server that wants attention, such as one missing, installing, failed or with a notice, else the main one
+/// (E140).
 fn shown_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<std::rc::Rc<Slot>> {
     let (main, companions) = {
         let view_state = view.lsp().borrow();
@@ -47,6 +48,16 @@ fn shown_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<std::r
             view_state.companions.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
         )
     };
+    let main = main.and_then(|id| slot(state, root, id));
+    let main_wants = main.as_ref().is_some_and(|main| {
+        matches!(
+            &*main.state.borrow(),
+            State::Missing(_) | State::Installing(..) | State::Failed(_)
+        )
+    });
+    if main_wants {
+        return main;
+    }
     let declined = ide_core::settings::Settings::load_user().get(&DECLINED);
     let wanting = companions
         .into_iter()
@@ -60,7 +71,7 @@ fn shown_slot(state: &LspState, view: &dyn Editor, root: &Path) -> Option<std::r
                 State::Finding => false,
             }
         });
-    wanting.or_else(|| main.and_then(|id| slot(state, root, id)))
+    wanting.or(main)
 }
 
 fn slot_status(slot: &Slot) -> (String, status::Action) {

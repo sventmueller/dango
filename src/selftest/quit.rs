@@ -106,7 +106,42 @@ fn after_the_turn(root: PathBuf) {
         may_quit && seen.borrow().texts.is_empty(),
         format!("{:?}", seen.borrow()),
     );
-    finish(NAME);
+    opened_while_quitting(&root, mtm);
+}
+
+/// A folder macOS hands over or a Dock click while the app quits opens no window in the instance that ends (B128).
+fn opened_while_quitting(root: &std::path::Path, mtm: MainThreadMarker) {
+    let cx = crate::context::app();
+    let app = NSApplication::sharedApplication(mtm);
+    let Some(delegate) = app.delegate() else {
+        return give_up(NAME, "the app has its delegate");
+    };
+    let folder = root.join("handed-over");
+    let _ = std::fs::create_dir_all(&folder);
+    crate::session::quitting(&cx);
+    let urls = objc2_foundation::NSArray::from_retained_slice(&[objc2_foundation::NSURL::fileURLWithPath(
+        &crate::util::ns(&folder.to_string_lossy()),
+    )]);
+    // SAFETY: `application:openURLs:` takes the application and an array of file URLs, as macOS sends it.
+    let _: () = unsafe { objc2::msg_send![&*delegate, application: &*app, openURLs: &*urls] };
+    // SAFETY: `applicationShouldHandleReopen:hasVisibleWindows:` takes the application and a flag, as the Dock sends it.
+    let reopens: bool =
+        unsafe { objc2::msg_send![&*delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: false] };
+    let open = || crate::window::open_projects(&crate::context::app());
+    let handed = folder.clone();
+    helpers::wait_within(
+        std::time::Duration::from_secs(2),
+        move || open().iter().any(|path| path.ends_with("handed-over")),
+        move |opened| {
+            crate::session::not_quitting(&crate::context::app());
+            check(
+                "a folder handed over or a Dock click while the app quits opens no window in the instance that ends",
+                !opened && !reopens,
+                format!("{} open: {:?}, reopens {reopens}", handed.display(), open()),
+            );
+            finish(NAME);
+        },
+    );
 }
 
 /// Records the next alert as soon as it shows and clicks its "Abbrechen"; one without it ends with its first button,

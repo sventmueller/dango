@@ -8,6 +8,8 @@ use std::collections::HashMap;
 #[expect(missing_docs, reason = "the names say it")]
 pub struct Node {
     pub name: String,
+    /// Its name among its siblings, made unique: lldb names two shadowed variables of one line alike.
+    pub(crate) key: String,
     /// Its value as the adapter shows it.
     pub value: String,
     /// Its type, if the adapter says.
@@ -16,15 +18,17 @@ pub struct Node {
     pub(crate) reference: i64,
     /// Its children, `None` until they were asked for and came.
     pub(crate) children: Option<Vec<Node>>,
-    /// The place of the first child of each name.
+    /// The place of the child with each key.
     named: HashMap<String, usize>,
 }
 
 impl Node {
     /// A node without type or children yet.
     pub fn new(name: impl Into<String>, value: impl Into<String>, reference: i64) -> Node {
+        let name = name.into();
         Node {
-            name: name.into(),
+            key: name.clone(),
+            name,
             value: value.into(),
             kind: None,
             reference,
@@ -33,18 +37,18 @@ impl Node {
         }
     }
 
-    /// Its child `name`.
-    fn child(&self, name: &str) -> Option<&Node> {
-        self.children.as_ref()?.get(*self.named.get(name)?)
+    /// Its child with the key `key`.
+    fn child(&self, key: &str) -> Option<&Node> {
+        self.children.as_ref()?.get(*self.named.get(key)?)
     }
 
-    fn child_mut(&mut self, name: &str) -> Option<&mut Node> {
-        let at = *self.named.get(name)?;
+    fn child_mut(&mut self, key: &str) -> Option<&mut Node> {
+        let at = *self.named.get(key)?;
         self.children.as_mut()?.get_mut(at)
     }
 
-    fn set_children(&mut self, children: Vec<Node>) {
-        self.named = places(&children);
+    fn set_children(&mut self, mut children: Vec<Node>) {
+        self.named = keyed(&mut children);
         self.children = Some(children);
     }
 
@@ -66,19 +70,19 @@ pub struct Watch {
 /// Where a row of the inspector is: a scope with the names below it, or a watch expression by its place.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Path {
-    /// A scope's variable, by the names from the scope down.
+    /// A scope's variable, by the keys from the scope down.
     Scope(Vec<String>),
-    /// A watch expression by its place, and the names below it.
+    /// A watch expression by its place, and the keys below it.
     Watch(usize, Vec<String>),
 }
 
 impl Path {
-    /// The path of the child `name` of this row.
-    pub(crate) fn child(&self, name: &str) -> Path {
-        let below = |names: &[String]| {
-            let mut below = Vec::with_capacity(names.len() + 1);
-            below.extend_from_slice(names);
-            below.push(name.to_string());
+    /// The path of the child with the key `key` of this row.
+    pub(crate) fn child(&self, key: &str) -> Path {
+        let below = |keys: &[String]| {
+            let mut below = Vec::with_capacity(keys.len() + 1);
+            below.extend_from_slice(keys);
+            below.push(key.to_string());
             below
         };
         match self {
@@ -97,7 +101,7 @@ pub struct Variables {
     pub frame: Option<(u64, i64)>,
     /// The frame's scopes, `None` until the adapter sent them.
     pub scopes: Option<Vec<Node>>,
-    /// The place of the first scope of each name.
+    /// The place of the scope with each key.
     scope_places: HashMap<String, usize>,
     /// The watch expressions.
     pub watches: Vec<Watch>,
@@ -195,12 +199,12 @@ impl Variables {
                 .scopes
                 .iter()
                 .flatten()
-                .map(|scope| Path::Scope(vec![scope.name.clone()]))
+                .map(|scope| Path::Scope(vec![scope.key.clone()]))
                 .collect(),
             Some(path) => self
                 .node(path)
                 .and_then(|node| node.children.as_ref())
-                .map(|children| children.iter().map(|child| path.child(&child.name)).collect())
+                .map(|children| children.iter().map(|child| path.child(&child.key)).collect())
                 .unwrap_or_default(),
         }
     }
@@ -212,11 +216,11 @@ impl Variables {
     }
 
     /// Takes the scopes of `generation`'s frame; whether they were still wanted.
-    pub(crate) fn set_scopes(&mut self, generation: u64, scopes: Vec<Node>) -> bool {
+    pub(crate) fn set_scopes(&mut self, generation: u64, mut scopes: Vec<Node>) -> bool {
         if generation != self.generation {
             return false;
         }
-        self.scope_places = places(&scopes);
+        self.scope_places = keyed(&mut scopes);
         self.scopes = Some(scopes);
         true
     }
@@ -308,19 +312,27 @@ impl Variables {
     }
 }
 
-fn descend<'a>(node: &'a Node, names: &[String]) -> Option<&'a Node> {
-    names.iter().try_fold(node, |node, name| node.child(name))
+fn descend<'a>(node: &'a Node, keys: &[String]) -> Option<&'a Node> {
+    keys.iter().try_fold(node, |node, key| node.child(key))
 }
 
-fn descend_mut<'a>(node: &'a mut Node, names: &[String]) -> Option<&'a mut Node> {
-    names.iter().try_fold(node, |node, name| node.child_mut(name))
+fn descend_mut<'a>(node: &'a mut Node, keys: &[String]) -> Option<&'a mut Node> {
+    keys.iter().try_fold(node, |node, key| node.child_mut(key))
 }
 
-/// The place of the first of `nodes` with each name, as a path names a node by the first that has its name.
-fn places(nodes: &[Node]) -> HashMap<String, usize> {
+/// Gives each of `nodes` a key no sibling has, its name or for a repeated name the name with its count; the place of
+/// each key.
+fn keyed(nodes: &mut [Node]) -> HashMap<String, usize> {
     let mut places = HashMap::with_capacity(nodes.len());
-    for (at, node) in nodes.iter().enumerate() {
-        places.entry(node.name.clone()).or_insert(at);
+    for (at, node) in nodes.iter_mut().enumerate() {
+        let mut key = node.name.clone();
+        let mut count = 1;
+        while places.contains_key(&key) {
+            count += 1;
+            key = format!("{} #{count}", node.name);
+        }
+        node.key.clone_from(&key);
+        places.insert(key, at);
     }
     places
 }
@@ -367,6 +379,30 @@ mod tests {
                 ("point".into(), "Point { x: 1, y: 2 }".into())
             ]
         );
+    }
+
+    #[test]
+    fn two_variables_of_one_name_are_two_rows() {
+        let (mut variables, generation) = paused();
+        let locals = Path::Scope(vec!["Locals".into()]);
+        let args = |value: &str, reference| Node::new("args @ main.rs:5", value, reference);
+        variables.set_children(generation, &locals, vec![args("String", 9), args("Argument[1]", 10)]);
+        let rows = variables.children(Some(&locals));
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0], rows[1]);
+        let shown: Vec<(&str, &str)> = rows
+            .iter()
+            .filter_map(|row| variables.node(row))
+            .map(|node| (node.name.as_str(), node.value.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [("args @ main.rs:5", "String"), ("args @ main.rs:5", "Argument[1]")]
+        );
+        assert_eq!(variables.wanted(&rows[1]), Some(10));
+        variables.set_children(generation, &rows[1], vec![Node::new("[0]", "1", 0)]);
+        assert!(variables.children(Some(&rows[0])).is_empty());
+        assert_eq!(variables.children(Some(&rows[1])), [rows[1].child("[0]")]);
     }
 
     #[test]

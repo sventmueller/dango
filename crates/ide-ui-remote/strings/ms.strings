@@ -24,7 +24,7 @@
 "Port (leer: wie ssh)" = "Port (kosong: seperti ssh)";
 "Schließen" = "Tutup";
 "Sichern" = "Simpan";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminal dan ejen berjalan pada komputer yang dicapai ssh dengan cara ini; salinan pada Mac ini membaca fail, Git belum ada di sana.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminal dan ejen berjalan pada komputer yang dicapai ssh dengan cara ini; salinan pada Mac ini membaca fail. Git dan program projek yang lain berjalan di sana sebaik sahaja anda membenarkannya.";
 "Unbekannter Host-Schlüssel bei {}" = "Kunci hos tidak dikenali di {}";
 "Verbinde mit {} …" = "Menyambung ke {}…";
 "Verbinden" = "Sambung";

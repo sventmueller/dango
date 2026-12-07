@@ -28,6 +28,7 @@ mod search;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod sidebar;
+mod stale_press;
 mod tab_titles;
 mod tabs;
 mod ticks;
@@ -70,9 +71,13 @@ pub(crate) use search::{HierarchyPanels, SearchPanels};
 pub(crate) use search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle, selftest as search_selftest};
 pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
 #[cfg(feature = "selftest")]
+pub(crate) use selftest_probe::{merge_all_windows, move_front_tab, pane_frames, tab_frames};
+#[cfg(feature = "selftest")]
 pub(crate) use sidebar::ACTIVITY_WIDTH;
 #[cfg(feature = "selftest")]
 pub(crate) use sidebar::{PANEL_DEFAULT_WIDTH, SIDEBAR_RAISE, enabled_symbols};
+#[cfg(feature = "selftest")]
+pub(crate) use stale_press::press_behind_front;
 use tabs::Document;
 pub(crate) use tabs::TabKind;
 #[cfg(feature = "selftest")]
@@ -320,8 +325,10 @@ define_class!(
             guarded((), || {
                 if let Some(panel) = Panel::from_tag(tag_of(sender)) {
                     self.activate_panel(panel);
-                    // From the keyboard the focus follows, since Tab cannot leave an editor or a terminal.
-                    if sender.is_some_and(|sender| sender.downcast_ref::<NSMenuItem>().is_some()) {
+                    // From the keyboard the focus follows, since Tab cannot leave an editor or a terminal; into the
+                    // search it follows a click too, as typing is what the search is opened for.
+                    let from_menu = sender.is_some_and(|sender| sender.downcast_ref::<NSMenuItem>().is_some());
+                    if from_menu || panel == Panel::Search {
                         self.focus_panel();
                     }
                 }
@@ -362,6 +369,11 @@ define_class!(
             guarded((), || new_tab_button::open(self));
         }
 
+        #[unsafe(method(ideMergeAllWindows:))]
+        fn merge_all_windows_action(&self, _sender: Option<&AnyObject>) {
+            guarded((), || documents::merge_tabs(self));
+        }
+
         #[unsafe(method(newWindowForTab:))]
         fn new_window_for_tab(&self, _sender: Option<&AnyObject>) {
             guarded((), || new_tab_button::open(self));
@@ -378,10 +390,7 @@ define_class!(
 
         #[unsafe(method(ideCloseTab:))]
         fn close_tab_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || match self.selected_tab() {
-                Some(id) => self.close_tab(id),
-                None => self.close_active_pane(),
-            });
+            guarded((), || close_tab_or_front(self, closable_key_window(self.mtm())));
         }
 
         #[unsafe(method(ideSplitRight:))]
@@ -422,8 +431,8 @@ define_class!(
         #[unsafe(method(ideCloseWindow:))]
         fn close_window_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                // The command reaches the folder's window also while another window, such as the settings, is the
-                // key one, which it closes then.
+                // The command reaches the folder's window also while a panel, such as the ACP registry, is the key
+                // window, which it closes then.
                 let key = objc2_app_kit::NSApplication::sharedApplication(self.mtm()).keyWindow();
                 match key {
                     Some(key) if !self.owns_window(&key) => key.performClose(None),
@@ -479,8 +488,8 @@ define_class!(
         #[unsafe(method(ideCommandPalette:))]
         fn command_palette_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(window) = self.window() {
-                    crate::menu::palette::open(&window);
+                if let Some(tab) = self.current_tab() {
+                    crate::menu::palette::open(&tab.window, tab.content());
                 }
             });
         }
@@ -706,6 +715,30 @@ fn tag_of(sender: Option<&AnyObject>) -> isize {
     sender.downcast_ref::<NSControl>().map_or(-1, |control| control.tag())
 }
 
+/// The key window if it is no sheet and has a close button, which the close commands close unless it shows a tab of
+/// the folder's window they reach.
+pub(crate) fn closable_key_window(mtm: MainThreadMarker) -> Option<Retained<NSWindow>> {
+    closable(objc2_app_kit::NSApplication::sharedApplication(mtm).keyWindow()?)
+}
+
+/// `window` if it is no sheet and has a close button.
+pub(crate) fn closable(window: Retained<NSWindow>) -> Option<Retained<NSWindow>> {
+    let closable = window.styleMask().contains(objc2_app_kit::NSWindowStyleMask::Closable);
+    (closable && !window.isSheet()).then_some(window)
+}
+
+/// Closes `front`, the window in front that "Tab schließen" reached `controller` from, unless it shows one of its
+/// tabs; else the selected tab or the active pane.
+pub(crate) fn close_tab_or_front(controller: &WindowController, front: Option<Retained<NSWindow>>) {
+    match front.filter(|front| !controller.owns_window(front)) {
+        Some(front) => front.performClose(None),
+        None => match controller.selected_tab() {
+            Some(id) => controller.close_tab(id),
+            None => controller.close_active_pane(),
+        },
+    }
+}
+
 /// The menu bar's browser commands, which the browser tab in front answers.
 fn browser_commands() -> [Sel; 4] {
     [
@@ -887,6 +920,7 @@ impl WindowController {
         if let Some(window) = self.window() {
             window.makeKeyAndOrderFront(None);
         }
+        folder::ask_waiting_trust(self);
     }
 
     /// The window of the tab in front, which has the sidebar; sheets and the keyboard focus go there.

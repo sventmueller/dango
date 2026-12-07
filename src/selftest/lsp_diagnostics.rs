@@ -25,6 +25,8 @@ struct Case {
     text: &'static str,
     message: &'static str,
     name: &'static str,
+    /// Whether the menu offers to format the file, and that check's name, where the server's answer is known.
+    formats: Option<(bool, &'static str)>,
 }
 
 const CASES: &[Case] = &[
@@ -33,18 +35,24 @@ const CASES: &[Case] = &[
         text: "def twice(value: int) -> int:\n    return value * 2\n\nprint(twice(\"21\"))\n",
         message: "Literal['21']",
         name: "a type error in Python shows, pulled from basedpyright after it registered pulling",
+        formats: Some((
+            false,
+            "the menu offers no formatting for Python, which basedpyright does not format",
+        )),
     },
     Case {
         file: "data.json",
         text: "{\"a\": }\n",
         message: "Value expected",
         name: "a syntax error in JSON shows",
+        formats: Some((true, "the menu offers formatting for JSON, which its server formats")),
     },
     Case {
         file: "a.swift",
         text: "let x: Int = \"a\"\n",
         message: "String",
         name: "a type error in Swift shows, pulled from sourcekit-lsp after it registered pulling",
+        formats: None,
     },
 ];
 
@@ -111,6 +119,10 @@ fn diagnosed(controller: Retained<WindowController>, index: usize) {
         move |found| {
             let marks = view(file).map(|v| ide_ui_lsp::marks_of(&*v)).unwrap_or_default();
             check(CASES[index].name, found, format!("{marks:?}"));
+            if let Some((formats, name)) = CASES[index].formats {
+                let offered = view(file).and_then(|v| ide_ui_lsp::validate(&*v, Some(objc2::sel!(ideFormat:))));
+                check(name, offered == Some(formats), format!("{offered:?}"));
+            }
             open_case(controller, index + 1);
         },
     );

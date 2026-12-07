@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use splat_file_state::{FileFormat, Fingerprint, Stamp};
 
 use crate::disk::{self, FileContent, LARGE_FILE_BYTES, LONG_LINE_CHARS, ReadOnly};
-use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between};
+use crate::edit::{ByteEdit, Change, Edit, EditError, edits_between, fine_edits_between};
 use crate::merge::{self, Conflict, Reconciliation};
 use crate::store::Checksum;
 
@@ -468,13 +468,27 @@ impl Document {
         if let Some(why) = self.read_only {
             return Err(EditError::ReadOnly(why));
         }
-        Ok(self.replace_text(text)?)
+        Ok(self.replace_text(text, false)?)
     }
 
-    fn replace_text(&mut self, text: &str) -> Result<Vec<Change>, PositionError> {
+    /// Makes the text `text` a formatter wrote like `replace_all`, but a changed run of lines splits further into the
+    /// characters that differ, so the cursor keeps its place among the characters the formatter kept.
+    pub fn reformat(&mut self, text: &str) -> Result<Vec<Change>, EditError> {
+        if let Some(why) = self.read_only {
+            return Err(EditError::ReadOnly(why));
+        }
+        Ok(self.replace_text(text, true)?)
+    }
+
+    fn replace_text(&mut self, text: &str, fine: bool) -> Result<Vec<Change>, PositionError> {
         let old = self.text.to_string();
+        let edits = if fine {
+            fine_edits_between(&old, text)
+        } else {
+            edits_between(&old, text)
+        };
         let (mut changes, mut lines, mut failed) = (Vec::new(), Vec::new(), None);
-        for edit in edits_between(&old, text) {
+        for edit in edits {
             match self.change_text(edit) {
                 Ok((change, edited)) => {
                     changes.push(change);
@@ -651,7 +665,7 @@ impl Document {
     /// Takes `disk` as the file's current version with the text `text`, or the file's text.
     fn adopt(&mut self, disk: FileContent, text: Option<&str>) -> Result<Vec<Change>, EditError> {
         let same = text.is_none_or(|text| text == disk.text);
-        let changes = self.replace_text(text.unwrap_or(&disk.text))?;
+        let changes = self.replace_text(text.unwrap_or(&disk.text), false)?;
         let base = if same { self.text.clone() } else { Text::new(&disk.text) };
         self.disk = Some(OnDisk {
             base,

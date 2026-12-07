@@ -247,7 +247,11 @@ fn sent_shown(root: PathBuf, ok: bool) {
         };
         probe::undo(&controller);
         let seen = probe::message(&controller);
-        check("one undo brings the draft back", seen.text == DRAFT, seen.text);
+        check(
+            "one undo brings the draft back and ends the note that AI wrote it",
+            seen.text == DRAFT && !seen.written,
+            format!("{:?}, written {}", seen.text, seen.written),
+        );
         probe::generate(&controller);
         wait_on(
             root.clone(),

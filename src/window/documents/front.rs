@@ -195,12 +195,15 @@ impl WindowController {
         self.list_front_tabs();
     }
 
-    /// Another tab may have come to the front or on screen: the Software Factory's tabs and the CI logs that left out
-    /// a change while out of view catch up on it, and the terminals now in view lose their red dot.
+    /// Another tab may have come to the front or on screen: a question whether the user trusts the folder that waited
+    /// for the window shows, the Software Factory's tabs and the CI logs that left out a change while out of view catch
+    /// up on it, the terminals now in view lose their red dot and a focused AI composer offers the editor's selection.
     pub(crate) fn tabs_came_forward(&self) {
+        crate::window::folder::ask_waiting_trust(self);
         ide_ui_factory::came_to_front(self.handle(), self.context().factory_ui());
         crate::ci_panel::came_to_front(self);
         crate::terminal::came_to_front(self);
+        ide_ui_agent::came_to_front(self.context().agent(), self);
     }
 
     /// A window tab came on screen or left it: one on screen beside the tab in front shows a picture of the sidebar.

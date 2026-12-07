@@ -270,6 +270,18 @@ fn rewind(key: AgentKey) {
                 stage.contains(r#""files":false"#) && text == "ask me",
                 format!("{stage} {text:?}"),
             );
+            let index = ide_thread::ThreadIndex::open(&ide_thread::ThreadIndex::default_dir());
+            let listed: Vec<String> = index
+                .list(&ide_thread::Filter::default())
+                .into_iter()
+                .filter(|e| e.session.as_deref() == Some("ses_test"))
+                .map(|e| format!("{} ({})", e.title, e.agent))
+                .collect();
+            check(
+                "the session OpenCode reverted stays the tab's own, with no copy from before the rewind",
+                listed.len() == 1 && listed.iter().all(|e| e.ends_with("(opencode)")),
+                listed.join(" | "),
+            );
             let walk = super::backend_dialogs::Walk { name: NAME, key, log };
             super::backend_dialogs::opencode_sign_out(walk, move || finish(NAME));
         },

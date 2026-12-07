@@ -162,17 +162,40 @@ mod restoring {
                 if let Some(controller) = tab.controller() {
                     crate::host::host().take_back_buffers(controller.id(), done.buffers.clone());
                 }
-                Alert::new(tab.mtm, t("Code zurückgespult")).informative(&tf(
-                    "{} Dateien wiederhergestellt, {} entfernt.",
-                    &[&done.written.len().to_string(), &done.removed.len().to_string()],
-                ))
+                Alert::new(tab.mtm, t("Code zurückgespult"))
+                    .informative(&rewound_text(done.written.len(), done.removed.len()))
             }
             Err(error) => Alert::new(tab.mtm, t("Zurückspulen fehlgeschlagen"))
                 .informative(&ide_core::explain::Explain::explain(&error)),
         };
         crate::rewind_actions::run_alert(state, alert);
     }
+
+    /// What rewinding the code did, with `written` files brought back and `removed` ones deleted.
+    pub(super) fn rewound_text(written: usize, removed: usize) -> String {
+        let removed = removed.to_string();
+        if written == 1 {
+            tf("Eine Datei wiederhergestellt, {} entfernt.", &[&removed])
+        } else {
+            tf(
+                "{} Dateien wiederhergestellt, {} entfernt.",
+                &[&written.to_string(), &removed],
+            )
+        }
+    }
 }
 
 #[cfg(feature = "checkpoints")]
 pub(crate) use restoring::restore;
+
+#[cfg(all(test, feature = "checkpoints"))]
+mod tests {
+    use super::restoring::rewound_text;
+
+    #[test]
+    fn one_restored_file_is_named_in_the_singular() {
+        assert_eq!(rewound_text(1, 0), "Eine Datei wiederhergestellt, 0 entfernt.");
+        assert_eq!(rewound_text(2, 1), "2 Dateien wiederhergestellt, 1 entfernt.");
+        assert_eq!(rewound_text(0, 3), "0 Dateien wiederhergestellt, 3 entfernt.");
+    }
+}

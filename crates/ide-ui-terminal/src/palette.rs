@@ -4,6 +4,10 @@
 
 mod model;
 mod quick_open;
+#[cfg(feature = "selftest")]
+mod selftest_probe;
+#[cfg(feature = "selftest")]
+pub use selftest_probe::*;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -360,23 +364,37 @@ fn assemble(
 }
 
 /// Opens the palette over `window` with `entries`; `chosen` runs with the tag of the entry chosen, once the palette
-/// closed and the keyboard is back where it was. A palette already open closes instead.
+/// closed and the keyboard is back where it was. A palette already open over this window closes instead.
 pub fn open(window: &NSWindow, entries: Vec<Entry>, chosen: fn(usize)) {
     open_with(window, t("Aktion suchen"), entries, chosen);
 }
 
 /// Opens the palette as `open` does, with `placeholder` in its empty field.
 pub fn open_with(window: &NSWindow, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
+    if let Some(content) = window.contentView() {
+        open_over_with(&content, placeholder, entries, chosen);
+    }
+}
+
+/// Opens the palette as `open` does, over `view` rather than its window's whole content: a split view as the content
+/// view keeps its panes in front of any other view it holds. One open over another view, such as a tab behind, moves
+/// here.
+pub fn open_over(view: &NSView, entries: Vec<Entry>, chosen: fn(usize)) {
+    open_over_with(view, t("Aktion suchen"), entries, chosen);
+}
+
+fn open_over_with(view: &NSView, placeholder: &str, entries: Vec<Entry>, chosen: fn(usize)) {
     let state = crate::host::state();
-    open_inner(&state, window, placeholder, entries, Rc::new(chosen), None);
+    open_inner(&state, view, placeholder, entries, Rc::new(chosen), None);
 }
 
 /// Opens a grouped palette driven by a background search. Closing the palette cancels its search.
 pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search: Rc<dyn Fn(String)>) {
     let state = crate::host::state();
+    let Some(content) = window.contentView() else { return };
     if open_inner(
         &state,
-        window,
+        &content,
         placeholder,
         Vec::new(),
         Rc::new(|_| {}),
@@ -395,19 +413,27 @@ pub fn open_grouped(window: &NSWindow, placeholder: &str, cancel: Cancel, search
 
 fn open_inner(
     state: &Rc<crate::State>,
-    window: &NSWindow,
+    content: &NSView,
     placeholder: &str,
     entries: Vec<Entry>,
     chosen: Rc<dyn Fn(usize)>,
     grouped: Option<Grouped>,
 ) -> bool {
-    if state.palette.borrow().is_some() {
-        close_in(state);
-        return false;
-    }
-    let Some(content) = window.contentView() else {
+    let Some(window) = content.window() else {
         return false;
     };
+    let open_elsewhere = state
+        .palette
+        .borrow()
+        .as_ref()
+        .map(|palette| !palette.root.isDescendantOf(content));
+    if let Some(elsewhere) = open_elsewhere {
+        close_in(state);
+        // One left open over a tab behind this one moves here instead of closing out of sight.
+        if !elsewhere {
+            return false;
+        }
+    }
     let mtm = window.mtm();
     let delegate: Retained<Delegate> = {
         let this = Delegate::alloc(mtm).set_ivars(Rc::downgrade(state));
@@ -770,25 +796,4 @@ fn show(state: &crate::State) {
         let blank = grouped.is_some_and(|grouped| grouped.query.as_deref().is_none_or(|query| query.trim().is_empty()));
         palette.nothing.setHidden(blank || !palette.found.is_empty());
     });
-}
-
-/// Types `query` into the open palette, as the keyboard would, and runs the entry it selects with `run`; the titles
-/// it found, the best first.
-#[cfg(feature = "selftest")]
-pub fn drive(query: &str, run: bool) -> Vec<String> {
-    let state = crate::host::state();
-    with_open(&state, |palette| palette.field.setStringValue(&ns(query)));
-    filter(&state);
-    let titles = with_open(&state, |palette| {
-        palette
-            .found
-            .iter()
-            .map(|index| palette.entries[*index].title.clone())
-            .collect()
-    })
-    .unwrap_or_default();
-    if run {
-        confirm_selection(&state);
-    }
-    titles
 }

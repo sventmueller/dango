@@ -226,7 +226,13 @@ impl Probe<'_> {
     /// Types `text` into the composer and sends it, as Return would.
     pub fn type_and_send(&self, text: &str) {
         self.tab.composer.set_text(text);
+        self.tab.refresh_send(text);
         self.tab.submit();
+    }
+
+    /// Whether the send button takes a click, as it does with something to send or a turn to stop.
+    pub fn send_enabled(&self) -> bool {
+        self.tab.composer.send.isEnabled()
     }
 
     /// Attaches the files at `paths` as the `+` button's panel would.

@@ -74,6 +74,11 @@ pub(crate) struct Inputs<'a> {
 }
 
 impl Model {
+    /// Whether it lists no session.
+    pub(super) fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
     pub(super) fn build(inputs: &Inputs<'_>) -> Model {
         let mut rows: Vec<(bool, SystemTime, String, Node)> = Vec::new();
         let filter = Filter {
@@ -81,12 +86,14 @@ impl Model {
             ..Filter::default()
         };
         let listed = inputs.index.list(&filter);
-        let entries: Vec<&IndexEntry> = listed
-            .iter()
-            .copied()
-            .filter(|e| e.cwd.as_deref() == Some(inputs.root))
-            .collect();
         let tab_of = |id: &ide_thread::ThreadId| inputs.tabs.iter().find(|t| t.thread_id() == id);
+        // Without the CLI's session nothing of a thread can be shown again once its tab is closed.
+        let entries: Vec<&IndexEntry> = ide_session::history::without_mislabelled(
+            (listed.iter().copied())
+                .filter(|e| e.cwd.as_deref() == Some(inputs.root))
+                .filter(|e| e.session.is_some() || tab_of(&e.id).is_some())
+                .collect(),
+        );
         for entry in &entries {
             let node = thread_node((*entry).clone(), tab_of(&entry.id), inputs.bookmarks);
             rows.push((
@@ -99,11 +106,10 @@ impl Model {
         if !inputs.archived {
             let shown: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
             for tab in inputs.tabs.iter().filter(|t| !shown.contains(t.thread_id().as_str())) {
-                let node = thread_node(
-                    IndexEntry::of(&tab.view_snapshot(), SystemTime::now()),
-                    Some(tab),
-                    inputs.bookmarks,
-                );
+                let mut entry = IndexEntry::of(&tab.view_snapshot(), SystemTime::now());
+                // An archived session stays listed while its tab is open, dimmed, so the menu brings it back.
+                entry.archived = inputs.index.get(tab.thread_id()).is_some_and(|known| known.archived);
+                let node = thread_node(entry, Some(tab), inputs.bookmarks);
                 rows.push((
                     bookmarked(&node),
                     SystemTime::now(),
@@ -620,7 +626,7 @@ mod tests {
         let root = Path::new("/project");
         let mut index = ThreadIndex::open(scratch.path());
         for (id, when) in [("old", 1), ("new", 3), ("marked", 2)] {
-            index.upsert(entry(id, root, when, None)).unwrap();
+            index.upsert(entry(id, root, when, Some(id))).unwrap();
         }
         let model = build(&index, root, false, vec![past("cli", 4)], &["marked"]);
         assert_eq!(model.order, ["thread:marked", "past:cli", "thread:new", "thread:old"]);
@@ -630,8 +636,12 @@ mod tests {
     fn only_sessions_of_the_folder_are_listed() {
         let scratch = Scratch::new("sessions-folder");
         let mut index = ThreadIndex::open(scratch.path());
-        index.upsert(entry("here", Path::new("/project"), 1, None)).unwrap();
-        index.upsert(entry("elsewhere", Path::new("/other"), 2, None)).unwrap();
+        index
+            .upsert(entry("here", Path::new("/project"), 1, Some("s1")))
+            .unwrap();
+        index
+            .upsert(entry("elsewhere", Path::new("/other"), 2, Some("s2")))
+            .unwrap();
         let model = build(&index, Path::new("/project"), false, Vec::new(), &[]);
         assert_eq!(model.order, ["thread:here"]);
     }
@@ -647,14 +657,25 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_the_cli_never_answered_is_not_listed_without_its_tab() {
+        let scratch = Scratch::new("sessions-unstarted");
+        let root = Path::new("/project");
+        let mut index = ThreadIndex::open(scratch.path());
+        index.upsert(entry("started", root, 1, Some("s1"))).unwrap();
+        index.upsert(entry("unstarted", root, 2, None)).unwrap();
+        let model = build(&index, root, false, Vec::new(), &[]);
+        assert_eq!(model.order, ["thread:started"]);
+    }
+
+    #[test]
     fn the_archive_lists_no_terminal_sessions() {
         let scratch = Scratch::new("sessions-archive");
         let root = Path::new("/project");
         let mut index = ThreadIndex::open(scratch.path());
-        let mut gone = entry("gone", root, 1, None);
+        let mut gone = entry("gone", root, 1, Some("s1"));
         gone.archived = true;
         index.upsert(gone).unwrap();
-        index.upsert(entry("kept", root, 2, None)).unwrap();
+        index.upsert(entry("kept", root, 2, Some("s2"))).unwrap();
         let model = build(&index, root, true, vec![past("cli", 3)], &[]);
         assert_eq!(model.order, ["thread:gone"]);
     }

@@ -86,6 +86,119 @@ pub(super) fn start(
 mod tests {
     use super::*;
 
+    /// The own agent with `choice` set up, whose sessions keep their conversation in `store`.
+    struct Host {
+        choice: Option<(ModelChoice, ide_agent::Endpoint)>,
+        store: Option<std::path::PathBuf>,
+    }
+
+    impl OwnAgentHost for Host {
+        fn own_choice(&self) -> Option<(ModelChoice, ide_agent::Endpoint)> {
+            self.choice.clone()
+        }
+
+        fn own_config(
+            &self,
+            thread: ThreadId,
+            root: &Path,
+            choice: &ModelChoice,
+            _: Arc<dyn ide_agent::Diagnostics>,
+        ) -> Result<Config, Explained> {
+            let (_, endpoint) = self.choice.clone().ok_or_else(|| Explained("no endpoint".into()))?;
+            let workspace =
+                ide_agent::Workspace::new(root, Vec::new(), ide_process::Supervisor::new(), ide_agent::Http::new())
+                    .map_err(|error| Explained(error.to_string()))?;
+            Ok(Config {
+                thread,
+                provider: ide_agent::Provider::new(endpoint, None, ide_agent::Http::new()),
+                model: choice.model.clone(),
+                effort: None,
+                workspace,
+                policy: ide_agent::Policy {
+                    profile: ide_agent::Profile::Write,
+                    approval: ide_agent::Approval::Manual,
+                    sandbox: true,
+                    rules: Vec::new(),
+                },
+                prices: ide_agent::PriceTable::default(),
+                listed_price: None,
+                context_size: None,
+                max_tokens: None,
+                store: self.store.clone(),
+                wording: Arc::new(ide_agent::Plain),
+            })
+        }
+    }
+
+    fn openrouter() -> Option<(ModelChoice, ide_agent::Endpoint)> {
+        let endpoint = ide_agent::Endpoint::new("or", ProviderKind::OpenRouter, "OpenRouter", "http://127.0.0.1:9");
+        let choice = ModelChoice {
+            endpoint: "or".into(),
+            model: "qwen/qwen3-coder".into(),
+        };
+        Some((choice, endpoint))
+    }
+
+    #[test]
+    fn the_own_agent_is_ready_with_a_model_and_names_its_vendor() {
+        let ready = status(&Host {
+            choice: openrouter(),
+            store: None,
+        });
+        assert_eq!(
+            (ready.readiness, ready.vendor),
+            (Readiness::Ready, Some(Vendor::Alibaba))
+        );
+        let unset = status(&Host {
+            choice: None,
+            store: None,
+        });
+        assert!(matches!(unset.readiness, Readiness::StartFailed(_)), "{unset:?}");
+    }
+
+    #[test]
+    fn a_session_takes_the_entrys_model_and_resumes_only_a_kept_conversation() {
+        let worktree = ide_core::testing::scratch("leitstand-own-worktree");
+        let store = worktree.path().join("thread.jsonl");
+        std::fs::write(&store, "").unwrap();
+        let host = Host {
+            choice: openrouter(),
+            store: Some(store.clone()),
+        };
+        let entry = RankEntry {
+            agent: Agent::Own,
+            model: Some("mistral/devstral".into()),
+            effort: None,
+        };
+        let resumed = start(&host, worktree.path(), &entry, Some("t-kept")).unwrap();
+        assert_eq!(
+            (resumed.config.model.as_str(), resumed.thread.as_str(), resumed.resumes),
+            ("mistral/devstral", "t-kept", true)
+        );
+        let fresh = start(
+            &host,
+            worktree.path(),
+            &RankEntry {
+                model: None,
+                ..entry.clone()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            (fresh.config.model.as_str(), fresh.resumes),
+            ("qwen/qwen3-coder", false)
+        );
+        assert_ne!(fresh.thread, "t-kept");
+        std::fs::remove_file(&store).unwrap();
+        assert!(!start(&host, worktree.path(), &entry, Some("t-kept")).unwrap().resumes);
+        let unset = Host {
+            choice: None,
+            store: None,
+        };
+        assert!(start(&unset, worktree.path(), &entry, None).is_err());
+    }
+
     #[test]
     fn a_first_party_endpoint_names_its_vendor_and_any_other_the_model_does() {
         assert_eq!(vendor(ProviderKind::Gemini, "my-tune"), Vendor::Google);

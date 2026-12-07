@@ -1,7 +1,7 @@
 //! The view of one pane of a window tab: its documents behind one another, the one in front showing, its tab bar
 //! above them, and what an empty pane offers to open (E145).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use objc2::rc::Retained;
@@ -16,6 +16,7 @@ use splat_i18n::t;
 
 use super::Side;
 use super::bar::{PaneBar, drop_highlight};
+use crate::editor::EditorTextView;
 use crate::util::{activate, center_in, guarded, ns, pin_edges, pin_sides};
 use crate::window::WindowController;
 use crate::window::tabs::Document;
@@ -73,12 +74,26 @@ impl EmptyPane {
     }
 }
 
+/// A place for the format bar of a Markdown document (E195): as tall as the bar while it holds it, else of no height.
+pub(in crate::window) fn format_slot(mtm: MainThreadMarker) -> Retained<NSView> {
+    let slot = NSView::new(mtm);
+    slot.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let empty = slot.heightAnchor().constraintEqualToConstant(0.0);
+    empty.setPriority(objc2_app_kit::NSLayoutPriorityDefaultLow);
+    empty.setActive(true);
+    slot
+}
+
 /// The view of one pane: the bar over its documents, the documents behind one another with the one in front showing,
 /// and what an empty pane offers.
 pub(crate) struct Pane {
     /// The bar over the documents.
     pub(in crate::window) host: Retained<NSView>,
     pub(super) bar: PaneBar,
+    /// Where the format bar of a Markdown document in the pane goes while the window tab is split (E195).
+    format_slot: Retained<NSView>,
+    /// That format bar, made once a Markdown document is in front of the pane.
+    pub(super) format_bar: OnceCell<crate::markdown::FormatBar>,
     pub(super) content: Retained<NSView>,
     empty: Retained<EmptyPane>,
     /// The documents the pane shows now, as the tree last said.
@@ -94,25 +109,32 @@ impl Pane {
         host.setAccessibilityElement(true);
         host.setAccessibilityRole(Some(crate::util::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
         let bar = PaneBar::new(mtm, number);
+        let format_slot = format_slot(mtm);
         let content = NSView::new(mtm);
         let empty = EmptyPane::new(mtm);
         content.addSubview(&empty);
         pin_edges(&empty, &content);
         let drop = drop_highlight(mtm);
         drop.setTranslatesAutoresizingMaskIntoConstraints(true);
-        for view in [&*bar.view as &NSView, &content, &drop] {
+        for view in [&*bar.view as &NSView, &format_slot, &content, &drop] {
             host.addSubview(view);
         }
-        pin_sides(&bar.view, &host, 0.0);
-        pin_sides(&content, &host, 0.0);
+        for view in [&*bar.view as &NSView, &format_slot, &content] {
+            pin_sides(view, &host, 0.0);
+        }
         activate([
             bar.view.topAnchor().constraintEqualToAnchor(&host.topAnchor()),
-            content.topAnchor().constraintEqualToAnchor(&bar.view.bottomAnchor()),
+            format_slot
+                .topAnchor()
+                .constraintEqualToAnchor(&bar.view.bottomAnchor()),
+            content.topAnchor().constraintEqualToAnchor(&format_slot.bottomAnchor()),
             content.bottomAnchor().constraintEqualToAnchor(&host.bottomAnchor()),
         ]);
         Rc::new(Pane {
             host,
             bar,
+            format_slot,
+            format_bar: OnceCell::new(),
             content,
             empty,
             hosted: RefCell::new(Vec::new()),
@@ -153,6 +175,20 @@ impl Pane {
             }
         }
         self.empty.setHidden(!documents.is_empty());
+    }
+
+    /// Shows the pane's format bar for the Markdown editor `subject`, or hides it without one.
+    pub(super) fn show_format_bar(&self, subject: Option<&EditorTextView>) {
+        if subject.is_none() && self.format_bar.get().is_none() {
+            return;
+        }
+        let bar = self.format_bar.get_or_init(|| {
+            let bar = crate::markdown::FormatBar::new(MainThreadMarker::from(&*self.host));
+            self.format_slot.addSubview(&bar.view);
+            pin_edges(&bar.view, &self.format_slot);
+            bar
+        });
+        crate::markdown::show_bar(bar, subject);
     }
 
     /// The view to give the keyboard focus to, in `front`, the document in front, or the empty pane.

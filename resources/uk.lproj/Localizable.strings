@@ -818,6 +818,7 @@
 "{} % Kontext" = "{} % контексту";
 "{} Dateien geändert." = "Змінено файлів: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Відновлено файлів: {}, вилучено: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Відновлено 1 файл, вилучено: {}.";
 "{} M" = "{} млн";
 "{} Tokens" = "Токенів: {}";
 "{} Tokens Kontext" = "Токенів у контексті: {}";
@@ -1626,6 +1627,7 @@
 "Nur fehlgeschlagene" = "Лише невдалі";
 "Tests nur in vertrauten Ordnern" = "Тести лише в довірених папках";
 "Keine Tests gefunden" = "Тестів не знайдено";
+"Unterstützte Testwerkzeuge: {}" = "Підтримувані засоби тестування: {}";
 "{} ausführen" = "Запуск {}";
 "{} auflisten" = "Отримання списку тестів: {}";
 "Ausführen" = "Запустити";
@@ -1733,6 +1735,7 @@
 "{} ist fehlgeschlagen: {}" = "{} — помилка: {}";
 "{} wurde nicht gefunden." = "Не знайдено: {}.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Для списку проєкт буде зібрано; натисніть ↻";
+"{} konnte die Tests nicht auflisten." = "{} не вдалося отримати список тестів.";
 "Noch keine Tests ausgeführt" = "Тести ще не запускалися";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Запустіть тести, щоб побачити тут їхні результати.";
 "Läuft … {}" = "Виконується … {}";
@@ -2664,7 +2667,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Пароль (необовʼязково, у звʼязці ключів)";
 "Passwort für {}" = "Пароль для {}";
 "Port (leer: wie ssh)" = "Порт (порожньо: як у ssh)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Термінали й агенти працюють на компʼютері, до якого так підʼєднується ssh; файли читає копія на цьому Mac, Git там поки немає.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Термінали й агенти працюють на компʼютері, до якого так підʼєднується ssh; файли читає копія на цьому Mac. Git та інші програми проєкту працюють там, щойно ви це дозволите.";
 "Die Kopie von {} hält an" = "Копію {} призупинено";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "Папка там не повідомляє жодного файлу; копія залишається як є.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "У папці там {} файлів; копія бере лише перші 100 000.";
@@ -2869,3 +2872,6 @@
 "Auswahl erweitern" = "Розширити виділення";
 "Auswahl verkleinern" = "Звузити виділення";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} запускається у віддаленому робочому просторі, лише коли ви дозволите виконувати програми на сервері: агенти виконують команди й читають правила проєкту.";
+"Noch keine Sitzung" = "Сеансів ще немає";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Тут з’являються сеанси агентів у цій папці.";
+"Ordner nicht gefunden" = "Папку не знайдено";

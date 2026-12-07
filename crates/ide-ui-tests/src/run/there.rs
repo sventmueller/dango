@@ -108,6 +108,7 @@ pub(crate) fn start_there(
         progress: Some(Progress::default()),
         reports: Vec::new(),
         applied: None,
+        stopped: false,
         there: Some(Kept {
             _input: started.stdin,
             results: here,

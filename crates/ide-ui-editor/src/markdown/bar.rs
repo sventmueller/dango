@@ -30,6 +30,8 @@ mod selftest_probe;
 const HEIGHT: f64 = 36.0;
 /// The room between two buttons.
 const SPACING: f64 = space::M;
+/// The narrowest the document's name gets before it leaves the bar, which a narrow pane would cut to an ellipsis.
+const LEAST_TITLE: f64 = 48.0;
 
 /// A control of the bar: a button that runs a command, or one that opens a menu of them.
 #[derive(Clone, Copy)]
@@ -228,6 +230,15 @@ impl FormatBar {
         row.setClippingResistancePriority_forOrientation(
             objc2_app_kit::NSLayoutPriorityDefaultLow,
             objc2_app_kit::NSLayoutConstraintOrientation::Horizontal,
+        );
+        let least = title.widthAnchor().constraintGreaterThanOrEqualToConstant(LEAST_TITLE);
+        ui_size::follow_length(&least, LEAST_TITLE);
+        least.setPriority(objc2_app_kit::NSLayoutPriorityDefaultLow + 50.0);
+        least.setActive(true);
+        let items = GROUPS.iter().map(|group| group.len()).sum::<usize>();
+        row.setVisibilityPriority_forView(
+            objc2_app_kit::NSStackViewVisibilityPriorityDetachOnlyIfNecessary - (items + 1) as f32,
+            &title,
         );
         let mut controls = Vec::new();
         for (n, item) in GROUPS.iter().flat_map(|group| group.iter()).enumerate() {

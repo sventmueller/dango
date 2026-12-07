@@ -15,9 +15,12 @@ impl EditorTextView {
         step(name!("selection: found match"), || self.clear_found());
         step(name!("selection: carets"), || multi::selection_changed(self));
         step(name!("selection: prediction"), || predict::moved(self));
-        step(name!("selection: navigation"), || {
-            crate::host::tools().moved(self, false)
-        });
+        // Setting a file's text puts the cursor at its end for a moment, which is no place the user went to.
+        if !self.ivars().applying.get() {
+            step(name!("selection: navigation"), || {
+                crate::host::tools().moved(self, false)
+            });
+        }
         if !self.ivars().selection_due.replace(true) {
             self.soon(objc2::sel!(ideSelectionSettled));
         }

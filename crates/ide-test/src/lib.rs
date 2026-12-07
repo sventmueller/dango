@@ -111,6 +111,13 @@ pub struct Report {
     pub(crate) location: Option<Location>,
 }
 
+impl Report {
+    /// What became of it.
+    pub fn state(&self) -> State {
+        self.state
+    }
+}
+
 /// What to run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
@@ -148,6 +155,8 @@ pub enum DebugTarget {
     Native {
         /// The command that builds the test program.
         build: Command,
+        /// The name of the test program's Cargo target; empty where any will do.
+        target: String,
         /// The test program's arguments.
         args: Vec<String>,
     },
@@ -284,6 +293,17 @@ fn tools_in(root: &Path, path: Option<&str>) -> Vec<Tool> {
 }
 
 impl Tool {
+    /// Every tool the panel knows.
+    pub const ALL: [Tool; 7] = [
+        Tool::Cargo,
+        Tool::Nextest,
+        Tool::Go,
+        Tool::Pytest,
+        Tool::Vitest,
+        Tool::Jest,
+        Tool::Bun,
+    ];
+
     /// The name users read.
     pub fn name(self) -> &'static str {
         match self {
@@ -368,11 +388,21 @@ impl Tool {
         reading.reports()
     }
 
+    /// What a run printed as a person reads it: the events a tool prints in JSON give way to the text they carry,
+    /// and what is no event, such as a build's errors, stays.
+    pub fn readable(self, output: &str) -> String {
+        match self {
+            Tool::Go => go::readable(output),
+            Tool::Nextest => nextest::readable(output),
+            _ => output.to_string(),
+        }
+    }
+
     /// How to debug `test` of the project at `root`; `None` for bun, whose inspector speaks WebKit's protocol,
     /// which the Node debug adapter does not.
     pub fn debug(self, root: &Path, test: &TestId) -> Option<DebugTarget> {
         Some(match self {
-            Tool::Cargo | Tool::Nextest => cargo::debug(root, test),
+            Tool::Cargo | Tool::Nextest => cargo::debug(root, test, self == Tool::Nextest),
             Tool::Go => go::debug(root, test),
             Tool::Pytest => pytest::debug(root, test),
             Tool::Vitest => js::vitest_debug(root, test),

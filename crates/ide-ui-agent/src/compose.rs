@@ -73,7 +73,7 @@ impl AgentTab {
         }
         let typed = self.composer.text().trim_end().to_string();
         if super::commands::run_typed(self, &typed) {
-            return;
+            return self.refresh_send(&self.composer.text());
         }
         if self.composer.field.holds_send() {
             return;

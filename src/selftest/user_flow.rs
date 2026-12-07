@@ -127,7 +127,13 @@ fn open(folder: &Path) {
         controller.open_file(&root.join(LIB));
         poll(
             WAIT,
-            || view().is_some_and(|v| ide_ui_lsp::server_running(&*v) != Ok(false)),
+            // An editor gets its server's slot a moment after it opens, later under coverage.
+            || {
+                view().is_some_and(|v| match ide_ui_lsp::server_running(&*v) {
+                    Ok(running) => running,
+                    Err(why) => why != "no server for the document",
+                })
+            },
             started,
         );
     });

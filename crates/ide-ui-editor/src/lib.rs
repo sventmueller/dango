@@ -58,6 +58,7 @@ mod minimap;
 mod multi;
 mod on_disk;
 mod opening;
+mod output;
 mod overlay;
 mod place;
 #[cfg(feature = "prediction")]
@@ -101,15 +102,12 @@ use std::path::{Path, PathBuf};
 
 use ide_document::Change;
 use ide_document::recovery::RecoveryId;
-use ide_ui_common::alert::Alert;
 use ide_ui_common::registry::Registry;
 use ide_ui_common::text_view::EditorSerial;
 use ide_ui_common::workspace_host::{AsWorkspace, Files, TabId, Workspace, WorkspaceId};
 use objc2::rc::{Retained, Weak};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{DefinedClass, MainThreadMarker};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
-
-use crate::util::ns;
 
 #[cfg(feature = "blame")]
 pub use blame::{at_line_end as blame_at_line_end, set_line_end as set_blame_at_line_end, with_view_items};
@@ -120,6 +118,7 @@ pub use host::{Host, LineMarks, NoCopies, Settings, Style, TestMark, Then, Tools
 #[cfg(feature = "lsp")]
 pub use lsp_editor::lsp_editor;
 pub use markdown::{format_menu, open_in_splat_item, open_in_splat_menu_item, paste_plain_item, preview_item};
+pub use output::show_text;
 pub use overlay::follow as follow_overlay;
 pub use place::{byte_y, byte_y_near, laid_out_line_rect, top_byte};
 pub use recovery::QuitCopies;
@@ -365,13 +364,24 @@ impl ide_ui_dictation::DictationField for EditorField {
     }
 }
 
-/// The tab size and whether `view` indents with spaces, for a language server's formatting.
+/// The tab size and whether `view` indents with spaces, for a language server's formatting, which keeps the final
+/// newline where the file has one.
 #[cfg(feature = "lsp")]
 pub(crate) fn formatting_options(view: &EditorTextView) -> ide_lsp::lsp_types::FormattingOptions {
     let (tab_size, insert_spaces) = indent::formatting(view);
+    let text = view.document();
+    let len = text.text().rope().len_bytes();
+    let final_newline = len > 0 && text.text().has_at(len - 1..len, "\n");
+    formatting(tab_size, insert_spaces, final_newline)
+}
+
+/// Formatting options that ask to keep a `final_newline`, which servers such as the JSON one drop unless asked.
+#[cfg(feature = "lsp")]
+fn formatting(tab_size: u32, insert_spaces: bool, final_newline: bool) -> ide_lsp::lsp_types::FormattingOptions {
     ide_lsp::lsp_types::FormattingOptions {
         tab_size,
         insert_spaces,
+        insert_final_newline: final_newline.then_some(true),
         ..Default::default()
     }
 }
@@ -476,6 +486,7 @@ pub fn closing(workspace: &(impl AsWorkspace + ?Sized), id: TabId) {
     let cx = state();
     if let Some(view) = tab_editor(&cx, &workspace.as_workspace(), id) {
         let view: &EditorTextView = &view;
+        multi::end_typing(view);
         lsp::closed(view);
         host::host().closing(view.serial());
         cx.editors()
@@ -525,25 +536,6 @@ pub fn has_unsaved() -> bool {
 /// At a quit the user agreed to: drops the copies of every open editor; what to wait for before the app ends.
 pub fn quit() -> QuitCopies {
     recovery::quit(&state())
-}
-
-/// Shows `text`, such as a test run's output, in a scrolling field of an alert titled `message`.
-pub fn show_text(mtm: MainThreadMarker, message: &str, text: &str) {
-    use objc2_app_kit::{NSScrollView, NSTextView};
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(560.0, 320.0));
-    let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
-    scroll.setHasVerticalScroller(true);
-    let view = NSTextView::initWithFrame(NSTextView::alloc(mtm), frame);
-    view.setEditable(false);
-    view.setFont(Some(&code_font(11.0)));
-    view.setString(&ns(text));
-    scroll.setDocumentView(Some(&view));
-    let alert = Alert::new(mtm, message).accessory(&scroll);
-    #[cfg(feature = "selftest")]
-    if std::env::var_os("IDE_SELFTEST").is_some() {
-        return;
-    }
-    alert.run_modal();
 }
 
 /// The editor of `workspace` that has the keyboard focus, else the one in view.
@@ -657,4 +649,13 @@ fn editors_in(cx: &State, workspace: &Workspace) -> Vec<Retained<EditorTextView>
         .into_iter()
         .filter(|view| view.ivars().workspace == workspace.id())
         .collect()
+}
+
+#[cfg(all(test, feature = "lsp"))]
+mod tests {
+    #[test]
+    fn formatting_keeps_a_final_newline_only_where_the_file_has_one() {
+        assert_eq!(super::formatting(4, true, true).insert_final_newline, Some(true));
+        assert_eq!(super::formatting(4, true, false).insert_final_newline, None);
+    }
 }

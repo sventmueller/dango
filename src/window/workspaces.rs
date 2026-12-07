@@ -32,7 +32,7 @@ pub(crate) use ide_ui_workspaces::panel::Status;
 pub(crate) use remote::ask_for_machine;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::title_bars;
-pub(in crate::window) use swap::Away;
+pub(in crate::window) use swap::{Away, place_away};
 
 /// How Dango's windows and workspaces behave where the apps differ: no pinned workspace, the last tab leaves the welcome
 /// tab, the last window quits the app while workspaces are on, they can be turned off, and trust is kept per folder
@@ -369,7 +369,7 @@ impl WindowController {
     }
 
     /// Whether the window of the tab in front is on screen.
-    fn is_on_screen(&self) -> bool {
+    pub(in crate::window) fn is_on_screen(&self) -> bool {
         !self.is_away() && self.window().is_some_and(|window| window.isVisible())
     }
 

@@ -6,3 +6,8 @@ use super::*;
 pub(crate) fn recorded() -> Vec<WindowRecord> {
     stored::load(&mut State::load_user())
 }
+
+/// Takes back that the app quits, after a self-test acted as if it did.
+pub(crate) fn not_quitting(cx: &AppContext) {
+    cx.session().quitting.set(false);
+}

@@ -495,10 +495,28 @@ fn outline_of(root: &Path) -> Option<Retained<NSOutlineView>> {
         .and_then(|c| c.downcast::<NSOutlineView>().ok())
 }
 
+fn clicking_the_search_symbol(c: &WindowController) {
+    let Some(window) = c.window() else { return };
+    window.makeFirstResponder(None);
+    let button = all_in::<NSButton>(&window)
+        .into_iter()
+        .find(|b| b.action() == Some(sel!(ideShowPanel:)) && b.tag() == Panel::Search.tag());
+    if let Some(button) = &button {
+        // SAFETY: A click without a sender, on the main thread, sends the button's action as a real click does.
+        unsafe { button.performClick(None) };
+    }
+    check(
+        "a click on the search symbol puts the focus into the search field",
+        button.is_some() && c.inspect().panel == Some(Panel::Search) && focused_field(&window).is_some(),
+        format!("button {}", button.is_some()),
+    );
+}
+
 fn searching(root: PathBuf) {
     let Some(c) = controller(&root) else {
         return give_up(NAME, "the folder's window is open");
     };
+    clicking_the_search_symbol(&c);
     send(&c, sel!(ideSearchProject:), None);
     let window = c.window();
     let field = window.as_deref().and_then(focused_field);

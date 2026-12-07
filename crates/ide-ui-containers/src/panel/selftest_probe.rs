@@ -43,6 +43,11 @@ impl ContainersPanel {
         self.ivars().started.get()
     }
 
+    /// Reads the containers again as the timer for their ages does, for the self-test.
+    pub fn age_now(&self) {
+        self.age();
+    }
+
     /// Whether the panel watches Docker's events, for the self-test.
     pub fn watching(&self) -> bool {
         self.ivars().events.get().is_some()

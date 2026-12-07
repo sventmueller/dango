@@ -6,11 +6,11 @@
 "Abo" = "Subscription";
 "Abo: Die Nutzung zählt gegen die Limits des Plans, nicht nach Tokens." = "Subscription: use counts against the plan's limits, not per token.";
 "ACP-Register" = "ACP Registry";
-"Adapter installieren …" = "Install Adapter …";
-"Agenten verwalten …" = "Manage Agents …";
+"Adapter installieren …" = "Install Adapter…";
+"Agenten verwalten …" = "Manage Agents…";
 "Ablage" = "File";
 "Adresse von {}" = "Address of {}";
-"Adresse …" = "Address …";
+"Adresse …" = "Address…";
 "Agent" = "Agent";
 "Agenten" = "Agents";
 "Agenten werden gesucht …" = "Looking for agents…";
@@ -32,7 +32,7 @@
 "Anthropic-kompatibel" = "Anthropic-compatible";
 "Antwort kopieren" = "Copy Answer";
 "Kopiert" = "Copied";
-"Anzeigen …" = "Show …";
+"Anzeigen …" = "Show…";
 "Archiv mit Prüfsumme" = "Archive with checksum";
 "Archiv ohne Prüfsumme" = "Archive without checksum";
 "Archiv von {}" = "Archive from {}";
@@ -141,7 +141,7 @@
 "Inlay-Hinweise" = "Inlay Hints";
 "Inlay-Hinweise für {}" = "Inlay Hints for {}";
 "Inlay-Hinweise:" = "Inlay hints:";
-"Installieren …" = "Install …";
+"Installieren …" = "Install…";
 "Installiert: Version {}" = "Installed: version {}";
 "Kein Bild eingefügt: „{}“ läuft auf einem anderen Rechner, der den Pfad nicht kennt." = "No image pasted: “{}” runs on another computer, which does not know the path.";
 "Kein Modell" = "No Model";
@@ -155,7 +155,7 @@
 "Kommentieren" = "Comment";
 "Kommentiert die markierte Stelle, ohne Markierung den ganzen Plan" = "Comments on the selected passage, or on the whole plan when nothing is selected";
 "Kopieren" = "Copy";
-"Lade die Modelle von {} …" = "Loading the models of {} …";
+"Lade die Modelle von {} …" = "Loading the models of {}…";
 "Liste löschen" = "Clear Menu";
 "Lowspeak hat eigene Einstellungen für das Diktat. Möchtest du sie übernehmen?" = "Lowspeak has its own dictation settings. Do you want to use them?";
 "Löschen" = "Delete";
@@ -208,7 +208,7 @@
 "Schlüssel" = "Key";
 "Schlüssel für {}" = "Key for {}";
 "Schlüssel liegen im Schlüsselbund, nie in einer Einstellungsdatei. Ollama und LM Studio brauchen keinen." = "Keys live in the keychain, never in a settings file. Ollama and LM Studio need none.";
-"Schlüssel …" = "Key …";
+"Schlüssel …" = "Key…";
 "Schnellkorrektur …" = "Quick Fix…";
 "Schon geändert: {}" = "Already changed: {}";
 "Schreiben" = "Write";
@@ -218,7 +218,7 @@
 "Text von einer Webseite" = "Text from a web page";
 "Text von {}" = "Text from {}";
 "Trag in den Einstellungen unter „Agent“ einen Anbieter mit Schlüssel ein und wähl ein Modell, oder richte Ollama oder LM Studio ein." = "In Settings under “Agent”, enter a provider with its key and choose a model, or set up Ollama or LM Studio.";
-"Umgebung der Login-Shell wird gelesen …" = "Reading the login shell's environment …";
+"Umgebung der Login-Shell wird gelesen …" = "Reading the login shell's environment…";
 "Uneingeschränkter Zugriff auf das Internet und jede Datei des Mac." = "Unrestricted access to the internet and every file on the Mac.";
 "Voller Zugriff" = "Full Access";
 "Was du mit „Immer erlauben“ freigegeben hast, je Projekt. Zerstörerische Git-Befehle fragen trotzdem jedes Mal." = "What you allowed with “Always allow”, per project. Destructive git commands still ask every time.";
@@ -241,7 +241,7 @@
 "Python-Paket {} über uv" = "Python package {} via uv";
 "Python-Paket über uv" = "Python package via uv";
 "Register laden" = "Load Registry";
-"Register wird geladen …" = "Loading the registry …";
+"Register wird geladen …" = "Loading the registry…";
 "Sandbox an: {}" = "Sandbox on: {}";
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox off; when on: {}";
 "Schließen" = "Close";
@@ -253,7 +253,7 @@
 "Seitenleiste ein-/ausblenden" = "Toggle Sidebar";
 "Seitenleisten-Auswahl" = "Sidebar selector";
 "Shell-Befehle laufen abgeschirmt; Datei- und Webwerkzeuge nicht" = "Shell commands run shielded; file and web tools do not";
-"Sicherungspunkt wird angelegt …" = "Creating a checkpoint …";
+"Sicherungspunkt wird angelegt …" = "Creating a checkpoint…";
 "Sprachserver" = "Language server";
 "Standard" = "Default";
 "Start:" = "Startup:";
@@ -265,7 +265,7 @@
 "Version {}" = "Version {}";
 "Version {} · {}" = "Version {} · {}";
 "Vollbildmodus" = "Enter Full Screen";
-"Wahltaste als Meta-Taste" = "Use Option as Meta Key";
+"Wahltaste als Meta-Taste" = "Use Option as Meta key";
 "Vorherigen Tab zeigen" = "Show Previous Tab";
 "Vorschläge" = "Suggestions";
 "Was soll anders werden?" = "What should change?";
@@ -317,12 +317,12 @@
 "{} startet nur in Ordnern, denen du vertraust: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} only starts in folders you trust: agents run commands and read the project's rules.";
 "{} vorhanden, Adapter fehlt" = "{} is there, the adapter is missing";
 "{} wartet auf deine Antwort." = "{} is waiting for your answer.";
-"{} wird entpackt …" = "Unpacking {} …";
+"{} wird entpackt …" = "Unpacking {}…";
 "{} wird gebraucht" = "{} is needed";
 "{} wird geladen: {}" = "Downloading {}: {}";
 "{} wird installiert" = "Installing {}";
-"{} wird installiert …" = "Installing {} …";
-"{} wird vorbereitet …" = "Preparing {} …";
+"{} wird installiert …" = "Installing {}…";
+"{} wird vorbereitet …" = "Preparing {}…";
 "{} wurde nicht installiert" = "{} was not installed";
 "{} {} oder neuer wird gebraucht" = "{} {} or newer is needed";
 "{} · vor dem Zurückspulen" = "{} · before rewinding";
@@ -850,6 +850,7 @@
 "{} % Kontext" = "{} % context";
 "{} Dateien geändert." = "{} files changed.";
 "{} Dateien wiederhergestellt, {} entfernt." = "{} files restored, {} removed.";
+"Eine Datei wiederhergestellt, {} entfernt." = "1 file restored, {} removed.";
 "{} M" = "{} M";
 "{} Tokens" = "{} tokens";
 "{} Tokens Kontext" = "{} tokens of context";
@@ -913,14 +914,14 @@
 "Formatieren fehlgeschlagen" = "Formatting Failed";
 "Gehe zu" = "Go";
 "Gehe zu Definition" = "Go to Definition";
-"Gehe zu Symbol …" = "Go to Symbol …";
+"Gehe zu Symbol …" = "Go to Symbol…";
 "Info zum Symbol" = "Show Symbol Info";
 "Installation fehlgeschlagen: {}" = "Installation failed: {}";
-"Installation: entpacke …" = "Installing: unpacking …";
-"Installation: lade herunter …" = "Installing: downloading …";
+"Installation: entpacke …" = "Installing: unpacking…";
+"Installation: lade herunter …" = "Installing: downloading…";
 "Installation: lade herunter … {} %" = "Installing: downloading … {} %";
-"Installation: prüfe die Prüfsumme …" = "Installing: verifying the checksum …";
-"Installiere …" = "Installing …";
+"Installation: prüfe die Prüfsumme …" = "Installing: verifying the checksum…";
+"Installiere …" = "Installing…";
 "Installiere … {}" = "Installing … {}";
 "Installieren" = "Install";
 "Kein Sprachserver für {}: {} fehlt auf dem PATH der Login-Shell" = "No language server for {}: {} is missing from the login shell's PATH";
@@ -932,7 +933,7 @@
 "Probleme" = "Problems";
 "Sprachserver aus: Ordner nicht vertraut" = "Language server off: folder not trusted";
 "Sprachserver nur in einem Ordner" = "Language servers run only in a folder";
-"Suche Sprachserver für {} …" = "Looking for a {} language server …";
+"Suche Sprachserver für {} …" = "Looking for a {} language server…";
 "Symbole" = "Symbols";
 "Umbenennen fehlgeschlagen" = "Rename Failed";
 "Vervollständigen" = "Complete";
@@ -948,9 +949,9 @@
 "{} ist beendet" = "{} has stopped";
 "{} ist wiederholt abgestürzt" = "{} crashed repeatedly";
 "{} liegt außerhalb des Ordners" = "{} lies outside the folder";
-"{} startet neu …" = "{} is restarting …";
+"{} startet neu …" = "{} is restarting…";
 "{} startet nicht: {}" = "{} does not start: {}";
-"{} startet …" = "{} is starting …";
+"{} startet …" = "{} is starting…";
 
 /* CI panel and log tab */
 "Abmelden" = "Sign Out";
@@ -1083,7 +1084,7 @@
 "Abgewiesen: Die Sandbox des Threads hat kein Netzwerk." = "Refused: the thread's sandbox has no network.";
 "Abgewiesen: Dieser Thread darf nur lesen." = "Refused: this thread may only read.";
 "Abgewiesen: {} liegt außerhalb des Projekts und der Ordner, die die Sandbox erlaubt." = "Refused: {} lies outside the project and the folders the sandbox allows.";
-"Anbieter und Modelle …" = "Providers and Models …";
+"Anbieter und Modelle …" = "Providers and Models…";
 "Das Konto hat kein Guthaben oder keinen passenden Tarif" = "The account has no credit or no plan for this";
 "Das Modell hat die Antwort verweigert ({})." = "The model declined to answer ({}).";
 "Das Modell hat die Antwort verweigert." = "The model declined to answer.";
@@ -1675,6 +1676,7 @@
 "Nur fehlgeschlagene" = "Failed Only";
 "Tests nur in vertrauten Ordnern" = "Tests only in trusted folders";
 "Keine Tests gefunden" = "No tests found";
+"Unterstützte Testwerkzeuge: {}" = "Supported test tools: {}";
 "{} ausführen" = "Running {}";
 "{} auflisten" = "Listing {}";
 "Ausführen" = "Run";
@@ -1716,7 +1718,7 @@
 "Shell: {}" = "Shell: {}";
 "Teilweise" = "Partly running";
 "Ungenutzte Docker-Daten in „{}“ aufräumen?" = "Clean up unused Docker data in “{}”?";
-"Ungenutztes aufräumen …" = "Clean Up Unused …";
+"Ungenutztes aufräumen …" = "Clean Up Unused…";
 "Docker-Volume" = "Docker volume";
 "Volumes" = "Volumes";
 "„{}“ löschen?" = "Delete “{}”?";
@@ -1782,6 +1784,7 @@
 "{} ist fehlgeschlagen: {}" = "{} failed: {}";
 "{} wurde nicht gefunden." = "{} was not found.";
 "Auflisten baut das Projekt; dafür ↻ drücken" = "Listing builds the project; press ↻ to list";
+"{} konnte die Tests nicht auflisten." = "{} could not list the tests.";
 "Noch keine Tests ausgeführt" = "No Tests Run Yet";
 "Führe die Tests aus, um ihre Ergebnisse hier zu sehen." = "Run the tests to see their results here.";
 "Läuft … {}" = "Running … {}";
@@ -1806,9 +1809,9 @@
 "Claude Code ließ sich nicht starten: {}" = "Claude Code could not start: {}";
 "Diese Version von Claude Code kann das hier nicht." = "This version of Claude Code cannot do this here.";
 "Unterhaltung exportieren" = "Export Conversation";
-"Lädt …" = "Loading …";
+"Lädt …" = "Loading…";
 "Im Terminal öffnen" = "Open in Terminal";
-"Startet die Sitzung …" = "Starting the session …";
+"Startet die Sitzung …" = "Starting the session…";
 "Die Sitzung läuft nicht. Starte sie, um das hier zu sehen." = "The session isn’t running. Start it to see this.";
 "Sitzung starten" = "Start Session";
 "„claude“ liegt in der Zwischenablage." = "“claude” is on the clipboard.";
@@ -1816,7 +1819,7 @@
 "Dieser Agent kann das hier nicht." = "This agent can’t do this here.";
 "Die Unterhaltung ist noch leer." = "The conversation is still empty.";
 "… gekürzt; Kopieren und Sichern nehmen alles." = "… shortened; Copy and Save take all of it.";
-"Sichern …" = "Save …";
+"Sichern …" = "Save…";
 "Die Unterhaltung ließ sich nicht sichern." = "The conversation couldn’t be saved.";
 "Zeigt, womit die Sitzung läuft" = "Shows what the session runs with";
 "Kopiert oder sichert die Unterhaltung" = "Copies or saves the conversation";
@@ -1830,7 +1833,7 @@
 "Ausgeschaltet" = "Turned off";
 "Auswahl" = "Matcher";
 "Automatisches Gedächtnis" = "Automatic memory";
-"Bearbeiten …" = "Edit …";
+"Bearbeiten …" = "Edit…";
 "Befehle, die bei Ereignissen laufen" = "Commands that run on events";
 "Die App ist gerade ausgelastet. Versuch es gleich noch einmal." = "The app is busy right now. Try again in a moment.";
 "Das lässt sich hier nicht umschalten." = "This can’t be switched here.";
@@ -1853,7 +1856,7 @@
 "Fragen" = "Ask";
 "Gedächtnis und Anweisungen" = "Memory and Instructions";
 "Header" = "Headers";
-"Hinzufügen …" = "Add …";
+"Hinzufügen …" = "Add…";
 "Hook „{}“ entfernen?" = "Remove the hook “{}”?";
 "Hooks" = "Hooks";
 "Keine Hooks eingerichtet." = "No hooks set up.";
@@ -1877,13 +1880,13 @@
 "Umgebung" = "Environment";
 "Unbekannt" = "Unknown";
 "Verbieten" = "Deny";
-"Verbindet …" = "Connecting …";
+"Verbindet …" = "Connecting…";
 "Verbindung" = "Connection";
 "Verbunden" = "Connected";
 "Von der Organisation" = "From the organisation";
 "Voreinstellung" = "Default";
 "Weitere Ordner" = "Further folders";
-"Wird ausgeführt …" = "Running …";
+"Wird ausgeführt …" = "Running…";
 "Wirkung" = "Effect";
 "Zeitlimit (s)" = "Time limit (s)";
 "etwa {} Tokens" = "about {} tokens";
@@ -1935,7 +1938,7 @@
 "Kurz, worum es geht" = "In short, what it is about";
 "Nicht angemeldet" = "Not signed in";
 "Niemand ist angemeldet." = "Nobody is signed in.";
-"Senden …" = "Send …";
+"Senden …" = "Send…";
 "Titel" = "Title";
 "Was ist passiert, und was hättest du erwartet?" = "What happened, and what did you expect?";
 "Wer angemeldet ist, und abmelden" = "Who is signed in, and signing out";
@@ -2701,7 +2704,7 @@
 "Passwort (optional, im Schlüsselbund)" = "Password (optional, in Keychain)";
 "Passwort für {}" = "Password for {}";
 "Port (leer: wie ssh)" = "Port (empty: as ssh has it)";
-"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac, Git gibt es dort noch nicht." = "Terminals and agents run on the computer ssh reaches this way; a copy on this Mac reads the files, Git is not available there yet.";
+"Terminals und Agenten laufen auf dem Rechner, den ssh so erreicht; die Dateien liest eine Kopie auf diesem Mac. Git und andere Programme des Projekts laufen dort, sobald du es erlaubst." = "Terminals and agents run on the computer ssh reaches this way; a copy on this Mac reads the files. Git and the project’s other programs run there once you allow it.";
 "Die Kopie von {} hält an" = "The copy of {} is paused";
 "Der Ordner dort meldet keine Dateien; die Kopie bleibt, wie sie ist." = "The folder there reports no files; the copy stays as it is.";
 "Der Ordner dort hat {} Dateien; die Kopie nimmt nur die ersten 100 000 auf." = "The folder there holds {} files; the copy takes only the first 100,000.";
@@ -2906,3 +2909,6 @@
 "Auswahl erweitern" = "Expand Selection";
 "Auswahl verkleinern" = "Shrink Selection";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} only starts in a remote workspace once you allow programs to run on the server: agents run commands and read the project's rules.";
+"Noch keine Sitzung" = "No Sessions Yet";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agent sessions in this folder appear here.";
+"Ordner nicht gefunden" = "Folder Not Found";

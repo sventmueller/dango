@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use ide_core::settings::Settings;
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSUserInterfaceLayoutDirection, NSWindow};
 
 use super::ci::stub::{Service, Stub};
@@ -80,6 +80,25 @@ pub(super) fn run() {
 
 fn right_to_left(mtm: MainThreadMarker) -> bool {
     NSApplication::sharedApplication(mtm).userInterfaceLayoutDirection() == NSUserInterfaceLayoutDirection::RightToLeft
+}
+
+/// Whether the closed chevron `view` draws points the way the run reads, left right to left; at its middle height only
+/// the tip has ink, nearer the edge it points to.
+fn points_ahead(view: &objc2_app_kit::NSView) -> Option<bool> {
+    let bitmap = view.bitmapImageRepForCachingDisplayInRect(view.bounds())?;
+    view.cacheDisplayInRect_toBitmapImageRep(view.bounds(), &bitmap);
+    let (wide, high) = (bitmap.pixelsWide(), bitmap.pixelsHigh());
+    let inked = |x, y| {
+        bitmap
+            .colorAtX_y(x, y)
+            .is_some_and(|color| color.alphaComponent() > 0.3)
+    };
+    let columns: Vec<isize> = (0..wide).filter(|&x| (0..high).any(|y| inked(x, y))).collect();
+    let tip: Vec<isize> = (0..wide).filter(|&x| inked(x, high / 2)).collect();
+    let (first, last) = (*columns.first()?, *columns.last()?);
+    let middle = tip.iter().sum::<isize>() as f64 / tip.len().max(1) as f64;
+    let points_left = !tip.is_empty() && middle < (first + last) as f64 / 2.0;
+    Some(points_left == right_to_left(view.mtm()))
 }
 
 /// A repository with a committed and a changed file of a language whose server is missing, an untracked file and a

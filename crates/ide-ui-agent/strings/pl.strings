@@ -565,6 +565,7 @@
 "{} % Kontext" = "{}% kontekstu";
 "{} Dateien geändert." = "Zmienione pliki: {}.";
 "{} Dateien wiederhergestellt, {} entfernt." = "Przywrócone pliki: {}, usunięte: {}.";
+"Eine Datei wiederhergestellt, {} entfernt." = "Przywrócono 1 plik, usunięte: {}.";
 "{} Installationen" = "Instalacje: {}";
 "{} Kommentare sind noch nicht gesendet." = "Niewysłane komentarze: {}.";
 "{} M" = "{} M";
@@ -645,3 +646,5 @@
 "Auf dem Server ausführen?" = "Uruchomić na serwerze?";
 "Auf dem Server ausführen …" = "Uruchom na serwerze…";
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uruchamia się w zdalnym obszarze roboczym dopiero, gdy zezwolisz na uruchamianie programów na serwerze: agenty wykonują polecenia i czytają reguły projektu.";
+"Noch keine Sitzung" = "Brak jeszcze sesji";
+"Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tutaj pojawiają się sesje agentów w tym folderze.";

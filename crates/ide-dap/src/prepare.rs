@@ -108,6 +108,7 @@ fn fill_in(adapters: &Adapters, root: &Path, config: &mut LaunchConfig) {
             }
             if config.kind == AdapterKind::Go && config.request == Request::Launch {
                 keep_paths(arguments);
+                forward_output(arguments);
             }
         }
         AdapterKind::Python => {
@@ -119,6 +120,17 @@ fn fill_in(adapters: &Adapters, root: &Path, config: &mut LaunchConfig) {
         }
         #[cfg(any(test, feature = "testing"))]
         AdapterKind::Fake => {}
+    }
+}
+
+/// Has Delve send what a Go program prints to the debug console, which it otherwise writes to its own standard output,
+/// unless the configuration sends it to files.
+fn forward_output(arguments: &mut serde_json::Map<String, serde_json::Value>) {
+    if !["outputMode", "stdoutTo", "stderrTo"]
+        .iter()
+        .any(|key| arguments.contains_key(*key))
+    {
+        arguments.insert("outputMode".into(), json!("remote"));
     }
 }
 
@@ -258,7 +270,7 @@ mod tests {
         );
         assert_eq!(
             filled(AdapterKind::Go, Request::Launch, json!({})),
-            json!({"cwd": root.path(), "buildFlags": "-trimpath=false"})
+            json!({"cwd": root.path(), "buildFlags": "-trimpath=false", "outputMode": "remote"})
         );
         assert_eq!(
             filled(AdapterKind::Go, Request::Attach, json!({"processId": 7})),
@@ -311,5 +323,20 @@ mod tests {
         let mut chosen = Map::from_iter([("buildFlags".to_string(), json!("-trimpath"))]);
         keep_paths(&mut chosen);
         assert_eq!(chosen["buildFlags"], json!("-trimpath"));
+    }
+
+    #[test]
+    fn a_go_program_prints_into_the_console_unless_the_configuration_sends_it_elsewhere() {
+        let mut none = Map::new();
+        forward_output(&mut none);
+        assert_eq!(none["outputMode"], json!("remote"));
+
+        let mut local = Map::from_iter([("outputMode".to_string(), json!("local"))]);
+        forward_output(&mut local);
+        assert_eq!(local["outputMode"], json!("local"));
+
+        let mut file = Map::from_iter([("stdoutTo".to_string(), json!("out.txt"))]);
+        forward_output(&mut file);
+        assert!(!file.contains_key("outputMode"));
     }
 }

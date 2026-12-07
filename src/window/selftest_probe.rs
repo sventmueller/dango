@@ -8,6 +8,27 @@ use splat_i18n::t;
 use super::{Panel, TabId, WindowController, new_tab_button, tabs};
 use crate::util::ns;
 
+/// Where each window tab's window of `controller` stands, in the order of the tab bar.
+pub(crate) fn tab_frames(controller: &WindowController) -> Vec<objc2_foundation::NSRect> {
+    controller.ordered_tabs().iter().map(|tab| tab.window.frame()).collect()
+}
+
+/// Moves the window of `controller`'s tab in front by `by` points right and down, as dragging its title bar does;
+/// the other tabs' windows follow only once they come to the front.
+pub(crate) fn move_front_tab(controller: &WindowController, by: f64) {
+    if let Some(tab) = controller.current_tab() {
+        let mut frame = tab.window.frame();
+        frame.origin.x += by;
+        frame.origin.y -= by;
+        tab.window.setFrame_display(frame, false);
+    }
+}
+
+/// "Alle Fenster zusammenführen" as the window menu sends it to `controller`.
+pub(crate) fn merge_all_windows(controller: &WindowController) {
+    super::documents::merge_tabs(controller);
+}
+
 impl WindowController {
     /// The colour of the dot the document `id` has for its window tab.
     pub(crate) fn tab_dot(&self, id: TabId) -> Option<Retained<objc2_app_kit::NSColor>> {
@@ -430,4 +451,18 @@ fn post_click(window: &objc2_app_kit::NSWindow, at: objc2_foundation::NSPoint) {
             app.postEvent_atStart(&event, false);
         }
     }
+}
+
+/// The panes of `controller`'s tab in front that show, each by its number with its frame and its tab bar's, and the
+/// frame of the format bar while it shows, all in window coordinates.
+pub(crate) fn pane_frames(
+    controller: &WindowController,
+) -> (
+    Vec<(usize, objc2_foundation::NSRect, objc2_foundation::NSRect)>,
+    Option<objc2_foundation::NSRect>,
+) {
+    controller
+        .current_tab()
+        .map(|tab| (tab.panes.frames(), tab.format_bar_frame()))
+        .unwrap_or_default()
 }

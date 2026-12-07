@@ -117,6 +117,11 @@ fn gutter() {
                 ran && failed && marked,
                 format!("{:?} / {marks:?}", rows()),
             );
+            check(
+                "the gutter of a file with tests holds the symbols whole before the line numbers",
+                editor_view().is_some_and(|v| ide_ui_editor::gutter_holds_test_symbol(&v)),
+                String::new(),
+            );
             if let Some(window) = controller().and_then(|c| c.window()) {
                 snapshot(&window, "tests-panel");
             }
@@ -173,7 +178,26 @@ fn debugged() {
                 started,
                 format!("{:?}", seen.borrow()),
             );
+            output_shown();
             finish(SCENARIO);
         },
+    );
+}
+
+/// A test run's output opens at its start, in a field the key view loop passes over: macOS centred the first key view of
+/// the alert, which scrolled a long output to its middle (B28).
+fn output_shown() {
+    let text = "--- FAIL: TestPass\n".repeat(300);
+    let (shown, stop, start) = objc2::MainThreadMarker::new().map_or((String::new(), true, usize::MAX), |mtm| {
+        ide_ui_editor::output_field(mtm, &text)
+    });
+    check(
+        "a test run's output opens at its start, in a field the key view loop passes over",
+        shown == text && !stop && start == 0,
+        format!(
+            "{} of {} characters, a key view stop {stop}, selection at {start}",
+            shown.len(),
+            text.len()
+        ),
     );
 }

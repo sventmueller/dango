@@ -43,6 +43,8 @@ struct Case {
     /// The first and the second parameter as the window sets them apart.
     first: &'static str,
     second: &'static str,
+    /// What the run checks last before it ends.
+    last: fn(),
 }
 
 const RUST: Case = Case {
@@ -71,6 +73,7 @@ const RUST: Case = Case {
     call: "let more = util::scale(",
     first: "value: u32",
     second: "factor: u32",
+    last: done,
 };
 
 const GO: Case = Case {
@@ -92,6 +95,7 @@ const GO: Case = Case {
     call: "x := scale(",
     first: "value int",
     second: "factor int",
+    last: build_tags,
 };
 
 static CASE: OnceLock<&'static Case> = OnceLock::new();
@@ -145,6 +149,30 @@ fn done() {
         editor::dirty_count().to_string(),
     );
     finish(case().scenario);
+}
+
+/// gopls takes the build tags the project's settings file sets as soon as the file changes, without a restart.
+fn build_tags() {
+    let file = ide_core::settings::Settings::project_file(&root());
+    let written = file.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
+        && std::fs::write(&file, r#"{"goBuildTags": "integration"}"#).is_ok();
+    let flags = || {
+        main_view()
+            .and_then(|v| ide_ui_lsp::server_settings(&*v))
+            .map(|s| s["gopls"]["buildFlags"].clone())
+    };
+    END.poll(
+        ANSWER,
+        move || flags() == Some(serde_json::json!(["-tags=integration"])),
+        move |ok, took| {
+            check(
+                "gopls takes the build tags the project's settings file sets, without a restart",
+                written && ok,
+                format!("after {:.1} s: {:?}", took.as_secs_f64(), flags()),
+            );
+            done();
+        },
+    );
 }
 
 pub(crate) fn run_rust() {
@@ -323,7 +351,8 @@ fn call() {
     };
     put_cursor(&view, end);
     editor::type_newline(&view);
-    for c in case().call.chars() {
+    // The first argument follows in the same turn, before the server can answer the parenthesis.
+    for c in case().call.chars().chain(std::iter::once('2')) {
         editor::type_text(&view, &c.to_string());
     }
     END.poll(
@@ -333,7 +362,7 @@ fn call() {
             let Some(view) = main_view() else { return };
             let shown = ide_ui_lsp::signatures::shown(&*view);
             check(
-                "typing the call's parenthesis shows its signature",
+                "typing the call's parenthesis shows its signature, also when typing goes on before the server answers",
                 ok,
                 format!("waited {:.1} s: {shown:?}", took.as_secs_f64()),
             );
@@ -346,7 +375,7 @@ fn call() {
                 snapshot(&panel, &format!("{}-signature-window", case().scenario));
             }
             picture(&format!("{}-signature", case().scenario));
-            for c in "2, ".chars() {
+            for c in ", ".chars() {
                 editor::type_text(&view, &c.to_string());
             }
             let second = case().second;
@@ -405,7 +434,7 @@ fn second_parameter(ok: bool, took: Duration) {
                             }
                         }
                     }
-                    done();
+                    (case().last)();
                 },
             );
         },

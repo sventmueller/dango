@@ -152,6 +152,11 @@ impl ThreadIndex {
                 if entry.title.is_empty() {
                     entry.title.clone_from(&known.title);
                 }
+                // A thread opened again learns its session only when its agent starts, which may never happen before
+                // the app quits.
+                if entry.session.is_none() {
+                    entry.session.clone_from(&known.session);
+                }
                 if entry.cost_usd.is_none() && !subscription {
                     entry.cost_usd = known.cost_usd;
                 }
@@ -362,6 +367,22 @@ mod tests {
         let known = index.get(thread.id()).unwrap();
         assert_eq!(known.title, "Second");
         assert_eq!(known.group.as_deref(), Some("G"));
+    }
+
+    #[test]
+    fn a_thread_opened_again_keeps_its_session_until_its_agent_names_one() {
+        let dir = scratch("session");
+        let mut index = ThreadIndex::open(&dir);
+        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/tmp");
+        thread.apply(crate::Update::Session("s1".into()));
+        index.record(&thread, UNIX_EPOCH + Duration::from_secs(1)).unwrap();
+        let reopened = Thread::new(ThreadId::from("t"), "claude", "/tmp");
+        index.record(&reopened, UNIX_EPOCH + Duration::from_secs(2)).unwrap();
+        assert_eq!(index.get(thread.id()).unwrap().session.as_deref(), Some("s1"));
+        let mut forked = reopened;
+        forked.apply(crate::Update::Session("s2".into()));
+        index.record(&forked, UNIX_EPOCH + Duration::from_secs(3)).unwrap();
+        assert_eq!(index.get(thread.id()).unwrap().session.as_deref(), Some("s2"));
     }
 
     #[test]

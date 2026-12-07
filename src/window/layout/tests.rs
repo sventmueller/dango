@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::agent_tab::KeptAgent;
 use crate::browser::KeptPage;
 use crate::debug::KeptConsole;
+use crate::preview::{KeptDocument, KeptDrawing};
 use crate::site_preview::KeptSite;
 use crate::terminal::{KeptCli, KeptTerminal};
 use ide_ui_agent::KeptSession;
@@ -23,6 +24,8 @@ const NAMES: &[&str] = &[
     KeptSite::NAME,
     KeptAgent::NAME,
     KeptConsole::NAME,
+    KeptDocument::NAME,
+    KeptDrawing::NAME,
 ];
 
 /// `tab` read as the kind `K` and kept again, if it is of that kind.
@@ -41,6 +44,8 @@ fn through_its_kind(tab: &Tab) -> Option<Tab> {
         .or_else(|| again::<KeptSite>(tab))
         .or_else(|| again::<KeptAgent>(tab))
         .or_else(|| again::<KeptConsole>(tab))
+        .or_else(|| again::<KeptDocument>(tab))
+        .or_else(|| again::<KeptDrawing>(tab))
 }
 
 fn documents(layout: &Layout) -> Vec<&Tab> {
@@ -137,6 +142,32 @@ fn the_features_read_what_they_kept() {
         })
     );
     assert_eq!(documents[9].read::<KeptTerminal>(), None);
+    assert_eq!(
+        documents[10].read::<KeptDocument>(),
+        Some(KeptDocument {
+            path: "/p/docs/plan.pdf".into()
+        })
+    );
+    assert_eq!(
+        documents[11].read::<KeptDrawing>(),
+        Some(KeptDrawing {
+            path: "/p/assets/logo.svg".into()
+        })
+    );
+}
+
+#[test]
+fn a_picture_pdf_or_drawing_tab_is_kept_and_a_markdown_preview_is_not() {
+    let kept = |key: &str| crate::preview::kept(key).map(|tab| tab.kind().to_string());
+    assert_eq!(kept("/p/docs/plan.pdf").as_deref(), Some(KeptDocument::NAME));
+    assert_eq!(kept("/p/assets/photo.png").as_deref(), Some(KeptDocument::NAME));
+    assert_eq!(
+        crate::preview::kept("preview:/p/assets/logo.svg").and_then(|tab| tab.read::<KeptDrawing>()),
+        Some(KeptDrawing {
+            path: "/p/assets/logo.svg".into()
+        })
+    );
+    assert_eq!(kept("/p/README.md"), None);
 }
 
 #[test]

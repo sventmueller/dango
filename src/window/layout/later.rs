@@ -84,6 +84,8 @@ fn settle(cx: &Rc<AppContext>, window: WindowId, round: u64) {
         {
             hold_place(&controller);
             controller.ivars().documents.later.place.set(None);
+            // A tab that joined while the launch still built other windows can keep the zero width it grows from.
+            crate::window::documents::regroup_tabs(&controller);
         }
     });
 }
@@ -201,7 +203,9 @@ fn new_tab_at(controller: &WindowController, index: usize) -> Rc<TabWindow> {
         })
         .or_else(|| controller.current_tab().map(|tab| (tab, NSWindowOrderingMode::Above)));
     let tab = controller.new_tab_window(|_| {});
-    if let Some((anchor, ordering)) = anchor {
+    if let Some((anchor, ordering)) = anchor
+        && !crate::window::workspaces::place_away(controller, &tab, &anchor, ordering)
+    {
         anchor.window.addTabbedWindow_ordered(&tab.window, ordering);
     }
     tab

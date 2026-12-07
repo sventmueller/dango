@@ -75,7 +75,7 @@ impl Host for EditorHost {
             own_format_bar: false,
             fixed_insets: false,
             splat_in_context_menu: false,
-            redraw_painted_lines: false,
+            redraw_painted_lines: true,
         }
     }
 
@@ -249,6 +249,10 @@ impl Tools for EditorHost {
             description,
             color,
         })
+    }
+
+    fn has_tests(&self, view: &EditorTextView) -> bool {
+        crate::tests_panel::has_marks(view)
     }
 
     fn toggle_breakpoint(&self, view: &EditorTextView, line: usize) -> bool {

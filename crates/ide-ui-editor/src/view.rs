@@ -57,9 +57,17 @@ define_class!(
             self.guarded((), || crate::editing::tab(self));
         }
 
+        #[unsafe(method(insertBacktab:))]
+        fn insert_backtab(&self, _sender: Option<&AnyObject>) {
+            self.guarded((), || crate::editing::untab(self));
+        }
+
         #[unsafe(method(insertText:replacementRange:))]
         fn insert_text(&self, text: &AnyObject, range: NSRange) {
             let _interval = ide_core::signpost::begin(ide_core::signpost::name!("keystroke"));
+            if self.guarded(false, || crate::editing::double_space(self, text, range)) {
+                return;
+            }
             if self.guarded(false, || crate::vim::insert_text(self, text)) {
                 return;
             }
@@ -100,7 +108,9 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            if !self.guarded(false, || crate::vim::control_key(self, event)) {
+            if !self.guarded(false, || {
+                crate::vim::control_key(self, event) || crate::editing::menu_shortcut(self, event)
+            }) {
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
                 let _: () = unsafe { msg_send![super(self), keyDown: event] };
             }
@@ -118,7 +128,10 @@ define_class!(
 
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
-            self.guarded((), || crate::vim::focus_lost(self));
+            self.guarded((), || {
+                crate::vim::focus_lost(self);
+                crate::multi::end_typing(self);
+            });
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             unsafe { msg_send![super(self), resignFirstResponder] }
         }
@@ -283,11 +296,22 @@ define_class!(
             self.guarded((), || self.track_mouse());
         }
 
+        #[unsafe(method(undo:))]
+        fn undo(&self, sender: Option<&AnyObject>) {
+            self.guarded((), || self.window_undo(objc2::sel!(undo:), sender));
+        }
+
+        #[unsafe(method(redo:))]
+        fn redo(&self, sender: Option<&AnyObject>) {
+            self.guarded((), || self.window_undo(objc2::sel!(redo:), sender));
+        }
+
         #[unsafe(method(validateMenuItem:))]
         fn validate_menu_item(&self, item: &objc2_app_kit::NSMenuItem) -> bool {
             let answer = self.guarded(None, || {
                 let cx = self.cx();
-                crate::whitespace::validate(cx, item)
+                self.validate_undo(item)
+                    .or_else(|| crate::whitespace::validate(cx, item))
                     .or_else(|| crate::minimap::validate(cx, item))
                     .or_else(|| crate::sticky::validate(cx, item))
                     .or_else(|| crate::line_diagnostics::validate(cx, item))
