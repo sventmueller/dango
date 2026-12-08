@@ -115,16 +115,20 @@ impl WindowController {
         let Some(spread) = tab.panes.spread() else { return };
         for (document, preview) in spread.before {
             if let Some(own) = self.tab_of_its_own(tab, document, preview) {
-                tab.window()
-                    .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Below);
+                if !crate::window::workspaces::place_away(self, &own, tab, NSWindowOrderingMode::Below) {
+                    tab.window()
+                        .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Below);
+                }
                 own.refresh();
             }
         }
         let mut last = tab.clone();
         for (document, preview) in spread.after {
             if let Some(own) = self.tab_of_its_own(tab, document, preview) {
-                last.window()
-                    .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Above);
+                if !crate::window::workspaces::place_away(self, &own, &last, NSWindowOrderingMode::Above) {
+                    last.window()
+                        .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Above);
+                }
                 own.refresh();
                 last = own;
             }

@@ -148,7 +148,9 @@ impl WindowController {
             *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
             return;
         }
-        if let Some(group) = tab.window().tabGroup() {
+        if !self.is_away()
+            && let Some(group) = tab.window().tabGroup()
+        {
             group.setSelectedWindow(Some(&tab.window()));
         }
         // A tab draws the icon of its attributed title only when it gets the title in its tab group.

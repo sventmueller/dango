@@ -58,6 +58,14 @@ pub fn regroup(
     below: Option<&NSWindow>,
     inside: impl FnOnce(),
 ) {
+    let others = |windows: &[Retained<NSWindow>]| -> Vec<Retained<NSWindow>> {
+        windows
+            .iter()
+            .filter(|window| !std::ptr::eq(&***window, shown))
+            .cloned()
+            .collect()
+    };
+    let (before, after) = (&others(before)[..], &others(after)[..]);
     let windows: Vec<&NSWindow> = before
         .iter()
         .map(|window| &**window)
@@ -71,7 +79,10 @@ pub fn regroup(
     still(|| {
         // AppKit's tab bar keeps a window added again to its group at its old place while the group moves it, so clicks
         // on the bar would land on its neighbour.
-        if let Some(group) = shown.tabGroup() {
+        // A window can point at a group that lists it no more; emptying that group would free it under the window.
+        if let Some(group) = shown.tabGroup()
+            && group.windows().iter().any(|member| std::ptr::eq(&*member, shown))
+        {
             for window in before.iter().chain(after) {
                 if window.tabGroup().is_some_and(|theirs| std::ptr::eq(&*theirs, &*group)) {
                     group.removeWindow(window);
