@@ -12,11 +12,9 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSAttributedStringAttachmentConveniences, NSTextAttachment};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSButton, NSColor, NSFont, NSFontManager, NSFontTraitMask, NSImage, NSImageAlignment,
-    NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSResponder,
-    NSSplitViewController, NSSplitViewItem, NSStackView, NSTextField, NSTitlebarSeparatorStyle, NSToolbar,
-    NSToolbarDisplayMode, NSUserInterfaceLayoutOrientation, NSView, NSViewController, NSWindow, NSWindowStyleMask,
-    NSWindowToolbarStyle,
+    NSBox, NSButton, NSColor, NSFont, NSFontManager, NSFontTraitMask, NSImage, NSImageAlignment, NSImageScaling,
+    NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSResponder, NSSplitViewController,
+    NSSplitViewItem, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView, NSViewController, NSWindow,
 };
 use objc2_foundation::{
     NSAttributedString, NSDictionary, NSMutableAttributedString, NSNotificationCenter, NSObjectProtocol, NSPoint,
@@ -45,6 +43,7 @@ pub(crate) use ide_ui_common::workspace_host::{TabId, TabKind};
 mod format_place;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+pub(in crate::window) mod shell;
 mod split;
 
 /// A document of a window tab: its view and what its tab and badge say about it.
@@ -324,7 +323,8 @@ fn badge(mtm: MainThreadMarker, close: &NSButton) -> (Retained<NSBox>, Retained<
 
 /// A window tab: its window and the panes of the documents it shows.
 pub(crate) struct TabWindow {
-    pub(crate) window: Retained<NSWindow>,
+    /// The window that shows the tab, which a switch in full screen exchanges for one already in the Space.
+    shell: std::cell::RefCell<Retained<NSWindow>>,
     split: Retained<NSSplitViewController>,
     sidebar: Retained<NSSplitViewItem>,
     /// The inspector at the trailing edge (E94, E101), and where the folder's inspector goes while the tab is in front.
@@ -347,16 +347,19 @@ pub(crate) struct TabWindow {
     ring: Retained<ProgressRing>,
     /// The title last put on the tab, so that a tab is titled again only when its title changes.
     shown_title: std::cell::RefCell<String>,
-    /// The watch that keeps the toolbar clear above the sidebar in full screen.
-    sidebar_watch: Retained<ProtocolObject<dyn NSObjectProtocol>>,
-    /// The watches that keep the sidebar below the toolbar as it slides and the documents' column moves with it.
+    /// The watches of the tab's window: the toolbar kept clear above the sidebar in full screen, and the sidebar kept
+    /// below the toolbar as it slides.
+    window_watch: std::cell::RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
+    /// The watches that move the documents' column with the toolbar.
     toolbar_watch: Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>,
+    /// What undo and redo act on in the tab, which goes with it into another window.
+    undo: Retained<objc2_foundation::NSUndoManager>,
 }
 
 impl Drop for TabWindow {
     fn drop(&mut self) {
         let center = NSNotificationCenter::defaultCenter();
-        for token in std::iter::once(&self.sidebar_watch).chain(&self.toolbar_watch) {
+        for token in self.window_watch.borrow().iter().chain(&self.toolbar_watch) {
             // SAFETY: The token came from this center's block-based `addObserverForName`.
             unsafe { center.removeObserver(token.as_ref()) };
         }
@@ -372,37 +375,11 @@ impl TabWindow {
         place: impl FnOnce(&NSWindow),
     ) -> Rc<TabWindow> {
         let mtm = controller.mtm();
-        let style = NSWindowStyleMask::Titled
-            | NSWindowStyleMask::Closable
-            | NSWindowStyleMask::Miniaturizable
-            | NSWindowStyleMask::Resizable
-            | NSWindowStyleMask::FullSizeContentView;
         let rect = frame.unwrap_or(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_SIZE));
-        // SAFETY: releasedWhenClosed is switched off right below, so Rust's reference stays the owner.
-        let window = unsafe {
-            NSWindow::initWithContentRect_styleMask_backing_defer(
-                NSWindow::alloc(mtm),
-                rect,
-                style,
-                NSBackingStoreType::Buffered,
-                false,
-            )
-        };
-        // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back.
-        unsafe { window.setReleasedWhenClosed(false) };
-        window.setMinSize(MIN_WINDOW_SIZE);
-        // Documents and their views come and go after the window shows, past the key view loop AppKit makes once.
-        window.setAutorecalculatesKeyViewLoop(true);
-        window.setToolbarStyle(NSWindowToolbarStyle::Unified);
-        window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
-        window.setTabbingIdentifier(&ns(identifier));
-        window.setDelegate(Some(ProtocolObject::from_ref(controller)));
+        let window = shell::window(controller, identifier, rect);
         place(&window);
         // Before the content: showing a toolbar lays out the whole window, which is cheap while it is still empty.
-        let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("IDEProjectToolbar"));
-        toolbar.setDelegate(Some(ProtocolObject::from_ref(controller)));
-        toolbar.setDisplayMode(NSToolbarDisplayMode::IconOnly);
-        window.setToolbar(Some(&toolbar));
+        window.setToolbar(Some(&shell::toolbar(controller)));
 
         let split = split::TabSplit::controller(mtm);
         let slot = NSView::new(mtm);
@@ -437,7 +414,7 @@ impl TabWindow {
 
         let status = status_dot(mtm);
         let ring = ProgressRing::new(mtm);
-        let sidebar_watch = super::full_screen::follow_sidebar(&window, &slot, &split.splitView());
+        let window_watch = shell::watches(controller, &window, &slot, &split);
         let top = content_top(&content);
         let controller_ref = Weak::from(controller);
         let follow = move || {
@@ -445,10 +422,9 @@ impl TabWindow {
                 controller.follow_toolbar();
             }
         };
-        let mut toolbar_watch = super::full_screen::follow_frames(&[&content, &top], follow.clone());
-        toolbar_watch.push(super::full_screen::follow_toolbar_window(&window, follow));
+        let toolbar_watch = super::full_screen::follow_frames(&[&content, &top], follow);
         let tab = Rc::new(TabWindow {
-            window,
+            shell: std::cell::RefCell::new(window),
             split,
             sidebar,
             inspector,
@@ -462,11 +438,17 @@ impl TabWindow {
             status,
             ring,
             shown_title: std::cell::RefCell::new(String::new()),
-            sidebar_watch,
+            window_watch: std::cell::RefCell::new(window_watch),
             toolbar_watch,
+            undo: objc2_foundation::NSUndoManager::new(mtm),
         });
         follow_interface_size(&tab);
         tab
+    }
+
+    /// The window that shows the tab.
+    pub(crate) fn window(&self) -> Retained<NSWindow> {
+        self.shell.borrow().clone()
     }
 
     /// The documents, pane by pane, left to right and top to bottom.
@@ -512,7 +494,7 @@ impl TabWindow {
     /// Follows the keyboard focus: the pane that has it becomes the active one, and the document remembers where it
     /// was.
     pub(crate) fn follow_focus(&self) {
-        let responder = self.window.firstResponder();
+        let responder = self.window().firstResponder();
         let Some(view) = responder.and_then(|r| Retained::downcast::<NSView>(r).ok()) else {
             return;
         };
@@ -550,8 +532,8 @@ impl TabWindow {
             controller.load_restored_editors(self);
         }
         match self.panes.focus_target(pane) {
-            Some(view) => self.window.makeFirstResponder(Some(&view)),
-            None => self.window.makeFirstResponder(None),
+            Some(view) => self.window().makeFirstResponder(Some(&view)),
+            None => self.window().makeFirstResponder(None),
         };
     }
 
@@ -584,7 +566,7 @@ impl TabWindow {
             Some(controller) => controller.retitle_tabs(Some(self)),
             None => self.show_title(&doc.title()),
         }
-        let tab = self.window.tab();
+        let tab = self.window().tab();
         let names: Vec<String> = documents.iter().map(|doc| doc.title()).collect();
         let tip = if doc.preview.get() {
             t("Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn.")
@@ -593,7 +575,7 @@ impl TabWindow {
             names.join(" | ")
         };
         tab.setToolTip(Some(&ns(&tip)));
-        self.window
+        self.window()
             .setDocumentEdited(documents.iter().any(|doc| doc.dirty.get()));
         self.show_accessory(&documents);
     }
@@ -633,8 +615,8 @@ impl TabWindow {
         if !wanted.is_some_and(|view| std::ptr::eq(view, ring)) {
             self.ring.clear();
         }
-        let tab = self.window.tab();
-        let current = tab.accessoryView(self.window.mtm());
+        let tab = self.window().tab();
+        let current = tab.accessoryView(self.window().mtm());
         if current.as_deref().map(std::ptr::from_ref) != wanted.map(std::ptr::from_ref) {
             tab.setAccessoryView(wanted);
         }
@@ -650,12 +632,12 @@ impl TabWindow {
         let Some(doc) = self.named_after() else { return };
         let font = ui_size::system(NSFont::systemFontSize());
         let font = if doc.preview.get() {
-            NSFontManager::sharedFontManager(self.window.mtm())
+            NSFontManager::sharedFontManager(self.window().mtm())
                 .convertFont_toHaveTrait(&font, NSFontTraitMask::ItalicFontMask)
         } else {
             font
         };
-        let tab = self.window.tab();
+        let tab = self.window().tab();
         tab.setAttributedTitle(Some(&titled(doc.icon().as_deref(), title, &font)));
         tab.setTitle(Some(&ns(title)));
         title.clone_into(&mut self.shown_title.borrow_mut());
@@ -700,17 +682,22 @@ impl TabWindow {
 
     /// Clears the toolbar's background above the sidebar in full screen, or brings it back with `clear` false.
     pub(crate) fn clear_above_sidebar(&self, clear: bool) {
-        super::full_screen::clear_above_sidebar(&self.window, &self.slot, clear);
+        super::full_screen::clear_above_sidebar(&self.window(), &self.slot, clear);
     }
 
     /// How far the toolbar reaches down over the sidebar in full screen, where the menu bar can push it down.
     pub(crate) fn toolbar_reach(&self) -> f64 {
-        super::full_screen::toolbar_reach(&self.window, &self.slot, &self.content)
+        super::full_screen::toolbar_reach(&self.window(), &self.slot, &self.content)
     }
 
     /// The width of the sidebar now.
     pub(crate) fn sidebar_width(&self) -> f64 {
-        self.sidebar.viewController(self.window.mtm()).view().frame().size.width
+        self.sidebar
+            .viewController(self.window().mtm())
+            .view()
+            .frame()
+            .size
+            .width
     }
 
     pub(crate) fn sidebar_collapsed(&self) -> bool {
@@ -790,7 +777,7 @@ fn attributed(text: &str, font: &NSFont) -> Retained<NSAttributedString> {
 fn follow_interface_size(tab: &Rc<TabWindow>) {
     let weak = Rc::downgrade(tab);
     let first = Cell::new(true);
-    ui_size::keep(&*tab.window, ui_size::Aspect::Layout, move |_| {
+    ui_size::keep(&*tab.window(), ui_size::Aspect::Layout, move |_| {
         if first.replace(false) {
             return;
         }

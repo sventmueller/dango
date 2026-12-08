@@ -6,6 +6,7 @@
 
 mod closing;
 mod coming;
+mod exchange;
 mod panel;
 mod remote;
 #[cfg(feature = "selftest")]
@@ -89,8 +90,6 @@ impl Groups {
 #[derive(Default)]
 pub(in crate::window) struct State {
     pub(in crate::window) away: RefCell<Option<Away>>,
-    /// The workspace that shows once full screen has ended, which a switch in full screen waits for.
-    after_full_screen: Cell<Option<WindowId>>,
     /// Whether the window's close button was clicked, so its last tab closes the window.
     pub(in crate::window) closing_window: Cell<bool>,
     /// Whether a close of the whole group was asked for and not answered yet.
@@ -100,9 +99,6 @@ pub(in crate::window) struct State {
     status: Cell<Status>,
     panel: RefCell<Option<Retained<WorkspacesPanel>>>,
 }
-
-/// How long after full screen began a switch that waited for it asks to leave it again.
-const FULL_SCREEN_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Whether workspaces are on: their symbol shows in the activity bar.
 pub(crate) fn enabled() -> bool {
@@ -142,8 +138,8 @@ pub(crate) fn rows(controller: &WindowController) -> Vec<ide_ui_workspaces::pane
 }
 
 /// Shows workspace `target`: a window that shows comes to the front; else its windows come back at the place of the
-/// workspace of its group that shows, which leaves the screen. In full screen that one leaves full screen first and
-/// the target takes it.
+/// workspace of its group that shows, which leaves the screen. In full screen its tabs move into that one's windows,
+/// which stay in their Space, and a sheet on them keeps the switch from happening.
 pub(crate) fn show(target: &WindowController) {
     let cx = target.context();
     let group = cx.workspaces().of(target.id());
@@ -152,18 +148,22 @@ pub(crate) fn show(target: &WindowController) {
         .filter(|id| *id != target.id().get())
         .and_then(|id| cx.windows().get(id))
         .filter(|member| !member.is_away() && !member.is_closed());
+    if shown
+        .as_ref()
+        .is_some_and(|shown| !target.is_on_screen() && shown.in_full_screen() && exchange::blocked(shown))
+    {
+        objc2_app_kit::NSBeep();
+        return;
+    }
     cx.workspaces()
         .update(target.id(), |group| group.select(target.id().get()));
     match shown {
         Some(shown) if !target.is_on_screen() => {
             if shown.in_full_screen() {
-                shown.ivars().workspace.after_full_screen.set(Some(target.id()));
-                if let Some(window) = shown.window() {
-                    window.toggleFullScreen(None);
-                }
-                return;
+                exchange::exchange(&shown, target);
+            } else {
+                swap::swap(&shown, target);
             }
-            swap::swap(&shown, target);
         }
         _ => {
             if target.is_away() {
@@ -379,42 +379,6 @@ impl WindowController {
                 .styleMask()
                 .contains(objc2_app_kit::NSWindowStyleMask::FullScreen)
         })
-    }
-
-    /// Full screen began: a switch asked for while it was still coming, which AppKit let pass, leaves it now.
-    pub(in crate::window) fn full_screen_entered(&self) {
-        if self.ivars().workspace.after_full_screen.get().is_none() {
-            return;
-        }
-        // AppKit lets a request to leave pass also while it tells that full screen began; a moment later it takes it.
-        let id = self.id();
-        crate::util::main_after(FULL_SCREEN_SETTLE, move || {
-            super::deliver(id, |controller| {
-                if controller.ivars().workspace.after_full_screen.get().is_some()
-                    && controller.in_full_screen()
-                    && let Some(window) = controller.window()
-                {
-                    window.toggleFullScreen(None);
-                }
-            });
-        });
-    }
-
-    /// Full screen ended: a workspace that waited for it shows now, and takes full screen.
-    pub(in crate::window) fn full_screen_ended(&self) {
-        let Some(id) = self.ivars().workspace.after_full_screen.take() else {
-            return;
-        };
-        let Some(target) = self.context().windows().get(id.get()) else {
-            return;
-        };
-        swap::swap(self, &target);
-        refresh(&target);
-        super::deliver(target.id(), |target| {
-            if let Some(window) = target.window() {
-                window.toggleFullScreen(None);
-            }
-        });
     }
 
     /// What the documents of the window report, the most pressing first.

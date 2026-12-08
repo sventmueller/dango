@@ -90,7 +90,7 @@ impl WindowController {
         for name in [self.frame_name().as_str(), LAST] {
             defaults.setBool_forKey(inspector_shown, &key("Inspector open", name));
             defaults.setDouble_forKey(inspector_width, &key("Inspector", name));
-            tab.window.saveFrameUsingName(&ns(name));
+            tab.window().saveFrameUsingName(&ns(name));
             defaults.setDouble_forKey(
                 super::sidebar::activity_width() + self.panel_width(),
                 &key("Sidebar", name),

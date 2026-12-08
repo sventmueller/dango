@@ -28,7 +28,7 @@ const KNOWN: &[(&str, &str, Kind, usize)] = &[
     ("ide-git", "Repository", Kind::Methods, 101),
     ("ide-leitstand", "Leitstand", Kind::Methods, 134),
     ("ide-ui-debug", "DebugPanel", Kind::Methods, 109),
-    ("src", "WindowController", Kind::Methods, 309),
+    ("src", "WindowController", Kind::Methods, 306),
 ];
 
 /// A type over one of the bounds.

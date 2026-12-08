@@ -143,6 +143,11 @@ define_class!(
             });
         }
 
+        #[unsafe(method_id(windowWillReturnUndoManager:))]
+        fn will_return_undo_manager(&self, window: &NSWindow) -> Option<Retained<objc2_foundation::NSUndoManager>> {
+            guarded(None, || self.tab_of_window(window).map(|tab| tab.undo_manager()))
+        }
+
         #[unsafe(method(windowDidChangeOcclusionState:))]
         fn did_change_occlusion(&self, notification: &NSNotification) {
             guarded((), || {
@@ -160,7 +165,6 @@ define_class!(
                     tab.clear_above_sidebar(true);
                 }
                 self.follow_toolbar();
-                self.full_screen_entered();
             });
         }
 
@@ -177,7 +181,6 @@ define_class!(
         fn did_exit_full_screen(&self, _notification: &NSNotification) {
             guarded((), || {
                 self.follow_toolbar();
-                self.full_screen_ended();
             });
         }
 
@@ -489,7 +492,7 @@ define_class!(
         fn command_palette_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 if let Some(tab) = self.current_tab() {
-                    crate::menu::palette::open(&tab.window, tab.content());
+                    crate::menu::palette::open(&tab.window(), tab.content());
                 }
             });
         }
@@ -844,7 +847,7 @@ impl WindowController {
     }
 
     /// The identifier that keeps the window tabs of this window together, and those of other windows out (E56).
-    fn tabbing_identifier(&self) -> String {
+    pub(in crate::window) fn tabbing_identifier(&self) -> String {
         format!("folder {:p}", self)
     }
 
@@ -877,10 +880,10 @@ impl WindowController {
         self.finish_restoring();
         let Some(current) = self.current_tab() else { return };
         let windows: Vec<Retained<NSWindow>> = current
-            .window
+            .window()
             .tabbedWindows()
             .map(|tabbed| tabbed.iter().collect())
-            .unwrap_or_else(|| vec![current.window.clone()]);
+            .unwrap_or_else(|| vec![current.window().clone()]);
         let documents: Vec<Rc<Document>> = windows
             .iter()
             .filter_map(|window| self.tab_of_window(window))
@@ -925,12 +928,12 @@ impl WindowController {
 
     /// The window of the tab in front, which has the sidebar; sheets and the keyboard focus go there.
     pub(crate) fn window(&self) -> Option<Retained<NSWindow>> {
-        self.current_tab().map(|tab| tab.window.clone())
+        self.current_tab().map(|tab| tab.window().clone())
     }
 
     /// The windows of the tabs, in the order of the tab bar.
     pub(crate) fn tab_windows(&self) -> Vec<Retained<NSWindow>> {
-        self.ordered_tabs().iter().map(|tab| tab.window.clone()).collect()
+        self.ordered_tabs().iter().map(|tab| tab.window().clone()).collect()
     }
 
     /// Whether `window` is one of this window's tabs.

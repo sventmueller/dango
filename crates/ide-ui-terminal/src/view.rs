@@ -733,16 +733,26 @@ impl TerminalView {
             return;
         };
         let view = Weak::from(self);
-        *ivars.observers.borrow_mut() = observe_window_visibility(&window, move || {
+        let recheck = move || {
             if let Some(view) = view.load() {
                 view.focus_changed();
                 view.ivars().screen.occlusion_changed(&view);
             }
-        });
+        };
+        *ivars.observers.borrow_mut() = observe_window_visibility(&window, recheck);
         ivars.appearance.update_theme(self);
         ivars.grid.layout(self);
         self.focus_changed();
         ivars.screen.occlusion_changed(self);
+        // A view that moves into a window already in front, as a workspace switch in full screen does, hears of no
+        // change of the window's visibility, and the window may become its tab group's selected one only after the move.
+        let id = self.id();
+        ide_ui_common::util::main_soon(move || {
+            if let Some(view) = crate::find(id) {
+                view.focus_changed();
+                view.ivars().screen.occlusion_changed(&view);
+            }
+        });
     }
 
     fn unhidden(&self) {

@@ -253,7 +253,7 @@ impl WindowController {
     pub(super) fn remember_sidebar_width(&self, tab: &TabWindow) {
         let ivars = &self.ivars().sidebar;
         let width = tab.sidebar_width();
-        if ivars.panel_open.get() && tab.window.isVisible() && width > activity_width() + PANEL_MIN_WIDTH - 1.0 {
+        if ivars.panel_open.get() && tab.window().isVisible() && width > activity_width() + PANEL_MIN_WIDTH - 1.0 {
             ivars
                 .panel_width
                 .set((width - activity_width()).clamp(PANEL_MIN_WIDTH, PANEL_MAX_WIDTH));
@@ -284,7 +284,7 @@ impl WindowController {
         if open {
             // The tab itself, not the one in front then: another may come to the front meanwhile, and the held one
             // would stay held.
-            let window = Retained::as_ptr(&tab.window) as usize;
+            let window = Retained::as_ptr(&tab.window()) as usize;
             self.later(move |controller| {
                 if controller.panel_open()
                     && let Some(tab) = controller.tab_at(window)
@@ -465,8 +465,8 @@ impl WindowController {
 /// Whether the window of `previous` stays on screen once `next` comes to the front: it is visible and not in the tab
 /// group of `next`, whose selected window is the only one of the group on screen.
 fn stays_on_screen(previous: &TabWindow, next: &TabWindow) -> bool {
-    let group = |tab: &TabWindow| tab.window.tabGroup().map(|group| Retained::as_ptr(&group));
-    previous.window.isVisible() && (group(previous).is_none() || group(previous) != group(next))
+    let group = |tab: &TabWindow| tab.window().tabGroup().map(|group| Retained::as_ptr(&group));
+    previous.window().isVisible() && (group(previous).is_none() || group(previous) != group(next))
 }
 
 /// Greys the symbols of the panels a remote workspace does not offer yet, with the reason, and shows its agents in place

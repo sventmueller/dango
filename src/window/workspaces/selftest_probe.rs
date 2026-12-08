@@ -33,14 +33,14 @@ impl WindowController {
 
     /// How many of the window's tab windows are on screen.
     pub(crate) fn windows_on_screen(&self) -> usize {
-        self.open_tabs().iter().filter(|tab| tab.window.isVisible()).count()
+        self.open_tabs().iter().filter(|tab| tab.window().isVisible()).count()
     }
 
     /// Whether the window's tabs are listed in the Window menu.
     pub(crate) fn listed_in_window_menu(&self) -> bool {
         self.open_tabs()
             .iter()
-            .any(|tab| !tab.window.isExcludedFromWindowsMenu())
+            .any(|tab| !tab.window().isExcludedFromWindowsMenu())
     }
 
     /// The window's place on screen.
@@ -61,11 +61,6 @@ impl WindowController {
             window.close();
         }
     }
-
-    /// Lets the workspace `target` wait for full screen to end, as a switch in full screen does.
-    pub(crate) fn switch_after_full_screen(&self, target: &WindowController) {
-        self.ivars().workspace.after_full_screen.set(Some(target.id()));
-    }
 }
 
 /// The title and the second line of the title bar of every tab of `controller`'s window.
@@ -73,6 +68,6 @@ pub(crate) fn title_bars(controller: &WindowController) -> Vec<(String, String)>
     controller
         .open_tabs()
         .iter()
-        .map(|tab| (tab.window.title().to_string(), tab.window.subtitle().to_string()))
+        .map(|tab| (tab.window().title().to_string(), tab.window().subtitle().to_string()))
         .collect()
 }

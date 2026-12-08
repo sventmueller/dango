@@ -10,11 +10,11 @@ use crate::window::WindowController;
 /// window numbers: the tab it was addressed to, the tab in front and where it went; and whether a press on the tab in
 /// front stays there.
 pub(crate) fn press_behind_front(controller: &WindowController) -> Option<(isize, isize, Option<isize>, bool)> {
-    let front = controller.current_tab()?.window.clone();
+    let front = controller.current_tab()?.window().clone();
     let behind = controller
         .ordered_tabs()
         .into_iter()
-        .map(|tab| tab.window.clone())
+        .map(|tab| tab.window().clone())
         .find(|window| !std::ptr::eq(&**window, &*front))?;
     let press = |number: isize| {
         NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(

@@ -153,12 +153,12 @@ fn open_next(controller: &WindowController) -> bool {
 /// AppKit may bring a tab added to the group to the front, which the one the user sees stays.
 fn keep_in_front(front: Option<&Rc<TabWindow>>) {
     let Some(front) = front else { return };
-    if let Some(group) = front.window.tabGroup()
+    if let Some(group) = front.window().tabGroup()
         && group
             .selectedWindow()
-            .is_none_or(|selected| Retained::as_ptr(&selected) != Retained::as_ptr(&front.window))
+            .is_none_or(|selected| Retained::as_ptr(&selected) != Retained::as_ptr(&front.window()))
     {
-        group.setSelectedWindow(Some(&front.window));
+        group.setSelectedWindow(Some(&front.window()));
     }
 }
 
@@ -206,7 +206,7 @@ fn new_tab_at(controller: &WindowController, index: usize) -> Rc<TabWindow> {
     if let Some((anchor, ordering)) = anchor
         && !crate::window::workspaces::place_away(controller, &tab, &anchor, ordering)
     {
-        anchor.window.addTabbedWindow_ordered(&tab.window, ordering);
+        anchor.window().addTabbedWindow_ordered(&tab.window(), ordering);
     }
     tab
 }

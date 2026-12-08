@@ -11,7 +11,7 @@ impl Document {
 impl TabWindow {
     /// The progress ring beside the tab's title, while it shows in place of the dot.
     pub(crate) fn shown_ring(&self) -> Option<Ring> {
-        let current = self.window.tab().accessoryView(self.window.mtm())?;
+        let current = self.window().tab().accessoryView(self.window().mtm())?;
         let ring: &NSView = &self.ring;
         std::ptr::eq(&*current, ring)
             .then(|| objc2::DefinedClass::ivars(&*self.ring).shown.get())
@@ -77,14 +77,14 @@ impl TabWindow {
                 area.convertPoint_toView(NSPoint::new(x, y), None),
                 NSEventModifierFlags::empty(),
                 0.0,
-                self.window.windowNumber(),
+                self.window().windowNumber(),
                 None,
                 0,
                 1,
                 1.0,
             )
         };
-        let app = NSApplication::sharedApplication(self.window.mtm());
+        let app = NSApplication::sharedApplication(self.window().mtm());
         for (kind, x) in [
             (NSEventType::LeftMouseDragged, (left + target) / 2.0),
             (NSEventType::LeftMouseDragged, target),

@@ -64,7 +64,7 @@ impl TabWindow {
     /// The inspector's width now, from its view controller.
     pub(crate) fn inspector_width(&self) -> f64 {
         self.inspector
-            .viewController(self.window.mtm())
+            .viewController(self.window().mtm())
             .view()
             .frame()
             .size
@@ -137,7 +137,7 @@ impl WindowController {
         let shown = tab.inspector_shown();
         state.shown.set(shown);
         let width = tab.inspector_width();
-        if shown && tab.window.isVisible() && width >= MIN_WIDTH - 1.0 {
+        if shown && tab.window().isVisible() && width >= MIN_WIDTH - 1.0 {
             state.width.set(width.clamp(MIN_WIDTH, MAX_WIDTH));
         }
     }
@@ -149,7 +149,7 @@ impl WindowController {
         let content = kept.unwrap_or_else(|| self.empty_inspector());
         tab.adopt_inspector(&content);
         tab.set_inspector(state.shown.get(), state.width.get());
-        let window = Retained::as_ptr(&tab.window) as usize;
+        let window = Retained::as_ptr(&tab.window()) as usize;
         self.later(move |controller| {
             if let Some(tab) = controller.tab_at(window) {
                 tab.release_inspector();

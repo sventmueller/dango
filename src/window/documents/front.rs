@@ -23,11 +23,11 @@ impl WindowController {
     pub(in crate::window) fn select_relative(&self, next: bool) {
         self.finish_restoring();
         let Some(current) = self.current_tab() else { return };
-        let Some(tabbed) = current.window.tabbedWindows() else {
+        let Some(tabbed) = current.window().tabbedWindows() else {
             return;
         };
         let windows: Vec<Retained<NSWindow>> = tabbed.iter().collect();
-        let Some(index) = windows.iter().position(|w| std::ptr::eq(&**w, &*current.window)) else {
+        let Some(index) = windows.iter().position(|w| std::ptr::eq(&**w, &*current.window())) else {
             return;
         };
         let count = windows.len();
@@ -55,7 +55,7 @@ impl WindowController {
             .tabs
             .borrow()
             .iter()
-            .find(|tab| Retained::as_ptr(&tab.window) as usize == window)
+            .find(|tab| Retained::as_ptr(&tab.window()) as usize == window)
             .cloned()
     }
 
@@ -65,7 +65,7 @@ impl WindowController {
             .tabs
             .borrow()
             .iter()
-            .find(|tab| std::ptr::eq(&*tab.window, window))
+            .find(|tab| std::ptr::eq(&*tab.window(), window))
             .cloned()
     }
 
@@ -109,18 +109,18 @@ impl WindowController {
             return ordered;
         }
         let by_window: HashMap<*const NSWindow, &Rc<TabWindow>> =
-            tabs.iter().map(|tab| (Retained::as_ptr(&tab.window), tab)).collect();
+            tabs.iter().map(|tab| (Retained::as_ptr(&tab.window()), tab)).collect();
         let mut placed: HashSet<*const NSWindow> = HashSet::with_capacity(tabs.len());
         let mut ordered: Vec<Rc<TabWindow>> = Vec::with_capacity(tabs.len());
         for tab in &tabs {
-            if placed.contains(&Retained::as_ptr(&tab.window)) {
+            if placed.contains(&Retained::as_ptr(&tab.window())) {
                 continue;
             }
             let group: Vec<Retained<NSWindow>> = tab
-                .window
+                .window()
                 .tabbedWindows()
                 .map(|tabbed| tabbed.iter().collect())
-                .unwrap_or_else(|| vec![tab.window.clone()]);
+                .unwrap_or_else(|| vec![tab.window().clone()]);
             for window in group {
                 let at = Retained::as_ptr(&window);
                 if let Some(found) = by_window.get(&at)
@@ -129,7 +129,7 @@ impl WindowController {
                     ordered.push((*found).clone());
                 }
             }
-            if placed.insert(Retained::as_ptr(&tab.window)) {
+            if placed.insert(Retained::as_ptr(&tab.window())) {
                 ordered.push(tab.clone());
             }
         }
@@ -148,13 +148,13 @@ impl WindowController {
             *self.ivars().documents.current.borrow_mut() = Some(tab.clone());
             return;
         }
-        if let Some(group) = tab.window.tabGroup() {
-            group.setSelectedWindow(Some(&tab.window));
+        if let Some(group) = tab.window().tabGroup() {
+            group.setSelectedWindow(Some(&tab.window()));
         }
         // A tab draws the icon of its attributed title only when it gets the title in its tab group.
         tab.refresh();
-        if self.current_tab().is_some_and(|current| current.window.isVisible()) || tab.window.isVisible() {
-            tab.window.makeKeyAndOrderFront(None);
+        if self.current_tab().is_some_and(|current| current.window().isVisible()) || tab.window().isVisible() {
+            tab.window().makeKeyAndOrderFront(None);
             self.sync_tab_bar(tab);
         }
         self.make_current(tab);
@@ -165,7 +165,7 @@ impl WindowController {
     fn follow_selection(&self) {
         let selected = self
             .current_tab()
-            .and_then(|tab| tab.window.tabGroup()?.selectedWindow());
+            .and_then(|tab| tab.window().tabGroup()?.selectedWindow());
         if let Some(tab) = selected.and_then(|window| self.tab_of_window(&window)) {
             self.make_current(&tab);
         }
@@ -216,7 +216,7 @@ impl WindowController {
             return;
         }
         let visible = tab
-            .window
+            .window()
             .occlusionState()
             .contains(objc2_app_kit::NSWindowOcclusionState::Visible);
         if visible {
@@ -229,15 +229,15 @@ impl WindowController {
     pub(in crate::window) fn list_front_tabs(&self) {
         if self.is_away() {
             for tab in self.ivars().documents.tabs.borrow().iter() {
-                tab.window.setExcludedFromWindowsMenu(true);
+                tab.window().setExcludedFromWindowsMenu(true);
             }
             return;
         }
-        let current = self.current_tab().map(|current| Retained::as_ptr(&current.window));
+        let current = self.current_tab().map(|current| Retained::as_ptr(&current.window()));
         // Each group's size and the window in front of it, asked of AppKit once per group.
         let mut fronts: HashMap<*const NSWindowTabGroup, (usize, Option<*const NSWindow>)> = HashMap::new();
         for tab in self.ivars().documents.tabs.borrow().iter() {
-            let hidden = tab.window.tabGroup().is_some_and(|group| {
+            let hidden = tab.window().tabGroup().is_some_and(|group| {
                 let (count, front) = *fronts.entry(Retained::as_ptr(&group)).or_insert_with(|| {
                     let windows = group.windows();
                     let front = current
@@ -245,9 +245,9 @@ impl WindowController {
                         .or_else(|| group.selectedWindow().map(|w| Retained::as_ptr(&w)));
                     (windows.len(), front)
                 });
-                count > 1 && front.is_some_and(|front| front != Retained::as_ptr(&tab.window))
+                count > 1 && front.is_some_and(|front| front != Retained::as_ptr(&tab.window()))
             });
-            tab.window.setExcludedFromWindowsMenu(hidden);
+            tab.window().setExcludedFromWindowsMenu(hidden);
         }
     }
 
@@ -323,8 +323,8 @@ impl WindowController {
     /// The tab that comes to the front when `tab` closes, as AppKit picks it: the next one in its tab bar, else the one
     /// before.
     pub(super) fn neighbour(&self, tab: &TabWindow) -> Option<Rc<TabWindow>> {
-        let windows: Vec<Retained<NSWindow>> = tab.window.tabbedWindows()?.iter().collect();
-        let index = windows.iter().position(|w| std::ptr::eq(&**w, &*tab.window))?;
+        let windows: Vec<Retained<NSWindow>> = tab.window().tabbedWindows()?.iter().collect();
+        let index = windows.iter().position(|w| std::ptr::eq(&**w, &*tab.window()))?;
         windows
             .get(index + 1)
             .or_else(|| index.checked_sub(1).and_then(|before| windows.get(before)))

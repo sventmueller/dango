@@ -206,7 +206,7 @@ impl WindowController {
 
     pub(crate) fn update_title(&self) {
         for tab in self.open_tabs() {
-            self.update_title_of(&tab.window);
+            self.update_title_of(&tab.window());
         }
         super::welcome::renamed(self);
     }
