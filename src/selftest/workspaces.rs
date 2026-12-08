@@ -257,6 +257,50 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
         now.len() == 2,
         format!("{now:?}"),
     );
+    let extra = f.b.join("four.rs");
+    let _ = std::fs::write(&extra, "// four\n");
+    b.open_file(&extra);
+    check(
+        "a file opened in a workspace off screen leaves it off screen",
+        b.is_away() && b.windows_on_screen() == 0 && shown(&a),
+        format!("away {}, on screen {}", b.is_away(), b.windows_on_screen()),
+    );
+    if let Some(panel) = a.workspaces_panel() {
+        panel.click_row(1);
+    }
+    let probe = f.b.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|w| shown(&w)),
+        move |_| back_with_new_tab(f),
+    );
+}
+
+/// The workspace in which a tab opened while it was off screen comes back with that tab after the one in front.
+fn back_with_new_tab(f: Folders) {
+    let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
+        return give_up(SCENARIO, "both folders have a window");
+    };
+    let titles = b.tab_titles();
+    check(
+        "a workspace comes back with the tab that opened while it was off screen, after the tab in front",
+        shown(&b) && a.is_away() && titles == [TABS[0], "four.rs", TABS[1], TABS[2]],
+        format!("{titles:?}"),
+    );
+    if let Some(panel) = b.workspaces_panel() {
+        panel.click_row(0);
+    }
+    let probe = f.a.clone();
+    wait_until(
+        move || window_of(&probe).is_some_and(|w| shown(&w)),
+        move |_| arrange(f),
+    );
+}
+
+/// Renames, copies and orders the workspaces, then closes the first one's tabs.
+fn arrange(f: Folders) {
+    let Some(a) = window_of(&f.a) else {
+        return give_up(SCENARIO, "the first folder has a window");
+    };
     from_context_menu(&a, &f.a);
     let moved = a.workspaces_panel().is_some_and(|panel| panel.drop_row(0, 2));
     let (folders, _) = a.workspace_folders();

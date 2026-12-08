@@ -217,6 +217,9 @@ pub(in crate::window) fn place_away(
 ) -> bool {
     let mut away = controller.ivars().workspace.away.borrow_mut();
     let Some(away) = away.as_mut() else { return false };
+    if away.tabs.iter().any(|kept| Rc::ptr_eq(kept, tab)) {
+        return true;
+    }
     let index = match away.tabs.iter().position(|kept| Rc::ptr_eq(kept, anchor)) {
         Some(at) if ordering == NSWindowOrderingMode::Below => at,
         Some(at) => at + 1,

@@ -516,8 +516,18 @@ impl WindowController {
     }
 
     /// Puts `tab` into the tab group of the tab in front, after it or at the end as `at_end` says.
-    fn attach(&self, tab: &TabWindow) {
+    fn attach(&self, tab: &Rc<TabWindow>) {
         let Some(current) = self.current_tab() else { return };
+        // A workspace off screen groups its tabs only when it comes back; AppKit frees a group that regrouping empties
+        // while a window still points at it.
+        let anchor = if self.ivars().documents.at_end.get() {
+            tab
+        } else {
+            &current
+        };
+        if super::workspaces::place_away(self, tab, anchor, NSWindowOrderingMode::Above) {
+            return;
+        }
         let last = if self.ivars().documents.at_end.get() {
             current.window().tabbedWindows().and_then(|tabbed| tabbed.iter().last())
         } else {
