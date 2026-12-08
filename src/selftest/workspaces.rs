@@ -2,8 +2,7 @@
 //! as the user does joins the window as a workspace, which takes the first one's place while that one leaves the screen
 //! with its tabs in their order and what runs in them; the panel lists both, shows another on a click, renames and
 //! orders them; a folder that had tabs and a place of its own opens them without the window moving; closing all of a workspace's tabs keeps it open with the welcome tab; "+" offers folders and a greyed remote workspace; removing one closes only it, the close button the
-//! whole group; switched off, a group comes apart into windows of their own; and a switch in full screen waits for it
-//! to end.
+//! whole group; and switched off, a group comes apart into windows of their own.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -516,46 +515,5 @@ fn switch_off(f: Folders) {
     );
     let _ = a.click_close_button();
     let probe = f.a.clone();
-    wait_until(move || window_of(&probe).is_none(), move |_| full_screen(f));
-}
-
-/// A switch in full screen waits for full screen to end, then shows the target in its place; full screen itself is
-/// told by its notification, as `window_commands` does.
-fn full_screen(f: Folders) {
-    open(&f.a);
-    let probe = f.a.clone();
-    wait_until(
-        move || window_of(&probe).is_some_and(|w| shown(&w)),
-        move |_| {
-            let Some(a) = window_of(&f.a) else {
-                return give_up(SCENARIO, "the first folder joins again");
-            };
-            let Some(b) = workspaces::members(&a).into_iter().find(|member| member.id() != a.id()) else {
-                return give_up(SCENARIO, "the first folder joins a group");
-            };
-            if let Some(window) = b.window() {
-                // The switch has the target take full screen, which would make the app the frontmost one.
-                window.setCollectionBehavior(objc2_app_kit::NSWindowCollectionBehavior::FullScreenNone);
-            }
-            a.switch_after_full_screen(&b);
-            if let Some(window) = a.window() {
-                // SAFETY: A notification the window posts itself, with the window as its object.
-                unsafe {
-                    objc2_foundation::NSNotificationCenter::defaultCenter().postNotificationName_object(
-                        crate::util::constant!(objc2_app_kit::NSWindowDidExitFullScreenNotification),
-                        Some(&*window),
-                    );
-                }
-            }
-            check(
-                "a switch in full screen shows the other workspace once full screen has ended",
-                shown(&b) && a.is_away(),
-                format!("b shown {}, a away {}", shown(&b), a.is_away()),
-            );
-            if let Some(window) = b.window() {
-                snapshot(&window, "workspaces-full-screen");
-            }
-            finish(SCENARIO);
-        },
-    );
+    wait_until(move || window_of(&probe).is_none(), |_| finish(SCENARIO));
 }

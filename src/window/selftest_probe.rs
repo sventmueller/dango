@@ -10,17 +10,21 @@ use crate::util::ns;
 
 /// Where each window tab's window of `controller` stands, in the order of the tab bar.
 pub(crate) fn tab_frames(controller: &WindowController) -> Vec<objc2_foundation::NSRect> {
-    controller.ordered_tabs().iter().map(|tab| tab.window.frame()).collect()
+    controller
+        .ordered_tabs()
+        .iter()
+        .map(|tab| tab.window().frame())
+        .collect()
 }
 
 /// Moves the window of `controller`'s tab in front by `by` points right and down, as dragging its title bar does;
 /// the other tabs' windows follow only once they come to the front.
 pub(crate) fn move_front_tab(controller: &WindowController, by: f64) {
     if let Some(tab) = controller.current_tab() {
-        let mut frame = tab.window.frame();
+        let mut frame = tab.window().frame();
         frame.origin.x += by;
         frame.origin.y -= by;
-        tab.window.setFrame_display(frame, false);
+        tab.window().setFrame_display(frame, false);
     }
 }
 
@@ -119,11 +123,11 @@ impl WindowController {
         self.ordered_tabs()
             .iter()
             .map(|tab| {
-                let native = tab.window.tab();
+                let native = tab.window().tab();
                 (
                     native.title().to_string(),
                     native.toolTip().to_string(),
-                    tab.window.isDocumentEdited(),
+                    tab.window().isDocumentEdited(),
                 )
             })
             .collect()
@@ -134,7 +138,7 @@ impl WindowController {
         self.ordered_tabs()
             .iter()
             .map(|tab| {
-                tab.window
+                tab.window()
                     .tab()
                     .attributedTitle()
                     .is_some_and(|title| title.string().to_string().starts_with('\u{fffc}'))
@@ -172,8 +176,8 @@ impl WindowController {
     /// Moves the window tab in front to place `index` of its tab bar, as dragging its tab there does.
     pub(crate) fn move_front_tab_to(&self, index: usize) {
         let Some(tab) = self.current_tab() else { return };
-        if let Some(group) = tab.window.tabGroup() {
-            group.insertWindow_atIndex(&tab.window, isize::try_from(index).unwrap_or(0));
+        if let Some(group) = tab.window().tabGroup() {
+            group.insertWindow_atIndex(&tab.window(), isize::try_from(index).unwrap_or(0));
         }
     }
 
@@ -236,7 +240,7 @@ impl WindowController {
         self.ordered_tabs()
             .iter()
             .flat_map(|tab| {
-                let tip = tab.window.tab().toolTip().to_string();
+                let tip = tab.window().tab().toolTip().to_string();
                 tab.documents()
                     .into_iter()
                     .map(move |doc| (doc.title(), doc.is_preview(), tip.clone()))
@@ -251,7 +255,7 @@ impl WindowController {
 
     /// The size of the text of the title of the native tab in front.
     pub(crate) fn tab_title_points(&self) -> f64 {
-        let Some(title) = self.current_tab().and_then(|tab| tab.window.tab().attributedTitle()) else {
+        let Some(title) = self.current_tab().and_then(|tab| tab.window().tab().attributedTitle()) else {
             return 0.0;
         };
         let last = title.length().saturating_sub(1);

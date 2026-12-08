@@ -244,7 +244,7 @@ fn restore_tab(
     }
     tab.panes.prune();
     if tab.is_empty() {
-        tab.window.close();
+        tab.window().close();
         return None;
     }
     tab.refresh();

@@ -41,7 +41,7 @@ pub(in crate::window) struct Look {
 }
 
 impl Look {
-    fn of(controller: &WindowController) -> Look {
+    pub(super) fn of(controller: &WindowController) -> Look {
         if let Some(tab) = controller.current_tab() {
             controller.remember_sidebar_width(&tab);
         }
@@ -68,35 +68,10 @@ impl WindowController {
         if self.is_away() {
             return;
         }
-        let tabs = self.ordered_tabs();
-        let Some(front) = self.current_tab().or_else(|| tabs.first().cloned()) else {
-            return;
-        };
-        self.remember_sidebar_width(&front);
-        let grouped: Vec<Retained<NSWindow>> = front
-            .window
-            .tabbedWindows()
-            .map(|tabbed| tabbed.iter().collect())
-            .unwrap_or_else(|| vec![front.window.clone()]);
-        let (together, apart): (Vec<Rc<TabWindow>>, Vec<Rc<TabWindow>>) = tabs
-            .iter()
-            .cloned()
-            .partition(|tab| grouped.iter().any(|window| std::ptr::eq(&**window, &*tab.window)));
-        let apart = apart
-            .into_iter()
-            .map(|tab| {
-                let frame = tab.window.frame();
-                (tab, frame)
-            })
-            .collect();
-        *self.ivars().workspace.away.borrow_mut() = Some(Away {
-            tabs: together,
-            front,
-            apart,
-        });
+        let tabs = keep_away(self);
         still(|| {
             for tab in &tabs {
-                hide(&tab.window);
+                hide(&tab.window());
             }
         });
     }
@@ -107,62 +82,31 @@ impl WindowController {
         let Some(front) = self.bring_back(place, below) else {
             return;
         };
-        if let Some(look) = look {
-            self.take_look(look);
-        }
-        crate::window::documents::reshow_titles(self);
-        front.window.makeKeyAndOrderFront(None);
-        self.make_current(&front);
-        let collapsed = look.map_or_else(|| front.sidebar_collapsed(), |look| look.collapsed);
-        self.fit_sidebar(&front, collapsed);
-        self.sync_tab_bar(&front);
-        self.list_front_tabs();
-        crate::window::folder::ask_waiting_trust(self);
+        comes_forward(self, &front, look);
     }
 
     /// Groups the window's tabs anew in their order out of sight at `place`, the one in front ordered in behind
     /// `below`, else in front; the tab in front.
     fn bring_back(&self, place: NSRect, below: Option<&NSWindow>) -> Option<Rc<TabWindow>> {
-        let away = self.ivars().workspace.away.borrow_mut().take();
-        let open = self.open_tabs();
-        let (mut together, front, mut apart) = match away {
-            // A tab selected while away comes back in front.
-            Some(away) => (away.tabs, self.current_tab().or(Some(away.front)), away.apart),
-            None => (self.ordered_tabs(), self.current_tab(), Vec::new()),
-        };
-        let is_open = |tab: &Rc<TabWindow>| open.iter().any(|own| Rc::ptr_eq(own, tab));
-        together.retain(is_open);
-        apart.retain(|(tab, _)| is_open(tab));
-        // A tab that opened while the workspace was away goes to the end of its tab bar.
-        for tab in &open {
-            let known = together
-                .iter()
-                .chain(apart.iter().map(|(tab, _)| tab))
-                .any(|own| Rc::ptr_eq(own, tab));
-            if !known {
-                together.push(tab.clone());
-            }
-        }
-        let front = front
-            .filter(|front| is_open(front))
-            .or_else(|| together.first().cloned())?;
+        let Coming { together, front, apart } = coming(self)?;
         let index = together.iter().position(|tab| Rc::ptr_eq(tab, &front)).unwrap_or(0);
         self.ivars().documents.later.moved_to_place(place);
-        let windows =
-            |tabs: &[Rc<TabWindow>]| -> Vec<Retained<NSWindow>> { tabs.iter().map(|tab| tab.window.clone()).collect() };
+        let windows = |tabs: &[Rc<TabWindow>]| -> Vec<Retained<NSWindow>> {
+            tabs.iter().map(|tab| tab.window().clone()).collect()
+        };
         place_all(&windows(&together), Some(place));
         regroup(
-            &front.window,
+            &front.window(),
             &windows(&together[..index]),
             &windows(&together[index + 1..]),
             below,
             || {},
         );
         for (tab, frame) in apart {
-            tab.window.setFrame_display(frame, false);
-            tab.window.setExcludedFromWindowsMenu(false);
-            tab.window
-                .orderWindow_relativeTo(NSWindowOrderingMode::Below, front.window.windowNumber());
+            tab.window().setFrame_display(frame, false);
+            tab.window().setExcludedFromWindowsMenu(false);
+            tab.window()
+                .orderWindow_relativeTo(NSWindowOrderingMode::Below, front.window().windowNumber());
         }
         Some(front)
     }
@@ -177,6 +121,89 @@ impl WindowController {
             self.set_panel_open(look.open);
         }
     }
+}
+
+/// The tabs of a workspace about to show: the tab group's in their order with those opened while away at its end, the
+/// one in front, and those apart with where they were.
+pub(super) struct Coming {
+    pub(super) together: Vec<Rc<TabWindow>>,
+    pub(super) front: Rc<TabWindow>,
+    pub(super) apart: Vec<(Rc<TabWindow>, NSRect)>,
+}
+
+/// What `controller`, off screen or new, brings along to show, ending its time away.
+pub(super) fn coming(controller: &WindowController) -> Option<Coming> {
+    let away = controller.ivars().workspace.away.borrow_mut().take();
+    let open = controller.open_tabs();
+    let (mut together, front, mut apart) = match away {
+        // A tab selected while away comes back in front.
+        Some(away) => (away.tabs, controller.current_tab().or(Some(away.front)), away.apart),
+        None => (controller.ordered_tabs(), controller.current_tab(), Vec::new()),
+    };
+    let is_open = |tab: &Rc<TabWindow>| open.iter().any(|own| Rc::ptr_eq(own, tab));
+    together.retain(is_open);
+    apart.retain(|(tab, _)| is_open(tab));
+    // A tab that opened while the workspace was away goes to the end of its tab bar.
+    for tab in &open {
+        let known = together
+            .iter()
+            .chain(apart.iter().map(|(tab, _)| tab))
+            .any(|own| Rc::ptr_eq(own, tab));
+        if !known {
+            together.push(tab.clone());
+        }
+    }
+    let front = front
+        .filter(|front| is_open(front))
+        .or_else(|| together.first().cloned())?;
+    Some(Coming { together, front, apart })
+}
+
+/// Keeps what `controller`'s window needs to come back as it was, which makes it away: the tab group's tabs in their
+/// order, the one in front, and those apart with where they are; every tab.
+pub(super) fn keep_away(controller: &WindowController) -> Vec<Rc<TabWindow>> {
+    let tabs = controller.ordered_tabs();
+    let Some(front) = controller.current_tab().or_else(|| tabs.first().cloned()) else {
+        return tabs;
+    };
+    controller.remember_sidebar_width(&front);
+    let grouped: Vec<Retained<NSWindow>> = front
+        .window()
+        .tabbedWindows()
+        .map(|tabbed| tabbed.iter().collect())
+        .unwrap_or_else(|| vec![front.window()]);
+    let (together, apart): (Vec<Rc<TabWindow>>, Vec<Rc<TabWindow>>) = tabs
+        .iter()
+        .cloned()
+        .partition(|tab| grouped.iter().any(|window| std::ptr::eq(&**window, &*tab.window())));
+    let apart = apart
+        .into_iter()
+        .map(|tab| {
+            let frame = tab.window().frame();
+            (tab, frame)
+        })
+        .collect();
+    *controller.ivars().workspace.away.borrow_mut() = Some(Away {
+        tabs: together,
+        front,
+        apart,
+    });
+    tabs
+}
+
+/// `controller`'s window, its tab `front` in its place, comes forward and takes on `look`'s sidebar.
+pub(super) fn comes_forward(controller: &WindowController, front: &Rc<TabWindow>, look: Option<&Look>) {
+    if let Some(look) = look {
+        controller.take_look(look);
+    }
+    crate::window::documents::reshow_titles(controller);
+    front.window().makeKeyAndOrderFront(None);
+    controller.make_current(front);
+    let collapsed = look.map_or_else(|| front.sidebar_collapsed(), |look| look.collapsed);
+    controller.fit_sidebar(front, collapsed);
+    controller.sync_tab_bar(front);
+    controller.list_front_tabs();
+    crate::window::folder::ask_waiting_trust(controller);
 }
 
 /// Puts `tab`, opened while `controller`'s window is off screen, beside `anchor` in the order the tabs come back in,

@@ -87,15 +87,17 @@ fn close_button_clicked(window: &NSWindow) -> bool {
     if !matches!(event.r#type(), NSEventType::LeftMouseUp | NSEventType::LeftMouseDown) {
         return false;
     }
-    if !event
-        .window(window.mtm())
-        .is_some_and(|own| std::ptr::eq(&*own, window))
-    {
-        return false;
-    }
     let Some(button) = window.standardWindowButton(NSWindowButton::CloseButton) else {
         return false;
     };
+    // In full screen the button sits in the window AppKit shows the toolbar in, not in `window`.
+    let Some(home) = button.window() else { return false };
+    if !event
+        .window(window.mtm())
+        .is_some_and(|own| std::ptr::eq(&*own, &*home))
+    {
+        return false;
+    }
     let point = button.convertPoint_fromView(event.locationInWindow(), None);
     objc2_foundation::NSPointInRect(point, button.bounds())
 }
@@ -183,12 +185,12 @@ impl WindowController {
     /// workspace stays.
     pub(in crate::window) fn welcome_in_place_of(&self, closing: &Rc<TabWindow>) {
         let replacement = self.new_tab_window(|_| {});
-        replacement.window.setFrame_display(closing.window.frame(), false);
-        let on_screen = closing.window.isVisible() && !self.is_away();
+        replacement.window().setFrame_display(closing.window().frame(), false);
+        let on_screen = closing.window().isVisible() && !self.is_away();
         let collapsed = closing.sidebar_collapsed();
         self.make_current(&replacement);
         if on_screen {
-            replacement.window.makeKeyAndOrderFront(None);
+            replacement.window().makeKeyAndOrderFront(None);
             self.fit_sidebar(&replacement, collapsed);
         }
         self.welcome_in(&replacement);
@@ -200,7 +202,7 @@ impl WindowController {
         let windows: Vec<objc2::rc::Weak<NSWindow>> = self
             .open_tabs()
             .iter()
-            .map(|tab| objc2::rc::Weak::from(&*tab.window))
+            .map(|tab| objc2::rc::Weak::from(&*tab.window()))
             .collect();
         self.close_windows(&windows);
     }

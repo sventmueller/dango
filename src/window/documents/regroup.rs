@@ -44,9 +44,9 @@ pub(in crate::window) fn regroup_tabs(controller: &WindowController) {
         return;
     }
     let Some(front) = controller.current_tab() else { return };
-    let Some(group) = front.window.tabGroup() else { return };
+    let Some(group) = front.window().tabGroup() else { return };
     let windows: Vec<Retained<NSWindow>> = group.windows().iter().collect();
-    regroup_around(&front.window, &windows);
+    regroup_around(&front.window(), &windows);
     reshow_titles(controller);
     controller.list_front_tabs();
 }
@@ -69,13 +69,13 @@ pub(in crate::window) fn tabs_apart(controller: &WindowController) -> Vec<Rc<Tab
         return Vec::new();
     };
     let grouped: Vec<Retained<NSWindow>> = front
-        .window
+        .window()
         .tabbedWindows()
-        .map_or_else(|| vec![front.window.clone()], |tabbed| tabbed.iter().collect());
+        .map_or_else(|| vec![front.window().clone()], |tabbed| tabbed.iter().collect());
     controller
         .ordered_tabs()
         .into_iter()
-        .filter(|tab| !grouped.iter().any(|window| std::ptr::eq(&**window, &*tab.window)))
+        .filter(|tab| !grouped.iter().any(|window| std::ptr::eq(&**window, &*tab.window())))
         .collect()
 }
 
@@ -88,11 +88,11 @@ pub(in crate::window) fn merge_tabs(controller: &WindowController) {
         return;
     }
     let mut windows: Vec<Retained<NSWindow>> = front
-        .window
+        .window()
         .tabbedWindows()
-        .map_or_else(|| vec![front.window.clone()], |tabbed| tabbed.iter().collect());
-    windows.extend(apart.iter().map(|tab| tab.window.clone()));
-    regroup_around(&front.window, &windows);
+        .map_or_else(|| vec![front.window().clone()], |tabbed| tabbed.iter().collect());
+    windows.extend(apart.iter().map(|tab| tab.window().clone()));
+    regroup_around(&front.window(), &windows);
     reshow_titles(controller);
     controller.list_front_tabs();
     crate::session::changed();

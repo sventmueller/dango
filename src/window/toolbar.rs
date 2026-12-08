@@ -140,7 +140,7 @@ pub(crate) fn validate(controller: &WindowController, item: &NSToolbarItem) -> b
 /// Shows on the switch in the toolbar of `controller`'s window tab in front what the field of its terminal does now,
 /// which changes without an event that would have AppKit ask.
 pub(crate) fn show_field(controller: &WindowController) {
-    if let Some(toolbar) = controller.current_tab().and_then(|tab| tab.window.toolbar()) {
+    if let Some(toolbar) = controller.current_tab().and_then(|tab| tab.window().toolbar()) {
         toolbar.validateVisibleItems();
     }
 }
@@ -158,7 +158,7 @@ fn terminal_of(controller: &WindowController, item: &NSToolbarItem) -> Option<Re
     let tab = controller
         .open_tabs()
         .into_iter()
-        .find(|tab| tab.window.toolbar().is_some_and(|own| std::ptr::eq(&*own, &*toolbar)))?;
+        .find(|tab| tab.window().toolbar().is_some_and(|own| std::ptr::eq(&*own, &*toolbar)))?;
     crate::terminal::of_document(controller, tab.focused()?.id)
 }
 

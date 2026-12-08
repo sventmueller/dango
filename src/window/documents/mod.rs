@@ -327,7 +327,7 @@ impl WindowController {
         } else if tab.is_empty() {
             // A closing window has left its tab group already when AppKit tells its delegate.
             let next = self.neighbour(&tab);
-            tab.window.close();
+            tab.window().close();
             let open = |next: &Rc<TabWindow>| self.ivars().documents.tabs.borrow().iter().any(|t| Rc::ptr_eq(t, next));
             if let Some(next) = next.filter(open) {
                 self.select(&next);
@@ -376,7 +376,7 @@ impl WindowController {
         }
         for tab in tabs {
             if keep.as_ref().is_some_and(|keep| !Rc::ptr_eq(keep, &tab)) {
-                tab.window.close();
+                tab.window().close();
             }
         }
     }
@@ -430,7 +430,7 @@ impl WindowController {
     /// A new window tab of this window, not yet in its tab group, which `place` puts on screen before it has content.
     pub(super) fn new_tab_window(&self, place: impl FnOnce(&NSWindow)) -> Rc<TabWindow> {
         let tab = TabWindow::new(self, &self.tabbing_identifier(), None, place);
-        self.update_title_of(&tab.window);
+        self.update_title_of(&tab.window());
         self.ivars().documents.tabs.borrow_mut().push(tab.clone());
         tab
     }
@@ -495,7 +495,7 @@ impl WindowController {
         let first = tab.panes.active();
         self.open_into(&tab, first, open);
         if tab.is_empty() {
-            tab.window.close();
+            tab.window().close();
         }
     }
 
@@ -519,17 +519,17 @@ impl WindowController {
     fn attach(&self, tab: &TabWindow) {
         let Some(current) = self.current_tab() else { return };
         let last = if self.ivars().documents.at_end.get() {
-            current.window.tabbedWindows().and_then(|tabbed| tabbed.iter().last())
+            current.window().tabbedWindows().and_then(|tabbed| tabbed.iter().last())
         } else {
             None
         };
-        let target = last.as_ref().unwrap_or(&current.window);
+        let target = last.unwrap_or_else(|| current.window());
         // A tab out of view keeps the place it had before the user moved the window, and AppKit moves the whole group
         // to the place of the tab a new one joins.
         if !self.in_full_screen() {
-            target.setFrame_display(current.window.frame(), false);
+            target.setFrame_display(current.window().frame(), false);
         }
-        target.addTabbedWindow_ordered(&tab.window, NSWindowOrderingMode::Above);
+        target.addTabbedWindow_ordered(&tab.window(), NSWindowOrderingMode::Above);
     }
 }
 

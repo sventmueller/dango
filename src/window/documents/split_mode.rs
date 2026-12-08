@@ -60,11 +60,11 @@ impl WindowController {
     pub(in crate::window) fn sync_tab_bar(&self, tab: &TabWindow) {
         let visible = !tab.panes.is_split();
         if tab
-            .window
+            .window()
             .tabGroup()
             .is_some_and(|group| group.isTabBarVisible() != visible)
         {
-            tab.window.toggleTabBar(None);
+            tab.window().toggleTabBar(None);
         }
     }
 
@@ -102,7 +102,7 @@ impl WindowController {
                 };
                 tab.panes.insert(document, Place::Into(main, Some(at)));
             }
-            other.window.close();
+            other.window().close();
         }
         if let Some(front) = front {
             tab.panes.select(front);
@@ -115,16 +115,16 @@ impl WindowController {
         let Some(spread) = tab.panes.spread() else { return };
         for (document, preview) in spread.before {
             if let Some(own) = self.tab_of_its_own(tab, document, preview) {
-                tab.window
-                    .addTabbedWindow_ordered(&own.window, NSWindowOrderingMode::Below);
+                tab.window()
+                    .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Below);
                 own.refresh();
             }
         }
         let mut last = tab.clone();
         for (document, preview) in spread.after {
             if let Some(own) = self.tab_of_its_own(tab, document, preview) {
-                last.window
-                    .addTabbedWindow_ordered(&own.window, NSWindowOrderingMode::Above);
+                last.window()
+                    .addTabbedWindow_ordered(&own.window(), NSWindowOrderingMode::Above);
                 own.refresh();
                 last = own;
             }
