@@ -46,7 +46,7 @@ const AGENTS_TAB: isize = 3;
 /// Where the own agent's page sits in the sidebar.
 const AGENT_TAB: isize = 5;
 /// Where the dictation page sits in the sidebar.
-#[cfg(feature = "dictation")]
+#[cfg(all(feature = "dictation", feature = "selftest"))]
 const DICTATION_TAB: isize = 7;
 /// Where the page of edit prediction sits in the sidebar: the last.
 const PREDICTION_TAB: isize = if cfg!(feature = "dictation") { 8 } else { 7 };

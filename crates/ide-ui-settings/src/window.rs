@@ -7,10 +7,10 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSControlTextEditingDelegate, NSFontAttributeName, NSImageView, NSScrollView,
+    NSAccessibility, NSControlTextEditingDelegate, NSFontAttributeName, NSImageScaling, NSImageView, NSScrollView,
     NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController, NSTabViewControllerTabStyle,
     NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
-    NSTableViewStyle, NSToolbar, NSToolbarDelegate, NSToolbarItem, NSToolbarItemIdentifier,
+    NSTableViewRowSizeStyle, NSTableViewStyle, NSToolbar, NSToolbarDelegate, NSToolbarItem, NSToolbarItemIdentifier,
     NSToolbarSidebarTrackingSeparatorItemIdentifier, NSView, NSViewController, NSViewControllerTransitionOptions,
     NSWindow, NSWindowStyleMask, NSWindowToolbarStyle,
 };
@@ -20,7 +20,7 @@ use splat_i18n::t;
 use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::{State, predict};
-use ide_ui_common::util::{activate, fixed_size, guarded, label, ns, symbol};
+use ide_ui_common::util::{activate, fixed_size, guarded, label, ns};
 
 /// The settings window, its controller and its sidebar, built with every page.
 pub(crate) fn build(
@@ -88,13 +88,19 @@ pub(crate) fn build(
 const PAGE_WIDTH: f64 = WIDTH + 2.0 * MARGIN + 16.0;
 const HEIGHT: f64 = 640.0;
 const MIN_HEIGHT: f64 = 360.0;
-/// The edge length of a sidebar row's symbol, and the room around it and its title.
+/// The width of the sidebar's column of symbols, which stands under the window's close button, and the room around
+/// it and its title.
 const ICON: f64 = 20.0;
 const ICON_GAP: f64 = 6.0;
 const ROW_PADDING: f64 = 8.0;
 /// The room a sidebar keeps around its rows, which macOS's own settings windows show.
 const SIDEBAR_MARGIN: f64 = 28.0;
 const SIDEBAR_MIN: f64 = 190.0;
+/// The height of a sidebar row, as in macOS's own settings windows.
+const SIDEBAR_ROW: f64 = 28.0;
+/// The room between the title bar and the first sidebar row; the list starts under the title bar, as macOS blurs
+/// and fades what scrolls beneath it.
+const SIDEBAR_TOP: f64 = 6.0;
 
 /// A page of the settings window before it is added.
 pub(crate) struct Page {
@@ -254,6 +260,8 @@ impl Sidebar {
         let mtm = self.mtm();
         let table = NSTableView::new(mtm);
         table.setStyle(NSTableViewStyle::SourceList);
+        table.setRowSizeStyle(NSTableViewRowSizeStyle::Custom);
+        table.setRowHeight(SIDEBAR_ROW);
         table.setHeaderView(None);
         table.addTableColumn(&NSTableColumn::initWithIdentifier(
             NSTableColumn::alloc(mtm),
@@ -268,9 +276,21 @@ impl Sidebar {
         scroll.setHasVerticalScroller(true);
         scroll.setAutohidesScrollers(true);
         scroll.setDrawsBackground(false);
+        scroll.setAutomaticallyAdjustsContentInsets(false);
         table.reloadData();
         debug_assert_eq!(table.numberOfRows(), isize::try_from(pages.len()).unwrap_or(0));
-        scroll.into_super()
+        let view = NSView::new(mtm);
+        view.addSubview(&scroll);
+        scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
+        activate([
+            scroll
+                .topAnchor()
+                .constraintEqualToAnchor_constant(&view.safeAreaLayoutGuide().topAnchor(), SIDEBAR_TOP),
+            scroll.bottomAnchor().constraintEqualToAnchor(&view.bottomAnchor()),
+            scroll.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),
+            scroll.trailingAnchor().constraintEqualToAnchor(&view.trailingAnchor()),
+        ]);
+        view
     }
 
     /// Shows the page at `index` and marks it in the sidebar.
@@ -304,6 +324,7 @@ fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSV
     let cell = NSTableCellView::new(mtm);
     let icon = NSImageView::new(mtm);
     icon.setImage(sidebar_image(image, title).as_deref());
+    icon.setImageScaling(NSImageScaling::ScaleNone);
     let text = label(mtm, title);
     cell.addSubview(&icon);
     cell.addSubview(&text);
@@ -316,8 +337,7 @@ fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSV
     text.setTranslatesAutoresizingMaskIntoConstraints(false);
     fixed_size(&icon, ICON, ICON);
     activate([
-        icon.leadingAnchor()
-            .constraintEqualToAnchor_constant(&cell.leadingAnchor(), ROW_PADDING / 2.0),
+        icon.leadingAnchor().constraintEqualToAnchor(&cell.leadingAnchor()),
         icon.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
         text.leadingAnchor()
             .constraintEqualToAnchor_constant(&icon.trailingAnchor(), ICON_GAP),
@@ -328,15 +348,12 @@ fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSV
     cell.into_super()
 }
 
-/// The size at which the app's own symbol is as large as the sidebar's SF Symbols.
-const OWN_SYMBOL: f64 = 15.0;
+/// The point size of every sidebar symbol, the app's own among them, so none is scaled to the column.
+const SYMBOL: f64 = 15.0;
 
-/// The image `name` of a sidebar row, the app's own symbol drawn at the size of the others.
+/// The image `name` of a sidebar row at the size of the others.
 fn sidebar_image(name: &str, description: &str) -> Option<Retained<objc2_app_kit::NSImage>> {
-    if ide_ui_common::util::is_own_symbol(name) {
-        return ide_ui_common::util::symbol_at(name, description, OWN_SYMBOL);
-    }
-    symbol(name, description)
+    ide_ui_common::util::symbol_at(name, description, SYMBOL)
 }
 
 #[cfg(feature = "selftest")]
