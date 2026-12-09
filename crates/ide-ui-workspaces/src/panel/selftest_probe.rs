@@ -11,7 +11,7 @@ impl WorkspacesPanel {
             .borrow()
             .iter()
             .map(|row| {
-                let cell = rows::cell(self.mtm(), row, self.branch(row));
+                let cell = rows::cell(self.mtm(), row);
                 let label = cell.accessibilityLabel().map(|l| l.to_string()).unwrap_or_default();
                 if row.shown { format!("*{label}") } else { label }
             })

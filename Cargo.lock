@@ -2472,14 +2472,12 @@ dependencies = [
 name = "ide-ui-workspaces"
 version = "1.0.0"
 dependencies = [
- "dispatch2",
  "ide-core",
  "ide-terminal",
  "ide-ui-common",
  "ide-ui-icons",
  "ide-ui-terminal",
  "ide-workspace-hack",
- "ide-workspaces",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",

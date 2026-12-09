@@ -10,12 +10,11 @@ mod rows;
 mod selftest_probe;
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use ide_ui_common::util::{guarded, ns, set_action};
-use objc2::rc::{Retained, Weak};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
@@ -39,8 +38,6 @@ pub struct Ivars {
     host: Rc<dyn Host>,
     ui: OnceCell<Ui>,
     rows: RefCell<Vec<Row>>,
-    /// The branch of each folder as it was read last.
-    branches: RefCell<HashMap<PathBuf, Option<String>>>,
 }
 
 struct Ui {
@@ -125,13 +122,13 @@ define_class!(
             guarded(None, || {
                 let rows = self.ivars().rows.borrow();
                 let row = rows.get(usize::try_from(row).ok()?)?;
-                Some(rows::cell(self.mtm(), row, self.branch(row)))
+                Some(rows::cell(self.mtm(), row))
             })
         }
 
         #[unsafe(method_id(tableView:rowViewForRow:))]
         fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            Some(crate::row_view::QuietRow::make(self.mtm()))
+            Some(crate::row_view::WideRow::make(self.mtm()))
         }
     }
 
@@ -250,7 +247,6 @@ impl WorkspacesPanel {
             host,
             ui: OnceCell::new(),
             rows: RefCell::default(),
-            branches: RefCell::default(),
         };
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         let panel: Retained<WorkspacesPanel> =
@@ -262,6 +258,9 @@ impl WorkspacesPanel {
     fn build(&self, mtm: MainThreadMarker) -> Ui {
         let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), ide_ui_common::panel::LIST_FRAME);
         let scroll = ide_ui_common::panel::source_list_table(mtm, &table, "workspaces", t("Arbeitsbereiche"));
+        // The source list draws its selection itself, short of the name that lines up with the title.
+        table.setStyle(objc2_app_kit::NSTableViewStyle::FullWidth);
+        table.setBackgroundColor(&objc2_app_kit::NSColor::clearColor());
         rows::follow_row_height(&table);
         ide_ui_common::util::set_table_source(&table, self);
         set_action(&table, self, sel!(ideWorkspaceClicked:));
@@ -299,10 +298,9 @@ impl WorkspacesPanel {
         &self.ui().header
     }
 
-    /// Lists the workspaces of the window anew, the one that shows selected, and reads the branches of their folders.
+    /// Lists the workspaces of the window anew, the one that shows selected.
     pub fn refresh(&self) {
         let rows = self.host().rows();
-        let folders: Vec<PathBuf> = rows.iter().filter_map(|row| row.folder.clone()).collect();
         let shown = rows.iter().position(|row| row.shown);
         *self.ivars().rows.borrow_mut() = rows;
         let table = &self.ui().table;
@@ -310,57 +308,6 @@ impl WorkspacesPanel {
         if let Some(shown) = shown {
             table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(shown), false);
         }
-        self.read_branches(folders);
-    }
-
-    /// Reads the branch of each of `folders` on the disk lane, and shows them once read.
-    fn read_branches(&self, folders: Vec<PathBuf>) {
-        if folders.is_empty() {
-            return;
-        }
-        let panel = dispatch2::MainThreadBound::new(Weak::from(self), self.mtm());
-        let read = ide_core::lane::DISK.try_run(move || {
-            let branches: Vec<(PathBuf, Option<String>)> = folders
-                .into_iter()
-                .map(|folder| {
-                    let branch = ide_workspaces::windows::branch_of(&folder);
-                    (folder, branch)
-                })
-                .collect();
-            ide_ui_common::util::main_soon(move || {
-                if let Some(mtm) = MainThreadMarker::new()
-                    && let Some(panel) = panel.get(mtm).load()
-                {
-                    panel.branches_read(branches);
-                }
-            });
-        });
-        if read.is_err() {
-            ide_core::diag::report("reading the branches of the workspaces", "the disk lane is full");
-        }
-    }
-
-    fn branches_read(&self, read: Vec<(PathBuf, Option<String>)>) {
-        let changed = {
-            let mut branches = self.ivars().branches.borrow_mut();
-            let mut changed = false;
-            for (folder, branch) in read {
-                changed |= branches.get(&folder) != Some(&branch);
-                branches.insert(folder, branch);
-            }
-            changed
-        };
-        if changed {
-            let table = &self.ui().table;
-            let selected = table.selectedRowIndexes();
-            table.reloadData();
-            table.selectRowIndexes_byExtendingSelection(&selected, false);
-        }
-    }
-
-    fn branch(&self, row: &Row) -> Option<String> {
-        let folder = row.folder.as_ref()?;
-        self.ivars().branches.borrow().get(folder).cloned().flatten()
     }
 
     /// The workspace in row `row`.

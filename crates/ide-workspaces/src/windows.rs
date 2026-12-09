@@ -1,9 +1,8 @@
 //! An app's windows as places on screen, each with its workspaces in the order the user keeps them, of which one
-//! shows, each under the folder's name or one the user gave it; where a folder opens, and the branch a workspace's
-//! row names.
+//! shows, each under the folder's name or one the user gave it, and where a folder opens.
 
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use crate::ordered::{Keyed, Ordered};
@@ -246,35 +245,6 @@ pub fn route(enabled: bool, front: Front, shown: bool) -> Route {
     }
 }
 
-/// The branch the repository at `root` is on, or the short commit of a detached HEAD; `None` outside a repository.
-/// Reads the HEAD file only, which a worktree's `.git` file points to.
-pub fn branch_of(root: &Path) -> Option<String> {
-    let dot_git = root.join(".git");
-    let git_dir = if dot_git.is_dir() {
-        dot_git
-    } else {
-        let text = std::fs::read_to_string(&dot_git).ok()?;
-        let pointed = PathBuf::from(text.strip_prefix("gitdir:")?.trim());
-        if pointed.is_absolute() {
-            pointed
-        } else {
-            root.join(pointed)
-        }
-    };
-    let head = std::fs::read_to_string(git_dir.join("HEAD")).ok()?;
-    head_name(&head)
-}
-
-fn head_name(head: &str) -> Option<String> {
-    let head = head.trim();
-    if let Some(reference) = head.strip_prefix("ref:") {
-        let reference = reference.trim();
-        return Some(reference.strip_prefix("refs/heads/").unwrap_or(reference).to_string());
-    }
-    let short: String = head.chars().take(7).collect();
-    (short.len() == 7 && short.chars().all(|c| c.is_ascii_hexdigit())).then_some(short)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,27 +342,5 @@ mod tests {
         assert_eq!(route(true, Front::None, false), Route::Window);
         assert_eq!(route(true, Front::Folder, true), Route::Shown);
         assert_eq!(route(false, Front::Asking, true), Route::Shown);
-    }
-
-    #[test]
-    fn the_head_names_its_branch_or_a_short_commit() {
-        assert_eq!(head_name("ref: refs/heads/main\n").as_deref(), Some("main"));
-        assert_eq!(head_name("ref: refs/heads/feature/x").as_deref(), Some("feature/x"));
-        assert_eq!(head_name("0123456789abcdef0123\n").as_deref(), Some("0123456"));
-        assert_eq!(head_name("garbage"), None);
-    }
-
-    #[test]
-    fn a_worktree_reads_the_head_its_git_file_points_to() {
-        let dir = std::env::temp_dir().join(format!("ide-workspaces-{}", std::process::id()));
-        let tree = dir.join("tree");
-        let git_dir = dir.join("main.git/worktrees/tree");
-        std::fs::create_dir_all(&tree).unwrap();
-        std::fs::create_dir_all(&git_dir).unwrap();
-        std::fs::write(git_dir.join("HEAD"), "ref: refs/heads/topic\n").unwrap();
-        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", git_dir.display())).unwrap();
-        assert_eq!(branch_of(&tree).as_deref(), Some("topic"));
-        assert_eq!(branch_of(&dir), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

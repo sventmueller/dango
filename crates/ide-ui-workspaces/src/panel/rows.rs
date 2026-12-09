@@ -1,5 +1,5 @@
-//! The rows of the workspaces panel: what each says, and its cell of the folder's symbol, the name over the folder and
-//! its branch, and the dot of what its documents report.
+//! The rows of the workspaces panel: what each says, and its cell of the name over what tells the workspace from the
+//! others, and the dot of what its documents report.
 
 use std::path::PathBuf;
 
@@ -16,9 +16,11 @@ use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
 
 /// The height of a row of two lines at the default interface size.
-const ROW_HEIGHT: f64 = 38.0;
-/// How far a row keeps from the list's edges.
-const ROW_INSET: f64 = 4.0;
+const ROW_HEIGHT: f64 = 42.0;
+/// How far a row keeps from the list's trailing edge.
+const ROW_INSET: f64 = 16.0;
+/// Where a row starts against its cell, so that its name lines up with the panel's title.
+const LEAD: f64 = 2.0;
 /// The size of a row's status dot.
 const DOT: f64 = 7.0;
 /// The size of the ring around a row's status dot.
@@ -60,23 +62,12 @@ pub(super) fn follow_row_height(table: &NSTableView) {
     });
 }
 
-/// The cell of `row`, its folder on `branch`.
-pub(super) fn cell(mtm: MainThreadMarker, row: &Row, branch: Option<String>) -> Retained<NSView> {
-    let icon = NSImageView::new(mtm);
-    ui_size::follow_symbol_image(
-        &icon,
-        match (&row.remote, &row.folder) {
-            (Some(_), _) => "network",
-            (None, Some(_)) => "folder",
-            (None, None) => "macwindow",
-        },
-        &row.title,
-    );
-    icon.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+/// The cell of `row`.
+pub(super) fn cell(mtm: MainThreadMarker, row: &Row) -> Retained<NSView> {
     let title = label(mtm, &row.title);
     ui_size::set_system_font(&title, ide_ui_common::style::BODY);
     title.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-    let detail_text = detail(row, branch.as_deref());
+    let detail_text = detail(row);
     let detail = label(mtm, &detail_text);
     ui_size::set_system_font(&detail, ide_ui_common::style::SMALL);
     detail.setTextColor(Some(&NSColor::secondaryLabelColor()));
@@ -98,30 +89,38 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row, branch: Option<String>) -> 
     ui_size::follow_spacing(&cell, ide_ui_common::style::space::S);
     cell.setEdgeInsets(NSEdgeInsets {
         top: 0.0,
-        left: ROW_INSET,
+        left: 0.0,
         bottom: 0.0,
         right: ROW_INSET,
     });
-    cell.addView_inGravity(&icon, NSStackViewGravity::Leading);
     cell.addView_inGravity(&lines, NSStackViewGravity::Leading);
-    let words = status_words(row.status);
-    if let Some((colour, words)) = &words {
-        cell.addView_inGravity(&dot(mtm, colour, words), NSStackViewGravity::Trailing);
+    if let Some((colour, words)) = status_words(row.status) {
+        cell.addView_inGravity(&dot(mtm, &colour, words), NSStackViewGravity::Trailing);
+    }
+    // A stack view keeps its views inside its cell, so the row starts past the cell's leading edge from a view around it.
+    let outer = NSView::new(mtm);
+    cell.setTranslatesAutoresizingMaskIntoConstraints(false);
+    outer.addSubview(&cell);
+    activate([
+        cell.leadingAnchor()
+            .constraintEqualToAnchor_constant(&outer.leadingAnchor(), LEAD),
+        cell.trailingAnchor().constraintEqualToAnchor(&outer.trailingAnchor()),
+        cell.topAnchor().constraintEqualToAnchor(&outer.topAnchor()),
+        cell.bottomAnchor().constraintEqualToAnchor(&outer.bottomAnchor()),
+    ]);
+    let cell = outer;
+    if let Some(place) = place(row) {
+        cell.setToolTip(Some(&ns(&place)));
     }
     cell.setAccessibilityElement(true);
     cell.setAccessibilityRole(Some(ide_ui_common::constant!(objc2_app_kit::NSAccessibilityGroupRole)));
-    let spoken = [
-        Some(row.title.as_str()),
-        Some(detail_text.as_str()),
-        words.as_ref().map(|(_, words)| *words),
-    ]
-    .into_iter()
-    .flatten()
-    .filter(|part| !part.is_empty())
-    .collect::<Vec<_>>()
-    .join(", ");
+    let spoken = [row.title.as_str(), detail_text.as_str()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
     cell.setAccessibilityLabel(Some(&ns(&spoken)));
-    cell.into_super()
+    cell
 }
 
 /// The dot of `colour`, which means `words`, with a white ring on the emphasized selection.
@@ -148,23 +147,26 @@ fn dot(mtm: MainThreadMarker, colour: &NSColor, words: &str) -> Retained<NSImage
     ring
 }
 
-/// The second line of a row: the folder, shortened at home, and its branch; for a remote workspace where it works and
-/// its connection while that is not open.
-fn detail(row: &Row, branch: Option<&str>) -> String {
-    if let Some(remote) = &row.remote {
-        return match remote.connection {
-            crate::model::Connection::Connected => remote.place(),
-            connection => format!("{} · {}", remote.place(), connection.spoken()),
-        };
+/// Where `row` works: its folder, shortened at home, or the machine and folder of a remote workspace.
+fn place(row: &Row) -> Option<String> {
+    match (&row.remote, &row.folder) {
+        (Some(remote), _) => Some(remote.place()),
+        (None, Some(folder)) => Some(ide_ui_common::panel::display_path(folder)),
+        (None, None) => None,
     }
-    let Some(folder) = &row.folder else {
-        return String::new();
-    };
-    let path = ide_ui_common::panel::display_path(folder);
-    match branch {
-        Some(branch) => format!("{path} · {branch}"),
-        None => path,
+}
+
+/// The second line of a row: the folder the user chose, shortened at home, or the machine and folder of a remote
+/// workspace with its connection while that is not open, and what its documents report.
+fn detail(row: &Row) -> String {
+    let mut parts: Vec<String> = place(row).into_iter().collect();
+    if let Some(remote) = &row.remote
+        && remote.connection != crate::model::Connection::Connected
+    {
+        parts.push(remote.connection.spoken().to_string());
     }
+    parts.extend(status_words(row.status).map(|(_, words)| words.to_string()));
+    parts.join(" · ")
 }
 
 /// The dot's colour and what it means, as a tab's dot has them: red waits for the user, green works.
@@ -200,13 +202,22 @@ mod tests {
             connection,
         };
         assert_eq!(
-            detail(&row(Some(remote(Connection::Connected))), Some("main")),
+            detail(&row(Some(remote(Connection::Connected)))),
             "sven@evo-1:/opt/dango/repos/ts"
         );
         assert_eq!(
-            detail(&row(Some(remote(Connection::Failed))), None),
+            detail(&row(Some(remote(Connection::Failed)))),
             format!("sven@evo-1:/opt/dango/repos/ts · {}", Connection::Failed.spoken())
         );
-        assert_eq!(detail(&row(None), Some("main")), "/src/project · main");
+    }
+
+    #[test]
+    fn a_rows_second_line_names_the_chosen_folder_and_what_waits() {
+        assert_eq!(detail(&row(None)), "/src/project");
+        let waiting = Row {
+            status: Status::Waiting,
+            ..row(None)
+        };
+        assert_eq!(detail(&waiting), format!("/src/project · {}", t("Wartet auf dich")));
     }
 }
