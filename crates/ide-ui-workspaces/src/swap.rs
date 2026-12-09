@@ -48,12 +48,22 @@ pub fn still(change: impl FnOnce()) {
     objc2_quartz_core::CATransaction::begin();
     objc2_quartz_core::CATransaction::setDisableActions(true);
     objc2_app_kit::NSAnimationContext::beginGrouping();
+    let _closed = Closed;
     let context = objc2_app_kit::NSAnimationContext::currentContext();
     context.setDuration(0.0);
     context.setAllowsImplicitAnimation(false);
     change();
-    objc2_app_kit::NSAnimationContext::endGrouping();
-    objc2_quartz_core::CATransaction::commit();
+}
+
+/// Closes what `still` opened, also when an AppKit exception, a panic under `catch-all`, unwinds out of the change: a
+/// transaction left open stops the app from drawing and has AppKit refuse every modal alert.
+struct Closed;
+
+impl Drop for Closed {
+    fn drop(&mut self) {
+        objc2_app_kit::NSAnimationContext::endGrouping();
+        objc2_quartz_core::CATransaction::commit();
+    }
 }
 
 /// Moves each of `windows`, off screen, to `place` and back into the Window menu.
@@ -141,17 +151,27 @@ pub fn regroup(
         }
         // AppKit would add a window ordered in as a tab to a shown window of its tabbing identifier, such as the rest
         // of a workspace one of its tabs was moved out of.
-        let mode = shown.tabbingMode();
-        shown.setTabbingMode(NSWindowTabbingMode::Disallowed);
-        match below {
-            Some(below) => shown.orderWindow_relativeTo(NSWindowOrderingMode::Below, below.windowNumber()),
-            None => shown.orderFront(None),
+        {
+            let _restored = Tabbing(shown, shown.tabbingMode());
+            shown.setTabbingMode(NSWindowTabbingMode::Disallowed);
+            match below {
+                Some(below) => shown.orderWindow_relativeTo(NSWindowOrderingMode::Below, below.windowNumber()),
+                None => shown.orderFront(None),
+            }
         }
-        shown.setTabbingMode(mode);
         inside();
     });
     for (window, animation) in windows.iter().zip(animations) {
         window.setAnimationBehavior(animation);
     }
     !whole
+}
+
+/// Gives the window back its tabbing mode, also when ordering it in unwinds; left disallowed, it never groups again.
+struct Tabbing<'a>(&'a NSWindow, NSWindowTabbingMode);
+
+impl Drop for Tabbing<'_> {
+    fn drop(&mut self) {
+        self.0.setTabbingMode(self.1);
+    }
 }
