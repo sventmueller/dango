@@ -33,6 +33,9 @@ pub(crate) const CONTROLS: f64 = WIDTH - 2.0 * PADDING - 150.0 - COLUMN_GAP;
 /// The width of a text that stands under a row's title and control.
 pub(crate) const TEXT: f64 = WIDTH - 2.0 * PADDING;
 const LINE_GAP: f64 = 6.0;
+/// The height of a row's line at the least, that of a pop-up button or a stepper, so rows of one line are as tall
+/// whatever control they hold.
+const LINE_HEIGHT: f64 = 25.0;
 const GAP: f64 = 10.0;
 const AFTER_HEADING: f64 = 6.0;
 const BEFORE_HEADING: f64 = 24.0;
@@ -296,6 +299,10 @@ fn row_view(mtm: MainThreadMarker, row: &Row) -> Retained<NSStackView> {
     let tight = line.heightAnchor().constraintEqualToConstant(0.0);
     tight.setPriority(50.0);
     constraints.push(tight);
+    constraints.push(line.heightAnchor().constraintGreaterThanOrEqualToConstant(LINE_HEIGHT));
+    let middle = content.centerYAnchor().constraintEqualToAnchor(&line.centerYAnchor());
+    middle.setPriority(250.0);
+    constraints.push(middle);
     activate(constraints);
     let view = NSStackView::new(mtm);
     view.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);

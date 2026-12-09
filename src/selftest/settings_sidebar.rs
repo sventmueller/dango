@@ -3,7 +3,8 @@
 //! it in Greek, the language with the longest names.
 
 use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSScrollView, NSTableCellView};
+use objc2_app_kit::{NSScrollView, NSTableCellView, NSTableView, NSView, NSWindow, NSWindowButton};
+use objc2_foundation::NSRect;
 
 use super::helpers::{self, wait_until};
 use super::{check, finish, give_up, snapshot};
@@ -65,6 +66,11 @@ fn looked(index: usize, mut wrong: Vec<String>) {
     if cut {
         wrong.push(format!("{label}: cut in the sidebar"));
     }
+    if index == 0
+        && let Err(why) = lined_up(&window, &sidebar)
+    {
+        wrong.push(why);
+    }
     let scroll = item
         .viewController(window.mtm())
         .and_then(|page| page.view().downcast::<NSScrollView>().ok());
@@ -80,4 +86,33 @@ fn looked(index: usize, mut wrong: Vec<String>) {
     }
     snapshot(&window, &format!("{}-{index}", name()));
     step(index + 1, wrong);
+}
+
+/// Whether the sidebar's symbols stand in one column under the window's close button and its first row starts right
+/// under the title bar, not beneath it, where macOS blurs and fades it.
+fn lined_up(window: &NSWindow, sidebar: &NSTableView) -> Result<(), String> {
+    let in_window = |view: &NSView| view.convertRect_toView(view.bounds(), None);
+    let close = window
+        .standardWindowButton(NSWindowButton::CloseButton)
+        .map(|button| in_window(&button))
+        .ok_or("no close button")?;
+    let icon = sidebar
+        .viewAtColumn_row_makeIfNecessary(0, 0, true)
+        .and_then(|cell| cell.downcast::<NSTableCellView>().ok())
+        // SAFETY: Reading the cell's image view on the main thread, where the cell lives.
+        .and_then(|cell| unsafe { cell.imageView() })
+        .map(|icon| in_window(&icon))
+        .ok_or("no symbol in the first sidebar row")?;
+    let row: NSRect = sidebar.convertRect_toView(sidebar.rectOfRow(0), None);
+    let centre = |rect: NSRect| rect.origin.x + rect.size.width / 2.0;
+    let off = centre(icon) - centre(close);
+    let bar = window.contentLayoutRect();
+    let gap = bar.origin.y + bar.size.height - (row.origin.y + row.size.height);
+    let height = sidebar.rowHeight();
+    if off.abs() > 1.0 || !(0.0..=12.0).contains(&gap) || (height - 28.0).abs() > 0.5 {
+        return Err(format!(
+            "sidebar: symbols {off:.1} pt beside the close button, first row {gap:.1} pt below the title bar, rows {height:.1} pt"
+        ));
+    }
+    Ok(())
 }
