@@ -46,6 +46,7 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
         None => crate::version::probe(shared.core.supervisor(), &launch.program, &launch.env)?,
     };
     shared.core.state().caps.version = Some(version);
+    ide_agent_core::version::note_unchecked("codex", version, crate::version::NEWEST_CHECKED);
     let result = shared
         .call(method::INITIALIZE, initialize_params(), None, reply::raw)
         .wait()?;
@@ -65,7 +66,7 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     if !signed_in {
         shared.core.fail(SessionError::SignIn);
     }
-    open_thread(shared)?;
+    open_thread(shared, version)?;
     let after: After = Box::new(|result, shared| {
         if let Ok(models) = result {
             shared.core.state().caps.learn_models(models);
@@ -85,7 +86,7 @@ fn handshake(shared: &Arc<Shared>) -> Result<(), SessionError> {
     Ok(())
 }
 
-fn open_thread(shared: &Arc<Shared>) -> Result<(), SessionError> {
+fn open_thread(shared: &Arc<Shared>, version: crate::Version) -> Result<(), SessionError> {
     let launch = &shared.launch;
     let resuming = launch.resume.is_some();
     let request = if resuming {
@@ -93,7 +94,7 @@ fn open_thread(shared: &Arc<Shared>) -> Result<(), SessionError> {
     } else {
         method::THREAD_START
     };
-    let params = launch.open_params();
+    let params = launch.open_params(version);
     let result = match shared.call(request, params.clone(), None, reply::raw).wait() {
         Err(SessionError::Server(error)) if error.message.contains("experimentalRawEvents") => {
             let mut params = params;

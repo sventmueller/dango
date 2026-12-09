@@ -7,7 +7,7 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 | Item | Value |
 |---|---|
 | Choice | The Codex entry of the agents (preset `codex-acp`); there is no second Codex agent |
-| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start |
+| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (0.175.0); a newer release runs and is reported to the diagnostics, and what a later release than 0.167 brings is gated by `version::FEATURES` (E239) |
 | Fallback | `codex` missing from the login shell's PATH, too old or unreadable: the tab starts `codex-acp` over ACP |
 | Thread | Its agent stays `codex-acp`, so a restored thread opens the same choice; the Codex thread id is the thread's session id and goes to `thread/resume` |
 | Self-test | The app itself is the server with `IDE_CODEX_TEST_SERVER` (`ide_codex::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_codex` replaces the route, and without it no Codex on the Mac starts |
@@ -17,7 +17,7 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 
 - One JSON-RPC 2.0 message per line on stdio, **without** the `"jsonrpc"` member (`wire.rs`). Not `ide-rpc`, which frames with `Content-Length`.
 - `initialize` with `clientInfo` (name and version from the app's identity) and `capabilities.experimentalApi: true` (background terminals, shared Remote Control and the raw items below), then the notification `initialized`. Requests before that are refused by the server.
-- Then `account/read`, `thread/start` or `thread/resume` (cwd, model, effort, approval policy, sandbox) and `model/list`.
+- Then `account/read`, `thread/start` or `thread/resume` (cwd, model, effort, approval policy, sandbox, and always `approvalsReviewer: "user"`, since 0.175 hands approvals of eligible OpenAI sessions to Codex' own reviewer when it is unset) and `model/list`.
 - `thread/start` asks for `experimentalRawEvents`, which the server documents as internal; a server that refuses the field gets the request again without it. `thread/resume` has no such field, so a resumed thread shows no refused command of code mode.
 
 ## Turns

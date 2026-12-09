@@ -47,6 +47,7 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
         None => crate::version::probe(shared.core.supervisor(), &launch.program, &launch.env)?,
     };
     shared.core.state().caps.version = Some(version);
+    ide_agent_core::version::note_unchecked("opencode", version, crate::version::NEWEST_CHECKED);
     let address = url
         .recv_timeout(URL_TIMEOUT)
         .map_err(|_| SessionError::Start("opencode named no address".into()))?;

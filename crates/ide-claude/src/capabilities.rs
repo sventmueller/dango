@@ -66,6 +66,14 @@ impl Feature {
     }
 }
 
+/// The newest Claude Code whose release notes were read for changes to this connection (E239); a newer one runs, and
+/// is reported to the diagnostics. Features are read from what the CLI reports, not from its version (E21).
+pub const NEWEST_CHECKED: ide_agent_core::Version = ide_agent_core::Version {
+    major: 2,
+    minor: 1,
+    patch: 340,
+};
+
 /// What the running CLI reported about itself.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Capabilities {
@@ -98,7 +106,7 @@ impl Capabilities {
     /// Takes in what a `system/init` frame reports.
     pub(crate) fn learn_init(&mut self, init: &Init) {
         if !init.claude_code_version.is_empty() {
-            self.version = Some(init.claude_code_version.clone());
+            self.learn_version(&init.claude_code_version);
         }
         self.tools.clone_from(&init.tools);
         self.slash_commands.clone_from(&init.slash_commands);
@@ -115,13 +123,24 @@ impl Capabilities {
         }
     }
 
+    /// Keeps `version`, reporting it once when it is newer than the newest checked.
+    fn learn_version(&mut self, version: &str) {
+        if self.version.as_deref() == Some(version) {
+            return;
+        }
+        if let Some(found) = ide_agent_core::Version::parse(version) {
+            ide_agent_core::version::note_unchecked("claude", found, NEWEST_CHECKED);
+        }
+        self.version = Some(version.to_string());
+    }
+
     /// Takes in what the `initialize` answer reports.
     pub(crate) fn learn_initialize(&mut self, result: &InitializeResult) {
         self.commands.clone_from(&result.commands);
         self.models.clone_from(&result.models);
         self.account = Some(result.account.clone());
-        if result.claude_code_version.is_some() {
-            self.version.clone_from(&result.claude_code_version);
+        if let Some(version) = &result.claude_code_version {
+            self.learn_version(version);
         }
         if !result.output_style.is_empty() {
             self.output_style = Some(result.output_style.clone());
