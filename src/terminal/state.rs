@@ -144,6 +144,15 @@ impl Terminals {
         self.shells.borrow().get(&view).map(|shell| shell.tab)
     }
 
+    /// The shell of tab `tab`: the command that runs now, the exit code of the one before and its folder.
+    pub(crate) fn shell_of_tab(&self, tab: TabId) -> Option<(Option<String>, Option<i32>, PathBuf)> {
+        self.shells
+            .borrow()
+            .values()
+            .find(|shell| shell.tab == tab)
+            .map(|shell| (shell.running.clone(), shell.previous_exit, shell.folder.clone()))
+    }
+
     /// Keeps `progress` as what the program of `view` reports; whether that changed.
     pub(super) fn set_progress(&self, view: u64, progress: Option<Progress>) -> bool {
         let mut shells = self.shells.borrow_mut();

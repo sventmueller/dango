@@ -1,0 +1,279 @@
+//! The companion app on the iPhone simulator: built for `aarch64-apple-ios-sim` with rustup's toolchain, bundled with
+//! the Mac app's translations, then installed and started on an iPhone simulator.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use ide_product::{COMPANION_BUNDLE_ID, ICLOUD_CONTAINER, NAME, TEAM_ID, VERSION};
+
+use crate::*;
+
+const PACKAGE: &str = "ide-companion-ios";
+const TARGET: &str = "aarch64-apple-ios-sim";
+const MINIMUM_IOS: &str = "18.0";
+
+/// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
+/// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
+/// starts on that workspace's sessions or that session. What the app prints goes to `target/companion/app.log`.
+pub(crate) fn companion(args: &[String]) -> Result<(), String> {
+    let (open, args) = match args.iter().position(|a| a == "--open") {
+        Some(at) => {
+            let path = args
+                .get(at + 1)
+                .ok_or(format!("--open needs <workspace>[/<session>]\n{USAGE}"))?;
+            let rest: Vec<String> = args
+                .iter()
+                .enumerate()
+                .filter(|(n, _)| *n != at && *n != at + 1)
+                .map(|(_, a)| a.clone())
+                .collect();
+            (Some(path.clone()), rest)
+        }
+        None => (None, args.to_vec()),
+    };
+    let [screenshot, show] = flags(&args, ["--screenshot", "--show"])?;
+    let program = build()?;
+    let app = assemble(&program)?;
+    // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
+    run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
+    let device = device()?;
+    if show {
+        // Xcode 27 replaced the Simulator app with DeviceHub; older ones still have it.
+        let opened = ["com.apple.dt.Devices", "com.apple.iphonesimulator"].iter().any(|id| {
+            System
+                .output(Command::new("open").args(["-b", id]))
+                .is_ok_and(|out| out.status.success())
+        });
+        if !opened {
+            return Err("neither DeviceHub nor the Simulator app is installed with Xcode".into());
+        }
+    }
+    run(simctl().args(["install", &device]).arg(&app))?;
+    let mut launch = simctl();
+    let log = dir().join("app.log");
+    launch.args(["launch", "--terminate-running-process"]);
+    launch.arg(format!("--stderr={}", log.display()));
+    launch.args([&device, COMPANION_BUNDLE_ID]);
+    if let Some(path) = &open {
+        launch.args(["-open", path]);
+    }
+    run(&mut launch)?;
+    println!("{}", app.display());
+    if screenshot {
+        // The first screen needs a moment after launch before it has drawn.
+        std::thread::sleep(Duration::from_secs(3));
+        let picture = dir().join("screen.png");
+        run(simctl().args(["io", &device, "screenshot"]).arg(&picture))?;
+        println!("{}", picture.display());
+    }
+    Ok(())
+}
+
+fn dir() -> PathBuf {
+    target_dir().join("companion")
+}
+
+fn simctl() -> Command {
+    let mut cmd = Command::new("xcrun");
+    cmd.arg("simctl");
+    cmd
+}
+
+fn build() -> Result<PathBuf, String> {
+    files::create_dir_all(dir())?;
+    let plist = entitlements_plist();
+    // Cargo relinks only when the flags change, not the file they name, so the file is named after its content.
+    let entitlements = dir().join(format!("companion-{:016x}.entitlements", hash(&plist)));
+    files::write(&entitlements, plist)?;
+    let mut cargo = rustup_cargo(&mut System)?;
+    cargo.args(["build", "--package", PACKAGE, "--target", TARGET]);
+    // The simulator reads an app's entitlements from this section of its program, where Xcode puts them too.
+    let section = format!(
+        "-C link-arg=-Wl,-sectcreate,__TEXT,__entitlements,{}",
+        entitlements.display()
+    );
+    cargo.env("CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS", section);
+    cargo.env("IPHONEOS_DEPLOYMENT_TARGET", MINIMUM_IOS);
+    run(&mut cargo)?;
+    Ok(target_dir().join(TARGET).join("debug").join(PACKAGE))
+}
+
+fn hash(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn assemble(program: &Path) -> Result<PathBuf, String> {
+    let app = dir().join(format!("{NAME}.app"));
+    if app.exists() {
+        files::remove_dir_all(&app)?;
+    }
+    files::create_dir_all(&app)?;
+    files::copy(program, app.join(PACKAGE))?;
+    let resources = root().join("resources");
+    let languages = languages(&resources)?;
+    for language in &languages {
+        let folder = app.join(format!("{language}.lproj"));
+        files::create_dir_all(&folder)?;
+        files::copy(
+            resources.join(format!("{language}.lproj/Localizable.strings")),
+            folder.join("Localizable.strings"),
+        )?;
+    }
+    files::write(app.join("Info.plist"), info_plist(&languages))?;
+    Ok(app)
+}
+
+/// An iPhone simulator with one display that runs: the first booted one, else the first available one, which this
+/// boots.
+fn device() -> Result<String, String> {
+    let list = stdout(simctl().args(["list", "devices", "available", "--json"]))?;
+    let json: serde_json::Value = serde_json::from_str(&list).map_err(|e| format!("simctl list: {e}"))?;
+    let phones: Vec<(String, bool)> = json["devices"]
+        .as_object()
+        .into_iter()
+        .flat_map(|runtimes| runtimes.iter())
+        // A runtime for one device model, such as `iOS-27-2-iPhone19-4`, holds phones with more than one display.
+        .filter(|(runtime, _)| {
+            runtime
+                .rsplit_once("iOS-")
+                .is_some_and(|(_, v)| v.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+        })
+        .flat_map(|(_, devices)| devices.as_array().cloned().unwrap_or_default())
+        .filter(|d| d["name"].as_str().is_some_and(|n| n.starts_with("iPhone")))
+        .filter_map(|d| Some((d["udid"].as_str()?.to_string(), d["state"] == "Booted")))
+        .collect();
+    if let Some((udid, _)) = phones.iter().find(|(_, booted)| *booted) {
+        return Ok(udid.clone());
+    }
+    let (udid, _) = phones
+        .first()
+        .ok_or("no iPhone simulator: install the iOS platform with `xcodebuild -downloadPlatform iOS`")?;
+    run(simctl().args(["boot", udid]))?;
+    run(simctl().args(["bootstatus", udid, "-b"]))?;
+    Ok(udid.clone())
+}
+
+/// What the app may use: the shared CloudKit container in the development environment, the only one a simulator app may
+/// subscribe in, and push notifications for its subscriptions.
+fn entitlements_plist() -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>application-identifier</key>
+	<string>{TEAM_ID}.{COMPANION_BUNDLE_ID}</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>{TEAM_ID}</string>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>{ICLOUD_CONTAINER}</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Development</string>
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>
+"#
+    )
+}
+
+fn info_plist(languages: &[String]) -> String {
+    let localizations: String = languages
+        .iter()
+        .map(|l| format!("\t\t<string>{l}</string>\n"))
+        .collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleDisplayName</key>
+	<string>{NAME}</string>
+	<key>CFBundleExecutable</key>
+	<string>{PACKAGE}</string>
+	<key>CFBundleIdentifier</key>
+	<string>{COMPANION_BUNDLE_ID}</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+{localizations}	</array>
+	<key>CFBundleName</key>
+	<string>{NAME}</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>{VERSION}</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>iPhoneSimulator</string>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>{VERSION}</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>MinimumOSVersion</key>
+	<string>{MINIMUM_IOS}</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default</string>
+					<key>UISceneDelegateClassName</key>
+					<string>IDECompanionSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>
+"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_property_list_names_the_scene_delegate_and_every_language() {
+        let plist = info_plist(&["de".into(), "en".into()]);
+        assert!(plist.contains("<string>IDECompanionSceneDelegate</string>"));
+        assert!(plist.contains("<string>de</string>") && plist.contains("<string>en</string>"));
+        assert!(plist.contains(COMPANION_BUNDLE_ID));
+    }
+}

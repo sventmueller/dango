@@ -6,12 +6,15 @@
 
 mod closing;
 mod coming;
+mod companion;
 mod exchange;
 mod panel;
 mod remote;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod swap;
+
+pub(crate) use companion::snapshot;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -396,6 +399,7 @@ impl WindowController {
 
     /// A document's dot changed: the workspaces panels of the group follow when the workspace's state did.
     pub(in crate::window) fn status_may_have_changed(&self) {
+        crate::companion::changed(self.context());
         let status = self.workspace_status();
         if self.ivars().workspace.status.replace(status) != status {
             refresh(self);

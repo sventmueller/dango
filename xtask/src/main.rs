@@ -10,6 +10,7 @@ mod bundle;
 mod cask;
 mod ci;
 mod claude_latest;
+mod companion;
 mod compare;
 mod coverage;
 mod deploy;
@@ -20,6 +21,7 @@ mod displays;
 mod focus;
 mod fuzz;
 mod ghostty_vt;
+mod icloud;
 mod icon;
 mod integration;
 mod licenses;
@@ -59,8 +61,10 @@ pub(crate) const PACKAGE: &str = "ide-app";
 pub(crate) const PROGRAM: &str = "ide";
 
 pub(crate) const USAGE: &str = "usage: cargo xtask <task>
-  bundle [--release] [--selftest]  build and sign target/<profile>/<name>.app without changing the version
-  run [--release]                  bundle, then open the app
+  bundle [--release] [--selftest] [--icloud]
+                                   build and sign target/<profile>/<name>.app without changing the version; --icloud
+                                   signs the debug app with the team's development certificate and profile for CloudKit
+  run [--release] [--icloud]       bundle, then open the app
   selftest [<scenario>…|--offline] [--except <scenario>]…
                                    bundle the release with the selftest built in (and dictation for its scenario), then
                                    run each scenario (probe if none, every one without network, account or person with
@@ -85,6 +89,11 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    stapled, into dist/; the version unchanged
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
+  companion [--screenshot] [--show] [--open <workspace>[/<session>]]
+                                   build the iPhone companion app for the simulator into target/companion/, install
+                                   and start it on a booted iPhone simulator (booting one if none is); --screenshot
+                                   saves its screen to target/companion/screen.png, --show opens the Simulator window,
+                                   --open starts on a workspace's sessions or on one session
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the
                                    app relies on without a sign-in; --signed-in adds a short turn with haiku (R7)
   fuzz [<target>…|properties]      run the crates' fuzz targets (all if none) for FUZZ_SECONDS each, 60 by default, with
@@ -173,14 +182,14 @@ fn task(args: &[String]) -> Result<(), String> {
     let (task, rest) = args.split_first().ok_or(USAGE)?;
     match task.as_str() {
         "bundle" => {
-            let [release, selftest] = flags(rest, ["--release", "--selftest"])?;
-            let app = bundle(Build::of(release, selftest))?;
+            let [release, selftest, cloud] = flags(rest, ["--release", "--selftest", "--icloud"])?;
+            let app = icloud_or(release, selftest, cloud)?;
             println!("{}", app.display());
             Ok(())
         }
         "run" => {
-            let [release] = flags(rest, ["--release"])?;
-            let app = bundle(Build::of(release, false))?;
+            let [release, cloud] = flags(rest, ["--release", "--icloud"])?;
+            let app = icloud_or(release, false, cloud)?;
             println!("{}", app.display());
             run(Command::new("open").arg("-n").arg(&app))
         }
@@ -204,6 +213,7 @@ fn task(args: &[String]) -> Result<(), String> {
             perf::accept()
         }
         "integration" => integration::integration(rest),
+        "companion" => companion::companion(rest),
         "claude-latest" => claude_latest::claude_latest(rest),
         "compare" => compare::compare(rest).map_err(|e| {
             if e.starts_with("unknown argument") {
@@ -260,6 +270,15 @@ fn task(args: &[String]) -> Result<(), String> {
         "seed" => seed::seed(rest),
         "remote-testbed" => remote_testbed::remote_testbed(rest),
         _ => Err(USAGE.into()),
+    }
+}
+
+/// The bundle of `bundle` and `run`: the debug app signed for iCloud with `--icloud`, else the usual one.
+fn icloud_or(release: bool, selftest: bool, cloud: bool) -> Result<PathBuf, String> {
+    match (cloud, release || selftest) {
+        (true, true) => Err(format!("--icloud signs only the debug app\n{USAGE}")),
+        (true, false) => icloud::bundle(),
+        (false, _) => bundle(Build::of(release, selftest)),
     }
 }
 

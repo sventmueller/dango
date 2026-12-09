@@ -506,6 +506,11 @@ impl AgentTab {
         self.state.borrow().thread().clone()
     }
 
+    /// The window tab that shows it, once it has one.
+    pub fn tab(&self) -> Option<TabId> {
+        self.tab_id.get()
+    }
+
     /// The running Claude session, if there is one.
     pub(crate) fn session(&self) -> Option<Handle> {
         self.state.borrow().source().session().filter(|s| !s.is_ended())

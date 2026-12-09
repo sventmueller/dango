@@ -79,7 +79,11 @@ pub(crate) fn is_quitting(cx: &AppContext) -> bool {
 /// The windows or their tabs changed; the record follows a moment later.
 pub(crate) fn changed() {
     let cx = app();
-    if cx.session().quitting.get() || cx.session().write_pending.replace(true) {
+    if cx.session().quitting.get() {
+        return;
+    }
+    crate::companion::changed(&cx);
+    if cx.session().write_pending.replace(true) {
         return;
     }
     main_after(SETTLE, || {

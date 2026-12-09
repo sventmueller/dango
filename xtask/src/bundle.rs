@@ -390,7 +390,7 @@ pub(crate) fn bundle(build: Build) -> Result<PathBuf, String> {
 
 /// Registers the bundle with Launch Services anew. A bundle rebuilt at the same path otherwise keeps the record of an
 /// earlier build, and the About panel then shows the generic app icon instead of the app's own.
-fn register(app: &Path) -> Result<(), String> {
+pub(crate) fn register(app: &Path) -> Result<(), String> {
     run(Command::new(LSREGISTER).arg("-f").arg(app))
 }
 
