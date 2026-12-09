@@ -23,7 +23,6 @@
 "Alles auswählen" = "Select All";
 "Alles erlauben" = "Allow Everything";
 "Allgemein" = "General";
-"Am Ende der Cursorzeile zeigen" = "Show at the end of the cursor’s line";
 "Anbieter" = "Provider";
 "Anbieter und Endpunkte" = "Providers and Endpoints";
 "Als Dokument öffnen" = "Open as Document";
@@ -135,7 +134,6 @@
 "Im Browser-Tab öffnen" = "Open in Browser Tab";
 "Ignorieren" = "Ignore";
 "Im Dock ablegen" = "Minimize";
-"Im Editor zeigen" = "Show in editor";
 "Im Graph zeigen" = "Show in Graph";
 "In Vorbereitung" = "Coming soon";
 "Inlay-Hinweise" = "Inlay Hints";
@@ -246,9 +244,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox off; when on: {}";
 "Schließen" = "Close";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Writing only inside the project; reading anywhere and the network stay open";
-"Schriftgröße in Editor und Terminal:" = "Editor and terminal font size:";
-"Schriftgröße im AI-Tab:" = "AI tab font size:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Sidebar and tab font size:";
 "Seite des Browser-Tabs" = "Page of the browser tab";
 "Seitenleiste ein-/ausblenden" = "Toggle Sidebar";
 "Seitenleisten-Auswahl" = "Sidebar selector";
@@ -256,7 +251,6 @@
 "Sicherungspunkt wird angelegt …" = "Creating a checkpoint…";
 "Sprachserver" = "Language server";
 "Standard" = "Default";
-"Start:" = "Startup:";
 "Symbolleiste ausblenden" = "Hide Toolbar";
 "Tab schließen" = "Close Tab";
 "Terminal leeren" = "Clear Terminal";
@@ -875,7 +869,6 @@
 "… {} weitere Zeilen" = "… {} more lines";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc to focus or leave";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "A single click opens a file in a preview tab";
-"Tabs:" = "Tabs:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Preview: the next file you open with a single click replaces this tab. A double click keeps it.";
 
 /* Project search */
@@ -906,7 +899,6 @@
 
 /* Language servers */
 "Beim Sichern formatieren" = "Format when saving";
-"Code:" = "Code:";
 "Der Sprachserver nennt nichts umzubenennen." = "The language server names nothing to rename.";
 "Der neue Name gilt in allen Dateien des Ordners." = "The new name applies in every file of the folder.";
 "Dokument formatieren" = "Format Document";
@@ -1268,7 +1260,6 @@
 "Link einfügen" = "Insert Link";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Open the Markdown preview beside the editor automatically";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Numbered List";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1315,7 +1306,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control is interrupted: {}";
 "Link kopieren" = "Copy Link";
 "Remote Control beenden" = "Turn Off Remote Control";
-"Dateien:" = "Files:";
 "Ignorierte und versteckte Dateien anzeigen" = "Show ignored and hidden files";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "The file tree also lists, dimmed, what .gitignore excludes or macOS hides.";
 "Alle Jobs neu starten" = "Re-run All Jobs";
@@ -2585,7 +2575,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Show Previous Workspace";
 "Arbeitsbereiche in der Seitenleiste" = "Workspaces in the sidebar";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Several folders in one window, switched in the sidebar. When off, each folder opens in a window of its own.";
-"Fenster:" = "Windows:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Forget everything the agent remembered?";
 "Apps" = "Apps";
 "Apps und Konnektoren des Kontos" = "The account’s apps and connectors";
@@ -2931,3 +2920,7 @@
 "ChatGPT-Abo anmelden …" = "Sign In to a ChatGPT Subscription…";
 "Name des ChatGPT-Abos" = "Name of the ChatGPT Subscription";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "The key from platform.openai.com stays in this Mac's keychain, and Codex gets a copy in this account's folder.";
+"Schriftgrößen" = "Font Sizes";
+"Editor und Terminal" = "Editor and terminal";
+"Seitenleiste und Tabs" = "Sidebar and tabs";
+"AI-Tab" = "AI tab";

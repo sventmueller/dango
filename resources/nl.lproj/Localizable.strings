@@ -22,7 +22,6 @@
 "Alles auswählen" = "Selecteer alles";
 "Alles erlauben" = "Sta alles toe";
 "Allgemein" = "Algemeen";
-"Am Ende der Cursorzeile zeigen" = "Toon aan het einde van de regel van de cursor";
 "Anbieter" = "Aanbieder";
 "Anbieter und Endpunkte" = "Aanbieders en endpoints";
 "Als Dokument öffnen" = "Open als document";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Negeer";
 "Im Browser-Tab öffnen" = "Open in browsertabblad";
 "Im Dock ablegen" = "Minimaliseer";
-"Im Editor zeigen" = "Toon in editor";
 "Im Graph zeigen" = "Toon in graaf";
 "In Vorbereitung" = "Binnenkort beschikbaar";
 "Inlay-Hinweise" = "Inlay-hints";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox uit; ingeschakeld geldt: {}";
 "Schließen" = "Sluit";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Schrijven alleen binnen het project; overal lezen en het netwerk blijven open";
-"Schriftgröße in Editor und Terminal:" = "Lettergrootte in editor en terminal:";
-"Schriftgröße im AI-Tab:" = "Lettergrootte in AI-tabblad:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Lettergrootte in navigatiekolom en tabbladen:";
 "Seite des Browser-Tabs" = "Pagina van het browsertabblad";
 "Seitenleiste ein-/ausblenden" = "Toon/verberg navigatiekolom";
 "Seitenleisten-Auswahl" = "Keuze voor navigatiekolom";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Herstelpunt aanmaken…";
 "Sprachserver" = "Taalserver";
 "Standard" = "Standaard";
-"Start:" = "Starten:";
 "Symbolleiste ausblenden" = "Verberg knoppenbalk";
 "Tab schließen" = "Sluit tabblad";
 "Terminal leeren" = "Wis terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… nog {} regels";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc om te focussen of te verlaten";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Eén klik op een bestand opent het in een voorvertoningstabblad";
-"Tabs:" = "Tabbladen:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Voorvertoning: het volgende bestand dat je met één klik opent, vervangt dit tabblad. Een dubbelklik behoudt het.";
 "Im Projekt suchen …" = "Zoek in project…";
 "Im Projekt suchen" = "Zoek in project";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} resultaten, in {}";
 "Zeile {}: {}" = "Regel {}: {}";
 "Beim Sichern formatieren" = "Formatteer bij bewaren";
-"Code:" = "Code:";
 "Der Sprachserver nennt nichts umzubenennen." = "De taalserver noemt niets om een andere naam te geven.";
 "Der neue Name gilt in allen Dateien des Ordners." = "De nieuwe naam geldt in alle bestanden van de map.";
 "Dokument formatieren" = "Formatteer document";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Link invoegen";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Open de Markdown-voorvertoning automatisch ernaast";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Genummerde lijst";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control is onderbroken: {}";
 "Link kopieren" = "Kopieer link";
 "Remote Control beenden" = "Zet Remote Control uit";
-"Dateien:" = "Bestanden:";
 "Ignorierte und versteckte Dateien anzeigen" = "Toon genegeerde en verborgen bestanden";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "De bestandsstructuur toont ook, gedimd, wat .gitignore uitsluit of macOS verbergt.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Toon vorige werkruimte";
 "Arbeitsbereiche in der Seitenleiste" = "Werkruimtes in de navigatiekolom";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Meerdere mappen in één venster, waartussen je wisselt via de navigatiekolom. Als dit uit staat, opent elke map in een eigen venster.";
-"Fenster:" = "Vensters:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Alles vergeten wat de agent heeft onthouden?";
 "Apps" = "Apps";
 "Apps und Konnektoren des Kontos" = "Apps en connectors van het account";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Log in met ChatGPT-abonnement…";
 "Name des ChatGPT-Abos" = "Naam van het ChatGPT-abonnement";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "De sleutel van platform.openai.com blijft in de sleutelhanger van deze Mac, en Codex krijgt een kopie in de map van dit account.";
+"Schriftgrößen" = "Lettergroottes";
+"Editor und Terminal" = "Editor en terminal";
+"Seitenleiste und Tabs" = "Navigatiekolom en tabbladen";
+"AI-Tab" = "AI-tabblad";

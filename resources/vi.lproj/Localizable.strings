@@ -22,7 +22,6 @@
 "Alles auswählen" = "Chọn Tất cả";
 "Alles erlauben" = "Cho phép mọi thứ";
 "Allgemein" = "Cài đặt chung";
-"Am Ende der Cursorzeile zeigen" = "Hiển thị ở cuối dòng có con trỏ";
 "Anbieter" = "Nhà cung cấp";
 "Anbieter und Endpunkte" = "Nhà cung cấp và điểm cuối";
 "Als Dokument öffnen" = "Mở dưới dạng tài liệu";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Bỏ qua";
 "Im Browser-Tab öffnen" = "Mở trong tab trình duyệt";
 "Im Dock ablegen" = "Thu nhỏ";
-"Im Editor zeigen" = "Hiển thị trong trình soạn thảo";
 "Im Graph zeigen" = "Hiển thị trong đồ thị";
 "In Vorbereitung" = "Sắp ra mắt";
 "Inlay-Hinweise" = "Gợi ý nội tuyến";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox tắt; khi bật: {}";
 "Schließen" = "Đóng";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Chỉ ghi trong dự án; đọc ở mọi nơi và mạng vẫn mở";
-"Schriftgröße in Editor und Terminal:" = "Cỡ chữ trong trình soạn thảo và Terminal:";
-"Schriftgröße im AI-Tab:" = "Cỡ chữ trong tab AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Cỡ chữ trong thanh bên và tab:";
 "Seite des Browser-Tabs" = "Trang của tab trình duyệt";
 "Seitenleiste ein-/ausblenden" = "Hiển thị/Ẩn Thanh bên";
 "Seitenleisten-Auswahl" = "Bộ chọn thanh bên";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Đang tạo điểm kiểm tra…";
 "Sprachserver" = "Máy chủ ngôn ngữ";
 "Standard" = "Mặc định";
-"Start:" = "Khởi động:";
 "Symbolleiste ausblenden" = "Ẩn thanh công cụ";
 "Tab schließen" = "Đóng Tab";
 "Terminal leeren" = "Xóa nội dung terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} dòng nữa";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc để đặt tiêu điểm hoặc rời khỏi";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Bấm một lần vào tệp sẽ mở tệp trong tab xem trước";
-"Tabs:" = "Tab:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Xem trước: tệp tiếp theo bạn mở bằng một lần bấm sẽ thay thế tab này. Bấm đúp để giữ tab.";
 "Im Projekt suchen …" = "Tìm trong dự án…";
 "Im Projekt suchen" = "Tìm trong dự án";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} kết quả, trong {}";
 "Zeile {}: {}" = "Dòng {}: {}";
 "Beim Sichern formatieren" = "Định dạng khi lưu";
-"Code:" = "Mã:";
 "Der Sprachserver nennt nichts umzubenennen." = "Máy chủ ngôn ngữ không nêu gì để đổi tên.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Tên mới được áp dụng trong mọi tệp của thư mục.";
 "Dokument formatieren" = "Định dạng tài liệu";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Chèn liên kết";
 "Link …" = "Liên kết…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Tự động mở bản xem trước Markdown ở bên cạnh";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Danh sách Đánh số";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control bị gián đoạn: {}";
 "Link kopieren" = "Sao chép liên kết";
 "Remote Control beenden" = "Tắt Remote Control";
-"Dateien:" = "Tệp:";
 "Ignorierte und versteckte Dateien anzeigen" = "Hiển thị tệp bị bỏ qua và tệp ẩn";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Cây tệp cũng hiển thị mờ những gì .gitignore loại trừ hoặc macOS ẩn đi.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Hiển thị không gian làm việc trước";
 "Arbeitsbereiche in der Seitenleiste" = "Không gian làm việc trong thanh bên";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Nhiều thư mục trong một cửa sổ, chuyển đổi trong thanh bên. Khi tắt, mỗi thư mục mở trong cửa sổ riêng.";
-"Fenster:" = "Cửa sổ:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Quên mọi thứ tác nhân đã ghi nhớ?";
 "Apps" = "Ứng dụng";
 "Apps und Konnektoren des Kontos" = "Ứng dụng và trình kết nối của tài khoản";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Đăng nhập bằng gói đăng ký ChatGPT…";
 "Name des ChatGPT-Abos" = "Tên gói đăng ký ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Khóa từ platform.openai.com vẫn nằm trong Chuỗi khóa của máy Mac này, và Codex nhận một bản sao trong thư mục của tài khoản này.";
+"Schriftgrößen" = "Cỡ chữ";
+"Editor und Terminal" = "Trình soạn thảo và Terminal";
+"Seitenleiste und Tabs" = "Thanh bên và tab";
+"AI-Tab" = "Tab AI";

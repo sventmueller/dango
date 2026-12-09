@@ -22,7 +22,6 @@
 "Alles auswählen" = "Markera allt";
 "Alles erlauben" = "Tillåt allt";
 "Allgemein" = "Allmänt";
-"Am Ende der Cursorzeile zeigen" = "Visa i slutet av markörens rad";
 "Anbieter" = "Leverantör";
 "Anbieter und Endpunkte" = "Leverantörer och slutpunkter";
 "Als Dokument öffnen" = "Öppna som dokument";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorera";
 "Im Browser-Tab öffnen" = "Öppna i webbläsarflik";
 "Im Dock ablegen" = "Minimera";
-"Im Editor zeigen" = "Visa i redigeraren";
 "Im Graph zeigen" = "Visa i graf";
 "In Vorbereitung" = "Kommer snart";
 "Inlay-Hinweise" = "Infällda tips";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandlåda av; när den är på gäller: {}";
 "Schließen" = "Stäng";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Skrivning bara i projektet; läsning överallt och nätverket förblir öppna";
-"Schriftgröße in Editor und Terminal:" = "Teckenstorlek i redigerare och terminal:";
-"Schriftgröße im AI-Tab:" = "Teckenstorlek i AI-fliken:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Teckenstorlek i sidofält och flikar:";
 "Seite des Browser-Tabs" = "Sida i webbläsarfliken";
 "Seitenleiste ein-/ausblenden" = "Visa/göm sidofältet";
 "Seitenleisten-Auswahl" = "Sidofältsväljare";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Skapar kontrollpunkt…";
 "Sprachserver" = "Språkserver";
 "Standard" = "Förval";
-"Start:" = "Vid start:";
 "Symbolleiste ausblenden" = "Göm verktygsfältet";
 "Tab schließen" = "Stäng flik";
 "Terminal leeren" = "Rensa terminalen";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} rader till";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc för att fokusera eller lämna";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Ett klick på en fil öppnar den i en förhandsvisningsflik";
-"Tabs:" = "Flikar:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Förhandsvisning: nästa fil som du öppnar med ett klick ersätter den här fliken. Ett dubbelklick behåller den.";
 "Im Projekt suchen …" = "Sök i projektet…";
 "Im Projekt suchen" = "Sök i projektet";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} träffar, i {}";
 "Zeile {}: {}" = "Rad {}: {}";
 "Beim Sichern formatieren" = "Formatera när du sparar";
-"Code:" = "Kod:";
 "Der Sprachserver nennt nichts umzubenennen." = "Språkservern anger inget att byta namn på.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Det nya namnet gäller i alla filer i mappen.";
 "Dokument formatieren" = "Formatera dokument";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Infoga länk";
 "Link …" = "Länka…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Öppna Markdown-förhandsvisningen bredvid automatiskt";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Numrerad lista";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control är avbrutet: {}";
 "Link kopieren" = "Kopiera länk";
 "Remote Control beenden" = "Stäng av Remote Control";
-"Dateien:" = "Filer:";
 "Ignorierte und versteckte Dateien anzeigen" = "Visa ignorerade och dolda filer";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Filträdet visar också, nedtonat, det som .gitignore utesluter eller macOS döljer.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Visa föregående arbetsyta";
 "Arbeitsbereiche in der Seitenleiste" = "Arbetsytor i sidofältet";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Flera mappar i ett fönster, som du växlar mellan i sidofältet. När det är avstängt öppnas varje mapp i ett eget fönster.";
-"Fenster:" = "Fönster:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Vill du glömma allt som agenten har kommit ihåg?";
 "Apps" = "Appar";
 "Apps und Konnektoren des Kontos" = "Kontots appar och kopplingar";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Logga in med ChatGPT-abonnemang…";
 "Name des ChatGPT-Abos" = "Namn på ChatGPT-abonnemanget";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Nyckeln från platform.openai.com stannar i den här Macens nyckelring, och Codex får en kopia i det här kontots mapp.";
+"Schriftgrößen" = "Teckenstorlekar";
+"Editor und Terminal" = "Redigerare och terminal";
+"Seitenleiste und Tabs" = "Sidofält och flikar";
+"AI-Tab" = "AI-fliken";

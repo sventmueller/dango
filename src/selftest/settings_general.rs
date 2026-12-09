@@ -1,17 +1,14 @@
 //! The `settings-general` scenario: a damaged settings file is named on the General tab and left alone; each switch,
 //! the font size's stepper and the search engine's menu on that tab store what they show at once, as do the switches
-//! of the Terminal tab; the Agents tab lists the agents again when they change while it is open, in a window as large
-//! as the list; a change of the CI settings from elsewhere reaches the open window; the own agent keeps and forgets
+//! of the Terminal tab; the Agents tab lists the agents again when they change while it is open, in a page as tall as
+//! the list; a change of the CI settings from elsewhere reaches the open window; the own agent keeps and forgets
 //! its rules, endpoints and keys and starts on the service that has a key.
 
 use ide_core::settings::{Key, SearchEngine, Settings, keys};
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
-use objc2_app_kit::{
-    NSApplication, NSButton, NSControl, NSControlStateValueOn, NSPopUpButton, NSStepper, NSTabViewController,
-    NSTextField, NSView,
-};
+use objc2_app_kit::{NSApplication, NSButton, NSControl, NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
 
 use super::helpers::wait_until;
 use super::{check, finish, give_up};
@@ -49,15 +46,8 @@ fn damaged(before: Option<Vec<u8>>) {
             splat_i18n::t("Die Datei ist beschädigt und bleibt unverändert, bis du sie reparierst."),
         ],
     );
-    if let Some(button) = general_view()
-        .and_then(|view| control_for(&view, sel!(ideToggleReopen:)))
-        .and_then(|c| c.downcast::<NSButton>().ok())
-    {
-        button.setState(if button.state() == NSControlStateValueOn {
-            0
-        } else {
-            NSControlStateValueOn
-        });
+    if let Some(button) = general_view().and_then(|view| control_for(&view, sel!(ideToggleReopen:))) {
+        set_on(&button, !is_on(&button));
         act(&button);
     }
     let kept = std::fs::read_to_string(&file).unwrap_or_default();
@@ -84,7 +74,7 @@ fn general_view() -> Option<Retained<NSView>> {
 /// The view of the settings window's tab at `index`.
 fn tab_view(index: isize) -> Option<Retained<NSView>> {
     let window = ide_ui_settings::selftest::window()?;
-    let tabs = window.contentViewController()?.downcast::<NSTabViewController>().ok()?;
+    let tabs = ide_ui_settings::selftest::tabs()?;
     let mtm = window.mtm();
     tabs.tabViewItems()
         .iter()
@@ -108,6 +98,25 @@ fn control_for(view: &NSView, action: Sel) -> Option<Retained<NSControl>> {
     found.into_iter().find(|control| control.action() == Some(action))
 }
 
+/// Whether `control`, a switch or a checkbox, is on.
+fn is_on(control: &NSControl) -> bool {
+    match control.downcast_ref::<NSSwitch>() {
+        Some(switch) => switch.state() != 0,
+        None => control
+            .downcast_ref::<NSButton>()
+            .is_some_and(|button| button.state() != 0),
+    }
+}
+
+/// Turns `control`, a switch or a checkbox, on or off as a click would.
+fn set_on(control: &NSControl, on: bool) {
+    if let Some(switch) = control.downcast_ref::<NSSwitch>() {
+        switch.setState(isize::from(on));
+    } else if let Some(button) = control.downcast_ref::<NSButton>() {
+        button.setState(isize::from(on));
+    }
+}
+
 /// Sends `control`'s action as a click on it does.
 fn act(control: &NSControl) {
     let app = NSApplication::sharedApplication(control.mtm());
@@ -129,17 +138,10 @@ fn workspaces_switch(view: &NSView) {
     let Some(control) = control_for(view, sel!(ideToggleWorkspaces:)) else {
         return check("the General tab has the switch of workspaces", false, "");
     };
-    let button = control.downcast_ref::<NSButton>();
-    let shown_on = button.is_some_and(|b| b.state() == objc2_app_kit::NSControlStateValueOn);
+    let shown_on = is_on(&control);
     let mut steps = Vec::new();
     for on in [false, true] {
-        if let Some(button) = button {
-            button.setState(if on {
-                objc2_app_kit::NSControlStateValueOn
-            } else {
-                objc2_app_kit::NSControlStateValueOff
-            });
-        }
+        set_on(&control, on);
         act(&control);
         steps.push(hidden() != on);
     }
@@ -196,18 +198,14 @@ fn general() {
 fn stored_as_shown<'a>(view: &NSView, switches: impl IntoIterator<Item = (Sel, Key<bool>, &'a str)>) -> Vec<String> {
     let mut wrong = Vec::new();
     for (action, key, name) in switches {
-        let Some(button) = control_for(view, action).and_then(|c| c.downcast::<NSButton>().ok()) else {
+        let Some(button) = control_for(view, action) else {
             wrong.push(format!("{name}: no switch"));
             continue;
         };
         for _ in 0..2 {
-            button.setState(if button.state() == NSControlStateValueOn {
-                0
-            } else {
-                NSControlStateValueOn
-            });
+            set_on(&button, !is_on(&button));
             act(&button);
-            let shown = button.state() == NSControlStateValueOn;
+            let shown = is_on(&button);
             let stored = Settings::load_user().get(&key);
             if stored != shown {
                 wrong.push(format!("{name}: shows {shown}, stored {stored}"));
@@ -264,24 +262,28 @@ fn collect_labels(view: &NSView, out: &mut Vec<String>) {
     }
 }
 
-/// Whether the settings window's content is as large as the page in front asks.
+/// Whether the page in front scrolls through all of its content: its scroll view's document is as tall as the page
+/// asks and no wider than the scroll view.
 fn fits() -> (bool, String) {
     let Some(window) = ide_ui_settings::selftest::window() else {
         return (false, "no window".into());
     };
-    let page = window
-        .contentViewController()
-        .and_then(|c| c.downcast::<NSTabViewController>().ok())
+    let scroll = ide_ui_settings::selftest::tabs()
         .and_then(|tabs| {
             let index = usize::try_from(tabs.selectedTabViewItemIndex()).ok()?;
             tabs.tabViewItems().iter().nth(index)?.viewController(window.mtm())
-        });
-    let (Some(page), Some(content)) = (page, window.contentView()) else {
+        })
+        .and_then(|page| page.view().downcast::<objc2_app_kit::NSScrollView>().ok());
+    let Some(scroll) = scroll else {
         return (false, "no page".into());
     };
-    let (want, have) = (page.view().fittingSize(), content.frame().size);
-    let same = (want.width - have.width).abs() < 1.0 && (want.height - have.height).abs() < 1.0;
-    (same, format!("page {want:?}, window {have:?}"))
+    let Some(document) = scroll.documentView() else {
+        return (false, "no document".into());
+    };
+    let want = document.subviews().firstObject().map(|page| page.fittingSize());
+    let (have, room) = (document.frame().size, scroll.contentView().frame().size);
+    let same = want.is_some_and(|want| (want.height - have.height).abs() < 1.0 && want.width <= room.width + 0.5);
+    (same, format!("page {want:?}, document {have:?}, room {room:?}"))
 }
 
 fn agents() {
@@ -292,7 +294,7 @@ fn agents() {
     wait_until(listed, |_| {
         let (same, detail) = fits();
         check(
-            "the agents changing while their tab is open list them again, in a window as large as the list",
+            "the agents changing while their tab is open list them again, on a page as tall as the list",
             same && !ide_ui_settings::selftest::agents_lines().is_empty(),
             detail,
         );

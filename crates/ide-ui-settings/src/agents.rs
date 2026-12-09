@@ -30,7 +30,7 @@ use crate::State;
 use ide_ui_agent::AcpAgent;
 use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, pin_inset, set_action};
 
-use super::form::{self, MARGIN, WIDTH};
+use super::form::{self, WIDTH};
 use crate::model::agents::{missing, offer};
 mod accounts;
 #[cfg(feature = "selftest")]
@@ -40,9 +40,6 @@ pub use selftest_probe::*;
 
 /// The width at which a registry entry's description wraps.
 const DESCRIPTION_WIDTH: f64 = 460.0;
-
-/// The tallest the groups get before they scroll.
-const MAX_HEIGHT: f64 = 560.0;
 
 /// The room inside a group's line, at its sides and above and below it.
 const PADDING: f64 = 12.0;
@@ -420,8 +417,8 @@ impl AgentsSettings {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The tab: what it is about, the agents in a group, the registry in another; as tall as they are, scrolling only
-    /// past `MAX_HEIGHT`.
+    /// The tab: what it is about, the agents in a group, the registry in another, the accounts and Claude's stored
+    /// rules.
     pub(crate) fn view(&self, state: &State) -> Retained<NSView> {
         let mtm = self.mtm();
         let agents = self.ivars().agents.get_or_init(|| group_lines(mtm));
@@ -438,26 +435,14 @@ impl AgentsSettings {
         ];
         let groups: Vec<Retained<NSView>> = [agents, register]
             .into_iter()
-            .map(|lines| {
-                let group = ide_ui_agent::framed(
-                    mtm,
-                    lines,
-                    &NSColor::separatorColor(),
-                    Some(&NSColor::quaternarySystemFillColor()),
-                    8.0,
-                    ide_ui_agent::insets(0.0, 0.0, 0.0, 0.0),
-                );
-                group.widthAnchor().constraintEqualToConstant(WIDTH).setActive(true);
-                group.into_super()
-            })
+            .map(|lines| form::boxed(mtm, lines).into_super())
             .collect();
         views.extend(groups.iter().cloned());
         views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
         let content = form::stack(mtm, &views);
         content.setCustomSpacing_afterView(ide_ui_common::style::space::XL, &groups[0]);
-        content.setEdgeInsets(ide_ui_agent::insets(MARGIN, MARGIN, MARGIN, MARGIN));
-        scrolling(mtm, &content)
+        form::page(mtm, &content)
     }
 
     /// Shows every agent's state again, as it is now.
@@ -608,51 +593,6 @@ fn fill(group: &NSStackView, lines: &[Retained<NSView>]) {
         }
         group.addArrangedSubview(line);
     }
-}
-
-/// `content` in a scroll view that is as tall as it, up to `MAX_HEIGHT`.
-fn scrolling(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> {
-    let document = ide_ui_common::util::flipped(mtm);
-    document.addSubview(content);
-    content.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let scroll = NSScrollView::new(mtm);
-    scroll.setHasVerticalScroller(true);
-    scroll.setAutohidesScrollers(true);
-    scroll.setDrawsBackground(false);
-    scroll.setDocumentView(Some(&document));
-    document.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let root = NSView::new(mtm);
-    root.addSubview(&scroll);
-    scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let fit = scroll.heightAnchor().constraintEqualToAnchor(&document.heightAnchor());
-    // Below the labels' compression resistance (750), so a tab taller than `MAX_HEIGHT` scrolls instead of squeezing.
-    fit.setPriority(700.0);
-    let mut pins = vec![
-        scroll.topAnchor().constraintEqualToAnchor(&root.topAnchor()),
-        scroll.leadingAnchor().constraintEqualToAnchor(&root.leadingAnchor()),
-        scroll.trailingAnchor().constraintEqualToAnchor(&root.trailingAnchor()),
-        scroll.bottomAnchor().constraintEqualToAnchor(&root.bottomAnchor()),
-        scroll.widthAnchor().constraintEqualToConstant(WIDTH + 2.0 * MARGIN),
-    ];
-    // The tab view sets the root's frame, which these give way to instead of clashing with it.
-    for pin in &mut pins {
-        pin.setPriority(999.0);
-    }
-    for constraint in pins.iter().chain([
-        &fit,
-        &scroll.heightAnchor().constraintLessThanOrEqualToConstant(MAX_HEIGHT),
-        &content.topAnchor().constraintEqualToAnchor(&document.topAnchor()),
-        &content
-            .leadingAnchor()
-            .constraintEqualToAnchor(&document.leadingAnchor()),
-        &content.bottomAnchor().constraintEqualToAnchor(&document.bottomAnchor()),
-        &document
-            .widthAnchor()
-            .constraintEqualToAnchor(&scroll.contentView().widthAnchor()),
-    ]) {
-        constraint.setActive(true);
-    }
-    root
 }
 
 /// What a registry entry offers this Mac, as the registry window says it.

@@ -22,7 +22,6 @@
 "Alles auswählen" = "全选";
 "Alles erlauben" = "全部允许";
 "Allgemein" = "通用";
-"Am Ende der Cursorzeile zeigen" = "在光标所在行的末尾显示";
 "Anbieter" = "提供商";
 "Anbieter und Endpunkte" = "提供商和端点";
 "Als Dokument öffnen" = "作为文稿打开";
@@ -133,7 +132,6 @@
 "Ignorieren" = "忽略";
 "Im Browser-Tab öffnen" = "在浏览器标签页中打开";
 "Im Dock ablegen" = "最小化";
-"Im Editor zeigen" = "在编辑器中显示";
 "Im Graph zeigen" = "在图中显示";
 "In Vorbereitung" = "即将推出";
 "Inlay-Hinweise" = "内嵌提示";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "沙盒已关闭；开启后：{}";
 "Schließen" = "关闭";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "仅能在项目内写入；读取任意位置和网络访问不受限";
-"Schriftgröße in Editor und Terminal:" = "编辑器和终端字体大小：";
-"Schriftgröße im AI-Tab:" = "AI 标签页字体大小：";
-"Schriftgröße in Seitenleiste und Tabs:" = "边栏和标签页字体大小：";
 "Seite des Browser-Tabs" = "浏览器标签页的页面";
 "Seitenleiste ein-/ausblenden" = "显示/隐藏边栏";
 "Seitenleisten-Auswahl" = "边栏选择器";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "正在创建检查点…";
 "Sprachserver" = "语言服务器";
 "Standard" = "默认";
-"Start:" = "启动：";
 "Symbolleiste ausblenden" = "隐藏工具栏";
 "Tab schließen" = "关闭标签页";
 "Terminal leeren" = "清空终端";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… 还有 {} 行";
 "⌘Esc zum Fokussieren oder Verlassen" = "按 ⌘Esc 聚焦或离开";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "点按文件会在预览标签页中打开它";
-"Tabs:" = "标签页：";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "预览：你下一次通过点按打开的文件将替换此标签页。连按两下可保留它。";
 "Im Projekt suchen …" = "在项目中查找…";
 "Im Projekt suchen" = "在项目中搜索";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}，{} 个结果，位于 {}";
 "Zeile {}: {}" = "第 {} 行：{}";
 "Beim Sichern formatieren" = "保存时格式化";
-"Code:" = "代码：";
 "Der Sprachserver nennt nichts umzubenennen." = "语言服务器未指出可重新命名的内容。";
 "Der neue Name gilt in allen Dateien des Ordners." = "新名称将应用于此文件夹中的所有文件。";
 "Dokument formatieren" = "格式化文稿";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "插入链接";
 "Link …" = "链接…";
 "Markdown-Vorschau automatisch daneben öffnen" = "自动在旁边打开 Markdown 预览";
-"Markdown:" = "Markdown：";
 "Nummerierte Liste" = "编号列表";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control 已中断：{}";
 "Link kopieren" = "拷贝链接";
 "Remote Control beenden" = "关闭 Remote Control";
-"Dateien:" = "文件：";
 "Ignorierte und versteckte Dateien anzeigen" = "显示被忽略的文件和隐藏文件";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "文件树也会以浅色显示被 .gitignore 排除或被 macOS 隐藏的项目。";
 "{} ({})" = "{}（{}）";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "显示上一个工作区";
 "Arbeitsbereiche in der Seitenleiste" = "边栏中的工作区";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "一个窗口中的多个文件夹，在边栏中切换。关闭后，每个文件夹在各自的窗口中打开。";
-"Fenster:" = "窗口：";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "要忘记智能体记住的所有内容吗？";
 "Apps" = "App";
 "Apps und Konnektoren des Kontos" = "账户的 App 和连接器";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "使用 ChatGPT 订阅登录…";
 "Name des ChatGPT-Abos" = "ChatGPT 订阅名称";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "来自 platform.openai.com 的密钥会保留在这台 Mac 的钥匙串中，Codex 会在此账户的文件夹中获得一份副本。";
+"Schriftgrößen" = "字体大小";
+"Editor und Terminal" = "编辑器和终端";
+"Seitenleiste und Tabs" = "边栏和标签页";
+"AI-Tab" = "AI 标签页";

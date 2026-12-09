@@ -1,12 +1,12 @@
 //! The buttons under a list of the settings, as macOS draws them: AppKit's own add and remove pictures in small square
-//! buttons that join each other and the list's border.
+//! buttons that join each other, close under the list's box.
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2_app_kit::{
-    NSBezelStyle, NSButton, NSImage, NSImageNameAddTemplate, NSImageNameRemoveTemplate, NSScrollView, NSStackView,
-    NSTableView, NSUserInterfaceLayoutOrientation, NSView,
+    NSBezelStyle, NSButton, NSImage, NSImageNameAddTemplate, NSImageNameRemoveTemplate, NSStackView,
+    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
 };
 
 use ide_ui_common::constant;
@@ -14,8 +14,10 @@ use ide_ui_common::util::{fixed_size, ns, set_action};
 
 const WIDTH: f64 = 24.0;
 const HEIGHT: f64 = 22.0;
-/// How far the buttons reach into the list and into each other, so neighbouring borders draw as one line.
+/// How far the buttons reach into each other, so neighbouring borders draw as one line.
 const OVERLAP: f64 = -1.0;
+/// The room between a list and its buttons.
+const UNDER: f64 = 6.0;
 /// The room between the joined buttons and the ones after them.
 const APART: f64 = 8.0;
 
@@ -63,17 +65,13 @@ pub(crate) fn bar(mtm: MainThreadMarker, joined: &[&NSButton], rest: &[&NSView])
     row.into_super()
 }
 
-/// Lets every list in `stack` touch the row that follows it, its bar.
+/// Keeps the row that follows every list in `stack`, its bar, close to the list.
 pub(crate) fn attach(stack: &NSStackView) {
     let views = stack.arrangedSubviews();
     for (list, next) in views.iter().zip(views.iter().skip(1)) {
-        let is_list = list.downcast_ref::<NSScrollView>().is_some_and(|scroll| {
-            scroll
-                .documentView()
-                .is_some_and(|document| document.downcast_ref::<NSTableView>().is_some())
-        });
+        let is_list = list.identifier().is_some_and(|id| id.to_string() == crate::form::LIST);
         if is_list && next.downcast_ref::<NSStackView>().is_some() {
-            stack.setCustomSpacing_afterView(OVERLAP, &list);
+            stack.setCustomSpacing_afterView(UNDER, &list);
         }
     }
 }

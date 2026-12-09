@@ -22,7 +22,6 @@
 "Alles auswählen" = "Вибрати всі";
 "Alles erlauben" = "Дозволити все";
 "Allgemein" = "Загальні";
-"Am Ende der Cursorzeile zeigen" = "Показувати в кінці рядка з курсором";
 "Anbieter" = "Провайдер";
 "Anbieter und Endpunkte" = "Провайдери й кінцеві точки";
 "Als Dokument öffnen" = "Відкрити як документ";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ігнорувати";
 "Im Browser-Tab öffnen" = "Відкрити у вкладці браузера";
 "Im Dock ablegen" = "Згорнути";
-"Im Editor zeigen" = "Показувати в редакторі";
 "Im Graph zeigen" = "Показати в графі";
 "In Vorbereitung" = "Незабаром";
 "Inlay-Hinweise" = "Вбудовані підказки";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Пісочниця вимкнена; якщо ввімкнути: {}";
 "Schließen" = "Закрити";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "запис лише в межах проєкту; читання будь-де й мережа залишаються доступними";
-"Schriftgröße in Editor und Terminal:" = "Розмір шрифту в редакторі й терміналі:";
-"Schriftgröße im AI-Tab:" = "Розмір шрифту у вкладці ШІ:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Розмір шрифту в бічній панелі й вкладках:";
 "Seite des Browser-Tabs" = "Сторінка вкладки браузера";
 "Seitenleiste ein-/ausblenden" = "Показати/сховати бічну панель";
 "Seitenleisten-Auswahl" = "Вибір вмісту бічної панелі";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Створення контрольної точки…";
 "Sprachserver" = "Мовний сервер";
 "Standard" = "Типове";
-"Start:" = "Запуск:";
 "Symbolleiste ausblenden" = "Сховати панель інструментів";
 "Tab schließen" = "Закрити вкладку";
 "Terminal leeren" = "Очистити термінал";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… ще рядків: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc — фокус сюди або вихід";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Одне клацання відкриває файл у вкладці попереднього перегляду";
-"Tabs:" = "Вкладки:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Попередній перегляд: наступний файл, який ви відкриєте одним клацанням, замінить цю вкладку. Подвійне клацання залишає її.";
 "Im Projekt suchen …" = "Пошук у проєкті…";
 "Im Projekt suchen" = "Пошук у проєкті";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, результатів: {}, у {}";
 "Zeile {}: {}" = "Рядок {}: {}";
 "Beim Sichern formatieren" = "Форматувати під час збереження";
-"Code:" = "Код:";
 "Der Sprachserver nennt nichts umzubenennen." = "Мовний сервер не знаходить нічого для перейменування.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Нова назва діятиме в усіх файлах папки.";
 "Dokument formatieren" = "Форматувати документ";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Вставити посилання";
 "Link …" = "Посилання…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Автоматично відкривати попередній перегляд Markdown поруч";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Нумерований список";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control перервано: {}";
 "Link kopieren" = "Скопіювати посилання";
 "Remote Control beenden" = "Вимкнути Remote Control";
-"Dateien:" = "Файли:";
 "Ignorierte und versteckte Dateien anzeigen" = "Показувати ігноровані та приховані файли";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Дерево файлів також показує, приглушено, те, що виключає .gitignore або приховує macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Показати попередній робочий простір";
 "Arbeitsbereiche in der Seitenleiste" = "Робочі простори на бічній панелі";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Кілька папок в одному вікні, перемикання на бічній панелі. Якщо вимкнено, кожна папка відкривається в окремому вікні.";
-"Fenster:" = "Вікна:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Забути все, що запамʼятав агент?";
 "Apps" = "Програми";
 "Apps und Konnektoren des Kontos" = "Програми й конектори облікового запису";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Увійти з підпискою ChatGPT…";
 "Name des ChatGPT-Abos" = "Назва підписки ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Ключ із platform.openai.com залишається у вʼязці цього Mac, а Codex отримує його копію в папці цього облікового запису.";
+"Schriftgrößen" = "Розміри шрифту";
+"Editor und Terminal" = "Редактор і термінал";
+"Seitenleiste und Tabs" = "Бічна панель і вкладки";
+"AI-Tab" = "Вкладка ШІ";

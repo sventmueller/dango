@@ -2,6 +2,7 @@
 
 /// What the self-test reads from and does with the settings window; it finds the state through the host.
 pub mod selftest {
+    use objc2::Message;
     use objc2::rc::Retained;
     use objc2::{DefinedClass, MainThreadMarker};
     use objc2_app_kit::{NSPanel, NSWindow};
@@ -16,9 +17,9 @@ pub mod selftest {
     pub use crate::predict::{LocalShown, local_shown as prediction_local, shown as prediction_shown};
     pub use crate::servers::selftest as servers_selftest;
 
-    /// Where the language servers tab sits in the toolbar.
+    /// Where the language servers page sits in the sidebar.
     const SERVERS_TAB: isize = 6;
-    /// Where the Terminal tab sits in the toolbar.
+    /// Where the Terminal page sits in the sidebar.
     pub const TERMINAL_TAB: isize = 1;
     /// The tag above which the dictation tab's transcription menu counts the local models.
     #[cfg(feature = "dictation")]
@@ -27,6 +28,30 @@ pub mod selftest {
     /// The settings window, if it was opened.
     pub fn window() -> Option<Retained<NSWindow>> {
         crate::window(&host::host().state())
+    }
+
+    /// The controller that shows one page of the settings window at a time, once the window was built.
+    pub fn tabs() -> Option<Retained<objc2_app_kit::NSTabViewController>> {
+        let state = host::host().state();
+        let sidebar = state.settings_window.sidebar.borrow();
+        sidebar.as_ref().map(|sidebar| sidebar.tabs().retain())
+    }
+
+    /// The list of pages in the settings window's sidebar, once the window was built.
+    pub fn sidebar() -> Option<Retained<objc2_app_kit::NSTableView>> {
+        let state = host::host().state();
+        let sidebar = state.settings_window.sidebar.borrow();
+        sidebar
+            .as_ref()
+            .and_then(|sidebar| sidebar.table().map(|table| table.retain()))
+    }
+
+    /// Shows the page at `index` as a click on its row in the sidebar does.
+    pub fn select_page(index: isize) {
+        let state = host::host().state();
+        if let Some(sidebar) = state.settings_window.sidebar.borrow().as_ref() {
+            sidebar.select(index);
+        }
     }
 
     /// Brings the settings window to the front on its own agent's tab.

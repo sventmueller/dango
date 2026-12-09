@@ -20,8 +20,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSComboBox, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate,
-    NSPopUpButton, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
+    NSButton, NSColor, NSComboBox, NSControlTextEditingDelegate, NSPopUpButton, NSSwitch, NSTableColumn, NSTableView,
+    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSView,
 };
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
@@ -29,8 +29,8 @@ use splat_i18n::t;
 use super::form::{self, Row};
 use ide_ui_common::util::{guarded, ns, set_action};
 
-/// How tall the tab is; its content scrolls, since it is taller than many screens.
-const PAGE_HEIGHT: f64 = 560.0;
+/// The width of the fields for a model and an effort, as wide as the own agent's.
+const COMBO_WIDTH: f64 = 260.0;
 
 /// The tag of the order budget's field; the day's is one more.
 const ORDER_BUDGET: isize = 100;
@@ -59,9 +59,9 @@ struct OrdersUi {
     limits: Vec<Retained<NSTextField>>,
     budgets: [Retained<NSTextField>; 2],
     providers: Vec<Retained<NSTextField>>,
-    resume: Retained<NSButton>,
-    battery: Retained<NSButton>,
-    proposals: Retained<NSButton>,
+    resume: Retained<NSSwitch>,
+    battery: Retained<NSSwitch>,
+    proposals: Retained<NSSwitch>,
     sandbox: Retained<NSPopUpButton>,
     problem: Retained<NSTextField>,
 }
@@ -219,7 +219,7 @@ define_class!(
         fn switch(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
                 let ui = self.ui();
-                let on = |button: &NSButton| button.state() == NSControlStateValueOn;
+                let on = |switch: &NSSwitch| switch.state() != 0;
                 let (resume, battery, proposals) = (on(&ui.resume), on(&ui.battery), on(&ui.proposals));
                 self.change(|form| {
                     form.set_resume_after_restart(resume);
@@ -315,11 +315,11 @@ impl OrdersSettings {
                 mtm,
                 t("Die Reihenfolge ist die Rangliste: Ein Auftrag nimmt den ersten Eintrag, der bereit ist."),
             ),
-            Retained::into_super(form::grid(mtm, &[Row::new(mtm, t("Rolle:"), &role)])),
+            form::grid(mtm, &[Row::new(mtm, t("Rolle:"), &role)]),
             list,
             bar,
-            Retained::into_super(form::grid(mtm, &entry)),
-            Retained::into_super(form::grid(mtm, &[Row::new(mtm, t("Prüfer-Regel:"), &reviewer)])),
+            form::grid(mtm, &entry),
+            form::grid(mtm, &[Row::new(mtm, t("Prüfer-Regel:"), &reviewer)]),
             form::note(
                 mtm,
                 t(
@@ -362,13 +362,22 @@ impl OrdersSettings {
             money.push(Row::new(mtm, &provider_title(agent), &field));
             providers.push(field);
         }
-        let resume = checkbox(mtm, me, t("Pausierte Aufträge nach einem Neustart selbst fortsetzen"));
-        let battery = checkbox(mtm, me, t("Auf Batterie für laufende Aufträge wach bleiben"));
-        let proposals = checkbox(
-            mtm,
-            me,
-            t("Nach gescheiterten Aufträgen Regeln für AGENTS.md oder CLAUDE.md vorschlagen"),
-        );
+        let resume = form::switch(mtm, me, sel!(ideOrdersSwitch:), false);
+        let battery = form::switch(mtm, me, sel!(ideOrdersSwitch:), false);
+        let proposals = form::switch(mtm, me, sel!(ideOrdersSwitch:), false);
+        let behaviour = [
+            Row::new(mtm, t("Pausierte Aufträge nach einem Neustart selbst fortsetzen"), &resume),
+            Row::new(mtm, t("Auf Batterie für laufende Aufträge wach bleiben"), &battery),
+            Row::new(
+                mtm,
+                t("Nach gescheiterten Aufträgen Regeln für AGENTS.md oder CLAUDE.md vorschlagen"),
+                &proposals,
+            )
+            .detail(
+                mtm,
+                t("Ein Helfer fasst wiederkehrende Befunde zusammen; sein Vorschlag ist ein eigener Auftrag, der auf deine Freigabe und Abnahme wartet."),
+            ),
+        ];
         let sandbox = NSPopUpButton::new(mtm);
         for level in GateSandbox::ALL {
             sandbox.addItemWithTitle(&ns(gate_sandbox_words(level)));
@@ -378,22 +387,16 @@ impl OrdersSettings {
         let mut views = roles.views;
         views.extend([
             form::heading(mtm, t("Grenzen")),
-            Retained::into_super(form::grid(mtm, &rows)),
+            form::grid(mtm, &rows),
             form::heading(mtm, t("Budgets")),
             form::note(
                 mtm,
                 t("Leer heißt ohne Grenze. Ein Projekt kann Grenzen und Budgets in .dango/factory.toml nur verschärfen."),
             ),
-            Retained::into_super(form::grid(mtm, &money)),
+            form::grid(mtm, &money),
             form::heading(mtm, t("Verhalten")),
-            Retained::into_super(Retained::into_super(resume.clone())),
-            Retained::into_super(Retained::into_super(battery.clone())),
-            Retained::into_super(Retained::into_super(proposals.clone())),
-            form::note(
-                mtm,
-                t("Ein Helfer fasst wiederkehrende Befunde zusammen; sein Vorschlag ist ein eigener Auftrag, der auf deine Freigabe und Abnahme wartet."),
-            ),
-            Retained::into_super(form::grid(mtm, &[Row::new(mtm, t("Sandbox der Prüfbefehle:"), &sandbox)])),
+            form::grid(mtm, &behaviour),
+            form::grid(mtm, &[Row::new(mtm, t("Sandbox der Prüfbefehle:"), &sandbox)]),
             form::note(
                 mtm,
                 t("Prüfbefehle führen Code aus, den der Agent geschrieben hat. „Gelockert“ erlaubt zusätzlich lokale Ports und Terminals, „Aus“ startet Prüfbefehle mit deinen Rechten. Ein Projekt kann in .dango/factory.toml einen anderen Wert setzen."),
@@ -402,7 +405,7 @@ impl OrdersSettings {
         ]);
         let content = form::stack(mtm, &views);
         OrdersUi {
-            view: form::scrolling_page(mtm, &content, PAGE_HEIGHT),
+            view: form::page(mtm, &content),
             role: roles.role,
             table: roles.table,
             model: roles.model,
@@ -439,16 +442,9 @@ impl OrdersSettings {
         for (agent, field) in PROVIDERS.iter().zip(&ui.providers) {
             field.setStringValue(&ns(&dollars(form.provider_budget(&api_service(agent)))));
         }
-        let state = |on: bool| {
-            if on {
-                NSControlStateValueOn
-            } else {
-                NSControlStateValueOff
-            }
-        };
-        ui.resume.setState(state(form.resume_after_restart()));
-        ui.battery.setState(state(form.awake_on_battery()));
-        ui.proposals.setState(state(form.rule_proposals()));
+        form::set_on(&ui.resume, form.resume_after_restart());
+        form::set_on(&ui.battery, form.awake_on_battery());
+        form::set_on(&ui.proposals, form.rule_proposals());
         let level = GateSandbox::ALL
             .iter()
             .position(|l| *l == form.gate_sandbox())
@@ -568,15 +564,12 @@ fn catalogs() -> Vec<(Agent, Catalog)> {
 fn combo(mtm: MainThreadMarker, target: &AnyObject, action: objc2::runtime::Sel) -> Retained<NSComboBox> {
     let combo = NSComboBox::new(mtm);
     combo.setCompletes(true);
+    combo
+        .widthAnchor()
+        .constraintEqualToConstant(COMBO_WIDTH)
+        .setActive(true);
     set_action(&combo, target, action);
     combo
-}
-
-fn checkbox(mtm: MainThreadMarker, target: &AnyObject, title: &str) -> Retained<NSButton> {
-    // SAFETY: Without a target the checkbox sends nothing until `set_action` gives it the tab.
-    let button = unsafe { NSButton::checkboxWithTitle_target_action(&ns(title), None, None, mtm) };
-    set_action(&button, target, sel!(ideOrdersSwitch:));
-    button
 }
 
 fn button(

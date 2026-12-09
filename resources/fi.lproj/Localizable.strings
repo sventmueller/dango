@@ -22,7 +22,6 @@
 "Alles auswählen" = "Valitse kaikki";
 "Alles erlauben" = "Salli kaikki";
 "Allgemein" = "Yleiset";
-"Am Ende der Cursorzeile zeigen" = "Näytä kohdistimen rivin lopussa";
 "Anbieter" = "Palveluntarjoaja";
 "Anbieter und Endpunkte" = "Palveluntarjoajat ja päätepisteet";
 "Als Dokument öffnen" = "Avaa dokumenttina";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ohita";
 "Im Browser-Tab öffnen" = "Avaa selainvälilehdessä";
 "Im Dock ablegen" = "Pienennä";
-"Im Editor zeigen" = "Näytä editorissa";
 "Im Graph zeigen" = "Näytä graafissa";
 "In Vorbereitung" = "Tulossa";
 "Inlay-Hinweise" = "Upotetut vihjeet";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Hiekkalaatikko pois; päällä ollessa: {}";
 "Schließen" = "Sulje";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Kirjoitus vain projektiin; lukeminen kaikkialta ja verkko pysyvät avoimina";
-"Schriftgröße in Editor und Terminal:" = "Editorin ja päätteen fonttikoko:";
-"Schriftgröße im AI-Tab:" = "AI-välilehden fonttikoko:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Sivupalkin ja välilehtien fonttikoko:";
 "Seite des Browser-Tabs" = "Selainvälilehden sivu";
 "Seitenleiste ein-/ausblenden" = "Näytä tai kätke sivupalkki";
 "Seitenleisten-Auswahl" = "Sivupalkin valitsin";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Luodaan tarkistuspistettä…";
 "Sprachserver" = "Kielipalvelin";
 "Standard" = "Oletus";
-"Start:" = "Käynnistys:";
 "Symbolleiste ausblenden" = "Kätke työkalupalkki";
 "Tab schließen" = "Sulje välilehti";
 "Terminal leeren" = "Tyhjennä pääte";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} riviä lisää";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: siirry tähän tai pois";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Yksi osoitus avaa tiedoston esikatseluvälilehteen";
-"Tabs:" = "Välilehdet:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Esikatselu: seuraava tiedosto, jonka avaat yhdellä osoituksella, korvaa tämän välilehden. Kaksoisosoitus säilyttää sen.";
 "Im Projekt suchen …" = "Etsi projektista…";
 "Im Projekt suchen" = "Etsi projektista";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} tulosta, kansiossa {}";
 "Zeile {}: {}" = "Rivi {}: {}";
 "Beim Sichern formatieren" = "Muotoile tallennettaessa";
-"Code:" = "Koodi:";
 "Der Sprachserver nennt nichts umzubenennen." = "Kielipalvelin ei ilmoita mitään uudelleennimettävää.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Uusi nimi koskee kaikkia kansion tiedostoja.";
 "Dokument formatieren" = "Muotoile dokumentti";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Lisää linkki";
 "Link …" = "Linkki…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Avaa Markdown-esikatselu automaattisesti viereen";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Numeroitu luettelo";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control katkesi: {}";
 "Link kopieren" = "Kopioi linkki";
 "Remote Control beenden" = "Laita Remote Control pois päältä";
-"Dateien:" = "Tiedostot:";
 "Ignorierte und versteckte Dateien anzeigen" = "Näytä ohitetut ja kätketyt tiedostot";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Tiedostopuu näyttää himmennettyinä myös kohteet, jotka .gitignore sulkee pois tai macOS kätkee.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Näytä edellinen työtila";
 "Arbeitsbereiche in der Seitenleiste" = "Työtilat sivupalkissa";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Useita kansioita yhdessä ikkunassa, vaihdetaan sivupalkista. Kun asetus on pois päältä, jokainen kansio avautuu omaan ikkunaansa.";
-"Fenster:" = "Ikkunat:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Unohdetaanko kaikki, mitä agentti on muistanut?";
 "Apps" = "Apit";
 "Apps und Konnektoren des Kontos" = "Tilin apit ja liittimet";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Kirjaudu sisään ChatGPT-tilauksella…";
 "Name des ChatGPT-Abos" = "ChatGPT-tilauksen nimi";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.comin avain pysyy tämän Macin avainnipussa, ja Codex saa siitä kopion tämän tilin kansioon.";
+"Schriftgrößen" = "Fonttikoot";
+"Editor und Terminal" = "Editori ja pääte";
+"Seitenleiste und Tabs" = "Sivupalkki ja välilehdet";
+"AI-Tab" = "AI-välilehti";

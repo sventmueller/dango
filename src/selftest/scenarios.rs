@@ -132,11 +132,11 @@ pub(crate) const SCENARIOS: &[Scenario] = &[
     plain("activity-actions", activity_actions::run),
     plain("settings-general", settings_general::run),
     plain("settings-pages", settings_pages::run),
-    plain("settings-toolbar", settings_toolbar::run),
-    // Greek has the longest tab labels.
+    plain("settings-sidebar", settings_sidebar::run),
+    // Greek has the longest page names.
     with_arguments(
-        "settings-toolbar-long",
-        settings_toolbar::run,
+        "settings-sidebar-long",
+        settings_sidebar::run,
         SHORT,
         &["-AppleLanguages", "(el)"],
     ),

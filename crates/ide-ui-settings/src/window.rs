@@ -1,154 +1,343 @@
-//! The settings window: a tab per area in its toolbar, wide enough that no item moves into the overflow menu.
+//! The settings window as macOS's own: the areas in a sidebar, the chosen one's page beside it, scrolling when it is
+//! taller than the window, and its name as the window's title.
 
 use std::rc::Rc;
 
-use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool};
-use objc2::{DefinedClass, MainThreadOnly};
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSFontAttributeName, NSImage, NSStringDrawing, NSTabViewController, NSTabViewControllerTabStyle, NSTabViewItem,
-    NSView, NSViewController, NSWindow, NSWindowStyleMask,
+    NSAccessibility, NSControlTextEditingDelegate, NSFontAttributeName, NSImageView, NSScrollView,
+    NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController, NSTabViewControllerTabStyle,
+    NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
+    NSTableViewStyle, NSToolbar, NSToolbarDelegate, NSToolbarItem, NSToolbarItemIdentifier,
+    NSToolbarSidebarTrackingSeparatorItemIdentifier, NSView, NSViewController, NSViewControllerTransitionOptions,
+    NSWindow, NSWindowStyleMask, NSWindowToolbarStyle,
 };
-use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSIndexSet, NSNotification, NSObjectProtocol, NSSize, NSString};
 use splat_i18n::t;
 
+use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::{State, predict};
-use ide_ui_common::util::{activate, guarded, ns, symbol};
+use ide_ui_common::util::{activate, fixed_size, guarded, label, ns, symbol};
 
-/// The settings window and its controller, built with every tab.
-pub(crate) fn build(state: &Rc<State>, mtm: MainThreadMarker) -> (Retained<NSWindow>, Retained<SettingsController>) {
+/// The settings window, its controller and its sidebar, built with every page.
+pub(crate) fn build(
+    state: &Rc<State>,
+    mtm: MainThreadMarker,
+) -> (Retained<NSWindow>, Retained<SettingsController>, Retained<Sidebar>) {
     let controller = SettingsController::new(state, mtm);
-    let tabs = NSTabViewController::new(mtm);
-    tabs.setTabStyle(NSTabViewControllerTabStyle::Toolbar);
+    let ivars = controller.ivars();
     let mut pages = vec![
         Page::of(general::view(state, mtm, &controller), t("Allgemein"), "gearshape"),
-        Page::of(controller.ivars().terminal.view(), t("Terminal"), "terminal"),
-        Page::of(controller.ivars().ci.view(), t("CI"), "checkmark.seal"),
-        Page::of(controller.ivars().agents.view(state), t("Agenten"), "person.2"),
+        Page::of(ivars.terminal.view(), t("Terminal"), "terminal"),
+        Page::of(ivars.ci.view(), t("CI"), "checkmark.seal"),
+        Page::of(ivars.agents.view(state), t("Agenten"), "person.2"),
         Page::of(
-            controller.ivars().orders.view(),
+            ivars.orders.view(),
             t("Software Factory"),
             ide_ui_common::util::FACTORY_SYMBOL,
         ),
-        Page {
-            sized: true,
-            ..Page::of(controller.ivars().agent.view(state), t("Eigener Agent"), "sparkles")
-        },
-        Page::of(controller.ivars().servers.view(), t("Sprachserver"), "curlybraces"),
+        Page::of(ivars.agent.view(state), t("Eigener Agent"), "sparkles"),
+        Page::of(ivars.servers.view(), t("Sprachserver"), "curlybraces"),
     ];
     #[cfg(feature = "dictation")]
-    pages.push(Page::of(controller.ivars().dictation.view(), t("Diktat"), "mic"));
+    pages.push(Page::of(ivars.dictation.view(), t("Diktat"), "mic"));
     pages.push(Page::of(predict::view(state, mtm), t("Vorhersage"), "text.cursor"));
-    let width = toolbar_width(&pages.iter().map(|page| page.title).collect::<Vec<_>>());
+    let tabs = NSTabViewController::new(mtm);
+    tabs.setTabStyle(NSTabViewControllerTabStyle::Unspecified);
+    tabs.setTransitionOptions(NSViewControllerTransitionOptions::None);
     for page in &pages {
-        add_tab(&tabs, page, width);
+        add_page(&tabs, page);
     }
-    let window = NSWindow::windowWithContentViewController(&tabs);
-    window.setStyleMask(NSWindowStyleMask::Titled | NSWindowStyleMask::Closable);
-    // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the thread-local owns it.
+    let sidebar = Sidebar::new(mtm, &pages, &tabs);
+    let split = NSSplitViewController::new(mtm);
+    let list = NSViewController::new(mtm);
+    list.setView(&sidebar.list_view(&pages));
+    let width = sidebar_width(&pages);
+    let side = NSSplitViewItem::sidebarWithViewController(&list);
+    side.setCanCollapse(false);
+    side.setMinimumThickness(width);
+    side.setMaximumThickness(width);
+    split.addSplitViewItem(&side);
+    let content = NSSplitViewItem::splitViewItemWithViewController(&tabs);
+    content.setMinimumThickness(PAGE_WIDTH);
+    split.addSplitViewItem(&content);
+    let window = NSWindow::windowWithContentViewController(&split);
+    window.setStyleMask(
+        NSWindowStyleMask::Titled
+            | NSWindowStyleMask::Closable
+            | NSWindowStyleMask::Resizable
+            | NSWindowStyleMask::FullSizeContentView,
+    );
+    let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("settings"));
+    toolbar.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*sidebar)));
+    window.setToolbar(Some(&toolbar));
+    window.setToolbarStyle(NSWindowToolbarStyle::Unified);
+    window.setContentMinSize(NSSize::new(width + PAGE_WIDTH, MIN_HEIGHT));
+    window.setContentSize(NSSize::new(width + PAGE_WIDTH, HEIGHT));
+    // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the state owns it.
     unsafe { window.setReleasedWhenClosed(false) };
+    sidebar.select(0);
     window.center();
-    (window, controller)
+    (window, controller, sidebar)
 }
 
-/// A tab of the settings window before it is added.
-struct Page {
+/// The width of a page with its margins and the room of a scroller beside it.
+const PAGE_WIDTH: f64 = WIDTH + 2.0 * MARGIN + 16.0;
+const HEIGHT: f64 = 640.0;
+const MIN_HEIGHT: f64 = 360.0;
+/// The edge length of a sidebar row's symbol, and the room around it and its title.
+const ICON: f64 = 20.0;
+const ICON_GAP: f64 = 6.0;
+const ROW_PADDING: f64 = 8.0;
+/// The room a sidebar keeps around its rows, which macOS's own settings windows show.
+const SIDEBAR_MARGIN: f64 = 28.0;
+const SIDEBAR_MIN: f64 = 190.0;
+
+/// A page of the settings window before it is added.
+pub(crate) struct Page {
     view: Retained<NSView>,
     title: &'static str,
     image: &'static str,
-    /// Whether the view has the size of its frame rather than one its constraints give.
-    sized: bool,
 }
 
 impl Page {
     fn of(view: Retained<NSView>, title: &'static str, image: &'static str) -> Page {
-        Page {
-            view,
-            title,
-            image,
-            sized: false,
-        }
+        Page { view, title, image }
     }
 }
 
-/// How much wider than its label a toolbar item of the settings style is, and how narrow it gets at least; read from
-/// macOS 26's layout with a point to spare.
-const ITEM_PADDING: f64 = 14.0;
-const ITEM_MIN: f64 = 56.0;
-/// The toolbar's margin at each end, which macOS keeps at about 7 points, with room to spare.
-const TOOLBAR_MARGIN: f64 = 12.0;
-
-/// The content width at which the toolbar shows an item for each of `titles` without moving any into its overflow
-/// menu.
-fn toolbar_width(titles: &[&str]) -> f64 {
-    let font = ide_ui_common::style::small_system();
+/// The sidebar's width at which every page's title shows whole.
+fn sidebar_width(pages: &[Page]) -> f64 {
+    let font = objc2_app_kit::NSFont::systemFontOfSize(objc2_app_kit::NSFont::systemFontSize());
     let attributes = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[ide_ui_common::constant!(NSFontAttributeName)],
         &[font.into()],
     );
-    let items: f64 = titles
+    let widest = pages
         .iter()
         // SAFETY: The attributes hold a font, as the method expects.
-        .map(|title| unsafe { ns(title).sizeWithAttributes(Some(&attributes)) }.width)
-        .map(|width| (width + ITEM_PADDING).max(ITEM_MIN))
-        .sum();
-    items + 2.0 * TOOLBAR_MARGIN
+        .map(|page| unsafe { ns(page.title).sizeWithAttributes(Some(&attributes)) }.width)
+        .fold(0.0, f64::max);
+    (widest + ICON + ICON_GAP + 2.0 * ROW_PADDING + SIDEBAR_MARGIN)
+        .ceil()
+        .max(SIDEBAR_MIN)
 }
 
-/// The edge length of the box the settings toolbar scales an image other than an SF Symbol to.
-const TOOLBAR_IMAGE: f64 = 32.0;
-/// The size at which the app's own symbol is as large and as bold as the toolbar's SF Symbols.
-const OWN_SYMBOL: f64 = 20.0;
-
-/// The image `name` of a toolbar item, the app's own symbol in a box the toolbar does not scale up.
-fn toolbar_image(name: &str, description: &str) -> Option<Retained<NSImage>> {
-    if !ide_ui_common::util::is_own_symbol(name) {
-        return symbol(name, description);
-    }
-    let own = ide_ui_common::util::symbol_at(name, description, OWN_SYMBOL)?;
-    let size = own.size();
-    let origin = NSPoint::new((TOOLBAR_IMAGE - size.width) / 2.0, (TOOLBAR_IMAGE - size.height) / 2.0);
-    let draw = block2::RcBlock::new(move |_: NSRect| -> Bool {
-        guarded(Bool::NO, || {
-            own.drawInRect(NSRect::new(origin, size));
-            Bool::YES
-        })
-    });
-    let image = NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(TOOLBAR_IMAGE, TOOLBAR_IMAGE), false, &draw);
-    image.setTemplate(true);
-    image.setAccessibilityDescription(Some(&ns(description)));
-    Some(image)
-}
-
-/// Adds `page` as a tab whose content is at least `width` wide; a narrower view keeps its size, centred.
-fn add_tab(tabs: &NSTabViewController, page: &Page, width: f64) {
+/// Adds `page` as a tab, in a scroll view that shows it from its top.
+fn add_page(tabs: &NSTabViewController, page: &Page) {
     let mtm = tabs.mtm();
+    let document = ide_ui_common::util::flipped(mtm);
     let view = &page.view;
-    let size = view.frame().size;
-    let content = NSView::new(mtm);
-    content.addSubview(view);
+    document.addSubview(view);
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
-    let mut constraints = vec![
-        view.topAnchor().constraintEqualToAnchor(&content.topAnchor()),
-        view.bottomAnchor().constraintEqualToAnchor(&content.bottomAnchor()),
-        view.centerXAnchor().constraintEqualToAnchor(&content.centerXAnchor()),
+    let scroll = NSScrollView::new(mtm);
+    scroll.setHasVerticalScroller(true);
+    scroll.setAutohidesScrollers(true);
+    scroll.setDrawsBackground(false);
+    scroll.setDocumentView(Some(&document));
+    document.setTranslatesAutoresizingMaskIntoConstraints(false);
+    let clip = scroll.contentView();
+    activate([
+        view.topAnchor().constraintEqualToAnchor(&document.topAnchor()),
+        view.bottomAnchor().constraintEqualToAnchor(&document.bottomAnchor()),
+        view.centerXAnchor().constraintEqualToAnchor(&document.centerXAnchor()),
         view.leadingAnchor()
-            .constraintGreaterThanOrEqualToAnchor(&content.leadingAnchor()),
-        content.widthAnchor().constraintGreaterThanOrEqualToConstant(width),
-    ];
-    if page.sized {
-        constraints.push(view.widthAnchor().constraintEqualToConstant(size.width));
-        constraints.push(view.heightAnchor().constraintEqualToConstant(size.height));
-    }
-    activate(constraints);
+            .constraintGreaterThanOrEqualToAnchor(&document.leadingAnchor()),
+        document.leadingAnchor().constraintEqualToAnchor(&clip.leadingAnchor()),
+        document
+            .trailingAnchor()
+            .constraintEqualToAnchor(&clip.trailingAnchor()),
+        document.topAnchor().constraintEqualToAnchor(&clip.topAnchor()),
+    ]);
     let controller = NSViewController::new(mtm);
-    controller.setPreferredContentSize(content.fittingSize());
-    controller.setView(&content);
+    controller.setView(&scroll);
     controller.setTitle(Some(&ns(page.title)));
     let item = NSTabViewItem::tabViewItemWithViewController(&controller);
     item.setLabel(&ns(page.title));
-    item.setImage(toolbar_image(page.image, page.title).as_deref());
     tabs.addTabViewItem(&item);
 }
+
+pub(crate) struct SidebarIvars {
+    titles: Vec<&'static str>,
+    images: Vec<&'static str>,
+    tabs: Retained<NSTabViewController>,
+    table: std::cell::OnceCell<Retained<NSTableView>>,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and `Sidebar` does not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "IDESettingsSidebar"]
+    #[ivars = SidebarIvars]
+    pub(crate) struct Sidebar;
+
+    unsafe impl NSObjectProtocol for Sidebar {}
+
+    unsafe impl NSControlTextEditingDelegate for Sidebar {}
+
+    unsafe impl NSTableViewDataSource for Sidebar {
+        #[unsafe(method(numberOfRowsInTableView:))]
+        fn row_count(&self, _table: &NSTableView) -> isize {
+            guarded(0, || isize::try_from(self.ivars().titles.len()).unwrap_or(0))
+        }
+    }
+
+    unsafe impl NSTableViewDelegate for Sidebar {
+        #[unsafe(method_id(tableView:viewForTableColumn:row:))]
+        fn view_for(
+            &self,
+            _table: &NSTableView,
+            _column: Option<&NSTableColumn>,
+            row: isize,
+        ) -> Option<Retained<NSView>> {
+            guarded(None, || {
+                let row = usize::try_from(row).ok()?;
+                let ivars = self.ivars();
+                Some(sidebar_cell(self.mtm(), ivars.titles.get(row)?, ivars.images.get(row)?))
+            })
+        }
+
+        #[unsafe(method(tableViewSelectionDidChange:))]
+        fn selection_changed(&self, _notification: &NSNotification) {
+            guarded((), || self.follow());
+        }
+    }
+
+    unsafe impl NSToolbarDelegate for Sidebar {
+        #[unsafe(method_id(toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar:))]
+        fn toolbar_item(
+            &self,
+            _toolbar: &NSToolbar,
+            _id: &NSToolbarItemIdentifier,
+            _insert: bool,
+        ) -> Option<Retained<NSToolbarItem>> {
+            guarded(None, || None)
+        }
+
+        #[unsafe(method_id(toolbarDefaultItemIdentifiers:))]
+        fn toolbar_default(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> {
+            guarded(NSArray::new(), separator_only)
+        }
+
+        #[unsafe(method_id(toolbarAllowedItemIdentifiers:))]
+        fn toolbar_allowed(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> {
+            guarded(NSArray::new(), separator_only)
+        }
+    }
+);
+
+/// The toolbar's only item, which puts the window's title over the page rather than over the sidebar.
+fn separator_only() -> Retained<NSArray<NSToolbarItemIdentifier>> {
+    NSArray::from_retained_slice(&[
+        ide_ui_common::constant!(NSToolbarSidebarTrackingSeparatorItemIdentifier).to_owned(),
+    ])
+}
+
+impl Sidebar {
+    fn new(mtm: MainThreadMarker, pages: &[Page], tabs: &NSTabViewController) -> Retained<Sidebar> {
+        let this = Self::alloc(mtm).set_ivars(SidebarIvars {
+            titles: pages.iter().map(|page| page.title).collect(),
+            images: pages.iter().map(|page| page.image).collect(),
+            tabs: tabs.retain(),
+            table: std::cell::OnceCell::new(),
+        });
+        // SAFETY: NSObject's initializer, called once on the newly allocated object.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    /// The sidebar's list of `pages` in its scroll view.
+    fn list_view(&self, pages: &[Page]) -> Retained<NSView> {
+        let mtm = self.mtm();
+        let table = NSTableView::new(mtm);
+        table.setStyle(NSTableViewStyle::SourceList);
+        table.setHeaderView(None);
+        table.addTableColumn(&NSTableColumn::initWithIdentifier(
+            NSTableColumn::alloc(mtm),
+            &ns("page"),
+        ));
+        table.setAllowsEmptySelection(false);
+        table.setAccessibilityLabel(Some(&ns(t("Einstellungen"))));
+        ide_ui_common::util::set_table_source(&table, self);
+        let _ = self.ivars().table.set(table.clone());
+        let scroll = NSScrollView::new(mtm);
+        scroll.setDocumentView(Some(&table));
+        scroll.setHasVerticalScroller(true);
+        scroll.setAutohidesScrollers(true);
+        scroll.setDrawsBackground(false);
+        table.reloadData();
+        debug_assert_eq!(table.numberOfRows(), isize::try_from(pages.len()).unwrap_or(0));
+        scroll.into_super()
+    }
+
+    /// Shows the page at `index` and marks it in the sidebar.
+    pub(crate) fn select(&self, index: isize) {
+        if let Some(table) = self.ivars().table.get() {
+            let rows = NSIndexSet::indexSetWithIndex(usize::try_from(index).unwrap_or(0));
+            table.selectRowIndexes_byExtendingSelection(&rows, false);
+        }
+        self.follow();
+    }
+
+    /// Shows the page the sidebar marks, and its name as the window's title.
+    fn follow(&self) {
+        let Some(table) = self.ivars().table.get() else { return };
+        let row = table.selectedRow();
+        let Some(title) = usize::try_from(row).ok().and_then(|n| self.ivars().titles.get(n)) else {
+            return;
+        };
+        let tabs = &self.ivars().tabs;
+        if tabs.selectedTabViewItemIndex() != row {
+            tabs.setSelectedTabViewItemIndex(row);
+        }
+        if let Some(window) = table.window() {
+            window.setTitle(&ns(title));
+        }
+    }
+}
+
+/// A sidebar row: the page's symbol and its title.
+fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSView> {
+    let cell = NSTableCellView::new(mtm);
+    let icon = NSImageView::new(mtm);
+    icon.setImage(sidebar_image(image, title).as_deref());
+    let text = label(mtm, title);
+    cell.addSubview(&icon);
+    cell.addSubview(&text);
+    // SAFETY: Both are subviews of the cell, which keeps them.
+    unsafe {
+        cell.setImageView(Some(&icon));
+        cell.setTextField(Some(&text));
+    }
+    icon.setTranslatesAutoresizingMaskIntoConstraints(false);
+    text.setTranslatesAutoresizingMaskIntoConstraints(false);
+    fixed_size(&icon, ICON, ICON);
+    activate([
+        icon.leadingAnchor()
+            .constraintEqualToAnchor_constant(&cell.leadingAnchor(), ROW_PADDING / 2.0),
+        icon.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
+        text.leadingAnchor()
+            .constraintEqualToAnchor_constant(&icon.trailingAnchor(), ICON_GAP),
+        text.trailingAnchor()
+            .constraintLessThanOrEqualToAnchor(&cell.trailingAnchor()),
+        text.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
+    ]);
+    cell.into_super()
+}
+
+/// The size at which the app's own symbol is as large as the sidebar's SF Symbols.
+const OWN_SYMBOL: f64 = 15.0;
+
+/// The image `name` of a sidebar row, the app's own symbol drawn at the size of the others.
+fn sidebar_image(name: &str, description: &str) -> Option<Retained<objc2_app_kit::NSImage>> {
+    if ide_ui_common::util::is_own_symbol(name) {
+        return ide_ui_common::util::symbol_at(name, description, OWN_SYMBOL);
+    }
+    symbol(name, description)
+}
+
+#[cfg(feature = "selftest")]
+mod selftest_probe;

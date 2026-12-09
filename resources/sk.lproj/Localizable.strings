@@ -22,7 +22,6 @@
 "Alles auswählen" = "Označiť všetko";
 "Alles erlauben" = "Povoliť všetko";
 "Allgemein" = "Všeobecné";
-"Am Ende der Cursorzeile zeigen" = "Zobraziť na konci riadka s kurzorom";
 "Anbieter" = "Poskytovateľ";
 "Anbieter und Endpunkte" = "Poskytovatelia a koncové body";
 "Als Dokument öffnen" = "Otvoriť ako dokument";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorovať";
 "Im Browser-Tab öffnen" = "Otvoriť v tabe prehliadača";
 "Im Dock ablegen" = "Minimalizovať";
-"Im Editor zeigen" = "Zobraziť v editore";
 "Im Graph zeigen" = "Zobraziť v grafe";
 "In Vorbereitung" = "Pripravuje sa";
 "Inlay-Hinweise" = "Vložené nápovedy";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox vypnutý; po zapnutí platí: {}";
 "Schließen" = "Zatvoriť";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "zápis iba v projekte; čítanie kdekoľvek a sieť zostávajú otvorené";
-"Schriftgröße in Editor und Terminal:" = "Veľkosť písma v editore a termináli:";
-"Schriftgröße im AI-Tab:" = "Veľkosť písma v AI tabe:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Veľkosť písma v postrannom paneli a taboch:";
 "Seite des Browser-Tabs" = "Stránka z tabu prehliadača";
 "Seitenleiste ein-/ausblenden" = "Zobraziť/skryť postranný panel";
 "Seitenleisten-Auswahl" = "Výber postranného panela";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Vytvára sa kontrolný bod…";
 "Sprachserver" = "Jazykový server";
 "Standard" = "Predvolené";
-"Start:" = "Pri spustení:";
 "Symbolleiste ausblenden" = "Skryť panel s nástrojmi";
 "Tab schließen" = "Zatvoriť tab";
 "Terminal leeren" = "Vymazať terminál";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… ďalšie riadky: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc presunie fokus sem alebo späť";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Kliknutím sa súbor otvorí v tabe náhľadu";
-"Tabs:" = "Taby:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Náhľad: ďalší súbor, ktorý otvoríte jedným kliknutím, nahradí tento tab. Dvojitým kliknutím ho ponecháte.";
 "Im Projekt suchen …" = "Hľadať v projekte…";
 "Im Projekt suchen" = "Hľadať v projekte";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, výsledky: {}, v {}";
 "Zeile {}: {}" = "Riadok {}: {}";
 "Beim Sichern formatieren" = "Formátovať pri ukladaní";
-"Code:" = "Kód:";
 "Der Sprachserver nennt nichts umzubenennen." = "Jazykový server neuvádza nič na premenovanie.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Nový názov platí vo všetkých súboroch priečinka.";
 "Dokument formatieren" = "Formátovať dokument";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Vložiť odkaz";
 "Link …" = "Odkaz…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Automaticky otvárať náhľad Markdownu vedľa";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Číslovaný zoznam";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control je prerušený: {}";
 "Link kopieren" = "Kopírovať odkaz";
 "Remote Control beenden" = "Vypnúť Remote Control";
-"Dateien:" = "Súbory:";
 "Ignorierte und versteckte Dateien anzeigen" = "Zobrazovať ignorované a skryté súbory";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Strom súborov zobrazí stlmene aj to, čo vylučuje .gitignore alebo skrýva macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Zobraziť predchádzajúci pracovný priestor";
 "Arbeitsbereiche in der Seitenleiste" = "Pracovné priestory v postrannom paneli";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Viac priečinkov v jednom okne, prepínaných v postrannom paneli. Keď je voľba vypnutá, každý priečinok sa otvorí vo vlastnom okne.";
-"Fenster:" = "Okná:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Zabudnúť všetko, čo si agent zapamätal?";
 "Apps" = "Aplikácie";
 "Apps und Konnektoren des Kontos" = "Aplikácie a konektory účtu";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Prihlásiť sa predplatným ChatGPT…";
 "Name des ChatGPT-Abos" = "Názov predplatného ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Kľúč z platform.openai.com zostane v kľúčenke tohto Macu a Codex dostane jeho kópiu v priečinku tohto účtu.";
+"Schriftgrößen" = "Veľkosti písma";
+"Editor und Terminal" = "Editor a terminál";
+"Seitenleiste und Tabs" = "Postranný panel a taby";
+"AI-Tab" = "AI tab";

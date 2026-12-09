@@ -31,7 +31,6 @@ ide-ui-git = { workspace = true, features = ["messages"] }
 ide-ui-lsp.workspace = true
 lowspeak = { workspace = true, optional = true }
 splat-i18n.workspace = true
-block2.workspace = true
 dispatch2.workspace = true
 objc2 = { workspace = true, features = ["catch-all"] }
 objc2-app-kit.workspace = true

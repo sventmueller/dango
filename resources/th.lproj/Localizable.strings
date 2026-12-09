@@ -22,7 +22,6 @@
 "Alles auswählen" = "เลือกทั้งหมด";
 "Alles erlauben" = "อนุญาตทั้งหมด";
 "Allgemein" = "ทั่วไป";
-"Am Ende der Cursorzeile zeigen" = "แสดงที่ท้ายบรรทัดของเคอร์เซอร์";
 "Anbieter" = "ผู้ให้บริการ";
 "Anbieter und Endpunkte" = "ผู้ให้บริการและเอนด์พอยต์";
 "Als Dokument öffnen" = "เปิดเป็นเอกสาร";
@@ -133,7 +132,6 @@
 "Ignorieren" = "ละเว้น";
 "Im Browser-Tab öffnen" = "เปิดในแถบเบราว์เซอร์";
 "Im Dock ablegen" = "ย่อ";
-"Im Editor zeigen" = "แสดงในตัวแก้ไข";
 "Im Graph zeigen" = "แสดงในกราฟ";
 "In Vorbereitung" = "เร็วๆ นี้";
 "Inlay-Hinweise" = "คำแนะนำแบบอินไลน์";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "แซนด์บ็อกซ์ปิดอยู่ เมื่อเปิด: {}";
 "Schließen" = "ปิด";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "เขียนได้เฉพาะในโปรเจ็กต์ ส่วนการอ่านได้ทุกที่และเครือข่ายยังเปิดอยู่";
-"Schriftgröße in Editor und Terminal:" = "ขนาดแบบอักษรในตัวแก้ไขและเทอร์มินัล:";
-"Schriftgröße im AI-Tab:" = "ขนาดแบบอักษรในแถบ AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "ขนาดแบบอักษรในแถบด้านข้างและแถบ:";
 "Seite des Browser-Tabs" = "หน้าของแถบเบราว์เซอร์";
 "Seitenleiste ein-/ausblenden" = "แสดง/ซ่อนแถบด้านข้าง";
 "Seitenleisten-Auswahl" = "ตัวเลือกแถบด้านข้าง";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "กำลังสร้างจุดตรวจสอบ…";
 "Sprachserver" = "เซิร์ฟเวอร์ภาษา";
 "Standard" = "ค่าเริ่มต้น";
-"Start:" = "เมื่อเริ่มต้น:";
 "Symbolleiste ausblenden" = "ซ่อนแถบเครื่องมือ";
 "Tab schließen" = "ปิดแถบ";
 "Terminal leeren" = "ล้างเทอร์มินัล";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… อีก {} บรรทัด";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc เพื่อโฟกัสหรือออก";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "การคลิกครั้งเดียวที่ไฟล์จะเปิดไฟล์ในแถบแสดงตัวอย่าง";
-"Tabs:" = "แถบ:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "แสดงตัวอย่าง: ไฟล์ถัดไปที่คุณเปิดด้วยการคลิกครั้งเดียวจะแทนที่แถบนี้ การคลิกสองครั้งจะเก็บแถบนี้ไว้";
 "Im Projekt suchen …" = "ค้นหาในโปรเจ็กต์…";
 "Im Projekt suchen" = "ค้นหาในโปรเจ็กต์";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, ผลการค้นหา {} รายการ, ใน {}";
 "Zeile {}: {}" = "บรรทัด {}: {}";
 "Beim Sichern formatieren" = "จัดรูปแบบเมื่อบันทึก";
-"Code:" = "โค้ด:";
 "Der Sprachserver nennt nichts umzubenennen." = "เซิร์ฟเวอร์ภาษาไม่ได้ระบุสิ่งที่จะเปลี่ยนชื่อ";
 "Der neue Name gilt in allen Dateien des Ordners." = "ชื่อใหม่จะมีผลในทุกไฟล์ของโฟลเดอร์";
 "Dokument formatieren" = "จัดรูปแบบเอกสาร";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "แทรกลิงก์";
 "Link …" = "ลิงก์…";
 "Markdown-Vorschau automatisch daneben öffnen" = "เปิดการแสดงตัวอย่าง Markdown ไว้ด้านข้างโดยอัตโนมัติ";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "รายการแบบมีหมายเลข";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control ถูกขัดจังหวะ: {}";
 "Link kopieren" = "คัดลอกลิงก์";
 "Remote Control beenden" = "ปิด Remote Control";
-"Dateien:" = "ไฟล์:";
 "Ignorierte und versteckte Dateien anzeigen" = "แสดงไฟล์ที่ถูกละเว้นและไฟล์ที่ซ่อนอยู่";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "แผนผังไฟล์จะแสดงรายการที่ .gitignore ยกเว้นหรือ macOS ซ่อนไว้ด้วยสีจาง";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "แสดงพื้นที่ทำงานก่อนหน้า";
 "Arbeitsbereiche in der Seitenleiste" = "พื้นที่ทำงานในแถบด้านข้าง";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "หลายโฟลเดอร์ในหน้าต่างเดียว สลับได้ในแถบด้านข้าง เมื่อปิดไว้ แต่ละโฟลเดอร์จะเปิดในหน้าต่างของตัวเอง";
-"Fenster:" = "หน้าต่าง:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "ลืมทุกอย่างที่เอเจนต์จดจำไว้หรือไม่";
 "Apps" = "แอป";
 "Apps und Konnektoren des Kontos" = "แอปและตัวเชื่อมต่อของบัญชี";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "ลงชื่อเข้าด้วยการสมัครใช้บริการ ChatGPT…";
 "Name des ChatGPT-Abos" = "ชื่อการสมัครใช้บริการ ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "คีย์จาก platform.openai.com จะยังคงอยู่ในพวงกุญแจของ Mac เครื่องนี้ และ Codex จะได้รับสำเนาในโฟลเดอร์ของบัญชีนี้";
+"Schriftgrößen" = "ขนาดแบบอักษร";
+"Editor und Terminal" = "ตัวแก้ไขและเทอร์มินัล";
+"Seitenleiste und Tabs" = "แถบด้านข้างและแถบ";
+"AI-Tab" = "แถบ AI";

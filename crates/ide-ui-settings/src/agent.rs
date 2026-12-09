@@ -15,10 +15,10 @@ use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSBezelStyle, NSButton, NSColor, NSComboBox, NSControlTextEditingDelegate, NSLayoutAttribute, NSModalResponseOK,
-    NSOpenPanel, NSPopUpButton, NSScrollView, NSSecureTextField, NSStackView, NSTableColumn, NSTableView,
-    NSTableViewDataSource, NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
+    NSOpenPanel, NSPopUpButton, NSSecureTextField, NSStackView, NSTableColumn, NSTableView, NSTableViewDataSource,
+    NSTableViewDelegate, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
-use objc2_foundation::{NSEdgeInsets, NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize};
 use splat_i18n::{t, tf};
 
 use super::form::{self, Row};
@@ -27,14 +27,12 @@ use dispatch2::MainThreadBound;
 use super::list_bar;
 use crate::State;
 use ide_ui_agent::own_agent::{self, ModelChoice};
-use ide_ui_common::util::{activate, guarded, ns, pin_inset, set_action};
+use ide_ui_common::util::{guarded, ns, set_action};
 
 /// The height of the endpoints' table, which lists the services and the user's endpoints.
 const TABLE_HEIGHT: f64 = 120.0;
 /// The height of the other tables, which start empty.
 const SHORT_TABLE: f64 = 82.0;
-/// The tallest the tab gets; it scrolls beyond, so that the window fits a 13-inch screen.
-const MAX_HEIGHT: f64 = 640.0;
 
 /// The tab's lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -762,8 +760,7 @@ impl AgentSettings {
                     Row::new(mtm, t("Modell:"), &model),
                     Row::new(mtm, t("Denktiefe:"), &effort),
                 ],
-            )
-            .into_super(),
+            ),
         ]);
         views.extend(section(
             mtm,
@@ -828,44 +825,9 @@ fn section(mtm: MainThreadMarker, title: &str, text: &str) -> Vec<Retained<NSVie
     vec![form::heading(mtm, title), form::note(mtm, text)]
 }
 
-/// The views one under another, in a scroll view no taller than a small screen shows whole.
+/// The views one under another, with the page's margins.
 fn stacked(mtm: MainThreadMarker, views: &[Retained<NSView>]) -> Retained<NSView> {
-    let stack = form::stack(mtm, views);
-    let document = ide_ui_common::util::flipped(mtm);
-    document.addSubview(&stack);
-    let margin = form::MARGIN;
-    pin_inset(
-        &stack,
-        &document,
-        NSEdgeInsets {
-            top: margin,
-            left: margin,
-            bottom: margin,
-            right: margin,
-        },
-    );
-    let size = document.fittingSize();
-    let scroll = NSScrollView::initWithFrame(
-        NSScrollView::alloc(mtm),
-        NSRect::new(
-            NSPoint::new(0.0, 0.0),
-            NSSize::new(size.width, size.height.min(MAX_HEIGHT)),
-        ),
-    );
-    scroll.setHasVerticalScroller(true);
-    scroll.setAutohidesScrollers(true);
-    scroll.setDrawsBackground(false);
-    document.setTranslatesAutoresizingMaskIntoConstraints(false);
-    scroll.setDocumentView(Some(&document));
-    let clip = scroll.contentView();
-    activate([
-        document.leadingAnchor().constraintEqualToAnchor(&clip.leadingAnchor()),
-        document
-            .trailingAnchor()
-            .constraintEqualToAnchor(&clip.trailingAnchor()),
-        document.topAnchor().constraintEqualToAnchor(&clip.topAnchor()),
-    ]);
-    scroll.into_super()
+    form::page(mtm, &form::stack(mtm, views))
 }
 
 fn text_button(mtm: MainThreadMarker, owner: &AgentSettings, title: &str, action: Sel) -> Retained<NSButton> {

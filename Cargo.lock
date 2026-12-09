@@ -2363,7 +2363,6 @@ dependencies = [
 name = "ide-ui-settings"
 version = "1.0.23"
 dependencies = [
- "block2",
  "dispatch2",
  "ide-acp",
  "ide-agent",

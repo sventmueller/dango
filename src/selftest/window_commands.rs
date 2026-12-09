@@ -14,7 +14,7 @@ use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication, NSBackingStoreType, NSButton, NSControl,
     NSControlTextDidChangeNotification, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSOutlineView,
-    NSPasteboard, NSPasteboardTypeString, NSResponder, NSTabViewController, NSTextField, NSTextView, NSView, NSWindow,
+    NSPasteboard, NSPasteboardTypeString, NSResponder, NSTextField, NSTextView, NSView, NSWindow,
     NSWindowDidEnterFullScreenNotification, NSWindowStyleMask, NSWindowWillExitFullScreenNotification,
 };
 use objc2_foundation::{NSMutableIndexSet, NSNotificationCenter, NSObject, NSPoint, NSRect, NSSize, NSString};
@@ -117,10 +117,7 @@ fn tabs(root: PathBuf) {
         "",
     );
     send(&c, sel!(ideOpenAgentSettings:), None);
-    let tab = ide_ui_settings::selftest::window()
-        .and_then(|w| w.contentViewController())
-        .and_then(|v| v.downcast::<NSTabViewController>().ok())
-        .map(|t| t.selectedTabViewItemIndex());
+    let tab = ide_ui_settings::selftest::tabs().map(|t| t.selectedTabViewItemIndex());
     check(
         "the agent's settings open on their tab",
         tab == Some(5),

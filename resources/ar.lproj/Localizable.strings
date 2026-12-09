@@ -22,7 +22,6 @@
 "Alles auswählen" = "تحديد الكل";
 "Alles erlauben" = "السماح بكل شيء";
 "Allgemein" = "عام";
-"Am Ende der Cursorzeile zeigen" = "إظهار في نهاية سطر المؤشر";
 "Anbieter" = "المزوّد";
 "Anbieter und Endpunkte" = "المزوّدون ونقاط النهاية";
 "Als Dokument öffnen" = "فتح كمستند";
@@ -133,7 +132,6 @@
 "Ignorieren" = "تجاهل";
 "Im Browser-Tab öffnen" = "فتح في علامة تبويب المتصفح";
 "Im Dock ablegen" = "تصغير";
-"Im Editor zeigen" = "إظهار في المحرر";
 "Im Graph zeigen" = "إظهار في المخطط";
 "In Vorbereitung" = "قريبًا";
 "Inlay-Hinweise" = "تلميحات مضمّنة";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "البيئة المعزولة متوقفة؛ عند تفعيلها: {}";
 "Schließen" = "إغلاق";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "الكتابة داخل المشروع فقط؛ وتبقى القراءة في أي مكان والشبكة متاحتين";
-"Schriftgröße in Editor und Terminal:" = "حجم الخط في المحرر والوحدة الطرفية:";
-"Schriftgröße im AI-Tab:" = "حجم الخط في علامة تبويب AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "حجم الخط في الشريط الجانبي وعلامات التبويب:";
 "Seite des Browser-Tabs" = "صفحة علامة تبويب المتصفح";
 "Seitenleiste ein-/ausblenden" = "إظهار الشريط الجانبي أو إخفاؤه";
 "Seitenleisten-Auswahl" = "محدد الشريط الجانبي";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "جارٍ إنشاء نقطة استعادة…";
 "Sprachserver" = "خادم اللغة";
 "Standard" = "افتراضي";
-"Start:" = "عند بدء التشغيل:";
 "Symbolleiste ausblenden" = "إخفاء شريط الأدوات";
 "Tab schließen" = "إغلاق علامة التبويب";
 "Terminal leeren" = "مسح الطرفية";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… أسطر إضافية: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "اضغط ⌘Esc للتركيز أو المغادرة";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "تفتح نقرة واحدة على ملف في علامة تبويب معاينة";
-"Tabs:" = "علامات التبويب:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "معاينة: الملف التالي الذي تفتحه بنقرة واحدة سيحل محل علامة التبويب هذه. النقر مرتين يحتفظ بها.";
 "Im Projekt suchen …" = "البحث في المشروع…";
 "Im Projekt suchen" = "البحث في المشروع";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}، {} نتيجة، في {}";
 "Zeile {}: {}" = "السطر {}: {}";
 "Beim Sichern formatieren" = "التنسيق عند الحفظ";
-"Code:" = "الرمز البرمجي:";
 "Der Sprachserver nennt nichts umzubenennen." = "لا يذكر خادم اللغة شيئًا لإعادة تسميته.";
 "Der neue Name gilt in allen Dateien des Ordners." = "يسري الاسم الجديد في كل ملفات المجلد.";
 "Dokument formatieren" = "تنسيق المستند";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "إدراج رابط";
 "Link …" = "رابط…";
 "Markdown-Vorschau automatisch daneben öffnen" = "فتح معاينة Markdown بجانب المحرر تلقائيًا";
-"Markdown:" = "‏Markdown:";
 "Nummerierte Liste" = "قائمة مرقّمة";
 "PDF …" = "‏PDF…";
 "Word …" = "‏Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "انقطع Remote Control: {}";
 "Link kopieren" = "نسخ الرابط";
 "Remote Control beenden" = "إيقاف Remote Control";
-"Dateien:" = "الملفات:";
 "Ignorierte und versteckte Dateien anzeigen" = "عرض الملفات المتجاهلة والمخفية";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "تعرض شجرة الملفات أيضًا ما يستبعده ‎.gitignore‏ أو يخفيه macOS، بلون باهت.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "إظهار مساحة العمل السابقة";
 "Arbeitsbereiche in der Seitenleiste" = "مساحات العمل في الشريط الجانبي";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "عدة مجلدات في نافذة واحدة، يُبدَّل بينها من الشريط الجانبي. عند الإيقاف، يُفتح كل مجلد في نافذة خاصة به.";
-"Fenster:" = "النوافذ:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "هل تريد نسيان كل ما تذكّره الوكيل؟";
 "Apps" = "التطبيقات";
 "Apps und Konnektoren des Kontos" = "تطبيقات الحساب وموصّلاته";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "تسجيل الدخول باشتراك ChatGPT…";
 "Name des ChatGPT-Abos" = "اسم اشتراك ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "يبقى المفتاح من platform.openai.com في سلسلة المفاتيح على جهاز Mac هذا، ويحصل Codex على نسخة منه في مجلد هذا الحساب.";
+"Schriftgrößen" = "أحجام الخط";
+"Editor und Terminal" = "المحرر والوحدة الطرفية";
+"Seitenleiste und Tabs" = "الشريط الجانبي وعلامات التبويب";
+"AI-Tab" = "علامة تبويب AI";

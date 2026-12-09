@@ -8,16 +8,16 @@ use ide_core::settings::{Key, Settings, keys};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSControlStateValueOff, NSControlStateValueOn, NSView};
+use objc2_app_kit::{NSSwitch, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::form::{self, Row};
-use ide_ui_common::util::{guarded, ns, set_action};
+use ide_ui_common::util::guarded;
 
 pub(crate) struct TerminalIvars {
     /// Each switch with its setting, once the tab was built.
-    shown: RefCell<Vec<(Retained<NSButton>, Key<bool>)>>,
+    shown: RefCell<Vec<(Retained<NSSwitch>, Key<bool>)>>,
 }
 
 define_class!(
@@ -103,7 +103,7 @@ define_class!(
 
 /// A switch of the tab.
 pub(super) struct Switch {
-    /// The title of the group the switch opens; `None` where it goes on in the group above.
+    /// The heading of the section the switch opens; `None` where it goes on in the section above.
     pub(super) group: Option<&'static str>,
     pub(super) title: &'static str,
     pub(super) key: Key<bool>,
@@ -182,23 +182,13 @@ pub(super) fn switches() -> [Switch; 10] {
     ]
 }
 
-/// Stores the state of the checkbox `sender` as `key`, and returns it.
+/// Stores the state of the switch `sender` as `key`, and returns it.
 fn store(sender: Option<&AnyObject>, key: &Key<bool>) -> bool {
-    let on = sender
-        .and_then(|s| s.downcast_ref::<NSButton>())
-        .is_some_and(|b| b.state() == NSControlStateValueOn);
+    let on = form::is_on(sender);
     if let Err(error) = Settings::load_user().set(key, &on) {
         ide_ui_common::diag::report("settings", error);
     }
     on
-}
-
-fn state(on: bool) -> isize {
-    if on {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    }
 }
 
 impl TerminalSettings {
@@ -210,32 +200,34 @@ impl TerminalSettings {
         unsafe { msg_send![super(this), init] }
     }
 
-    /// The tab, each switch titled by its group and showing its setting.
+    /// The tab, a section per group of switches, each showing its setting.
     pub(crate) fn view(&self) -> Retained<NSView> {
         let mtm = self.mtm();
         let settings = Settings::load_user();
+        let mut views = Vec::new();
         let mut rows = Vec::new();
         let mut shown = Vec::new();
         for switch in switches() {
-            // SAFETY: The checkbox sends its action to this object, which answers it, set right below.
-            let button = unsafe { NSButton::checkboxWithTitle_target_action(&ns(switch.title), None, None, mtm) };
-            set_action(&button, self, switch.action);
-            button.setState(state(settings.get(&switch.key)));
-            rows.push(match switch.group {
-                Some(group) => Row::new(mtm, group, &button),
-                None => Row::under(&button),
-            });
-            shown.push((button, switch.key));
+            let control = form::switch(mtm, self, switch.action, settings.get(&switch.key));
+            if let Some(group) = switch.group {
+                if !rows.is_empty() {
+                    views.push(form::grid(mtm, &std::mem::take(&mut rows)));
+                }
+                views.push(form::heading(mtm, group));
+            }
+            rows.push(Row::new(mtm, switch.title, &control));
+            shown.push((control, switch.key));
         }
+        views.push(form::grid(mtm, &rows));
         *self.ivars().shown.borrow_mut() = shown;
-        form::page(mtm, &form::grid(mtm, &rows))
+        form::page(mtm, &form::stack(mtm, &views))
     }
 
     /// Shows the settings as they are now, which the sync or a paste warning's "do not ask again" may have changed.
     pub(crate) fn reload(&self) {
         let settings = Settings::load_user();
-        for (button, key) in self.ivars().shown.borrow().iter() {
-            button.setState(state(settings.get(key)));
+        for (switch, key) in self.ivars().shown.borrow().iter() {
+            form::set_on(switch, settings.get(key));
         }
     }
 }

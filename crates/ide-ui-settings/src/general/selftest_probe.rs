@@ -8,9 +8,6 @@ pub fn switch_on(title: &str) -> Option<bool> {
     let window = state.settings_window.window.borrow();
     let (_, controller) = window.as_ref()?;
     let controls = controller.ivars().controls.borrow();
-    let (switch, _) = controls
-        .switches
-        .iter()
-        .find(|(switch, _)| switch.title().to_string() == title)?;
-    Some(switch.state() == NSControlStateValueOn)
+    let switch = controls.switches.iter().find(|switch| switch.title == title)?;
+    Some(switch.switch.state() != 0)
 }
