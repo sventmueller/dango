@@ -52,12 +52,13 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
-smallvec = { version = "1", default-features = false, features = ["const_new"] }
+smallvec = { version = "1", default-features = false, features = ["const_new", "union"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 ureq = { version = "3", features = ["platform-verifier"] }
 winnow = { version = "1" }
+yoke = { version = "0.8", features = ["derive"] }
 
 [build-dependencies]
 aho-corasick = { version = "1" }
@@ -101,7 +102,7 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 serde_spanned = { version = "1" }
 simd-adler32 = { version = "0.3" }
 similar = { version = "3" }
-smallvec = { version = "1", default-features = false, features = ["const_new"] }
+smallvec = { version = "1", default-features = false, features = ["const_new", "union"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 toml_datetime = { version = "1", features = ["serde"] }
@@ -109,6 +110,7 @@ toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 ureq = { version = "3", features = ["platform-verifier"] }
 winnow = { version = "1" }
+yoke = { version = "0.8", features = ["derive"] }
 
 [target.aarch64-apple-darwin.dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -119,12 +121,10 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-read-fonts = { version = "0.39" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
-smallvec = { version = "1", default-features = false, features = ["union", "write"] }
+smallvec = { version = "1", default-features = false, features = ["write"] }
 thiserror = { version = "2" }
-yoke = { version = "0.8", features = ["derive"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -135,12 +135,10 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-read-fonts = { version = "0.39" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
-smallvec = { version = "1", default-features = false, features = ["union", "write"] }
+smallvec = { version = "1", default-features = false, features = ["write"] }
 thiserror = { version = "2" }
-yoke = { version = "0.8", features = ["derive"] }
 
 [target.x86_64-apple-darwin.dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -151,12 +149,10 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-read-fonts = { version = "0.39" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
-smallvec = { version = "1", default-features = false, features = ["union", "write"] }
+smallvec = { version = "1", default-features = false, features = ["write"] }
 thiserror = { version = "2" }
-yoke = { version = "0.8", features = ["derive"] }
 
 [target.x86_64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -167,11 +163,9 @@ objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
 objc2-quartz-core = { version = "0.3" }
-read-fonts = { version = "0.39" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
-smallvec = { version = "1", default-features = false, features = ["union", "write"] }
+smallvec = { version = "1", default-features = false, features = ["write"] }
 thiserror = { version = "2" }
-yoke = { version = "0.8", features = ["derive"] }
 
 ### END HAKARI SECTION

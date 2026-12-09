@@ -4,11 +4,12 @@ How `ide-acp` connects agents over the Agent Client Protocol (E4, E5, E19) and t
 
 ## Crate version (E4, R2)
 
-`agent-client-protocol = "=5.6.1"` (schema 1.22.0), chosen on 2026-11-25, replacing 5.4.0 (chosen 2026-11-18), 5.2.0 (chosen 2026-11-11) and 2.2.0 (chosen 2026-11-09):
+`agent-client-protocol = "=5.7.0"` (schema 1.23.1), chosen on 2026-12-09, replacing 5.6.1 (chosen 2026-11-25), 5.4.0 (chosen 2026-11-18), 5.2.0 (chosen 2026-11-11) and 2.2.0 (chosen 2026-11-09):
 
 | Release | Date | Why not / why |
 |---|---|---|
-| **5.6.1** | 2026-11-25 | Taken with the update of all dependencies: 5.5 and 5.6 adopt schema 1.20 to 1.22, which make plan operations (`plan_update`, `plan_removed`) and subagent sessions stable and drop their `unstable_*` features; an agent sends them only to a client that announces the `plan` or `subagents` capability, which this one does not, so nothing on the wire changes here. The rest concerns MCP servers that run inside the SDK, which this client does not use; it only passes the configured servers on in `session/new`. |
+| **5.7.0** | 2026-12-09 | Taken with the update of all dependencies: schema 1.23 makes the authentication status stable and adds `quota/status` behind the unstable quota feature, which is off here, and neither touches `session/fork` or the end-turn usage; the SDK keeps an agent's stderr when it exits during `initialize` and no longer echoes malformed lines or undecodable JSON in its parse errors. |
+| 5.6.1 | 2026-11-25 | Taken with the update of all dependencies: 5.5 and 5.6 adopt schema 1.20 to 1.22, which make plan operations (`plan_update`, `plan_removed`) and subagent sessions stable and drop their `unstable_*` features; an agent sends them only to a client that announces the `plan` or `subagents` capability, which this one does not, so nothing on the wire changes here. The rest concerns MCP servers that run inside the SDK, which this client does not use; it only passes the configured servers on in `session/new`. |
 | 5.4.0 | 2026-11-18 | Taken with the update of all dependencies: 5.3 and 5.4 only adopt schema 1.18 and 1.19, whose additions to `session/fork` (`configOptions`, `cursorId`) also need `unstable_session_options` or `unstable_session_cursors`, both off here, and an agent's line that is not UTF-8 is now read with U+FFFD instead of ending the connection. |
 | 5.2.0 | 2026-11-10 | Since 5.0 the stable v1 API follows semver, so breaks wait for a major release; only `unstable_*` features may change in a minor, which is why the pin is exact. Zed, the protocol's authors, builds on 5.x. ACP v1 on the wire is the same as in 2.2. |
 | 3.0–3.6 | 2026-10-06 – 10-28 | Seven minors in three weeks; skipped. |

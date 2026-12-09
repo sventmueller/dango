@@ -161,7 +161,7 @@ vibeedit/
 
 ## Risiken
 - **R1 Claude im AI-Tab zählt als Agent-SDK-Nutzung**; die angekündigte getrennte Abrechnung ist seit 2026-06-15 pausiert.
-- **R2 ACP-Crate bricht fast monatlich**; Version erst zur ACP-Phase festlegen, gekapselt. *(Seit 5.0 folgt die stabile v1-API semver; Dango nutzt 5.6.1, siehe docs/acp.md.)*
+- **R2 ACP-Crate bricht fast monatlich**; Version erst zur ACP-Phase festlegen, gekapselt. *(Seit 5.0 folgt die stabile v1-API semver; Dango nutzt 5.7.0, siehe docs/acp.md.)*
 - **R3 Eingriffe in splat und lowspeak** betreffen ausgelieferte Apps; deshalb spät (Phase 9), eigener Branch, deren Testsuites plus Tests für die neue Fremdnutzung.
 - **R4 Schlüsselbund:** jeder Zugriff auf fremde Einträge löst Systemdialoge aus; deshalb einmalige Übernahme (E13).
 - **R5 Kein Sandbox** — getragen von E22, E23, E27, E19.
