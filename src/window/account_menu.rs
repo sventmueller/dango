@@ -5,13 +5,13 @@
 use std::rc::Rc;
 
 use ide_session::accounts::{Account, Harness, Kind};
-use ide_ui_agent::{Agent, AgentLook};
+use ide_ui_agent::Agent;
 use ide_ui_common::alert::{Alert, Role, first};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSImage, NSMenu, NSMenuDelegate, NSMenuItem,
+    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMenuDelegate, NSMenuItem,
     NSMenuToolbarItem, NSSecureTextField, NSStackView, NSTextField, NSToolbarItem, NSUserInterfaceLayoutOrientation,
 };
 use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
@@ -131,6 +131,10 @@ impl AccountMenu {
     fn fill(&self, menu: &NSMenu) {
         let mtm = self.mtm();
         menu.removeAllItems();
+        // A toolbar menu item opens its menu as a pull-down, which never shows the first item.
+        let title = NSMenuItem::new(mtm);
+        title.setHidden(true);
+        menu.addItem(&title);
         for (n, harness) in shown(&self.ivars().cx).into_iter().enumerate() {
             if n > 0 {
                 menu.addItem(&NSMenuItem::separatorItem(mtm));
@@ -148,11 +152,9 @@ impl AccountMenu {
             &ns(agent_accounts::agent_name(harness)),
             mtm,
         ));
-        let mark = mark(harness);
         for account in &all {
             let item = self.item(&account.name, sel!(ideUseClaudeAccount:), Some(&represent(account)));
             item.setSubtitle(Some(&ns(&usage_line(self.ivars().cx.agent(), account))));
-            item.setImage(mark.as_deref());
             item.setState(if account.id == active.id {
                 NSControlStateValueOn
             } else {
@@ -243,16 +245,6 @@ fn shown(cx: &AppContext) -> Vec<Harness> {
     let mut shown = vec![Harness::Claude];
     shown.extend(codex.then_some(Harness::Codex));
     shown
-}
-
-/// The agent's sparkle in its own colour, as its tabs show it.
-fn mark(harness: Harness) -> Option<Retained<NSImage>> {
-    let (name, agent) = match harness {
-        Harness::Claude => ("Claude", Agent::Claude),
-        Harness::Codex => ("Codex", Agent::Codex),
-    };
-    let symbol = crate::util::symbol("sparkle", name)?;
-    Some(ide_ui_common::util::tinted(&symbol, &agent.colour()))
 }
 
 /// What adds a subscription of `harness`.
