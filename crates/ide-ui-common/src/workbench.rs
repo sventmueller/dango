@@ -105,7 +105,7 @@ impl Panel {
             Panel::Files => "doc.on.doc",
             Panel::Search => "magnifyingglass",
             Panel::Agents => "sparkles",
-            Panel::Git => "arrow.triangle.branch",
+            Panel::Git => crate::util::GIT_SYMBOL,
             Panel::Ci => "checkmark.seal",
             Panel::Debug => "ladybug",
             Panel::Tests => "checklist",

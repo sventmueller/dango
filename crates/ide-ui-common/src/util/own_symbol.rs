@@ -14,6 +14,8 @@ use super::ns;
 
 /// The name of the factory symbol of the Software Factory.
 pub const FACTORY_SYMBOL: &str = "ide.factory";
+/// The name of the Git symbol: a merge of two branches, drawn as a line symbol.
+pub const GIT_SYMBOL: &str = "ide.git";
 
 /// The size of the drawing at 16 points, which is as large as an SF Symbol of that point size.
 const BOX: NSSize = NSSize::new(20.0, 18.0);
@@ -26,7 +28,7 @@ const PIXELS_PER_POINT: f64 = 2.0;
 
 /// Whether the app draws the symbol `name` itself.
 pub fn is_own_symbol(name: &str) -> bool {
-    name == FACTORY_SYMBOL
+    name == FACTORY_SYMBOL || name == GIT_SYMBOL
 }
 
 /// The symbol `name` the app draws itself, as large as an SF Symbol of `points`, described for VoiceOver.
@@ -42,9 +44,11 @@ pub fn own_symbol_in(name: &str, description: &str, points: f64, color: &NSColor
 }
 
 fn render(name: &str, description: &str, points: f64, color: &NSColor) -> Option<Retained<NSImage>> {
-    if name != FACTORY_SYMBOL {
-        return None;
-    }
+    let draw: fn(NSRect) = match name {
+        FACTORY_SYMBOL => draw_factory,
+        GIT_SYMBOL => draw_git,
+        _ => return None,
+    };
     let size = NSSize::new(BOX.width * points / 16.0, BOX.height * points / 16.0);
     #[expect(clippy::cast_possible_truncation, reason = "a symbol's pixels, a few dozen")]
     let (wide, high) = (
@@ -72,7 +76,7 @@ fn render(name: &str, description: &str, points: f64, color: &NSColor) -> Option
     NSGraphicsContext::saveGraphicsState_class();
     NSGraphicsContext::setCurrentContext(Some(&context));
     color.set();
-    draw_factory(NSRect::new(NSPoint::new(0.0, 0.0), size));
+    draw(NSRect::new(NSPoint::new(0.0, 0.0), size));
     context.flushGraphics();
     NSGraphicsContext::restoreGraphicsState_class();
     let image = NSImage::initWithSize(NSImage::alloc(), size);
@@ -111,4 +115,26 @@ fn draw_factory(rect: NSRect) {
         let window = NSRect::new(origin, NSSize::new(2.0 * scale, 2.0 * scale));
         NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(window, 0.4 * scale, 0.4 * scale).fill();
     }
+}
+
+/// A merge: a branch that runs into the stem beside it, with a ring for each of the three commits, stroked as SF
+/// Symbols' regular weight is, in the colour set; the corner at the bottom right stays empty for a number.
+fn draw_git(rect: NSRect) {
+    let full = rect.size.width / BOX.width;
+    let at = |x: f64, y: f64| NSPoint::new(rect.origin.x + x * full, rect.origin.y + y * full);
+    let (stem, side, ring) = (6.0, 14.0, 1.7);
+    let lines = NSBezierPath::bezierPath();
+    lines.moveToPoint(at(stem, 14.4));
+    lines.lineToPoint(at(stem, 3.6));
+    lines.moveToPoint(at(side, 14.4));
+    lines.lineToPoint(at(side, 12.4));
+    lines.curveToPoint_controlPoint1_controlPoint2(at(stem, 6.6), at(side, 9.4), at(stem, 9.6));
+    for (x, y) in [(stem, 16.1), (side, 16.1), (stem, 1.9)] {
+        let origin = at(x - ring, y - ring);
+        lines.appendBezierPathWithOvalInRect(NSRect::new(origin, NSSize::new(2.0 * ring * full, 2.0 * ring * full)));
+    }
+    lines.setLineWidth(1.45 * full);
+    lines.setLineJoinStyle(NSLineJoinStyle::Round);
+    lines.setLineCapStyle(NSLineCapStyle::Round);
+    lines.stroke();
 }

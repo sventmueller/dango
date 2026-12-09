@@ -35,9 +35,7 @@ impl QuietRow {
 }
 
 /// How far a [`WideRow`]'s selection keeps from the list's leading and trailing edge and from the next row.
-const WIDE_INSET: (f64, f64, f64) = (0.0, 8.0, 1.0);
-/// How much of the system's selection colour a [`WideRow`] draws.
-const SELECTION_ALPHA: f64 = 0.5;
+const WIDE_INSET: (f64, f64, f64) = (2.5, 8.0, 1.0);
 /// The rounding of a [`WideRow`]'s selection.
 const WIDE_RADIUS: f64 = 6.0;
 
@@ -70,10 +68,7 @@ define_class!(
                     bounds.size.height - 2.0 * WIDE_INSET.2,
                 ),
             );
-            // Half the system's colour: the source lists beside it draw their selection over vibrancy, which lightens it.
-            NSColor::unemphasizedSelectedContentBackgroundColor()
-                .colorWithAlphaComponent(SELECTION_ALPHA)
-                .setFill();
+            NSColor::unemphasizedSelectedContentBackgroundColor().setFill();
             NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, WIDE_RADIUS, WIDE_RADIUS).fill();
         }
     }
