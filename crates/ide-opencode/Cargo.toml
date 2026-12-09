@@ -30,7 +30,7 @@ ide-agent-core.workspace = true
 ide-core = { path = "../ide-core" }
 ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 splat-i18n.workspace = true
 ide-workspace-hack.workspace = true
 

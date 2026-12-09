@@ -36,7 +36,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml_edit = "0.25.21"
 globset = "0.4.22"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 regex = "1"
 ide-workspace-hack.workspace = true
 

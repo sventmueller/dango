@@ -286,18 +286,23 @@ fn a_session_continued_on_a_filled_thread_replaces_its_conversation() {
     launch.resume = Some(SESSION.into());
     let supervisor = Supervisor::new();
     let second = Session::start(&supervisor, launch, thread, |_| {}).unwrap();
-    wait("the replayed conversation", || second.is_ready());
-    let texts: Vec<String> = second
-        .snapshot()
-        .entries(&Lane::Main)
-        .iter()
-        .map(|e| match &e.kind {
-            EntryKind::UserMessage(m) => format!("user {}", m.text),
-            EntryKind::AgentMessage(m) => format!("agent {}", m.markdown),
-            other => format!("{other:?}"),
-        })
-        .collect();
-    assert_eq!(texts, ["user Earlier question", "agent Earlier answer"]);
+    let texts = || -> Vec<String> {
+        second
+            .snapshot()
+            .entries(&Lane::Main)
+            .iter()
+            .map(|e| match &e.kind {
+                EntryKind::UserMessage(m) => format!("user {}", m.text),
+                EntryKind::AgentMessage(m) => format!("agent {}", m.markdown),
+                other => format!("{other:?}"),
+            })
+            .collect()
+    };
+    // Ready means the session is named, which happens before the agent has replayed it.
+    wait("the replayed conversation", || {
+        texts() == ["user Earlier question", "agent Earlier answer"]
+    });
+    assert_eq!(second.snapshot().status(), Status::Idle);
     second.stop(Duration::from_millis(500));
 }
 

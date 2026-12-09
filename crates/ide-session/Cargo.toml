@@ -43,7 +43,7 @@ ide-net = { path = "../ide-net" }
 ide-opencode = { path = "../ide-opencode" }
 ide-process = { path = "../ide-process" }
 ide-thread = { path = "../ide-thread" }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 splat-i18n.workspace = true
 ide-remote = { path = "../ide-remote" }
 ide-workspace-hack.workspace = true

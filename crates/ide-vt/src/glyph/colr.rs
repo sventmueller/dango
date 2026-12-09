@@ -84,18 +84,14 @@ pub(crate) fn container(bytes: &[u8], v1: bool) -> Result<(Vec<Layer>, Option<[f
     };
     let base = base_glyph(&colr, v1).ok_or(Refusal::MalformedPayload)?;
     match colr.v1_base_glyph(base) {
-        Ok(Some((paint, id))) if v1 => {
+        Some((paint, id)) if v1 => {
             walk.active.push(id);
             walk.paint(&paint, IDENTITY, 0)?;
         }
         _ => {
-            let range = colr
-                .v0_base_glyph(base)
-                .ok()
-                .flatten()
-                .ok_or(Refusal::MalformedPayload)?;
+            let range = colr.v0_base_glyph(base).ok_or(Refusal::MalformedPayload)?;
             for index in range {
-                let (glyph, colour) = colr.v0_layer(index).map_err(|_| Refusal::MalformedPayload)?;
+                let (glyph, colour) = colr.v0_layer(index).ok_or(Refusal::MalformedPayload)?;
                 let path = walk.outline(glyph.to_u16())?;
                 let colour = walk.colour(colour, 1.0)?;
                 walk.push(Layer {
@@ -107,7 +103,7 @@ pub(crate) fn container(bytes: &[u8], v1: bool) -> Result<(Vec<Layer>, Option<[f
             }
         }
     }
-    let clip = colr.v1_clip_box(base).ok().flatten().map(|clip| {
+    let clip = colr.v1_clip_box(base).map(|clip| {
         let (x0, y0, x1, y1) = match clip {
             read_fonts::tables::colr::ClipBox::Format1(c) => (c.x_min(), c.y_min(), c.x_max(), c.y_max()),
             read_fonts::tables::colr::ClipBox::Format2(c) => (c.x_min(), c.y_min(), c.x_max(), c.y_max()),
@@ -175,7 +171,7 @@ fn referenced(
         ColrPaint::ColrLayers(layers) => {
             let first = usize::try_from(layers.first_layer_index()).unwrap_or(usize::MAX);
             (first..first.saturating_add(usize::from(layers.num_layers())))
-                .filter_map(|index| colr.v1_layer(index).ok().map(|(inner, _)| inner))
+                .filter_map(|index| colr.v1_layer(index).map(|(inner, _)| inner))
                 .collect()
         }
         ColrPaint::Glyph(glyph) => glyph.paint().ok().into_iter().collect(),
@@ -284,7 +280,7 @@ impl Walk<'_> {
             ColrPaint::ColrLayers(layers) => {
                 let first = usize::try_from(layers.first_layer_index()).map_err(|_| Refusal::MalformedPayload)?;
                 for index in first..first + usize::from(layers.num_layers()) {
-                    let (inner, id) = self.colr.v1_layer(index).map_err(bad)?;
+                    let (inner, id) = self.colr.v1_layer(index).ok_or(Refusal::MalformedPayload)?;
                     self.enter(id)?;
                     self.paint(&inner, matrix, depth + 1)?;
                     self.active.pop();
@@ -295,7 +291,6 @@ impl Walk<'_> {
                 let (inner, id) = self
                     .colr
                     .v1_base_glyph(GlyphId::new(u32::from(glyph.glyph_id().to_u16())))
-                    .map_err(bad)?
                     .ok_or(Refusal::MalformedPayload)?;
                 self.enter(id)?;
                 self.paint(&inner, matrix, depth + 1)?;
