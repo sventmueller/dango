@@ -7,7 +7,7 @@ const SETTINGS: &[&[Declared]] = &[
     ide_core::settings::keys::SETTINGS,
     ide_ui_agent::own_agent::SETTINGS,
     crate::agent_tab::SETTINGS,
-    crate::claude_accounts::SETTINGS,
+    crate::agent_accounts::SETTINGS,
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
     #[cfg(feature = "dictation")]
@@ -97,11 +97,14 @@ mod tests {
 
     /// The settings that stay on each Mac: paths, local addresses, consents and reminders.
     const PER_MAC: &[&str] = &[
+        "agentAccounts",
         "agentAllowedFolders",
         "agentEndpoints",
         "agentRules",
         "claudeAccount",
         "claudeAccounts",
+        "codexAccount",
+        "codexAccounts",
         "commitMessageConsent",
         "companionsDeclined",
         #[cfg(feature = "dictation")]

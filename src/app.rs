@@ -70,6 +70,9 @@ define_class!(
                         back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
                         interface_size_changed(&names);
                         crate::agent_tab::settings_changed(&names);
+                        if names.iter().any(|name| name == crate::agent_accounts::ENABLED.declared().name) {
+                            back.with(|cx| crate::window::account_menu::sync_toolbars(cx));
+                        }
                         if let Some(mtm) = MainThreadMarker::new() {
                             crate::settings_sync::request(mtm);
                         }

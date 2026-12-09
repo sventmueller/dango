@@ -722,11 +722,11 @@ impl ide_ui_agent::ChoicesHost for AppHost {
         ide_ui_settings::remember_claude_rules(cwd);
     }
 
-    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
-        crate::claude_accounts::chosen(&self.context())
+    fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
+        crate::agent_accounts::chosen(&*self.context().secrets().store(), harness)
     }
 
-    fn claude_usage_changed(&self) {
+    fn account_usage_changed(&self) {
         crate::window::account_menu::refresh_items(&self.context());
     }
 }

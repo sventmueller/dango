@@ -1,7 +1,4 @@
-## Conturi Claude
-- Un nou meniu „Cont Claude” în bara de instrumente comută între propria autentificare Claude, alte abonamente Claude și chei API din Claude Console. Sesiunile și ordinele de lucru noi rulează cu contul ales, iar cele care rulează deja îl păstrează pe al lor; astfel, un abonament și o cheie API lucrează unul lângă altul, iar o discuție continuă sub alt cont când se atinge o limită.
-- Un abonament suplimentar se autentifică într-un terminal cu `claude auth login`, iar Dango nu vede niciodată autentificarea; acesta partajează configurările, skillurile, pluginurile, CLAUDE.md și istoricul cu propriul cont. Cheile API rămân în portcheiul acestui Mac și ajung doar la Claude.
-- Meniul afișează limita de cinci ore și limita săptămânală a fiecărui abonament, citite fără a consuma nimic din ele, iar pictograma din bara de instrumente afișează limita de cinci ore a contului activ ca indicator.
-
-## Spații de lucru
-- Comutarea între spații de lucru într-o fereastră este de multe ori mai rapidă: un spațiu de lucru își ține filele împreună cât timp nu este vizibil și revine imediat în loc să fie reconstruit filă cu filă.
+## Conturile agenților
+- Comutarea conturilor este acum o opțiune: activați „Folosiți mai multe conturi” în configurările Agenți pentru a afișa meniul conturilor în bara de instrumente. Dezactivată, fiecare sesiune rulează cu propria autentificare a agentului. O instalare nouă pornește cu opțiunea dezactivată; după această actualizare rămâne activată, ca până acum.
+- Și Codex primește conturi: alte abonamente ChatGPT se autentifică într-un terminal cu `codex login` și partajează configurările, skillurile și istoricul cu propriul Codex, iar o cheie API de pe platform.openai.com rămâne în portcheiul acestui Mac, cu o copie în dosarul contului, de unde o citește Codex. Meniul afișează limita de cinci ore și limita săptămânală a fiecărui abonament, citite fără a deschide o discuție, iar conversațiile și ordinele de lucru Codex noi rulează cu contul ales.
+- Meniul grupează conturile după agent, fiecare marcat cu scânteia agentului în culoarea sa, și redenumește un cont încă de la primul, inclusiv pe al dumneavoastră.

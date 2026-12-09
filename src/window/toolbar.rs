@@ -19,7 +19,7 @@ use super::WindowController;
 use super::agent_choices::AgentChoices;
 use crate::util::{constant, ns};
 
-const ACTIVITY: &str = "ide.activity";
+pub(crate) const ACTIVITY: &str = "ide.activity";
 const QUICK_OPEN: &str = "ide.quickOpen";
 pub(crate) const SPLIT: &str = "ide.split";
 pub(crate) const SPLIT_BELOW: &str = "ide.splitBelow";
@@ -39,6 +39,16 @@ const ITEM_VIEW: &[u8] = b"NSToolbarItemViewer";
 const MENU_GAP: f64 = 4.0;
 
 pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>> {
+    identifiers(crate::agent_accounts::enabled())
+}
+
+/// Every item the toolbar may show, the account menu too while it is off.
+pub(crate) fn allowed_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>> {
+    identifiers(true)
+}
+
+/// The toolbar's items in their order, with the account menu when `accounts`.
+fn identifiers(accounts: bool) -> Retained<NSArray<NSToolbarItemIdentifier>> {
     let space = || constant!(NSToolbarSpaceItemIdentifier).to_owned();
     // A space between two groups of buttons keeps them apart, each in a capsule of its own.
     let ids = [
@@ -59,6 +69,10 @@ pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>
         ns(NEW_AGENT),
         ns(NEW_BROWSER),
     ];
+    let ids: Vec<_> = ids
+        .into_iter()
+        .filter(|id| accounts || id.to_string() != super::account_menu::ACCOUNT)
+        .collect();
     NSArray::from_retained_slice(&ids)
 }
 

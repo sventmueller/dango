@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API 密钥，按 Token 计费";
 "Anmeldung: {}" = "登录：{}";
 "Claude-Abo anmelden …" = "使用 Claude 订阅登录…";
-"Claude-Konto" = "Claude 账户";
 "Das Konto ließ sich nicht anlegen." = "无法创建账户。";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "来自 Claude Console 的密钥会保留在这台 Mac 的钥匙串中。";
 "Eigenes Claude-Konto" = "我的 Claude 账户";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "要移除账户“{}”吗？";
 "Name des Claude-Abos" = "Claude 订阅名称";
 "Verbrauch wird gelesen …" = "正在读取用量…";
+"Eigenes Codex-Konto" = "我的 Codex 账户";
+"Mehrere Konten verwenden" = "使用多个账户";
+"Konten" = "账户";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "在工具栏中显示账户菜单，你可以用它为 Claude 和 Codex 在自己的登录、其他订阅和 API 密钥之间切换。新对话使用所选账户运行。";
+"ChatGPT-Abo anmelden …" = "使用 ChatGPT 订阅登录…";
+"Name des ChatGPT-Abos" = "ChatGPT 订阅名称";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "来自 platform.openai.com 的密钥会保留在这台 Mac 的钥匙串中，Codex 会在此账户的文件夹中获得一份副本。";

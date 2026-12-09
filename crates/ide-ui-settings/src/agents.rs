@@ -32,6 +32,7 @@ use ide_ui_common::util::{activate, fixed_size, guarded, main_soon, ns, pin_inse
 
 use super::form::{self, MARGIN, WIDTH};
 use crate::model::agents::{missing, offer};
+mod accounts;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]
@@ -98,6 +99,11 @@ define_class!(
     unsafe impl NSObjectProtocol for AgentsSettings {}
 
     impl AgentsSettings {
+        #[unsafe(method(ideAgentsAccountsToggled:))]
+        fn accounts_toggled(&self, sender: Option<&AnyObject>) {
+            guarded((), || accounts::toggled(sender));
+        }
+
         #[unsafe(method(ideAgentsInstall:))]
         fn install_action(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -446,6 +452,7 @@ impl AgentsSettings {
             })
             .collect();
         views.extend(groups.iter().cloned());
+        views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
         let content = form::stack(mtm, &views);
         content.setCustomSpacing_afterView(ide_ui_common::style::space::XL, &groups[0]);

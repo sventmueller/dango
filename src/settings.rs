@@ -98,6 +98,10 @@ impl ide_ui_settings::AgentsHost for AppHost {
     fn open_projects(&self) -> Vec<PathBuf> {
         crate::window::open_projects(&self.context())
     }
+
+    fn agent_accounts(&self) -> &'static ide_core::settings::Key<bool> {
+        &crate::agent_accounts::ENABLED
+    }
 }
 
 impl ide_ui_settings::CiHost for AppHost {

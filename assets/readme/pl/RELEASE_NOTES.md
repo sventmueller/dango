@@ -1,7 +1,4 @@
-## Konta Claude
-- Nowe menu „Konto Claude” na pasku narzędzi przełącza między Twoim własnym logowaniem do Claude, kolejnymi subskrypcjami Claude i kluczami API z Claude Console. Nowe sesje i zlecenia działają z wybranym kontem, a już działające zachowują swoje; dzięki temu subskrypcja i klucz API pracują obok siebie, a rozmowa toczy się dalej na innym koncie, gdy zostanie osiągnięty limit.
-- Kolejna subskrypcja loguje się w terminalu poleceniem `claude auth login`, a Dango nigdy nie widzi logowania; dzieli ustawienia, umiejętności, wtyczki, CLAUDE.md i historię z Twoim własnym kontem. Klucze API pozostają w pęku kluczy tego Maca i trafiają wyłącznie do Claude.
-- Menu pokazuje pięciogodzinny i tygodniowy limit każdej subskrypcji, odczytane bez zużywania czegokolwiek z nich, a ikona na pasku narzędzi pokazuje pięciogodzinny limit aktywnego konta jako wskaźnik.
-
-## Obszary robocze
-- Przełączanie obszarów roboczych w oknie jest wielokrotnie szybsze: obszar roboczy trzyma swoje karty razem, dopóki go nie widać, i wraca od razu, zamiast być odbudowywany karta po karcie.
+## Konta agentów
+- Przełączanie kont jest teraz opcją: włącz „Używaj wielu kont” w ustawieniach Agenty, aby menu kont pojawiło się na pasku narzędzi. Po wyłączeniu każda sesja działa z własnym logowaniem agenta. Nowa instalacja zaczyna z wyłączoną opcją; po tej aktualizacji pozostaje ona włączona, tak jak dotąd.
+- Codex też dostaje konta: kolejne subskrypcje ChatGPT logują się w terminalu poleceniem `codex login` i dzielą ustawienia, umiejętności i historię z Twoim własnym Codexem, a klucz API z platform.openai.com pozostaje w pęku kluczy tego Maca, z kopią w folderze konta, skąd odczytuje go Codex. Menu pokazuje pięciogodzinny i tygodniowy limit każdej subskrypcji, odczytane bez otwierania rozmowy, a nowe wątki i zlecenia Codexa działają z wybranym kontem.
+- Menu grupuje konta według agenta, każde oznaczone iskrą agenta w jego kolorze, i pozwala zmienić nazwę konta już od pierwszego, także Twojego własnego.

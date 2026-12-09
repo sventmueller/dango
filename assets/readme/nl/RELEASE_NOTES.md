@@ -1,7 +1,4 @@
-## Claude-accounts
-- Een nieuw menu „Claude-account” in de knoppenbalk wisselt tussen je eigen Claude-login, extra Claude-abonnementen en API-sleutels uit de Claude Console. Nieuwe sessies en werkorders draaien met de gekozen account, lopende houden de hunne; zo werken een abonnement en een API-sleutel naast elkaar, en gaat een gesprek verder onder een andere account zodra een limiet is bereikt.
-- Een extra abonnement logt in een terminal in met `claude auth login`, en Dango ziet het inloggen nooit; het deelt instellingen, skills, plug-ins, CLAUDE.md en de geschiedenis met je eigen account. API-sleutels blijven in de sleutelhanger van deze Mac en gaan alleen naar Claude.
-- Het menu toont de vijfuurs- en de weeklimiet van elk abonnement, uitgelezen zonder er iets van te verbruiken, en het symbool in de knoppenbalk toont de vijfuurslimiet van de actieve account als meter.
-
-## Werkruimtes
-- Wisselen tussen werkruimtes in een venster gaat vele malen sneller: een werkruimte houdt haar tabbladen bij elkaar zolang ze niet te zien is en komt meteen terug in plaats van tabblad voor tabblad opnieuw te worden opgebouwd.
+## Agentaccounts
+- Van account wisselen is nu een optie: zet 'Meerdere accounts gebruiken' aan in de instellingen bij Agents om het accountmenu in de knoppenbalk te tonen. Staat het uit, dan draait elke sessie met de eigen login van de agent. Een nieuwe installatie begint met de optie uit; na deze update blijft ze aan, zoals voorheen.
+- Ook Codex krijgt accounts: extra ChatGPT-abonnementen loggen in een terminal in met `codex login` en delen instellingen, skills en de geschiedenis met je eigen Codex, en een API-sleutel van platform.openai.com blijft in de sleutelhanger van deze Mac, met een kopie in de map van de account, waar Codex hem leest. Het menu toont de vijfuurs- en de weeklimiet van elk abonnement, uitgelezen zonder een gesprek te openen, en nieuwe Codex-threads en werkorders draaien met de gekozen account.
+- Het menu groepeert de accounts per agent, elk gemarkeerd met de fonkeling van de agent in diens kleur, en wijzigt de naam van een account al vanaf de eerste, je eigen account inbegrepen.

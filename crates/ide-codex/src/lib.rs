@@ -26,6 +26,7 @@ mod requests;
 pub mod session;
 #[cfg(any(test, feature = "testing"))]
 pub mod test_server;
+mod usage;
 pub mod version;
 pub mod wire;
 mod ws;
@@ -46,6 +47,7 @@ pub use mapping::Mapper;
 pub use order::Confinement;
 pub use remote::RemoteControl;
 pub use session::{Choice, Event, Reply, Session, SessionError};
+pub use usage::read_usage;
 pub use version::{TESTED, Version};
 
 /// The id of the app-server connection on its threads; the ACP adapter's preset is `codex-acp`.

@@ -88,7 +88,7 @@ pub fn learn_usage(cx: &crate::State, account: &str, report: Option<Vec<UsageWin
     for tab in tabs {
         tab.refresh_in(cx);
     }
-    crate::host::host().claude_usage_changed();
+    crate::host::host().account_usage_changed();
 }
 
 /// `windows` with `report` as the latest answer to `get_usage`.

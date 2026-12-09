@@ -1,7 +1,4 @@
-## Účty Claude
-- Nová nabídka „Účet Claude“ na panelu nástrojů přepíná mezi vaším vlastním přihlášením ke Claude, dalšími předplatnými Claude a klíči API z Claude Console. Nové relace a zakázky běží se zvoleným účtem, běžící si ponechávají ten svůj; předplatné a klíč API tak mohou pracovat vedle sebe a konverzace po dosažení limitu pokračuje pod jiným účtem.
-- Další předplatné se přihlašuje v terminálu příkazem `claude auth login` a Dango přihlášení nikdy nevidí; s vaším vlastním účtem sdílí nastavení, dovednosti, pluginy, CLAUDE.md a historii. Klíče API zůstávají v klíčence tohoto Macu a odcházejí pouze ke Claude.
-- Nabídka ukazuje pětihodinový a týdenní limit každého předplatného, zjištěné bez toho, aby se z nich cokoli spotřebovalo, a ikona na panelu nástrojů ukazuje pětihodinový limit aktivního účtu jako ukazatel.
-
-## Pracovní prostory
-- Přepínání pracovních prostorů v okně je mnohonásobně rychlejší: pracovní prostor drží své panely pohromadě, dokud není vidět, a vrací se okamžitě, místo aby se znovu sestavoval panel po panelu.
+## Účty agentů
+- Přepínání účtů je teď volitelné: zapněte „Používat více účtů“ v nastavení Agenti a nabídka účtů se zobrazí na panelu nástrojů. Když je volba vypnutá, každá relace běží s vlastním přihlášením agenta. Nová instalace začíná s vypnutou volbou; po této aktualizaci zůstává zapnutá jako dosud.
+- Účty dostává i Codex: další předplatná ChatGPT se přihlašují v terminálu příkazem `codex login` a sdílejí nastavení, dovednosti a historii s vaším vlastním Codexem, a klíč API z platform.openai.com zůstává v klíčence tohoto Macu, s kopií ve složce účtu, odkud ho Codex čte. Nabídka ukazuje pětihodinový a týdenní limit každého předplatného, zjištěné bez otevření konverzace, a nová vlákna a zakázky Codexu běží se zvoleným účtem.
+- Nabídka seskupuje účty podle agenta, každý označený jiskrou agenta v jeho barvě, a umožňuje přejmenovat účet už od prvního, včetně vašeho vlastního.

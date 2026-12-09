@@ -237,7 +237,7 @@ define_class!(
 
         #[unsafe(method_id(toolbarAllowedItemIdentifiers:))]
         fn toolbar_allowed(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> {
-            guarded(NSArray::new(), toolbar::default_identifiers)
+            guarded(NSArray::new(), toolbar::allowed_identifiers)
         }
     }
 

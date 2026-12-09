@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "APIキー、トークン単位の課金";
 "Anmeldung: {}" = "サインイン: {}";
 "Claude-Abo anmelden …" = "Claudeのサブスクリプションでサインイン…";
-"Claude-Konto" = "Claudeアカウント";
 "Das Konto ließ sich nicht anlegen." = "アカウントを作成できませんでした。";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude ConsoleのキーはこのMacのキーチェーンに残ります。";
 "Eigenes Claude-Konto" = "自分のClaudeアカウント";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "アカウント“{}”を削除しますか?";
 "Name des Claude-Abos" = "Claudeのサブスクリプションの名前";
 "Verbrauch wird gelesen …" = "使用量を読み込み中…";
+"Eigenes Codex-Konto" = "自分のCodexアカウント";
+"Mehrere Konten verwenden" = "複数のアカウントを使用";
+"Konten" = "アカウント";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "ツールバーにアカウントメニューを表示し、ClaudeとCodexについて自分のサインイン、ほかのサブスクリプション、APIキーを切り替えられるようにします。新しいスレッドは選択したアカウントで実行されます。";
+"ChatGPT-Abo anmelden …" = "ChatGPTのサブスクリプションでサインイン…";
+"Name des ChatGPT-Abos" = "ChatGPTのサブスクリプションの名前";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.comのキーはこのMacのキーチェーンに残り、Codexにはこのアカウントのフォルダにそのコピーが渡されます。";

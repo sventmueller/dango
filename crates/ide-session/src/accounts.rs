@@ -1,14 +1,70 @@
-//! Claude accounts (E238): the login of `claude` itself, further claude.ai logins each in a configuration folder of its
-//! own, and API keys. A session takes the account that is chosen when it starts; a login account shares everything of
-//! the user's configuration folder but its login, so settings, skills, plugins and history are the same in each.
+//! Agent accounts (E238): the login of `claude` or `codex` itself, further subscription logins each in a configuration
+//! folder of its own, and API keys. A session takes the account that is chosen when it starts; an account with a folder
+//! shares everything of the user's configuration folder but its login, so settings, skills, plugins and history are the
+//! same in each.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-/// The account `claude` uses without the app choosing one: its own login, or the key the login shell sets.
+/// The account an agent uses without the app choosing one: its own login, or the key the login shell sets.
 pub const OWN: &str = "own";
+
+/// The agents whose accounts the app switches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Harness {
+    /// Claude through its own CLI.
+    Claude,
+    /// Codex over its app server.
+    Codex,
+}
+
+impl Harness {
+    /// Every harness, in the order the app lists them.
+    pub const ALL: [Harness; 2] = [Harness::Claude, Harness::Codex];
+
+    /// Its name in settings, keychain entries and folders.
+    pub fn id(self) -> &'static str {
+        match self {
+            Harness::Claude => "claude",
+            Harness::Codex => "codex",
+        }
+    }
+
+    /// The variable that points the agent at a configuration folder.
+    fn folder_variable(self) -> &'static str {
+        match self {
+            Harness::Claude => "CLAUDE_CONFIG_DIR",
+            Harness::Codex => "CODEX_HOME",
+        }
+    }
+
+    /// The variables through which a login shell may hand the agent a key, which a chosen account replaces.
+    fn key_variables(self) -> &'static [&'static str] {
+        match self {
+            Harness::Claude => &["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+            Harness::Codex => &["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"],
+        }
+    }
+
+    /// The user's own configuration folder of the agent under the login shell's environment `env`.
+    pub fn user_folder(self, env: &[(String, String)]) -> PathBuf {
+        match self {
+            Harness::Claude => crate::history::config_dir(env),
+            Harness::Codex => ide_codex::remote::codex_home(env).unwrap_or_else(|| ide_core::home().join(".codex")),
+        }
+    }
+
+    /// What of the user's folder an account's folder never shares besides the login: for Codex its shared server's
+    /// files, since that server runs with the login it started with.
+    fn own_entries(self) -> &'static [&'static str] {
+        match self {
+            Harness::Claude => &[],
+            Harness::Codex => &["app-server-daemon", "app-server-control", "ipc"],
+        }
+    }
+}
 
 /// How an account signs in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,15 +84,18 @@ pub struct Account {
     pub name: String,
     /// How it signs in.
     pub kind: Kind,
+    /// The agent it belongs to.
+    pub harness: Harness,
 }
 
 impl Account {
-    /// The account `claude` uses on its own.
-    pub fn own(name: &str) -> Account {
+    /// The account `harness` uses on its own.
+    pub fn own(name: &str, harness: Harness) -> Account {
         Account {
             id: OWN.into(),
             name: name.into(),
             kind: Kind::Login,
+            harness,
         }
     }
 
@@ -54,8 +113,8 @@ impl Account {
         json!({"id": self.id, "name": self.name, "kind": kind})
     }
 
-    /// An account as the settings keep it.
-    pub fn from_json(value: &Value) -> Option<Account> {
+    /// An account of `harness` as the settings keep it.
+    pub fn from_json(value: &Value, harness: Harness) -> Option<Account> {
         let kind = match value.get("kind")?.as_str()? {
             "login" => Kind::Login,
             "apiKey" => Kind::ApiKey,
@@ -71,29 +130,41 @@ impl Account {
                 .unwrap_or_default()
                 .to_string(),
             kind,
+            harness,
         })
     }
 
     /// The name of its key in the keychain.
     pub fn key_name(&self) -> String {
-        format!("claude.account.{}", self.id)
+        format!("{}.account.{}", self.harness.id(), self.id)
     }
 
-    /// The configuration folder of a login account other than the own one, under `accounts`.
+    /// What the app files its usage report under, apart from the other agents' accounts.
+    pub fn usage_key(&self) -> String {
+        match self.harness {
+            Harness::Claude => self.id.clone(),
+            Harness::Codex => format!("codex:{}", self.id),
+        }
+    }
+
+    /// The configuration folder of an account other than the own one under `accounts`: a login's for Claude, any
+    /// account's for Codex, which keeps an API key in its folder too.
     pub fn folder(&self, accounts: &Path) -> Option<PathBuf> {
-        (self.kind == Kind::Login && !self.is_own()).then(|| accounts.join(&self.id))
+        let has = !self.is_own() && (self.kind == Kind::Login || self.harness == Harness::Codex);
+        has.then(|| accounts.join(&self.id))
     }
 }
 
-/// The accounts the settings keep, the own one first whether kept or not, named `own_name` when it has no name.
-pub fn list(kept: &[Value], own_name: &str) -> Vec<Account> {
-    let mut accounts: Vec<Account> = kept.iter().filter_map(Account::from_json).collect();
+/// The accounts of `harness` the settings keep, the own one first whether kept or not, named `own_name` when it has
+/// no name.
+pub fn list(kept: &[Value], own_name: &str, harness: Harness) -> Vec<Account> {
+    let mut accounts: Vec<Account> = kept.iter().filter_map(|v| Account::from_json(v, harness)).collect();
     accounts.dedup_by(|a, b| a.id == b.id);
     if let Some(at) = accounts.iter().position(Account::is_own) {
         let own = accounts.remove(at);
         accounts.insert(0, own);
     } else {
-        accounts.insert(0, Account::own(own_name));
+        accounts.insert(0, Account::own(own_name, harness));
     }
     if accounts[0].name.is_empty() {
         accounts[0].name = own_name.into();
@@ -114,25 +185,24 @@ pub fn new_id(seed: u128, taken: &[Account]) -> String {
     }
 }
 
-/// `env`, the login shell's environment, for a session of `account`: a login account's folder in `CLAUDE_CONFIG_DIR`,
-/// an API key in `ANTHROPIC_API_KEY` from `key` in the user's folder, and without a key of the shell.
+/// `env`, the login shell's environment, for a session of `account`: its folder in the agent's folder variable, an API
+/// key from `key` in the agent's key variables, and without a key of the shell.
 pub fn apply(env: &mut Vec<(String, String)>, account: &Account, accounts: &Path, key: Option<&str>) {
     if account.is_own() {
         return;
     }
-    env.retain(|(name, _)| !matches!(name.as_str(), "ANTHROPIC_API_KEY" | "ANTHROPIC_AUTH_TOKEN"));
-    match account.kind {
-        Kind::Login => {
-            if let Some(folder) = account.folder(accounts) {
-                env.retain(|(name, _)| name != "CLAUDE_CONFIG_DIR");
-                env.push(("CLAUDE_CONFIG_DIR".into(), folder.to_string_lossy().into_owned()));
-            }
-        }
-        Kind::ApiKey => {
-            if let Some(key) = key {
-                env.push(("ANTHROPIC_API_KEY".into(), key.to_string()));
-            }
-        }
+    let harness = account.harness;
+    env.retain(|(name, _)| !harness.key_variables().contains(&name.as_str()));
+    if let Some(folder) = account.folder(accounts) {
+        env.retain(|(name, _)| name != harness.folder_variable());
+        env.push((harness.folder_variable().into(), folder.to_string_lossy().into_owned()));
+    }
+    if let (Kind::ApiKey, Some(key)) = (&account.kind, key) {
+        let variables: &[&str] = match harness {
+            Harness::Claude => &["ANTHROPIC_API_KEY"],
+            Harness::Codex => &["CODEX_API_KEY", "OPENAI_API_KEY"],
+        };
+        env.extend(variables.iter().map(|name| ((*name).to_string(), key.to_string())));
     }
 }
 
@@ -150,15 +220,60 @@ pub struct Chosen {
 
 impl Chosen {
     /// Readies `env`, the login shell's environment, for a session of the account, sharing the user's configuration
-    /// with a login account's folder first; off the main thread, as it touches files.
+    /// with the account's folder first; off the main thread, as it touches files.
     pub fn prepare(&self, env: &mut Vec<(String, String)>) -> io::Result<()> {
-        let shared = match self.account.folder(&self.accounts) {
-            Some(folder) => share(&folder, &crate::history::config_dir(env), &ide_core::home()),
-            None => Ok(()),
-        };
+        let harness = self.account.harness;
+        let shared =
+            match self.account.folder(&self.accounts) {
+                Some(folder) => share(harness, &folder, &harness.user_folder(env), &ide_core::home()).and_then(|()| {
+                    match (harness, &self.account.kind, &self.key) {
+                        (Harness::Codex, Kind::ApiKey, Some(key)) => keep_codex_key(&folder, key),
+                        _ => Ok(()),
+                    }
+                }),
+                None => Ok(()),
+            };
         apply(env, &self.account, &self.accounts, self.key.as_deref());
         shared
     }
+}
+
+/// Writes `key` as the login of Codex's folder `folder`, as `codex login --with-api-key` does, since its app server
+/// signs in from `auth.json` rather than from the environment.
+fn keep_codex_key(folder: &Path, key: &str) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = folder.join("auth.json");
+    let text = json!({"auth_mode": "apikey", "OPENAI_API_KEY": key}).to_string();
+    if std::fs::read_to_string(&path).is_ok_and(|kept| kept == text) {
+        return Ok(());
+    }
+    let partial = folder.join("auth.json.partial");
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&partial)?;
+    std::io::Write::write_all(&mut file, text.as_bytes())?;
+    std::fs::rename(&partial, &path)
+}
+
+/// The plan's usage windows of the Codex account `env` signs in with, read without opening a thread; blocks until
+/// Codex answered, so worker threads only. None where it cannot tell, such as for an API key.
+pub fn codex_usage_of(env: Vec<(String, String)>, cwd: &Path) -> Option<Vec<crate::UsageWindow>> {
+    let launch = crate::prepare::codex_launch(&env, cwd)?;
+    let limits = ide_codex::read_usage(
+        ide_process::Supervisor::global(),
+        &launch,
+        std::time::Duration::from_secs(30),
+    )
+    .ok()?;
+    let windows = limits.into_iter().map(|limit| crate::UsageWindow {
+        name: limit.window,
+        utilization: limit.utilization.map(|share| share * 100.0),
+        resets_at: limit.resets_at.map(iso8601),
+    });
+    Some(windows.collect())
 }
 
 /// The plan's usage windows of the account `env` signs in with, which `claude` at `exe` reads without a prompt, so
@@ -178,6 +293,30 @@ pub fn usage_of(exe: &Path, env: Vec<(String, String)>, cwd: &Path) -> Option<Ve
     Some(windows.collect())
 }
 
+/// `at` as ISO 8601 in UTC, as Claude names when a window resets.
+fn iso8601(at: std::time::SystemTime) -> String {
+    let seconds = at
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let (days, rest) = (seconds / 86_400, seconds % 86_400);
+    // Howard Hinnant's days-to-civil algorithm, for dates from 1970 on.
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
 /// What a login account's folder never takes from the user's: the login `claude` keeps there on some systems.
 const OWN_ONLY: &[&str] = &[".credentials.json", ".credentials.lock", ".claude.json"];
 
@@ -185,10 +324,12 @@ const OWN_ONLY: &[&str] = &[".credentials.json", ".credentials.lock", ".claude.j
 /// a new name.
 const LOGIN_MARKS: &[&str] = &["credential", "auth", "token", "oauth", "keychain", "login"];
 
-/// Whether the entry `name` of the user's configuration folder stays theirs alone.
-fn own_only(name: &str) -> bool {
+/// Whether the entry `name` of the user's configuration folder of `harness` stays theirs alone.
+fn own_only(harness: Harness, name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    OWN_ONLY.contains(&name) || LOGIN_MARKS.iter().any(|mark| lower.contains(mark))
+    OWN_ONLY.contains(&name)
+        || harness.own_entries().contains(&name)
+        || LOGIN_MARKS.iter().any(|mark| lower.contains(mark))
 }
 
 /// What the user's `.claude.json` holds of their login, which a login account's copy leaves out.
@@ -210,21 +351,24 @@ pub fn state_file(base: &Path, home: &Path) -> PathBuf {
     }
 }
 
-/// Readies `folder`, a login account's configuration folder, to share everything of `base`, the user's, but the
-/// login: a link to each of its entries, and a copy of its `.claude.json` without the login, whose MCP servers follow
-/// the user's each time.
-pub fn share(folder: &Path, base: &Path, home: &Path) -> io::Result<()> {
+/// Readies `folder`, an account's configuration folder of `harness`, to share everything of `base`, the user's, but
+/// the login: a link to each of its entries, and for Claude a copy of its `.claude.json` without the login, whose MCP
+/// servers follow the user's each time.
+pub fn share(harness: Harness, folder: &Path, base: &Path, home: &Path) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     std::fs::create_dir_all(base)?;
     for entry in std::fs::read_dir(base)?.flatten() {
         let name = entry.file_name();
-        if own_only(&name.to_string_lossy()) {
+        if own_only(harness, &name.to_string_lossy()) {
             continue;
         }
         let link = folder.join(&name);
         if link.symlink_metadata().is_err() {
             std::os::unix::fs::symlink(entry.path(), &link)?;
         }
+    }
+    if harness == Harness::Codex {
+        return Ok(());
     }
     let theirs = read_object(&state_file(base, home));
     let path = folder.join(".claude.json");
@@ -269,6 +413,7 @@ mod tests {
             id: id.into(),
             name: id.into(),
             kind,
+            harness: Harness::Claude,
         }
     }
 
@@ -282,10 +427,13 @@ mod tests {
             account("a1", Kind::ApiKey).to_json(),
             json!({"id": "own", "name": "", "kind": "apiKey"}),
         ];
-        let accounts = list(&kept, "Mine");
-        assert_eq!(accounts[0], Account::own("Mine"));
+        let accounts = list(&kept, "Mine", Harness::Claude);
+        assert_eq!(accounts[0], Account::own("Mine", Harness::Claude));
         assert_eq!(accounts[1].id, "a1");
-        assert_eq!(list(&[], "Mine"), vec![Account::own("Mine")]);
+        assert_eq!(
+            list(&[], "Mine", Harness::Codex),
+            vec![Account::own("Mine", Harness::Codex)]
+        );
     }
 
     #[test]
@@ -294,7 +442,7 @@ mod tests {
             json!({"id": "../x", "name": "x", "kind": "login"}),
             json!({"id": "b", "kind": "other"}),
         ];
-        assert_eq!(list(&kept, "Mine").len(), 1);
+        assert_eq!(list(&kept, "Mine", Harness::Claude).len(), 1);
     }
 
     #[test]
@@ -324,7 +472,12 @@ mod tests {
     #[test]
     fn the_own_account_leaves_the_shell_as_it_is() {
         let mut env = vec![("ANTHROPIC_API_KEY".to_string(), "shell".to_string())];
-        apply(&mut env, &Account::own("Mine"), Path::new("/accounts"), None);
+        apply(
+            &mut env,
+            &Account::own("Mine", Harness::Claude),
+            Path::new("/accounts"),
+            None,
+        );
         assert_eq!(value(&env, "ANTHROPIC_API_KEY").as_deref(), Some("shell"));
     }
 
@@ -337,11 +490,59 @@ mod tests {
             "tokens",
             ".claude.json",
         ] {
-            assert!(own_only(name), "{name}");
+            assert!(own_only(Harness::Claude, name), "{name}");
         }
         for name in ["settings.json", "skills", "projects", "CLAUDE.md", "plugins"] {
-            assert!(!own_only(name), "{name}");
+            assert!(!own_only(Harness::Claude, name), "{name}");
         }
+        for name in ["auth.json", "auth.json.lock", "app-server-daemon", "ipc"] {
+            assert!(own_only(Harness::Codex, name), "{name}");
+        }
+        for name in ["config.toml", "sessions", "skills", "state_5.sqlite"] {
+            assert!(!own_only(Harness::Codex, name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_codex_account_runs_in_its_folder_with_its_key_and_without_the_shells() {
+        let mut env = vec![
+            ("OPENAI_API_KEY".to_string(), "shell".to_string()),
+            ("CODEX_HOME".to_string(), "/mine".to_string()),
+        ];
+        let key = Account {
+            harness: Harness::Codex,
+            ..account("k", Kind::ApiKey)
+        };
+        apply(&mut env, &key, Path::new("/codex"), Some("sk-2"));
+        assert_eq!(value(&env, "CODEX_HOME").as_deref(), Some("/codex/k"));
+        assert_eq!(value(&env, "OPENAI_API_KEY").as_deref(), Some("sk-2"));
+        assert_eq!(value(&env, "CODEX_API_KEY").as_deref(), Some("sk-2"));
+        assert_eq!(key.key_name(), "codex.account.k");
+        assert_eq!(key.usage_key(), "codex:k");
+    }
+
+    #[test]
+    fn a_codex_key_is_kept_as_its_login_and_only_for_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("accounts-codex-key-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        keep_codex_key(&folder, "sk-3").unwrap();
+        let kept: Value = serde_json::from_str(&std::fs::read_to_string(folder.join("auth.json")).unwrap()).unwrap();
+        assert_eq!(kept["OPENAI_API_KEY"], "sk-3");
+        assert_eq!(kept["auth_mode"], "apikey");
+        let mode = std::fs::metadata(folder.join("auth.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_reset_time_reads_as_iso_8601() {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_765_282_245);
+        assert_eq!(iso8601(at), "2025-12-09T12:10:45Z");
+        assert_eq!(iso8601(std::time::UNIX_EPOCH), "1970-01-01T00:00:00Z");
     }
 
     #[test]
@@ -354,7 +555,7 @@ mod tests {
         std::fs::write(base.join(".credentials.json"), "secret").unwrap();
         let state = json!({"oauthAccount": {"email": "x"}, "mcpServers": {"a": {}}, "theme": "dark"});
         std::fs::write(home.join(".claude.json"), state.to_string()).unwrap();
-        share(&folder, &base, &home).unwrap();
+        share(Harness::Claude, &folder, &base, &home).unwrap();
         assert!(
             folder
                 .join("skills")
@@ -380,7 +581,7 @@ mod tests {
         std::fs::write(folder.join(".claude.json"), Value::Object(ours).to_string()).unwrap();
         let state = json!({"mcpServers": {"b": {}}});
         std::fs::write(home.join(".claude.json"), state.to_string()).unwrap();
-        share(&folder, &base, &home).unwrap();
+        share(Harness::Claude, &folder, &base, &home).unwrap();
         let ours = read_object(&folder.join(".claude.json")).unwrap();
         assert_eq!(ours["oauthAccount"]["email"], "y");
         assert_eq!(ours["mcpServers"], json!({"b": {}}));

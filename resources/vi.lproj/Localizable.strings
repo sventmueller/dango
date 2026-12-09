@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Khóa API, tính phí theo token";
 "Anmeldung: {}" = "Đăng nhập: {}";
 "Claude-Abo anmelden …" = "Đăng nhập bằng gói đăng ký Claude…";
-"Claude-Konto" = "Tài khoản Claude";
 "Das Konto ließ sich nicht anlegen." = "Không thể tạo tài khoản.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Khóa từ Claude Console vẫn nằm trong Chuỗi khóa của máy Mac này.";
 "Eigenes Claude-Konto" = "Tài khoản Claude của tôi";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Xóa tài khoản “{}”?";
 "Name des Claude-Abos" = "Tên gói đăng ký Claude";
 "Verbrauch wird gelesen …" = "Đang đọc mức dùng…";
+"Eigenes Codex-Konto" = "Tài khoản Codex của tôi";
+"Mehrere Konten verwenden" = "Dùng nhiều tài khoản";
+"Konten" = "Tài khoản";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Hiển thị trên thanh công cụ một menu tài khoản để bạn chuyển Claude và Codex giữa thông tin đăng nhập của riêng bạn, các gói đăng ký khác và khóa API. Các luồng mới chạy bằng tài khoản đã chọn.";
+"ChatGPT-Abo anmelden …" = "Đăng nhập bằng gói đăng ký ChatGPT…";
+"Name des ChatGPT-Abos" = "Tên gói đăng ký ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Khóa từ platform.openai.com vẫn nằm trong Chuỗi khóa của máy Mac này, và Codex nhận một bản sao trong thư mục của tài khoản này.";

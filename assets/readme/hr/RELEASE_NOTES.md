@@ -1,7 +1,4 @@
-## Claude računi
-- Novi izbornik “Claude račun” u alatnoj traci prebacuje između vaše vlastite prijave u Claude, dodatnih Claude pretplata i API ključeva iz Claude Consolea. Nove sesije i radni nalozi rade s odabranim računom, dok oni koji već rade zadržavaju svoj; tako pretplata i API ključ rade jedno uz drugo, a razgovor se nastavlja pod drugim računom kad se dosegne ograničenje.
-- Dodatna pretplata prijavljuje se u terminalu naredbom `claude auth login`, a Dango nikad ne vidi prijavu; ona s vašim vlastitim računom dijeli postavke, vještine, dodatke, CLAUDE.md i povijest. API ključevi ostaju u privjesku ključeva ovog Maca i idu samo Claudeu.
-- Izbornik prikazuje petosatno i tjedno ograničenje svake pretplate, očitano bez trošenja ičega od njih, a ikona u alatnoj traci prikazuje petosatno ograničenje aktivnog računa kao mjerač.
-
-## Radni prostori
-- Prebacivanje radnih prostora u prozoru višestruko je brže: radni prostor drži svoje kartice zajedno dok nije vidljiv i vraća se odmah umjesto da se ponovno gradi karticu po karticu.
+## Računi agenata
+- Promjena računa sada je opcija: uključite “Koristi više računa” u postavkama Agenti kako bi se izbornik računa prikazao u alatnoj traci. Kad je isključena, svaka sesija radi s vlastitom prijavom agenta. Nova instalacija počinje s isključenom opcijom; nakon ovog ažuriranja ostaje uključena kao dosad.
+- I Codex dobiva račune: dodatne ChatGPT pretplate prijavljuju se u terminalu naredbom `codex login` i s vašim vlastitim Codexom dijele postavke, vještine i povijest, a API ključ s platform.openai.com ostaje u privjesku ključeva ovog Maca, s kopijom u mapi računa, odakle ga Codex čita. Izbornik prikazuje petosatno i tjedno ograničenje svake pretplate, očitano bez otvaranja razgovora, a nove Codex niti i radni nalozi rade s odabranim računom.
+- Izbornik grupira račune po agentu, svaki označen iskrom agenta u njegovoj boji, i preimenuje račun već od prvoga, uključujući i vaš vlastiti.

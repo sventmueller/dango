@@ -56,12 +56,16 @@ impl Leitstand {
                 },
                 None => found,
             };
-            // Only Claude gets the account, so no other agent sees an Anthropic key.
-            if matches!(found.program, Program::Claude(_))
-                && let Some(chosen) = services.claude_account()
+            // Each agent gets only its own account, so none sees another's key.
+            let harness = match found.program {
+                Program::Claude(_) => Some(ide_session::accounts::Harness::Claude),
+                Program::Codex(..) => Some(ide_session::accounts::Harness::Codex),
+                _ => None,
+            };
+            if let Some(chosen) = harness.and_then(|harness| services.agent_account(harness))
                 && let Err(why) = chosen.prepare(&mut env)
             {
-                ide_core::diag::report("readying a Claude account", why);
+                ide_core::diag::report("readying an agent account", why);
             }
             let mut read_roots = siblings::targets(&root);
             read_roots.extend(siblings::links(&root, &wanted.worktree));

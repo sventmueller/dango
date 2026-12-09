@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API-avain, laskutus tokenien mukaan";
 "Anmeldung: {}" = "Kirjautuminen: {}";
 "Claude-Abo anmelden …" = "Kirjaudu sisään Claude-tilauksella…";
-"Claude-Konto" = "Claude-tili";
 "Das Konto ließ sich nicht anlegen." = "Tiliä ei voitu luoda.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Consolen avain pysyy tämän Macin avainnipussa.";
 "Eigenes Claude-Konto" = "Oma Claude-tili";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Poistetaanko tili ”{}”?";
 "Name des Claude-Abos" = "Claude-tilauksen nimi";
 "Verbrauch wird gelesen …" = "Luetaan kulutusta…";
+"Eigenes Codex-Konto" = "Oma Codex-tili";
+"Mehrere Konten verwenden" = "Käytä useita tilejä";
+"Konten" = "Tilit";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Näyttää työkalupalkissa tilivalikon, jolla vaihdat Clauden ja Codexin välillä oman kirjautumisesi, muiden tilausten ja API-avainten kesken. Uudet ketjut käyttävät valittua tiliä.";
+"ChatGPT-Abo anmelden …" = "Kirjaudu sisään ChatGPT-tilauksella…";
+"Name des ChatGPT-Abos" = "ChatGPT-tilauksen nimi";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.comin avain pysyy tämän Macin avainnipussa, ja Codex saa siitä kopion tämän tilin kansioon.";

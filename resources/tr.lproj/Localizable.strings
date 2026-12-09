@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API anahtarı, token başına faturalandırma";
 "Anmeldung: {}" = "Giriş: {}";
 "Claude-Abo anmelden …" = "Claude Aboneliğiyle Giriş Yap…";
-"Claude-Konto" = "Claude Hesabı";
 "Das Konto ließ sich nicht anlegen." = "Hesap oluşturulamadı.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Console’daki anahtar bu Mac’in Anahtar Zinciri’nde kalır.";
 "Eigenes Claude-Konto" = "Kendi Claude Hesabım";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "“{}” adlı hesap kaldırılsın mı?";
 "Name des Claude-Abos" = "Claude Aboneliğinin Adı";
 "Verbrauch wird gelesen …" = "Kullanım okunuyor…";
+"Eigenes Codex-Konto" = "Kendi Codex Hesabım";
+"Mehrere Konten verwenden" = "Birden Fazla Hesap Kullan";
+"Konten" = "Hesaplar";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Araç çubuğunda, Claude ve Codex için kendi girişiniz, diğer abonelikler ve API anahtarları arasında geçiş yapmanızı sağlayan bir hesap menüsü gösterir. Yeni sohbetler seçilen hesapla çalışır.";
+"ChatGPT-Abo anmelden …" = "ChatGPT Aboneliğiyle Giriş Yap…";
+"Name des ChatGPT-Abos" = "ChatGPT Aboneliğinin Adı";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com’daki anahtar bu Mac’in Anahtar Zinciri’nde kalır ve Codex bu hesabın klasöründe bir kopyasını alır.";

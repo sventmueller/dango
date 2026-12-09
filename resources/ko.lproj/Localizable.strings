@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API 키, 토큰당 과금";
 "Anmeldung: {}" = "로그인: {}";
 "Claude-Abo anmelden …" = "Claude 구독으로 로그인…";
-"Claude-Konto" = "Claude 계정";
 "Das Konto ließ sich nicht anlegen." = "계정을 만들 수 없습니다.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Console의 키는 이 Mac의 키체인에 그대로 남습니다.";
 "Eigenes Claude-Konto" = "내 Claude 계정";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "‘{}’ 계정을 제거하겠습니까?";
 "Name des Claude-Abos" = "Claude 구독 이름";
 "Verbrauch wird gelesen …" = "사용량 읽는 중…";
+"Eigenes Codex-Konto" = "내 Codex 계정";
+"Mehrere Konten verwenden" = "여러 계정 사용";
+"Konten" = "계정";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "도구 막대에 계정 메뉴를 표시하여 Claude와 Codex에서 내 로그인, 추가 구독 및 API 키 간에 전환할 수 있습니다. 새 스레드는 선택한 계정으로 실행됩니다.";
+"ChatGPT-Abo anmelden …" = "ChatGPT 구독으로 로그인…";
+"Name des ChatGPT-Abos" = "ChatGPT 구독 이름";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com의 키는 이 Mac의 키체인에 그대로 남고, Codex는 이 계정의 폴더에 사본을 받습니다.";

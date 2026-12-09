@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Kunci API, ditagih per token";
 "Anmeldung: {}" = "Masuk: {}";
 "Claude-Abo anmelden …" = "Masuk dengan Langganan Claude…";
-"Claude-Konto" = "Akun Claude";
 "Das Konto ließ sich nicht anlegen." = "Akun tidak dapat dibuat.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Kunci dari Claude Console tetap berada di Rantai Kunci Mac ini.";
 "Eigenes Claude-Konto" = "Akun Claude Saya";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Hapus akun “{}”?";
 "Name des Claude-Abos" = "Nama Langganan Claude";
 "Verbrauch wird gelesen …" = "Membaca penggunaan…";
+"Eigenes Codex-Konto" = "Akun Codex Saya";
+"Mehrere Konten verwenden" = "Gunakan Beberapa Akun";
+"Konten" = "Akun";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Menampilkan menu akun di bar alat untuk beralih antara login Anda sendiri, langganan lain, dan kunci API untuk Claude dan Codex. Thread baru berjalan dengan akun yang dipilih.";
+"ChatGPT-Abo anmelden …" = "Masuk dengan Langganan ChatGPT…";
+"Name des ChatGPT-Abos" = "Nama Langganan ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Kunci dari platform.openai.com tetap berada di Rantai Kunci Mac ini, dan Codex mendapatkan salinannya di folder akun ini.";
