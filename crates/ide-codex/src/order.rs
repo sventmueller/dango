@@ -310,7 +310,7 @@ mod tests {
         ] {
             assert!(args.iter().any(|a| a == wanted), "{wanted} is missing from {args:?}");
         }
-        let params = launch.open_params();
+        let params = launch.open_params(crate::TESTED);
         assert_eq!(params["approvalPolicy"], "never");
         assert_eq!(params["sandbox"], "workspace-write");
         let mut turn = json!({"threadId": "thr_1"});
@@ -338,7 +338,7 @@ mod tests {
             json!({"type": "readOnly", "networkAccess": false})
         );
         launch.confinement = Some(reader);
-        assert_eq!(launch.open_params()["sandbox"], "read-only");
+        assert_eq!(launch.open_params(crate::TESTED)["sandbox"], "read-only");
     }
 
     #[test]
@@ -361,9 +361,12 @@ mod tests {
             projects,
             r#"projects={ "/data/worktrees/o1" = { trust_level = "untrusted" }, "/work/sh\"op.v2" = { trust_level = "untrusted" } }"#
         );
-        assert_eq!(launch.open_params()["developerInstructions"], "Run make check.");
+        assert_eq!(
+            launch.open_params(crate::TESTED)["developerInstructions"],
+            "Run make check."
+        );
         launch.confinement = None;
-        assert!(launch.open_params().get("developerInstructions").is_none());
+        assert!(launch.open_params(crate::TESTED).get("developerInstructions").is_none());
         assert!(!launch.args().iter().any(|a| a.starts_with("project_doc")));
     }
 

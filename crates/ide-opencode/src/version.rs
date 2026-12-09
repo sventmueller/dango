@@ -1,5 +1,6 @@
 //! Which OpenCode is installed: `opencode --version`, and whether this build was tested against it (E147). An
-//! older one gets the ACP route (`opencode acp`) instead.
+//! older one gets the ACP route (`opencode acp`) instead; a release after [`NEWEST_CHECKED`] runs but is reported
+//! (E239).
 
 use std::path::Path;
 
@@ -13,6 +14,13 @@ pub const TESTED: Version = Version {
     major: 2,
     minor: 2,
     patch: 6,
+};
+
+/// The newest release whose release notes and API schema were checked against this crate (`docs/opencode.md`).
+pub const NEWEST_CHECKED: Version = Version {
+    major: 2,
+    minor: 5,
+    patch: 0,
 };
 
 /// `found` when this build speaks its API, else why not.
@@ -43,6 +51,7 @@ mod tests {
         assert_eq!(Version::parse("2.2.6"), Some(TESTED));
         assert!(check(Version::parse("opencode v2.2.6")).is_ok());
         assert!(check(Version::parse("opencode v3.0.0")).is_ok());
+        assert!(NEWEST_CHECKED >= TESTED);
         assert_eq!(
             check(Version::parse("opencode v2.2.5")),
             Err(SessionError::Unsupported {

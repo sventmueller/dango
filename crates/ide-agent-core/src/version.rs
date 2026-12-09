@@ -1,5 +1,6 @@
 //! Which release of an agent is installed: `<program> --version`, read through the supervisor, and the `x.y.z` it
-//! names. A path compares it with the oldest release it was tested against.
+//! names. A path compares it with the oldest release it was tested against, gates what came later through a table of
+//! [`Since`] entries and reports a release newer than the newest it was checked against (E239).
 
 use std::io::Read;
 use std::path::Path;
@@ -47,6 +48,38 @@ impl Version {
 impl std::fmt::Display for Version {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
+/// A feature of a path that needs a later release than the oldest the path speaks (E239).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Since<F> {
+    /// The feature.
+    pub feature: F,
+    /// The first release that has it.
+    pub release: Version,
+}
+
+/// Whether `found` offers `feature` by `table`; a feature the table does not name came with the oldest release.
+pub fn offers<F: PartialEq>(table: &[Since<F>], feature: &F, found: Version) -> bool {
+    table
+        .iter()
+        .filter(|since| since.feature == *feature)
+        .all(|since| found >= since.release)
+}
+
+/// Whether `found` came out after `newest`, the newest release whose changes were read for a path.
+pub fn unchecked(found: Version, newest: Version) -> bool {
+    found > newest
+}
+
+/// Reports `found` of `agent` to the diagnostics when it is newer than `newest`; the session runs on either way.
+pub fn note_unchecked(agent: &str, found: Version, newest: Version) {
+    if unchecked(found, newest) {
+        ide_core::diag::report(
+            &format!("{agent} release"),
+            format!("{found} is newer than {newest}, the newest release checked"),
+        );
     }
 }
 
@@ -124,6 +157,27 @@ mod tests {
         assert_eq!(Version::parse("codex-cli"), None);
         assert_eq!(Version::parse("codex 1.2"), None);
         assert!(version(0, 167, 0) < version(1, 0, 0));
+    }
+
+    #[test]
+    fn a_feature_needs_the_release_it_came_with() {
+        let version = |minor| Version {
+            major: 0,
+            minor,
+            patch: 0,
+        };
+        let table = [Since {
+            feature: "reviewer",
+            release: version(170),
+        }];
+        assert!(!offers(&table, &"reviewer", version(169)));
+        assert!(offers(&table, &"reviewer", version(170)));
+        assert!(
+            offers(&table, &"other", version(1)),
+            "unnamed features came with the oldest release"
+        );
+        assert!(unchecked(version(176), version(175)));
+        assert!(!unchecked(version(175), version(175)));
     }
 
     #[test]
