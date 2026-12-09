@@ -22,7 +22,6 @@
 "Alles auswählen" = "Seleziona tutto";
 "Alles erlauben" = "Consenti tutto";
 "Allgemein" = "Generali";
-"Am Ende der Cursorzeile zeigen" = "Mostra alla fine della riga del cursore";
 "Anbieter" = "Provider";
 "Anbieter und Endpunkte" = "Provider ed endpoint";
 "Als Dokument öffnen" = "Apri come documento";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignora";
 "Im Browser-Tab öffnen" = "Apri in un pannello del browser";
 "Im Dock ablegen" = "Contrai";
-"Im Editor zeigen" = "Mostra nell’editor";
 "Im Graph zeigen" = "Mostra nel grafo";
 "In Vorbereitung" = "In arrivo";
 "Inlay-Hinweise" = "Suggerimenti inline";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox disattivata; se attiva: {}";
 "Schließen" = "Chiudi";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Scrittura solo nel progetto; lettura ovunque e rete restano aperte";
-"Schriftgröße in Editor und Terminal:" = "Dimensione font nell’editor e nel terminale:";
-"Schriftgröße im AI-Tab:" = "Dimensione font nel pannello AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Dimensione font nella barra laterale e nei pannelli:";
 "Seite des Browser-Tabs" = "Pagina del pannello del browser";
 "Seitenleiste ein-/ausblenden" = "Mostra/nascondi barra laterale";
 "Seitenleisten-Auswahl" = "Selettore della barra laterale";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Creazione del punto di ripristino…";
 "Sprachserver" = "Server di linguaggio";
 "Standard" = "Default";
-"Start:" = "Avvio:";
 "Symbolleiste ausblenden" = "Nascondi la barra strumenti";
 "Tab schließen" = "Chiudi pannello";
 "Terminal leeren" = "Pulisci terminale";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… altre {} righe";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc per attivare o lasciare";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Un clic su un file lo apre in un pannello di anteprima";
-"Tabs:" = "Pannelli:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Anteprima: il prossimo file che apri con un clic sostituisce questo pannello. Un doppio clic lo mantiene.";
 "Im Projekt suchen …" = "Trova nel progetto…";
 "Im Projekt suchen" = "Cerca nel progetto";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} risultati, in {}";
 "Zeile {}: {}" = "Riga {}: {}";
 "Beim Sichern formatieren" = "Formatta al salvataggio";
-"Code:" = "Codice:";
 "Der Sprachserver nennt nichts umzubenennen." = "Il server di linguaggio non indica nulla da rinominare.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Il nuovo nome vale in tutti i file della cartella.";
 "Dokument formatieren" = "Formatta documento";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Inserisci link";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Apri automaticamente l’anteprima Markdown a lato";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Elenco numerato";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control è interrotto: {}";
 "Link kopieren" = "Copia link";
 "Remote Control beenden" = "Disattiva Remote Control";
-"Dateien:" = "File:";
 "Ignorierte und versteckte Dateien anzeigen" = "Mostra file ignorati e nascosti";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "L’albero dei file mostra anche, attenuato, ciò che .gitignore esclude o macOS nasconde.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Mostra spazio di lavoro precedente";
 "Arbeitsbereiche in der Seitenleiste" = "Spazi di lavoro nella barra laterale";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Più cartelle in una finestra, tra cui passare dalla barra laterale. Se disattivato, ogni cartella si apre in una finestra propria.";
-"Fenster:" = "Finestre:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Dimenticare tutto ciò che l’agente ha memorizzato?";
 "Apps" = "App";
 "Apps und Konnektoren des Kontos" = "App e connettori dell’account";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Accedi con un abbonamento ChatGPT…";
 "Name des ChatGPT-Abos" = "Nome dell’abbonamento ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "La chiave di platform.openai.com resta nel Portachiavi di questo Mac, e Codex ne riceve una copia nella cartella di questo account.";
+"Schriftgrößen" = "Dimensioni font";
+"Editor und Terminal" = "Editor e terminale";
+"Seitenleiste und Tabs" = "Barra laterale e pannelli";
+"AI-Tab" = "Pannello AI";

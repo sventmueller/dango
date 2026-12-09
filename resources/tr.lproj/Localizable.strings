@@ -22,7 +22,6 @@
 "Alles auswählen" = "Tümünü Seç";
 "Alles erlauben" = "Her Şeye İzin Ver";
 "Allgemein" = "Genel";
-"Am Ende der Cursorzeile zeigen" = "İmlecin satırının sonunda göster";
 "Anbieter" = "Sağlayıcı";
 "Anbieter und Endpunkte" = "Sağlayıcılar ve Uç Noktalar";
 "Als Dokument öffnen" = "Belge Olarak Aç";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Yok Say";
 "Im Browser-Tab öffnen" = "Tarayıcı Sekmesinde Aç";
 "Im Dock ablegen" = "Simge Durumuna Küçült";
-"Im Editor zeigen" = "Düzenleyicide göster";
 "Im Graph zeigen" = "Grafikte Göster";
 "In Vorbereitung" = "Yakında";
 "Inlay-Hinweise" = "Satır İçi İpuçları";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Korumalı alan kapalı; açıkken: {}";
 "Schließen" = "Kapat";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Yazma yalnızca projede; her yerde okuma ve ağ açık kalır";
-"Schriftgröße in Editor und Terminal:" = "Düzenleyici ve terminal font boyutu:";
-"Schriftgröße im AI-Tab:" = "AI sekmesi font boyutu:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Kenar çubuğu ve sekme font boyutu:";
 "Seite des Browser-Tabs" = "Tarayıcı sekmesinin sayfası";
 "Seitenleiste ein-/ausblenden" = "Kenar Çubuğunu Göster/Gizle";
 "Seitenleisten-Auswahl" = "Kenar çubuğu seçici";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Kontrol noktası oluşturuluyor…";
 "Sprachserver" = "Dil sunucusu";
 "Standard" = "Saptanmış";
-"Start:" = "Açılış:";
 "Symbolleiste ausblenden" = "Araç Çubuğunu Gizle";
 "Tab schließen" = "Sekmeyi Kapat";
 "Terminal leeren" = "Terminali Temizle";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} satır daha";
 "⌘Esc zum Fokussieren oder Verlassen" = "Odaklanmak veya ayrılmak için ⌘Esc";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Bir dosyaya tek tıklamak onu bir önizleme sekmesinde açar";
-"Tabs:" = "Sekmeler:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Önizleme: Tek tıklamayla açtığınız bir sonraki dosya bu sekmenin yerini alır. Çift tıklama sekmeyi korur.";
 "Im Projekt suchen …" = "Projede Bul…";
 "Im Projekt suchen" = "Projede Ara";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} sonuç, {} içinde";
 "Zeile {}: {}" = "Satır {}: {}";
 "Beim Sichern formatieren" = "Kaydederken biçimlendir";
-"Code:" = "Kod:";
 "Der Sprachserver nennt nichts umzubenennen." = "Dil sunucusu adı değiştirilecek bir şey belirtmiyor.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Yeni ad klasördeki tüm dosyalarda geçerli olur.";
 "Dokument formatieren" = "Belgeyi Biçimlendir";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Bağlantı Ekle";
 "Link …" = "Bağlantı…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Markdown önizlemesini otomatik olarak yanda aç";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Numaralı Liste";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control kesildi: {}";
 "Link kopieren" = "Bağlantıyı Kopyala";
 "Remote Control beenden" = "Remote Control’ü Kapat";
-"Dateien:" = "Dosyalar:";
 "Ignorierte und versteckte Dateien anzeigen" = "Yok sayılan ve gizli dosyaları göster";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Dosya ağacı, .gitignore’un dışladığı veya macOS’in gizlediği öğeleri de soluk olarak gösterir.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Önceki Çalışma Alanını Göster";
 "Arbeitsbereiche in der Seitenleiste" = "Kenar çubuğunda çalışma alanları";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Tek pencerede birden çok klasör, kenar çubuğundan geçiş yapılır. Kapalıyken her klasör kendi penceresinde açılır.";
-"Fenster:" = "Pencereler:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Ajanın hatırladığı her şey unutulsun mu?";
 "Apps" = "Uygulamalar";
 "Apps und Konnektoren des Kontos" = "Hesabın uygulamaları ve bağlayıcıları";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "ChatGPT Aboneliğiyle Giriş Yap…";
 "Name des ChatGPT-Abos" = "ChatGPT Aboneliğinin Adı";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com’daki anahtar bu Mac’in Anahtar Zinciri’nde kalır ve Codex bu hesabın klasöründe bir kopyasını alır.";
+"Schriftgrößen" = "Font Boyutları";
+"Editor und Terminal" = "Düzenleyici ve terminal";
+"Seitenleiste und Tabs" = "Kenar çubuğu ve sekmeler";
+"AI-Tab" = "AI sekmesi";

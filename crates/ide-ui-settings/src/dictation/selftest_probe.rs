@@ -24,9 +24,6 @@ pub(crate) fn rows_shown(settings: &DictationSettings) -> (bool, bool) {
         .ivars()
         .views
         .get()
-        .map(|views| {
-            let shown = |row: usize| !views.grid.rowAtIndex(tag(row)).isHidden();
-            (shown(OFFER_ROWS[0]), shown(MODEL_ROW))
-        })
+        .map(|views| (!views.offer.isHidden(), !views.missing.isHidden()))
         .unwrap_or_default()
 }

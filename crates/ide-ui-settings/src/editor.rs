@@ -6,22 +6,22 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSControlStateValueOff, NSControlStateValueOn, NSMenuItem, NSPopUpButton};
+use objc2_app_kit::{NSControlStateValueOff, NSControlStateValueOn, NSMenuItem, NSPopUpButton, NSSwitch};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
-use super::form::Row;
+use super::form::{self, Row};
 use crate::State;
-use ide_ui_common::util::{guarded, ns, set_action};
+use ide_ui_common::util::{guarded, ns};
 
 pub(crate) struct EditorIvars {
     views: RefCell<Option<Views>>,
 }
 
 struct Views {
-    hints: Retained<NSButton>,
+    hints: Retained<NSSwitch>,
     languages: Retained<NSPopUpButton>,
-    blame: Retained<NSButton>,
+    blame: Retained<NSSwitch>,
 }
 
 define_class!(
@@ -58,9 +58,7 @@ define_class!(
         #[unsafe(method(ideToggleBlameAtLineEnd:))]
         fn toggle_blame(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 ide_ui_editor::set_blame_at_line_end(on);
             });
         }
@@ -95,7 +93,7 @@ impl EditorSettings {
         let views = self.ivars().views.borrow();
         let Some(views) = views.as_ref() else { return };
         let on = ide_ui_lsp::inlay::enabled();
-        views.hints.setState(state(on));
+        form::set_on(&views.hints, on);
         views.languages.setEnabled(on);
         let items = views.languages.itemArray();
         for (index, language) in ide_lsp::BUILT_IN.iter().enumerate() {
@@ -103,16 +101,14 @@ impl EditorSettings {
                 item.setState(state(ide_ui_lsp::inlay::enabled_for(language.name())));
             }
         }
-        views.blame.setState(state(ide_ui_editor::blame_at_line_end()));
+        form::set_on(&views.blame, ide_ui_editor::blame_at_line_end());
     }
 }
 
 /// The rows of the General tab for the editor's switches.
 pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
     let target = EditorSettings::new(mtm);
-    // SAFETY: The checkbox sends its action to the target, which answers it, set right below.
-    let hints = unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Im Editor zeigen")), None, None, mtm) };
-    set_action(&hints, &target, sel!(ideToggleInlayHints:));
+    let hints = form::switch(mtm, &target, sel!(ideToggleInlayHints:), false);
     let languages = NSPopUpButton::new(mtm);
     languages.setPullsDown(true);
     languages.addItemWithTitle(&ns(t("Sprachen")));
@@ -125,17 +121,14 @@ pub(crate) fn rows(state: &State, mtm: MainThreadMarker) -> Vec<Row> {
             ide_ui_common::util::set_target(&item, &target);
         }
     }
-    let hint_row = super::form::line(mtm, &[&hints, &languages]);
-    // SAFETY: The checkbox sends its action to the target, which answers it, set right below.
-    let blame =
-        unsafe { NSButton::checkboxWithTitle_target_action(&ns(t("Am Ende der Cursorzeile zeigen")), None, None, mtm) };
-    set_action(&blame, &target, sel!(ideToggleBlameAtLineEnd:));
-    blame.setToolTip(Some(&ns(t(
-        "Zeigt nach kurzer Ruhe, wer die Zeile zuletzt geändert hat, nur in vertrauten Ordnern.",
-    ))));
+    let hint_row = form::line(mtm, &[&languages, &hints]);
+    let blame = form::switch(mtm, &target, sel!(ideToggleBlameAtLineEnd:), false);
     let rows = vec![
         Row::group(mtm, t("Inlay-Hinweise:"), &hint_row, &hints),
-        Row::new(mtm, t("Blame:"), &blame),
+        Row::new(mtm, t("Blame:"), &blame).detail(
+            mtm,
+            t("Zeigt nach kurzer Ruhe, wer die Zeile zuletzt geändert hat, nur in vertrauten Ordnern."),
+        ),
     ];
     *target.ivars().views.borrow_mut() = Some(Views {
         hints,

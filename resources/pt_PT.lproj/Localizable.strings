@@ -22,7 +22,6 @@
 "Alles auswählen" = "Selecionar tudo";
 "Alles erlauben" = "Permitir tudo";
 "Allgemein" = "Geral";
-"Am Ende der Cursorzeile zeigen" = "Mostrar no fim da linha do cursor";
 "Anbieter" = "Fornecedor";
 "Anbieter und Endpunkte" = "Fornecedores e endpoints";
 "Als Dokument öffnen" = "Abrir como documento";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorar";
 "Im Browser-Tab öffnen" = "Abrir num separador do navegador";
 "Im Dock ablegen" = "Minimizar";
-"Im Editor zeigen" = "Mostrar no editor";
 "Im Graph zeigen" = "Mostrar no grafo";
 "In Vorbereitung" = "Brevemente";
 "Inlay-Hinweise" = "Sugestões incorporadas";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox desativada; quando ativada: {}";
 "Schließen" = "Fechar";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Escrita apenas dentro do projeto; leitura em qualquer lado e rede continuam abertas";
-"Schriftgröße in Editor und Terminal:" = "Tamanho do tipo de letra no editor e no terminal:";
-"Schriftgröße im AI-Tab:" = "Tamanho do tipo de letra no separador de IA:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Tamanho do tipo de letra na barra lateral e nos separadores:";
 "Seite des Browser-Tabs" = "Página do separador do navegador";
 "Seitenleiste ein-/ausblenden" = "Ocultar/mostrar barra lateral";
 "Seitenleisten-Auswahl" = "Seletor da barra lateral";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "A criar ponto de restauro…";
 "Sprachserver" = "Servidor de linguagem";
 "Standard" = "Predefinição";
-"Start:" = "Arranque:";
 "Symbolleiste ausblenden" = "Ocultar barra de ferramentas";
 "Tab schließen" = "Fechar separador";
 "Terminal leeren" = "Limpar terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… mais {} linhas";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc para focar ou sair";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Um clique num ficheiro abre-o num separador de pré-visualização";
-"Tabs:" = "Separadores:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Pré-visualização: o próximo ficheiro que abrir com um clique substitui este separador. Um duplo clique mantém-no.";
 "Im Projekt suchen …" = "Procurar no projeto…";
 "Im Projekt suchen" = "Procurar no projeto";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} resultados, em {}";
 "Zeile {}: {}" = "Linha {}: {}";
 "Beim Sichern formatieren" = "Formatar ao guardar";
-"Code:" = "Código:";
 "Der Sprachserver nennt nichts umzubenennen." = "O servidor de linguagem não indica nada para mudar de nome.";
 "Der neue Name gilt in allen Dateien des Ordners." = "O novo nome aplica-se a todos os ficheiros da pasta.";
 "Dokument formatieren" = "Formatar documento";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Inserir hiperligação";
 "Link …" = "Criar hiperligação…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Abrir automaticamente a pré-visualização de Markdown ao lado";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Lista numerada";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control interrompido: {}";
 "Link kopieren" = "Copiar ligação";
 "Remote Control beenden" = "Desativar Remote Control";
-"Dateien:" = "Ficheiros:";
 "Ignorierte und versteckte Dateien anzeigen" = "Mostrar ficheiros ignorados e ocultos";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "A árvore de ficheiros também mostra, esbatido, o que o .gitignore exclui ou o macOS oculta.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Mostrar espaço de trabalho anterior";
 "Arbeitsbereiche in der Seitenleiste" = "Espaços de trabalho na barra lateral";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Várias pastas numa janela, alternadas na barra lateral. Quando desativado, cada pasta abre numa janela própria.";
-"Fenster:" = "Janelas:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Esquecer tudo o que o agente memorizou?";
 "Apps" = "Apps";
 "Apps und Konnektoren des Kontos" = "Apps e conectores da conta";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Iniciar sessão com uma subscrição do ChatGPT…";
 "Name des ChatGPT-Abos" = "Nome da subscrição do ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "A chave da platform.openai.com fica no Porta-chaves deste Mac, e o Codex recebe uma cópia na pasta desta conta.";
+"Schriftgrößen" = "Tamanhos do tipo de letra";
+"Editor und Terminal" = "Editor e terminal";
+"Seitenleiste und Tabs" = "Barra lateral e separadores";
+"AI-Tab" = "Separador de IA";

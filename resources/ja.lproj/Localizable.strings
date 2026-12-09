@@ -22,7 +22,6 @@
 "Alles auswählen" = "すべてを選択";
 "Alles erlauben" = "すべてを許可";
 "Allgemein" = "一般";
-"Am Ende der Cursorzeile zeigen" = "カーソル行の末尾に表示";
 "Anbieter" = "プロバイダ";
 "Anbieter und Endpunkte" = "プロバイダとエンドポイント";
 "Als Dokument öffnen" = "書類として開く";
@@ -133,7 +132,6 @@
 "Ignorieren" = "無視";
 "Im Browser-Tab öffnen" = "ブラウザタブで開く";
 "Im Dock ablegen" = "しまう";
-"Im Editor zeigen" = "エディタに表示";
 "Im Graph zeigen" = "グラフに表示";
 "In Vorbereitung" = "準備中";
 "Inlay-Hinweise" = "インレイヒント";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "サンドボックスオフ。オンの場合: {}";
 "Schließen" = "閉じる";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "書き込みはプロジェクト内のみ。読み込みはどこでも可能で、ネットワークも使用できます";
-"Schriftgröße in Editor und Terminal:" = "エディタとターミナルのフォントサイズ:";
-"Schriftgröße im AI-Tab:" = "AIタブのフォントサイズ:";
-"Schriftgröße in Seitenleiste und Tabs:" = "サイドバーとタブのフォントサイズ:";
 "Seite des Browser-Tabs" = "ブラウザタブのページ";
 "Seitenleiste ein-/ausblenden" = "サイドバーを切り替え";
 "Seitenleisten-Auswahl" = "サイドバーの選択";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "チェックポイントを作成中…";
 "Sprachserver" = "言語サーバ";
 "Standard" = "デフォルト";
-"Start:" = "起動時:";
 "Symbolleiste ausblenden" = "ツールバーを非表示";
 "Tab schließen" = "タブを閉じる";
 "Terminal leeren" = "ターミナルを消去";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… さらに{}行";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Escでフォーカスを移動または離れる";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "ファイルを1回クリックするとプレビュータブで開きます";
-"Tabs:" = "タブ:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "プレビュー: 次に1回のクリックで開いたファイルがこのタブを置き換えます。ダブルクリックするとタブが保持されます。";
 "Im Projekt suchen …" = "プロジェクト内を検索…";
 "Im Projekt suchen" = "プロジェクト内を検索";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}、{}件の結果、{}内";
 "Zeile {}: {}" = "{}行: {}";
 "Beim Sichern formatieren" = "保存時にフォーマット";
-"Code:" = "コード:";
 "Der Sprachserver nennt nichts umzubenennen." = "言語サーバが名前を変更するものを示していません。";
 "Der neue Name gilt in allen Dateien des Ordners." = "新しい名前はフォルダ内のすべてのファイルに適用されます。";
 "Dokument formatieren" = "書類をフォーマット";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "リンクを挿入";
 "Link …" = "リンク…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Markdownプレビューを自動的に横に開く";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "番号付きリスト";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Controlが中断されました：{}";
 "Link kopieren" = "リンクをコピー";
 "Remote Control beenden" = "Remote Controlをオフにする";
-"Dateien:" = "ファイル:";
 "Ignorierte und versteckte Dateien anzeigen" = "無視されたファイルと非表示のファイルを表示";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = ".gitignoreで除外されたものやmacOSで非表示のものも、ファイルツリーに淡色で表示します。";
 "{} ({})" = "{}（{}）";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "前のワークスペースを表示";
 "Arbeitsbereiche in der Seitenleiste" = "サイドバーにワークスペースを表示";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "複数のフォルダを1つのウインドウで開き、サイドバーで切り替えます。オフにすると、フォルダごとに別のウインドウで開きます。";
-"Fenster:" = "ウインドウ:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "エージェントが記憶したことをすべて忘れさせますか?";
 "Apps" = "App";
 "Apps und Konnektoren des Kontos" = "アカウントのAppとコネクタ";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "ChatGPTのサブスクリプションでサインイン…";
 "Name des ChatGPT-Abos" = "ChatGPTのサブスクリプションの名前";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.comのキーはこのMacのキーチェーンに残り、Codexにはこのアカウントのフォルダにそのコピーが渡されます。";
+"Schriftgrößen" = "フォントサイズ";
+"Editor und Terminal" = "エディタとターミナル";
+"Seitenleiste und Tabs" = "サイドバーとタブ";
+"AI-Tab" = "AIタブ";

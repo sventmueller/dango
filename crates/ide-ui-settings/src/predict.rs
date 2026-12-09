@@ -13,9 +13,7 @@ use ide_ui_common::workspace_host::{Trust, Workspace};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSButton, NSComboBox, NSControlTextEditingDelegate, NSGridView, NSPopUpButton, NSTextField, NSView,
-};
+use objc2_app_kit::{NSButton, NSComboBox, NSControlTextEditingDelegate, NSPopUpButton, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
@@ -111,7 +109,7 @@ pub(crate) struct PredictionShown {
 }
 
 fn small(mtm: MainThreadMarker, text: &str) -> Retained<NSTextField> {
-    form::note_field(mtm, text, form::CONTROLS)
+    form::note_field(mtm, text, form::TEXT)
 }
 
 fn button(
@@ -166,36 +164,51 @@ pub(crate) fn view(state: &Rc<State>, mtm: MainThreadMarker) -> Retained<NSView>
         allowed: form::value(mtm, ""),
         revoke: button(mtm, t("Erlaubnisse zurücknehmen"), &this, sel!(idePredictionRevoke:)),
     };
-    let grid = grid(mtm, &views);
+    let groups = groups(mtm, &views);
     let _ = this.ivars().views.set(views);
     this.fill();
     this.load_models();
     *state.prediction.shown.borrow_mut() = Some(this);
-    form::page(mtm, &grid)
+    form::page(mtm, &form::stack(mtm, &groups))
 }
 
-fn grid(mtm: MainThreadMarker, views: &Views) -> Retained<NSGridView> {
+/// The page's groups: the provider, Copilot, the local server, and what never leaves the Mac.
+fn groups(mtm: MainThreadMarker, views: &Views) -> Vec<Retained<NSView>> {
     let exclude_note = small(
         mtm,
         t("Muster für Dateinamen, durch Kommas getrennt, wie .env* oder *.pem"),
     );
-    form::grid(
-        mtm,
-        &[
-            Row::new(mtm, t("Anbieter:"), &views.provider),
-            Row::under(&views.about),
-            Row::new(mtm, "Copilot:", &views.copilot),
-            Row::under(&views.copilot_button),
-            Row::new(mtm, t("Adresse:"), &views.url),
-            Row::new(mtm, t("Modell:"), &views.model),
-            Row::under(&views.model_note),
-            Row::new(mtm, t("Nie senden:"), &views.exclude),
-            Row::under(&exclude_note),
-            Row::new(mtm, t("Sprachen:"), &views.off_for),
-            Row::new(mtm, t("Erlaubnis:"), &views.allowed),
-            Row::under(&views.revoke),
-        ],
-    )
+    vec![
+        form::grid(
+            mtm,
+            &[Row::new(mtm, t("Anbieter:"), &views.provider), Row::under(&views.about)],
+        ),
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, "Copilot:", &views.copilot),
+                Row::under(&views.copilot_button),
+            ],
+        ),
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, t("Adresse:"), &views.url),
+                Row::new(mtm, t("Modell:"), &views.model),
+                Row::under(&views.model_note),
+            ],
+        ),
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, t("Nie senden:"), &views.exclude),
+                Row::under(&exclude_note),
+                Row::new(mtm, t("Sprachen:"), &views.off_for),
+                Row::new(mtm, t("Erlaubnis:"), &views.allowed),
+                Row::under(&views.revoke),
+            ],
+        ),
+    ]
 }
 
 /// Shows `text` under the model, and the row only when there is something to say.

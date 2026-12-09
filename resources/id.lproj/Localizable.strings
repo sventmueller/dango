@@ -22,7 +22,6 @@
 "Alles auswählen" = "Pilih Semua";
 "Alles erlauben" = "Izinkan Semua";
 "Allgemein" = "Umum";
-"Am Ende der Cursorzeile zeigen" = "Tampilkan di akhir baris kursor";
 "Anbieter" = "Penyedia";
 "Anbieter und Endpunkte" = "Penyedia dan Endpoint";
 "Als Dokument öffnen" = "Buka sebagai Dokumen";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Abaikan";
 "Im Browser-Tab öffnen" = "Buka di Tab Browser";
 "Im Dock ablegen" = "Minikan";
-"Im Editor zeigen" = "Tampilkan di editor";
 "Im Graph zeigen" = "Tampilkan di Grafik";
 "In Vorbereitung" = "Segera hadir";
 "Inlay-Hinweise" = "Petunjuk Sisipan";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox nonaktif; saat aktif: {}";
 "Schließen" = "Tutup";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Menulis hanya di dalam proyek; membaca di mana saja dan jaringan tetap terbuka";
-"Schriftgröße in Editor und Terminal:" = "Ukuran font editor dan terminal:";
-"Schriftgröße im AI-Tab:" = "Ukuran font tab AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Ukuran font bar samping dan tab:";
 "Seite des Browser-Tabs" = "Halaman tab browser";
 "Seitenleiste ein-/ausblenden" = "Ubah Bar Samping";
 "Seitenleisten-Auswahl" = "Pemilih bar samping";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Membuat titik pemulihan…";
 "Sprachserver" = "Server bahasa";
 "Standard" = "Default";
-"Start:" = "Mulai:";
 "Symbolleiste ausblenden" = "Sembunyikan Bar Alat";
 "Tab schließen" = "Tutup Tab";
 "Terminal leeren" = "Bersihkan Terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} baris lagi";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc untuk memfokuskan atau meninggalkan";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Satu klik membuka file di tab pratinjau";
-"Tabs:" = "Tab:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Pratinjau: file berikutnya yang Anda buka dengan satu klik akan menggantikan tab ini. Klik dua kali akan mempertahankannya.";
 "Im Projekt suchen …" = "Temukan di Proyek…";
 "Im Projekt suchen" = "Cari di Proyek";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} hasil, di {}";
 "Zeile {}: {}" = "Baris {}: {}";
 "Beim Sichern formatieren" = "Format saat menyimpan";
-"Code:" = "Kode:";
 "Der Sprachserver nennt nichts umzubenennen." = "Server bahasa tidak menyebutkan apa pun untuk diubah namanya.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Nama baru berlaku di semua file dalam folder.";
 "Dokument formatieren" = "Format Dokumen";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Sisipkan Tautan";
 "Link …" = "Tautan…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Buka pratinjau Markdown di samping secara otomatis";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Daftar Bernomor";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control terputus: {}";
 "Link kopieren" = "Salin Tautan";
 "Remote Control beenden" = "Matikan Remote Control";
-"Dateien:" = "File:";
 "Ignorierte und versteckte Dateien anzeigen" = "Tampilkan file yang diabaikan dan tersembunyi";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Pohon file juga menampilkan, dengan warna redup, apa yang dikecualikan .gitignore atau disembunyikan macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Tampilkan Ruang Kerja Sebelumnya";
 "Arbeitsbereiche in der Seitenleiste" = "Ruang kerja di bar samping";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Beberapa folder dalam satu jendela, dialihkan di bar samping. Jika dimatikan, setiap folder dibuka di jendelanya sendiri.";
-"Fenster:" = "Jendela:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Lupakan semua yang diingat agen?";
 "Apps" = "App";
 "Apps und Konnektoren des Kontos" = "App dan konektor akun";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Masuk dengan Langganan ChatGPT…";
 "Name des ChatGPT-Abos" = "Nama Langganan ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Kunci dari platform.openai.com tetap berada di Rantai Kunci Mac ini, dan Codex mendapatkan salinannya di folder akun ini.";
+"Schriftgrößen" = "Ukuran Font";
+"Editor und Terminal" = "Editor dan terminal";
+"Seitenleiste und Tabs" = "Bar samping dan tab";
+"AI-Tab" = "Tab AI";

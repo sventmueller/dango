@@ -17,9 +17,5 @@ pub fn shown() -> Option<(bool, Vec<String>, bool)> {
         .filter(|item| item.state() == NSControlStateValueOn)
         .map(|item| item.title().to_string())
         .collect();
-    Some((
-        views.hints.state() == NSControlStateValueOn,
-        ticked,
-        views.blame.state() == NSControlStateValueOn,
-    ))
+    Some((views.hints.state() != 0, ticked, views.blame.state() != 0))
 }

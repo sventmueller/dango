@@ -22,8 +22,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{MainThreadMarker, Message, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSButton, NSControlStateValueOff, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType,
-    NSMenu, NSMenuItem, NSPasteboard, NSPasteboardType, NSPasteboardTypeString, NSTabViewController, NSView,
+    NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSPasteboard, NSPasteboardType,
+    NSPasteboardTypeString, NSSwitch, NSView,
 };
 use objc2_foundation::{NSPoint, NSString};
 use serde_json::Value;
@@ -218,11 +218,7 @@ fn switch(action: Sel, on: bool) -> bool {
     let Some(button) = terminal_page(mtm).and_then(|page| button_for(&page, action)) else {
         return false;
     };
-    button.setState(if on {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
+    button.setState(isize::from(on));
     let target = button.target();
     let sender: &AnyObject = &button;
     // SAFETY: The switch's own action and target, with the switch as the sender, as a click sends them.
@@ -231,15 +227,14 @@ fn switch(action: Sel, on: bool) -> bool {
 
 /// The view of the settings window's Terminal tab.
 fn terminal_page(mtm: MainThreadMarker) -> Option<Retained<NSView>> {
-    let window = ide_ui_settings::selftest::window()?;
-    let tabs = window.contentViewController()?.downcast::<NSTabViewController>().ok()?;
+    let tabs = ide_ui_settings::selftest::tabs()?;
     let index = usize::try_from(ide_ui_settings::selftest::TERMINAL_TAB).ok()?;
     let page = tabs.tabViewItems().iter().nth(index)?.viewController(mtm)?;
     Some(page.view())
 }
 
-fn button_for(view: &NSView, action: Sel) -> Option<Retained<NSButton>> {
-    if let Some(button) = view.downcast_ref::<NSButton>()
+fn button_for(view: &NSView, action: Sel) -> Option<Retained<NSSwitch>> {
+    if let Some(button) = view.downcast_ref::<NSSwitch>()
         && button.action() == Some(action)
     {
         return Some(button.retain());

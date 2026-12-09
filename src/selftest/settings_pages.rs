@@ -19,8 +19,8 @@ use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, Message, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSApplication, NSComboBox, NSControl,
-    NSControlStateValueOff, NSControlStateValueOn, NSModalResponse, NSModalResponseCancel, NSOpenPanel, NSPopUpButton,
-    NSTabViewController, NSTableView, NSTextField, NSView, NSWindow,
+    NSModalResponse, NSModalResponseCancel, NSOpenPanel, NSPopUpButton, NSTabViewController, NSTableView, NSTextField,
+    NSView, NSWindow,
 };
 use serde_json::json;
 
@@ -147,16 +147,11 @@ fn window() -> Option<Retained<NSWindow>> {
 }
 
 fn tabs() -> Option<Retained<NSTabViewController>> {
-    window()?
-        .contentViewController()?
-        .downcast::<NSTabViewController>()
-        .ok()
+    ide_ui_settings::selftest::tabs()
 }
 
 fn select_tab(index: isize) {
-    if let Some(tabs) = tabs() {
-        tabs.setSelectedTabViewItemIndex(index);
-    }
+    ide_ui_settings::selftest::select_page(index);
 }
 
 fn collect<T: Message + objc2::DowncastTarget>(view: &NSView, found: &mut Vec<Retained<T>>) {
@@ -753,14 +748,10 @@ fn general(f: Fixture) {
         );
         let blame = crate::editor::blame_at_line_end();
         let switched = control(sel!(ideToggleBlameAtLineEnd:), None)
-            .and_then(|c| c.downcast::<objc2_app_kit::NSButton>().ok())
-            .is_some_and(|button| {
-                button.setState(if blame {
-                    NSControlStateValueOff
-                } else {
-                    NSControlStateValueOn
-                });
-                act(&button)
+            .and_then(|c| c.downcast::<objc2_app_kit::NSSwitch>().ok())
+            .is_some_and(|switch| {
+                switch.setState(isize::from(!blame));
+                act(&switch)
             });
         check(
             "the blame switch keeps what it shows",

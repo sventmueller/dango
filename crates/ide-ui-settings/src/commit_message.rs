@@ -131,7 +131,7 @@ pub(crate) fn views(state: &State, mtm: MainThreadMarker) -> Vec<Retained<NSView
                 "Der Knopf im Commit-Feld lässt ein Modell die Nachricht schreiben. Ohne gewähltes Modell schreibt claude mit einem kleinen Modell und ohne Werkzeuge. Vorher prüft gitleaks den Text auf Secrets; bei einem Fund geht nichts hinaus.",
             ),
         ),
-        grid.into_super(),
+        grid,
     ];
     let _ = this.ivars().views.set(Views {
         endpoint,

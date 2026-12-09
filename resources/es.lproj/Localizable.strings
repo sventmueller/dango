@@ -22,7 +22,6 @@
 "Alles auswählen" = "Seleccionar todo";
 "Alles erlauben" = "Permitir todo";
 "Allgemein" = "General";
-"Am Ende der Cursorzeile zeigen" = "Mostrar al final de la línea del cursor";
 "Anbieter" = "Proveedor";
 "Anbieter und Endpunkte" = "Proveedores y endpoints";
 "Als Dokument öffnen" = "Abrir como documento";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorar";
 "Im Browser-Tab öffnen" = "Abrir en una pestaña del navegador";
 "Im Dock ablegen" = "Minimizar";
-"Im Editor zeigen" = "Mostrar en el editor";
 "Im Graph zeigen" = "Mostrar en el grafo";
 "In Vorbereitung" = "Próximamente";
 "Inlay-Hinweise" = "Sugerencias insertadas";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox desactivado; al activarlo: {}";
 "Schließen" = "Cerrar";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "escritura solo en el proyecto; la lectura en cualquier lugar y la red siguen abiertas";
-"Schriftgröße in Editor und Terminal:" = "Tamaño de letra en el editor y el terminal:";
-"Schriftgröße im AI-Tab:" = "Tamaño de letra en la pestaña de IA:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Tamaño de letra en la barra lateral y las pestañas:";
 "Seite des Browser-Tabs" = "Página de la pestaña del navegador";
 "Seitenleiste ein-/ausblenden" = "Mostrar u ocultar barra lateral";
 "Seitenleisten-Auswahl" = "Selector de la barra lateral";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Creando punto de control…";
 "Sprachserver" = "Servidor de lenguaje";
 "Standard" = "Por omisión";
-"Start:" = "Inicio:";
 "Symbolleiste ausblenden" = "Ocultar barra de herramientas";
 "Tab schließen" = "Cerrar pestaña";
 "Terminal leeren" = "Limpiar terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} líneas más";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc para entrar o salir";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Un clic en un archivo lo abre en una pestaña de vista previa";
-"Tabs:" = "Pestañas:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Vista previa: el siguiente archivo que abras con un clic sustituirá esta pestaña. Con un doble clic se conserva.";
 "Im Projekt suchen …" = "Buscar en el proyecto…";
 "Im Projekt suchen" = "Buscar en el proyecto";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} resultados, en {}";
 "Zeile {}: {}" = "Línea {}: {}";
 "Beim Sichern formatieren" = "Formatear al guardar";
-"Code:" = "Código:";
 "Der Sprachserver nennt nichts umzubenennen." = "El servidor de lenguaje no indica nada que renombrar.";
 "Der neue Name gilt in allen Dateien des Ordners." = "El nuevo nombre se aplica en todos los archivos de la carpeta.";
 "Dokument formatieren" = "Formatear documento";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Insertar enlace";
 "Link …" = "Enlace…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Abrir automáticamente la vista previa de Markdown al lado";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Lista numerada";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control se ha interrumpido: {}";
 "Link kopieren" = "Copiar enlace";
 "Remote Control beenden" = "Desactivar Remote Control";
-"Dateien:" = "Archivos:";
 "Ignorierte und versteckte Dateien anzeigen" = "Mostrar archivos ignorados y ocultos";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "El árbol de archivos también muestra, atenuado, lo que .gitignore excluye o macOS oculta.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Mostrar espacio de trabajo anterior";
 "Arbeitsbereiche in der Seitenleiste" = "Espacios de trabajo en la barra lateral";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Varias carpetas en una ventana, que se alternan en la barra lateral. Si está desactivado, cada carpeta se abre en su propia ventana.";
-"Fenster:" = "Ventanas:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "¿Olvidar todo lo que el agente ha memorizado?";
 "Apps" = "Apps";
 "Apps und Konnektoren des Kontos" = "Apps y conectores de la cuenta";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Iniciar sesión con una suscripción a ChatGPT…";
 "Name des ChatGPT-Abos" = "Nombre de la suscripción a ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "La clave de platform.openai.com se queda en el llavero de este Mac, y Codex recibe una copia en la carpeta de esta cuenta.";
+"Schriftgrößen" = "Tamaños de letra";
+"Editor und Terminal" = "Editor y terminal";
+"Seitenleiste und Tabs" = "Barra lateral y pestañas";
+"AI-Tab" = "Pestaña de IA";

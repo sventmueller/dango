@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, Message};
-use objc2_app_kit::{NSAlertFirstButtonReturn, NSButton, NSEventModifierFlags, NSTabViewController, NSView};
+use objc2_app_kit::{NSAlertFirstButtonReturn, NSButton, NSEventModifierFlags, NSView};
 
 use super::super::git::{answer_sheet, sheet_ready};
 use super::super::helpers::{next_turn, wait_until, wait_windows_drawn};
@@ -361,12 +361,7 @@ fn settings_terminal(root: PathBuf) {
 }
 
 fn select_settings_tab(index: isize) {
-    let tabs = ide_ui_settings::selftest::window()
-        .and_then(|w| w.contentViewController())
-        .and_then(|c| c.downcast::<NSTabViewController>().ok());
-    if let Some(tabs) = tabs {
-        tabs.setSelectedTabViewItemIndex(index);
-    }
+    ide_ui_settings::selftest::select_page(index);
 }
 
 fn settings_ci(root: PathBuf) {

@@ -9,9 +9,7 @@ use ide_ui_common::workbench::Panel;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{
-    NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSPopUpButton, NSStepper, NSTextField, NSView,
-};
+use objc2_app_kit::{NSColor, NSPopUpButton, NSStepper, NSSwitch, NSTextField, NSView};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::{t, tf};
 
@@ -41,9 +39,20 @@ type Read<T> = fn(&Settings) -> T;
 /// The General tab's controls, each with how it reads its setting, so that they show what changed elsewhere.
 #[derive(Default)]
 struct Controls {
-    switches: Vec<(Retained<NSButton>, Read<bool>)>,
+    switches: Vec<Switch>,
     sizes: Vec<Size>,
     engine: Option<Retained<NSPopUpButton>>,
+}
+
+/// A switch of the General tab, with its row's title and how it reads its setting.
+struct Switch {
+    switch: Retained<NSSwitch>,
+    #[cfg_attr(
+        not(feature = "selftest"),
+        expect(dead_code, reason = "the self-test finds a switch by it")
+    )]
+    title: &'static str,
+    read: Read<bool>,
 }
 
 /// A text size's stepper and the label that shows its points.
@@ -67,9 +76,7 @@ define_class!(
         #[unsafe(method(ideToggleReopen:))]
         fn toggle_reopen(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::REOPEN_PROJECTS, &on));
             });
         }
@@ -77,9 +84,7 @@ define_class!(
         #[unsafe(method(ideTogglePreviewTabs:))]
         fn toggle_preview_tabs(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::PREVIEW_TABS, &on));
             });
         }
@@ -87,9 +92,7 @@ define_class!(
         #[unsafe(method(ideToggleMarkdownPreview:))]
         fn toggle_markdown_preview(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::MARKDOWN_PREVIEW, &on));
             });
         }
@@ -97,9 +100,7 @@ define_class!(
         #[unsafe(method(ideToggleShowIgnoredFiles:))]
         fn toggle_show_ignored_files(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::SHOW_IGNORED_FILES, &on));
                 crate::host::host().show_ignored_files(on);
             });
@@ -108,9 +109,7 @@ define_class!(
         #[unsafe(method(ideToggleWorkspaces:))]
         fn toggle_workspaces(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 // The windows follow through `settings::on_change`, as for a change from another Mac (E202).
                 self.store(|settings| {
                     let hidden = with_panel(settings.get(&keys::HIDDEN_PANELS), Panel::Workspaces.id(), on);
@@ -122,9 +121,7 @@ define_class!(
         #[unsafe(method(ideToggleFormatOnSave:))]
         fn toggle_format_on_save(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::FORMAT_ON_SAVE, &on));
             });
         }
@@ -132,9 +129,7 @@ define_class!(
         #[unsafe(method(ideToggleEslintFixOnSave:))]
         fn toggle_eslint_fix(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::ESLINT_FIX_ON_SAVE, &on));
             });
         }
@@ -142,9 +137,7 @@ define_class!(
         #[unsafe(method(ideToggleEmmet:))]
         fn toggle_emmet(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 self.store(|settings| settings.set(&keys::EMMET, &on));
                 ide_ui_lsp::servers_changed();
             });
@@ -206,7 +199,7 @@ impl SettingsController {
             agent: agent::AgentSettings::new(mtm),
             servers: servers::ServersSettings::new(mtm),
             #[cfg(feature = "dictation")]
-            dictation: crate::dictation::DictationSettings::new(state, mtm),
+            dictation: crate::dictation::DictationSettings::new(mtm),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -216,12 +209,8 @@ impl SettingsController {
     pub(crate) fn reload(&self) {
         let settings = Settings::load_user();
         let controls = self.ivars().controls.borrow();
-        for (switch, read) in &controls.switches {
-            switch.setState(if read(&settings) {
-                NSControlStateValueOn
-            } else {
-                NSControlStateValueOff
-            });
+        for switch in &controls.switches {
+            form::set_on(&switch.switch, (switch.read)(&settings));
         }
         for size in &controls.sizes {
             let points = (size.read)(&settings);
@@ -243,69 +232,82 @@ impl SettingsController {
     }
 }
 
-/// The General tab: the app's own switches, the editor's and the sync's.
+/// The General tab: the windows' switches, the text sizes, the editor's switches, the browser's search engine and the
+/// sync.
 pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsController) -> Retained<NSView> {
     let settings = controller.ivars().settings.borrow();
-    let mut switches: Vec<(Retained<NSButton>, Read<bool>)> = Vec::new();
-    let mut toggle = |title: &str, action: objc2::runtime::Sel, read: Read<bool>| {
-        let switch = checkbox(controller, title, action, read(&settings));
-        switches.push((switch.clone(), read));
-        switch
+    let mut switches = Vec::new();
+    let mut toggle = |title: &'static str, action: objc2::runtime::Sel, read: Read<bool>| {
+        let switch = form::switch(mtm, controller, action, read(&settings));
+        switches.push(Switch {
+            switch: switch.clone(),
+            title,
+            read,
+        });
+        Row::new(mtm, title, &switch)
     };
-    let reopen = toggle(
-        t("Beim Start die zuletzt offenen Ordner öffnen"),
-        sel!(ideToggleReopen:),
-        |settings| settings.get(&keys::REOPEN_PROJECTS),
-    );
-    let previews = toggle(
-        t("Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab"),
-        sel!(ideTogglePreviewTabs:),
-        |settings| settings.get(&keys::PREVIEW_TABS),
-    );
-    let files = toggle(
-        t("Ignorierte und versteckte Dateien anzeigen"),
-        sel!(ideToggleShowIgnoredFiles:),
-        |settings| settings.get(&keys::SHOW_IGNORED_FILES),
-    );
-    files.setToolTip(Some(&ns(t(
-        "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet.",
-    ))));
-    let workspaces = toggle(
-        t("Arbeitsbereiche in der Seitenleiste"),
-        sel!(ideToggleWorkspaces:),
-        |settings| {
-            !settings
-                .get(&keys::HIDDEN_PANELS)
-                .iter()
-                .any(|id| id == Panel::Workspaces.id())
-        },
-    );
-    workspaces.setToolTip(Some(&ns(t(
-        "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster.",
-    ))));
-    let format_on_save = toggle(
-        t("Beim Sichern formatieren"),
-        sel!(ideToggleFormatOnSave:),
-        |settings| settings.get(&keys::FORMAT_ON_SAVE),
-    );
-    format_on_save.setToolTip(Some(&ns(t(
-        "Lässt den Sprachserver eine Datei formatieren, bevor ⌘S sie sichert.",
-    ))));
-    let eslint = toggle(
-        t("ESLint-Probleme beim Sichern beheben"),
-        sel!(ideToggleEslintFixOnSave:),
-        |settings| settings.get(&keys::ESLINT_FIX_ON_SAVE),
-    );
-    let emmet = toggle(
-        t("Emmet-Kürzel in der Vervollständigung"),
-        sel!(ideToggleEmmet:),
-        |settings| settings.get(&keys::EMMET),
-    );
-    let markdown = toggle(
-        t("Markdown-Vorschau automatisch daneben öffnen"),
-        sel!(ideToggleMarkdownPreview:),
-        |settings| settings.get(&keys::MARKDOWN_PREVIEW),
-    );
+    let windows = [
+        toggle(
+            t("Beim Start die zuletzt offenen Ordner öffnen"),
+            sel!(ideToggleReopen:),
+            |settings| settings.get(&keys::REOPEN_PROJECTS),
+        ),
+        toggle(
+            t("Arbeitsbereiche in der Seitenleiste"),
+            sel!(ideToggleWorkspaces:),
+            |settings| {
+                !settings
+                    .get(&keys::HIDDEN_PANELS)
+                    .iter()
+                    .any(|id| id == Panel::Workspaces.id())
+            },
+        )
+        .detail(
+            mtm,
+            t("Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster."),
+        ),
+        toggle(
+            t("Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab"),
+            sel!(ideTogglePreviewTabs:),
+            |settings| settings.get(&keys::PREVIEW_TABS),
+        ),
+        toggle(
+            t("Ignorierte und versteckte Dateien anzeigen"),
+            sel!(ideToggleShowIgnoredFiles:),
+            |settings| settings.get(&keys::SHOW_IGNORED_FILES),
+        )
+        .detail(
+            mtm,
+            t("Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet."),
+        ),
+    ];
+    let mut editor = vec![
+        toggle(
+            t("Beim Sichern formatieren"),
+            sel!(ideToggleFormatOnSave:),
+            |settings| settings.get(&keys::FORMAT_ON_SAVE),
+        )
+        .detail(
+            mtm,
+            t("Lässt den Sprachserver eine Datei formatieren, bevor ⌘S sie sichert."),
+        ),
+        toggle(
+            t("ESLint-Probleme beim Sichern beheben"),
+            sel!(ideToggleEslintFixOnSave:),
+            |settings| settings.get(&keys::ESLINT_FIX_ON_SAVE),
+        ),
+        toggle(
+            t("Emmet-Kürzel in der Vervollständigung"),
+            sel!(ideToggleEmmet:),
+            |settings| settings.get(&keys::EMMET),
+        ),
+        toggle(
+            t("Markdown-Vorschau automatisch daneben öffnen"),
+            sel!(ideToggleMarkdownPreview:),
+            |settings| settings.get(&keys::MARKDOWN_PREVIEW),
+        ),
+    ];
+    editor.extend(editor::rows(state, mtm));
     let engine = search_engine_popup(mtm, controller, settings.get(&keys::SEARCH_ENGINE));
     let sizes = size_rows(controller, &settings);
     {
@@ -313,48 +315,53 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         controls.switches = switches;
         controls.engine = Some(engine.clone());
     }
-    let mut rows = vec![
-        Row::new(mtm, t("Start:"), &reopen),
-        Row::new(mtm, t("Tabs:"), &previews),
-        Row::new(mtm, t("Dateien:"), &files),
-        Row::new(mtm, t("Fenster:"), &workspaces),
-    ];
-    rows.extend(sizes);
-    rows.extend([
-        Row::new(mtm, t("Code:"), &format_on_save),
-        Row::under(&eslint),
-        Row::under(&emmet),
-        Row::new(mtm, t("Markdown:"), &markdown),
-        Row::new(mtm, t("Suchmaschine:"), &engine),
+    let mut views = problems(mtm, &settings);
+    views.extend([
+        form::heading(mtm, t("Fenster")),
+        form::grid(mtm, &windows),
+        form::heading(mtm, t("Schriftgrößen")),
+        form::grid(mtm, &sizes),
+        form::heading(mtm, t("Editor")),
+        form::grid(mtm, &editor),
+        form::heading(mtm, t("Browser")),
+        form::grid(mtm, &[Row::new(mtm, t("Suchmaschine:"), &engine)]),
+        form::heading(mtm, t("Abgleich:")),
+        form::grid(mtm, &sync::rows(mtm, &state.sync_target)),
     ]);
-    rows.extend(editor::rows(state, mtm));
-    rows.extend(sync::rows(mtm, &state.sync_target));
-    for (path, locked) in settings.problems() {
-        let reason = locked_reason(locked);
-        let warning = form::value(mtm, &tf("{}: {}", &[&path.display().to_string(), reason]));
-        warning.setTextColor(Some(&NSColor::systemRedColor()));
-        rows.push(Row::under(&warning));
-    }
-    form::page(mtm, &form::grid(mtm, &rows))
+    form::page(mtm, &form::stack(mtm, &views))
+}
+
+/// The red lines that name each settings file the app cannot write, and why.
+fn problems(mtm: MainThreadMarker, settings: &Settings) -> Vec<Retained<NSView>> {
+    settings
+        .problems()
+        .into_iter()
+        .map(|(path, locked)| {
+            let reason = locked_reason(locked);
+            let warning = form::note_field(mtm, &tf("{}: {}", &[&path.display().to_string(), reason]), form::WIDTH);
+            warning.setTextColor(Some(&NSColor::systemRedColor()));
+            warning.into_super().into_super()
+        })
+        .collect()
 }
 
 /// The rows of the text sizes: editors and terminals, sidebar and tab bars, AI tabs.
 fn size_rows(controller: &SettingsController, settings: &Settings) -> [Row; 3] {
     [
         (
-            t("Schriftgröße in Editor und Terminal:"),
+            t("Editor und Terminal"),
             (|settings: &Settings| settings.get(&keys::FONT_SIZE)) as Read<f64>,
             (9.0, 32.0),
             sel!(ideFontSizeChanged:),
         ),
         (
-            t("Schriftgröße in Seitenleiste und Tabs:"),
+            t("Seitenleiste und Tabs"),
             |settings| settings.get(&keys::INTERFACE_FONT_SIZE),
             (ide_ui_common::ui_size::MIN, ide_ui_common::ui_size::MAX),
             sel!(ideInterfaceFontSizeChanged:),
         ),
         (
-            t("Schriftgröße im AI-Tab:"),
+            t("AI-Tab"),
             |settings| settings.get(crate::host::host().chat_font_size()),
             (ide_ui_agent::CHAT_FONT_MIN, ide_ui_agent::CHAT_FONT_MAX),
             sel!(ideChatFontSizeChanged:),
@@ -392,19 +399,6 @@ fn size_row(
         read,
     });
     row
-}
-
-/// A checkbox titled `title` that sends `action` to `controller`, ticked when `on`.
-fn checkbox(controller: &SettingsController, title: &str, action: objc2::runtime::Sel, on: bool) -> Retained<NSButton> {
-    // SAFETY: The checkbox sends its action to the controller, which answers it, set right below.
-    let checkbox = unsafe { NSButton::checkboxWithTitle_target_action(&ns(title), None, None, controller.mtm()) };
-    set_action(&checkbox, controller, action);
-    checkbox.setState(if on {
-        NSControlStateValueOn
-    } else {
-        NSControlStateValueOff
-    });
-    checkbox
 }
 
 /// Where the browser's address field searches, which the user picks by name.

@@ -22,7 +22,6 @@
 "Alles auswählen" = "Vælg alt";
 "Alles erlauben" = "Tillad alt";
 "Allgemein" = "Generelt";
-"Am Ende der Cursorzeile zeigen" = "Vis i slutningen af markørens linje";
 "Anbieter" = "Udbyder";
 "Anbieter und Endpunkte" = "Udbydere og slutpunkter";
 "Als Dokument öffnen" = "Åbn som dokument";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorer";
 "Im Browser-Tab öffnen" = "Åbn i browserfane";
 "Im Dock ablegen" = "Minimer";
-"Im Editor zeigen" = "Vis i editor";
 "Im Graph zeigen" = "Vis i graf";
 "In Vorbereitung" = "Kommer snart";
 "Inlay-Hinweise" = "Inlay-tips";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox fra; når den er slået til: {}";
 "Schließen" = "Luk";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "skrivning kun i projektet; læsning overalt og netværk forbliver åbne";
-"Schriftgröße in Editor und Terminal:" = "Skriftstørrelse i editor og terminal:";
-"Schriftgröße im AI-Tab:" = "Skriftstørrelse i AI-fanen:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Skriftstørrelse i indholdsoversigt og faner:";
 "Seite des Browser-Tabs" = "Browserfanens side";
 "Seitenleiste ein-/ausblenden" = "Vis/skjul indholdsoversigt";
 "Seitenleisten-Auswahl" = "Vælger til indholdsoversigt";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Opretter kontrolpunkt…";
 "Sprachserver" = "Sprogserver";
 "Standard" = "Standard";
-"Start:" = "Ved start:";
 "Symbolleiste ausblenden" = "Skjul værktøjslinje";
 "Tab schließen" = "Luk fane";
 "Terminal leeren" = "Ryd terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} linjer mere";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc for at fokusere eller forlade";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Et enkelt klik på et arkiv åbner det i en eksempelfane";
-"Tabs:" = "Faner:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Eksempel: det næste arkiv, du åbner med et enkelt klik, erstatter denne fane. Et dobbeltklik beholder den.";
 "Im Projekt suchen …" = "Søg i projekt…";
 "Im Projekt suchen" = "Søg i projekt";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} resultater, i {}";
 "Zeile {}: {}" = "Linje {}: {}";
 "Beim Sichern formatieren" = "Formater ved lagring";
-"Code:" = "Kode:";
 "Der Sprachserver nennt nichts umzubenennen." = "Sprogserveren angiver intet at omdøbe.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Det nye navn gælder i alle mappens arkiver.";
 "Dokument formatieren" = "Formater dokument";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Indsæt link";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Åbn Markdown-eksemplet automatisk ved siden af";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Nummereret liste";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control er afbrudt: {}";
 "Link kopieren" = "Kopiér link";
 "Remote Control beenden" = "Slå Remote Control fra";
-"Dateien:" = "Arkiver:";
 "Ignorierte und versteckte Dateien anzeigen" = "Vis ignorerede og skjulte arkiver";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Arkivtræet viser også, nedtonet, hvad .gitignore udelukker eller macOS skjuler.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Vis forrige arbejdsområde";
 "Arbeitsbereiche in der Seitenleiste" = "Arbejdsområder i indholdsoversigten";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Flere mapper i ét vindue, som du skifter mellem i indholdsoversigten. Når det er slået fra, åbner hver mappe sit eget vindue.";
-"Fenster:" = "Vinduer:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Glem alt, hvad agenten har husket?";
 "Apps" = "Apps";
 "Apps und Konnektoren des Kontos" = "Kontoens apps og connectorer";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Log ind med ChatGPT-abonnement…";
 "Name des ChatGPT-Abos" = "Navn på ChatGPT-abonnementet";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Nøglen fra platform.openai.com bliver i denne Macs nøglering, og Codex får en kopi i denne kontos mappe.";
+"Schriftgrößen" = "Skriftstørrelser";
+"Editor und Terminal" = "Editor og terminal";
+"Seitenleiste und Tabs" = "Indholdsoversigt og faner";
+"AI-Tab" = "AI-fanen";

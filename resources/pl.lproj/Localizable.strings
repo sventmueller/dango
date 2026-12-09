@@ -22,7 +22,6 @@
 "Alles auswählen" = "Zaznacz wszystko";
 "Alles erlauben" = "Pozwól na wszystko";
 "Allgemein" = "Ogólne";
-"Am Ende der Cursorzeile zeigen" = "Pokaż na końcu wiersza z kursorem";
 "Anbieter" = "Dostawca";
 "Anbieter und Endpunkte" = "Dostawcy i punkty końcowe";
 "Als Dokument öffnen" = "Otwórz jako dokument";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignoruj";
 "Im Browser-Tab öffnen" = "Otwórz w karcie przeglądarki";
 "Im Dock ablegen" = "Minimalizuj okno";
-"Im Editor zeigen" = "Pokaż w edytorze";
 "Im Graph zeigen" = "Pokaż w grafie";
 "In Vorbereitung" = "Wkrótce";
 "Inlay-Hinweise" = "Wskazówki w tekście";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Piaskownica wyłączona; po włączeniu: {}";
 "Schließen" = "Zamknij";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Zapis tylko w projekcie; odczyt wszędzie i sieć pozostają otwarte";
-"Schriftgröße in Editor und Terminal:" = "Rozmiar czcionki w edytorze i terminalu:";
-"Schriftgröße im AI-Tab:" = "Rozmiar czcionki na karcie AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Rozmiar czcionki na pasku bocznym i kartach:";
 "Seite des Browser-Tabs" = "Strona karty przeglądarki";
 "Seitenleiste ein-/ausblenden" = "Przełącz pasek boczny";
 "Seitenleisten-Auswahl" = "Wybór paska bocznego";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Tworzenie punktu kontrolnego…";
 "Sprachserver" = "Serwer języka";
 "Standard" = "Domyślne";
-"Start:" = "Uruchamianie:";
 "Symbolleiste ausblenden" = "Ukryj pasek narzędzi";
 "Tab schließen" = "Zamknij kartę";
 "Terminal leeren" = "Wyczyść terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… dalsze wiersze: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc, aby aktywować lub wyjść";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Jedno kliknięcie pliku otwiera go w karcie podglądu";
-"Tabs:" = "Karty:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Podgląd: następny plik otwarty jednym kliknięciem zastąpi tę kartę. Dwukrotne kliknięcie ją zachowuje.";
 "Im Projekt suchen …" = "Znajdź w projekcie…";
 "Im Projekt suchen" = "Szukaj w projekcie";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, wyniki: {}, w {}";
 "Zeile {}: {}" = "Wiersz {}: {}";
 "Beim Sichern formatieren" = "Formatuj przy zachowywaniu";
-"Code:" = "Kod:";
 "Der Sprachserver nennt nichts umzubenennen." = "Serwer języka nie wskazuje niczego do zmiany nazwy.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Nowa nazwa obowiązuje we wszystkich plikach folderu.";
 "Dokument formatieren" = "Formatuj dokument";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Wstaw łącze";
 "Link …" = "Łącze…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Automatycznie otwieraj podgląd Markdown obok";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Lista numerowana";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control został przerwany: {}";
 "Link kopieren" = "Kopiuj łącze";
 "Remote Control beenden" = "Wyłącz Remote Control";
-"Dateien:" = "Pliki:";
 "Ignorierte und versteckte Dateien anzeigen" = "Pokazuj ignorowane i ukryte pliki";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Drzewo plików pokazuje też, wyszarzone, to, co wyklucza .gitignore lub ukrywa macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Pokaż poprzedni obszar roboczy";
 "Arbeitsbereiche in der Seitenleiste" = "Obszary robocze na pasku bocznym";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Wiele folderów w jednym oknie, przełączanych na pasku bocznym. Po wyłączeniu każdy folder otwiera się we własnym oknie.";
-"Fenster:" = "Okna:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Zapomnieć wszystko, co agent zapamiętał?";
 "Apps" = "Aplikacje";
 "Apps und Konnektoren des Kontos" = "Aplikacje i łączniki konta";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Zaloguj się subskrypcją ChatGPT…";
 "Name des ChatGPT-Abos" = "Nazwa subskrypcji ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Klucz z platform.openai.com pozostaje w pęku kluczy tego Maca, a Codex dostaje jego kopię w folderze tego konta.";
+"Schriftgrößen" = "Rozmiary czcionki";
+"Editor und Terminal" = "Edytor i terminal";
+"Seitenleiste und Tabs" = "Pasek boczny i karty";
+"AI-Tab" = "Karta AI";

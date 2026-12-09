@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSButton, NSColor, NSControlStateValueOff, NSControlStateValueOn, NSOpenPanel, NSTextField};
+use objc2_app_kit::{NSButton, NSColor, NSOpenPanel, NSSwitch, NSTextField};
 use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
@@ -14,7 +14,7 @@ use super::form::{self, Row};
 use ide_ui_common::util::{guarded, ns, set_action};
 
 pub(crate) struct SyncIvars {
-    switch: RefCell<Option<Retained<NSButton>>>,
+    switch: RefCell<Option<Retained<NSSwitch>>>,
     note: RefCell<Option<Retained<NSTextField>>>,
 }
 
@@ -32,9 +32,7 @@ define_class!(
         #[unsafe(method(ideToggleSettingsSync:))]
         fn toggle(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 crate::host::host().set_sync_enabled(on);
                 self.reload();
             });
@@ -83,11 +81,7 @@ impl SyncSettings {
         let host = crate::host::host();
         let on = host.sync_enabled();
         let available = host.sync_available();
-        switch.setState(if on {
-            NSControlStateValueOn
-        } else {
-            NSControlStateValueOff
-        });
+        form::set_on(&switch, on);
         switch.setEnabled(available || on);
         let (text, warn) = crate::model::sync::note(&host.sync_status(), available);
         note.setStringValue(&ns(&text));
@@ -103,25 +97,19 @@ impl SyncSettings {
 /// The rows of the General tab for the settings sync; `keep` holds the object their controls send their actions to.
 pub(crate) fn rows(mtm: MainThreadMarker, keep: &RefCell<Option<Retained<NSObject>>>) -> Vec<Row> {
     let target = SyncSettings::new(mtm);
-    // SAFETY: The checkbox sends its action to the target, which answers it, set right below.
-    let switch = unsafe {
-        NSButton::checkboxWithTitle_target_action(
-            &ns(t("Über iCloud Drive mit meinen anderen Macs abgleichen")),
-            None,
-            None,
-            mtm,
-        )
-    };
-    set_action(&switch, &target, sel!(ideToggleSettingsSync:));
+    let switch = form::switch(mtm, &target, sel!(ideToggleSettingsSync:), false);
     // SAFETY: The button sends its action to the target, which answers it, set right below.
     let choose = unsafe { NSButton::buttonWithTitle_target_action(&ns(t("Ordner wählen …")), None, None, mtm) };
     set_action(&choose, &target, sel!(ideChooseSyncFolder:));
-    let note = form::value(mtm, "");
+    let note = form::note_field(mtm, "", form::TEXT);
     *target.ivars().switch.borrow_mut() = Some(switch.clone());
     *target.ivars().note.borrow_mut() = Some(note.clone());
     target.reload();
-    let line = form::line(mtm, &[&switch, &choose]);
-    let rows = vec![Row::group(mtm, t("Abgleich:"), &line, &switch), Row::under(&note)];
+    let rows = vec![
+        Row::new(mtm, t("Über iCloud Drive mit meinen anderen Macs abgleichen"), &switch),
+        Row::under(&note),
+        Row::new(mtm, t("Ordner"), &choose),
+    ];
     *keep.borrow_mut() = Some(Retained::into_super(target));
     rows
 }

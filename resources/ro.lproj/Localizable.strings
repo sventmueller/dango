@@ -22,7 +22,6 @@
 "Alles auswählen" = "Selectați tot";
 "Alles erlauben" = "Permiteți tot";
 "Allgemein" = "General";
-"Am Ende der Cursorzeile zeigen" = "Afișați la sfârșitul liniei cursorului";
 "Anbieter" = "Furnizor";
 "Anbieter und Endpunkte" = "Furnizori și endpointuri";
 "Als Dokument öffnen" = "Deschideți ca document";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Ignorați";
 "Im Browser-Tab öffnen" = "Deschideți într-o filă de browser";
 "Im Dock ablegen" = "Minimizați";
-"Im Editor zeigen" = "Afișați în editor";
 "Im Graph zeigen" = "Afișați în graf";
 "In Vorbereitung" = "În curând";
 "Inlay-Hinweise" = "Sugestii inline";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox dezactivat; când este activat: {}";
 "Schließen" = "Închideți";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Scriere doar în proiect; citirea oriunde și rețeaua rămân deschise";
-"Schriftgröße in Editor und Terminal:" = "Dimensiune font în editor și terminal:";
-"Schriftgröße im AI-Tab:" = "Dimensiune font în fila IA:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Dimensiune font în bara laterală și file:";
 "Seite des Browser-Tabs" = "Pagina filei de browser";
 "Seitenleiste ein-/ausblenden" = "Afișați/ascundeți bara laterală";
 "Seitenleisten-Auswahl" = "Selector bară laterală";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Se creează un punct de control…";
 "Sprachserver" = "Server de limbaj";
 "Standard" = "Implicit";
-"Start:" = "La pornire:";
 "Symbolleiste ausblenden" = "Ascundeți bara de instrumente";
 "Tab schließen" = "Închideți fila";
 "Terminal leeren" = "Goliți terminalul";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… linii suplimentare: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc pentru a focaliza sau a părăsi";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Un clic pe un fișier îl deschide într-o filă de previzualizare";
-"Tabs:" = "File:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Previzualizare: următorul fișier pe care îl deschideți cu un clic înlocuiește această filă. Un dublu clic o păstrează.";
 "Im Projekt suchen …" = "Căutați în proiect…";
 "Im Projekt suchen" = "Căutați în proiect";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, rezultate: {}, în {}";
 "Zeile {}: {}" = "Linia {}: {}";
 "Beim Sichern formatieren" = "Formatați la salvare";
-"Code:" = "Cod:";
 "Der Sprachserver nennt nichts umzubenennen." = "Serverul de limbaj nu indică nimic de redenumit.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Noul nume se aplică în toate fișierele din dosar.";
 "Dokument formatieren" = "Formatați documentul";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Inserare link";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Deschideți automat previzualizarea Markdown alături";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Listă numerotată";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control s-a întrerupt: {}";
 "Link kopieren" = "Copiați linkul";
 "Remote Control beenden" = "Dezactivați Remote Control";
-"Dateien:" = "Fișiere:";
 "Ignorierte und versteckte Dateien anzeigen" = "Afișați fișierele ignorate și ascunse";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Arborele de fișiere afișează și, estompat, ce exclude .gitignore sau ascunde macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Afișați spațiul de lucru anterior";
 "Arbeitsbereiche in der Seitenleiste" = "Spații de lucru în bara laterală";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Mai multe dosare într-o fereastră, comutate din bara laterală. Când este dezactivat, fiecare dosar se deschide într-o fereastră proprie.";
-"Fenster:" = "Ferestre:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Uitați tot ce a reținut agentul?";
 "Apps" = "Aplicații";
 "Apps und Konnektoren des Kontos" = "Aplicațiile și conectorii contului";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Autentificați-vă cu un abonament ChatGPT…";
 "Name des ChatGPT-Abos" = "Numele abonamentului ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Cheia de pe platform.openai.com rămâne în portcheiul acestui Mac, iar Codex primește o copie în dosarul acestui cont.";
+"Schriftgrößen" = "Dimensiuni font";
+"Editor und Terminal" = "Editor și terminal";
+"Seitenleiste und Tabs" = "Bara laterală și file";
+"AI-Tab" = "Fila IA";

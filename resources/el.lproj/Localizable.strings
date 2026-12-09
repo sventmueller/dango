@@ -22,7 +22,6 @@
 "Alles auswählen" = "Επιλογή όλων";
 "Alles erlauben" = "Επιτρέπονται όλα";
 "Allgemein" = "Γενικά";
-"Am Ende der Cursorzeile zeigen" = "Εμφάνιση στο τέλος της γραμμής του δρομέα";
 "Anbieter" = "Πάροχος";
 "Anbieter und Endpunkte" = "Πάροχοι και τελικά σημεία";
 "Als Dokument öffnen" = "Άνοιγμα ως έγγραφο";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Παράβλεψη";
 "Im Browser-Tab öffnen" = "Άνοιγμα σε καρτέλα περιήγησης";
 "Im Dock ablegen" = "Ελαχιστοποίηση";
-"Im Editor zeigen" = "Εμφάνιση στον επεξεργαστή";
 "Im Graph zeigen" = "Εμφάνιση στο γράφημα";
 "In Vorbereitung" = "Έρχεται σύντομα";
 "Inlay-Hinweise" = "Ενσωματωμένες υποδείξεις";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox ανενεργό. Όταν είναι ενεργό: {}";
 "Schließen" = "Κλείσιμο";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Εγγραφή μόνο μέσα στο έργο, ενώ η ανάγνωση παντού και το δίκτυο μένουν ανοιχτά";
-"Schriftgröße in Editor und Terminal:" = "Μέγεθος γραμματοσειράς στον επεξεργαστή και στο τερματικό:";
-"Schriftgröße im AI-Tab:" = "Μέγεθος γραμματοσειράς στην καρτέλα AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Μέγεθος γραμματοσειράς στην πλαϊνή στήλη και στις καρτέλες:";
 "Seite des Browser-Tabs" = "Σελίδα της καρτέλας περιήγησης";
 "Seitenleiste ein-/ausblenden" = "Εμφάνιση/απόκρυψη πλαϊνής στήλης";
 "Seitenleisten-Auswahl" = "Επιλογή πλαϊνής στήλης";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Δημιουργία σημείου ελέγχου…";
 "Sprachserver" = "Διακομιστής γλώσσας";
 "Standard" = "Προεπιλογή";
-"Start:" = "Εκκίνηση:";
 "Symbolleiste ausblenden" = "Απόκρυψη γραμμής εργαλείων";
 "Tab schließen" = "Κλείσιμο καρτέλας";
 "Terminal leeren" = "Εκκαθάριση τερματικού";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} ακόμη γραμμές";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc για εστίαση ή έξοδο";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Ένα κλικ σε αρχείο το ανοίγει σε καρτέλα προεπισκόπησης";
-"Tabs:" = "Καρτέλες:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Προεπισκόπηση: το επόμενο αρχείο που θα ανοίξετε με ένα κλικ θα αντικαταστήσει αυτήν την καρτέλα. Με διπλό κλικ η καρτέλα διατηρείται.";
 "Im Projekt suchen …" = "Εύρεση στο έργο…";
 "Im Projekt suchen" = "Αναζήτηση στο έργο";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} αποτελέσματα, στο {}";
 "Zeile {}: {}" = "Γραμμή {}: {}";
 "Beim Sichern formatieren" = "Μορφοποίηση κατά την αποθήκευση";
-"Code:" = "Κώδικας:";
 "Der Sprachserver nennt nichts umzubenennen." = "Ο διακομιστής γλώσσας δεν βρήκε τίποτα για μετονομασία.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Το νέο όνομα ισχύει σε όλα τα αρχεία του φακέλου.";
 "Dokument formatieren" = "Μορφοποίηση εγγράφου";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Εισαγωγή συνδέσμου";
 "Link …" = "Σύνδεσμος…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Αυτόματο άνοιγμα της προεπισκόπησης Markdown δίπλα";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Αριθμημένη λίστα";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Το Remote Control διακόπηκε: {}";
 "Link kopieren" = "Αντιγραφή συνδέσμου";
 "Remote Control beenden" = "Απενεργοποίηση Remote Control";
-"Dateien:" = "Αρχεία:";
 "Ignorierte und versteckte Dateien anzeigen" = "Εμφάνιση αγνοημένων και κρυφών αρχείων";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Το δέντρο αρχείων δείχνει επίσης, αχνά, ό,τι εξαιρεί το .gitignore ή κρύβει το macOS.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Εμφάνιση προηγούμενου χώρου εργασίας";
 "Arbeitsbereiche in der Seitenleiste" = "Χώροι εργασίας στην πλαϊνή στήλη";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Πολλοί φάκελοι σε ένα παράθυρο, με εναλλαγή από την πλαϊνή στήλη. Όταν είναι απενεργοποιημένο, κάθε φάκελος ανοίγει σε δικό του παράθυρο.";
-"Fenster:" = "Παράθυρα:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Να ξεχαστούν όλα όσα έχει απομνημονεύσει ο πράκτορας;";
 "Apps" = "Εφαρμογές";
 "Apps und Konnektoren des Kontos" = "Εφαρμογές και σύνδεσμοι του λογαριασμού";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Σύνδεση με συνδρομή ChatGPT…";
 "Name des ChatGPT-Abos" = "Όνομα της συνδρομής ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Το κλειδί από το platform.openai.com παραμένει στην κλειδοθήκη αυτού του Mac, και το Codex λαμβάνει ένα αντίγραφο στον φάκελο αυτού του λογαριασμού.";
+"Schriftgrößen" = "Μεγέθη γραμματοσειράς";
+"Editor und Terminal" = "Επεξεργαστής και τερματικό";
+"Seitenleiste und Tabs" = "Πλαϊνή στήλη και καρτέλες";
+"AI-Tab" = "Καρτέλα AI";

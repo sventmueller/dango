@@ -10,9 +10,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControlStateValueOff, NSControlStateValueOn, NSGridView, NSMenuItem, NSPopUpButton,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSTokenField,
-    NSUserInterfaceLayoutOrientation, NSView,
+    NSButton, NSMenuItem, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSSwitch,
+    NSTextField, NSTokenField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSArray, NSNumber, NSNumberFormatter, NSNumberFormatterStyle, NSObjectProtocol, NSString};
 use splat_i18n::{t, tf};
@@ -25,30 +24,27 @@ use ide_ui_dictation::{self as dictation, FnState, PROVIDERS};
 /// `LocalModel::ALL` above the second.
 pub(crate) const ONLINE: isize = 100;
 pub(crate) const LOCAL: isize = 200;
-/// The grid's rows that come and go: Lowspeak's offer and the missing model's download.
-const OFFER_ROWS: [usize; 2] = [0, 1];
-const MODEL_ROW: usize = 3;
 
 pub(crate) struct DictationIvars {
-    state: std::rc::Weak<crate::State>,
     views: OnceCell<Views>,
     /// The id and name of each microphone the menu lists after the system default, in its order.
     microphones: RefCell<Vec<(String, String)>>,
 }
 
 struct Views {
-    grid: Retained<NSGridView>,
     offer: Retained<NSTextField>,
     transcription: Retained<NSPopUpButton>,
     model: Retained<NSTextField>,
     progress: Retained<NSProgressIndicator>,
     download: Retained<NSButton>,
+    /// The missing model's line with its progress and button, under the transcription menu.
+    missing: Retained<NSView>,
     language: Retained<NSPopUpButton>,
     post_processing: Retained<NSPopUpButton>,
     microphone: Retained<NSPopUpButton>,
     vocabulary: Retained<NSTokenField>,
     keys: Vec<KeyRow>,
-    with_fn: Retained<NSButton>,
+    with_fn: Retained<NSSwitch>,
     fn_note: Retained<NSTextField>,
     ask: Retained<NSButton>,
 }
@@ -186,9 +182,7 @@ define_class!(
         #[unsafe(method(ideDictationWithFn:))]
         fn with_fn(&self, sender: Option<&AnyObject>) {
             guarded((), || {
-                let on = sender
-                    .and_then(|s| s.downcast_ref::<NSButton>())
-                    .is_some_and(|b| b.state() == NSControlStateValueOn);
+                let on = form::is_on(sender);
                 let mut settings = ide_core::settings::Settings::load_user();
                 if let Err(error) = settings.set(crate::host::host().dictate_with_fn(), &on) {
                     ide_ui_common::diag::report("settings", error);
@@ -247,9 +241,8 @@ fn tokens(field: &NSTokenField) -> Vec<String> {
 }
 
 impl DictationSettings {
-    pub(crate) fn new(state: &std::rc::Rc<crate::State>, mtm: MainThreadMarker) -> Retained<DictationSettings> {
+    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<DictationSettings> {
         let this = Self::alloc(mtm).set_ivars(DictationIvars {
-            state: std::rc::Rc::downgrade(state),
             views: OnceCell::new(),
             microphones: RefCell::new(Vec::new()),
         });
@@ -290,13 +283,16 @@ impl DictationSettings {
         progress.setMaxValue(1.0);
         progress.setControlSize(objc2_app_kit::NSControlSize::Small);
         progress.widthAnchor().constraintEqualToConstant(120.0).setActive(true);
+        let download = button("", sel!(ideDictationDownload:), 0);
+        let model = value();
+        let missing = download_column(mtm, &model, &progress, &download);
         let views = Views {
-            grid: NSGridView::new(mtm),
             offer: value(),
             transcription: popup(sel!(ideDictationTranscription:)),
-            model: value(),
+            model,
             progress,
-            download: button("", sel!(ideDictationDownload:), 0),
+            download,
+            missing,
             language: popup(sel!(ideDictationLanguage:)),
             post_processing: popup(sel!(ideDictationPostProcessing:)),
             microphone: popup(sel!(ideDictationMicrophone:)),
@@ -313,7 +309,7 @@ impl DictationSettings {
                     }
                 })
                 .collect(),
-            with_fn: self.fn_checkbox(mtm),
+            with_fn: form::switch(mtm, self, sel!(ideDictationWithFn:), false),
             fn_note: form::note_field(mtm, "", form::CONTROLS),
             ask: button(t("Freigabe anfragen"), sel!(ideDictationAskPermission:), 0),
         };
@@ -341,29 +337,13 @@ impl DictationSettings {
         field
     }
 
-    fn fn_checkbox(&self, mtm: MainThreadMarker) -> Retained<NSButton> {
-        // SAFETY: The checkbox sends its action to this object, which answers it, set right below.
-        let with_fn = unsafe {
-            NSButton::checkboxWithTitle_target_action(
-                &ns(t("Mit fn diktieren, solange Lowspeak nicht läuft")),
-                None,
-                None,
-                mtm,
-            )
-        };
-        set_action(&with_fn, self, sel!(ideDictationWithFn:));
-        with_fn
-    }
-
     /// Shows the state of now: the offer, the choices, the download, the keys, fn.
     pub(crate) fn reload(&self) {
         let Some(views) = self.ivars().views.get() else { return };
         let texts = dictation::lowspeak_texts();
         let settings = ide_core::settings::Settings::load_user();
         let offer = crate::host::host().lowspeak_offered(&settings, &dictation::lowspeak_choices());
-        for row in OFFER_ROWS {
-            views.grid.rowAtIndex(tag(row)).setHidden(!offer);
-        }
+        form::show(&views.offer, offer);
         views.offer.setStringValue(&ns(t(
             "Lowspeak hat eigene Einstellungen für das Diktat. Möchtest du sie übernehmen?",
         )));
@@ -392,9 +372,6 @@ impl DictationSettings {
         }
         self.show_keys(views);
         show_fn(views);
-        if let Some(state) = self.ivars().state.upgrade() {
-            super::fit(&state, super::DICTATION_TAB);
-        }
     }
 
     /// Where each provider's key is; asking the keychain, which may ask the user first, never waits.
@@ -448,7 +425,7 @@ fn header(mtm: MainThreadMarker, title: &str) -> Retained<NSMenuItem> {
 
 /// The menus whose items never change: languages and post-processing.
 fn fill_fixed_menus(views: &Views, texts: &Texts) {
-    let mtm = views.grid.mtm();
+    let mtm = views.offer.mtm();
     for (index, language) in Language::ALL.iter().enumerate() {
         if let Some(menu) = views.language.menu() {
             menu.addItem(&item(mtm, texts.language_name(*language), tag(index), false));
@@ -463,7 +440,7 @@ fn fill_fixed_menus(views: &Views, texts: &Texts) {
 
 /// The transcription menu: the online models by provider, then the local models, each marked when not on this Mac.
 fn show_transcription(views: &Views, texts: &Texts, current: &Choices) {
-    let mtm = views.grid.mtm();
+    let mtm = views.offer.mtm();
     let Some(menu) = views.transcription.menu() else { return };
     menu.removeAllItems();
     for provider in PROVIDERS {
@@ -509,10 +486,7 @@ fn show_download(views: &Views, texts: &Texts, current: &Choices) {
     let chosen = current.settings.local_model;
     let running = dictation::downloading();
     let missing = current.settings.mode == TranscriptionMode::Local && !dictation::installed(chosen);
-    views
-        .grid
-        .rowAtIndex(tag(MODEL_ROW))
-        .setHidden(running.is_none() && !missing);
+    form::show(&views.missing, running.is_some() || missing);
     views.progress.setHidden(running.is_none());
     match running {
         Some((model, fraction)) => {
@@ -544,7 +518,7 @@ fn show_download(views: &Views, texts: &Texts, current: &Choices) {
 /// The microphone menu: the system default, the devices connected now, and a chosen one that is not; the ids and
 /// names after the default, in the menu's order.
 fn show_microphones(views: &Views, texts: &Texts, current: &Choices) -> Vec<(String, String)> {
-    let mtm = views.grid.mtm();
+    let mtm = views.offer.mtm();
     let mut listed: Vec<(String, String)> = dictation::microphones().into_iter().map(|m| (m.id, m.name)).collect();
     let connected = listed.len();
     if let Some(chosen) = current
@@ -582,11 +556,7 @@ fn show_microphones(views: &Views, texts: &Texts, current: &Choices) -> Vec<(Str
 
 fn show_fn(views: &Views) {
     let state = dictation::fn_state();
-    views.with_fn.setState(if state == FnState::Off {
-        NSControlStateValueOff
-    } else {
-        NSControlStateValueOn
-    });
+    form::set_on(&views.with_fn, state != FnState::Off);
     let note = match state {
         FnState::Off => String::new(),
         FnState::NotAsked => {
@@ -605,47 +575,64 @@ fn show_fn(views: &Views) {
 }
 
 /// The missing model's line above its progress and button.
-fn download_column(mtm: MainThreadMarker, views: &Views) -> Retained<NSView> {
+fn download_column(
+    mtm: MainThreadMarker,
+    model: &NSTextField,
+    progress: &NSProgressIndicator,
+    download: &NSButton,
+) -> Retained<NSView> {
     let stack = NSStackView::new(mtm);
     stack.setOrientation(NSUserInterfaceLayoutOrientation::Vertical);
-    stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Leading);
+    stack.setAlignment(objc2_app_kit::NSLayoutAttribute::Trailing);
     stack.setSpacing(ide_ui_common::style::space::S);
-    stack.addArrangedSubview(&views.model);
-    stack.addArrangedSubview(&form::line(mtm, &[&views.progress, &views.download]));
+    stack.addArrangedSubview(model);
+    stack.addArrangedSubview(&form::line(mtm, &[progress, download]));
     stack.into_super()
 }
 
-/// The rows of the form; the offer's buttons are `offer`.
-fn rows(mtm: MainThreadMarker, views: &Views, offer: &[&NSButton], texts: &Texts) -> Vec<Row> {
-    let note = form::note_field(mtm, texts.vocabulary_info, form::CONTROLS);
-    let offer: Vec<&NSView> = offer.iter().map(|b| -> &NSView { b }).collect();
-    let mut rows = vec![
-        Row::new(mtm, t("Lowspeak:"), &views.offer),
-        Row::under(&form::line(mtm, &offer)),
-        Row::new(mtm, t("Transkription:"), &views.transcription),
-        Row::under(&download_column(mtm, views)),
-        Row::new(mtm, t("Sprache:"), &views.language),
-        Row::new(mtm, t("Nachbearbeitung:"), &views.post_processing),
-        Row::new(mtm, t("Mikrofon:"), &views.microphone),
-        Row::new(mtm, t("Vokabular:"), &views.vocabulary),
-        Row::under(&note),
-    ];
-    for (n, row) in views.keys.iter().enumerate() {
-        rows.push(if n == 0 {
-            Row::new(mtm, t("API-Schlüssel:"), &row.state)
-        } else {
-            Row::under(&row.state)
-        });
-        rows.push(Row::under(&form::line(mtm, &[&row.change, &row.remove])));
-    }
-    rows.push(Row::new(mtm, t("fn-Taste:"), &views.with_fn));
-    rows.push(Row::under(&form::line(mtm, &[&views.fn_note, &views.ask])));
-    rows
-}
-
+/// The page: Lowspeak's offer, the transcription's choices, the API keys and fn, each in a group; the offer's buttons
+/// are `offer`.
 fn layout(mtm: MainThreadMarker, views: &Views, offer: &[&NSButton], texts: &Texts) -> Retained<NSView> {
-    form::fill(&views.grid, &rows(mtm, views, offer, texts));
-    form::page(mtm, &views.grid)
+    let offer: Vec<&NSView> = offer.iter().map(|b| -> &NSView { b }).collect();
+    let note = form::note_field(mtm, texts.vocabulary_info, form::TEXT);
+    let keys: Vec<Row> = views
+        .keys
+        .iter()
+        .map(|row| Row::labelled(&row.state, &form::line(mtm, &[&row.change, &row.remove])))
+        .collect();
+    let sections = [
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, t("Lowspeak:"), &views.offer),
+                Row::under(&form::line(mtm, &offer)),
+            ],
+        ),
+        form::heading(mtm, t("Transkription:")),
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, t("Transkription:"), &views.transcription),
+                Row::under(&views.missing),
+                Row::new(mtm, t("Sprache:"), &views.language),
+                Row::new(mtm, t("Nachbearbeitung:"), &views.post_processing),
+                Row::new(mtm, t("Mikrofon:"), &views.microphone),
+                Row::new(mtm, t("Vokabular:"), &views.vocabulary),
+                Row::under(&note),
+            ],
+        ),
+        form::heading(mtm, t("API-Schlüssel:")),
+        form::grid(mtm, &keys),
+        form::heading(mtm, t("fn-Taste:")),
+        form::grid(
+            mtm,
+            &[
+                Row::new(mtm, t("Mit fn diktieren, solange Lowspeak nicht läuft"), &views.with_fn),
+                Row::under(&form::line(mtm, &[&views.fn_note, &views.ask])),
+            ],
+        ),
+    ];
+    form::page(mtm, &form::stack(mtm, &sections))
 }
 
 #[cfg(feature = "selftest")]

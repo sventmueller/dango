@@ -22,7 +22,6 @@
 "Alles auswählen" = "Odaberi sve";
 "Alles erlauben" = "Dozvoli sve";
 "Allgemein" = "Općenito";
-"Am Ende der Cursorzeile zeigen" = "Prikaži na kraju retka s kursorom";
 "Anbieter" = "Pružatelj";
 "Anbieter und Endpunkte" = "Pružatelji i krajnje točke";
 "Als Dokument öffnen" = "Otvori kao dokument";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Zanemari";
 "Im Browser-Tab öffnen" = "Otvori u kartici preglednika";
 "Im Dock ablegen" = "Smanji";
-"Im Editor zeigen" = "Prikaži u uredniku";
 "Im Graph zeigen" = "Prikaži u grafu";
 "In Vorbereitung" = "Uskoro";
 "Inlay-Hinweise" = "Umetnuti savjeti";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Sandbox isključen; kad je uključen: {}";
 "Schließen" = "Zatvori";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Pisanje samo unutar projekta; čitanje bilo gdje i mreža ostaju otvoreni";
-"Schriftgröße in Editor und Terminal:" = "Veličina fonta u uredniku i terminalu:";
-"Schriftgröße im AI-Tab:" = "Veličina fonta u AI kartici:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Veličina fonta u rubnom stupcu i karticama:";
 "Seite des Browser-Tabs" = "Stranica kartice preglednika";
 "Seitenleiste ein-/ausblenden" = "Prikaži/sakrij rubni stupac";
 "Seitenleisten-Auswahl" = "Odabir rubnog stupca";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Izrada kontrolne točke…";
 "Sprachserver" = "Jezični poslužitelj";
 "Standard" = "Standardno";
-"Start:" = "Pokretanje:";
 "Symbolleiste ausblenden" = "Sakrij alatnu traku";
 "Tab schließen" = "Zatvori karticu";
 "Terminal leeren" = "Očisti terminal";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… još redaka: {}";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: fokusiraj ili napusti";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Jedan klik otvara datoteku u kartici pregleda";
-"Tabs:" = "Kartice:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Pregled: sljedeća datoteka koju otvorite jednim klikom zamijenit će ovu karticu. Dvostruki klik je zadržava.";
 "Im Projekt suchen …" = "Pronađi u projektu…";
 "Im Projekt suchen" = "Pretraži projekt";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, rezultati: {}, u {}";
 "Zeile {}: {}" = "Redak {}: {}";
 "Beim Sichern formatieren" = "Formatiraj pri spremanju";
-"Code:" = "Kod:";
 "Der Sprachserver nennt nichts umzubenennen." = "Jezični poslužitelj ne navodi ništa za preimenovanje.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Novi naziv vrijedi u svim datotekama mape.";
 "Dokument formatieren" = "Formatiraj dokument";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Umetni link";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Automatski otvori Markdown pregled sa strane";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Numerirani popis";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control je prekinut: {}";
 "Link kopieren" = "Kopiraj poveznicu";
 "Remote Control beenden" = "Isključi Remote Control";
-"Dateien:" = "Datoteke:";
 "Ignorierte und versteckte Dateien anzeigen" = "Prikaži zanemarene i skrivene datoteke";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "Stablo datoteka prikazuje i, zasivljeno, ono što .gitignore isključuje ili macOS skriva.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Prikaži prethodni radni prostor";
 "Arbeitsbereiche in der Seitenleiste" = "Radni prostori u rubnom stupcu";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Više mapa u jednom prozoru, izmjenjuju se u rubnom stupcu. Kad je isključeno, svaka se mapa otvara u vlastitom prozoru.";
-"Fenster:" = "Prozori:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Zaboraviti sve što je agent zapamtio?";
 "Apps" = "Aplikacije";
 "Apps und Konnektoren des Kontos" = "Aplikacije i konektori računa";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Prijavi se ChatGPT pretplatom…";
 "Name des ChatGPT-Abos" = "Naziv ChatGPT pretplate";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Ključ s platform.openai.com ostaje u privjesku ključeva ovog Maca, a Codex dobiva kopiju u mapi ovog računa.";
+"Schriftgrößen" = "Veličine fonta";
+"Editor und Terminal" = "Urednik i terminal";
+"Seitenleiste und Tabs" = "Rubni stupac i kartice";
+"AI-Tab" = "AI kartica";

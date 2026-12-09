@@ -22,7 +22,6 @@
 "Alles auswählen" = "בחירת הכול";
 "Alles erlauben" = "הכול מותר";
 "Allgemein" = "כללי";
-"Am Ende der Cursorzeile zeigen" = "הצגה בסוף השורה של הסמן";
 "Anbieter" = "ספק";
 "Anbieter und Endpunkte" = "ספקים ונקודות קצה";
 "Als Dokument öffnen" = "פתיחה כמסמך";
@@ -133,7 +132,6 @@
 "Ignorieren" = "התעלמות";
 "Im Browser-Tab öffnen" = "פתיחה בכרטיסיית הדפדפן";
 "Im Dock ablegen" = "מזעור";
-"Im Editor zeigen" = "הצגה בעורך";
 "Im Graph zeigen" = "הצגה בגרף";
 "In Vorbereitung" = "בקרוב";
 "Inlay-Hinweise" = "רמזים מוטבעים";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "ארגז חול כבוי; כשהוא פעיל: {}";
 "Schließen" = "סגירה";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "כתיבה רק בפרויקט; קריאה מכל מקום וגישה לרשת נשארות פתוחות";
-"Schriftgröße in Editor und Terminal:" = "גודל גופן בעורך ובמסוף:";
-"Schriftgröße im AI-Tab:" = "גודל גופן בכרטיסיית AI:";
-"Schriftgröße in Seitenleiste und Tabs:" = "גודל גופן בסרגל הצד ובכרטיסיות:";
 "Seite des Browser-Tabs" = "העמוד בכרטיסיית הדפדפן";
 "Seitenleiste ein-/ausblenden" = "הצגה או הסתרה של סרגל הצד";
 "Seitenleisten-Auswahl" = "בורר סרגל הצד";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "יוצר נקודת שחזור…";
 "Sprachserver" = "שרת שפה";
 "Standard" = "ברירת המחדל";
-"Start:" = "הפעלה:";
 "Symbolleiste ausblenden" = "הסתרת סרגל הכלים";
 "Tab schließen" = "סגירת הכרטיסיה";
 "Terminal leeren" = "ניקוי המסוף";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… עוד {} שורות";
 "⌘Esc zum Fokussieren oder Verlassen" = "‏‎⌘Esc למיקוד או ליציאה";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "לחיצה על קובץ פותחת אותו בכרטיסיית תצוגה מקדימה";
-"Tabs:" = "כרטיסיות:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "תצוגה מקדימה: הקובץ הבא שייפתח בלחיצה אחת יחליף כרטיסיה זו. לחיצה כפולה תשאיר אותה.";
 "Im Projekt suchen …" = "חיפוש בפרויקט…";
 "Im Projekt suchen" = "חיפוש בפרויקט";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "‏{}, {} תוצאות, ב-{}";
 "Zeile {}: {}" = "שורה {}: {}";
 "Beim Sichern formatieren" = "עיצוב בעת השמירה";
-"Code:" = "קוד:";
 "Der Sprachserver nennt nichts umzubenennen." = "שרת השפה לא מצא דבר לשינוי שם.";
 "Der neue Name gilt in allen Dateien des Ordners." = "השם החדש יחול בכל הקבצים בתיקיה.";
 "Dokument formatieren" = "עיצוב המסמך";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "הוספת קישור";
 "Link …" = "קישור…";
 "Markdown-Vorschau automatisch daneben öffnen" = "פתיחה אוטומטית של התצוגה המקדימה של Markdown לצד העורך";
-"Markdown:" = "‏Markdown:";
 "Nummerierte Liste" = "רשימה ממוספרת";
 "PDF …" = "‏PDF…";
 "Word …" = "‏Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control נקטע: {}";
 "Link kopieren" = "העתקת הקישור";
 "Remote Control beenden" = "כיבוי Remote Control";
-"Dateien:" = "קבצים:";
 "Ignorierte und versteckte Dateien anzeigen" = "הצגת קבצים מוחרגים ומוסתרים";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "עץ הקבצים מציג גם, בצבע עמום, את מה ש־‎.gitignore‏ מחריג או ש־macOS מסתיר.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "הצגת סביבת העבודה הקודמת";
 "Arbeitsbereiche in der Seitenleiste" = "סביבות עבודה בסרגל הצד";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "מספר תיקיות בחלון אחד, עם מעבר ביניהן בסרגל הצד. כשהאפשרות כבויה, כל תיקיה נפתחת בחלון משלה.";
-"Fenster:" = "חלונות:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "לשכוח את כל מה שהסוכן זכר?";
 "Apps" = "אפליקציות";
 "Apps und Konnektoren des Kontos" = "האפליקציות והמחברים של החשבון";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "התחברות עם מינוי ChatGPT…";
 "Name des ChatGPT-Abos" = "שם המינוי ל-ChatGPT";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "המפתח מ-platform.openai.com נשאר בצרור המפתחות של Mac זה, ו-Codex מקבל עותק שלו בתיקייה של חשבון זה.";
+"Schriftgrößen" = "גודלי גופן";
+"Editor und Terminal" = "עורך ומסוף";
+"Seitenleiste und Tabs" = "סרגל הצד וכרטיסיות";
+"AI-Tab" = "כרטיסיית AI";

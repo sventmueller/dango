@@ -22,7 +22,6 @@
 "Alles auswählen" = "Összes kijelölése";
 "Alles erlauben" = "Minden engedélyezése";
 "Allgemein" = "Általános";
-"Am Ende der Cursorzeile zeigen" = "Megjelenítés a kurzor sorának végén";
 "Anbieter" = "Szolgáltató";
 "Anbieter und Endpunkte" = "Szolgáltatók és végpontok";
 "Als Dokument öffnen" = "Megnyitás dokumentumként";
@@ -133,7 +132,6 @@
 "Ignorieren" = "Mellőzés";
 "Im Browser-Tab öffnen" = "Megnyitás böngészőlapon";
 "Im Dock ablegen" = "Kis méret";
-"Im Editor zeigen" = "Megjelenítés a szerkesztőben";
 "Im Graph zeigen" = "Megjelenítés a gráfban";
 "In Vorbereitung" = "Hamarosan";
 "Inlay-Hinweise" = "Beágyazott tippek";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "Homokozó kikapcsolva; bekapcsolva: {}";
 "Schließen" = "Bezárás";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "Írás csak a projektben; az olvasás bárhol és a hálózat nyitva marad";
-"Schriftgröße in Editor und Terminal:" = "Betűméret a szerkesztőben és a terminálban:";
-"Schriftgröße im AI-Tab:" = "Betűméret az AI-lapon:";
-"Schriftgröße in Seitenleiste und Tabs:" = "Betűméret az oldalsávban és a lapokon:";
 "Seite des Browser-Tabs" = "A böngészőlap oldala";
 "Seitenleiste ein-/ausblenden" = "Oldalsáv megjelenítése/elrejtése";
 "Seitenleisten-Auswahl" = "Oldalsáv-választó";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "Visszaállítási pont létrehozása…";
 "Sprachserver" = "Nyelvi szerver";
 "Standard" = "Alapértelmezett";
-"Start:" = "Indításkor:";
 "Symbolleiste ausblenden" = "Eszközsor elrejtése";
 "Tab schließen" = "Lap bezárása";
 "Terminal leeren" = "Terminál törlése";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… további {} sor";
 "⌘Esc zum Fokussieren oder Verlassen" = "⌘Esc: fókusz ide vagy a fókusz elhagyása";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "Egy kattintás a fájlra előnézeti lapon nyitja meg";
-"Tabs:" = "Lapok:";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "Előnézet: a következő, egy kattintással megnyitott fájl lecseréli ezt a lapot. Dupla kattintással megmarad.";
 "Im Projekt suchen …" = "Keresés a projektben…";
 "Im Projekt suchen" = "Keresés a projektben";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} találat, itt: {}";
 "Zeile {}: {}" = "{}. sor: {}";
 "Beim Sichern formatieren" = "Formázás mentéskor";
-"Code:" = "Kód:";
 "Der Sprachserver nennt nichts umzubenennen." = "A nyelvi szerver nem nevez meg semmit, amit át lehetne nevezni.";
 "Der neue Name gilt in allen Dateien des Ordners." = "Az új név a mappa minden fájljában érvényes.";
 "Dokument formatieren" = "Dokumentum formázása";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "Link beszúrása";
 "Link …" = "Link…";
 "Markdown-Vorschau automatisch daneben öffnen" = "A Markdown-előnézet automatikus megnyitása mellette";
-"Markdown:" = "Markdown:";
 "Nummerierte Liste" = "Számozott lista";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "A Remote Control megszakadt: {}";
 "Link kopieren" = "Hivatkozás másolása";
 "Remote Control beenden" = "Remote Control kikapcsolása";
-"Dateien:" = "Fájlok:";
 "Ignorierte und versteckte Dateien anzeigen" = "Figyelmen kívül hagyott és rejtett fájlok megjelenítése";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "A fájlfa halványan azt is mutatja, amit a .gitignore kizár vagy a macOS elrejt.";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "Előző munkaterület megjelenítése";
 "Arbeitsbereiche in der Seitenleiste" = "Munkaterületek az oldalsávban";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "Több mappa egy ablakban, az oldalsávban váltható. Kikapcsolva minden mappa saját ablakban nyílik meg.";
-"Fenster:" = "Ablakok:";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "Törli mindazt, amit az ügynök megjegyzett?";
 "Apps" = "Appok";
 "Apps und Konnektoren des Kontos" = "A fiók appjai és összekötői";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "Bejelentkezés ChatGPT-előfizetéssel…";
 "Name des ChatGPT-Abos" = "A ChatGPT-előfizetés neve";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "A platform.openai.com-ról származó kulcs ennek a Macnek a kulcskarikájában marad, a Codex pedig egy másolatot kap belőle ennek a fióknak a mappájában.";
+"Schriftgrößen" = "Betűméretek";
+"Editor und Terminal" = "Szerkesztő és terminál";
+"Seitenleiste und Tabs" = "Oldalsáv és lapok";
+"AI-Tab" = "AI-lap";

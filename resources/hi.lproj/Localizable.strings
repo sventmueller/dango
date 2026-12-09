@@ -22,7 +22,6 @@
 "Alles auswählen" = "सभी चुनें";
 "Alles erlauben" = "सभी की अनुमति दें";
 "Allgemein" = "सामान्य";
-"Am Ende der Cursorzeile zeigen" = "कर्सर वाली पंक्ति के अंत में दिखाएँ";
 "Anbieter" = "प्रदाता";
 "Anbieter und Endpunkte" = "प्रदाता और एंडपॉइंट";
 "Als Dokument öffnen" = "दस्तावेज़ के रूप में खोलें";
@@ -133,7 +132,6 @@
 "Ignorieren" = "अनदेखा करें";
 "Im Browser-Tab öffnen" = "ब्राउज़र टैब में खोलें";
 "Im Dock ablegen" = "मिनिमाइज़ करें";
-"Im Editor zeigen" = "एडिटर में दिखाएँ";
 "Im Graph zeigen" = "ग्राफ़ में दिखाएँ";
 "In Vorbereitung" = "जल्द आ रहा है";
 "Inlay-Hinweise" = "इनलाइन संकेत";
@@ -236,9 +234,6 @@
 "Sandbox aus; eingeschaltet gilt: {}" = "सैंडबॉक्स बंद; चालू होने पर : {}";
 "Schließen" = "बंद करें";
 "Schreiben nur im Projekt; Lesen überall und Netzwerk bleiben offen" = "लिखना केवल प्रोजेक्ट में; हर जगह पढ़ना और नेटवर्क खुले रहते हैं";
-"Schriftgröße in Editor und Terminal:" = "एडिटर और टर्मिनल का फ़ॉन्ट आकार :";
-"Schriftgröße im AI-Tab:" = "AI टैब का फ़ॉन्ट आकार :";
-"Schriftgröße in Seitenleiste und Tabs:" = "साइडबार और टैब का फ़ॉन्ट आकार :";
 "Seite des Browser-Tabs" = "ब्राउज़र टैब का पेज";
 "Seitenleiste ein-/ausblenden" = "साइडबार दिखाएँ या छिपाएँ";
 "Seitenleisten-Auswahl" = "साइडबार चयनकर्ता";
@@ -246,7 +241,6 @@
 "Sicherungspunkt wird angelegt …" = "चेकपॉइंट बनाया जा रहा है…";
 "Sprachserver" = "लैंग्वेज सर्वर";
 "Standard" = "डिफ़ॉल्ट";
-"Start:" = "स्टार्टअप :";
 "Symbolleiste ausblenden" = "टूलबार छिपाएँ";
 "Tab schließen" = "टैब बंद करें";
 "Terminal leeren" = "टर्मिनल साफ़ करें";
@@ -843,7 +837,6 @@
 "… {} weitere Zeilen" = "… {} और पंक्तियाँ";
 "⌘Esc zum Fokussieren oder Verlassen" = "फ़ोकस करने या बाहर आने के लिए ⌘Esc";
 "Ein Klick auf eine Datei öffnet sie in einem Vorschau-Tab" = "फ़ाइल पर एक क्लिक करने से वह प्रीव्यू टैब में खुलती है";
-"Tabs:" = "टैब :";
 "Vorschau: Die nächste Datei, die du mit einem Klick öffnest, ersetzt diesen Tab. Ein Doppelklick behält ihn." = "प्रीव्यू : अगली फ़ाइल, जिसे आप एक क्लिक से खोलेंगे, इस टैब की जगह ले लेगी। डबल-क्लिक करने पर यह टैब बना रहता है।";
 "Im Projekt suchen …" = "प्रोजेक्ट में ढूँढें…";
 "Im Projekt suchen" = "प्रोजेक्ट में खोजें";
@@ -870,7 +863,6 @@
 "{}, {} Treffer, in {}" = "{}, {} परिणाम, {} में";
 "Zeile {}: {}" = "पंक्ति {} : {}";
 "Beim Sichern formatieren" = "सहेजते समय फ़ॉर्मैट करें";
-"Code:" = "कोड :";
 "Der Sprachserver nennt nichts umzubenennen." = "लैंग्वेज सर्वर नाम बदलने के लिए कुछ नहीं बताता।";
 "Der neue Name gilt in allen Dateien des Ordners." = "नया नाम फ़ोल्डर की सभी फ़ाइलों में लागू होगा।";
 "Dokument formatieren" = "दस्तावेज़ फ़ॉर्मैट करें";
@@ -1213,7 +1205,6 @@
 "Link einfügen" = "लिंक डालें";
 "Link …" = "लिंक…";
 "Markdown-Vorschau automatisch daneben öffnen" = "Markdown प्रीव्यू को अपने आप बगल में खोलें";
-"Markdown:" = "Markdown :";
 "Nummerierte Liste" = "क्रमांकित सूची";
 "PDF …" = "PDF…";
 "Word …" = "Word…";
@@ -1247,7 +1238,6 @@
 "Remote Control ist unterbrochen: {}" = "Remote Control बाधित हुआ: {}";
 "Link kopieren" = "लिंक कॉपी करें";
 "Remote Control beenden" = "Remote Control बंद करें";
-"Dateien:" = "फ़ाइलें :";
 "Ignorierte und versteckte Dateien anzeigen" = "अनदेखी और छिपी फ़ाइलें दिखाएँ";
 "Zeigt im Dateibaum auch, was .gitignore ausschließt oder macOS verbirgt, abgeblendet." = "फ़ाइल ट्री वह भी हल्के रंग में दिखाता है जिसे .gitignore बाहर रखता है या macOS छिपाता है।";
 "{} ({})" = "{} ({})";
@@ -2548,7 +2538,6 @@
 "Vorherigen Arbeitsbereich zeigen" = "पिछला वर्कस्पेस दिखाएँ";
 "Arbeitsbereiche in der Seitenleiste" = "साइडबार में वर्कस्पेस";
 "Mehrere Ordner in einem Fenster, gewechselt über die Seitenleiste. Ausgeschaltet öffnet jeder Ordner ein eigenes Fenster." = "एक विंडो में कई फ़ोल्डर, जिन्हें साइडबार से बदला जाता है। बंद होने पर हर फ़ोल्डर अपनी अलग विंडो में खुलता है।";
-"Fenster:" = "विंडो :";
 "Alles vergessen, was der Agent sich gemerkt hat?" = "एजेंट ने जो कुछ याद रखा है, वह सब भुला दें?";
 "Apps" = "ऐप्स";
 "Apps und Konnektoren des Kontos" = "खाते के ऐप्स और कनेक्टर";
@@ -2894,3 +2883,7 @@
 "ChatGPT-Abo anmelden …" = "ChatGPT सब्सक्रिप्शन से साइन इन करें…";
 "Name des ChatGPT-Abos" = "ChatGPT सब्सक्रिप्शन का नाम";
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com की कुंजी इस Mac के कीचेन में ही रहती है, और Codex को इस खाते के फ़ोल्डर में उसकी एक कॉपी मिलती है।";
+"Schriftgrößen" = "फ़ॉन्ट आकार";
+"Editor und Terminal" = "एडिटर और टर्मिनल";
+"Seitenleiste und Tabs" = "साइडबार और टैब";
+"AI-Tab" = "AI टैब";
