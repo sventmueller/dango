@@ -1,7 +1,7 @@
-## Spații de lucru
-- Pe tot ecranul, comutarea la alt spațiu de lucru îl afișează pe loc, în același spațiu pe tot ecranul, cu filele, terminalele și agenții săi așa cum erau; fereastra nu mai iese din modul pe tot ecranul și nu mai clipește, iar terminalul spațiului de lucru care vine apare imediat.
-- Butonul roșu de închidere închide fereastra și pe tot ecranul.
-- Revenirea la un spațiu de lucru în care s-a deschis sau s-a închis o filă cât timp nu era vizibil nu mai face ca Dango să se închidă neașteptat.
+## Conturi Claude
+- Un nou meniu „Cont Claude” în bara de instrumente comută între propria autentificare Claude, alte abonamente Claude și chei API din Claude Console. Sesiunile și ordinele de lucru noi rulează cu contul ales, iar cele care rulează deja îl păstrează pe al lor; astfel, un abonament și o cheie API lucrează unul lângă altul, iar o discuție continuă sub alt cont când se atinge o limită.
+- Un abonament suplimentar se autentifică într-un terminal cu `claude auth login`, iar Dango nu vede niciodată autentificarea; acesta partajează configurările, skillurile, pluginurile, CLAUDE.md și istoricul cu propriul cont. Cheile API rămân în portcheiul acestui Mac și ajung doar la Claude.
+- Meniul afișează limita de cinci ore și limita săptămânală a fiecărui abonament, citite fără a consuma nimic din ele, iar pictograma din bara de instrumente afișează limita de cinci ore a contului activ ca indicator.
 
-## Agenți
-- Linia de stare a agentului numește doar ultima compactare a unei runde lungi, în loc să le enumere pe toate până când linia era tăiată; transcrierea le păstrează pe toate.
+## Spații de lucru
+- Comutarea între spații de lucru într-o fereastră este de multe ori mai rapidă: un spațiu de lucru își ține filele împreună cât timp nu este vizibil și revine imediat în loc să fie reconstruit filă cu filă.

@@ -118,6 +118,12 @@ pub trait ChoicesHost {
     fn mcp_store(&self) -> Arc<dyn McpStore> {
         Arc::new(ide_session::manage::AppFile)
     }
+    /// The Claude account a session that starts now runs with (E238); none where the app leaves it to `claude`.
+    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
+        None
+    }
+    /// A Claude account's usage report came, which the app may show outside the tabs.
+    fn claude_usage_changed(&self) {}
     /// Keeps the permission rules Claude's settings in `cwd` gained, so the settings can show them.
     fn remember_claude_rules(&self, cwd: &Path);
 }

@@ -605,13 +605,13 @@ pub fn cost_text(usage: &Usage) -> (String, Option<String>) {
 }
 
 /// What the status line says about spending: on a subscription the plan's usage windows `cx` knows instead of
-/// dollars, else the cost.
-pub(crate) fn spend_text(cx: &crate::State, thread: &ide_thread::Thread) -> (String, Option<String>) {
+/// dollars, else the cost; `account` is the Claude account the thread's session runs with.
+pub(crate) fn spend_text(cx: &crate::State, thread: &ide_thread::Thread, account: &str) -> (String, Option<String>) {
     let usage = thread.usage();
     if !usage.subscription {
         return cost_text(usage);
     }
-    let windows = super::usage::windows(cx, thread);
+    let windows = super::usage::windows(cx, thread, account);
     let mut text = vec![t("Abo").to_string()];
     text.extend(
         windows

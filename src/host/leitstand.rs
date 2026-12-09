@@ -120,7 +120,10 @@ impl Drop for SleepWatch {
 }
 
 /// What the Leitstand's runtime calls of the app from any thread.
-pub(crate) struct LeitstandServices;
+pub(crate) struct LeitstandServices {
+    /// The app's keychain, where API key accounts keep their keys.
+    pub(crate) secrets: std::sync::Arc<dyn ide_secrets::SecretStore>,
+}
 
 impl ide_leitstand::LoginHost for LeitstandServices {
     fn login(&self) -> Option<&'static [(String, String)]> {
@@ -133,6 +136,10 @@ impl ide_leitstand::LoginHost for LeitstandServices {
 
     fn git(&self) -> Option<ide_git::Git> {
         ide_ui_git::git()
+    }
+
+    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
+        crate::claude_accounts::chosen_for(&*self.secrets, &crate::claude_accounts::active())
     }
 }
 

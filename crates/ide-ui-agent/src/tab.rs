@@ -578,7 +578,8 @@ impl AgentTab {
         {
             self.refresh_in(&cx);
         } else if refresh.status {
-            self.status.show(&cx, self.state.borrow().thread());
+            self.status
+                .show(&cx, self.state.borrow().thread(), &self.launcher.account());
         }
         if refresh.plans {
             crate::plan::refresh_plan_docs(self, &cx);
@@ -686,9 +687,9 @@ impl AgentTab {
         if matches!(self.agent, Agent::Claude)
             && let Some(session) = self.session()
         {
-            super::usage::fetch(cx, &session);
+            super::usage::fetch(cx, &session, &self.launcher.account());
         }
-        self.status.show(cx, &thread);
+        self.status.show(cx, &thread, &self.launcher.account());
         self.refresh_composer();
         for view in self.problem_holder.subviews().iter() {
             view.removeFromSuperview();

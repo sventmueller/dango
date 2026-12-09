@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Zatiaľ žiadna relácia";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tu sa zobrazujú relácie agentov v tomto priečinku.";
 "Ordner nicht gefunden" = "Priečinok sa nenašiel";
+"API-Schlüssel hinzufügen" = "Pridať kľúč API";
+"API-Schlüssel hinzufügen …" = "Pridať kľúč API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Kľúč API, účtovanie podľa tokenov";
+"Anmeldung: {}" = "Prihlásenie: {}";
+"Claude-Abo anmelden …" = "Prihlásiť sa predplatným Claude…";
+"Claude-Konto" = "Účet Claude";
+"Das Konto ließ sich nicht anlegen." = "Účet sa nepodarilo vytvoriť.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Kľúč z Claude Console zostane v kľúčenke tohto Macu.";
+"Eigenes Claude-Konto" = "Môj účet Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Prihlásenie sa presunie do koša, kľúč API sa vymaže z kľúčenky.";
+"Konto „{}“ entfernen?" = "Odstrániť účet „{}“?";
+"Name des Claude-Abos" = "Názov predplatného Claude";
+"Verbrauch wird gelesen …" = "Načítava sa spotreba…";

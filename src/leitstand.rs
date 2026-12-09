@@ -69,9 +69,13 @@ pub(crate) fn bind(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
         .back
         .set(Back(Arc::new(MainThreadBound::new(Rc::downgrade(cx), mtm))));
     let host: Weak<dyn ide_leitstand::Host> = Rc::downgrade(cx) as Weak<AppContext>;
-    runtime
-        .leitstand
-        .bind(host, Arc::new(crate::host::LeitstandServices), mtm);
+    runtime.leitstand.bind(
+        host,
+        Arc::new(crate::host::LeitstandServices {
+            secrets: cx.secrets().store(),
+        }),
+        mtm,
+    );
 }
 
 /// A window shows `controller`'s folder now; a trusted folder's factory starts, or hears that it has a window.

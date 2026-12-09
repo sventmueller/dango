@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Ei vielä istuntoja";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tämän kansion agenttien istunnot näkyvät tässä.";
 "Ordner nicht gefunden" = "Kansiota ei löytynyt";
+"API-Schlüssel hinzufügen" = "Lisää API-avain";
+"API-Schlüssel hinzufügen …" = "Lisää API-avain…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API-avain, laskutus tokenien mukaan";
+"Anmeldung: {}" = "Kirjautuminen: {}";
+"Claude-Abo anmelden …" = "Kirjaudu sisään Claude-tilauksella…";
+"Claude-Konto" = "Claude-tili";
+"Das Konto ließ sich nicht anlegen." = "Tiliä ei voitu luoda.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Consolen avain pysyy tämän Macin avainnipussa.";
+"Eigenes Claude-Konto" = "Oma Claude-tili";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Kirjautuminen siirretään roskakoriin, API-avain poistetaan avainnipusta.";
+"Konto „{}“ entfernen?" = "Poistetaanko tili ”{}”?";
+"Name des Claude-Abos" = "Claude-tilauksen nimi";
+"Verbrauch wird gelesen …" = "Luetaan kulutusta…";

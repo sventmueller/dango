@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Még nincs munkamenet";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Itt jelennek meg az ügynökök munkamenetei ebben a mappában.";
 "Ordner nicht gefunden" = "A mappa nem található";
+"API-Schlüssel hinzufügen" = "API-kulcs hozzáadása";
+"API-Schlüssel hinzufügen …" = "API-kulcs hozzáadása…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API-kulcs, tokenalapú elszámolás";
+"Anmeldung: {}" = "Bejelentkezés: {}";
+"Claude-Abo anmelden …" = "Bejelentkezés Claude-előfizetéssel…";
+"Claude-Konto" = "Claude-fiók";
+"Das Konto ließ sich nicht anlegen." = "A fiók nem hozható létre.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "A Claude Console-ból származó kulcs ennek a Macnek a kulcskarikájában marad.";
+"Eigenes Claude-Konto" = "Saját Claude-fiók";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "A bejelentkezés a kukába kerül, az API-kulcs törlődik a kulcskarikából.";
+"Konto „{}“ entfernen?" = "Eltávolítja a(z) „{}” fiókot?";
+"Name des Claude-Abos" = "A Claude-előfizetés neve";
+"Verbrauch wird gelesen …" = "Felhasználás beolvasása…";

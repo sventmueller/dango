@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Chưa có phiên nào";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Các phiên của tác nhân trong thư mục này hiển thị tại đây.";
 "Ordner nicht gefunden" = "Không tìm thấy thư mục";
+"API-Schlüssel hinzufügen" = "Thêm khóa API";
+"API-Schlüssel hinzufügen …" = "Thêm khóa API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Khóa API, tính phí theo token";
+"Anmeldung: {}" = "Đăng nhập: {}";
+"Claude-Abo anmelden …" = "Đăng nhập bằng gói đăng ký Claude…";
+"Claude-Konto" = "Tài khoản Claude";
+"Das Konto ließ sich nicht anlegen." = "Không thể tạo tài khoản.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Khóa từ Claude Console vẫn nằm trong Chuỗi khóa của máy Mac này.";
+"Eigenes Claude-Konto" = "Tài khoản Claude của tôi";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Thông tin đăng nhập sẽ được chuyển vào Thùng rác, khóa API sẽ bị xóa khỏi Chuỗi khóa.";
+"Konto „{}“ entfernen?" = "Xóa tài khoản “{}”?";
+"Name des Claude-Abos" = "Tên gói đăng ký Claude";
+"Verbrauch wird gelesen …" = "Đang đọc mức dùng…";

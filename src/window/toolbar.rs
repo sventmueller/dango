@@ -6,7 +6,7 @@
 use ide_ui_terminal::{FieldLook, TerminalView};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject, Sel};
-use objc2::{MainThreadOnly, sel};
+use objc2::{DefinedClass, MainThreadOnly, sel};
 use objc2_app_kit::{
     NSApplication, NSColor, NSEventType, NSMenu, NSMenuToolbarItem, NSToolbarFlexibleSpaceItemIdentifier,
     NSToolbarItem, NSToolbarItemIdentifier, NSToolbarSidebarTrackingSeparatorItemIdentifier,
@@ -49,6 +49,7 @@ pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>
         constant!(NSToolbarFlexibleSpaceItemIdentifier).to_owned(),
         ns(QUICK_OPEN),
         ns(ACTIVITY),
+        ns(super::account_menu::ACCOUNT),
         space(),
         ns(SPLIT),
         ns(SPLIT_BELOW),
@@ -64,6 +65,9 @@ pub(crate) fn default_identifiers() -> Retained<NSArray<NSToolbarItemIdentifier>
 pub(crate) fn make(controller: &WindowController, id: &str) -> Option<Retained<NSToolbarItem>> {
     let item = match id {
         ACTIVITY => crate::activity::toolbar_item(controller),
+        super::account_menu::ACCOUNT => {
+            super::account_menu::toolbar_item(&controller.ivars().accounts, controller.mtm())
+        }
         BRANCH => ide_ui_git::toolbar_item(controller),
         QUICK_OPEN => quick_open(controller),
         SPLIT => button(

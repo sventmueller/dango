@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Še ni sej";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tukaj so prikazane seje agentov v tej mapi.";
 "Ordner nicht gefunden" = "Mape ni bilo mogoče najti";
+"API-Schlüssel hinzufügen" = "Dodaj ključ API";
+"API-Schlüssel hinzufügen …" = "Dodaj ključ API …";
+"API-Schlüssel, Abrechnung nach Tokens" = "Ključ API, obračun po žetonih";
+"Anmeldung: {}" = "Vpis: {}";
+"Claude-Abo anmelden …" = "Vpiši se z naročnino Claude …";
+"Claude-Konto" = "Račun Claude";
+"Das Konto ließ sich nicht anlegen." = "Računa ni bilo mogoče ustvariti.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Ključ iz Claude Console ostane v verigi ključev tega Maca.";
+"Eigenes Claude-Konto" = "Moj račun Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Vpis se premakne v Koš, ključ API se izbriše iz verige ključev.";
+"Konto „{}“ entfernen?" = "Želite odstraniti račun »{}«?";
+"Name des Claude-Abos" = "Ime naročnine Claude";
+"Verbrauch wird gelesen …" = "Branje porabe …";

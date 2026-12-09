@@ -23,6 +23,8 @@ use ide_ui_common::util::main_soon;
 pub(crate) struct Launcher {
     sessions: Option<Rc<dyn crate::Sessions>>,
     install_line: RefCell<Option<Weak<NSTextField>>>,
+    /// The Claude account the session that started last runs with.
+    account: RefCell<String>,
 }
 
 impl Launcher {
@@ -30,7 +32,13 @@ impl Launcher {
         Launcher {
             sessions,
             install_line: RefCell::new(None),
+            account: RefCell::new(ide_session::accounts::OWN.into()),
         }
+    }
+
+    /// The Claude account the tab's session runs with.
+    pub(crate) fn account(&self) -> String {
+        self.account.borrow().clone()
     }
 
     /// The registry the tab runs its session in.
@@ -87,10 +95,22 @@ impl Launcher {
             .map_or((None, None), |r| (r.transcript.clone(), Some(r.session.clone())));
         let key = tab.key;
         let cwd = tab.cwd.clone();
+        // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
+        let chosen = (!crate::remote_transcript::is_remote(&cwd))
+            .then(|| crate::host::host().claude_account())
+            .flatten();
+        *tab.launcher.account.borrow_mut() = chosen
+            .as_ref()
+            .map_or_else(|| ide_session::accounts::OWN.into(), |c| c.account.id.clone());
         let mut thread = tab.snapshot();
         thread.apply_all(super::waiting::hidden(tab.state.borrow().queue()));
         if let Err(why) = ide_ui_common::util::spawn("claude-start", move || {
-            let env = crate::environment_for(&cwd, Duration::from_secs(15));
+            let mut env = crate::environment_for(&cwd, Duration::from_secs(15));
+            if let Some(chosen) = &chosen
+                && let Err(why) = chosen.prepare(&mut env)
+            {
+                eprintln!("claude account {}: {why}", chosen.account.id);
+            }
             let exe = ide_session::prepare::find_claude(&env);
             let git = crate::checkpoint::Git::find();
             let empty = thread.entries(&ide_thread::Lane::Main).is_empty();

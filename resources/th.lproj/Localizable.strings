@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "ยังไม่มีเซสชัน";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "เซสชันของเอเจนต์ในโฟลเดอร์นี้จะแสดงที่นี่";
 "Ordner nicht gefunden" = "ไม่พบโฟลเดอร์";
+"API-Schlüssel hinzufügen" = "เพิ่มคีย์ API";
+"API-Schlüssel hinzufügen …" = "เพิ่มคีย์ API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "คีย์ API คิดค่าบริการตามโทเค็น";
+"Anmeldung: {}" = "การลงชื่อเข้า: {}";
+"Claude-Abo anmelden …" = "ลงชื่อเข้าด้วยการสมัครใช้บริการ Claude…";
+"Claude-Konto" = "บัญชี Claude";
+"Das Konto ließ sich nicht anlegen." = "ไม่สามารถสร้างบัญชีได้";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "คีย์จาก Claude Console จะยังคงอยู่ในพวงกุญแจของ Mac เครื่องนี้";
+"Eigenes Claude-Konto" = "บัญชี Claude ของฉัน";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "การลงชื่อเข้าจะถูกย้ายไปที่ถังขยะ ส่วนคีย์ API จะถูกลบออกจากพวงกุญแจ";
+"Konto „{}“ entfernen?" = "เอาบัญชี “{}” ออกหรือไม่";
+"Name des Claude-Abos" = "ชื่อการสมัครใช้บริการ Claude";
+"Verbrauch wird gelesen …" = "กำลังอ่านการใช้…";

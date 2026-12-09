@@ -1,7 +1,7 @@
-## Työtilat
-- Koko näytön tilassa toiseen työtilaan vaihtaminen näyttää sen paikallaan samalla koko näytön työpöydällä välilehtineen, päätteineen ja agentteineen sellaisina kuin ne olivat; ikkuna ei enää poistu koko näytön tilasta eikä välky, ja esiin tulevan työtilan pääte näkyy heti.
-- Punainen sulkemispainike sulkee ikkunan myös koko näytön tilassa.
-- Paluu työtilaan, jossa välilehti avautui tai sulkeutui sen ollessa poissa näkyvistä, ei enää saa Dangoa sulkeutumaan odottamatta.
+## Claude-tilit
+- Työkalupalkin uusi ”Claude-tili”-valikko vaihtaa oman Claude-kirjautumisesi, muiden Claude-tilausten ja Claude Consolen API-avainten välillä. Uudet istunnot ja työtilaukset toimivat valitulla tilillä, käynnissä olevat pitävät omansa; näin tilaus ja API-avain toimivat rinnakkain, ja keskustelu jatkuu toisella tilillä, kun raja tulee vastaan.
+- Lisätilaus kirjautuu sisään päätteessä komennolla `claude auth login`, eikä Dango näe kirjautumista koskaan; se jakaa asetukset, taidot, lisäosat, CLAUDE.md:n ja historian oman tilisi kanssa. API-avaimet pysyvät tämän Macin avainnipussa ja menevät vain Claudelle.
+- Valikko näyttää kunkin tilauksen viiden tunnin ja viikon rajan, luettuina kuluttamatta niistä mitään, ja työkalupalkin symboli näyttää aktiivisen tilin viiden tunnin rajan mittarina.
 
-## Agentit
-- Agentin tilarivi mainitsee pitkästä vuorosta vain viimeisimmän tiivistämisen sen sijaan, että luettelisi jokaisen, kunnes rivi katkesi; keskusteluhistoria säilyttää jokaisen.
+## Työtilat
+- Työtilan vaihtaminen ikkunassa on moninkertaisesti nopeampaa: työtila pitää välilehtensä koossa, kun se ei ole näkyvissä, ja palaa heti sen sijaan, että se rakennettaisiin uudelleen välilehti kerrallaan.

@@ -3,6 +3,7 @@
 //! folder and trust in `folder`, the window tabs, their documents and panes in `documents`, the sidebar in `sidebar`,
 //! the inspector in `inspector`, the toolbar in `toolbar`, and what comes back after a restart in `layout` and `frame`.
 
+pub(crate) mod account_menu;
 mod activity_bar;
 mod agent_choices;
 mod document_area;
@@ -107,6 +108,8 @@ pub(crate) struct Ivars {
     ticks: ticks::Ticks,
     workspace: workspaces::State,
     welcome: welcome::State,
+    /// The target of the menu of the toolbar's Claude account.
+    accounts: Retained<account_menu::AccountMenu>,
 }
 
 define_class!(
@@ -825,6 +828,7 @@ impl WindowController {
             ticks: ticks::Ticks::default(),
             workspace: workspaces::State::default(),
             welcome: welcome::State::default(),
+            accounts: account_menu::AccountMenu::new(cx, mtm),
         };
         let this = Self::alloc(mtm).set_ivars(ivars);
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
@@ -910,6 +914,7 @@ impl WindowController {
         layout::save(self);
         let _closing = FlagGuard::raise(&self.ivars().closing);
         let _window = FlagGuard::raise(&self.ivars().workspace.closing_window);
+        workspaces::loosen(self);
         for window in windows.iter().filter_map(objc2::rc::Weak::load) {
             window.close();
         }

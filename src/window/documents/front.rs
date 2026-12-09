@@ -239,16 +239,19 @@ impl WindowController {
         // Each group's size and the window in front of it, asked of AppKit once per group.
         let mut fronts: HashMap<*const NSWindowTabGroup, (usize, Option<*const NSWindow>)> = HashMap::new();
         for tab in self.ivars().documents.tabs.borrow().iter() {
-            let hidden = tab.window().tabGroup().is_some_and(|group| {
-                let (count, front) = *fronts.entry(Retained::as_ptr(&group)).or_insert_with(|| {
-                    let windows = group.windows();
-                    let front = current
-                        .filter(|current| windows.iter().any(|w| Retained::as_ptr(&w) == *current))
-                        .or_else(|| group.selectedWindow().map(|w| Retained::as_ptr(&w)));
-                    (windows.len(), front)
+            // Asking a window without a group for its group makes one, which lays the whole window out anew.
+            let grouped = tab.window().tabbedWindows().is_some();
+            let hidden = grouped
+                && tab.window().tabGroup().is_some_and(|group| {
+                    let (count, front) = *fronts.entry(Retained::as_ptr(&group)).or_insert_with(|| {
+                        let windows = group.windows();
+                        let front = current
+                            .filter(|current| windows.iter().any(|w| Retained::as_ptr(&w) == *current))
+                            .or_else(|| group.selectedWindow().map(|w| Retained::as_ptr(&w)));
+                        (windows.len(), front)
+                    });
+                    count > 1 && front.is_some_and(|front| front != Retained::as_ptr(&tab.window()))
                 });
-                count > 1 && front.is_some_and(|front| front != Retained::as_ptr(&tab.window()))
-            });
             tab.window().setExcludedFromWindowsMenu(hidden);
         }
     }

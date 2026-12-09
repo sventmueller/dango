@@ -46,7 +46,7 @@ impl Leitstand {
         let (back, services) = (self.back(), self.services());
         let started = crate::spawn("order-session", move || {
             let login = login(&*services);
-            let env = ide_process::order_env::for_orders(&login, &[]);
+            let mut env = ide_process::order_env::for_orders(&login, &[]);
             let found = find(&*services, &login, &wanted);
             #[cfg(feature = "selftest")]
             let found = match script {
@@ -56,6 +56,13 @@ impl Leitstand {
                 },
                 None => found,
             };
+            // Only Claude gets the account, so no other agent sees an Anthropic key.
+            if matches!(found.program, Program::Claude(_))
+                && let Some(chosen) = services.claude_account()
+                && let Err(why) = chosen.prepare(&mut env)
+            {
+                ide_core::diag::report("readying a Claude account", why);
+            }
             let mut read_roots = siblings::targets(&root);
             read_roots.extend(siblings::links(&root, &wanted.worktree));
             read_roots.extend(toolchains(&ide_core::paths::home()));

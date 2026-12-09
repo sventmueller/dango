@@ -1,7 +1,7 @@
-## Radni prostori
-- Na cijelom zaslonu prebacivanje na drugi radni prostor prikazuje ga na mjestu, u istom prostoru cijelog zaslona, s njegovim karticama, terminalima i agentima kakvi su bili; prozor više ne napušta prikaz preko cijelog zaslona niti treperi, a terminal radnog prostora koji dolazi prikazuje se odmah.
-- Crvena tipka za zatvaranje zatvara prozor i na cijelom zaslonu.
-- Povratak na radni prostor u kojem se kartica otvorila ili zatvorila dok nije bio vidljiv više ne uzrokuje da se Dango neočekivano zatvori.
+## Claude računi
+- Novi izbornik “Claude račun” u alatnoj traci prebacuje između vaše vlastite prijave u Claude, dodatnih Claude pretplata i API ključeva iz Claude Consolea. Nove sesije i radni nalozi rade s odabranim računom, dok oni koji već rade zadržavaju svoj; tako pretplata i API ključ rade jedno uz drugo, a razgovor se nastavlja pod drugim računom kad se dosegne ograničenje.
+- Dodatna pretplata prijavljuje se u terminalu naredbom `claude auth login`, a Dango nikad ne vidi prijavu; ona s vašim vlastitim računom dijeli postavke, vještine, dodatke, CLAUDE.md i povijest. API ključevi ostaju u privjesku ključeva ovog Maca i idu samo Claudeu.
+- Izbornik prikazuje petosatno i tjedno ograničenje svake pretplate, očitano bez trošenja ičega od njih, a ikona u alatnoj traci prikazuje petosatno ograničenje aktivnog računa kao mjerač.
 
-## Agenti
-- Statusni redak agenta navodi samo posljednje sažimanje dugog kruga umjesto da nabraja svako dok se redak ne odreže; transkript zadržava svako od njih.
+## Radni prostori
+- Prebacivanje radnih prostora u prozoru višestruko je brže: radni prostor drži svoje kartice zajedno dok nije vidljiv i vraća se odmah umjesto da se ponovno gradi karticu po karticu.

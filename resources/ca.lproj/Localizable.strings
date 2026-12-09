@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Encara no hi ha cap sessió";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Aquí apareixen les sessions dels agents en aquesta carpeta.";
 "Ordner nicht gefunden" = "No s’ha trobat la carpeta";
+"API-Schlüssel hinzufügen" = "Afegeix una clau d’API";
+"API-Schlüssel hinzufügen …" = "Afegeix una clau d’API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Clau d’API, facturació per tokens";
+"Anmeldung: {}" = "Inici de sessió: {}";
+"Claude-Abo anmelden …" = "Inicia la sessió amb una subscripció a Claude…";
+"Claude-Konto" = "Compte de Claude";
+"Das Konto ließ sich nicht anlegen." = "No s’ha pogut crear el compte.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "La clau de la Claude Console es queda al clauer d’aquest Mac.";
+"Eigenes Claude-Konto" = "El meu compte de Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Un inici de sessió es trasllada a la paperera; una clau d’API s’elimina del clauer.";
+"Konto „{}“ entfernen?" = "Vols eliminar el compte “{}”?";
+"Name des Claude-Abos" = "Nom de la subscripció a Claude";
+"Verbrauch wird gelesen …" = "Llegint el consum…";

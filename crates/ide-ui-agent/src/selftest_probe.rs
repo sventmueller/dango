@@ -11,15 +11,11 @@ pub use super::rewind_actions::{alerts_seen, answer_alerts};
 #[cfg(feature = "checkpoints")]
 pub use super::checkpoint::{checkpoint_folder, finish_folder_checkpoint, forget_folder_checkpoints, rewind_folder};
 
-pub use super::cards::window_name;
-
 pub use super::context_view::{
     click as click_context, close as close_context, cost_text, seen as context_seen, token_text,
 };
 
 pub use super::figures::{asked_for as asked_for_figure, is_dark};
-
-pub use super::format::percent;
 
 pub use super::tab::{INPUT_INSET, INPUT_WIDTH, SIDE_MARGIN};
 

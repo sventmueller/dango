@@ -7,6 +7,7 @@ const SETTINGS: &[&[Declared]] = &[
     ide_core::settings::keys::SETTINGS,
     ide_ui_agent::own_agent::SETTINGS,
     crate::agent_tab::SETTINGS,
+    crate::claude_accounts::SETTINGS,
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
     #[cfg(feature = "dictation")]
@@ -99,6 +100,8 @@ mod tests {
         "agentAllowedFolders",
         "agentEndpoints",
         "agentRules",
+        "claudeAccount",
+        "claudeAccounts",
         "commitMessageConsent",
         "companionsDeclined",
         #[cfg(feature = "dictation")]

@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Сеансів ще немає";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Тут з’являються сеанси агентів у цій папці.";
 "Ordner nicht gefunden" = "Папку не знайдено";
+"API-Schlüssel hinzufügen" = "Додати ключ API";
+"API-Schlüssel hinzufügen …" = "Додати ключ API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Ключ API, оплата за токенами";
+"Anmeldung: {}" = "Вхід: {}";
+"Claude-Abo anmelden …" = "Увійти з підпискою Claude…";
+"Claude-Konto" = "Обліковий запис Claude";
+"Das Konto ließ sich nicht anlegen." = "Не вдалося створити обліковий запис.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Ключ із Claude Console залишається у вʼязці цього Mac.";
+"Eigenes Claude-Konto" = "Мій обліковий запис Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Дані входу буде переміщено в Смітник, ключ API буде видалено з вʼязки.";
+"Konto „{}“ entfernen?" = "Вилучити обліковий запис «{}»?";
+"Name des Claude-Abos" = "Назва підписки Claude";
+"Verbrauch wird gelesen …" = "Читання витрат…";

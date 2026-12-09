@@ -107,10 +107,11 @@ pub(crate) use actions::ask_text;
 pub use activity::{activity_count, activity_section};
 pub use agent_panel::{past_session, wait_for_writes};
 pub use cards::request::scope_name;
+pub use cards::window_name;
 pub use dialogs::remove_claude_rule;
 pub use driven::{Attach, Sessions};
 pub use field::{ComposeField, ComposerOwner, ComposerSetup};
-pub use format::{age, elapsed, tokens};
+pub use format::{age, elapsed, percent, tokens};
 pub(crate) use format::{iso_time, short_age, time_of_day};
 pub use host::{
     AgentChoice, CheckpointsHost, ChoicesHost, ContextHost, Dictation, DictationHost, Hit, Host, OwnAgentHost,
@@ -126,6 +127,7 @@ pub use tab::AgentTab;
 pub use tab_driven::{attach, session_fed};
 pub use text_size::{CHAT_FONT_MAX, CHAT_FONT_MIN, CHAT_FONT_SIZE, current as text_size, set_text_size};
 pub use ui::{framed, icon, insets, separator};
+pub use usage::{Window as UsageWindowShare, account_usage, ask_usage, learn_usage, learn_usage_soon};
 
 /// An agent tab as the restored state keeps it, opened again by resuming its session.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

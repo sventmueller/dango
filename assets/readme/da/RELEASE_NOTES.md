@@ -1,7 +1,7 @@
-## Arbejdsområder
-- I fuld skærm vises et andet arbejdsområde, du skifter til, på stedet i samme fuldskærmsvisning med dets faner, terminaler og agenter, som de var; vinduet forlader ikke længere fuld skærm og flimrer ikke, og terminalen i det arbejdsområde, der kommer frem, vises med det samme.
-- Den røde lukkeknap lukker også vinduet i fuld skærm.
-- Når du skifter tilbage til et arbejdsområde, hvor en fane blev åbnet eller lukket, mens det ikke var synligt, afslutter Dango ikke længere uventet.
+## Claude-konti
+- En ny menu “Claude-konto” i værktøjslinjen skifter mellem dit eget Claude-login, yderligere Claude-abonnementer og API-nøgler fra Claude Console. Nye sessioner og arbejdsordrer kører med den valgte konto, mens kørende beholder deres; på den måde arbejder et abonnement og en API-nøgle side om side, og en samtale fortsætter under en anden konto, når en grænse er nået.
+- Et yderligere abonnement logger ind i en terminal med `claude auth login`, og Dango ser aldrig loginnet; det deler indstillinger, skills, plugins, CLAUDE.md og historikken med din egen konto. API-nøgler bliver i denne Macs nøglering og går kun til Claude.
+- Menuen viser femtimers- og ugegrænsen for hvert abonnement, læst uden at bruge noget af dem, og symbolet i værktøjslinjen viser den aktive kontos femtimersgrænse som en måler.
 
-## Agenter
-- Agentens statuslinje nævner kun den seneste komprimering i en lang runde i stedet for at opremse hver enkelt, indtil linjen blev afkortet; samtaleforløbet beholder dem alle.
+## Arbejdsområder
+- Det er mange gange hurtigere at skifte mellem arbejdsområder i et vindue: Et arbejdsområde holder sine faner samlet, mens det ikke er synligt, og kommer tilbage med det samme i stedet for at blive bygget op igen fane for fane.

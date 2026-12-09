@@ -14,10 +14,6 @@ use super::super::ui;
 use super::{Ctx, Part, disclosure, is_auth, mono_text, notice_color, pack};
 
 /// The window of a plan limit as the user reads it.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
 pub fn window_name(window: &str) -> String {
     match window {
         "five_hour" => t("5-Stundenlimit").to_string(),

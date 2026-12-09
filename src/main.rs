@@ -7,6 +7,7 @@ mod agent_tab;
 mod app;
 mod browser;
 mod ci_panel;
+mod claude_accounts;
 mod command_line;
 mod containers_panel;
 mod context;

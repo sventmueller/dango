@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Henüz oturum yok";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Bu klasördeki ajan oturumları burada görünür.";
 "Ordner nicht gefunden" = "Klasör bulunamadı";
+"API-Schlüssel hinzufügen" = "API Anahtarı Ekle";
+"API-Schlüssel hinzufügen …" = "API Anahtarı Ekle…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API anahtarı, token başına faturalandırma";
+"Anmeldung: {}" = "Giriş: {}";
+"Claude-Abo anmelden …" = "Claude Aboneliğiyle Giriş Yap…";
+"Claude-Konto" = "Claude Hesabı";
+"Das Konto ließ sich nicht anlegen." = "Hesap oluşturulamadı.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Console’daki anahtar bu Mac’in Anahtar Zinciri’nde kalır.";
+"Eigenes Claude-Konto" = "Kendi Claude Hesabım";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Bir giriş Çöp Sepeti’ne taşınır, bir API anahtarı Anahtar Zinciri’nden silinir.";
+"Konto „{}“ entfernen?" = "“{}” adlı hesap kaldırılsın mı?";
+"Name des Claude-Abos" = "Claude Aboneliğinin Adı";
+"Verbrauch wird gelesen …" = "Kullanım okunuyor…";

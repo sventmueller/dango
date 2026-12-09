@@ -1,7 +1,7 @@
-## Arbeitsbereiche
-- Im Vollbildmodus zeigt der Wechsel zu einem anderen Arbeitsbereich diesen an Ort und Stelle, im selben Vollbild-Space, mit seinen Tabs, Terminals und Agenten, wie sie waren; das Fenster verlässt den Vollbildmodus nicht mehr und flackert nicht, und das Terminal des Arbeitsbereichs, der nach vorn kommt, erscheint sofort.
-- Der rote Schließen-Knopf schließt das Fenster auch im Vollbildmodus.
-- Der Wechsel zurück zu einem Arbeitsbereich, in dem sich ein Tab geöffnet oder geschlossen hat, während er nicht zu sehen war, führt nicht mehr dazu, dass Dango unerwartet beendet wird.
+## Claude-Konten
+- Ein neues Menü „Claude-Konto“ in der Symbolleiste wechselt zwischen deiner eigenen Claude-Anmeldung, weiteren Claude-Abos und API-Schlüsseln aus der Claude Console. Neue Sitzungen und Aufträge laufen mit dem gewählten Konto, laufende behalten ihres; so arbeiten ein Abo und ein API-Schlüssel nebeneinander, und eine Unterhaltung geht unter einem anderen Konto weiter, wenn ein Limit erreicht ist.
+- Ein weiteres Abo meldet sich in einem Terminal mit `claude auth login` an, Dango sieht die Anmeldung nie; es teilt Einstellungen, Skills, Plugins, CLAUDE.md und den Verlauf mit deinem eigenen Konto. API-Schlüssel bleiben im Schlüsselbund dieses Macs und gehen nur an Claude.
+- Das Menü zeigt das 5-Stunden- und das Wochenlimit jedes Abos, gelesen, ohne etwas davon zu verbrauchen, und das Symbol in der Symbolleiste zeigt das 5-Stunden-Limit des aktiven Kontos als Tacho.
 
-## Agenten
-- Die Statuszeile des Agenten nennt nur die letzte Verdichtung eines langen Zugs, statt jede einzelne aufzuzählen, bis die Zeile abgeschnitten war; der Verlauf behält sie alle.
+## Arbeitsbereiche
+- Der Wechsel zwischen Arbeitsbereichen in einem Fenster ist um ein Vielfaches schneller: Ein Arbeitsbereich hält seine Tabs zusammen, solange er nicht zu sehen ist, und kommt sofort zurück, statt Tab für Tab neu aufgebaut zu werden.
