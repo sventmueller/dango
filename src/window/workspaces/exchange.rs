@@ -34,6 +34,7 @@ pub(super) fn blocked(shown: &WindowController) -> bool {
 /// Shows `target` in the windows of `shown`, which fills its screen in a Space of its own, and takes `shown` off
 /// screen.
 pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
+    super::swap::loosen(target);
     let shells = shells(shown);
     let Some(first) = shells.first().cloned() else { return };
     let look = Look::of(shown);
@@ -83,7 +84,7 @@ pub(super) fn exchange(shown: &WindowController, target: &WindowController) {
             group.setSelectedWindow(Some(&front.window()));
         }
     });
-    comes_forward(target, &front, Some(&look));
+    comes_forward(target, &front, Some(&look), true);
     // The window stays key, so nothing tells the toolbar in full screen to clear the sidebar's column again.
     front.clear_above_sidebar(true);
     target.follow_toolbar();

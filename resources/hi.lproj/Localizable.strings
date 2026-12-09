@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "अभी तक कोई सेशन नहीं";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "इस फ़ोल्डर में एजेंटों के सेशन यहाँ दिखते हैं।";
 "Ordner nicht gefunden" = "फ़ोल्डर नहीं मिला";
+"API-Schlüssel hinzufügen" = "API कुंजी जोड़ें";
+"API-Schlüssel hinzufügen …" = "API कुंजी जोड़ें…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API कुंजी, टोकन के हिसाब से बिलिंग";
+"Anmeldung: {}" = "साइन इन : {}";
+"Claude-Abo anmelden …" = "Claude सब्सक्रिप्शन से साइन इन करें…";
+"Claude-Konto" = "Claude खाता";
+"Das Konto ließ sich nicht anlegen." = "खाता नहीं बनाया जा सका।";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Console की कुंजी इस Mac के कीचेन में ही रहती है।";
+"Eigenes Claude-Konto" = "मेरा Claude खाता";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "साइन इन ट्रैश में चला जाता है, API कुंजी कीचेन से डिलीट हो जाती है।";
+"Konto „{}“ entfernen?" = "खाता “{}” हटाएँ?";
+"Name des Claude-Abos" = "Claude सब्सक्रिप्शन का नाम";
+"Verbrauch wird gelesen …" = "उपयोग पढ़ा जा रहा है…";

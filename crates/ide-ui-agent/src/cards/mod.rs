@@ -4,10 +4,6 @@ mod notice;
 
 #[cfg(feature = "selftest")]
 pub use notice::text as notice_text;
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
 pub use notice::window_name;
 pub(crate) mod request;
 mod subagent;

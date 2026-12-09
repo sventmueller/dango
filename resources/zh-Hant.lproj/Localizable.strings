@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "尚無工作階段";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此檔案夾中代理程式的工作階段會顯示在這裡。";
 "Ordner nicht gefunden" = "找不到檔案夾";
+"API-Schlüssel hinzufügen" = "加入 API 金鑰";
+"API-Schlüssel hinzufügen …" = "加入 API 金鑰⋯";
+"API-Schlüssel, Abrechnung nach Tokens" = "API 金鑰，按 Token 計費";
+"Anmeldung: {}" = "登入：{}";
+"Claude-Abo anmelden …" = "使用 Claude 訂閱登入⋯";
+"Claude-Konto" = "Claude 帳號";
+"Das Konto ließ sich nicht anlegen." = "無法建立帳號。";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "來自 Claude Console 的金鑰會保留在這台 Mac 的鑰匙圈中。";
+"Eigenes Claude-Konto" = "我的 Claude 帳號";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "登入資訊會丟到垃圾桶，API 金鑰會從鑰匙圈中刪除。";
+"Konto „{}“ entfernen?" = "要移除帳號「{}」嗎？";
+"Name des Claude-Abos" = "Claude 訂閱名稱";
+"Verbrauch wird gelesen …" = "正在讀取用量⋯";

@@ -128,7 +128,7 @@ fn tick(key: AgentKey) {
         && let Some(session) = tab.session()
         && let Some(state) = tab.agents()
     {
-        super::usage::fetch(&state, &session);
+        super::usage::fetch(&state, &session, &tab.launcher.account());
     }
     if live || running {
         main_after(Duration::from_secs(1), move || tick(key));

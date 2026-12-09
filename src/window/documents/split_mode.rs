@@ -76,6 +76,7 @@ impl WindowController {
             return;
         }
         let own = ordered.iter().position(|other| Rc::ptr_eq(other, tab)).unwrap_or(0);
+        crate::window::workspaces::loosen(self);
         let main = tab.panes.main();
         let front = tab.panes.front(main).map(|doc| doc.id);
         let mut before = 0;

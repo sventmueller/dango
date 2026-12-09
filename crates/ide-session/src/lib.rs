@@ -80,6 +80,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod accounts;
 pub mod agents;
 mod backend;
 #[cfg(feature = "checkpoints")]

@@ -327,6 +327,7 @@ impl WindowController {
         } else if tab.is_empty() {
             // A closing window has left its tab group already when AppKit tells its delegate.
             let next = self.neighbour(&tab);
+            crate::window::workspaces::loosen(self);
             tab.window().close();
             let open = |next: &Rc<TabWindow>| self.ivars().documents.tabs.borrow().iter().any(|t| Rc::ptr_eq(t, next));
             if let Some(next) = next.filter(open) {
@@ -374,6 +375,7 @@ impl WindowController {
                 self.forget_document(tab, document.id);
             }
         }
+        crate::window::workspaces::loosen(self);
         for tab in tabs {
             if keep.as_ref().is_some_and(|keep| !Rc::ptr_eq(keep, &tab)) {
                 tab.window().close();

@@ -60,6 +60,10 @@ pub trait LoginHost {
     fn wait_login(&self, timeout: Duration) -> Option<&'static [(String, String)]>;
     /// The git of the login shell's environment, the user's own pushes use; `None` without that environment.
     fn git(&self) -> Option<ide_git::Git>;
+    /// The Claude account an order's Claude session runs with (E238); none where the app leaves it to `claude`.
+    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
+        None
+    }
 }
 
 /// Which folders the user trusts (E22).

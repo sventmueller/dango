@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Nicio sesiune încă";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesiunile agenților din acest dosar apar aici.";
 "Ordner nicht gefunden" = "Dosarul nu a fost găsit";
+"API-Schlüssel hinzufügen" = "Adăugați o cheie API";
+"API-Schlüssel hinzufügen …" = "Adăugați o cheie API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Cheie API, facturare pe tokenuri";
+"Anmeldung: {}" = "Autentificare: {}";
+"Claude-Abo anmelden …" = "Autentificați-vă cu un abonament Claude…";
+"Claude-Konto" = "Cont Claude";
+"Das Konto ließ sich nicht anlegen." = "Contul nu a putut fi creat.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Cheia din Claude Console rămâne în portcheiul acestui Mac.";
+"Eigenes Claude-Konto" = "Contul meu Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "O autentificare este mutată în Coș, o cheie API este ștearsă din portchei.";
+"Konto „{}“ entfernen?" = "Eliminați contul „{}”?";
+"Name des Claude-Abos" = "Numele abonamentului Claude";
+"Verbrauch wird gelesen …" = "Se citește consumul…";

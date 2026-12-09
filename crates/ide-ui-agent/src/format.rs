@@ -65,10 +65,6 @@ pub(crate) fn reported_cost(cost: &ide_thread::ReportedCost) -> String {
 }
 
 /// A share, `0.42` for 42 percent, in the user's number format.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
 pub fn percent(share: f64) -> String {
     let formatter = NSNumberFormatter::new();
     formatter.setNumberStyle(NSNumberFormatterStyle::PercentStyle);

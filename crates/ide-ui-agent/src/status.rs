@@ -148,7 +148,7 @@ impl StatusLine {
     }
 
     /// Shows the state of `thread`, with the plan's usage and the breakdown on view that `cx` keeps.
-    pub(crate) fn show(&self, cx: &crate::State, thread: &Thread) {
+    pub(crate) fn show(&self, cx: &crate::State, thread: &Thread, account: &str) {
         let usage = thread.usage();
         match (usage.context_used, usage.context_size) {
             (Some(used), Some(size)) if size > 0 => {
@@ -177,7 +177,7 @@ impl StatusLine {
                 self.context.setToolTip(tip.as_deref().map(ns).as_deref());
             }
         }
-        let (cost, details) = super::context_view::spend_text(cx, thread);
+        let (cost, details) = super::context_view::spend_text(cx, thread, account);
         self.cost.setStringValue(&ns(&cost));
         self.cost.setToolTip(details.as_deref().map(ns).as_deref());
         super::context_view::follow(&cx.context_gauges, &self.gauge, usage);

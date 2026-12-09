@@ -1,7 +1,7 @@
-## Delovni prostori
-- V celozaslonskem načinu preklop na drug delovni prostor tega prikaže na mestu, v istem celozaslonskem prostoru, z njegovimi zavihki, terminali in agenti, kakršni so bili; okno ne zapušča več celozaslonskega načina in ne utripa, terminal prihajajočega delovnega prostora pa se prikaže takoj.
-- Rdeči gumb za zapiranje zapre okno tudi v celozaslonskem načinu.
-- Vrnitev v delovni prostor, v katerem se je odprl ali zaprl zavihek, medtem ko ni bil viden, ne povzroči več, da se Dango nepričakovano zapre.
+## Računi Claude
+- Nov meni »Račun Claude« v orodni vrstici preklaplja med vašim lastnim vpisom v Claude, dodatnimi naročninami Claude in ključi API iz Claude Console. Nove seje in delovni nalogi tečejo z izbranim računom, tisti, ki že tečejo, pa obdržijo svojega; tako naročnina in ključ API delata drug ob drugem, pogovor pa se nadaljuje pod drugim računom, ko je dosežena omejitev.
+- Dodatna naročnina se vpiše v terminalu z ukazom `claude auth login`, Dango pa vpisa nikoli ne vidi; z vašim lastnim računom si deli nastavitve, skills, vtičnike, CLAUDE.md in zgodovino. Ključi API ostanejo v verigi ključev tega Maca in gredo samo do Claude.
+- Meni prikazuje petčasovno in tedensko omejitev vsake naročnine, prebrani, ne da bi se od njiju karkoli porabilo, ikona v orodni vrstici pa prikazuje petčasovno omejitev aktivnega računa kot merilnik.
 
-## Agenti
-- Vrstica stanja agenta navede le zadnje zgoščevanje dolgega kroga, namesto da bi naštevala vsakega, dokler vrstica ni bila odrezana; prepis ohrani vsakega posebej.
+## Delovni prostori
+- Preklapljanje med delovnimi prostori v oknu je večkrat hitrejše: delovni prostor drži svoje zavihke skupaj, dokler ni viden, in se takoj vrne, namesto da bi se znova gradil zavihek za zavihkom.

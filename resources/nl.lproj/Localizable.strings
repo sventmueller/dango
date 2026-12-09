@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Nog geen sessies";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sessies van agents in deze map verschijnen hier.";
 "Ordner nicht gefunden" = "Map niet gevonden";
+"API-Schlüssel hinzufügen" = "API-sleutel toevoegen";
+"API-Schlüssel hinzufügen …" = "Voeg API-sleutel toe…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API-sleutel, afrekening per token";
+"Anmeldung: {}" = "Inloggen: {}";
+"Claude-Abo anmelden …" = "Log in met Claude-abonnement…";
+"Claude-Konto" = "Claude-account";
+"Das Konto ließ sich nicht anlegen." = "Het account kon niet worden aangemaakt.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "De sleutel uit de Claude Console blijft in de sleutelhanger van deze Mac.";
+"Eigenes Claude-Konto" = "Mijn Claude-account";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Een login gaat naar de prullenmand, een API-sleutel wordt uit de sleutelhanger verwijderd.";
+"Konto „{}“ entfernen?" = "Account '{}' verwijderen?";
+"Name des Claude-Abos" = "Naam van het Claude-abonnement";
+"Verbrauch wird gelesen …" = "Verbruik lezen…";

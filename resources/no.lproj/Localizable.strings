@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Ingen økter ennå";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agentenes økter i denne mappen vises her.";
 "Ordner nicht gefunden" = "Fant ikke mappen";
+"API-Schlüssel hinzufügen" = "Legg til API-nøkkel";
+"API-Schlüssel hinzufügen …" = "Legg til API-nøkkel…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API-nøkkel, faktureres per token";
+"Anmeldung: {}" = "Pålogging: {}";
+"Claude-Abo anmelden …" = "Logg på med Claude-abonnement…";
+"Claude-Konto" = "Claude-konto";
+"Das Konto ließ sich nicht anlegen." = "Kunne ikke opprette kontoen.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Nøkkelen fra Claude Console blir liggende i nøkkelringen på denne Macen.";
+"Eigenes Claude-Konto" = "Min Claude-konto";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "En pålogging flyttes til papirkurven, en API-nøkkel slettes fra nøkkelringen.";
+"Konto „{}“ entfernen?" = "Vil du fjerne kontoen «{}»?";
+"Name des Claude-Abos" = "Navn på Claude-abonnementet";
+"Verbrauch wird gelesen …" = "Leser forbruk…";

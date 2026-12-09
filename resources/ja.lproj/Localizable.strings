@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "セッションはまだありません";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "このフォルダでのエージェントのセッションがここに表示されます。";
 "Ordner nicht gefunden" = "フォルダが見つかりません";
+"API-Schlüssel hinzufügen" = "APIキーを追加";
+"API-Schlüssel hinzufügen …" = "APIキーを追加…";
+"API-Schlüssel, Abrechnung nach Tokens" = "APIキー、トークン単位の課金";
+"Anmeldung: {}" = "サインイン: {}";
+"Claude-Abo anmelden …" = "Claudeのサブスクリプションでサインイン…";
+"Claude-Konto" = "Claudeアカウント";
+"Das Konto ließ sich nicht anlegen." = "アカウントを作成できませんでした。";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude ConsoleのキーはこのMacのキーチェーンに残ります。";
+"Eigenes Claude-Konto" = "自分のClaudeアカウント";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "サインイン情報はゴミ箱に入れられ、APIキーはキーチェーンから削除されます。";
+"Konto „{}“ entfernen?" = "アカウント“{}”を削除しますか?";
+"Name des Claude-Abos" = "Claudeのサブスクリプションの名前";
+"Verbrauch wird gelesen …" = "使用量を読み込み中…";

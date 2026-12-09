@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Belum ada sesi";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesi agen di folder ini muncul di sini.";
 "Ordner nicht gefunden" = "Folder tidak ditemukan";
+"API-Schlüssel hinzufügen" = "Tambahkan Kunci API";
+"API-Schlüssel hinzufügen …" = "Tambahkan Kunci API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Kunci API, ditagih per token";
+"Anmeldung: {}" = "Masuk: {}";
+"Claude-Abo anmelden …" = "Masuk dengan Langganan Claude…";
+"Claude-Konto" = "Akun Claude";
+"Das Konto ließ sich nicht anlegen." = "Akun tidak dapat dibuat.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Kunci dari Claude Console tetap berada di Rantai Kunci Mac ini.";
+"Eigenes Claude-Konto" = "Akun Claude Saya";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Data masuk dipindahkan ke Tong Sampah, kunci API dihapus dari Rantai Kunci.";
+"Konto „{}“ entfernen?" = "Hapus akun “{}”?";
+"Name des Claude-Abos" = "Nama Langganan Claude";
+"Verbrauch wird gelesen …" = "Membaca penggunaan…";

@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Δεν υπάρχει ακόμη συνεδρία";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Οι συνεδρίες των πρακτόρων σε αυτόν τον φάκελο εμφανίζονται εδώ.";
 "Ordner nicht gefunden" = "Ο φάκελος δεν βρέθηκε";
+"API-Schlüssel hinzufügen" = "Προσθήκη κλειδιού API";
+"API-Schlüssel hinzufügen …" = "Προσθήκη κλειδιού API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Κλειδί API, χρέωση ανά token";
+"Anmeldung: {}" = "Σύνδεση: {}";
+"Claude-Abo anmelden …" = "Σύνδεση με συνδρομή Claude…";
+"Claude-Konto" = "Λογαριασμός Claude";
+"Das Konto ließ sich nicht anlegen." = "Δεν ήταν δυνατή η δημιουργία του λογαριασμού.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Το κλειδί από το Claude Console παραμένει στην κλειδοθήκη αυτού του Mac.";
+"Eigenes Claude-Konto" = "Ο δικός μου λογαριασμός Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Μια σύνδεση μεταφέρεται στον Κάδο, ένα κλειδί API διαγράφεται από την κλειδοθήκη.";
+"Konto „{}“ entfernen?" = "Αφαίρεση του λογαριασμού «{}»;";
+"Name des Claude-Abos" = "Όνομα της συνδρομής Claude";
+"Verbrauch wird gelesen …" = "Ανάγνωση κατανάλωσης…";

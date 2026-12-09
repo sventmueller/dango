@@ -721,6 +721,14 @@ impl ide_ui_agent::ChoicesHost for AppHost {
     fn remember_claude_rules(&self, cwd: &Path) {
         ide_ui_settings::remember_claude_rules(cwd);
     }
+
+    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
+        crate::claude_accounts::chosen(&self.context())
+    }
+
+    fn claude_usage_changed(&self) {
+        crate::window::account_menu::refresh_items(&self.context());
+    }
 }
 
 impl ide_ui_agent::SessionEventsHost for AppHost {

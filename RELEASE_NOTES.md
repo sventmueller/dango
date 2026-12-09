@@ -1,7 +1,7 @@
-## Workspaces
-- In full screen, switching to another workspace shows it in place, in the same full-screen space, with its tabs, terminals and agents as they were; the window no longer leaves full screen or flickers, and the terminal of the workspace that comes shows at once.
-- The red close button closes the window in full screen too.
-- Switching back to a workspace in which a tab opened or closed while it was out of sight no longer makes Dango quit unexpectedly.
+## Claude accounts
+- A new Claude account menu in the toolbar switches between your own Claude login, further Claude subscriptions and API keys from the Claude Console. New sessions and orders run with the chosen account, while running ones keep theirs, so a subscription and an API key can work side by side, and a conversation continues under another account once a limit is reached.
+- A further subscription signs in in a terminal with `claude auth login`, and Dango never sees the login; it shares settings, skills, plugins, CLAUDE.md and the history with your own account. API keys stay in this Mac's keychain and go to Claude alone.
+- The menu shows the five-hour and weekly limit of each subscription, read without using any of it, and the toolbar icon shows the five-hour limit of the active account as a gauge.
 
-## Agents
-- The agent status line names only the last compaction of a long turn instead of listing every one until the line was cut short; the transcript keeps each one.
+## Workspaces
+- Switching workspaces in a window is many times faster: a workspace keeps its tabs together while it is out of sight and comes back at once instead of being rebuilt tab by tab.

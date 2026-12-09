@@ -265,6 +265,15 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
         b.is_away() && b.windows_on_screen() == 0 && shown(&a),
         format!("away {}, on screen {}", b.is_away(), b.windows_on_screen()),
     );
+    let front = b.tab_titles().iter().position(|title| title == TABS[0]);
+    if let Some(id) = front.and_then(|at| b.tab_ids().get(at).copied()) {
+        b.close_tab(id);
+    }
+    check(
+        "closing the tab in front of a workspace off screen leaves it off screen",
+        front.is_some() && b.is_away() && b.windows_on_screen() == 0 && shown(&a),
+        format!("{front:?}, away {}, on screen {}", b.is_away(), b.windows_on_screen()),
+    );
     if let Some(panel) = a.workspaces_panel() {
         panel.click_row(1);
     }
@@ -275,7 +284,8 @@ fn switched_back(f: Folders, tabs: Vec<String>) {
     );
 }
 
-/// The workspace in which a tab opened while it was off screen comes back with that tab after the one in front.
+/// The workspace in which a tab opened while it was off screen comes back with that tab where the one in front was,
+/// which closed.
 fn back_with_new_tab(f: Folders) {
     let (Some(a), Some(b)) = (window_of(&f.a), window_of(&f.b)) else {
         return give_up(SCENARIO, "both folders have a window");
@@ -283,7 +293,7 @@ fn back_with_new_tab(f: Folders) {
     let titles = b.tab_titles();
     check(
         "a workspace comes back with the tab that opened while it was off screen, after the tab in front",
-        shown(&b) && a.is_away() && titles == [TABS[0], "four.rs", TABS[1], TABS[2]],
+        shown(&b) && a.is_away() && titles == ["four.rs", TABS[1], TABS[2]],
         format!("{titles:?}"),
     );
     if let Some(panel) = b.workspaces_panel() {

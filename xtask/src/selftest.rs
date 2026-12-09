@@ -170,6 +170,10 @@ pub(crate) fn is_scenario(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// Why a run on a locked screen may fail for no fault of the code.
+const SCREEN_LOCKED: &str = "the screen is locked: windows cannot enter full screen and pictures lose their glass \
+                             then, so such checks may fail; unlock the Mac and run again";
+
 /// Builds the release with the selftest and runs `scenarios` on virtual displays; the error names those that failed.
 pub(crate) fn selftest(scenarios: &[String]) -> Result<(), String> {
     selftest_with(scenarios, &[])
@@ -193,9 +197,15 @@ pub(crate) fn selftest_with(scenarios: &[String], env: &[(String, String)]) -> R
     let program = executable(&app);
     let reports = target_dir().join("selftest");
     files::create_dir_all(&reports)?;
+    let locked = crate::ci::locked_now();
+    if locked {
+        eprintln!("selftest: {SCREEN_LOCKED}");
+    }
     let failed = run::run_all(&program, &chosen, &reports, env);
     if failed.is_empty() {
         Ok(())
+    } else if locked || crate::ci::locked_now() {
+        Err(format!("selftest failed: {} ({SCREEN_LOCKED})", failed.join(", ")))
     } else {
         Err(format!("selftest failed: {}", failed.join(", ")))
     }

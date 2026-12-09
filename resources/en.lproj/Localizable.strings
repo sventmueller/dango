@@ -2912,3 +2912,16 @@
 "Noch keine Sitzung" = "No Sessions Yet";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agent sessions in this folder appear here.";
 "Ordner nicht gefunden" = "Folder Not Found";
+"API-Schlüssel hinzufügen" = "Add API Key";
+"API-Schlüssel hinzufügen …" = "Add API Key…";
+"API-Schlüssel, Abrechnung nach Tokens" = "API key, billed per token";
+"Anmeldung: {}" = "Sign-in: {}";
+"Claude-Abo anmelden …" = "Sign In to a Claude Subscription…";
+"Claude-Konto" = "Claude Account";
+"Das Konto ließ sich nicht anlegen." = "The account could not be created.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "The key from the Claude Console stays in this Mac's keychain.";
+"Eigenes Claude-Konto" = "My Claude Account";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "A sign-in goes to the Trash; an API key is deleted from the keychain.";
+"Konto „{}“ entfernen?" = "Remove the account “{}”?";
+"Name des Claude-Abos" = "Name of the Claude Subscription";
+"Verbrauch wird gelesen …" = "Reading usage…";

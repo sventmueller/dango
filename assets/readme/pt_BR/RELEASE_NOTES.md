@@ -1,7 +1,7 @@
-## Espaços de trabalho
-- Em tela cheia, alternar para outro espaço de trabalho o mostra no lugar, no mesmo espaço de tela cheia, com suas abas, terminais e agentes como estavam; a janela não sai mais da tela cheia nem pisca, e o terminal do espaço de trabalho que chega aparece na hora.
-- O botão vermelho de fechar também fecha a janela em tela cheia.
-- Voltar para um espaço de trabalho em que uma aba foi aberta ou fechada enquanto ele não estava visível não faz mais o Dango encerrar inesperadamente.
+## Contas do Claude
+- Um novo menu “Conta do Claude” na barra de ferramentas alterna entre o seu próprio início de sessão no Claude, outras assinaturas do Claude e chaves de API do Claude Console. Novas sessões e ordens de serviço são executadas com a conta escolhida, enquanto as que já estão em execução mantêm a sua; assim, uma assinatura e uma chave de API trabalham lado a lado, e uma conversa continua com outra conta quando um limite é atingido.
+- Uma assinatura adicional inicia sessão em um terminal com `claude auth login`, e o Dango nunca vê o início de sessão; ela compartilha ajustes, skills, plug-ins, CLAUDE.md e o histórico com a sua própria conta. As chaves de API ficam nas Chaves deste Mac e vão somente para o Claude.
+- O menu mostra o limite de cinco horas e o limite semanal de cada assinatura, lidos sem consumir nada deles, e o ícone da barra de ferramentas mostra o limite de cinco horas da conta ativa como um medidor.
 
-## Agentes
-- A linha de status do agente cita apenas a última compactação de um turno longo em vez de listar cada uma até a linha ser cortada; a transcrição guarda todas.
+## Espaços de trabalho
+- Alternar entre espaços de trabalho em uma janela ficou muitas vezes mais rápido: um espaço de trabalho mantém suas abas juntas enquanto não está visível e volta na hora, em vez de ser reconstruído aba por aba.

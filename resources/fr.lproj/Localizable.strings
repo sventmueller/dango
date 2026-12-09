@@ -2875,3 +2875,16 @@
 "Noch keine Sitzung" = "Aucune session pour l’instant";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Les sessions des agents dans ce dossier apparaissent ici.";
 "Ordner nicht gefunden" = "Dossier introuvable";
+"API-Schlüssel hinzufügen" = "Ajouter une clé d’API";
+"API-Schlüssel hinzufügen …" = "Ajouter une clé d’API…";
+"API-Schlüssel, Abrechnung nach Tokens" = "Clé d’API, facturation au nombre de jetons";
+"Anmeldung: {}" = "Connexion : {}";
+"Claude-Abo anmelden …" = "Se connecter avec un abonnement Claude…";
+"Claude-Konto" = "Compte Claude";
+"Das Konto ließ sich nicht anlegen." = "Impossible de créer le compte.";
+"Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "La clé de la Claude Console reste dans le trousseau de ce Mac.";
+"Eigenes Claude-Konto" = "Mon compte Claude";
+"Eine Anmeldung kommt in den Papierkorb, ein API-Schlüssel wird aus dem Schlüsselbund gelöscht." = "Une connexion est placée dans la corbeille, une clé d’API est supprimée du trousseau.";
+"Konto „{}“ entfernen?" = "Supprimer le compte « {} » ?";
+"Name des Claude-Abos" = "Nom de l’abonnement Claude";
+"Verbrauch wird gelesen …" = "Lecture de la consommation…";
