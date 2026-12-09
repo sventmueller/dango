@@ -20,8 +20,8 @@ use super::text::Problem;
 use ide_ui_common::panel::{header_button, header_row};
 use ide_ui_common::ui_size::{self, Aspect};
 use ide_ui_common::util::{
-    activate, borderless_button, context_menu, label, ns, pin_edges, pin_sides, set_action, set_double_action,
-    set_outline_source,
+    GIT_SYMBOL, activate, borderless_button, context_menu, label, ns, pin_edges, pin_sides, set_action,
+    set_double_action, set_outline_source,
 };
 
 /// How far the panel's content keeps from the sidebar's edges: as far as the panel's title.
@@ -163,12 +163,7 @@ impl Ui {
         let missing = super::text::problem(&ide_git::Error::GitMissing).message;
         let (symbol_name, title, detail, button): (&str, &str, &str, Option<(&str, Sel)>) = match phase {
             Phase::Ready => return,
-            Phase::Loading => (
-                "arrow.triangle.branch",
-                t("Git"),
-                t("Das Repository wird gelesen …"),
-                None,
-            ),
+            Phase::Loading => (GIT_SYMBOL, t("Git"), t("Das Repository wird gelesen …"), None),
             Phase::Untrusted => (
                 "lock.shield",
                 t("Ordner nicht vertraut"),
@@ -185,7 +180,7 @@ impl Ui {
                 Some((t("Auf dem Server ausführen …"), sel!(ideGitRunThere:))),
             ),
             Phase::NotRepository => (
-                "arrow.triangle.branch",
+                GIT_SYMBOL,
                 t("Kein Git-Repository"),
                 t("Dieser Ordner wird noch nicht mit Git versioniert."),
                 Some((t("Repository anlegen"), sel!(ideGitInit:))),

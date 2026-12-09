@@ -24,13 +24,14 @@ const SETTINGS_INSET: f64 = 4.0;
 const RULE_WIDTH: f64 = 20.0;
 /// The size of the number of changes beside the Git symbol, the smallest that stays legible (E205).
 const COUNT_FONT_SIZE: f64 = 8.0;
-/// Where the number starts, right of the middle of the Git symbol, clear of its stem.
-const COUNT_LEFT: f64 = 3.0;
+/// Where the number starts, right of the middle of the Git symbol, in the corner its merge leaves empty; three digits
+/// end short of the workspaces list's selection beside the bar.
+const COUNT_LEFT: f64 = 1.0;
 /// Where the number ends, below the middle of the Git symbol: half its 18 pt height and a little more.
 const COUNT_BOTTOM: f64 = 10.5;
 /// The most changes the number spells out; more show in thousands, as `1k+`.
 const COUNT_MOST: usize = 999;
-/// The most thousands the number shows, so it never grows past the bar's edge.
+/// The most thousands the number shows, so it stays as wide as three digits.
 const THOUSANDS_MOST: usize = 9;
 
 pub(crate) struct ActivityBar {

@@ -22,6 +22,9 @@ pub(crate) use selftest_probe::enabled_symbols;
 /// How far the activity bar and the panel reach above the sidebar's safe area, which puts their first symbol and title
 /// level with the top edge of the tabs, which start where the safe area does.
 pub(crate) const SIDEBAR_RAISE: f64 = 11.0;
+/// How far the panel reaches under the activity bar, so that its content keeps the same distance from the symbols as
+/// the symbols keep from the window's edge.
+const PANEL_UNDER_ACTIVITY: f64 = 8.5;
 /// The width of the activity bar at the default interface size, which stays when the panel beside it is closed.
 pub(crate) const ACTIVITY_WIDTH: f64 = 44.0;
 pub(super) const PANEL_MIN_WIDTH: f64 = 200.0;
@@ -109,7 +112,7 @@ impl WindowController {
             panels
                 .view()
                 .leadingAnchor()
-                .constraintEqualToAnchor(&activity.view().trailingAnchor()),
+                .constraintEqualToAnchor_constant(&activity.view().trailingAnchor(), -PANEL_UNDER_ACTIVITY),
             panels
                 .view()
                 .trailingAnchor()
