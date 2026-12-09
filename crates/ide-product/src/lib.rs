@@ -47,6 +47,15 @@ pub const PREVIOUS_PROJECT_DIRS: &[&str] = &[".vibeedit"];
 /// Client ids are public. Empty until the app is registered, which leaves the browser login off.
 pub const GITHUB_OAUTH_CLIENT_ID: &str = "";
 
+/// The bundle id of the companion app on the iPhone.
+pub const COMPANION_BUNDLE_ID: &str = "app.dango.companion";
+
+/// The owner's team at Apple, whose App IDs carry the iCloud container.
+pub const TEAM_ID: &str = "R5F5FUKVSD";
+
+/// The iCloud container the Mac app and the companion app share; Apple never lets it be renamed or deleted.
+pub const ICLOUD_CONTAINER: &str = "iCloud.app.dango";
+
 /// The application id of the product's OAuth application on gitlab.com, for signing in to CI through the browser
 /// (authorization code with PKCE, public client). Empty until it is registered, which leaves the browser login off.
 pub const GITLAB_COM_OAUTH_APPLICATION_ID: &str = "";

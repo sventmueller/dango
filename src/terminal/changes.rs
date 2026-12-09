@@ -22,9 +22,13 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
             terminals.prompted(view);
             signals::reported(cx, view, None);
         }
-        Change::CommandStarted(line) => terminals.started(view, line),
+        Change::CommandStarted(line) => {
+            terminals.started(view, line);
+            crate::companion::changed(cx);
+        }
         Change::CommandFinished(code) => {
             terminals.finished(view, code);
+            crate::companion::changed(cx);
             signals::reported(cx, view, None);
             if let Some(controller) = controller_of(cx, view) {
                 crate::remote::sync(&controller, ide_ui_remote::Trigger::CommandEnd);

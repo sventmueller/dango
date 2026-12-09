@@ -24,6 +24,13 @@ struct FileViews {
 }
 
 /// The stored secrets and the machines of the remote workspaces (E25), which sign in with them.
+/// Where the app writes down what its windows show: for the next launch, and for the iPhone.
+#[derive(Default)]
+struct Records {
+    session: crate::session::Saving,
+    companion: crate::companion::Publisher,
+}
+
 #[derive(Default)]
 struct Access {
     secrets: Secrets,
@@ -43,7 +50,7 @@ struct ToolPanels {
 pub(crate) struct AppContext {
     windows: Registry<Retained<WindowController>>,
     workspaces: crate::window::workspaces::Groups,
-    session: crate::session::Saving,
+    records: Records,
     navigation: crate::navigation::Navigation,
     new_tab_menu: crate::window::NewTabMenu,
     agent_choices: crate::window::AgentChoicesCache,
@@ -97,7 +104,11 @@ impl AppContext {
     }
 
     pub(crate) fn session(&self) -> &crate::session::Saving {
-        &self.session
+        &self.records.session
+    }
+
+    pub(crate) fn companion(&self) -> &crate::companion::Publisher {
+        &self.records.companion
     }
 
     pub(crate) fn navigation(&self) -> &crate::navigation::Navigation {

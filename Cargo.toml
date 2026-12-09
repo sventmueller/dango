@@ -12,6 +12,8 @@ ide-agent-core = { path = "crates/ide-agent-core" }
 ide-agent = { path = "crates/ide-agent" }
 ide-claude = { path = "crates/ide-claude" }
 ide-ci = { path = "crates/ide-ci" }
+ide-cloud = { path = "crates/ide-cloud" }
+ide-companion = { path = "crates/ide-companion" }
 ide-codex = { path = "crates/ide-codex" }
 ide-opencode = { path = "crates/ide-opencode" }
 ide-core = { path = "crates/ide-core" }
@@ -153,6 +155,8 @@ workspace = true
 
 [dependencies]
 ide-acp.workspace = true
+ide-cloud.workspace = true
+ide-companion.workspace = true
 # Work orders bound their Codex sessions (E193, phase 15 G5).
 ide-codex = { workspace = true, features = ["orders"] }
 ide-opencode.workspace = true

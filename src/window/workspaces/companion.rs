@@ -1,0 +1,156 @@
+//! What the iPhone companion shows of this Mac: every open workspace with its terminals, agent threads and orders.
+
+use std::path::Path;
+
+use ide_companion::{Kind, Session, Snapshot, Status, Workspace};
+use ide_factory::Condition;
+use ide_factory::panel::Row;
+use ide_thread::{EntryKind, Lane, Thread};
+use ide_ui_common::workspace_host::{AgentStatus, TabKind};
+
+use super::title_of;
+use crate::context::AppContext;
+use crate::window::WindowController;
+
+/// The workspaces open on this Mac, named `mac`; `prefix` keeps their ids apart from other Macs'.
+pub(crate) fn snapshot(cx: &AppContext, mac: &str, prefix: &str) -> Snapshot {
+    let mut snapshot = Snapshot::default();
+    for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
+        let id = format!("{prefix}-{}", controller.id().get());
+        snapshot.workspaces.push(workspace(controller, &id, mac));
+        snapshot.sessions.extend(terminals(cx, controller, &id));
+        snapshot.sessions.extend(agents(controller, &id));
+        if let Some(root) = controller.project_root() {
+            snapshot.sessions.extend(orders(cx, &root, &id));
+        }
+    }
+    snapshot
+}
+
+fn workspace(controller: &WindowController, id: &str, mac: &str) -> Workspace {
+    let remote = crate::window::remote_of(controller).map(|remote| remote.target());
+    let path = match &remote {
+        Some(target) if target.folder.is_empty() => "~".to_owned(),
+        Some(target) => target.folder.clone(),
+        None => controller.project().map(|p| shown(&p)).unwrap_or_default(),
+    };
+    Workspace {
+        id: id.to_owned(),
+        name: title_of(controller),
+        path,
+        mac: mac.to_owned(),
+        remote: remote.map(|target| target.host),
+    }
+}
+
+/// `path` with the home folder as `~`, as the sidebar shows folders.
+fn shown(path: &Path) -> String {
+    match std::env::var_os("HOME").and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+fn terminals(cx: &AppContext, controller: &WindowController, workspace: &str) -> Vec<Session> {
+    controller
+        .documents()
+        .iter()
+        .filter(|d| d.kind == TabKind::Terminal)
+        .map(|document| {
+            let shell = cx.terminals().shell_of_tab(document.id);
+            let red = document
+                .status_colour()
+                .is_some_and(|c| *c == *objc2_app_kit::NSColor::systemRedColor());
+            let (status, detail) = match shell {
+                _ if red => (Status::Waiting, String::new()),
+                Some((Some(command), _, _)) => (Status::Running, command),
+                Some((None, Some(code), folder)) if code != 0 => (Status::Failed, shown(&folder)),
+                Some((None, _, folder)) => (Status::Idle, shown(&folder)),
+                None => (Status::Idle, String::new()),
+            };
+            Session {
+                id: format!("{workspace}-{}", document.id.get()),
+                workspace: workspace.to_owned(),
+                kind: Kind::Terminal,
+                title: document.title(),
+                detail,
+                status,
+                agent: None,
+            }
+        })
+        .collect()
+}
+
+fn agents(controller: &WindowController, workspace: &str) -> Vec<Session> {
+    ide_ui_agent::of_workspace(controller)
+        .iter()
+        .filter_map(|tab| {
+            let thread = tab.view_snapshot();
+            Some(Session {
+                id: format!("{workspace}-{}", tab.tab()?.get()),
+                workspace: workspace.to_owned(),
+                kind: Kind::Agent,
+                title: tab.title(),
+                detail: step(&thread),
+                status: match tab.agent_status() {
+                    AgentStatus::Running => Status::Running,
+                    AgentStatus::Waiting => Status::Waiting,
+                    AgentStatus::Failed => Status::Failed,
+                    AgentStatus::Idle | AgentStatus::Attention => Status::Idle,
+                },
+                agent: Some(thread.agent().to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// The request the thread waits on, else the last tool it called.
+fn step(thread: &Thread) -> String {
+    if let Some(entry) = thread.pending_requests().first() {
+        return match &entry.kind {
+            EntryKind::PermissionRequest(request) => request.title.clone().unwrap_or_else(|| request.tool_name.clone()),
+            _ => String::new(),
+        };
+    }
+    thread
+        .entries(&Lane::Main)
+        .iter()
+        .rev()
+        .find_map(|entry| match &entry.kind {
+            EntryKind::ToolCall(call) => Some(call.title.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+fn orders(cx: &AppContext, root: &Path, workspace: &str) -> Vec<Session> {
+    let Some(panel) = cx.leitstand().panel(root) else {
+        return Vec::new();
+    };
+    panel
+        .groups()
+        .iter()
+        .flat_map(|(_, rows)| rows)
+        .filter_map(|row| order(row, workspace))
+        .collect()
+}
+
+fn order(row: &Row, workspace: &str) -> Option<Session> {
+    let status = match row.condition() {
+        Condition::Running => Status::Running,
+        Condition::Waiting(_) => Status::Waiting,
+        Condition::Paused(_) => Status::Idle,
+        Condition::Failed(_) => Status::Failed,
+        Condition::Aborted => return None,
+    };
+    Some(Session {
+        id: format!("{workspace}-order-{}", row.id()),
+        workspace: workspace.to_owned(),
+        kind: Kind::Order,
+        title: row.title().to_owned(),
+        detail: ide_leitstand::model::words::status(row.station(), row.condition(), row.held()),
+        status,
+        agent: row.agent().map(str::to_owned),
+    })
+}

@@ -1,0 +1,16 @@
+[package]
+name = "ide-companion"
+version.workspace = true
+description = "What the companion app on the iPhone shows of the Macs' workspaces and their sessions, without UIKit"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json.workspace = true
+ide-workspace-hack.workspace = true

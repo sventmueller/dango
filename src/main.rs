@@ -9,6 +9,8 @@ mod app;
 mod browser;
 mod ci_panel;
 mod command_line;
+mod companion;
+mod companion_probe;
 mod containers_panel;
 mod context;
 mod debug;
@@ -115,5 +117,6 @@ fn main() {
     ide_ui_dictation::prepare();
     menu::install(&app, &delegate, mtm);
     environment::start();
+    companion_probe::start();
     app.run();
 }

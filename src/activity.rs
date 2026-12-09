@@ -38,6 +38,7 @@ pub(crate) fn toolbar_item(controller: &WindowController) -> Retained<NSToolbarI
 
 /// Tells the activity view that something changed in `controller`'s window.
 pub(crate) fn refresh(controller: &WindowController) {
+    crate::companion::changed(controller.context());
     ide_ui_activity::changed(controller.context().activity(), controller.handle().id());
 }
 

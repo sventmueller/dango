@@ -109,7 +109,7 @@ fn cargo_for(sh: &mut dyn Shell, target: &str) -> Result<Command, String> {
 }
 
 /// cargo of the toolchain rust-toolchain.toml names, with its targets.
-fn rustup_cargo(sh: &mut dyn Shell) -> Result<Command, String> {
+pub(crate) fn rustup_cargo(sh: &mut dyn Shell) -> Result<Command, String> {
     let root = root();
     let rustup = rustup(sh)?;
     sh.run(Command::new(&rustup).current_dir(&root).args(["toolchain", "install"]))?;

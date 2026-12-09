@@ -1509,7 +1509,9 @@ dependencies = [
  "ide-agent",
  "ide-ci",
  "ide-claude",
+ "ide-cloud",
  "ide-codex",
+ "ide-companion",
  "ide-core",
  "ide-dap",
  "ide-docker",
@@ -1613,6 +1615,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ide-cloud"
+version = "1.0.23"
+dependencies = [
+ "block2",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-cloud-kit",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "ide-codex"
 version = "1.0.0"
 dependencies = [
@@ -1626,6 +1639,31 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "splat-i18n",
+]
+
+[[package]]
+name = "ide-companion"
+version = "1.0.23"
+dependencies = [
+ "ide-workspace-hack",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ide-companion-ios"
+version = "1.0.23"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "ide-cloud",
+ "ide-companion",
+ "ide-product",
+ "ide-workspace-hack",
+ "objc2",
+ "objc2-foundation",
+ "objc2-ui-kit",
  "splat-i18n",
 ]
 
@@ -2539,6 +2577,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "num-traits",
  "objc2",
+ "objc2-cloud-kit",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-image",
@@ -3463,6 +3502,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -3773,6 +3813,27 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-foundation",
  "objc2-security",
+]
+
+[[package]]
+name = "objc2-ui-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d87d638e33c06f577498cbcc50491496a3ed4246998a7fbba7ccb98b1e7eab22"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2",
+ "objc2",
+ "objc2-cloud-kit",
+ "objc2-core-data",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-image",
+ "objc2-core-location",
+ "objc2-core-text",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-user-notifications",
 ]
 
 [[package]]
