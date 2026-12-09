@@ -44,7 +44,7 @@ pub fn find_claude(env: &[(String, String)]) -> Option<PathBuf> {
 
 /// How the Codex choice starts in `cwd` with the login shell's `env`: the app-server when an installed Codex outside
 /// `cwd` speaks its protocol (E22); none to take the ACP adapter. This runs Codex, so it runs off the main thread.
-fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_codex::Launch> {
+pub(crate) fn codex_launch(env: &[(String, String)], cwd: &Path) -> Option<ide_codex::Launch> {
     #[cfg(feature = "selftest")]
     {
         let _ = env;

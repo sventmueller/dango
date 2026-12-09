@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Cheie API, facturare pe tokenuri";
 "Anmeldung: {}" = "Autentificare: {}";
 "Claude-Abo anmelden …" = "Autentificați-vă cu un abonament Claude…";
-"Claude-Konto" = "Cont Claude";
 "Das Konto ließ sich nicht anlegen." = "Contul nu a putut fi creat.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Cheia din Claude Console rămâne în portcheiul acestui Mac.";
 "Eigenes Claude-Konto" = "Contul meu Claude";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Eliminați contul „{}”?";
 "Name des Claude-Abos" = "Numele abonamentului Claude";
 "Verbrauch wird gelesen …" = "Se citește consumul…";
+"Eigenes Codex-Konto" = "Contul meu Codex";
+"Mehrere Konten verwenden" = "Folosiți mai multe conturi";
+"Konten" = "Conturi";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Afișează în bara de instrumente un meniu de conturi cu care comutați, pentru Claude și Codex, între autentificarea proprie, alte abonamente și chei API. Conversațiile noi rulează cu contul ales.";
+"ChatGPT-Abo anmelden …" = "Autentificați-vă cu un abonament ChatGPT…";
+"Name des ChatGPT-Abos" = "Numele abonamentului ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Cheia de pe platform.openai.com rămâne în portcheiul acestui Mac, iar Codex primește o copie în dosarul acestui cont.";

@@ -1,7 +1,4 @@
-## Akaun Claude
-- Menu “Akaun Claude” baharu dalam bar alat bertukar antara daftar masuk Claude anda sendiri, langganan Claude tambahan dan kunci API daripada Claude Console. Sesi dan pesanan kerja baharu berjalan dengan akaun yang dipilih, manakala yang sedang berjalan mengekalkan akaun masing-masing; dengan itu langganan dan kunci API bekerja seiring, dan perbualan diteruskan di bawah akaun lain apabila had dicapai.
-- Langganan tambahan mendaftar masuk dalam terminal dengan `claude auth login`, dan Dango tidak pernah melihat daftar masuk itu; ia berkongsi seting, skill, plugin, CLAUDE.md dan sejarah dengan akaun anda sendiri. Kunci API kekal dalam Rantai Kunci Mac ini dan hanya dihantar kepada Claude.
-- Menu menunjukkan had lima jam dan had mingguan setiap langganan, dibaca tanpa menggunakan sebarang bahagiannya, dan ikon bar alat menunjukkan had lima jam akaun aktif sebagai tolok.
-
-## Ruang kerja
-- Bertukar ruang kerja dalam tetingkap kini berkali ganda lebih pantas: ruang kerja menyimpan tabnya bersama selagi ia tidak kelihatan dan kembali serta-merta dan bukannya dibina semula tab demi tab.
+## Akaun ejen
+- Penukaran akaun kini satu pilihan: hidupkan “Gunakan Beberapa Akaun” dalam seting Ejen untuk menunjukkan menu akaun dalam bar alat. Apabila dimatikan, setiap sesi berjalan dengan daftar masuk ejen itu sendiri. Pemasangan baharu bermula dengan pilihan ini dimatikan; selepas kemas kini ini, ia kekal dihidupkan seperti sebelumnya.
+- Codex juga mendapat akaun: langganan ChatGPT tambahan mendaftar masuk dalam terminal dengan `codex login` dan berkongsi seting, skill dan sejarah dengan Codex anda sendiri, dan kunci API daripada platform.openai.com kekal dalam Rantai Kunci Mac ini, dengan salinan dalam folder akaun tempat Codex membacanya. Menu menunjukkan had lima jam dan had mingguan setiap langganan, dibaca tanpa membuka perbualan, dan thread serta pesanan kerja Codex baharu berjalan dengan akaun yang dipilih.
+- Menu mengumpulkan akaun mengikut ejen, setiap satu ditanda dengan kilauan ejen dalam warnanya, dan menamakan semula akaun sejak akaun pertama, termasuk akaun anda sendiri.

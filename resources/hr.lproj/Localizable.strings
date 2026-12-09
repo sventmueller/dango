@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API ključ, naplata po tokenima";
 "Anmeldung: {}" = "Prijava: {}";
 "Claude-Abo anmelden …" = "Prijavi se Claude pretplatom…";
-"Claude-Konto" = "Claude račun";
 "Das Konto ließ sich nicht anlegen." = "Račun nije moguće izraditi.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Ključ iz Claude Consolea ostaje u privjesku ključeva ovog Maca.";
 "Eigenes Claude-Konto" = "Moj Claude račun";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Ukloniti račun “{}”?";
 "Name des Claude-Abos" = "Naziv Claude pretplate";
 "Verbrauch wird gelesen …" = "Čitanje potrošnje…";
+"Eigenes Codex-Konto" = "Moj Codex račun";
+"Mehrere Konten verwenden" = "Koristi više računa";
+"Konten" = "Računi";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Prikazuje u alatnoj traci izbornik računa kojim za Claude i Codex mijenjate između vlastite prijave, dodatnih pretplata i API ključeva. Nove niti rade s odabranim računom.";
+"ChatGPT-Abo anmelden …" = "Prijavi se ChatGPT pretplatom…";
+"Name des ChatGPT-Abos" = "Naziv ChatGPT pretplate";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Ključ s platform.openai.com ostaje u privjesku ključeva ovog Maca, a Codex dobiva kopiju u mapi ovog računa.";

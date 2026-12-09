@@ -97,7 +97,7 @@ impl Launcher {
         let cwd = tab.cwd.clone();
         // A remote workspace's session runs on its server, which knows none of this Mac's accounts.
         let chosen = (!crate::remote_transcript::is_remote(&cwd))
-            .then(|| crate::host::host().claude_account())
+            .then(|| crate::host::host().agent_account(ide_session::accounts::Harness::Claude))
             .flatten();
         *tab.launcher.account.borrow_mut() = chosen
             .as_ref()

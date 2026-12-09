@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Κλειδί API, χρέωση ανά token";
 "Anmeldung: {}" = "Σύνδεση: {}";
 "Claude-Abo anmelden …" = "Σύνδεση με συνδρομή Claude…";
-"Claude-Konto" = "Λογαριασμός Claude";
 "Das Konto ließ sich nicht anlegen." = "Δεν ήταν δυνατή η δημιουργία του λογαριασμού.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Το κλειδί από το Claude Console παραμένει στην κλειδοθήκη αυτού του Mac.";
 "Eigenes Claude-Konto" = "Ο δικός μου λογαριασμός Claude";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Αφαίρεση του λογαριασμού «{}»;";
 "Name des Claude-Abos" = "Όνομα της συνδρομής Claude";
 "Verbrauch wird gelesen …" = "Ανάγνωση κατανάλωσης…";
+"Eigenes Codex-Konto" = "Ο δικός μου λογαριασμός Codex";
+"Mehrere Konten verwenden" = "Χρήση πολλών λογαριασμών";
+"Konten" = "Λογαριασμοί";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Εμφανίζει στη γραμμή εργαλείων ένα μενού λογαριασμών, με το οποίο εναλλάσσετε για το Claude και το Codex μεταξύ της δικής σας σύνδεσης, άλλων συνδρομών και κλειδιών API. Τα νέα νήματα εκτελούνται με τον επιλεγμένο λογαριασμό.";
+"ChatGPT-Abo anmelden …" = "Σύνδεση με συνδρομή ChatGPT…";
+"Name des ChatGPT-Abos" = "Όνομα της συνδρομής ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Το κλειδί από το platform.openai.com παραμένει στην κλειδοθήκη αυτού του Mac, και το Codex λαμβάνει ένα αντίγραφο στον φάκελο αυτού του λογαριασμού.";

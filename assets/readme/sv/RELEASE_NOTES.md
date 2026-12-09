@@ -1,7 +1,4 @@
-## Claude-konton
-- En ny meny ”Claude-konto” i verktygsfältet växlar mellan din egen Claude-inloggning, fler Claude-abonnemang och API-nycklar från Claude Console. Nya sessioner och arbetsordrar körs med det valda kontot, medan pågående behåller sitt; så kan ett abonnemang och en API-nyckel arbeta sida vid sida, och en konversation fortsätter under ett annat konto när en gräns har nåtts.
-- Ett ytterligare abonnemang loggar in i en terminal med `claude auth login`, och Dango ser aldrig inloggningen; det delar inställningar, skills, insticksprogram, CLAUDE.md och historiken med ditt eget konto. API-nycklar stannar i den här Macens nyckelring och går bara till Claude.
-- Menyn visar femtimmars- och veckogränsen för varje abonnemang, avlästa utan att något av dem förbrukas, och symbolen i verktygsfältet visar det aktiva kontots femtimmarsgräns som en mätare.
-
-## Arbetsytor
-- Att växla arbetsyta i ett fönster går många gånger snabbare: En arbetsyta håller ihop sina flikar medan den inte syns och kommer tillbaka direkt i stället för att byggas upp igen flik för flik.
+## Agentkonton
+- Kontobyte är nu ett val: slå på ”Använd flera konton” i inställningarna under Agenter för att visa kontomenyn i verktygsfältet. Avslaget körs varje session med agentens egen inloggning. En ny installation börjar med det avslaget; efter den här uppdateringen förblir det påslaget som tidigare.
+- Codex får också konton: ytterligare ChatGPT-abonnemang loggar in i en terminal med `codex login` och delar inställningar, skills och historiken med din egen Codex, och en API-nyckel från platform.openai.com stannar i den här Macens nyckelring, med en kopia i kontots mapp, där Codex läser den. Menyn visar femtimmars- och veckogränsen för varje abonnemang, avlästa utan att någon konversation öppnas, och nya Codex-trådar och arbetsordrar körs med det valda kontot.
+- Menyn grupperar kontona efter agent, vart och ett märkt med agentens gnista i dess färg, och byter namn på ett konto redan från det första, även ditt eget.

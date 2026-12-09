@@ -3,11 +3,11 @@
 
 mod about;
 mod activity;
+mod agent_accounts;
 mod agent_tab;
 mod app;
 mod browser;
 mod ci_panel;
-mod claude_accounts;
 mod command_line;
 mod containers_panel;
 mod context;
@@ -91,6 +91,7 @@ fn main() {
         ide_opencode::test_server::run(std::io::stdin(), std::io::stdout().lock(), &scenario, log);
         return;
     }
+    agent_accounts::settle_default();
     i18n::install(&app::localized_strings());
     ide_core::diag::install(Box::new(|what, detail| diag::report(what, detail)));
     #[cfg(feature = "selftest")]

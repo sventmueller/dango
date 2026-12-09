@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "מפתח API, חיוב לפי טוקנים";
 "Anmeldung: {}" = "התחברות: {}";
 "Claude-Abo anmelden …" = "התחברות עם מינוי Claude…";
-"Claude-Konto" = "חשבון Claude";
 "Das Konto ließ sich nicht anlegen." = "לא ניתן היה ליצור את החשבון.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "המפתח מ-Claude Console נשאר בצרור המפתחות של Mac זה.";
 "Eigenes Claude-Konto" = "חשבון Claude שלי";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "להסיר את החשבון ״{}״?";
 "Name des Claude-Abos" = "שם המינוי ל-Claude";
 "Verbrauch wird gelesen …" = "קורא את הצריכה…";
+"Eigenes Codex-Konto" = "חשבון Codex שלי";
+"Mehrere Konten verwenden" = "שימוש בכמה חשבונות";
+"Konten" = "חשבונות";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "מציג בסרגל הכלים תפריט חשבונות שבו אתה עובר עבור Claude ו-Codex בין ההתחברות שלך, מינויים נוספים ומפתחות API. שרשורים חדשים פועלים עם החשבון שנבחר.";
+"ChatGPT-Abo anmelden …" = "התחברות עם מינוי ChatGPT…";
+"Name des ChatGPT-Abos" = "שם המינוי ל-ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "המפתח מ-platform.openai.com נשאר בצרור המפתחות של Mac זה, ו-Codex מקבל עותק שלו בתיקייה של חשבון זה.";

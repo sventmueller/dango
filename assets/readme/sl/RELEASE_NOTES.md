@@ -1,7 +1,4 @@
-## Računi Claude
-- Nov meni »Račun Claude« v orodni vrstici preklaplja med vašim lastnim vpisom v Claude, dodatnimi naročninami Claude in ključi API iz Claude Console. Nove seje in delovni nalogi tečejo z izbranim računom, tisti, ki že tečejo, pa obdržijo svojega; tako naročnina in ključ API delata drug ob drugem, pogovor pa se nadaljuje pod drugim računom, ko je dosežena omejitev.
-- Dodatna naročnina se vpiše v terminalu z ukazom `claude auth login`, Dango pa vpisa nikoli ne vidi; z vašim lastnim računom si deli nastavitve, skills, vtičnike, CLAUDE.md in zgodovino. Ključi API ostanejo v verigi ključev tega Maca in gredo samo do Claude.
-- Meni prikazuje petčasovno in tedensko omejitev vsake naročnine, prebrani, ne da bi se od njiju karkoli porabilo, ikona v orodni vrstici pa prikazuje petčasovno omejitev aktivnega računa kot merilnik.
-
-## Delovni prostori
-- Preklapljanje med delovnimi prostori v oknu je večkrat hitrejše: delovni prostor drži svoje zavihke skupaj, dokler ni viden, in se takoj vrne, namesto da bi se znova gradil zavihek za zavihkom.
+## Računi agentov
+- Preklapljanje računov je zdaj možnost: vklopite »Uporabi več računov« v nastavitvah Agenti, da se meni računov prikaže v orodni vrstici. Ko je možnost izklopljena, vsaka seja teče z lastnim vpisom agenta. Nova namestitev se začne z izklopljeno možnostjo; po tej posodobitvi ostane vklopljena kot doslej.
+- Tudi Codex dobi račune: dodatne naročnine ChatGPT se vpišejo v terminalu z ukazom `codex login` in si z vašim lastnim Codexom delijo nastavitve, skills in zgodovino, ključ API s platform.openai.com pa ostane v verigi ključev tega Maca, s kopijo v mapi računa, od koder ga Codex prebere. Meni prikazuje petčasovno in tedensko omejitev vsake naročnine, prebrani, ne da bi se odprl pogovor, nove niti in delovni nalogi Codexa pa tečejo z izbranim računom.
+- Meni združuje račune po agentih, vsakega označenega z iskro agenta v njegovi barvi, in preimenuje račun že od prvega naprej, tudi vašega lastnega.

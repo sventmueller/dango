@@ -1,7 +1,4 @@
-## Comptes de Claude
-- Un nou menú «Compte de Claude» a la barra d’eines canvia entre el teu propi inici de sessió de Claude, altres subscripcions de Claude i claus d’API de la Claude Console. Les sessions i ordres de treball noves s’executen amb el compte triat, mentre que les que ja s’executen conserven el seu; així una subscripció i una clau d’API treballen l’una al costat de l’altra, i una conversa continua amb un altre compte quan s’arriba a un límit.
-- Una subscripció addicional inicia la sessió en un terminal amb `claude auth login`, i Dango no veu mai l’inici de sessió; comparteix la configuració, les habilitats, els connectors, CLAUDE.md i l’historial amb el teu propi compte. Les claus d’API es queden al clauer d’aquest Mac i només van a Claude.
-- El menú mostra el límit de cinc hores i el setmanal de cada subscripció, llegits sense consumir-ne res, i la icona de la barra d’eines mostra el límit de cinc hores del compte actiu com un indicador.
-
-## Espais de treball
-- Canviar d’espai de treball en una finestra és moltes vegades més ràpid: un espai de treball manté les pestanyes juntes mentre no es veu i torna a l’instant en lloc de reconstruir-se pestanya per pestanya.
+## Comptes dels agents
+- Canviar de compte ara és una opció: activa “Utilitza diversos comptes” a la configuració d’Agents per mostrar el menú de comptes a la barra d’eines. Si està desactivada, cada sessió s’executa amb l’inici de sessió propi de l’agent. Una instal·lació nova comença amb l’opció desactivada; després d’aquesta actualització continua activada, com fins ara.
+- Codex també té comptes: altres subscripcions de ChatGPT inicien la sessió en un terminal amb `codex login` i comparteixen la configuració, les habilitats i l’historial amb el teu propi Codex, i una clau d’API de platform.openai.com es queda al clauer d’aquest Mac, amb una còpia a la carpeta del compte, d’on la llegeix Codex. El menú mostra el límit de cinc hores i el setmanal de cada subscripció, llegits sense obrir cap conversa, i els fils i les ordres de treball nous de Codex s’executen amb el compte triat.
+- El menú agrupa els comptes per agent, cadascun marcat amb l’espurna de l’agent en el seu color, i permet canviar el nom d’un compte des del primer, el teu inclòs.

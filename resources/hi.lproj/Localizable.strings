@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API कुंजी, टोकन के हिसाब से बिलिंग";
 "Anmeldung: {}" = "साइन इन : {}";
 "Claude-Abo anmelden …" = "Claude सब्सक्रिप्शन से साइन इन करें…";
-"Claude-Konto" = "Claude खाता";
 "Das Konto ließ sich nicht anlegen." = "खाता नहीं बनाया जा सका।";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Claude Console की कुंजी इस Mac के कीचेन में ही रहती है।";
 "Eigenes Claude-Konto" = "मेरा Claude खाता";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "खाता “{}” हटाएँ?";
 "Name des Claude-Abos" = "Claude सब्सक्रिप्शन का नाम";
 "Verbrauch wird gelesen …" = "उपयोग पढ़ा जा रहा है…";
+"Eigenes Codex-Konto" = "मेरा Codex खाता";
+"Mehrere Konten verwenden" = "कई खाते इस्तेमाल करें";
+"Konten" = "खाते";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "टूलबार में एक खाता मेनू दिखाता है, जिससे आप Claude और Codex के लिए अपने साइन इन, अन्य सब्सक्रिप्शन और API कुंजियों के बीच स्विच करते हैं। नए थ्रेड चुने गए खाते से चलते हैं।";
+"ChatGPT-Abo anmelden …" = "ChatGPT सब्सक्रिप्शन से साइन इन करें…";
+"Name des ChatGPT-Abos" = "ChatGPT सब्सक्रिप्शन का नाम";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com की कुंजी इस Mac के कीचेन में ही रहती है, और Codex को इस खाते के फ़ोल्डर में उसकी एक कॉपी मिलती है।";

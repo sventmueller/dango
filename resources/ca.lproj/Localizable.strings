@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Clau d’API, facturació per tokens";
 "Anmeldung: {}" = "Inici de sessió: {}";
 "Claude-Abo anmelden …" = "Inicia la sessió amb una subscripció a Claude…";
-"Claude-Konto" = "Compte de Claude";
 "Das Konto ließ sich nicht anlegen." = "No s’ha pogut crear el compte.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "La clau de la Claude Console es queda al clauer d’aquest Mac.";
 "Eigenes Claude-Konto" = "El meu compte de Claude";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Vols eliminar el compte “{}”?";
 "Name des Claude-Abos" = "Nom de la subscripció a Claude";
 "Verbrauch wird gelesen …" = "Llegint el consum…";
+"Eigenes Codex-Konto" = "El meu compte de Codex";
+"Mehrere Konten verwenden" = "Utilitza diversos comptes";
+"Konten" = "Comptes";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Mostra a la barra d’eines un menú de comptes amb què canvies, per a Claude i Codex, entre el teu propi inici de sessió, altres subscripcions i claus d’API. Els fils nous s’executen amb el compte triat.";
+"ChatGPT-Abo anmelden …" = "Inicia la sessió amb una subscripció a ChatGPT…";
+"Name des ChatGPT-Abos" = "Nom de la subscripció a ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "La clau de platform.openai.com es queda al clauer d’aquest Mac, i Codex en rep una còpia a la carpeta d’aquest compte.";

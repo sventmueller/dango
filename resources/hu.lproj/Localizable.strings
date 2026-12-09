@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API-kulcs, tokenalapú elszámolás";
 "Anmeldung: {}" = "Bejelentkezés: {}";
 "Claude-Abo anmelden …" = "Bejelentkezés Claude-előfizetéssel…";
-"Claude-Konto" = "Claude-fiók";
 "Das Konto ließ sich nicht anlegen." = "A fiók nem hozható létre.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "A Claude Console-ból származó kulcs ennek a Macnek a kulcskarikájában marad.";
 "Eigenes Claude-Konto" = "Saját Claude-fiók";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Eltávolítja a(z) „{}” fiókot?";
 "Name des Claude-Abos" = "A Claude-előfizetés neve";
 "Verbrauch wird gelesen …" = "Felhasználás beolvasása…";
+"Eigenes Codex-Konto" = "Saját Codex-fiók";
+"Mehrere Konten verwenden" = "Több fiók használata";
+"Konten" = "Fiókok";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Fiókmenüt jelenít meg az eszközsoron, amellyel a Claude és a Codex esetében válthat a saját bejelentkezése, további előfizetések és API-kulcsok között. Az új szálak a kiválasztott fiókkal futnak.";
+"ChatGPT-Abo anmelden …" = "Bejelentkezés ChatGPT-előfizetéssel…";
+"Name des ChatGPT-Abos" = "A ChatGPT-előfizetés neve";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "A platform.openai.com-ról származó kulcs ennek a Macnek a kulcskarikájában marad, a Codex pedig egy másolatot kap belőle ennek a fióknak a mappájában.";

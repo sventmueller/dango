@@ -1,7 +1,4 @@
-## Claude hesapları
-- Araç çubuğundaki yeni “Claude Hesabı” menüsü kendi Claude girişiniz, ek Claude abonelikleri ve Claude Console’dan alınan API anahtarları arasında geçiş yapar. Yeni oturumlar ve iş emirleri seçilen hesapla çalışır, çalışmakta olanlar ise kendi hesaplarını korur; böylece bir abonelik ve bir API anahtarı yan yana çalışır ve bir sınıra ulaşıldığında konuşma başka bir hesapla sürer.
-- Ek bir abonelik bir terminalde `claude auth login` ile giriş yapar ve Dango bu girişi hiçbir zaman görmez; ayarları, becerileri, eklentileri, CLAUDE.md’yi ve geçmişi kendi hesabınızla paylaşır. API anahtarları bu Mac’in Anahtar Zinciri’nde kalır ve yalnızca Claude’a gider.
-- Menü her aboneliğin beş saatlik ve haftalık sınırını, bunlardan hiçbir şey harcamadan okuyarak gösterir; araç çubuğu simgesi ise etkin hesabın beş saatlik sınırını bir gösterge olarak gösterir.
-
-## Çalışma alanları
-- Bir pencerede çalışma alanları arasında geçiş kat kat daha hızlı: Bir çalışma alanı görünmediği sürece sekmelerini bir arada tutar ve sekme sekme yeniden oluşturulmak yerine anında geri gelir.
+## Ajan hesapları
+- Hesap değiştirme artık bir seçenek: Araç çubuğunda hesap menüsünü göstermek için Ajanlar ayarlarında “Birden Fazla Hesap Kullan” seçeneğini açın. Kapalıyken her oturum ajanın kendi girişiyle çalışır. Yeni bir kurulum bu seçenek kapalı olarak başlar; bu güncellemeden sonra ise eskisi gibi açık kalır.
+- Codex de hesaplara kavuşuyor: Ek ChatGPT abonelikleri bir terminalde `codex login` ile giriş yapar ve ayarları, becerileri ve geçmişi kendi Codex’inizle paylaşır; platform.openai.com’dan alınan bir API anahtarı ise bu Mac’in Anahtar Zinciri’nde kalır, bir kopyası da Codex’in onu okuduğu hesap klasöründe durur. Menü her aboneliğin beş saatlik ve haftalık sınırını bir konuşma açmadan okuyarak gösterir; yeni Codex sohbetleri ve iş emirleri seçilen hesapla çalışır.
+- Menü hesapları ajana göre gruplar, her birini ajanın kendi rengindeki ışıltısıyla işaretler ve kendi hesabınız da dahil olmak üzere ilk hesaptan itibaren hesapların adını değiştirmeye izin verir.

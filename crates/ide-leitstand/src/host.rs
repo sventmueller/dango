@@ -60,8 +60,9 @@ pub trait LoginHost {
     fn wait_login(&self, timeout: Duration) -> Option<&'static [(String, String)]>;
     /// The git of the login shell's environment, the user's own pushes use; `None` without that environment.
     fn git(&self) -> Option<ide_git::Git>;
-    /// The Claude account an order's Claude session runs with (E238); none where the app leaves it to `claude`.
-    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
+    /// The account of `harness` an order's session runs with (E238); none where the app leaves it to the agent.
+    fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
+        let _ = harness;
         None
     }
 }

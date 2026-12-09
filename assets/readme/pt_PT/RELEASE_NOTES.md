@@ -1,7 +1,4 @@
-## Contas do Claude
-- Um novo menu “Conta do Claude” na barra de ferramentas alterna entre o seu próprio início de sessão no Claude, outras subscrições do Claude e chaves da API da Claude Console. As novas sessões e ordens de trabalho são executadas com a conta escolhida, enquanto as que já estão em execução mantêm a sua; assim, uma subscrição e uma chave da API trabalham lado a lado, e uma conversa continua noutra conta quando é atingido um limite.
-- Uma subscrição adicional inicia sessão num terminal com `claude auth login`, e o Dango nunca vê o início de sessão; partilha as definições, as skills, os plug-ins, o CLAUDE.md e o histórico com a sua própria conta. As chaves da API ficam no Porta-chaves deste Mac e vão apenas para o Claude.
-- O menu mostra o limite de cinco horas e o limite semanal de cada subscrição, lidos sem consumir nada deles, e o ícone na barra de ferramentas mostra o limite de cinco horas da conta ativa como um indicador.
-
-## Espaços de trabalho
-- Mudar de espaço de trabalho numa janela é muitas vezes mais rápido: um espaço de trabalho mantém os seus separadores juntos enquanto não está visível e volta de imediato, em vez de ser reconstruído separador a separador.
+## Contas dos agentes
+- Alternar contas é agora uma opção: ative “Usar várias contas” nas definições de Agentes para mostrar o menu de contas na barra de ferramentas. Desativada, cada sessão é executada com o início de sessão próprio do agente. Uma nova instalação começa com a opção desativada; após esta atualização, mantém-se ativada, como até agora.
+- O Codex também passa a ter contas: outras subscrições do ChatGPT iniciam sessão num terminal com `codex login` e partilham as definições, as skills e o histórico com o seu próprio Codex, e uma chave da API da platform.openai.com fica no Porta-chaves deste Mac, com uma cópia na pasta da conta, de onde o Codex a lê. O menu mostra o limite de cinco horas e o limite semanal de cada subscrição, lidos sem abrir uma conversa, e os novos threads e ordens de trabalho do Codex são executados com a conta escolhida.
+- O menu agrupa as contas por agente, cada uma marcada com o brilho do agente na sua cor, e permite alterar o nome de uma conta logo a partir da primeira, incluindo a sua.

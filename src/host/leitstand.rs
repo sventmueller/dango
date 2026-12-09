@@ -138,8 +138,8 @@ impl ide_leitstand::LoginHost for LeitstandServices {
         ide_ui_git::git()
     }
 
-    fn claude_account(&self) -> Option<ide_session::accounts::Chosen> {
-        crate::claude_accounts::chosen_for(&*self.secrets, &crate::claude_accounts::active())
+    fn agent_account(&self, harness: ide_session::accounts::Harness) -> Option<ide_session::accounts::Chosen> {
+        crate::agent_accounts::chosen(&*self.secrets, harness)
     }
 }
 

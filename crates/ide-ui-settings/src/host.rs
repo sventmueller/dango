@@ -57,6 +57,8 @@ pub trait AgentsHost {
     fn wait_for_environment(&self, limit: Duration);
     /// The folders open in the app's windows.
     fn open_projects(&self) -> Vec<PathBuf>;
+    /// The setting that turns on switching between agent accounts (E238), which the app declares.
+    fn agent_accounts(&self) -> &'static ide_core::settings::Key<bool>;
 }
 
 /// The CI panels, whose settings the CI tab edits.

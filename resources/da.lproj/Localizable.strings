@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "API-nøgle, afregnes pr. token";
 "Anmeldung: {}" = "Login: {}";
 "Claude-Abo anmelden …" = "Log ind med Claude-abonnement…";
-"Claude-Konto" = "Claude-konto";
 "Das Konto ließ sich nicht anlegen." = "Kontoen kunne ikke oprettes.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Nøglen fra Claude Console bliver i denne Macs nøglering.";
 "Eigenes Claude-Konto" = "Min Claude-konto";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Fjern kontoen “{}”?";
 "Name des Claude-Abos" = "Navn på Claude-abonnementet";
 "Verbrauch wird gelesen …" = "Læser forbrug…";
+"Eigenes Codex-Konto" = "Min Codex-konto";
+"Mehrere Konten verwenden" = "Brug flere konti";
+"Konten" = "Konti";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Viser en kontomenu på værktøjslinjen, hvor du for Claude og Codex skifter mellem dit eget login, flere abonnementer og API-nøgler. Nye tråde kører med den valgte konto.";
+"ChatGPT-Abo anmelden …" = "Log ind med ChatGPT-abonnement…";
+"Name des ChatGPT-Abos" = "Navn på ChatGPT-abonnementet";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Nøglen fra platform.openai.com bliver i denne Macs nøglering, og Codex får en kopi i denne kontos mappe.";

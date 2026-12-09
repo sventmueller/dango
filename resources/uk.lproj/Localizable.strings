@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "Ключ API, оплата за токенами";
 "Anmeldung: {}" = "Вхід: {}";
 "Claude-Abo anmelden …" = "Увійти з підпискою Claude…";
-"Claude-Konto" = "Обліковий запис Claude";
 "Das Konto ließ sich nicht anlegen." = "Не вдалося створити обліковий запис.";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "Ключ із Claude Console залишається у вʼязці цього Mac.";
 "Eigenes Claude-Konto" = "Мій обліковий запис Claude";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "Вилучити обліковий запис «{}»?";
 "Name des Claude-Abos" = "Назва підписки Claude";
 "Verbrauch wird gelesen …" = "Читання витрат…";
+"Eigenes Codex-Konto" = "Мій обліковий запис Codex";
+"Mehrere Konten verwenden" = "Використовувати кілька облікових записів";
+"Konten" = "Облікові записи";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "Показує на панелі інструментів меню облікових записів, у якому ви перемикаєте Claude і Codex між власним входом, іншими підписками та ключами API. Нові чати працюють з вибраним обліковим записом.";
+"ChatGPT-Abo anmelden …" = "Увійти з підпискою ChatGPT…";
+"Name des ChatGPT-Abos" = "Назва підписки ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Ключ із platform.openai.com залишається у вʼязці цього Mac, а Codex отримує його копію в папці цього облікового запису.";

@@ -2880,7 +2880,6 @@
 "API-Schlüssel, Abrechnung nach Tokens" = "คีย์ API คิดค่าบริการตามโทเค็น";
 "Anmeldung: {}" = "การลงชื่อเข้า: {}";
 "Claude-Abo anmelden …" = "ลงชื่อเข้าด้วยการสมัครใช้บริการ Claude…";
-"Claude-Konto" = "บัญชี Claude";
 "Das Konto ließ sich nicht anlegen." = "ไม่สามารถสร้างบัญชีได้";
 "Der Schlüssel aus der Claude Console bleibt im Schlüsselbund dieses Macs." = "คีย์จาก Claude Console จะยังคงอยู่ในพวงกุญแจของ Mac เครื่องนี้";
 "Eigenes Claude-Konto" = "บัญชี Claude ของฉัน";
@@ -2888,3 +2887,10 @@
 "Konto „{}“ entfernen?" = "เอาบัญชี “{}” ออกหรือไม่";
 "Name des Claude-Abos" = "ชื่อการสมัครใช้บริการ Claude";
 "Verbrauch wird gelesen …" = "กำลังอ่านการใช้…";
+"Eigenes Codex-Konto" = "บัญชี Codex ของฉัน";
+"Mehrere Konten verwenden" = "ใช้หลายบัญชี";
+"Konten" = "บัญชี";
+"Zeigt in der Symbolleiste ein Kontomenü, mit dem du für Claude und Codex zwischen dem eigenen Login, weiteren Abos und API-Schlüsseln wechselst. Neue Threads laufen mit dem gewählten Konto." = "แสดงเมนูบัญชีในแถบเครื่องมือ ซึ่งคุณใช้สลับ Claude และ Codex ระหว่างการลงชื่อเข้าของคุณเอง การสมัครใช้บริการอื่นๆ และคีย์ API เธรดใหม่จะทำงานด้วยบัญชีที่เลือก";
+"ChatGPT-Abo anmelden …" = "ลงชื่อเข้าด้วยการสมัครใช้บริการ ChatGPT…";
+"Name des ChatGPT-Abos" = "ชื่อการสมัครใช้บริการ ChatGPT";
+"Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "คีย์จาก platform.openai.com จะยังคงอยู่ในพวงกุญแจของ Mac เครื่องนี้ และ Codex จะได้รับสำเนาในโฟลเดอร์ของบัญชีนี้";

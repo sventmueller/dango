@@ -1,7 +1,4 @@
-## Contas do Claude
-- Um novo menu “Conta do Claude” na barra de ferramentas alterna entre o seu próprio início de sessão no Claude, outras assinaturas do Claude e chaves de API do Claude Console. Novas sessões e ordens de serviço são executadas com a conta escolhida, enquanto as que já estão em execução mantêm a sua; assim, uma assinatura e uma chave de API trabalham lado a lado, e uma conversa continua com outra conta quando um limite é atingido.
-- Uma assinatura adicional inicia sessão em um terminal com `claude auth login`, e o Dango nunca vê o início de sessão; ela compartilha ajustes, skills, plug-ins, CLAUDE.md e o histórico com a sua própria conta. As chaves de API ficam nas Chaves deste Mac e vão somente para o Claude.
-- O menu mostra o limite de cinco horas e o limite semanal de cada assinatura, lidos sem consumir nada deles, e o ícone da barra de ferramentas mostra o limite de cinco horas da conta ativa como um medidor.
-
-## Espaços de trabalho
-- Alternar entre espaços de trabalho em uma janela ficou muitas vezes mais rápido: um espaço de trabalho mantém suas abas juntas enquanto não está visível e volta na hora, em vez de ser reconstruído aba por aba.
+## Contas dos agentes
+- Alternar contas agora é uma opção: ative “Usar Várias Contas” nos ajustes de Agentes para mostrar o menu de contas na barra de ferramentas. Desativada, cada sessão é executada com o próprio início de sessão do agente. Uma nova instalação começa com ela desativada; após esta atualização, ela continua ativada, como antes.
+- O Codex também ganha contas: outras assinaturas do ChatGPT iniciam sessão em um terminal com `codex login` e compartilham ajustes, skills e o histórico com o seu próprio Codex, e uma chave de API do platform.openai.com fica nas Chaves deste Mac, com uma cópia na pasta da conta, de onde o Codex a lê. O menu mostra o limite de cinco horas e o limite semanal de cada assinatura, lidos sem abrir uma conversa, e novos threads e ordens de serviço do Codex são executados com a conta escolhida.
+- O menu agrupa as contas por agente, cada uma marcada com o brilho do agente na cor dele, e renomeia uma conta já a partir da primeira, incluindo a sua.

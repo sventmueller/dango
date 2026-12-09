@@ -445,3 +445,30 @@ fn a_codex_without_collaboration_modes_offers_none() {
     });
     assert!(run.session.capabilities().collaboration_modes.is_empty());
 }
+
+#[test]
+fn the_usage_probe_reads_the_windows_without_opening_a_thread() {
+    let (launch, log) = common::launch("basic", "usage-probe");
+    let supervisor = ide_process::Supervisor::new();
+    let limits = ide_codex::read_usage(&supervisor, &launch, std::time::Duration::from_secs(15)).unwrap();
+    assert_eq!(limits[0].window, "five_hour");
+    let sent: Vec<String> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter_map(|m| m["method"].as_str().map(str::to_string))
+        .collect();
+    assert_eq!(sent, ["initialize", "initialized", "account/rateLimits/read"]);
+}
+
+#[test]
+fn the_usage_probe_reports_a_missing_program() {
+    let (mut launch, _) = common::launch("basic", "usage-missing");
+    launch.program = launch.cwd.join("no-codex");
+    let result = ide_codex::read_usage(
+        &ide_process::Supervisor::new(),
+        &launch,
+        std::time::Duration::from_secs(5),
+    );
+    assert!(matches!(result, Err(SessionError::NotFound(_))));
+}
