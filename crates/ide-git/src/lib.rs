@@ -86,7 +86,7 @@ pub use diff::{Change, DiffSource, FileDiff, Hunk, Line, LineKind};
 pub use error::{Error, Result};
 #[cfg(feature = "orders")]
 pub use gate_dir::GateGitDir;
-pub use history::CommitChanges;
+pub use history::{CommitChanges, uncommitted_lines};
 pub use id::CommitId;
 #[cfg(feature = "secrets")]
 pub use message::{CheckedRequest, MessageRequest, Place, RequestFinding, RequestScan, SUBJECTS};

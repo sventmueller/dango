@@ -322,11 +322,11 @@ fn uncommitted_lines_count_staged_and_unstaged_changes_but_not_untracked_files()
     let scratch = Scratch::new("balance");
     let repository = scratch.repository("r", &[("f.txt", &numbered(40))]);
     let root = repository.root();
-    assert_eq!(repository.uncommitted_lines().unwrap(), (0, 0));
+    assert_eq!(ide_git::uncommitted_lines(&repository).unwrap(), (0, 0));
     write(root, "f.txt", &three_changes());
     write(root, "new.txt", "one\ntwo\n");
-    assert_eq!(repository.uncommitted_lines().unwrap(), (2, 2));
+    assert_eq!(ide_git::uncommitted_lines(&repository).unwrap(), (2, 2));
     let unstaged = only(repository.diff(DiffSource::Unstaged, &["f.txt"]).unwrap());
     repository.stage_hunks(&unstaged, &[0]).unwrap();
-    assert_eq!(repository.uncommitted_lines().unwrap(), (2, 2));
+    assert_eq!(ide_git::uncommitted_lines(&repository).unwrap(), (2, 2));
 }
