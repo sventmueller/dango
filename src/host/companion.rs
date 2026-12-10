@@ -60,9 +60,10 @@ impl ide_ui_companion::Host for AppHost {
         let (ahead, behind) = git.ahead_behind.unwrap_or((0, 0));
         Some(GitSummary {
             branch: git.branch,
-            changes: u32::try_from(git.changed).unwrap_or(u32::MAX),
+            changes: clamped(git.changed),
             ahead,
             behind,
+            lines: git.lines.map(|(added, removed)| (clamped(added), clamped(removed))),
         })
     }
 
@@ -131,4 +132,8 @@ impl ide_ui_companion::Host for AppHost {
             None => drop(answer),
         }
     }
+}
+
+fn clamped(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
 }

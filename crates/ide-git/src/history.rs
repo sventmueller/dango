@@ -90,6 +90,19 @@ impl Repository {
         })
     }
 
+    /// Lines added and removed in the tracked files, staged or not, against HEAD or against nothing before the first
+    /// commit; untracked files count nothing.
+    pub fn uncommitted_lines(&self) -> Result<(usize, usize)> {
+        let base = match self.head()? {
+            Some(head) => head.to_string(),
+            None => self.empty_tree()?,
+        };
+        let mut args = diff_args();
+        args.extend(["--numstat", "-z", "-M", base.as_str(), "--"].map(OsString::from));
+        let output = self.git().ok(self.call(args))?;
+        Ok(line_counts(&output.stdout))
+    }
+
     /// The diff of `path`, relative to the root, as `commit` changed it; `None` when it did not touch the file.
     pub fn diff_commit(&self, commit: &CommitId, path: &Path) -> Result<Option<FileDiff>> {
         let base = self.base_of(commit)?;

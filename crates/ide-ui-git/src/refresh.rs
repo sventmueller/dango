@@ -122,10 +122,15 @@ impl Watch {
         let again = self.read_over();
         let loaded =
             loaded.unwrap_or_else(|| Loaded::Failed(Problem::plain(splat_i18n::t("Git ist unerwartet abgebrochen."))));
-        let before = panel.read().branch.commit.clone();
+        let (before, lines) = {
+            let state = panel.read();
+            (state.branch.commit.clone(), state.lines)
+        };
         let changed = panel.state().apply(loaded);
         if changed {
             panel.show_phase();
+        } else if panel.read().lines != lines {
+            panel.report_count();
         }
         let moved = {
             let state = panel.read();
@@ -246,10 +251,7 @@ impl GitPanel {
 
     /// Puts every view in line with the state, as far as they are built, and the toolbars and the sidebar's count.
     pub(crate) fn show_phase(&self) {
-        let (phase, count) = {
-            let state = self.read();
-            (state.phase.clone(), state.model.changed_files())
-        };
+        let phase = self.read().phase.clone();
         if let Some(ui) = self.ui() {
             ui.show_phase(self, &phase);
             ui.untrusted.setHidden(self.policy() == Policy::Trusted);
@@ -264,6 +266,12 @@ impl GitPanel {
             self.show_problem();
         }
         self.refresh_toolbar();
+        self.report_count();
+    }
+
+    /// Tells the host the count of changed files, which is also how it learns of a new branch or line count.
+    pub(crate) fn report_count(&self) {
+        let count = self.read().model.changed_files();
         if let Some(controller) = self.controller() {
             crate::host::host().set_change_count(controller.id(), count);
         }
@@ -320,6 +328,7 @@ fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: us
         Err(error) => return Loaded::Failed(problem(&error)),
     };
     let branches = repo.branches().unwrap_or_default();
+    let lines = repo.uncommitted_lines().ok();
     let log = repo
         .history(limit, status.branch.upstream.as_deref())
         .unwrap_or_default();
@@ -345,6 +354,7 @@ fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: us
         repo,
         status: Box::new(status),
         branches,
+        lines,
         model,
         operation,
     }

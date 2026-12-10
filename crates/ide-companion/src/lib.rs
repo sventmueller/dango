@@ -89,6 +89,9 @@ pub struct GitSummary {
     pub ahead: u32,
     /// Commits behind it.
     pub behind: u32,
+    /// Lines added and removed against HEAD; `None` from a Mac that does not count them.
+    #[serde(default)]
+    pub lines: Option<(u32, u32)>,
 }
 
 /// A workspace branch's latest CI run.

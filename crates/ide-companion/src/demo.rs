@@ -42,6 +42,11 @@ fn workspace(id: &str, name: &str, path: &str, mac: &str, remote: Option<&str>) 
             },
             ahead: u32::from(id == "app") * 2,
             behind: 0,
+            lines: Some(match id {
+                "app" => (42, 7),
+                "site" => (3, 1),
+                _ => (0, 0),
+            }),
         }),
         ci: match id {
             "app" => Some(CiSummary {

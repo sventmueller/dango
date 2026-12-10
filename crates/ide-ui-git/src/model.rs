@@ -67,6 +67,8 @@ pub(crate) struct State {
     pub(crate) repo: Option<Repository>,
     pub(crate) branch: BranchStatus,
     pub(crate) branches: Vec<Branch>,
+    /// Lines added and removed against HEAD; `None` when git could not count them.
+    pub(crate) lines: Option<(usize, usize)>,
     /// The merge or rebase that stopped at conflicts.
     pub(crate) operation: Option<Operation>,
     /// The stash apply that stopped at conflicts.
@@ -105,6 +107,7 @@ pub(crate) enum Loaded {
         repo: Repository,
         status: Box<Status>,
         branches: Vec<Branch>,
+        lines: Option<(usize, usize)>,
         /// The rows and the graph, built where git was read.
         model: Box<Model>,
         operation: Option<Operation>,
@@ -142,10 +145,12 @@ impl State {
                 repo,
                 status,
                 branches,
+                lines,
                 model,
                 operation,
                 stash_apply: apply,
             } => {
+                self.lines = lines;
                 let model = *model;
                 let apply = apply.map(|apply| *apply);
                 if was_ready && self.shows_already(&model, &status.branch, &branches, &operation, &apply) {
