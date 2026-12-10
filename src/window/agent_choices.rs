@@ -78,11 +78,19 @@ pub(crate) fn now(context: &AppContext) -> Rc<AgentChoices> {
 
 /// What the menus of `controller`'s window offer now: in a remote workspace the agents installed on its machine,
 /// whose stand-ins its connection wrote, without the own agent and threads in worktrees, which need the files here
-/// (E215); elsewhere [`now`].
+/// (E215), and while they are looked for no agent; elsewhere [`now`].
 pub(crate) fn for_window(controller: &super::WindowController) -> Rc<AgentChoices> {
     let choices = now(controller.context());
     match crate::window::remote_of(controller) {
-        Some(remote) => Rc::new(there(&choices, &ide_ui_agent::agents(&remote.base))),
+        Some(remote) => Rc::new(
+            match ide_ui_agent::agents_found(controller.context().agent(), &remote.base) {
+                Some(installed) => there(&choices, &installed),
+                None => AgentChoices {
+                    unknown: true,
+                    ..AgentChoices::default()
+                },
+            },
+        ),
         None => choices,
     }
 }

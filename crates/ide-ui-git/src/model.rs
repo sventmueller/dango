@@ -450,6 +450,110 @@ mod tests {
         assert!(!state.expandable(&RowKey::More));
         assert_eq!(state.children(None), vec![RowKey::Section(Section::Changes)]);
     }
+
+    #[test]
+    fn a_folder_that_is_no_repository_or_waits_for_its_server_drops_the_rows() {
+        for loaded in [Loaded::NotRepository, Loaded::WaitsForServer] {
+            let mut state = State {
+                phase: Phase::Ready,
+                ..State::default()
+            };
+            state.model.commits = vec![commit('a')];
+            assert!(state.apply(loaded));
+            assert!(matches!(state.phase, Phase::NotRepository | Phase::WaitsForServer));
+            assert!(state.repo.is_none());
+            assert_eq!(state.model, Model::default());
+        }
+        let mut failed = State::default();
+        failed.model.commits = vec![commit('a')];
+        assert!(failed.apply(Loaded::Failed(Problem::plain("no"))));
+        assert_eq!(failed.model, Model::default(), "a first read that failed shows no rows");
+    }
+
+    #[test]
+    fn a_problem_about_conflicts_goes_once_none_are_left_and_others_stay() {
+        let mut state = State {
+            problem: Some(Problem {
+                conflicts: true,
+                ..Problem::plain("merge stopped")
+            }),
+            ..State::default()
+        };
+        assert!(state.apply(Loaded::NoGit));
+        assert!(state.problem.is_none());
+        state.problem = Some(Problem::plain("push refused"));
+        assert!(state.apply(Loaded::NotRepository));
+        assert_eq!(state.problem.as_ref().map(|p| p.message.as_str()), Some("push refused"));
+    }
+
+    fn changed(path: &str) -> ide_git::ChangedFile {
+        ide_git::ChangedFile {
+            path: path.into(),
+            change: ide_git::Change::Modified,
+            from: None,
+        }
+    }
+
+    #[test]
+    fn an_open_commit_or_stash_lists_the_files_read_for_it() {
+        let mut state = State::default();
+        state.model.commits = vec![commit('a')];
+        state.model.stashes = vec![stash('5')];
+        assert!(state.note_commit_changes(
+            &id('a'),
+            ide_git::CommitChanges {
+                files: vec![changed("src/a.rs"), changed("src/b.rs")],
+                ..ide_git::CommitChanges::default()
+            }
+        ));
+        assert!(state.note_stash_changes(&id('5'), vec![changed("notes.md")]));
+        assert_eq!(
+            state.children(Some(&RowKey::Commit(id('a')))),
+            [
+                RowKey::CommitFile(id('a'), "src/a.rs".into()),
+                RowKey::CommitFile(id('a'), "src/b.rs".into())
+            ]
+        );
+        assert_eq!(
+            state.children(Some(&RowKey::Stash(id('5')))),
+            [RowKey::StashFile(id('5'), "notes.md".into())]
+        );
+        let all = state.all_keys();
+        assert!(all.contains(&RowKey::Section(Section::Commits)));
+        assert!(all.contains(&RowKey::Section(Section::Stashes)));
+        assert!(all.contains(&RowKey::StashFile(id('5'), "notes.md".into())));
+        assert_eq!(
+            all.len(),
+            3 + 1 + 2 + 1 + 1,
+            "three sections, a commit and its two files, a stash and its file"
+        );
+        assert!(
+            state
+                .children(Some(&RowKey::StashFile(id('5'), "notes.md".into())))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn only_sections_commits_stashes_and_worktrees_with_files_open() {
+        let state = State::default();
+        assert!(state.expandable(&RowKey::Section(Section::Changes)));
+        assert!(state.expandable(&RowKey::Stash(id('5'))));
+        assert!(!state.expandable(&RowKey::File(Section::Changes, "a.rs".into())));
+        assert!(!state.expandable(&RowKey::Rest(Section::Changes)));
+    }
+
+    #[test]
+    fn opening_a_file_row_reads_nothing_and_changes_nothing() {
+        let mut state = State::default();
+        assert_eq!(
+            state.expansion(RowKey::File(Section::Changes, "a.rs".into()), true),
+            None
+        );
+        assert_eq!(state.expansion(RowKey::More, true), None);
+        assert!(state.collapsed.is_empty() && state.open_commits.is_empty() && state.open_stashes.is_empty());
+        assert_eq!(state.expansion(RowKey::Stash(id('5')), false), None);
+    }
 }
 
 #[cfg(test)]
@@ -491,6 +595,57 @@ mod reload_tests {
             changed_files(&old, &more),
             None,
             "a change past the files reloads everything"
+        );
+    }
+
+    #[test]
+    fn a_refresh_that_changes_nothing_reloads_no_row() {
+        let old = Model {
+            staged: vec![row("a.rs", Mark::Added)],
+            changes: vec![row("b.rs", Mark::Modified)],
+            ..Model::default()
+        };
+        assert_eq!(changed_files(&old, &old.clone()), Some(Vec::new()));
+    }
+
+    #[test]
+    fn a_file_that_moved_or_a_new_stash_reloads_everything() {
+        let old = Model {
+            staged: vec![row("a.rs", Mark::Added)],
+            ..Model::default()
+        };
+        let renamed = Model {
+            staged: vec![row("z.rs", Mark::Added)],
+            ..Model::default()
+        };
+        assert_eq!(changed_files(&old, &renamed), None);
+        let mut stashed = old.clone();
+        stashed.stashes.push(ide_git::Stash {
+            index: 0,
+            hash: ide_git::CommitId::parse(&"5".repeat(40)).unwrap(),
+            message: String::new(),
+            time: 0,
+        });
+        assert_eq!(changed_files(&old, &stashed), None);
+    }
+
+    #[test]
+    fn changed_rows_in_several_sections_are_listed_section_by_section() {
+        let old = Model {
+            conflicts: vec![row("c.rs", Mark::Modified)],
+            staged: vec![row("s.rs", Mark::Modified)],
+            changes: vec![row("w.rs", Mark::Modified)],
+            ..Model::default()
+        };
+        let mut new = old.clone();
+        new.changes[0].mark = Mark::Deleted;
+        new.conflicts[0].mark = Mark::Deleted;
+        assert_eq!(
+            changed_files(&old, &new),
+            Some(vec![
+                RowKey::File(Section::Conflicts, "c.rs".into()),
+                RowKey::File(Section::Changes, "w.rs".into())
+            ])
         );
     }
 }

@@ -185,6 +185,10 @@ impl RolesEditor {
         ));
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &RolesUi {
         self.ivars().ui.get().expect("the editor builds its views in `new`")
     }

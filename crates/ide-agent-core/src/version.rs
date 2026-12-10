@@ -11,7 +11,7 @@ use ide_process::{Kind, Supervisor};
 
 use crate::core::StartError;
 
-/// How long `--version` may take.
+/// How long `--version`, or another command run as briefly, may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The most of `--version`'s output kept; the rest is read and dropped.
@@ -101,12 +101,27 @@ pub fn probe(
     env: &[(String, String)],
     label: &str,
 ) -> Result<Option<Version>, StartError> {
+    let output = run_capped(supervisor, program, env, &["--version"], label, OUTPUT_LIMIT)?;
+    Ok(Version::parse(&output))
+}
+
+/// The first `limit` bytes of the standard output of `program args`, run with the environment `env` through
+/// `supervisor` as `label` and ended after the probe's time limit. This waits for the process, so it runs off the
+/// main thread.
+pub fn run_capped(
+    supervisor: &Supervisor,
+    program: &Path,
+    env: &[(String, String)],
+    args: &[&str],
+    label: &str,
+    limit: u64,
+) -> Result<String, StartError> {
     if !program.is_file() {
         return Err(StartError::NotFound(program.to_path_buf()));
     }
     let mut command = Command::new(program);
     command
-        .arg("--version")
+        .args(args)
         .env_clear()
         .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
@@ -120,13 +135,13 @@ pub fn probe(
         return Err(StartError::Start("the pipes are missing".into()));
     };
     let output = std::thread::scope(|scope| {
-        let reader = scope.spawn(move || read_capped(&mut stdout, OUTPUT_LIMIT));
+        let reader = scope.spawn(move || read_capped(&mut stdout, limit));
         if supervisor.wait(spawned.id, PROBE_TIMEOUT).is_none() {
             supervisor.stop(spawned.id, Duration::ZERO);
         }
         reader.join().unwrap_or_default()
     });
-    Ok(Version::parse(&output))
+    Ok(output)
 }
 
 #[cfg(test)]

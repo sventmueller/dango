@@ -26,7 +26,7 @@ use ide_ui_common::util::{FlagGuard, activate, item, label, ns, separator, set_t
 const RETURN_KEYS: [u16; 2] = [36, 76];
 
 const RUN_HEIGHT: f64 = 36.0;
-const JOB_HEIGHT: f64 = 24.0;
+pub(crate) const JOB_HEIGHT: f64 = 24.0;
 const STEP_HEIGHT: f64 = 22.0;
 /// The size of a row's state symbol.
 const SYMBOL_POINTS: f64 = 12.0;
@@ -70,7 +70,7 @@ define_class!(
         fn outline_cell_frame(&self, row: isize) -> NSRect {
             // SAFETY: The superclass's implementation, with this method's signature.
             let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            ide_ui_common::panel::outdent(self, frame, OUTDENT, false)
+            ide_ui_common::util::guarded(frame, || ide_ui_common::panel::outdent(self, frame, OUTDENT, false))
         }
 
         /// The rows moved along with the triangle.
@@ -81,7 +81,7 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            ide_ui_common::panel::outdent(self, frame, OUTDENT, true)
+            ide_ui_common::util::guarded(frame, || ide_ui_common::panel::outdent(self, frame, OUTDENT, true))
         }
 
         #[unsafe(method(keyDown:))]
@@ -680,3 +680,63 @@ fn styled_cell(mtm: MainThreadMarker, texts: &Texts) -> Retained<NSView> {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(number: u64, draft: bool, author: Option<&str>, branch: Option<&str>) -> Item {
+        Item {
+            number,
+            title: "Fix the build".into(),
+            author: author.map(Into::into),
+            url: String::new(),
+            updated: None,
+            draft,
+            branch: branch.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn a_gitlab_merge_request_reads_with_a_bang_and_a_pull_request_or_issue_with_a_hash() {
+        let it = item(12, false, None, None);
+        assert_eq!(item_texts(&it, true, false).title, "!12 Fix the build");
+        assert_eq!(item_texts(&it, true, true).title, "#12 Fix the build");
+        assert_eq!(item_texts(&it, false, false).title, "#12 Fix the build");
+        assert_eq!(item_texts(&it, true, false).symbol, "arrow.triangle.pull");
+        assert_eq!(item_texts(&it, false, true).symbol, "smallcircle.filled.circle");
+    }
+
+    #[test]
+    fn an_items_second_line_names_draft_author_and_branch_in_that_order() {
+        let draft = item_texts(&item(3, true, Some("ana"), Some("fix/ci")), true, false);
+        assert_eq!(draft.detail.as_deref(), Some("Entwurf · ana · fix/ci"));
+        let bare = item_texts(&item(3, false, None, Some("main")), false, false);
+        assert_eq!(bare.detail.as_deref(), Some("main"));
+        assert_eq!(
+            item_texts(&item(3, false, None, None), false, false).detail.as_deref(),
+            Some("")
+        );
+        assert_eq!(bare.value, None);
+    }
+
+    #[test]
+    fn voiceover_reads_title_and_state_then_the_value_then_the_detail() {
+        let all = Texts::of(State::Failed, "build".into(), Some("push".into()), Some("2 s".into()));
+        assert_eq!(all.spoken(), "build: fehlgeschlagen, 2 s, push");
+        let bare = Texts::of(State::Success, "lint".into(), None, None);
+        assert_eq!(bare.spoken(), "lint: erfolgreich");
+        let detail = Texts::of(State::Queued, "test".into(), Some("tag".into()), None);
+        assert_eq!(detail.spoken(), "test: wartet, tag");
+    }
+
+    #[test]
+    fn runs_and_items_stand_taller_than_jobs_and_jobs_taller_than_steps() {
+        let run = height(Some(&Key::Run(1)));
+        assert_eq!(run, height(Some(&Key::Item(1))));
+        assert_eq!(height(Some(&Key::Job(1, 2))), height(Some(&Key::Stage(1, 0))));
+        assert_eq!(height(None), height(Some(&Key::Job(1, 2))));
+        assert!(run > height(Some(&Key::Job(1, 2))));
+        assert!(height(Some(&Key::Job(1, 2))) > height(Some(&Key::Step(1, 2, 3))));
+    }
+}

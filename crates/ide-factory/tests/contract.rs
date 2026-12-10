@@ -1,6 +1,7 @@
 //! The builder's word on the criteria before it builds (E178): it confirms them or objects in a fixed form, an objection
 //! makes the order wait for the user, who overrules it, changes the criteria or aborts; and later changes of an order's
 //! issue (E176), which change the order only on the user's word.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 mod support;
 

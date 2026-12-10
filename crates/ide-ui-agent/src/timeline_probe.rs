@@ -42,15 +42,11 @@ impl Timeline {
         }
     }
 
-    /// The current answer's text view, for checking reuse and selection during streaming.
+    /// The last answer's text view, for checking reuse and selection during streaming and after it.
     pub fn streaming_text(&self) -> Option<Retained<objc2_app_kit::NSTextView>> {
         let row = isize::try_from(self.count().checked_sub(1)?).ok()?;
         let cell = self.table.viewAtColumn_row_makeIfNecessary(0, row, false)?;
-        let text = cell
-            .subviews()
-            .firstObject()?
-            .downcast::<super::text::CardText>()
-            .ok()?;
+        let text = card_texts(&cell).into_iter().next()?;
         Some(text.into_super())
     }
 

@@ -65,6 +65,22 @@ mod tests {
     }
 
     #[test]
+    fn a_sync_that_cannot_run_hides_even_a_failure() {
+        for status in [Status::Off, Status::Paused, Status::Failed("kein Zugriff".into())] {
+            let (text, warns) = note(&status, false);
+            assert!(!warns, "{status:?}");
+            assert!(!text.contains("kein Zugriff"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_pause_names_the_app_to_update() {
+        let (text, _) = note(&Status::Paused, true);
+        assert!(text.contains(ide_product::NAME), "{text}");
+        assert_eq!(Status::default(), Status::Off);
+    }
+
+    #[test]
     fn only_what_keeps_the_sync_from_working_warns() {
         assert_eq!(note(&Status::Off, true), (String::new(), false));
         assert!(!note(&Status::Running, true).1);

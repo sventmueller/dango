@@ -5,10 +5,12 @@
 
 use ide_ui_common::workspace_host::Tabs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ide_core::explain::Explain;
 use ide_document::{ChangedOnDisk, SaveError, SaveJob, Saved};
 use ide_ui_common::alert::{confirm, warn};
+use ide_ui_common::text_view::EditorSerial;
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
@@ -16,7 +18,7 @@ use splat_i18n::{t, tf};
 
 use super::{EditorTextView, display_name, indent};
 use crate::State;
-use crate::util::{after_frame, main_on_run_loop, ns};
+use crate::util::{after_frame, main_after, main_on_run_loop, ns};
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
@@ -113,34 +115,58 @@ fn begin(view: &EditorTextView, target: Option<&Path>, changed: ChangedOnDisk) -
 }
 
 fn write_soon(view: &EditorTextView, job: SaveJob, target: Option<PathBuf>) {
-    let serial = view.ivars().serial;
+    let remote = job.store().is_some();
+    view.ivars().file.writing.set(Writing::Running);
+    let Some(refused) = queue_write(view.ivars().serial, job, target.clone()) else {
+        return;
+    };
+    if remote {
+        // A full queue of a server's changes refuses, as no write there may wait on the main thread.
+        view.ivars().file.writing.set(Writing::Idle);
+        let done = finish(
+            view.cx(),
+            view,
+            target,
+            Some(Err(SaveError::Io(ide_document::store::refused()))),
+            remote,
+        );
+        ended(view, done);
+    } else {
+        write_later(view.ivars().serial, refused, target);
+    }
+}
+
+/// How long a write the full disk lane refused waits before it asks again.
+const RETRY: Duration = Duration::from_millis(50);
+
+/// Queues the write `job` of the editor `serial` to `target` on its lane; the job back if the lane refused it.
+fn queue_write(serial: EditorSerial, job: SaveJob, target: Option<PathBuf>) -> Option<SaveJob> {
     let store = job.store();
     let remote = store.is_some();
-    let (pending, kept) = (job.clone(), target.clone());
     let lane = store.as_deref().map_or(&ide_core::lane::DISK, |store| store.lane());
-    let queued = lane.ask(
+    let pending = job.clone();
+    lane.ask(
         move || job.run(),
         // The run loop, not the main queue: a wait that turns the run loop inside a block of that queue hears it too.
         move |written| main_on_run_loop(move || written_soon(serial, target, written, remote)),
-    );
-    match queued {
-        Ok(()) => view.ivars().file.writing.set(Writing::Running),
-        Err(_) => {
-            // A full disk lane writes here and now; a full queue of a server's changes refuses, as no write there may
-            // wait on the main thread.
-            let written = match remote {
-                true => Err(SaveError::Io(ide_document::store::refused())),
-                false => pending.run(),
-            };
-            let done = finish(view.cx(), view, kept, Some(written), remote);
-            ended(view, done);
+    )
+    .err()
+    .map(|_| pending)
+}
+
+/// Asks the disk lane again for the write `job` until it takes it; the editor stays `Writing::Running` meanwhile, so
+/// later saves of it wait behind this one and keep their order.
+fn write_later(serial: EditorSerial, job: SaveJob, target: Option<PathBuf>) {
+    main_after(RETRY, move || {
+        if let Some(job) = queue_write(serial, job, target.clone()) {
+            write_later(serial, job, target);
         }
-    }
+    });
 }
 
 /// The write started for the editor `serial` is done, on the server where `remote`; `None` if it panicked.
 fn written_soon(
-    serial: ide_ui_common::text_view::EditorSerial,
+    serial: EditorSerial,
     target: Option<PathBuf>,
     written: Option<Result<Saved, SaveError>>,
     remote: bool,

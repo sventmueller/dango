@@ -1,5 +1,6 @@
 //! The parser of the VT core (E4): Paul Williams' DEC ANSI state machine as xterm implements it, with UTF-8 decoding
 //! and a fast path that hands runs of printable ASCII over in one call, found with `memchr` instead of byte by byte.
+#![deny(clippy::indexing_slicing)]
 
 mod utf8;
 
@@ -205,50 +206,55 @@ impl Parser {
         let mut at = 0;
         while at < bytes.len() {
             if self.state == State::Ground && !self.utf8.pending() {
-                at += ground_run(performer, &bytes[at..]);
-                if at >= bytes.len() {
-                    break;
-                }
-                // Most escapes open a control sequence, entered here in one step.
-                if bytes[at] == 0x1b && bytes.get(at + 1) == Some(&b'[') {
-                    self.clear_sequence();
-                    self.state = State::CsiEntry;
-                    at += 2;
-                    if at >= bytes.len() {
-                        break;
+                at += ground_run(performer, bytes.get(at..).unwrap_or_default());
+                match bytes.get(at..) {
+                    None | Some([]) => break,
+                    // Most escapes open a control sequence, entered here in one step.
+                    Some([0x1b, b'[', ..]) => {
+                        self.clear_sequence();
+                        self.state = State::CsiEntry;
+                        at += 2;
+                        if at >= bytes.len() {
+                            break;
+                        }
                     }
+                    Some(_) => {}
                 }
             }
+            let rest = bytes.get(at..).unwrap_or_default();
             if self.state == State::DcsPassthrough && !self.string_escape {
                 // A sixel image comes as long runs too.
-                let run = memchr::memchr2(0x1b, 0x9c, &bytes[at..]).unwrap_or(bytes.len() - at);
-                if run > 0 {
-                    self.dcs_extend(&bytes[at..at + run]);
+                let run = memchr::memchr2(0x1b, 0x9c, rest).unwrap_or(rest.len());
+                if let Some(data @ [_, ..]) = rest.get(..run) {
+                    self.dcs_extend(data);
                     at += run;
                     continue;
                 }
             }
             if self.state == State::Apc && !self.string_escape {
                 // An image's payload comes as long runs; take everything up to the string's end at once.
-                let run = memchr::memchr2(0x1b, 0x9c, &bytes[at..]).unwrap_or(bytes.len() - at);
-                if run > 0 {
-                    self.apc_extend(&bytes[at..at + run]);
+                let run = memchr::memchr2(0x1b, 0x9c, rest).unwrap_or(rest.len());
+                if let Some(data @ [_, ..]) = rest.get(..run) {
+                    self.apc_extend(data);
                     at += run;
                     continue;
                 }
             }
             if matches!(self.state, State::CsiEntry | State::CsiParam) {
-                let digits = self.param_run(&bytes[at..]);
+                let digits = self.param_run(rest);
                 if digits > 0 {
                     self.state = State::CsiParam;
                     at += digits;
                     continue;
                 }
             }
-            self.byte(performer, bytes[at]);
+            let Some(&byte) = rest.first() else {
+                break;
+            };
+            self.byte(performer, byte);
             at += 1;
             // Only a string's end hands over what could make the performer wait.
-            if matches!(bytes[at - 1], 0x07 | 0x1b | 0x9c) && performer.halted() {
+            if matches!(byte, 0x07 | 0x1b | 0x9c) && performer.halted() {
                 return at;
             }
         }
@@ -664,9 +670,9 @@ fn ground_run<P: Perform>(performer: &mut P, bytes: &[u8]) -> usize {
         .iter()
         .position(|&byte| !(0x20..0x7f).contains(&byte))
         .unwrap_or(bytes.len());
-    if ascii == bytes.len() || bytes[ascii] < 0x80 {
-        if ascii > 0 {
-            performer.print_ascii(&bytes[..ascii]);
+    if bytes.get(ascii).is_none_or(|&byte| byte < 0x80) {
+        if let Some(printable @ [_, ..]) = bytes.get(..ascii) {
+            performer.print_ascii(printable);
         }
         return ascii;
     }
@@ -684,31 +690,34 @@ fn ground_run<P: Perform>(performer: &mut P, bytes: &[u8]) -> usize {
             at += 1;
             continue;
         }
-        let Some((c, length)) = decode_char(&bytes[at..]) else {
+        let Some((c, length)) = bytes.get(at..).and_then(decode_char) else {
             break;
         };
         if ascii_from < at || held == RUN || ('\u{80}'..='\u{9f}').contains(&c) {
-            if held > 0 {
-                performer.print_chars(&run[..held]);
+            if let Some(chars @ [_, ..]) = run.get(..held) {
+                performer.print_chars(chars);
                 held = 0;
             }
-            if ascii_from < at {
-                performer.print_ascii(&bytes[ascii_from..at]);
+            if let Some(printable @ [_, ..]) = bytes.get(ascii_from..at) {
+                performer.print_ascii(printable);
             }
             if ('\u{80}'..='\u{9f}').contains(&c) {
                 return at;
             }
         }
-        run[held] = c;
+        // `held` is below `RUN` here, as a full run was handed over above.
+        if let Some(slot) = run.get_mut(held) {
+            *slot = c;
+        }
         held += 1;
         at += length;
         ascii_from = at;
     }
-    if held > 0 {
-        performer.print_chars(&run[..held]);
+    if let Some(chars @ [_, ..]) = run.get(..held) {
+        performer.print_chars(chars);
     }
-    if ascii_from < at {
-        performer.print_ascii(&bytes[ascii_from..at]);
+    if let Some(printable @ [_, ..]) = bytes.get(ascii_from..at) {
+        performer.print_ascii(printable);
     }
     at
 }

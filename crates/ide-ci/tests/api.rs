@@ -1,7 +1,11 @@
 //! Both services' APIs answered from recordings: runs, jobs with paging, steps, logs, re-running, cancelling, finding a
 //! self-managed GitLab under a path, rate limits and tokens.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::sync::Arc;
 

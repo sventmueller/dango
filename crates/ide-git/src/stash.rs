@@ -2,6 +2,7 @@
 //! An apply that meets conflicts is no merge, rebase, cherry-pick or revert, so git keeps no state for it; this module
 //! remembers it in the git folder until the user finishes it or abandons it (E87). Dropping entries and abandoning an
 //! apply throw work away and are in [`Destructive`](crate::Destructive).
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

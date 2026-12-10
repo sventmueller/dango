@@ -1,4 +1,5 @@
 //! Entry points for the fuzz targets in `fuzz/`.
+#![expect(clippy::expect_used, reason = "fuzz harness: a failure is the finding")]
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;

@@ -20,7 +20,7 @@ pub const TESTED: Version = Version {
 /// The newest release whose release notes were read for changes to this path (`docs/codex.md`).
 pub const NEWEST_CHECKED: Version = Version {
     major: 0,
-    minor: 175,
+    minor: 176,
     patch: 0,
 };
 

@@ -1,4 +1,5 @@
 //! Remotes and the operations that reach them: fetch, pull and push, with progress and a way to cancel.
+#![deny(clippy::indexing_slicing)]
 
 use crate::error::{Error, Result};
 use crate::repo::Repository;
@@ -326,8 +327,8 @@ pub(crate) fn parse_progress(segment: &str) -> Option<Progress> {
     if digits == 0 || phase.is_empty() || phase.contains(['/', '\'']) {
         return None;
     }
-    let number: u64 = rest[..digits].parse().ok()?;
-    let after = &rest[digits..];
+    let (number, after) = rest.split_at_checked(digits)?;
+    let number: u64 = number.parse().ok()?;
     let (percent, done, total) = if after.starts_with('%') {
         let counts = after
             .split_once('(')
@@ -373,9 +374,12 @@ pub(crate) fn parse_remotes(text: &str) -> Vec<Remote> {
                 remotes.len() - 1
             }
         };
+        let Some(remote) = remotes.get_mut(index) else {
+            continue;
+        };
         match kind {
-            "(fetch)" => remotes[index].fetch_url = Some(url.to_string()),
-            "(push)" => remotes[index].push_urls.push(url.to_string()),
+            "(fetch)" => remote.fetch_url = Some(url.to_string()),
+            "(push)" => remote.push_urls.push(url.to_string()),
             _ => {}
         }
     }

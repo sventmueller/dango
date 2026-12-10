@@ -377,3 +377,14 @@ fn menu_button(mtm: MainThreadMarker, menu: Menu, symbol: &str, target: &BarTarg
     crate::util::set_label(&popup, Some(title));
     popup
 }
+
+#[cfg(test)]
+mod tests {
+    use splat_markdown::doc::AlertKind;
+
+    #[test]
+    fn every_kind_of_alert_has_a_title_of_its_own() {
+        let titles: std::collections::HashSet<_> = AlertKind::ALL.into_iter().map(super::alert_title).collect();
+        assert_eq!(titles.len(), AlertKind::ALL.len());
+    }
+}

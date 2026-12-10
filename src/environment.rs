@@ -57,6 +57,10 @@ pub(crate) fn get() -> Option<&'static [(String, String)]> {
 
 /// The environment, waiting up to `timeout` for it.
 pub(crate) fn wait(timeout: Duration) -> Option<&'static [(String, String)]> {
+    if let Some(environment) = get() {
+        return Some(environment);
+    }
+    ide_core::main_guard::blocking("the login shell's environment");
     let (lock, ready) = &READY;
     let guard = lock.lock_ignoring_poison();
     let _ = ready

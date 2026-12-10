@@ -15,9 +15,8 @@ use objc2_app_kit::{
     NSTextFieldDelegate, NSTextView, NSView, NSWorkspace,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectNSKeyValueObserverRegistration,
-    NSObjectProtocol, NSRect, NSString, NSURL, NSURLAuthenticationChallenge, NSURLCredential,
-    NSURLSessionAuthChallengeDisposition,
+    NSArray, NSDictionary, NSError, NSKeyValueObservingOptions, NSObjectProtocol, NSRect, NSString, NSURL,
+    NSURLAuthenticationChallenge, NSURLCredential, NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
     WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -36,6 +35,7 @@ use super::{autofill, dialogs, downloads, host, tabs, trust, web};
 use ide_ui_common::constant;
 use ide_ui_common::util::{activate, guarded, item, ns, pin_sides, set_target};
 use ide_ui_common::workspace_host::{TabId, Tabs, Trust, Workspace, WorkspaceId};
+mod discard;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 
@@ -53,7 +53,8 @@ fn observation() -> *mut c_void {
 }
 
 struct Parts {
-    web: Retained<WKWebView>,
+    /// None while the tab is discarded.
+    web: RefCell<Option<Retained<WKWebView>>>,
     controls: Controls,
     failure: FailurePage,
     notice: Notice,
@@ -86,6 +87,7 @@ pub(crate) struct Ivars {
     failure: RefCell<Option<Failure>>,
     /// The tab title last set, so an unchanged one is not set again.
     title: RefCell<String>,
+    discard: discard::Discard,
 }
 
 define_class!(
@@ -140,7 +142,8 @@ define_class!(
                 }
                 decision
             });
-            handler.call((web::action_policy(&decision), NonNull::from(preferences)));
+            let policy = guarded(WKNavigationActionPolicy::Cancel, || web::action_policy(&decision));
+            handler.call((policy, NonNull::from(preferences)));
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -172,6 +175,11 @@ define_class!(
         #[unsafe(method(webView:didCommitNavigation:))]
         fn did_commit(&self, _web: &WKWebView, _navigation: Option<&WKNavigation>) {
             guarded((), || self.hide_failure());
+        }
+
+        #[unsafe(method(webView:didFinishNavigation:))]
+        fn did_finish(&self, _web: &WKWebView, _navigation: Option<&WKNavigation>) {
+            guarded((), || self.loaded());
         }
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
@@ -323,7 +331,7 @@ define_class!(
             change: Option<&NSDictionary<NSString, AnyObject>>,
             context: *mut c_void,
         ) {
-            if context == observation() {
+            if guarded(false, || context == observation()) {
                 guarded((), || self.refresh());
                 return;
             }
@@ -341,19 +349,19 @@ define_class!(
 
         #[unsafe(method(ideBrowserBack:))]
         fn back_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || web::go_back(&self.parts().web));
+            guarded((), || web::go_back(&self.web()));
         }
 
         #[unsafe(method(ideBrowserForward:))]
         fn forward_action(&self, _sender: Option<&AnyObject>) {
-            guarded((), || web::go_forward(&self.parts().web));
+            guarded((), || web::go_forward(&self.web()));
         }
 
         #[unsafe(method(ideBrowserReloadOrStop:))]
         fn reload_or_stop_action(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if web::state(&self.parts().web).loading {
-                    web::stop(&self.parts().web);
+                if let Some(web) = self.live_web().filter(|web| web::state(web).loading) {
+                    web::stop(&web);
                 } else {
                     self.reload_page();
                 }
@@ -405,19 +413,8 @@ define_class!(
 impl Drop for BrowserView {
     fn drop(&mut self) {
         let Some(parts) = self.ivars().parts.get() else { return };
-        let observer: &NSObject = self;
-        for key in OBSERVED {
-            // SAFETY: `build` registered this view for exactly these key paths with this context.
-            unsafe {
-                parts
-                    .web
-                    .removeObserver_forKeyPath_context(observer, &ns(key), observation())
-            };
-        }
-        // SAFETY: Clearing the delegates asks for nothing.
-        unsafe {
-            parts.web.setNavigationDelegate(None);
-            parts.web.setUIDelegate(None);
+        if let Some(web) = parts.web.borrow().as_deref() {
+            self.detach_web(web);
         }
         // SAFETY: Clearing the delegate asks for nothing.
         unsafe { parts.controls.field.setDelegate(None) };
@@ -484,6 +481,7 @@ impl BrowserView {
             asked: RefCell::new(asked),
             failure: RefCell::new(None),
             title: RefCell::new(String::new()),
+            discard: discard::Discard::default(),
         });
         // SAFETY: NSView's designated initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
@@ -513,35 +511,20 @@ impl BrowserView {
 
     fn build(&self, mtm: MainThreadMarker, configuration: &WKWebViewConfiguration) {
         let web = web::new_view(mtm, configuration);
-        // SAFETY: WebKit holds both delegates weakly, and `Drop` clears them before this view goes.
-        unsafe {
-            web.setNavigationDelegate(Some(ProtocolObject::from_ref(self)));
-            web.setUIDelegate(Some(ProtocolObject::from_ref(self)));
-        }
         let controls = Controls::new(mtm, self);
         let failure = FailurePage::new(mtm, self);
         let notice = Notice::new(mtm, self);
         self.lay_out(&controls.row, notice.view(), &[&web, failure.view()]);
-        let observer: &NSObject = self;
-        for key in OBSERVED {
-            // SAFETY: `Drop` removes the observation before this view goes; the context marks it as this view's.
-            unsafe {
-                web.addObserver_forKeyPath_options_context(
-                    observer,
-                    &ns(key),
-                    NSKeyValueObservingOptions::empty(),
-                    observation(),
-                );
-            }
-        }
+        self.attach_web(&web);
         let shortcuts = self.shortcuts(mtm);
         let _ = self.ivars().parts.set(Parts {
-            web,
+            web: RefCell::new(Some(web)),
             controls,
             failure,
             notice,
             shortcuts,
         });
+        discard::watch(self);
     }
 
     /// Stacks the navigation row, a separator and the notice bar, and gives the rest to the pages, which overlap.
@@ -591,6 +574,10 @@ impl BrowserView {
         menu
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the line before builds the parts when they are missing"
+    )]
     fn parts(&self) -> &Parts {
         if self.ivars().parts.get().is_none() {
             self.wake();
@@ -619,16 +606,14 @@ impl BrowserView {
         self.ivars().workspace
     }
 
+    /// The page's web view, built again where the tab was discarded.
     pub(crate) fn web_view(&self) -> Retained<WKWebView> {
-        self.parts().web.clone()
+        self.web()
     }
 
     /// Whether `web` is the page of this tab, without building one.
     pub(crate) fn shows_web(&self, web: &WKWebView) -> bool {
-        self.ivars()
-            .parts
-            .get()
-            .is_some_and(|parts| std::ptr::eq(&*parts.web, web))
+        self.live_web().is_some_and(|own| std::ptr::eq(&*own, web))
     }
 
     fn project_root(&self) -> Option<PathBuf> {
@@ -646,16 +631,14 @@ impl BrowserView {
         if limits.files_read == host::FilesRead::Workspace {
             return Some(root);
         }
-        let parts = self.ivars().parts.get()?;
-        let path = address::file_path(&web::state(&parts.web).url?)?;
+        let path = address::file_path(&self.page_state()?.url?)?;
         web::read_access(&path, &root, &limits)
     }
 
     /// The address of the page, or of what was asked for while there is none or it failed.
     pub(crate) fn current_url(&self) -> Option<String> {
         if self.ivars().failure.borrow().is_none()
-            && let Some(parts) = self.ivars().parts.get()
-            && let Some(url) = web::state(&parts.web).url
+            && let Some(url) = self.page_state().and_then(|state| state.url)
         {
             return Some(url);
         }
@@ -674,19 +657,19 @@ impl BrowserView {
     /// Shows `address`: a web page, a file of the workspace's folder, or the reason it does not.
     pub(crate) fn go(&self, address: Address) {
         self.ivars().waiting.take();
-        let parts = self.parts();
+        let web = self.web();
         *self.ivars().asked.borrow_mut() = Some(address.clone());
         match &address {
             Address::Url(url) => {
                 let scheme = address::scheme_of(url).unwrap_or_default();
-                if !address::is_web_scheme(&scheme) || !web::load(&parts.web, url) {
+                if !address::is_web_scheme(&scheme) || !web::load(&web, url) {
                     self.show_failure(Failure::Unsupported, Some(url.clone()));
                 }
             }
             Address::File(path) => {
                 let loaded = self
                     .project_root()
-                    .is_some_and(|root| web::load_file(&parts.web, path, &root, &host::host().limits()));
+                    .is_some_and(|root| web::load_file(&web, path, &root, &host::host().limits()));
                 if !loaded {
                     self.show_failure(Failure::OutsideProject, self.asked_url());
                 }
@@ -722,7 +705,11 @@ impl BrowserView {
             return;
         }
         if self.ivars().failure.borrow().is_none() {
-            web::reload(&self.parts().web);
+            // A discarded tab loads its page again as it is built.
+            match self.live_web() {
+                Some(web) => web::reload(&web),
+                None => drop(self.web()),
+            }
             return;
         }
         let asked = self.ivars().asked.borrow().clone();
@@ -753,7 +740,7 @@ impl BrowserView {
             if let Some(address) = address::resolve(&field.stringValue().to_string(), engine) {
                 self.go(address);
                 if let Some(window) = self.window() {
-                    window.makeFirstResponder(Some(&self.parts().web));
+                    window.makeFirstResponder(Some(&*self.web()));
                 }
             }
             return true;
@@ -771,11 +758,10 @@ impl BrowserView {
 
     /// Runs the browser command `action` from the menu bar.
     pub(super) fn perform(&self, action: Sel) {
-        let web = &self.parts().web;
         if action == sel!(ideBrowserBack:) {
-            web::go_back(web);
+            web::go_back(&self.web());
         } else if action == sel!(ideBrowserForward:) {
-            web::go_forward(web);
+            web::go_forward(&self.web());
         } else if action == sel!(ideBrowserReload:) {
             self.reload_page();
         } else if action == sel!(ideBrowserFocusAddress:) {
@@ -784,10 +770,9 @@ impl BrowserView {
     }
 
     pub(super) fn validate(&self, action: Option<Sel>) -> bool {
-        let (back, forward) = self.ivars().parts.get().map_or((false, false), |parts| {
-            let state = web::state(&parts.web);
-            (state.back, state.forward)
-        });
+        let (back, forward) = self
+            .page_state()
+            .map_or((false, false), |state| (state.back, state.forward));
         match action {
             Some(action) if action == sel!(ideBrowserBack:) => back,
             Some(action) if action == sel!(ideBrowserForward:) => forward,
@@ -825,7 +810,7 @@ impl BrowserView {
         dialogs::fill_login(&window, &host, plain, move |user, password| {
             let Some(view) = view.load() else { return };
             let weak = Weak::from(&*view);
-            autofill::fill(&view.parts().web, &protocol, &page, &user, &password, move |filled| {
+            autofill::fill(&view.web(), &protocol, &page, &user, &password, move |filled| {
                 if filled == 0
                     && let Some(view) = weak.load()
                 {
@@ -898,7 +883,9 @@ impl BrowserView {
         let proceed =
             failure == Failure::Insecure && url.as_deref().is_some_and(|url| trust::can_accept(self.browser(), url));
         parts.failure.show(&failure, url.as_deref(), proceed);
-        parts.web.setHidden(true);
+        if let Some(web) = self.live_web() {
+            web.setHidden(true);
+        }
         if let Some(url) = url {
             *self.ivars().asked.borrow_mut() = Some(Address::of_url(&url));
         }
@@ -909,7 +896,9 @@ impl BrowserView {
     fn hide_failure(&self) {
         let parts = self.parts();
         parts.failure.hide();
-        parts.web.setHidden(false);
+        if let Some(web) = self.live_web() {
+            web.setHidden(false);
+        }
         *self.ivars().failure.borrow_mut() = None;
         self.refresh();
     }
@@ -917,7 +906,7 @@ impl BrowserView {
     /// Brings the controls and the tab title in line with the page.
     fn refresh(&self) {
         let Some(parts) = self.ivars().parts.get() else { return };
-        let state = web::state(&parts.web);
+        let Some(state) = self.page_state() else { return };
         let controls = &parts.controls;
         let url = self.current_url();
         if controls.field.currentEditor().is_none() {

@@ -1,5 +1,6 @@
 //! The history as a graph: commits of HEAD and its upstream with their full messages, and what a single commit
 //! changed.
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
 use std::path::Path;

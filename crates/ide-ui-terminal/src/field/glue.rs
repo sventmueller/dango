@@ -2,6 +2,7 @@
 //! stepping through the history, and handing the keyboard back and forth.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::path::PathBuf;
 
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadOnly};
@@ -27,6 +28,9 @@ pub(crate) struct FieldPart {
     sure: Cell<bool>,
     /// An `update` waits for the main thread's next turn.
     queued: Cell<bool>,
+    /// The branch last read for the shell's folder, and whether a read runs.
+    branch: RefCell<Option<(PathBuf, Option<String>)>>,
+    asking: Cell<bool>,
 }
 
 impl FieldPart {
@@ -38,6 +42,8 @@ impl FieldPart {
             suggestion: RefCell::new(None),
             sure: Cell::new(false),
             queued: Cell::new(false),
+            branch: RefCell::new(None),
+            asking: Cell::new(false),
         }
     }
 
@@ -160,11 +166,41 @@ impl FieldPart {
     }
 
     /// The chips above the field show the folder the shell reported and the branch of its repository.
+    /// The branch is the one last read for the folder, and is read again off the main thread, one read at a time.
     fn show_context(&self, view: &TerminalView) {
         let cwd = view.cwd();
-        let (folder, branch) = super::chips::texts(&cwd, &ide_core::home(), crate::git::branch(&cwd));
+        let known = self
+            .branch
+            .borrow()
+            .as_ref()
+            .filter(|(folder, _)| *folder == cwd)
+            .and_then(|(_, branch)| branch.clone());
+        let (folder, branch) = super::chips::texts(&cwd, &ide_core::home(), known);
         if let Some(field) = self.input() {
             field.show_context(&folder, branch.as_deref());
+        }
+        if self.asking.replace(true) {
+            return;
+        }
+        let id = view.id();
+        let asked = cwd.clone();
+        crate::git::branch_soon(&cwd, move |branch| {
+            if let Some(view) = crate::find(id) {
+                view.ivars().field.branch_read(&view, asked, branch);
+            }
+        });
+    }
+
+    /// The branch of `folder` came: the chips show it if it changed while the shell is still there.
+    fn branch_read(&self, view: &TerminalView, folder: PathBuf, branch: Option<String>) {
+        self.asking.set(false);
+        let read = Some((folder, branch));
+        if *self.branch.borrow() == read {
+            return;
+        }
+        *self.branch.borrow_mut() = read;
+        if self.shown() {
+            self.show_context(view);
         }
     }
 

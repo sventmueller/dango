@@ -252,7 +252,10 @@ impl WindowController {
                     });
                     count > 1 && front.is_some_and(|front| front != Retained::as_ptr(&tab.window()))
                 });
-            tab.window().setExcludedFromWindowsMenu(hidden);
+            // Each change has AppKit rebuild the Window menu's items, though a tab switch mostly changes two windows.
+            if tab.window().isExcludedFromWindowsMenu() != hidden {
+                tab.window().setExcludedFromWindowsMenu(hidden);
+            }
         }
     }
 

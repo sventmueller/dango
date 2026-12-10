@@ -61,6 +61,20 @@ pub(crate) fn status_text(status: Status) -> &'static str {
     }
 }
 
+/// The status as the word after a name or at the head of a second line, such as "läuft", lowercase as a verb there.
+pub(crate) fn status_word(status: Status) -> String {
+    lowercase_first(status_text(status))
+}
+
+/// `text` with its first letter lowercase.
+pub(crate) fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_lowercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 pub(crate) fn status_colour(status: Status) -> Retained<UIColor> {
     match status {
         Status::Running => UIColor::systemGreenColor(),

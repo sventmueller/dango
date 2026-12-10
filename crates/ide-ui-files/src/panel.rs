@@ -111,10 +111,7 @@ fn changed(
     if !follower.concerns_git(event) {
         return;
     }
-    let git = match event {
-        WatchEvent::Changed(changes) => changes.git_changed,
-        WatchEvent::Rescan(_) => true,
-    };
+    let git = git_may_have_changed(event);
     let root = root.to_path_buf();
     main_soon(move || {
         let host = crate::host::host();
@@ -123,6 +120,14 @@ fn changed(
         }
         host.changed(&root);
     });
+}
+
+/// Whether the repository may have changed with `event`: a rescan cannot tell.
+fn git_may_have_changed(event: &WatchEvent) -> bool {
+    match event {
+        WatchEvent::Changed(changes) => changes.git_changed,
+        WatchEvent::Rescan(_) => true,
+    }
 }
 
 /// Lets go of the file list of `workspace`, as when it closes or the workspace does, and with the last hold on its
@@ -198,4 +203,31 @@ fn page(mtm: MainThreadMarker, scroll: &Retained<objc2_app_kit::NSScrollView>, o
         },
     );
     page
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_project::{Changes, RescanReason};
+
+    use super::*;
+
+    #[test]
+    fn a_change_tells_whether_the_repository_changed() {
+        let mut changes = Changes::default();
+        changes.dirs.insert(PathBuf::from("/p/src"));
+        assert!(!git_may_have_changed(&WatchEvent::Changed(changes.clone())));
+        changes.git_changed = true;
+        assert!(git_may_have_changed(&WatchEvent::Changed(changes)));
+    }
+
+    #[test]
+    fn after_missed_events_the_repository_may_have_changed_too() {
+        for reason in [
+            RescanReason::Dropped,
+            RescanReason::Overflow,
+            RescanReason::Failed("gone".into()),
+        ] {
+            assert!(git_may_have_changed(&WatchEvent::Rescan(reason)));
+        }
+    }
 }

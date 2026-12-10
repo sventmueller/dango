@@ -670,6 +670,7 @@
 "Ablehnen" = "رفض";
 "Alle {} Zeilen zeigen" = "إظهار كل الأسطر ({})";
 "Andere Antwort …" = "رد آخر…";
+"Mehrere möglich" = "يمكن اختيار أكثر من إجابة";
 "Anfrage für {} zurückgezogen" = "تم سحب الطلب لـ {}";
 "Anmeldung nötig" = "يلزم تسجيل الدخول";
 "Anmeldung" = "تسجيل الدخول";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "لا يسلّم iCloud ردّ Mac: {}";
 "{} arbeiten" = "{} قيد العمل";
 "{} warten" = "{} في الانتظار";
+"Beantworten …" = "رد…";
+"Frage {} von {}" = "السؤال {} من {}";
+"Eigene Antwort auf die Frage" = "ردك الخاص على السؤال";
+"Eigene Antwort auf alle Fragen" = "ردك الخاص على كل الأسئلة";
+"Mit Begründung ablehnen" = "رفض مع ذكر السبب";
+"Wartet auf die Antwort zur Anfrage" = "في انتظار الرد على الطلب";

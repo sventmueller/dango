@@ -65,3 +65,43 @@ pub fn read_front_page(workspace: WorkspaceId, done: impl FnOnce(String) + 'stat
         None => done("no browser tab in front".to_string()),
     }
 }
+
+/// The WebContent processes of the browser tabs of every workspace that have a web view, each once.
+pub fn web_content_pids() -> Vec<i32> {
+    let mut pids: Vec<i32> = state()
+        .tabs
+        .tabs
+        .borrow()
+        .iter()
+        .filter_map(Weak::load)
+        .filter_map(|view| view.web_content_pid())
+        .collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// Has each browser tab of `workspace` look into its page as one out of view for long does, letting its web view go
+/// where it may.
+pub fn discard_now(workspace: WorkspaceId) {
+    for view in tabs_of(&state().tabs, workspace) {
+        view.discard_now();
+    }
+}
+
+/// Whether each browser tab of `workspace` let its web view go.
+pub fn discarded(workspace: WorkspaceId) -> Vec<bool> {
+    tabs_of(&state().tabs, workspace)
+        .iter()
+        .map(|view| view.is_discarded())
+        .collect()
+}
+
+/// Builds the web view of each browser tab of `workspace` that let it go, as asking it for something does.
+pub fn restore(workspace: WorkspaceId) {
+    for view in tabs_of(&state().tabs, workspace) {
+        if view.is_discarded() {
+            drop(view.web_view());
+        }
+    }
+}

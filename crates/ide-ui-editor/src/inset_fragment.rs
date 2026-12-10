@@ -33,32 +33,33 @@ define_class!(
         fn draw_at(&self, point: objc2_foundation::NSPoint, context: &CGContext) {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), drawAtPoint: point, inContext: context] };
-            if MainThreadMarker::new().is_some() {
-                guarded((), || {
-                    if let Some(editor) = self.ivars().editor.load() {
-                        super::insets::draw_fragment(&editor, self, point, context);
-                    }
-                });
-            }
+            guarded((), || {
+                if MainThreadMarker::new().is_some()
+                    && let Some(editor) = self.ivars().editor.load()
+                {
+                    super::insets::draw_fragment(&editor, self, point, context);
+                }
+            });
         }
 
         #[unsafe(method(renderingSurfaceBounds))]
         fn rendering_surface_bounds(&self) -> NSRect {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let bounds: NSRect = unsafe { msg_send![super(self), renderingSurfaceBounds] };
-            if MainThreadMarker::new().is_none() {
-                return bounds;
-            }
-            let extra = guarded(0.0, || {
-                self.ivars()
+            guarded(bounds, || {
+                if MainThreadMarker::new().is_none() {
+                    return bounds;
+                }
+                let extra = self
+                    .ivars()
                     .editor
                     .load()
-                    .map_or(0.0, |editor| super::insets::width_after_text(&editor, self))
-            });
-            NSRect::new(
-                bounds.origin,
-                objc2_foundation::NSSize::new(bounds.size.width + extra, bounds.size.height),
-            )
+                    .map_or(0.0, |editor| super::insets::width_after_text(&editor, self));
+                NSRect::new(
+                    bounds.origin,
+                    objc2_foundation::NSSize::new(bounds.size.width + extra, bounds.size.height),
+                )
+            })
         }
     }
 );

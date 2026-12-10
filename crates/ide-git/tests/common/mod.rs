@@ -1,4 +1,5 @@
 //! Temporary repositories for the tests, kept apart from the user's git configuration unless a test asks for it.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

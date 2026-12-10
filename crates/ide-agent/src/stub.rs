@@ -13,7 +13,6 @@ use serde_json::Value;
 
 /// A request the stub got.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Seen {
     /// The method, such as `POST`.
     pub method: String,
@@ -41,7 +40,6 @@ impl Seen {
 
 /// What the stub answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Answer {
     pub status: u16,
     /// The headers besides `connection: close`.

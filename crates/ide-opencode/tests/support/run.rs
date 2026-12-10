@@ -1,4 +1,5 @@
 //! A session against the stand-in server, with what it heard and what the client sent.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::path::PathBuf;
 use std::sync::Arc;

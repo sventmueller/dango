@@ -104,7 +104,7 @@ define_class!(
                 Listed::Loading(spinner) => Some(spinner.into()),
                 Listed::Nothing => None,
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -443,19 +443,25 @@ fn action(command: Command) -> Sel {
 /// Whether the click that is being handled adds to the selection, with Shift or Command, rather than opening a file.
 fn extends_selection(mtm: MainThreadMarker) -> bool {
     let event = NSApplication::sharedApplication(mtm).currentEvent();
-    event.is_some_and(|event| {
-        event
-            .modifierFlags()
-            .intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
-    })
+    event.is_some_and(|event| adds_to_selection(event.modifierFlags()))
+}
+
+/// Whether a click with `flags` held adds to the selection.
+fn adds_to_selection(flags: objc2_app_kit::NSEventModifierFlags) -> bool {
+    flags.intersects(objc2_app_kit::NSEventModifierFlags::Shift | objc2_app_kit::NSEventModifierFlags::Command)
 }
 
 /// Whether the click that is being handled opens a file in a pane: beside the one in front with Option, or in a pane
 /// the user chooses with Option and Shift (E145).
 fn pane_click(mtm: MainThreadMarker) -> Option<bool> {
-    use objc2_app_kit::NSEventModifierFlags as Flags;
     let event = NSApplication::sharedApplication(mtm).currentEvent()?;
-    let flags = event.modifierFlags() & (Flags::Option | Flags::Shift | Flags::Command | Flags::Control);
+    pane_choice(event.modifierFlags())
+}
+
+/// Whether a click with `flags` held opens a file in a pane, and whether the user chooses which.
+fn pane_choice(flags: objc2_app_kit::NSEventModifierFlags) -> Option<bool> {
+    use objc2_app_kit::NSEventModifierFlags as Flags;
+    let flags = flags & (Flags::Option | Flags::Shift | Flags::Command | Flags::Control);
     if flags == Flags::Option {
         Some(false)
     } else if flags == Flags::Option | Flags::Shift {
@@ -549,16 +555,19 @@ fn fill_row(cell: &NSTableCellView, path: &Path, ignored: bool, open: Option<boo
     } else {
         image.setImageAlignment(NSImageAlignment::AlignCenter);
     }
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    label.setStringValue(&ns(&name));
+    label.setStringValue(&ns(&row_name(path)));
     label.setTextColor(Some(&*if ignored {
         NSColor::tertiaryLabelColor()
     } else {
         NSColor::labelColor()
     }));
     cell.setToolTip(Some(&ns(&path.to_string_lossy())));
+}
+
+/// The name a row shows for `path`.
+fn row_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 /// The side of a row's icon at the default interface size.
@@ -615,6 +624,9 @@ impl WorkspacePart for FileTreeSource {
         self.ivars().folder.root()
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;

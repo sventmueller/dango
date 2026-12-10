@@ -670,6 +670,7 @@
 "Ablehnen" = "Запретить";
 "Alle {} Zeilen zeigen" = "Показать все строки ({})";
 "Andere Antwort …" = "Другой ответ…";
+"Mehrere möglich" = "Можно выбрать несколько";
 "Anfrage für {} zurückgezogen" = "Запрос на использование {} отозван";
 "Anmeldung nötig" = "Требуется вход";
 "Anmeldung" = "Вход";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud не выдаёт ответ Mac: {}";
 "{} arbeiten" = "Работают: {}";
 "{} warten" = "Ожидают: {}";
+"Beantworten …" = "Ответить…";
+"Frage {} von {}" = "Вопрос {} из {}";
+"Eigene Antwort auf die Frage" = "Свой ответ на вопрос";
+"Eigene Antwort auf alle Fragen" = "Свой ответ на все вопросы";
+"Mit Begründung ablehnen" = "Запретить с объяснением";
+"Wartet auf die Antwort zur Anfrage" = "Ожидает ответа на запрос";

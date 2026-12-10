@@ -58,10 +58,12 @@ define_class!(
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             let key = self.ivars().key;
             if !self.inLiveResize() {
-                main_soon(move || {
-                    if let Some(tab) = super::get(key) {
-                        tab.timeline().width_changed();
-                    }
+                guarded((), || {
+                    main_soon(move || {
+                        if let Some(tab) = super::get(key) {
+                            tab.timeline().width_changed();
+                        }
+                    });
                 });
             }
         }

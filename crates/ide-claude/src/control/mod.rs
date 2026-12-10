@@ -239,7 +239,6 @@ pub struct CommandInfo {
 /// A model the session can use.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ModelInfo {
     /// What `set_model` takes.
     pub value: String,

@@ -2,6 +2,7 @@
 //! answers effects the way a healthy repository and agent would, unless a test scripts otherwise or holds them.
 
 #![expect(dead_code, reason = "each test file uses its own part of the harness")]
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

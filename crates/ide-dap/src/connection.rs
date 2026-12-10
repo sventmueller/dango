@@ -1,5 +1,6 @@
 //! One connection to an adapter on the shared transport (`ide-rpc`): requests with deadlines, events, and the
 //! adapter's own requests to the client.
+#![deny(clippy::indexing_slicing)]
 
 use std::fs::File;
 use std::io::{self, Read, Write};

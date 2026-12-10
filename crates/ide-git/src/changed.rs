@@ -1,4 +1,5 @@
 //! The files a commit or a stash entry changed, as `git diff --name-status -z` lists them.
+#![deny(clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 
@@ -22,7 +23,7 @@ pub(crate) fn name_status(output: &[u8]) -> Vec<ChangedFile> {
     let mut fields = output.split(|&b| b == 0).filter(|f| !f.is_empty());
     let mut files = Vec::new();
     while let Some(status) = fields.next() {
-        let score = std::str::from_utf8(&status[1..])
+        let score = std::str::from_utf8(status.get(1..).unwrap_or_default())
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(0);

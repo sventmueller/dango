@@ -38,6 +38,10 @@ impl Runtime {
     }
 
     /// The way back to the app context for work that starts now.
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the Leitstand at startup, before any window opens"
+    )]
     pub(crate) fn back(&self) -> Back {
         self.back
             .get()

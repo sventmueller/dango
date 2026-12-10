@@ -2,31 +2,16 @@
 //! use (feature `orders`, phase 15 G5): a server of its own, never the shared one, no approvals, writes only in the
 //! project folder and the write roots, no network, and the user's MCP servers each switched off by name.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::Duration;
 
-use ide_process::{Kind, Supervisor};
+use ide_process::Supervisor;
 use serde_json::{Value, json};
 
 use crate::launch::{ApprovalPolicy, SandboxMode, toml_string};
 use crate::session::SessionError;
 
-/// How long `codex mcp list` may take.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The most of the output kept, far more than `codex mcp list --json` prints; the rest is read and dropped.
 const OUTPUT_LIMIT: u64 = 4 << 20;
-
-/// The first `limit` bytes of `stream` as text, empty when they are not UTF-8; the rest is read to its end, so the
-/// writer never blocks on a full pipe.
-fn read_capped(stream: &mut impl Read, limit: u64) -> String {
-    let mut bytes = Vec::new();
-    let _ = stream.by_ref().take(limit).read_to_end(&mut bytes);
-    let _ = std::io::copy(stream, &mut std::io::sink());
-    String::from_utf8(bytes).unwrap_or_default()
-}
 
 /// The features of Codex 0.167 (`codex features list`) that bring tools with sign-ins of their own or reach past the
 /// sandbox's network block, or subagents that show only as tool cards (E189, E191); off in an order session.
@@ -145,7 +130,8 @@ pub fn mcp_servers(
     program: &Path,
     env: &[(String, String)],
 ) -> Result<Vec<String>, SessionError> {
-    let output = run(supervisor, program, env, &["mcp", "list", "--json"], "codex mcp list")?;
+    let args = ["mcp", "list", "--json"];
+    let output = ide_agent_core::version::run_capped(supervisor, program, env, &args, "codex mcp list", OUTPUT_LIMIT)?;
     let listed: serde_json::Value =
         serde_json::from_str(&output).map_err(|e| SessionError::Start(format!("codex mcp list: {e}")))?;
     let servers = listed
@@ -234,54 +220,10 @@ fn key_path(key: &str) -> Vec<String> {
     parts
 }
 
-/// The standard output of `program args` with the environment `env`, ended after the probe's time limit.
-fn run(
-    supervisor: &Supervisor,
-    program: &Path,
-    env: &[(String, String)],
-    args: &[&str],
-    label: &str,
-) -> Result<String, SessionError> {
-    if !program.is_file() {
-        return Err(SessionError::NotFound(program.to_path_buf()));
-    }
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .env_clear()
-        .envs(env.iter().map(|(k, v)| (k, v)))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let spawned = supervisor
-        .spawn(command, Kind::Agent, label)
-        .map_err(|e| SessionError::Start(e.to_string()))?;
-    let Some(mut stdout) = spawned.stdout else {
-        supervisor.stop(spawned.id, Duration::ZERO);
-        return Err(SessionError::Start("the pipes are missing".into()));
-    };
-    let output = std::thread::scope(|scope| {
-        let reader = scope.spawn(move || read_capped(&mut stdout, OUTPUT_LIMIT));
-        if supervisor.wait(spawned.id, PROBE_TIMEOUT).is_none() {
-            supervisor.stop(spawned.id, Duration::ZERO);
-        }
-        reader.join().unwrap_or_default()
-    });
-    Ok(output)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::launch::Launch;
-
-    #[test]
-    fn a_probe_keeps_only_the_start_of_its_output() {
-        let mut long = std::io::Cursor::new(format!("codex-cli 0.167.0\n{}", "x".repeat(100)).into_bytes());
-        assert_eq!(read_capped(&mut long, 18), "codex-cli 0.167.0\n");
-        assert_eq!(long.position(), 118, "the rest is drained");
-        assert_eq!(read_capped(&mut std::io::Cursor::new(vec![0xff, b'1']), 16), "");
-    }
 
     #[test]
     fn an_order_session_has_a_server_of_its_own_with_no_approvals_tools_or_network() {

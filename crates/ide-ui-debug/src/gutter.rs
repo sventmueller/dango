@@ -61,8 +61,7 @@ fn entry(panel: &DebugPanel, title: &str, what: What, path: &Path, line: usize, 
         sel!(ideDebugEditBreakpoint:)
     };
     let entry = item(panel.mtm(), title, Some(action), "");
-    let target = format!("{}{SEPARATOR}{line}{SEPARATOR}{}", what.name(), path.display());
-    let target: Retained<AnyObject> = ns(&target).into();
+    let target: Retained<AnyObject> = ns(&target_text(what, path, line)).into();
     // SAFETY: The represented object is a string, which the item keeps.
     unsafe { entry.setRepresentedObject(Some(&target)) };
     set_target(&entry, panel);
@@ -74,6 +73,16 @@ fn entry(panel: &DebugPanel, title: &str, what: What, path: &Path, line: usize, 
 pub(crate) fn menu_target(sender: Option<&AnyObject>) -> Option<(What, PathBuf, usize)> {
     let item = sender?.downcast_ref::<NSMenuItem>()?;
     let text = item.representedObject()?.downcast::<NSString>().ok()?.to_string();
+    parse_target(&text)
+}
+
+/// What a menu item carries of what it does to the breakpoint at `line` of `path`.
+fn target_text(what: What, path: &Path, line: usize) -> String {
+    format!("{}{SEPARATOR}{line}{SEPARATOR}{}", what.name(), path.display())
+}
+
+/// What `text`, made by `target_text`, says a menu item acts on.
+fn parse_target(text: &str) -> Option<(What, PathBuf, usize)> {
     let mut parts = text.splitn(3, SEPARATOR);
     let what = parts.next()?;
     let what = What::ALL.into_iter().find(|w| w.name() == what)?;
@@ -81,13 +90,19 @@ pub(crate) fn menu_target(sender: Option<&AnyObject>) -> Option<(What, PathBuf, 
     Some((what, PathBuf::from(parts.next()?), line))
 }
 
+/// Whether the breakpoint menu offers conditions, hit counts and log messages: all of them without a running
+/// session, else what its adapter takes.
+fn offers(model: &super::model::Model) -> (bool, bool, bool) {
+    let caps = model.current().filter(|s| !s.is_over()).map(|s| s.caps.clone());
+    let can = |flag: fn(&super::model::session::Caps) -> bool| caps.as_ref().is_none_or(flag);
+    (can(|c| c.conditions), can(|c| c.hit_conditions), can(|c| c.log_points))
+}
+
 /// The menu items for the breakpoint at `line` of `path`, or for setting one there; greyed out what the running
 /// session's adapter cannot do.
 pub(crate) fn breakpoint_items(panel: &DebugPanel, path: &Path, line: usize) -> Vec<Retained<NSMenuItem>> {
     let model = panel.read();
-    let caps = model.current().filter(|s| !s.is_over()).map(|s| s.caps.clone());
-    let can = |flag: fn(&super::model::session::Caps) -> bool| caps.as_ref().is_none_or(flag);
-    let (conditions, hits, logs) = (can(|c| c.conditions), can(|c| c.hit_conditions), can(|c| c.log_points));
+    let (conditions, hits, logs) = offers(&model);
     let Some(breakpoint) = model.breakpoints.at(path, line).cloned() else {
         drop(model);
         return vec![
@@ -362,6 +377,62 @@ mod tests {
             words(None, true, 9).as_deref(),
             Some("Programm hier angehalten, Zeile 10")
         );
+    }
+
+    #[test]
+    fn a_menu_item_reads_back_what_it_does_where() {
+        for what in What::ALL {
+            let text = target_text(what, Path::new("/p/src/main.rs"), 41);
+            assert_eq!(parse_target(&text), Some((what, PathBuf::from("/p/src/main.rs"), 41)));
+        }
+    }
+
+    #[test]
+    fn a_path_with_the_separator_or_spaces_in_it_survives_the_menu_item() {
+        let path = PathBuf::from(format!("/p/odd{SEPARATOR}name with space.rs"));
+        let text = target_text(What::Condition, &path, 0);
+        assert_eq!(parse_target(&text), Some((What::Condition, path, 0)));
+    }
+
+    #[test]
+    fn a_menu_item_with_an_unknown_action_or_a_broken_line_acts_on_nothing() {
+        let broken = [
+            String::new(),
+            format!("erase{SEPARATOR}3{SEPARATOR}/p/a.rs"),
+            format!("switch{SEPARATOR}-1{SEPARATOR}/p/a.rs"),
+            format!("switch{SEPARATOR}three{SEPARATOR}/p/a.rs"),
+            format!("switch{SEPARATOR}3"),
+            "switch".to_string(),
+        ];
+        for text in broken {
+            assert_eq!(parse_target(&text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn without_a_running_session_the_menu_offers_everything() {
+        let mut model = crate::model::Model::new(ide_dap::kept::Debugging::default());
+        assert_eq!(offers(&model), (true, true, true));
+        let mut over = crate::model::session::Session::new(1, "app", crate::model::session::Origin::Launched);
+        over.phase = crate::model::session::Phase::Ended {
+            code: Some(0),
+            problem: None,
+        };
+        model.sessions.push(over);
+        assert_eq!(offers(&model), (true, true, true));
+    }
+
+    #[test]
+    fn a_running_session_offers_only_what_its_adapter_takes() {
+        let mut model = crate::model::Model::new(ide_dap::kept::Debugging::default());
+        let mut running = crate::model::session::Session::new(1, "app", crate::model::session::Origin::Launched);
+        running.phase = crate::model::session::Phase::Running;
+        running.caps.hit_conditions = true;
+        model.sessions.push(running);
+        assert_eq!(offers(&model), (false, true, false));
+        model.sessions[0].caps.conditions = true;
+        model.sessions[0].caps.log_points = true;
+        assert_eq!(offers(&model), (true, true, true));
     }
 
     #[test]

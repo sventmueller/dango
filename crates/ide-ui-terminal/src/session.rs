@@ -123,6 +123,10 @@ impl Process {
             Ok(session) => {
                 session.focus(ivars.state.focused.get());
                 session.set_graphics_loader(self.graphics_loader(view));
+                if let Some(budget) = crate::host().image_budget() {
+                    session.set_image_budget(&budget);
+                }
+                session.set_images_visible(crate::metal::Metal::in_front(view));
                 *self.session.borrow_mut() = Some(session);
                 ivars.grid.layout(view);
                 if ivars.metal.has_renderer() {

@@ -2,7 +2,12 @@
 //! schema Codex 0.172 generates.
 
 #![expect(dead_code, reason = "each test file uses a part of the helpers")]
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::path::PathBuf;
 use std::sync::Arc;

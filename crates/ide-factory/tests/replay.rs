@@ -2,6 +2,7 @@
 //! running order and a fresh replay of the very log it wrote agree; when a write fails, the order goes back to what
 //! its log says, and what earlier steps began goes on. Usage reports count against what the log kept, so a resumed
 //! thread is not counted twice.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod support;
 

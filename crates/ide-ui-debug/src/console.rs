@@ -11,7 +11,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView,
+    NSAccessibility, NSBox, NSColor, NSScrollView, NSStackView, NSTextField, NSTextStorage, NSTextView,
     NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSAttributedString, NSDictionary, NSRange, NSSize, NSString};
@@ -36,6 +36,7 @@ pub(crate) struct ConsoleTab {
     shown: RefCell<Shown>,
     text: Retained<NSTextView>,
     input: Retained<NSTextField>,
+    input_frame: Retained<NSBox>,
     finished: Retained<NSTextField>,
     /// How far ↑ went back through what was asked.
     back: Cell<Option<usize>>,
@@ -63,7 +64,7 @@ impl ConsoleTab {
 
     fn build(panel: &DebugPanel, controller: &Workspace, title: &str, model: Console) -> Rc<ConsoleTab> {
         let mtm = controller.mtm();
-        let (root, text, input, finished) = views(mtm, panel);
+        let (root, text, (input, input_frame), finished) = views(mtm, panel);
         let tab = controller.add_tab(TabKind::Console, None, &tf("Debug-Konsole: {}", &[title]), root);
         input.setTag(tab.map_or(-1, TabId::tag));
         let console = Rc::new(ConsoleTab {
@@ -74,6 +75,7 @@ impl ConsoleTab {
             shown: RefCell::default(),
             text,
             input,
+            input_frame,
             finished,
             back: Cell::new(None),
             due: Cell::new(false),
@@ -145,13 +147,7 @@ impl ConsoleTab {
 
     /// Puts what was asked one step further back (↑) or forward (↓) into the field.
     pub(crate) fn step_history(&self, older: bool) {
-        let back = match (self.back.get(), older) {
-            (None, true) => Some(0),
-            (None, false) => None,
-            (Some(back), true) => Some(back + 1),
-            (Some(0), false) => None,
-            (Some(back), false) => Some(back - 1),
-        };
+        let back = history_step(self.back.get(), older);
         let text = match back {
             Some(back) => match self.model.borrow().asked(back) {
                 Some(text) => text.to_string(),
@@ -174,7 +170,7 @@ impl ConsoleTab {
         with_editing(&storage, || self.shown.borrow_mut().update(&storage, &model));
         let end = storage.length();
         self.text.scrollRangeToVisible(NSRange::new(end, 0));
-        self.input.setHidden(model.finished);
+        self.input_frame.setHidden(model.finished);
         self.finished.setHidden(!model.finished);
         self.text.setAccessibilityLabel(Some(&ns(&if model.finished {
             tf("Debug-Konsole: {}, beendet", &[&self.title.borrow()])
@@ -197,11 +193,7 @@ impl Shown {
     /// console loses lines only at the front, and output continues only its last line.
     fn update(&mut self, storage: &NSTextStorage, console: &Console) {
         let lines = console.lines();
-        let kept = console
-            .dropped()
-            .checked_sub(self.dropped)
-            .and_then(|gone| self.lengths.len().checked_sub(gone))
-            .filter(|kept| (1..=lines.len()).contains(kept));
+        let kept = still_drawn(self.lengths.len(), self.dropped, console.dropped(), lines.len());
         self.dropped = console.dropped();
         let Some(kept) = kept else {
             storage.setAttributedString(&NSAttributedString::new());
@@ -220,18 +212,43 @@ impl Shown {
 
     fn append(&mut self, storage: &NSTextStorage, lines: &[ConsoleLine]) {
         for line in lines {
-            let mut text = match line.kind {
-                ConsoleKind::Input => format!("› {}", line.text),
-                _ => line.text.clone(),
-            };
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
-            let drawn = styled(&text, line.kind);
+            let drawn = styled(&line_text(line), line.kind);
             self.lengths.push_back(drawn.length());
             storage.appendAttributedString(&drawn);
         }
     }
+}
+
+/// How far back in what was asked ↑ (`older`) or ↓ goes from `back`, `None` being the empty field below the newest.
+fn history_step(back: Option<usize>, older: bool) -> Option<usize> {
+    match (back, older) {
+        (None, true) => Some(0),
+        (None, false) => None,
+        (Some(back), true) => Some(back + 1),
+        (Some(0), false) => None,
+        (Some(back), false) => Some(back - 1),
+    }
+}
+
+/// How many of the `drawn` lines, drawn when the console had dropped `dropped_then` lines, are still among its
+/// `lines` now that it dropped `dropped_now`; `None` when it must be drawn anew.
+fn still_drawn(drawn: usize, dropped_then: usize, dropped_now: usize, lines: usize) -> Option<usize> {
+    dropped_now
+        .checked_sub(dropped_then)
+        .and_then(|gone| drawn.checked_sub(gone))
+        .filter(|kept| (1..=lines).contains(kept))
+}
+
+/// The text the history shows for `line`, ending in a line break.
+fn line_text(line: &ConsoleLine) -> String {
+    let mut text = match line.kind {
+        ConsoleKind::Input => format!("› {}", line.text),
+        _ => line.text.clone(),
+    };
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text
 }
 
 /// A line of the console in the colour of its kind.
@@ -254,15 +271,13 @@ fn styled(text: &str, kind: ConsoleKind) -> Retained<NSAttributedString> {
 }
 
 /// The console's views: the history, the field below it, and the note that takes the field's place once it is over.
+/// The field for an expression and the box it is drawn in.
+type Input = (Retained<NSTextField>, Retained<NSBox>);
+
 fn views(
     mtm: MainThreadMarker,
     panel: &DebugPanel,
-) -> (
-    Retained<NSView>,
-    Retained<NSTextView>,
-    Retained<NSTextField>,
-    Retained<NSTextField>,
-) {
+) -> (Retained<NSView>, Retained<NSTextView>, Input, Retained<NSTextField>) {
     let frame = ide_ui_common::style::START_FRAME;
     let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(mtm), frame);
     scroll.setHasVerticalScroller(true);
@@ -294,13 +309,14 @@ fn views(
         right: 0.0,
     });
     stack.addArrangedSubview(&scroll);
-    for below in [&input, &finished] {
+    let input_frame = ide_ui_common::util::framed_field(&input, 5.0);
+    for below in [&*input_frame as &NSView, &finished] {
         stack.addArrangedSubview(below);
         pin_sides(below, &stack, 8.0);
     }
     pin_sides(&scroll, &stack, 0.0);
     scroll.setContentHuggingPriority_forOrientation(1.0, objc2_app_kit::NSLayoutConstraintOrientation::Vertical);
-    (stack.into_super(), text, input, finished)
+    (stack.into_super(), text, (input, input_frame), finished)
 }
 
 impl DebugPanel {
@@ -367,5 +383,61 @@ impl DebugPanel {
             }
             None => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn up_walks_back_through_what_was_asked_and_down_returns_to_the_empty_field() {
+        let mut back = None;
+        let mut seen = Vec::new();
+        for older in [true, true, true, false, false, false, false] {
+            back = history_step(back, older);
+            seen.push(back);
+        }
+        assert_eq!(seen, [Some(0), Some(1), Some(2), Some(1), Some(0), None, None]);
+    }
+
+    #[test]
+    fn down_from_the_empty_field_stays_there() {
+        assert_eq!(history_step(None, false), None);
+        assert_eq!(history_step(Some(0), false), None);
+    }
+
+    #[test]
+    fn a_console_that_dropped_nothing_redraws_only_its_last_line() {
+        assert_eq!(still_drawn(3, 0, 0, 3), Some(3));
+        assert_eq!(still_drawn(3, 0, 0, 5), Some(3));
+    }
+
+    #[test]
+    fn lines_the_console_dropped_at_the_front_leave_the_drawing_too() {
+        assert_eq!(still_drawn(5, 2, 4, 6), Some(3));
+        assert_eq!(still_drawn(5, 0, 4, 2), Some(1));
+    }
+
+    #[test]
+    fn a_console_drawn_anew_when_nothing_drawn_is_left() {
+        assert_eq!(still_drawn(0, 0, 0, 2), None);
+        assert_eq!(still_drawn(3, 0, 3, 4), None);
+        assert_eq!(still_drawn(3, 0, 5, 4), None);
+        assert_eq!(still_drawn(3, 4, 2, 4), None);
+        assert_eq!(still_drawn(3, 0, 0, 2), None);
+    }
+
+    #[test]
+    fn what_the_user_asked_is_marked_and_every_line_ends_in_a_break() {
+        let line = |kind, text: &str| ConsoleLine {
+            kind,
+            text: text.into(),
+        };
+        assert_eq!(line_text(&line(ConsoleKind::Input, "x + 1")), "› x + 1\n");
+        assert_eq!(line_text(&line(ConsoleKind::Result, "2")), "2\n");
+        assert_eq!(line_text(&line(ConsoleKind::Output, "done\n")), "done\n");
+        assert_eq!(line_text(&line(ConsoleKind::Error, "")), "\n");
+        assert_eq!(line_text(&line(ConsoleKind::Note, "a\nb")), "a\nb\n");
     }
 }

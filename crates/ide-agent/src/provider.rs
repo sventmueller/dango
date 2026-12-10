@@ -129,7 +129,6 @@ impl ProviderKind {
 
 /// One place the agent sends requests to: a service at its address, or an endpoint the user added.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Endpoint {
     /// Names it in settings and in the keychain: the kind's id for a service, a name of the user's for an added one.
     pub id: String,

@@ -222,7 +222,7 @@ define_class!(
                 let id = model.order.get(usize::try_from(index).ok()?)?;
                 Some(self.ivars().items.item(self.mtm(), id))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]

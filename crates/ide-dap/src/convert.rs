@@ -1,5 +1,6 @@
 //! The bodies of responses and events turned into the crate's types; what is missing or of the wrong type is left
 //! out instead of failing the whole answer, since adapters differ in what they fill in.
+#![deny(clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 

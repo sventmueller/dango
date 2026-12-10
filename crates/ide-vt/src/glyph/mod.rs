@@ -52,7 +52,6 @@ pub enum Foreground {
 }
 
 /// How a glyph's coordinates map onto its span (§8.5, §8.9.3).
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Frame {
     /// A font outline in units per em, y up from the baseline.
@@ -76,7 +75,6 @@ pub enum Frame {
 }
 
 /// A size mode (§8.5.3).
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
     Height,
@@ -88,7 +86,6 @@ pub enum Size {
 
 /// Where an extent sits on one axis (§8.5.4): `Start` is the left and, for a font outline, the bottom; for a
 /// viewBox the top.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
     Start,
@@ -98,7 +95,6 @@ pub enum Align {
 }
 
 /// One step of a path.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Op {
     Move([f32; 2]),
@@ -109,7 +105,6 @@ pub enum Op {
 }
 
 /// A path drawn one way, with one paint.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layer {
     pub kind: Kind,
@@ -120,7 +115,6 @@ pub struct Layer {
 }
 
 /// What a layer does with its path.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Fill {
@@ -140,7 +134,6 @@ pub enum Kind {
 }
 
 /// A stroke's ends.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cap {
     Butt,
@@ -149,7 +142,6 @@ pub enum Cap {
 }
 
 /// A stroke's corners.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Join {
     Miter,
@@ -167,7 +159,6 @@ pub enum Color {
 }
 
 /// What a layer is painted with.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Paint {
     Solid(Color),
@@ -185,7 +176,6 @@ pub enum Paint {
 }
 
 /// The stops of a gradient and how it continues past them.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gradient {
     pub stops: Vec<(f32, Color)>,
@@ -195,7 +185,6 @@ pub struct Gradient {
 }
 
 /// How a gradient goes on past its ends.
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Spread {
     Pad,
@@ -207,7 +196,6 @@ pub enum Spread {
 pub const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 /// Why a registration was refused, as the protocol names it (§6.2).
-#[expect(missing_docs, reason = "named as the protocol's text names them")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     OutOfNamespace,

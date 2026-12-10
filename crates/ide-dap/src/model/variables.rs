@@ -5,7 +5,6 @@ use std::collections::HashMap;
 
 /// A scope, a variable or the value of a watch expression, with its children once the adapter sent them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Node {
     pub name: String,
     /// Its name among its siblings, made unique: lldb names two shadowed variables of one line alike.
@@ -60,7 +59,6 @@ impl Node {
 
 /// A watch expression and what it came to in the selected frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Watch {
     pub expression: String,
     /// Its value, or the adapter's error, once evaluated; `None` while nothing is paused.

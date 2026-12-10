@@ -20,7 +20,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint};
 use super::model::{Key, PanelState as State, Tab};
 use super::ui::Ui;
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::util::guarded;
 
 pub(crate) struct PanelIvars {
     id: u64,
@@ -74,7 +74,7 @@ define_class!(
                 let key = self.with_children(item, |children| children.get(index).copied())?;
                 Some(self.item_for(&key))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -98,7 +98,9 @@ define_class!(
 
         #[unsafe(method(outlineView:heightOfRowByItem:))]
         fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(super::rows::height(None), || super::rows::height(super::rows::key_of(item).as_ref()))
+            guarded(super::rows::JOB_HEIGHT, || {
+                super::rows::height(super::rows::key_of(item).as_ref())
+            })
         }
 
         #[unsafe(method(outlineViewItemDidCollapse:))]
@@ -318,6 +320,10 @@ impl CiPanel {
         self.ivars().shared.upgrade()
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     pub(crate) fn ui(&self) -> &Ui {
         self.ivars().ui.get().expect("the panel builds its views in `new`")
     }

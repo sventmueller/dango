@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use ide_core::LockIgnoringPoison;
 use ide_dap::{EvaluateContext, FrameId, Session, SourceBreakpoint, ThreadId, VariablesRef};
 use objc2::DefinedClass;
 use splat_i18n::tf;
@@ -27,8 +28,15 @@ pub(crate) struct Link {
 
 /// The session `id` is beneath, or `id` itself when it is beneath none.
 fn top_of(links: &Links, id: u64) -> u64 {
+    top_by(id, |id| {
+        links.sessions.iter().find(|l| l.id == id).and_then(|l| l.parent)
+    })
+}
+
+/// The session `id` is beneath, following `parent_of` up.
+fn top_by(id: u64, parent_of: impl Fn(u64) -> Option<u64>) -> u64 {
     let mut top = id;
-    while let Some(parent) = links.sessions.iter().find(|l| l.id == top).and_then(|l| l.parent) {
+    while let Some(parent) = parent_of(top) {
         top = parent;
     }
     top
@@ -129,8 +137,24 @@ impl DebugPanel {
             return;
         }
         let kept = self.read().kept();
-        if let Err(error) = ide_dap::kept::save(self.root(), &kept) {
-            ide_ui_common::diag::report("saving breakpoints", error);
+        let root = self.root().to_path_buf();
+        let save = move || {
+            if let Err(error) = ide_dap::kept::save(&root, &kept) {
+                ide_ui_common::diag::report("saving breakpoints", error);
+            }
+        };
+        // The disk lane keeps the order of the saves, and a quit waits for what it holds.
+        let job = std::sync::Arc::new(std::sync::Mutex::new(Some(save)));
+        let queued = job.clone();
+        let sent = ide_core::lane::DISK.try_run(move || {
+            if let Some(save) = queued.lock_ignoring_poison().take() {
+                save();
+            }
+        });
+        if sent.is_err()
+            && let Some(save) = job.lock_ignoring_poison().take()
+        {
+            save();
         }
     }
 
@@ -458,5 +482,28 @@ impl DebugPanel {
         if let Some(cancel) = self.ivars().links.borrow_mut().cancel.take() {
             cancel.cancel();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parents(links: &[(u64, u64)]) -> impl Fn(u64) -> Option<u64> + '_ {
+        |id| links.iter().find(|(child, _)| *child == id).map(|(_, parent)| *parent)
+    }
+
+    #[test]
+    fn a_session_beneath_none_is_its_own_top() {
+        assert_eq!(top_by(4, parents(&[])), 4);
+        assert_eq!(top_by(4, parents(&[(5, 4)])), 4);
+    }
+
+    #[test]
+    fn a_child_session_of_a_child_session_finds_the_one_the_user_started() {
+        let links = [(3, 2), (2, 1), (9, 8)];
+        assert_eq!(top_by(3, parents(&links)), 1);
+        assert_eq!(top_by(2, parents(&links)), 1);
+        assert_eq!(top_by(9, parents(&links)), 8);
     }
 }

@@ -670,6 +670,7 @@
 "Ablehnen" = "Refuser";
 "Alle {} Zeilen zeigen" = "Afficher les {} lignes";
 "Andere Antwort …" = "Autre réponse…";
+"Mehrere möglich" = "Plusieurs choix possibles";
 "Anfrage für {} zurückgezogen" = "Demande pour {} retirée";
 "Anmeldung nötig" = "Connexion requise";
 "Anmeldung" = "Connexion";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne transmet pas la réponse du Mac : {}";
 "{} arbeiten" = "{} au travail";
 "{} warten" = "{} en attente";
+"Beantworten …" = "Répondre…";
+"Frage {} von {}" = "Question {} sur {}";
+"Eigene Antwort auf die Frage" = "Votre propre réponse à la question";
+"Eigene Antwort auf alle Fragen" = "Votre propre réponse à toutes les questions";
+"Mit Begründung ablehnen" = "Refuser en donnant une raison";
+"Wartet auf die Antwort zur Anfrage" = "En attente d’une réponse à la demande";

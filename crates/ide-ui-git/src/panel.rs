@@ -26,7 +26,7 @@ use super::stashes::Stashes;
 use super::ui::Ui;
 use ide_ui_common::panel::{RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::util::guarded;
 use ide_ui_common::workspace_host::{AsWorkspace, Trust, Workspace};
 
 pub(crate) struct PanelIvars {
@@ -102,7 +102,7 @@ define_class!(
                 let key = children.get(usize::try_from(index).ok()?)?;
                 Some(self.item_for(key))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -171,7 +171,7 @@ define_class!(
     unsafe impl NSTextViewDelegate for GitPanel {
         #[unsafe(method_id(undoManagerForTextView:))]
         fn undo_manager_for(&self, _view: &NSTextView) -> Option<Retained<NSUndoManager>> {
-            Some(self.composer().undo())
+            guarded(None, || Some(self.composer().undo()))
         }
     }
 

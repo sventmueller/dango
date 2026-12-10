@@ -5,7 +5,7 @@
 use ide_core::explain::Explained;
 use ide_ui_common::{
     workbench::Inspector,
-    workspace_host::{Notices, Tabs},
+    workspace_host::{Notices, Tabs, Workspace},
 };
 use std::time::Duration;
 
@@ -294,6 +294,9 @@ impl DebugPanel {
             }
             return;
         }
+        let Some(controller) = self.controller() else {
+            return;
+        };
         let cancel = ide_lsp::Cancel::new();
         {
             let mut links = self.ivars().links.borrow_mut();
@@ -301,12 +304,10 @@ impl DebugPanel {
             links.starts += 1;
             links.cancel = Some(cancel.clone());
         }
-        let console = self.console_for_start(&name);
+        let console = self.console_for_start(&controller, &name);
         console.push(ConsoleKind::Note, &tf("„{}“ startet …", &[&name]));
         self.model().started(Shown::new(PENDING, name.clone(), origin));
-        if let Some(controller) = self.controller() {
-            controller.show_inspector(true);
-        }
+        controller.show_inspector(true);
         let (panel, setup) = (self.id(), self.setup());
         let started = ide_ui_common::util::spawn("debug-start", move || {
             let mut line = |text: &str| {
@@ -375,7 +376,7 @@ impl DebugPanel {
     }
 
     /// The console a new session writes to: a finished one is used again, else a new tab opens.
-    fn console_for_start(&self, name: &str) -> std::rc::Rc<ConsoleTab> {
+    fn console_for_start(&self, controller: &Workspace, name: &str) -> std::rc::Rc<ConsoleTab> {
         let reused = self
             .ivars()
             .links
@@ -384,13 +385,12 @@ impl DebugPanel {
             .iter()
             .find(|c| c.is_finished() && c.session.get().is_none())
             .cloned();
-        let controller = self.controller().expect("a panel that starts a session has its window");
         if let Some(console) = reused {
-            console.start_over(&controller, name);
+            console.start_over(controller, name);
             return console;
         }
         let front = controller.selected_tab();
-        let console = ConsoleTab::open(self, &controller, 0, name);
+        let console = ConsoleTab::open(self, controller, 0, name);
         console.session.set(None);
         if let Some(front) = front {
             controller.select_tab_by_id(front);

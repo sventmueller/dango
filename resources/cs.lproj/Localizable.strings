@@ -670,6 +670,7 @@
 "Ablehnen" = "Zamítnout";
 "Alle {} Zeilen zeigen" = "Zobrazit všechny řádky ({})";
 "Andere Antwort …" = "Jiná odpověď…";
+"Mehrere möglich" = "Lze vybrat více";
 "Anfrage für {} zurückgezogen" = "Žádost pro {} byla stažena";
 "Anmeldung nötig" = "Je nutné přihlášení";
 "Anmeldung" = "Přihlášení";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nevydá odpověď Macu: {}";
 "{} arbeiten" = "{} pracuje";
 "{} warten" = "{} čeká";
+"Beantworten …" = "Odpovědět…";
+"Frage {} von {}" = "Otázka {} z {}";
+"Eigene Antwort auf die Frage" = "Vlastní odpověď na otázku";
+"Eigene Antwort auf alle Fragen" = "Vlastní odpověď na všechny otázky";
+"Mit Begründung ablehnen" = "Zamítnout s odůvodněním";
+"Wartet auf die Antwort zur Anfrage" = "Čeká na odpověď na požadavek";

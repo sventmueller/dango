@@ -15,7 +15,6 @@ use crate::workspace_host::{AsWorkspace, TabId, TabKind, WindowId, Workspace, Wo
 
 /// What the panel beside the activity bar shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Panel {
     /// The folder windows that share one place on screen (E202).
     Workspaces,
@@ -173,6 +172,10 @@ pub fn install(host: &'static (dyn WorkbenchHost + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 fn host() -> &'static (dyn WorkbenchHost + Sync) {
     *HOST
         .get()

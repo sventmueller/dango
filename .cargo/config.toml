@@ -3,3 +3,6 @@ xtask = "run --quiet --package xtask --"
 
 [env]
 MACOSX_DEPLOYMENT_TARGET = "14.0"
+# rusqlite's bundled SQLite without the extensions it compiles in by default: the command history and Codex's log use
+# no full-text search, R-tree, dbstat table, STAT4 statistics or soundex, which are about 0.5 MB of code per processor.
+LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_FTS5 -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_STAT4 -USQLITE_SOUNDEX"

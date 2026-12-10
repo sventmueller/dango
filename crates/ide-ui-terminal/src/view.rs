@@ -169,13 +169,13 @@ define_class!(
 
         #[unsafe(method(wantsUpdateLayer))]
         fn wants_update_layer(&self) -> bool {
-            self.ivars().metal.supported() && !self.ivars().state.picturing.get()
+            guarded(false, || self.ivars().metal.supported()) && !self.ivars().state.picturing.get()
         }
 
         #[unsafe(method(cacheDisplayInRect:toBitmapImageRep:))]
         fn cache_display(&self, rect: NSRect, bitmap: &NSBitmapImageRep) {
             guarded((), || self.ivars().screen.catch_up(self));
-            let _picturing = FlagGuard::raise(&self.ivars().state.picturing);
+            let _picturing = guarded(None, || Some(FlagGuard::raise(&self.ivars().state.picturing)));
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let () = unsafe { msg_send![super(self), cacheDisplayInRect: rect, toBitmapImageRep: bitmap] };
         }

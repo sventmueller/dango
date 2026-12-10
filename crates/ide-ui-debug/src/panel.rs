@@ -22,7 +22,7 @@ use super::ui::Ui;
 use ide_ui_common::panel::{KeptCells, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::ui_size;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::util::guarded;
 use ide_ui_common::{
     workbench::{Inspector, Panels},
     workspace_host::Workspace,
@@ -79,7 +79,7 @@ define_class!(
                 let key = children.get(usize::try_from(index).ok()?)?;
                 Some(self.item_for(key))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -130,7 +130,7 @@ define_class!(
 
         #[unsafe(method(outlineView:heightOfRowByItem:))]
         fn row_height(&self, _view: &NSOutlineView, item: &AnyObject) -> f64 {
-            guarded(ui_size::scaled(24.0), || {
+            guarded(24.0, || {
                 let key = row_key(item);
                 ui_size::scaled(if matches!(key, Some(RowKey::Panel(Key::Empty(_)) | RowKey::Inspector(Row::Empty(_)))) {
                     super::ui::NOTE_HEIGHT
@@ -310,6 +310,10 @@ impl DebugPanel {
         &self.ivars().root
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     pub(crate) fn ui(&self) -> &Ui {
         self.ivars().ui.get().expect("the panel builds its views in `new`")
     }

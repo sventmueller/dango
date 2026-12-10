@@ -133,7 +133,6 @@ struct Tree {
 
 /// A run with its jobs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct RunRow {
     pub run: Run,
     /// Its jobs, if they were read.
@@ -179,7 +178,6 @@ pub enum Loaded {
 
 /// The runs of HEAD on its service.
 #[derive(Debug)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Snapshot {
     /// The commit the runs belong to.
     pub head: Head,

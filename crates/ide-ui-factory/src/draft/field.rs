@@ -186,13 +186,7 @@ fn kept(attachment: &Attachment, root: &Path, draft: &str) -> Option<DraftFile> 
             keep(KeptFile::Picture(name, data.to_vec())).map(|path| DraftFile::Copy { path })
         }
         Attachment::External { label, text, .. } => {
-            let name = format!(
-                "{}.txt",
-                PathBuf::from(label)
-                    .file_stem()
-                    .map_or_else(|| "text".to_string(), |s| s.to_string_lossy().into_owned(),)
-            );
-            keep(KeptFile::Picture(name, text.clone().into_bytes())).map(|path| DraftFile::Copy { path })
+            keep(KeptFile::Picture(text_name(label), text.clone().into_bytes())).map(|path| DraftFile::Copy { path })
         }
         #[expect(unreachable_patterns, reason = "the enum may grow")]
         _ => None,
@@ -203,4 +197,98 @@ fn kept(attachment: &Attachment, root: &Path, draft: &str) -> Option<DraftFile> 
 fn picture_name(media_type: &str) -> String {
     let extension = media_type.rsplit('/').next().filter(|x| !x.is_empty()).unwrap_or("png");
     format!("pasted.{extension}")
+}
+
+/// A file name for a pasted text whose chip says `label`.
+fn text_name(label: &str) -> String {
+    format!(
+        "{}.txt",
+        PathBuf::from(label)
+            .file_stem()
+            .map_or_else(|| "text".to_string(), |s| s.to_string_lossy().into_owned())
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    fn image(name: Option<&str>, media_type: &str, data: &[u8]) -> Attachment {
+        Attachment::Image {
+            name: name.map(str::to_string),
+            media_type: media_type.to_string(),
+            data: Arc::from(data),
+        }
+    }
+
+    fn external(label: &str, text: &str) -> Attachment {
+        Attachment::External {
+            label: label.to_string(),
+            source: "the output of the terminal \"zsh\"".to_string(),
+            text: text.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_file_and_a_selection_of_it_are_one_attachment() {
+        let file = Attachment::File {
+            path: PathBuf::from("/p/src/main.rs"),
+            lines: None,
+        };
+        let selection = Attachment::Selection {
+            path: PathBuf::from("/p/src/main.rs"),
+            lines: (3, 9),
+            text: "fn main() {}".to_string(),
+        };
+        assert_eq!(key(&file), Some("/p/src/main.rs".to_string()));
+        assert_eq!(key(&file), key(&selection));
+    }
+
+    #[test]
+    fn a_picture_is_told_apart_by_its_bytes_alone() {
+        let first = key(&image(Some("a.png"), "image/png", b"one"));
+        assert_eq!(first, key(&image(None, "image/jpeg", b"one")));
+        assert_ne!(first, key(&image(Some("a.png"), "image/png", b"two")));
+        assert!(first.is_some_and(|k| k.starts_with("image:")));
+    }
+
+    #[test]
+    fn a_pasted_text_is_told_apart_by_its_text_not_its_label() {
+        assert_eq!(key(&external("zsh", "ok")), key(&external("Terminal", "ok")));
+        assert_ne!(key(&external("zsh", "ok")), key(&external("zsh", "failed")));
+    }
+
+    #[test]
+    fn a_picture_and_a_text_of_the_same_bytes_stay_apart() {
+        assert_ne!(key(&image(None, "image/png", b"same")), key(&external("x", "same")));
+    }
+
+    #[test]
+    fn a_pasted_picture_is_named_by_its_media_type() {
+        assert_eq!(picture_name("image/png"), "pasted.png");
+        assert_eq!(picture_name("image/jpeg"), "pasted.jpeg");
+        assert_eq!(picture_name("tiff"), "pasted.tiff");
+    }
+
+    #[test]
+    fn a_picture_without_a_subtype_becomes_a_png() {
+        assert_eq!(picture_name("image/"), "pasted.png");
+        assert_eq!(picture_name(""), "pasted.png");
+    }
+
+    #[test]
+    fn a_pasted_text_is_named_by_its_label_without_extension() {
+        assert_eq!(text_name("Terminal zsh"), "Terminal zsh.txt");
+        assert_eq!(text_name("page.html"), "page.txt");
+        assert_eq!(text_name("logs/build.log"), "build.txt");
+    }
+
+    #[test]
+    fn a_label_without_a_name_falls_back_to_text() {
+        assert_eq!(text_name(""), "text.txt");
+        assert_eq!(text_name(".."), "text.txt");
+        assert_eq!(text_name("/"), "text.txt");
+    }
 }

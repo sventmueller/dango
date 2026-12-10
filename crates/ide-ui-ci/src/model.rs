@@ -153,4 +153,36 @@ mod tests {
         });
         assert!(later.contains(&took(120)) || later.contains(&took(119)), "{later}");
     }
+
+    #[test]
+    fn a_negative_duration_reads_as_none_at_all() {
+        assert_eq!(took(-5), took(0));
+        assert_eq!(took(0), "< 1 s");
+        assert_eq!(took(61), "1 min 1 s");
+    }
+
+    #[test]
+    fn a_missing_scope_names_it_or_explains_the_write_rights_when_unnamed() {
+        let named = problem(&Error::MissingScope {
+            host: "github.com".into(),
+            scope: "workflow".into(),
+        });
+        assert_eq!(named, "Dem Token von github.com fehlt das Recht „workflow“.");
+        let unnamed = problem(&Error::MissingScope {
+            host: "gitlab.com".into(),
+            scope: String::new(),
+        });
+        assert!(
+            unnamed.starts_with("Dem Token von gitlab.com fehlen Schreibrechte"),
+            "{unnamed}"
+        );
+    }
+
+    #[test]
+    fn a_rate_limit_already_over_waits_no_time() {
+        let past = problem(&Error::RateLimited {
+            until: Some(ide_ci::now() - 60),
+        });
+        assert!(past.contains(&took(0)), "{past}");
+    }
 }

@@ -2,7 +2,9 @@
 //! carry out a command; both wait for the Mac's receipt and hand the outcome to the main thread. The demo answers
 //! from its own data.
 
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
@@ -139,38 +141,81 @@ fn send(
     }
 }
 
+/// A command's wait for its receipt.
+struct Waiting {
+    id: String,
+    /// Whether a detail comes with the receipt.
+    detail: bool,
+    /// The prefix of the Mac it went to and when.
+    sent: (String, Instant),
+    /// A read of the receipt is under way.
+    reading: Cell<bool>,
+    /// What gets the answer; `None` once it got it.
+    done: RefCell<Option<Done<Option<Detail>>>>,
+}
+
 /// Looks for command `id`'s receipt, and its detail when `detail` is set, every [`POLL`] since `sent` to the Mac of
-/// `prefix`, for [`PATIENCE`] or [`GIVE_UP`] when Dango does not answer there (E261).
+/// `prefix`, for [`PATIENCE`] or [`GIVE_UP`] when Dango does not answer there (E261). The looks run on a clock of
+/// their own; one that finds the last read still under way is skipped.
 fn wait(mtm: MainThreadMarker, id: String, detail: bool, sent: (String, Instant), done: Done<Option<Detail>>) {
-    let back = MainThreadBound::new(done, mtm);
+    let waiting = Rc::new(Waiting {
+        id,
+        detail,
+        sent,
+        reading: Cell::new(false),
+        done: RefCell::new(Some(done)),
+    });
+    tick(mtm, waiting);
+}
+
+fn tick(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
+    if waiting.done.borrow().is_none() {
+        return;
+    }
+    if !waiting.reading.replace(true) {
+        read(mtm, Rc::clone(&waiting));
+    }
+    after(mtm, POLL, move |mtm| tick(mtm, waiting));
+}
+
+fn read(mtm: MainThreadMarker, waiting: Rc<Waiting>) {
+    let (id, detail) = (waiting.id.clone(), waiting.detail);
+    let back = MainThreadBound::new(Rc::clone(&waiting), mtm);
+    let mut asked = false;
     with_cloud(mtm, |cloud| {
-        let name = id.clone();
-        answer(cloud, &name, detail, move |found| {
+        asked = true;
+        answer(cloud, &id, detail, move |found| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
-                let done = back.into_inner(mtm);
-                match found {
-                    Ok(Some((Outcome::Done, detail))) => guarded((), || done(mtm, Ok(detail))),
-                    Ok(Some((Outcome::Refused(why), _))) => guarded((), || done(mtm, Err(why))),
-                    // The Mac may well have answered: iCloud failed to hand its answer to this iPhone.
-                    Err(why) if sent.1.elapsed() >= PATIENCE => guarded((), || {
-                        done(
-                            mtm,
-                            Err(tf("iCloud gibt die Antwort des Macs nicht heraus: {}", &[&why])),
-                        );
-                    }),
-                    Err(_) => after(mtm, POLL, move |mtm| wait(mtm, id, detail, sent, done)),
-                    Ok(None) if gone(mtm, &sent) => guarded((), || {
-                        done(
-                            mtm,
-                            Err(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?").to_owned()),
-                        );
-                    }),
-                    Ok(None) => after(mtm, POLL, move |mtm| wait(mtm, id, detail, sent, done)),
-                }
+                let waiting = back.into_inner(mtm);
+                waiting.reading.set(false);
+                settle(mtm, &waiting, found);
             });
         });
     });
+    if !asked {
+        waiting.reading.set(false);
+    }
+}
+
+/// Hands the answer `found` to the wait, once there is one or no more patience.
+fn settle(mtm: MainThreadMarker, waiting: &Waiting, found: Result<Option<(Outcome, Option<Detail>)>, String>) {
+    let answer = match found {
+        Ok(Some((Outcome::Done, detail))) => Ok(detail),
+        Ok(Some((Outcome::Refused(why), _))) => Err(why),
+        // The Mac may well have answered: iCloud failed to hand its answer to this iPhone.
+        Err(why) if waiting.sent.1.elapsed() >= PATIENCE => {
+            Err(tf("iCloud gibt die Antwort des Macs nicht heraus: {}", &[&why]))
+        }
+        Ok(None) if gone(mtm, &waiting.sent) => {
+            Err(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?").to_owned())
+        }
+        Err(_) | Ok(None) => return,
+    };
+    let done = waiting.done.borrow_mut().take();
+    if let Some(done) = done {
+        guarded((), || done(mtm, answer));
+    }
 }
 
 /// Whether to stop waiting for an answer of the Mac of `prefix` to a command sent at `at`.

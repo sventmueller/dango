@@ -1,5 +1,6 @@
 //! Dragging rows into another order: what a drag carries, where a drop may land and what it moves, the Terminal
 //! keeping its place at the top, and the points the self-test's mouse drags between.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_ui_workspaces::Workspace;
 use objc2::rc::Retained;

@@ -341,6 +341,10 @@ impl DraftTab {
         ui.setup.fit((room - side).max(NARROWEST));
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &DraftUi {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
@@ -547,3 +551,68 @@ fn selected(popup: &NSPopUpButton) -> usize {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::draft::DraftFile;
+
+    #[test]
+    fn a_draft_key_reads_back_as_its_id() {
+        assert_eq!(draft_of_key(&tab_key("d-1")), Some("d-1"));
+        assert_eq!(draft_of_key(&tab_key("")), Some(""));
+    }
+
+    #[test]
+    fn other_tabs_keys_name_no_draft() {
+        assert_eq!(draft_of_key("order:o1"), None);
+        assert_eq!(draft_of_key(crate::board::TAB_KEY), None);
+        assert_eq!(draft_of_key("Draft:d1"), None);
+        assert_eq!(draft_of_key("xdraft:d1"), None);
+    }
+
+    #[test]
+    fn a_new_draft_and_one_of_blanks_are_untouched() {
+        let mut draft = Draft::new("d1", 1);
+        assert!(untouched(&draft));
+        draft.set_texts("  ", "\n\t");
+        draft.set_criteria(vec![String::new(), "   ".into()]);
+        draft.set_options(0, " ", "", false);
+        assert!(untouched(&draft));
+    }
+
+    #[test]
+    fn any_written_text_touches_a_draft() {
+        let mut titled = Draft::new("d1", 1);
+        titled.set_texts("Export", "");
+        assert!(!untouched(&titled));
+        let mut described = Draft::new("d1", 1);
+        described.set_texts("", "as CSV");
+        assert!(!untouched(&described));
+        let mut criterion = Draft::new("d1", 1);
+        criterion.set_criteria(vec![String::new(), "exports CSV".into()]);
+        assert!(!untouched(&criterion));
+    }
+
+    #[test]
+    fn a_scope_a_budget_or_a_file_touch_a_draft() {
+        let mut scoped = Draft::new("d1", 1);
+        scoped.set_options(0, "src/**", "", false);
+        assert!(!untouched(&scoped));
+        let mut budgeted = Draft::new("d1", 1);
+        budgeted.set_options(0, "", "5", false);
+        assert!(!untouched(&budgeted));
+        let mut with_file = Draft::new("d1", 1);
+        with_file.set_files(vec![DraftFile::Project {
+            path: "README.md".into(),
+        }]);
+        assert!(!untouched(&with_file));
+    }
+
+    #[test]
+    fn options_that_are_no_words_leave_a_draft_untouched() {
+        let mut draft = Draft::new("d1", 1);
+        draft.set_options(2, "", "", true);
+        assert!(untouched(&draft));
+    }
+}

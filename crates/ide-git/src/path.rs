@@ -1,4 +1,5 @@
 //! Paths as git prints and reads them: raw bytes, C-style quoting, and pathspecs that match only themselves.
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -18,20 +19,17 @@ pub(crate) fn bytes(path: &Path) -> &[u8] {
 
 /// A path as git prints it, unquoted when git quoted it.
 pub(crate) fn unquoted(text: &[u8]) -> Vec<u8> {
-    if text.len() < 2 || text[0] != b'"' || text[text.len() - 1] != b'"' {
+    let Some(inner) = text.strip_prefix(b"\"").and_then(|t| t.strip_suffix(b"\"")) else {
         return text.to_vec();
-    }
-    let inner = &text[1..text.len() - 1];
+    };
     let mut out = Vec::with_capacity(inner.len());
-    let mut i = 0;
-    while i < inner.len() {
-        let byte = inner[i];
-        if byte != b'\\' || i + 1 == inner.len() {
+    let mut rest = inner;
+    while let Some((&byte, after)) = rest.split_first() {
+        let Some((&next, tail)) = after.split_first().filter(|_| byte == b'\\') else {
             out.push(byte);
-            i += 1;
+            rest = after;
             continue;
-        }
-        let next = inner[i + 1];
+        };
         let escaped = match next {
             b'a' => Some(0x07),
             b'b' => Some(0x08),
@@ -45,16 +43,16 @@ pub(crate) fn unquoted(text: &[u8]) -> Vec<u8> {
         };
         if let Some(escaped) = escaped {
             out.push(escaped);
-            i += 2;
-        } else if inner.len() >= i + 4 && inner[i + 1..i + 4].iter().all(|b| (b'0'..=b'7').contains(b)) {
-            let value = inner[i + 1..i + 4]
-                .iter()
-                .fold(0u32, |n, b| n * 8 + u32::from(b - b'0'));
+            rest = tail;
+        } else if let Some((digits, tail)) = after.split_first_chunk::<3>()
+            && digits.iter().all(|b| (b'0'..=b'7').contains(b))
+        {
+            let value = digits.iter().fold(0u32, |n, b| n * 8 + u32::from(b - b'0'));
             out.push(u8::try_from(value).unwrap_or(b'?'));
-            i += 4;
+            rest = tail;
         } else {
             out.push(byte);
-            i += 1;
+            rest = after;
         }
     }
     out

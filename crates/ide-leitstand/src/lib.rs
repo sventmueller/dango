@@ -246,6 +246,10 @@ impl Leitstand {
     }
 
     /// The way back to the main thread for work that starts now.
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the Leitstand at startup, before any window opens"
+    )]
     pub fn back(&self) -> Back {
         self.back
             .get()
@@ -254,6 +258,10 @@ impl Leitstand {
     }
 
     /// The app's services, for work on any thread.
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate binds the Leitstand at startup, before any window opens"
+    )]
     fn services(&self) -> Arc<dyn Services> {
         self.services
             .get()

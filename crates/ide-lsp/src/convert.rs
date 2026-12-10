@@ -1,5 +1,6 @@
 //! Every position inside a message, with the document it belongs to, so it can be recounted between the editor's
 //! UTF-16 columns and the server's unit.
+#![deny(clippy::indexing_slicing)]
 
 use lsp_types::{
     CodeAction, CodeActionOrCommand, CompletionItem, CompletionTextEdit, Diagnostic, DocumentChangeOperation,

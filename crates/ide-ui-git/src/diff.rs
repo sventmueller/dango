@@ -451,6 +451,10 @@ impl DiffTab {
         tab
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &Ui {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }

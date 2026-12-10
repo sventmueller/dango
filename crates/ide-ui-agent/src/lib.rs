@@ -29,6 +29,7 @@ mod acp_install;
 mod actions;
 mod activity;
 pub mod agent_panel;
+mod agent_search;
 mod attention;
 mod attrs;
 mod cards;
@@ -124,8 +125,12 @@ pub use ide_ui_common::workspace_host::AgentStatus;
 pub use outside::{ci_log, terminal_block};
 #[cfg(feature = "own-agent")]
 pub use own::{fill_menu as fill_own_menu, menu_choice as own_menu_choice};
+pub use requests::hears_reasons;
 pub use source::Resume;
-pub use steer::{PlanReply, Reply, Setting, Settings, answer_request, configure, send_remote, settings};
+pub use steer::{
+    PlanReply, Reply, Setting, Settings, answer_questions, answer_request, answer_request_text, cancel_question,
+    configure, send_remote, settings,
+};
 pub use stop::Stop;
 pub use tab::AgentTab;
 pub use tab_driven::{attach, session_fed};
@@ -177,7 +182,7 @@ pub struct State {
     /// The registry the crate keeps where the app hands over none, made as the first tab opens.
     local: RefCell<Option<Rc<registry::Local>>>,
     /// What [`agents`] found for each base path, until [`agents_changed`].
-    offered: RefCell<std::collections::HashMap<std::path::PathBuf, Vec<Agent>>>,
+    offered: agent_search::Offered,
     /// The checkpoints of each folder a tab works in.
     #[cfg(feature = "checkpoints")]
     checkpoints: RefCell<std::collections::HashMap<std::path::PathBuf, checkpoint::Store>>,
@@ -398,15 +403,31 @@ pub fn claude_program(env: &[(String, String)]) -> Option<std::path::PathBuf> {
 /// The agents a new tab in the workspace at `base` can run, in the order the menu lists them: Claude, Codex and
 /// OpenCode where their programs are on the login shell's PATH outside `base` or installed by the app, then the ACP
 /// agents found there, then those the app installed from the registry; each only while the settings offer it. Found
-/// once per base path until [`agents_changed`], once the login shell's environment is known.
+/// once per base path until [`agents_changed`]; what is found before the login shell's environment is known stands in
+/// until a search on a thread of its own replaces it once it is.
 pub fn agents(base: &Path) -> Vec<Agent> {
     let state = host::state();
-    if let Some(found) = state.offered.borrow().get(base) {
-        return found.clone();
+    if let (Some(found), search) = state.offered.lookup(base) {
+        if search {
+            agent_search::search(&state, base);
+        }
+        return found;
     }
     let found = find_agents(base);
-    if ide_ui_common::workspace_host::try_environment(std::time::Duration::ZERO).is_some() {
-        state.offered.borrow_mut().insert(base.to_path_buf(), found.clone());
+    let known = ide_ui_common::workspace_host::try_environment(std::time::Duration::ZERO).is_some();
+    state.offered.keep(base, found.clone(), known);
+    if !known {
+        agent_search::search(&state, base);
+    }
+    found
+}
+
+/// [`agents`] without looking for the programs on this thread, as a menu that validates asks: what was found last, or
+/// `None` while a search on a thread of its own looks for them; `state` is the app's state of the agent tabs.
+pub fn agents_found(state: &Rc<State>, base: &Path) -> Option<Vec<Agent>> {
+    let (found, search) = state.offered.lookup(base);
+    if search {
+        agent_search::search(state, base);
     }
     found
 }
@@ -414,7 +435,7 @@ pub fn agents(base: &Path) -> Vec<Agent> {
 /// Has [`agents`] look for the programs again: the login shell's PATH became known, the settings or a remote
 /// workspace's connection changed, or an agent was installed, updated or rolled back, or the registry fetched.
 pub fn agents_changed() {
-    host::state().offered.borrow_mut().clear();
+    host::state().offered.clear();
 }
 
 /// How often [`agents`] looked for the programs, for the self-test.

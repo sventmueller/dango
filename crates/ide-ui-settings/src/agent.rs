@@ -26,6 +26,7 @@ use dispatch2::MainThreadBound;
 
 use super::list_bar;
 use crate::State;
+use crate::model::own_agent as agent_model;
 use ide_ui_agent::own_agent::{self, ModelChoice};
 use ide_ui_common::util::{guarded, ns, set_action};
 
@@ -582,19 +583,19 @@ impl AgentSettings {
             if !first(response) {
                 return;
             }
-            let number = |field: &NSTextField| field.stringValue().to_string().trim().replace(',', ".").parse::<f64>();
-            match (model.stringValue().to_string().trim(), number(&input), number(&output)) {
-                (id, Ok(input), Ok(output)) if !id.is_empty() && input >= 0.0 && output >= 0.0 => {
+            let text = |field: &NSTextField| field.stringValue().to_string();
+            match agent_model::price(&text(&model), &text(&input), &text(&output)) {
+                Some((id, price)) => {
                     let mut settings = Settings::load_user();
                     let mut prices = settings.get(&own_agent::PRICES);
-                    prices.models.insert(id.to_string(), Price::new(input, output));
+                    prices.models.insert(id, price);
                     if let Err(error) = settings.set(&own_agent::PRICES, &prices) {
                         ide_ui_common::diag::report("saving the agent's prices", error);
                     }
                     this.set_status(None, false);
                     this.reload();
                 }
-                _ => this.set_status(Some(t("Ein Preis braucht ein Modell und zwei Zahlen.")), true),
+                None => this.set_status(Some(t("Ein Preis braucht ein Modell und zwei Zahlen.")), true),
             }
         });
     }
@@ -618,10 +619,7 @@ impl AgentSettings {
             .setStringValue(&ns(choice.as_ref().map_or("", |c| c.model.as_str())));
         self.fill_models(views);
         let effort = Settings::load_user().get(&own_agent::EFFORT);
-        let at = effort
-            .as_deref()
-            .and_then(|e| own_agent::EFFORTS.iter().position(|x| *x == e))
-            .map_or(0, |n| n + 1);
+        let at = agent_model::effort_index(effort.as_deref(), &own_agent::EFFORTS);
         views.effort.selectItemAtIndex(isize::try_from(at).unwrap_or(0));
     }
 
@@ -672,11 +670,7 @@ impl AgentSettings {
                             this.store_choice();
                         }
                     }
-                    let offered = match models.len() {
-                        1 => tf("{} bietet ein Modell.", &[&name]),
-                        count => tf("{} bietet {} Modelle.", &[&name, &count.to_string()]),
-                    };
-                    this.set_status(Some(&offered), false);
+                    this.set_status(Some(&agent_model::models_offered(&name, models.len())), false);
                 }
                 Err(error) => this.set_status(Some(&tf("Die Modelle ließen sich nicht laden: {}", &[&error.0])), true),
             }
@@ -700,10 +694,7 @@ impl AgentSettings {
 
     fn store_effort(&self) {
         let Some(views) = self.ivars().views.get() else { return };
-        let effort = usize::try_from(views.effort.indexOfSelectedItem() - 1)
-            .ok()
-            .and_then(|n| own_agent::EFFORTS.get(n))
-            .map(|e| (*e).to_string());
+        let effort = agent_model::effort_at(views.effort.indexOfSelectedItem(), &own_agent::EFFORTS);
         let mut settings = Settings::load_user();
         if let Err(error) = settings.set(&own_agent::EFFORT, &effort) {
             ide_ui_common::diag::report("saving the agent's effort", error);

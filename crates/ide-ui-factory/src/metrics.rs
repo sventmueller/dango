@@ -157,6 +157,10 @@ impl MetricsSection {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &MetricsUi {
         self.ivars().ui.get().expect("the section builds its views in `new`")
     }
@@ -211,3 +215,17 @@ impl MetricsSection {
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_column_of_the_figures_has_a_width() {
+        assert_eq!(
+            METRICS_COLUMNS.len(),
+            WIDTHS.len(),
+            "a column without a width drops out of the table"
+        );
+    }
+}

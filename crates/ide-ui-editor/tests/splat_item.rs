@@ -1,6 +1,7 @@
 //! The File menu's entry for Splat asks Launch Services where Splat is only after the app's first frame, as its first
 //! answer at the start takes a while. Menus belong to the main thread, which the test harness never runs a test on,
 //! so this test has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSWorkspace;

@@ -4,10 +4,12 @@
 //! and goes when its row does. A placement may instead be virtual, shown wherever the program writes kitty's Unicode
 //! placeholder, or relative to another one. kitty's protocol is in `term/kitty.rs`.
 
+pub(crate) mod budget;
 pub(crate) mod diacritics;
 pub(crate) mod load;
 pub(crate) mod sixel;
 
+pub use budget::{ImageBudget, Waker};
 pub use load::{LoadRequest, Loaded};
 
 use std::sync::Arc;
@@ -199,6 +201,10 @@ pub(crate) struct Graphics {
     pub(crate) iterm: Option<crate::term::iterm::Parts>,
     /// The most bytes of pixels kept.
     pub(crate) quota: usize,
+    /// The place in the budget the terminal shares with others, if its owner gave it one.
+    pub(crate) share: Option<budget::Share>,
+    /// The bytes of pixels last reported to the shared budget.
+    reported: usize,
 }
 
 impl Graphics {
@@ -328,23 +334,74 @@ impl Graphics {
     /// quota; `new` has no placement yet even where the command that sent it places it.
     fn keep_quota(&mut self, new: u64) {
         while self.bytes() > self.quota {
-            let placed = |key: u64| {
-                self.placements.iter().any(|placement| placement.image == key)
-                    || self.cell_images.iter().any(|image| image.key == key)
-            };
-            let candidates = || {
-                self.images
-                    .iter()
-                    .filter(|image| image.key != new && image.pixels.is_some())
-            };
-            let victim = candidates()
-                .find(|image| !placed(image.key))
-                .or_else(|| candidates().next())
-                .map(|image| image.key);
-            match victim {
+            match self.victim(Some(new)) {
                 Some(key) => self.remove_image(key),
                 None => return,
             }
+        }
+    }
+
+    /// The image to drop next for room, other than `keep`: one without placements first, the oldest first.
+    fn victim(&self, keep: Option<u64>) -> Option<u64> {
+        let placed = |key: u64| {
+            self.placements.iter().any(|placement| placement.image == key)
+                || self.cell_images.iter().any(|image| image.key == key)
+        };
+        let candidates = || {
+            self.images
+                .iter()
+                .filter(|image| Some(image.key) != keep && image.pixels.is_some())
+        };
+        candidates()
+            .find(|image| !placed(image.key))
+            .or_else(|| candidates().next())
+            .map(|image| image.key)
+    }
+
+    /// Drops images in `victim`'s order until `bytes` are freed; the bytes freed.
+    fn shed(&mut self, bytes: usize, keep: Option<u64>) -> usize {
+        let before = self.bytes();
+        while before - self.bytes() < bytes {
+            match self.victim(keep) {
+                Some(key) => self.remove_image(key),
+                None => break,
+            }
+        }
+        before - self.bytes()
+    }
+
+    /// Reports the pixels kept to the shared budget where they changed or it asked for some, and gives up what it
+    /// asks; whether images went. A terminal asked by another gives up even its newest image, one that just added it
+    /// keeps it, which may be waiting for its placement.
+    pub(crate) fn keep_budget(&mut self) -> bool {
+        let Some(share) = self.share.take() else {
+            return false;
+        };
+        let (owed, bytes) = (share.owed(), self.bytes());
+        let mut freed = 0;
+        if owed > 0 || bytes != self.reported {
+            let own = share.report(bytes);
+            let keep = if owed == 0 {
+                self.images.last().map(|image| image.key)
+            } else {
+                None
+            };
+            freed = self.shed(own, keep);
+            if freed > 0 {
+                share.report(self.bytes());
+            }
+            self.reported = self.bytes();
+        }
+        self.share = Some(share);
+        freed > 0
+    }
+
+    /// Room in the shared budget for `bytes` of a transmission under way: the hold that keeps it, none without a
+    /// shared budget, or a failure where every terminal together holds too much.
+    pub(crate) fn hold(&self, bytes: usize) -> Result<Option<budget::Held>, load::Failure> {
+        match &self.share {
+            None => Ok(None),
+            Some(share) => share.hold(bytes).map(Some).ok_or(load::TOO_MUCH_LOADING),
         }
     }
 
@@ -374,9 +431,10 @@ impl Graphics {
 
     /// Forgets everything, as a full reset does.
     pub(crate) fn reset(&mut self) {
-        let (cell, quota) = (self.cell, self.quota);
+        let (cell, quota, share, reported) = (self.cell, self.quota, self.share.take(), self.reported);
         *self = Graphics::new();
-        (self.cell, self.quota) = (cell, quota);
+        (self.cell, self.quota, self.share, self.reported) = (cell, quota, share, reported);
+        self.keep_budget();
     }
 
     /// The pixel size a placement of `source` covers on screen and the cells it takes, from the cells asked for

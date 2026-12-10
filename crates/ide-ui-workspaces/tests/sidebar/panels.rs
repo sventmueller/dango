@@ -1,5 +1,6 @@
 //! A workspace's panel in the list's place: its title, content and buttons, swapping them for another panel's, the
 //! way back, and the list again without a panel.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_ui_workspaces::{Panel, PanelView};
 use objc2::rc::Retained;

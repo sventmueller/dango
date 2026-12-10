@@ -136,7 +136,6 @@ struct Probed {
 
 /// The system and processor there, as `uname -s` and `uname -m` name them, such as `Linux` and `x86_64`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Platform {
     pub system: String,
     pub machine: String,

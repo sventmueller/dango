@@ -183,7 +183,8 @@ pub(super) fn chip(ctx: &Ctx<'_>, symbol_name: &str, text: &str) -> Retained<NSV
 /// The width of the copy button beside an answer.
 const COPY_WIDTH: f64 = 18.0;
 
-/// The agent's answer as rendered markdown, with a button that copies it once it is complete.
+/// The agent's answer as rendered markdown, with a button that copies it once it is complete. While the answer streams
+/// the button's room stays empty, so the text keeps its width when it is finished and the card built then takes it over.
 pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool) -> Retained<NSView> {
     if markdown.trim().is_empty() && streaming {
         return ui::view(&ui::label(
@@ -193,26 +194,52 @@ pub(super) fn answer(ctx: &Ctx<'_>, id: EntryId, markdown: &str, streaming: bool
             &NSColor::secondaryLabelColor(),
         ));
     }
-    if streaming && !ctx.nested {
-        return ui::view(&CardText::streaming(ctx.mtm, markdown, ctx.width, Tone::Primary));
-    }
     if ctx.nested {
         return ui::view(&markdown_text(ctx, markdown, Tone::Primary));
     }
-    let text = markdown_text(&ctx.narrower(style::chat(COPY_WIDTH) + 6.0), markdown, Tone::Primary);
-    let copy = ui::symbol_button(
-        ctx.mtm,
-        "doc.on.doc",
-        t("Antwort kopieren"),
-        style::chat(11.0),
-        ctx.target,
-        sel!(ideAgentCopy:),
-        pack(id, 0),
-    );
-    ui::fixed_width(&copy, style::chat(COPY_WIDTH));
-    let line = ui::row(ctx.mtm, 6.0, &[&text, &copy]);
+    let narrower = ctx.narrower(style::chat(COPY_WIDTH) + 6.0);
+    let (text, beside) = if streaming {
+        let room = NSView::new(ctx.mtm);
+        ui::fixed_height(&room, 0.0);
+        let text = CardText::streaming(ctx.mtm, markdown, narrower.width, Tone::Primary);
+        (text, room)
+    } else {
+        let copy = ui::symbol_button(
+            ctx.mtm,
+            "doc.on.doc",
+            t("Antwort kopieren"),
+            style::chat(11.0),
+            ctx.target,
+            sel!(ideAgentCopy:),
+            pack(id, 0),
+        );
+        (finished_text(&narrower, id, markdown), ui::view(&copy))
+    };
+    ui::fixed_width(&beside, style::chat(COPY_WIDTH));
+    let line = ui::row(ctx.mtm, 6.0, &[&text, &beside]);
     line.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
     ui::view(&line)
+}
+
+/// The text of the finished answer `id`: the one it streamed into where the timeline handed that over, which spares
+/// rendering and laying out all of it again, else rendered anew.
+fn finished_text(ctx: &Ctx<'_>, id: EntryId, markdown: &str) -> Retained<CardText> {
+    let streamed = ctx.inputs.borrow_mut().streamed.take_if(|(of, _)| *of == id);
+    if let Some((_, text)) = streamed
+        && text.finish(markdown, ctx.width)
+    {
+        text.removeFromSuperview();
+        return text;
+    }
+    markdown_text(ctx, markdown, Tone::Primary)
+}
+
+/// The text of `card`, an answer's, while it streams.
+pub(crate) fn streaming_text(card: &NSView) -> Option<Retained<CardText>> {
+    card.subviews()
+        .firstObject()
+        .and_then(|view| view.downcast::<CardText>().ok())
+        .filter(|text| text.is_streaming())
 }
 
 /// "Thinking", closed, with its duration; opens to the thought itself.

@@ -29,7 +29,6 @@ pub struct Register {
 
 /// One agent of the registry.
 #[derive(Debug, Clone, PartialEq, Default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Entry {
     /// The registry's id, such as `codex-acp`.
     pub id: String,
@@ -56,7 +55,6 @@ pub struct Entry {
 
 /// One way to get and run an agent.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Distribution {
     /// An archive to download for this Mac.
     Binary {

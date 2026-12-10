@@ -1,4 +1,5 @@
 //! `file:` URIs for paths and back, in one spelling so that a server's URI finds the document it names.
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -8,6 +9,10 @@ use std::str::FromStr;
 use lsp_types::Uri;
 
 /// The `file:` URI of an absolute path.
+#[expect(
+    clippy::unreachable,
+    reason = "every byte outside the path characters is escaped, which leaves a valid URI"
+)]
 pub fn from_path(path: &Path) -> Uri {
     let mut uri = String::from("file://");
     for &byte in path.as_os_str().as_bytes() {
@@ -39,15 +44,15 @@ pub fn normalize(uri: &Uri) -> Uri {
 fn decode(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
+    let mut rest = bytes;
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte == b'%' {
+            let (hex, after) = after.split_first_chunk::<2>()?;
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            rest = after;
         } else {
-            out.push(bytes[i]);
-            i += 1;
+            out.push(byte);
+            rest = after;
         }
     }
     Some(out)

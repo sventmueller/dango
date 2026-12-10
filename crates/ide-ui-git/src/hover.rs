@@ -13,7 +13,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
-use ide_ui_common::util::{center_y, guarded, ns};
+use ide_ui_common::util::{center_y, guarded};
 
 /// How long the pointer stays on a row before the row reads what it tells on hover.
 const REST: Duration = Duration::from_millis(350);
@@ -64,7 +64,7 @@ define_class!(
             _data: *mut std::ffi::c_void,
         ) -> Retained<NSString> {
             let text = guarded(None, || self.ivars().tip.get().and_then(|tip| tip()));
-            ns(&text.unwrap_or_default())
+            NSString::from_str(&text.unwrap_or_default())
         }
     }
 

@@ -670,6 +670,7 @@
 "Ablehnen" = "Άρνηση";
 "Alle {} Zeilen zeigen" = "Εμφάνιση και των {} γραμμών";
 "Andere Antwort …" = "Άλλη απάντηση…";
+"Mehrere möglich" = "Πολλαπλή επιλογή";
 "Anfrage für {} zurückgezogen" = "Το αίτημα για το {} αποσύρθηκε";
 "Anmeldung nötig" = "Απαιτείται σύνδεση";
 "Anmeldung" = "Σύνδεση";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "Το iCloud δεν παραδίδει την απάντηση του Mac: {}";
 "{} arbeiten" = "{} εργάζονται";
 "{} warten" = "{} σε αναμονή";
+"Beantworten …" = "Απάντηση…";
+"Frage {} von {}" = "Ερώτηση {} από {}";
+"Eigene Antwort auf die Frage" = "Η δική σας απάντηση στην ερώτηση";
+"Eigene Antwort auf alle Fragen" = "Η δική σας απάντηση σε όλες τις ερωτήσεις";
+"Mit Begründung ablehnen" = "Άρνηση με αιτιολόγηση";
+"Wartet auf die Antwort zur Anfrage" = "Αναμονή για απάντηση στο αίτημα";

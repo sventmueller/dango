@@ -192,4 +192,16 @@ mod tests {
         }
         assert_eq!(Choice::of_tag(LANGUAGE_TAGS + 999), None);
     }
+
+    #[test]
+    fn tags_between_the_kinds_name_no_choice() {
+        let past_alerts = ALERT_TAGS + isize::try_from(AlertKind::ALL.len()).unwrap();
+        assert_eq!(Choice::of_tag(past_alerts), None);
+        assert_eq!(Choice::of_tag(DIAGRAM_TAGS - 1), None);
+        let past_diagrams = DIAGRAM_TAGS + isize::try_from(insert::Diagram::ALL.len()).unwrap();
+        assert_eq!(Choice::of_tag(past_diagrams), None);
+        assert_eq!(Choice::of_tag(LANGUAGE_TAGS - 1), None);
+        assert_eq!(Choice::of_tag(LANGUAGE_TAGS), Some(Choice::CodeBlock(0)));
+        assert_eq!(Choice::of_tag(-1), None);
+    }
 }

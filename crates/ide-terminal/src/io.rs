@@ -263,11 +263,12 @@ impl Reader {
     /// The synchronized update's end, a frame of output that came amid a burst, packing and animation, where due.
     fn serve_timers(&mut self) {
         let now = Instant::now();
-        let (sync_over, animated) = {
+        let (sync_over, animated, shed) = {
             let mut own = self.shared.own.lock();
             let sync_over = own.sync_since.is_some_and(|since| now >= since + SYNC_TIMEOUT);
             let due = own.terminal.next_animation().is_some_and(|at| now >= at);
-            (sync_over, due && own.terminal.animate(now))
+            let animated = due && own.terminal.animate(now);
+            (sync_over, animated, own.terminal.keep_image_budget())
         };
         if sync_over {
             self.end_synchronized_update();
@@ -279,7 +280,7 @@ impl Reader {
         if self.quiet_since.is_some_and(|since| now >= since + IDLE) {
             self.pack_history();
         }
-        if animated {
+        if animated || shed {
             self.shared.wake();
         }
         if self.shared.publisher.take_wanted() {

@@ -18,6 +18,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSPoint, NSRect, NSSize
 use splat_i18n::t;
 
 use super::{form, list_bar};
+use crate::model::servers::{custom_rows, custom_server, with_server};
 use ide_ui_common::util::{guarded, ns};
 use ide_ui_lsp::LANGUAGE_SERVERS;
 
@@ -143,18 +144,7 @@ impl ServersSettings {
                 .map(|(language, server)| vec![language.clone(), server.clone()])
                 .collect();
         }
-        self.ivars()
-            .custom
-            .borrow()
-            .iter()
-            .map(|server| {
-                vec![
-                    server.name.clone(),
-                    server.extensions.join(", "),
-                    server.command.clone(),
-                ]
-            })
-            .collect()
+        custom_rows(&self.ivars().custom.borrow())
     }
 
     fn update_buttons(&self) {
@@ -195,30 +185,12 @@ impl ServersSettings {
     /// Keeps the server `name` for `extensions`, started by `command`, in place of one of the same name; else says
     /// what is missing.
     fn add(&self, name: &str, extensions: &str, command: &str) {
-        let extensions: Vec<String> = extensions
-            .split([',', ' '])
-            .map(|e| e.trim().trim_start_matches('.').to_string())
-            .filter(|e| !e.is_empty())
-            .collect();
-        let (name, command) = (name.trim(), command.trim());
-        if name.is_empty() || extensions.is_empty() || command.is_empty() {
+        let Some(server) = custom_server(name, extensions, command) else {
             self.set_problem(Some(t("Name, Dateiendungen und Befehl sind nötig.")));
             return;
-        }
+        };
         self.set_problem(None);
-        let mut servers: Vec<CustomServer> = self
-            .ivars()
-            .custom
-            .borrow()
-            .iter()
-            .filter(|s| s.name != name)
-            .cloned()
-            .collect();
-        servers.push(CustomServer {
-            name: name.to_string(),
-            extensions,
-            command: command.to_string(),
-        });
+        let servers = with_server(&self.ivars().custom.borrow(), server);
         self.store(&servers);
     }
 

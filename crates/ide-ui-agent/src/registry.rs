@@ -86,7 +86,7 @@ mod tests {
         assert!(reached, "the driver of a running session is at hand");
         local.end(session);
         assert!(
-            !local.with_driver(session, &mut |_| unreachable!("the session ended")),
+            !local.with_driver(session, &mut |_| panic!("the session ended")),
             "an ended session has no driver"
         );
     }

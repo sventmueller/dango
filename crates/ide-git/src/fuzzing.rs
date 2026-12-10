@@ -1,4 +1,9 @@
 //! Entry points for the fuzz targets in `fuzz/`.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "fuzz harness: a failure is the finding"
+)]
 
 use std::ffi::OsString;
 

@@ -1,5 +1,6 @@
 //! A row's context menu, as a right click opens it: what it offers for a workspace, the Terminal and a remote
 //! workspace, and what its items tell the app.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_ui_workspaces::{Connection, Remote, RowAction, Workspace};
 use objc2::{MainThreadMarker, msg_send};

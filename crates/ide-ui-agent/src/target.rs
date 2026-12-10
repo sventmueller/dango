@@ -218,8 +218,7 @@ define_class!(
 
         #[unsafe(method(ideAgentSignIn:))]
         fn sign_in(&self, sender: Option<&AnyObject>) {
-            let index = usize::try_from(tag(sender)).unwrap_or(0);
-            self.on_tab(|tab| tab.sign_in(index));
+            self.on_tab(|tab| tab.sign_in(usize::try_from(tag(sender)).unwrap_or(0)));
         }
 
 
@@ -328,8 +327,7 @@ define_class!(
 
         #[unsafe(method(ideAgentRemoteControlAction:))]
         fn remote_control_action(&self, sender: Option<&AnyObject>) {
-            let action = tag(sender);
-            self.on_tab(|tab| tab.menus.remote_action(tab, action));
+            self.on_tab(|tab| tab.menus.remote_action(tab, tag(sender)));
         }
 
         #[unsafe(method(ideAgentFocusView:))]
@@ -340,9 +338,11 @@ define_class!(
         #[unsafe(method(ideAgentCopy:))]
         fn copy(&self, sender: Option<&AnyObject>) {
             self.on_entry(sender, |tab, id, _| tab.copy_entry(id));
-            if let Some(button) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>()) {
-                ide_ui_common::util::acknowledge(button, "checkmark", splat_i18n::t("Kopiert"));
-            }
+            guarded((), || {
+                if let Some(button) = sender.and_then(|s| s.downcast_ref::<objc2_app_kit::NSButton>()) {
+                    ide_ui_common::util::acknowledge(button, "checkmark", splat_i18n::t("Kopiert"));
+                }
+            });
         }
 
         #[unsafe(method(ideAgentTrust:))]

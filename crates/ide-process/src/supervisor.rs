@@ -53,7 +53,6 @@ pub(crate) enum Origin {
 
 /// A running process as the activity view shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ProcessInfo {
     pub id: ProcessId,
     /// The system's process number, which is also the number of its process group.
@@ -83,7 +82,6 @@ pub enum Event {
 }
 
 /// The pipes of a started process; what the command did not ask for is `None`.
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Spawned {
     pub id: ProcessId,
     /// The system's process number, which is also the number of its process group.

@@ -498,7 +498,7 @@ pub(crate) fn settings_buttons() {
 
 fn fn_switch() {
     let switch = super::settings_pages::control(objc2::sel!(ideDictationWithFn:), None)
-        .and_then(|c| c.downcast::<objc2_app_kit::NSButton>().ok());
+        .and_then(|c| c.downcast::<objc2_app_kit::NSSwitch>().ok());
     let before = fn_state();
     let flip = |on: bool| {
         switch.as_ref().is_some_and(|b| {

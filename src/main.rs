@@ -13,6 +13,7 @@ mod companion;
 mod companion_probe;
 mod containers_panel;
 mod context;
+mod data_watch;
 mod debug;
 mod diag;
 #[cfg(feature = "dictation")]
@@ -101,9 +102,12 @@ fn main() {
     terminal::install();
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        diag::report("panic", info.location().map_or_else(String::new, ToString::to_string));
+        let location = info.location().map_or_else(String::new, ToString::to_string);
+        let message = ide_core::panic::for_log(ide_core::panic::message(info.payload()));
+        diag::report("panic", format_args!("{location}: {message}"));
         report(info);
     }));
+    #[expect(clippy::expect_used, reason = "macOS runs main on the main thread")]
     let mtm = MainThreadMarker::new().expect("the app starts on the main thread");
     ide_ui_common::util::stall::install();
     preview::start(mtm);
@@ -116,6 +120,11 @@ fn main() {
     #[cfg(feature = "dictation")]
     ide_ui_dictation::prepare();
     menu::install(&app, &delegate, mtm);
+    ide_process::leftovers::record(
+        ide_process::Supervisor::global(),
+        &ide_core::paths::data_dir().join("processes"),
+    )
+    .keep();
     environment::start();
     companion_probe::start();
     app.run();

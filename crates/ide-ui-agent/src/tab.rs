@@ -97,7 +97,7 @@ define_class!(
 
         #[unsafe(method(cacheDisplayInRect:toBitmapImageRep:))]
         fn cache_display(&self, rect: NSRect, bitmap: &NSBitmapImageRep) {
-            let _picturing = FlagGuard::raise(&self.ivars().picturing);
+            let _picturing = guarded(None, || Some(FlagGuard::raise(&self.ivars().picturing)));
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let () = unsafe { msg_send![super(self), cacheDisplayInRect: rect, toBitmapImageRep: bitmap] };
         }

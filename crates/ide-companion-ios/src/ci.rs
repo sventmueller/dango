@@ -139,7 +139,7 @@ impl Ci {
     fn job(&self, mtm: MainThreadMarker, list: &ListController, job: &CiJob) -> Row {
         let content = UIListContentConfiguration::valueCellConfiguration(mtm);
         content.setText(Some(&ns(&job.name)));
-        content.setSecondaryText(Some(&ns(ci_text(job.status))));
+        content.setSecondaryText(Some(&ns(&crate::look::lowercase_first(ci_text(job.status)))));
         let (name, tint) = ci_symbol(job.status);
         symbol(&content, name, &tint);
         let me = self.clone();

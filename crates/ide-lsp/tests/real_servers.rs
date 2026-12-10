@@ -2,7 +2,11 @@
 //! They need installed tools or the network and take seconds to index, so they run only on request:
 //! `cargo test -p ide-lsp --test real_servers -- --ignored --test-threads 1`.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -71,7 +75,7 @@ fn eventually<T>(what: &str, f: impl Fn() -> Option<T>) -> T {
 
 fn open(server: &Server, path: &Path, language_id: &str) -> Uri {
     let doc = uri::from_path(path);
-    server.open(&doc, language_id, 1, &std::fs::read_to_string(path).unwrap());
+    server.open(&doc, language_id, 1, std::fs::read_to_string(path).unwrap().as_str());
     doc
 }
 

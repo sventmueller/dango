@@ -128,7 +128,6 @@ pub fn commit(controller: &(impl AsWorkspace + ?Sized), message: &str) {
 
 /// A button of the panel.
 #[derive(Debug, Clone, Copy)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Control {
     Fetch,
     Pull,

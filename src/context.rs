@@ -45,6 +45,13 @@ struct ToolPanels {
     ci: Rc<ide_ui_ci::State>,
 }
 
+/// What follows the app's data folder: the settings sync and the watcher that reports outside changes.
+#[derive(Default)]
+struct DataFolder {
+    settings_sync: crate::settings_sync::SettingsSync,
+    data_watch: crate::data_watch::DataWatch,
+}
+
 /// The app's open objects, running work and state.
 #[derive(Default)]
 pub(crate) struct AppContext {
@@ -62,7 +69,7 @@ pub(crate) struct AppContext {
     editor: Rc<ide_ui_editor::State>,
     file_views: FileViews,
     site_previews: crate::site_preview::SitePreviews,
-    settings_sync: crate::settings_sync::SettingsSync,
+    data_folder: DataFolder,
     tool_panels: ToolPanels,
     exports: Rc<ide_ui_export::State>,
     search_panels: crate::window::SearchPanels,
@@ -86,6 +93,10 @@ pub(crate) struct AppContext {
 impl AppContext {
     /// The context of the running app, for code that reaches the main thread without one at hand, such as an answer
     /// from a worker thread, which carries only ids (Review C11).
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate exists from launch on, before anything asks for the app context"
+    )]
     pub(crate) fn get(mtm: MainThreadMarker) -> Rc<AppContext> {
         Self::of_delegate(mtm).expect("the app delegate exists before anything asks for the app context")
     }
@@ -156,7 +167,11 @@ impl AppContext {
     }
 
     pub(crate) fn settings_sync(&self) -> &crate::settings_sync::SettingsSync {
-        &self.settings_sync
+        &self.data_folder.settings_sync
+    }
+
+    pub(crate) fn data_watch(&self) -> &crate::data_watch::DataWatch {
+        &self.data_folder.data_watch
     }
 
     pub(crate) fn tests(&self) -> &Rc<ide_ui_tests::State> {
@@ -274,6 +289,10 @@ impl Secrets {
 }
 
 /// `AppContext::get` from code that runs on the main thread but holds no marker for it.
+#[expect(
+    clippy::expect_used,
+    reason = "callers run on the main thread, where the app context lives"
+)]
 pub(crate) fn app() -> Rc<AppContext> {
     AppContext::get(MainThreadMarker::new().expect("the app context lives on the main thread"))
 }

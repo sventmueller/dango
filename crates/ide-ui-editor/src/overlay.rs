@@ -7,9 +7,8 @@ use std::cell::{Cell, RefCell};
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAffineTransformNSAppKitAdditions, NSBezierPath, NSColor, NSCursor, NSEvent, NSFont,
-    NSFontAttributeName, NSForegroundColorAttributeName, NSStringDrawing, NSToolTipTag, NSView, NSViewToolTipOwner,
-    NSWindowOrderingMode,
+    NSAccessibility, NSBezierPath, NSColor, NSCursor, NSEvent, NSFont, NSFontAttributeName,
+    NSForegroundColorAttributeName, NSStringDrawing, NSToolTipTag, NSView, NSViewToolTipOwner, NSWindowOrderingMode,
 };
 use objc2_foundation::{NSDictionary, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 
@@ -18,8 +17,8 @@ use crate::util::{constant, guarded, ns};
 
 pub(crate) struct OverlayIvars {
     editor: Weak<EditorTextView>,
-    /// The insets its tooltip areas and pointer are for: where each is, in the overlay's coordinates, whether it has a
-    /// tooltip and whether a click on it does something.
+    /// The insets its tooltip areas and pointer are for: where each is, in the editor's coordinates, which the
+    /// overlay shares, whether it has a tooltip and whether a click on it does something.
     offered: RefCell<Vec<(NSRect, bool, bool)>>,
     /// The top left of the part on screen when it last drew.
     drawn_at: Cell<Option<NSPoint>>,
@@ -50,7 +49,7 @@ define_class!(
                 let editor = self.ivars().editor.load()?;
                 super::insets::tooltip(&editor, self.convertPoint_toView(point, Some(&editor)))
             });
-            ns(&text.unwrap_or_default())
+            NSString::from_str(&text.unwrap_or_default())
         }
     }
 
@@ -96,12 +95,21 @@ define_class!(
             self.ivars().again.set(false);
             self.setNeedsDisplay(true);
         }
+
+        #[unsafe(method(idePointAgain))]
+        fn point_again(&self) {
+            guarded((), || {
+                if let Some(window) = self.window() {
+                    window.invalidateCursorRectsForView(self);
+                }
+            });
+        }
     }
 );
 
 /// Puts an overlay over the part of `editor` on screen. It has a layer of its own: without one it would draw into the
 /// text view's layer, under the layers TextKit 2 draws the text in. Covering only what is on screen keeps that layer
-/// small in a long text.
+/// small in a long text. Its bounds have the editor's coordinates, so a scroll moves no tooltip area of it.
 pub(crate) fn attach(editor: &EditorTextView) {
     let this = Overlay::alloc(editor.mtm()).set_ivars(OverlayIvars {
         editor: Weak::from(editor),
@@ -111,6 +119,7 @@ pub(crate) fn attach(editor: &EditorTextView) {
     });
     // SAFETY: NSView's initializer, called once on the newly allocated object.
     let this: Retained<Overlay> = unsafe { msg_send![super(this), initWithFrame: editor.visibleRect()] };
+    this.setBoundsOrigin(editor.visibleRect().origin);
     this.setWantsLayer(true);
     this.setAccessibilityElement(false);
     editor.addSubview_positioned_relativeTo(&this, NSWindowOrderingMode::Above, None);
@@ -150,9 +159,8 @@ pub fn follow(editor: &EditorTextView) {
         let seen = editor.visibleRect();
         if overlay.frame() != seen {
             overlay.setFrame(seen);
-            if let Some(window) = overlay.window() {
-                window.invalidateCursorRectsForView(&overlay);
-            }
+            overlay.setBoundsOrigin(seen.origin);
+            overlay.point_again_soon();
         }
         overlay.setNeedsDisplay(true);
     }
@@ -165,6 +173,9 @@ pub(crate) fn redraw(editor: &EditorTextView) {
     }
 }
 
+/// How long a scroll stops before the pointer areas follow it, in seconds.
+const SETTLE: f64 = 0.15;
+
 impl Overlay {
     fn draw(&self, dirty: NSRect) {
         let Some(editor) = self.ivars().editor.load() else {
@@ -174,11 +185,6 @@ impl Overlay {
         if self.ivars().drawn_at.replace(Some(seen)) != Some(seen) {
             self.draw_again_soon();
         }
-        // What follows draws in the editor's coordinates, of which the overlay shows the part on screen.
-        let origin = self.frame().origin;
-        let shift = objc2_foundation::NSAffineTransform::transform();
-        shift.translateXBy_yBy(-origin.x, -origin.y);
-        shift.concat();
         crate::host::tools().draw_paused_line(&editor);
         self.draw_placeholders(&editor);
         super::insets::draw(&editor, self.convertRect_toView(dirty, Some(&editor)));
@@ -201,6 +207,26 @@ impl Overlay {
         }
     }
 
+    /// Has the pointer areas set up again once a scroll has stopped for a moment, instead of at each of its frames;
+    /// nothing while no inset on screen takes a click.
+    fn point_again_soon(&self) {
+        use objc2_foundation::NSObjectNSDelayedPerforming;
+        if !self.ivars().offered.borrow().iter().any(|(_, _, action)| *action) {
+            return;
+        }
+        let object: &objc2::runtime::NSObject = self;
+        // SAFETY: Selectors without arguments that this class answers; the run loop retains the target until the call.
+        unsafe {
+            objc2::runtime::NSObject::cancelPreviousPerformRequestsWithTarget_selector_object(
+                object,
+                objc2::sel!(idePointAgain),
+                None,
+            );
+            let modes = objc2_foundation::NSArray::from_slice(&[objc2_foundation::NSRunLoopCommonModes]);
+            object.performSelector_withObject_afterDelay_inModes(objc2::sel!(idePointAgain), None, SETTLE, &modes);
+        }
+    }
+
     fn cancel_draw_again(&self) {
         use objc2_foundation::NSObjectNSDelayedPerforming;
         let object: &objc2::runtime::NSObject = self;
@@ -215,12 +241,9 @@ impl Overlay {
     }
 
     /// Gives every inset with a tooltip a tooltip area, which the overlay answers from the inset under the mouse; only
-    /// when the insets or their places changed since the last drawing.
+    /// when the insets or their places in the text changed since the last drawing, not when it merely scrolled.
     fn offer_tooltips(&self, editor: &EditorTextView) {
-        let offers: Vec<(NSRect, bool, bool)> = super::insets::offers(editor)
-            .into_iter()
-            .map(|(rect, tooltip, action)| (self.convertRect_fromView(rect, Some(editor)), tooltip, action))
-            .collect();
+        let offers = super::insets::offers(editor);
         if *self.ivars().offered.borrow() == offers {
             return;
         }
@@ -244,10 +267,7 @@ impl Overlay {
             .into_iter()
             .filter(|(_, _, action)| *action)
         {
-            self.addCursorRect_cursor(
-                self.convertRect_fromView(rect, Some(&editor)),
-                &NSCursor::pointingHandCursor(),
-            );
+            self.addCursorRect_cursor(rect, &NSCursor::pointingHandCursor());
         }
     }
 

@@ -39,7 +39,6 @@ const FIGURE_WAIT: Duration = Duration::from_secs(20);
 
 /// The format of an exported file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Kind {
     Pdf,
     Html,
@@ -192,6 +191,10 @@ pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any export"
+)]
 fn state() -> Rc<State> {
     HOST.get()
         .expect("the app installs its host before the first export")

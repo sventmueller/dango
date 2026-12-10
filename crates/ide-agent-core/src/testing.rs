@@ -1,6 +1,7 @@
 //! What the session tests of every path share, behind the feature `testing`: a stand-in agent written as a shell
 //! script, the environment it runs in, the events a session tells, and waiting for what a session does on its own
 //! threads.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;

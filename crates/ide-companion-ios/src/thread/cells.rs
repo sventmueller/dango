@@ -141,8 +141,9 @@ fn bubble(mtm: MainThreadMarker, text: &str, images: &[PathBuf], sending: Option
         Sending::Pending => (t("Wird gesendet …"), UIColor::secondaryLabelColor()),
         Sending::Failed => (t("Nicht gesendet"), UIColor::systemRedColor()),
         Sending::Unanswered => (t("Mac antwortet nicht"), UIColor::systemRedColor()),
+        Sending::Queued => (t("Wartet auf die Antwort zur Anfrage"), UIColor::secondaryLabelColor()),
     };
-    if state == Sending::Pending {
+    if matches!(state, Sending::Pending | Sending::Queued) {
         bubble.setAlpha(0.6);
         row.setAlpha(0.6);
     }

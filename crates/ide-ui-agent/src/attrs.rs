@@ -105,10 +105,3 @@ pub(crate) fn add_attribute(text: &NSMutableAttributedString, attribute: &Attrib
     // SAFETY: `Attribute` gives every key a value of the type it expects.
     unsafe { text.addAttribute_value_range(attribute.key, &attribute.value, range) };
 }
-
-/// The range of UTF-16 units that the bytes `start..end` of `text` cover, from `base` on.
-pub(crate) fn utf16_range(text: &str, start: usize, end: usize, base: usize) -> NSRange {
-    let from = text.get(..start).map_or(0, |s| s.encode_utf16().count());
-    let length = text.get(start..end).map_or(0, |s| s.encode_utf16().count());
-    NSRange::new(base + from, length)
-}

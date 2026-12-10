@@ -139,6 +139,10 @@ pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 fn host() -> &'static (dyn Host + Sync) {
     *HOST
         .get()
@@ -151,9 +155,7 @@ fn in_selftest() -> bool {
 }
 
 fn state() -> Rc<State> {
-    HOST.get()
-        .expect("the app installs its host before the first dictation")
-        .state()
+    host().state()
 }
 
 /// `f` with the hub of `state`, made on first use; `None` while the hub is in use further up, which a modal session

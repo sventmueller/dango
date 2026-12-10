@@ -1,8 +1,8 @@
 //! What the Agents tab and the registry window say about an agent that does not start and about an entry of the
 //! registry.
 
-use ide_acp::install::{Plan, Refusal};
-use ide_acp::register::{Distribution, Entry, Preset};
+use ide_acp::install::{Plan, Refusal, Source};
+use ide_acp::register::{Entry, Preset};
 use splat_i18n::{t, tf};
 
 /// What the tab says about `preset` when it does not start, and the title of its install button: Claude over ACP
@@ -31,12 +31,11 @@ pub fn offer(entry: &Entry, installed: Option<&str>) -> (String, bool) {
     }
     match Plan::of_entry(entry) {
         Ok(plan) => {
-            let how = match entry.distributions.first() {
-                Some(Distribution::Binary { sha256: Some(_), .. }) => t("Archiv mit Prüfsumme"),
-                Some(Distribution::Binary { sha256: None, .. }) => t("Archiv ohne Prüfsumme"),
-                Some(Distribution::Npm(_)) => t("npm-Paket"),
-                Some(Distribution::Uvx(_)) => t("Python-Paket über uv"),
-                None => "",
+            let how = match plan.source {
+                Source::Archive { sha256: Some(_), .. } => t("Archiv mit Prüfsumme"),
+                Source::Archive { sha256: None, .. } => t("Archiv ohne Prüfsumme"),
+                Source::Npm { .. } => t("npm-Paket"),
+                Source::Uv { .. } => t("Python-Paket über uv"),
             };
             (tf("Version {} · {}", &[&plan.version, how]), true)
         }
@@ -47,7 +46,7 @@ pub fn offer(entry: &Entry, installed: Option<&str>) -> (String, bool) {
 
 #[cfg(test)]
 mod tests {
-    use ide_acp::register;
+    use ide_acp::register::{self, Distribution};
 
     use super::*;
 
@@ -105,10 +104,71 @@ mod tests {
         );
     }
 
+    fn parsed(distribution: &str) -> Entry {
+        let json = format!(r#"{{"agents":[{{"id":"a","name":"A","version":"9.9.9","distribution":{distribution}}}]}}"#);
+        register::Register::parse(&json).unwrap().entries.remove(0)
+    }
+
+    #[test]
+    fn a_package_is_offered_at_its_own_version() {
+        assert_eq!(
+            offer(&parsed(r#"{"npx":{"package":"@scope/agent@1.2.3"}}"#), None),
+            ("Version 1.2.3 · npm-Paket".to_string(), true)
+        );
+        assert_eq!(
+            offer(&parsed(r#"{"uvx":{"package":"agent@0.10.1"}}"#), None),
+            ("Version 0.10.1 · Python-Paket über uv".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn a_package_without_a_fixed_version_is_not_offered() {
+        for spec in ["agent@latest", "agent", "agent@^1.2.0"] {
+            let entry = parsed(&format!(r#"{{"npx":{{"package":"{spec}"}}}}"#));
+            assert_eq!(
+                offer(&entry, None),
+                ("agent nennt keine feste Version".to_string(), false),
+                "{spec}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_unknown_way_is_named() {
+        let (text, installable) = offer(&parsed(r#"{"docker":{},"winget":{}}"#), None);
+        assert!(!installable);
+        assert_eq!(text, "Nicht für diesen Mac (docker, winget)");
+    }
+
+    #[test]
+    fn an_installed_version_wins_over_a_refusal() {
+        let offered = offer(&entry(Vec::new(), &["windows"]), Some("0.1.0"));
+        assert_eq!(offered, ("Installiert: Version 0.1.0".to_string(), false));
+    }
+
+    #[test]
+    fn the_claude_fallback_wins_over_a_present_program() {
+        let codex = register::preset("codex-acp").unwrap();
+        let (state, button) = missing(codex, true, true);
+        assert!(state.starts_with("Nicht nötig"), "{state}");
+        assert_eq!(button, "Installieren …");
+        assert_eq!(missing(codex, false, false).1, "Installieren …");
+    }
+
     #[test]
     fn an_agent_without_a_way_onto_this_mac_names_the_ways_it_has() {
         let (text, installable) = offer(&entry(Vec::new(), &["windows"]), None);
         assert!(!installable);
         assert_eq!(text, "Nicht für diesen Mac (windows)");
+    }
+
+    #[test]
+    fn the_offer_names_the_distribution_the_plan_installs() {
+        let mut unversioned_first = parsed(r#"{"npx":{"package":"agent"}}"#);
+        unversioned_first.distributions.push(binary(Some("ab")));
+        assert_eq!(
+            offer(&unversioned_first, None),
+            ("Version 9.9.9 · Archiv mit Prüfsumme".to_string(), true)
+        );
     }
 }

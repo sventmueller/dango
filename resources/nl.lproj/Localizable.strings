@@ -670,6 +670,7 @@
 "Ablehnen" = "Weiger";
 "Alle {} Zeilen zeigen" = "Toon alle {} regels";
 "Andere Antwort …" = "Ander antwoord…";
+"Mehrere möglich" = "Meerdere mogelijk";
 "Anfrage für {} zurückgezogen" = "Verzoek voor {} ingetrokken";
 "Anmeldung nötig" = "Inloggen vereist";
 "Anmeldung" = "Inloggen";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud geeft het antwoord van de Mac niet door: {}";
 "{} arbeiten" = "{} bezig";
 "{} warten" = "{} wachten";
+"Beantworten …" = "Beantwoord…";
+"Frage {} von {}" = "Vraag {} van {}";
+"Eigene Antwort auf die Frage" = "Je eigen antwoord op de vraag";
+"Eigene Antwort auf alle Fragen" = "Je eigen antwoord op alle vragen";
+"Mit Begründung ablehnen" = "Weiger met een reden";
+"Wartet auf die Antwort zur Anfrage" = "Wacht tot het verzoek is beantwoord";

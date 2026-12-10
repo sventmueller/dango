@@ -165,7 +165,11 @@ impl WindowController {
     /// Keeps the sidebar's first symbol and title clear of a toolbar that reaches `toolbar` down from the sidebar's top.
     fn keep_sidebar_below_toolbar(&self, toolbar: f64) {
         if let Some(constraint) = self.ivars().sidebar.below_toolbar.borrow().as_ref() {
-            constraint.setConstant(toolbar - SIDEBAR_RAISE);
+            let constant = toolbar - SIDEBAR_RAISE;
+            // The frames of the documents' column change at every step of a drag, mostly leaving the toolbar as it was.
+            if constraint.constant() != constant {
+                constraint.setConstant(constant);
+            }
         }
     }
 

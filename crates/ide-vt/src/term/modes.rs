@@ -6,7 +6,6 @@ use crate::graphics::Screen;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Modes(pub u32);
 
-#[expect(missing_docs, reason = "the names are the modes'")]
 impl Modes {
     pub const SHOW_CURSOR: Modes = Modes(1);
     pub const APP_CURSOR: Modes = Modes(1 << 1);

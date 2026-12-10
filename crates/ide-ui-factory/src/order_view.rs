@@ -316,3 +316,17 @@ fn sections(tab: &OrderTab, body: &NSStackView, detail: &Detail) {
     ide_ui_common::util::activate([review.widthAnchor().constraintEqualToAnchor(&body.widthAnchor())]);
     tab.show_review(detail);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voiceover_tells_every_passage_of_a_station_apart() {
+        let words = [Passage::Passed, Passage::Current, Passage::Skipped, Passage::Ahead].map(passage_words);
+        for (i, a) in words.iter().enumerate() {
+            assert!(!a.is_empty());
+            assert!(words[i + 1..].iter().all(|b| a != b), "{a}");
+        }
+    }
+}

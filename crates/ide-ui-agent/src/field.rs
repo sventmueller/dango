@@ -139,6 +139,8 @@ pub struct ComposeField {
     previous_focus: RefCell<Option<objc2::rc::Weak<NSResponder>>>,
     /// The microphone, which dictates into the text view, where the app has dictation.
     pub(crate) mic: Option<crate::Dictation>,
+    /// The parse the Markdown colours of the text come from.
+    colours: RefCell<colour::Colours>,
 }
 
 impl ComposeField {
@@ -230,6 +232,7 @@ impl ComposeField {
                 public: RefCell::new(None),
                 previous_focus: RefCell::new(None),
                 mic,
+                colours: RefCell::default(),
             }
         })
     }
@@ -256,7 +259,7 @@ impl ComposeField {
     pub fn set_text(&self, text: &str) {
         self.text_view.setString(&ns(text));
         self.fit();
-        self.colour();
+        self.colour_all();
     }
 
     pub(crate) fn clear(&self) {
@@ -360,7 +363,7 @@ impl ComposeField {
         self.text_view.setFont(Some(&style::chat_body()));
         self.placeholder.setFont(Some(&style::chat_body()));
         self.fit();
-        self.colour();
+        self.colour_all();
     }
 
     /// Moves the keyboard focus into the text.

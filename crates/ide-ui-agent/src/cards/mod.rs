@@ -10,6 +10,7 @@ pub(crate) use subagent::status_text;
 mod tool;
 pub(crate) use tool::{output_lines, output_shape, output_shown};
 mod turn;
+pub(crate) use turn::streaming_text;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -99,6 +100,8 @@ pub struct Inputs {
     pub plan_text: HashMap<u64, Retained<NSTextView>>,
     /// Pictures the decoding service turned into pixels, by their bytes, so a card built again shows them at once.
     pub(crate) pictures: ui::Pictures,
+    /// The text an answer streamed into, handed over as it finished to the card built for it then.
+    pub(crate) streamed: Option<(EntryId, Retained<CardText>)>,
 }
 
 impl Inputs {

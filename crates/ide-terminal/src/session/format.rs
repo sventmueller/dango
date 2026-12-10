@@ -7,7 +7,6 @@ use crate::snapshot::Rgb;
 
 /// How a run of selected text looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Look {
     pub fg: Rgb,
     pub bg: Rgb,

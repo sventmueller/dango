@@ -102,4 +102,28 @@ mod tests {
         assert_eq!(hosted_status(AgentStatus::Attention, false), AgentStatus::Attention);
         assert_eq!(hosted_status(AgentStatus::Waiting, true), AgentStatus::Waiting);
     }
+
+    #[test]
+    fn a_notification_for_an_unfocused_session_needs_the_app_and_window_too() {
+        let inactive = Seen {
+            app_active: false,
+            ..working()
+        };
+        assert!(!notice_unwanted(Occasion::Unfocused, &inactive));
+        let not_key = Seen {
+            key: false,
+            ..working()
+        };
+        assert!(!notice_unwanted(Occasion::Unfocused, &not_key));
+        assert!(!notice_unwanted(Occasion::Unfocused, &Seen::default()));
+        assert!(!notice_unwanted(Occasion::Invisible, &Seen::default()));
+    }
+
+    #[test]
+    fn statuses_other_than_attention_pass_unchanged() {
+        for in_front in [true, false] {
+            assert_eq!(hosted_status(AgentStatus::Idle, in_front), AgentStatus::Idle);
+        }
+        assert_eq!(hosted_status(AgentStatus::Waiting, false), AgentStatus::Waiting);
+    }
 }

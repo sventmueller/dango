@@ -1,5 +1,6 @@
 //! Who last changed each line of a file, from `git blame --porcelain --incremental`, and the whole message of a
 //! commit.
+#![deny(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -117,7 +118,7 @@ struct BatchObject<'a> {
 /// The first object of `out`.
 fn batch_object(out: &[u8]) -> Option<BatchObject<'_>> {
     let end = out.iter().position(|&byte| byte == b'\n')?;
-    let header = std::str::from_utf8(&out[..end]).ok()?;
+    let header = std::str::from_utf8(out.get(..end)?).ok()?;
     let mut fields = header.split(' ');
     let (name, kind, size) = (fields.next()?, fields.next()?, fields.next()?.parse::<usize>().ok()?);
     let body = out.get(end + 1..end + 1 + size)?;
@@ -156,7 +157,7 @@ pub(crate) fn parse_incremental(output: &[u8]) -> Blame {
             if blame.lines.len() < end {
                 blame.lines.resize(end, None);
             }
-            for slot in &mut blame.lines[final_line..end] {
+            for slot in blame.lines.get_mut(final_line..end).unwrap_or_default() {
                 *slot = Some(at);
             }
             continue;

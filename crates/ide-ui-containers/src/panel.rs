@@ -109,7 +109,7 @@ define_class!(
                 let node = self.ivars().rows.borrow().get(at)?.node.clone();
                 Some(self.ivars().items.item(self.mtm(), &node))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]

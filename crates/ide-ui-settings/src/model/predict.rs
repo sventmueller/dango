@@ -116,4 +116,79 @@ mod tests {
         assert!(model_note(Choice::Ollama, Some(" ")).starts_with("Wähle"));
         assert!(model_note(Choice::LmStudio, Some("no-such-family")).starts_with("Dieses Modell"));
     }
+
+    #[test]
+    fn only_lm_studio_warns_of_an_unknown_family_and_a_known_one_needs_no_note() {
+        assert_eq!(model_note(Choice::Ollama, Some("no-such-family")), "");
+        assert_eq!(model_note(Choice::LmStudio, Some("Qwen2.5-Coder-7B")), "");
+        assert_eq!(model_note(Choice::LmStudio, Some("starcoder2:3b")), "");
+        assert!(model_note(Choice::LmStudio, Some("")).starts_with("Wähle"));
+    }
+
+    #[test]
+    fn without_a_provider_nothing_leaves_the_mac() {
+        assert!(about(Choice::Off, None).starts_with("Ohne Anbieter"));
+        assert!(about(Choice::Off, Some("http://gpu:11434")).starts_with("Ohne Anbieter"));
+        assert_eq!(
+            about(Choice::LmStudio, Some("http://box:1234")),
+            "Der Code geht an http://box:1234."
+        );
+        assert!(about(Choice::LmStudio, None).contains("verlässt den Mac nicht"));
+    }
+
+    #[test]
+    fn copilot_while_it_starts_offers_nothing() {
+        for state in [
+            CopilotState::Starting,
+            CopilotState::Running(None),
+            CopilotState::Running(Some(Account::Starting)),
+        ] {
+            assert_eq!(copilot_line(true, Some(state)), ("Copilot startet …".to_string(), None));
+        }
+        assert_eq!(
+            copilot_line(true, Some(CopilotState::NotStarted)),
+            ("Nicht gestartet.".to_string(), Some("Starten"))
+        );
+    }
+
+    #[test]
+    fn copilot_says_its_own_words_for_progress_and_failure() {
+        assert_eq!(
+            copilot_line(true, Some(CopilotState::Installing("42 %".into()))),
+            ("42 %".to_string(), Some("Abbrechen"))
+        );
+        assert_eq!(
+            copilot_line(true, Some(CopilotState::Failed("kaputt".into()))),
+            ("kaputt".to_string(), None)
+        );
+        let unavailable = CopilotState::Running(Some(Account::Unavailable("gesperrt".into())));
+        assert_eq!(copilot_line(true, Some(unavailable)), ("gesperrt".to_string(), None));
+    }
+
+    #[test]
+    fn copilot_offers_sign_in_and_out_by_its_account() {
+        assert_eq!(
+            copilot_line(true, Some(CopilotState::Running(Some(Account::NeedsSignIn)))),
+            ("Nicht angemeldet.".to_string(), Some("Anmelden …"))
+        );
+        let none = CopilotState::Running(Some(Account::NoSubscription { user: "octo".into() }));
+        assert_eq!(
+            copilot_line(true, Some(none)),
+            ("Copilot: octo hat kein Copilot-Abo".to_string(), Some("Abmelden"))
+        );
+    }
+
+    #[test]
+    fn without_a_folder_copilot_asks_for_one_whatever_its_state() {
+        let (text, button) = copilot_line(false, Some(CopilotState::Missing));
+        assert!(text.starts_with("Öffne einen vertrauten Ordner"));
+        assert_eq!(button, None);
+    }
+
+    #[test]
+    fn patterns_keep_inner_spaces_and_single_entries() {
+        assert_eq!(patterns("my file.txt"), ["my file.txt"]);
+        assert_eq!(patterns(",,,"), Vec::<String>::new());
+        assert_eq!(patterns("a,b"), ["a", "b"]);
+    }
 }

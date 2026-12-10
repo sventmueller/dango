@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use super::Terminal;
 use crate::graphics::Loader;
+use crate::graphics::budget::Held;
 use crate::graphics::load::{Failure, LoadRequest, Loaded, NOT_DECODED, NOT_INFLATED, Outcome, UNREADABLE, Work};
 
 /// What completes a load once it is done.
@@ -73,12 +74,16 @@ impl Loads {
 
     /// Hands `work` out for the command `then` completes, which the output then waits for, where the owner defers
     /// loads and the work may take a while; else does it at once and gives back what `then` completes with.
-    fn start(&mut self, work: Work, then: Then) -> Option<(Then, Result<Outcome, Failure>)> {
+    fn start(&mut self, work: Work, then: Then, held: Option<Held>) -> Option<(Then, Result<Outcome, Failure>)> {
         if !self.defer || !work.waits() || self.loader.0.is_none() {
             return Some((then, work.perform(self.loader.0.as_deref())));
         }
         self.last += 1;
-        self.requests.push(LoadRequest { id: self.last, work });
+        self.requests.push(LoadRequest {
+            id: self.last,
+            work,
+            _held: held,
+        });
         self.waiting = Some((self.last, then));
         None
     }
@@ -138,9 +143,10 @@ impl Terminal {
         }
     }
 
-    /// Runs `work` for the command `then` completes: at once, or handed to the owner where it defers loads.
-    pub(super) fn start_load(&mut self, work: Work, then: Then) {
-        if let Some((then, outcome)) = self.loads.start(work, then) {
+    /// Runs `work` for the command `then` completes: at once, or handed to the owner where it defers loads, with
+    /// `held` counting its bytes against the shared budget until it is done.
+    pub(super) fn start_load(&mut self, work: Work, then: Then, held: Option<Held>) {
+        if let Some((then, outcome)) = self.loads.start(work, then, held) {
             self.complete_load(then, outcome);
         }
     }
@@ -151,6 +157,7 @@ impl Terminal {
             Then::Iterm(shown) => self.iterm_loaded(&shown, outcome),
             Then::Model(id) => self.ratty.loaded(id, outcome),
         }
+        self.graphics.keep_budget();
     }
 
     /// Parses the output held while a load was waited for, until it is all parsed or the next load waits.

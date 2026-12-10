@@ -1,3 +1,4 @@
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};

@@ -117,7 +117,6 @@ pub struct Selection {
 
 /// The debugger of a window.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Model {
     /// The window's sessions, in the order they started.
     pub sessions: Vec<Session>,

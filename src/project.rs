@@ -17,6 +17,8 @@ pub(crate) struct Project {
     quick_open: Option<Arc<QuickOpen>>,
     /// What hears the watcher's reports, which a rescan asked for by the app reaches too.
     heard: Option<Heard>,
+    /// The project's settings and layout trust the watcher while it runs.
+    _watched: Option<ide_core::settings::Watched>,
 }
 
 /// What hears the watcher's reports.
@@ -47,10 +49,14 @@ impl Project {
             heard = Some(handler.clone());
             Watcher::start(root, move |event| (handler.lock_ignoring_poison())(event))
         })?;
+        let watched = folder
+            .is_watching()
+            .then(|| ide_core::settings::Watched::new(folder.root()));
         Ok(Project {
             folder: Rc::new(folder),
             quick_open,
             heard,
+            _watched: watched,
         })
     }
 
@@ -95,6 +101,7 @@ fn hearing(
 ) -> impl FnMut(WatchEvent) + Send + 'static {
     let window_root = root.to_path_buf();
     move |event| {
+        crate::data_watch::changed(&window_root, &event);
         if let Some(quick_open) = &quick_open {
             quick_open.changed(&event);
         }

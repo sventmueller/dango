@@ -1,5 +1,5 @@
 //! The Objective-C side of a compose field: its text view, and the target of its chips and completions, which is the
-//! text view's delegate too. Each call finds the field through a weak reference and hands over.
+//! text view's delegate too, and its text storage's. Each call finds the field through a weak reference and hands over.
 
 use std::rc::{Rc, Weak};
 
@@ -8,10 +8,10 @@ use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSColor, NSDragOperation, NSDraggingInfo, NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardType,
-    NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSTextDelegate, NSTextInputClient, NSTextView,
-    NSTextViewDelegate,
+    NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSTextDelegate, NSTextInputClient,
+    NSTextStorage, NSTextStorageDelegate, NSTextStorageEditActions, NSTextView, NSTextViewDelegate,
 };
-use objc2_foundation::{NSArray, NSNotification, NSObjectProtocol, NSRect, NSSize};
+use objc2_foundation::{NSArray, NSNotification, NSObjectProtocol, NSRange, NSRect, NSSize};
 
 use super::ComposeField;
 use crate::style;
@@ -192,6 +192,17 @@ define_class!(
         #[unsafe(method(textDidChange:))]
         fn text_did_change(&self, _notification: &NSNotification) {
             self.on_field(|field| field.text_did_change());
+        }
+    }
+
+    unsafe impl NSTextStorageDelegate for FieldTarget {
+        #[unsafe(method(textStorage:didProcessEditing:range:changeInLength:))]
+        fn storage_edited(&self, _storage: &NSTextStorage, mask: NSTextStorageEditActions, range: NSRange, delta: isize) {
+            guarded((), || {
+                if mask.contains(NSTextStorageEditActions::EditedCharacters) {
+                    self.on_field(|field| field.storage_edited(range, delta));
+                }
+            });
         }
     }
 

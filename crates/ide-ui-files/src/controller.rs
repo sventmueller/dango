@@ -447,6 +447,52 @@ mod tests {
     }
 
     #[test]
+    fn the_root_holds_every_folder_and_nothing_stays_of_nothing() {
+        assert!(outermost(Vec::new()).is_empty());
+        let dirs = ["/p/x", "/", "/q"].map(PathBuf::from).to_vec();
+        assert_eq!(outermost(dirs), [PathBuf::from("/")]);
+    }
+
+    #[test]
+    fn a_folder_whose_name_continues_another_is_not_inside_it() {
+        let dirs = ["/p/a-b/c", "/p/a", "/p/a.d", "/p/a-b"].map(PathBuf::from).to_vec();
+        assert_eq!(
+            outermost(dirs),
+            ["/p/a", "/p/a-b", "/p/a.d"].map(PathBuf::from).to_vec()
+        );
+    }
+
+    #[test]
+    fn deep_folders_under_one_open_folder_go_with_it_whatever_their_order() {
+        let dirs = ["/p/a/b/c/d", "/p/a/b", "/p/z/y", "/p/a/b/c", "/p/z/y/x"]
+            .map(PathBuf::from)
+            .to_vec();
+        assert_eq!(outermost(dirs), ["/p/a/b", "/p/z/y"].map(PathBuf::from).to_vec());
+    }
+
+    #[test]
+    fn a_link_counts_as_what_it_points_to_and_a_broken_one_as_nothing() {
+        let scratch = Scratch::new("files-links");
+        let folder = scratch.path().join("sub");
+        create(&folder, Kind::Folder).unwrap();
+        let to_folder = scratch.path().join("to-sub");
+        std::os::unix::fs::symlink(&folder, &to_folder).unwrap();
+        let broken = scratch.path().join("broken");
+        std::os::unix::fs::symlink(scratch.path().join("missing"), &broken).unwrap();
+        assert_eq!(kind_of(&to_folder), Some(Kind::Folder));
+        assert_eq!(kind_of(&broken), None);
+    }
+
+    #[test]
+    fn nothing_is_made_inside_a_folder_that_is_not_there() {
+        let scratch = Scratch::new("files-no-parent");
+        let missing = scratch.path().join("missing");
+        assert!(create(&missing.join("a.txt"), Kind::File).is_err());
+        assert!(create(&missing.join("sub"), Kind::Folder).is_err());
+        assert_eq!(kind_of(&missing), None);
+    }
+
+    #[test]
     fn creating_never_overwrites_what_is_there() {
         let scratch = Scratch::new("files-exists");
         let file = scratch.path().join("a.txt");

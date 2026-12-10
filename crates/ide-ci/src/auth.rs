@@ -35,7 +35,6 @@ pub enum Source {
 
 /// A token for one host.
 #[derive(Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Credential {
     /// The host it belongs to.
     pub(crate) host: String,

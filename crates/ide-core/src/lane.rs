@@ -99,11 +99,9 @@ impl Lane {
         let deadline = Instant::now() + budget;
         let mut slot = shared.slot.lock_ignoring_poison();
         loop {
-            if matches!(*slot, Slot::Done(_)) {
-                let Slot::Done(answer) = std::mem::replace(&mut *slot, Slot::Taken) else {
-                    unreachable!("the slot was just seen done");
-                };
-                return Ok(Answer::Now(answer));
+            match std::mem::replace(&mut *slot, Slot::Taken) {
+                Slot::Done(answer) => return Ok(Answer::Now(answer)),
+                other => *slot = other,
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
@@ -180,10 +178,7 @@ impl<T> Pending<T> {
     /// already is.
     pub fn then(self, late: impl FnOnce(Option<T>) + Send + 'static) {
         let mut slot = self.0.slot.lock_ignoring_poison();
-        if let Slot::Done(_) = *slot {
-            let Slot::Done(answer) = std::mem::replace(&mut *slot, Slot::Taken) else {
-                unreachable!("the slot was just seen done");
-            };
+        if let Slot::Done(answer) = std::mem::replace(&mut *slot, Slot::Taken) {
             drop(slot);
             return late(answer);
         }
@@ -208,10 +203,7 @@ enum Slot<T> {
 impl<T> Shared<T> {
     fn deliver(&self, answer: Option<T>) {
         let mut slot = self.slot.lock_ignoring_poison();
-        if let Slot::Late(_) = *slot {
-            let Slot::Late(late) = std::mem::replace(&mut *slot, Slot::Taken) else {
-                unreachable!("the slot was just seen waiting late");
-            };
+        if let Slot::Late(late) = std::mem::replace(&mut *slot, Slot::Taken) {
             drop(slot);
             return late(answer);
         }

@@ -1,9 +1,20 @@
 ## iPhone
-- Thread yang terbuka menampilkan jawaban agen saat sedang ditulis, bukan hanya setelah Anda keluar dari thread dan membukanya lagi.
-- Perintah dari ponsel lebih cepat sampai ke Mac, dan beberapa yang dikirim bersamaan semuanya dijalankan.
-- Ponsel menunjukkan ruang kerja mana yang agennya sedang bekerja atau menunggu, dan order kerja yang selesai sebagai selesai.
-- Ponsel hanya menawarkan agen yang diaktifkan di pengaturan, dan memberi tahu alasan Mac tidak membuka thread baru.
-- Ruang kerja langsung menampilkan baris yang ditambahkan dan dihapus bersama folder dan branch-nya, dan ±0 jika tidak ada yang berubah.
+- Pertanyaan dari agen terbuka sebagai lembar berisi pilihan dan deskripsinya: pilih satu atau beberapa, ketik jawaban Anda sendiri, atau batalkan pertanyaan dengan X di kartunya.
+- Selama pertanyaan, izin, atau rencana menunggu, yang Anda ketik di bawah menjawabnya: sebagai jawaban Anda sendiri, sebagai alasan penolakan, atau sebagai komentar Anda pada rencana.
+- Thread terbuka dan mengikuti agen lebih cepat karena Mac hanya mengirim yang berubah, dan Mac menjawab ponsel tanpa jeda selama ponsel berada di dekatnya.
+- Baris kedua ruang kerja, thread, atau tugas menyebut statusnya dengan huruf kecil, dan kolom untuk menulis ke agen memiliki batas yang lebih jelas.
+- Mode suara menjawab lebih cepat setelah Anda berhenti berbicara.
 
-## Ruang kerja
-- Berpindah ruang kerja lebih cepat, dan jumlah perubahan Git tidak lagi menempel pada sorotan ruang kerja yang dipilih.
+## Kecepatan
+- Mengetik di kolom agen, menyelesaikan jawaban panjang, dan mencari agen memakan waktu lebih sedikit, dan membuka file tidak lagi menahan jendela.
+- Unduhan sekitar seperdelapan lebih kecil.
+
+## Memori
+- Pencarian di bar samping memerlukan sekitar 70 MB lebih sedikit selama ditampilkan.
+- Tab browser yang tidak terlihat selama 30 menit mengembalikan memorinya dan memuat ulang halamannya saat Anda menampilkannya.
+- Gambar di terminal berbagi satu batas, bukan satu batas per terminal.
+
+## Keandalan
+- Pengaturan dan data lainnya ditulis sampai ke disk, sehingga crash atau listrik padam tidak lagi menghilangkan perubahan terakhir.
+- Program yang dibiarkan berjalan oleh crash diakhiri pada saat mulai berikutnya.
+- Pengaturan Agen menyebut cara pemasangan agen yang benar-benar digunakan.

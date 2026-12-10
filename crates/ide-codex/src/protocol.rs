@@ -1,5 +1,6 @@
 //! The parts of the app-server protocol v2 this crate reads, as of Codex 0.167 (`docs/codex.md`). Items are read
 //! leniently: unknown item types and fields are skipped, never fatal.
+#![deny(clippy::indexing_slicing)]
 
 use serde::Deserialize;
 use serde_json::Value;

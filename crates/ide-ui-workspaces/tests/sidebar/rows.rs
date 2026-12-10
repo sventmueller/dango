@@ -1,5 +1,6 @@
 //! The rows: what each shows, which one is selected and who picked it, the switches of their panels with the number
 //! of changed files and the connection of a remote workspace, the dot of their agents, and the settings at the foot.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_ui_workspaces::{Connection, Panel, Remote, Status, Workspace};
 use objc2::rc::Retained;

@@ -2,6 +2,7 @@
 //! of the accounts new sessions run with, and a menu that lists every account per agent with its usage, switches
 //! between them and adds, renames and removes them.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use ide_session::accounts::{Account, Harness, Kind};
@@ -422,9 +423,31 @@ fn add_login(cx: &Rc<AppContext>, harness: Harness) {
     let Some(folder) = account.folder(&agent_accounts::folder(harness)) else {
         return;
     };
-    let env = ide_ui_common::workspace_host::environment(std::time::Duration::from_secs(15));
-    let base = harness.user_folder(&env);
-    if let Err(why) = ide_session::accounts::share(harness, &folder, &base, &ide_core::home()) {
+    if let Some(env) = crate::environment::get() {
+        return sign_in(cx, mtm, &account, &folder, env);
+    }
+    let back = cx.back();
+    let waited = crate::util::spawn("account-login-env", move || {
+        let env = crate::environment::wait(std::time::Duration::from_secs(15)).unwrap_or_default();
+        crate::util::main_soon(move || {
+            back.with(|cx| {
+                if let Some(mtm) = MainThreadMarker::new() {
+                    sign_in(cx, mtm, &account, &folder, env);
+                }
+            });
+        });
+    });
+    if let Err(why) = waited {
+        failed(mtm, &why.to_string());
+    }
+}
+
+/// Shares the agent's settings with the new login `account`, whose configuration folder is `folder`, and has it sign
+/// in in a terminal tab of the window in front, with the login shell's environment `env`.
+fn sign_in(cx: &Rc<AppContext>, mtm: MainThreadMarker, account: &Account, folder: &Path, env: &[(String, String)]) {
+    let harness = account.harness;
+    let base = harness.user_folder(env);
+    if let Err(why) = ide_session::accounts::share(harness, folder, &base, &ide_core::home()) {
         return failed(mtm, &why.to_string());
     }
     agent_accounts::activate(harness, &account.id);

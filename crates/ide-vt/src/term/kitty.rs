@@ -12,7 +12,8 @@ use std::sync::Arc;
 use super::colors::Palette;
 use super::loads::Then;
 use super::{Outbox, Size, Terminal};
-use crate::graphics::load::{MOST_DATA, Outcome, Source, UNREADABLE, Work};
+use crate::graphics::budget::Held;
+use crate::graphics::load::{MOST_DATA, Outcome, Source, TOO_MUCH_LOADING, UNREADABLE, Work};
 use crate::graphics::{Anchor, Graphics, Image, Medium, Pixels, Placement, Screen};
 
 /// The deepest chain of relative placements, as the protocol asks for at least 8.
@@ -58,6 +59,8 @@ pub(crate) struct Loading {
     data: Vec<u8>,
     /// The chunks so far broke a limit; the rest is read and dropped.
     failed: Option<&'static str>,
+    /// The bytes so far counted against the shared budget.
+    held: Option<Held>,
 }
 
 fn parse(control: &[u8]) -> Option<Command> {
@@ -136,9 +139,19 @@ impl Terminal {
         {
             let chunk = super::perform::base64(payload);
             match chunk {
-                Some(bytes) if loading.data.len() + bytes.len() <= MOST_DATA => loading.data.extend(bytes),
-                Some(_) => loading.failed = Some("EFBIG:the image is too large"),
+                _ if loading.failed.is_some() => {}
+                Some(bytes) if loading.data.len() + bytes.len() > MOST_DATA => {
+                    loading.failed = Some("EFBIG:the image is too large");
+                }
+                Some(bytes) if loading.held.as_mut().is_some_and(|held| !held.grow(bytes.len())) => {
+                    loading.failed = Some(TOO_MUCH_LOADING);
+                }
+                Some(bytes) => loading.data.extend(bytes),
                 None => loading.failed = Some("EINVAL:bad base64"),
+            }
+            if loading.failed.is_some() {
+                loading.data = Vec::new();
+                loading.held = None;
             }
             if command.quiet != 0 {
                 loading.command.quiet = command.quiet;
@@ -154,9 +167,20 @@ impl Terminal {
         match command.action {
             b't' | b'T' | b'q' | b'f' => {
                 let data = super::perform::base64(payload);
+                let held = self.graphics.hold(data.as_ref().map_or(0, Vec::len));
+                let failed = match (&data, &held) {
+                    (None, _) => Some("EINVAL:bad base64"),
+                    (_, Err(failure)) => Some(*failure),
+                    _ => None,
+                };
                 let loading = Loading {
-                    failed: data.is_none().then_some("EINVAL:bad base64"),
-                    data: data.unwrap_or_default(),
+                    failed,
+                    data: if failed.is_some() {
+                        Vec::new()
+                    } else {
+                        data.unwrap_or_default()
+                    },
+                    held: held.ok().flatten(),
                     command,
                 };
                 if loading.command.more && loading.command.action != b'q' {
@@ -227,7 +251,7 @@ impl Terminal {
             inflate: command.compressed,
             decode: command.format == 100,
         };
-        self.start_load(work, Then::Kitty(Box::new(command)));
+        self.start_load(work, Then::Kitty(Box::new(command)), loading.held);
     }
 
     /// The rest of a transmission once its data was read and decoded: the image stored and placed, a frame added, or

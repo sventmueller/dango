@@ -15,6 +15,7 @@
 //! The settings go to git through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` rather than
 //! `-c`, which cannot name a subsection holding `=`; git hands them on to the git processes it starts itself.
 //! [`Policy::Trusted`] adds nothing: git runs as the user's own git would, hooks included.
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -118,7 +119,10 @@ impl UserConfig {
             .flat_map(|listing| listing.split(|&byte| byte == 0))
             .filter(|record| !record.is_empty())
             .map(|record| match record.iter().position(|&byte| byte == b'\n') {
-                Some(end) => (record[..end].to_vec(), record[end + 1..].to_vec()),
+                Some(end) => {
+                    let (key, value) = record.split_at(end);
+                    (key.to_vec(), value.get(1..).unwrap_or_default().to_vec())
+                }
                 None => (record.to_vec(), b"true".to_vec()),
             })
             .collect();
@@ -354,8 +358,10 @@ pub(crate) fn gitlinks(listing: &[u8]) -> Vec<PathBuf> {
         let Some(tab) = record.iter().position(|&byte| byte == b'\t') else {
             continue;
         };
-        if record.starts_with(b"160000 ") {
-            let path = PathBuf::from(std::ffi::OsStr::from_bytes(&record[tab + 1..]));
+        if record.starts_with(b"160000 ")
+            && let Some(name) = record.get(tab + 1..)
+        {
+            let path = PathBuf::from(std::ffi::OsStr::from_bytes(name));
             if links.last() != Some(&path) {
                 links.push(path);
             }

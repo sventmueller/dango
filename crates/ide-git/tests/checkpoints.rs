@@ -1,7 +1,11 @@
 //! Checkpoints in repositories and in folders outside git: taking them without touching the user's state, restoring
 //! them around the user's own edits, diffs, buffers, pruning, and that they stay local.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 mod common;
 

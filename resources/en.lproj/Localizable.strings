@@ -700,6 +700,7 @@
 "Ablehnen" = "Deny";
 "Alle {} Zeilen zeigen" = "Show All {} Lines";
 "Andere Antwort …" = "Other answer…";
+"Mehrere möglich" = "Select all that apply";
 "Anfrage für {} zurückgezogen" = "Request for {} withdrawn";
 "Anmeldung nötig" = "Sign-in Required";
 "Anmeldung" = "Sign-in";
@@ -3126,3 +3127,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud does not hand over the Mac's answer: {}";
 "{} arbeiten" = "{} working";
 "{} warten" = "{} waiting";
+"Beantworten …" = "Answer…";
+"Frage {} von {}" = "Question {} of {}";
+"Eigene Antwort auf die Frage" = "Your own answer to the question";
+"Eigene Antwort auf alle Fragen" = "Your own answer to all questions";
+"Mit Begründung ablehnen" = "Deny with a reason";
+"Wartet auf die Antwort zur Anfrage" = "Waiting until the request is answered";

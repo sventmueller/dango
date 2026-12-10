@@ -200,7 +200,11 @@ impl Tasks {
                 }
             }
             "thread/closed" => out.extend(self.agent_status(id, TaskStatus::Stopped, None, at)),
-            "thread/tokenUsage/updated" => patch.tokens = number(&params["tokenUsage"]["total"], "totalTokens"),
+            "thread/tokenUsage/updated" => {
+                patch.tokens = params
+                    .pointer("/tokenUsage/total")
+                    .and_then(|total| number(total, "totalTokens"));
+            }
             "item/completed" if text(&params["item"], "type") == Some("agentMessage") => {
                 patch.summary = text(&params["item"], "text").map(str::to_string);
             }

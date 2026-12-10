@@ -64,12 +64,14 @@ define_class!(
         fn outline_cell_frame(&self, row: isize) -> NSRect {
             // SAFETY: The superclass's implementation, with this method's signature.
             let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, false);
-            if self.levelForRow(row) > 0 {
-                self.toward_leading(frame, false)
-            } else {
-                frame
-            }
+            ide_ui_common::util::guarded(frame, || {
+                let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, false);
+                if self.levelForRow(row) > 0 {
+                    self.toward_leading(frame, false)
+                } else {
+                    frame
+                }
+            })
         }
 
         /// The rows moved along with the triangles: a section's rows begin where its title does, and a note or a
@@ -81,14 +83,16 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, true);
-            if self.levelForRow(row) <= 0 {
-                frame
-            } else if self.is_flush(row) {
-                self.flush_with_section(frame, row)
-            } else {
-                self.toward_leading(frame, true)
-            }
+            ide_ui_common::util::guarded(frame, || {
+                let frame = ide_ui_common::panel::outdent(self, frame, OUTDENT, true);
+                if self.levelForRow(row) <= 0 {
+                    frame
+                } else if self.is_flush(row) {
+                    self.flush_with_section(frame, row)
+                } else {
+                    self.toward_leading(frame, true)
+                }
+            })
         }
 
         #[unsafe(method(keyDown:))]
@@ -247,6 +251,12 @@ pub(crate) fn key_symbols(keys: &str) -> String {
     text
 }
 
+/// The tooltip `tip` with its name `name` and the shortcut it named in parentheses at its end.
+fn renamed_tip(tip: &str, name: &str) -> String {
+    let keys = tip.rfind(" (").map_or("", |at| &tip[at..]);
+    format!("{name}{keys}")
+}
+
 /// The command of a control that sent an action.
 pub(crate) fn command_of(sender: Option<&AnyObject>) -> Option<Command> {
     let tag = sender?.downcast_ref::<NSControl>()?.tag();
@@ -309,8 +319,7 @@ impl Ui {
                 let (_, stop) = control_look(Command::Stop);
                 let name = if detaches { t("Trennen") } else { stop };
                 let tip = button.toolTip().map(|t| t.to_string()).unwrap_or_default();
-                let keys = tip.rfind(" (").map_or("", |at| &tip[at..]);
-                button.setToolTip(Some(&ns(&format!("{name}{keys}"))));
+                button.setToolTip(Some(&ns(&renamed_tip(&tip, name))));
                 ide_ui_common::util::set_label(button, Some(name));
             }
         }
@@ -337,8 +346,9 @@ impl InspectorUi {
         page.addSubview(&title);
         page.addSubview(&close);
         page.addSubview(&list);
-        page.addSubview(&watch);
-        auto_layout(&[&title, &close, &list, &watch]);
+        let watch_frame = ide_ui_common::util::framed_field(&watch, 5.0);
+        page.addSubview(&watch_frame);
+        auto_layout(&[&title, &close, &list, &watch_frame]);
         let guide = page.safeAreaLayoutGuide();
         activate([
             scaling(title.topAnchor().constraintEqualToAnchor(&guide.topAnchor()), MARGIN),
@@ -358,15 +368,18 @@ impl InspectorUi {
             scaling(list.topAnchor().constraintEqualToAnchor(&title.bottomAnchor()), 4.0),
             list.leadingAnchor().constraintEqualToAnchor(&page.leadingAnchor()),
             list.trailingAnchor().constraintEqualToAnchor(&page.trailingAnchor()),
-            scaling(list.bottomAnchor().constraintEqualToAnchor(&watch.topAnchor()), -6.0),
-            watch
+            scaling(
+                list.bottomAnchor().constraintEqualToAnchor(&watch_frame.topAnchor()),
+                -6.0,
+            ),
+            watch_frame
                 .leadingAnchor()
                 .constraintEqualToAnchor_constant(&page.leadingAnchor(), MARGIN),
-            watch
+            watch_frame
                 .trailingAnchor()
                 .constraintEqualToAnchor_constant(&page.trailingAnchor(), -MARGIN),
             scaling(
-                watch.bottomAnchor().constraintEqualToAnchor(&page.bottomAnchor()),
+                watch_frame.bottomAnchor().constraintEqualToAnchor(&page.bottomAnchor()),
                 -MARGIN,
             ),
         ]);
@@ -640,6 +653,28 @@ mod tests {
         assert_eq!(key_symbols("shift+alt+f11"), "⌥⇧F11");
         assert_eq!(key_symbols("cmd++"), "⌘+");
         assert_eq!(key_symbols(""), "");
+    }
+
+    #[test]
+    fn a_shortcut_puts_its_modifiers_in_the_order_macos_does_whatever_the_keymap_says() {
+        assert_eq!(key_symbols("cmd+shift+ctrl+alt+k"), "⌃⌥⇧⌘K");
+        assert_eq!(key_symbols("f5"), "F5");
+        assert_eq!(key_symbols("shift+f5"), "⇧F5");
+    }
+
+    #[test]
+    fn a_shortcut_the_keymap_cannot_read_stays_as_written() {
+        assert_eq!(key_symbols("hyper+y"), "hyper+y");
+        assert_eq!(key_symbols("cmd+"), "cmd+");
+    }
+
+    #[test]
+    fn a_renamed_control_keeps_the_shortcut_its_tooltip_named() {
+        assert_eq!(renamed_tip("Stopp (⇧F5)", "Trennen"), "Trennen (⇧F5)");
+        assert_eq!(renamed_tip("Trennen (⇧F5)", "Stopp"), "Stopp (⇧F5)");
+        assert_eq!(renamed_tip("Stopp", "Trennen"), "Trennen");
+        assert_eq!(renamed_tip("", "Stopp"), "Stopp");
+        assert_eq!(renamed_tip("A (b) (⌘.)", "C"), "C (⌘.)");
     }
 
     #[test]

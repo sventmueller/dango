@@ -670,6 +670,7 @@
 "Ablehnen" = "Denegar";
 "Alle {} Zeilen zeigen" = "Mostrar las {} líneas";
 "Andere Antwort …" = "Otra respuesta…";
+"Mehrere möglich" = "Se pueden elegir varias";
 "Anfrage für {} zurückgezogen" = "Solicitud para {} retirada";
 "Anmeldung nötig" = "Es necesario iniciar sesión";
 "Anmeldung" = "Inicio de sesión";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud no entrega la respuesta del Mac: {}";
 "{} arbeiten" = "{} trabajando";
 "{} warten" = "{} en espera";
+"Beantworten …" = "Responder…";
+"Frage {} von {}" = "Pregunta {} de {}";
+"Eigene Antwort auf die Frage" = "Tu propia respuesta a la pregunta";
+"Eigene Antwort auf alle Fragen" = "Tu propia respuesta a todas las preguntas";
+"Mit Begründung ablehnen" = "Denegar con un motivo";
+"Wartet auf die Antwort zur Anfrage" = "Esperando a que se responda la solicitud";

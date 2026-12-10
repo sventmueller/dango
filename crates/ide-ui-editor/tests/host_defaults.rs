@@ -2,6 +2,7 @@
 //! name as its tab's title, no restoring editor, no store, no debugger or tests, and a preview tab that the next one
 //! replaces. The editor these ask about is an AppKit view, made on the main thread alone, which the test harness never
 //! runs a test on, so this test has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};

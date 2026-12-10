@@ -2,6 +2,7 @@
 //! workspace and of the worktrees do nothing, and a diff preview tab that the next one replaces unless the user kept it
 //! or closed it. The tabs hold AppKit views, made on the main thread alone, which the test harness never runs a test
 //! on, so this test has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;

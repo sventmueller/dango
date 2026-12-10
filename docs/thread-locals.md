@@ -219,6 +219,8 @@ Code built only for tests or the self-test is not listed: what `#[cfg(test)]` or
 | `crates/ide-ui-ci/src/login.rs` | `CALLBACK_PORT` | the login's local callback port while one listens on it | worker threads |
 | `crates/ide-ui-ci/src/work.rs` | `AUTH` | the CI tokens' source | once per process |
 | `crates/ide-ui-ci/src/work.rs` | `LANE` | the CI panel's worker threads | worker threads |
+| `crates/ide-ui-editor/src/reading.rs` | `READS` | the editors' reading threads, apart from the writes on `DISK` | worker threads |
+| `crates/ide-ui-terminal/src/git.rs` | `LANE` | the thread that reads a terminal's git branch | worker threads |
 | `crates/ide-ui-ci/src/work.rs` | `NETWORK` | the CI panel's HTTP transport | once per process |
 | `crates/ide-ui-ci/src/work.rs` | `STORE` | the app's store of secrets, handed over from the app context, where the tokens are | once per process |
 | `crates/ide-ui-editor/src/recovery.rs` | `COPIES` | the thread that writes copies of unsaved text | worker threads |

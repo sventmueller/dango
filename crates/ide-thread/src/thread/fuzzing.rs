@@ -1,4 +1,5 @@
 //! What the fuzz targets of the agent connections check of the thread they fill.
+#![expect(clippy::panic, reason = "fuzz harness: a failure is the finding")]
 
 use std::collections::{HashMap, HashSet};
 

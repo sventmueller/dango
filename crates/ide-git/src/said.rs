@@ -1,5 +1,6 @@
 //! git's English words for the failures it gives no other sign of: no exit code, porcelain field or plumbing command
 //! tells them apart. `run::prepared` sets `LC_ALL`, so git writes them in English.
+#![deny(clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 

@@ -233,6 +233,8 @@ fn answer(cloud: &Cloud, session: String, args: &Value, finish: impl FnOnce(Outc
                     session,
                     entry,
                     choice: choice.id.clone(),
+                    text: None,
+                    answers: Vec::new(),
                 };
                 DispatchQueue::main().exec_async(move || {
                     let Some(mtm) = MainThreadMarker::new() else { return };

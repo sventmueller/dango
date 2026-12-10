@@ -28,7 +28,6 @@ pub enum Origin {
 
 /// Everything needed to start an agent.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Launch {
     /// The register's id, which threads name as their agent.
     pub agent: String,

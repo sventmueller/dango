@@ -19,7 +19,7 @@ use objc2_foundation::{NSNotification, NSObjectProtocol, NSRect};
 
 use super::model::{Model, Spot};
 use super::{ESCAPE_KEY, OUTDENT, RETURN_KEYS, hierarchy, rows, views};
-use crate::util::{guarded, ns};
+use crate::util::guarded;
 use crate::window::WindowController;
 
 pub(crate) struct SearchIvars {
@@ -108,7 +108,7 @@ define_class!(
         #[unsafe(method_id(outlineView:child:ofItem:))]
         fn child(&self, _view: &NSOutlineView, index: isize, item: Option<&AnyObject>) -> Retained<AnyObject> {
             let found = guarded(None, || self.child_item(usize::try_from(index).ok()?, item));
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -261,7 +261,7 @@ define_class!(
         fn outline_cell_frame(&self, row: isize) -> NSRect {
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let frame: NSRect = unsafe { msg_send![super(self), frameOfOutlineCellAtRow: row] };
-            crate::window::file_outline::outdent(self, frame, OUTDENT, false)
+            guarded(frame, || crate::window::file_outline::outdent(self, frame, OUTDENT, false))
         }
 
         /// The rows moved along with the triangle; a match begins where its file's icon does.
@@ -272,8 +272,10 @@ define_class!(
             if column != 0 {
                 return frame;
             }
-            let by = OUTDENT + self.levelForRow(row).max(0) as f64 * self.indentationPerLevel();
-            crate::window::file_outline::outdent(self, frame, by, true)
+            guarded(frame, || {
+                let by = OUTDENT + self.levelForRow(row).max(0) as f64 * self.indentationPerLevel();
+                crate::window::file_outline::outdent(self, frame, by, true)
+            })
         }
 
         #[unsafe(method(keyDown:))]

@@ -27,16 +27,11 @@ use objc2_foundation::NSObjectProtocol;
 use splat_i18n::t;
 
 use super::form::{self, Row};
+use crate::model::orders::{Field, ORDER_BUDGET, PROVIDER_BUDGET, edits, limit_value};
 use ide_ui_common::util::{guarded, ns, set_action};
 
 /// The width of the fields for a model and an effort, as wide as the own agent's.
 const COMBO_WIDTH: f64 = 260.0;
-
-/// The tag of the order budget's field; the day's is one more.
-const ORDER_BUDGET: isize = 100;
-
-/// The tag of the first provider's budget field; the others follow in the order of `PROVIDERS`.
-const PROVIDER_BUDGET: isize = 200;
 
 pub(crate) struct OrdersIvars {
     form: RefCell<DefaultsForm>,
@@ -251,6 +246,10 @@ impl OrdersSettings {
         self.ui().view.clone()
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &OrdersUi {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
@@ -473,10 +472,9 @@ impl OrdersSettings {
         ui.model.setEnabled(entry.is_some());
         ui.effort.setEnabled(entry.is_some());
         let (at, count) = (self.selected(), form.list(self.role()).len());
-        let [remove, up, down] = &ui.edits;
-        remove.setEnabled(entry.is_some());
-        up.setEnabled(entry.is_some() && at.is_some_and(|at| at > 0));
-        down.setEnabled(entry.is_some() && at.is_some_and(|at| at + 1 < count));
+        for (button, on) in ui.edits.iter().zip(edits(entry.is_some(), at, count)) {
+            button.setEnabled(on);
+        }
     }
 
     fn selected(&self) -> Option<usize> {
@@ -504,34 +502,30 @@ impl OrdersSettings {
         let tag = field.tag();
         let ui = self.ui();
         ui.problem.setHidden(true);
-        if tag >= ORDER_BUDGET {
+        let Some(field) = Field::of_tag(tag) else { return };
+        if field.is_budget() {
             let Ok(dollars) = read_dollars(&text) else {
                 return self.problem(t("Ein Budget ist ein Betrag in Dollar, etwa 4,50."));
             };
-            if tag >= PROVIDER_BUDGET {
-                let agent = usize::try_from(tag - PROVIDER_BUDGET)
-                    .ok()
-                    .and_then(|i| PROVIDERS.get(i));
-                if let Some(agent) = agent {
-                    self.change(|form| form.set_provider_budget(&api_service(agent), dollars));
-                }
-                return;
-            }
             let (order, day) = self.ivars().form.borrow().budgets();
-            let (order, day) = if tag == ORDER_BUDGET {
-                (dollars, day)
-            } else {
-                (order, dollars)
-            };
-            self.change(|form| form.set_budgets(order, day));
+            match field {
+                Field::ProviderBudget(index) => {
+                    if let Some(agent) = PROVIDERS.get(index) {
+                        self.change(|form| form.set_provider_budget(&api_service(agent), dollars));
+                    }
+                }
+                Field::OrderBudget => self.change(|form| form.set_budgets(dollars, day)),
+                _ => self.change(|form| form.set_budgets(order, dollars)),
+            }
             return;
         }
-        let Some(limit) = usize::try_from(tag).ok().and_then(|i| LIMITS.get(i).copied()) else {
+        let Field::Limit(index) = field else { return };
+        let Some(limit) = LIMITS.get(index).copied() else {
             return;
         };
-        match text.trim().parse::<u64>() {
-            Ok(value) if value > 0 => self.change(|form| form.set_limit(limit, value)),
-            _ => self.problem(t("Eine Grenze ist eine ganze Zahl ab 1.")),
+        match limit_value(&text) {
+            Some(value) => self.change(|form| form.set_limit(limit, value)),
+            None => self.problem(t("Eine Grenze ist eine ganze Zahl ab 1.")),
         }
     }
 

@@ -7,7 +7,6 @@ use crate::conversation::Message;
 
 /// A tool as the model is told about it.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ToolSpec {
     pub name: String,
     /// What it does and when to use it.

@@ -218,6 +218,7 @@ pub(crate) fn limit_scripts(action: &WKNavigationAction, preferences: &WKWebpage
 }
 
 /// What the view shows: its URL, title, whether it loads and where it can go.
+#[derive(Clone)]
 pub(crate) struct State {
     pub(crate) url: Option<String>,
     pub(crate) title: String,

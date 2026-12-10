@@ -13,7 +13,6 @@ use ide_ui_common::util::main_soon;
 
 /// Which hierarchy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum HierarchyKind {
     Calls,
     Types,
@@ -21,7 +20,6 @@ pub enum HierarchyKind {
 
 /// Which way a hierarchy goes from its root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Direction {
     Callers,
     Callees,

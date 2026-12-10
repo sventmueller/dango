@@ -670,6 +670,7 @@
 "Ablehnen" = "Elutasítás";
 "Alle {} Zeilen zeigen" = "Mind a(z) {} sor megjelenítése";
 "Andere Antwort …" = "Más válasz…";
+"Mehrere möglich" = "Több is választható";
 "Anfrage für {} zurückgezogen" = "A(z) {} kérése visszavonva";
 "Anmeldung nötig" = "Bejelentkezés szükséges";
 "Anmeldung" = "Bejelentkezés";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "Az iCloud nem adja át a Mac válaszát: {}";
 "{} arbeiten" = "{} dolgozik";
 "{} warten" = "{} vár";
+"Beantworten …" = "Válasz…";
+"Frage {} von {}" = "{}. kérdés / {}";
+"Eigene Antwort auf die Frage" = "Saját válasz a kérdésre";
+"Eigene Antwort auf alle Fragen" = "Saját válasz az összes kérdésre";
+"Mit Begründung ablehnen" = "Elutasítás indoklással";
+"Wartet auf die Antwort zur Anfrage" = "A kérés megválaszolására vár";

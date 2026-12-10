@@ -2,6 +2,7 @@
 //! signals each subscriber was handed, and the stand-ins of the agents.
 
 #![expect(dead_code, reason = "each test file uses its own part")]
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

@@ -670,6 +670,7 @@
 "Ablehnen" = "Заборонити";
 "Alle {} Zeilen zeigen" = "Показати всі рядки ({})";
 "Andere Antwort …" = "Інша відповідь…";
+"Mehrere möglich" = "Можна вибрати кілька";
 "Anfrage für {} zurückgezogen" = "Запит для {} відкликано";
 "Anmeldung nötig" = "Потрібен вхід";
 "Anmeldung" = "Вхід";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud не видає відповідь Mac: {}";
 "{} arbeiten" = "Працюють: {}";
 "{} warten" = "Очікують: {}";
+"Beantworten …" = "Відповісти…";
+"Frage {} von {}" = "Запитання {} з {}";
+"Eigene Antwort auf die Frage" = "Власна відповідь на запитання";
+"Eigene Antwort auf alle Fragen" = "Власна відповідь на всі запитання";
+"Mit Begründung ablehnen" = "Заборонити з поясненням";
+"Wartet auf die Antwort zur Anfrage" = "Очікує відповіді на запит";

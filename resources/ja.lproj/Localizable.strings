@@ -670,6 +670,7 @@
 "Ablehnen" = "拒否";
 "Alle {} Zeilen zeigen" = "{}行すべてを表示";
 "Andere Antwort …" = "ほかの回答…";
+"Mehrere möglich" = "複数選択可";
 "Anfrage für {} zurückgezogen" = "{}の要求が取り下げられました";
 "Anmeldung nötig" = "サインインが必要です";
 "Anmeldung" = "サインイン";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloudがMacからの応答を渡しません: {}";
 "{} arbeiten" = "{} 件作業中";
 "{} warten" = "{} 件待機中";
+"Beantworten …" = "回答…";
+"Frage {} von {}" = "質問 {}/{}";
+"Eigene Antwort auf die Frage" = "質問への自分の回答";
+"Eigene Antwort auf alle Fragen" = "すべての質問への自分の回答";
+"Mit Begründung ablehnen" = "理由を付けて拒否";
+"Wartet auf die Antwort zur Anfrage" = "リクエストへの回答を待っています";

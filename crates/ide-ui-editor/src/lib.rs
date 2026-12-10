@@ -651,6 +651,19 @@ fn editors_in(cx: &State, workspace: &Workspace) -> Vec<Retained<EditorTextView>
         .collect()
 }
 
+#[cfg(test)]
+mod name_tests {
+    use std::path::Path;
+
+    #[test]
+    fn a_file_is_named_by_its_last_part_and_a_root_by_its_whole_path() {
+        assert_eq!(super::display_name(Path::new("/Users/me/src/main.rs")), "main.rs");
+        assert_eq!(super::display_name(Path::new("Makefile")), "Makefile");
+        assert_eq!(super::display_name(Path::new("/")), "/");
+        assert_eq!(super::display_name(Path::new("/tmp/..")), "/tmp/..");
+    }
+}
+
 #[cfg(all(test, feature = "lsp"))]
 mod tests {
     #[test]

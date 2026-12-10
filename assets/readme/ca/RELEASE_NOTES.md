@@ -1,9 +1,20 @@
 ## iPhone
-- Un fil obert mostra la resposta de l’agent mentre s’escriu, en lloc de només després de sortir del fil i tornar-lo a obrir.
-- Les ordres del telèfon arriben abans al Mac, i si se n’envien diverses alhora s’executen totes.
-- El telèfon mostra en quins espais de treball hi ha agents treballant o esperant, i les ordres de treball acabades com a acabades.
-- El telèfon només ofereix els agents activats a la configuració i explica per què el Mac no obre un fil nou.
-- Un espai de treball mostra de seguida les línies afegides i eliminades amb la carpeta i la branca, i ±0 quan no ha canviat res.
+- Una pregunta d’un agent s’obre en un full amb les seves opcions i les seves descripcions: tria’n una o diverses, escriu la teva pròpia resposta o cancel·la la pregunta amb la X de la seva targeta.
+- Mentre una pregunta, un permís o un pla esperen, el que escrius a sota hi respon: com a resposta pròpia, com a motiu d’un rebuig o com a comentari sobre el pla.
+- Els fils s’obren i segueixen l’agent més de pressa, perquè el Mac només envia el que ha canviat, i el Mac respon al telèfon sense demora mentre és a prop.
+- La segona línia d’un espai de treball, un fil o una tasca indica el seu estat en minúscules, i el camp per escriure a l’agent té una vora més clara.
+- El mode de veu respon abans després que deixis de parlar.
 
-## Espais de treball
-- Canviar d’espai de treball és més ràpid, i el nombre de canvis de Git ja no toca el ressaltat de l’espai seleccionat.
+## Velocitat
+- Escriure al camp de l’agent, acabar una resposta llarga i cercar agents triguen menys, i obrir fitxers ja no bloqueja la finestra.
+- La descàrrega és aproximadament un vuitè més petita.
+
+## Memòria
+- La Cerca de la barra lateral necessita uns 70 MB menys mentre es mostra.
+- Una pestanya del navegador que fa 30 minuts que no es veu allibera la memòria i torna a carregar la pàgina quan la mostres.
+- Les imatges dels terminals comparteixen un sol límit en lloc d’un per terminal.
+
+## Fiabilitat
+- La configuració i les altres dades s’escriuen fins al disc, de manera que un error greu o un tall de llum ja no perd l’últim canvi.
+- Els programes que un error greu va deixar en marxa es tanquen en el següent inici.
+- La configuració d’Agents indica la manera d’instal·lar un agent que realment s’utilitza.

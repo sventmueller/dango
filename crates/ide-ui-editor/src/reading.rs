@@ -1,4 +1,4 @@
-//! Reading on the disk lane what an editor needs from a file: the main thread waits a frame at most, so a slow volume
+//! Reading on a lane of its own what an editor needs from a file: the main thread waits a frame at most, so a slow volume
 //! never holds it up; what comes later is taken when it comes, and what wanted the editor of a file gets it then.
 
 use std::cell::RefCell;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dispatch2::MainThreadBound;
-use ide_core::lane::{Answer, DISK};
+use ide_core::lane::{Answer, Lane};
 use ide_core::signpost;
 use ide_document::{DiskCheck, Document};
 use ide_ui_common::workspace_host::{Tabs, Workspace, WorkspaceId};
@@ -20,6 +20,14 @@ use crate::host::Then;
 /// How long the main thread waits for a read, a frame at 120 Hz: an answer within it opens the tab at once, as
 /// callers that use the editor right after opening expect.
 const BUDGET: Duration = Duration::from_millis(8);
+
+/// How long a read the full lane refused waits before it asks again, and how often it asks before it gives up.
+const RETRY: Duration = Duration::from_millis(50);
+const RETRIES: u32 = 100;
+
+/// Reading files for editors, apart from the disk lane that writes them: a file slow to come, such as one iCloud
+/// evicted, holds up neither the saves nor the reads of other files.
+static READS: Lane = Lane::with_start("ide-editor-reads", 3, 64, ide_core::priority::user_initiated);
 
 /// The files whose read for a tab still runs, with what waits for their editor.
 #[derive(Default)]
@@ -75,7 +83,7 @@ impl Reads {
     }
 }
 
-/// Reads `path` on the disk lane and opens its tab: now if the read is quick, else once it is done. A second open
+/// Reads `path` on the read lane and opens its tab: now if the read is quick, else once it is done. A second open
 /// while the read runs starts no second one, so the file still gets one document (E24).
 pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f64, preview: bool) {
     let window = workspace.id();
@@ -84,21 +92,45 @@ pub(super) fn open(cx: &State, workspace: &Workspace, path: &Path, font_size: f6
         return;
     }
     let read = path.to_path_buf();
-    let answer = DISK.ask_within(BUDGET, move || {
-        let _interval = signpost::begin(signpost::name!("open read"));
-        Document::open(&read)
-    });
-    match answer {
+    match READS.ask_within(BUDGET, move || read_file(&read)) {
         Ok(Answer::Now(document)) => opened(workspace, path, finished(document), font_size, preview),
         Ok(Answer::Later(pending)) => {
             reads.start(window, path.to_path_buf(), preview);
             let path = path.to_path_buf();
-            pending.then(move |document| {
-                crate::util::main_soon(move || open_late(window, &path, finished(document), font_size));
-            });
+            pending.then(move |document| arrived(window, path, document, font_size));
         }
-        Err(_) => opened(workspace, path, Document::open(path), font_size, preview),
+        Err(_) => {
+            reads.start(window, path.to_path_buf(), preview);
+            read_later(window, path.to_path_buf(), font_size, 0);
+        }
     }
+}
+
+fn read_file(path: &Path) -> std::io::Result<Document> {
+    let _interval = signpost::begin(signpost::name!("open read"));
+    Document::open(path)
+}
+
+fn arrived(window: WorkspaceId, path: PathBuf, document: Option<std::io::Result<Document>>, font_size: f64) {
+    crate::util::main_soon(move || open_late(window, &path, finished(document), font_size));
+}
+
+/// Asks the read lane again for the read of `path` that it refused for being full, never reading on the main thread;
+/// after `RETRIES` the open ends as an interrupted read.
+fn read_later(window: WorkspaceId, path: PathBuf, font_size: f64, tries: u32) {
+    crate::util::main_after(RETRY, move || {
+        let read = path.clone();
+        let late = path.clone();
+        let queued = READS.ask(
+            move || read_file(&read),
+            move |document| arrived(window, late, document, font_size),
+        );
+        match queued {
+            Ok(()) => {}
+            Err(_) if tries < RETRIES => read_later(window, path, font_size, tries + 1),
+            Err(_) => open_late(window, &path, finished(None), font_size),
+        }
+    });
 }
 
 fn finished(document: Option<std::io::Result<Document>>) -> std::io::Result<Document> {
@@ -147,7 +179,7 @@ pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView
         return then(view);
     };
     let look = probe.clone();
-    match DISK.ask_within(BUDGET, move || look.check()) {
+    match READS.ask_within(BUDGET, move || look.check()) {
         Ok(Answer::Now(check)) => follow(view, check.and_then(Result::ok), then),
         Ok(Answer::Later(pending)) => {
             let editor = MainThreadBound::new(Weak::from(view), view.mtm());
@@ -159,7 +191,14 @@ pub(super) fn take_disk(view: &EditorTextView, then: impl FnOnce(&EditorTextView
                 });
             });
         }
-        Err(_) => follow(view, probe.check().ok(), then),
+        Err(_) => {
+            let editor = MainThreadBound::new(Weak::from(view), view.mtm());
+            crate::util::main_after(RETRY, move || {
+                if let Some(view) = MainThreadMarker::new().and_then(|mtm| editor.get(mtm).load()) {
+                    take_disk(&view, then);
+                }
+            });
+        }
     }
 }
 

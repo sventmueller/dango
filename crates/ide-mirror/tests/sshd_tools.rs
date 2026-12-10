@@ -3,6 +3,11 @@
 //! children, and a port of the server's loopback forwarded to this Mac's 127.0.0.1 only, through bash, fish and
 //! BusyBox's ash as login shells, with BusyBox's `setsid`, `wc`, `tail` and `head`. Needs Docker and the network for
 //! the image; runs only with `TAPA_SSHD_TESTS=1`.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};

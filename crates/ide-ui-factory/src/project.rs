@@ -350,6 +350,10 @@ impl ProjectSheet {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the sheet builds its parts in `show`, before anything calls this"
+    )]
     fn ui(&self) -> &ProjectUi {
         self.ivars().ui.get().expect("the sheet builds its views in `show`")
     }
@@ -592,7 +596,48 @@ mod selftest_probe;
 
 #[cfg(test)]
 mod tests {
-    use super::write_new;
+    use super::{ProjectValue, limit_groups, path_sections, write_new};
+
+    /// Every value the dialog shows a row or the roles' editor for, in its order.
+    fn shown() -> Vec<ProjectValue> {
+        let mut values: Vec<ProjectValue> = ide_factory::station::Role::ALL
+            .into_iter()
+            .map(ProjectValue::Role)
+            .collect();
+        values.push(ProjectValue::ReviewerRule);
+        values.extend(limit_groups().into_iter().flatten());
+        values.extend(path_sections().into_iter().flat_map(|(_, _, values)| values));
+        values.push(ProjectValue::GateSandbox);
+        values
+    }
+
+    #[test]
+    fn the_dialog_shows_every_value_once() {
+        let shown = shown();
+        for value in ProjectValue::all() {
+            let times = shown.iter().filter(|v| **v == value).count();
+            assert_eq!(times, 1, "{value:?}");
+        }
+        assert_eq!(shown.len(), ProjectValue::all().len());
+    }
+
+    #[test]
+    fn no_group_or_section_of_the_dialog_is_empty() {
+        assert!(limit_groups().iter().all(|group| !group.is_empty()));
+        assert!(
+            path_sections()
+                .iter()
+                .all(|(heading, _, values)| !heading.is_empty() && !values.is_empty())
+        );
+    }
+
+    #[test]
+    fn a_template_is_not_written_into_a_missing_folder() {
+        let dir = std::env::temp_dir().join(format!("factory-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(write_new(&dir.join("build.md"), "Build").is_err());
+        assert!(!dir.exists());
+    }
 
     #[test]
     fn a_template_is_written_only_where_nothing_stands() {

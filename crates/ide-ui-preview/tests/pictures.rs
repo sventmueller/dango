@@ -2,6 +2,7 @@
 //! says so when the decoding service gives no picture, as for a file that is gone or that no service decodes here.
 //! The tab is an AppKit view, made on the main thread alone, which the test harness never runs a test on, so this test
 //! has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

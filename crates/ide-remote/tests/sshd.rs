@@ -2,6 +2,11 @@
 //! unknown host key confirmed, the programs found there, a command run there, the same through bash, fish and BusyBox's
 //! ash as login shells, 13 sessions where the server takes ten on a connection, and the end once the container stops.
 //! Needs Docker and the network for the image; runs only with `TAPA_SSHD_TESTS=1`.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

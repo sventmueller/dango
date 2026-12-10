@@ -114,7 +114,8 @@ rust-version = "1.100"
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 unreachable_pub = "warn"
-missing_docs = "warn"
+# `cargo xtask rules` asks for docs on crates and public modules only (docs.rs there).
+missing_docs = "allow"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
@@ -128,6 +129,9 @@ cast_possible_truncation = "warn"
 cast_possible_wrap = "warn"
 cast_sign_loss = "warn"
 unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
 
 # The workspace-hack is a dependency no code uses by design (E194), and cargo cannot exempt a single dependency.
 [workspace.lints.cargo]
@@ -271,3 +275,37 @@ strip = "symbols"
 # dsymutil writes the line tables into a dSYM beside each program before the strip; the release keeps it in dist/.
 debug = "line-tables-only"
 split-debuginfo = "packed"
+
+# Code off the hot paths, built for size: under fat LTO each function keeps its crate's level as an attribute, and the
+# generics a crate instantiates, such as serde's for its types, take that crate's level.
+[profile.dist.package]
+ide-ci = { opt-level = "z" }
+ide-cloud = { opt-level = "z" }
+ide-companion = { opt-level = "z" }
+ide-dap = { opt-level = "z" }
+ide-docker = { opt-level = "z" }
+ide-factory = { opt-level = "z" }
+ide-leitstand = { opt-level = "z" }
+ide-restore = { opt-level = "z" }
+ide-secrets = { opt-level = "z" }
+ide-test = { opt-level = "z" }
+ide-ui-activity = { opt-level = "z" }
+ide-ui-browser = { opt-level = "z" }
+ide-ui-ci = { opt-level = "z" }
+ide-ui-companion = { opt-level = "z" }
+ide-ui-containers = { opt-level = "z" }
+ide-ui-debug = { opt-level = "z" }
+ide-ui-export = { opt-level = "z" }
+ide-ui-factory = { opt-level = "z" }
+ide-ui-remote = { opt-level = "z" }
+ide-ui-settings = { opt-level = "z" }
+ide-ui-tests = { opt-level = "z" }
+krilla = { opt-level = "z" }
+krilla-svg = { opt-level = "z" }
+pdf-writer = { opt-level = "z" }
+splat-import = { opt-level = "z" }
+splat-ooxml = { opt-level = "z" }
+subsetter = { opt-level = "z" }
+toml = { opt-level = "z" }
+toml_edit = { opt-level = "z" }
+write-fonts = { opt-level = "z" }

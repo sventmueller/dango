@@ -2,6 +2,7 @@
 //! it with a lighter background edged by a line, which outside full screen the sidebar shows through; clearing that
 //! background lets the sidebar run up to the screen's top again.
 
+use std::cell::Cell;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
@@ -161,23 +162,32 @@ pub(crate) fn follow_toolbar_window(
     unsafe { center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block) }
 }
 
-/// Calls `moved` once AppKit laid out anew after `views` changed their frames; the tokens end the watch when handed to
-/// `NSNotificationCenter::removeObserver`.
+/// Calls `moved` once AppKit laid out anew after `views` changed their frames, once however many of them changed
+/// meanwhile; the tokens end the watch when handed to `NSNotificationCenter::removeObserver`.
 pub(crate) fn follow_frames(
     views: &[&NSView],
     moved: impl Fn() + 'static,
 ) -> Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>> {
     let moved = Rc::new(moved);
+    let due = Rc::new(Cell::new(false));
     let center = NSNotificationCenter::defaultCenter();
     views
         .iter()
         .map(|view| {
             view.setPostsFrameChangedNotifications(true);
-            let moved = moved.clone();
+            let (moved, due) = (moved.clone(), due.clone());
             let block = RcBlock::new(move |_: NonNull<NSNotification>| {
                 guarded((), || {
-                    let moved = moved.clone();
-                    let later = RcBlock::new(move || guarded((), || moved()));
+                    if due.replace(true) {
+                        return;
+                    }
+                    let (moved, due) = (moved.clone(), due.clone());
+                    let later = RcBlock::new(move || {
+                        guarded((), || {
+                            due.set(false);
+                            moved();
+                        });
+                    });
                     // SAFETY: Views post on the main thread, whose run loop then calls the block on the same thread.
                     unsafe { NSRunLoop::currentRunLoop().performBlock(&later) };
                 });

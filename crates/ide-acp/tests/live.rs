@@ -6,7 +6,12 @@
 //! `cargo test -p ide-acp --test live -- --ignored --exact <name> --nocapture`. A test that finds no program, runtime
 //! or sign-in prints `integration skip: <why>` and passes, which the runner reports as skipped.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use ide_core::testing::scratch;
 use std::path::{Path, PathBuf};

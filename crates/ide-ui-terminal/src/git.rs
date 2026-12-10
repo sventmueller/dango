@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use ide_core::git_files::{self, Found};
+use ide_core::lane::Lane;
 
 thread_local! {
     /// The branches the main thread read in this turn of its run loop, by folder.
@@ -22,7 +23,8 @@ fn git_dir(folder: &Path) -> Option<PathBuf> {
 }
 
 /// The branch checked out in the repository `folder` is in; the first seven digits of the commit when none is. The main
-/// thread reads a folder's once per turn of its run loop, as every prompt and directory a shell reports asks for it.
+/// thread reads a folder's once per turn of its run loop, as every prompt and directory a shell reports asks for it;
+/// `branch_soon` reads it without holding the main thread.
 pub fn branch(folder: &Path) -> Option<String> {
     if objc2::MainThreadMarker::new().is_none() {
         return head_branch(&git_dir(folder)?);
@@ -40,6 +42,19 @@ pub fn branch(folder: &Path) -> Option<String> {
             .insert(folder.to_path_buf(), found.clone());
     });
     found
+}
+
+/// Reads the files in `.git`, which on a slow or evicted volume may take long, off the main thread.
+static LANE: Lane = Lane::with_start("terminal-git", 1, 32, ide_core::priority::utility);
+
+/// Reads the branch as `branch` does, off the main thread, and hands it to `then` on the main thread; not at all when
+/// the lane is full, as the shell's next prompt asks again.
+pub fn branch_soon(folder: &Path, then: impl FnOnce(Option<String>) + Send + 'static) {
+    let folder = folder.to_path_buf();
+    let _ = LANE.ask(
+        move || git_dir(&folder).and_then(|dir| head_branch(&dir)),
+        move |found| ide_ui_common::util::main_soon(move || then(found.flatten())),
+    );
 }
 
 /// A working tree of a repository: its folder and the branch checked out there.

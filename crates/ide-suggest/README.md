@@ -19,7 +19,7 @@ The delayed stage runs in a pool of two threads with a 500 ms limit, a cache of 
   - `package.json` scripts, Makefile targets and justfile recipes;
   - Cargo packages and binaries;
   - ssh hosts from `~/.ssh/config` and `known_hosts`;
-  - docker and podman containers and images, and kubectl resources, from those programs found in absolute `PATH` folders outside the project (E16).
+  - docker and podman containers and images, and kubectl resources, from those programs found in absolute `PATH` folders outside the project (E16), run the way the app installed with `install_programs`, such as its supervisor with the login shell's environment (E10, E23); until an app installs one these sources find nothing.
 - It works out the next command without input: a typo fix or a `brew install` from Homebrew's local `executables.txt` after "command not found", and an install when a lockfile is newer than what the last install left.
 
 ```mermaid

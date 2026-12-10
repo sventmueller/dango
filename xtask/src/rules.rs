@@ -4,7 +4,7 @@
 //! failure to start goes unnoticed (E142), errors the user reads in their own words (E141), self-test scenarios
 //! that end early only through `give_up` or `skip`, no more calls that may wait on the main thread (E197), no more
 //! fixed pauses in the self-test, no write into a remote workspace's copy past `ide-mirror` (E207), self-test hooks
-//! only in `selftest_probe` modules and no more blanket exceptions from `missing_docs`. They read the syntax
+//! only in `selftest_probe` modules and a doc comment on every crate and public module. They read the syntax
 //! trees of `crate::source`, so comments, strings, imports, renames and the `cfg` of tests and the self-test count as
 //! the compiler sees them.
 
@@ -80,10 +80,6 @@ const RECV_CALLS: usize = 1;
 /// as a key held, and none where it could wait for a state; a ratchet like `APP_LOOKUPS`.
 const SELFTEST_PAUSES: usize = 31;
 
-/// How many `expect(missing_docs)` attributes the workspace may hold, each sparing an item and all it holds the docs
-/// its exported names need, a ratchet like `APP_LOOKUPS`.
-const MISSING_DOCS: usize = 121;
-
 pub(crate) fn check() -> Result<(), String> {
     let root = root();
     let text = std::fs::read_to_string(root.join(INVENTORY)).map_err(|e| format!("{INVENTORY}: {e}"))?;
@@ -156,21 +152,14 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         "fixed pauses in the self-test",
         "wait for the state the step needs with wait_until, wait_for, wait_drawn or next_turn, or check a non-event with stays",
     ));
-    let missing_docs = docs::count(ws);
-    problems.extend(ratchet(
-        missing_docs,
-        MISSING_DOCS,
-        "MISSING_DOCS",
-        "expect(missing_docs) attributes",
-        "document the items instead of sparing them",
-    ));
+    problems.extend(docs::undocumented(ws));
     if !problems.is_empty() {
         return Err(problems.join("\n"));
     }
     Ok(format!(
         "{} Rust files: {} stateful statics, all listed in {INVENTORY}; callbacks guarded, no leaks, sizes from style.rs, no thread that may fail unseen, no scenario that ends early unseen; {} lookups of the app context ({}) and {} of the \
-         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; {} \
-         expect(missing_docs)",
+         UI crates' state ({}); {} calls into std::fs and {} .recv() calls; {} fixed pauses in the self-test; crates and public \
+         modules documented",
         ws.files.len(),
         found.len(),
         lookups.app_total(),
@@ -180,7 +169,6 @@ fn review(ws: &Workspace, inventory: &Inventory) -> Result<String, String> {
         blocking.fs(),
         blocking.recv(),
         pauses,
-        missing_docs,
     ))
 }
 
@@ -286,7 +274,7 @@ mod tests {
             "0 calls into std::fs, fewer than",
             "0 .recv() calls, fewer than",
             "src/a.rs:11: a self-test module outside selftest_probe",
-            "0 expect(missing_docs) attributes, fewer than",
+            "crates/ide-ui-export/src/lib.rs: the crate root has no //!",
         ] {
             assert!(problems.contains(expected), "{expected} missing in\n{problems}");
         }

@@ -4,6 +4,7 @@
 //! The connection runs on a thread of its own, and every request waits for its answer as a task of that
 //! connection, so neither the UI nor the connection's dispatch ever waits for the agent. Opening a session and the
 //! settings have deadlines; a turn runs until the agent ends it or the user cancels it.
+#![deny(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -18,7 +19,7 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
 use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest, Responder};
 use futures::channel::oneshot;
-use ide_agent_core::{AgentError, AgentSession, Core, SessionState};
+use ide_agent_core::{AgentError, AgentSession, Core};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -92,8 +93,11 @@ impl<R: Read> Read for Lines<R> {
                 Line::End => return Ok(0),
             }
         }
-        let n = buf.len().min(self.line.len() - self.at);
-        buf[..n].copy_from_slice(&self.line[self.at..self.at + n]);
+        let pending = self.line.get(self.at..).unwrap_or_default();
+        let n = buf.len().min(pending.len());
+        if let (Some(to), Some(from)) = (buf.get_mut(..n), pending.get(..n)) {
+            to.copy_from_slice(from);
+        }
         self.at += n;
         Ok(n)
     }
@@ -186,14 +190,7 @@ impl ide_agent_core::Failure for SessionError {
     }
 }
 
-impl From<ide_agent_core::StartError> for SessionError {
-    fn from(error: ide_agent_core::StartError) -> SessionError {
-        match error {
-            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
-            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
-        }
-    }
-}
+ide_agent_core::from_start_error!(SessionError);
 
 pub use ide_agent_core::Choice;
 
@@ -228,14 +225,7 @@ struct State {
     side: Option<aside::Side>,
 }
 
-impl SessionState for State {
-    fn thread(&self) -> &Arc<Thread> {
-        &self.thread
-    }
-    fn thread_mut(&mut self) -> &mut Arc<Thread> {
-        &mut self.thread
-    }
-}
+ide_agent_core::session_state!(State);
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -468,20 +458,7 @@ impl Session {
         Ok(Session { shared })
     }
 
-    /// The thread as it is now.
-    pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.core.state().thread)
-    }
-
-    /// Reads the thread without copying it.
-    pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
-        self.shared.core.with_thread(read)
-    }
-
-    /// What the agent and its session offer.
-    pub fn capabilities(&self) -> Capabilities {
-        self.shared.core.state().caps.clone()
-    }
+    ide_agent_core::core_facade!(shared.core, caps: Capabilities);
 
     /// The agent's id for the session, once it opened one.
     pub fn session_id(&self) -> Option<String> {

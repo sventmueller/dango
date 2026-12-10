@@ -2,6 +2,7 @@
 //! the schema uses (`$ref`, `anyOf`, `allOf`, `not`, `enum`, `type`, `properties`, `required`,
 //! `additionalProperties`, `items`, `prefixItems`, `minItems`), and of `pattern` the prefixes that ids carry, such as
 //! `^ses`. Operations are found by method and path, with `{param}` segments and a trailing `*`.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use serde_json::{Map, Value};
 

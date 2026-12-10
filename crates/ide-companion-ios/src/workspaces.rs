@@ -520,12 +520,12 @@ fn with_activity(place: &str, activity: Activity) -> Retained<NSAttributedString
     line.appendAttributedString(&coloured(place, &UIColor::secondaryLabelColor()));
     let working = match activity.working {
         0 => None,
-        1 => Some(t("Arbeitet").to_owned()),
+        1 => Some(crate::look::lowercase_first(t("Arbeitet"))),
         n => Some(tf("{} arbeiten", &[&n.to_string()])),
     };
     let waiting = match activity.waiting {
         0 => None,
-        1 => Some(t("Wartet").to_owned()),
+        1 => Some(crate::look::lowercase_first(t("Wartet"))),
         n => Some(tf("{} warten", &[&n.to_string()])),
     };
     let parts = [

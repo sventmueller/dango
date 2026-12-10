@@ -48,7 +48,11 @@ pub(crate) fn update(sh: &mut dyn Shell, tap: &Git, dist: &Path, version: &str) 
     }
     let origin = tap.output(sh, &["remote", "get-url", "origin"])?;
     if !TAP_ORIGINS.contains(&origin.trim()) {
-        return Err(format!("{} pushes to {}, not the tap", tap.dir().display(), origin.trim()));
+        return Err(format!(
+            "{} pushes to {}, not the tap",
+            tap.dir().display(),
+            origin.trim()
+        ));
     }
     if !tap
         .output(sh, &["status", "--porcelain", "--untracked-files=no"])?

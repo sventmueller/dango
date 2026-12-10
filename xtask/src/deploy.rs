@@ -154,9 +154,28 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
     publish(sh, &git, &dist, &deployment)?;
     files::remove_file(dist.join(MANIFEST))?;
     println!("published https://github.com/{REPOSITORY}/releases/tag/{tag}");
-    crate::tap::update(sh, &git.sibling(crate::tap::TAP), &dist, &deployment.version).map_err(|why| {
-        format!("{tag} is published, but the tap still serves the version before: {why}; cargo xtask tap repeats this step")
-    })
+    let tap = crate::tap::update(sh, &git.sibling(crate::tap::TAP), &dist, &deployment.version).map_err(|why| {
+        format!(
+            "{tag} is published, but the tap still serves the version before: {why}; cargo xtask tap repeats this step"
+        )
+    });
+    // This process was compiled with the version before the bump, which a new xtask build carries.
+    let phone = sh
+        .run(
+            Command::new("cargo")
+                .args(["xtask", "companion", "--testflight"])
+                .current_dir(git.dir()),
+        )
+        .map_err(|why| {
+            format!(
+                "{tag} is published, but TestFlight did not get its iPhone app: {why}; cargo xtask companion \
+                 --testflight repeats this step"
+            )
+        });
+    match (tap, phone) {
+        (Err(tap), Err(phone)) => Err(format!("{tap}\n{phone}")),
+        (tap, phone) => tap.and(phone),
+    }
 }
 
 /// Notarizes `next`, which the working tree already carries, from the content `fp` on top of `head`, and saves its

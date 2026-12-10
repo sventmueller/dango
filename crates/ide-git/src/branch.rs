@@ -1,4 +1,5 @@
 //! Branches and the history of the current one.
+#![deny(clippy::indexing_slicing)]
 
 use crate::error::{Error, Result};
 use crate::id::CommitId;
@@ -35,7 +36,6 @@ pub struct Branch {
 
 /// A commit in the history.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Commit {
     /// Its name.
     pub hash: CommitId,

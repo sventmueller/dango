@@ -16,6 +16,7 @@ use crate::look::{guarded, ns};
 #[derive(Clone, Copy)]
 pub(crate) enum Text {
     LargeTitle,
+    Title3,
     Body,
     Headline,
     Subheadline,
@@ -29,6 +30,7 @@ impl Text {
         unsafe {
             match self {
                 Text::LargeTitle => objc2_ui_kit::UIFontTextStyleLargeTitle,
+                Text::Title3 => objc2_ui_kit::UIFontTextStyleTitle3,
                 Text::Body => objc2_ui_kit::UIFontTextStyleBody,
                 Text::Headline => objc2_ui_kit::UIFontTextStyleHeadline,
                 Text::Subheadline => objc2_ui_kit::UIFontTextStyleSubheadline,

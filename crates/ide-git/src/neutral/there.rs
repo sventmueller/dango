@@ -91,14 +91,18 @@ fn parse(listing: &[u8]) -> (UserConfig, Vec<Entry>) {
 /// The entry of one `git config -z --list` record, `key\nvalue` or `key` alone for true.
 fn entry(record: &[u8]) -> Option<Entry> {
     let (name, value) = match record.iter().position(|&byte| byte == b'\n') {
-        Some(end) => (&record[..end], Some(record[end + 1..].to_vec())),
+        Some(end) => (record.get(..end)?, Some(record.get(end + 1..)?.to_vec())),
         None => (record, None),
     };
     let first = name.iter().position(|&byte| byte == b'.')?;
     let last = name.iter().rposition(|&byte| byte == b'.')?;
-    let section = name[..first].to_ascii_lowercase();
-    let key = name[last + 1..].to_ascii_lowercase();
-    let subsection = (last > first).then(|| name[first + 1..last].to_vec());
+    let section = name.get(..first)?.to_ascii_lowercase();
+    let key = name.get(last + 1..)?.to_ascii_lowercase();
+    let subsection = if last > first {
+        Some(name.get(first + 1..last)?.to_vec())
+    } else {
+        None
+    };
     if section.is_empty() || key.is_empty() {
         return None;
     }

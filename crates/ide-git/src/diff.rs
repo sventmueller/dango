@@ -1,4 +1,5 @@
 //! Diffs of single files, read into hunks with line numbers on both sides.
+#![deny(clippy::indexing_slicing)]
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -88,7 +89,6 @@ impl FileDiff {
 
 /// One changed region of a file with its context.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Hunk {
     /// The first line before; for a region without old lines, the line after which it starts.
     pub old_start: u32,
@@ -304,28 +304,37 @@ fn header_paths(rest: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     let strip = |name: Vec<u8>, prefix: &[u8]| name.strip_prefix(prefix).map(<[u8]>::to_vec);
     if rest.first() == Some(&b'"') {
         let end = closing_quote(rest);
-        let old = unquoted(&rest[..=end]);
+        let old = unquoted(rest.get(..=end).unwrap_or(rest));
         let new = unquoted(rest.get(end + 2..).unwrap_or_default());
         return (strip(old, b"a/"), strip(new, b"b/"));
     }
     if rest.last() == Some(&b'"')
         && let Some(start) = rest.windows(2).position(|w| w == b" \"")
     {
+        let (old, new) = rest.split_at(start);
         return (
-            strip(rest[..start].to_vec(), b"a/"),
-            strip(unquoted(&rest[start + 1..]), b"b/"),
+            strip(old.to_vec(), b"a/"),
+            strip(unquoted(new.get(1..).unwrap_or_default()), b"b/"),
         );
     }
     // Without a rename both names are the same, which settles where a name with spaces ends.
     if rest.len() > 5 && (rest.len() - 5).is_multiple_of(2) {
         let n = (rest.len() - 5) / 2;
-        let (old, new) = (&rest[2..2 + n], &rest[5 + n..]);
-        if rest.starts_with(b"a/") && &rest[2 + n..5 + n] == b" b/" && old == new {
+        if let (Some(b"a/"), Some(old), Some(b" b/"), Some(new)) = (
+            rest.get(..2),
+            rest.get(2..2 + n),
+            rest.get(2 + n..5 + n),
+            rest.get(5 + n..),
+        ) && old == new
+        {
             return (Some(old.to_vec()), Some(new.to_vec()));
         }
     }
     match rest.windows(3).position(|w| w == b" b/") {
-        Some(split) => (strip(rest[..split].to_vec(), b"a/"), Some(rest[split + 3..].to_vec())),
+        Some(split) => {
+            let (old, new) = rest.split_at(split);
+            (strip(old.to_vec(), b"a/"), new.get(3..).map(<[u8]>::to_vec))
+        }
         None => (None, None),
     }
 }
@@ -333,14 +342,14 @@ fn header_paths(rest: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
 /// The index of the quote that closes the one at the start of `text`.
 fn closing_quote(text: &[u8]) -> usize {
     let mut i = 1;
-    while i < text.len() {
-        match text[i] {
+    while let Some(&byte) = text.get(i) {
+        match byte {
             b'\\' => i += 2,
             b'"' => return i,
             _ => i += 1,
         }
     }
-    text.len() - 1
+    text.len().saturating_sub(1)
 }
 
 /// A path in a `---`, `+++`, `rename` or `copy` line, without prefix; `None` for `/dev/null`.
@@ -451,10 +460,10 @@ fn hunk_body<'a>(hunk: &mut Hunk, lines: &mut Peekable<impl Iterator<Item = &'a 
                 continue;
             }
             _ if old_left == 0 && new_left == 0 => break,
-            Some(b' ') if old_left > 0 && new_left > 0 => (LineKind::Context, &line[1..]),
+            Some(b' ') if old_left > 0 && new_left > 0 => (LineKind::Context, line.get(1..)?),
             None if old_left > 0 && new_left > 0 => (LineKind::Context, line),
-            Some(b'-') if old_left > 0 => (LineKind::Removed, &line[1..]),
-            Some(b'+') if new_left > 0 => (LineKind::Added, &line[1..]),
+            Some(b'-') if old_left > 0 => (LineKind::Removed, line.get(1..)?),
+            Some(b'+') if new_left > 0 => (LineKind::Added, line.get(1..)?),
             _ => break,
         };
         let (old_number, new_number) = match kind {

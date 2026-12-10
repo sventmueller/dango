@@ -6,6 +6,11 @@
 //! it run: status, a staged hunk, a commit, a push to a bare repository, and no hook in an untrusted repository; then
 //! (stage 7a) a checkpoint there before a turn and its rewind, with BusyBox's `mktemp`, `xargs -0` and `wc`. Needs
 //! Docker and the network for the image; runs only with `TAPA_SSHD_TESTS=1`.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

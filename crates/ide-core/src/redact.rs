@@ -10,6 +10,7 @@ use regex::Regex;
 pub const MASK: &str = "••••••••";
 
 /// Tokens recognisable on their own by their prefix and shape.
+#[expect(clippy::expect_used, reason = "a fixed pattern, which the tests compile")]
 static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\b(?:",
@@ -29,6 +30,7 @@ static TOKENS: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// A value after a name that says it is secret, the value in group `value`.
+#[expect(clippy::expect_used, reason = "a fixed pattern, which the tests compile")]
 static ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r#"(?i)\b(?:[A-Z0-9_]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|auth))"#,
@@ -38,11 +40,13 @@ static ASSIGNED: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The password in `scheme://user:password@host`, in group `value`.
+#[expect(clippy::expect_used, reason = "a fixed pattern, which the tests compile")]
 static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s:/@]+:(?P<value>[^\s/@]+)@").expect("the URL pattern is valid")
 });
 
 /// The token after `Bearer` or `Basic`, in group `value`.
+#[expect(clippy::expect_used, reason = "a fixed pattern, which the tests compile")]
 static BEARER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:bearer|basic)\s+(?P<value>[A-Za-z0-9._~+/=\-]{12,})").expect("the bearer pattern is valid")
 });

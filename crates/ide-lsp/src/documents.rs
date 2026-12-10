@@ -23,10 +23,18 @@ impl Documents {
     }
 
     /// Opens `uri` on each of `servers`; opened again, it is closed on servers no longer among them.
-    pub fn open(&self, uri: &Uri, language_id: &str, version: i32, text: &str, servers: &[Server]) {
+    pub fn open(
+        &self,
+        uri: &Uri,
+        language_id: &str,
+        version: i32,
+        text: impl Into<ide_document::Text>,
+        servers: &[Server],
+    ) {
         let uri = uri::normalize(uri);
+        let text = text.into();
         for server in servers {
-            server.open(&uri, language_id, version, text);
+            server.open(&uri, language_id, version, text.clone());
         }
         let before = self.lock().insert(uri.clone(), servers.to_vec()).unwrap_or_default();
         for old in before {

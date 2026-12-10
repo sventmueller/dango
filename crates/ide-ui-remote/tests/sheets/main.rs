@@ -2,6 +2,7 @@
 //! may run programs there, and to connect again once the connection ended. AppKit makes sheets on the main thread
 //! alone, which the test harness never runs a test on, so this test has a `main` of its own. ssh never reaches a
 //! server: its proxy ends or waits, and a stand-in answers at the control socket for the master.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod mux;
 mod stub;

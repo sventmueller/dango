@@ -50,7 +50,11 @@ pub(super) struct InView<'a> {
 impl Terminal {
     /// The images that show in the view, bottom first in their stacking order.
     pub fn visible_images(&self) -> Vec<Drawn> {
-        self.in_view().images()
+        let images = self.in_view().images();
+        if let Some(share) = self.graphics.share.as_ref().filter(|_| !images.is_empty()) {
+            share.shown();
+        }
+        images
     }
 
     pub(super) fn in_view(&self) -> InView<'_> {

@@ -1,20 +1,27 @@
 //! Every agent tab of this Mac as a `Thread` record for the iPhone, written 0.2 s after it changed and only
 //! when it did, and a `Wait` record for each request that waits, whose creation the iPhone shows as a notification
 //! (E241); a permission it can allow or refuse once goes as an `Ask` record, whose notification has those buttons
-//! (E251).
+//! (E251). Each write also saves a tail record with the lines that changed since the whole thread was last saved, and
+//! while the agent writes only that ([`ide_companion::ThreadTail`]). A tab whose thread, title, status and settings
+//! stayed is not looked at again; the others are built on a worker thread.
+
+mod build;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_cloud::Value;
 use ide_companion::{
-    ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TYPE, Request, RequestKind, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE,
-    ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, fit, thread_record, to_json, wait_record,
+    ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TYPE, THREAD_FIELD, THREAD_TYPE, ThreadView, WAIT_SESSION, WAIT_TEXT,
+    WAIT_TITLE, WAIT_TYPE, tail_record, thread_record,
 };
+use ide_core::lane::WORK;
 use ide_core::main_thread::{main_after, main_soon};
 
-use super::view::{Head, view, with_settings};
+use self::build::{Built, Job, Key, Wait, Write};
+use super::view::Head;
 use crate::Link;
 use crate::snapshot::{agent_session, agent_status, workspace_id};
 use crate::{State, host};
@@ -28,30 +35,33 @@ const STREAM_STEP: Duration = Duration::from_millis(1000);
 #[derive(Default)]
 pub(super) struct Threads {
     pending: Cell<bool>,
-    /// The JSON last written by session, and when.
-    written: RefCell<HashMap<String, (String, Instant)>>,
+    /// What was last built and written of each session.
+    written: RefCell<HashMap<String, Written>>,
+    /// The sessions of the agent tabs the last round found open; a record built for another one is dropped.
+    open: RefCell<HashSet<String>>,
+    /// The sessions whose record a worker builds.
+    building: RefCell<HashSet<String>>,
     /// The `Wait` records written, by name.
     waits: RefCell<HashSet<String>>,
 }
 
-/// A request that waits, as its `Wait` record says it.
-struct Wait {
-    record: String,
-    title: String,
-    text: String,
-    session: String,
-    /// The request's entry with the ids of its choices that allow once and refuse, for an `Ask` record.
-    ask: Option<(u64, String, String)>,
-}
-
-/// The choices of permission request `request` that allow it once and refuse it, when it has both.
-fn ask_of(request: &Request) -> Option<(String, String)> {
-    if request.kind != RequestKind::Permission {
-        return None;
-    }
-    let allow = request.choices.iter().find(|c| c.allows && !c.always)?;
-    let deny = request.choices.iter().find(|c| !c.allows)?;
-    Some((allow.id.clone(), deny.id.clone()))
+/// What the Mac last built and wrote of a session's thread.
+struct Written {
+    /// The tab as it was when its record was built; `None` has the next round build it again.
+    key: Option<Key>,
+    /// The hash of the thread's JSON as built.
+    hash: u64,
+    /// The revision of the last write.
+    revision: u64,
+    /// The whole thread as last saved, with its revision.
+    base: Option<(u64, Arc<ThreadView>)>,
+    /// When the record was last written.
+    at: Instant,
+    /// A save of the record is under way.
+    saving: bool,
+    /// The agent still wrote a line when it was built.
+    streaming: bool,
+    waits: Vec<Wait>,
 }
 
 /// An agent tab changed or closed; its record follows a moment later.
@@ -68,8 +78,17 @@ pub(crate) fn changed(cx: &State) {
 
 /// Writes every agent tab again, such as when the link was turned on after the tabs opened.
 pub(super) fn republish(cx: &State) {
-    cx.threads.written.borrow_mut().clear();
+    for written in cx.threads.written.borrow_mut().values_mut() {
+        forget(written);
+    }
     changed(cx);
+}
+
+/// Has the next round build and write the whole thread again, keeping its notices.
+fn forget(written: &mut Written) {
+    written.key = None;
+    written.base = None;
+    written.hash = 0;
 }
 
 fn publish(cx: &State) {
@@ -79,98 +98,190 @@ fn publish(cx: &State) {
     let Some(link) = publisher.link() else {
         return;
     };
-    let mut seen = HashSet::new();
-    let mut waits = Vec::new();
+    let mut open = HashSet::new();
     let mut later = false;
-    for open in host().workspaces() {
-        let workspace = workspace_id(cx, &link.prefix, open);
-        let name = host().title(open);
-        for tab in ide_ui_agent::of_workspace(&open) {
-            let Some(session) = agent_session(&workspace, &tab) else {
+    for workspace in host().workspaces() {
+        let id = workspace_id(cx, &link.prefix, workspace);
+        let name = host().title(workspace);
+        for tab in ide_ui_agent::of_workspace(&workspace) {
+            let Some(session) = agent_session(&id, &tab) else {
                 continue;
             };
+            open.insert(session.clone());
             let head = Head {
-                session: &session,
-                workspace: &workspace,
+                session,
+                workspace: id.clone(),
                 title: tab.title(),
                 status: agent_status(&tab),
+                reasons: ide_ui_agent::hears_reasons(&tab),
             };
-            let mut thread = view(head, &tab.view_snapshot());
-            with_settings(&mut thread, ide_ui_agent::settings(&tab));
-            fit(&mut thread, THREAD_BYTES);
-            // A question still streaming in has no answers yet, and its notice would stay without its text.
-            let ready = thread.requests.iter().filter(|request| !request.choices.is_empty());
-            waits.extend(ready.map(|request| Wait {
-                record: wait_record(&session, request.entry),
-                title: format!("{name} · {}", thread.title),
-                text: request.title.clone(),
-                session: session.clone(),
-                ask: ask_of(request).map(|(allow, deny)| (request.entry, allow, deny)),
-            }));
-            later |= write(cx, link, threads, &session, &thread);
-            seen.insert(session);
+            later |= look_at(cx, &tab, head, &name);
         }
     }
     threads.written.borrow_mut().retain(|session, _| {
-        let keep = seen.contains(session);
+        let keep = open.contains(session);
         if !keep {
-            delete(
-                link,
-                &thread_record(session),
-                "removing a closed agent thread for the iPhone",
-            );
+            for record in [thread_record(session), tail_record(session)] {
+                delete(link, &record, "removing a closed agent thread for the iPhone");
+            }
         }
         keep
     });
-    notify(link, threads, waits);
+    *threads.open.borrow_mut() = open;
+    notify(link, threads);
     if later {
         changed(cx);
     }
 }
 
-/// Writes `thread` as session `session`'s record unless it did not change; true when it waits for a later round,
-/// as the agent still writes and the last record is too recent.
-fn write(cx: &State, link: &Link, threads: &Threads, session: &str, thread: &ThreadView) -> bool {
-    let json = to_json(thread);
-    let mut written = threads.written.borrow_mut();
-    if let Some((last, at)) = written.get(session) {
-        if *last == json {
-            return false;
-        }
-        if thread.lines.iter().any(|line| line.streaming) && at.elapsed() < STREAM_STEP {
-            return true;
-        }
+/// Has a worker build the record of `tab`, named by `head`, in the workspace named `name`, unless nothing it is built
+/// from changed; true when it waits for a later round, as the last record is too recent or still being saved.
+fn look_at(cx: &State, tab: &ide_ui_agent::AgentTab, head: Head, name: &str) -> bool {
+    let threads = &cx.threads;
+    let session = head.session.clone();
+    if threads.building.borrow().contains(&session) {
+        return true;
     }
-    written.insert(session.to_owned(), (json.clone(), Instant::now()));
-    super::commands::latency(&format!("thread write {session}"));
-    let (back, session) = (cx.back(), session.to_owned());
-    link.cloud.save(
-        THREAD_TYPE,
-        &thread_record(&session),
-        &[(THREAD_FIELD, Value::Text(json.clone()))],
-        move |done| {
-            if let Err(why) = done {
-                ide_core::diag::report("writing an agent thread for the iPhone", why);
-                main_soon(move || {
-                    back.with(|cx| forget(cx, &session, &json));
-                });
+    let thread = tab.view_snapshot();
+    let key = Key::new(&thread, head, ide_ui_agent::settings(tab), name.to_owned());
+    let job = {
+        let written = threads.written.borrow();
+        let last = written.get(&session);
+        if let Some(last) = last {
+            if last.key.as_ref() == Some(&key) {
+                return false;
             }
+            if last.saving || last.streaming && last.at.elapsed() < STREAM_STEP {
+                return true;
+            }
+        }
+        Job {
+            key,
+            thread,
+            base: last.and_then(|last| last.base.clone()),
+            last: last.map(|last| last.hash),
+            revision: revision_after(last.map(|last| last.revision)),
+        }
+    };
+    threads.building.borrow_mut().insert(session.clone());
+    let (back, built_session) = (cx.back(), session.clone());
+    let queued = WORK.ask(
+        move || build::build(job),
+        move |built| {
+            main_soon(move || {
+                back.with(|cx| built_one(cx, &built_session, built));
+            });
         },
     );
+    if queued.is_err() {
+        threads.building.borrow_mut().remove(&session);
+        return true;
+    }
     false
 }
 
-/// Has the next round write session `session` again, as its record `json` did not arrive.
-fn forget(cx: &State, session: &str, json: &str) {
-    let mut written = cx.threads.written.borrow_mut();
-    if written.get(session).is_some_and(|(last, _)| last == json) {
-        written.remove(session);
+/// A revision after `last`: the time in milliseconds, which also tells apart the records of an earlier run.
+fn revision_after(last: Option<u64>) -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX));
+    last.map_or(now, |last| now.max(last + 1))
+}
+
+/// Takes in the record a worker built for session `session`; `None` after a panic, which the next change retries.
+fn built_one(cx: &State, session: &str, built: Option<Built>) {
+    let threads = &cx.threads;
+    threads.building.borrow_mut().remove(session);
+    let (Some(link), Some(built)) = (cx.link(), built) else {
+        return;
+    };
+    if !threads.open.borrow().contains(session) {
+        return;
+    }
+    let write = {
+        let mut written = threads.written.borrow_mut();
+        let entry = written.entry(session.to_owned()).or_insert_with(|| Written {
+            key: None,
+            hash: 0,
+            revision: 0,
+            base: None,
+            at: Instant::now(),
+            saving: false,
+            streaming: false,
+            waits: Vec::new(),
+        });
+        entry.key = Some(built.key);
+        entry.hash = built.hash;
+        entry.streaming = built.streaming;
+        entry.waits = built.waits;
+        if let Some(write) = &built.write {
+            entry.revision = write.revision;
+            entry.at = Instant::now();
+            entry.saving = true;
+            if let Some(base) = &write.base {
+                entry.base = Some(base.clone());
+            }
+        }
+        built.write
+    };
+    if let Some(write) = write {
+        save(cx, link, session, write);
+    }
+    notify(link, threads);
+}
+
+/// Saves `write` as session `session`'s records in one request: the tail, and the whole thread when it carries it.
+fn save(cx: &State, link: &Link, session: &str, write: Write) {
+    super::commands::latency(&format!(
+        "thread write {session} {} bytes",
+        write.tail.len() + write.thread.as_ref().map_or(0, String::len)
+    ));
+    let (tail_name, thread_name) = (tail_record(session), thread_record(session));
+    let tail = [(THREAD_FIELD, Value::Text(write.tail))];
+    let whole = write.thread.map(|thread| [(THREAD_FIELD, Value::Text(thread))]);
+    let mut records: Vec<ide_cloud::Record<'_>> = vec![(THREAD_TYPE, &tail_name, &tail)];
+    if let Some(whole) = &whole {
+        records.push((THREAD_TYPE, &thread_name, whole));
+    }
+    let (back, session, revision) = (cx.back(), session.to_owned(), write.revision);
+    link.cloud.save_all(&records, move |done| {
+        let ok = match done {
+            Ok(()) => true,
+            Err(why) => {
+                ide_core::diag::report("writing an agent thread for the iPhone", why);
+                false
+            }
+        };
+        main_soon(move || {
+            back.with(|cx| saved(cx, &session, revision, ok));
+        });
+    });
+}
+
+/// The save of revision `revision` of session `session`'s record ended; one that failed is written whole again.
+fn saved(cx: &State, session: &str, revision: u64, ok: bool) {
+    if let Some(written) = cx.threads.written.borrow_mut().get_mut(session)
+        && written.revision == revision
+    {
+        written.saving = false;
+        if !ok {
+            forget(written);
+        }
+    }
+    if !ok {
+        changed(cx);
     }
 }
 
-/// Writes a `Wait` record for each request of `waits` that has none yet and removes those of requests that no
-/// longer wait.
-fn notify(link: &Link, threads: &Threads, waits: Vec<Wait>) {
+/// Writes a `Wait` record for each request that waits and has none yet and removes those of requests that no longer
+/// wait.
+fn notify(link: &Link, threads: &Threads) {
+    let waits: Vec<Wait> = threads
+        .written
+        .borrow()
+        .values()
+        .flat_map(|written| written.waits.iter().cloned())
+        .collect();
     let mut written = threads.waits.borrow_mut();
     let wanted: HashSet<String> = waits.iter().map(|wait| wait.record.clone()).collect();
     for wait in waits {
@@ -218,7 +329,7 @@ fn delete(link: &Link, record: &str, what: &'static str) {
 /// Removes the thread, wait and notice records an earlier run of this Mac left, which no open tab writes any more.
 pub(super) fn sweep(link: &Link) {
     let kinds: [(&str, &[&str]); 3] = [
-        (THREAD_TYPE, &["thread-"]),
+        (THREAD_TYPE, &["thread-", "tail-"]),
         (WAIT_TYPE, &["wait-", "done-", "order-", "ci-"]),
         (ASK_TYPE, &["wait-"]),
     ];
@@ -251,7 +362,8 @@ fn swept(cx: &State, names: Vec<String>) {
         .written
         .borrow()
         .keys()
-        .map(|session| thread_record(session))
+        .chain(threads.building.borrow().iter())
+        .flat_map(|session| [thread_record(session), tail_record(session)])
         .collect();
     for name in names {
         if !live.contains(&name) && !threads.waits.borrow().contains(&name) {
@@ -261,51 +373,5 @@ fn swept(cx: &State, names: Vec<String>) {
                 "removing an agent thread an earlier run left for the iPhone",
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use ide_companion::Choice;
-
-    use super::*;
-
-    fn choice(id: &str, allows: bool, always: bool) -> Choice {
-        Choice {
-            id: id.into(),
-            label: id.into(),
-            allows,
-            always,
-        }
-    }
-
-    fn request(kind: RequestKind, choices: Vec<Choice>) -> Request {
-        Request {
-            entry: 3,
-            kind,
-            title: "Run ls".into(),
-            detail: String::new(),
-            choices,
-        }
-    }
-
-    #[test]
-    fn a_permission_asks_with_its_once_allowing_and_its_refusing_choice() {
-        let choices = vec![
-            choice("always", true, true),
-            choice("once", true, false),
-            choice("deny", false, false),
-        ];
-        assert_eq!(
-            ask_of(&request(RequestKind::Permission, choices.clone())),
-            Some(("once".to_owned(), "deny".to_owned()))
-        );
-        assert_eq!(ask_of(&request(RequestKind::Question, choices)), None);
-        let only_always = vec![choice("always", true, true), choice("deny", false, false)];
-        assert_eq!(ask_of(&request(RequestKind::Permission, only_always)), None);
-        assert_eq!(
-            ask_of(&request(RequestKind::Permission, vec![choice("once", true, false)])),
-            None
-        );
     }
 }

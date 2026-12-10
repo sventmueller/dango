@@ -1,5 +1,9 @@
 //! The app's side of `cargo xtask selftest`: with `IDE_SELFTEST` set it drives its own windows, writes what it saw to
 //! `IDE_SELFTEST_REPORT` and quits. See docs/development.md.
+#![expect(
+    clippy::expect_used,
+    reason = "self-test harness: a failure is the scenario's report"
+)]
 
 mod a11y;
 mod acp;

@@ -88,6 +88,36 @@ pub trait SessionState: Send {
     }
 }
 
+/// Implements [`SessionState`] for a path's state `$state`, whose thread is its field `thread`.
+#[macro_export]
+macro_rules! session_state {
+    ($state:ty) => {
+        impl $crate::SessionState for $state {
+            fn thread(&self) -> &::std::sync::Arc<::ide_thread::Thread> {
+                &self.thread
+            }
+            fn thread_mut(&mut self) -> &mut ::std::sync::Arc<::ide_thread::Thread> {
+                &mut self.thread
+            }
+        }
+    };
+}
+
+/// Turns a [`StartError`] into the path's error `$error`, whose variants `NotFound` and `Start` carry the same.
+#[macro_export]
+macro_rules! from_start_error {
+    ($error:ident) => {
+        impl ::std::convert::From<$crate::StartError> for $error {
+            fn from(error: $crate::StartError) -> $error {
+                match error {
+                    $crate::StartError::NotFound(path) => $error::NotFound(path),
+                    $crate::StartError::Start(why) => $error::Start(why),
+                }
+            }
+        }
+    };
+}
+
 /// How a session ends, for what its path adds to the thread then.
 pub struct Ending {
     /// Whether the end was asked for, by `stop` or the supervisor.
@@ -289,14 +319,7 @@ mod tests {
         _folder: ide_core::testing::Scratch,
     }
 
-    impl SessionState for State {
-        fn thread(&self) -> &Arc<Thread> {
-            &self.thread
-        }
-        fn thread_mut(&mut self) -> &mut Arc<Thread> {
-            &mut self.thread
-        }
-    }
+    crate::session_state!(State);
 
     fn started(sink: impl Fn(Event<String>) + Send + Sync + 'static) -> (Core<State, String>, Supervisor) {
         let dir = ide_core::testing::scratch("agent-core");
@@ -337,7 +360,7 @@ mod tests {
             assert_eq!(state.thread.status(), Status::Running);
             vec![Update::Status(Status::Idle)]
         });
-        core.end(|_, _| unreachable!("a second end does nothing"));
+        core.end(|_, _| panic!("a second end does nothing"));
         assert!(matches!(rx.recv().unwrap(), Event::Changed(_)));
         assert!(matches!(rx.recv().unwrap(), Event::Ended { stderr } if stderr.contains("last words")));
         assert!(core.is_ended());

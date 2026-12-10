@@ -1,9 +1,20 @@
 ## iPhone
-- Otevřené vlákno ukazuje odpověď agenta průběžně, jak vzniká, a ne až poté, co vlákno opustíš a znovu otevřeš.
-- Příkazy z telefonu dorazí na Mac rychleji a několik odeslaných najednou se provede všechny.
-- Telefon ukazuje, ve kterých pracovních prostorech agenti pracují nebo čekají, a dokončené zakázky jako hotové.
-- Telefon nabízí jen agenty zapnuté v nastavení a řekne, proč Mac neotevřel nové vlákno.
-- Pracovní prostor ukazuje přidané a odebrané řádky hned se složkou a větví, a ±0, když se nic nezměnilo.
+- Otázka od agenta se otevře jako list s jejími možnostmi a jejich popisy: vyber jednu nebo více, napiš vlastní odpověď, nebo otázku zruš křížkem na její kartě.
+- Dokud čeká otázka, povolení nebo plán, odpovídá na ně to, co napíšeš dole: jako tvoje vlastní odpověď, jako důvod odmítnutí nebo jako tvůj komentář k plánu.
+- Vlákna se otevírají a sledují agenta rychleji, protože Mac posílá jen to, co se změnilo, a Mac odpovídá telefonu bez prodlevy, dokud je nablízku.
+- Druhý řádek pracovního prostoru, vlákna nebo úlohy uvádí jejich stav malými písmeny a pole pro psaní agentovi má výraznější okraj.
+- Hlasový režim odpovídá dřív, jakmile přestaneš mluvit.
 
-## Pracovní prostory
-- Přepínání pracovních prostorů je rychlejší a počet změn v Gitu už nezasahuje do zvýraznění vybraného prostoru.
+## Rychlost
+- Psaní do pole agenta, dokončení dlouhé odpovědi a hledání agentů zaberou méně času a otevírání souborů už nezdržuje okno.
+- Stahovaný soubor je zhruba o osminu menší.
+
+## Paměť
+- Hledání v bočním panelu potřebuje asi o 70 MB méně, dokud je zobrazené.
+- Panel prohlížeče, který 30 minut nebyl vidět, uvolní svou paměť a znovu načte stránku, když ho zobrazíš.
+- Obrázky v terminálech sdílejí jeden limit místo jednoho pro každý terminál.
+
+## Spolehlivost
+- Nastavení a další data se zapisují až na disk, takže pád nebo výpadek proudu už nepřijde o poslední změnu.
+- Programy, které nechal běžet pád, se při dalším spuštění ukončí.
+- Nastavení agentů uvádí způsob instalace agenta, který se skutečně používá.

@@ -402,6 +402,21 @@ fn apply(view: &EditorTextView, edit: &Edit, name: &str) {
     view.scrollRangeToVisible(view.selectedRange());
 }
 
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn markdown_is_known_by_each_of_its_extensions_in_any_case() {
+        for name in ["a.md", "b.MD", "c.markdown", "d.mdown", "e.mkd", "f.Mkdn"] {
+            assert!(super::is_markdown_path(Path::new(name)), "{name}");
+        }
+        for name in ["notes.txt", "md", "a.md.bak", "README"] {
+            assert!(!super::is_markdown_path(Path::new(name)), "{name}");
+        }
+    }
+}
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]

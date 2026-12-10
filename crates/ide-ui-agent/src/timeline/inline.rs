@@ -1,6 +1,7 @@
 //! Cards of entries that still change take their new state in place where only their text changed: the text of an
-//! open thought, the lines of a tool's output and the link to the rest of them. Any other change builds the card
-//! again.
+//! open thought, the lines of a tool's output and the link to the rest of them. An answer's card stays as it is where
+//! only what it does not show changed, such as the id the CLI ties to it after it finished. Any other change builds the
+//! card again.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -60,14 +61,18 @@ struct Built {
     more: Option<Weak<NSButton>>,
 }
 
-/// The cards built for thoughts and tool calls, by entry; those the table and the kept cards let go of drop out.
+/// The cards built for thoughts, tool calls and answers, by entry; those the table and the kept cards let go of drop
+/// out.
 #[derive(Default)]
 pub(super) struct Cards(RefCell<HashMap<EntryId, Built>>);
 
 impl Cards {
     /// `cell` holds the card just built for `entry`, with `parts`.
     pub(super) fn built(&self, entry: &Arc<Entry>, cell: &NSView, parts: Parts) {
-        if !matches!(entry.kind, EntryKind::Thought(_) | EntryKind::ToolCall(_)) {
+        if !matches!(
+            entry.kind,
+            EntryKind::Thought(_) | EntryKind::ToolCall(_) | EntryKind::AgentMessage(_)
+        ) {
             return;
         }
         let mut cards = self.0.borrow_mut();
@@ -107,6 +112,7 @@ pub(super) fn take(old: &Entry, new: &Entry, open: impl Fn(Part) -> bool) -> Tak
         {
             tool(old, new, open(Part::Output))
         }
+        (EntryKind::AgentMessage(old), EntryKind::AgentMessage(new)) if old == new => Take::Same,
         _ => Take::Build,
     }
 }
@@ -348,12 +354,44 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_is_built_again_only_as_what_it_shows_changes() {
+        let answer = |markdown: &str, streaming: bool| {
+            EntryKind::AgentMessage(ide_thread::AgentMessage {
+                markdown: markdown.into(),
+                streaming,
+            })
+        };
+        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/w");
+        let streaming = put(&mut thread, answer("Done.", true));
+        let finished = put(&mut thread, answer("Done.", false));
+        assert_eq!(
+            take(&streaming, &finished, closed),
+            Take::Build,
+            "the copy button appears"
+        );
+        thread.apply(Update::Chain {
+            key: "k".into(),
+            uuid: "u1".into(),
+            follows: None,
+        });
+        let linked = thread.entries(&Lane::Main).last().cloned().unwrap();
+        assert!(!Arc::ptr_eq(&finished, &linked), "the entry changed");
+        assert_eq!(
+            take(&finished, &linked, closed),
+            Take::Same,
+            "the CLI's id is not shown"
+        );
+        let edited = put(&mut thread, answer("Done!", false));
+        assert_eq!(take(&linked, &edited, closed), Take::Build);
+    }
+
+    #[test]
     fn a_subagents_card_and_a_changed_command_are_built_again() {
         let mut thread = Thread::new(ThreadId::from("t"), "claude", "/w");
         let old = put(&mut thread, command(ToolStatus::InProgress, Some("a")));
         let mut changed = match &old.kind {
             EntryKind::ToolCall(call) => call.clone(),
-            _ => unreachable!(),
+            _ => panic!(),
         };
         changed.title = "make test".into();
         let new = put(&mut thread, EntryKind::ToolCall(changed.clone()));

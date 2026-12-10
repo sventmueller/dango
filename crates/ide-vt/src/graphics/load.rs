@@ -14,6 +14,8 @@ pub(crate) const UNREADABLE: Failure = "EBADF:Failed to read image file";
 pub(crate) const NOT_INFLATED: Failure = "EINVAL:the compressed data does not inflate";
 pub(crate) const NOT_DECODED: Failure = "EINVAL:the PNG does not decode";
 pub(crate) const NO_DECODER: Failure = "EINVAL:PNG is not supported here";
+/// The terminals of the app together hold as many transmissions under way as they may.
+pub(crate) const TOO_MUCH_LOADING: Failure = "ENOSPC:too many images are loading";
 const NO_MODEL: Failure = "EINVAL:the model does not read";
 
 /// The most bytes a kitty transmission may carry before or after inflating.
@@ -133,6 +135,8 @@ impl Work {
 pub struct LoadRequest {
     pub(crate) id: u64,
     pub(crate) work: Work,
+    /// Its bytes counted against the shared budget until it is done.
+    pub(crate) _held: Option<super::budget::Held>,
 }
 
 impl LoadRequest {

@@ -195,7 +195,9 @@ impl Tasks {
         let ids: Vec<_> = self.agents.keys().cloned().collect();
         let mut out = Vec::new();
         for id in ids {
-            let agent = self.agents.get_mut(&id).expect("known agent");
+            let Some(agent) = self.agents.get_mut(&id) else {
+                continue;
+            };
             out.extend(nested(&id, agent.mapper.settle(at)));
             if !agent.status.is_final() {
                 out.extend(self.agent_status(&id, TaskStatus::Stopped, None, at));

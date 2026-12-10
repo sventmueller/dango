@@ -1,5 +1,10 @@
 //! One debugging session on `tests/support/rust_program`, driven the same way against lldb-dap and against its
 //! recording, so the replay checks what the real adapter answered.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::path::Path;
 use std::sync::mpsc::Receiver;

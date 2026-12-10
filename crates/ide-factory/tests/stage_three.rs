@@ -1,5 +1,6 @@
 //! Stage 3: path scopes and the take-over queue (E174), parallel orders (E168), orders from issues (E176), and keeping
 //! an order's branch while O2 is open (E177).
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 mod support;
 

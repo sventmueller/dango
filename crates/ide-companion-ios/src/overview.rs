@@ -7,7 +7,7 @@ use objc2::rc::Retained;
 use objc2_ui_kit::{UIColor, UIListContentConfiguration, UITableView, UITableViewCell};
 use splat_i18n::{t, tf};
 
-use crate::look::{cell, ns, status_colour, status_text, symbol};
+use crate::look::{cell, ns, status_colour, status_word, symbol};
 
 /// The symbol of `item`: its session's kind, or the seal of a pipeline.
 fn symbol_of(item: &Attention) -> &'static str {
@@ -41,11 +41,11 @@ pub(crate) fn row(table: &UITableView, item: &Attention, mtm: MainThreadMarker) 
     };
     let is_order = item.session.as_ref().is_some_and(|s| s.kind == Kind::Order);
     let about = if detail.is_empty() {
-        status_text(status).to_owned()
+        status_word(status)
     } else if is_order {
         detail
     } else {
-        format!("{} · {detail}", status_text(status))
+        format!("{} · {detail}", status_word(status))
     };
     let place = format!("{} · {}", item.workspace.name, item.workspace.mac);
     content.setSecondaryText(Some(&ns(&format!("{about}\n{place}"))));

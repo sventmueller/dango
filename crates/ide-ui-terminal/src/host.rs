@@ -27,7 +27,6 @@ pub enum Opened {
     /// A web address, for a browser tab.
     Url(String),
     /// A file at a line and column, both counted from 1.
-    #[expect(missing_docs, reason = "the variant says it")]
     File { path: PathBuf, line: usize, column: usize },
     /// A new terminal in this folder.
     TerminalHere(PathBuf),
@@ -103,6 +102,11 @@ pub trait Host {
     fn switch_off(&self, path: &[&str]) {
         let _ = path;
     }
+    /// The budget the images of all terminals share (E27, E202), usually `State::image_budget`; without one each
+    /// terminal keeps to its own quota alone.
+    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
+        None
+    }
     /// Entries the app adds below the terminal's own in the context menu of view `view`.
     fn context_items(&self, view: u64) -> Vec<ContextItem> {
         let _ = view;
@@ -126,6 +130,10 @@ pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 pub(super) fn host() -> &'static (dyn Host + Sync) {
     *HOST
         .get()
@@ -139,6 +147,14 @@ pub struct State {
     /// The command palette while it shows.
     pub(crate) palette: RefCell<Option<crate::palette::Palette>>,
     pub(crate) hidden: RefCell<crate::metal::Hidden>,
+    images: ide_terminal::graphics::ImageBudget,
+}
+
+impl State {
+    /// The one limit on the pixels of every terminal's images, which a host hands out as `Host::image_budget`.
+    pub fn image_budget(&self) -> &ide_terminal::graphics::ImageBudget {
+        &self.images
+    }
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);

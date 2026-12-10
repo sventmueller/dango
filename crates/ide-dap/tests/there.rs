@@ -3,7 +3,12 @@
 //! folder there and stops that show the copy's file; the real adapters of this Mac the same way, ignored in
 //! `make check` and run by `make test-integration` where they are installed.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

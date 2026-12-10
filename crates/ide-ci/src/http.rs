@@ -25,7 +25,6 @@ pub enum Method {
 
 /// A call to an API.
 #[derive(Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Request {
     pub method: Method,
     /// The whole URL.
