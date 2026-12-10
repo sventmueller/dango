@@ -19,6 +19,8 @@ mod threads;
 mod view;
 
 pub use answer::{Answer, Off};
+#[cfg(feature = "selftest")]
+pub use commands::carry_out_here;
 pub use commands::{find_tab, find_workspace, latency, no_workspace, not_trusted, pushed};
 pub use git::{At, outside, stale};
 pub use host::{Host, Remote, Terminal, host, install};

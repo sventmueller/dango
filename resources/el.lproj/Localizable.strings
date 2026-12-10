@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Δημιουργεί το αρχείο σε αυτόν τον φάκελο στο Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Εκτελείται στο τερματικό του Mac, σαν να πληκτρολογήθηκε εκεί.";
 "Terminal nicht geöffnet" = "Το τερματικό δεν άνοιξε";
+"Thread nicht geöffnet" = "Το νήμα δεν άνοιξε";
 "Was soll in der Datei stehen?" = "Τι πρέπει να περιέχει το αρχείο;";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Ανοίγει στο Mac στον φάκελο του έργου.";
 "Mit der iPhone-App verbinden" = "Σύνδεση με την εφαρμογή iPhone";

@@ -1,8 +1,8 @@
 ## iPhone
-- The phone lists the workspaces in the order of the Mac's sidebar and shows every running copy of Dango in a section of its own; a copy that quit leaves the list within three minutes.
-- Text files up to 256 KB can be edited on the phone; a save reaches the Mac only while the file is unchanged there and no editor holds it unsaved. Pictures, PDFs, audio, video, fonts and office documents up to 20 MB open in a preview.
-- Fixes from testing on the phone: the branch follows a commit or push, a command stopped with Ctrl-C no longer counts as failed, a question notifies only once its answers are there, and the workspace list explains a missing iCloud account or Mac instead of staying blank.
-- Voice control answers more briefly: it no longer repeats or confirms what you said and names only the thread a prompt goes to. It answers in the language you speak, otherwise in the app's, and dictation is transcribed in the app's language.
+- An open thread shows the agent's answer as it is written, instead of only after you leave the thread and open it again.
+- Commands from the phone reach the Mac faster, and several sent at once are all carried out.
+- The phone shows which workspaces have agents at work or waiting, and finished factory orders as done.
+- The phone offers only the agents switched on in the settings, and says why when the Mac does not open a new thread.
 
-## CI
-- The CI state of a workspace on the Mac and the phone counts only the newest run of each workflow, so an older failure that a later run fixed no longer shows as failed.
+## Workspaces
+- Switching workspaces is faster, and the number of Git changes keeps clear of the selected workspace's highlight.

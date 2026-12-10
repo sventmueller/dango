@@ -38,6 +38,11 @@ impl Answer {
 
     /// Writes the receipt: carried out, or refused with why in one sentence.
     pub fn done(self, result: Result<(), Explained>) {
+        #[cfg(feature = "selftest")]
+        heard(match &result {
+            Ok(()) => "done".to_owned(),
+            Err(why) => format!("refused: {}", why.0),
+        });
         let cx = crate::state();
         let Some(link) = cx.link() else {
             return;
@@ -52,6 +57,10 @@ impl Answer {
 
     /// Writes `detail` and then the receipt, or refuses with why there is none.
     pub fn detail(self, detail: Result<Detail, Explained>) {
+        #[cfg(feature = "selftest")]
+        if let Ok(detail) = &detail {
+            heard(format!("detail: {}", to_json(detail)));
+        }
         let cx = crate::state();
         let cx = &*cx;
         if cx.link().is_none() {
@@ -81,6 +90,22 @@ impl Answer {
             },
         );
     }
+}
+
+#[cfg(feature = "selftest")]
+thread_local! {
+    static HEARD: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(feature = "selftest")]
+fn heard(what: String) {
+    HEARD.with(|heard| heard.borrow_mut().push(what));
+}
+
+/// The answers given since the last call, oldest first.
+#[cfg(feature = "selftest")]
+pub(crate) fn take_heard() -> Vec<String> {
+    HEARD.with(|heard| std::mem::take(&mut *heard.borrow_mut()))
 }
 
 /// Saves the detail of `command` as `values` and its receipt in one request, so the iPhone finds both at once; `file`

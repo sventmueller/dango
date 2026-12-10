@@ -166,7 +166,7 @@ pub(crate) fn send(
         .collect();
     let fields: Vec<(&str, Value)> = fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     let hint = [
-        (COMMAND_FIELD, Value::Text(to_json(&command))),
+        (COMMAND_FIELD, Value::Text(remember(&command))),
         (SEEN_FIELD, Value::Number(now())),
     ];
     let (record, presence) = (command.record(), here.map(|device| format!("{HERE_PREFIX}{device}")));
@@ -178,6 +178,18 @@ pub(crate) fn send(
         Ok(()) => done(Ok(id)),
         Err(why) => stored_after_all(id, why, done),
     });
+}
+
+/// The commands sent last, with `command` added, as the presence record carries them: a request that loses the race
+/// for the record to another sent at the same time still leaves its command in the one that wins.
+fn remember(command: &Command) -> String {
+    static RECENT: std::sync::Mutex<Vec<Command>> = std::sync::Mutex::new(Vec::new());
+    let mut recent = RECENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    recent.retain(|kept| command.sent - kept.sent <= ide_companion::HINT_KEEP_MS);
+    recent.push(command.clone());
+    let excess = recent.len().saturating_sub(ide_companion::HINT_KEEP);
+    recent.drain(..excess);
+    ide_companion::hint_json(&recent)
 }
 
 /// A failed request can still have stored the command when only its presence record lost against another command's;

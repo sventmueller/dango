@@ -100,6 +100,10 @@ impl ide_ui_companion::Host for AppHost {
         crate::project::is_trusted(folder)
     }
 
+    fn orders(&self) -> bool {
+        true
+    }
+
     fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
         crate::companion::ci_summary(&*self.window(workspace.id())?)
     }

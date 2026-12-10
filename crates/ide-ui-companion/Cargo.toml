@@ -36,3 +36,5 @@ ide-workspace-hack.workspace = true
 checkpoints = ["ide-ui-agent/checkpoints"]
 # The secrets check before a commit or a push from the iPhone (phase 15 G5).
 secrets = ["ide-git/secrets", "ide-ui-git/secrets"]
+# Carrying out a command here and reading its answer, for an app's self-test.
+selftest = []

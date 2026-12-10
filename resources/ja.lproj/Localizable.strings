@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Macのこのフォルダにファイルを作成します。";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Macのターミナルで、そこで入力したように実行されます。";
 "Terminal nicht geöffnet" = "ターミナルが開きませんでした";
+"Thread nicht geöffnet" = "スレッドが開きませんでした";
 "Was soll in der Datei stehen?" = "ファイルに何を書きますか？";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Macでプロジェクトのフォルダに開きます。";
 "Mit der iPhone-App verbinden" = "iPhone アプリと接続";

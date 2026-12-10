@@ -196,7 +196,7 @@ fn alive(cx: &State, now: f64) {
     );
 }
 
-/// Reads the iPhones' presence records and carries out the command each sent last, if it is new since the launch.
+/// Reads the iPhones' presence records and carries out the commands each sent last that are new since the launch.
 fn hints(cx: &State) {
     let (Some(link), commands) = (cx.link(), &cx.commands) else {
         return;
@@ -222,7 +222,7 @@ fn hints(cx: &State) {
                 match value {
                     Value::Number(at) if key == SEEN_FIELD => seen = seen.max(at),
                     Value::Text(json) if key == COMMAND_FIELD => {
-                        if let Some(command) = from_json::<Command>(&json).filter(|c| c.sent >= since) {
+                        for command in ide_companion::hinted(&json).into_iter().filter(|c| c.sent >= since) {
                             commands.push((command.record(), Some(command)));
                         }
                     }
@@ -438,7 +438,7 @@ fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachmen
 /// Opens a thread of `agent` in workspace `workspace` and sends it `prompt`, only in a folder the user trusts (E22).
 fn new_thread(cx: &State, prefix: &str, workspace: &str, agent: &str, prompt: Option<&str>) -> Result<(), Explained> {
     let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
-    if !workspace.is_trusted() {
+    if !runs(workspace) {
         return Err(Explained(not_trusted().to_owned()));
     }
     let tab = ide_ui_agent::open_agent(&workspace, ide_ui_agent::Agent::of_thread(agent), None)
@@ -449,9 +449,22 @@ fn new_thread(cx: &State, prefix: &str, workspace: &str, agent: &str, prompt: Op
     Ok(())
 }
 
+/// Carries out `action` as if this Mac's iPhone with ids starting `prefix` had sent it, and gives the answers.
+#[cfg(feature = "selftest")]
+pub fn carry_out_here(prefix: &str, action: &Action) -> Vec<String> {
+    let cx = crate::state();
+    execute(&cx, prefix, action, Vec::new(), Answer::new("selftest"));
+    crate::answer::take_heard()
+}
+
 /// Why a command about a workspace found none.
 pub fn no_workspace() -> &'static str {
     t("Der Arbeitsbereich ist auf dem Mac nicht mehr offen.")
+}
+
+/// Whether a new thread or terminal may start in `workspace` and its terminals take lines.
+pub(crate) fn runs(workspace: Workspace) -> bool {
+    workspace.is_trusted() || host().runs_untrusted()
 }
 
 /// Why a command that runs something in a workspace was refused.

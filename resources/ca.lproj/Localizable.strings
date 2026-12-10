@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Crea el fitxer en aquesta carpeta al Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "S’executa al terminal del Mac com si s’hi hagués escrit.";
 "Terminal nicht geöffnet" = "No s’ha obert el terminal";
+"Thread nicht geöffnet" = "No s’ha obert el fil";
 "Was soll in der Datei stehen?" = "Què ha de contenir el fitxer?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "S’obre al Mac a la carpeta del projecte.";
 "Mit der iPhone-App verbinden" = "Connecta amb l'app de l'iPhone";

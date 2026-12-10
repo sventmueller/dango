@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Luo tiedoston tähän kansioon Macissa.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Suoritetaan Macin päätteessä kuin se olisi kirjoitettu siellä.";
 "Terminal nicht geöffnet" = "Päätettä ei avattu";
+"Thread nicht geöffnet" = "Ketjua ei avattu";
 "Was soll in der Datei stehen?" = "Mitä tiedostoon kirjoitetaan?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Avautuu Macissa projektin kansiossa.";
 "Mit der iPhone-App verbinden" = "Yhdistä iPhone-appiin";

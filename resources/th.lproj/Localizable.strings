@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "สร้างไฟล์ในโฟลเดอร์นี้บน Mac";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "ทำงานในเทอร์มินัลบน Mac เหมือนพิมพ์ที่นั่น";
 "Terminal nicht geöffnet" = "ไม่ได้เปิดเทอร์มินัล";
+"Thread nicht geöffnet" = "ไม่ได้เปิดเธรด";
 "Was soll in der Datei stehen?" = "ไฟล์ควรมีเนื้อหาอะไร";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "เปิดบน Mac ในโฟลเดอร์ของโปรเจ็กต์";
 "Mit der iPhone-App verbinden" = "เชื่อมต่อกับแอป iPhone";

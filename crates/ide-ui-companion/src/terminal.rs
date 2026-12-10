@@ -8,9 +8,9 @@ use objc2::rc::Retained;
 use splat_i18n::t;
 
 use super::answer::Answer;
-use ide_ui_common::workspace_host::{TabId, Trust, Workspace};
+use ide_ui_common::workspace_host::{TabId, Workspace};
 
-use super::commands::{find_workspace, no_workspace, not_trusted};
+use super::commands::{find_workspace, no_workspace, not_trusted, runs};
 use crate::snapshot::workspace_id;
 use crate::{State, host};
 
@@ -92,7 +92,7 @@ pub(super) fn type_line(cx: &State, prefix: &str, session: &str, text: &str, see
     let Some((workspace, tab, _)) = find(cx, prefix, session) else {
         return answer.refuse(gone());
     };
-    if !workspace.is_trusted() {
+    if !runs(workspace) {
         return answer.refuse(not_trusted());
     }
     if let Some(why) = refusal(text, seen, running_of(workspace, tab).as_deref()) {
@@ -108,7 +108,7 @@ pub(super) fn open(cx: &State, prefix: &str, workspace: &str, command: Option<&s
     let Some(workspace) = find_workspace(cx, prefix, workspace) else {
         return answer.refuse(no_workspace());
     };
-    if !workspace.is_trusted() {
+    if !runs(workspace) {
         return answer.refuse(not_trusted());
     }
     if let Some(why) = command.and_then(|command| refusal(command, None, None)) {

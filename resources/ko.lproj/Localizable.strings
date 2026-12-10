@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Mac의 이 폴더에 파일을 생성합니다.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac의 터미널에서 직접 입력한 것처럼 실행됩니다.";
 "Terminal nicht geöffnet" = "터미널이 열리지 않음";
+"Thread nicht geöffnet" = "스레드가 열리지 않음";
 "Was soll in der Datei stehen?" = "파일에 어떤 내용을 넣을까요?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac에서 프로젝트 폴더로 열립니다.";
 "Mit der iPhone-App verbinden" = "iPhone 앱과 연결";

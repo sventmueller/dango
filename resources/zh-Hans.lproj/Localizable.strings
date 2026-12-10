@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "在 Mac 上的此文件夹中创建文件。";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "在 Mac 的终端中运行，就像在那里键入一样。";
 "Terminal nicht geöffnet" = "未打开终端";
+"Thread nicht geöffnet" = "未打开对话";
 "Was soll in der Datei stehen?" = "文件中应包含什么内容？";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "在 Mac 上的项目文件夹中打开。";
 "Mit der iPhone-App verbinden" = "连接 iPhone App";

@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Creează fișierul în acest dosar pe Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Rulează în terminalul de pe Mac, ca și cum ar fi fost tastat acolo.";
 "Terminal nicht geöffnet" = "Terminalul nu a fost deschis";
+"Thread nicht geöffnet" = "Conversația nu a fost deschisă";
 "Was soll in der Datei stehen?" = "Ce trebuie să conțină fișierul?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Se deschide pe Mac în dosarul proiectului.";
 "Mit der iPhone-App verbinden" = "Conectați la aplicația pentru iPhone";

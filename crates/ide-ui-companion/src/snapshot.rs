@@ -53,6 +53,7 @@ fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
         .map_or_else(ide_core::home, |remote| remote.base.clone());
     let agents = ide_ui_agent::agents(&base)
         .iter()
+        .filter(|agent| agent.offered())
         .map(|agent| AgentOffer {
             id: agent.id().to_owned(),
             name: agent.name().to_owned(),
@@ -71,6 +72,8 @@ fn shown_workspace(workspace: Workspace, id: &str, mac: &str) -> Shown {
         remote: remote.map(|remote| remote.host),
         agents,
         trusted: workspace.is_trusted(),
+        runs_untrusted: host().runs_untrusted(),
+        orders: host().orders(),
         git: host().git(workspace),
         ci: host().ci(workspace),
     }

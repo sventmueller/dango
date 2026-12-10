@@ -31,6 +31,8 @@ fn workspace(id: &str, name: &str, path: &str, mac: &str, remote: Option<&str>) 
         })
         .collect(),
         trusted: true,
+        runs_untrusted: false,
+        orders: true,
         git: Some(GitSummary {
             branch: Some(if id == "api" { "rate-limits" } else { "main" }.into()),
             changes: match id {

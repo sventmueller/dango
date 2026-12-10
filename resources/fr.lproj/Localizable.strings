@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Crée le fichier dans ce dossier sur le Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "S’exécute dans le terminal du Mac, comme si la commande y avait été saisie.";
 "Terminal nicht geöffnet" = "Terminal non ouvert";
+"Thread nicht geöffnet" = "Fil non ouvert";
 "Was soll in der Datei stehen?" = "Que doit contenir le fichier ?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "S’ouvre sur le Mac dans le dossier du projet.";
 "Mit der iPhone-App verbinden" = "Se connecter à l'app iPhone";

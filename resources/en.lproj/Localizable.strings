@@ -3106,6 +3106,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Creates the file in this folder on the Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Runs in the terminal on the Mac, as if typed there.";
 "Terminal nicht geöffnet" = "Terminal Not Opened";
+"Thread nicht geöffnet" = "Thread Not Opened";
 "Was soll in der Datei stehen?" = "What should the file contain?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Opens on the Mac in the project's folder.";
 "Mit der iPhone-App verbinden" = "Connect to the iPhone App";

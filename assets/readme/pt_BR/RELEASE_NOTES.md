@@ -1,8 +1,8 @@
 ## iPhone
-- O telefone lista os espaços de trabalho na ordem da barra lateral do Mac e mostra cada cópia do Dango em execução em uma seção própria; uma cópia encerrada sai da lista em até três minutos.
-- Arquivos de texto de até 256 KB podem ser editados no telefone; o salvamento só chega ao Mac enquanto o arquivo não tiver mudado lá e nenhum editor o mantiver sem salvar. Imagens, PDFs, áudio, vídeo, fontes e documentos de escritório de até 20 MB abrem em uma pré-visualização.
-- Correções dos testes no telefone: o branch acompanha um commit ou push, um comando interrompido com Ctrl-C não conta mais como falha, uma pergunta só notifica quando suas respostas estão prontas e a lista de espaços de trabalho explica a falta de uma conta do iCloud ou de um Mac em vez de ficar vazia.
-- O controle por voz responde de forma mais breve: não repete nem confirma mais o que você disse e cita apenas o thread para onde vai um prompt. Ele responde no idioma que você fala, senão no do app, e o ditado é transcrito no idioma do app.
+- Uma thread aberta mostra a resposta do agente enquanto ela é escrita, em vez de só depois de você sair da thread e abri-la de novo.
+- Os comandos do telefone chegam mais rápido ao Mac, e vários enviados ao mesmo tempo são todos executados.
+- O telefone mostra em quais espaços de trabalho há agentes trabalhando ou esperando, e as ordens de serviço concluídas como concluídas.
+- O telefone oferece só os agentes ativados nos ajustes e diz por que o Mac não abriu uma nova thread.
 
-## CI
-- O estado de CI de um espaço de trabalho no Mac e no telefone conta apenas a execução mais recente de cada workflow, então uma falha antiga corrigida por uma execução posterior não aparece mais como falha.
+## Espaços de trabalho
+- Alternar entre espaços de trabalho ficou mais rápido, e o número de alterações do Git não encosta mais no destaque do espaço selecionado.
