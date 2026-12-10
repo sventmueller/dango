@@ -14,10 +14,11 @@ mod snapshot;
 
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action,
-    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, IMAGES_MARK,
-    Image, Line, MAX_IMAGES, Notice, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, THREAD_BYTES, THREAD_FIELD,
-    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, command_record,
-    fit, from_json, image_field, mac_prefix, thread_record, to_json, wait_record, with_images, without_images,
+    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES,
+    HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK, Image, Line, MAX_IMAGES, Notice, Request, RequestKind, Role, SEEN_FIELD,
+    Setting, Step, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
+    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, command_record, fit, from_json, hint_json, hinted, image_field, mac_prefix,
+    thread_record, to_json, wait_record, with_images, without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
@@ -51,12 +52,30 @@ pub struct Workspace {
     /// The user trusts its folder, so commits, pushes, orders and new threads may run there (E22).
     #[serde(default)]
     pub trusted: bool,
+    /// New threads and terminals start in it without trust too, in an app whose trust only decides whether the
+    /// project's own hooks and settings load; older Macs required trust.
+    #[serde(default)]
+    pub runs_untrusted: bool,
+    /// Its Mac's app takes orders of the Software Factory; older Macs did not say, and all of them took orders.
+    #[serde(default = "takes_orders")]
+    pub orders: bool,
     /// Its branch and changes, for a folder under Git.
     #[serde(default)]
     pub git: Option<GitSummary>,
     /// Its branch's latest CI run, when the folder has CI.
     #[serde(default)]
     pub ci: Option<CiSummary>,
+}
+
+fn takes_orders() -> bool {
+    true
+}
+
+impl Workspace {
+    /// Whether new threads and terminals may start in it and its terminals take lines.
+    pub fn runs(&self) -> bool {
+        self.trusted || self.runs_untrusted
+    }
 }
 
 /// A workspace's branch and changes as the Mac's Git panel last read them.

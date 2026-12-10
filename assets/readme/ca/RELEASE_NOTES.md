@@ -1,8 +1,8 @@
 ## iPhone
-- El telèfon mostra els espais de treball en l'ordre de la barra lateral del Mac i cada còpia de Dango en execució en una secció pròpia; una còpia tancada surt de la llista en menys de tres minuts.
-- Els fitxers de text de fins a 256 KB es poden editar al telèfon; el desament només arriba al Mac mentre el fitxer no hi hagi canviat i cap editor el tingui sense desar. Imatges, PDF, àudio, vídeo, tipus de lletra i documents d'oficina de fins a 20 MB s'obren en una previsualització.
-- Correccions de les proves al telèfon: la branca segueix un commit o un push, una ordre aturada amb Ctrl-C ja no compta com a fallida, una pregunta només avisa quan les respostes estan a punt i la llista d'espais de treball explica que falta un compte d'iCloud o un Mac en lloc de quedar buida.
-- El control per veu respon de manera més breu: ja no repeteix ni confirma el que has dit i només anomena el fil al qual va un prompt. Respon en l'idioma que parles, si no en el de l'app, i el dictat es transcriu en l'idioma de l'app.
+- Un fil obert mostra la resposta de l’agent mentre s’escriu, en lloc de només després de sortir del fil i tornar-lo a obrir.
+- Les ordres del telèfon arriben abans al Mac, i si se n’envien diverses alhora s’executen totes.
+- El telèfon mostra en quins espais de treball hi ha agents treballant o esperant, i les ordres de treball acabades com a acabades.
+- El telèfon només ofereix els agents activats a la configuració i explica per què el Mac no obre un fil nou.
 
-## CI
-- L'estat de CI d'un espai de treball al Mac i al telèfon només compta l'execució més recent de cada flux de treball, de manera que un error antic que una execució posterior va corregir ja no es mostra com a fallat.
+## Espais de treball
+- Canviar d’espai de treball és més ràpid, i el nombre de canvis de Git ja no toca el ressaltat de l’espai seleccionat.

@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Skapar filen i den här mappen på Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Körs i terminalen på Macen, som om det skrevs där.";
 "Terminal nicht geöffnet" = "Terminalen öppnades inte";
+"Thread nicht geöffnet" = "Tråden öppnades inte";
 "Was soll in der Datei stehen?" = "Vad ska stå i filen?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Öppnas på Macen i projektets mapp.";
 "Mit der iPhone-App verbinden" = "Anslut till iPhone-appen";

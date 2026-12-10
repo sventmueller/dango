@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Mac पर इस फ़ोल्डर में फ़ाइल बनाता है।";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac के टर्मिनल में ऐसे चलता है जैसे वहीं टाइप किया गया हो।";
 "Terminal nicht geöffnet" = "टर्मिनल नहीं खुला";
+"Thread nicht geöffnet" = "थ्रेड नहीं खुला";
 "Was soll in der Datei stehen?" = "फ़ाइल में क्या होना चाहिए?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac पर प्रोजेक्ट के फ़ोल्डर में खुलता है।";
 "Mit der iPhone-App verbinden" = "iPhone ऐप से जोड़ें";

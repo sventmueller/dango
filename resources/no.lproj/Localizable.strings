@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Oppretter filen i denne mappen på Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Kjører i terminalen på Macen, som om det ble skrevet der.";
 "Terminal nicht geöffnet" = "Terminalen ble ikke åpnet";
+"Thread nicht geöffnet" = "Tråden ble ikke åpnet";
 "Was soll in der Datei stehen?" = "Hva skal stå i filen?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Åpnes på Macen i prosjektets mappe.";
 "Mit der iPhone-App verbinden" = "Koble til iPhone-appen";

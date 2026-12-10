@@ -241,6 +241,12 @@ impl Feed {
         self.prompts.iter().any(|p| !p.failed) || !self.answers.is_empty() || self.stopping
     }
 
+    /// The thread may change any moment: the Mac has not shown what was sent, or its agent works, whose text would
+    /// otherwise arrive only with iCloud's pushes, which iOS holds back.
+    pub(crate) fn follows_mac(&self) -> bool {
+        self.waits_for_mac() || self.view.as_ref().is_some_and(|view| view.status == Status::Running)
+    }
+
     /// What the chip shows at `now`: the Mac's choices with those made here that it has not shown yet; `None` when the
     /// thread offers none.
     pub(crate) fn chip(&self, now: f64) -> Option<Chip> {
@@ -349,6 +355,17 @@ mod tests {
         assert!(!feed.waits_for_mac());
         feed.forget("again", &[]);
         assert!(sending(&feed, 1.0).is_empty());
+    }
+
+    #[test]
+    fn a_thread_is_followed_while_its_agent_works_and_not_once_it_is_done() {
+        let mut feed = Feed::default();
+        feed.show(Some(view(vec![], vec![], Status::Running)));
+        assert!(feed.follows_mac() && !feed.waits_for_mac());
+        feed.show(Some(view(vec![line(1, Role::Agent, "done")], vec![], Status::Idle)));
+        assert!(!feed.follows_mac());
+        feed.show(Some(view(vec![], vec![], Status::Waiting)));
+        assert!(!feed.follows_mac());
     }
 
     #[test]

@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Létrehozza a fájlt ebben a mappában a Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "A Mac termináljában fut, mintha ott gépelték volna be.";
 "Terminal nicht geöffnet" = "A terminál nem nyílt meg";
+"Thread nicht geöffnet" = "A szál nem nyílt meg";
 "Was soll in der Datei stehen?" = "Mi legyen a fájlban?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "A Macen a projekt mappájában nyílik meg.";
 "Mit der iPhone-App verbinden" = "Kapcsolódás az iPhone-apphoz";

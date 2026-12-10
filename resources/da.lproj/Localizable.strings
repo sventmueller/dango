@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Opretter arkivet i denne mappe på Mac’en.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Kører i terminalen på Mac’en, som om det blev skrevet der.";
 "Terminal nicht geöffnet" = "Terminalen blev ikke åbnet";
+"Thread nicht geöffnet" = "Tråden blev ikke åbnet";
 "Was soll in der Datei stehen?" = "Hvad skal arkivet indeholde?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Åbner på Mac’en i projektets mappe.";
 "Mit der iPhone-App verbinden" = "Forbind med iPhone-appen";

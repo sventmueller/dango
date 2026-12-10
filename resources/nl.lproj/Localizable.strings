@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Maakt het bestand aan in deze map op de Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Wordt uitgevoerd in de terminal op de Mac, alsof het daar is getypt.";
 "Terminal nicht geöffnet" = "Terminal niet geopend";
+"Thread nicht geöffnet" = "Thread niet geopend";
 "Was soll in der Datei stehen?" = "Wat moet er in het bestand staan?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Opent op de Mac in de map van het project.";
 "Mit der iPhone-App verbinden" = "Verbinden met de iPhone-app";

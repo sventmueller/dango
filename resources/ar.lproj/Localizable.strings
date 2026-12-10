@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "يُنشئ الملف في هذا المجلد على الـ Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "يعمل في الطرفية على الـ Mac كما لو كُتب هناك.";
 "Terminal nicht geöffnet" = "لم يتم فتح الطرفية";
+"Thread nicht geöffnet" = "لم يتم فتح السلسلة";
 "Was soll in der Datei stehen?" = "ماذا يجب أن يحتوي الملف؟";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "يُفتح على الـ Mac في مجلد المشروع.";
 "Mit der iPhone-App verbinden" = "الاتصال بتطبيق iPhone";

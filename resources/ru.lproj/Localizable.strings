@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Создает файл в этой папке на Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Выполняется в терминале на Mac, как если бы было введено там.";
 "Terminal nicht geöffnet" = "Терминал не открыт";
+"Thread nicht geöffnet" = "Чат не открыт";
 "Was soll in der Datei stehen?" = "Что должно быть в файле?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Открывается на Mac в папке проекта.";
 "Mit der iPhone-App verbinden" = "Подключить к приложению для iPhone";

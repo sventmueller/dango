@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "יוצר את הקובץ בתיקיה זו ב‑Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "פועל במסוף ב‑Mac, כאילו הוקלד שם.";
 "Terminal nicht geöffnet" = "המסוף לא נפתח";
+"Thread nicht geöffnet" = "השרשור לא נפתח";
 "Was soll in der Datei stehen?" = "מה הקובץ צריך להכיל?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "נפתח ב‑Mac בתיקיית הפרויקט.";
 "Mit der iPhone-App verbinden" = "חיבור לאפליקציית ה-iPhone";

@@ -14,9 +14,6 @@ use objc2_ui_kit::{
 };
 use splat_i18n::{t, tf};
 
-use crate::app::with_cloud;
-use crate::kit::later;
-use crate::link;
 use crate::look::ns;
 use crate::sessions::SessionsController;
 use crate::{remote, tap, writing};
@@ -33,7 +30,8 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         UIAlertControllerStyle::ActionSheet,
         mtm,
     );
-    let agents: Vec<(String, String)> = if workspace.agents.is_empty() {
+    // A Mac that says whether it takes orders lists its agents itself, even none.
+    let agents: Vec<(String, String)> = if workspace.agents.is_empty() && workspace.orders {
         AGENTS
             .iter()
             .map(|(id, name)| (id.to_string(), name.to_string()))
@@ -75,6 +73,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         mtm,
     );
     new_order.setEnabled(workspace.trusted);
+    let orders = workspace.orders.then_some(new_order);
     let weak = Weak::from(from);
     let workspace_id = workspace.id.clone();
     let terminal = RcBlock::new(move |_: NonNull<UIAlertAction>| {
@@ -88,13 +87,15 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
         Some(&terminal),
         mtm,
     );
-    new_terminal.setEnabled(workspace.trusted);
-    if !workspace.trusted {
+    new_terminal.setEnabled(workspace.runs());
+    if !workspace.runs() {
         sheet.setMessage(Some(&ns(t(
             "Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust.",
         ))));
     }
-    sheet.addAction(&new_order);
+    if let Some(new_order) = &orders {
+        sheet.addAction(new_order);
+    }
     sheet.addAction(&new_terminal);
     sheet.addAction(&cancel(mtm));
     if let Some(popover) = sheet.popoverPresentationController() {
@@ -165,32 +166,15 @@ fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &st
     from.presentViewController_animated_completion(&alert, true, None);
 }
 
+/// Has the Mac open the thread; a thread it did not open loses its row, and the iPhone tells why.
 fn send(from: &SessionsController, action: Action, row: String) {
-    let done = later(
-        from,
-        move |from: &SessionsController, stored: Result<String, String>| {
-            if let Err(why) = stored {
-                from.not_opened(&row);
-                let mtm = from.mtm();
-                let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
-                    Some(&ns(t("Nicht gesendet"))),
-                    Some(&ns(&why)),
-                    UIAlertControllerStyle::Alert,
-                    mtm,
-                );
-                alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
-                    Some(&ns(t("OK"))),
-                    UIAlertActionStyle::Default,
-                    None,
-                    mtm,
-                ));
-                from.presentViewController_animated_completion(&alert, true, None);
-            }
-        },
-    );
-    let here = crate::app::device(from.mtm());
-    with_cloud(from.mtm(), move |cloud| {
-        link::send(cloud, here, action, Vec::new(), done)
+    let back = Weak::from(from);
+    remote::act(from.mtm(), action, false, move |_, done| {
+        let (Some(from), Err(why)) = (back.load(), done) else {
+            return;
+        };
+        from.not_opened(&row);
+        tap::alert(from.as_super().as_super(), t("Thread nicht geöffnet"), &why);
     });
 }
 

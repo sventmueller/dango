@@ -169,6 +169,8 @@ mod tests {
             remote: None,
             agents: Vec::new(),
             trusted: true,
+            runs_untrusted: false,
+            orders: true,
             git: None,
             ci: ci.map(|status| CiSummary {
                 status,

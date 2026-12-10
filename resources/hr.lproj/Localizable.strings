@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Stvara datoteku u ovoj mapi na Macu.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Izvršava se u terminalu na Macu, kao da je ondje utipkano.";
 "Terminal nicht geöffnet" = "Terminal nije otvoren";
+"Thread nicht geöffnet" = "Nit nije otvorena";
 "Was soll in der Datei stehen?" = "Što treba pisati u datoteci?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Otvara se na Macu u mapi projekta.";
 "Mit der iPhone-App verbinden" = "Poveži s aplikacijom za iPhone";

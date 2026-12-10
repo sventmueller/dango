@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Dosyayı Mac’te bu klasörde oluşturur.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac’teki terminalde, orada yazılmış gibi çalışır.";
 "Terminal nicht geöffnet" = "Terminal Açılmadı";
+"Thread nicht geöffnet" = "Sohbet Açılmadı";
 "Was soll in der Datei stehen?" = "Dosyada ne yazsın?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac’te projenin klasöründe açılır.";
 "Mit der iPhone-App verbinden" = "iPhone Uygulamasına Bağlan";

@@ -3068,6 +3068,7 @@
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Vytvoří soubor v této složce na Macu.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Spustí se v terminálu na Macu, jako by byl napsán tam.";
 "Terminal nicht geöffnet" = "Terminál nebyl otevřen";
+"Thread nicht geöffnet" = "Vlákno nebylo otevřeno";
 "Was soll in der Datei stehen?" = "Co má soubor obsahovat?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Otevře se na Macu ve složce projektu.";
 "Mit der iPhone-App verbinden" = "Připojit k aplikaci pro iPhone";

@@ -65,6 +65,15 @@ pub trait Host {
         let _ = folder;
         workspace.is_trusted()
     }
+    /// Whether threads and terminals start in a workspace the user does not trust, as in an app whose trust only
+    /// decides whether the project's own hooks and settings load.
+    fn runs_untrusted(&self) -> bool {
+        false
+    }
+    /// Whether this app takes orders of the Software Factory.
+    fn orders(&self) -> bool {
+        false
+    }
     /// The state of the workspace's CI.
     fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
         let _ = workspace;

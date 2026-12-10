@@ -40,7 +40,7 @@ use crate::kit::{activate, later};
 use crate::link::{self, CHANGED};
 use crate::look::{agent_name, guarded, ns, status_text};
 
-/// How long to wait before reading the thread again while the Mac has not shown what was sent.
+/// How long to wait before reading the thread again while it may change.
 const POLL: Duration = Duration::from_secs(1);
 
 pub(crate) struct Ivars {
@@ -93,6 +93,13 @@ define_class!(
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidLayoutSubviews] };
             guarded((), || self.laid_out());
+        }
+
+        #[unsafe(method(viewDidAppear:))]
+        fn did_appear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            guarded((), || self.poll());
         }
 
         #[unsafe(method(viewDidDisappear:))]
@@ -359,9 +366,11 @@ impl ThreadController {
         self.poll();
     }
 
-    /// While the Mac has not shown what was sent, reads the thread again in a moment, since a push may come late.
+    /// While the thread is on screen and may change, reads it again in a moment, since a push may come late or not at
+    /// all.
     fn poll(&self) {
-        if self.ivars().demo || self.ivars().polling.get() || !self.ivars().feed.borrow().waits_for_mac() {
+        let on_screen = self.viewIfLoaded().is_some_and(|view| view.window().is_some());
+        if self.ivars().demo || self.ivars().polling.get() || !on_screen || !self.ivars().feed.borrow().follows_mac() {
             return;
         }
         self.ivars().polling.set(true);

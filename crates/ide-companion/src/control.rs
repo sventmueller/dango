@@ -548,6 +548,39 @@ impl Command {
     }
 }
 
+/// How long an iPhone keeps a command in its presence record, in milliseconds, so that the Macs see each of several
+/// commands sent at once within their next read of it instead of waiting for a query to find them.
+pub const HINT_KEEP_MS: f64 = 15_000.0;
+/// The most commands a presence record carries.
+pub const HINT_KEEP: usize = 8;
+/// The most bytes of JSON the commands in a presence record take; the oldest go first.
+pub const HINT_BYTES: usize = 64 * 1024;
+
+/// The presence record's command field for `recent`, oldest first: those sent within [`HINT_KEEP_MS`] of the last,
+/// at most [`HINT_KEEP`] and [`HINT_BYTES`].
+pub fn hint_json(recent: &[Command]) -> String {
+    let last = recent.last().map_or(0.0, |command| command.sent);
+    let mut kept: Vec<&Command> = recent
+        .iter()
+        .filter(|command| last - command.sent <= HINT_KEEP_MS)
+        .collect();
+    let excess = kept.len().saturating_sub(HINT_KEEP);
+    kept.drain(..excess);
+    let mut json = to_json(&kept);
+    while json.len() > HINT_BYTES && kept.len() > 1 {
+        kept.remove(0);
+        json = to_json(&kept);
+    }
+    json
+}
+
+/// The commands a presence record's command field carries: a list, or the one command an older app wrote there.
+pub fn hinted(text: &str) -> Vec<Command> {
+    from_json::<Vec<Command>>(text)
+        .or_else(|| from_json::<Command>(text).map(|command| vec![command]))
+        .unwrap_or_default()
+}
+
 /// Serialises `value` as a record's field holds it.
 pub fn to_json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
@@ -571,6 +604,23 @@ pub fn fit(view: &mut ThreadView, bytes: usize) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_presence_record_carries_the_commands_of_the_last_seconds_and_reads_an_older_single_one() {
+        let command = |n: u32, sent: f64| Command {
+            id: format!("c{n}"),
+            sent,
+            action: Action::Stop { session: "s".into() },
+        };
+        let recent: Vec<Command> = (0..12).map(|n| command(n, 100_000.0 + f64::from(n))).collect();
+        let kept = hinted(&hint_json(&recent));
+        assert_eq!(kept.len(), HINT_KEEP);
+        assert_eq!(kept.last().map(|c| c.id.as_str()), Some("c11"));
+        let old = [command(0, 0.0), command(1, HINT_KEEP_MS + 1.0)];
+        assert_eq!(hinted(&hint_json(&old)), vec![old[1].clone()]);
+        assert_eq!(hinted(&to_json(&old[0])), vec![old[0].clone()]);
+        assert!(hinted("{").is_empty());
+    }
     use super::*;
 
     fn line(id: u64, text: &str) -> Line {
