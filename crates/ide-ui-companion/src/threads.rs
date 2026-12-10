@@ -14,10 +14,10 @@ use ide_companion::{
 };
 use ide_core::main_thread::{main_after, main_soon};
 
-use super::Link;
 use super::view::{Head, view, with_settings};
-use crate::context::AppContext;
-use crate::window::workspaces::{agent_session, agent_status, title_of, workspace_id};
+use crate::Link;
+use crate::snapshot::{agent_session, agent_status, workspace_id};
+use crate::{State, host};
 
 /// How long changes of the threads gather before the Mac writes them.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -55,25 +55,25 @@ fn ask_of(request: &Request) -> Option<(String, String)> {
 }
 
 /// An agent tab changed or closed; its record follows a moment later.
-pub(crate) fn changed(cx: &AppContext) {
-    let publisher = cx.companion();
+pub(crate) fn changed(cx: &State) {
+    let publisher = cx;
     if publisher.link().is_none() || publisher.threads.pending.replace(true) {
         return;
     }
-    let back = cx.back();
+    let back = crate::Back;
     main_after(SETTLE, move || {
-        back.with(|cx| publish(cx));
+        back.with(publish);
     });
 }
 
 /// Writes every agent tab again, such as when the link was turned on after the tabs opened.
-pub(super) fn republish(cx: &AppContext) {
-    cx.companion().threads.written.borrow_mut().clear();
+pub(super) fn republish(cx: &State) {
+    cx.threads.written.borrow_mut().clear();
     changed(cx);
 }
 
-fn publish(cx: &AppContext) {
-    let publisher = cx.companion();
+fn publish(cx: &State) {
+    let publisher = cx;
     let threads = &publisher.threads;
     threads.pending.set(false);
     let Some(link) = publisher.link() else {
@@ -82,10 +82,10 @@ fn publish(cx: &AppContext) {
     let mut seen = HashSet::new();
     let mut waits = Vec::new();
     let mut later = false;
-    for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
-        let workspace = workspace_id(&link.prefix, controller);
-        let name = title_of(controller);
-        for tab in ide_ui_agent::of_workspace(&**controller) {
+    for open in host().workspaces() {
+        let workspace = workspace_id(cx, &link.prefix, open);
+        let name = host().title(open);
+        for tab in ide_ui_agent::of_workspace(&open) {
             let Some(session) = agent_session(&workspace, &tab) else {
                 continue;
             };
@@ -130,7 +130,7 @@ fn publish(cx: &AppContext) {
 
 /// Writes `thread` as session `session`'s record unless it did not change; true when it waits for a later round,
 /// as the agent still writes and the last record is too recent.
-fn write(cx: &AppContext, link: &Link, threads: &Threads, session: &str, thread: &ThreadView) -> bool {
+fn write(cx: &State, link: &Link, threads: &Threads, session: &str, thread: &ThreadView) -> bool {
     let json = to_json(thread);
     let mut written = threads.written.borrow_mut();
     if let Some((last, at)) = written.get(session) {
@@ -161,8 +161,8 @@ fn write(cx: &AppContext, link: &Link, threads: &Threads, session: &str, thread:
 }
 
 /// Has the next round write session `session` again, as its record `json` did not arrive.
-fn forget(cx: &AppContext, session: &str, json: &str) {
-    let mut written = cx.companion().threads.written.borrow_mut();
+fn forget(cx: &State, session: &str, json: &str) {
+    let mut written = cx.threads.written.borrow_mut();
     if written.get(session).is_some_and(|(last, _)| last == json) {
         written.remove(session);
     }
@@ -216,7 +216,7 @@ fn delete(link: &Link, record: &str, what: &'static str) {
 }
 
 /// Removes the thread, wait and notice records an earlier run of this Mac left, which no open tab writes any more.
-pub(super) fn sweep(cx: &AppContext, link: &Link) {
+pub(super) fn sweep(link: &Link) {
     let kinds: [(&str, &[&str]); 3] = [
         (THREAD_TYPE, &["thread-"]),
         (WAIT_TYPE, &["wait-", "done-", "order-", "ci-"]),
@@ -224,7 +224,7 @@ pub(super) fn sweep(cx: &AppContext, link: &Link) {
     ];
     for (kind, starts) in kinds {
         let mine: Vec<String> = starts.iter().map(|start| format!("{start}{}-", link.prefix)).collect();
-        let back = cx.back();
+        let back = crate::Back;
         link.cloud.query(kind, &[WAIT_SESSION], move |found| match found {
             Ok(records) => {
                 let names: Vec<String> = records
@@ -241,8 +241,8 @@ pub(super) fn sweep(cx: &AppContext, link: &Link) {
     }
 }
 
-fn swept(cx: &AppContext, names: Vec<String>) {
-    let publisher = cx.companion();
+fn swept(cx: &State, names: Vec<String>) {
+    let publisher = cx;
     let Some(link) = publisher.link() else {
         return;
     };

@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Sổ đăng ký không nêu tổng kiểm tra; bản tải về sẽ không được kiểm tra.";
 "Das Register wurde nicht geladen" = "Sổ đăng ký chưa được tải";
 "Das Terminal konnte nicht starten: {}" = "Không thể khởi động terminal: {}";
+"Das kann diese App auf dem Mac nicht." = "Ứng dụng này trên Mac không thể làm điều đó.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Mô hình cục bộ chưa được cài đặt. Hãy tải về trong Cài đặt, mục Đọc chính tả.";
 "Dateien" = "Tệp";
 "Dateien: {}" = "Tệp: {}";

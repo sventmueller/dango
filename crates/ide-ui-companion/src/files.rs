@@ -12,16 +12,17 @@ use ide_project::{Kind, Tree, TreeOptions};
 use splat_i18n::t;
 
 use super::answer::{Answer, Off};
-use super::commands::{find_controller, no_workspace, not_trusted};
+use super::commands::{find_workspace, no_workspace, not_trusted};
 use super::diff::secret_reason;
 use super::git::outside;
-use crate::context::AppContext;
+use crate::State;
+use ide_ui_common::workspace_host::Trust;
 
 /// The project folder of workspace `workspace` and the path the iPhone named in it, made safe.
-fn place(cx: &AppContext, prefix: &str, workspace: &str, path: &str) -> Result<(PathBuf, String), Explained> {
+fn place(cx: &State, prefix: &str, workspace: &str, path: &str) -> Result<(PathBuf, String), Explained> {
     let path = relative_path(path).ok_or_else(|| Explained(outside()))?;
-    let controller = find_controller(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
-    let root = controller
+    let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+    let root = workspace
         .project_root()
         .ok_or_else(|| Explained(no_workspace().to_owned()))?;
     Ok((root, path))
@@ -62,12 +63,12 @@ fn entries_of(entries: &[ide_project::Entry]) -> Vec<Entry> {
     out
 }
 
-pub(super) fn folder(cx: &AppContext, prefix: &str, workspace: &str, path: &str, answer: Answer) {
+pub(super) fn folder(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Lane(&ide_core::lane::DISK), move || {
+    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || {
         let (root, dir) = inside(&root, &path).ok_or_else(|| Explained(outside()))?;
         let entries = listed(&root, &dir).map_err(|e| Explained(e.to_string()))?;
         let entries = entries_of(&entries);
@@ -76,13 +77,13 @@ pub(super) fn folder(cx: &AppContext, prefix: &str, workspace: &str, path: &str,
     });
 }
 
-pub(super) fn file(cx: &AppContext, prefix: &str, workspace: &str, path: &str, answer: Answer) {
+pub(super) fn file(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {
     let writable = writable(cx, prefix, workspace).is_ok();
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Lane(&ide_core::lane::DISK), move || {
+    answer.detail_after(Off::Lane(&ide_core::lane::DISK), move || {
         let mut text = read(&root, &path)?;
         if !writable {
             text.revision = None;
@@ -93,12 +94,12 @@ pub(super) fn file(cx: &AppContext, prefix: &str, workspace: &str, path: &str, a
 
 /// Why the iPhone may not write into workspace `workspace`: one the user does not trust, or a remote one, whose copy
 /// only `ide-mirror` writes (E207).
-fn writable(cx: &AppContext, prefix: &str, workspace: &str) -> Result<(), &'static str> {
-    let controller = find_controller(cx, prefix, workspace).ok_or_else(no_workspace)?;
-    if !controller.is_trusted() {
+fn writable(cx: &State, prefix: &str, workspace: &str) -> Result<(), &'static str> {
+    let workspace = find_workspace(cx, prefix, workspace).ok_or_else(no_workspace)?;
+    if !workspace.is_trusted() {
         return Err(not_trusted());
     }
-    if crate::window::remote_of(&controller).is_some() {
+    if crate::host().remote(workspace).is_some() {
         return Err(t(
             "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien.",
         ));
@@ -107,30 +108,29 @@ fn writable(cx: &AppContext, prefix: &str, workspace: &str) -> Result<(), &'stat
 }
 
 /// Creates file `path` of workspace `workspace` with `text`, in a folder the user trusts and never over a file.
-pub(super) fn create(cx: &AppContext, prefix: &str, workspace: &str, path: &str, text: &str, answer: Answer) {
+pub(super) fn create(cx: &State, prefix: &str, workspace: &str, path: &str, text: &str, answer: Answer) {
     if let Err(why) = writable(cx, prefix, workspace) {
-        return answer.refuse(cx, why);
+        return answer.refuse(why);
     }
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     if text.len() > MAX_FILE_BYTES {
-        return answer.refuse(cx, t("Der Text ist zu lang für eine Datei vom iPhone."));
+        return answer.refuse(t("Der Text ist zu lang für eine Datei vom iPhone."));
     }
     let bytes = text.as_bytes().to_vec();
     answer.after(
-        cx,
         Off::Lane(&ide_core::lane::DISK),
         move || write_new(&root, &path, &bytes),
-        |cx, written, answer| answer.done(cx, written),
+        |_, written, answer| answer.done(written),
     );
 }
 
 /// Replaces the text of file `path` of workspace `workspace` with `text`, when it still has the content `revision`
 /// names and no editor on this Mac holds unsaved changes of it.
 pub(super) fn save(
-    cx: &AppContext,
+    cx: &State,
     prefix: &str,
     workspace: &str,
     path: &str,
@@ -138,30 +138,26 @@ pub(super) fn save(
     answer: Answer,
 ) {
     if let Err(why) = writable(cx, prefix, workspace) {
-        return answer.refuse(cx, why);
+        return answer.refuse(why);
     }
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     if text.len() > MAX_FILE_BYTES {
-        return answer.refuse(cx, t("Der Text ist zu lang für eine Datei vom iPhone."));
+        return answer.refuse(t("Der Text ist zu lang für eine Datei vom iPhone."));
     }
     let file = root.join(&path);
     let same = |p: &Path| p == file || p.canonicalize().ok() == file.canonicalize().ok();
-    if crate::editor::unsaved_below(&root).iter().any(|p| same(p)) {
-        return answer.refuse(
-            cx,
-            t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet."),
-        );
+    if crate::host().unsaved_below(&root).iter().any(|p| same(p)) {
+        return answer.refuse(t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet."));
     }
     let bytes = text.as_bytes().to_vec();
     let revision = revision.to_owned();
     answer.after(
-        cx,
         Off::Lane(&ide_core::lane::DISK),
         move || write_over(&root, &path, &bytes, &revision),
-        |cx, written, answer| answer.done(cx, written),
+        |_, written, answer| answer.done(written),
     );
 }
 
@@ -261,12 +257,12 @@ fn excluded() -> String {
     t("Die Datei ist ausgeschlossen und bleibt auf dem Mac.").to_owned()
 }
 
-pub(super) fn preview(cx: &AppContext, prefix: &str, workspace: &str, path: &str, answer: Answer) {
+pub(super) fn preview(cx: &State, prefix: &str, workspace: &str, path: &str, answer: Answer) {
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.preview_after(cx, move || {
+    answer.preview_after(move || {
         let (preview, file) = prepared(&root, &path)?;
         Ok((Detail::Preview(preview), file))
     });

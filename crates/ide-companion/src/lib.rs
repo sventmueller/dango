@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn a_workspace_from_a_mac_without_agents_offers_none() {
-        let old = r#"{"id":"a-1","name":"dango","path":"~/dango","mac":"Mac","remote":null}"#;
+        let old = r#"{"id":"a-1","name":"app","path":"~/app","mac":"Mac","remote":null}"#;
         let workspace: Workspace = serde_json::from_str(old).unwrap();
         assert!(workspace.agents.is_empty());
     }

@@ -72,7 +72,7 @@ define_class!(
                         back.with(|cx| ide_ui_settings::settings_changed(cx.settings()));
                         interface_size_changed(&names);
                         crate::agent_tab::settings_changed(&names);
-                        back.with(|cx| crate::companion::settings_changed(cx, &names));
+                        crate::companion::settings_changed(&names);
                         if names.iter().any(|name| name == crate::agent_accounts::ENABLED.declared().name) {
                             back.with(|cx| crate::window::account_menu::sync_toolbars(cx));
                         }
@@ -91,7 +91,7 @@ define_class!(
                 cx.early_opens().launched.set(true);
                 let early = std::mem::take(&mut *cx.early_opens().paths.borrow_mut());
                 open_paths(&cx, mtm, early);
-                crate::companion::launched(&cx, mtm);
+                crate::companion::launched(mtm);
                 // Loading Sparkle takes longer than the first frame may wait.
                 crate::util::after_frame(move || crate::updates::start(mtm));
                 #[cfg(feature = "dictation")]
@@ -155,27 +155,20 @@ define_class!(
 
         #[unsafe(method(application:didRegisterForRemoteNotificationsWithDeviceToken:))]
         fn registered_for_pushes(&self, _app: &NSApplication, _token: &NSData) {
-            crate::companion::latency("registered for pushes");
+            ide_ui_companion::latency("registered for pushes");
         }
 
         #[unsafe(method(application:didFailToRegisterForRemoteNotificationsWithError:))]
         fn failed_to_register_for_pushes(&self, _app: &NSApplication, error: &NSError) {
             guarded((), || {
-                crate::companion::latency(&format!("push registration failed {}", error.localizedDescription()));
+                ide_ui_companion::latency(&format!("push registration failed {}", error.localizedDescription()));
                 ide_core::diag::report("registering for the iPhone's pushes", error.localizedDescription());
             });
         }
 
         #[unsafe(method(application:didReceiveRemoteNotification:))]
         fn received_push(&self, _app: &NSApplication, user_info: &NSDictionary<NSString, AnyObject>) {
-            guarded((), || {
-                // SAFETY: an NSDictionary's key type is only a compile-time parameter, the object is the same.
-                let any = unsafe { &*std::ptr::from_ref(user_info).cast::<NSDictionary<AnyObject, AnyObject>>() };
-                crate::companion::latency(&format!("raw push {any:?}"));
-                if let Some(record) = ide_cloud::record_of_push(any) {
-                    crate::companion::pushed(&self.context(), &record);
-                }
-            });
+            guarded((), || ide_ui_companion::received_push(user_info));
         }
 
         #[unsafe(method(applicationSupportsSecureRestorableState:))]

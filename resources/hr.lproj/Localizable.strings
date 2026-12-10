@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Registar ne navodi kontrolni zbroj; preuzimanje se neće provjeriti.";
 "Das Register wurde nicht geladen" = "Registar nije učitan";
 "Das Terminal konnte nicht starten: {}" = "Terminal se nije mogao pokrenuti: {}";
+"Das kann diese App auf dem Mac nicht." = "Ova aplikacija na Macu to ne može.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Lokalni model nije instaliran. Preuzmite ga u postavkama pod Diktat.";
 "Dateien" = "Datoteke";
 "Dateien: {}" = "Datoteke: {}";

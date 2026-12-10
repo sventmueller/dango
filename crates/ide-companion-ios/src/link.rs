@@ -91,7 +91,7 @@ pub(crate) fn here(cloud: &Cloud, device: &str) {
 /// Reads recently active instances for callers that do not keep a local copy.
 pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Send + 'static) {
     publications(cloud, move |records| {
-        done(records.map(|records| Snapshots::active(&records, now() / 1000.0)));
+        done(records.map(|records| Snapshots::active(&records, now() / 1000.0, ide_product::NAME)));
     });
 }
 

@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "रजिस्ट्री कोई चेकसम नहीं बताती; डाउनलोड की जाँच नहीं होगी।";
 "Das Register wurde nicht geladen" = "रजिस्ट्री लोड नहीं हुई";
 "Das Terminal konnte nicht starten: {}" = "टर्मिनल शुरू नहीं हो सका : {}";
+"Das kann diese App auf dem Mac nicht." = "Mac पर यह ऐप ऐसा नहीं कर सकता।";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "लोकल मॉडल इंस्टॉल नहीं है। इसे सेटिंग्ज़ में डिक्टेशन के अंतर्गत डाउनलोड करें।";
 "Dateien" = "फ़ाइलें";
 "Dateien: {}" = "फ़ाइलें : {}";

@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Registret anger ingen kontrollsumma; hämtningen kontrolleras inte.";
 "Das Register wurde nicht geladen" = "Registret lästes inte in";
 "Das Terminal konnte nicht starten: {}" = "Terminalen kunde inte starta: {}";
+"Das kann diese App auf dem Mac nicht." = "Den här appen på Macen kan inte göra det.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Den lokala modellen är inte installerad. Hämta den i Inställningar under Diktering.";
 "Dateien" = "Filer";
 "Dateien: {}" = "Filer: {}";

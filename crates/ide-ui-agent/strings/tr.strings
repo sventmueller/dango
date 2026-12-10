@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} uzak çalışma alanında ancak sunucuda program çalıştırılmasına izin verdiğinizde başlar: Ajanlar komut çalıştırır ve projenin kurallarını okur.";
 "Noch keine Sitzung" = "Henüz oturum yok";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Bu klasördeki ajan oturumları burada görünür.";
+"Gestoppt vom iPhone" = "iPhone’dan durduruldu";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "O zamandan beri {} dosyayı kendiniz değiştirdiniz. Bunları korumak veya üzerine yazmak için Mac’te geri dönün.";

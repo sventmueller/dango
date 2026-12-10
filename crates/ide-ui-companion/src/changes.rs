@@ -2,14 +2,14 @@
 
 use ide_companion::{Changes, Checkpoint, Detail, relative_path};
 use ide_core::main_thread::main_soon;
-use ide_ui_common::workspace_host::AgentStatus;
+use ide_ui_common::workspace_host::{AgentStatus, Workspace};
 use splat_i18n::t;
 
 use super::answer::{Answer, Off};
 use super::commands::find_tab;
 use super::diff;
 use super::git::{At, outside, stale};
-use crate::context::AppContext;
+use crate::State;
 
 /// How many of a thread's newest checkpoints the iPhone lists, each diffed against the folder now.
 const LISTED: usize = 20;
@@ -19,19 +19,18 @@ fn gone() -> String {
 }
 
 /// The repository of the folder `tab` works in.
-fn at_of(tab: &ide_ui_agent::AgentTab) -> At {
+fn at_of(workspace: Workspace, tab: &ide_ui_agent::AgentTab) -> At {
     let folder = tab.cwd().to_path_buf();
-    let trusted = crate::project::is_trusted(&folder);
+    let trusted = crate::host().folder_trusted(workspace, &folder);
     At::of_folder(folder, trusted)
 }
 
-pub(super) fn changes(cx: &AppContext, prefix: &str, session: &str, answer: Answer) {
-    let Some(tab) = find_tab(cx, prefix, session) else {
-        return answer.refuse(cx, gone());
+pub(super) fn changes(cx: &State, prefix: &str, session: &str, answer: Answer) {
+    let Some((workspace, tab)) = find_tab(cx, prefix, session) else {
+        return answer.refuse(gone());
     };
     let listed: Vec<ide_git::Checkpoint> = ide_ui_agent::checkpoints_of(&tab).into_iter().take(LISTED).collect();
-    let at = at_of(&tab);
-    let back = cx.back();
+    let at = at_of(workspace, &tab);
     ide_ui_agent::with_checkpoints(
         &tab,
         move |store| {
@@ -55,7 +54,7 @@ pub(super) fn changes(cx: &AppContext, prefix: &str, session: &str, answer: Answ
         },
         move |read| {
             main_soon(move || {
-                back.with(|cx| answer.detail(cx, read.map(Detail::Changes)));
+                answer.detail(read.map(Detail::Changes));
             });
         },
     );
@@ -72,17 +71,16 @@ fn no_checkpoint() -> String {
     t("Den Checkpoint gibt es auf dem Mac nicht mehr.").to_owned()
 }
 
-pub(super) fn diff(cx: &AppContext, prefix: &str, session: &str, checkpoint: &str, file: &str, answer: Answer) {
-    let Some(tab) = find_tab(cx, prefix, session) else {
-        return answer.refuse(cx, gone());
+pub(super) fn diff(cx: &State, prefix: &str, session: &str, checkpoint: &str, file: &str, answer: Answer) {
+    let Some((_, tab)) = find_tab(cx, prefix, session) else {
+        return answer.refuse(gone());
     };
     let Some(checkpoint) = checkpoint_of(&tab, checkpoint) else {
-        return answer.refuse(cx, no_checkpoint());
+        return answer.refuse(no_checkpoint());
     };
     let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
-        return answer.refuse(cx, outside());
+        return answer.refuse(outside());
     };
-    let back = cx.back();
     ide_ui_agent::with_checkpoints(
         &tab,
         move |store| {
@@ -92,23 +90,23 @@ pub(super) fn diff(cx: &AppContext, prefix: &str, session: &str, checkpoint: &st
         },
         move |read| {
             main_soon(move || {
-                back.with(|cx| answer.detail(cx, read.map(Detail::Diff)));
+                answer.detail(read.map(Detail::Diff));
             });
         },
     );
 }
 
-pub(super) fn restore(cx: &AppContext, prefix: &str, session: &str, checkpoint: &str, head: &str, answer: Answer) {
-    let Some(tab) = find_tab(cx, prefix, session) else {
-        return answer.refuse(cx, gone());
+pub(super) fn restore(cx: &State, prefix: &str, session: &str, checkpoint: &str, head: &str, answer: Answer) {
+    let Some((workspace, tab)) = find_tab(cx, prefix, session) else {
+        return answer.refuse(gone());
     };
     if matches!(tab.agent_status(), AgentStatus::Running | AgentStatus::Waiting) {
-        return answer.refuse(cx, t("Der Agent arbeitet noch. Setze zurück, wenn er fertig ist."));
+        return answer.refuse(t("Der Agent arbeitet noch. Setze zurück, wenn er fertig ist."));
     }
     if checkpoint_of(&tab, checkpoint).is_none() {
-        return answer.refuse(cx, no_checkpoint());
+        return answer.refuse(no_checkpoint());
     }
-    let at = at_of(&tab);
+    let at = at_of(workspace, &tab);
     let (prefix, session, checkpoint, head) = (
         prefix.to_owned(),
         session.to_owned(),
@@ -116,19 +114,16 @@ pub(super) fn restore(cx: &AppContext, prefix: &str, session: &str, checkpoint: 
         head.to_owned(),
     );
     let work = move || at.head();
-    answer.after(cx, Off::Lane(&ide_core::lane::WORK), work, move |cx, now, answer| {
+    answer.after(Off::Lane(&ide_core::lane::WORK), work, move |cx, now, answer| {
         if now != head {
-            return answer.refuse(cx, stale());
+            return answer.refuse(stale());
         }
-        let Some(tab) = find_tab(cx, &prefix, &session) else {
-            return answer.refuse(cx, gone());
+        let Some((_, tab)) = find_tab(cx, &prefix, &session) else {
+            return answer.refuse(gone());
         };
         let Some(checkpoint) = checkpoint_of(&tab, &checkpoint) else {
-            return answer.refuse(cx, no_checkpoint());
+            return answer.refuse(no_checkpoint());
         };
-        let back = cx.back();
-        ide_ui_agent::restore_checkpoint(&tab, checkpoint, move |restored| {
-            back.with(|cx| answer.done(cx, restored));
-        });
+        ide_ui_agent::restore_checkpoint(&tab, checkpoint, move |restored| answer.done(restored));
     });
 }

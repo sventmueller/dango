@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "Το {} ξεκινά σε απομακρυσμένο χώρο εργασίας μόνο αφού επιτρέψετε την εκτέλεση προγραμμάτων στον διακομιστή: οι πράκτορες εκτελούν εντολές και διαβάζουν τους κανόνες του έργου.";
 "Noch keine Sitzung" = "Δεν υπάρχει ακόμη συνεδρία";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Οι συνεδρίες των πρακτόρων σε αυτόν τον φάκελο εμφανίζονται εδώ.";
+"Gestoppt vom iPhone" = "Διακόπηκε από το iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Έχετε αλλάξει μόνοι σας {} αρχεία από τότε. Κάντε επαναφορά στο Mac για να τα κρατήσετε ή να τα αντικαταστήσετε.";

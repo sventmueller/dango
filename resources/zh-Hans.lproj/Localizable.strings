@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "注册表未提供校验和；下载内容不会经过校验。";
 "Das Register wurde nicht geladen" = "注册表未载入";
 "Das Terminal konnte nicht starten: {}" = "终端无法启动：{}";
+"Das kann diese App auf dem Mac nicht." = "Mac 上的这个 App 无法执行此操作。";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "本地模型未安装。请在“设置”的“听写”中下载。";
 "Dateien" = "文件";
 "Dateien: {}" = "文件：{}";

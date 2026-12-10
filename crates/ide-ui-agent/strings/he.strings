@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "‏{} מופעל בסביבת עבודה מרוחקת רק אחרי שתאשר הרצת תוכניות בשרת: סוכנים מריצים פקודות וקוראים את כללי הפרויקט.";
 "Noch keine Sitzung" = "עדיין אין סשנים";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "הסשנים של הסוכנים בתיקיה זו מופיעים כאן.";
+"Gestoppt vom iPhone" = "נעצר מה‑iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "מאז שונו על ידך {} קבצים. יש לחזור לנקודת שחזור ב-Mac כדי לשמור אותם או לדרוס אותם.";

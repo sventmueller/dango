@@ -14,8 +14,7 @@ use ide_core::lane::Lane;
 use ide_core::main_thread::{main_after, main_soon};
 use splat_i18n::t;
 
-use super::Link;
-use crate::context::AppContext;
+use crate::{Link, State};
 
 /// The number field of details and receipts that says when they were written, in milliseconds since 1970.
 const AT_FIELD: &str = "at";
@@ -26,7 +25,7 @@ const SWEEP_AFTER: Duration = Duration::from_secs(11 * 60);
 /// command's id, so a worker thread can hold it and hand it back to the main thread.
 #[derive(Debug)]
 #[must_use = "the iPhone waits for every command's answer"]
-pub(crate) struct Answer {
+pub struct Answer {
     command: String,
 }
 
@@ -38,35 +37,37 @@ impl Answer {
     }
 
     /// Writes the receipt: carried out, or refused with why in one sentence.
-    pub(crate) fn done(self, cx: &AppContext, result: Result<(), Explained>) {
-        let Some(link) = cx.companion().link() else {
+    pub fn done(self, result: Result<(), Explained>) {
+        let cx = crate::state();
+        let Some(link) = cx.link() else {
             return;
         };
         receipt(link, &self.command, result);
     }
 
     /// Refuses the command with why in one sentence.
-    pub(crate) fn refuse(self, cx: &AppContext, why: impl Into<String>) {
-        self.done(cx, Err(Explained(why.into())));
+    pub fn refuse(self, why: impl Into<String>) {
+        self.done(Err(Explained(why.into())));
     }
 
     /// Writes `detail` and then the receipt, or refuses with why there is none.
-    pub(crate) fn detail(self, cx: &AppContext, detail: Result<Detail, Explained>) {
-        if cx.companion().link().is_none() {
+    pub fn detail(self, detail: Result<Detail, Explained>) {
+        let cx = crate::state();
+        let cx = &*cx;
+        if cx.link().is_none() {
             return;
         }
         let detail = match detail {
             Ok(detail) => detail,
-            Err(why) => return self.done(cx, Err(why)),
+            Err(why) => return self.done(Err(why)),
         };
         let json = to_json(&detail);
         if json.len() <= DETAIL_INLINE_BYTES {
             return save_detail(cx, self.command, vec![(DETAIL_FIELD, Value::Text(json))], None);
         }
-        let path = std::env::temp_dir().join(format!("dango-detail-{}.json", self.command));
+        let path = std::env::temp_dir().join(format!("companion-detail-{}.json", self.command));
         let write = move || ide_core::atomic_write::write(&path, json.as_bytes()).map(|()| path);
         self.after(
-            cx,
             Off::Lane(&ide_core::lane::DISK),
             write,
             |cx, written, answer| match written {
@@ -76,7 +77,7 @@ impl Answer {
                     vec![(DETAIL_ASSET, Value::Asset(path.clone()))],
                     Some(path),
                 ),
-                Err(error) => answer.done(cx, Err(Explained::of(&error))),
+                Err(error) => answer.done(Err(Explained::of(&error))),
             },
         );
     }
@@ -84,8 +85,8 @@ impl Answer {
 
 /// Saves the detail of `command` as `values` and its receipt in one request, so the iPhone finds both at once; `file`
 /// is a scratch file of an asset, removed once saved. A detail CloudKit refused leaves a refusal as the receipt.
-fn save_detail(cx: &AppContext, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
-    let Some(link) = cx.companion().link() else {
+fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
+    let Some(link) = cx.link() else {
         if let Some(file) = file {
             let _ = ide_core::atomic_write::remove(&file);
         }
@@ -99,7 +100,7 @@ fn save_detail(cx: &AppContext, command: String, values: Vec<(&'static str, Valu
         (DETAIL_TYPE, &detail_name, &detail),
         (RECEIPT_TYPE, &receipt_name, &carried_out),
     ];
-    let back = cx.back();
+    let back = crate::Back;
     link.cloud.save_all(&records, move |saved| {
         if let Some(file) = file {
             let _ = ide_core::atomic_write::remove(&file);
@@ -107,19 +108,19 @@ fn save_detail(cx: &AppContext, command: String, values: Vec<(&'static str, Valu
         if let Err(why) = saved {
             main_soon(move || {
                 back.with(|cx| {
-                    if let Some(link) = cx.companion().link() {
+                    if let Some(link) = cx.link() {
                         receipt(link, &command, Err(Explained(why)));
                     }
                 });
             });
         }
     });
-    sweep_later(cx);
+    sweep_later();
 }
 
 /// Where an answer's blocking work runs.
 #[derive(Clone, Copy)]
-pub(super) enum Off {
+pub enum Off {
     /// On a lane of the app, for short work.
     Lane(&'static Lane),
     /// On a thread of its own, named so, for work that may take minutes such as the network or git hooks.
@@ -129,14 +130,13 @@ pub(super) enum Off {
 impl Answer {
     /// Runs `work` off the main thread and hands its result with this answer to `then` on the main thread; refuses
     /// when no thread takes the work or it panicked.
-    pub(super) fn after<T: Send + 'static>(
+    pub fn after<T: Send + 'static>(
         self,
-        cx: &AppContext,
         off: Off,
         work: impl FnOnce() -> T + Send + 'static,
-        then: impl FnOnce(&AppContext, T, Answer) + Send + 'static,
+        then: impl FnOnce(&State, T, Answer) + Send + 'static,
     ) {
-        let back = cx.back();
+        let back = crate::Back;
         let command = self.command.clone();
         let deliver = move |result: Option<T>| {
             main_soon(move || {
@@ -144,17 +144,17 @@ impl Answer {
                     let answer = Answer { command };
                     match result {
                         Some(value) => then(cx, value, answer),
-                        None => answer.refuse(cx, t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
+                        None => answer.refuse(t("Auf dem Mac ist dabei ein Fehler aufgetreten.")),
                     }
                 });
             });
         };
         let started = match off {
             Off::Lane(lane) => lane.ask(work, deliver).is_ok(),
-            Off::Thread(name) => crate::util::spawn(name, move || deliver(ide_core::lane::contained(work))).is_ok(),
+            Off::Thread(name) => crate::spawn(name, move || deliver(ide_core::lane::contained(work))).is_ok(),
         };
         if !started {
-            self.refuse(cx, t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
+            self.refuse(t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
         }
     }
 
@@ -162,11 +162,9 @@ impl Answer {
     /// is (E264).
     pub(super) fn preview_after(
         self,
-        cx: &AppContext,
         work: impl FnOnce() -> Result<(Detail, Option<PathBuf>), Explained> + Send + 'static,
     ) {
         self.after(
-            cx,
             Off::Lane(&ide_core::lane::DISK),
             work,
             |cx, found, answer| match found {
@@ -175,19 +173,14 @@ impl Answer {
                     values.extend(file.map(|file| (DETAIL_ASSET, Value::Asset(file))));
                     save_detail(cx, answer.command, values, None);
                 }
-                Err(why) => answer.done(cx, Err(why)),
+                Err(why) => answer.done(Err(why)),
             },
         );
     }
 
     /// Answers with the detail `work` reads off the main thread.
-    pub(super) fn detail_after(
-        self,
-        cx: &AppContext,
-        off: Off,
-        work: impl FnOnce() -> Result<Detail, Explained> + Send + 'static,
-    ) {
-        self.after(cx, off, work, |cx, detail, answer| answer.detail(cx, detail));
+    pub fn detail_after(self, off: Off, work: impl FnOnce() -> Result<Detail, Explained> + Send + 'static) {
+        self.after(off, work, |_, detail, answer| answer.detail(detail));
     }
 }
 
@@ -229,20 +222,20 @@ fn receipt_fields(command: &str, result: Result<(), Explained>) -> [(&'static st
     ]
 }
 
-fn sweep_later(cx: &AppContext) {
-    let back = cx.back();
+fn sweep_later() {
+    let back = crate::Back;
     main_after(SWEEP_AFTER, move || {
-        back.with(|cx| sweep(cx));
+        back.with(sweep);
     });
 }
 
 /// Removes the details and receipts older than their lifetime, whichever Mac wrote them.
-pub(super) fn sweep(cx: &AppContext) {
-    let Some(link) = cx.companion().link() else {
+pub(crate) fn sweep(cx: &State) {
+    let Some(link) = cx.link() else {
         return;
     };
     for kind in [DETAIL_TYPE, RECEIPT_TYPE] {
-        let back = cx.back();
+        let back = crate::Back;
         link.cloud.query(kind, &[AT_FIELD], move |found| {
             let Ok(records) = found else { return };
             let old: Vec<String> = records
@@ -258,7 +251,7 @@ pub(super) fn sweep(cx: &AppContext) {
                 .collect();
             ide_core::main_thread::main_soon(move || {
                 back.with(|cx| {
-                    let Some(link) = cx.companion().link() else { return };
+                    let Some(link) = cx.link() else { return };
                     for name in old {
                         link.cloud.delete(&name, |done| {
                             if let Err(why) = done {

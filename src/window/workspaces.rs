@@ -14,7 +14,7 @@ mod remote;
 mod selftest_probe;
 mod swap;
 
-pub(crate) use companion::{agent_session, agent_status, ci_status, snapshot, terminal_of, workspace_id};
+pub(crate) use companion::terminals;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -399,7 +399,7 @@ impl WindowController {
 
     /// A document's dot changed: the workspaces panels of the group follow when the workspace's state did.
     pub(in crate::window) fn status_may_have_changed(&self) {
-        crate::companion::changed(self.context());
+        ide_ui_companion::changed();
         let status = self.workspace_status();
         if self.ivars().workspace.status.replace(status) != status {
             refresh(self);

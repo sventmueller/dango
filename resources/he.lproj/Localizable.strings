@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "המרשם אינו מציין סכום ביקורת; ההורדה לא תיבדק.";
 "Das Register wurde nicht geladen" = "המרשם לא נטען";
 "Das Terminal konnte nicht starten: {}" = "לא ניתן היה להפעיל את המסוף: {}";
+"Das kann diese App auf dem Mac nicht." = "האפליקציה הזו ב-Mac לא יכולה לעשות זאת.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "המודל המקומי אינו מותקן. יש להוריד אותו בהגדרות, תחת ״הכתבה״.";
 "Dateien" = "קבצים";
 "Dateien: {}" = "קבצים: {}";

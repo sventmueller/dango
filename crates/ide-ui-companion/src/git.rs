@@ -5,19 +5,24 @@ use std::path::{Path, PathBuf};
 
 use ide_companion::{Change, Detail, FileChange, GitView, MAX_LINES, is_secret_file, relative_path};
 use ide_core::explain::{Explain, Explained};
-use ide_git::{EntryKind, FileState, Policy, Repository, SecretScan, StatusEntry, StatusOptions, Untracked};
-use splat_i18n::{t, tf};
+#[cfg(feature = "secrets")]
+use ide_git::SecretScan;
+use ide_git::{EntryKind, FileState, Policy, Repository, StatusEntry, StatusOptions, Untracked};
+use splat_i18n::t;
+#[cfg(feature = "secrets")]
+use splat_i18n::tf;
 
 use super::answer::{Answer, Off};
-use super::commands::{find_controller, no_workspace, not_trusted};
+use super::commands::{find_workspace, no_workspace, not_trusted};
 use super::diff;
-use crate::context::AppContext;
+use crate::State;
+use ide_ui_common::workspace_host::Trust;
 
 /// How many changed files the diff that counts their lines covers at most.
 const COUNTED_FILES: usize = 200;
 
 /// Where git reaches a workspace's repository, read on the main thread.
-pub(super) struct At {
+pub struct At {
     root: PathBuf,
     place: ide_git::Where,
     policy: Policy,
@@ -26,17 +31,17 @@ pub(super) struct At {
 
 impl At {
     /// The repository of workspace `workspace`, as its Git panel reaches it.
-    pub(super) fn of(cx: &AppContext, prefix: &str, workspace: &str) -> Result<At, Explained> {
-        let controller = find_controller(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
-        let root = controller
+    pub fn of(cx: &State, prefix: &str, workspace: &str) -> Result<At, Explained> {
+        let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+        let root = workspace
             .project_root()
             .ok_or_else(|| Explained(no_workspace().to_owned()))?;
-        let trusted = controller.is_trusted();
+        let trusted = workspace.is_trusted();
         Ok(At::of_folder(root, trusted))
     }
 
     /// The repository of folder `root`, such as the one an agent tab works in; on the main thread.
-    pub(super) fn of_folder(root: PathBuf, trusted: bool) -> At {
+    pub fn of_folder(root: PathBuf, trusted: bool) -> At {
         let place = ide_ui_git::place(&root);
         // A remote workspace's git runs on its server once the user let it run there, which is its trust (E209).
         let policy = if trusted || place.is_remote() {
@@ -53,12 +58,12 @@ impl At {
     }
 
     /// The folder.
-    pub(super) fn root(&self) -> &Path {
+    pub fn root(&self) -> &Path {
         &self.root
     }
 
     /// The repository; blocks, so on a worker thread.
-    pub(super) fn repo(&self) -> Result<Repository, Explained> {
+    pub fn repo(&self) -> Result<Repository, Explained> {
         let git = ide_ui_git::git().ok_or_else(|| Explained::of(&ide_git::Error::GitMissing))?;
         let git = git.at(&self.place).ok_or_else(|| {
             Explained(t("Der entfernte Arbeitsbereich darf auf dem Server noch nichts ausführen.").to_owned())
@@ -67,7 +72,7 @@ impl At {
     }
 
     /// The HEAD commit, `""` before the first commit or outside a repository; blocks.
-    pub(super) fn head(&self) -> String {
+    pub fn head(&self) -> String {
         self.repo().map(|repo| head_of(&repo)).unwrap_or_default()
     }
 }
@@ -78,21 +83,21 @@ fn head_of(repo: &Repository) -> String {
 }
 
 /// Why a command that names a state the iPhone saw was refused (E249).
-pub(super) fn stale() -> String {
+pub fn stale() -> String {
     t("Der Stand hat sich auf dem Mac geändert. Bitte neu laden.").to_owned()
 }
 
 /// Why a path from the iPhone was refused.
-pub(super) fn outside() -> String {
+pub fn outside() -> String {
     t("Der Pfad liegt außerhalb des Projekts.").to_owned()
 }
 
-pub(super) fn status(cx: &AppContext, prefix: &str, workspace: &str, answer: Answer) {
+pub(super) fn status(cx: &State, prefix: &str, workspace: &str, answer: Answer) {
     let at = match At::of(cx, prefix, workspace) {
         Ok(at) => at,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Lane(&ide_core::lane::WORK), move || {
+    answer.detail_after(Off::Lane(&ide_core::lane::WORK), move || {
         Ok(Detail::Git(read_status(&at)))
     });
 }
@@ -171,15 +176,15 @@ fn change_of(entry: &StatusEntry) -> Change {
     }
 }
 
-pub(super) fn diff(cx: &AppContext, prefix: &str, workspace: &str, file: &str, answer: Answer) {
+pub(super) fn diff(cx: &State, prefix: &str, workspace: &str, file: &str, answer: Answer) {
     let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
-        return answer.refuse(cx, outside());
+        return answer.refuse(outside());
     };
     let at = match At::of(cx, prefix, workspace) {
         Ok(at) => at,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Lane(&ide_core::lane::WORK), move || {
+    answer.detail_after(Off::Lane(&ide_core::lane::WORK), move || {
         if is_secret_file(&path) {
             return Ok(Detail::Diff(diff::view(&path, None)));
         }
@@ -201,21 +206,21 @@ pub(super) fn diff(cx: &AppContext, prefix: &str, workspace: &str, file: &str, a
     });
 }
 
-pub(super) fn commit(cx: &AppContext, prefix: &str, workspace: &str, message: &str, head: &str, answer: Answer) {
+pub(super) fn commit(cx: &State, prefix: &str, workspace: &str, message: &str, head: &str, answer: Answer) {
     let at = match At::of(cx, prefix, workspace) {
         Ok(at) => at,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     if !at.trusted {
-        return answer.refuse(cx, not_trusted());
+        return answer.refuse(not_trusted());
     }
     let message = message.trim().to_owned();
     if message.is_empty() {
-        return answer.refuse(cx, t("Die Commit-Nachricht fehlt."));
+        return answer.refuse(t("Die Commit-Nachricht fehlt."));
     }
     let head = head.to_owned();
     let work = move || commit_all(&at, &message, &head);
-    answer.after(cx, Off::Thread("companion-commit"), work, refreshed(prefix, workspace));
+    answer.after(Off::Thread("companion-commit"), work, refreshed(prefix, workspace));
 }
 
 /// Stages every change and commits it with `message` once HEAD is still `head` and the secrets check found nothing;
@@ -237,6 +242,7 @@ fn commit_all(at: &At, message: &str, head: &str) -> Result<(), Explained> {
         ));
     }
     repo.stage_all().map_err(|e| Explained::of(&e))?;
+    #[cfg(feature = "secrets")]
     if let Err(why) = scanned(repo.scan_staged()) {
         let _ = repo.unstage_all();
         return Err(why);
@@ -247,6 +253,7 @@ fn commit_all(at: &At, message: &str, head: &str) -> Result<(), Explained> {
 }
 
 /// Goes on when the secrets check found nothing or gitleaks is missing, as the Git panel does without asking.
+#[cfg(feature = "secrets")]
 fn scanned(scan: ide_git::Result<SecretScan>) -> Result<(), Explained> {
     match scan {
         Ok(SecretScan::NotInstalled | SecretScan::Clean) => Ok(()),
@@ -261,17 +268,17 @@ fn scanned(scan: ide_git::Result<SecretScan>) -> Result<(), Explained> {
     }
 }
 
-pub(super) fn push(cx: &AppContext, prefix: &str, workspace: &str, head: &str, answer: Answer) {
+pub(super) fn push(cx: &State, prefix: &str, workspace: &str, head: &str, answer: Answer) {
     let at = match At::of(cx, prefix, workspace) {
         Ok(at) => at,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     if !at.trusted {
-        return answer.refuse(cx, not_trusted());
+        return answer.refuse(not_trusted());
     }
     let head = head.to_owned();
     let work = move || push_branch(&at, &head);
-    answer.after(cx, Off::Thread("companion-push"), work, refreshed(prefix, workspace));
+    answer.after(Off::Thread("companion-push"), work, refreshed(prefix, workspace));
 }
 
 /// Pushes the branch once HEAD is still `head` and the commits it sends passed the secrets check; one without an
@@ -281,6 +288,7 @@ fn push_branch(at: &At, head: &str) -> Result<(), Explained> {
     if head_of(&repo) != head {
         return Err(Explained(stale()));
     }
+    #[cfg(feature = "secrets")]
     scanned(repo.scan_unpushed())?;
     let status = repo
         .status(StatusOptions {
@@ -308,16 +316,13 @@ fn push_branch(at: &At, head: &str) -> Result<(), Explained> {
 }
 
 /// Answers how a commit or push went and has the workspace's Git panel read again.
-fn refreshed(
-    prefix: &str,
-    workspace: &str,
-) -> impl FnOnce(&AppContext, Result<(), Explained>, Answer) + Send + 'static {
+fn refreshed(prefix: &str, workspace: &str) -> impl FnOnce(&State, Result<(), Explained>, Answer) + Send + 'static {
     let (prefix, workspace) = (prefix.to_owned(), workspace.to_owned());
     move |cx, result, answer| {
-        if let Some(controller) = find_controller(cx, &prefix, &workspace) {
-            ide_ui_git::refresh(&*controller);
+        if let Some(workspace) = find_workspace(cx, &prefix, &workspace) {
+            ide_ui_git::refresh(&workspace);
         }
-        answer.done(cx, result);
+        answer.done(result);
     }
 }
 
@@ -361,6 +366,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "secrets")]
     #[test]
     fn a_failed_or_finding_secrets_check_refuses() {
         assert!(scanned(Ok(SecretScan::Clean)).is_ok());

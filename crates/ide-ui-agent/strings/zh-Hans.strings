@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} 在远程工作区中只会在你允许于服务器上运行程序后启动：智能体会执行命令并读取项目的规则。";
 "Noch keine Sitzung" = "尚无会话";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此文件夹中智能体的会话会显示在这里。";
+"Gestoppt vom iPhone" = "已从 iPhone 停止";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "自那时起你已自行更改了 {} 个文件。请在 Mac 上还原，以保留或覆盖它们。";

@@ -12,6 +12,7 @@ use objc2_app_kit::{NSColor, NSView, NSWindow};
 
 use crate::window::WindowController;
 
+mod companion;
 mod leitstand;
 
 pub(crate) use leitstand::LeitstandServices;
@@ -37,6 +38,7 @@ impl AppHost {
         ide_ui_tests::install(host);
         ide_ui_containers::install(host);
         ide_ui_ci::install(host);
+        ide_ui_companion::install(host);
         #[cfg(feature = "dictation")]
         ide_ui_dictation::install(host);
     }
@@ -571,8 +573,8 @@ impl ide_ui_git::Host for AppHost {
     fn set_change_count(&self, window: WorkspaceId, count: usize) {
         workbench::PanelsHost::set_symbol_count(self, window, Panel::Git, count);
         // The iPhone shows the branch, changes and ahead/behind of the last read, which only this call reports.
-        if let Some(controller) = self.window(window) {
-            crate::companion::changed(controller.context());
+        if self.window(window).is_some() {
+            ide_ui_companion::changed();
         }
     }
 
@@ -762,8 +764,8 @@ impl ide_ui_agent::SessionEventsHost for AppHost {
     }
 
     fn thread_changed(&self, _tab: &ide_ui_agent::AgentTab) {
-        if let Some(cx) = self.try_context() {
-            crate::companion::thread_changed(&cx);
+        if self.try_context().is_some() {
+            ide_ui_companion::thread_changed();
         }
     }
 

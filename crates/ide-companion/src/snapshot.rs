@@ -15,6 +15,9 @@ pub struct Snapshot {
     /// The computer's name, also available when it has no workspaces open.
     #[serde(default)]
     pub mac: String,
+    /// The app that wrote it, so that two apps on one Mac are told apart; empty in older snapshots.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app: String,
     /// The workspaces in the order the Mac's sidebar lists them.
     pub workspaces: Vec<Workspace>,
     /// The sessions of all of them.
@@ -49,6 +52,16 @@ impl Publication {
         now - self.modified < 180.0
     }
 
+    /// The computer's name, followed by the app's when another app than `own` wrote the snapshot.
+    fn label(&self, own: &str) -> String {
+        let app = &self.snapshot.app;
+        if app.is_empty() || app == own {
+            self.mac().to_owned()
+        } else {
+            format!("{} · {app}", self.mac())
+        }
+    }
+
     fn mac(&self) -> &str {
         if !self.snapshot.mac.is_empty() {
             return &self.snapshot.mac;
@@ -68,14 +81,18 @@ impl Publication {
 pub struct Snapshots(Vec<Snapshot>);
 
 impl Snapshots {
-    /// Builds the visible list, with one section per instance and numbered names where names coincide.
-    pub fn active(records: &[Publication], now: f64) -> Self {
-        let mut active: Vec<_> = records.iter().filter(|record| record.is_active(now)).collect();
-        active.sort_by(|a, b| (a.mac(), &a.record).cmp(&(b.mac(), &b.record)));
+    /// Builds the visible list, with one section per instance and numbered names where names coincide; an instance of
+    /// another app than `own` carries that app's name beside the computer's.
+    pub fn active(records: &[Publication], now: f64, own: &str) -> Self {
+        let mut active: Vec<_> = records
+            .iter()
+            .filter(|record| record.is_active(now))
+            .map(|record| (record.label(own), record))
+            .collect();
+        active.sort_by(|(a, x), (b, y)| (a, &x.record).cmp(&(b, &y.record)));
         let mut snapshots = Vec::with_capacity(active.len());
-        for group in active.chunk_by(|a, b| a.mac() == b.mac()) {
-            for (index, record) in group.iter().enumerate() {
-                let name = record.mac();
+        for group in active.chunk_by(|(a, _), (b, _)| a == b) {
+            for (index, (name, record)) in group.iter().enumerate() {
                 let mut snapshot = record.snapshot.clone();
                 snapshot.mac = if group.len() == 1 {
                     name.to_owned()
@@ -158,7 +175,7 @@ mod tests {
             publication("studio", "Studio", 245.0),
             publication("app", "Mac", 250.0),
         ];
-        let visible = Snapshots::active(&records, 279.0);
+        let visible = Snapshots::active(&records, 279.0, "");
         let workspaces = visible.workspaces();
         assert_eq!(
             workspaces
@@ -168,7 +185,7 @@ mod tests {
             [("app-1", "Mac (1)"), ("debug-1", "Mac (2)"), ("studio-1", "Studio")]
         );
 
-        let groups = Snapshots::active(&records, 280.0).groups();
+        let groups = Snapshots::active(&records, 280.0, "").groups();
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].0, "Mac");
         assert_eq!(groups[0].1[0].id, "app-1");
@@ -194,8 +211,32 @@ mod tests {
                 .expect("older snapshots still decode"),
             },
         ];
-        let groups = Snapshots::active(&records, 100.0).groups();
+        let groups = Snapshots::active(&records, 100.0, "").groups();
         assert_eq!(groups[0], ("Empty".into(), Vec::new()));
         assert_eq!(groups[1].0, "Old");
+    }
+
+    #[test]
+    fn another_apps_instance_on_the_same_mac_carries_its_name() {
+        let publication = |record: &str, app: &str| Publication {
+            record: record.to_owned(),
+            modified: 90.0,
+            snapshot: Snapshot {
+                mac: "Mac".into(),
+                app: app.into(),
+                ..Snapshot::default()
+            },
+        };
+        let records = [
+            publication("own", "Own"),
+            publication("other", "Other"),
+            publication("old", ""),
+        ];
+        let names: Vec<String> = Snapshots::active(&records, 100.0, "Own")
+            .groups()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, ["Mac (1)", "Mac (2)", "Mac · Other"]);
     }
 }

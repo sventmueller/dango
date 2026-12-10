@@ -1,11 +1,13 @@
 [package]
 name = "ide-cloud"
-version.workspace = true
+version = "1.0.0"
 description = "The private CloudKit database of one container, as the Mac app and the iPhone companion read and write it"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+
+[package.metadata.shared]
 
 [lints]
 workspace = true

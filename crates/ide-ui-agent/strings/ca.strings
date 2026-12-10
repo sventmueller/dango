@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} només s’inicia en un espai de treball remot quan permets executar programes al servidor: els agents executen ordres i llegeixen les regles del projecte.";
 "Noch keine Sitzung" = "Encara no hi ha cap sessió";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Aquí apareixen les sessions dels agents en aquesta carpeta.";
+"Gestoppt vom iPhone" = "Aturat des de l’iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Des d’aleshores has canviat {} fitxers tu mateix. Restaura al Mac per conservar-los o sobreescriure’ls.";

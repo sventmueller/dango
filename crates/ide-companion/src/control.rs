@@ -19,10 +19,10 @@ pub const HERE_PREFIX: &str = "here-";
 pub const SEEN_FIELD: &str = "seen";
 /// How long after the app was last seen in front the Macs read the commands every few seconds, in milliseconds.
 pub const HERE_LIFETIME_MS: f64 = 2.0 * 60.0 * 1000.0;
-/// What starts the name of the record among the commands that says when Dango on a Mac last answered, followed by the
+/// What starts the name of the record among the commands that says when the app on a Mac last answered, followed by the
 /// Mac's prefix; its [`SEEN_FIELD`] holds the time (E261).
 pub const ALIVE_PREFIX: &str = "alive-";
-/// How often Dango writes that record while the iPhone app is in front, in milliseconds.
+/// How often the Mac app writes that record while the iPhone app is in front, in milliseconds.
 pub const ALIVE_EVERY_MS: f64 = 10.0 * 1000.0;
 /// How old that record may be for the iPhone to count the Mac reachable, in milliseconds.
 pub const ALIVE_FRESH_MS: f64 = 25.0 * 1000.0;

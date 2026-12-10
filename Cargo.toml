@@ -50,6 +50,7 @@ ide-ui-export = { path = "crates/ide-ui-export" }
 ide-ui-factory = { path = "crates/ide-ui-factory" }
 ide-ui-files = { path = "crates/ide-ui-files" }
 ide-ui-git = { path = "crates/ide-ui-git" }
+ide-ui-companion = { path = "crates/ide-ui-companion" }
 ide-ui-lsp = { path = "crates/ide-ui-lsp" }
 ide-ui-icons = { path = "crates/ide-ui-icons" }
 ide-ui-preview = { path = "crates/ide-ui-preview" }
@@ -197,6 +198,7 @@ ide-ui-export.workspace = true
 ide-ui-factory.workspace = true
 ide-ui-files.workspace = true
 ide-ui-git = { workspace = true, features = ["messages", "secrets", "worktrees"] }
+ide-ui-companion = { workspace = true, features = ["checkpoints", "secrets"] }
 ide-ui-workspaces.workspace = true
 ide-workspaces.workspace = true
 ide-ui-lsp.workspace = true
