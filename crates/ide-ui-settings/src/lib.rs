@@ -91,6 +91,9 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
         editor::reload(state);
         window.makeKeyAndOrderFront(None);
     }
+    if let Some(sidebar) = state.settings_window.sidebar.borrow().as_ref() {
+        sidebar.align();
+    }
 }
 
 /// Brings the settings window to the front on the tab of edit prediction.

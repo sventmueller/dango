@@ -2,8 +2,8 @@
 //! name whole, and fits the window's width beside it, the page's name in the title bar. `settings-sidebar-long` runs
 //! it in Greek, the language with the longest names.
 
-use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSScrollView, NSTableCellView, NSTableView, NSView, NSWindow, NSWindowButton};
+use objc2::{MainThreadMarker, MainThreadOnly, Message};
+use objc2_app_kit::{NSScrollView, NSTableCellView, NSTableView, NSUserInterfaceItemIdentification, NSView, NSWindow};
 use objc2_foundation::NSRect;
 
 use super::helpers::{self, wait_until};
@@ -66,14 +66,14 @@ fn looked(index: usize, mut wrong: Vec<String>) {
     if cut {
         wrong.push(format!("{label}: cut in the sidebar"));
     }
-    if index == 0
-        && let Err(why) = lined_up(&window, &sidebar)
-    {
-        wrong.push(why);
-    }
     let scroll = item
         .viewController(window.mtm())
         .and_then(|page| page.view().downcast::<NSScrollView>().ok());
+    if index == 0
+        && let Err(why) = lined_up(&window, &sidebar, scroll.as_deref())
+    {
+        wrong.push(why);
+    }
     let fits = scroll.is_some_and(|scroll| {
         let room = scroll.contentView().frame().size.width;
         scroll
@@ -88,31 +88,34 @@ fn looked(index: usize, mut wrong: Vec<String>) {
     step(index + 1, wrong);
 }
 
-/// Whether the sidebar's symbols stand in one column under the window's close button and its first row starts right
-/// under the title bar, not beneath it, where macOS blurs and fades it.
-fn lined_up(window: &NSWindow, sidebar: &NSTableView) -> Result<(), String> {
-    let in_window = |view: &NSView| view.convertRect_toView(view.bounds(), None);
-    let close = window
-        .standardWindowButton(NSWindowButton::CloseButton)
-        .map(|button| in_window(&button))
-        .ok_or("no close button")?;
-    let icon = sidebar
-        .viewAtColumn_row_makeIfNecessary(0, 0, true)
-        .and_then(|cell| cell.downcast::<NSTableCellView>().ok())
-        // SAFETY: Reading the cell's image view on the main thread, where the cell lives.
-        .and_then(|cell| unsafe { cell.imageView() })
-        .map(|icon| in_window(&icon))
-        .ok_or("no symbol in the first sidebar row")?;
+/// Whether the title bar is the compact one, the first sidebar row starts right under it, not beneath it, where macOS
+/// blurs and fades it, and the letters of the page's first heading start at the top of that row.
+fn lined_up(window: &NSWindow, sidebar: &NSTableView, page: Option<&NSScrollView>) -> Result<(), String> {
     let row: NSRect = sidebar.convertRect_toView(sidebar.rectOfRow(0), None);
-    let centre = |rect: NSRect| rect.origin.x + rect.size.width / 2.0;
-    let off = centre(icon) - centre(close);
     let bar = window.contentLayoutRect();
+    let bar_height = window.frame().size.height - bar.size.height;
     let gap = bar.origin.y + bar.size.height - (row.origin.y + row.size.height);
     let height = sidebar.rowHeight();
-    if off.abs() > 1.0 || !(0.0..=12.0).contains(&gap) || (height - 28.0).abs() > 0.5 {
+    let heading = page
+        .and_then(|page| page.documentView())
+        .and_then(|document| first_heading(&document))
+        .map(|heading| heading.convertRect_toView(heading.bounds(), None))
+        .ok_or("no heading on the first page")?;
+    let font = objc2_app_kit::NSFont::boldSystemFontOfSize(objc2_app_kit::NSFont::systemFontSize());
+    let letters = heading.origin.y + heading.size.height - (font.ascender() - font.capHeight());
+    let level = letters - (row.origin.y + row.size.height);
+    if bar_height > 44.0 || !(0.0..=16.0).contains(&gap) || (height - 28.0).abs() > 0.5 || level.abs() > 1.0 {
         return Err(format!(
-            "sidebar: symbols {off:.1} pt beside the close button, first row {gap:.1} pt below the title bar, rows {height:.1} pt"
+            "sidebar: title bar {bar_height:.1} pt, first row {gap:.1} pt below it, rows {height:.1} pt, first heading {level:.1} pt off the top of its row"
         ));
     }
     Ok(())
+}
+
+/// The first section heading in `view`, depth first.
+fn first_heading(view: &NSView) -> Option<objc2::rc::Retained<NSView>> {
+    if view.identifier().is_some_and(|id| id.to_string() == "settings.heading") {
+        return Some(view.retain());
+    }
+    view.subviews().iter().find_map(|child| first_heading(&child))
 }

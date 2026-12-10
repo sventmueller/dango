@@ -19,6 +19,8 @@ pub(crate) use list::{LIST, cell, table};
 
 /// The room between a page's content and the edges of the area it shows in.
 pub(crate) const MARGIN: f64 = 20.0;
+/// The room above a page's content.
+pub(crate) const TOP: f64 = 8.0;
 /// The width of every group and every page's content, so the pages line up from one to the next.
 pub(crate) const WIDTH: f64 = 520.0;
 /// The room between a group's edges and what its rows show.
@@ -494,7 +496,7 @@ pub(crate) fn page(mtm: MainThreadMarker, content: &NSView) -> Retained<NSView> 
             .constraintLessThanOrEqualToAnchor_constant(&view.trailingAnchor(), -MARGIN),
         content
             .topAnchor()
-            .constraintEqualToAnchor_constant(&view.topAnchor(), MARGIN),
+            .constraintEqualToAnchor_constant(&view.topAnchor(), TOP),
         content
             .bottomAnchor()
             .constraintEqualToAnchor_constant(&view.bottomAnchor(), -MARGIN),
