@@ -4,11 +4,11 @@
 
 **Natiivi macOS-editori koodausagenttien kanssa työskentelyyn.**
 
-Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan yhteen ikkunaan kansiota kohden: editori kielipalvelimineen ja muokkausennusteineen, päätteet, selain, Git, CI, virheenjäljitin ja AI-ketjut, joissa toimii Claude, Codex, Antigravity, OpenCode tai sovellukseen sisäänrakennettu agentti. Jokainen agentti työskentelee samalla aikajanalla, kysyy ennen kuin muuttaa tiedostoja tai ajaa komentoja ja jättää tarkistuspisteen ennen jokaista kehotetta, joten voit tarkistaa ja kelata taaksepäin sen tekemiset viesti kerrallaan. Mitään kansion määrittämää ei ajeta, ennen kuin luotat kansioon, ja ulkopuolinen teksti saapuu agentille epäluotettavaksi merkittynä. Sanele editoriin ja viestikenttään; puheentunnistus voi pysyä Macissasi. Dango on kirjoitettu Rust-kielellä aitojen AppKit-säädinten päälle ilman Electronia, se puhuu 35 kieltä, eikä siinä ole telemetriaa.
+Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan yhteen ikkunaan, jonka sivupalkissa jokainen projekti on työtila, tässä Macissa tai palvelimella SSH:n kautta: editori kielipalvelimineen ja muokkausennusteineen, päätteet, selain, Git, CI, virheenjäljitin ja AI-ketjut, joissa toimii Claude, Codex, Antigravity, OpenCode tai sovellukseen sisäänrakennettu agentti. Software Factory muuttaa tavoitteen työtilaukseksi, jonka agentit suunnittelevat, rakentavat ja tarkistavat, kun sinä hyväksyt suunnitelman ja otat tuloksen vastaan, ja iPhone-appi pitää silmällä agenttejasi, kun olet poissa Macin äärestä. Jokainen agentti työskentelee samalla aikajanalla, kysyy ennen kuin muuttaa tiedostoja tai ajaa komentoja ja jättää tarkistuspisteen ennen jokaista kehotetta, joten voit tarkistaa ja kelata taaksepäin sen tekemiset viesti kerrallaan. Mitään kansion määrittämää ei ajeta, ennen kuin luotat kansioon, ja ulkopuolinen teksti saapuu agentille epäluotettavaksi merkittynä. Sanele editoriin ja viestikenttään; puheentunnistus voi pysyä Macissasi. Dango on kirjoitettu Rust-kielellä aitojen AppKit-säädinten päälle ilman Electronia, se puhuu 35 kieltä, eikä siinä ole telemetriaa.
 
 [![Lataa Dango.dmg](https://img.shields.io/badge/Lataa_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Lataa Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: allekirjoitettu ja Applen notarisoima, macOS 14:lle tai uudemmalle Apple Silicon- ja Intel-Maceissa. Linkki tulee käyttöön ensimmäisen julkaisun yhteydessä.
+**[Lataa Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: allekirjoitettu ja Applen notarisoima, macOS 14:lle tai uudemmalle Apple Silicon- ja Intel-Maceissa.
 
 **Löysitkö bugin?** [Avaa issue](https://github.com/sventmueller/dango/issues/new) ja kerro, minkä agentin kanssa ja millaisessa projektissa se tapahtui.
 
@@ -22,10 +22,16 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 - [Vaatimukset](#vaatimukset)
 - [Asennus](#asennus)
 - [Aloittaminen](#aloittaminen)
+- [Työtilat](#työtilat)
+  - [Etätyötilat](#etätyötilat)
 - [AI-agentit](#ai-agentit)
   - [Aikajana](#aikajana)
   - [Luvat ja tilat](#luvat-ja-tilat)
   - [Tarkistuspisteet ja worktreet](#tarkistuspisteet-ja-worktreet)
+  - [Tilit](#tilit)
+- [Software Factory](#software-factory)
+- [iPhone-appi](#iphone-appi)
+  - [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen)
 - [Editori](#editori)
 - [Kielipalvelimet](#kielipalvelimet)
 - [Testit](#testit)
@@ -52,10 +58,12 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 
 - **Kaikki agentit yhdellä aikajanalla.** Claude oman `claude`-komentonsa kautta, Codex, Antigravity ja OpenCode Agent Client Protocolin kautta, lisää ACP-rekisteristä sekä sovellukseen sisäänrakennettu agentti, joka käyttää palveluja Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ja LM Studio. Vastaukset, työkalukutsut, lupapyynnöt, suunnitelmat, tehtävälistat, aliagentit ja taustatehtävät näyttävät samalta, toimipa mikä agentti tahansa.
 - **Tarkista ja kelaa taaksepäin.** Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen. Agentin muutokset voi tarkistaa ja kelata taaksepäin viesti kerrallaan, ja ketju voi työskennellä omassa Git-worktreessaan ja luovuttaa työnsä yhdistämällä tai cherry-pickillä.
-- **Yksi ikkuna kansiota kohden.** Tiedostot, päätteet, selainsivut, AI-ketjut, eronäkymät ja esikatselut ovat tuon ikkunan macOS-välilehtiä. Sivupalkissa ovat Tiedostot, Haku, Agentit, Git, Testit, Virheenjäljitys, CI ja Kontit.
-- **Oikea koodieditori.** Syntaksivärit, useita kohdistimia, laskostus, `.editorconfig`, kielipalvelimet 17 kielelle, joissa on täydennys, siirtyminen määrittelyyn, viittaukset, uudelleennimeäminen, pikakorjaukset ja hierarkiat, sekä muokkausennusteet GitHub Copilotilta tai paikalliselta mallilta.
+- **Työtilat, paikalliset ja etätyötilat.** Jokainen projekti on työtila ikkunan sivupalkissa; yksi osoitus vaihtaa, ja muut jatkavat toimintaansa. Työtila voi olla myös palvelimella: Dango yhdistää omalla `ssh`-komennollasi, ajaa päätteet, Gitin ja agentit siellä ja pitää Macissa vain luettavaa kopiota. Tiedostot, päätteet, selainsivut, AI-ketjut, eronäkymät ja esikatselut ovat macOS-välilehtiä, ja välilehden voi jakaa ruutuihin. Sivupalkissa ovat Työtilat, Tiedostot, Haku, Agentit, Software Factory, Git, Testit, Virheenjäljitys, Kontit ja CI.
+- **Software Factory.** Työtilaus on tavoite, jolla on tarkistettavat kriteerit. Kiinteissä rooleissa toimivat agentit suunnittelevat, rakentavat ja katselmoivat sen omassa worktreessaan; sinä hyväksyt suunnitelman ja otat tuloksen vastaan, eikä mitään yhdistetä ilman sinua.
+- **iPhone-appi.** Työtilasi, agenttiketjusi, työtilauksesi, Git, CI, päätteet ja tiedostot puhelimessa oman iCloudisi kautta: vastaa agentin kysymykseen, lähetä kehote, katso, mitä se muutti, tai puhu appille autossa. Se ei ole vielä App Storessa; katso [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen).
+- **Oikea koodieditori.** Syntaksivärit, useita kohdistimia, laskostus, `.editorconfig`, kielipalvelimet 21 kielelle, joissa on täydennys, siirtyminen määrittelyyn, viittaukset, uudelleennimeäminen, pikakorjaukset ja hierarkiat, sekä muokkausennusteet GitHub Copilotilta tai paikalliselta mallilta.
 - **Virheenjäljitin, Git ja CI sisäänrakennettuina.** Keskeytyskohdat ja askellus kielille Rust, C, C++, Swift, Go, JavaScript, TypeScript ja Python; yksittäisten lohkojen valmistelu, haarat, stashit, ristiriidat ja commit-kaavio; ajot, työt ja lokit GitHub Actionsista ja GitLab CI:stä.
-- **Tapan pääte.** Komentolohkot, joiden tulosteen kopioit, tallennat tai annat agentille, syötekenttä, jossa on ehdotuksia historiastasi ja projektista, haku koko historiasta sekä ilmoitukset ja edistyminen päätteessä toimivilta ohjelmilta.
+- **Tapan pääte.** Komentolohkot, joiden tulosteen kopioit, tallennat tai annat agentille, syötekenttä, jossa on ehdotuksia historiastasi ja projektista, haku koko historiasta, kuvat Kittyn, Sixelin ja iTerm2:n kautta sekä ilmoitukset ja edistyminen päätteessä toimivilta ohjelmilta.
 - **Varovainen kansioidesi kanssa.** Kansio, johon et ole luottanut, ei käynnistä mitään: ei Git-prosesseja, kielipalvelimia, hookeja eikä agentteja. Tuhoavia Git-komentoja ei koskaan sallita pysyvästi, ja commitit tarkistetaan salaisuuksien varalta.
 - **Sanelu.** Puhu editoriin ja viestikenttään verkon kautta OpenAI:lla tai Groqilla tai paikallisesti Whisperillä ja Parakeetilla.
 - **Natiivi läpikotaisin.** AppKitin ikkunat, välilehdet, valikot ja työkalupalkit, TextKit 2 editorille, Metal päätteelle, WebKit vain selainvälilehdessä. Tumma tila, Lisää kontrastia ja VoiceOver toimivat kuten kaikissa Mac-sovelluksissa.
@@ -65,12 +73,14 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 
 - macOS 14 Sonoma tai uudempi, Apple Silicon- tai Intel-Macissa. Dangoa kehitetään ja testataan macOS 27:ssä.
 - AI-ketjuja varten agentti, jota haluat käyttää; katso [AI-agentit](#ai-agentit).
-- Kielipalvelimet ja virheenjäljityssovittimet, jotka Dango asentaa pyynnöstäsi: gopls ja `dlv` tarvitsevat Go-kielen; TypeScript-, Python-, JSON-, YAML-, CSS-, HTML- ja shell-palvelimet sekä JavaScript-virheenjäljitin tarvitsevat Node.js-ympäristön; clangd, sourcekit-lsp ja `lldb-dap` tarvitsevat Xcode Command Line Tools -paketin. rust-analyzer ladataan sen GitHub-julkaisuista.
+- Kielipalvelimet ja virheenjäljityssovittimet, jotka Dango asentaa pyynnöstäsi: gopls ja `dlv` tarvitsevat Go-kielen; TypeScript-, Python-, PHP-, JSON-, YAML-, CSS-, HTML- ja shell-palvelimet sekä JavaScript-virheenjäljitin tarvitsevat Node.js-ympäristön; clangd, sourcekit-lsp ja `lldb-dap` tarvitsevat Xcode Command Line Tools -paketin. rust-analyzer ladataan sen GitHub-julkaisuista.
 - Muokkausennusteet tarvitsevat GitHub Copilot -tilauksen (ilmainen riittää) tai fill-in-the-middle-mallin Ollamassa tai LM Studiossa.
+- Etätyötilat tarvitsevat `ssh`-pääsyn Linux- tai macOS-palvelimelle, jossa on `sha256sum` tai `shasum`, `find` ja `mv`; sinne ei tarvitse asentaa mitään.
+- iPhone-appi tarvitsee iPhonen, jossa on iOS 18 tai uudempi ja joka on kirjautunut samalle Apple-tilille kuin Mac, sekä ääniohjausta varten oman OpenAI-avaimesi.
 
 ## Asennus
 
-**Levykuvasta.** Jokainen julkaisu on levykuva, `Dango-<version>.dmg`, jossa on yksi universaali sovellus Apple Siliconille ja Intelille, allekirjoitettu Developer ID:llä ja Applen notarisoima. Avaa se ja vedä Dango Apit-kansioon. Homebrew Cask asentaa saman levykuvan. Yhtään julkaisua ei ole vielä julkaistu.
+**Levykuvasta.** Jokainen julkaisu on levykuva, `Dango-<version>.dmg`, jossa on yksi universaali sovellus Apple Siliconille ja Intelille, allekirjoitettu Developer ID:llä ja Applen notarisoima. Avaa se ja vedä Dango Apit-kansioon. Homebrew asentaa saman levykuvan komennolla `brew install --cask sventmueller/tap/dango`.
 
 **Päivitykset.** Levykuvasta asennettu Dango pitää itsensä ajan tasalla [Sparkle](https://sparkle-project.org)-kehyksellä. Toisella käynnistyskerralla se kysyy, saako se etsiä päivityksiä itse; ennen kuin hyväksyt, se ei tee yhtään pyyntöä. **Dango › Etsi päivityksiä…** etsii heti. Päivitykset on allekirjoitettu sovelluksen omalla avaimella, jonka Sparkle tarkistaa ennen kuin asentaa mitään. Itse käännetyssä versiossa ei ole päivittäjää.
 
@@ -81,13 +91,25 @@ Dango kokoaa koodin, sitä muuttavat agentit ja kaiken niiden ympärillä olevan
 ## Aloittaminen
 
 1. **Avaa kansio** näppäimillä ⌘O tai komennolla `dango <folder>`. Ensimmäisellä kerralla Dango kysyy, luotatko kansioon (katso [Luottamus](#luottamus)).
-2. **Sivupalkki** vaihtaa näkymien Tiedostot (⌘1), Haku (⌘2), Agentit (⌘3), Git (⌘4), Testit (⌘5), Virheenjäljitys (⌘6), CI (⌘7) ja Kontit (⌘8) välillä; oikean painikkeen osoituksella piilotat ne, joita et käytä, ja ⌃⌘S laskostaa sivupalkin piiloon.
-3. **Jokainen dokumentti on välilehti** kansion ikkunassa, macOS:n omia välilehtiä. Välilehtipalkin lopussa oleva ”+” ja ⌘T tarjoavat uuden tiedoston, päätteen, selaimen ja jokaisen asennetun agentin, myös omassa Git-worktreessaan; kun pidät ”+”-painiketta painettuna, samat vaihtoehdot näkyvät valikkona.
+2. **Sivupalkki** vaihtaa näkymien Työtilat, Tiedostot (⌘1), Haku (⌘2), Agentit (⌘3), Software Factory (⌘9), Git (⌘4), Testit (⌘5), Virheenjäljitys (⌘6), Kontit (⌘8) ja CI (⌘7) välillä; oikean painikkeen osoituksella piilotat ne, joita et käytä, ja ⌃⌘S laskostaa sivupalkin piiloon.
+3. **Jokainen dokumentti on välilehti** ikkunassa, macOS:n omia välilehtiä. Välilehtipalkin lopussa oleva ”+” ja ⌘T tarjoavat uuden tiedoston, päätteen, selaimen ja jokaisen asennetun agentin, myös omassa Git-worktreessaan; kun pidät ”+”-painiketta painettuna, samat vaihtoehdot näkyvät valikkona. **Näytä › Ruudut** jakaa välilehden oikealle (⌃⌘T) tai alas (⌃⌥⌘T).
 4. **Avaa nopeasti** (⌘P) löytää tiedostot ja `#`-merkillä projektin symbolit; ⇧⌘F etsii ja korvaa projektissa.
 5. **Keskustele agentin kanssa** AI-välilehdessä. ⌘Esc siirtää näppäimistön kohdistuksen sen viestikenttään ja takaisin.
-6. **Asetukset** (⌘,) sisältävät välilehdet Yleiset, Pääte, CI, Agentit, Software Factory, Oma agentti, Kielipalvelin, Sanelu ja Ennustus.
+6. **Asetukset** (⌘,) sisältävät sivut Yleiset, Pääte, CI, Agentit, Software Factory, Oma agentti, Kielipalvelin, Sanelu ja Ennustus.
 
-Työkalupalkissa ovat siirtyminen taakse- ja eteenpäin muokkaamiesi kohtien läpi (⌃- ja ⌃⇧-), haara, Avaa nopeasti ja Toiminta-yleiskatsaus, joka luettelee kaiken käynnissä olevan. Tiedoston kontekstivalikon **Avaa viereen** näyttää toisen dokumentin ensimmäisen vieressä. Uudelleenkäynnistyksen tai kaatumisen jälkeen jokainen ikkuna palaa välilehtineen, ja editorit, joissa on tallentamatonta tekstiä, palaavat tekstin kanssa. Kuvat, ääni, video, fontit ja Office-dokumentit avautuvat välilehteen Quick Look -toiminnolla, PDF-tiedostot PDFKit-kehyksellä.
+Työkalupalkissa ovat siirtyminen taakse- ja eteenpäin muokkaamiesi kohtien läpi (⌃- ja ⌃⇧-), haara, painikkeet uudelle päätteelle, AI-ketjulle ja selainvälilehdelle, Jaa oikealle ja Jaa alas, päätteen syötekenttä, Avaa nopeasti ja Toiminta-yleiskatsaus, joka luettelee kaiken käynnissä olevan. Työtilan ensimmäinen välilehti on sen aloitussivu, jossa näkyvät projektin haara, muutokset ja CI-tila sekä viimeisimmät jatkettavat istunnot. Tiedoston kontekstivalikon **Avaa viereen** näyttää toisen dokumentin ensimmäisen vieressä. Uudelleenkäynnistyksen tai kaatumisen jälkeen jokainen ikkuna palaa välilehtineen, ja editorit, joissa on tallentamatonta tekstiä, palaavat tekstin kanssa. Kuvat, ääni, video, fontit ja Office-dokumentit avautuvat välilehteen Quick Look -toiminnolla, PDF-tiedostot PDFKit-kehyksellä.
+
+## Työtilat
+
+Sivupalkin yläosan Työtilat-paneeli luettelee ikkunan projektit. Osoitus vaihtaa työtilaan, kun muut jatkavat toimintaansa, ja piste näyttää työtilan, jonka agentit työskentelevät tai odottavat sinua. Vedä rivejä järjestääksesi ne uudelleen; kontekstivalikko nimeää uudelleen, näyttää Finderissa, kopioi polun tai poistaa työtilan, ja ”+” tarjoaa viimeisimmät kansiot ja kohdan **Etätietokone…**. Avaamasi kansio liittyy etummaiseen ikkunaan, **Ikkuna › Uusi työtila…** lisää työtilan, ja ⌃⌘] ja ⌃⌘[ vaihtavat seuraavaan ja edelliseen. Ikkunat palaavat työtiloineen käynnistettäessä. **Asetukset › Yleiset › Työtilat sivupalkissa** kytkee tämän pois, jolloin jokainen kansio saa taas oman ikkunansa.
+
+### Etätyötilat
+
+**Etätietokone…** Työtilat-paneelissa tai **Tiedosto › Avaa kansio etätietokoneella…** avaa kansion palvelimella SSH:n kautta. Dango käyttää järjestelmän `ssh`-komentoa määrityksinesi ja avaimiesi kanssa eikä asenna palvelimelle mitään. Rivi näyttää tilin, kansion ja sen, onko yhteys muodostettu; sen kontekstivalikko yhdistää uudelleen, irrottaa tai muokkaa yhteyttä, ja työtila yhdistää uudelleen uudelleenkäynnistyksen jälkeen.
+
+- **Palvelimella:** päätteet, agentit, tiedostojen tallentaminen, luominen, uudelleennimeäminen ja poistaminen sekä Git tiloineen, valmisteluineen, commiteineen, stasheineen ja pusheineen. Virheenjäljitin toimii siellä Go:lle, Node.js:lle, Pythonille ja Rustille (Rust tarvitsee palvelimelle LLDB:n).
+- **Macissa:** kansion vain luettava kopio, jota tiedostoluettelo, haku, Avaa nopeasti, esikatselu ja kielipalvelimet lukevat. Vain Dangon peilaus kirjoittaa siihen.
+- **Kun pyydät:** testit, Prettier, Docker, välitetyt portit, CI, tarkistuspisteet ja agentit käynnistyvät palvelimella vasta valinnan **Suorita palvelimella…** jälkeen, koska ne ajavat siellä projektin koodia.
 
 ## AI-agentit
 
@@ -114,13 +136,51 @@ Uudet ketjut alkavat tilassa ”Manuaalinen”: agentti kysyy ennen kuin muuttaa
 
 Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen commitina polkuun `refs/ide-checkpoints/` projektin repositoriossa tai omaan kansioonsa, jos projektissa ei ole Gitiä; tavallinen push tai fetch ei koskaan siirrä niitä. Agentin muutokset voi tarkistaa ja kelata taaksepäin viesti kerrallaan. Ketju voi työskennellä omassa Git-worktreessaan: Git-paneeli näyttää, mitä se muutti, ja ottaa työn käyttöön yhdistämällä tai cherry-pickillä.
 
+### Tilit
+
+**Asetukset › Agentit › Käytä useita tilejä** lisää työkalupalkkiin tilivalikon. Se vaihtaa oman `claude`- tai `codex`-kirjautumisesi, lisätilausten, joista kukin on kirjautunut komennolla `claude auth login` tai `codex login` omaan määrityskansioonsa, ja Avainnippuun jäävien API-avainten välillä. Valikko näyttää kunkin tilauksen viiden tunnin ja viikon rajat, työkalupalkin symboli näyttää aktiivisen tilauksen rajat mittarina, ja uudet istunnot ja työtilaukset käyttävät valitsemaasi tiliä.
+
+## Software Factory
+
+Software Factory (⌘9) toteuttaa työtilauksia: tavoite, jolla on tarkistettavat kriteerit, käsin kirjoitettuna tai issuesta otettuna CI-paneelin komennolla **Ota työtilaukseksi**. **Tiedosto › Uusi työtilaus…** avaa luonnoksen, johon voi liittää tiedostoja, kuvia ja tekstiä, jotka tarkistetaan ensin salaisuuksien varalta. Suunnittelun kanssa suunnittelija kirjoittaa määrittelyn, voi esittää sinulle kysymyksiä tai jakaa tavoitteen kahdesta kahdeksaan alatilaukseen, ja sinä hyväksyt sen; suoraan aloitettaessa rakentaja aloittaa heti. Kiinteissä rooleissa toimivat agentit, suunnittelija, rakentaja, katselmoija ja avustaja, työskentelevät omassa Git-worktreessaan, ja projektin tarkistukset ja katselmoija ajetaan, ennen kuin näet tuloksen.
+
+Työtilauksen välilehti näyttää, mitä on parhaillaan käynnissä, eronäkymän, jossa jokaisen lohkon voi hyväksyä tai hylätä, sekä testiraportin. Sinä otat tuloksen vastaan, ja vasta sitten se yhdistetään; pyynnöstä tehdas pushaa haaran, avaa pull requestin tai merge requestin ja kommentoi issueta, kun gitleaks ei ole löytänyt salaisuuksia. Projektin ensimmäinen työtilaus ottaa tehtaan käyttöön koeajolla, ja vain vihreä koeajo kirjoittaa tiedoston `.dango/factory.toml`. **Asetukset › Software Factory** määrittää työtilauskohtaisen budjetin, kuinka monta ajetaan kerralla ja jatkuvatko keskeytetyt uudelleenkäynnistyksen jälkeen.
+
+## iPhone-appi
+
+iPhone-appi näyttää kaikkien Maciesi työtilat päätteineen, agenttiketjuineen ja työtilauksineen ja alkaa siitä, mikä tarvitsee sinua: agenttien kysymykset, portilla odottavat työtilaukset, epäonnistuneet pipelinet ja päätteet. Puhelimesta voit:
+
+- **seurata agenttiketjua,** lähettää kehotteen, vastata sen kysymyksiin ja lupapyyntöihin, pysäyttää sen tai aloittaa uuden ja katsoa, mitä se muutti kussakin tarkistuspisteessä, eronäkymän ja taaksepäin kelauksen kanssa;
+- **vastata ilmoituksesta:** kun agentti odottaa lupaa, ilmoituksessa ovat painikkeet Salli ja Hylkää;
+- **katsoa Gitiä ja CI:tä,** commitoida ja pushata luotetussa kansiossa, ajaa epäonnistuneet työt uudelleen tai antaa agentin korjata ne;
+- **lukea päätteen viimeiset rivit,** pysäyttää käynnissä olevan komennon, kirjoittaa komennon, kun komentotulkki odottaa, ja avata uuden päätteen;
+- **seurata ja hyväksyä** Software Factoryn työtilauksia;
+- **selata tiedostoja,** lukea ja muokata enintään 256 kt:n tekstitiedostoja, luoda uusia ja esikatsella enintään 20 Mt:n kuvia, PDF-tiedostoja, ääntä, videota ja dokumentteja;
+- **puhua appille** OpenAI:n Realtime API:n kautta omalla avaimellasi, esimerkiksi autossa Bluetoothin kautta, ja sanella ketjun viestikenttään. Minuutti keskustelua maksaa noin 2–5 senttiä. Commitit, pushit, taaksepäin kelaukset ja työtilauksen vastaanottaminen eivät ole käytettävissä äänellä, ja lupa annetaan vasta, kun appi on lukenut sen ääneen ja olet vastannut kyllä.
+
+Dangolla ei ole omaa palvelinta: Mac ja puhelin vaihtavat tilansa ja komentonsa Apple-tilisi yksityisen iCloud-tietokannan kautta. Kytke **Asetukset › Yleiset › iPhone › Yhdistä iPhone-appiin** päälle jokaisessa Macissa, jonka haluat nähdä; kun se on pois päältä, kyseinen Mac ei kirjoita iCloudiin mitään. Agentit toimivat edelleen Macissa, joten sen on oltava hereillä: komento nukkuvalle Macille odottaa enintään kymmenen minuuttia, ja appi kertoo, kun Mac ei vastaa. Projektin ulkopuoliset tiedostot ja salaisuudet, kuten `.env`, eivät koskaan päädy puhelimeen.
+
+### Appin asentaminen iPhoneen
+
+Appi ei ole vielä App Storessa. Siihen asti se päätyy iPhoneen vain lähdekoodista käännettynä ja sen Apple-kehittäjätiimin allekirjoittamana, jonka omistuksessa Dangon iCloud-säilö on, jotta se voi keskustella julkaistun Dangon kanssa:
+
+1. Valmistele Mac kuten kohdassa [Kääntäminen lähdekoodista](#kääntäminen-lähdekoodista), Xcode ja rustup asennettuina; rustup lisää iOS-kohteet, jotka `rust-toolchain.toml` nimeää.
+2. Tiimin Apple Development -varmenteen on oltava ainoa ”Apple Development” -identiteetti kirjautumisavainnipussa.
+3. iPhonen on oltava rekisteröity tiimin kehitysprofiiliin, `assets/provisioning/companion-development.mobileprovision`; puhelimen rekisteröinti tarkoittaa uutta profiilia repositoriossa.
+4. Kytke iPhonessa päälle **Asetukset › Tietosuoja ja turvallisuus › Kehittäjätila**, yhdistä se kerran kaapelilla Maciin ja luota Maciin.
+5. Aja `cargo xtask companion --device`. Se kääntää appin, allekirjoittaa sen, asentaa sen ensimmäiseen paritettuun iPhoneen ja käynnistää sen.
+6. Kytke Macin Dangossa päälle **Yhdistä iPhone-appiin**; ääniohjausta varten syötä OpenAI-avaimesi appin asetuksiin, jossa se pysyy puhelimen Avainnipussa.
+
+Ilman tiimin varmennetta appi toimii silti iPhone-simulaattorissa: `cargo xtask companion --demo --show` käynnistää sen esimerkkitiedoilla.
+
 ## Editori
 
 - **Syntaksivärit, rivinumerot ja muutosmerkit** suhteessa viimeisimpään commitiin, etsi ja korvaa, Avaa nopeasti (⌘P) ja projektihaku (⇧⌘F).
 - **Sisennys** seuraa tiedostoa ja `.editorconfig`-tiedostoa: sarkaimet tai välilyönnit, automaattinen sisennys, sulkeparit.
-- **Useita kohdistimia:** ⌥-osoitus, ⌥-vetäminen sarakkeelle, ⌃⇧↑ ja ⌃⇧↓, ⌘D seuraavalle esiintymälle.
-- **Laskostus** (⌥⌘← ja ⌥⌘→, ⇧-näppäimen kanssa kaikki), kommentoinnin vaihtaminen (⌘/), siirtyminen riville (⌃G), näkyvät tyhjämerkit ja rivitys (⌥Z).
-- **Tiedostot säilyttävät merkistökoodauksensa**, BOM-merkkinsä ja rivinvaihtonsa. Levyllä muuttunut tiedosto ladataan uudelleen, jos editorissa ei ole tallentamatonta tekstiä; muuten palkki tarjoaa erot ja yhdistämisen.
+- **Useita kohdistimia:** ⌥-osoitus, ⌥-vetäminen sarakkeelle, ⌃⇧↑ ja ⌃⇧↓, ⌘D seuraavalle esiintymälle. **Laajenna valintaa** (⌃⇧⌘→) ja **Supista valintaa** (⌃⇧⌘←) kasvattavat ja pienentävät valintaa koodin rakenteen mukaan.
+- **Komentopaletti** (⇧⌘P) löytää jokaisen valikkojen komennon nimeltä.
+- **Laskostus** (⌥⌘← ja ⌥⌘→, ⇧-näppäimen kanssa kaikki), kommentoinnin vaihtaminen (⌘/), siirtyminen riville (⌃G), näkyvät tyhjämerkit ja rivitys (⌥Z). Rustille, Go:lle, TypeScriptille, JavaScriptille, Pythonille ja JSONille laskostus, jäsennys, murupolku ja kiinnitetty vieritys toimivat ilman kielipalvelinta.
+- **Tiedostot säilyttävät merkistökoodauksensa**, BOM-merkkinsä ja rivinvaihtonsa. Levyllä muuttunut tiedosto ladataan uudelleen, jos editorissa ei ole tallentamatonta tekstiä; muuten palkki tarjoaa erot ja yhdistämisen. Vähintään 20 Mt:n tiedosto tai tiedosto, jonka jokin rivi on yli 10 000 merkkiä, avautuu vain luettavana ilmoituksen kera.
 - **Muokkausennusteet.** Kun kirjoitat, ehdotus näkyy harmaana, ja Tab hyväksyy sen. Ehdotus tulee GitHub Copilotilta tai paikalliselta mallilta Ollamassa tai LM Studiossa sen mukaan, mitä valitset kohdassa **Asetukset › Ennustus**; paikallinen malli pitää koodisi tässä Macissa.
 - **Minikartta ja kiinnitetty vieritys** (Editori-valikko): kapea kuva koko tiedostosta tekstin vieressä sekä niiden lohkojen otsikkorivit, joissa ylin rivi on, pidettynä sen yläpuolella.
 - **Diagnostiikka rivin lopussa** (Näytä-valikko): kunkin rivin vakavin ilmoitus sekunnin tauon jälkeen, vakavuutta kuvaavan symbolin kanssa.
@@ -131,7 +191,7 @@ Ennen jokaista kehotetta Dango tallentaa tarkistuspisteen commitina polkuun `ref
 
 ## Kielipalvelimet
 
-Go, Rust, TypeScript ja JavaScript, Python, C, C++ ja Objective-C, Swift, shell-skriptit, JSON, YAML, CSS, HTML, TOML, Markdown ja Lua sekä omat palvelimesi kohdasta **Asetukset › Kielipalvelin**. Dango asentaa palvelimen pyynnöstäsi omaan työkalukansioonsa ja käyttää TypeScript-projektin omaa `tsc`-komentoa, kun se kelpaa kielipalvelimeksi.
+Go, Rust, TypeScript ja JavaScript, Python, C, C++ ja Objective-C, Swift, PHP, Ruby, C#, Java, shell-skriptit, JSON, YAML, CSS, HTML, TOML, Markdown ja Lua sekä omat palvelimesi kohdasta **Asetukset › Kielipalvelin**. Dango asentaa palvelimen pyynnöstäsi omaan työkalukansioonsa ja käyttää TypeScript-projektin omaa `tsc`-komentoa, kun se kelpaa kielipalvelimeksi.
 
 Mitä ne tuovat: diagnostiikka (⌘' ja ⇧⌘' siirtävät niiden välillä), hover-tiedot (⌃⌘I), täydennys (⌥Esc), allekirjoitusohje, siirtyminen määrittelyyn (⌃⌘J), tyypin määrittelyyn ja toteutukseen, viittaukset (⌃⇧⌘F), kutsu- ja tyyppihierarkiat (⌃⇧⌘H), uudelleennimeäminen (⌃⌘E), muotoilu (⌥⇧F), semanttiset värit, laskostus ja jäsennys (⇧⌘O); tyypit ja parametrien nimet rivin sisällä; pikakorjaukset ja refaktoroinnit hehkulampun takana (⌥⌘A); projektin symbolit näppäimillä ⌥⌘O.
 
@@ -165,6 +225,7 @@ Päätteet avautuvat välilehtinä (**Tiedosto › Uusi pääte**, ⌃\`) kirjau
 - **Etsi** (⌘F, ⌘G ja ⇧⌘G, kun pääte on aktiivinen) hakee koko historiasta säännöllisillä lausekkeilla, kirjainkoon ja kokonaisten sanojen mukaan ja laskee tulokset; vierityspalkki merkitsee tulokset, kehotteet ja epäonnistuneet komennot.
 - **Valitseminen ja kopiointi.** Kaksoisosoitus valitsee URL-osoitteen, polun, tiivisteen tai IP-osoitteen kokonaan, ja ⌥-vetäminen valitsee suorakulmion. **Valitse näppäimistöllä** (⇧⌘C) siirtää valintaa Vimin näppäimillä, **Kopioi muotoiluineen** (⇧⌥⌘C) säilyttää värit ja tyylit. Ohjelma saa kopioida OSC 52:lla vain, kun sen päätteellä on näppäimistön kohdistus, ja pääte kertoo siitä; mikään ohjelma ei lue leikepöytää.
 - **Sijoittaminen.** Teksti, joka suorittaisi komennon rivinvaihdossaan tai sisältää ohjausmerkkejä, näytetään ensin valintaikkunassa, ellei ohjelma lue sitä bracketed pastena. Kuvan sijoittaminen antaa sen päätteessä toimivalle koodausagentille, joka lukee sen itse leikepöydältä, tai sijoittaa välimuistien joukkoon tallennetun kopion polun; `ssh`-yhteyden yli pääte kertoo, miksi se ei tee niin. Päätteeseen pudotetut tiedostot, kuvat mukaan lukien, saapuvat lainausmerkeissä olevina polkuina; muualta, kuten verkkosivulta, pudotettu kuva käsitellään samoin kuin sijoitettu.
+- **Kuvat.** Ohjelmat voivat näyttää kuvia Kittyn grafiikkaprotokollalla, animaatiot mukaan lukien, Sixelillä ja iTerm2:n rivinsisäisillä kuvilla.
 - **Linkit.** ⌘-osoitus avaa verkko-osoitteen selainvälilehdessä, `mailto:`-linkin Mailissa ja tiedostonimen, myös rivin ja sarakkeen kanssa, Dangon editorissa; linkit löytyvät myös ilman OSC 8:aa. Muunlaiset linkit eivät avaudu.
 - **Kehityspalvelimet.** Kun päätteessä toimiva ohjelma käynnistää kehityspalvelimen, päätteen yläpuolella oleva palkki näyttää sen osoitteen, ja **Avaa selainvälilehdessä** avaa sen siellä.
 - **Ilmoitukset ja edistyminen.** Äänimerkki ja ohjelman pyytämä ilmoitus (OSC 9 ja OSC 777) asettavat punaisen pisteen päätteen välilehteen, kun et näe sitä; kun jokin toinen app on edessä, ilmoitus menee myös macOS:lle, ja sen osoittaminen tuo päätteen takaisin. Ohjelman ilmoittama edistyminen (OSC 9;4) näkyy renkaana sen välilehdessä ja palkkina Dockin kuvakkeessa.
@@ -256,12 +317,15 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 | Avaa kansio, uusi ikkuna, sulje ikkuna | ⌘O, ⇧⌘N, ⇧⌘W |
 | Uusi tiedosto, tallenna, tallenna nimellä | ⌘N, ⌘S, ⇧⌘S |
 | Uusi välilehti, sulje välilehti, seuraava ja edellinen välilehti | ⌘T, ⌘W, ⇧⌘] ja ⇧⌘[ |
-| Avaa nopeasti, etsi projektista | ⌘P, ⇧⌘F |
-| Tiedostot, Haku, Agentit, Git, Testit, Virheenjäljitys, CI, Kontit | ⌘1–⌘8 |
+| Avaa nopeasti, komentopaletti, etsi projektista | ⌘P, ⇧⌘P, ⇧⌘F |
+| Tiedostot, Haku, Agentit, Git, Testit, Virheenjäljitys, CI, Kontit, Software Factory | ⌘1–⌘9 |
+| Seuraava ja edellinen työtila | ⌃⌘] ja ⌃⌘[ |
+| Jaa oikealle, jaa alas, suurenna ruutu, sulje ruutu | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Näytä tai kätke sivupalkki, seuraava paneeli | ⌃⌘S, ⌥⌘\` |
 | Taakse- ja eteenpäin muokattujen kohtien läpi | ⌃- ja ⌃⇧- |
 | Kommentoinnin vaihtaminen, siirry riville | ⌘/, ⌃G |
 | Seuraava esiintymä, kohdistin ylle ja alle | ⌘D, ⌃⇧↑ ja ⌃⇧↓ |
+| Laajenna ja supista valintaa | ⌃⇧⌘→ ja ⌃⇧⌘← |
 | Laskosta, avaa laskos, laskosta kaikki, avaa kaikki laskokset | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Rivitys, Tarkastus | ⌥Z, ⌥⌘I |
 | Täydennys, hover-tiedot, siirry määrittelyyn | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 ## Yksityisyys ja turvallisuus
 
 - **Ei telemetriaa,** ei analytiikkaa eikä kaatumisraportteja minnekään. Virheet menevät järjestelmälokiin (Console.app, sovelluksen nimellä).
-- **Verkkoa vain siihen, minkä itse käynnistät:** käyttämäsi agentit, kukin yhteydessä omaan palveluunsa; ACP-rekisteri sekä agenttien, kielipalvelimien, virheenjäljityssovittimien ja sanelumallien lataukset, kun pyydät niitä; CI-palvelimet, joille kirjaudut; Copilotin muokkausennusteet, jos valitsit sen; oman agentin palveluntarjoajat; verkkolitterointi, jos valitsit sen; selainvälilehdessä avaamasi sivut; sekä päivitysten etsintä, kun olet sallinut sen.
+- **Verkkoa vain siihen, minkä itse käynnistät:** käyttämäsi agentit, kukin yhteydessä omaan palveluunsa, ja lisäämiesi tilausten rajat; etätyötilojen SSH-yhteydet; Apple-tilisi yksityinen iCloud-tietokanta, kun olet yhdistänyt Macin iPhone-appiin; Software Factoryn pushien, pull- tai merge requestien ja issue-kommenttien palvelimet; ACP-rekisteri sekä agenttien, kielipalvelimien, virheenjäljityssovittimien ja sanelumallien lataukset, kun pyydät niitä; CI-palvelimet, joille kirjaudut; Copilotin muokkausennusteet, jos valitsit sen; oman agentin palveluntarjoajat; verkkolitterointi, jos valitsit sen; selainvälilehdessä avaamasi sivut; sekä päivitysten etsintä, kun olet sallinut sen.
 - **Koodi lähtee Macista** vain sinne, mihin olet valinnut sille palvelun: agentille, Copilotin ennusteisiin, AI:n kirjoittamaan commit-viestiin. Commit-viestiä varten erot lähtevät vasta, kun gitleaks ei ole löytänyt niistä salaisuuksia.
 - **Avaimet ja tokenit** pysyvät macOS:n Avainnipussa, eivät koskaan asetustiedostossa. Muiden sovellusten avaimia, kuten Lowspeakin, luetaan vain suostumuksellasi ja vain kerran.
 - **Kiinnitetyt lataukset.** Dangon asentamat agentit, kielipalvelimet ja virheenjäljityssovittimet on kiinnitetty testattuihin versioihin ja tarkistettu tarkistussummiaan vasten.
@@ -302,14 +366,16 @@ Dango seuraa kielijärjestystä kohdassa **Järjestelmäasetukset › Yleiset �
 
 | Paikka | Mitä |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (päätteiden komentohistoria); `threads/` (AI-paneelin luettelo), `agent-threads/` (oman agentin keskustelut), `layouts/` (välilehdet projekteittain), `recovery/` (tallentamattomat editorit kaatumisen jälkeen), `checkpoints/` (kansioille ilman Gitiä), `worktrees/`, `agents/` ja `tools/` (asennetut agentit, kielipalvelimet ja virheenjäljityssovittimet), `task-output/` |
-| `~/Library/Caches/<id>/` | liitetyt kuvat, komentotulkin integrointiskriptit, ACP-rekisteri; voi poistaa |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (päätteiden komentohistoria); `threads/` (AI-paneelin luettelo), `agent-threads/` (oman agentin keskustelut), `layouts/` (välilehdet projekteittain), `recovery/` (tallentamattomat editorit kaatumisen jälkeen), `checkpoints/` (kansioille ilman Gitiä), `worktrees/`, `agents/` ja `tools/` (asennetut agentit, kielipalvelimet ja virheenjäljityssovittimet), `task-output/`, `leitstand/` (Software Factoryn työtilaukset, luonnokset ja lokit), `claude-accounts/` ja `codex-accounts/` (lisätilaukset), `companion/` (iPhone-yhteys) |
+| `~/Library/Caches/<id>/` | liitetyt kuvat, komentotulkin integrointiskriptit, ACP-rekisteri; voi poistaa. `remote/` sisältää etätyötilojen kopiot, jotka Dango hakee uudelleen |
 | `~/Library/Logs/<id>/dictation/` | sanelun lokitiedostot |
 | `~/Library/Application Support/Lowspeak` ja `FluidAudio` | paikalliset sanelumallit, yhteiset Lowspeakin kanssa |
 | `~/Library/WebKit/<id>/` | selainvälilehden evästeet ja verkkosivustojen tiedot |
 | `<project>/.dango/settings.json` | projektin omat asetukset |
+| `<project>/.dango/factory.toml` | Software Factoryn määritys projektille ja sen kehotemallit kansiossa `.dango/factory/` |
 | projektin Git-repositorio | tarkistuspisteet commiteina polussa `refs/ide-checkpoints/`; tavallinen push tai fetch ei koskaan siirrä niitä |
-| Avainnippu, palvelu `<id>` | oman agentin ja sanelun API-avaimet, CI-tokenit |
+| Avainnippu, palvelu `<id>` | oman agentin, tilien ja sanelun API-avaimet, CI-tokenit |
+| yksityinen iCloud-tietokantasi, säilö `iCloud.app.dango` | mitä iPhone-appi näyttää ja sen lähettämät komennot, kun Mac on yhdistetty; yhteyden kytkeminen pois poistaa kyseisen Macin merkinnän |
 | `~/.local/bin/dango` | päätekomento, jos asensit sen |
 
 Claude säilyttää omat istuntonsa kansiossa `~/.claude/projects`; Dango lukee niitä jatkaakseen istuntoa mutta ei muuta niitä.
@@ -317,33 +383,36 @@ Claude säilyttää omat istuntonsa kansiossa `~/.claude/projects`; Dango lukee 
 ## Tunnetut rajoitukset
 
 - **Ei App Sandboxia** itse sovellukselle, koska päätteet, Git, kielipalvelimet ja agentit perisivät sen; kansioon on luotettava, ennen kuin mitään sen määrittämää ajetaan. Antigravityllä ja OpenCodella ei ole hiekkalaatikkoa, jonka Dango voisi kytkeä päälle.
+- **Etätyötiloissa** ei ole Software Factorya, omaa agenttia, worktreeitä ketjuille eikä staattisten sivujen live-esikatselua.
+- **Software Factory** toimii vain tässä Macissa, ja sen worktreet ovat sovelluksen datakansiossa.
+- **iPhone-appi** ei ole vielä App Storessa, tarvitsee hereillä olevan Macin, jossa Dango on käynnissä, eikä siinä ole widgetiä eikä näppäin kerrallaan kirjoittamista päätteeseen.
 - **Clauden käyttöluvut ja kontekstin erittely** perustuvat sen protokollan kokeellisiksi merkittyihin osiin, ja ne piilotetaan, kun niitä ei ole.
-- **Keskustelun kelaus taaksepäin** toimii vain Claudella; muilla agenteilla kelataan taaksepäin vain koodi.
+- **Keskustelun kelaus taaksepäin** toimii Claudella, Codexilla ja OpenCodella; muilla agenteilla kelataan taaksepäin vain koodi.
 - **CI-kirjautuminen selaimen kautta** on pois päältä; käytä `gh`- tai `glab`-komentoa, tokenia tai ympäristöä.
-- **Ei kuvia päätteen sisällä:** Kitty-grafiikka, Sixel- ja iTerm2-kuvat eivät näy.
 - **Gemini CLI:tä ei tarjota:** Google lopetti sen kirjautumisen henkilökohtaisella tilillä ja ohjaa käyttämään Antigravityä. Aiemmat Gemini-ketjut pysyvät luettavina.
 
 ## Kääntäminen lähdekoodista
 
 Tarvitset:
 
-- macOS 14:n tai uudemman ja Xcode Command Line Tools -paketin (`xcode-select --install`); itse Xcodea ei tarvita.
-- Rustin siinä versiossa, jonka `rust-toolchain.toml` nimeää. Homebrew’n `rust` kääntää tämän Macin suorittimelle; julkaisun universaali käännös tarvitsee rustupin ja kohteet `aarch64-apple-darwin` ja `x86_64-apple-darwin`.
+- macOS 14:n tai uudemman ja Xcode Command Line Tools -paketin (`xcode-select --install`); itse Xcodea tarvitaan vain iPhone-appiin ja komentoon `make icon`.
+- Rustin siinä versiossa, jonka `rust-toolchain.toml` nimeää. Homebrew’n `rust` kääntää tämän Macin suorittimelle; julkaisun universaali käännös ja iPhone-appi tarvitsevat rustupin, joka asentaa tiedoston nimeämät kohteet.
 - Kloonit repositorioista [splat](https://github.com/sventmueller/splat) ja [lowspeak](https://github.com/sventmueller/lowspeak) tämän viereen (`../splat`, `../lowspeak`), kukin `main`-haarassaan; työtila ottaa niistä crateja polun kautta.
 - Checkoutia repositoriosta [tapa](https://github.com/sventmueller/tapa) tämän vieressä (`../tapa`) ei tarvita; jos sellainen on, `make check` tarkistaa myös, että Tapa kääntyy yhä niillä crateilla, jotka molemmat sovellukset jakavat.
 - cmaken jokaiseen käännökseen, jossa on sanelu (`make run`, `make build`, `make release`); se kääntää whisper.cpp:n. `make check` kääntää ilman sitä.
 
 | Komento | Mitä se tekee |
 |---|---|
-| `make run` | kääntää debug-sovelluksen (`target/debug/Dango Debug.app`) ja avaa sen |
-| `make build` | kääntää julkaisusovelluksen (`target/release/Dango.app`), allekirjoitettuna paikallisella varmenteella, jonka ensimmäinen käännös luo kirjautumisavainnippuun; jättää `Cargo.toml`-tiedoston ennalleen |
+| `make run` | kääntää debug-sovelluksen (`target/debug/Dango Debug.app`) iCloudin kehitysympäristön kanssa ja avaa sen; se tarvitsee tiimin Apple Development -varmenteen, joten käytä komentoa `cargo xtask run` debug-sovellukseen ilman iCloudia |
+| `cargo xtask companion` | kääntää iPhone-appin ja käynnistää sen iPhone-simulaattorissa; `--device` asentaa sen iPhoneesi (katso [Appin asentaminen iPhoneen](#appin-asentaminen-iphoneen)), `--check` ajaa sille clippyn |
+| `make build` | kääntää julkaisusovelluksen (`target/release/Dango.app`), allekirjoitettuna paikallisella varmenteella, jonka ensimmäinen käännös luo kirjautumisavainnippuun; jättää version `Cargo.toml`-tiedostossa ennalleen |
 | `make lint` | muotoilu ja clippy; varoitukset kaatavat sen |
-| `make check` | `lint`, sitten kaikki testit; ei tarvitse avainnippua, ikkunaa eikä verkkoa |
+| `make check` | `lint`, sitten muuttuneiden cratejen ja niistä riippuvien cratejen testit (`ALL=1`: kaikki testit); ei tarvitse avainnippua, ikkunaa eikä verkkoa |
 | `make test` | `check`, sitten itsetesti `probe` ja saavutettavuustarkastus, vasemmalta oikealle ja oikealta vasemmalle, oikeassa sovelluksessa |
 | `make perf` | ajoitusbudjetit julkaisukäännöksessä; mielekäs vain muuten joutilaassa Macissa |
 | `make release` | julkaisun kuivaharjoitus kansioon `target/release-dry-run/`, allekirjoitettuna paikallisella varmenteella; ei lähetä mitään minnekään |
-| `make release-notarized` | `check`, sitten itse julkaisu kansioon `dist/`: Developer ID -allekirjoitus, notarisointi, sovelluksen omalla avaimella allekirjoitettu päivityssyöte; jättää `Cargo.toml`-tiedoston ennalleen |
-| `make deploy` | puhtaalla `main`-haaralla, CI-sinetin kanssa tai ilman: notarisoi seuraavan version, commitoi `Cargo.toml`-tiedoston, lataa julkaisun tiedostot, pushaa koodin ja versiotunnisteen sekä vihreän CI-sinetin, jos sellainen on, ja julkaisee sitten version itse |
+| `make release-notarized` | `check`, sitten nykyinen versio kansioon `dist/`: Developer ID -allekirjoitus, notarisointi, sovelluksen omalla avaimella allekirjoitettu päivityssyöte; jättää version `Cargo.toml`-tiedostossa ennalleen |
+| `make deploy` | puhtaalla `main`-haaralla, CI-sinetin kanssa tai ilman: notarisoi seuraavan version, commitoi sen `Cargo.toml`-tiedostoon ja lukitustiedostoihin, lataa julkaisun tiedostot, pushaa koodin ja versiotunnisteen sekä vihreän CI-sinetin, jos sellainen on, ja julkaisee sitten version itse |
 
 Debug- ja julkaisuversio ovat erillisiä sovelluksia omine asetuksineen ja tietoineen. Kääntäminen, testaus, itsetestit, julkaisu ja koodin noudattamat säännöt kuvataan tiedostossa [docs/development.md](../../../docs/development.md), niiden taustalla olevat päätökset tiedostossa [docs/plan.md](../../../docs/plan.md). Julkaisutiedot ovat tiedostossa [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), käännettyinä kunkin README-tiedoston viereen kansioon `assets/readme/<language>/`.
 

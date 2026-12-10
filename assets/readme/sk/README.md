@@ -4,11 +4,11 @@
 
 **Natívny editor pre macOS na prácu s kódovacími agentmi.**
 
-Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného okna pre každý priečinok: editor s jazykovými servermi a predpoveďami pri písaní, terminály, prehliadač, Git, CI, ladiaci nástroj a AI vlákna s Claude, Codex, Antigravity, OpenCode alebo s agentom zabudovaným v aplikácii. Každý agent pracuje v tej istej časovej osi, pýta sa, skôr než zmení súbory alebo spustí príkazy, a pred každým promptom zanechá kontrolný bod, takže to, čo urobil, môžete skontrolovať a pretočiť späť správu po správe. Nič, čo priečinok konfiguruje, sa nespustí, kým mu nedôverujete, a text zvonku sa k agentovi dostane označený ako nedôveryhodný. Diktujte do editora a do poľa správy; rozpoznávanie reči môže zostať na vašom Macu. Dango je napísané v Ruste na skutočných ovládacích prvkoch AppKitu, bez Electronu, hovorí 35 jazykmi a nemá žiadnu telemetriu.
+Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného okna, v ktorom je každý projekt pracovným priestorom v postrannom paneli, na tomto Macu alebo na serveri cez SSH: editor s jazykovými servermi a predpoveďami pri písaní, terminály, prehliadač, Git, CI, ladiaci nástroj a AI vlákna s Claude, Codex, Antigravity, OpenCode alebo s agentom zabudovaným v aplikácii. Software Factory premení cieľ na zákazku, ktorú agenti naplánujú, zostavia a skontrolujú, kým vy schvaľujete plán a prijímate výsledok, a aplikácia pre iPhone dohliada na vašich agentov, keď nie ste pri Macu. Každý agent pracuje v tej istej časovej osi, pýta sa, skôr než zmení súbory alebo spustí príkazy, a pred každým promptom zanechá kontrolný bod, takže to, čo urobil, môžete skontrolovať a pretočiť späť správu po správe. Nič, čo priečinok konfiguruje, sa nespustí, kým mu nedôverujete, a text zvonku sa k agentovi dostane označený ako nedôveryhodný. Diktujte do editora a do poľa správy; rozpoznávanie reči môže zostať na vašom Macu. Dango je napísané v Ruste na skutočných ovládacích prvkoch AppKitu, bez Electronu, hovorí 35 jazykmi a nemá žiadnu telemetriu.
 
 [![Stiahnuť Dango.dmg](https://img.shields.io/badge/Stiahnu%C5%A5_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Stiahnuť Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: podpísaný a notarizovaný spoločnosťou Apple, pre macOS 14 alebo novší na Apple Silicon a Intel. Odkaz bude dostupný od prvého vydania.
+**[Stiahnuť Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: podpísaný a notarizovaný spoločnosťou Apple, pre macOS 14 alebo novší na Apple Silicon a Intel.
 
 **Našli ste chybu?** [Otvorte issue](https://github.com/sventmueller/dango/issues/new) a uveďte, s ktorým agentom a pri akom type projektu sa vyskytla.
 
@@ -22,10 +22,16 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
 - [Požiadavky](#požiadavky)
 - [Inštalácia](#inštalácia)
 - [Začíname](#začíname)
+- [Pracovné priestory](#pracovné-priestory)
+  - [Vzdialené pracovné priestory](#vzdialené-pracovné-priestory)
 - [AI agenti](#ai-agenti)
   - [Časová os](#časová-os)
   - [Povolenia a režimy](#povolenia-a-režimy)
   - [Kontrolné body a worktree](#kontrolné-body-a-worktree)
+  - [Účty](#účty)
+- [Software Factory](#software-factory)
+- [Aplikácia pre iPhone](#aplikácia-pre-iphone)
+  - [Ako dostať aplikáciu do iPhonu](#ako-dostať-aplikáciu-do-iphonu)
 - [Editor](#editor)
 - [Jazykové servery](#jazykové-servery)
 - [Testy](#testy)
@@ -52,10 +58,12 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
 
 - **Všetci agenti v jednej časovej osi.** Claude cez vlastný príkaz `claude`, Codex, Antigravity a OpenCode cez Agent Client Protocol, ďalší z registra ACP a agent zabudovaný v aplikácii pre Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama a LM Studio. Odpovede, volania nástrojov, žiadosti o povolenie, plány, zoznamy úloh, subagenti a úlohy na pozadí vyzerajú rovnako, nech beží ktorýkoľvek agent.
 - **Kontrola a pretočenie späť.** Pred každým promptom si Dango uloží kontrolný bod. To, čo agent zmenil, možno skontrolovať a pretočiť späť po jednotlivých správach, a vlákno môže pracovať vo vlastnom git worktree a odovzdať svoju prácu zlúčením alebo cherry-pickom.
-- **Jedno okno pre každý priečinok.** Súbory, terminály, stránky prehliadača, AI vlákna, diffy a náhľady sú taby macOS v tomto okne. Postranný panel obsahuje Súbory, Vyhľadávanie, Agenti, Git, Testy, Ladenie, CI a Kontajnery.
-- **Skutočný editor kódu.** Zvýrazňovanie syntaxe, viac kurzorov, zbaľovanie, `.editorconfig`, jazykové servery pre 17 jazykov s dopĺňaním, prechodom na definíciu, referenciami, premenovaním, rýchlymi opravami a hierarchiami a predpovede pri písaní z GitHub Copilot alebo z lokálneho modelu.
+- **Pracovné priestory, lokálne aj vzdialené.** Každý projekt je pracovným priestorom v postrannom paneli okna; prepnete jedným kliknutím a ostatné bežia ďalej. Pracovný priestor môže byť aj na serveri: Dango sa pripojí vaším vlastným `ssh`, spúšťa tam terminály, git a agentov a na Macu uchováva kópiu iba na čítanie. Súbory, terminály, stránky prehliadača, AI vlákna, diffy a náhľady sú taby macOS a tab sa dá rozdeliť na oblasti. Postranný panel obsahuje Pracovné priestory, Súbory, Vyhľadávanie, Agenti, Software Factory, Git, Testy, Ladenie, Kontajnery a CI.
+- **Software Factory.** Zákazka je cieľ s kritériami, ktoré sa dajú overiť. Agenti v pevne určených rolách ju naplánujú, zostavia a skontrolujú vo vlastnom worktree; vy schvaľujete plán a prijímate výsledok a nič sa nezlúči bez vás.
+- **Aplikácia pre iPhone.** Vaše pracovné priestory, vlákna agentov, zákazky, git, CI, terminály a súbory v telefóne, cez váš vlastný iCloud: odpovedzte na otázku agenta, pošlite prompt, pozrite sa, čo zmenil, alebo sa s aplikáciou rozprávajte v aute. Zatiaľ nie je v App Store; pozrite [Ako dostať aplikáciu do iPhonu](#ako-dostať-aplikáciu-do-iphonu).
+- **Skutočný editor kódu.** Zvýrazňovanie syntaxe, viac kurzorov, zbaľovanie, `.editorconfig`, jazykové servery pre 21 jazykov s dopĺňaním, prechodom na definíciu, referenciami, premenovaním, rýchlymi opravami a hierarchiami a predpovede pri písaní z GitHub Copilot alebo z lokálneho modelu.
 - **Ladiaci nástroj, Git a CI priamo v aplikácii.** Body prerušenia a krokovanie pre Rust, C, C++, Swift, Go, JavaScript, TypeScript a Python; príprava jednotlivých úsekov na commit, vetvy, stashe, konflikty a graf commitov; spustenia, joby a logy z GitHub Actions a GitLab CI.
-- **Terminál aplikácie Tapa.** Bloky príkazov, ktorých výstup skopírujete, uložíte alebo odovzdáte agentovi, vstupné pole s návrhmi z vašej histórie a z projektu, hľadanie v celej histórii a hlásenia a priebeh od programov, ktoré v ňom bežia.
+- **Terminál aplikácie Tapa.** Bloky príkazov, ktorých výstup skopírujete, uložíte alebo odovzdáte agentovi, vstupné pole s návrhmi z vašej histórie a z projektu, hľadanie v celej histórii, obrázky z Kitty, Sixel a iTerm2 a hlásenia a priebeh od programov, ktoré v ňom bežia.
 - **Opatrné s vašimi priečinkami.** Priečinok, ktorému ste nedôverovali, nespustí nič: žiadne procesy gitu, jazykové servery, hooky ani agentov. Deštruktívne príkazy gitu sa nikdy nepovolia natrvalo a commity sa kontrolujú na tajné údaje.
 - **Diktovanie.** Hovorte do editora a do poľa správy, online cez OpenAI alebo Groq, alebo lokálne s Whisper a Parakeet.
 - **Natívne do poslednej kosti.** Okná, taby, ponuky a panely s nástrojmi z AppKitu, TextKit 2 pre editor, Metal pre terminál, WebKit iba v tabe prehliadača. Tmavý režim, Zvýšiť kontrast a VoiceOver fungujú ako v každej aplikácii pre Mac.
@@ -65,12 +73,14 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
 
 - macOS 14 Sonoma alebo novší, na Apple Silicon alebo Intel. Dango sa vyvíja a testuje na macOS 27.
 - Pre AI vlákna agent, ktorého chcete používať; pozrite [AI agenti](#ai-agenti).
-- Pre jazykové servery a ladiace adaptéry, ktoré Dango nainštaluje na požiadanie: Go pre gopls a `dlv`; Node.js pre servery pre TypeScript, Python, JSON, YAML, CSS, HTML a shell a pre JavaScriptový debugger; Xcode Command Line Tools pre clangd, sourcekit-lsp a `lldb-dap`. rust-analyzer sa sťahuje z jeho vydaní na GitHube.
+- Pre jazykové servery a ladiace adaptéry, ktoré Dango nainštaluje na požiadanie: Go pre gopls a `dlv`; Node.js pre servery pre TypeScript, Python, PHP, JSON, YAML, CSS, HTML a shell a pre JavaScriptový debugger; Xcode Command Line Tools pre clangd, sourcekit-lsp a `lldb-dap`. rust-analyzer sa sťahuje z jeho vydaní na GitHube.
 - Pre predpovede pri písaní predplatné GitHub Copilot (stačí bezplatné) alebo model typu fill-in-the-middle v Ollama alebo LM Studio.
+- Pre vzdialené pracovné priestory prístup cez `ssh` k serveru s Linuxom alebo macOS so `sha256sum` alebo `shasum`, `find` a `mv`; nič sa tam nemusí inštalovať.
+- Pre aplikáciu pre iPhone iPhone so systémom iOS 18 alebo novším, prihlásený do toho istého účtu Apple ako Mac, a pre hlasové ovládanie váš vlastný kľúč OpenAI.
 
 ## Inštalácia
 
-**Z obrazu disku.** Každé vydanie je obraz disku `Dango-<version>.dmg` s jednou univerzálnou aplikáciou pre Apple Silicon a Intel, podpísanou identifikátorom Developer ID a notarizovanou spoločnosťou Apple. Otvorte ho a pretiahnite Dango do priečinka Aplikácie. Homebrew Cask nainštaluje ten istý obraz. Zatiaľ nie je zverejnené žiadne vydanie.
+**Z obrazu disku.** Každé vydanie je obraz disku `Dango-<version>.dmg` s jednou univerzálnou aplikáciou pre Apple Silicon a Intel, podpísanou identifikátorom Developer ID a notarizovanou spoločnosťou Apple. Otvorte ho a pretiahnite Dango do priečinka Aplikácie. Homebrew nainštaluje ten istý obraz príkazom `brew install --cask sventmueller/tap/dango`.
 
 **Aktualizácie.** Dango z obrazu disku sa samo udržiava aktuálne cez [Sparkle](https://sparkle-project.org). Pri druhom spustení sa spýta, či môže samo vyhľadávať aktualizácie; kým nesúhlasíte, neodošle žiadnu požiadavku. **Dango › Vyhľadať aktualizácie…** ich vyhľadá hneď. Aktualizácie sú podpísané vlastným kľúčom aplikácie, ktorý Sparkle overí skôr, než čokoľvek nainštaluje. Vlastné zostavenie nemá aktualizátor.
 
@@ -81,13 +91,25 @@ Dango spája kód, agentov, ktorí ho menia, a všetko okolo nich do jedného ok
 ## Začíname
 
 1. **Otvorte priečinok** cez ⌘O alebo `dango <folder>`. Pri prvom otvorení sa Dango spýta, či mu dôverujete (pozrite [Dôvera](#dôvera)).
-2. **Postranný panel** prepína medzi časťami Súbory (⌘1), Vyhľadávanie (⌘2), Agenti (⌘3), Git (⌘4), Testy (⌘5), Ladenie (⌘6), CI (⌘7) a Kontajnery (⌘8); kliknutím pravým tlačidlom skryjete tie, ktoré nepoužívate, a ⌃⌘S postranný panel zbalí.
-3. **Každý dokument je tab** okna priečinka, vlastné taby macOS. „+“ na konci lišty tabov a ⌘T ponúkajú nový súbor, terminál, prehliadač a každého nainštalovaného agenta, aj vo vlastnom git worktree; podržanie „+“ zobrazí to isté ako ponuku.
+2. **Postranný panel** prepína medzi časťami Pracovné priestory, Súbory (⌘1), Vyhľadávanie (⌘2), Agenti (⌘3), Software Factory (⌘9), Git (⌘4), Testy (⌘5), Ladenie (⌘6), Kontajnery (⌘8) a CI (⌘7); kliknutím pravým tlačidlom skryjete tie, ktoré nepoužívate, a ⌃⌘S postranný panel zbalí.
+3. **Každý dokument je tab** okna, vlastné taby macOS. „+“ na konci lišty tabov a ⌘T ponúkajú nový súbor, terminál, prehliadač a každého nainštalovaného agenta, aj vo vlastnom git worktree; podržanie „+“ zobrazí to isté ako ponuku. **Zobraziť › Oblasti** rozdelí tab doprava (⌃⌘T) alebo nadol (⌃⌥⌘T).
 4. **Rýchlo otvoriť** cez ⌘P nájde súbory a s `#` symboly projektu; ⇧⌘F vyhľadáva a nahrádza v projekte.
 5. **Hovorte s agentom** v AI tabe. ⌘Esc presunie fokus klávesnice do jeho poľa správy a späť.
-6. **Nastavenia** cez ⌘, obsahujú taby Všeobecné, Terminál, CI, Agenti, Software Factory, Vlastný agent, Jazykový server, Diktovanie a Predpoveď.
+6. **Nastavenia** cez ⌘, obsahujú stránky Všeobecné, Terminál, CI, Agenti, Software Factory, Vlastný agent, Jazykový server, Diktovanie a Predpoveď.
 
-Na paneli s nástrojmi je späť a dopredu cez miesta, ktoré ste upravovali (⌃- a ⌃⇧-), vetva, Rýchlo otvoriť a prehľad Aktivita, ktorý zobrazuje všetko, čo beží. **Otvoriť vedľa** v kontextovej ponuke súboru zobrazí druhý dokument vedľa prvého. Po reštarte alebo páde sa každé okno vráti so svojimi tabmi a editory s neuloženým textom sa vrátia aj s ním. Obrázky, zvuk, video, písma a dokumenty Office sa otvárajú v tabe cez Quick Look, PDF cez PDFKit.
+Na paneli s nástrojmi je späť a dopredu cez miesta, ktoré ste upravovali (⌃- a ⌃⇧-), vetva, tlačidlá pre nový terminál, AI vlákno a tab prehliadača, Rozdeliť doprava a Rozdeliť nadol, vstupné pole terminálu, Rýchlo otvoriť a prehľad Aktivita, ktorý zobrazuje všetko, čo beží. Prvý tab pracovného priestoru je jeho úvodná stránka s vetvou projektu, zmenami a stavom CI a s nedávnymi reláciami, v ktorých môžete pokračovať. **Otvoriť vedľa** v kontextovej ponuke súboru zobrazí druhý dokument vedľa prvého. Po reštarte alebo páde sa každé okno vráti so svojimi tabmi a editory s neuloženým textom sa vrátia aj s ním. Obrázky, zvuk, video, písma a dokumenty Office sa otvárajú v tabe cez Quick Look, PDF cez PDFKit.
+
+## Pracovné priestory
+
+Panel Pracovné priestory v hornej časti postranného panela zobrazuje projekty okna. Kliknutím prepnete na jeden z nich, kým ostatné bežia ďalej, a bodka označí pracovný priestor, ktorého agenti pracujú alebo na vás čakajú. Riadky môžete preusporiadať ťahaním; kontextová ponuka pracovný priestor premenuje, zobrazí vo Finderi, skopíruje jeho cestu alebo ho odstráni a „+“ ponúka nedávne priečinky a **Vzdialený počítač…**. Priečinok, ktorý otvoríte, sa pridá do predného okna, **Okno › Nový pracovný priestor…** pridá ďalší a ⌃⌘] a ⌃⌘[ prepnú na nasledujúci a predchádzajúci. Okná sa pri spustení vrátia so svojimi pracovnými priestormi. **Nastavenia › Všeobecné › Pracovné priestory v postrannom paneli** túto funkciu vypne a každý priečinok opäť dostane vlastné okno.
+
+### Vzdialené pracovné priestory
+
+**Vzdialený počítač…** v paneli Pracovné priestory alebo **Súbor › Otvoriť priečinok na vzdialenom počítači…** otvorí priečinok na serveri cez SSH. Dango používa systémový `ssh` s vašou konfiguráciou a kľúčmi a na server nič neinštaluje. Riadok zobrazuje účet, priečinok a to, či spojenie trvá; jeho kontextová ponuka sa znova pripojí, odpojí alebo upraví spojenie a pracovný priestor sa po reštarte pripojí znova.
+
+- **Na serveri:** terminály, agenti, ukladanie, vytváranie, premenovanie a mazanie súborov a git so stavom, prípravou na commit, commitmi, stashmi a pushom. Ladiaci nástroj tam beží pre Go, Node.js, Python a Rust (Rust potrebuje na serveri LLDB).
+- **Na Macu:** kópia priečinka iba na čítanie, z ktorej čítajú zoznam súborov, vyhľadávanie, Rýchlo otvoriť, náhľad a jazykové servery. Zapisuje do nej iba zrkadlenie aplikácie Dango.
+- **Až keď o to požiadate:** testy, Prettier, Docker, presmerované porty, CI, kontrolné body a agenti sa na serveri spustia až po **Spustiť na serveri…**, pretože tam spúšťajú kód projektu.
 
 ## AI agenti
 
@@ -114,13 +136,51 @@ Nové vlákna začínajú v režime „Manuálne“: agent sa pýta, skôr než 
 
 Pred každým promptom si Dango uloží kontrolný bod, ako commit pod `refs/ide-checkpoints/` v repozitári projektu, alebo vo vlastnom priečinku pri projekte bez gitu; bežný push ani fetch ich nikdy neprenesie. To, čo agent zmenil, možno skontrolovať a pretočiť späť po jednotlivých správach. Vlákno môže pracovať vo vlastnom git worktree: panel Git ukáže, čo v ňom zmenilo, a prevezme prácu zlúčením alebo cherry-pickom.
 
+### Účty
+
+**Nastavenia › Agenti › Používať viac účtov** pridá na panel s nástrojmi ponuku účtov. Prepína medzi vaším vlastným prihlásením `claude` alebo `codex`, ďalšími predplatnými, z ktorých každé je prihlásené cez `claude auth login` alebo `codex login` vo vlastnom konfiguračnom priečinku, a kľúčmi API, ktoré zostávajú v kľúčenke. Ponuka zobrazuje päťhodinové a týždenné limity každého predplatného, symbol na paneli s nástrojmi zobrazuje limity aktívneho ako ukazovateľ a nové relácie a zákazky používajú účet, ktorý ste si vybrali.
+
+## Software Factory
+
+Software Factory (⌘9) vykonáva zákazky: cieľ s kritériami, ktoré sa dajú overiť, napísaný ručne alebo prevzatý z issue cez **Prevziať ako zákazku** v paneli CI. **Súbor › Nová zákazka…** otvorí koncept, ktorý prijme súbory, obrázky a text, najprv skontrolované na tajné údaje. S plánovaním plánovač napíše špecifikáciu, môže sa vás na niečo opýtať alebo rozdeliť cieľ na dve až osem čiastkových zákaziek a vy ju schválite; priamo staviteľ začne hneď. Agenti v pevne určených rolách, plánovač, staviteľ, recenzent a pomocník, pracujú vo vlastnom git worktree a kontroly projektu a recenzent prebehnú skôr, než uvidíte výsledok.
+
+Tab zákazky zobrazuje, čo práve beží, diff s prijatím a zahodením po jednotlivých úsekoch a kontrolnú správu. Výsledok prijmete vy a až potom sa zlúči; na požiadanie factory pushne vetvu, otvorí pull request alebo merge request a pridá komentár k issue, keď gitleaks nenašiel žiadne tajné údaje. Prvá zákazka v projekte nastaví factory skúšobným spustením a iba zelené zapíše `.dango/factory.toml`. **Nastavenia › Software Factory** určujú rozpočet na zákazku, koľko ich beží naraz a či pozastavené pokračujú po reštarte.
+
+## Aplikácia pre iPhone
+
+Aplikácia pre iPhone zobrazuje pracovné priestory všetkých vašich Macov s ich terminálmi, vláknami agentov a zákazkami a začína tým, čo potrebuje vás: otázkami agentov, zákazkami čakajúcimi na schválenie, neúspešnými pipelines a terminálmi. Z telefónu môžete:
+
+- **sledovať vlákno agenta,** poslať prompt, odpovedať na jeho otázky a žiadosti o povolenie, zastaviť ho alebo začať nové a pozrieť sa, čo zmenil pri každom kontrolnom bode, s diffom a pretočením späť;
+- **odpovedať z hlásenia:** keď agent čaká na povolenie, hlásenie obsahuje Povoliť a Zamietnuť;
+- **pozrieť sa na git a CI,** commitovať a pushnúť v dôveryhodnom priečinku, znova spustiť neúspešné joby alebo ich dať opraviť agentovi;
+- **čítať posledné riadky terminálu,** zastaviť bežiaci príkaz, napísať príkaz, keď shell čaká, a otvoriť nový terminál;
+- **sledovať a schvaľovať zákazky** zo Software Factory;
+- **prehliadať súbory,** čítať a upravovať textové súbory do 256 KB, vytvárať nové a zobrazovať náhľad obrázkov, PDF, zvuku, videa a dokumentov do 20 MB;
+- **rozprávať sa s aplikáciou** cez Realtime API od OpenAI s vaším vlastným kľúčom, napríklad v aute cez Bluetooth, a diktovať do poľa správy vlákna. Minúta rozhovoru stojí približne 2 až 5 centov. Commity, pushe, pretočenia späť a prijatie zákazky nie sú hlasom dostupné a povolenie sa udelí až potom, čo ho aplikácia prečítala nahlas a vy ste povedali áno.
+
+Dango nemá vlastný server: Mac a telefón si vymieňajú stav a príkazy cez súkromnú databázu iCloud vášho účtu Apple. Zapnite **Nastavenia › Všeobecné › iPhone › Pripojiť k aplikácii pre iPhone** na každom Macu, ktorý chcete vidieť; kým je to vypnuté, tento Mac do iCloudu nič nezapisuje. Agenti bežia ďalej na Macu, takže musí byť prebudený: príkaz pre Mac, ktorý spí, čaká až desať minút a aplikácia oznámi, keď Mac neodpovedá. Súbory mimo projektu a tajné údaje ako `.env` sa do telefónu nikdy nedostanú.
+
+### Ako dostať aplikáciu do iPhonu
+
+Aplikácia zatiaľ nie je v App Store. Dovtedy sa do iPhonu dostane iba zostavená zo zdrojového kódu a podpísaná vývojárskym tímom Apple, ktorý vlastní kontajner iCloud aplikácie Dango, aby mohla komunikovať s vydaným Dango:
+
+1. Pripravte Mac podľa [Zostavenie zo zdrojového kódu](#zostavenie-zo-zdrojového-kódu), s nainštalovaným Xcode a rustup, ktorý pridá ciele pre iOS uvedené v `rust-toolchain.toml`.
+2. Certifikát Apple Development tímu musí byť jedinou identitou „Apple Development“ v prihlasovacej kľúčenke.
+3. iPhone musí byť zaregistrovaný vo vývojárskom profile tímu, `assets/provisioning/companion-development.mobileprovision`; registrácia telefónu znamená nový profil v repozitári.
+4. V iPhone zapnite **Nastavenia › Súkromie a bezpečnosť › Režim vývojára**, raz ho pripojte k Macu káblom a Macu dôverujte.
+5. Spustite `cargo xtask companion --device`. Zostaví aplikáciu, podpíše ju, nainštaluje ju do prvého spárovaného iPhonu a spustí ju.
+6. V Dango na Macu zapnite **Pripojiť k aplikácii pre iPhone**; pre hlasové ovládanie zadajte svoj kľúč OpenAI v nastaveniach aplikácie, kde zostane v kľúčenke telefónu.
+
+Bez certifikátu tímu aplikácia aj tak beží v simulátore iPhonu: `cargo xtask companion --demo --show` ju spustí s ukážkovými údajmi.
+
 ## Editor
 
 - **Zvýrazňovanie syntaxe, čísla riadkov a značky zmien** oproti poslednému commitu, hľadanie a nahrádzanie, Rýchlo otvoriť (⌘P) a vyhľadávanie v projekte (⇧⌘F).
 - **Odsadenie** sa riadi súborom a `.editorconfig`: tabulátory alebo medzery, automatické odsadenie, párové zátvorky.
-- **Viac kurzorov:** ⌥-kliknutie, ⌥-ťahanie pre stĺpec, ⌃⇧↑ a ⌃⇧↓, ⌘D pre ďalší výskyt.
-- **Zbaľovanie** (⌥⌘← a ⌥⌘→, s ⇧ pre všetko), prepínanie komentárov (⌘/), prechod na riadok (⌃G), viditeľné medzery a zalamovanie riadkov (⌥Z).
-- **Súbory si zachovávajú kódovanie**, značku poradia bajtov a konce riadkov. Súbor zmenený na disku sa znova načíta, keď editor nemá neuložený text; inak lišta ponúkne rozdiely a zlúčenie.
+- **Viac kurzorov:** ⌥-kliknutie, ⌥-ťahanie pre stĺpec, ⌃⇧↑ a ⌃⇧↓, ⌘D pre ďalší výskyt. **Rozšíriť výber** (⌃⇧⌘→) a **Zúžiť výber** (⌃⇧⌘←) zväčšujú a zmenšujú výber podľa štruktúry kódu.
+- **Paleta príkazov** (⇧⌘P) nájde každý príkaz z ponúk podľa názvu.
+- **Zbaľovanie** (⌥⌘← a ⌥⌘→, s ⇧ pre všetko), prepínanie komentárov (⌘/), prechod na riadok (⌃G), viditeľné medzery a zalamovanie riadkov (⌥Z). Pre Rust, Go, TypeScript, JavaScript, Python a JSON fungujú zbaľovanie, osnova, navigačná cesta a pevné posúvanie aj bez jazykového servera.
+- **Súbory si zachovávajú kódovanie**, značku poradia bajtov a konce riadkov. Súbor zmenený na disku sa znova načíta, keď editor nemá neuložený text; inak lišta ponúkne rozdiely a zlúčenie. Súbor s veľkosťou 20 MB alebo viac, alebo s riadkom dlhším než 10 000 znakov, sa otvorí iba na čítanie s upozornením.
 - **Predpovede pri písaní.** Počas písania sa sivou farbou zobrazí návrh a kláves Tab ho prijme. Pochádza z GitHub Copilot alebo z lokálneho modelu v Ollama alebo LM Studio, podľa výberu v **Nastavenia › Predpoveď**; lokálny model ponechá váš kód na tomto Macu.
 - **Minimapa a pevné posúvanie** (ponuka Editor): úzky obraz celého súboru vedľa textu a riadky hlavičiek blokov, v ktorých leží horný riadok, pridržané nad ním.
 - **Diagnostika na konci riadka** (ponuka Zobraziť): najzávažnejšie hlásenie každého riadka po sekunde pokoja, so symbolom jeho závažnosti.
@@ -131,7 +191,7 @@ Pred každým promptom si Dango uloží kontrolný bod, ako commit pod `refs/ide
 
 ## Jazykové servery
 
-Go, Rust, TypeScript a JavaScript, Python, C, C++ a Objective-C, Swift, shellové skripty, JSON, YAML, CSS, HTML, TOML, Markdown a Lua a k tomu vaše vlastné servery z **Nastavenia › Jazykový server**. Dango nainštaluje server na požiadanie, do vlastného priečinka s nástrojmi, a použije vlastný `tsc` projektu TypeScript, keď môže slúžiť ako jazykový server.
+Go, Rust, TypeScript a JavaScript, Python, C, C++ a Objective-C, Swift, PHP, Ruby, C#, Java, shellové skripty, JSON, YAML, CSS, HTML, TOML, Markdown a Lua a k tomu vaše vlastné servery z **Nastavenia › Jazykový server**. Dango nainštaluje server na požiadanie, do vlastného priečinka s nástrojmi, a použije vlastný `tsc` projektu TypeScript, keď môže slúžiť ako jazykový server.
 
 Čo prinášajú: diagnostiku (⌘' a ⇧⌘' medzi nimi prechádzajú), informácie pri podržaní ukazovateľa (⌃⌘I), dopĺňanie (⌥Esc), pomoc so signatúrou, prechod na definíciu (⌃⌘J), na definíciu typu a implementáciu, referencie (⌃⇧⌘F), hierarchie volaní a typov (⌃⇧⌘H), premenovanie (⌃⌘E), formátovanie (⌥⇧F), sémantické farby, zbaľovanie a osnovu (⇧⌘O); typy a názvy parametrov priamo v riadku; rýchle opravy a refaktorovania za žiarovkou (⌥⌘A); symboly projektu cez ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminály sa otvárajú ako taby (**Súbor › Nový terminál**, ⌃\`) s prih
 - **Nájsť** (⌘F, ⌘G a ⇧⌘G, keď má terminál fokus) prehľadáva celú históriu, s regulárnymi výrazmi, rozlišovaním veľkosti písmen a celými slovami, a počíta výsledky; posuvník označuje výsledky, výzvy a neúspešné príkazy.
 - **Výber a kopírovanie.** Dvojité kliknutie vyberie celú adresu URL, cestu, hash alebo IP adresu a ťahanie s ⌥ vyberie obdĺžnik. **Výber klávesnicou** (⇧⌘C) posúva výber klávesmi Vimu, **Kopírovať s formátovaním** (⇧⌥⌘C) zachová farby a štýly. Program smie kopírovať cez OSC 52 iba vtedy, keď má jeho terminál fokus klávesnice, a terminál to oznámi; žiadny program nečíta schránku.
 - **Vkladanie.** Text, ktorý by na svojom zalomení riadka spustil príkaz alebo obsahuje riadiace znaky, sa najprv zobrazí v dialógovom okne, pokiaľ ho program nečíta ako bracketed paste. Vložený obrázok sa odovzdá kódovaciemu agentovi spustenému v termináli, ktorý si ho sám prečíta zo schránky, inak sa vloží cesta ku kópii uloženej vo vyrovnávacej pamäti; cez `ssh` terminál povie, prečo to nerobí. Súbory pretiahnuté na terminál vrátane obrázkov prídu ako cesty v úvodzovkách; obrázok pretiahnutý odinakiaľ, napríklad z webovej stránky, prejde rovnakou cestou ako vložený.
+- **Obrázky.** Programy môžu zobrazovať obrázky cez grafický protokol Kitty, aj s animáciami, Sixel a vložené obrázky iTerm2.
 - **Odkazy.** ⌘-kliknutie otvorí webovú adresu v tabe prehliadača, odkaz `mailto:` v Mailu a názov súboru, aj s riadkom a stĺpcom, v editore aplikácie Dango; odkazy sa nájdu aj bez OSC 8. Odkazy iných druhov sa neotvárajú.
 - **Vývojové servery.** Keď program v termináli spustí vývojový server, pruh nad terminálom uvedie jeho adresu a **Otvoriť v tabe prehliadača** ho tam otvorí.
 - **Hlásenia a priebeh.** Zvonček a hlásenie, o ktoré program požiada (OSC 9 a OSC 777), dajú na tab terminálu červenú bodku, kým ho nevidíte; keď je vpredu iná aplikácia, hlásenie ide aj do macOS a kliknutím naň sa terminál vráti. Priebeh, ktorý program hlási (OSC 9;4), sa zobrazí ako krúžok na jeho tabe a ako pruh na ikone v Docku.
@@ -256,12 +317,15 @@ Dango sa riadi poradím jazykov v **Systémové nastavenia › Všeobecné › J
 | Otvoriť priečinok, nové okno, zatvoriť okno | ⌘O, ⇧⌘N, ⇧⌘W |
 | Nový súbor, uložiť, uložiť ako | ⌘N, ⌘S, ⇧⌘S |
 | Nový tab, zatvoriť tab, ďalší a predchádzajúci tab | ⌘T, ⌘W, ⇧⌘] a ⇧⌘[ |
-| Rýchlo otvoriť, vyhľadávať v projekte | ⌘P, ⇧⌘F |
-| Súbory, Vyhľadávanie, Agenti, Git, Testy, Ladenie, CI, Kontajnery | ⌘1 až ⌘8 |
+| Rýchlo otvoriť, paleta príkazov, vyhľadávať v projekte | ⌘P, ⇧⌘P, ⇧⌘F |
+| Súbory, Vyhľadávanie, Agenti, Git, Testy, Ladenie, CI, Kontajnery, Software Factory | ⌘1 až ⌘9 |
+| Ďalší a predchádzajúci pracovný priestor | ⌃⌘] a ⌃⌘[ |
+| Rozdeliť doprava, rozdeliť nadol, maximalizovať oblasť, zatvoriť oblasť | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Zobraziť alebo skryť postranný panel, ďalší panel | ⌃⌘S, ⌥⌘\` |
 | Späť a dopredu cez upravované miesta | ⌃- a ⌃⇧- |
 | Prepnúť komentár, prejsť na riadok | ⌘/, ⌃G |
 | Ďalší výskyt, kurzor nad a pod | ⌘D, ⌃⇧↑ a ⌃⇧↓ |
+| Rozšíriť a zúžiť výber | ⌃⇧⌘→ a ⌃⇧⌘← |
 | Zbaliť, rozbaliť, zbaliť všetko, rozbaliť všetko | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Zalamovanie riadkov, inšpektor | ⌥Z, ⌥⌘I |
 | Dopĺňanie, informácie pri podržaní ukazovateľa, prechod na definíciu | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango sa riadi poradím jazykov v **Systémové nastavenia › Všeobecné › J
 ## Súkromie a bezpečnosť
 
 - **Žiadna telemetria,** žiadna analytika, žiadne hlásenia o pádoch odosielané kamkoľvek. Chyby idú do systémového logu (aplikácia Konzola, pod názvom aplikácie).
-- **Sieť iba pre to, čo spustíte:** agenti, ktorých používate, každý so svojou vlastnou službou; register ACP a sťahovanie agentov, jazykových serverov, ladiacich adaptérov a modelov na diktovanie, keď oň požiadate; hostitelia CI, do ktorých sa prihlásite; predpovede pri písaní z Copilot, ak ste si ho vybrali; poskytovatelia vlastného agenta; online prepis, ak ste si ho vybrali; stránky, ktoré otvoríte v tabe prehliadača; a kontrola aktualizácií, keď ste ju povolili.
+- **Sieť iba pre to, čo spustíte:** agenti, ktorých používate, každý so svojou vlastnou službou, a limity predplatných, ktoré ste pridali; spojenia SSH vzdialených pracovných priestorov; súkromná databáza iCloud vášho účtu Apple, keď ste Mac pripojili k aplikácii pre iPhone; hostitelia, na ktoré Software Factory pushuje, otvára pull requesty alebo merge requesty a pridáva komentáre k issues; register ACP a sťahovanie agentov, jazykových serverov, ladiacich adaptérov a modelov na diktovanie, keď oň požiadate; hostitelia CI, do ktorých sa prihlásite; predpovede pri písaní z Copilot, ak ste si ho vybrali; poskytovatelia vlastného agenta; online prepis, ak ste si ho vybrali; stránky, ktoré otvoríte v tabe prehliadača; a kontrola aktualizácií, keď ste ju povolili.
 - **Kód opúšťa Mac** iba tam, kde ste si na to vybrali službu: agent, predpovede Copilot, správa commitu napísaná pomocou AI. Diff pre správu commitu sa odošle až vtedy, keď v ňom gitleaks nenašiel žiadne tajné údaje.
 - **Kľúče a tokeny** zostávajú v kľúčenke macOS, nikdy nie v súbore s nastaveniami. Kľúče iných aplikácií, napríklad Lowspeak, sa prečítajú iba s vaším súhlasom, a iba raz.
 - **Sťahovanie pevne určených verzií.** Agenti, jazykové servery a ladiace adaptéry, ktoré Dango inštaluje, sú pevne nastavené na otestované verzie a overené podľa svojich kontrolných súčtov.
@@ -302,14 +366,16 @@ Dango sa riadi poradím jazykov v **Systémové nastavenia › Všeobecné › J
 
 | Miesto | Čo |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (história príkazov terminálov); `threads/` (zoznam panela AI), `agent-threads/` (konverzácie vlastného agenta), `layouts/` (taby pre každý projekt), `recovery/` (neuložené editory po páde), `checkpoints/` (pre priečinky bez gitu), `worktrees/`, `agents/` a `tools/` (nainštalovaní agenti, jazykové servery a ladiace adaptéry), `task-output/` |
-| `~/Library/Caches/<id>/` | vložené obrázky, skripty integrácie shellu, register ACP; možno ich vymazať |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (história príkazov terminálov); `threads/` (zoznam panela AI), `agent-threads/` (konverzácie vlastného agenta), `layouts/` (taby pre každý projekt), `recovery/` (neuložené editory po páde), `checkpoints/` (pre priečinky bez gitu), `worktrees/`, `agents/` a `tools/` (nainštalovaní agenti, jazykové servery a ladiace adaptéry), `task-output/`, `leitstand/` (zákazky, koncepty a logy Software Factory), `claude-accounts/` a `codex-accounts/` (ďalšie predplatné), `companion/` (spojenie s iPhonom) |
+| `~/Library/Caches/<id>/` | vložené obrázky, skripty integrácie shellu, register ACP; možno ich vymazať. `remote/` obsahuje kópie vzdialených pracovných priestorov, ktoré Dango znova načíta |
 | `~/Library/Logs/<id>/dictation/` | logy diktovania |
 | `~/Library/Application Support/Lowspeak` a `FluidAudio` | lokálne modely na diktovanie, zdieľané s Lowspeak |
 | `~/Library/WebKit/<id>/` | cookies a údaje webových stránok tabu prehliadača |
 | `<project>/.dango/settings.json` | vlastné nastavenia projektu |
+| `<project>/.dango/factory.toml` | nastavenie Software Factory pre projekt a jej šablóny promptov v `.dango/factory/` |
 | git repozitár projektu | kontrolné body, ako commity pod `refs/ide-checkpoints/`; bežný push ani fetch ich nikdy neprenesie |
-| kľúčenka, služba `<id>` | kľúče API vlastného agenta a diktovania, tokeny CI |
+| kľúčenka, služba `<id>` | kľúče API vlastného agenta, účtov a diktovania, tokeny CI |
+| vaša súkromná databáza iCloud, kontajner `iCloud.app.dango` | čo zobrazuje aplikácia pre iPhone a príkazy, ktoré posiela, kým je Mac pripojený; vypnutie spojenia vymaže záznam daného Macu |
 | `~/.local/bin/dango` | príkaz pre terminál, ak ste ho nainštalovali |
 
 Claude si uchováva vlastné relácie v `~/.claude/projects`; Dango ich číta, aby mohlo reláciu obnoviť, ale nemení ich.
@@ -317,33 +383,36 @@ Claude si uchováva vlastné relácie v `~/.claude/projects`; Dango ich číta, 
 ## Známe obmedzenia
 
 - **Žiadny App Sandbox** pre samotnú aplikáciu, pretože by ho zdedili terminály, git, jazykové servery a agenti; priečinku musíte dôverovať skôr, než sa spustí čokoľvek, čo konfiguruje. Antigravity a OpenCode nemajú sandbox, ktorý by Dango mohlo zapnúť.
+- **Vzdialené pracovné priestory** neponúkajú Software Factory, vlastného agenta, worktree pre vlákna ani živý náhľad statických stránok.
+- **Software Factory** beží iba na tomto Macu a jej worktree sú v priečinku s údajmi aplikácie.
+- **Aplikácia pre iPhone** zatiaľ nie je v App Store, potrebuje prebudený Mac so spusteným Dango a nemá widget ani písanie do terminálu kláves po klávese.
 - **Údaje o využití a rozpis kontextu pri Claude** sa opierajú o časti jeho protokolu označené ako experimentálne a skryjú sa, keď chýbajú.
-- **Pretočenie konverzácie späť** funguje iba pri Claude; pri ostatných agentoch sa pretočí späť iba kód.
+- **Pretočenie konverzácie späť** funguje pri Claude, Codex a OpenCode; pri ostatných agentoch sa pretočí späť iba kód.
 - **Prihlásenie do CI cez prehliadač** je vypnuté; použite `gh`, `glab`, token alebo prostredie.
-- **Žiadne obrázky v termináli:** grafika Kitty, Sixel a obrázky iTerm2 sa nezobrazujú.
 - **Gemini CLI sa neponúka:** Google ukončil prihlasovanie osobným účtom a odkazuje na Antigravity. Staršie vlákna Gemini zostávajú čitateľné.
 
 ## Zostavenie zo zdrojového kódu
 
 Potrebujete:
 
-- macOS 14 alebo novší s Xcode Command Line Tools (`xcode-select --install`); samotný Xcode nie je potrebný.
-- Rust podľa `rust-toolchain.toml`. `rust` z Homebrew zostavuje pre procesor tohto Macu; univerzálne zostavenie vydania potrebuje rustup s cieľmi `aarch64-apple-darwin` a `x86_64-apple-darwin`.
+- macOS 14 alebo novší s Xcode Command Line Tools (`xcode-select --install`); samotný Xcode je potrebný iba pre aplikáciu pre iPhone a `make icon`.
+- Rust podľa `rust-toolchain.toml`. `rust` z Homebrew zostavuje pre procesor tohto Macu; univerzálne zostavenie vydania a aplikácia pre iPhone potrebujú rustup, ktorý nainštaluje ciele uvedené v tomto súbore.
 - Kópie repozitárov [splat](https://github.com/sventmueller/splat) a [lowspeak](https://github.com/sventmueller/lowspeak) vedľa tohto (`../splat`, `../lowspeak`), každá na svojej vetve `main`; pracovný priestor z nich berie crates podľa cesty.
 - Checkout [tapa](https://github.com/sventmueller/tapa) vedľa tohto (`../tapa`) nie je potrebný; ak tam je, `make check` overí aj to, že sa Tapa stále zostaví s crates, ktoré obe aplikácie zdieľajú.
 - cmake pre každé zostavenie s diktovaním (`make run`, `make build`, `make release`), ktoré zostavuje whisper.cpp. `make check` sa zostavuje bez neho.
 
 | Príkaz | Čo robí |
 |---|---|
-| `make run` | zostaví ladiacu aplikáciu (`target/debug/Dango Debug.app`) a otvorí ju |
-| `make build` | zostaví aplikáciu na vydanie (`target/release/Dango.app`), podpísanú lokálnym certifikátom, ktorý prvé zostavenie vytvorí v prihlasovacej kľúčenke; ponechá `Cargo.toml` bez zmeny |
+| `make run` | zostaví ladiacu aplikáciu (`target/debug/Dango Debug.app`) s iCloudom vo vývojovom prostredí a otvorí ju; to potrebuje certifikát Apple Development tímu, takže pre ladiacu aplikáciu bez iCloudu použite `cargo xtask run` |
+| `cargo xtask companion` | zostaví aplikáciu pre iPhone a spustí ju v simulátore iPhonu; `--device` ju nainštaluje do vášho iPhonu (pozrite [Ako dostať aplikáciu do iPhonu](#ako-dostať-aplikáciu-do-iphonu)), `--check` na ňu spustí clippy |
+| `make build` | zostaví aplikáciu na vydanie (`target/release/Dango.app`), podpísanú lokálnym certifikátom, ktorý prvé zostavenie vytvorí v prihlasovacej kľúčenke; ponechá verziu v `Cargo.toml` bez zmeny |
 | `make lint` | formátovanie a clippy; varovania spôsobia zlyhanie |
-| `make check` | `lint`, potom všetky testy; nepotrebuje kľúčenku, okno ani sieť |
+| `make check` | `lint`, potom testy zmenených crates a tých, ktoré od nich závisia (`ALL=1`: všetky testy); nepotrebuje kľúčenku, okno ani sieť |
 | `make test` | `check`, potom samotest `probe` a audit prístupnosti, zľava doprava a sprava doľava, v skutočnej aplikácii |
 | `make perf` | časové rozpočty, v zostavení na vydanie; zmysluplné iba na inak nečinnom Macu |
 | `make release` | skúšobné vydanie do `target/release-dry-run/`, podpísané lokálnym certifikátom; nikam nič neodošle |
-| `make release-notarized` | `check`, potom samotné vydanie do `dist/`: podpis Developer ID, notarizácia, kanál aktualizácií podpísaný vlastným kľúčom aplikácie; ponechá `Cargo.toml` bez zmeny |
-| `make deploy` | na čistej vetve `main`, s pečaťou CI aj bez nej: notarizuje ďalšiu verziu, commituje `Cargo.toml`, nahrá súbory vydania, odošle kód a značku verzie, a ak existuje, aj zelenú pečať CI, a potom vydanie sám zverejní |
+| `make release-notarized` | `check`, potom aktuálnu verziu do `dist/`: podpis Developer ID, notarizácia, kanál aktualizácií podpísaný vlastným kľúčom aplikácie; ponechá verziu v `Cargo.toml` bez zmeny |
+| `make deploy` | na čistej vetve `main`, s pečaťou CI aj bez nej: notarizuje ďalšiu verziu, commitne ju v `Cargo.toml` a v lock súboroch, nahrá súbory vydania, odošle kód a značku verzie, a ak existuje, aj zelenú pečať CI, a potom vydanie sám zverejní |
 
 Ladiaca aplikácia a aplikácia na vydanie sú samostatné aplikácie s vlastnými nastaveniami a údajmi. Zostavovanie, testovanie, samotesty, vydanie a pravidlá, ktorými sa kód riadi, sú opísané v [docs/development.md](../../../docs/development.md), rozhodnutia za nimi v [docs/plan.md](../../../docs/plan.md). Poznámky k vydaniu sú v [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), preložené vedľa každého README v `assets/readme/<language>/`.
 

@@ -4,11 +4,11 @@
 
 **A natív macOS-szerkesztő a kódoló ügynökökkel való munkához.**
 
-A Dango a kódot, az azt módosító ügynököket és mindent, ami körülöttük van, mappánként egy ablakba gyűjti: szerkesztő nyelvi szerverekkel és szerkesztési előrejelzésekkel, terminálok, böngésző, Git, CI, hibakereső és AI-szálak a Claude, a Codex, az Antigravity, az OpenCode vagy egy az appba épített ügynök társaságában. Minden ügynök ugyanazon az idővonalon dolgozik, megkérdezi, mielőtt fájlokat módosít vagy parancsokat futtat, és minden prompt előtt visszaállítási pontot hagy, így üzenetenként átnézheti és visszatekerheti, amit tett. Semmi, amit egy mappa beállít, nem fut, amíg meg nem bízik benne, a kívülről érkező szöveg pedig nem megbízhatóként megjelölve jut el az ügynökhöz. Diktálhat a szerkesztőbe és az üzenetmezőbe, a beszédfelismerés pedig a Macen maradhat. A Dango Rust nyelven, valódi AppKit-vezérlőkre épül, Electron nélkül, 35 nyelven beszél, és nincs benne telemetria.
+A Dango a kódot, az azt módosító ügynököket és mindent, ami körülöttük van, egyetlen ablakba gyűjti, ahol minden projekt egy munkaterület az oldalsávban, ezen a Macen vagy SSH-n keresztül egy szerveren: szerkesztő nyelvi szerverekkel és szerkesztési előrejelzésekkel, terminálok, böngésző, Git, CI, hibakereső és AI-szálak a Claude, a Codex, az Antigravity, az OpenCode vagy egy az appba épített ügynök társaságában. A Software Factory egy célból munkarendelést készít, amelyet ügynökök terveznek meg, építenek fel és ellenőriznek, miközben Ön jóváhagyja a tervet és elfogadja az eredményt, az iPhone-app pedig szemmel tartja az ügynökeit, amikor nincs a Mac mellett. Minden ügynök ugyanazon az idővonalon dolgozik, megkérdezi, mielőtt fájlokat módosít vagy parancsokat futtat, és minden prompt előtt visszaállítási pontot hagy, így üzenetenként átnézheti és visszatekerheti, amit tett. Semmi, amit egy mappa beállít, nem fut, amíg meg nem bízik benne, a kívülről érkező szöveg pedig nem megbízhatóként megjelölve jut el az ügynökhöz. Diktálhat a szerkesztőbe és az üzenetmezőbe, a beszédfelismerés pedig a Macen maradhat. A Dango Rust nyelven, valódi AppKit-vezérlőkre épül, Electron nélkül, 35 nyelven beszél, és nincs benne telemetria.
 
 [![Dango.dmg letöltése](https://img.shields.io/badge/Dango_let%C3%B6lt%C3%A9se-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Dango.dmg letöltése](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: aláírva és az Apple által hitelesítve, macOS 14 vagy újabb rendszerhez, Apple chipes és Intel-alapú Macekre. A hivatkozás az első kiadással válik elérhetővé.
+**[Dango.dmg letöltése](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: aláírva és az Apple által hitelesítve, macOS 14 vagy újabb rendszerhez, Apple chipes és Intel-alapú Macekre.
 
 **Hibát talált?** [Nyisson egy issue-t](https://github.com/sventmueller/dango/issues/new), és írja meg, melyik ügynökkel és milyen projektben fordult elő.
 
@@ -22,10 +22,16 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 - [Követelmények](#követelmények)
 - [Telepítés](#telepítés)
 - [Első lépések](#első-lépések)
+- [Munkaterületek](#munkaterületek)
+  - [Távoli munkaterületek](#távoli-munkaterületek)
 - [AI-ügynökök](#ai-ügynökök)
   - [Az idővonal](#az-idővonal)
   - [Engedélyek és módok](#engedélyek-és-módok)
   - [Visszaállítási pontok és worktree-k](#visszaállítási-pontok-és-worktree-k)
+  - [Fiókok](#fiókok)
+- [Software Factory](#software-factory)
+- [iPhone-app](#iphone-app)
+  - [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra)
 - [Szerkesztő](#szerkesztő)
 - [Nyelvi szerverek](#nyelvi-szerverek)
 - [Tesztek](#tesztek)
@@ -52,10 +58,12 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 
 - **Minden ügynök egy idővonalon.** A Claude a saját `claude` parancsán keresztül, a Codex, az Antigravity és az OpenCode az Agent Client Protocolon keresztül, további ügynökök az ACP-jegyzékből, valamint egy az appba épített ügynök az Anthropichoz, az OpenAI-hoz, a Google Geminihez, az OpenRouterhez, az Ollamához és az LM Studióhoz. A válaszok, eszközhívások, engedélykérések, tervek, teendők, alügynökök és háttérfeladatok ugyanúgy néznek ki, bármelyik ügynök fut is.
 - **Átnézés és visszatekerés.** A Dango minden prompt előtt visszaállítási pontot ment. Amit egy ügynök módosított, az üzenetenként átnézhető és visszatekerhető, egy szál pedig dolgozhat saját Git-worktree-ben, és összefésüléssel vagy cherry-pickkel adhatja át a munkáját.
-- **Mappánként egy ablak.** A fájlok, terminálok, böngészőoldalak, AI-szálak, különbségnézetek és előnézetek ennek az ablaknak a macOS-lapjai. Az oldalsávon a Fájlok, Keresés, Ügynökök, Git, Tesztek, Hibakeresés, CI és Konténerek található.
-- **Valódi kódszerkesztő.** Szintaxisszínezés, több kurzor, összecsukás, `.editorconfig`, nyelvi szerverek 17 nyelvhez kiegészítéssel, ugrással a definícióra, hivatkozásokkal, átnevezéssel, gyorsjavításokkal és hierarchiákkal, valamint szerkesztési előrejelzések a GitHub Copilottól vagy egy helyi modelltől.
+- **Munkaterületek, helyben és távolról.** Minden projekt egy munkaterület az ablak oldalsávjában; egy kattintással vált, a többi pedig tovább fut. Egy munkaterület szerveren is lehet: a Dango a saját `ssh`-jával csatlakozik, ott futtatja a terminálokat, a Gitet és az ügynököket, a Macen pedig írásvédett másolatot tart. A fájlok, terminálok, böngészőoldalak, AI-szálak, különbségnézetek és előnézetek macOS-lapok, egy lap pedig ablaktáblákra osztható. Az oldalsávon a Munkaterületek, Fájlok, Keresés, Ügynökök, Software Factory, Git, Tesztek, Hibakeresés, Konténerek és CI található.
+- **A Software Factory.** A munkarendelés egy cél ellenőrizhető kritériumokkal. Rögzített szerepű ügynökök tervezik meg, építik fel és ellenőrzik egy saját worktree-ben; Ön jóváhagyja a tervet és elfogadja az eredményt, Ön nélkül pedig semmi sem kerül összefésülésre.
+- **Az iPhone-app.** A munkaterületei, ügynökszálai, munkarendelései, a Git, a CI, a terminálok és a fájlok a telefonon, a saját iCloudján keresztül: válaszoljon egy ügynök kérdésére, küldjön promptot, nézze meg, mit módosított, vagy beszéljen az appal az autóban. Még nincs az App Store-ban; lásd: [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra).
+- **Valódi kódszerkesztő.** Szintaxisszínezés, több kurzor, összecsukás, `.editorconfig`, nyelvi szerverek 21 nyelvhez kiegészítéssel, ugrással a definícióra, hivatkozásokkal, átnevezéssel, gyorsjavításokkal és hierarchiákkal, valamint szerkesztési előrejelzések a GitHub Copilottól vagy egy helyi modelltől.
 - **Beépített hibakereső, Git és CI.** Töréspontok és léptetés Rust, C, C++, Swift, Go, JavaScript, TypeScript és Python nyelvhez; egyes blokkok előkészítése, ágak, stashek, ütközések és commitgráf; futások, jobok és naplók a GitHub Actionsből és a GitLab CI-ból.
-- **A Tapa terminálja.** Parancsblokkok, amelyek kimenetét másolhatja, mentheti vagy átadhatja egy ügynöknek, beviteli mező az előzményeiből és a projektből származó javaslatokkal, keresés a teljes előzményben, valamint a benne futó programok értesítései és folyamatjelzése.
+- **A Tapa terminálja.** Parancsblokkok, amelyek kimenetét másolhatja, mentheti vagy átadhatja egy ügynöknek, beviteli mező az előzményeiből és a projektből származó javaslatokkal, keresés a teljes előzményben, képek a Kitty, a Sixel és az iTerm2 formátumában, valamint a benne futó programok értesítései és folyamatjelzése.
 - **Óvatos a mappáival.** Egy mappa, amelyben nem bízott meg, semmit sem indít: sem Git-folyamatokat, sem nyelvi szervereket, sem hookokat, sem ügynököket. A romboló Git-parancsok soha nem kapnak tartós engedélyt, a commitokat pedig titkos adatok után kutatva ellenőrzi az app.
 - **Diktálás.** Beszéljen a szerkesztőbe és az üzenetmezőbe, online az OpenAI vagy a Groq segítségével, vagy helyben a Whisperrel és a Parakeettel.
 - **Natív a velejéig.** AppKit-ablakok, -lapok, -menük és -eszközsorok, TextKit 2 a szerkesztőhöz, Metal a terminálhoz, WebKit csak a böngészőlapon. A sötét mód, a Kontraszt növelése és a VoiceOver úgy működik, mint minden Mac-appban.
@@ -65,12 +73,14 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 
 - macOS 14 Sonoma vagy újabb, Apple chippel vagy Intel processzorral. A Dango fejlesztése és tesztelése macOS 27 alatt történik.
 - Az AI-szálakhoz a használni kívánt ügynök; lásd: [AI-ügynökök](#ai-ügynökök).
-- A nyelvi szerverekhez és hibakereső adapterekhez, amelyeket a Dango kérésre telepít: Go a gopls és a `dlv` számára; Node.js a TypeScript-, Python-, JSON-, YAML-, CSS-, HTML- és shellszerverekhez, valamint a JavaScript-hibakeresőhöz; az Xcode Command Line Tools a clangd, a sourcekit-lsp és az `lldb-dap` számára. A rust-analyzer a GitHubon közzétett kiadásaiból töltődik le.
+- A nyelvi szerverekhez és hibakereső adapterekhez, amelyeket a Dango kérésre telepít: Go a gopls és a `dlv` számára; Node.js a TypeScript-, Python-, PHP-, JSON-, YAML-, CSS-, HTML- és shellszerverekhez, valamint a JavaScript-hibakeresőhöz; az Xcode Command Line Tools a clangd, a sourcekit-lsp és az `lldb-dap` számára. A rust-analyzer a GitHubon közzétett kiadásaiból töltődik le.
 - A szerkesztési előrejelzésekhez GitHub Copilot-előfizetés (az ingyenes is megfelel), vagy egy fill-in-the-middle modell az Ollamában vagy az LM Studióban.
+- A távoli munkaterületekhez `ssh`-hozzáférés egy Linux vagy macOS rendszerű szerverhez, amelyen van `sha256sum` vagy `shasum`, `find` és `mv`; ott semmit sem kell telepíteni.
+- Az iPhone-apphoz egy iOS 18 vagy újabb rendszerű iPhone, amely ugyanabba az Apple-fiókba van bejelentkezve, mint a Mac, a hangvezérléshez pedig saját OpenAI-kulcs.
 
 ## Telepítés
 
-**A lemezképről.** Minden kiadás egy lemezkép, `Dango-<version>.dmg`, egyetlen univerzális appal Apple chipes és Intel-alapú Macekhez, Developer ID-val aláírva és az Apple által hitelesítve. Nyissa meg, és húzza a Dangót az Alkalmazások mappára. Egy Homebrew Cask ugyanezt a lemezképet telepíti. Még nem jelent meg kiadás.
+**A lemezképről.** Minden kiadás egy lemezkép, `Dango-<version>.dmg`, egyetlen univerzális appal Apple chipes és Intel-alapú Macekhez, Developer ID-val aláírva és az Apple által hitelesítve. Nyissa meg, és húzza a Dangót az Alkalmazások mappára. A Homebrew ugyanezt a lemezképet telepíti a `brew install --cask sventmueller/tap/dango` paranccsal.
 
 **Frissítések.** A lemezképről telepített Dango a [Sparkle](https://sparkle-project.org) segítségével tartja magát naprakészen. A második indításkor megkérdezi, hogy önállóan kereshet-e frissítéseket; amíg bele nem egyezik, nem küld kérést. A **Dango › Frissítések keresése…** azonnal ellenőriz. A frissítéseket az app saját kulcsa írja alá, amelyet a Sparkle ellenőriz, mielőtt bármit telepítene. A saját fordítású példánynak nincs frissítője.
 
@@ -81,13 +91,25 @@ A Dango a kódot, az azt módosító ügynököket és mindent, ami körülött�
 ## Első lépések
 
 1. **Nyisson meg egy mappát** a ⌘O billentyűkkel vagy a `dango <folder>` paranccsal. Első alkalommal a Dango megkérdezi, megbízik-e benne (lásd: [Bizalom](#bizalom)).
-2. **Az oldalsáv** a Fájlok (⌘1), Keresés (⌘2), Ügynökök (⌘3), Git (⌘4), Tesztek (⌘5), Hibakeresés (⌘6), CI (⌘7) és Konténerek (⌘8) nézetek között vált; jobb kattintással elrejtheti a nem használt nézeteket, a ⌃⌘S pedig összecsukja az oldalsávot.
-3. **Minden dokumentum egy lap** a mappa ablakában, a macOS saját lapjai közül. A lapsor végén lévő „+” és a ⌘T új fájlt, terminált, a böngészőt és minden telepített ügynököt felkínál, saját Git-worktree-ben is; a „+” lenyomva tartása ugyanezt menüként jeleníti meg.
+2. **Az oldalsáv** a Munkaterületek, Fájlok (⌘1), Keresés (⌘2), Ügynökök (⌘3), Software Factory (⌘9), Git (⌘4), Tesztek (⌘5), Hibakeresés (⌘6), Konténerek (⌘8) és CI (⌘7) nézetek között vált; jobb kattintással elrejtheti a nem használt nézeteket, a ⌃⌘S pedig összecsukja az oldalsávot.
+3. **Minden dokumentum egy lap** az ablakban, a macOS saját lapjai közül. A lapsor végén lévő „+” és a ⌘T új fájlt, terminált, a böngészőt és minden telepített ügynököt felkínál, saját Git-worktree-ben is; a „+” lenyomva tartása ugyanezt menüként jeleníti meg. A **Nézet › Ablaktáblák** jobbra (⌃⌘T) vagy lefelé (⌃⌥⌘T) osztja fel a lapot.
 4. **A Gyors megnyitás** a ⌘P billentyűkkel fájlokat talál, `#` jellel pedig a projekt szimbólumait; a ⇧⌘F keres és cserél a projektben.
 5. **Beszéljen egy ügynökkel** egy AI-lapon. A ⌘Esc a billentyűzetfókuszt az üzenetmezőjébe viszi, majd vissza.
-6. **A Beállítások** a ⌘, billentyűkkel nyílik meg, lapjai: Általános, Terminál, CI, Ügynökök, Software Factory, Beépített ügynök, Nyelvi szerver, Diktálás és Előrejelzés.
+6. **A Beállítások** a ⌘, billentyűkkel nyílik meg, oldalai: Általános, Terminál, CI, Ügynökök, Software Factory, Beépített ügynök, Nyelvi szerver, Diktálás és Előrejelzés.
 
-Az eszközsoron található a vissza és előre lépés a szerkesztett helyek között (⌃- és ⌃⇧-), az ág, a Gyors megnyitás és a Tevékenység áttekintése, amely mindent felsorol, ami fut. Egy fájl helyi menüjében a **Megnyitás mellette** egy második dokumentumot jelenít meg az első mellett. Újraindítás vagy összeomlás után minden ablak visszatér a lapjaival, a nem mentett szöveget tartalmazó szerkesztők pedig ezzel a szöveggel. A képek, hang- és videofájlok, betűtípusok és Office-dokumentumok a Quick Look segítségével nyílnak meg lapon, a PDF-ek a PDFKit segítségével.
+Az eszközsoron található a vissza és előre lépés a szerkesztett helyek között (⌃- és ⌃⇧-), az ág, gombok új terminálhoz, AI-szálhoz és böngészőlaphoz, a Felosztás jobbra és a Felosztás lefelé, a terminál beviteli mezője, a Gyors megnyitás és a Tevékenység áttekintése, amely mindent felsorol, ami fut. Egy munkaterület első lapja a kezdőlapja, a projekt ágával, módosításaival és CI-állapotával, valamint a folytatható legutóbbi munkamenetekkel. Egy fájl helyi menüjében a **Megnyitás mellette** egy második dokumentumot jelenít meg az első mellett. Újraindítás vagy összeomlás után minden ablak visszatér a lapjaival, a nem mentett szöveget tartalmazó szerkesztők pedig ezzel a szöveggel. A képek, hang- és videofájlok, betűtípusok és Office-dokumentumok a Quick Look segítségével nyílnak meg lapon, a PDF-ek a PDFKit segítségével.
+
+## Munkaterületek
+
+Az oldalsáv tetején lévő Munkaterületek panel egy ablak projektjeit sorolja fel. Egy kattintás átvált az egyikre, miközben a többi tovább fut, egy pont pedig jelzi azt a munkaterületet, amelynek ügynökei dolgoznak vagy Önre várnak. A sorokat húzással rendezheti át; a helyi menü átnevezi, megmutatja, kimásolja az útvonalát vagy eltávolítja a munkaterületet, a „+” pedig a legutóbbi mappákat és a **Távoli számítógép…** elemet kínálja. A megnyitott mappa az elöl lévő ablakhoz csatlakozik, az **Ablak › Új munkaterület…** újat ad hozzá, a ⌃⌘] és a ⌃⌘[ pedig a következőre és az előzőre vált. Indításkor az ablakok a munkaterületeikkel együtt térnek vissza. A **Beállítások › Általános › Munkaterületek az oldalsávban** ezt kikapcsolja, és minden mappa ismét saját ablakot kap.
+
+### Távoli munkaterületek
+
+A Munkaterületek panel **Távoli számítógép…** eleme vagy a **Fájl › Mappa megnyitása távoli számítógépen…** SSH-n keresztül nyit meg egy mappát egy szerveren. A Dango a rendszer `ssh` parancsát használja az Ön konfigurációjával és kulcsaival, és semmit sem telepít a szerverre. A sor mutatja a fiókot, a mappát és azt, hogy áll-e a kapcsolat; a helyi menüje újracsatlakozik, leválaszt vagy szerkeszti a kapcsolatot, a munkaterület pedig újraindítás után újracsatlakozik.
+
+- **A szerveren:** terminálok, ügynökök, fájlok mentése, létrehozása, átnevezése és törlése, valamint a Git állapottal, előkészítéssel, commitokkal, stashekkel és pushsal. A hibakereső ott fut Go, Node.js, Python és Rust esetén (a Rusthoz LLDB kell a szerveren).
+- **A Macen:** a mappa írásvédett másolata, amelyet a fájllista, a keresés, a Gyors megnyitás, az előnézet és a nyelvi szerverek olvasnak. Csak a Dango tükrözése ír bele.
+- **Ha kéri:** a tesztek, a Prettier, a Docker, a továbbított portok, a CI, a visszaállítási pontok és az ügynökök csak a **Futtatás a szerveren…** után indulnak el a szerveren, mivel ott a projekt kódját futtatják.
 
 ## AI-ügynökök
 
@@ -114,13 +136,51 @@ Az új szálak „Kézi” módban indulnak: az ügynök megkérdezi, mielőtt f
 
 A Dango minden prompt előtt visszaállítási pontot ment, commitként a `refs/ide-checkpoints/` alatt a projekt tárolójában, vagy Git nélküli projektnél egy saját mappában; egy szokásos push vagy fetch soha nem viszi magával őket. Amit egy ügynök módosított, az üzenetenként átnézhető és visszatekerhető. Egy szál dolgozhat saját Git-worktree-ben: a Git-panel megmutatja, mit módosított, és összefésüléssel vagy cherry-pickkel átveszi a munkát.
 
+### Fiókok
+
+A **Beállítások › Ügynökök › Több fiók használata** fiókmenüt ad az eszközsorhoz. Ez vált a saját `claude`- vagy `codex`-bejelentkezése, a további előfizetések – mindegyik a `claude auth login` vagy a `codex login` paranccsal bejelentkezve egy saját konfigurációs mappában – és az API-kulcsok között, amelyek a kulcskarikában maradnak. A menü mutatja minden előfizetés ötórás és heti korlátját, az eszközsor szimbóluma mérőként mutatja az aktívét, az új munkamenetek és munkarendelések pedig a választott fiókot használják.
+
+## Software Factory
+
+A Software Factory (⌘9) munkarendeléseket hajt végre: egy célt ellenőrizhető kritériumokkal, kézzel megírva vagy egy issue-ból átvéve a CI-panel **Átvétel munkarendelésként** parancsával. A **Fájl › Új munkarendelés…** piszkozatot nyit, amely fájlokat, képeket és szöveget fogad, előbb titkok szempontjából ellenőrizve. Tervezéssel egy tervező megírja a specifikációt, kérdéseket tehet fel Önnek, vagy a célt két–nyolc alrendelésre bonthatja, Ön pedig jóváhagyja; közvetlenül az építő azonnal elkezdi. A rögzített szerepű ügynökök – tervező, építő, ellenőr és segítő – saját Git-worktree-ben dolgoznak, és a projekt ellenőrzései és az ellenőr lefutnak, mielőtt Ön látná az eredményt.
+
+A munkarendelés lapja mutatja, mi fut éppen, a különbségeket blokkonkénti elfogadással és elvetéssel, valamint a tesztjelentést. Az eredményt Ön fogadja el, és csak ezután kerül összefésülésre; kérésre a gyár pusholja az ágat, pull vagy merge requestet nyit, és megjegyzést fűz az issue-hoz, miután a gitleaks nem talált titkot. Egy projekt első munkarendelése próbafuttatással állítja be a gyárat, és csak a sikeres írja meg a `.dango/factory.toml` fájlt. A **Beállítások › Software Factory** megadja a munkarendelésenkénti keretet, azt, hogy egyszerre hány fut, és hogy a szüneteltetettek folytatódnak-e újraindítás után.
+
+## iPhone-app
+
+Az iPhone-app az összes Macje munkaterületeit mutatja a termináljaikkal, ügynökszálaikkal és munkarendeléseikkel, és azzal kezd, ami Önre vár: ügynökök kérdései, egy kapunál várakozó munkarendelések, sikertelen pipeline-ok és terminálok. A telefonról:
+
+- **követheti az ügynökszálat,** promptot küldhet, válaszolhat a kérdéseire és engedélykéréseire, leállíthatja vagy újat indíthat, és visszaállítási pontonként megnézheti, mit módosított, különbségnézettel és visszatekeréssel;
+- **válaszolhat egy értesítésből:** ha egy ügynök engedélyre vár, az értesítésen ott az Engedélyezés és az Elutasítás;
+- **megnézheti a Gitet és a CI-t,** commitolhat és pusholhat egy megbízható mappában, újrafuttathatja a sikertelen jobokat, vagy kijavíttathatja őket egy ügynökkel;
+- **elolvashatja egy terminál utolsó sorait,** leállíthatja a futó parancsot, beírhat egy parancsot, amikor a shell vár, és új terminált nyithat;
+- **követheti és jóváhagyhatja a Software Factory munkarendeléseit;**
+- **böngészhet a fájlok között,** 256 KB-ig olvashat és szerkeszthet szövegfájlokat, újakat hozhat létre, és 20 MB-ig megtekintheti a képek, PDF-ek, hang- és videofájlok és dokumentumok előnézetét;
+- **beszélhet az appal** az OpenAI Realtime API-ján keresztül a saját kulcsával, például az autóban Bluetooth-on, és diktálhat egy szál üzenetmezőjébe. Egy perc beszélgetés nagyjából 2–5 centbe kerül. Commit, push, visszatekerés és munkarendelés elfogadása hanggal nem érhető el, engedélyt pedig csak akkor ad, miután az app felolvasta, és Ön igent mondott.
+
+A Dangónak nincs saját szervere: a Mac és a telefon az Apple-fiókja privát iCloud-adatbázisán keresztül cseréli az állapotot és a parancsokat. Kapcsolja be a **Beállítások › Általános › iPhone › Kapcsolódás az iPhone-apphoz** beállítást minden Macen, amelyet látni szeretne; amíg ki van kapcsolva, az a Mac semmit sem ír az iCloudba. Az ügynökök a Macen futnak tovább, ezért annak ébren kell lennie: egy alvó Macnek szóló parancs legfeljebb tíz percig vár, és az app jelzi, ha egy Mac nem válaszol. A projekten kívüli fájlok és az olyan titkok, mint a `.env`, soha nem kerülnek a telefonra.
+
+### Az app telepítése az iPhone-ra
+
+Az app még nincs az App Store-ban. Addig csak forráskódból fordítva jut el egy iPhone-ra, a Dango iCloud-tárolóját birtokló Apple-fejlesztői csapat aláírásával, hogy kommunikálni tudjon a kiadott Dangóval:
+
+1. Készítse elő a Macet a [Fordítás forráskódból](#fordítás-forráskódból) szerint, telepített Xcode-dal és rustuppal, amely hozzáadja a `rust-toolchain.toml` által megnevezett iOS-célokat.
+2. A csapat Apple Development tanúsítványának kell lennie az egyetlen „Apple Development” identitásnak a bejelentkezési kulcskarikában.
+3. Az iPhone-nak regisztrálva kell lennie a csapat fejlesztői profiljában, `assets/provisioning/companion-development.mobileprovision`; egy telefon regisztrálása új profilt jelent a tárolóban.
+4. Az iPhone-on kapcsolja be a **Beállítások › Adatvédelem és biztonság › Fejlesztői mód** beállítást, egyszer csatlakoztassa kábellel a Machez, és bízzon meg a Macben.
+5. Futtassa a `cargo xtask companion --device` parancsot. Ez lefordítja, aláírja és telepíti az appot az első párosított iPhone-ra, majd elindítja.
+6. A Macen a Dangóban kapcsolja be a **Kapcsolódás az iPhone-apphoz** beállítást; a hangvezérléshez adja meg az OpenAI-kulcsát az app beállításaiban, ahol az a telefon kulcskarikájában marad.
+
+A csapat tanúsítványa nélkül az app az iPhone-szimulátorban így is fut: a `cargo xtask companion --demo --show` mintaadatokkal indítja el.
+
 ## Szerkesztő
 
 - **Szintaxisszínezés, sorszámok és változásjelek** az utolsó commithoz képest, keresés és csere, Gyors megnyitás (⌘P) és keresés a projektben (⇧⌘F).
 - **A behúzás** a fájlt és a `.editorconfig` beállításait követi: tabulátorok vagy szóközök, automatikus behúzás, zárójelpárok.
-- **Több kurzor:** ⌥-kattintás, ⌥-húzás oszlophoz, ⌃⇧↑ és ⌃⇧↓, ⌘D a következő előforduláshoz.
-- **Összecsukás** (⌥⌘← és ⌥⌘→, ⇧ billentyűvel mindenre), megjegyzés be- és kikapcsolása (⌘/), ugrás sorra (⌃G), látható szóközök és sortördelés (⌥Z).
-- **A fájlok megőrzik a kódolásukat**, a bájtsorrend-jelzőjüket és a sorvégeiket. A lemezen módosult fájl újratöltődik, ha a szerkesztőben nincs mentetlen szöveg; ellenkező esetben egy sáv felkínálja a különbségeket és az összefésülést.
+- **Több kurzor:** ⌥-kattintás, ⌥-húzás oszlophoz, ⌃⇧↑ és ⌃⇧↓, ⌘D a következő előforduláshoz. A **Kijelölés bővítése** (⌃⇧⌘→) és a **Kijelölés szűkítése** (⌃⇧⌘←) a kód szerkezete mentén bővíti és szűkíti a kijelölést.
+- **Parancspaletta** (⇧⌘P): név szerint megtalálja a menük bármely parancsát.
+- **Összecsukás** (⌥⌘← és ⌥⌘→, ⇧ billentyűvel mindenre), megjegyzés be- és kikapcsolása (⌘/), ugrás sorra (⌃G), látható szóközök és sortördelés (⌥Z). Rust, Go, TypeScript, JavaScript, Python és JSON esetén az összecsukás, a vázlat, a navigációs útvonal és a Sticky Scroll nyelvi szerver nélkül is működik.
+- **A fájlok megőrzik a kódolásukat**, a bájtsorrend-jelzőjüket és a sorvégeiket. A lemezen módosult fájl újratöltődik, ha a szerkesztőben nincs mentetlen szöveg; ellenkező esetben egy sáv felkínálja a különbségeket és az összefésülést. A 20 MB-os vagy nagyobb, illetve 10 000 karakternél hosszabb sort tartalmazó fájl írásvédetten, egy figyelmeztetéssel nyílik meg.
 - **Szerkesztési előrejelzések.** Gépelés közben szürkén megjelenik egy javaslat, a Tab pedig elfogadja. A GitHub Copilottól vagy egy helyi modelltől érkezik az Ollamában vagy az LM Studióban, aszerint, hogy mit választ a **Beállítások › Előrejelzés** lapon; helyi modellel a kód ezen a Macen marad.
 - **Minitérkép és rögzített görgetés** (Szerkesztő menü): a teljes fájl keskeny képe a szöveg mellett, és azoknak a blokkoknak a fejsorai, amelyekben a legfelső sor áll, fölötte rögzítve.
 - **Diagnosztika a sor végén** (Nézet menü): minden sor legsúlyosabb üzenete egy másodpercnyi nyugalom után, a súlyosságát jelző szimbólummal.
@@ -131,7 +191,7 @@ A Dango minden prompt előtt visszaállítási pontot ment, commitként a `refs/
 
 ## Nyelvi szerverek
 
-Go, Rust, TypeScript és JavaScript, Python, C, C++ és Objective-C, Swift, shellszkriptek, JSON, YAML, CSS, HTML, TOML, Markdown és Lua, valamint saját szerverek a **Beállítások › Nyelvi szerver** lapról. A Dango kérésre telepít egy szervert, a saját eszközmappájába, és egy TypeScript-projekt saját `tsc` fordítóját használja, ha az nyelvi szerverként működni tud.
+Go, Rust, TypeScript és JavaScript, Python, C, C++ és Objective-C, Swift, PHP, Ruby, C#, Java, shellszkriptek, JSON, YAML, CSS, HTML, TOML, Markdown és Lua, valamint saját szerverek a **Beállítások › Nyelvi szerver** lapról. A Dango kérésre telepít egy szervert, a saját eszközmappájába, és egy TypeScript-projekt saját `tsc` fordítóját használja, ha az nyelvi szerverként működni tud.
 
 Amit nyújtanak: diagnosztika (a ⌘' és a ⇧⌘' lép közöttük), információ rámutatáskor (⌃⌘I), kiegészítés (⌥Esc), aláírássúgó, ugrás definícióra (⌃⌘J), típusdefinícióra és implementációra, hivatkozások (⌃⇧⌘F), hívási és típushierarchia (⌃⇧⌘H), átnevezés (⌃⌘E), formázás (⌥⇧F), szemantikus színek, összecsukás és vázlat (⇧⌘O); típusok és paraméternevek a soron belül; gyorsjavítások és refaktorálások egy villanykörte mögött (⌥⌘A); a projekt szimbólumai a ⌥⌘O billentyűkkel.
 
@@ -165,6 +225,7 @@ A terminálok lapokon nyílnak meg (**Fájl › Új terminál**, ⌃\`), a bejel
 - **A Keresés** (⌘F, ⌘G és ⇧⌘G, amikor egy terminálon van a fókusz) a teljes előzményben keres, reguláris kifejezésekkel, kis- és nagybetűk szerint és egész szavakra, és megszámolja a találatokat; a görgetősáv jelöli a találatokat, a promptokat és a sikertelen parancsokat.
 - **Kijelölés és másolás.** A dupla kattintás egy URL-t, útvonalat, hasht vagy IP-címet egészében jelöl ki, az ⌥-húzás pedig téglalapot jelöl ki. A **Kijelölés billentyűzettel** (⇧⌘C) a Vim billentyűivel mozgatja a kijelölést, a **Másolás formázással** (⇧⌥⌘C) megtartja a színeket és a stílusokat. Egy program OSC 52-vel csak akkor másolhat, ha a termináljáé a billentyűzetfókusz, és a terminál ezt jelzi; egyetlen program sem olvassa a vágólapot.
 - **Beillesztés.** Az a szöveg, amely a sortörésénél parancsot futtatna, vagy vezérlőkaraktereket tartalmaz, először egy párbeszédablakban jelenik meg, hacsak a program nem bracketed paste-ként olvassa. A beillesztett kép a terminálban futó kódoló ügynökhöz kerül, amely maga olvassa ki a vágólapról, különben a gyorsítótárak közé mentett másolat útvonala illesztődik be; `ssh`-n keresztül a terminál megmondja, miért nem teszi ezt. A terminálra húzott fájlok, a képeket is beleértve, idézőjeles útvonalként érkeznek; a máshonnan, például weboldalról behúzott kép ugyanazt az utat járja, mint egy beillesztett.
+- **Képek.** A programok képeket jeleníthetnek meg a Kitty grafikus protokollal, animációkkal együtt, a Sixellel és az iTerm2 beágyazott képeivel.
 - **Hivatkozások.** A ⌘-kattintás a webcímet a böngészőlapon, a `mailto:` hivatkozást a Mailben, a fájlnevet pedig, sorral és oszloppal együtt is, a Dango szerkesztőjében nyitja meg; a hivatkozásokat OSC 8 nélkül is felismeri. Más fajta hivatkozások nem nyílnak meg.
 - **Fejlesztői szerverek.** Ha a terminálban egy program fejlesztői szervert indít, a terminál fölötti sáv megnevezi a címét, és a **Megnyitás böngészőlapon** ott nyitja meg.
 - **Értesítések és folyamatjelzés.** A csengő és az az értesítés, amelyet egy program kér (OSC 9 és OSC 777), a piros pontot a terminál lapjára teszi, amíg Ön nem látja; ha egy másik app van elöl, az értesítés a macOS-hez is eljut, és rákattintva visszahozza a terminált. A program által jelentett folyamat (OSC 9;4) gyűrűként jelenik meg a lapján és sávként a Dock-ikonon.
@@ -256,12 +317,15 @@ A Dango a **Rendszerbeállítások › Általános › Nyelv és régió** nyelv
 | Mappa megnyitása, új ablak, ablak bezárása | ⌘O, ⇧⌘N, ⇧⌘W |
 | Új fájl, mentés, mentés másként | ⌘N, ⌘S, ⇧⌘S |
 | Új lap, lap bezárása, következő és előző lap | ⌘T, ⌘W, ⇧⌘] és ⇧⌘[ |
-| Gyors megnyitás, keresés a projektben | ⌘P, ⇧⌘F |
-| Fájlok, Keresés, Ügynökök, Git, Tesztek, Hibakeresés, CI, Konténerek | ⌘1–⌘8 |
+| Gyors megnyitás, parancspaletta, keresés a projektben | ⌘P, ⇧⌘P, ⇧⌘F |
+| Fájlok, Keresés, Ügynökök, Git, Tesztek, Hibakeresés, CI, Konténerek, Software Factory | ⌘1–⌘9 |
+| Következő és előző munkaterület | ⌃⌘] és ⌃⌘[ |
+| Felosztás jobbra, felosztás lefelé, ablaktábla maximalizálása, ablaktábla bezárása | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Oldalsáv megjelenítése vagy elrejtése, következő panel | ⌃⌘S, ⌥⌘\` |
 | Vissza és előre a szerkesztett helyek között | ⌃- és ⌃⇧- |
 | Megjegyzés be/ki, ugrás sorra | ⌘/, ⌃G |
 | Következő előfordulás, kurzor felette és alatta | ⌘D, ⌃⇧↑ és ⌃⇧↓ |
+| Kijelölés bővítése és szűkítése | ⌃⇧⌘→ és ⌃⇧⌘← |
 | Összecsukás, kibontás, összes összecsukása, összes kibontása | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Sortördelés, inspektor | ⌥Z, ⌥⌘I |
 | Kiegészítés, információ rámutatáskor, ugrás definícióra | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Az app adatmappájában lévő `keybindings.json` (lásd: [Hol tárolódnak az a
 ## Adatvédelem és biztonság
 
 - **Nincs telemetria,** nincs analitika, és sehová nem megy összeomlási jelentés. A hibák a rendszernaplóba kerülnek (Konzol app, az app nevénél).
-- **Hálózat csak ahhoz, amit Ön indít el:** a használt ügynökök, mindegyik a saját szolgáltatásával; az ACP-jegyzék, valamint az ügynökök, nyelvi szerverek, hibakereső adapterek és diktálási modellek letöltése, amikor kéri őket; azok a CI-hosztok, amelyekre bejelentkezik; a Copilot szerkesztési előrejelzései, ha azt választotta; a beépített ügynök szolgáltatói; az online átiratkészítés, ha azt választotta; a böngészőlapon megnyitott oldalak; és a frissítések keresése, miután engedélyezte.
+- **Hálózat csak ahhoz, amit Ön indít el:** a használt ügynökök, mindegyik a saját szolgáltatásával, és a hozzáadott előfizetések korlátai; a távoli munkaterületek SSH-kapcsolatai; az Apple-fiókja privát iCloud-adatbázisa, miután egy Macet összekapcsolt az iPhone-appal; a Software Factory pushainak, pull vagy merge requestjeinek és issue-megjegyzéseinek hosztjai; az ACP-jegyzék, valamint az ügynökök, nyelvi szerverek, hibakereső adapterek és diktálási modellek letöltése, amikor kéri őket; azok a CI-hosztok, amelyekre bejelentkezik; a Copilot szerkesztési előrejelzései, ha azt választotta; a beépített ügynök szolgáltatói; az online átiratkészítés, ha azt választotta; a böngészőlapon megnyitott oldalak; és a frissítések keresése, miután engedélyezte.
 - **Kód csak ott hagyja el a Macet,** ahol ehhez szolgáltatást választott: egy ügynök, a Copilot előrejelzései, egy AI által írt commitüzenet. A commitüzenethez szükséges különbségek csak akkor mennek ki, ha a gitleaks nem talált bennük titkos adatot.
 - **A kulcsok és tokenek** a macOS kulcskarikájában maradnak, soha nem egy beállításfájlban. Más appok kulcsait, például a Lowspeakéit, csak az Ön beleegyezésével olvassa be, és csak egyszer.
 - **Rögzített letöltések.** A Dango által telepített ügynökök, nyelvi szerverek és hibakereső adapterek tesztelt verziókhoz vannak rögzítve, és az ellenőrzőösszegük alapján vannak ellenőrizve.
@@ -302,14 +366,16 @@ Az `<id>` a csomagazonosító: `local.agentide` a kiadáshoz (`local.agentide.de
 
 | Hely | Mi |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (a terminálok parancselőzményei); `threads/` (az AI-panel listája), `agent-threads/` (a beépített ügynök beszélgetései), `layouts/` (lapok projektenként), `recovery/` (mentetlen szerkesztők összeomlás után), `checkpoints/` (Git nélküli mappákhoz), `worktrees/`, `agents/` és `tools/` (telepített ügynökök, nyelvi szerverek és hibakereső adapterek), `task-output/` |
-| `~/Library/Caches/<id>/` | beillesztett képek, shellintegrációs szkriptek, az ACP-jegyzék; törölhető |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (a terminálok parancselőzményei); `threads/` (az AI-panel listája), `agent-threads/` (a beépített ügynök beszélgetései), `layouts/` (lapok projektenként), `recovery/` (mentetlen szerkesztők összeomlás után), `checkpoints/` (Git nélküli mappákhoz), `worktrees/`, `agents/` és `tools/` (telepített ügynökök, nyelvi szerverek és hibakereső adapterek), `task-output/`, `leitstand/` (a Software Factory munkarendelései, piszkozatai és naplói), `claude-accounts/` és `codex-accounts/` (további előfizetések), `companion/` (az iPhone-kapcsolat) |
+| `~/Library/Caches/<id>/` | beillesztett képek, shellintegrációs szkriptek, az ACP-jegyzék; törölhető. A `remote/` a távoli munkaterületek másolatait tartalmazza, amelyeket a Dango újra letölt |
 | `~/Library/Logs/<id>/dictation/` | a diktálás naplófájljai |
 | `~/Library/Application Support/Lowspeak` és `FluidAudio` | helyi diktálási modellek, a Lowspeakkel közösen |
 | `~/Library/WebKit/<id>/` | a böngészőlap cookie-jai és webhelyadatai |
 | `<project>/.dango/settings.json` | a projekt saját beállításai |
+| `<project>/.dango/factory.toml` | a Software Factory beállítása a projekthez, a promptsablonjai pedig a `.dango/factory/` mappában |
 | a projekt Git-tárolója | visszaállítási pontok, commitokként a `refs/ide-checkpoints/` alatt; egy szokásos push vagy fetch soha nem viszi magával őket |
-| kulcskarika, `<id>` szolgáltatás | a beépített ügynök és a diktálás API-kulcsai, CI-tokenek |
+| kulcskarika, `<id>` szolgáltatás | a beépített ügynök, a fiókok és a diktálás API-kulcsai, CI-tokenek |
+| az Ön privát iCloud-adatbázisa, `iCloud.app.dango` tároló | amit az iPhone-app mutat, és a parancsok, amelyeket küld, amíg egy Mac csatlakoztatva van; a kapcsolat kikapcsolása törli az adott Mac bejegyzését |
 | `~/.local/bin/dango` | a terminálparancs, ha telepítette |
 
 A Claude a saját munkameneteit a `~/.claude/projects` alatt tárolja; a Dango beolvassa őket egy munkamenet folytatásához, de nem módosítja őket.
@@ -317,33 +383,36 @@ A Claude a saját munkameneteit a `~/.claude/projects` alatt tárolja; a Dango b
 ## Ismert korlátok
 
 - **Nincs App Sandbox** magához az apphoz, mivel a terminálok, a Git, a nyelvi szerverek és az ügynökök örökölnék; egy mappában meg kell bízni, mielőtt bármi lefutna, amit beállít. Az Antigravity és az OpenCode nem rendelkezik olyan homokozóval, amelyet a Dango bekapcsolhatna.
+- **A távoli munkaterületek** nem kínálják sem a Software Factoryt, sem a beépített ügynököt, sem a szálak worktree-jeit, sem a statikus oldalak élő előnézetét.
+- **A Software Factory** csak ezen a Macen fut, worktree-jei pedig az app adatmappájában vannak.
+- **Az iPhone-app** még nincs az App Store-ban, ébren lévő Macet igényel, amelyen fut a Dango, és nincs hozzá widget, sem billentyűnkénti gépelés a terminálba.
 - **A Claude használati adatai és kontextuslebontása** a protokolljának kísérletiként jelölt részeire támaszkodnak, és rejtve maradnak, ha ezek hiányoznak.
-- **A beszélgetés visszatekerése** csak a Claude esetében működik; a többi ügynöknél csak a kód tekerhető vissza.
+- **A beszélgetés visszatekerése** a Claude, a Codex és az OpenCode esetében működik; a többi ügynöknél csak a kód tekerhető vissza.
 - **A CI-be a böngészőn keresztül történő bejelentkezés** ki van kapcsolva; használja a `gh` vagy a `glab` parancsot, egy tokent vagy a környezetet.
-- **Nincsenek képek a terminálban:** a Kitty-grafika, a Sixel és az iTerm2-képek nem jelennek meg.
 - **A Gemini CLI nem érhető el:** a Google megszüntette a személyes fiókkal való bejelentkezést, és az Antigravityt ajánlja. A korábbi Gemini-szálak továbbra is olvashatók.
 
 ## Fordítás forráskódból
 
 Amire szüksége van:
 
-- macOS 14 vagy újabb az Xcode Command Line Toolsszal (`xcode-select --install`); magára az Xcode-ra nincs szükség.
-- Rust, ahogyan a `rust-toolchain.toml` megadja. A Homebrew `rust` csomagja ennek a Macnek a processzorára fordít; egy kiadás univerzális buildjéhez rustup kell az `aarch64-apple-darwin` és az `x86_64-apple-darwin` céllal.
+- macOS 14 vagy újabb az Xcode Command Line Toolsszal (`xcode-select --install`); magára az Xcode-ra csak az iPhone-apphoz és a `make icon` parancshoz van szükség.
+- Rust, ahogyan a `rust-toolchain.toml` megadja. A Homebrew `rust` csomagja ennek a Macnek a processzorára fordít; egy kiadás univerzális buildjéhez és az iPhone-apphoz rustup kell, amely telepíti a fájlban megnevezett célokat.
 - A [splat](https://github.com/sventmueller/splat) és a [lowspeak](https://github.com/sventmueller/lowspeak) kicsekkolt példánya e mellett (`../splat`, `../lowspeak`), mindegyik a saját `main` ágán; a munkaterület útvonal alapján vesz át belőlük crate-eket.
 - A [tapa](https://github.com/sventmueller/tapa) checkoutjára e mellett (`../tapa`) nincs szükség; ha ott van, a `make check` azt is ellenőrzi, hogy a Tapa továbbra is lefordul a két app közös crate-jeivel.
 - cmake minden diktálással készülő buildhez (`make run`, `make build`, `make release`), amely lefordítja a whisper.cpp-t. A `make check` nélküle fordít.
 
 | Parancs | Mit csinál |
 |---|---|
-| `make run` | lefordítja a hibakereső appot (`target/debug/Dango Debug.app`), és megnyitja |
-| `make build` | lefordítja a kiadási appot (`target/release/Dango.app`), egy helyi tanúsítvánnyal aláírva, amelyet az első build hoz létre a bejelentkezési kulcskarikában; változatlanul hagyja a `Cargo.toml` fájlt |
+| `make run` | lefordítja a hibakereső appot (`target/debug/Dango Debug.app`) a fejlesztői környezet iCloudjával, és megnyitja; ehhez a csapat Apple Development tanúsítványa kell, ezért iCloud nélküli hibakereső apphoz használja a `cargo xtask run` parancsot |
+| `cargo xtask companion` | lefordítja az iPhone-appot, és elindítja az iPhone-szimulátorban; a `--device` az Ön iPhone-jára telepíti (lásd: [Az app telepítése az iPhone-ra](#az-app-telepítése-az-iphone-ra)), a `--check` clippyt futtat rajta |
+| `make build` | lefordítja a kiadási appot (`target/release/Dango.app`), egy helyi tanúsítvánnyal aláírva, amelyet az első build hoz létre a bejelentkezési kulcskarikában; változatlanul hagyja a verziót a `Cargo.toml` fájlban |
 | `make lint` | formázás és clippy; a figyelmeztetések hibát okoznak |
-| `make check` | `lint`, majd az összes teszt; nem kell hozzá kulcskarika, ablak vagy hálózat |
+| `make check` | `lint`, majd a módosított crate-ek és a tőlük függő crate-ek tesztjei (`ALL=1`: az összes teszt); nem kell hozzá kulcskarika, ablak vagy hálózat |
 | `make test` | `check`, majd a `probe` öntesztje és a kisegítő lehetőségek auditja, balról jobbra és jobbról balra, a valódi appban |
 | `make perf` | az időkeretek, kiadási buildben; csak egy egyébként tétlen Macen van értelme |
 | `make release` | a kiadás próbafuttatása a `target/release-dry-run/` mappába, a helyi tanúsítvánnyal aláírva; semmit nem küld sehová |
-| `make release-notarized` | `check`, majd maga a kiadás a `dist/` mappába: Developer ID-aláírás, hitelesítés, az app saját kulcsával aláírt frissítési hírcsatorna; változatlanul hagyja a `Cargo.toml` fájlt |
-| `make deploy` | tiszta `main` ágon, CI-pecséttel vagy anélkül: hitelesíti a következő verziót, commitolja a `Cargo.toml` fájlt, feltölti a kiadás fájljait, pusholja a kódot és a verziócímkét, a zöld CI-pecsétet is, ha van, majd maga teszi közzé a kiadást |
+| `make release-notarized` | `check`, majd az aktuális verzió a `dist/` mappába: Developer ID-aláírás, hitelesítés, az app saját kulcsával aláírt frissítési hírcsatorna; változatlanul hagyja a verziót a `Cargo.toml` fájlban |
+| `make deploy` | tiszta `main` ágon, CI-pecséttel vagy anélkül: hitelesíti a következő verziót, commitolja a `Cargo.toml` fájlban és a lock fájlokban, feltölti a kiadás fájljait, pusholja a kódot és a verziócímkét, a zöld CI-pecsétet is, ha van, majd maga teszi közzé a kiadást |
 
 A hibakereső és a kiadási változat külön appok, saját beállításokkal és adatokkal. A fordítást, a tesztelést, az önteszteket, a kiadást és a kódra vonatkozó szabályokat a [docs/development.md](../../../docs/development.md) írja le, a mögöttük álló döntéseket a [docs/plan.md](../../../docs/plan.md). A kiadási megjegyzések a [RELEASE_NOTES.md](../../../RELEASE_NOTES.md) fájlban találhatók, lefordítva minden README mellett az `assets/readme/<language>/` mappában.
 

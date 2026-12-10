@@ -4,11 +4,11 @@
 
 **Trình soạn thảo gốc cho macOS để làm việc với các tác nhân lập trình.**
 
-Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh chúng vào một cửa sổ cho mỗi thư mục: trình soạn thảo với máy chủ ngôn ngữ và dự đoán chỉnh sửa, terminal, trình duyệt, Git, CI, trình gỡ lỗi và các luồng AI với Claude, Codex, Antigravity, OpenCode hoặc một tác nhân tích hợp sẵn trong ứng dụng. Mọi tác nhân đều làm việc trong cùng một dòng thời gian, hỏi trước khi thay đổi tệp hoặc chạy lệnh, và để lại một điểm kiểm tra trước mỗi prompt, nên bạn có thể xem lại và tua lại những gì nó đã làm theo từng tin nhắn. Không có gì do thư mục cấu hình được chạy trước khi bạn tin cậy thư mục đó, và văn bản từ bên ngoài đến với tác nhân kèm dấu không đáng tin cậy. Đọc chính tả vào trình soạn thảo và trường tin nhắn, và tính năng nhận dạng giọng nói có thể ở lại trên máy Mac của bạn. Dango được viết bằng Rust trên các điều khiển AppKit thực thụ, không dùng Electron, có 35 ngôn ngữ và không có dữ liệu đo từ xa.
+Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh chúng vào một cửa sổ, với mỗi dự án là một không gian làm việc trong thanh bên của cửa sổ, trên máy Mac này hoặc trên một máy chủ qua SSH: trình soạn thảo với máy chủ ngôn ngữ và dự đoán chỉnh sửa, terminal, trình duyệt, Git, CI, trình gỡ lỗi và các luồng AI với Claude, Codex, Antigravity, OpenCode hoặc một tác nhân tích hợp sẵn trong ứng dụng. Software Factory biến một mục tiêu thành một phiếu công việc mà các tác nhân lập kế hoạch, xây dựng và kiểm tra, trong khi bạn phê duyệt kế hoạch và nghiệm thu kết quả, còn ứng dụng iPhone giúp bạn theo dõi các tác nhân khi bạn không ở bên máy Mac. Mọi tác nhân đều làm việc trong cùng một dòng thời gian, hỏi trước khi thay đổi tệp hoặc chạy lệnh, và để lại một điểm kiểm tra trước mỗi prompt, nên bạn có thể xem lại và tua lại những gì nó đã làm theo từng tin nhắn. Không có gì do thư mục cấu hình được chạy trước khi bạn tin cậy thư mục đó, và văn bản từ bên ngoài đến với tác nhân kèm dấu không đáng tin cậy. Đọc chính tả vào trình soạn thảo và trường tin nhắn, và tính năng nhận dạng giọng nói có thể ở lại trên máy Mac của bạn. Dango được viết bằng Rust trên các điều khiển AppKit thực thụ, không dùng Electron, có 35 ngôn ngữ và không có dữ liệu đo từ xa.
 
 [![Tải Dango.dmg](https://img.shields.io/badge/T%E1%BA%A3i_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Tải Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: được ký và được Apple công chứng, dành cho macOS 14 trở lên trên Apple Silicon và Intel. Liên kết sẽ khả dụng từ bản phát hành đầu tiên.
+**[Tải Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: được ký và được Apple công chứng, dành cho macOS 14 trở lên trên Apple Silicon và Intel.
 
 **Phát hiện lỗi?** [Mở một issue](https://github.com/sventmueller/dango/issues/new) và cho biết lỗi xảy ra với tác nhân nào và trong loại dự án nào.
 
@@ -22,10 +22,16 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 - [Yêu cầu](#yêu-cầu)
 - [Cài đặt](#cài-đặt)
 - [Bắt đầu](#bắt-đầu)
+- [Không gian làm việc](#không-gian-làm-việc)
+  - [Không gian làm việc từ xa](#không-gian-làm-việc-từ-xa)
 - [Tác nhân AI](#tác-nhân-ai)
   - [Dòng thời gian](#dòng-thời-gian)
   - [Quyền và chế độ](#quyền-và-chế-độ)
   - [Điểm kiểm tra và worktree](#điểm-kiểm-tra-và-worktree)
+  - [Tài khoản](#tài-khoản)
+- [Software Factory](#software-factory)
+- [Ứng dụng iPhone](#ứng-dụng-iphone)
+  - [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn)
 - [Trình soạn thảo](#trình-soạn-thảo)
 - [Máy chủ ngôn ngữ](#máy-chủ-ngôn-ngữ)
 - [Kiểm thử](#kiểm-thử)
@@ -52,10 +58,12 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 
 - **Mọi tác nhân trong một dòng thời gian.** Claude qua lệnh `claude` riêng của nó, Codex, Antigravity và OpenCode qua Agent Client Protocol, thêm nhiều tác nhân khác từ sổ đăng ký ACP, và một tác nhân tích hợp sẵn trong ứng dụng cho Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama và LM Studio. Câu trả lời, lệnh gọi công cụ, yêu cầu cấp quyền, kế hoạch, việc cần làm, tác nhân phụ và tác vụ nền trông giống nhau dù tác nhân nào đang chạy.
 - **Xem lại và tua lại.** Trước mỗi prompt, Dango lưu một điểm kiểm tra. Những gì tác nhân đã thay đổi có thể được xem lại và tua lại theo từng tin nhắn, và một luồng có thể làm việc trong Git worktree riêng rồi bàn giao công việc bằng hợp nhất hoặc cherry-pick.
-- **Một cửa sổ cho mỗi thư mục.** Tệp, terminal, trang trình duyệt, luồng AI, diff và bản xem trước là các tab macOS của cửa sổ đó. Thanh bên chứa Tệp, Tìm kiếm, Tác nhân, Git, Kiểm thử, Gỡ lỗi, CI và Container.
-- **Một trình soạn thảo mã thực thụ.** Tô màu cú pháp, nhiều con trỏ, thu gọn khối mã, `.editorconfig`, máy chủ ngôn ngữ cho 17 ngôn ngữ với tự động hoàn thành, đi tới định nghĩa, tham chiếu, đổi tên, sửa nhanh và phân cấp, cùng dự đoán chỉnh sửa từ GitHub Copilot hoặc một mô hình cục bộ.
+- **Không gian làm việc, cục bộ và từ xa.** Mỗi dự án là một không gian làm việc trong thanh bên của cửa sổ; một cú bấm để chuyển, và các không gian khác vẫn tiếp tục chạy. Một không gian làm việc cũng có thể nằm trên máy chủ: Dango kết nối bằng `ssh` của chính bạn, chạy terminal, Git và tác nhân ở đó và giữ một bản sao chỉ đọc trên máy Mac. Tệp, terminal, trang trình duyệt, luồng AI, diff và bản xem trước là các tab macOS, và một tab có thể chia thành các ngăn. Thanh bên chứa Không gian làm việc, Tệp, Tìm kiếm, Tác nhân, Software Factory, Git, Kiểm thử, Gỡ lỗi, Container và CI.
+- **Software Factory.** Một phiếu công việc là một mục tiêu với các tiêu chí có thể kiểm tra. Các tác nhân trong những vai trò cố định lập kế hoạch, xây dựng và xem xét nó trong một worktree riêng; bạn phê duyệt kế hoạch và nghiệm thu kết quả, và không có gì được hợp nhất nếu không có bạn.
+- **Ứng dụng iPhone.** Không gian làm việc, luồng tác nhân, phiếu công việc, Git, CI, terminal và tệp của bạn trên điện thoại, qua iCloud của chính bạn: trả lời câu hỏi của tác nhân, gửi prompt, xem những gì nó đã thay đổi, hoặc nói chuyện với ứng dụng khi đang lái xe. Ứng dụng chưa có trên App Store; xem [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn).
+- **Một trình soạn thảo mã thực thụ.** Tô màu cú pháp, nhiều con trỏ, thu gọn khối mã, `.editorconfig`, máy chủ ngôn ngữ cho 21 ngôn ngữ với tự động hoàn thành, đi tới định nghĩa, tham chiếu, đổi tên, sửa nhanh và phân cấp, cùng dự đoán chỉnh sửa từ GitHub Copilot hoặc một mô hình cục bộ.
 - **Tích hợp sẵn trình gỡ lỗi, Git và CI.** Điểm ngắt và chạy từng bước cho Rust, C, C++, Swift, Go, JavaScript, TypeScript và Python; stage từng khối thay đổi, nhánh, stash, xung đột và biểu đồ commit; các lần chạy, job và nhật ký từ GitHub Actions và GitLab CI.
-- **Terminal của Tapa.** Khối lệnh với đầu ra mà bạn có thể sao chép, lưu hoặc gửi cho một tác nhân, trường nhập với đề xuất từ lịch sử của bạn và từ dự án, tìm kiếm trong toàn bộ lịch sử, cùng thông báo và tiến trình từ các chương trình chạy trong đó.
+- **Terminal của Tapa.** Khối lệnh với đầu ra mà bạn có thể sao chép, lưu hoặc gửi cho một tác nhân, trường nhập với đề xuất từ lịch sử của bạn và từ dự án, tìm kiếm trong toàn bộ lịch sử, hình ảnh từ Kitty, Sixel và iTerm2, cùng thông báo và tiến trình từ các chương trình chạy trong đó.
 - **Cẩn trọng với thư mục của bạn.** Thư mục bạn chưa tin cậy không khởi động gì cả: không tiến trình Git, máy chủ ngôn ngữ, hook hay tác nhân nào. Các lệnh Git mang tính phá hủy không bao giờ được cho phép vĩnh viễn, và commit được kiểm tra thông tin bí mật.
 - **Đọc chính tả.** Nói vào trình soạn thảo và trường tin nhắn, trực tuyến qua OpenAI hoặc Groq, hoặc cục bộ với Whisper và Parakeet.
 - **Gốc đến tận lõi.** Cửa sổ, tab, menu và thanh công cụ AppKit, TextKit 2 cho trình soạn thảo, Metal cho terminal, WebKit chỉ trong tab trình duyệt. Chế độ tối, Tăng độ tương phản và VoiceOver hoạt động như trong mọi ứng dụng Mac.
@@ -65,12 +73,14 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 
 - macOS 14 Sonoma trở lên, trên Apple Silicon hoặc Intel. Dango được phát triển và kiểm thử trên macOS 27.
 - Với các luồng AI, cần tác nhân bạn muốn dùng; xem [Tác nhân AI](#tác-nhân-ai).
-- Với máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi, những thứ Dango cài khi bạn yêu cầu: Go cho gopls và `dlv`; Node.js cho các máy chủ TypeScript, Python, JSON, YAML, CSS, HTML và shell cùng trình gỡ lỗi JavaScript; Xcode Command Line Tools cho clangd, sourcekit-lsp và `lldb-dap`. rust-analyzer được tải xuống từ các bản phát hành của nó trên GitHub.
+- Với máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi, những thứ Dango cài khi bạn yêu cầu: Go cho gopls và `dlv`; Node.js cho các máy chủ TypeScript, Python, PHP, JSON, YAML, CSS, HTML và shell cùng trình gỡ lỗi JavaScript; Xcode Command Line Tools cho clangd, sourcekit-lsp và `lldb-dap`. rust-analyzer được tải xuống từ các bản phát hành của nó trên GitHub.
 - Với dự đoán chỉnh sửa, cần gói đăng ký GitHub Copilot (gói miễn phí là đủ), hoặc một mô hình fill-in-the-middle trong Ollama hay LM Studio.
+- Với không gian làm việc từ xa, cần quyền truy cập `ssh` vào một máy chủ Linux hoặc macOS có `sha256sum` hoặc `shasum`, `find` và `mv`; không cần cài gì trên đó.
+- Với ứng dụng iPhone, cần một iPhone chạy iOS 18 trở lên, đăng nhập cùng Tài khoản Apple với máy Mac, và với điều khiển bằng giọng nói, cần khóa OpenAI của riêng bạn.
 
 ## Cài đặt
 
-**Từ ảnh đĩa.** Mỗi bản phát hành là một ảnh đĩa, `Dango-<version>.dmg`, chứa một ứng dụng universal cho Apple Silicon và Intel, được ký bằng Developer ID và được Apple công chứng. Mở ảnh đĩa và kéo Dango vào thư mục Ứng dụng. Một Homebrew Cask cài cùng ảnh đĩa đó. Hiện chưa có bản phát hành nào.
+**Từ ảnh đĩa.** Mỗi bản phát hành là một ảnh đĩa, `Dango-<version>.dmg`, chứa một ứng dụng universal cho Apple Silicon và Intel, được ký bằng Developer ID và được Apple công chứng. Mở ảnh đĩa và kéo Dango vào thư mục Ứng dụng. Homebrew cài cùng ảnh đĩa đó bằng `brew install --cask sventmueller/tap/dango`.
 
 **Cập nhật.** Dango cài từ ảnh đĩa tự cập nhật bằng [Sparkle](https://sparkle-project.org). Ở lần mở thứ hai, ứng dụng hỏi xem có được tự tìm bản cập nhật không; cho đến khi bạn đồng ý, ứng dụng không gửi yêu cầu nào. **Dango › Kiểm tra Bản cập nhật…** kiểm tra ngay lập tức. Bản cập nhật được ký bằng khóa riêng của ứng dụng, và Sparkle kiểm tra khóa đó trước khi cài bất cứ thứ gì. Bản build do bạn tự biên dịch không có trình cập nhật.
 
@@ -81,13 +91,25 @@ Dango đặt mã, các tác nhân thay đổi mã và mọi thứ xung quanh ch�
 ## Bắt đầu
 
 1. **Mở một thư mục** bằng ⌘O hoặc `dango <folder>`. Lần đầu tiên, Dango hỏi bạn có tin cậy thư mục đó không (xem [Tin cậy](#tin-cậy)).
-2. **Thanh bên** chuyển giữa Tệp (⌘1), Tìm kiếm (⌘2), Tác nhân (⌘3), Git (⌘4), Kiểm thử (⌘5), Gỡ lỗi (⌘6), CI (⌘7) và Container (⌘8); bấm chuột phải để ẩn những mục bạn không dùng, và ⌃⌘S thu gọn thanh bên.
-3. **Mỗi tài liệu là một tab** trong cửa sổ của thư mục, chính là tab của macOS. Nút “+” ở cuối thanh tab và ⌘T cung cấp tệp mới, terminal, trình duyệt và từng tác nhân đã cài, kể cả trong một Git worktree riêng; giữ nút “+” sẽ hiện các mục đó dưới dạng menu.
+2. **Thanh bên** chuyển giữa Không gian làm việc, Tệp (⌘1), Tìm kiếm (⌘2), Tác nhân (⌘3), Software Factory (⌘9), Git (⌘4), Kiểm thử (⌘5), Gỡ lỗi (⌘6), Container (⌘8) và CI (⌘7); bấm chuột phải để ẩn những mục bạn không dùng, và ⌃⌘S thu gọn thanh bên.
+3. **Mỗi tài liệu là một tab** trong cửa sổ, chính là tab của macOS. Nút “+” ở cuối thanh tab và ⌘T cung cấp tệp mới, terminal, trình duyệt và từng tác nhân đã cài, kể cả trong một Git worktree riêng; giữ nút “+” sẽ hiện các mục đó dưới dạng menu. **Xem › Ngăn** chia một tab sang phải (⌃⌘T) hoặc xuống dưới (⌃⌥⌘T).
 4. **Mở nhanh** bằng ⌘P tìm tệp, và với `#` tìm ký hiệu của dự án; ⇧⌘F tìm và thay thế trong dự án.
 5. **Trò chuyện với tác nhân** trong một tab AI. ⌘Esc chuyển tiêu điểm bàn phím vào trường tin nhắn của nó và quay lại.
-6. **Cài đặt** bằng ⌘, chứa các tab Cài đặt chung, Terminal, CI, Tác nhân, Software Factory, Tác nhân tích hợp, Máy chủ ngôn ngữ, Đọc chính tả và Dự đoán.
+6. **Cài đặt** bằng ⌘, chứa các trang Cài đặt chung, Terminal, CI, Tác nhân, Software Factory, Tác nhân tích hợp, Máy chủ ngôn ngữ, Đọc chính tả và Dự đoán.
 
-Thanh công cụ chứa nút lùi và tiến qua những chỗ bạn đã sửa (⌃- và ⌃⇧-), nhánh, Mở nhanh và tổng quan Hoạt động, nơi liệt kê mọi thứ đang chạy. **Mở ở Bên cạnh** trong menu ngữ cảnh của một tệp hiển thị tài liệu thứ hai bên cạnh tài liệu đầu tiên. Sau khi khởi động lại hoặc gặp sự cố, mọi cửa sổ trở lại cùng các tab của nó, và các trình soạn thảo có văn bản chưa lưu sẽ trở lại cùng văn bản đó. Hình ảnh, âm thanh, video, phông chữ và tài liệu Office mở trong một tab qua Quick Look, PDF qua PDFKit.
+Thanh công cụ chứa nút lùi và tiến qua những chỗ bạn đã sửa (⌃- và ⌃⇧-), nhánh, các nút cho terminal, luồng AI và tab trình duyệt mới, Chia sang Phải và Chia xuống Dưới, trường nhập của terminal, Mở nhanh và tổng quan Hoạt động, nơi liệt kê mọi thứ đang chạy. Tab đầu tiên của một không gian làm việc là trang bắt đầu của nó, với nhánh, các thay đổi và trạng thái CI của dự án cùng các phiên gần đây để tiếp tục. **Mở ở Bên cạnh** trong menu ngữ cảnh của một tệp hiển thị tài liệu thứ hai bên cạnh tài liệu đầu tiên. Sau khi khởi động lại hoặc gặp sự cố, mọi cửa sổ trở lại cùng các tab của nó, và các trình soạn thảo có văn bản chưa lưu sẽ trở lại cùng văn bản đó. Hình ảnh, âm thanh, video, phông chữ và tài liệu Office mở trong một tab qua Quick Look, PDF qua PDFKit.
+
+## Không gian làm việc
+
+Khung Không gian làm việc ở đầu thanh bên liệt kê các dự án của một cửa sổ. Một cú bấm chuyển sang một dự án trong khi các dự án khác vẫn tiếp tục chạy, và một dấu chấm cho biết không gian làm việc có tác nhân đang làm việc hoặc đang chờ bạn. Kéo các hàng để sắp xếp lại; menu ngữ cảnh đổi tên, hiện trong Finder, sao chép đường dẫn hoặc xóa một không gian làm việc, và “+” cung cấp các thư mục gần đây và **Máy tính từ xa…**. Thư mục bạn mở sẽ gia nhập cửa sổ phía trước, **Cửa sổ › Không gian làm việc mới…** thêm một không gian, và ⌃⌘] và ⌃⌘[ chuyển sang không gian tiếp theo và trước đó. Khi khởi chạy, các cửa sổ trở lại cùng các không gian làm việc của chúng. **Cài đặt › Cài đặt chung › Không gian làm việc trong thanh bên** tắt tính năng này, và mỗi thư mục lại có cửa sổ riêng.
+
+### Không gian làm việc từ xa
+
+**Máy tính từ xa…** trong khung Không gian làm việc, hoặc **Tệp › Mở thư mục trên máy tính từ xa…**, mở một thư mục trên máy chủ qua SSH. Dango dùng `ssh` của hệ thống với cấu hình và khóa của bạn và không cài gì trên máy chủ. Hàng hiển thị tài khoản, thư mục và việc kết nối có đang được duy trì hay không; menu ngữ cảnh của nó kết nối lại, ngắt hoặc sửa kết nối, và không gian làm việc tự kết nối lại sau khi khởi động lại.
+
+- **Trên máy chủ:** terminal, tác nhân, lưu, tạo, đổi tên và xóa tệp, và Git với trạng thái, stage, commit, stash và push. Trình gỡ lỗi chạy ở đó cho Go, Node.js, Python và Rust (Rust cần LLDB trên máy chủ).
+- **Trên máy Mac:** một bản sao chỉ đọc của thư mục, được danh sách tệp, tìm kiếm, Mở nhanh, bản xem trước và máy chủ ngôn ngữ đọc. Chỉ bản phản chiếu của Dango ghi vào đó.
+- **Sau khi bạn yêu cầu:** kiểm thử, Prettier, Docker, cổng được chuyển tiếp, CI, điểm kiểm tra và tác nhân chỉ khởi động trên máy chủ sau **Chạy trên máy chủ…**, vì chúng chạy mã của dự án ở đó.
 
 ## Tác nhân AI
 
@@ -114,13 +136,51 @@ Luồng mới bắt đầu ở chế độ “Thủ công”: tác nhân hỏi t
 
 Trước mỗi prompt, Dango lưu một điểm kiểm tra, dưới dạng commit trong `refs/ide-checkpoints/` của kho lưu trữ dự án, hoặc trong thư mục riêng của nó đối với dự án không dùng Git; một lần push hoặc fetch thông thường không bao giờ mang chúng theo. Những gì tác nhân đã thay đổi có thể được xem lại và tua lại theo từng tin nhắn. Một luồng có thể làm việc trong Git worktree riêng: khung Git hiển thị những gì luồng đó đã thay đổi và tiếp nhận công việc bằng hợp nhất hoặc cherry-pick.
 
+### Tài khoản
+
+**Cài đặt › Tác nhân › Dùng nhiều tài khoản** thêm một menu tài khoản vào thanh công cụ. Menu này chuyển giữa lần đăng nhập `claude` hoặc `codex` của chính bạn, các gói đăng ký khác, mỗi gói được đăng nhập bằng `claude auth login` hoặc `codex login` trong một thư mục cấu hình riêng, và các khóa API, được giữ trong Chuỗi khóa. Menu hiển thị giới hạn năm giờ và giới hạn hằng tuần của từng gói đăng ký, biểu tượng trên thanh công cụ hiển thị giới hạn của gói đang dùng dưới dạng đồng hồ đo, và các phiên cũng như phiếu công việc mới dùng tài khoản bạn đã chọn.
+
+## Software Factory
+
+Software Factory (⌘9) thực hiện các phiếu công việc: một mục tiêu với các tiêu chí có thể kiểm tra, do bạn tự viết hoặc lấy từ một issue bằng **Chuyển thành phiếu công việc** trong khung CI. **Tệp › Phiếu công việc mới…** mở một bản nháp, nhận tệp, hình ảnh và văn bản, sau khi kiểm tra thông tin bí mật trước. Khi có lập kế hoạch, người lập kế hoạch viết bản đặc tả, có thể hỏi bạn hoặc chia mục tiêu thành hai đến tám phiếu con, và bạn phê duyệt nó; khi làm trực tiếp, người xây dựng bắt đầu ngay. Các tác nhân trong những vai trò cố định, người lập kế hoạch, người xây dựng, người xem xét và người trợ giúp, làm việc trong một Git worktree riêng, và các bước kiểm tra của dự án cùng người xem xét chạy trước khi bạn thấy kết quả.
+
+Tab của phiếu công việc hiển thị những gì đang chạy, diff với nút nhận và bỏ cho từng khối thay đổi, và báo cáo kiểm tra. Bạn nghiệm thu kết quả, và chỉ khi đó nó mới được hợp nhất; theo yêu cầu, factory đẩy nhánh lên, mở một pull request hoặc merge request và bình luận trên issue, sau khi gitleaks không tìm thấy thông tin bí mật nào. Phiếu công việc đầu tiên trong một dự án thiết lập factory bằng một lần chạy thử, và chỉ một lần chạy thành công mới ghi `.dango/factory.toml`. **Cài đặt › Software Factory** đặt ngân sách cho mỗi phiếu công việc, số phiếu chạy cùng lúc, và việc các phiếu đang tạm dừng có tiếp tục sau khi khởi động lại hay không.
+
+## Ứng dụng iPhone
+
+Ứng dụng iPhone hiển thị không gian làm việc của tất cả máy Mac của bạn cùng terminal, luồng tác nhân và phiếu công việc của chúng, và bắt đầu bằng những gì cần đến bạn: câu hỏi từ tác nhân, phiếu công việc đang chờ ở một cổng duyệt, pipeline thất bại và terminal. Từ điện thoại, bạn có thể:
+
+- **theo dõi một luồng tác nhân,** gửi prompt, trả lời câu hỏi và yêu cầu cấp quyền của nó, dừng nó hoặc bắt đầu luồng mới, và xem những gì nó đã thay đổi theo từng điểm kiểm tra, kèm diff và tua lại;
+- **trả lời từ thông báo:** khi tác nhân chờ cấp quyền, thông báo có Cho phép và Từ chối;
+- **xem Git và CI,** commit và push trong thư mục được tin cậy, chạy lại job thất bại hoặc để một tác nhân sửa chúng;
+- **đọc các dòng cuối của terminal,** dừng lệnh đang chạy, gõ một lệnh khi shell đang chờ, và mở terminal mới;
+- **theo dõi và phê duyệt phiếu công việc** của Software Factory;
+- **duyệt tệp,** đọc và sửa tệp văn bản đến 256 KB, tạo tệp mới, và xem trước hình ảnh, PDF, âm thanh, video và tài liệu đến 20 MB;
+- **nói chuyện với ứng dụng** qua Realtime API của OpenAI bằng khóa của riêng bạn, chẳng hạn trong xe hơi qua Bluetooth, và đọc chính tả vào trường tin nhắn của một luồng. Một phút hội thoại tốn khoảng 2 đến 5 xu Mỹ. Commit, push, tua lại và nghiệm thu phiếu công việc không làm được bằng giọng nói, và quyền chỉ được cấp sau khi ứng dụng đã đọc lại nó và bạn nói đồng ý.
+
+Dango không có máy chủ riêng: máy Mac và điện thoại trao đổi trạng thái và lệnh qua cơ sở dữ liệu iCloud riêng tư trong Tài khoản Apple của bạn. Bật **Cài đặt › Cài đặt chung › iPhone › Kết nối với ứng dụng iPhone** trên mỗi máy Mac bạn muốn thấy; khi tùy chọn này tắt, máy Mac đó không ghi gì vào iCloud. Các tác nhân vẫn chạy trên máy Mac, nên máy phải thức: một lệnh gửi tới máy Mac đang ngủ sẽ chờ tối đa mười phút, và ứng dụng cho biết khi một máy Mac không phản hồi. Tệp nằm ngoài dự án và thông tin bí mật như `.env` không bao giờ được gửi tới điện thoại.
+
+### Cài ứng dụng lên iPhone của bạn
+
+Ứng dụng chưa có trên App Store. Cho đến lúc đó, nó chỉ đến được iPhone khi được biên dịch từ mã nguồn và được ký bởi nhóm nhà phát triển Apple sở hữu vùng chứa iCloud của Dango, để nó có thể giao tiếp với bản Dango đã phát hành:
+
+1. Chuẩn bị máy Mac như trong [Biên dịch từ mã nguồn](#biên-dịch-từ-mã-nguồn), với Xcode đã cài và rustup, công cụ thêm các target iOS mà `rust-toolchain.toml` nêu.
+2. Chứng chỉ Apple Development của nhóm phải là danh tính “Apple Development” duy nhất trong chuỗi khóa đăng nhập.
+3. iPhone phải được đăng ký trong hồ sơ phát triển của nhóm, `assets/provisioning/companion-development.mobileprovision`; đăng ký một điện thoại nghĩa là có một hồ sơ mới trong kho lưu trữ.
+4. Trên iPhone, bật **Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển**, kết nối iPhone với máy Mac bằng cáp một lần và tin cậy máy Mac.
+5. Chạy `cargo xtask companion --device`. Lệnh này biên dịch ứng dụng, ký nó, cài nó lên iPhone đã ghép nối đầu tiên và khởi động nó.
+6. Trong Dango trên máy Mac, bật **Kết nối với ứng dụng iPhone**; với điều khiển bằng giọng nói, nhập khóa OpenAI của bạn trong phần cài đặt của ứng dụng, nơi khóa được giữ trong chuỗi khóa của điện thoại.
+
+Không có chứng chỉ của nhóm, ứng dụng vẫn chạy trong iPhone Simulator: `cargo xtask companion --demo --show` khởi động nó với dữ liệu mẫu.
+
 ## Trình soạn thảo
 
 - **Tô màu cú pháp, số dòng và dấu thay đổi** so với commit gần nhất, tìm và thay thế, Mở nhanh (⌘P) và tìm kiếm trong dự án (⇧⌘F).
 - **Thụt lề** theo tệp và `.editorconfig`: tab hoặc dấu cách, tự động thụt lề, cặp dấu ngoặc.
-- **Nhiều con trỏ:** ⌥-bấm, ⌥-kéo để chọn một cột, ⌃⇧↑ và ⌃⇧↓, ⌘D cho lần xuất hiện tiếp theo.
-- **Thu gọn khối mã** (⌥⌘← và ⌥⌘→, kèm ⇧ cho tất cả), bật/tắt chú thích (⌘/), đi tới dòng (⌃G), hiển thị khoảng trắng và ngắt dòng (⌥Z).
-- **Tệp giữ nguyên bảng mã**, dấu thứ tự byte và ký tự xuống dòng. Tệp bị thay đổi trên ổ đĩa sẽ được tải lại khi trình soạn thảo không có văn bản chưa lưu; nếu không, một thanh thông báo sẽ đưa ra các khác biệt và tùy chọn hợp nhất.
+- **Nhiều con trỏ:** ⌥-bấm, ⌥-kéo để chọn một cột, ⌃⇧↑ và ⌃⇧↓, ⌘D cho lần xuất hiện tiếp theo. **Mở rộng lựa chọn** (⌃⇧⌘→) và **Thu hẹp lựa chọn** (⌃⇧⌘←) mở rộng và thu hẹp vùng chọn theo cấu trúc của mã.
+- **Bảng lệnh** (⇧⌘P) tìm mọi lệnh trong các menu theo tên.
+- **Thu gọn khối mã** (⌥⌘← và ⌥⌘→, kèm ⇧ cho tất cả), bật/tắt chú thích (⌘/), đi tới dòng (⌃G), hiển thị khoảng trắng và ngắt dòng (⌥Z). Với Rust, Go, TypeScript, JavaScript, Python và JSON, thu gọn khối mã, dàn ý, thanh đường dẫn và Cuộn cố định hoạt động mà không cần máy chủ ngôn ngữ.
+- **Tệp giữ nguyên bảng mã**, dấu thứ tự byte và ký tự xuống dòng. Tệp bị thay đổi trên ổ đĩa sẽ được tải lại khi trình soạn thảo không có văn bản chưa lưu; nếu không, một thanh thông báo sẽ đưa ra các khác biệt và tùy chọn hợp nhất. Tệp từ 20 MB trở lên, hoặc có một dòng dài hơn 10.000 ký tự, được mở ở chế độ chỉ đọc kèm một thông báo.
 - **Dự đoán chỉnh sửa.** Khi bạn gõ, một đề xuất xuất hiện bằng chữ xám, và Tab sẽ nhận đề xuất đó. Đề xuất đến từ GitHub Copilot hoặc từ một mô hình cục bộ trong Ollama hay LM Studio, tùy lựa chọn trong **Cài đặt › Dự đoán**; mô hình cục bộ giữ mã của bạn trên máy Mac này.
 - **Bản đồ thu nhỏ và Cuộn cố định** (menu Trình soạn thảo): hình hẹp của toàn bộ tệp bên cạnh văn bản, và các dòng tiêu đề của những khối chứa dòng trên cùng, được giữ cố định phía trên dòng đó.
 - **Chẩn đoán ở cuối dòng** (menu Xem): thông báo nghiêm trọng nhất của mỗi dòng sau một giây không gõ, kèm biểu tượng cho mức độ nghiêm trọng.
@@ -131,7 +191,7 @@ Trước mỗi prompt, Dango lưu một điểm kiểm tra, dưới dạng commi
 
 ## Máy chủ ngôn ngữ
 
-Go, Rust, TypeScript và JavaScript, Python, C, C++ và Objective-C, Swift, shell script, JSON, YAML, CSS, HTML, TOML, Markdown và Lua, cùng các máy chủ riêng của bạn từ **Cài đặt › Máy chủ ngôn ngữ**. Dango cài máy chủ khi bạn yêu cầu, vào thư mục công cụ riêng của nó, và dùng `tsc` riêng của một dự án TypeScript khi nó có thể làm máy chủ ngôn ngữ.
+Go, Rust, TypeScript và JavaScript, Python, C, C++ và Objective-C, Swift, PHP, Ruby, C#, Java, shell script, JSON, YAML, CSS, HTML, TOML, Markdown và Lua, cùng các máy chủ riêng của bạn từ **Cài đặt › Máy chủ ngôn ngữ**. Dango cài máy chủ khi bạn yêu cầu, vào thư mục công cụ riêng của nó, và dùng `tsc` riêng của một dự án TypeScript khi nó có thể làm máy chủ ngôn ngữ.
 
 Những gì chúng mang lại: chẩn đoán (⌘' và ⇧⌘' di chuyển giữa các chẩn đoán), thông tin khi di chuột (⌃⌘I), tự động hoàn thành (⌥Esc), trợ giúp chữ ký hàm, đi tới định nghĩa (⌃⌘J), định nghĩa kiểu và triển khai, tham chiếu (⌃⇧⌘F), phân cấp lệnh gọi và phân cấp kiểu (⌃⇧⌘H), đổi tên (⌃⌘E), định dạng (⌥⇧F), màu ngữ nghĩa, thu gọn khối mã và dàn ý (⇧⌘O); kiểu và tên tham số ngay trong dòng; sửa nhanh và tái cấu trúc sau biểu tượng bóng đèn (⌥⌘A); ký hiệu của dự án bằng ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminal mở dưới dạng tab (**Tệp › Terminal mới**, ⌃\`) với log
 - **Tìm** (⌘F, ⌘G và ⇧⌘G khi terminal có tiêu điểm) tìm trong toàn bộ lịch sử, bằng biểu thức chính quy, phân biệt chữ hoa chữ thường và nguyên từ, và đếm số kết quả; thanh cuộn đánh dấu các kết quả, dấu nhắc và lệnh thất bại.
 - **Chọn và sao chép.** Nhấp đúp chọn trọn một URL, một đường dẫn, một mã băm hoặc một địa chỉ IP, và kéo với ⌥ chọn một vùng chữ nhật. **Chọn bằng bàn phím** (⇧⌘C) di chuyển vùng chọn bằng các phím của Vim, **Sao chép kèm định dạng** (⇧⌥⌘C) giữ màu và kiểu chữ. Một chương trình chỉ được sao chép bằng OSC 52 khi terminal của nó có tiêu điểm bàn phím, và terminal cho bạn biết điều đó; không chương trình nào đọc được bảng nhớ tạm.
 - **Dán.** Văn bản sẽ chạy một lệnh tại chỗ xuống dòng, hoặc chứa ký tự điều khiển, được hiển thị trước trong một bảng, trừ khi chương trình đọc nó dưới dạng bracketed paste. Dán một hình ảnh sẽ chuyển nó cho tác nhân lập trình đang chạy trong terminal, tác nhân này tự đọc nó từ bảng nhớ tạm, hoặc dán đường dẫn của một bản sao được lưu trong bộ nhớ đệm; qua `ssh`, terminal cho biết vì sao không làm vậy. Tệp thả vào terminal, kể cả hình ảnh, đến dưới dạng đường dẫn trong dấu ngoặc kép; hình ảnh thả từ nơi khác, chẳng hạn từ một trang web, được xử lý như hình ảnh được dán.
+- **Hình ảnh.** Chương trình có thể hiển thị hình ảnh bằng giao thức đồ họa Kitty, kể cả ảnh động, Sixel và hình ảnh nội dòng của iTerm2.
 - **Liên kết.** ⌘-bấm mở một địa chỉ web trong tab trình duyệt, một liên kết `mailto:` trong Mail, và một tên tệp, kể cả kèm dòng và cột, trong trình soạn thảo của Dango; liên kết được nhận ra ngay cả khi không có OSC 8. Liên kết thuộc loại khác không được mở.
 - **Máy chủ phát triển.** Khi một chương trình trong terminal khởi động máy chủ phát triển, một thanh phía trên terminal cho biết địa chỉ của nó, và **Mở trong tab trình duyệt** mở nó ở đó.
 - **Thông báo và tiến trình.** Chuông và thông báo mà một chương trình yêu cầu (OSC 9 và OSC 777) đặt chấm đỏ lên tab của terminal khi bạn không nhìn thấy nó; khi một ứng dụng khác ở phía trước, thông báo cũng được gửi tới macOS, và bấm vào đó sẽ đưa terminal trở lại. Tiến trình mà chương trình báo cáo (OSC 9;4) hiển thị dưới dạng một vòng tròn trên tab và một thanh trên biểu tượng Dock.
@@ -256,12 +317,15 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 | Mở thư mục, cửa sổ mới, đóng cửa sổ | ⌘O, ⇧⌘N, ⇧⌘W |
 | Tệp mới, lưu, lưu thành | ⌘N, ⌘S, ⇧⌘S |
 | Tab mới, đóng tab, tab tiếp theo và trước đó | ⌘T, ⌘W, ⇧⌘] và ⇧⌘[ |
-| Mở nhanh, tìm kiếm trong dự án | ⌘P, ⇧⌘F |
-| Tệp, Tìm kiếm, Tác nhân, Git, Kiểm thử, Gỡ lỗi, CI, Container | ⌘1 đến ⌘8 |
+| Mở nhanh, bảng lệnh, tìm kiếm trong dự án | ⌘P, ⇧⌘P, ⇧⌘F |
+| Tệp, Tìm kiếm, Tác nhân, Git, Kiểm thử, Gỡ lỗi, CI, Container, Software Factory | ⌘1 đến ⌘9 |
+| Không gian làm việc tiếp theo và trước đó | ⌃⌘] và ⌃⌘[ |
+| Chia sang phải, chia xuống dưới, phóng to ngăn, đóng ngăn | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Hiện hoặc ẩn thanh bên, khung tiếp theo | ⌃⌘S, ⌥⌘\` |
 | Lùi và tiến qua những chỗ đã sửa | ⌃- và ⌃⇧- |
 | Bật/tắt chú thích, đi tới dòng | ⌘/, ⌃G |
 | Lần xuất hiện tiếp theo, con trỏ phía trên và phía dưới | ⌘D, ⌃⇧↑ và ⌃⇧↓ |
+| Mở rộng và thu hẹp vùng chọn | ⌃⇧⌘→ và ⌃⇧⌘← |
 | Thu gọn, mở rộng, thu gọn tất cả, mở rộng tất cả | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Ngắt dòng, Bộ kiểm tra | ⌥Z, ⌥⌘I |
 | Tự động hoàn thành, thông tin khi di chuột, đi tới định nghĩa | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 ## Quyền riêng tư và bảo mật
 
 - **Không có dữ liệu đo từ xa,** không phân tích, không gửi báo cáo sự cố đi bất cứ đâu. Lỗi được ghi vào nhật ký hệ thống (Console.app, dưới tên của ứng dụng).
-- **Chỉ dùng mạng cho những gì bạn khởi động:** các tác nhân bạn dùng, mỗi tác nhân giao tiếp với dịch vụ riêng của nó; sổ đăng ký ACP và việc tải xuống tác nhân, máy chủ ngôn ngữ, bộ chuyển đổi gỡ lỗi và mô hình đọc chính tả khi bạn yêu cầu; các máy chủ CI bạn đăng nhập; dự đoán chỉnh sửa từ Copilot nếu bạn đã chọn; các nhà cung cấp của tác nhân tích hợp; chép lời trực tuyến nếu bạn đã chọn; các trang bạn mở trong tab trình duyệt; và việc kiểm tra bản cập nhật khi bạn đã cho phép.
+- **Chỉ dùng mạng cho những gì bạn khởi động:** các tác nhân bạn dùng, mỗi tác nhân giao tiếp với dịch vụ riêng của nó, và giới hạn của các gói đăng ký bạn đã thêm; các kết nối SSH của không gian làm việc từ xa; cơ sở dữ liệu iCloud riêng tư trong Tài khoản Apple của bạn khi bạn đã kết nối một máy Mac với ứng dụng iPhone; các máy chủ nhận lần push, pull request hoặc merge request và bình luận issue của Software Factory; sổ đăng ký ACP và việc tải xuống tác nhân, máy chủ ngôn ngữ, bộ chuyển đổi gỡ lỗi và mô hình đọc chính tả khi bạn yêu cầu; các máy chủ CI bạn đăng nhập; dự đoán chỉnh sửa từ Copilot nếu bạn đã chọn; các nhà cung cấp của tác nhân tích hợp; chép lời trực tuyến nếu bạn đã chọn; các trang bạn mở trong tab trình duyệt; và việc kiểm tra bản cập nhật khi bạn đã cho phép.
 - **Mã rời khỏi máy Mac** chỉ đến nơi bạn đã chọn một dịch vụ cho việc đó: một tác nhân, dự đoán của Copilot, một thông điệp commit do AI viết. Diff cho thông điệp commit chỉ được gửi đi sau khi gitleaks không tìm thấy thông tin bí mật nào trong đó.
 - **Khóa và token** được giữ trong Chuỗi khóa của macOS, không bao giờ nằm trong tệp cài đặt. Khóa của các ứng dụng khác, chẳng hạn khóa của Lowspeak, chỉ được đọc khi bạn đồng ý, và chỉ một lần.
 - **Bản tải xuống được ghim phiên bản.** Các tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi Dango cài được ghim vào các phiên bản đã kiểm thử và được đối chiếu với tổng kiểm tra của chúng.
@@ -302,14 +366,16 @@ Dango theo thứ tự ngôn ngữ trong **Cài đặt hệ thống › Cài đ�
 
 | Vị trí | Nội dung |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (lịch sử lệnh của các terminal); `threads/` (danh sách của khung AI), `agent-threads/` (cuộc hội thoại của tác nhân tích hợp), `layouts/` (các tab theo từng dự án), `recovery/` (trình soạn thảo chưa lưu sau sự cố), `checkpoints/` (cho thư mục không dùng Git), `worktrees/`, `agents/` và `tools/` (tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi đã cài), `task-output/` |
-| `~/Library/Caches/<id>/` | hình ảnh đã dán, tập lệnh tích hợp shell, sổ đăng ký ACP; có thể xóa |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (lịch sử lệnh của các terminal); `threads/` (danh sách của khung AI), `agent-threads/` (cuộc hội thoại của tác nhân tích hợp), `layouts/` (các tab theo từng dự án), `recovery/` (trình soạn thảo chưa lưu sau sự cố), `checkpoints/` (cho thư mục không dùng Git), `worktrees/`, `agents/` và `tools/` (tác nhân, máy chủ ngôn ngữ và bộ chuyển đổi gỡ lỗi đã cài), `task-output/`, `leitstand/` (phiếu công việc, bản nháp và nhật ký của Software Factory), `claude-accounts/` và `codex-accounts/` (các gói đăng ký khác), `companion/` (kết nối iPhone) |
+| `~/Library/Caches/<id>/` | hình ảnh đã dán, tập lệnh tích hợp shell, sổ đăng ký ACP; có thể xóa. `remote/` chứa bản sao của các không gian làm việc từ xa, được Dango tải lại |
 | `~/Library/Logs/<id>/dictation/` | tệp nhật ký của tính năng đọc chính tả |
 | `~/Library/Application Support/Lowspeak` và `FluidAudio` | mô hình đọc chính tả cục bộ, dùng chung với Lowspeak |
 | `~/Library/WebKit/<id>/` | cookie và dữ liệu trang web của tab trình duyệt |
 | `<project>/.dango/settings.json` | cài đặt riêng của dự án |
+| `<project>/.dango/factory.toml` | thiết lập Software Factory cho dự án, và các mẫu prompt của nó trong `.dango/factory/` |
 | kho lưu trữ Git của dự án | điểm kiểm tra, dưới dạng commit trong `refs/ide-checkpoints/`; một lần push hoặc fetch thông thường không bao giờ mang chúng theo |
-| Chuỗi khóa, dịch vụ `<id>` | khóa API của tác nhân tích hợp và của tính năng đọc chính tả, token CI |
+| Chuỗi khóa, dịch vụ `<id>` | khóa API của tác nhân tích hợp, của các tài khoản và của tính năng đọc chính tả, token CI |
+| cơ sở dữ liệu iCloud riêng tư của bạn, vùng chứa `iCloud.app.dango` | những gì ứng dụng iPhone hiển thị và các lệnh nó gửi, khi một máy Mac được kết nối; tắt kết nối sẽ xóa mục của máy Mac đó |
 | `~/.local/bin/dango` | lệnh terminal, nếu bạn đã cài |
 
 Claude giữ các phiên của riêng nó trong `~/.claude/projects`; Dango đọc chúng để tiếp tục một phiên nhưng không thay đổi chúng.
@@ -317,33 +383,36 @@ Claude giữ các phiên của riêng nó trong `~/.claude/projects`; Dango đ�
 ## Giới hạn đã biết
 
 - **Không có App Sandbox** cho chính ứng dụng, vì terminal, Git, máy chủ ngôn ngữ và tác nhân sẽ thừa hưởng nó; bạn phải tin cậy một thư mục trước khi bất cứ thứ gì nó cấu hình được chạy. Antigravity và OpenCode không có sandbox mà Dango có thể bật.
+- **Không gian làm việc từ xa** không có Software Factory, tác nhân tích hợp, worktree cho luồng hay xem trước trực tiếp trang tĩnh.
+- **Software Factory** chỉ chạy trên máy Mac này, và các worktree của nó nằm trong thư mục dữ liệu của ứng dụng.
+- **Ứng dụng iPhone** chưa có trên App Store, cần máy Mac thức và Dango đang chạy, và không có widget cũng như không gõ từng phím vào terminal được.
 - **Số liệu sử dụng và phân tích ngữ cảnh của Claude** dựa vào các phần trong giao thức của nó được đánh dấu là thử nghiệm và bị ẩn khi các phần đó không có.
-- **Tua lại cuộc hội thoại** chỉ hoạt động với Claude; với các tác nhân khác chỉ có mã được tua lại.
+- **Tua lại cuộc hội thoại** hoạt động với Claude, Codex và OpenCode; với các tác nhân khác chỉ có mã được tua lại.
 - **Đăng nhập CI qua trình duyệt** đang tắt; hãy dùng `gh`, `glab`, token hoặc môi trường.
-- **Không có hình ảnh bên trong terminal:** đồ họa Kitty, Sixel và hình ảnh iTerm2 không hiển thị.
 - **Gemini CLI không được cung cấp:** Google đã ngừng đăng nhập bằng tài khoản cá nhân và hướng người dùng sang Antigravity. Các luồng Gemini trước đó vẫn đọc được.
 
 ## Biên dịch từ mã nguồn
 
 Bạn cần:
 
-- macOS 14 trở lên với Xcode Command Line Tools (`xcode-select --install`); không cần chính Xcode.
-- Rust theo phiên bản mà `rust-toolchain.toml` nêu. `rust` của Homebrew biên dịch cho bộ xử lý của máy Mac này; bản build universal của một bản phát hành cần rustup với các target `aarch64-apple-darwin` và `x86_64-apple-darwin`.
+- macOS 14 trở lên với Xcode Command Line Tools (`xcode-select --install`); chỉ cần chính Xcode cho ứng dụng iPhone và `make icon`.
+- Rust theo phiên bản mà `rust-toolchain.toml` nêu. `rust` của Homebrew biên dịch cho bộ xử lý của máy Mac này; bản build universal của một bản phát hành và ứng dụng iPhone cần rustup, công cụ cài các target mà tệp đó nêu.
 - Bản checkout của [splat](https://github.com/sventmueller/splat) và [lowspeak](https://github.com/sventmueller/lowspeak) nằm cạnh bản này (`../splat`, `../lowspeak`), mỗi bản ở nhánh `main` của nó; workspace lấy crate từ chúng theo đường dẫn.
 - Không cần bản checkout của [tapa](https://github.com/sventmueller/tapa) bên cạnh bản này (`../tapa`); nếu có, `make check` cũng kiểm tra rằng Tapa vẫn build được với các crate mà hai ứng dụng dùng chung.
 - cmake, cho mọi bản build có đọc chính tả (`make run`, `make build`, `make release`), để biên dịch whisper.cpp. `make check` biên dịch mà không cần nó.
 
 | Lệnh | Tác dụng |
 |---|---|
-| `make run` | biên dịch ứng dụng gỡ lỗi (`target/debug/Dango Debug.app`) và mở nó |
+| `make run` | biên dịch ứng dụng gỡ lỗi (`target/debug/Dango Debug.app`) với iCloud trong môi trường phát triển và mở nó; việc này cần chứng chỉ Apple Development của nhóm, nên hãy dùng `cargo xtask run` để có ứng dụng gỡ lỗi không có iCloud |
+| `cargo xtask companion` | biên dịch ứng dụng iPhone và khởi động nó trong iPhone Simulator; `--device` cài nó lên iPhone của bạn (xem [Cài ứng dụng lên iPhone của bạn](#cài-ứng-dụng-lên-iphone-của-bạn)), `--check` chạy clippy trên nó |
 | `make build` | biên dịch ứng dụng phát hành (`target/release/Dango.app`), được ký bằng chứng chỉ cục bộ mà bản build đầu tiên tạo trong chuỗi khóa đăng nhập; giữ nguyên `Cargo.toml` |
 | `make lint` | định dạng và clippy; cảnh báo sẽ làm lệnh thất bại |
-| `make check` | `lint`, sau đó toàn bộ kiểm thử; không cần chuỗi khóa, cửa sổ hay mạng |
+| `make check` | `lint`, sau đó kiểm thử của các crate đã thay đổi và của những crate phụ thuộc vào chúng (`ALL=1`: toàn bộ kiểm thử); không cần chuỗi khóa, cửa sổ hay mạng |
 | `make test` | `check`, sau đó tự kiểm thử `probe` và kiểm tra trợ năng, từ trái sang phải và từ phải sang trái, trong ứng dụng thật |
 | `make perf` | ngân sách thời gian, trong bản build phát hành; chỉ có ý nghĩa trên một máy Mac không làm việc gì khác |
 | `make release` | chạy thử bản phát hành vào `target/release-dry-run/`, được ký bằng chứng chỉ cục bộ; không gửi gì đi đâu cả |
 | `make release-notarized` | `check`, sau đó là bản phát hành thật vào `dist/`: chữ ký Developer ID, công chứng, nguồn cập nhật được ký bằng khóa riêng của ứng dụng; giữ nguyên `Cargo.toml` |
-| `make deploy` | trên `main` sạch, có hoặc không có dấu CI: công chứng phiên bản tiếp theo, commit `Cargo.toml`, tải lên các tệp phát hành, đẩy mã nguồn và thẻ phiên bản, kèm dấu CI xanh nếu có, rồi tự công bố bản phát hành |
+| `make deploy` | trên `main` sạch, có hoặc không có dấu CI: công chứng phiên bản tiếp theo, commit phiên bản đó vào `Cargo.toml` và các tệp lock, tải lên các tệp phát hành, đẩy mã nguồn và thẻ phiên bản, kèm dấu CI xanh nếu có, rồi tự công bố bản phát hành |
 
 Bản gỡ lỗi và bản phát hành là hai ứng dụng riêng biệt với cài đặt và dữ liệu riêng. Việc biên dịch, kiểm thử, tự kiểm thử, phát hành và các quy tắc mà mã tuân theo được mô tả trong [docs/development.md](../../../docs/development.md), còn các quyết định đằng sau chúng nằm trong [docs/plan.md](../../../docs/plan.md). Ghi chú phát hành là [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), được dịch bên cạnh mỗi README trong `assets/readme/<language>/`.
 

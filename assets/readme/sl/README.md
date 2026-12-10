@@ -4,11 +4,11 @@
 
 **Izvorni urejevalnik za macOS za delo z agenti za programiranje.**
 
-Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno na mapo: urejevalnik z jezikovnimi strežniki in napovedovanjem med tipkanjem, terminale, brskalnik, Git, CI, razhroščevalnik in niti AI s Claude, Codex, Antigravity, OpenCode ali agentom, vgrajenim v aplikacijo. Vsak agent dela v isti časovnici, vpraša, preden spremeni datoteke ali zažene ukaze, in pred vsakim pozivom pusti kontrolno točko, tako da lahko to, kar je naredil, pregledate in previjete nazaj sporočilo za sporočilom. Nič, kar nastavi mapa, se ne zažene, preden ji zaupate, besedilo od zunaj pa pride do agenta označeno kot nezaupanja vredno. Narekujte v urejevalnik in v polje za sporočilo; prepoznavanje govora lahko ostane v vašem Macu. Dango je napisan v jeziku Rust na pristnih kontrolnikih AppKit, brez Electrona, govori 35 jezikov in nima telemetrije.
+Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno, v katerem je vsak projekt delovni prostor v stranski vrstici, v tem Macu ali na strežniku prek SSH: urejevalnik z jezikovnimi strežniki in napovedovanjem med tipkanjem, terminale, brskalnik, Git, CI, razhroščevalnik in niti AI s Claude, Codex, Antigravity, OpenCode ali agentom, vgrajenim v aplikacijo. Software Factory spremeni cilj v delovni nalog, ki ga agenti načrtujejo, zgradijo in preverijo, vi pa odobrite načrt in sprejmete rezultat; aplikacija za iPhone pa bdi nad vašimi agenti, ko niste pri Macu. Vsak agent dela v isti časovnici, vpraša, preden spremeni datoteke ali zažene ukaze, in pred vsakim pozivom pusti kontrolno točko, tako da lahko to, kar je naredil, pregledate in previjete nazaj sporočilo za sporočilom. Nič, kar nastavi mapa, se ne zažene, preden ji zaupate, besedilo od zunaj pa pride do agenta označeno kot nezaupanja vredno. Narekujte v urejevalnik in v polje za sporočilo; prepoznavanje govora lahko ostane v vašem Macu. Dango je napisan v jeziku Rust na pristnih kontrolnikih AppKit, brez Electrona, govori 35 jezikov in nima telemetrije.
 
 [![Prenesi Dango.dmg](https://img.shields.io/badge/Prenesi_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Prenesi Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: podpisan in notariziran pri Applu, za macOS 14 ali novejši na Apple Silicon in Intel. Povezava bo na voljo s prvo izdajo.
+**[Prenesi Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: podpisan in notariziran pri Applu, za macOS 14 ali novejši na Apple Silicon in Intel.
 
 **Ste našli napako?** [Odprite issue](https://github.com/sventmueller/dango/issues/new) in navedite, pri katerem agentu in pri kakšnem projektu se je pojavila.
 
@@ -22,10 +22,16 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno na m
 - [Zahteve](#zahteve)
 - [Namestitev](#namestitev)
 - [Prvi koraki](#prvi-koraki)
+- [Delovni prostori](#delovni-prostori)
+  - [Oddaljeni delovni prostori](#oddaljeni-delovni-prostori)
 - [Agenti AI](#agenti-ai)
   - [Časovnica](#časovnica)
   - [Dovoljenja in načini](#dovoljenja-in-načini)
   - [Kontrolne točke in worktreeji](#kontrolne-točke-in-worktreeji)
+  - [Računi](#računi)
+- [Software Factory](#software-factory)
+- [Aplikacija za iPhone](#aplikacija-za-iphone)
+  - [Namestitev aplikacije v iPhone](#namestitev-aplikacije-v-iphone)
 - [Urejevalnik](#urejevalnik)
 - [Jezikovni strežniki](#jezikovni-strežniki)
 - [Testi](#testi)
@@ -52,10 +58,12 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno na m
 
 - **Vsi agenti v eni časovnici.** Claude prek lastnega ukaza `claude`, Codex, Antigravity in OpenCode prek Agent Client Protocol, drugi iz registra ACP in agent, vgrajen v aplikacijo, za Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama in LM Studio. Odgovori, klici orodij, zahteve za dovoljenje, načrti, opravki, podagenti in opravila v ozadju so videti enako, ne glede na to, kateri agent teče.
 - **Pregled in previjanje nazaj.** Pred vsakim pozivom Dango shrani kontrolno točko. Kar je agent spremenil, lahko pregledate in previjete nazaj po posameznih sporočilih, nit pa lahko dela v lastnem worktreeju Git in svoje delo preda z združitvijo ali cherry-pickom.
-- **Eno okno na mapo.** Datoteke, terminali, strani brskalnika, niti AI, diffi in predogledi so zavihki macOS tega okna. V stranski vrstici so Datoteke, Iskanje, Agenti, Git, Testi, Odpravljanje napak, CI in Vsebniki.
-- **Pravi urejevalnik kode.** Barvanje sintakse, več kazalk, zlaganje, `.editorconfig`, jezikovni strežniki za 17 jezikov z dokončanjem, pojdi na definicijo, sklici, preimenovanjem, hitrimi popravki in hierarhijami ter napovedovanje med tipkanjem iz GitHub Copilot ali lokalnega modela.
+- **Delovni prostori, lokalni in oddaljeni.** Vsak projekt je delovni prostor v stranski vrstici okna; en klik preklopi, drugi pa tečejo naprej. Delovni prostor je lahko tudi na strežniku: Dango se poveže z vašim lastnim `ssh`, tam zaganja terminale, Git in agente ter v Macu hrani kopijo samo za branje. Datoteke, terminali, strani brskalnika, niti AI, diffi in predogledi so zavihki macOS, zavihek pa se razdeli na območja. V stranski vrstici so Delovni prostori, Datoteke, Iskanje, Agenti, Software Factory, Git, Testi, Odpravljanje napak, Vsebniki in CI.
+- **Software Factory.** Delovni nalog je cilj z merili, ki jih je mogoče preveriti. Agenti v stalnih vlogah ga načrtujejo, zgradijo in pregledajo v lastnem worktreeju; vi odobrite načrt in sprejmete rezultat, brez vas pa se nič ne združi.
+- **Aplikacija za iPhone.** Vaši delovni prostori, niti agentov, delovni nalogi, Git, CI, terminali in datoteke v telefonu, prek vašega lastnega iClouda: odgovorite na vprašanje agenta, pošljite poziv, poglejte, kaj je spremenil, ali se v avtomobilu pogovarjajte z aplikacijo. V App Storu je še ni; glejte [Namestitev aplikacije v iPhone](#namestitev-aplikacije-v-iphone).
+- **Pravi urejevalnik kode.** Barvanje sintakse, več kazalk, zlaganje, `.editorconfig`, jezikovni strežniki za 21 jezikov z dokončanjem, pojdi na definicijo, sklici, preimenovanjem, hitrimi popravki in hierarhijami ter napovedovanje med tipkanjem iz GitHub Copilot ali lokalnega modela.
 - **Vgrajeni razhroščevalnik, Git in CI.** Prekinitvene točke in izvajanje po korakih za Rust, C, C++, Swift, Go, JavaScript, TypeScript in Python; priprava posameznih odsekov za commit, veje, stashi, konflikti in graf commitov; zagoni, jobi in dnevniki iz GitHub Actions in GitLab CI.
-- **Terminal aplikacije Tapa.** Bloki ukazov, katerih izhod kopirate, shranite ali predate agentu, vnosno polje s predlogi iz vaše zgodovine in projekta, iskanje po celotni zgodovini ter obvestila in napredek programov, ki tečejo v njem.
+- **Terminal aplikacije Tapa.** Bloki ukazov, katerih izhod kopirate, shranite ali predate agentu, vnosno polje s predlogi iz vaše zgodovine in projekta, iskanje po celotni zgodovini, slike iz Kitty, Sixel in iTerm2 ter obvestila in napredek programov, ki tečejo v njem.
 - **Previden z vašimi mapami.** Mapa, ki ji niste zaupali, ne zažene ničesar: nobenih procesov Git, jezikovnih strežnikov, hookov ali agentov. Uničujoči ukazi Git nikoli niso dovoljeni za vedno, commiti pa se preverijo glede skrivnosti.
 - **Narekovanje.** Govorite v urejevalnik in v polje za sporočilo, prek spleta z OpenAI ali Groq ali lokalno z Whisper in Parakeet.
 - **Izvorno do zadnje podrobnosti.** Okna, zavihki, meniji in orodne vrstice AppKit, TextKit 2 za urejevalnik, Metal za terminal, WebKit le v zavihku brskalnika. Temni način, Povečaj kontrast in VoiceOver delujejo kot v vsaki aplikaciji za Mac.
@@ -65,12 +73,14 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno na m
 
 - macOS 14 Sonoma ali novejši, na Apple Silicon ali Intel. Dango je razvit in preizkušen v macOS 27.
 - Za niti AI agent, ki ga želite uporabljati; glejte [Agenti AI](#agenti-ai).
-- Za jezikovne strežnike in adapterje za razhroščevanje, ki jih Dango namesti na zahtevo: Go za gopls in `dlv`; Node.js za strežnike za TypeScript, Python, JSON, YAML, CSS, HTML in lupino ter za razhroščevalnik za JavaScript; orodja Xcode Command Line Tools za clangd, sourcekit-lsp in `lldb-dap`. rust-analyzer se prenese iz njegovih izdaj na GitHubu.
+- Za jezikovne strežnike in adapterje za razhroščevanje, ki jih Dango namesti na zahtevo: Go za gopls in `dlv`; Node.js za strežnike za TypeScript, Python, PHP, JSON, YAML, CSS, HTML in lupino ter za razhroščevalnik za JavaScript; orodja Xcode Command Line Tools za clangd, sourcekit-lsp in `lldb-dap`. rust-analyzer se prenese iz njegovih izdaj na GitHubu.
 - Za napovedovanje med tipkanjem naročnina GitHub Copilot (zadošča brezplačna) ali model fill-in-the-middle v Ollama ali LM Studio.
+- Za oddaljene delovne prostore dostop `ssh` do strežnika Linux ali macOS s `sha256sum` ali `shasum`, `find` in `mv`; tam ni treba ničesar namestiti.
+- Za aplikacijo za iPhone iPhone z iOS 18 ali novejšim, vpisan z istim Apple Accountom kot Mac, za glasovno upravljanje pa vaš lastni ključ OpenAI.
 
 ## Namestitev
 
-**S slike diska.** Vsaka izdaja je slika diska `Dango-<version>.dmg` z eno univerzalno aplikacijo za Apple Silicon in Intel, podpisano z Developer ID in notarizirano pri Applu. Odprite jo in povlecite Dango v mapo Aplikacije. Homebrew Cask namesti isto sliko. Nobena izdaja še ni objavljena.
+**S slike diska.** Vsaka izdaja je slika diska `Dango-<version>.dmg` z eno univerzalno aplikacijo za Apple Silicon in Intel, podpisano z Developer ID in notarizirano pri Applu. Odprite jo in povlecite Dango v mapo Aplikacije. Homebrew namesti isto sliko z `brew install --cask sventmueller/tap/dango`.
 
 **Posodobitve.** Dango, nameščen s slike diska, se sam posodablja prek [Sparkle](https://sparkle-project.org). Ob drugem zagonu vpraša, ali sme sam preverjati posodobitve; dokler se ne strinjate, ne pošlje nobene zahteve. **Dango › Preveri, ali so na voljo posodobitve …** preveri takoj. Posodobitve so podpisane z lastnim ključem aplikacije, ki ga Sparkle preveri, preden karkoli namesti. Lastna gradnja nima posodabljanja.
 
@@ -81,13 +91,25 @@ Dango združi kodo, agente, ki jo spreminjajo, in vse okoli njih v eno okno na m
 ## Prvi koraki
 
 1. **Odprite mapo** z ⌘O ali `dango <folder>`. Prvič vas Dango vpraša, ali ji zaupate (glejte [Zaupanje](#zaupanje)).
-2. **Stranska vrstica** preklaplja med razdelki Datoteke (⌘1), Iskanje (⌘2), Agenti (⌘3), Git (⌘4), Testi (⌘5), Odpravljanje napak (⌘6), CI (⌘7) in Vsebniki (⌘8); z desnim klikom skrijete tiste, ki jih ne uporabljate, ⌃⌘S pa stransko vrstico zloži.
-3. **Vsak dokument je zavihek** okna mape, lastni zavihki macOS. »+« na koncu vrstice zavihkov in ⌘T ponujata novo datoteko, terminal, brskalnik in vsakega nameščenega agenta, tudi v lastnem worktreeju Git; če »+« zadržite, se isto prikaže kot meni.
+2. **Stranska vrstica** preklaplja med razdelki Delovni prostori, Datoteke (⌘1), Iskanje (⌘2), Agenti (⌘3), Software Factory (⌘9), Git (⌘4), Testi (⌘5), Odpravljanje napak (⌘6), Vsebniki (⌘8) in CI (⌘7); z desnim klikom skrijete tiste, ki jih ne uporabljate, ⌃⌘S pa stransko vrstico zloži.
+3. **Vsak dokument je zavihek** okna, lastni zavihki macOS. »+« na koncu vrstice zavihkov in ⌘T ponujata novo datoteko, terminal, brskalnik in vsakega nameščenega agenta, tudi v lastnem worktreeju Git; če »+« zadržite, se isto prikaže kot meni. **Prikaz › Območja** razdeli zavihek desno (⌃⌘T) ali navzdol (⌃⌥⌘T).
 4. **Hitro odpri** z ⌘P najde datoteke, z `#` pa simbole projekta; ⇧⌘F išče in zamenjuje po projektu.
 5. **Pogovarjajte se z agentom** v zavihku AI. ⌘Esc premakne fokus tipkovnice v njegovo polje za sporočilo in nazaj.
-6. **Nastavitve** z ⌘, vsebujejo zavihke Splošno, Terminal, CI, Agenti, Software Factory, Lastni agent, Jezikovni strežnik, Narekovanje in Napovedovanje.
+6. **Nastavitve** z ⌘, vsebujejo strani Splošno, Terminal, CI, Agenti, Software Factory, Lastni agent, Jezikovni strežnik, Narekovanje in Napovedovanje.
 
-V orodni vrstici so nazaj in naprej po mestih, ki ste jih urejali (⌃- in ⌃⇧-), veja, Hitro odpri in pregled Aktivnost, ki navaja vse, kar teče. **Odpri ob strani** v kontekstnem meniju datoteke prikaže drugi dokument ob prvem. Po ponovnem zagonu ali sesutju se vsako okno vrne s svojimi zavihki, urejevalniki z neshranjenim besedilom pa skupaj z njim. Slike, zvok, video, pisave in dokumenti Office se odprejo v zavihku prek Quick Look, PDF-ji prek PDFKit.
+V orodni vrstici so nazaj in naprej po mestih, ki ste jih urejali (⌃- in ⌃⇧-), veja, gumbi za nov terminal, nit AI in zavihek brskalnika, Razdeli desno in Razdeli navzdol, vnosno polje terminala, Hitro odpri in pregled Aktivnost, ki navaja vse, kar teče. Prvi zavihek delovnega prostora je njegova začetna stran z vejo, spremembami in stanjem CI projekta ter nedavnimi sejami za nadaljevanje. **Odpri ob strani** v kontekstnem meniju datoteke prikaže drugi dokument ob prvem. Po ponovnem zagonu ali sesutju se vsako okno vrne s svojimi zavihki, urejevalniki z neshranjenim besedilom pa skupaj z njim. Slike, zvok, video, pisave in dokumenti Office se odprejo v zavihku prek Quick Look, PDF-ji prek PDFKit.
+
+## Delovni prostori
+
+Podokno Delovni prostori na vrhu stranske vrstice navaja projekte okna. Klik preklopi na enega, drugi pa tečejo naprej; pika označi delovni prostor, katerega agenti delajo ali čakajo na vas. Vrstice z vlečenjem razvrstite; kontekstni meni delovni prostor preimenuje, prikaže, kopira njegovo pot ali ga odstrani, »+« pa ponuja nedavne mape in **Oddaljeni računalnik …**. Mapa, ki jo odprete, se pridruži sprednjemu oknu, **Okno › Nov delovni prostor …** doda novega, ⌃⌘] in ⌃⌘[ pa preklopita na naslednjega in prejšnjega. Okna se ob zagonu vrnejo s svojimi delovnimi prostori. **Nastavitve › Splošno › Delovni prostori v stranski vrstici** to izklopi in vsaka mapa spet dobi lastno okno.
+
+### Oddaljeni delovni prostori
+
+**Oddaljeni računalnik …** v podoknu Delovni prostori ali **Datoteka › Odpri mapo na oddaljenem računalniku …** odpre mapo na strežniku prek SSH. Dango uporablja sistemski `ssh` z vašo konfiguracijo in ključi in na strežnik ne namesti ničesar. Vrstica prikaže račun, mapo in ali povezava stoji; njen kontekstni meni se znova poveže, prekine povezavo ali uredi povezavo, delovni prostor pa se po ponovnem zagonu znova poveže.
+
+- **Na strežniku:** terminali, agenti, shranjevanje, ustvarjanje, preimenovanje in brisanje datotek ter Git s stanjem, pripravo za commit, commiti, stashi in pushem. Razhroščevalnik tam teče za Go, Node.js, Python in Rust (Rust potrebuje LLDB na strežniku).
+- **V Macu:** kopija mape samo za branje, ki jo berejo seznam datotek, iskanje, Hitro odpri, predogled in jezikovni strežniki. Vanjo piše le Dangovo zrcaljenje.
+- **Po vaši zahtevi:** testi, Prettier, Docker, posredovana vrata, CI, kontrolne točke in agenti se na strežniku zaženejo šele po **Zaženi na strežniku …**, ker tam izvajajo kodo projekta.
 
 ## Agenti AI
 
@@ -114,13 +136,51 @@ Nove niti se začnejo v načinu »Ročno«: agent vpraša, preden spremeni datot
 
 Pred vsakim pozivom Dango shrani kontrolno točko, kot commit pod `refs/ide-checkpoints/` v repozitoriju projekta ali v lastni mapi za projekt brez Gita; običajen push ali fetch jih nikoli ne prenese. Kar je agent spremenil, lahko pregledate in previjete nazaj po posameznih sporočilih. Nit lahko dela v lastnem worktreeju Git: podokno Git pokaže, kaj je spremenila, in prevzame delo z združitvijo ali cherry-pickom.
 
+### Računi
+
+**Nastavitve › Agenti › Uporabi več računov** doda v orodno vrstico meni računov. Ta preklaplja med vašim lastnim vpisom v `claude` ali `codex`, dodatnimi naročninami, vsaka vpisana z `claude auth login` ali `codex login` v lastni konfiguracijski mapi, in ključi API, ki ostanejo v verigi ključev. Meni prikaže peturne in tedenske omejitve vsake naročnine, simbol v orodni vrstici prikaže omejitve aktivne kot merilnik, nove seje in delovni nalogi pa uporabljajo račun, ki ste ga izbrali.
+
+## Software Factory
+
+Software Factory (⌘9) izvaja delovne naloge: cilj z merili, ki jih je mogoče preveriti, napisan ročno ali prevzet iz issueja s **Prevzemi kot delovni nalog** v podoknu CI. **Datoteka › Nov delovni nalog …** odpre osnutek, ki sprejme datoteke, slike in besedilo, najprej preverjene glede skrivnosti. Z načrtovanjem načrtovalec napiše specifikacijo, vam lahko postavi vprašanja ali cilj razdeli na dva do osem podnalogov, vi pa jo odobrite; neposredno graditelj začne takoj. Agenti v stalnih vlogah, načrtovalec, graditelj, pregledovalec in pomočnik, delajo v lastnem worktreeju Git, kontrole projekta in pregledovalec pa tečejo, preden vidite rezultat.
+
+Zavihek delovnega naloga prikazuje, kaj trenutno teče, diff s sprejemom in zavrženjem po odsekih ter poročilo o preverjanju. Rezultat sprejmete vi in šele nato se združi; na zahtevo tovarna potisne vejo, odpre pull request ali merge request in komentira issue, potem ko gitleaks ni našel nobene skrivnosti. Prvi delovni nalog v projektu tovarno nastavi s poskusnim zagonom, `.dango/factory.toml` pa zapiše le zelen. **Nastavitve › Software Factory** določi proračun na delovni nalog, koliko jih teče hkrati in ali se zaustavljeni po ponovnem zagonu nadaljujejo.
+
+## Aplikacija za iPhone
+
+Aplikacija za iPhone prikazuje delovne prostore vseh vaših Macov z njihovimi terminali, nitmi agentov in delovnimi nalogi in začne s tem, kar potrebuje vas: vprašanja agentov, delovni nalogi, ki čakajo na odobritev, neuspeli pipelinei in terminali. Iz telefona lahko:
+
+- **spremljate nit agenta,** pošljete poziv, odgovorite na njegova vprašanja in zahteve za dovoljenje, ga ustavite ali začnete novo ter pogledate, kaj je spremenil pri vsaki kontrolni točki, z diffom in previjanjem nazaj;
+- **odgovorite iz obvestila:** ko agent čaka na dovoljenje, ima obvestilo gumba Dovoli in Zavrni;
+- **pogledate Git in CI,** naredite commit in push v zaupanja vredni mapi, znova zaženete neuspele jobe ali jih date popraviti agentu;
+- **preberete zadnje vrstice terminala,** ustavite ukaz, ki teče, vtipkate ukaz, ko lupina čaka, in odprete nov terminal;
+- **spremljate in odobrite delovne naloge** v Software Factory;
+- **brskate po datotekah,** berete in urejate besedilne datoteke do 256 KB, ustvarite nove ter si ogledate predogled slik, PDF-jev, zvoka, videa in dokumentov do 20 MB;
+- **se pogovarjate z aplikacijo** prek OpenAI-jevega Realtime API z vašim lastnim ključem, na primer v avtomobilu prek Bluetootha, in narekujete v polje za sporočilo niti. Minuta pogovora stane približno 2 do 5 centov. Commiti, pushi, previjanje nazaj in sprejem delovnega naloga z glasom niso na voljo, dovoljenje pa je dano šele, ko ga aplikacija prebere nazaj in rečete da.
+
+Dango nima lastnega strežnika: Mac in telefon si izmenjujeta stanje in ukaze prek zasebne zbirke podatkov iCloud vašega Apple Accounta. Vklopite **Nastavitve › Splošno › iPhone › Poveži z aplikacijo za iPhone** v vsakem Macu, ki ga želite videti; dokler je izklopljeno, ta Mac v iCloud ne zapiše ničesar. Agenti tečejo naprej v Macu, zato mora biti buden: ukaz za Mac, ki spi, čaka do deset minut, aplikacija pa pove, ko Mac ne odgovori. Datoteke zunaj projekta in skrivnosti, kot je `.env`, nikoli ne gredo v telefon.
+
+### Namestitev aplikacije v iPhone
+
+Aplikacije še ni v App Storu. Do takrat pride v iPhone le zgrajena iz izvorne kode in podpisana s strani Applove razvijalske ekipe, ki ima v lasti Dangov vsebnik iCloud, da se lahko pogovarja z izdanim Dangom:
+
+1. Pripravite Mac kot v [Gradnja iz izvorne kode](#gradnja-iz-izvorne-kode), z nameščenim Xcode in rustup, ki doda cilje iOS, ki jih navaja `rust-toolchain.toml`.
+2. Potrdilo Apple Development ekipe mora biti edina identiteta »Apple Development« v prijavni verigi ključev.
+3. iPhone mora biti registriran v razvojnem profilu ekipe, `assets/provisioning/companion-development.mobileprovision`; registracija telefona pomeni nov profil v repozitoriju.
+4. V iPhonu vklopite **Nastavitve › Zasebnost in varnost › Način za razvijalce**, ga enkrat s kablom povežite z Macom in zaupajte Macu.
+5. Zaženite `cargo xtask companion --device`. Ta zgradi aplikacijo, jo podpiše, namesti v prvi seznanjeni iPhone in jo zažene.
+6. V Dangu na Macu vklopite **Poveži z aplikacijo za iPhone**; za glasovno upravljanje vnesite svoj ključ OpenAI v nastavitvah aplikacije, kjer ostane v verigi ključev telefona.
+
+Brez potrdila ekipe aplikacija še vedno teče v simulatorju iPhone: `cargo xtask companion --demo --show` jo zažene z vzorčnimi podatki.
+
 ## Urejevalnik
 
 - **Barvanje sintakse, številke vrstic in oznake sprememb** glede na zadnji commit, iskanje in zamenjava, Hitro odpri (⌘P) in iskanje po projektu (⇧⌘F).
 - **Zamikanje** sledi datoteki in `.editorconfig`: tabulatorji ali presledki, samodejno zamikanje, pari oklepajev.
-- **Več kazalk:** ⌥-klik, ⌥-vlečenje za stolpec, ⌃⇧↑ in ⌃⇧↓, ⌘D za naslednjo pojavitev.
-- **Zlaganje** (⌥⌘← in ⌥⌘→, s ⇧ za vse), preklop komentarjev (⌘/), pojdi na vrstico (⌃G), vidni presledki in prelom vrstic (⌥Z).
-- **Datoteke ohranijo kodiranje**, oznako vrstnega reda bajtov in konce vrstic. Datoteka, spremenjena na disku, se znova naloži, če urejevalnik nima neshranjenega besedila; sicer vrstica ponudi razlike in združitev.
+- **Več kazalk:** ⌥-klik, ⌥-vlečenje za stolpec, ⌃⇧↑ in ⌃⇧↓, ⌘D za naslednjo pojavitev. **Razširi izbor** (⌃⇧⌘→) in **Skrči izbor** (⌃⇧⌘←) povečata in zmanjšata izbor vzdolž strukture kode.
+- **Paleta ukazov** (⇧⌘P) poišče vsak ukaz menijev po imenu.
+- **Zlaganje** (⌥⌘← in ⌥⌘→, s ⇧ za vse), preklop komentarjev (⌘/), pojdi na vrstico (⌃G), vidni presledki in prelom vrstic (⌥Z). Za Rust, Go, TypeScript, JavaScript, Python in JSON zlaganje, oris, drobtinice in pripeto drsenje delujejo brez jezikovnega strežnika.
+- **Datoteke ohranijo kodiranje**, oznako vrstnega reda bajtov in konce vrstic. Datoteka, spremenjena na disku, se znova naloži, če urejevalnik nima neshranjenega besedila; sicer vrstica ponudi razlike in združitev. Datoteka velikosti 20 MB ali več ali z vrstico, daljšo od 10.000 znakov, se odpre samo za branje z obvestilom.
 - **Napovedovanje med tipkanjem.** Med tipkanjem se v sivi barvi prikaže predlog, tipka Tab pa ga sprejme. Prihaja iz GitHub Copilot ali iz lokalnega modela v Ollama ali LM Studio, kot izberete v **Nastavitve › Napovedovanje**; lokalni model obdrži vašo kodo v tem Macu.
 - **Mini zemljevid in pripeto drsenje** (meni Urejevalnik): ozka slika celotne datoteke ob besedilu ter vrstice glav blokov, v katerih je zgornja vrstica, pridržane nad njo.
 - **Diagnostika na koncu vrstice** (meni Prikaz): najresnejše sporočilo vsake vrstice po sekundi mirovanja, s simbolom njegove resnosti.
@@ -131,7 +191,7 @@ Pred vsakim pozivom Dango shrani kontrolno točko, kot commit pod `refs/ide-chec
 
 ## Jezikovni strežniki
 
-Go, Rust, TypeScript in JavaScript, Python, C, C++ in Objective-C, Swift, skripti lupine, JSON, YAML, CSS, HTML, TOML, Markdown in Lua ter vaši lastni strežniki iz **Nastavitve › Jezikovni strežnik**. Dango strežnik namesti na zahtevo, v lastno mapo z orodji, in uporabi lastni `tsc` projekta TypeScript, kadar lahko deluje kot jezikovni strežnik.
+Go, Rust, TypeScript in JavaScript, Python, C, C++ in Objective-C, Swift, PHP, Ruby, C#, Java, skripti lupine, JSON, YAML, CSS, HTML, TOML, Markdown in Lua ter vaši lastni strežniki iz **Nastavitve › Jezikovni strežnik**. Dango strežnik namesti na zahtevo, v lastno mapo z orodji, in uporabi lastni `tsc` projekta TypeScript, kadar lahko deluje kot jezikovni strežnik.
 
 Kaj prinašajo: diagnostiko (⌘' in ⇧⌘' se premikata med njimi), informacije ob lebdenju (⌃⌘I), dokončanje (⌥Esc), pomoč pri podpisih, pojdi na definicijo (⌃⌘J), na definicijo tipa in implementacijo, sklice (⌃⇧⌘F), hierarhije klicev in tipov (⌃⇧⌘H), preimenovanje (⌃⌘E), oblikovanje (⌥⇧F), semantične barve, zlaganje in oris (⇧⌘O); tipe in imena parametrov znotraj vrstice; hitre popravke in refaktoriranja za žarnico (⌥⌘A); simbole projekta z ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminali se odprejo kot zavihki (**Datoteka › Nov terminal**, ⌃\`) s prijav
 - **Iskanje** (⌘F, ⌘G in ⇧⌘G, ko ima terminal fokus) preiskuje celotno zgodovino, z regularnimi izrazi, razlikovanjem velikih in malih črk in celimi besedami, ter prešteje rezultate; drsni trak označi rezultate, pozive in neuspele ukaze.
 - **Izbiranje in kopiranje.** Dvoklik izbere celoten URL, pot, zgoščeno vrednost ali naslov IP, vlečenje s ⌥ pa izbere pravokotnik. **Izbiranje s tipkovnico** (⇧⌘C) premika izbor s tipkami Vim, **Kopiraj z oblikovanjem** (⇧⌥⌘C) ohrani barve in sloge. Program sme kopirati prek OSC 52 le, ko ima njegov terminal fokus tipkovnice, in terminal to sporoči; noben program ne bere odložišča.
 - **Lepljenje.** Besedilo, ki bi ob prelomu vrstice zagnalo ukaz ali vsebuje krmilne znake, se najprej prikaže v pogovornem oknu, razen če ga program bere kot bracketed paste. Prilepljena slika gre agentu za programiranje, ki teče v terminalu in jo sam prebere iz odložišča, sicer se prilepi pot do kopije, shranjene med predpomnilniki; prek `ssh` terminal pove, zakaj tega ne stori. Datoteke, spuščene na terminal, tudi slike, prispejo kot poti v narekovajih; slika, spuščena od drugod, na primer s spletne strani, gre po poti prilepljene.
+- **Slike.** Programi lahko prikazujejo slike s protokolom za grafiko Kitty, tudi animacije, Sixel in vrstične slike iTerm2.
 - **Povezave.** ⌘-klik odpre spletni naslov v zavihku brskalnika, povezavo `mailto:` v Mailu, ime datoteke, tudi z vrstico in stolpcem, pa v urejevalniku aplikacije Dango; povezave se najdejo tudi brez OSC 8. Povezave drugih vrst se ne odprejo.
 - **Razvojni strežniki.** Ko program v terminalu zažene razvojni strežnik, vrstica nad terminalom navede njegov naslov, **Odpri v zavihku brskalnika** pa ga odpre tam.
 - **Obvestila in napredek.** Zvonec in obvestilo, ki ga zahteva program (OSC 9 in OSC 777), postavita rdečo piko na zavihek terminala, dokler ga ne vidite; ko je spredaj druga aplikacija, gre obvestilo tudi v macOS, klik nanj pa vrne terminal. Napredek, ki ga program sporoča (OSC 9;4), se prikaže kot obroč na njegovem zavihku in kot vrstica na ikoni v Docku.
@@ -256,12 +317,15 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 | Odpri mapo, novo okno, zapri okno | ⌘O, ⇧⌘N, ⇧⌘W |
 | Nova datoteka, shrani, shrani kot | ⌘N, ⌘S, ⇧⌘S |
 | Nov zavihek, zapri zavihek, naslednji in prejšnji zavihek | ⌘T, ⌘W, ⇧⌘] in ⇧⌘[ |
-| Hitro odpri, išči po projektu | ⌘P, ⇧⌘F |
-| Datoteke, Iskanje, Agenti, Git, Testi, Odpravljanje napak, CI, Vsebniki | ⌘1 do ⌘8 |
+| Hitro odpri, paleta ukazov, išči po projektu | ⌘P, ⇧⌘P, ⇧⌘F |
+| Datoteke, Iskanje, Agenti, Git, Testi, Odpravljanje napak, CI, Vsebniki, Software Factory | ⌘1 do ⌘9 |
+| Naslednji in prejšnji delovni prostor | ⌃⌘] in ⌃⌘[ |
+| Razdeli desno, razdeli navzdol, maksimiraj območje, zapri območje | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Prikaži ali skrij stransko vrstico, naslednje podokno | ⌃⌘S, ⌥⌘\` |
 | Nazaj in naprej po urejanih mestih | ⌃- in ⌃⇧- |
 | Preklopi komentar, pojdi na vrstico | ⌘/, ⌃G |
 | Naslednja pojavitev, kazalka zgoraj in spodaj | ⌘D, ⌃⇧↑ in ⌃⇧↓ |
+| Razširi in skrči izbor | ⌃⇧⌘→ in ⌃⇧⌘← |
 | Zloži, razgrni, zloži vse, razgrni vse | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Prelom vrstic, inšpektor | ⌥Z, ⌥⌘I |
 | Dokončanje, informacije ob lebdenju, pojdi na definicijo | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 ## Zasebnost in varnost
 
 - **Brez telemetrije,** brez analitike, brez poročil o sesutjih, poslanih kamor koli. Napake gredo v sistemski dnevnik (aplikacija Konzola, pod imenom aplikacije).
-- **Omrežje le za tisto, kar zaženete:** agenti, ki jih uporabljate, vsak s svojo storitvijo; register ACP in prenosi agentov, jezikovnih strežnikov, adapterjev za razhroščevanje in modelov za narekovanje, ko jih zahtevate; gostitelji CI, v katere se vpišete; napovedovanje med tipkanjem iz Copilota, če ste ga izbrali; ponudniki lastnega agenta; spletni prepis, če ste ga izbrali; strani, ki jih odprete v zavihku brskalnika; in preverjanje posodobitev, ko ste ga dovolili.
+- **Omrežje le za tisto, kar zaženete:** agenti, ki jih uporabljate, vsak s svojo storitvijo, in omejitve naročnin, ki ste jih dodali; povezave SSH oddaljenih delovnih prostorov; zasebna zbirka podatkov iCloud vašega Apple Accounta, ko ste Mac povezali z aplikacijo za iPhone; gostitelji pushev, pull requestov ali merge requestov in komentarjev issuejev v Software Factory; register ACP in prenosi agentov, jezikovnih strežnikov, adapterjev za razhroščevanje in modelov za narekovanje, ko jih zahtevate; gostitelji CI, v katere se vpišete; napovedovanje med tipkanjem iz Copilota, če ste ga izbrali; ponudniki lastnega agenta; spletni prepis, če ste ga izbrali; strani, ki jih odprete v zavihku brskalnika; in preverjanje posodobitev, ko ste ga dovolili.
 - **Koda zapusti Mac** le tam, kjer ste za to izbrali storitev: agent, napovedi Copilota, sporočilo commita, ki ga je napisala AI. Diff za sporočilo commita gre ven šele, ko gitleaks v njem ne najde nobene skrivnosti.
 - **Ključi in žetoni** ostanejo v verigi ključev macOS, nikoli v datoteki z nastavitvami. Ključi drugih aplikacij, kot so Lowspeakovi, se preberejo le, če se strinjate, in le enkrat.
 - **Prenosi določenih različic.** Agenti, jezikovni strežniki in adapterji za razhroščevanje, ki jih namesti Dango, so vezani na preizkušene različice in preverjeni z njihovimi kontrolnimi vsotami.
@@ -302,14 +366,16 @@ Dango sledi vrstnemu redu jezikov v **Nastavitve sistema › Splošno › Jezik 
 
 | Mesto | Kaj |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (zgodovina ukazov terminalov); `threads/` (seznam podokna AI), `agent-threads/` (pogovori lastnega agenta), `layouts/` (zavihki po projektih), `recovery/` (neshranjeni urejevalniki po sesutju), `checkpoints/` (za mape brez Gita), `worktrees/`, `agents/` in `tools/` (nameščeni agenti, jezikovni strežniki in adapterji za razhroščevanje), `task-output/` |
-| `~/Library/Caches/<id>/` | prilepljene slike, skripti za integracijo z lupino, register ACP; lahko se izbriše |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (zgodovina ukazov terminalov); `threads/` (seznam podokna AI), `agent-threads/` (pogovori lastnega agenta), `layouts/` (zavihki po projektih), `recovery/` (neshranjeni urejevalniki po sesutju), `checkpoints/` (za mape brez Gita), `worktrees/`, `agents/` in `tools/` (nameščeni agenti, jezikovni strežniki in adapterji za razhroščevanje), `task-output/`, `leitstand/` (delovni nalogi, osnutki in dnevniki Software Factory), `claude-accounts/` in `codex-accounts/` (dodatne naročnine), `companion/` (povezava z iPhonom) |
+| `~/Library/Caches/<id>/` | prilepljene slike, skripti za integracijo z lupino, register ACP; lahko se izbriše. `remote/` vsebuje kopije oddaljenih delovnih prostorov, ki jih Dango znova prenese |
 | `~/Library/Logs/<id>/dictation/` | dnevniške datoteke narekovanja |
 | `~/Library/Application Support/Lowspeak` in `FluidAudio` | lokalni modeli za narekovanje, v skupni rabi z Lowspeakom |
 | `~/Library/WebKit/<id>/` | piškotki in podatki spletnih mest zavihka brskalnika |
 | `<project>/.dango/settings.json` | lastne nastavitve projekta |
+| `<project>/.dango/factory.toml` | nastavitev Software Factory za projekt in njene predloge pozivov v `.dango/factory/` |
 | repozitorij Git projekta | kontrolne točke, kot commiti pod `refs/ide-checkpoints/`; običajen push ali fetch jih nikoli ne prenese |
-| veriga ključev, storitev `<id>` | ključi API lastnega agenta in narekovanja, žetoni CI |
+| veriga ključev, storitev `<id>` | ključi API lastnega agenta, računov in narekovanja, žetoni CI |
+| vaša zasebna zbirka podatkov iCloud, vsebnik `iCloud.app.dango` | kar prikazuje aplikacija za iPhone, in ukazi, ki jih pošilja, dokler je Mac povezan; izklop povezave izbriše vnos tega Maca |
 | `~/.local/bin/dango` | ukaz za terminal, če ste ga namestili |
 
 Claude hrani svoje seje pod `~/.claude/projects`; Dango jih prebere, da nadaljuje sejo, vendar jih ne spreminja.
@@ -317,33 +383,36 @@ Claude hrani svoje seje pod `~/.claude/projects`; Dango jih prebere, da nadaljuj
 ## Znane omejitve
 
 - **Brez App Sandbox** za samo aplikacijo, ker bi ga podedovali terminali, Git, jezikovni strežniki in agenti; mapi morate zaupati, preden se zažene karkoli, kar nastavi. Antigravity in OpenCode nimata peskovnika, ki bi ga Dango lahko vklopil.
+- **Oddaljeni delovni prostori** ne ponujajo niti Software Factory niti lastnega agenta, worktreejev za niti ali predogleda statičnih strani v živo.
+- **Software Factory** teče le v tem Macu, njeni worktreeji pa so v mapi s podatki aplikacije.
+- **Aplikacije za iPhone** še ni v App Storu, potrebuje buden Mac, v katerem teče Dango, in nima pripomočka ter ne omogoča tipkanja v terminal tipko za tipko.
 - **Claudovi podatki o porabi in razčlenitev konteksta** temeljijo na delih njegovega protokola, označenih kot poskusni, in so skriti, kadar manjkajo.
-- **Previjanje pogovora nazaj** deluje le za Claude; pri drugih agentih se previje nazaj le koda.
+- **Previjanje pogovora nazaj** deluje za Claude, Codex in OpenCode; pri drugih agentih se previje nazaj le koda.
 - **Vpis v CI prek brskalnika** je izklopljen; uporabite `gh`, `glab`, žeton ali okolje.
-- **Brez slik v terminalu:** grafika Kitty, Sixel in slike iTerm2 se ne prikažejo.
 - **Gemini CLI ni na voljo:** Google je ukinil vpis z osebnim računom in napotuje na Antigravity. Prejšnje niti Gemini ostanejo berljive.
 
 ## Gradnja iz izvorne kode
 
 Potrebujete:
 
-- macOS 14 ali novejši z orodji Xcode Command Line Tools (`xcode-select --install`); sam Xcode ni potreben.
-- Rust, kot ga navaja `rust-toolchain.toml`. Homebrewov `rust` gradi za procesor tega Maca; univerzalna gradnja izdaje potrebuje rustup s ciljema `aarch64-apple-darwin` in `x86_64-apple-darwin`.
+- macOS 14 ali novejši z orodji Xcode Command Line Tools (`xcode-select --install`); sam Xcode je potreben le za aplikacijo za iPhone in `make icon`.
+- Rust, kot ga navaja `rust-toolchain.toml`. Homebrewov `rust` gradi za procesor tega Maca; univerzalna gradnja izdaje in aplikacija za iPhone potrebujeta rustup, ki namesti cilje, ki jih navaja datoteka.
 - Kopije [splat](https://github.com/sventmueller/splat) in [lowspeak](https://github.com/sventmueller/lowspeak) poleg te (`../splat`, `../lowspeak`), obe na svoji veji `main`; delovni prostor iz njih jemlje crate po poti.
 - Checkout [tapa](https://github.com/sventmueller/tapa) poleg tega (`../tapa`) ni potreben; če obstaja, `make check` preveri tudi, da se Tapa še vedno zgradi s crate-i, ki si jih delita obe aplikaciji.
 - cmake, za vsako gradnjo z narekovanjem (`make run`, `make build`, `make release`), ki zgradi whisper.cpp. `make check` gradi brez njega.
 
 | Ukaz | Kaj naredi |
 |---|---|
-| `make run` | zgradi razvojno aplikacijo (`target/debug/Dango Debug.app`) in jo odpre |
-| `make build` | zgradi aplikacijo za izdajo (`target/release/Dango.app`), podpisano z lokalnim potrdilom, ki ga prva gradnja ustvari v prijavni verigi ključev; pusti `Cargo.toml` nespremenjen |
+| `make run` | zgradi razvojno aplikacijo (`target/debug/Dango Debug.app`) z iCloudom v razvojnem okolju in jo odpre; za to potrebuje potrdilo Apple Development ekipe, zato za razvojno aplikacijo brez iClouda uporabite `cargo xtask run` |
+| `cargo xtask companion` | zgradi aplikacijo za iPhone in jo zažene v simulatorju iPhone; `--device` jo namesti v vaš iPhone (glejte [Namestitev aplikacije v iPhone](#namestitev-aplikacije-v-iphone)), `--check` na njej zažene clippy |
+| `make build` | zgradi aplikacijo za izdajo (`target/release/Dango.app`), podpisano z lokalnim potrdilom, ki ga prva gradnja ustvari v prijavni verigi ključev; pusti različico v `Cargo.toml` nespremenjeno |
 | `make lint` | oblikovanje in clippy; opozorila povzročijo neuspeh |
-| `make check` | `lint`, nato vsi preizkusi; ne potrebuje verige ključev, okna ali omrežja |
+| `make check` | `lint`, nato preizkusi spremenjenih crate-ov in tistih, ki so od njih odvisni (`ALL=1`: vsi preizkusi); ne potrebuje verige ključev, okna ali omrežja |
 | `make test` | `check`, nato samopreizkus `probe` in revizija dostopnosti, od leve proti desni in od desne proti levi, v pravi aplikaciji |
 | `make perf` | časovni proračuni, v gradnji za izdajo; smiselno le na sicer nedejavnem Macu |
 | `make release` | poskusni zagon izdaje v `target/release-dry-run/`, podpisan z lokalnim potrdilom; nikamor ničesar ne pošlje |
-| `make release-notarized` | `check`, nato sama izdaja v `dist/`: podpis Developer ID, notarizacija, vir posodobitev, podpisan z lastnim ključem aplikacije; pusti `Cargo.toml` nespremenjen |
-| `make deploy` | na čisti veji `main`, s pečatom CI ali brez njega: notarizira naslednjo različico, commita `Cargo.toml`, naloži datoteke izdaje, potisne kodo in oznako različice, skupaj z zelenim pečatom CI, če obstaja, nato pa sam objavi izdajo |
+| `make release-notarized` | `check`, nato trenutna različica v `dist/`: podpis Developer ID, notarizacija, vir posodobitev, podpisan z lastnim ključem aplikacije; pusti različico v `Cargo.toml` nespremenjeno |
+| `make deploy` | na čisti veji `main`, s pečatom CI ali brez njega: notarizira naslednjo različico, jo commita v `Cargo.toml` in datotekah lock, naloži datoteke izdaje, potisne kodo in oznako različice, skupaj z zelenim pečatom CI, če obstaja, nato pa sam objavi izdajo |
 
 Razvojna različica in različica za izdajo sta ločeni aplikaciji z lastnimi nastavitvami in podatki. Gradnja, preizkušanje, samopreizkusi, izdaja in pravila, ki jim sledi koda, so opisani v [docs/development.md](../../../docs/development.md), odločitve za tem pa v [docs/plan.md](../../../docs/plan.md). Opombe ob izdaji so [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), prevedene poleg vsakega README v `assets/readme/<language>/`.
 

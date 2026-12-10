@@ -4,11 +4,11 @@
 
 **Kodlama ajanlarıyla çalışmak için yerel macOS düzenleyicisi.**
 
-Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi her klasör için tek bir pencerede toplar: dil sunucuları ve düzenleme tahminleri olan bir düzenleyici, terminaller, bir tarayıcı, Git, CI, bir hata ayıklayıcı ve Claude, Codex, Antigravity, OpenCode ya da uygulamaya yerleşik bir ajanla AI sohbetleri. Her ajan aynı zaman çizelgesinde çalışır, dosyaları değiştirmeden ya da komut çalıştırmadan önce sorar ve her istemden önce bir kontrol noktası bırakır; böylece yaptıklarını ileti ileti gözden geçirip geri sarabilirsiniz. Bir klasörün yapılandırdığı hiçbir şey, siz o klasöre güvenmeden çalışmaz ve dışarıdan gelen metin ajana güvenilmeyen olarak işaretlenmiş şekilde ulaşır. Düzenleyiciye ve ileti alanına dikte edin; konuşma tanıma Mac’inizde kalabilir. Dango, Electron olmadan gerçek AppKit denetimleri üzerinde Rust ile yazılmıştır, 35 dil konuşur ve telemetri içermez.
+Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi, her projenin kenar çubuğunda bir çalışma alanı olduğu tek bir pencerede toplar; bu Mac’te ya da SSH üzerinden bir sunucuda: dil sunucuları ve düzenleme tahminleri olan bir düzenleyici, terminaller, bir tarayıcı, Git, CI, bir hata ayıklayıcı ve Claude, Codex, Antigravity, OpenCode ya da uygulamaya yerleşik bir ajanla AI sohbetleri. Software Factory bir hedefi, ajanların planlayıp yapıp denetlediği bir iş emrine dönüştürür; siz de planı onaylar ve sonucu kabul edersiniz. iPhone uygulaması ise siz Mac’in başında değilken ajanlarınıza göz kulak olur. Her ajan aynı zaman çizelgesinde çalışır, dosyaları değiştirmeden ya da komut çalıştırmadan önce sorar ve her istemden önce bir kontrol noktası bırakır; böylece yaptıklarını ileti ileti gözden geçirip geri sarabilirsiniz. Bir klasörün yapılandırdığı hiçbir şey, siz o klasöre güvenmeden çalışmaz ve dışarıdan gelen metin ajana güvenilmeyen olarak işaretlenmiş şekilde ulaşır. Düzenleyiciye ve ileti alanına dikte edin; konuşma tanıma Mac’inizde kalabilir. Dango, Electron olmadan gerçek AppKit denetimleri üzerinde Rust ile yazılmıştır, 35 dil konuşur ve telemetri içermez.
 
 [![Dango.dmg indir](https://img.shields.io/badge/Dango_indir-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Dango.dmg indir](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: imzalanmış ve Apple tarafından onaylanmış (notarized) disk görüntüsü; Apple Silicon ve Intel üzerinde macOS 14 veya üstü için. Bağlantı ilk sürümle birlikte kullanılabilir olacak.
+**[Dango.dmg indir](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: imzalanmış ve Apple tarafından onaylanmış (notarized) disk görüntüsü; Apple Silicon ve Intel üzerinde macOS 14 veya üstü için.
 
 **Bir hata mı buldunuz?** [Bir issue açın](https://github.com/sventmueller/dango/issues/new) ve hatanın hangi ajanla ve ne tür bir projede ortaya çıktığını belirtin.
 
@@ -22,10 +22,16 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi her klasör 
 - [Gereksinimler](#gereksinimler)
 - [Kurulum](#kurulum)
 - [Başlarken](#başlarken)
+- [Çalışma alanları](#çalışma-alanları)
+  - [Uzak çalışma alanları](#uzak-çalışma-alanları)
 - [AI ajanları](#ai-ajanları)
   - [Zaman çizelgesi](#zaman-çizelgesi)
   - [Ajan izinleri ve modlar](#ajan-izinleri-ve-modlar)
   - [Kontrol noktaları ve worktree’ler](#kontrol-noktaları-ve-worktreeler)
+  - [Hesaplar](#hesaplar)
+- [Software Factory](#software-factory)
+- [iPhone uygulaması](#iphone-uygulaması)
+  - [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme)
 - [Düzenleyici](#düzenleyici)
 - [Dil sunucuları](#dil-sunucuları)
 - [Testler](#testler)
@@ -52,10 +58,12 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi her klasör 
 
 - **Tüm ajanlar tek bir zaman çizelgesinde.** Kendi `claude` komutu üzerinden Claude, Agent Client Protocol üzerinden Codex, Antigravity ve OpenCode, ACP kayıt defterinden daha fazlası ve Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama ve LM Studio için uygulamaya yerleşik bir ajan. Yanıtlar, araç çağrıları, izin istekleri, planlar, yapılacaklar, alt ajanlar ve arka plan görevleri hangi ajan çalışırsa çalışsın aynı görünür.
 - **Gözden geçirin ve geri sarın.** Dango her istemden önce bir kontrol noktası tutar. Bir ajanın değiştirdikleri ileti bazında gözden geçirilip geri sarılabilir; bir sohbet kendine ait bir Git worktree’sinde çalışıp işini birleştirme ya da cherry-pick ile teslim edebilir.
-- **Her klasör için bir pencere.** Dosyalar, terminaller, tarayıcı sayfaları, AI sohbetleri, diff’ler ve önizlemeler o pencerenin macOS sekmeleridir. Kenar çubuğunda Dosyalar, Arama, Ajanlar, Git, Testler, Hata Ayıkla, CI ve Container’lar bulunur.
-- **Gerçek bir kod düzenleyici.** Sözdizimi renkleri, birden fazla imleç, katlama, `.editorconfig`, tamamlama, tanıma git, başvurular, yeniden adlandırma, hızlı düzeltmeler ve hiyerarşilerle 17 dil için dil sunucuları ve GitHub Copilot’tan ya da yerel bir modelden düzenleme tahminleri.
+- **Yerel ve uzak çalışma alanları.** Her proje, pencerenin kenar çubuğunda bir çalışma alanıdır; tek tıklama geçiş yapar, diğerleri çalışmaya devam eder. Bir çalışma alanı bir sunucuda da olabilir: Dango kendi `ssh`’nizle bağlanır, terminalleri, Git’i ve ajanları orada çalıştırır ve Mac’te salt okunur bir kopya tutar. Dosyalar, terminaller, tarayıcı sayfaları, AI sohbetleri, diff’ler ve önizlemeler macOS sekmeleridir ve bir sekme bölmelere ayrılabilir. Kenar çubuğunda Çalışma Alanları, Dosyalar, Arama, Ajanlar, Software Factory, Git, Testler, Hata Ayıkla, Container’lar ve CI bulunur.
+- **Software Factory.** Bir iş emri, denetleyebileceğiniz ölçütleri olan bir hedeftir. Sabit rollerdeki ajanlar onu kendine ait bir worktree’de planlar, yapar ve inceler; planı siz onaylar, sonucu siz kabul edersiniz ve siz olmadan hiçbir şey birleştirilmez.
+- **iPhone uygulaması.** Çalışma alanlarınız, ajan sohbetleriniz, iş emirleriniz, Git, CI, terminaller ve dosyalar, kendi iCloud’unuz üzerinden telefonda: bir ajanın sorusunu yanıtlayın, bir istem gönderin, neyi değiştirdiğine bakın ya da arabada uygulamayla konuşun. Henüz App Store’da değil; bkz. [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme).
+- **Gerçek bir kod düzenleyici.** Sözdizimi renkleri, birden fazla imleç, katlama, `.editorconfig`, tamamlama, tanıma git, başvurular, yeniden adlandırma, hızlı düzeltmeler ve hiyerarşilerle 21 dil için dil sunucuları ve GitHub Copilot’tan ya da yerel bir modelden düzenleme tahminleri.
 - **Hata ayıklayıcı, Git ve CI yerleşik.** Rust, C, C++, Swift, Go, JavaScript, TypeScript ve Python için kesme noktaları ve adım adım ilerleme; tek tek parçaları hazırlama, dallar, stash’ler, çakışmalar ve bir commit grafiği; GitHub Actions ve GitLab CI’dan çalıştırmalar, işler ve günlükler.
-- **Tapa’nın terminali.** Çıktısını kopyaladığınız, kaydettiğiniz ya da bir ajana verdiğiniz komut blokları, geçmişinizden ve projeden öneriler sunan bir giriş alanı, tüm geçmişte arama ve içindeki programlardan bildirimler ve ilerleme.
+- **Tapa’nın terminali.** Çıktısını kopyaladığınız, kaydettiğiniz ya da bir ajana verdiğiniz komut blokları, geçmişinizden ve projeden öneriler sunan bir giriş alanı, tüm geçmişte arama, Kitty, Sixel ve iTerm2 görüntüleri ve içindeki programlardan bildirimler ve ilerleme.
 - **Klasörlerinize karşı özenli.** Güvenmediğiniz bir klasör hiçbir şey başlatmaz: Git işlemleri, dil sunucuları, hook’lar ya da ajanlar çalışmaz. Yıkıcı Git komutlarına hiçbir zaman kalıcı olarak izin verilmez ve commit’ler gizli bilgiler için denetlenir.
 - **Dikte.** Düzenleyiciye ve ileti alanına konuşun; çevrimiçi olarak OpenAI ya da Groq üzerinden veya yerel olarak Whisper ve Parakeet ile.
 - **Özüne kadar yerel.** AppKit pencereleri, sekmeleri, menüleri ve araç çubukları, düzenleyici için TextKit 2, terminal için Metal, WebKit yalnızca tarayıcı sekmesinde. Koyu mod, Karşıtlığı Artır ve VoiceOver her Mac uygulamasında olduğu gibi çalışır.
@@ -65,12 +73,14 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi her klasör 
 
 - Apple Silicon ya da Intel üzerinde macOS 14 Sonoma veya üstü. Dango, macOS 27 üzerinde geliştirilir ve test edilir.
 - AI sohbetleri için kullanmak istediğiniz ajan; bkz. [AI ajanları](#ai-ajanları).
-- Dango’nun istediğinizde kurduğu dil sunucuları ve hata ayıklama bağdaştırıcıları için: gopls ve `dlv` için Go; TypeScript, Python, JSON, YAML, CSS, HTML ve kabuk sunucuları ile JavaScript hata ayıklayıcısı için Node.js; clangd, sourcekit-lsp ve `lldb-dap` için Xcode Command Line Tools. rust-analyzer, GitHub sürümlerinden indirilir.
+- Dango’nun istediğinizde kurduğu dil sunucuları ve hata ayıklama bağdaştırıcıları için: gopls ve `dlv` için Go; TypeScript, Python, PHP, JSON, YAML, CSS, HTML ve kabuk sunucuları ile JavaScript hata ayıklayıcısı için Node.js; clangd, sourcekit-lsp ve `lldb-dap` için Xcode Command Line Tools. rust-analyzer, GitHub sürümlerinden indirilir.
 - Düzenleme tahminleri için bir GitHub Copilot aboneliği (ücretsiz olanı da yeterli) ya da Ollama veya LM Studio’da bir fill-in-the-middle modeli.
+- Uzak çalışma alanları için `sha256sum` ya da `shasum`, `find` ve `mv` bulunan bir Linux veya macOS sunucusuna `ssh` erişimi; orada hiçbir şey kurulması gerekmez.
+- iPhone uygulaması için Mac ile aynı Apple Hesabı’nda oturum açmış, iOS 18 veya üstü yüklü bir iPhone; sesli kontrol için de kendi OpenAI anahtarınız.
 
 ## Kurulum
 
-**Disk görüntüsünden.** Her sürüm, Apple Silicon ve Intel için tek bir evrensel uygulama içeren, Developer ID ile imzalanmış ve Apple tarafından onaylanmış bir disk görüntüsüdür: `Dango-<version>.dmg`. Görüntüyü açın ve Dango’yu Uygulamalar klasörüne sürükleyin. Bir Homebrew Cask aynı görüntüyü kurar. Henüz hiçbir sürüm yayımlanmadı.
+**Disk görüntüsünden.** Her sürüm, Apple Silicon ve Intel için tek bir evrensel uygulama içeren, Developer ID ile imzalanmış ve Apple tarafından onaylanmış bir disk görüntüsüdür: `Dango-<version>.dmg`. Görüntüyü açın ve Dango’yu Uygulamalar klasörüne sürükleyin. Homebrew aynı görüntüyü `brew install --cask sventmueller/tap/dango` ile kurar.
 
 **Güncellemeler.** Disk görüntüsünden kurulan Dango kendini [Sparkle](https://sparkle-project.org) ile güncel tutar. İkinci açılışta güncellemeleri kendiliğinden denetleyip denetleyemeyeceğini sorar; siz onay verene kadar hiçbir istek göndermez. **Dango › Güncellemeleri Denetle…** hemen denetler. Güncellemeler uygulamanın kendi anahtarıyla imzalanır ve Sparkle herhangi bir şeyi kurmadan önce bu imzayı denetler. Kendi derlediğiniz bir sürümde güncelleyici yoktur.
 
@@ -81,13 +91,25 @@ Dango kodu, onu değiştiren ajanları ve çevrelerindeki her şeyi her klasör 
 ## Başlarken
 
 1. **Bir klasör açın:** ⌘O ile ya da `dango <folder>` ile. Dango ilk seferde o klasöre güvenip güvenmediğinizi sorar (bkz. [Güven](#güven)).
-2. **Kenar çubuğu** Dosyalar (⌘1), Arama (⌘2), Ajanlar (⌘3), Git (⌘4), Testler (⌘5), Hata Ayıkla (⌘6), CI (⌘7) ve Container’lar (⌘8) arasında geçiş yapar; sağ tıklama kullanmadıklarınızı gizler, ⌃⌘S de kenar çubuğunu kapatır.
-3. **Her belge bir sekmedir;** klasörün penceresinde, macOS’in kendi sekmeleriyle. Sekme çubuğunun sonundaki “+” ve ⌘T yeni bir dosya, bir terminal, tarayıcı ve kurulu her ajanı sunar, kendine ait bir Git worktree’sinde de; “+” düğmesini basılı tutmak aynı seçenekleri menü olarak gösterir.
+2. **Kenar çubuğu** Çalışma Alanları, Dosyalar (⌘1), Arama (⌘2), Ajanlar (⌘3), Software Factory (⌘9), Git (⌘4), Testler (⌘5), Hata Ayıkla (⌘6), Container’lar (⌘8) ve CI (⌘7) arasında geçiş yapar; sağ tıklama kullanmadıklarınızı gizler, ⌃⌘S de kenar çubuğunu kapatır.
+3. **Her belge bir sekmedir;** pencerede, macOS’in kendi sekmeleriyle. Sekme çubuğunun sonundaki “+” ve ⌘T yeni bir dosya, bir terminal, tarayıcı ve kurulu her ajanı sunar, kendine ait bir Git worktree’sinde de; “+” düğmesini basılı tutmak aynı seçenekleri menü olarak gösterir. **Görüntü › Bölmeler** bir sekmeyi sağa (⌃⌘T) ya da aşağı (⌃⌥⌘T) böler.
 4. **Hızlı Aç** ⌘P ile dosyaları, `#` ile de projenin sembollerini bulur; ⇧⌘F projede arar ve değiştirir.
 5. **Bir ajanla konuşun:** bir AI sekmesinde. ⌘Esc klavye odağını ajanın ileti alanına taşır ve geri getirir.
-6. **Ayarlar** (⌘,) Genel, Terminal, CI, Ajanlar, Software Factory, Yerleşik Ajan, Dil sunucusu, Dikte ve Tahmin sekmelerini içerir.
+6. **Ayarlar** (⌘,) Genel, Terminal, CI, Ajanlar, Software Factory, Yerleşik Ajan, Dil sunucusu, Dikte ve Tahmin sayfalarını içerir.
 
-Araç çubuğunda düzenlediğiniz yerler arasında geri ve ileri gitme (⌃- ve ⌃⇧-), dal, Hızlı Aç ve çalışan her şeyi listeleyen Etkinlik genel görünümü bulunur. Bir dosyanın bağlam menüsündeki **Yanda Aç** ikinci bir belgeyi ilkinin yanında gösterir. Yeniden başlatma ya da çökme sonrasında her pencere sekmeleriyle geri gelir; kaydedilmemiş metin içeren düzenleyiciler de bu metinle birlikte geri gelir. Görüntüler, ses, video, fontlar ve Office belgeleri bir sekmede Quick Look ile, PDF’ler PDFKit ile açılır.
+Araç çubuğunda düzenlediğiniz yerler arasında geri ve ileri gitme (⌃- ve ⌃⇧-), dal, yeni terminal, AI sohbeti ve tarayıcı sekmesi düğmeleri, Sağa Böl ve Aşağı Böl, terminalin giriş alanı, Hızlı Aç ve çalışan her şeyi listeleyen Etkinlik genel görünümü bulunur. Bir çalışma alanının ilk sekmesi, projenin dalı, değişiklikleri ve CI durumuyla birlikte devam edilecek son oturumları gösteren başlangıç sayfasıdır. Bir dosyanın bağlam menüsündeki **Yanda Aç** ikinci bir belgeyi ilkinin yanında gösterir. Yeniden başlatma ya da çökme sonrasında her pencere sekmeleriyle geri gelir; kaydedilmemiş metin içeren düzenleyiciler de bu metinle birlikte geri gelir. Görüntüler, ses, video, fontlar ve Office belgeleri bir sekmede Quick Look ile, PDF’ler PDFKit ile açılır.
+
+## Çalışma alanları
+
+Kenar çubuğunun en üstündeki Çalışma Alanları paneli bir pencerenin projelerini listeler. Bir tıklama birine geçer, diğerleri çalışmaya devam eder; bir nokta, ajanları çalışan ya da sizi bekleyen bir çalışma alanını gösterir. Satırları sürükleyerek yeniden sıralayın; bağlam menüsü bir çalışma alanını yeniden adlandırır, gösterir, yolunu kopyalar ya da kaldırır, “+” ise son klasörleri ve **Uzak Bilgisayar…** seçeneğini sunar. Açtığınız bir klasör öndeki pencereye katılır, **Pencere › Yeni Çalışma Alanı…** bir tane ekler, ⌃⌘] ve ⌃⌘[ de sonrakine ve öncekine geçer. Pencereler açılışta çalışma alanlarıyla birlikte geri gelir. **Ayarlar › Genel › Kenar çubuğunda çalışma alanları** bunu kapatır ve her klasör yeniden kendi penceresini alır.
+
+### Uzak çalışma alanları
+
+Çalışma Alanları panelindeki **Uzak Bilgisayar…** ya da **Dosya › Uzak Bilgisayarda Klasör Aç…**, SSH üzerinden bir sunucudaki klasörü açar. Dango sistemin `ssh`’sini sizin yapılandırmanız ve anahtarlarınızla kullanır ve sunucuya hiçbir şey kurmaz. Satır hesabı, klasörü ve bağlantının kurulu olup olmadığını gösterir; bağlam menüsü yeniden bağlanır, bağlantıyı keser ya da bağlantıyı düzenler, çalışma alanı da yeniden başlatmadan sonra yeniden bağlanır.
+
+- **Sunucuda:** terminaller, ajanlar, dosyaları kaydetme, oluşturma, yeniden adlandırma ve silme, ayrıca durum, hazırlama, commit’ler, stash’ler ve push ile Git. Hata ayıklayıcı orada Go, Node.js, Python ve Rust için çalışır (Rust, sunucuda LLDB gerektirir).
+- **Mac’te:** dosya listesinin, aramanın, Hızlı Aç’ın, önizlemenin ve dil sunucularının okuduğu, klasörün salt okunur bir kopyası. İçine yalnızca Dango’nun yansıtması yazar.
+- **Siz istedikten sonra:** testler, Prettier, Docker, yönlendirilen bağlantı noktaları, CI, kontrol noktaları ve ajanlar, projenin kodunu orada çalıştırdıkları için sunucuda ancak **Sunucuda Çalıştır…** sonrasında başlar.
 
 ## AI ajanları
 
@@ -114,13 +136,51 @@ Yeni sohbetler “Elle” modunda başlar: ajan dosyaları değiştirmeden ya da
 
 Dango her istemden önce bir kontrol noktası tutar: projenin deposunda `refs/ide-checkpoints/` altında bir commit olarak ya da Git kullanmayan bir proje için kendi klasöründe; normal bir push ya da fetch bunları asla taşımaz. Bir ajanın değiştirdikleri ileti bazında gözden geçirilip geri sarılabilir. Bir sohbet kendine ait bir Git worktree’sinde çalışabilir: Git paneli neyi değiştirdiğini gösterir ve işi birleştirme ya da cherry-pick ile aktarır.
 
+### Hesaplar
+
+**Ayarlar › Ajanlar › Birden Fazla Hesap Kullan** araç çubuğuna bir hesap menüsü ekler. Bu menü kendi `claude` ya da `codex` oturumunuz, her biri kendine ait bir yapılandırma klasöründe `claude auth login` ya da `codex login` ile oturum açılmış ek abonelikler ve Anahtar Zinciri’nde kalan API anahtarları arasında geçiş yapar. Menü her aboneliğin beş saatlik ve haftalık sınırlarını gösterir, araç çubuğu simgesi etkin olanınkini bir gösterge olarak gösterir, yeni oturumlar ve iş emirleri de seçtiğiniz hesabı kullanır.
+
+## Software Factory
+
+Software Factory (⌘9) iş emirlerini yürütür: elle yazılmış ya da CI panelindeki **İş Emri Olarak Al** ile bir issue’dan alınmış, denetleyebileceğiniz ölçütleri olan bir hedef. **Dosya › Yeni İş Emri…** dosyaları, resimleri ve önce sırlara karşı denetlenen metni kabul eden bir taslak açar. Planlamayla, bir planlayıcı belirtimi yazar, size sorular sorabilir ya da hedefi iki ile sekiz alt emre bölebilir ve siz onu onaylarsınız; doğrudan seçildiğinde builder hemen başlar. Sabit rollerdeki ajanlar, yani planlayıcı, builder, inceleyici ve yardımcı, kendilerine ait bir Git worktree’sinde çalışır; projenin denetimleri ve inceleyici siz sonucu görmeden önce çalışır.
+
+İş emrinin sekmesi şu anda neyin çalıştığını, parça başına kabul ve reddetme içeren diff’i ve test raporunu gösterir. Sonucu siz kabul edersiniz ve ancak o zaman birleştirilir; istenirse fabrika, gitleaks hiçbir sır bulmadıktan sonra dalı push eder, bir pull request ya da merge request açar ve issue’ya yorum yazar. Bir projedeki ilk iş emri fabrikayı bir deneme çalıştırmasıyla kurar ve `.dango/factory.toml` dosyasını yalnızca başarılı olan yazar. **Ayarlar › Software Factory** iş emri başına bütçeyi, aynı anda kaç tanesinin çalışacağını ve duraklatılanların yeniden başlatmadan sonra devam edip etmeyeceğini belirler.
+
+## iPhone uygulaması
+
+iPhone uygulaması tüm Mac’lerinizin çalışma alanlarını terminalleri, ajan sohbetleri ve iş emirleriyle birlikte gösterir ve sizi bekleyenlerle başlar: ajanlardan gelen sorular, bir onay noktasında bekleyen iş emirleri, başarısız pipeline’lar ve terminaller. Telefondan şunları yapabilirsiniz:
+
+- **bir ajan sohbetini izleme,** istem gönderme, sorularını ve izin isteklerini yanıtlama, onu durdurma ya da yenisini başlatma ve her kontrol noktasında neyi değiştirdiğine diff ve geri sarma ile bakma;
+- **bir bildirimden yanıtlama:** bir ajan izin beklediğinde bildirimde İzin Ver ve Reddet bulunur;
+- **Git’e ve CI’a bakma,** güvenilen bir klasörde commit ve push yapma, başarısız job’ları yeniden çalıştırma ya da bir ajana düzelttirme;
+- **bir terminalin son satırlarını okuma,** çalışan komutu durdurma, kabuk beklerken bir komut yazma ve yeni bir terminal açma;
+- **Software Factory’nin iş emirlerini izleme ve onaylama;**
+- **dosyalara göz atma,** 256 KB’a kadar metin dosyalarını okuma ve düzenleme, yenilerini oluşturma ve 20 MB’a kadar resimleri, PDF’leri, ses, video ve belgeleri önizleme;
+- **uygulamayla konuşma:** kendi anahtarınızla OpenAI’ın Realtime API’si üzerinden, örneğin arabada Bluetooth ile, ve bir sohbetin ileti alanına dikte etme. Bir dakikalık konuşma yaklaşık 2 ila 5 sent tutar. Commit’ler, push’lar, geri sarmalar ve bir iş emrini kabul etme sesle yapılamaz; bir izin de ancak uygulama onu yüksek sesle okuyup siz evet dedikten sonra verilir.
+
+Dango’nun kendine ait bir sunucusu yoktur: Mac ve telefon, durumlarını ve komutlarını Apple Hesabınızın özel iCloud veritabanı üzerinden paylaşır. Görmek istediğiniz her Mac’te **Ayarlar › Genel › iPhone › iPhone Uygulamasına Bağlan**’ı açın; kapalıyken o Mac iCloud’a hiçbir şey yazmaz. Ajanlar Mac’te çalışmaya devam eder, bu yüzden Mac’in uyanık olması gerekir: uyuyan bir Mac için gönderilen komut on dakikaya kadar bekler ve uygulama bir Mac yanıt vermediğinde bunu söyler. Proje dışındaki dosyalar ve `.env` gibi sırlar asla telefona gitmez.
+
+### Uygulamayı iPhone’unuza yükleme
+
+Uygulama henüz App Store’da değil. O zamana kadar bir iPhone’a yalnızca kaynaktan derlenmiş ve yayımlanan Dango ile konuşabilmesi için Dango’nun iCloud container’ına sahip Apple geliştirici ekibi tarafından imzalanmış olarak ulaşır:
+
+1. Mac’i [Kaynaktan derleme](#kaynaktan-derleme) bölümündeki gibi hazırlayın; Xcode ve `rust-toolchain.toml` dosyasının belirttiği iOS hedeflerini ekleyen rustup kurulu olsun.
+2. Ekibin Apple Development sertifikası, giriş anahtar zincirindeki tek “Apple Development” kimliği olmalıdır.
+3. iPhone, ekibin geliştirme profilinde (`assets/provisioning/companion-development.mobileprovision`) kayıtlı olmalıdır; bir telefonu kaydetmek depoda yeni bir profil demektir.
+4. iPhone’da **Ayarlar › Gizlilik ve Güvenlik › Geliştirici Modu**’nu açın, bir kez kabloyla Mac’e bağlayın ve Mac’e güvenin.
+5. `cargo xtask companion --device` komutunu çalıştırın. Uygulamayı derler, imzalar, eşlenmiş ilk iPhone’a kurar ve başlatır.
+6. Mac’teki Dango’da **iPhone Uygulamasına Bağlan**’ı açın; sesli kontrol için OpenAI anahtarınızı uygulamanın ayarlarına girin, anahtar orada telefonun anahtar zincirinde kalır.
+
+Ekibin sertifikası olmadan uygulama yine de iPhone Simülatörü’nde çalışır: `cargo xtask companion --demo --show` onu örnek verilerle başlatır.
+
 ## Düzenleyici
 
 - **Sözdizimi renkleri, satır numaraları ve değişiklik işaretleri** (son commit’e göre), bul ve değiştir, Hızlı Aç (⌘P) ve proje araması (⇧⌘F).
 - **Girinti** dosyayı ve `.editorconfig` dosyasını izler: sekme karakteri ya da boşluk, otomatik girinti, ayraç çiftleri.
-- **Birden fazla imleç:** ⌥-tıklama, sütun için ⌥-sürükleme, ⌃⇧↑ ve ⌃⇧↓, sonraki eşleşme için ⌘D.
-- **Katlama** (⌥⌘← ve ⌥⌘→, hepsi için ⇧ ile), yorum açma/kapama (⌘/), satıra git (⌃G), görünür boşluklar ve satır kaydırma (⌥Z).
-- **Dosyalar kodlamalarını,** bayt sırası işaretlerini ve satır sonlarını korur. Diskte değişen bir dosya, düzenleyicide kaydedilmemiş metin yoksa yeniden yüklenir; aksi hâlde bir çubuk farkları ve birleştirmeyi sunar.
+- **Birden fazla imleç:** ⌥-tıklama, sütun için ⌥-sürükleme, ⌃⇧↑ ve ⌃⇧↓, sonraki eşleşme için ⌘D. **Seçimi Genişlet** (⌃⇧⌘→) ve **Seçimi Daralt** (⌃⇧⌘←) seçimi kodun yapısı boyunca büyütür ve küçültür.
+- **Komut Paleti** (⇧⌘P) menülerdeki her komutu adıyla bulur.
+- **Katlama** (⌥⌘← ve ⌥⌘→, hepsi için ⇧ ile), yorum açma/kapama (⌘/), satıra git (⌃G), görünür boşluklar ve satır kaydırma (⌥Z). Rust, Go, TypeScript, JavaScript, Python ve JSON için katlama, ana hat, gezinme yolu ve Sticky Scroll dil sunucusu olmadan çalışır.
+- **Dosyalar kodlamalarını,** bayt sırası işaretlerini ve satır sonlarını korur. Diskte değişen bir dosya, düzenleyicide kaydedilmemiş metin yoksa yeniden yüklenir; aksi hâlde bir çubuk farkları ve birleştirmeyi sunar. 20 MB veya daha büyük ya da 10.000 karakterden uzun bir satır içeren bir dosya, bir uyarıyla salt okunur olarak açılır.
 - **Düzenleme tahminleri.** Siz yazarken gri renkte bir öneri belirir ve Tab onu kabul eder. Öneri, **Ayarlar › Tahmin** içinde seçtiğinize göre GitHub Copilot’tan ya da Ollama veya LM Studio’daki yerel bir modelden gelir; yerel bir model kodunuzu bu Mac’te tutar.
 - **Mini Harita ve Yapışkan Kaydırma** (Düzenleyici menüsü): metnin yanında tüm dosyanın dar bir resmi ve en üst satırın içinde bulunduğu blokların başlık satırları, bu satırın üstünde sabitlenmiş olarak.
 - **Satır Sonunda Tanılamalar** (Görüntü menüsü): her satırın en ciddi iletisi, bir saniyelik duraklamadan sonra, önem derecesini gösteren bir simgeyle.
@@ -131,7 +191,7 @@ Dango her istemden önce bir kontrol noktası tutar: projenin deposunda `refs/id
 
 ## Dil sunucuları
 
-Go, Rust, TypeScript ve JavaScript, Python, C, C++ ve Objective-C, Swift, kabuk betikleri, JSON, YAML, CSS, HTML, TOML, Markdown ve Lua; ayrıca **Ayarlar › Dil sunucusu** içinden eklediğiniz kendi sunucularınız. Dango bir sunucuyu istediğinizde kendi araçlar klasörüne kurar ve bir TypeScript projesinin kendi `tsc`’si dil sunucusu olarak çalışabiliyorsa onu kullanır.
+Go, Rust, TypeScript ve JavaScript, Python, C, C++ ve Objective-C, Swift, PHP, Ruby, C#, Java, kabuk betikleri, JSON, YAML, CSS, HTML, TOML, Markdown ve Lua; ayrıca **Ayarlar › Dil sunucusu** içinden eklediğiniz kendi sunucularınız. Dango bir sunucuyu istediğinizde kendi araçlar klasörüne kurar ve bir TypeScript projesinin kendi `tsc`’si dil sunucusu olarak çalışabiliyorsa onu kullanır.
 
 Getirdikleri: tanılamalar (⌘' ve ⇧⌘' aralarında gezinir), üzerine gelince bilgi (⌃⌘I), tamamlama (⌥Esc), imza yardımı, tanıma git (⌃⌘J), tür tanımı ve uygulama, başvurular (⌃⇧⌘F), çağrı ve tür hiyerarşileri (⌃⇧⌘H), yeniden adlandırma (⌃⌘E), biçimlendirme (⌥⇧F), anlamsal renkler, katlama ve ana hat (⇧⌘O); satırın içinde türler ve parametre adları; bir ampulün arkasında hızlı düzeltmeler ve yeniden düzenlemeler (⌥⌘A); ⌥⌘O ile projenin sembolleri.
 
@@ -165,6 +225,7 @@ Terminaller giriş kabuğu ve ortamıyla sekme olarak açılır (**Dosya › Yen
 - **Bul** (bir terminal odaktayken ⌘F, ⌘G ve ⇧⌘G) tüm geçmişte düzenli ifadelerle, büyük/küçük harf ve tam sözcük seçenekleriyle arar ve sonuçları sayar; kaydırma çubuğu sonuçları, istemleri ve başarısız komutları işaretler.
 - **Seçme ve kopyalama.** Çift tıklama bir URL’yi, bir yolu, bir hash’i ya da bir IP adresini bütün olarak seçer; ⌥ ile sürükleme bir dikdörtgen seçer. **Klavyeyle Seç** (⇧⌘C) bir seçimi Vim tuşlarıyla taşır, **Biçimlendirmeyle Kopyala** (⇧⌥⌘C) renkleri ve stilleri korur. Bir program OSC 52 ile yalnızca terminali klavye odağındayken kopyalayabilir ve terminal bunu bildirir; hiçbir program panoyu okumaz.
 - **Yapıştırma.** Satır sonunda bir komut çalıştıracak ya da denetim karakterleri içeren metin, program onu köşeli parantezli yapıştırma (bracketed paste) olarak okumuyorsa önce bir iletişim kutusunda gösterilir. Bir görüntüyü yapıştırmak onu terminalde çalışan ve görüntüyü panodan kendisi okuyan bir kodlama ajanına verir ya da önbellekler arasında kaydedilen bir kopyanın yolunu yapıştırır; `ssh` üzerinden terminal bunu neden yapmadığını söyler. Bir terminale bırakılan dosyalar, görüntüler dahil, tırnak içine alınmış yollar olarak gelir; bir web sayfası gibi başka bir yerden bırakılan bir görüntü, yapıştırılan bir görüntüyle aynı yolu izler.
+- **Görüntüler.** Programlar Kitty grafik protokolüyle (animasyonlar dahil), Sixel ile ve iTerm2’nin satır içi görüntüleriyle görüntü gösterebilir.
 - **Bağlantılar.** ⌘-tıklama bir web adresini tarayıcı sekmesinde, bir `mailto:` bağlantısını Mail’de, bir dosya adını da satırı ve sütunuyla birlikte Dango’nun düzenleyicisinde açar; bağlantılar OSC 8 olmadan da bulunur. Başka türden bağlantılar açılmaz.
 - **Geliştirme sunucuları.** Terminaldeki bir program bir geliştirme sunucusu başlattığında terminalin üstündeki bir çubuk adresini gösterir ve **Tarayıcı Sekmesinde Aç** onu orada açar.
 - **Bildirimler ve ilerleme.** Zil ve bir programın istediği bildirim (OSC 9 ve OSC 777), siz terminali görmezken terminalin sekmesine kırmızı noktayı koyar; önde başka bir uygulama varken bildirim macOS’e de gider ve ona tıklamak terminali geri getirir. Bir programın bildirdiği ilerleme (OSC 9;4) sekmesinde bir halka ve Dock simgesinde bir çubuk olarak görünür.
@@ -256,12 +317,15 @@ Dango, **Sistem Ayarları › Genel › Dil ve Bölge** içindeki dil sırasın�
 | Klasör aç, yeni pencere, pencereyi kapat | ⌘O, ⇧⌘N, ⇧⌘W |
 | Yeni dosya, kaydet, farklı kaydet | ⌘N, ⌘S, ⇧⌘S |
 | Yeni sekme, sekmeyi kapat, sonraki ve önceki sekme | ⌘T, ⌘W, ⇧⌘] ve ⇧⌘[ |
-| Hızlı Aç, projede ara | ⌘P, ⇧⌘F |
-| Dosyalar, Arama, Ajanlar, Git, Testler, Hata Ayıkla, CI, Container’lar | ⌘1–⌘8 |
+| Hızlı Aç, komut paleti, projede ara | ⌘P, ⇧⌘P, ⇧⌘F |
+| Dosyalar, Arama, Ajanlar, Git, Testler, Hata Ayıkla, CI, Container’lar, Software Factory | ⌘1–⌘9 |
+| Sonraki ve önceki çalışma alanı | ⌃⌘] ve ⌃⌘[ |
+| Sağa böl, aşağı böl, bölmeyi büyüt, bölmeyi kapat | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Kenar çubuğunu göster ya da gizle, sonraki panel | ⌃⌘S, ⌥⌘\` |
 | Düzenlenen yerler arasında geri ve ileri | ⌃- ve ⌃⇧- |
 | Yorumu aç/kapat, satıra git | ⌘/, ⌃G |
 | Sonraki eşleşme, yukarıda ve aşağıda imleç | ⌘D, ⌃⇧↑ ve ⌃⇧↓ |
+| Seçimi genişletme ve daraltma | ⌃⇧⌘→ ve ⌃⇧⌘← |
 | Katla, aç, tümünü katla, tümünü aç | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Satır kaydırma, Denetçi | ⌥Z, ⌥⌘I |
 | Tamamlama, üzerine gelince bilgi, tanıma git | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 ## Gizlilik ve güvenlik
 
 - **Telemetri yok;** analiz yok, hiçbir yere çökme raporu gönderilmez. Hatalar sistem günlüğüne gider (Console.app, uygulamanın adı altında).
-- **Ağ yalnızca sizin başlattıklarınız için:** kullandığınız ajanlar, her biri kendi hizmetiyle konuşur; istediğinizde ACP kayıt defteri ve ajanların, dil sunucularının, hata ayıklama bağdaştırıcılarının ve dikte modellerinin indirmeleri; giriş yaptığınız CI sunucuları; seçtiyseniz Copilot’tan düzenleme tahminleri; yerleşik ajanın sağlayıcıları; seçtiyseniz çevrimiçi yazıya dökme; tarayıcı sekmesinde açtığınız sayfalar; ve izin verdikten sonra güncelleme denetimi.
+- **Ağ yalnızca sizin başlattıklarınız için:** kullandığınız ajanlar, her biri kendi hizmetiyle konuşur ve eklediğiniz aboneliklerin sınırları; uzak çalışma alanlarının SSH bağlantıları; bir Mac’i iPhone uygulamasına bağladıktan sonra Apple Hesabınızın özel iCloud veritabanı; Software Factory’nin push’larının, pull ya da merge request’lerinin ve issue yorumlarının sunucuları; istediğinizde ACP kayıt defteri ve ajanların, dil sunucularının, hata ayıklama bağdaştırıcılarının ve dikte modellerinin indirmeleri; giriş yaptığınız CI sunucuları; seçtiyseniz Copilot’tan düzenleme tahminleri; yerleşik ajanın sağlayıcıları; seçtiyseniz çevrimiçi yazıya dökme; tarayıcı sekmesinde açtığınız sayfalar; ve izin verdikten sonra güncelleme denetimi.
 - **Kod Mac’ten** yalnızca sizin bir hizmet seçtiğiniz yerde çıkar: bir ajan, Copilot’un tahminleri, AI ile yazılan bir commit iletisi. Commit iletisi için diff ancak gitleaks içinde gizli bilgi bulamadıktan sonra gönderilir.
 - **Anahtarlar ve token’lar** macOS Anahtar Zinciri’nde kalır, asla bir ayar dosyasında değil. Lowspeak’inki gibi başka uygulamaların anahtarları yalnızca siz kabul ettiğinizde ve yalnızca bir kez okunur.
 - **Sabitlenmiş indirmeler.** Dango’nun kurduğu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları test edilmiş sürümlere sabitlenir ve sağlama toplamlarıyla doğrulanır.
@@ -302,14 +366,16 @@ Uygulamanın veri klasöründeki `keybindings.json` (bkz. [Verilerin bulunduğu 
 
 | Yer | İçerik |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminallerin komut geçmişi); `threads/` (AI panelinin listesi), `agent-threads/` (yerleşik ajan konuşmaları), `layouts/` (proje başına sekmeler), `recovery/` (çökme sonrasında kaydedilmemiş düzenleyiciler), `checkpoints/` (Git kullanmayan klasörler için), `worktrees/`, `agents/` ve `tools/` (kurulu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları), `task-output/` |
-| `~/Library/Caches/<id>/` | yapıştırılan görüntüler, kabuk entegrasyonu betikleri, ACP kayıt defteri; silinebilir |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminallerin komut geçmişi); `threads/` (AI panelinin listesi), `agent-threads/` (yerleşik ajan konuşmaları), `layouts/` (proje başına sekmeler), `recovery/` (çökme sonrasında kaydedilmemiş düzenleyiciler), `checkpoints/` (Git kullanmayan klasörler için), `worktrees/`, `agents/` ve `tools/` (kurulu ajanlar, dil sunucuları ve hata ayıklama bağdaştırıcıları), `task-output/`, `leitstand/` (Software Factory’nin iş emirleri, taslakları ve günlükleri), `claude-accounts/` ve `codex-accounts/` (ek abonelikler), `companion/` (iPhone bağlantısı) |
+| `~/Library/Caches/<id>/` | yapıştırılan görüntüler, kabuk entegrasyonu betikleri, ACP kayıt defteri; silinebilir. `remote/`, Dango’nun yeniden getirdiği uzak çalışma alanı kopyalarını tutar |
 | `~/Library/Logs/<id>/dictation/` | diktenin günlük dosyaları |
 | `~/Library/Application Support/Lowspeak` ve `FluidAudio` | Lowspeak ile paylaşılan yerel dikte modelleri |
 | `~/Library/WebKit/<id>/` | tarayıcı sekmesinin çerezleri ve web sitesi verileri |
 | `<project>/.dango/settings.json` | projenin kendi ayarları |
+| `<project>/.dango/factory.toml` | Software Factory’nin proje için kurulumu ve `.dango/factory/` içindeki istem şablonları |
 | projenin Git deposu | `refs/ide-checkpoints/` altında commit’ler olarak kontrol noktaları; normal bir push ya da fetch bunları asla taşımaz |
-| Anahtar Zinciri, hizmet `<id>` | yerleşik ajanın ve diktenin API anahtarları, CI token’ları |
+| Anahtar Zinciri, hizmet `<id>` | yerleşik ajanın, hesapların ve diktenin API anahtarları, CI token’ları |
+| özel iCloud veritabanınız, container `iCloud.app.dango` | bir Mac bağlıyken iPhone uygulamasının gösterdikleri ve gönderdiği komutlar; bağlantıyı kapatmak o Mac’in kaydını siler |
 | `~/.local/bin/dango` | kurduysanız terminal komutu |
 
 Claude kendi oturumlarını `~/.claude/projects` altında tutar; Dango bir oturumu sürdürmek için bunları okur ama değiştirmez.
@@ -317,33 +383,36 @@ Claude kendi oturumlarını `~/.claude/projects` altında tutar; Dango bir oturu
 ## Bilinen sınırlamalar
 
 - **Uygulamanın kendisi için App Sandbox yok,** çünkü terminaller, Git, dil sunucuları ve ajanlar onu devralırdı; bir klasörün yapılandırdığı herhangi bir şey çalışmadan önce o klasöre güvenilmesi gerekir. Antigravity ve OpenCode’un, Dango’nun açabileceği bir korumalı alanı yoktur.
+- **Uzak çalışma alanları** Software Factory’yi, yerleşik ajanı, sohbetler için worktree’leri ve statik sayfaların canlı önizlemesini sunmaz.
+- **Software Factory** yalnızca bu Mac’te çalışır ve worktree’leri uygulamanın veri klasöründe bulunur.
+- **iPhone uygulaması** henüz App Store’da değildir, Dango’nun çalıştığı uyanık bir Mac gerektirir ve widget’ı ya da bir terminale tuş tuş yazma olanağı yoktur.
 - **Claude’un kullanım rakamları ve bağlam dökümü,** protokolünün deneysel olarak işaretlenmiş kısımlarına dayanır ve bunlar yoksa gizlenir.
-- **Konuşmayı geri sarma** yalnızca Claude’da çalışır; diğer ajanlarda yalnızca kod geri sarılır.
+- **Konuşmayı geri sarma** Claude, Codex ve OpenCode’da çalışır; diğer ajanlarda yalnızca kod geri sarılır.
 - **Tarayıcı üzerinden CI’ya giriş** kapalıdır; `gh`, `glab`, bir token ya da ortamı kullanın.
-- **Terminalde görüntü yok:** Kitty grafikleri, Sixel ve iTerm2 görüntüleri gösterilmez.
 - **Gemini CLI sunulmuyor:** Google kişisel hesapla girişi sonlandırdı ve Antigravity’ye yönlendiriyor. Önceki Gemini sohbetleri okunabilir kalır.
 
 ## Kaynaktan derleme
 
 Gerekenler:
 
-- Xcode Command Line Tools (`xcode-select --install`) ile macOS 14 veya üstü; Xcode’un kendisi gerekmez.
-- `rust-toolchain.toml` dosyasının belirttiği Rust. Homebrew’un `rust`’ı bu Mac’in işlemcisi için derler; bir sürümün evrensel derlemesi `aarch64-apple-darwin` ve `x86_64-apple-darwin` hedefleriyle rustup gerektirir.
+- Xcode Command Line Tools (`xcode-select --install`) ile macOS 14 veya üstü; Xcode’un kendisi yalnızca iPhone uygulaması ve `make icon` için gerekir.
+- `rust-toolchain.toml` dosyasının belirttiği Rust. Homebrew’un `rust`’ı bu Mac’in işlemcisi için derler; bir sürümün evrensel derlemesi ve iPhone uygulaması, dosyanın belirttiği hedefleri kuran rustup gerektirir.
 - Bu deponun yanında [splat](https://github.com/sventmueller/splat) ve [lowspeak](https://github.com/sventmueller/lowspeak) kopyaları (`../splat`, `../lowspeak`), her biri kendi `main` dalında; çalışma alanı onlardan crate’leri yol üzerinden alır.
 - Bunun yanında bir [tapa](https://github.com/sventmueller/tapa) checkout’u (`../tapa`) gerekmez; varsa `make check`, Tapa’nın iki uygulamanın paylaştığı crate’lerle hâlâ derlendiğini de denetler.
 - Dikte içeren her derleme (`make run`, `make build`, `make release`) için whisper.cpp’yi derleyen cmake. `make check` onsuz derler.
 
 | Komut | Ne yapar |
 |---|---|
-| `make run` | hata ayıklama uygulamasını (`target/debug/Dango Debug.app`) derler ve açar |
-| `make build` | sürüm uygulamasını (`target/release/Dango.app`) derler; ilk derlemenin giriş anahtar zincirinde oluşturduğu yerel bir sertifikayla imzalanır; `Cargo.toml` değerini değiştirmez |
+| `make run` | hata ayıklama uygulamasını (`target/debug/Dango Debug.app`) geliştirme ortamındaki iCloud ile derler ve açar; bunun için ekibin Apple Development sertifikası gerekir, bu yüzden iCloud’suz bir hata ayıklama uygulaması için `cargo xtask run` kullanın |
+| `cargo xtask companion` | iPhone uygulamasını derler ve iPhone Simülatörü’nde başlatır; `--device` onu iPhone’unuza kurar (bkz. [Uygulamayı iPhone’unuza yükleme](#uygulamayı-iphoneunuza-yükleme)), `--check` onun üzerinde clippy çalıştırır |
+| `make build` | sürüm uygulamasını (`target/release/Dango.app`) derler; ilk derlemenin giriş anahtar zincirinde oluşturduğu yerel bir sertifikayla imzalanır; `Cargo.toml` içindeki sürümü değiştirmez |
 | `make lint` | biçimlendirme ve clippy; uyarılar başarısızlığa yol açar |
-| `make check` | `lint`, ardından tüm testler; anahtar zinciri, pencere ya da ağ gerektirmez |
+| `make check` | `lint`, ardından değişen crate’lerin ve onlara bağımlı olanların testleri (`ALL=1`: tüm testler); anahtar zinciri, pencere ya da ağ gerektirmez |
 | `make test` | `check`, ardından gerçek uygulamada soldan sağa ve sağdan sola `probe` öz testi ve erişilebilirlik denetimi |
 | `make perf` | bir sürüm derlemesinde zamanlama bütçeleri; yalnızca başka bir iş yapmayan bir Mac’te anlamlıdır |
 | `make release` | yerel sertifikayla imzalanmış, `target/release-dry-run/` içine sürümün bir deneme çalıştırması; hiçbir yere bir şey göndermez |
-| `make release-notarized` | `check`, ardından `dist/` içine sürümün kendisi: Developer ID imzası, onaylama (notarization), uygulamanın kendi anahtarıyla imzalanmış güncelleme akışı; `Cargo.toml` değerini değiştirmez |
-| `make deploy` | temiz `main` üzerinde, CI mührü olsun ya da olmasın, sonraki sürümü onaylatır, `Cargo.toml` değerini commit eder, sürüm dosyalarını yükler, kodu ve sürüm etiketini (varsa yeşil CI mührüyle birlikte) push eder ve ardından sürümü kendisi yayımlar |
+| `make release-notarized` | `check`, ardından `dist/` içine geçerli sürüm: Developer ID imzası, onaylama (notarization), uygulamanın kendi anahtarıyla imzalanmış güncelleme akışı; `Cargo.toml` içindeki sürümü değiştirmez |
+| `make deploy` | temiz `main` üzerinde, CI mührü olsun ya da olmasın, sonraki sürümü onaylatır, onu `Cargo.toml` ve lock dosyalarında commit eder, sürüm dosyalarını yükler, kodu ve sürüm etiketini (varsa yeşil CI mührüyle birlikte) push eder ve ardından sürümü kendisi yayımlar |
 
 Hata ayıklama ve sürüm derlemeleri kendi ayarları ve verileri olan ayrı uygulamalardır. Derleme, test etme, öz testler, sürüm yayımlama ve kodun izlediği kurallar [docs/development.md](../../../docs/development.md) dosyasında, arkasındaki kararlar [docs/plan.md](../../../docs/plan.md) dosyasında anlatılır. Sürüm notları [RELEASE_NOTES.md](../../../RELEASE_NOTES.md) dosyasındadır ve her README’nin yanında `assets/readme/<language>/` içinde çevrilmiştir.
 

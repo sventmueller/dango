@@ -4,11 +4,11 @@
 
 **Editor macOS asli untuk bekerja dengan ejen pengekodan.**
 
-Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya dalam satu tetingkap bagi setiap folder: editor dengan pelayan bahasa dan ramalan semasa menaip, terminal, pelayar, Git, CI, penyahpepijat dan thread AI dengan Claude, Codex, Antigravity, OpenCode atau ejen yang terbina dalam apl. Setiap ejen bekerja dalam garis masa yang sama, bertanya sebelum mengubah fail atau menjalankan perintah, dan meninggalkan titik semak sebelum setiap prompt, supaya anda boleh menyemak dan memutar balik apa yang dilakukannya, mesej demi mesej. Tiada apa-apa yang dikonfigurasikan oleh folder akan dijalankan sebelum anda mempercayainya, dan teks dari luar sampai kepada ejen dengan tanda tidak dipercayai. Rencanakan ke dalam editor dan medan mesej, dan pengecaman pertuturan boleh kekal pada Mac anda. Dango ditulis dalam Rust di atas kawalan AppKit yang tulen, tanpa Electron, menggunakan 35 bahasa dan tiada telemetri.
+Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya dalam satu tetingkap, dengan setiap projek sebagai ruang kerja dalam bar sisinya, pada Mac ini atau pada pelayan melalui SSH: editor dengan pelayan bahasa dan ramalan semasa menaip, terminal, pelayar, Git, CI, penyahpepijat dan thread AI dengan Claude, Codex, Antigravity, OpenCode atau ejen yang terbina dalam apl. Software Factory mengubah matlamat menjadi pesanan kerja yang dirancang, dibina dan disemak oleh ejen sementara anda meluluskan pelan dan menerima hasilnya, dan apl iPhone memantau ejen anda semasa anda jauh dari Mac. Setiap ejen bekerja dalam garis masa yang sama, bertanya sebelum mengubah fail atau menjalankan perintah, dan meninggalkan titik semak sebelum setiap prompt, supaya anda boleh menyemak dan memutar balik apa yang dilakukannya, mesej demi mesej. Tiada apa-apa yang dikonfigurasikan oleh folder akan dijalankan sebelum anda mempercayainya, dan teks dari luar sampai kepada ejen dengan tanda tidak dipercayai. Rencanakan ke dalam editor dan medan mesej, dan pengecaman pertuturan boleh kekal pada Mac anda. Dango ditulis dalam Rust di atas kawalan AppKit yang tulen, tanpa Electron, menggunakan 35 bahasa dan tiada telemetri.
 
 [![Muat turun Dango.dmg](https://img.shields.io/badge/Muat_turun_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Muat turun Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: ditandatangani dan dinotari oleh Apple, untuk macOS 14 atau lebih baharu pada Apple Silicon dan Intel. Pautan tersedia mulai keluaran pertama.
+**[Muat turun Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: ditandatangani dan dinotari oleh Apple, untuk macOS 14 atau lebih baharu pada Apple Silicon dan Intel.
 
 **Menemui pepijat?** [Buka issue](https://github.com/sventmueller/dango/issues/new) dan nyatakan dengan ejen mana dan dalam jenis projek apa ia berlaku.
 
@@ -22,10 +22,16 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 - [Keperluan](#keperluan)
 - [Pemasangan](#pemasangan)
 - [Bermula](#bermula)
+- [Ruang kerja](#ruang-kerja)
+  - [Ruang kerja jauh](#ruang-kerja-jauh)
 - [Ejen AI](#ejen-ai)
   - [Garis masa](#garis-masa)
   - [Keizinan dan mod](#keizinan-dan-mod)
   - [Titik semak dan worktree](#titik-semak-dan-worktree)
+  - [Akaun](#akaun)
+- [Software Factory](#software-factory)
+- [Apl iPhone](#apl-iphone)
+  - [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda)
 - [Editor](#editor)
 - [Pelayan bahasa](#pelayan-bahasa)
 - [Ujian](#ujian)
@@ -52,10 +58,12 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 
 - **Setiap ejen dalam satu garis masa.** Claude melalui perintah `claude` miliknya sendiri, Codex, Antigravity dan OpenCode melalui Agent Client Protocol, lebih banyak lagi daripada registry ACP, dan ejen yang terbina dalam apl untuk Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama dan LM Studio. Jawapan, panggilan alat, permintaan keizinan, pelan, senarai tugasan, subejen dan tugas latar belakang kelihatan sama, tidak kira ejen mana yang berjalan.
 - **Semak dan putar balik.** Sebelum setiap prompt, Dango menyimpan titik semak. Apa yang diubah oleh ejen boleh disemak dan diputar balik bagi setiap mesej, dan thread boleh bekerja dalam worktree Git tersendiri dan menyerahkan kerjanya melalui gabung atau cherry-pick.
-- **Satu tetingkap bagi setiap folder.** Fail, terminal, halaman pelayar, thread AI, paparan perbezaan dan pratonton ialah tab macOS dalam tetingkap itu. Bar sisi memuatkan Fail, Carian, Ejen, Git, Ujian, Nyahpepijat, CI dan Container.
-- **Editor kod sebenar.** Warna sintaks, beberapa kursor, lipatan, `.editorconfig`, pelayan bahasa untuk 17 bahasa dengan pelengkapan, pergi ke definisi, rujukan, nama semula, pembetulan pantas dan hierarki, serta ramalan semasa menaip daripada GitHub Copilot atau model setempat.
+- **Ruang kerja, setempat dan jauh.** Setiap projek ialah ruang kerja dalam bar sisi tetingkap; satu klik menukarnya, dan yang lain terus berjalan. Ruang kerja juga boleh berada pada pelayan: Dango bersambung dengan `ssh` anda sendiri, menjalankan terminal, Git dan ejen di sana dan menyimpan salinan baca sahaja pada Mac. Fail, terminal, halaman pelayar, thread AI, paparan perbezaan dan pratonton ialah tab macOS, dan tab boleh dipisahkan kepada beberapa kawasan. Bar sisi memuatkan Ruang Kerja, Fail, Carian, Ejen, Software Factory, Git, Ujian, Nyahpepijat, Container dan CI.
+- **Software Factory.** Pesanan kerja ialah matlamat dengan kriteria yang boleh anda semak. Ejen dalam peranan tetap merancang, membina dan menyemaknya dalam worktree tersendiri; anda meluluskan pelan dan menerima hasilnya, dan tiada apa-apa digabungkan tanpa anda.
+- **Apl iPhone.** Ruang kerja, thread ejen, pesanan kerja, Git, CI, terminal dan fail anda pada telefon, melalui iCloud anda sendiri: jawab soalan ejen, hantar prompt, lihat apa yang diubahnya, atau bercakap dengan apl di dalam kereta. Ia belum ada di App Store; lihat [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda).
+- **Editor kod sebenar.** Warna sintaks, beberapa kursor, lipatan, `.editorconfig`, pelayan bahasa untuk 21 bahasa dengan pelengkapan, pergi ke definisi, rujukan, nama semula, pembetulan pantas dan hierarki, serta ramalan semasa menaip daripada GitHub Copilot atau model setempat.
 - **Penyahpepijat, Git dan CI terbina dalam.** Titik henti dan langkah demi langkah untuk Rust, C, C++, Swift, Go, JavaScript, TypeScript dan Python; stage hunk tunggal, branch, stash, konflik dan graf commit; larian, job dan log daripada GitHub Actions dan GitLab CI.
-- **Terminal daripada Tapa.** Blok perintah yang outputnya boleh anda salin, simpan atau serahkan kepada ejen, medan input dengan cadangan daripada sejarah anda dan projek, carian merentas seluruh sejarah, serta pemberitahuan dan kemajuan daripada program di dalamnya.
+- **Terminal daripada Tapa.** Blok perintah yang outputnya boleh anda salin, simpan atau serahkan kepada ejen, medan input dengan cadangan daripada sejarah anda dan projek, carian merentas seluruh sejarah, gambar daripada Kitty, Sixel dan iTerm2, serta pemberitahuan dan kemajuan daripada program di dalamnya.
 - **Berhati-hati dengan folder anda.** Folder yang belum anda percayai tidak memulakan apa-apa: tiada proses Git, pelayan bahasa, hook atau ejen. Perintah Git yang merosakkan tidak pernah dibenarkan secara kekal, dan commit disemak untuk rahsia.
 - **Perencanaan.** Bercakap ke dalam editor dan medan mesej, dalam talian melalui OpenAI atau Groq atau secara setempat dengan Whisper dan Parakeet.
 - **Asli hingga ke teras.** Tetingkap, tab, menu dan bar alat AppKit, TextKit 2 untuk editor, Metal untuk terminal, WebKit hanya dalam tab pelayar. Mod Gelap, Tingkatkan Kontras dan VoiceOver berfungsi seperti dalam setiap apl Mac.
@@ -65,12 +73,14 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 
 - macOS 14 Sonoma atau lebih baharu, pada Apple Silicon atau Intel. Dango dibangunkan dan diuji pada macOS 27.
 - Untuk thread AI, ejen yang anda mahu gunakan; lihat [Ejen AI](#ejen-ai).
-- Untuk pelayan bahasa dan penyesuai nyahpepijat, yang dipasang oleh Dango apabila anda memintanya: Go untuk gopls dan `dlv`; Node.js untuk pelayan TypeScript, Python, JSON, YAML, CSS, HTML dan shell serta penyahpepijat JavaScript; Xcode Command Line Tools untuk clangd, sourcekit-lsp dan `lldb-dap`. rust-analyzer dimuat turun daripada keluaran GitHubnya.
+- Untuk pelayan bahasa dan penyesuai nyahpepijat, yang dipasang oleh Dango apabila anda memintanya: Go untuk gopls dan `dlv`; Node.js untuk pelayan TypeScript, Python, PHP, JSON, YAML, CSS, HTML dan shell serta penyahpepijat JavaScript; Xcode Command Line Tools untuk clangd, sourcekit-lsp dan `lldb-dap`. rust-analyzer dimuat turun daripada keluaran GitHubnya.
 - Untuk ramalan semasa menaip, langganan GitHub Copilot (langganan percuma pun memadai), atau model fill-in-the-middle dalam Ollama atau LM Studio.
+- Untuk ruang kerja jauh, akses `ssh` ke pelayan Linux atau macOS dengan `sha256sum` atau `shasum`, `find` dan `mv`; tiada apa-apa yang perlu dipasang di sana.
+- Untuk apl iPhone, iPhone dengan iOS 18 atau lebih baharu, didaftar masuk ke Akaun Apple yang sama dengan Mac, dan untuk kawalan suara, kunci OpenAI anda sendiri.
 
 ## Pemasangan
 
-**Daripada imej cakera.** Setiap keluaran ialah imej cakera, `Dango-<version>.dmg`, dengan satu apl universal untuk Apple Silicon dan Intel, ditandatangani dengan Developer ID dan dinotari oleh Apple. Bukanya dan seret Dango ke folder Aplikasi. Homebrew Cask memasang imej yang sama. Belum ada keluaran yang diterbitkan.
+**Daripada imej cakera.** Setiap keluaran ialah imej cakera, `Dango-<version>.dmg`, dengan satu apl universal untuk Apple Silicon dan Intel, ditandatangani dengan Developer ID dan dinotari oleh Apple. Bukanya dan seret Dango ke folder Aplikasi. Homebrew memasang imej yang sama dengan `brew install --cask sventmueller/tap/dango`.
 
 **Kemas kini.** Dango daripada imej cakera mengemas kini dirinya sendiri dengan [Sparkle](https://sparkle-project.org). Pada pelancaran kedua, ia bertanya sama ada ia boleh mencari kemas kini sendiri; selagi anda belum bersetuju, ia tidak membuat sebarang permintaan. **Dango › Semak Kemas Kini…** menyemak serta-merta. Kemas kini ditandatangani dengan kunci apl itu sendiri, yang disemak oleh Sparkle sebelum memasang apa-apa. Binaan anda sendiri tiada pengemas kini.
 
@@ -81,13 +91,25 @@ Dango meletakkan kod, ejen yang mengubahnya dan segala-galanya di sekelilingnya 
 ## Bermula
 
 1. **Buka folder** dengan ⌘O atau `dango <folder>`. Kali pertama, Dango bertanya sama ada anda mempercayainya (lihat [Kepercayaan](#kepercayaan)).
-2. **Bar sisi** bertukar antara Fail (⌘1), Carian (⌘2), Ejen (⌘3), Git (⌘4), Ujian (⌘5), Nyahpepijat (⌘6), CI (⌘7) dan Container (⌘8); klik kanan menyembunyikan yang tidak anda gunakan, dan ⌃⌘S melipat bar sisi.
-3. **Setiap dokumen ialah tab** dalam tetingkap folder, iaitu tab macOS sendiri. “+” di hujung bar tab dan ⌘T menawarkan fail baharu, terminal, pelayar dan setiap ejen yang dipasang, juga dalam worktree Git tersendiri; menahan “+” menunjukkan perkara yang sama sebagai menu.
+2. **Bar sisi** bertukar antara Ruang Kerja, Fail (⌘1), Carian (⌘2), Ejen (⌘3), Software Factory (⌘9), Git (⌘4), Ujian (⌘5), Nyahpepijat (⌘6), Container (⌘8) dan CI (⌘7); klik kanan menyembunyikan yang tidak anda gunakan, dan ⌃⌘S melipat bar sisi.
+3. **Setiap dokumen ialah tab** dalam tetingkap, iaitu tab macOS sendiri. “+” di hujung bar tab dan ⌘T menawarkan fail baharu, terminal, pelayar dan setiap ejen yang dipasang, juga dalam worktree Git tersendiri; menahan “+” menunjukkan perkara yang sama sebagai menu. **Paparan › Kawasan** memisahkan tab ke kanan (⌃⌘T) atau ke bawah (⌃⌥⌘T).
 4. **Buka Dengan Pantas** dengan ⌘P mencari fail, dan dengan `#` mencari simbol projek; ⇧⌘F mencari dan menggantikan dalam projek.
 5. **Bercakap dengan ejen** dalam tab AI. ⌘Esc mengalihkan fokus papan kekunci ke medan mesejnya dan kembali.
-6. **Seting** dengan ⌘, memuatkan tab Umum, Terminal, CI, Ejen, Software Factory, Ejen Terbina Dalam, Pelayan bahasa, Perencanaan dan Ramalan.
+6. **Seting** dengan ⌘, memuatkan halaman Umum, Terminal, CI, Ejen, Software Factory, Ejen Terbina Dalam, Pelayan bahasa, Perencanaan dan Ramalan.
 
-Bar alat memuatkan undur dan maju melalui tempat yang anda sunting (⌃- dan ⌃⇧-), branch, Buka Dengan Pantas dan gambaran keseluruhan Aktiviti, yang menyenaraikan semua yang sedang berjalan. **Buka di Sebelah** dalam menu konteks fail menunjukkan dokumen kedua di sebelah dokumen pertama. Selepas mula semula, atau ranap, setiap tetingkap kembali dengan tabnya, dan editor yang mempunyai teks belum disimpan kembali bersama teks itu. Imej, audio, video, fon dan dokumen Office dibuka dalam tab melalui Quick Look, PDF melalui PDFKit.
+Bar alat memuatkan undur dan maju melalui tempat yang anda sunting (⌃- dan ⌃⇧-), branch, butang untuk terminal baharu, thread AI dan tab pelayar, Pisah ke Kanan dan Pisah ke Bawah, medan input terminal, Buka Dengan Pantas dan gambaran keseluruhan Aktiviti, yang menyenaraikan semua yang sedang berjalan. Tab pertama ruang kerja ialah halaman mulanya, dengan branch, perubahan dan keadaan CI projek serta sesi terkini untuk diteruskan. **Buka di Sebelah** dalam menu konteks fail menunjukkan dokumen kedua di sebelah dokumen pertama. Selepas mula semula, atau ranap, setiap tetingkap kembali dengan tabnya, dan editor yang mempunyai teks belum disimpan kembali bersama teks itu. Imej, audio, video, fon dan dokumen Office dibuka dalam tab melalui Quick Look, PDF melalui PDFKit.
+
+## Ruang kerja
+
+Panel Ruang Kerja di bahagian atas bar sisi menyenaraikan projek sesebuah tetingkap. Satu klik bertukar kepada satu projek sementara yang lain terus berjalan, dan titik menunjukkan ruang kerja yang ejennya sedang bekerja atau menunggu anda. Seret baris untuk menyusunnya semula; menu konteks menamakan semula, menunjukkan, menyalin laluan atau membuang ruang kerja, dan “+” menawarkan folder terkini dan **Komputer Jauh…**. Folder yang anda buka menyertai tetingkap hadapan, **Tetingkap › Ruang Kerja Baharu…** menambah satu, dan ⌃⌘] serta ⌃⌘[ bertukar ke yang seterusnya dan sebelumnya. Tetingkap kembali bersama ruang kerjanya semasa pelancaran. **Seting › Umum › Ruang kerja dalam bar sisi** mematikan ciri ini, dan setiap folder kembali mendapat tetingkap tersendiri.
+
+### Ruang kerja jauh
+
+**Komputer Jauh…** dalam panel Ruang Kerja, atau **Fail › Buka Folder pada Komputer Jauh…**, membuka folder pada pelayan melalui SSH. Dango menggunakan `ssh` sistem dengan konfigurasi dan kunci anda dan tidak memasang apa-apa pada pelayan. Baris itu menunjukkan akaun, folder dan sama ada sambungan masih aktif; menu konteksnya menyambung semula, memutuskan atau menyunting sambungan, dan ruang kerja bersambung semula selepas mula semula.
+
+- **Pada pelayan:** terminal, ejen, menyimpan, mencipta, menamakan semula dan memadam fail, dan Git dengan status, stage, commit, stash dan push. Penyahpepijat berjalan di sana untuk Go, Node.js, Python dan Rust (Rust memerlukan LLDB pada pelayan).
+- **Pada Mac:** salinan baca sahaja folder itu yang dibaca oleh senarai fail, carian, Buka Dengan Pantas, pratonton dan pelayan bahasa. Hanya cermin Dango yang menulis ke dalamnya.
+- **Selepas anda meminta:** ujian, Prettier, Docker, port yang dimajukan, CI, titik semak dan ejen hanya dimulakan pada pelayan selepas **Jalankan pada Pelayan…**, kerana semuanya menjalankan kod projek di sana.
 
 ## Ejen AI
 
@@ -114,13 +136,51 @@ Thread baharu bermula dalam mod “Manual”: ejen bertanya sebelum mengubah fai
 
 Sebelum setiap prompt, Dango menyimpan titik semak, sebagai commit di bawah `refs/ide-checkpoints/` dalam repositori projek, atau dalam foldernya sendiri untuk projek tanpa Git; push atau fetch biasa tidak pernah membawanya. Apa yang diubah oleh ejen boleh disemak dan diputar balik bagi setiap mesej. Thread boleh bekerja dalam worktree Git tersendiri: panel Git menunjukkan apa yang diubahnya dan mengambil alih kerja itu melalui gabung atau cherry-pick.
 
+### Akaun
+
+**Seting › Ejen › Gunakan Beberapa Akaun** menambah menu akaun pada bar alat. Ia bertukar antara daftar masuk `claude` atau `codex` anda sendiri, langganan tambahan, setiap satu didaftar masuk dengan `claude auth login` atau `codex login` dalam folder konfigurasi tersendiri, dan kunci API, yang kekal dalam Rantai Kunci. Menu menunjukkan had lima jam dan had mingguan setiap langganan, simbol bar alat menunjukkan had langganan yang aktif sebagai tolok, dan sesi serta pesanan kerja baharu menggunakan akaun yang anda pilih.
+
+## Software Factory
+
+Software Factory (⌘9) melaksanakan pesanan kerja: matlamat dengan kriteria yang boleh anda semak, ditulis sendiri atau diambil daripada issue dengan **Ambil sebagai Pesanan Kerja** dalam panel CI. **Fail › Pesanan Kerja Baharu…** membuka draf, yang menerima fail, gambar dan teks, disemak untuk rahsia terlebih dahulu. Dengan perancangan, perancang menulis spesifikasi, boleh bertanya soalan kepada anda atau memecahkan matlamat kepada dua hingga lapan subpesanan, dan anda meluluskannya; secara terus, pembina bermula serta-merta. Ejen dalam peranan tetap, iaitu perancang, pembina, penyemak dan pembantu, bekerja dalam worktree Git tersendiri, dan semakan projek serta penyemak berjalan sebelum anda melihat hasilnya.
+
+Tab pesanan kerja menunjukkan apa yang sedang berjalan, diff dengan terima dan buang bagi setiap hunk, dan laporan ujian. Anda menerima hasilnya, dan hanya selepas itu ia digabungkan; atas permintaan, kilang itu melakukan push branch, membuka pull request atau merge request dan mengulas pada issue, selepas gitleaks tidak menemui sebarang rahsia. Pesanan kerja pertama dalam sesebuah projek menyediakan kilang itu dengan larian percubaan, dan hanya larian yang hijau menulis `.dango/factory.toml`. **Seting › Software Factory** menetapkan bajet bagi setiap pesanan kerja, berapa banyak yang berjalan serentak, dan sama ada pesanan yang dijeda disambung semula selepas mula semula.
+
+## Apl iPhone
+
+Apl iPhone menunjukkan ruang kerja semua Mac anda dengan terminal, thread ejen dan pesanan kerjanya, dan bermula dengan perkara yang memerlukan anda: soalan daripada ejen, pesanan kerja yang menunggu di pintu semakan, pipeline yang gagal dan terminal. Daripada telefon anda boleh:
+
+- **mengikuti thread ejen,** menghantar prompt, menjawab soalan dan permintaan keizinannya, menghentikannya atau memulakan yang baharu, dan melihat apa yang diubahnya bagi setiap titik semak, dengan diff dan putar balik;
+- **menjawab daripada pemberitahuan:** apabila ejen menunggu keizinan, pemberitahuan membawa Benarkan dan Tolak;
+- **melihat Git dan CI,** membuat commit dan push dalam folder yang dipercayai, menjalankan semula job yang gagal atau meminta ejen membetulkannya;
+- **membaca baris terakhir terminal,** menghentikan perintah yang sedang berjalan, menaip perintah apabila shell menunggu, dan membuka terminal baharu;
+- **mengikuti dan meluluskan pesanan kerja** Software Factory;
+- **melayari fail,** membaca dan menyunting fail teks sehingga 256 KB, mencipta fail baharu, dan pratonton gambar, PDF, audio, video dan dokumen sehingga 20 MB;
+- **bercakap dengan apl** melalui Realtime API OpenAI dengan kunci anda sendiri, contohnya di dalam kereta melalui Bluetooth, dan merencanakan ke dalam medan mesej thread. Seminit perbualan berharga kira-kira 2 hingga 5 sen. Commit, push, putar balik dan menerima pesanan kerja tidak tersedia melalui suara, dan keizinan hanya diberikan selepas apl membacakannya semula dan anda berkata ya.
+
+Tiada pelayan milik Dango sendiri: Mac dan telefon bertukar keadaan dan perintah melalui pangkalan data iCloud peribadi Akaun Apple anda. Hidupkan **Seting › Umum › iPhone › Sambung ke App iPhone** pada setiap Mac yang anda mahu lihat; selagi ia dimatikan, Mac itu tidak menulis apa-apa ke iCloud. Ejen terus berjalan pada Mac, jadi Mac mesti dalam keadaan jaga: perintah untuk Mac yang sedang tidur menunggu sehingga sepuluh minit, dan apl memaklumkan apabila Mac tidak menjawab. Fail di luar projek dan rahsia seperti `.env` tidak pernah dihantar ke telefon.
+
+### Memasang apl pada iPhone anda
+
+Apl ini belum ada di App Store. Sehingga itu, ia hanya sampai ke iPhone apabila dibina daripada sumber, ditandatangani oleh pasukan pembangun Apple yang memiliki bekas iCloud Dango, supaya ia boleh berhubung dengan Dango yang dikeluarkan:
+
+1. Sediakan Mac seperti dalam [Membina daripada sumber](#membina-daripada-sumber), dengan Xcode dipasang dan rustup, yang menambah sasaran iOS yang dinyatakan oleh `rust-toolchain.toml`.
+2. Sijil Apple Development pasukan itu mestilah satu-satunya identiti “Apple Development” dalam rantai kunci log masuk.
+3. iPhone mesti didaftarkan dalam profil pembangunan pasukan itu, `assets/provisioning/companion-development.mobileprovision`; mendaftarkan telefon bermakna profil baharu dalam repositori.
+4. Pada iPhone, hidupkan **Seting › Privasi & Keselamatan › Mod Pembangun**, sambungkannya ke Mac dengan kabel sekali dan percayai Mac itu.
+5. Jalankan `cargo xtask companion --device`. Ia membina apl, menandatanganinya, memasangnya pada iPhone pertama yang dipasangkan dan memulakannya.
+6. Dalam Dango pada Mac, hidupkan **Sambung ke App iPhone**; untuk kawalan suara, masukkan kunci OpenAI anda dalam seting apl, tempat ia kekal dalam rantai kunci telefon.
+
+Tanpa sijil pasukan itu, apl masih berjalan dalam iPhone Simulator: `cargo xtask companion --demo --show` memulakannya dengan data contoh.
+
 ## Editor
 
 - **Warna sintaks, nombor baris dan tanda perubahan** berbanding commit terakhir, cari dan ganti, Buka Dengan Pantas (⌘P) dan carian projek (⇧⌘F).
 - **Inden** mengikut fail dan `.editorconfig`: tab atau ruang, inden automatik, pasangan kurungan.
-- **Beberapa kursor:** ⌥-klik, ⌥-seret untuk satu lajur, ⌃⇧↑ dan ⌃⇧↓, ⌘D untuk kemunculan seterusnya.
-- **Lipatan** (⌥⌘← dan ⌥⌘→, dengan ⇧ untuk semua), togol ulasan (⌘/), pergi ke baris (⌃G), ruang kosong yang kelihatan dan balut baris (⌥Z).
-- **Fail mengekalkan pengekodannya**, tanda tertib bait dan penghujung baris. Fail yang berubah pada cakera dimuat semula apabila editor tiada teks yang belum disimpan; jika ada, satu bar menawarkan perbezaan dan penggabungan.
+- **Beberapa kursor:** ⌥-klik, ⌥-seret untuk satu lajur, ⌃⇧↑ dan ⌃⇧↓, ⌘D untuk kemunculan seterusnya. **Kembangkan Pilihan** (⌃⇧⌘→) dan **Kecilkan Pilihan** (⌃⇧⌘←) membesarkan dan mengecilkan pilihan mengikut struktur kod.
+- **Palet Arahan** (⇧⌘P) mencari setiap perintah menu mengikut namanya.
+- **Lipatan** (⌥⌘← dan ⌥⌘→, dengan ⇧ untuk semua), togol ulasan (⌘/), pergi ke baris (⌃G), ruang kosong yang kelihatan dan balut baris (⌥Z). Untuk Rust, Go, TypeScript, JavaScript, Python dan JSON, lipatan, kerangka, breadcrumb dan Sticky Scroll berfungsi tanpa pelayan bahasa.
+- **Fail mengekalkan pengekodannya**, tanda tertib bait dan penghujung baris. Fail yang berubah pada cakera dimuat semula apabila editor tiada teks yang belum disimpan; jika ada, satu bar menawarkan perbezaan dan penggabungan. Fail bersaiz 20 MB atau lebih, atau dengan baris melebihi 10,000 aksara, dibuka secara baca sahaja dengan notis.
 - **Ramalan semasa menaip.** Semasa anda menaip, cadangan muncul dalam warna kelabu, dan Tab menerimanya. Cadangan datang daripada GitHub Copilot atau daripada model setempat dalam Ollama atau LM Studio, seperti yang dipilih dalam **Seting › Ramalan**; model setempat menyimpan kod anda pada Mac ini.
 - **Minimap dan Sticky Scroll** (menu Editor): gambar sempit seluruh fail di sebelah teks, dan baris pengepala blok yang mengandungi baris teratas, disematkan di atasnya.
 - **Diagnostik di Hujung Baris** (menu Paparan): mesej paling serius bagi setiap baris selepas berhenti sesaat, dengan simbol bagi tahap keterukannya.
@@ -131,7 +191,7 @@ Sebelum setiap prompt, Dango menyimpan titik semak, sebagai commit di bawah `ref
 
 ## Pelayan bahasa
 
-Go, Rust, TypeScript dan JavaScript, Python, C, C++ dan Objective-C, Swift, skrip shell, JSON, YAML, CSS, HTML, TOML, Markdown dan Lua, serta pelayan anda sendiri daripada **Seting › Pelayan bahasa**. Dango memasang pelayan apabila anda memintanya, ke dalam folder alatnya sendiri, dan menggunakan `tsc` milik projek TypeScript sendiri apabila ia boleh berfungsi sebagai pelayan bahasa.
+Go, Rust, TypeScript dan JavaScript, Python, C, C++ dan Objective-C, Swift, PHP, Ruby, C#, Java, skrip shell, JSON, YAML, CSS, HTML, TOML, Markdown dan Lua, serta pelayan anda sendiri daripada **Seting › Pelayan bahasa**. Dango memasang pelayan apabila anda memintanya, ke dalam folder alatnya sendiri, dan menggunakan `tsc` milik projek TypeScript sendiri apabila ia boleh berfungsi sebagai pelayan bahasa.
 
 Apa yang dibawanya: diagnostik (⌘' dan ⇧⌘' bergerak antaranya), hover (⌃⌘I), pelengkapan (⌥Esc), bantuan tandatangan, pergi ke definisi (⌃⌘J), definisi jenis dan pelaksanaan, rujukan (⌃⇧⌘F), hierarki panggilan dan hierarki jenis (⌃⇧⌘H), nama semula (⌃⌘E), pemformatan (⌥⇧F), warna semantik, lipatan dan kerangka (⇧⌘O); jenis dan nama parameter di dalam baris; pembetulan pantas dan pemfaktoran semula di sebalik mentol lampu (⌥⌘A); simbol projek dengan ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminal dibuka sebagai tab (**Fail › Terminal Baharu**, ⌃\`) dengan shell l
 - **Cari** (⌘F, ⌘G dan ⇧⌘G semasa terminal mempunyai fokus) mencari seluruh sejarah, dengan ungkapan nalar, huruf besar-kecil dan perkataan penuh, serta mengira hasil; bar tatal menandakan hasil, prompt dan perintah yang gagal.
 - **Memilih dan menyalin.** Klik dua kali memilih URL, laluan, cincangan atau alamat IP secara keseluruhan, dan seret dengan ⌥ memilih segi empat tepat. **Pilih dengan Papan Kekunci** (⇧⌘C) mengalihkan pilihan dengan kekunci Vim, **Salin dengan Format** (⇧⌥⌘C) mengekalkan warna dan gaya. Program hanya boleh menyalin dengan OSC 52 semasa terminalnya mempunyai fokus papan kekunci, dan terminal memaklumkannya; tiada program yang membaca papan klip.
 - **Menampal.** Teks yang akan menjalankan perintah pada pemisah barisnya, atau mengandungi aksara kawalan, ditunjukkan dahulu dalam helaian melainkan program membacanya sebagai bracketed paste. Menampal imej menyerahkannya kepada ejen pengekodan yang berjalan dalam terminal, yang membacanya sendiri daripada papan klip, atau menampal laluan salinan yang disimpan dalam cache; melalui `ssh` terminal memberitahu mengapa ia tidak berbuat demikian. Fail yang dilepaskan pada terminal, termasuk gambar, tiba sebagai laluan berpetik; gambar yang dilepaskan dari tempat lain, seperti halaman web, dikendalikan seperti gambar yang ditampal.
+- **Gambar.** Program boleh menunjukkan gambar dengan protokol grafik Kitty, termasuk animasi, Sixel dan imej sebaris iTerm2.
 - **Pautan.** ⌘-klik membuka alamat web dalam tab pelayar, pautan `mailto:` dalam Mail, dan nama fail, juga dengan baris dan lajurnya, dalam editor Dango; pautan ditemui walaupun tanpa OSC 8. Pautan jenis lain tidak dibuka.
 - **Pelayan pembangunan.** Apabila program dalam terminal memulakan pelayan pembangunan, satu bar di atas terminal menamakan alamatnya, dan **Buka dalam Tab Pelayar** membukanya di situ.
 - **Pemberitahuan dan kemajuan.** Loceng dan pemberitahuan yang diminta oleh program (OSC 9 dan OSC 777) meletakkan titik merah pada tab terminal semasa anda tidak melihatnya; semasa app lain berada di hadapan, pemberitahuan juga dihantar ke macOS, dan mengkliknya membawa terminal kembali. Kemajuan yang dilaporkan oleh program (OSC 9;4) ditunjukkan sebagai gelang pada tabnya dan sebagai bar pada ikon Dock.
@@ -256,12 +317,15 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 | Buka folder, tetingkap baharu, tutup tetingkap | ⌘O, ⇧⌘N, ⇧⌘W |
 | Fail baharu, simpan, simpan sebagai | ⌘N, ⌘S, ⇧⌘S |
 | Tab baharu, tutup tab, tab seterusnya dan sebelumnya | ⌘T, ⌘W, ⇧⌘] dan ⇧⌘[ |
-| Buka Dengan Pantas, cari dalam projek | ⌘P, ⇧⌘F |
-| Fail, Carian, Ejen, Git, Ujian, Nyahpepijat, CI, Container | ⌘1 hingga ⌘8 |
+| Buka Dengan Pantas, palet arahan, cari dalam projek | ⌘P, ⇧⌘P, ⇧⌘F |
+| Fail, Carian, Ejen, Git, Ujian, Nyahpepijat, CI, Container, Software Factory | ⌘1 hingga ⌘9 |
+| Ruang kerja seterusnya dan sebelumnya | ⌃⌘] dan ⌃⌘[ |
+| Pisah ke kanan, pisah ke bawah, maksimumkan kawasan, tutup kawasan | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Tunjukkan atau sembunyikan bar sisi, panel seterusnya | ⌃⌘S, ⌥⌘\` |
 | Undur dan maju melalui tempat yang disunting | ⌃- dan ⌃⇧- |
 | Togol ulasan, pergi ke baris | ⌘/, ⌃G |
 | Kemunculan seterusnya, kursor di atas dan di bawah | ⌘D, ⌃⇧↑ dan ⌃⇧↓ |
+| Kembangkan dan kecilkan pilihan | ⌃⇧⌘→ dan ⌃⇧⌘← |
 | Lipat, buka lipatan, lipat semua, buka semua lipatan | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Balut baris, Pemeriksa | ⌥Z, ⌥⌘I |
 | Pelengkapan, hover, pergi ke definisi | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 ## Privasi dan keselamatan
 
 - **Tiada telemetri,** tiada analitik, tiada laporan ranap yang dihantar ke mana-mana. Ralat pergi ke log sistem (Console.app, di bawah nama apl).
-- **Rangkaian hanya untuk perkara yang anda mulakan:** ejen yang anda gunakan, setiap satu bercakap dengan perkhidmatannya sendiri; registry ACP dan muat turun ejen, pelayan bahasa, penyesuai nyahpepijat dan model perencanaan apabila anda memintanya; hos CI yang anda daftar masuk; ramalan semasa menaip daripada Copilot jika anda memilihnya; penyedia ejen terbina dalam; transkripsi dalam talian jika anda memilihnya; halaman yang anda buka dalam tab pelayar; dan semakan kemas kini sebaik sahaja anda membenarkannya.
+- **Rangkaian hanya untuk perkara yang anda mulakan:** ejen yang anda gunakan, setiap satu bercakap dengan perkhidmatannya sendiri, dan had langganan yang anda tambah; sambungan SSH ruang kerja jauh; pangkalan data iCloud peribadi Akaun Apple anda sebaik sahaja anda menyambungkan Mac ke apl iPhone; hos bagi push, pull request atau merge request dan ulasan issue Software Factory; registry ACP dan muat turun ejen, pelayan bahasa, penyesuai nyahpepijat dan model perencanaan apabila anda memintanya; hos CI yang anda daftar masuk; ramalan semasa menaip daripada Copilot jika anda memilihnya; penyedia ejen terbina dalam; transkripsi dalam talian jika anda memilihnya; halaman yang anda buka dalam tab pelayar; dan semakan kemas kini sebaik sahaja anda membenarkannya.
 - **Kod yang meninggalkan Mac** hanya berbuat demikian ke tempat anda memilih perkhidmatan untuknya: ejen, ramalan Copilot, mesej commit yang ditulis oleh AI. Diff untuk mesej commit hanya dihantar selepas gitleaks tidak menemui sebarang rahsia di dalamnya.
 - **Kunci dan token** kekal dalam Rantai Kunci macOS, tidak pernah dalam fail seting. Kunci apl lain, seperti kunci Lowspeak, hanya dibaca apabila anda bersetuju, dan hanya sekali.
 - **Muat turun dengan versi yang ditetapkan.** Ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang oleh Dango ditetapkan pada versi yang telah diuji dan disemak berbanding checksum masing-masing.
@@ -302,14 +366,16 @@ Dango mengikut susunan bahasa dalam **Seting Sistem › Umum › Bahasa & Rantau
 
 | Tempat | Kandungan |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (sejarah perintah terminal); `threads/` (senarai panel AI), `agent-threads/` (perbualan ejen terbina dalam), `layouts/` (tab bagi setiap projek), `recovery/` (editor yang belum disimpan selepas ranap), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang), `task-output/` |
-| `~/Library/Caches/<id>/` | imej yang ditampal, skrip integrasi shell, registry ACP; boleh dipadam |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (sejarah perintah terminal); `threads/` (senarai panel AI), `agent-threads/` (perbualan ejen terbina dalam), `layouts/` (tab bagi setiap projek), `recovery/` (editor yang belum disimpan selepas ranap), `checkpoints/` (untuk folder tanpa Git), `worktrees/`, `agents/` dan `tools/` (ejen, pelayan bahasa dan penyesuai nyahpepijat yang dipasang), `task-output/`, `leitstand/` (pesanan kerja, draf dan log Software Factory), `claude-accounts/` dan `codex-accounts/` (langganan tambahan), `companion/` (sambungan iPhone) |
+| `~/Library/Caches/<id>/` | imej yang ditampal, skrip integrasi shell, registry ACP; boleh dipadam. `remote/` memuatkan salinan ruang kerja jauh, yang diambil semula oleh Dango |
 | `~/Library/Logs/<id>/dictation/` | fail log perencanaan |
 | `~/Library/Application Support/Lowspeak` dan `FluidAudio` | model perencanaan setempat, dikongsi dengan Lowspeak |
 | `~/Library/WebKit/<id>/` | kuki dan data laman web tab pelayar |
 | `<project>/.dango/settings.json` | seting projek itu sendiri |
+| `<project>/.dango/factory.toml` | persediaan Software Factory untuk projek, dan templat promptnya dalam `.dango/factory/` |
 | repositori Git projek | titik semak, sebagai commit di bawah `refs/ide-checkpoints/`; push atau fetch biasa tidak pernah membawanya |
-| Rantai Kunci, perkhidmatan `<id>` | kunci API ejen terbina dalam dan perencanaan, token CI |
+| Rantai Kunci, perkhidmatan `<id>` | kunci API ejen terbina dalam, akaun dan perencanaan, token CI |
+| pangkalan data iCloud peribadi anda, bekas `iCloud.app.dango` | apa yang ditunjukkan oleh apl iPhone dan perintah yang dihantarnya, selagi Mac disambungkan; mematikan sambungan memadam entri Mac itu |
 | `~/.local/bin/dango` | perintah terminal, jika anda memasangnya |
 
 Claude menyimpan sesinya sendiri di bawah `~/.claude/projects`; Dango membacanya untuk menyambung semula sesi tetapi tidak mengubahnya.
@@ -317,33 +383,36 @@ Claude menyimpan sesinya sendiri di bawah `~/.claude/projects`; Dango membacanya
 ## Had yang diketahui
 
 - **Tiada App Sandbox** untuk apl itu sendiri, kerana terminal, Git, pelayan bahasa dan ejen akan mewarisinya; folder mesti dipercayai sebelum apa-apa yang dikonfigurasikannya dijalankan. Antigravity dan OpenCode tiada sandbox yang boleh dihidupkan oleh Dango.
+- **Ruang kerja jauh** tidak menawarkan Software Factory, ejen terbina dalam, worktree untuk thread mahupun pratonton langsung halaman statik.
+- **Software Factory** hanya berjalan pada Mac ini, dan worktreenya berada dalam folder data apl.
+- **Apl iPhone** belum ada di App Store, memerlukan Mac dalam keadaan jaga dengan Dango berjalan, dan tiada widget serta tiada penaipan kekunci demi kekunci ke dalam terminal.
 - **Angka penggunaan dan pecahan konteks Claude** bergantung pada bahagian protokolnya yang ditanda sebagai eksperimen, dan disembunyikan apabila bahagian itu tiada.
-- **Memutar balik perbualan** hanya berfungsi untuk Claude; bagi ejen lain, hanya kod yang diputar balik.
+- **Memutar balik perbualan** berfungsi untuk Claude, Codex dan OpenCode; bagi ejen lain, hanya kod yang diputar balik.
 - **Daftar masuk ke CI melalui pelayar** dimatikan; gunakan `gh`, `glab`, token atau persekitaran.
-- **Tiada gambar di dalam terminal:** grafik Kitty, Sixel dan gambar iTerm2 tidak dipaparkan.
 - **Gemini CLI tidak ditawarkan:** Google telah menamatkan daftar masuk dengan akaun peribadi dan mengarahkan pengguna ke Antigravity. Thread Gemini yang terdahulu kekal boleh dibaca.
 
 ## Membina daripada sumber
 
 Anda memerlukan:
 
-- macOS 14 atau lebih baharu dengan Xcode Command Line Tools (`xcode-select --install`); Xcode sendiri tidak diperlukan.
-- Rust seperti yang dinyatakan oleh `rust-toolchain.toml`. `rust` daripada Homebrew membina untuk pemproses Mac ini; binaan universal untuk keluaran memerlukan rustup dengan sasaran `aarch64-apple-darwin` dan `x86_64-apple-darwin`.
+- macOS 14 atau lebih baharu dengan Xcode Command Line Tools (`xcode-select --install`); Xcode sendiri hanya diperlukan untuk apl iPhone dan `make icon`.
+- Rust seperti yang dinyatakan oleh `rust-toolchain.toml`. `rust` daripada Homebrew membina untuk pemproses Mac ini; binaan universal untuk keluaran dan apl iPhone memerlukan rustup, yang memasang sasaran yang dinyatakan oleh fail itu.
 - Salinan [splat](https://github.com/sventmueller/splat) dan [lowspeak](https://github.com/sventmueller/lowspeak) di sebelah salinan ini (`../splat`, `../lowspeak`), setiap satu pada branch `main`; ruang kerja mengambil crate daripadanya melalui laluan.
 - Checkout [tapa](https://github.com/sventmueller/tapa) di sebelah repositori ini (`../tapa`) tidak diperlukan; jika ada, `make check` turut memeriksa bahawa Tapa masih boleh dibina dengan crate yang dikongsi oleh kedua-dua aplikasi.
 - cmake, untuk setiap binaan dengan perencanaan (`make run`, `make build`, `make release`), yang membina whisper.cpp. `make check` membina tanpanya.
 
 | Perintah | Fungsinya |
 |---|---|
-| `make run` | membina apl nyahpepijat (`target/debug/Dango Debug.app`) dan membukanya |
+| `make run` | membina apl nyahpepijat (`target/debug/Dango Debug.app`) dengan iCloud dalam persekitaran pembangunan dan membukanya; ini memerlukan sijil Apple Development pasukan, jadi gunakan `cargo xtask run` untuk apl nyahpepijat tanpa iCloud |
+| `cargo xtask companion` | membina apl iPhone dan memulakannya dalam iPhone Simulator; `--device` memasangnya pada iPhone anda (lihat [Memasang apl pada iPhone anda](#memasang-apl-pada-iphone-anda)), `--check` menjalankan clippy padanya |
 | `make build` | membina apl keluaran (`target/release/Dango.app`), ditandatangani dengan sijil setempat yang dicipta oleh binaan pertama dalam rantai kunci log masuk; membiarkan `Cargo.toml` tidak berubah |
 | `make lint` | pemformatan dan clippy; amaran menyebabkan kegagalan |
-| `make check` | `lint`, kemudian semua ujian; tidak memerlukan rantai kunci, tetingkap atau rangkaian |
+| `make check` | `lint`, kemudian ujian crate yang berubah dan crate yang bergantung padanya (`ALL=1`: semua ujian); tidak memerlukan rantai kunci, tetingkap atau rangkaian |
 | `make test` | `check`, kemudian ujian kendiri `probe` dan audit kebolehcapaian, kiri ke kanan dan kanan ke kiri, dalam apl sebenar |
 | `make perf` | bajet masa, dalam binaan keluaran; hanya bermakna pada Mac yang tidak melakukan apa-apa lagi |
 | `make release` | larian percubaan keluaran ke dalam `target/release-dry-run/`, ditandatangani dengan sijil setempat; tidak menghantar apa-apa ke mana-mana |
 | `make release-notarized` | `check`, kemudian keluaran itu sendiri ke dalam `dist/`: tandatangan Developer ID, notarisasi, suapan kemas kini yang ditandatangani dengan kunci apl itu sendiri; membiarkan `Cargo.toml` tidak berubah |
-| `make deploy` | pada `main` yang bersih, dengan atau tanpa meterai CI: menotari versi seterusnya, melakukan commit `Cargo.toml`, memuat naik fail keluaran, melakukan push kod dan tag versi, bersama meterai CI hijau jika ada, kemudian menerbitkan keluaran itu sendiri |
+| `make deploy` | pada `main` yang bersih, dengan atau tanpa meterai CI: menotari versi seterusnya, melakukan commit versi itu dalam `Cargo.toml` dan fail lock, memuat naik fail keluaran, melakukan push kod dan tag versi, bersama meterai CI hijau jika ada, kemudian menerbitkan keluaran itu sendiri |
 
 Nyahpepijat dan keluaran ialah apl berasingan dengan seting dan data masing-masing. Pembinaan, pengujian, ujian kendiri, keluaran dan peraturan yang diikuti oleh kod diterangkan dalam [docs/development.md](../../../docs/development.md), keputusan di sebaliknya dalam [docs/plan.md](../../../docs/plan.md). Nota keluaran ialah [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), diterjemahkan di sebelah setiap README dalam `assets/readme/<language>/`.
 
