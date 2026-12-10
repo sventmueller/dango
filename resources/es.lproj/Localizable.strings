@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminal no abierto";
 "Was soll in der Datei stehen?" = "¿Qué debe contener el archivo?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Se abre en el Mac en la carpeta del proyecto.";
+"Mit der iPhone-App verbinden" = "Conectar con la app del iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Muestra los espacios de trabajo de este Mac a la app del iPhone a través de tu cuenta de iCloud y acepta sus órdenes. Desactivado, este Mac ya no escribe nada en iCloud.";
+"iPhone" = "iPhone";

@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminalul nu a fost deschis";
 "Was soll in der Datei stehen?" = "Ce trebuie să conțină fișierul?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Se deschide pe Mac în dosarul proiectului.";
+"Mit der iPhone-App verbinden" = "Conectați la aplicația pentru iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Arată aplicației pentru iPhone spațiile de lucru ale acestui Mac prin contul dvs. iCloud și preia comenzile ei. Dezactivat, acest Mac nu mai scrie nimic în iCloud.";
+"iPhone" = "iPhone";

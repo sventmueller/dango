@@ -50,6 +50,8 @@ pub(super) struct Commands {
     /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
     /// one carried out before the launch would run again.
     launched: Cell<f64>,
+    /// Whether the poll runs, so that turning the link on again starts no second one.
+    polling: Cell<bool>,
 }
 
 /// How often the Mac reads the iPhones' presence records while the app is in front there; unlike a query, such a read
@@ -80,12 +82,18 @@ pub(crate) fn launched(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     });
     super::threads::sweep(cx, link);
     super::answer::sweep(cx);
-    poll(cx.back());
+    if !cx.companion().commands.polling.replace(true) {
+        poll(cx.back());
+    }
 }
 
 fn poll(back: crate::leitstand::Back) {
     let alive = back.with(|cx| {
         let commands = &cx.companion().commands;
+        if cx.companion().link().is_none() {
+            commands.polling.set(false);
+            return false;
+        }
         let now = millis_now();
         let often = now - commands.seen.get() < HERE_LIFETIME_MS;
         if often && now - commands.alive.get() >= ALIVE_EVERY_MS {
@@ -100,8 +108,9 @@ fn poll(back: crate::leitstand::Back) {
             commands.hinted.set(now);
             hints(cx);
         }
+        true
     });
-    if alive.is_some() {
+    if alive == Some(true) {
         main_after(POLL_OFTEN, move || poll(back));
     }
 }

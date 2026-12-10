@@ -16,7 +16,7 @@ mod terminal;
 mod threads;
 mod view;
 
-pub(crate) use commands::{latency, launched, pushed};
+pub(crate) use commands::{latency, pushed};
 pub(crate) use threads::changed as thread_changed;
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -27,12 +27,19 @@ use dispatch2::MainThreadBound;
 use ide_cloud::{Cloud, Value};
 use ide_companion::{FIELD, RECORD_TYPE};
 use ide_core::main_thread::main_after;
+use ide_core::settings::{Declared, Key, Settings, Sharing};
 use ide_product::ICLOUD_CONTAINER;
 use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSMutableDictionary, NSObjectNSKeyValueCoding, NSString};
 
 use crate::context::AppContext;
+
+/// Whether the iPhone app may see and steer this Mac; off, the Mac writes nothing to iCloud and reads no commands.
+pub(crate) const ENABLED: Key<bool> = Key::user("iphoneCompanion", Sharing::PerMac, || false);
+
+/// The settings of the iPhone link, for the registry of every setting.
+pub(crate) const SETTINGS: &[Declared] = &[ENABLED.declared()];
 
 /// How long changes gather before the Mac writes them, so a burst of tab dots becomes one record.
 const SETTLE: Duration = Duration::from_secs(1);
@@ -42,6 +49,8 @@ const SETTLE: Duration = Duration::from_secs(1);
 pub(crate) struct Publisher {
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
     link: OnceCell<Option<Link>>,
+    /// Whether the user turned the link on, as the settings said last.
+    enabled: Cell<bool>,
     pending: Cell<bool>,
     last: RefCell<String>,
     threads: threads::Threads,
@@ -61,19 +70,58 @@ struct Link {
 
 impl Publisher {
     fn link(&self) -> Option<&Link> {
+        if !self.enabled.get() {
+            return None;
+        }
         self.link.get_or_init(Link::open).as_ref()
+    }
+}
+
+/// Whether this build may use iCloud: only a bundle with its provisioning profile carries the entitlements, and
+/// CloudKit raises without them.
+pub(crate) fn entitled() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.parent()?.join("embedded.provisionprofile")))
+        .is_some_and(|profile| profile.exists())
+}
+
+/// Starts the link as the app launched, if the user turned it on.
+pub(crate) fn launched(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
+    cx.companion()
+        .enabled
+        .set(entitled() && Settings::load_user().get(&ENABLED));
+    commands::launched(cx, mtm);
+}
+
+/// The settings `names` changed; turning the link on starts it, turning it off takes this Mac off the iPhone.
+pub(crate) fn settings_changed(cx: &Rc<AppContext>, names: &[String]) {
+    if !names.iter().any(|name| name == ENABLED.declared().name) {
+        return;
+    }
+    let publisher = cx.companion();
+    let on = entitled() && Settings::load_user().get(&ENABLED);
+    if publisher.enabled.get() == on {
+        return;
+    }
+    if !on && let Some(link) = publisher.link() {
+        link.cloud.delete(&link.record, |done| {
+            if let Err(why) = done {
+                ide_core::diag::report("taking this Mac off the iPhone", why);
+            }
+        });
+    }
+    publisher.enabled.set(on);
+    publisher.last.replace(String::new());
+    if on && let Some(mtm) = MainThreadMarker::new() {
+        commands::launched(cx, mtm);
+        changed(cx);
     }
 }
 
 impl Link {
     fn open() -> Option<Link> {
-        // Only a bundle with its provisioning profile carries the iCloud entitlements; CloudKit raises without them.
-        let exe = std::env::current_exe().ok()?;
-        exe.parent()?
-            .parent()?
-            .join("embedded.provisionprofile")
-            .exists()
-            .then_some(())?;
+        entitled().then_some(())?;
         let id = host_id()?;
         Some(Link {
             cloud: Cloud::new(ICLOUD_CONTAINER),

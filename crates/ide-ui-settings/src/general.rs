@@ -143,6 +143,16 @@ define_class!(
             });
         }
 
+        #[unsafe(method(ideToggleIphone:))]
+        fn toggle_iphone(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                let on = form::is_on(sender);
+                if let Some(key) = crate::host::host().iphone() {
+                    self.store(|settings| settings.set(key, &on));
+                }
+            });
+        }
+
         #[unsafe(method(ideFontSizeChanged:))]
         fn font_size_changed(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -308,6 +318,7 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         ),
     ];
     editor.extend(editor::rows(state, mtm));
+    let iphone = iphone_row(controller, &settings, &mut switches);
     let engine = search_engine_popup(mtm, controller, settings.get(&keys::SEARCH_ENGINE));
     let sizes = size_rows(controller, &settings);
     {
@@ -328,7 +339,27 @@ pub(crate) fn view(state: &State, mtm: MainThreadMarker, controller: &SettingsCo
         form::heading(mtm, t("Abgleich:")),
         form::grid(mtm, &sync::rows(mtm, &state.sync_target)),
     ]);
+    if let Some(row) = iphone {
+        views.extend([form::heading(mtm, t("iPhone")), form::grid(mtm, &[row])]);
+    }
     form::page(mtm, &form::stack(mtm, &views))
+}
+
+/// The switch that lets the iPhone app reach this Mac, in a build that may use iCloud; it joins `switches`.
+fn iphone_row(controller: &SettingsController, settings: &Settings, switches: &mut Vec<Switch>) -> Option<Row> {
+    let key = crate::host::host().iphone()?;
+    let mtm = controller.mtm();
+    let title = t("Mit der iPhone-App verbinden");
+    let switch = form::switch(mtm, controller, sel!(ideToggleIphone:), settings.get(key));
+    switches.push(Switch {
+        switch: switch.clone(),
+        title,
+        read: |settings| crate::host::host().iphone().is_some_and(|key| settings.get(key)),
+    });
+    Some(Row::new(mtm, title, &switch).detail(
+        mtm,
+        t("Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud."),
+    ))
 }
 
 /// The red lines that name each settings file the app cannot write, and why.

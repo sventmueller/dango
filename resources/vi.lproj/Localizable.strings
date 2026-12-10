@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Chưa mở terminal";
 "Was soll in der Datei stehen?" = "Tệp nên chứa nội dung gì?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mở trên máy Mac trong thư mục của dự án.";
+"Mit der iPhone-App verbinden" = "Kết nối với ứng dụng iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Hiển thị các không gian làm việc của máy Mac này cho ứng dụng iPhone qua tài khoản iCloud của bạn và nhận lệnh từ ứng dụng. Khi tắt, máy Mac này không ghi gì vào iCloud nữa.";
+"iPhone" = "iPhone";

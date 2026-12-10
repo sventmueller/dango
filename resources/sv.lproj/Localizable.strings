@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminalen öppnades inte";
 "Was soll in der Datei stehen?" = "Vad ska stå i filen?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Öppnas på Macen i projektets mapp.";
+"Mit der iPhone-App verbinden" = "Anslut till iPhone-appen";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Visar den här Macens arbetsytor för iPhone-appen via ditt iCloud-konto och tar emot dess kommandon. Avstängt skriver den här Macen inget mer till iCloud.";
+"iPhone" = "iPhone";

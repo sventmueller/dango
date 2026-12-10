@@ -115,6 +115,10 @@ fn a_dry_run_packs_the_signed_app_into_a_checked_image_without_asking_apple() {
     let checked_twice = 2 * (1 + SERVICES.len());
     assert_eq!(sh.of("lipo").len(), checked_twice);
     assert!(!dir.join("dmg-staging").exists() && !dir.join(format!("{NAME}-writable.dmg")).exists());
+    assert!(
+        !app.join("Contents/embedded.provisionprofile").exists(),
+        "the local certificate cannot carry iCloud"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -126,6 +130,10 @@ fn a_notarized_release_staples_the_app_and_the_image_and_signs_the_image_for_spa
     let (image, signature) = package(&mut sh, &app, &signing(&dir, true, &mount)).unwrap();
 
     assert_eq!(signature, SIGNATURE);
+    assert!(
+        app.join("Contents/embedded.provisionprofile").exists(),
+        "the Developer ID signature grants iCloud"
+    );
     let archive = app.with_extension("zip");
     let xcrun = sh.of("xcrun");
     assert_eq!(xcrun.len(), 4, "{xcrun:?}");

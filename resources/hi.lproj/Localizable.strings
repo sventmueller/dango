@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "टर्मिनल नहीं खुला";
 "Was soll in der Datei stehen?" = "फ़ाइल में क्या होना चाहिए?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac पर प्रोजेक्ट के फ़ोल्डर में खुलता है।";
+"Mit der iPhone-App verbinden" = "iPhone ऐप से जोड़ें";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "आपके iCloud खाते के ज़रिए iPhone ऐप को इस Mac के कार्यक्षेत्र दिखाता है और उसके आदेश लेता है। बंद होने पर यह Mac iCloud में कुछ नहीं लिखता।";
+"iPhone" = "iPhone";

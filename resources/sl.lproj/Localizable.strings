@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminal ni bil odprt";
 "Was soll in der Datei stehen?" = "Kaj naj bo v datoteki?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Odpre se na Macu v mapi projekta.";
+"Mit der iPhone-App verbinden" = "Poveži z aplikacijo za iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Prek vašega računa iCloud aplikaciji za iPhone prikaže delovne prostore tega Maca in sprejema njene ukaze. Ko je izklopljeno, ta Mac ne zapisuje več ničesar v iCloud.";
+"iPhone" = "iPhone";

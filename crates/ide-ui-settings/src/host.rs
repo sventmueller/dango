@@ -25,6 +25,9 @@ pub trait StateHost {
 pub trait GeneralHost {
     /// The setting of the AI tabs' text size, which the app declares.
     fn chat_font_size(&self) -> &'static Key<f64>;
+    /// The setting that lets the iPhone app see and steer this Mac, which the app declares; `None` in a build that may
+    /// not use iCloud.
+    fn iphone(&self) -> Option<&'static Key<bool>>;
     /// Every window's file tree shows ignored and hidden files, or stops showing them.
     fn show_ignored_files(&self, on: bool);
     /// The open terminals take the font size `size`.

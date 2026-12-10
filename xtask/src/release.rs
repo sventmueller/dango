@@ -134,7 +134,16 @@ struct Signing<'a> {
 /// and length the feed offers it with.
 fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf, String), String> {
     check_universal(sh, app)?;
-    sign(sh, app, signing.identity, Build::Distribution, signing.notarize)?;
+    // Only the Developer ID matches the profile that grants iCloud; a dry run's local certificate cannot carry it.
+    let cloud = signing.notarize.then(crate::icloud::Grant::release);
+    sign(
+        sh,
+        app,
+        signing.identity,
+        Build::Distribution,
+        signing.notarize,
+        cloud.as_ref(),
+    )?;
     if signing.notarize {
         notarize_app(sh, app)?;
     }

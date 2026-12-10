@@ -97,7 +97,7 @@ fn simctl() -> Command {
 /// Cargo from rustup's toolchain, which has the simulator's standard library, configured as every run here needs it.
 fn cargo() -> Result<Command, String> {
     files::create_dir_all(dir())?;
-    let plist = entitlements_plist();
+    let plist = entitlements_plist(false);
     // Cargo relinks only when the flags change, not the file they name, so the file is named after its content.
     let entitlements = dir().join(format!("companion-{:016x}.entitlements", hash(&plist)));
     files::write(&entitlements, plist)?;
@@ -186,9 +186,11 @@ fn device() -> Result<String, String> {
     Ok(udid.clone())
 }
 
-/// What the app may use: the shared CloudKit container in the development environment, the only one a simulator app may
-/// subscribe in, and push notifications for its subscriptions.
-fn entitlements_plist() -> String {
+/// What the app may use: the shared CloudKit container and push notifications for its subscriptions. A simulator app may
+/// subscribe only in the development environment, which the debug app on the Mac shares; on a phone it uses production,
+/// as the distributed app does.
+fn entitlements_plist(production: bool) -> String {
+    let environment = if production { "Production" } else { "Development" };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -207,7 +209,7 @@ fn entitlements_plist() -> String {
 		<string>CloudKit</string>
 	</array>
 	<key>com.apple.developer.icloud-container-environment</key>
-	<string>Development</string>
+	<string>{environment}</string>
 	<key>aps-environment</key>
 	<string>development</string>
 </dict>
