@@ -1,2 +1,4 @@
 ## iPhone
-- Dango yhdistyy iPhone-appiinsa iCloud-tilisi kautta: puhelin näyttää Macin työtilat agenttiketjuineen, päätteineen, tiedostoineen, Gitteineen ja CI:neen, ja sen komennot, vastaukset ja uudet tiedostot tulevat Maciin sekunnissa tai kahdessa. Mac on mukana vasta, kun laitat sen päälle kohdassa Asetukset › Yleiset › iPhone; pois päältä Mac ei kirjoita iCloudiin mitään ja katoaa puhelimesta.
+- Puhelin listaa työtilat Macin sivupalkin järjestyksessä ja näyttää jokaisen käynnissä olevan Dango-kopion omassa osiossaan; suljettu kopio poistuu listalta kolmen minuutin kuluessa.
+- Enintään 256 kt:n tekstitiedostoja voi muokata puhelimessa; tallennus päätyy Maciin vain, jos tiedosto ei ole siellä muuttunut eikä mikään editori pidä sitä tallentamattomana. Enintään 20 Mt:n kuvat, PDF:t, ääni, video, fontit ja toimisto-asiakirjat avautuvat esikatseluun.
+- Korjaukset puhelintestauksesta: haara seuraa committia tai pushia, Ctrl-C:llä pysäytetty komento ei enää ole epäonnistunut, kysymys ilmoittaa vasta, kun sen vastaukset ovat valmiina, ja työtilojen lista kertoo puuttuvasta iCloud-tilistä tai Macista sen sijaan, että jäisi tyhjäksi.

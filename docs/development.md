@@ -18,7 +18,7 @@ The icon is the Icon Composer document `assets/AppIcon.icon` (the layer `Assets/
 | Command | What it does |
 |---|---|
 | `make build` | `cargo xtask bundle --release`: the release app with dictation, signed; the version unchanged |
-| `make run` | `cargo xtask run`: the debug app, opened |
+| `make run` | `cargo xtask run --icloud`: the debug app, signed for CloudKit development, opened |
 | `make icon` | `cargo xtask icon`: compiles the app icon, see [App icon](#app-icon); needs Xcode |
 | `make sweep` | `cargo xtask sweep`: removes what no build read lately from the shared build folders, see [Build folders](#build-folders); `DRY=1` only reports |
 | `make lint` | `cargo xtask toolchain`, `cargo xtask versions` (see [Builds](#builds)), `cargo fmt --check`, the workspace-hack, `cargo xtask thread-locals`, `cargo xtask structure` (see [Shape and shared crates](#shape-and-shared-crates)), `cargo xtask rules`, `cargo deny` without advisories, clippy with `--locked` on the workspace and on the app with `--features selftest`; warnings fail |

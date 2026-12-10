@@ -335,7 +335,7 @@ You need:
 
 | Command | What it does |
 |---|---|
-| `make run` | builds the debug app (`target/debug/Dango Debug.app`) and opens it |
+| `make run` | builds the debug app (`target/debug/Dango Debug.app`) with iCloud in the development environment and opens it |
 | `make build` | builds the release app (`target/release/Dango.app`), signed with a local certificate the first build creates in the login keychain; leaves the version in `Cargo.toml` unchanged |
 | `make lint` | formatting and clippy; warnings fail |
 | `make check` | `lint`, then the tests of the changed crates and of those that depend on them (`ALL=1`: all tests); needs no keychain, window or network |

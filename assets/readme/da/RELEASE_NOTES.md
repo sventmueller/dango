@@ -1,2 +1,4 @@
 ## iPhone
-- Dango forbinder sig med sin iPhone-app via din iCloud-konto: telefonen viser Macens arbejdsområder med agenttråde, terminaler, filer, Git og CI, og dens kommandoer, svar og nye filer når Macen inden for et sekund eller to. En Mac deltager først, når du slår den til under Indstillinger › Generelt › iPhone; slået fra skriver Macen intet til iCloud og forsvinder fra telefonen.
+- Telefonen viser arbejdsområderne i rækkefølgen fra Mac'ens sidepanel og hver kørende kopi af Dango i sin egen sektion; en afsluttet kopi forsvinder fra listen inden for tre minutter.
+- Tekstfiler op til 256 KB kan redigeres på telefonen; en gemning når kun Mac'en, så længe filen er uændret dér, og ingen editor har den ugemt. Billeder, PDF'er, lyd, video, skrifttyper og kontordokumenter op til 20 MB åbnes i en forhåndsvisning.
+- Rettelser fra test på telefonen: branchen følger et commit eller push, en kommando stoppet med Ctrl-C tæller ikke længere som fejlet, et spørgsmål giver først besked, når svarene er der, og listen over arbejdsområder forklarer en manglende iCloud-konto eller Mac i stedet for at stå tom.
