@@ -1,5 +1,5 @@
 //! Notarize locally, stage every asset in a draft, atomically push the version and tag (with a green seal if any), then
-//! publish the draft once GitHub holds exactly the notarized files.
+//! publish the draft once GitHub holds exactly the notarized files, then put its Cask into the Homebrew tap.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::seal::{self, Git};
 use crate::*;
 
-const REPOSITORY: &str = "sventmueller/dango";
+pub(crate) const REPOSITORY: &str = "sventmueller/dango";
 const MANIFEST: &str = "deployment.json";
 
 #[derive(Deserialize, Serialize)]
@@ -154,7 +154,9 @@ pub(crate) fn deploy(args: &[String]) -> Result<(), String> {
     publish(sh, &git, &dist, &deployment)?;
     files::remove_file(dist.join(MANIFEST))?;
     println!("published https://github.com/{REPOSITORY}/releases/tag/{tag}");
-    Ok(())
+    crate::tap::update(sh, &git.sibling(crate::tap::TAP), &dist, &deployment.version).map_err(|why| {
+        format!("{tag} is published, but the tap still serves the version before: {why}; cargo xtask tap repeats this step")
+    })
 }
 
 /// Notarizes `next`, which the working tree already carries, from the content `fp` on top of `head`, and saves its
@@ -306,7 +308,7 @@ fn ensure_tag(sh: &mut dyn Shell, git: &Git, tag: &str, commit: &str) -> Result<
     Ok(())
 }
 
-fn gh(args: &[&str]) -> Command {
+pub(crate) fn gh(args: &[&str]) -> Command {
     let mut command = Command::new("gh");
     command.args(args).current_dir(root());
     command

@@ -31,11 +31,12 @@ Run `make deploy` in the background with a log under `target/` and observe compl
 4. Uploads the versioned image, identical `Dango.dmg` alias, notes, appcast, Cask and `deployment.json` with commit, source fingerprint and SHA-256 checksums to a draft release. A failed upload leaves the draft unpublished and pushes nothing; retry `make deploy` with the same source and artifacts to resume.
 5. Atomically pushes main and its version tag, plus the green seal of its content if there is one locally. A rejected push leaves the draft unpublished; fix the cause without force-pushing, then retry. Never replace a published release or its assets.
 6. Publishes the draft as latest once origin's main is the release commit and GitHub's SHA-256 of every draft file matches the manifest, then removes `dist/deployment.json`. A failed publication leaves the draft and the manifest; rerun `make deploy`, which resumes the same version, re-uploads and publishes. Never publish the draft by hand and never loosen these checks.
+7. Puts the release's Cask into the tap `../homebrew-tap`: it checks that the Cask names the version and the SHA-256 GitHub serves for the published disk image, pulls the tap, runs `brew style`, commits `Dango <version>` and pushes. A tap that already serves the version gets no second commit. If this step fails, the release stays published; fix the cause and run `cargo xtask tap`, which repeats only this step.
 
 ## Phase 3: verify the release
 
-Verify `gh release view v<version> --json url,isDraft,tagName,assets`: the release must be public with all assets. Check `https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg`.
+Verify `gh release view v<version> --json url,isDraft,tagName,assets`: the release must be public with all assets. Check `https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg` and that the tap serves the version (`git -C ../homebrew-tap log -1` shows `Dango <version>`).
 
 ## Report
 
-Report shipped version and commit, notarization result, whether a green seal went along, release and download links. On failure distinguish built, uploaded, pushed and published; a private draft is not a shipped release.
+Report shipped version and commit, notarization result, whether a green seal went along, release and download links, and the tap's commit. On failure distinguish built, uploaded, pushed and published; a private draft is not a shipped release.
