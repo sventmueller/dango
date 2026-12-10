@@ -5,10 +5,12 @@ use objc2::MainThreadOnly;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSBackingStoreType, NSSplitViewController, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarDisplayMode, NSView,
-    NSWindow, NSWindowStyleMask, NSWindowToolbarStyle,
+    NSSplitViewController, NSTitlebarSeparatorStyle, NSToolbar, NSToolbarDisplayMode, NSView, NSWindow,
+    NSWindowStyleMask, NSWindowToolbarStyle,
 };
 use objc2_foundation::{NSObjectProtocol, NSRect};
+
+mod key_loop;
 
 use super::{MIN_WINDOW_SIZE, TabWindow};
 use crate::util::ns;
@@ -21,16 +23,7 @@ pub(in crate::window) fn window(controller: &WindowController, identifier: &str,
         | NSWindowStyleMask::Miniaturizable
         | NSWindowStyleMask::Resizable
         | NSWindowStyleMask::FullSizeContentView;
-    // SAFETY: releasedWhenClosed is switched off right below, so Rust's reference stays the owner.
-    let window = unsafe {
-        NSWindow::initWithContentRect_styleMask_backing_defer(
-            NSWindow::alloc(controller.mtm()),
-            rect,
-            style,
-            NSBackingStoreType::Buffered,
-            false,
-        )
-    };
+    let window = key_loop::make(controller.mtm(), rect, style);
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back.
     unsafe { window.setReleasedWhenClosed(false) };
     window.setMinSize(MIN_WINDOW_SIZE);

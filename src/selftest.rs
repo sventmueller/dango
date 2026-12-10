@@ -135,6 +135,7 @@ mod snappy_recolor_markdown;
 mod snappy_restore;
 mod snappy_scroll;
 mod snappy_typing;
+mod snappy_workspaces;
 mod split;
 mod stacks;
 mod sticky;
