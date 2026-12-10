@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ide_companion::{Kind, Session, Snapshot, Status, Workspace};
+use ide_companion::{AgentOffer, CiSummary, GitSummary, Kind, Session, Snapshot, Status, Workspace};
 use ide_factory::Condition;
 use ide_factory::panel::Row;
 use ide_thread::{EntryKind, Lane, Thread};
@@ -16,7 +16,7 @@ use crate::window::WindowController;
 pub(crate) fn snapshot(cx: &AppContext, mac: &str, prefix: &str) -> Snapshot {
     let mut snapshot = Snapshot::default();
     for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
-        let id = format!("{prefix}-{}", controller.id().get());
+        let id = workspace_id(prefix, controller);
         snapshot.workspaces.push(workspace(controller, &id, mac));
         snapshot.sessions.extend(terminals(cx, controller, &id));
         snapshot.sessions.extend(agents(controller, &id));
@@ -27,8 +27,53 @@ pub(crate) fn snapshot(cx: &AppContext, mac: &str, prefix: &str) -> Snapshot {
     snapshot
 }
 
+/// The id the iPhone knows `controller`'s workspace by.
+pub(crate) fn workspace_id(prefix: &str, controller: &WindowController) -> String {
+    format!("{prefix}-{}", controller.id().get())
+}
+
+/// The session id of agent tab `tab` of workspace `workspace`, once the tab has its window tab.
+pub(crate) fn agent_session(workspace: &str, tab: &ide_ui_agent::AgentTab) -> Option<String> {
+    Some(format!("{workspace}-{}", tab.tab()?.get()))
+}
+
+/// The tab and title of the terminal of `controller`'s window the iPhone knows as `session`.
+pub(crate) fn terminal_of(
+    prefix: &str,
+    controller: &WindowController,
+    session: &str,
+) -> Option<(crate::window::TabId, String)> {
+    let workspace = workspace_id(prefix, controller);
+    controller
+        .documents()
+        .iter()
+        .find(|d| d.kind == TabKind::Terminal && format!("{workspace}-{}", d.id.get()) == session)
+        .map(|d| (d.id, d.title()))
+}
+
+/// Where agent tab `tab` stands, as the iPhone shows it.
+pub(crate) fn agent_status(tab: &ide_ui_agent::AgentTab) -> Status {
+    match tab.agent_status() {
+        AgentStatus::Running => Status::Running,
+        AgentStatus::Waiting => Status::Waiting,
+        AgentStatus::Failed => Status::Failed,
+        AgentStatus::Idle | AgentStatus::Attention => Status::Idle,
+    }
+}
+
 fn workspace(controller: &WindowController, id: &str, mac: &str) -> Workspace {
-    let remote = crate::window::remote_of(controller).map(|remote| remote.target());
+    let remote_of = crate::window::remote_of(controller);
+    let base = remote_of
+        .as_ref()
+        .map_or_else(ide_core::home, |remote| remote.base.clone());
+    let agents = ide_ui_agent::agents(&base)
+        .iter()
+        .map(|agent| AgentOffer {
+            id: agent.id().to_owned(),
+            name: agent.name().to_owned(),
+        })
+        .collect();
+    let remote = remote_of.map(|remote| remote.target());
     let path = match &remote {
         Some(target) if target.folder.is_empty() => "~".to_owned(),
         Some(target) => target.folder.clone(),
@@ -40,6 +85,33 @@ fn workspace(controller: &WindowController, id: &str, mac: &str) -> Workspace {
         path,
         mac: mac.to_owned(),
         remote: remote.map(|target| target.host),
+        agents,
+        trusted: controller.is_trusted(),
+        git: ide_ui_git::summary(controller.context().git(), controller).map(|git| {
+            let (ahead, behind) = git.ahead_behind.unwrap_or((0, 0));
+            GitSummary {
+                branch: git.branch,
+                changes: u32::try_from(git.changed).unwrap_or(u32::MAX),
+                ahead,
+                behind,
+            }
+        }),
+        ci: crate::ci_panel::head_state(controller).map(|(state, word)| CiSummary {
+            status: ci_status(state),
+            text: word.to_owned(),
+        }),
+    }
+}
+
+/// Where a CI run or job stands, as the iPhone shows it.
+pub(crate) fn ci_status(state: ide_ci::State) -> Status {
+    match state {
+        ide_ci::State::Queued | ide_ci::State::Running => Status::Running,
+        ide_ci::State::Failed => Status::Failed,
+        ide_ci::State::Manual => Status::Waiting,
+        ide_ci::State::Success | ide_ci::State::Cancelled | ide_ci::State::Skipped | ide_ci::State::Neutral => {
+            Status::Idle
+        }
     }
 }
 
@@ -87,18 +159,15 @@ fn agents(controller: &WindowController, workspace: &str) -> Vec<Session> {
         .iter()
         .filter_map(|tab| {
             let thread = tab.view_snapshot();
+            let status = agent_status(tab);
+            let reason = (status == Status::Failed).then(|| tab.problem_words()).flatten();
             Some(Session {
-                id: format!("{workspace}-{}", tab.tab()?.get()),
+                id: agent_session(workspace, tab)?,
                 workspace: workspace.to_owned(),
                 kind: Kind::Agent,
                 title: tab.title(),
-                detail: step(&thread),
-                status: match tab.agent_status() {
-                    AgentStatus::Running => Status::Running,
-                    AgentStatus::Waiting => Status::Waiting,
-                    AgentStatus::Failed => Status::Failed,
-                    AgentStatus::Idle | AgentStatus::Attention => Status::Idle,
-                },
+                detail: reason.unwrap_or_else(|| step(&thread)),
+                status,
                 agent: Some(thread.agent().to_owned()),
             })
         })

@@ -96,6 +96,24 @@ impl Store {
         }
     }
 
+    /// Runs `work` with the checkpoints on a worker thread and hands its result to `done` there.
+    pub(crate) fn read<R: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Checkpoints) -> ide_git::Result<R> + Send + 'static,
+        done: impl FnOnce(Result<R, ide_core::explain::Explained>) + Send + 'static,
+    ) {
+        let store = self.clone();
+        if let Err((done, why)) = ide_ui_common::util::spawn_with("checkpoint", done, move |done| {
+            done(
+                store
+                    .with(work)
+                    .map_err(|error| ide_core::explain::Explained::of(&error)),
+            );
+        }) {
+            done(Err(why));
+        }
+    }
+
     /// Brings `checkpoint` back on a worker thread and hands the outcome to `done` there, the buffers by full path.
     pub(crate) fn restore(
         &self,

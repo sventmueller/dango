@@ -23,6 +23,12 @@ const PAGE: u32 = 200;
 /// The most pages of history read; a longer session shows its start.
 const PAGES: usize = 50;
 
+/// How long a freshly started server may answer without any model, which it does while it still loads its catalogue.
+const CATALOGUE_WAIT: Duration = Duration::from_secs(5);
+
+/// How often the models are asked for again meanwhile.
+const CATALOGUE_STEP: Duration = Duration::from_millis(250);
+
 /// Runs the handshake; what goes wrong is reported, and an unsupported release also ends the process.
 pub(super) fn open(shared: &Arc<Shared>, url: &Receiver<String>) {
     match handshake(shared, url) {
@@ -57,6 +63,11 @@ fn handshake(shared: &Arc<Shared>, url: &Receiver<String>) -> Result<(), Session
     shared.core.state().caps.learn_info(&info);
     events::subscribe(shared)?;
     learn_offers(shared)?;
+    let deadline = std::time::Instant::now() + CATALOGUE_WAIT;
+    while !shared.core.state().caps.signed_in() && std::time::Instant::now() < deadline && !shared.core.is_ended() {
+        std::thread::sleep(CATALOGUE_STEP);
+        learn_offers(shared)?;
+    }
     open_session(shared)?;
     if launch.resume.is_some() {
         waiting_requests(shared)?;

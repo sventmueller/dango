@@ -2,7 +2,6 @@
 
 mod notice;
 
-#[cfg(feature = "selftest")]
 pub use notice::text as notice_text;
 pub use notice::window_name;
 pub(crate) mod request;

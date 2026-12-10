@@ -42,8 +42,6 @@ pub fn answer_height(mtm: objc2::MainThreadMarker, markdown: &str, width: f64) -
 
 pub use super::cards::Part;
 
-pub use super::cards::notice_text;
-
 pub use super::cards::request::{ALLOW_ALWAYS, ALLOW_ONCE, DENY};
 
 /// Whether `@terminal` finds a terminal's output in `controller`'s window.

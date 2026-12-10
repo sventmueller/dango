@@ -46,6 +46,19 @@ pub(crate) enum Problem {
     Exited(Option<String>),
 }
 
+impl Problem {
+    /// The reason in the user's words, for the problems that carry one.
+    pub(crate) fn words(&self) -> Option<&str> {
+        match self {
+            Problem::Untrusted(words) | Problem::SignIn(words) | Problem::Start(words) | Problem::Installing(words) => {
+                Some(words)
+            }
+            Problem::Exited(last) => last.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) enum Source {
     /// Nothing runs yet, or any more.
     Idle,

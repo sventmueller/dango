@@ -1,4 +1,15 @@
-## Akaun ejen
-- Penukaran akaun kini satu pilihan: hidupkan “Gunakan Beberapa Akaun” dalam seting Ejen untuk menunjukkan menu akaun dalam bar alat. Apabila dimatikan, setiap sesi berjalan dengan daftar masuk ejen itu sendiri. Pemasangan baharu bermula dengan pilihan ini dimatikan; selepas kemas kini ini, ia kekal dihidupkan seperti sebelumnya.
-- Codex juga mendapat akaun: langganan ChatGPT tambahan mendaftar masuk dalam terminal dengan `codex login` dan berkongsi seting, skill dan sejarah dengan Codex anda sendiri, dan kunci API daripada platform.openai.com kekal dalam Rantai Kunci Mac ini, dengan salinan dalam folder akaun tempat Codex membacanya. Menu menunjukkan had lima jam dan had mingguan setiap langganan, dibaca tanpa membuka perbualan, dan thread serta pesanan kerja Codex baharu berjalan dengan akaun yang dipilih.
-- Menu mengumpulkan akaun mengikut ejen, setiap satu ditanda dengan kilauan ejen dalam warnanya, dan menamakan semula akaun sejak akaun pertama, termasuk akaun anda sendiri.
+## Seting
+- Tetingkap seting kini disusun seperti tetingkap macOS sendiri: halaman-halaman dalam bar sisi dengan simbolnya, nama halaman sebagai tajuk tetingkap, dan setiap halaman dalam bahagian berupa kotak bersudut bulat, dengan tajuk baris di kiri, suis atau kawalannya di kanan dan penerangannya berwarna kelabu di bawah. Halaman “Umum” dikumpulkan kepada tetingkap, saiz fon, editor, pelayar dan penyelarasan.
+
+## Ruang Kerja dan Git
+- Git mempunyai simbolnya sendiri dalam bar aktiviti, dua branch yang bergabung, dengan bilangan perubahan di penjurunya.
+- Senarai ruang kerja kini lebih tenang: setiap baris menunjukkan nama di atas folder yang anda pilih dan perkara yang sedang menunggu anda, tanpa simbol folder.
+
+## Ejen
+- Keizinan Codex kekal dengan anda: melainkan diarahkan sebaliknya, Codex 0.175 menyerahkan keizinan sesetengah sesi OpenAI kepada ejen penyemaknya sendiri, jadi Dango kini sentiasa meminta supaya keizinan itu datang kepada anda.
+- Thread Claude kembali boleh diteruskan di bawah akaun lain dengan Claude Code 2.1.341, yang jika tidak akan enggan menyambung semula sesi yang dimulakan oleh akaun lain.
+- Menu akaun kembali menunjukkan pengepala pertamanya, dan akaun tidak lagi memakai kilauan ejen; pengepala yang mengumpulkannya.
+
+## Dibetulkan
+- Menukar ruang kerja boleh menyebabkan tetingkap berhenti dilukis dan menolak setiap amaran, termasuk pengesahan keluar, apabila AppKit menimbulkan ralat semasa mengumpulkan semula tab. Kini pertukaran sentiasa selesai dan tetingkap mendapat semula tabnya.
+- Semua kebergantungan dikemas kini ke keluaran terbaharunya.

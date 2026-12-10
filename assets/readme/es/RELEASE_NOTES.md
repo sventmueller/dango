@@ -1,4 +1,15 @@
-## Cuentas de los agentes
-- Cambiar de cuenta ahora es una opción: activa «Usar varias cuentas» en los ajustes de Agentes para mostrar el menú de cuentas en la barra de herramientas. Desactivada, cada sesión se ejecuta con el inicio de sesión propio del agente. Una instalación nueva empieza con ella desactivada; tras esta actualización sigue activada, como hasta ahora.
-- Codex también tiene cuentas: otras suscripciones de ChatGPT inician sesión en un terminal con `codex login` y comparten ajustes, skills y el historial con tu propio Codex, y una clave de API de platform.openai.com se queda en el llavero de este Mac, con una copia en la carpeta de la cuenta, de donde la lee Codex. El menú muestra el límite de cinco horas y el semanal de cada suscripción, leídos sin abrir ninguna conversación, y los hilos y órdenes de trabajo nuevos de Codex se ejecutan con la cuenta elegida.
-- El menú agrupa las cuentas por agente, cada una marcada con el destello del agente en su color, y permite renombrar una cuenta desde la primera, incluida la tuya.
+## Ajustes
+- La ventana de ajustes se organiza como la de macOS: las páginas en una barra lateral con sus símbolos, el nombre de la página como título de la ventana y cada página en secciones de recuadros redondeados, con el título de una fila a la izquierda, su interruptor o control a la derecha y su explicación en gris debajo. La página «General» se agrupa en ventanas, tamaños de letra, editor, navegador y sincronización.
+
+## Espacios de trabajo y Git
+- Git tiene un símbolo propio en la barra de actividades, dos ramas que se fusionan, con el número de cambios en su esquina.
+- La lista de espacios de trabajo es más tranquila: cada fila muestra el nombre sobre la carpeta que elegiste y lo que te espera, sin símbolo de carpeta.
+
+## Agentes
+- Los permisos de Codex siguen en tus manos: salvo que se le indique lo contrario, Codex 0.175 delega los permisos de algunas sesiones de OpenAI en su propio agente revisor, así que Dango ahora pide siempre que te lleguen a ti.
+- Un hilo de Claude vuelve a poder continuar con otra cuenta con Claude Code 2.1.341, que de lo contrario se niega a reanudar una sesión iniciada por otra cuenta.
+- El menú de cuentas vuelve a mostrar su primer encabezado, y las cuentas prescinden del destello del agente; los encabezados las agrupan.
+
+## Corregido
+- Cambiar de espacio de trabajo podía dejar la ventana sin dibujarse y rechazando cualquier alerta, incluida la confirmación para salir, cuando AppKit lanzaba un error al reagrupar las pestañas. Ahora el cambio siempre termina y la ventana recupera sus pestañas.
+- Todas las dependencias se han actualizado a su versión más reciente.

@@ -143,6 +143,10 @@ pub trait SessionEventsHost {
     fn reread_file(&self, path: &Path) {
         let _ = path;
     }
+    /// The thread of `tab` changed, or the tab closed, which the app may show elsewhere, such as on the iPhone.
+    fn thread_changed(&self, tab: &crate::AgentTab) {
+        let _ = tab;
+    }
 }
 
 /// The app's other views an agent tab opens or fills: a terminal, the Git and Agents panels, the settings.

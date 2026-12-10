@@ -30,10 +30,6 @@ fn reset(at: Option<SystemTime>) -> String {
 }
 
 /// What a notice says, on one line.
-#[cfg_attr(
-    not(feature = "selftest"),
-    expect(unreachable_pub, reason = "the self-test re-exports it")
-)]
 pub fn text(notice: &Notice) -> String {
     match notice {
         Notice::Compaction {

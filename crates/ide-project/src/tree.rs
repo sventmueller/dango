@@ -65,6 +65,11 @@ impl Entry {
     pub fn can_expand(&self) -> bool {
         self.kind == Kind::Dir && self.link != Some(Link::Cycle)
     }
+
+    /// The size in bytes of a file, through a link to it; 0 for anything else.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
 }
 
 /// What the tree lists.

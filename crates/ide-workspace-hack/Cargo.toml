@@ -117,7 +117,7 @@ bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
+objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
@@ -132,7 +132,7 @@ bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
+objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
@@ -147,7 +147,7 @@ bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
+objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }
@@ -162,7 +162,7 @@ bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"
 getrandom = { version = "0.4", default-features = false, features = ["std", "sys_rng"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
+objc2-cloud-kit = { version = "0.3", default-features = false, features = ["CKAsset", "CKContainer", "CKDatabase", "CKDatabaseOperation", "CKError", "CKFetchRecordsOperation", "CKModifyRecordsOperation", "CKNotification", "CKOperation", "CKQuery", "CKQueryOperation", "CKRecord", "CKRecordID", "CKShare", "CKShareMetadata", "CKSubscription", "block2", "std"] }
 objc2-core-image = { version = "0.3" }
 objc2-core-services = { version = "0.3", default-features = false, features = ["AE", "AEDataModel", "FSEvents", "IconStorage", "IconsCore", "LaunchServices", "OSServices", "libc", "objc2", "std"] }
 objc2-core-text = { version = "0.3" }

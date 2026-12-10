@@ -35,9 +35,9 @@ pub(crate) struct Menus {
     offered: RefCell<Offered>,
 }
 
-#[cfg(feature = "own-agent")]
 impl Menus {
     /// What the menus offer, to be set as one of them is built.
+    #[cfg(feature = "own-agent")]
     pub(crate) fn offered_mut(&self) -> std::cell::RefMut<'_, Offered> {
         self.offered.borrow_mut()
     }

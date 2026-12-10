@@ -1,10 +1,17 @@
 //! The link to the Macs through the shared CloudKit container: the app reads every Mac's snapshot, subscribes to their
 //! changes, and answers a Mac's pings with a pong that carries when the push arrived, so the Mac can time the way.
 
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ide_cloud::{Cloud, Value, record_of_push};
-use ide_companion::{FIELD, RECORD_TYPE, Snapshot, Snapshots};
+use ide_cloud::{Cloud, Push, Value, record_of_push};
+use ide_companion::{
+    ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, FIELD,
+    HERE_PREFIX, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD, THREAD_TYPE, ThreadView, WAIT_SESSION,
+    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, from_json, thread_record, to_json,
+};
 use ide_product::ICLOUD_CONTAINER;
 use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
 
@@ -12,20 +19,42 @@ use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
 pub(crate) const CHANGED: &str = "IDECompanionChanged";
 const PINGS: &str = "pings";
 const MACS: &str = "macs";
+const THREADS: &str = "threads";
+const WAITS: &str = "waits";
+const ASKS: &str = "asks";
 
 /// Milliseconds since 1970, on the clock the simulator shares with its Mac.
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
-/// Opens the container and makes sure the subscriptions to the Macs' snapshots and pings exist.
+/// Opens the container and makes sure the subscriptions exist: silent ones to the Macs' snapshots, pings and
+/// threads, and visible ones to the notices that an agent waits or asks for permission.
 pub(crate) fn open() -> Cloud {
     let cloud = Cloud::new(ICLOUD_CONTAINER);
     cloud.account(|account| eprintln!("companion: iCloud account {account:?}"));
-    for (id, kind) in [(MACS, RECORD_TYPE), (PINGS, "Ping")] {
-        cloud.subscribe(id, kind, true, "", move |done| {
+    let wait = Push::Alert {
+        title: WAIT_TITLE,
+        body: WAIT_TEXT,
+        category: None,
+        keys: &[],
+    };
+    let ask = Push::Alert {
+        title: WAIT_TITLE,
+        body: WAIT_TEXT,
+        category: Some(ASK_CATEGORY),
+        keys: &[WAIT_SESSION, ASK_ENTRY, ASK_ALLOW, ASK_DENY],
+    };
+    for (id, kind, push) in [
+        (MACS, RECORD_TYPE, Push::Silent),
+        (PINGS, "Ping", Push::Silent),
+        (THREADS, THREAD_TYPE, Push::Silent),
+        (WAITS, WAIT_TYPE, wait),
+        (ASKS, ASK_TYPE, ask),
+    ] {
+        cloud.subscribe(id, kind, push, move |done| {
             eprintln!("companion: subscription to {id} {done:?}");
         });
     }
@@ -38,6 +67,17 @@ pub(crate) fn announce() {
     unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(CHANGED), None) };
 }
 
+/// Writes that the app on device `device` is in front now, which has the Macs read its commands every few seconds:
+/// macOS holds a silent push back to a few an hour, so a command's push alone often comes late.
+pub(crate) fn here(cloud: &Cloud, device: &str) {
+    let fields = [(SEEN_FIELD, Value::Number(now()))];
+    cloud.save(COMMAND_TYPE, &format!("{HERE_PREFIX}{device}"), &fields, |done| {
+        if let Err(why) = done {
+            eprintln!("companion: presence not written: {why}");
+        }
+    });
+}
+
 /// Reads every Mac's snapshot; `done` gets `None` when CloudKit could not be asked.
 pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Send + 'static) {
     cloud.query(RECORD_TYPE, &[FIELD], move |found| match found {
@@ -47,7 +87,7 @@ pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Se
                 .flat_map(|(_, fields)| fields)
                 .filter_map(|(_, value)| match value {
                     Value::Text(text) => Snapshot::from_json(text),
-                    Value::Number(_) => None,
+                    Value::Number(_) | Value::Asset(_) => None,
                 })
                 .collect();
             done(Some(Snapshots(snapshots)));
@@ -72,5 +112,61 @@ pub(crate) fn answer(cloud: &Cloud, user_info: &NSDictionary) {
     ];
     cloud.save("Pong", &format!("pong-{ping}"), &fields, move |done| {
         eprintln!("companion: pong for {ping} {done:?}");
+    });
+}
+
+/// Writes `action` as a command for its Mac, with the files of `assets` in the record's fields of those names, and in
+/// the same request into the presence record of device `here`, which the Macs read without the delay of a query;
+/// `done` gets the command's id once CloudKit stored it.
+pub(crate) fn send(
+    cloud: &Cloud,
+    here: Option<String>,
+    action: Action,
+    assets: Vec<(String, PathBuf)>,
+    done: impl FnOnce(Result<String, String>) + Send + 'static,
+) {
+    let sent = now();
+    let id = format!(
+        "{:016x}-{:016x}",
+        sent.to_bits(),
+        RandomState::new().hash_one(sent.to_bits())
+    );
+    let command = Command {
+        id: id.clone(),
+        sent,
+        action,
+    };
+    let json = (COMMAND_FIELD.to_owned(), Value::Text(to_json(&command)));
+    let fields: Vec<(String, Value)> = std::iter::once(json)
+        .chain(assets.into_iter().map(|(field, path)| (field, Value::Asset(path))))
+        .collect();
+    let fields: Vec<(&str, Value)> = fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let hint = [
+        (COMMAND_FIELD, Value::Text(to_json(&command))),
+        (SEEN_FIELD, Value::Number(now())),
+    ];
+    let (record, presence) = (command.record(), here.map(|device| format!("{HERE_PREFIX}{device}")));
+    let mut records: Vec<ide_cloud::Record<'_>> = vec![(COMMAND_TYPE, &record, &fields)];
+    if let Some(presence) = &presence {
+        records.push((COMMAND_TYPE, presence, &hint));
+    }
+    cloud.save_all(&records, move |stored| done(stored.map(|()| id)));
+}
+
+/// Reads the thread of session `session`; `done` gets `None` when it is missing or could not be read.
+pub(crate) fn thread(cloud: &Cloud, session: &str, done: impl FnOnce(Option<ThreadView>) + Send + 'static) {
+    cloud.fetch(&thread_record(session), &[THREAD_FIELD], move |found| {
+        let view = match found {
+            Ok(Some(fields)) => fields.into_iter().find_map(|(_, value)| match value {
+                Value::Text(text) => from_json(&text),
+                Value::Number(_) | Value::Asset(_) => None,
+            }),
+            Ok(None) => None,
+            Err(why) => {
+                eprintln!("companion: thread not read: {why}");
+                None
+            }
+        };
+        done(view);
     });
 }

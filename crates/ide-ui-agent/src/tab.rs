@@ -506,6 +506,11 @@ impl AgentTab {
         self.state.borrow().thread().clone()
     }
 
+    /// Why the session could not start or ended, in the user's words.
+    pub fn problem_words(&self) -> Option<String> {
+        self.state.borrow().problem().and_then(|p| p.words()).map(str::to_owned)
+    }
+
     /// The window tab that shows it, once it has one.
     pub fn tab(&self) -> Option<TabId> {
         self.tab_id.get()
@@ -621,6 +626,7 @@ impl AgentTab {
             }
             self.activity_changed();
         }
+        crate::host::host().thread_changed(self);
     }
 
     /// Has the window read again what it shows of the session, its tab's title and mark, where that changed.

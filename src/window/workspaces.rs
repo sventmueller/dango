@@ -14,7 +14,7 @@ mod remote;
 mod selftest_probe;
 mod swap;
 
-pub(crate) use companion::snapshot;
+pub(crate) use companion::{agent_session, agent_status, ci_status, snapshot, terminal_of, workspace_id};
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;

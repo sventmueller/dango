@@ -26,6 +26,8 @@ pub enum Stop {
     Button,
     /// The stop of the turn in the activity list.
     Activity,
+    /// A command from the iPhone companion (E241).
+    Remote,
 }
 
 impl Stop {
@@ -35,6 +37,7 @@ impl Stop {
             Stop::Key => t("Gestoppt mit Esc"),
             Stop::Button => t("Gestoppt mit dem Stopp-Knopf"),
             Stop::Activity => t("Gestoppt in der Aktivität"),
+            Stop::Remote => t("Gestoppt vom iPhone"),
         }
     }
 }

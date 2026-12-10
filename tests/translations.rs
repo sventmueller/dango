@@ -76,6 +76,7 @@ fn used_keys() -> BTreeSet<String> {
     let mut files = vec![];
     rust_files(&root().join("src"), &mut files);
     rust_files(&root().join("crates"), &mut files);
+    rust_files(&root().join("xtask/src"), &mut files);
     // The render path of the previews asks for its texts in the app's tables (docs/splat-render.md).
     rust_files(&root().join("../splat/crates/splat-render/src"), &mut files);
     files

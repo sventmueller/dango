@@ -1,5 +1,23 @@
 //! The Mac's side of the iPhone companion: a moment after the workspaces or their sessions change, the Mac writes what
-//! it has open as one record of the shared CloudKit container, whose subscription pushes it to the iPhone.
+//! it has open as one record of the shared CloudKit container, whose subscription pushes it to the iPhone. Its agent
+//! threads go as records of their own (`threads`), and the iPhone's commands come back the same way (`commands`).
+
+mod answer;
+mod changes;
+mod ci;
+mod commands;
+mod diff;
+mod fetch;
+mod files;
+mod git;
+mod notices;
+mod orders;
+mod terminal;
+mod threads;
+mod view;
+
+pub(crate) use commands::{latency, launched, pushed};
+pub(crate) use threads::changed as thread_changed;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
@@ -26,6 +44,9 @@ pub(crate) struct Publisher {
     link: OnceCell<Option<Link>>,
     pending: Cell<bool>,
     last: RefCell<String>,
+    threads: threads::Threads,
+    commands: commands::Commands,
+    notices: notices::Notices,
 }
 
 struct Link {
@@ -105,7 +126,9 @@ fn publish(cx: &AppContext) {
     let Some(link) = publisher.link() else {
         return;
     };
-    let json = crate::window::workspaces::snapshot(cx, &link.mac, &link.prefix).to_json();
+    let snapshot = crate::window::workspaces::snapshot(cx, &link.mac, &link.prefix);
+    notices::publish(cx, link, &snapshot);
+    let json = snapshot.to_json();
     if *publisher.last.borrow() == json {
         return;
     }

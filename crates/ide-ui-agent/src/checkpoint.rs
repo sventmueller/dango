@@ -188,6 +188,64 @@ mod restoring {
 #[cfg(feature = "checkpoints")]
 pub(crate) use restoring::restore;
 
+/// The checkpoints `tab` took before its prompts, newest first, for a view outside the tab such as the iPhone's (E250).
+#[cfg(feature = "checkpoints")]
+pub fn checkpoints_of(tab: &AgentTab) -> Vec<ide_git::Checkpoint> {
+    let mut all: Vec<ide_git::Checkpoint> = tab.state.borrow().checkpoints().values().cloned().collect();
+    all.sort_by_key(|c| std::cmp::Reverse(c.number));
+    all
+}
+
+/// Runs `work` with the checkpoints of `tab`'s folder on a worker thread and hands its result to `done` there.
+#[cfg(feature = "checkpoints")]
+pub fn with_checkpoints<R: Send + 'static>(
+    tab: &AgentTab,
+    work: impl FnOnce(&ide_git::Checkpoints) -> ide_git::Result<R> + Send + 'static,
+    done: impl FnOnce(Result<R, ide_core::explain::Explained>) + Send + 'static,
+) {
+    match tab.agents() {
+        Some(state) => store_for(&state, &tab.cwd).read(work, done),
+        None => done(Err(ide_core::explain::Explained(
+            splat_i18n::t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned(),
+        ))),
+    }
+}
+
+/// Brings `checkpoint` back for `tab` as its rewind does, handing the editors their buffers back, but refuses instead
+/// of asking when the user changed files since; `done` gets the outcome on the main thread.
+#[cfg(feature = "checkpoints")]
+pub fn restore_checkpoint(
+    tab: &AgentTab,
+    checkpoint: ide_git::Checkpoint,
+    done: impl FnOnce(Result<(), ide_core::explain::Explained>) + Send + 'static,
+) {
+    use ide_core::explain::Explained;
+    use ide_git::Restore;
+    let Some(state) = tab.agents() else {
+        return done(Err(Explained(
+            splat_i18n::t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned(),
+        )));
+    };
+    let workspace = tab.controller();
+    store_for(&state, &tab.cwd).restore(checkpoint, Default::default(), move |outcome| {
+        ide_ui_common::util::main_soon(move || {
+            done(match outcome {
+                Ok(Restore::UserChanges(files)) => Err(Explained(splat_i18n::tf(
+                    "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben.",
+                    &[&files.len().to_string()],
+                ))),
+                Ok(Restore::Restored(restored)) => {
+                    if let Some(workspace) = workspace.and_then(|w| w.load()) {
+                        crate::host::host().take_back_buffers(workspace.id(), restored.buffers);
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(Explained::of(&error)),
+            });
+        });
+    });
+}
+
 #[cfg(all(test, feature = "checkpoints"))]
 mod tests {
     use super::restoring::rewound_text;

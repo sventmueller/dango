@@ -10,13 +10,16 @@ use ide_product::{COMPANION_BUNDLE_ID, ICLOUD_CONTAINER, NAME, TEAM_ID, VERSION}
 
 use crate::*;
 
+mod device;
+
 const PACKAGE: &str = "ide-companion-ios";
 const TARGET: &str = "aarch64-apple-ios-sim";
-const MINIMUM_IOS: &str = "18.0";
+pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
-/// starts on that workspace's sessions or that session. What the app prints goes to `target/companion/app.log`.
+/// starts on that workspace's sessions or that session; `--check` only builds, `--demo` shows fixed sample data instead of iCloud's and `--device` puts the app on the first paired iPhone instead.
+/// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     let (open, args) = match args.iter().position(|a| a == "--open") {
         Some(at) => {
@@ -33,8 +36,15 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
         }
         None => (None, args.to_vec()),
     };
-    let [screenshot, show] = flags(&args, ["--screenshot", "--show"])?;
+    let [screenshot, show, check, demo, on_device] =
+        flags(&args, ["--screenshot", "--show", "--check", "--demo", "--device"])?;
+    if on_device {
+        return device::install(demo);
+    }
     let program = build()?;
+    if check {
+        return Ok(());
+    }
     let app = assemble(&program)?;
     // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
     run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
@@ -56,6 +66,9 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     launch.args(["launch", "--terminate-running-process"]);
     launch.arg(format!("--stderr={}", log.display()));
     launch.args([&device, COMPANION_BUNDLE_ID]);
+    if demo {
+        launch.arg("-demo");
+    }
     if let Some(path) = &open {
         launch.args(["-open", path]);
     }
@@ -81,14 +94,14 @@ fn simctl() -> Command {
     cmd
 }
 
-fn build() -> Result<PathBuf, String> {
+/// Cargo from rustup's toolchain, which has the simulator's standard library, configured as every run here needs it.
+fn cargo() -> Result<Command, String> {
     files::create_dir_all(dir())?;
     let plist = entitlements_plist();
     // Cargo relinks only when the flags change, not the file they name, so the file is named after its content.
     let entitlements = dir().join(format!("companion-{:016x}.entitlements", hash(&plist)));
     files::write(&entitlements, plist)?;
     let mut cargo = rustup_cargo(&mut System)?;
-    cargo.args(["build", "--package", PACKAGE, "--target", TARGET]);
     // The simulator reads an app's entitlements from this section of its program, where Xcode puts them too.
     let section = format!(
         "-C link-arg=-Wl,-sectcreate,__TEXT,__entitlements,{}",
@@ -96,6 +109,12 @@ fn build() -> Result<PathBuf, String> {
     );
     cargo.env("CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS", section);
     cargo.env("IPHONEOS_DEPLOYMENT_TARGET", MINIMUM_IOS);
+    Ok(cargo)
+}
+
+fn build() -> Result<PathBuf, String> {
+    let mut cargo = cargo()?;
+    cargo.args(["build", "--package", PACKAGE, "--target", TARGET]);
     run(&mut cargo)?;
     Ok(target_dir().join(TARGET).join("debug").join(PACKAGE))
 }
@@ -118,11 +137,21 @@ fn assemble(program: &Path) -> Result<PathBuf, String> {
     for language in &languages {
         let folder = app.join(format!("{language}.lproj"));
         files::create_dir_all(&folder)?;
-        files::copy(
-            resources.join(format!("{language}.lproj/Localizable.strings")),
-            folder.join("Localizable.strings"),
+        let strings = resources.join(format!("{language}.lproj/Localizable.strings"));
+        let table = files::read_to_string(&strings)?;
+        let microphone = translated(&table, MICROPHONE).unwrap_or(MICROPHONE.into());
+        let camera = translated(&table, CAMERA).unwrap_or(CAMERA.into());
+        files::write(
+            folder.join("InfoPlist.strings"),
+            format!(
+                "\"NSMicrophoneUsageDescription\" = \"{}\";\n\"NSCameraUsageDescription\" = \"{}\";\n",
+                microphone.replace("{}", NAME),
+                camera.replace("{}", NAME)
+            ),
         )?;
+        files::copy(strings, folder.join("Localizable.strings"))?;
     }
+    copy_phone_icon(&app)?;
     files::write(app.join("Info.plist"), info_plist(&languages))?;
     Ok(app)
 }
@@ -187,7 +216,28 @@ fn entitlements_plist() -> String {
     )
 }
 
+/// What iOS shows when it asks for the microphone; it reads it from Info.plist and each language's InfoPlist.strings.
+const MICROPHONE: &str = t("{} hört zu, wenn du mit deinen Arbeitsbereichen sprichst.");
+
+/// What iOS shows when it asks for the camera, read like [`MICROPHONE`].
+const CAMERA: &str = t("{} nimmt Fotos auf, die du an eine Nachricht anhängst.");
+
+/// Marks `key` as a text of the app's tables, so tests/translations.rs counts it as used.
+const fn t(key: &str) -> &str {
+    key
+}
+
+/// The translation of `key` in a Localizable.strings file, still escaped as the file has it.
+fn translated(strings: &str, key: &str) -> Option<String> {
+    let prefix = format!("\"{key}\" = \"");
+    strings
+        .lines()
+        .find_map(|line| line.strip_prefix(&prefix)?.strip_suffix("\";").map(str::to_owned))
+}
+
 fn info_plist(languages: &[String]) -> String {
+    let microphone = MICROPHONE.replace("{}", NAME);
+    let camera = CAMERA.replace("{}", NAME);
     let localizations: String = languages
         .iter()
         .map(|l| format!("\t\t<string>{l}</string>\n"))
@@ -203,6 +253,18 @@ fn info_plist(languages: &[String]) -> String {
 	<string>{NAME}</string>
 	<key>CFBundleExecutable</key>
 	<string>{PACKAGE}</string>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleIconFiles</key>
+			<array>
+				<string>{ICON_NAME}60x60</string>
+			</array>
+			<key>CFBundleIconName</key>
+			<string>{ICON_NAME}</string>
+		</dict>
+	</dict>
 	<key>CFBundleIdentifier</key>
 	<string>{COMPANION_BUNDLE_ID}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -243,8 +305,13 @@ fn info_plist(languages: &[String]) -> String {
 			</array>
 		</dict>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>{microphone}</string>
+	<key>NSCameraUsageDescription</key>
+	<string>{camera}</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UIDeviceFamily</key>
@@ -275,5 +342,11 @@ mod tests {
         assert!(plist.contains("<string>IDECompanionSceneDelegate</string>"));
         assert!(plist.contains("<string>de</string>") && plist.contains("<string>en</string>"));
         assert!(plist.contains(COMPANION_BUNDLE_ID));
+        assert!(plist.contains("<key>NSMicrophoneUsageDescription</key>"));
+        assert!(plist.contains("<key>NSCameraUsageDescription</key>"));
+        let strings = "\"Sprechen\" = \"Talk\";\n\"{} hört zu, wenn du mit deinen Arbeitsbereichen sprichst.\" = \"{} listens.\";";
+        assert_eq!(translated(strings, MICROPHONE).as_deref(), Some("{} listens."));
+        assert_eq!(translated(strings, "fehlt"), None);
+        assert!(plist.contains("<string>audio</string>") && plist.contains("<string>remote-notification</string>"));
     }
 }

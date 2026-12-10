@@ -397,7 +397,7 @@ pub fn open_url(window: Option<Workspace>, url: &str) {
 }
 
 /// The composer text for an agent: what failed; the log excerpt goes along as outside text (E22).
-pub(crate) fn draft(job: &str, run: &str, place: &str) -> String {
+pub fn draft(job: &str, run: &str, place: &str) -> String {
     tf(
         "Der CI-Job „{}“ von „{}“ ({}) ist fehlgeschlagen. Finde die Ursache und schlag eine Korrektur vor; der Log-Ausschnitt hängt an.",
         &[job, run, place],

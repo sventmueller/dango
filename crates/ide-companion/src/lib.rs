@@ -1,13 +1,32 @@
 //! What the companion app shows of the workspaces open on the user's Macs and the sessions in them: terminals, agent
 //! threads and Software Factory orders. Each Mac publishes a [`Snapshot`] of its own, the app reads them all as
-//! [`Snapshots`] through the [`Source`] the screens use; [`Demo`] stands in for pictures and tests.
+//! [`Snapshots`] through the [`Source`] the screens use; [`Demo`] stands in for pictures and tests. What is too large or
+//! too sensitive for the snapshot the app fetches on demand ([`Want`], [`Detail`]).
 
 #![forbid(unsafe_code)]
 
+mod control;
 mod demo;
+mod fetch;
+mod overview;
 mod snapshot;
 
+pub use control::{
+    ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action,
+    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, IMAGES_MARK,
+    Image, Line, MAX_IMAGES, Notice, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, THREAD_BYTES, THREAD_FIELD,
+    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, fit, from_json,
+    image_field, mac_prefix, thread_record, to_json, wait_record, with_images, without_images,
+};
 pub use demo::Demo;
+pub use fetch::{
+    Change, Changes, Checkpoint, CiJob, CiRun, CiView, DETAIL_ASSET, DETAIL_FIELD, DETAIL_INLINE_BYTES,
+    DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, DiffKind, DiffLine, Entry, FileChange, FileDiff, FileText, GitView,
+    Listing, MAX_FILE_BYTES, MAX_LINES, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView, Outcome,
+    RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want, detail_record, is_secret_file,
+    receipt_record, relative_path,
+};
+pub use overview::{Attention, attention};
 use serde::{Deserialize, Serialize};
 pub use snapshot::{FIELD, RECORD_TYPE, Snapshot, Snapshots};
 
@@ -24,6 +43,49 @@ pub struct Workspace {
     pub mac: String,
     /// The server it runs on, for a workspace on another machine.
     pub remote: Option<String>,
+    /// The agents a new thread in it can run, as the Mac's menu offers them; empty from a Mac before this field.
+    #[serde(default)]
+    pub agents: Vec<AgentOffer>,
+    /// The user trusts its folder, so commits, pushes, orders and new threads may run there (E22).
+    #[serde(default)]
+    pub trusted: bool,
+    /// Its branch and changes, for a folder under Git.
+    #[serde(default)]
+    pub git: Option<GitSummary>,
+    /// Its branch's latest CI run, when the folder has CI.
+    #[serde(default)]
+    pub ci: Option<CiSummary>,
+}
+
+/// A workspace's branch and changes as the Mac's Git panel last read them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GitSummary {
+    /// The branch checked out, `None` for a detached HEAD.
+    pub branch: Option<String>,
+    /// How many files changed.
+    pub changes: u32,
+    /// Commits ahead of the upstream.
+    pub ahead: u32,
+    /// Commits behind it.
+    pub behind: u32,
+}
+
+/// A workspace branch's latest CI run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CiSummary {
+    /// Where it stands.
+    pub status: Status,
+    /// What the Mac's CI panel says about it, such as „2 of 5 jobs failed“.
+    pub text: String,
+}
+
+/// An agent a workspace offers for a new thread.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentOffer {
+    /// The id a `NewThread` command names, such as `claude`, `opencode` or `antigravity-acp`.
+    pub id: String,
+    /// The name the Mac shows.
+    pub name: String,
 }
 
 /// What a session is.
@@ -43,13 +105,14 @@ impl Kind {
 }
 
 /// Where a session stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     /// It works: a command runs, an agent answers, an order is being done.
     Running,
     /// It waits for the user, such as an agent asking for approval.
     Waiting,
     /// Nothing runs.
+    #[default]
     Idle,
     /// It ended with an error.
     Failed,
@@ -108,6 +171,17 @@ pub fn macs(workspaces: &[Workspace]) -> Vec<(String, Vec<Workspace>)> {
     out
 }
 
+/// The colours of the left, top, right and bottom point of agent `id`'s star, for Google's agents, which the Mac's
+/// tabs show in Google's four colours.
+pub fn agent_four_colours(id: &str) -> Option<[(u8, u8, u8); 4]> {
+    matches!(id, "gemini" | "antigravity-acp" | "agy").then_some([
+        (0xFB, 0xBC, 0x04),
+        (0xEA, 0x43, 0x35),
+        (0x42, 0x85, 0xF4),
+        (0x34, 0xA8, 0x53),
+    ])
+}
+
 /// The colour of agent `id` as red, green and blue, matching its tabs on the Mac.
 pub fn agent_colour(id: &str) -> Option<(u8, u8, u8)> {
     match id {
@@ -127,6 +201,13 @@ pub fn waiting(sessions: &[Session]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_workspace_from_a_mac_without_agents_offers_none() {
+        let old = r#"{"id":"a-1","name":"dango","path":"~/dango","mac":"Mac","remote":null}"#;
+        let workspace: Workspace = serde_json::from_str(old).unwrap();
+        assert!(workspace.agents.is_empty());
+    }
 
     fn session(id: &str, kind: Kind, status: Status) -> Session {
         Session {
@@ -162,6 +243,8 @@ mod tests {
         assert_eq!(groups[0].1.len(), 2);
         assert_eq!(agent_colour("claude"), Some((0xD9, 0x77, 0x57)));
         assert_eq!(agent_colour("unknown"), None);
+        assert!(agent_four_colours("antigravity-acp").is_some());
+        assert!(agent_four_colours("claude").is_none());
     }
 
     #[test]

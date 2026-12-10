@@ -1,4 +1,15 @@
-## Účty agentů
-- Přepínání účtů je teď volitelné: zapněte „Používat více účtů“ v nastavení Agenti a nabídka účtů se zobrazí na panelu nástrojů. Když je volba vypnutá, každá relace běží s vlastním přihlášením agenta. Nová instalace začíná s vypnutou volbou; po této aktualizaci zůstává zapnutá jako dosud.
-- Účty dostává i Codex: další předplatná ChatGPT se přihlašují v terminálu příkazem `codex login` a sdílejí nastavení, dovednosti a historii s vaším vlastním Codexem, a klíč API z platform.openai.com zůstává v klíčence tohoto Macu, s kopií ve složce účtu, odkud ho Codex čte. Nabídka ukazuje pětihodinový a týdenní limit každého předplatného, zjištěné bez otevření konverzace, a nová vlákna a zakázky Codexu běží se zvoleným účtem.
-- Nabídka seskupuje účty podle agenta, každý označený jiskrou agenta v jeho barvě, a umožňuje přejmenovat účet už od prvního, včetně vašeho vlastního.
+## Nastavení
+- Okno nastavení je uspořádané jako to v macOS: stránky v bočním panelu s jejich symboly, název stránky jako titulek okna a každá stránka v oddílech ze zaoblených rámečků, vlevo název řádku, vpravo jeho přepínač nebo ovládací prvek a pod ním šedě vysvětlení. Stránka „Obecné“ je rozdělená na okna, velikosti písma, editor, prohlížeč a synchronizaci.
+
+## Pracovní prostory a Git
+- Git má na panelu aktivit vlastní symbol, dvě větve, které se slučují, s počtem změn v rohu.
+- Seznam pracovních prostorů je klidnější: každý řádek ukazuje název nad složkou, kterou jste zvolili, a tím, co na vás čeká, bez symbolu složky.
+
+## Agenti
+- Povolení Codexu zůstávají u vás: Codex 0.175 předává povolení některých relací OpenAI vlastnímu agentovi recenzentovi, pokud se mu neřekne jinak, a proto Dango nyní vždy žádá, aby chodila k vám.
+- Ve vlákně Clauda lze s Claude Code 2.1.341 opět pokračovat pod jiným účtem; tato verze jinak odmítá obnovit relaci, kterou zahájil jiný účet.
+- Nabídka účtů opět ukazuje svůj první nadpis a účty se obejdou bez jiskry agenta; seskupují je nadpisy.
+
+## Opraveno
+- Přepnutí pracovního prostoru mohlo okno zanechat ve stavu, kdy se přestalo vykreslovat a odmítalo každé upozornění, včetně potvrzení ukončení, když AppKit při přeskupování panelů vyvolal chybu. Přepnutí se nyní vždy dokončí a okno znovu získá své panely.
+- Všechny závislosti jsou aktualizované na nejnovější verzi.

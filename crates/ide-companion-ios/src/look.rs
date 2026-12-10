@@ -1,15 +1,20 @@
 //! What the screens share: texts, symbols, colours and the guard around UIKit's calls into the app.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr::NonNull;
 
-use ide_companion::{Kind, Session, Status, agent_colour};
+use block2::RcBlock;
+use ide_companion::{Kind, Session, Status, agent_colour, agent_four_colours};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_graphics::{CGLineCap, CGLineJoin};
 use objc2_foundation::{NSBundle, NSString};
 use objc2_ui_kit::{
-    UIColor, UIImage, UIListContentConfiguration, UITableView, UITableViewCell, UITableViewCellAccessoryType,
-    UITableViewCellStyle,
+    UIBezierPath, UIColor, UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIImage, UIImageRenderingMode,
+    UIImageSymbolConfiguration, UIImageSymbolScale, UIListContentConfiguration, UITableView, UITableViewCell,
+    UITableViewCellAccessoryType, UITableViewCellStyle,
 };
 use splat_i18n::t;
 
@@ -57,6 +62,19 @@ pub(crate) fn status_colour(status: Status) -> Retained<UIColor> {
     }
 }
 
+/// The name agent `id` goes by, such as Claude for `claude-acp`.
+pub(crate) fn agent_name(id: &str) -> String {
+    if id == "opencode" {
+        return "OpenCode".into();
+    }
+    let base = id.strip_suffix("-acp").unwrap_or(id);
+    let mut chars = base.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 fn rgb((r, g, b): (u8, u8, u8)) -> Retained<UIColor> {
     UIColor::colorWithRed_green_blue_alpha(f64::from(r) / 255.0, f64::from(g) / 255.0, f64::from(b) / 255.0, 1.0)
 }
@@ -70,6 +88,71 @@ pub(crate) fn session_symbol(session: &Session) -> (&'static str, Retained<UICol
         Kind::Agent => ("sparkle", tint.unwrap_or_else(UIColor::tintColor)),
         Kind::Order => ("shippingbox", tint.unwrap_or_else(UIColor::tintColor)),
     }
+}
+
+/// Sets `content`'s image to `session`'s symbol: in Google's four colours for its agents, else in the agent's colour.
+pub(crate) fn session_image(content: &UIListContentConfiguration, session: &Session) {
+    let (name, tint) = session_symbol(session);
+    let four = match session.kind {
+        Kind::Terminal => None,
+        Kind::Agent | Kind::Order => session.agent.as_deref().and_then(agent_four_colours),
+    };
+    match four.and_then(|colours| four_coloured(name, colours.map(rgb))) {
+        Some(image) => content.setImage(Some(&image)),
+        None => symbol(content, name, &tint),
+    }
+}
+
+/// Symbol `name` with its left, top, right and bottom quarter in `colours`, as the Mac draws Google's star.
+fn four_coloured(name: &str, colours: [Retained<UIColor>; 4]) -> Option<Retained<UIImage>> {
+    // SAFETY: the text style is a constant of UIKit.
+    let style = unsafe { objc2_ui_kit::UIFontTextStyleBody };
+    let config = UIImageSymbolConfiguration::configurationWithTextStyle_scale(style, UIImageSymbolScale::Large);
+    let base = UIImage::systemImageNamed_withConfiguration(&ns(name), Some(&config))?;
+    // SAFETY: a symbol image has a size.
+    let size = unsafe { base.size() };
+    let (w, h) = (size.width, size.height);
+    let middle = CGPoint { x: w / 2.0, y: h / 2.0 };
+    let corners = [
+        [CGPoint { x: 0.0, y: 0.0 }, CGPoint { x: 0.0, y: h }],
+        [CGPoint { x: 0.0, y: 0.0 }, CGPoint { x: w, y: 0.0 }],
+        [CGPoint { x: w, y: 0.0 }, CGPoint { x: w, y: h }],
+        [CGPoint { x: 0.0, y: h }, CGPoint { x: w, y: h }],
+    ];
+    let rect = CGRect {
+        origin: CGPoint::ZERO,
+        size,
+    };
+    let quarters: Vec<Retained<UIImage>> = corners
+        .into_iter()
+        .zip(colours)
+        .map(|([a, b], colour)| {
+            let tinted = base.imageWithTintColor_renderingMode(&colour, UIImageRenderingMode::AlwaysOriginal);
+            draw(size, move || {
+                let path = UIBezierPath::bezierPath();
+                path.moveToPoint(a);
+                path.addLineToPoint(b);
+                path.addLineToPoint(middle);
+                path.closePath();
+                path.addClip();
+                tinted.drawInRect(rect);
+            })
+        })
+        .collect();
+    let whole = draw(size, move || {
+        for quarter in &quarters {
+            quarter.drawInRect(rect);
+        }
+    });
+    Some(whole.imageWithRenderingMode(UIImageRenderingMode::AlwaysOriginal))
+}
+
+/// An image of `size` that `paint` draws, at the screen's scale.
+fn draw(size: CGSize, paint: impl Fn() + 'static) -> Retained<UIImage> {
+    let renderer = UIGraphicsImageRenderer::initWithSize(UIGraphicsImageRenderer::alloc(), size);
+    let block = RcBlock::new(move |_: NonNull<UIGraphicsImageRendererContext>| paint());
+    // SAFETY: the block is valid for the call, which runs it before returning.
+    unsafe { renderer.imageWithActions(RcBlock::as_ptr(&block)) }
 }
 
 /// A reused cell of `table` with the list look `content` and a disclosure arrow when `opens` is set.
@@ -96,8 +179,64 @@ pub(crate) fn cell(
     cell
 }
 
-/// Sets `content`'s image to SF Symbol `name` in `tint`.
+/// Sets `content`'s image to symbol `name` in `tint`.
 pub(crate) fn symbol(content: &UIListContentConfiguration, name: &str, tint: &UIColor) {
-    content.setImage(UIImage::systemImageNamed(&ns(name)).as_deref());
+    content.setImage(image(name, ROW_POINTS).as_deref());
     content.imageProperties().setTintColor(Some(tint));
+}
+
+/// The name of the Git symbol the app draws itself, as the Mac does: a merge of two branches.
+pub(crate) const GIT_SYMBOL: &str = "ide.git";
+
+/// The point size a list row's own symbol is drawn at, as large as the SF Symbols beside it look.
+const ROW_POINTS: f64 = 20.0;
+
+/// The Git symbol's box at 16 points, as on the Mac.
+const GIT_BOX: CGSize = CGSize {
+    width: 20.0,
+    height: 18.0,
+};
+
+/// Symbol `name`: drawn here when it is the app's own, SF Symbols' else; `points` sizes the app's own.
+pub(crate) fn image(name: &str, points: f64) -> Option<Retained<UIImage>> {
+    if name != GIT_SYMBOL {
+        return UIImage::systemImageNamed(&ns(name));
+    }
+    let size = CGSize {
+        width: GIT_BOX.width * points / 16.0,
+        height: GIT_BOX.height * points / 16.0,
+    };
+    let full = size.width / GIT_BOX.width;
+    Some(draw(size, move || draw_git(full)).imageWithRenderingMode(UIImageRenderingMode::AlwaysTemplate))
+}
+
+/// The Mac's Git symbol (`draw_git` in `ide-ui-common`) with its y axis turned, since UIKit's runs down.
+fn draw_git(full: f64) {
+    let at = |x: f64, y: f64| CGPoint {
+        x: x * full,
+        y: (GIT_BOX.height - y) * full,
+    };
+    let (stem, side, ring) = (6.0, 14.0, 1.7);
+    let lines = UIBezierPath::bezierPath();
+    lines.moveToPoint(at(stem, 14.4));
+    lines.addLineToPoint(at(stem, 3.6));
+    lines.moveToPoint(at(side, 14.4));
+    lines.addLineToPoint(at(side, 12.4));
+    lines.addCurveToPoint_controlPoint1_controlPoint2(at(stem, 6.6), at(side, 9.4), at(stem, 9.6));
+    for (x, y) in [(stem, 16.1), (side, 16.1), (stem, 1.9)] {
+        let square = CGSize {
+            width: 2.0 * ring * full,
+            height: 2.0 * ring * full,
+        };
+        let oval = CGRect {
+            origin: at(x - ring, y + ring),
+            size: square,
+        };
+        lines.appendPath(&UIBezierPath::bezierPathWithOvalInRect(oval));
+    }
+    lines.setLineWidth(1.45 * full);
+    lines.setLineJoinStyle(CGLineJoin::Round);
+    lines.setLineCapStyle(CGLineCap::Round);
+    UIColor::blackColor().setStroke();
+    lines.stroke();
 }

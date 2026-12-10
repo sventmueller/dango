@@ -15,30 +15,74 @@ pub(crate) const ICON_FILES: [&str; 2] = ["Assets.car", "AppIcon.icns"];
 /// The name of the icon in the asset catalog and of its icon file, which the property list points to.
 pub(crate) const ICON_NAME: &str = "AppIcon";
 
-/// Compiles `ICON_SOURCE` with actool into `assets/`.
+/// The same icon compiled for the iPhone companion, in `assets/companion/`: the catalog and the flat icon of the home
+/// screen, which `CFBundleIconFiles` names without its scale suffix.
+pub(crate) const PHONE_ICON_FILES: [&str; 2] = ["Assets.car", "AppIcon60x60@2x.png"];
+
+const PHONE_ICON_FOLDER: &str = "assets/companion";
+
+/// What actool compiles for one platform and where the result is checked in.
+struct Catalog {
+    platform: &'static str,
+    minimum: &'static str,
+    device: Option<&'static str>,
+    folder: &'static str,
+    files: &'static [&'static str],
+}
+
+const CATALOGS: [Catalog; 2] = [
+    Catalog {
+        platform: "macosx",
+        minimum: MINIMUM_SYSTEM,
+        device: None,
+        folder: "assets",
+        files: &ICON_FILES,
+    },
+    Catalog {
+        platform: "iphoneos",
+        minimum: crate::companion::MINIMUM_IOS,
+        device: Some("iphone"),
+        folder: PHONE_ICON_FOLDER,
+        files: &PHONE_ICON_FILES,
+    },
+];
+
+/// Compiles `ICON_SOURCE` with actool into `assets/` for the Mac and `assets/companion/` for the iPhone.
 pub(crate) fn compile_icon() -> Result<(), String> {
     compile_icon_in(&mut System, &root(), &target_dir().join("icon"))
 }
 
 /// `compile_icon` for the workspace at `root`, compiling into `out`.
 fn compile_icon_in(sh: &mut dyn Shell, root: &Path, out: &Path) -> Result<(), String> {
-    if out.exists() {
-        files::remove_dir_all(out)?;
-    }
-    files::create_dir_all(out)?;
-    sh.run(
-        Command::new("xcrun")
-            .args(["actool", "--compile"])
-            .arg(out)
-            .args(["--platform", "macosx", "--minimum-deployment-target", MINIMUM_SYSTEM])
-            .args(["--app-icon", ICON_NAME, "--include-all-app-icons"])
-            .arg("--output-partial-info-plist")
-            .arg(out.join("partial.plist"))
-            .args(["--errors", "--warnings", "--output-format", "human-readable-text"])
-            .arg(root.join(ICON_SOURCE)),
-    )?;
-    for file in ICON_FILES {
-        files::copy(out.join(file), root.join("assets").join(file))?;
+    for catalog in &CATALOGS {
+        let out = out.join(catalog.platform);
+        if out.exists() {
+            files::remove_dir_all(&out)?;
+        }
+        files::create_dir_all(&out)?;
+        let mut actool = Command::new("xcrun");
+        actool.args(["actool", "--compile"]).arg(&out).args([
+            "--platform",
+            catalog.platform,
+            "--minimum-deployment-target",
+            catalog.minimum,
+        ]);
+        if let Some(device) = catalog.device {
+            actool.args(["--target-device", device]);
+        }
+        sh.run(
+            actool
+                .args(["--app-icon", ICON_NAME, "--include-all-app-icons"])
+                .arg("--output-partial-info-plist")
+                .arg(out.join("partial.plist"))
+                .args(["--errors", "--warnings", "--output-format", "human-readable-text"])
+                .arg(root.join(ICON_SOURCE)),
+        )?;
+        let folder = root.join(catalog.folder);
+        files::create_dir_all(&folder)?;
+        for file in catalog.files {
+            files::copy(out.join(file), folder.join(file))?;
+        }
     }
     Ok(())
 }
@@ -49,8 +93,17 @@ pub(crate) fn copy_icon(resources: &Path) -> Result<(), String> {
 }
 
 /// `copy_icon` from the folder `assets`.
+/// Copies the compiled iPhone icon into the companion's bundle.
+pub(crate) fn copy_phone_icon(app: &Path) -> Result<(), String> {
+    copy_files(&root().join(PHONE_ICON_FOLDER), app, &PHONE_ICON_FILES)
+}
+
 fn copy_icon_from(assets: &Path, resources: &Path) -> Result<(), String> {
-    for file in ICON_FILES {
+    copy_files(assets, resources, &ICON_FILES)
+}
+
+fn copy_files(assets: &Path, resources: &Path, names: &[&str]) -> Result<(), String> {
+    for file in names {
         let compiled = assets.join(file);
         if !compiled.exists() {
             return Err(format!(
@@ -76,27 +129,38 @@ mod tests {
         std::fs::create_dir_all(root.join("assets")).unwrap();
         std::fs::create_dir_all(&out).unwrap();
         std::fs::write(out.join("left-over"), "").unwrap();
+        std::fs::create_dir_all(out.join("macosx")).unwrap();
+        std::fs::write(out.join("macosx/left-over"), "").unwrap();
         let mut sh = Fake::new(|cmd: &Command, _: &str| {
             let compiled = arg(cmd, Some("--compile"));
-            for file in ICON_FILES {
-                std::fs::write(compiled.join(file), file).unwrap();
+            for file in ICON_FILES.iter().chain(&PHONE_ICON_FILES) {
+                std::fs::write(compiled.join(file), compiled.display().to_string()).unwrap();
             }
             (0, String::new())
         });
         compile_icon_in(&mut sh, &root, &out).unwrap();
-        assert!(!out.join("left-over").exists());
+        assert!(!out.join("macosx/left-over").exists());
         for file in ICON_FILES {
-            assert_eq!(std::fs::read_to_string(root.join("assets").join(file)).unwrap(), file);
+            let mac = out.join("macosx").display().to_string();
+            assert_eq!(std::fs::read_to_string(root.join("assets").join(file)).unwrap(), mac);
         }
-        let line = &sh.commands[0];
+        for file in PHONE_ICON_FILES {
+            let phone = out.join("iphoneos").display().to_string();
+            assert_eq!(
+                std::fs::read_to_string(root.join(PHONE_ICON_FOLDER).join(file)).unwrap(),
+                phone
+            );
+        }
+        let mac = &sh.commands[0];
         assert!(
-            line.starts_with(&format!("xcrun actool --compile {}", out.display())),
-            "{line}"
+            mac.starts_with(&format!("xcrun actool --compile {}", out.join("macosx").display())),
+            "{mac}"
         );
-        assert!(line.contains(&format!(
-            "--minimum-deployment-target {MINIMUM_SYSTEM} --app-icon AppIcon"
+        assert!(mac.contains(&format!(
+            "--platform macosx --minimum-deployment-target {MINIMUM_SYSTEM} --app-icon AppIcon"
         )));
-        assert!(line.ends_with(&root.join(ICON_SOURCE).display().to_string()));
+        assert!(mac.ends_with(&root.join(ICON_SOURCE).display().to_string()));
+        assert!(sh.commands[1].contains("--platform iphoneos --minimum-deployment-target 18.0 --target-device iphone"));
 
         let mut failing = Fake::new(|_: &Command, _: &str| (1, String::new()));
         assert!(compile_icon_in(&mut failing, &root, &out).is_err());
@@ -123,6 +187,9 @@ mod tests {
         assert!(root.join(ICON_SOURCE).join("icon.json").exists());
         for file in ICON_FILES {
             assert!(root.join("assets").join(file).exists(), "{file}");
+        }
+        for file in PHONE_ICON_FILES {
+            assert!(root.join(PHONE_ICON_FOLDER).join(file).exists(), "{file}");
         }
     }
 }
