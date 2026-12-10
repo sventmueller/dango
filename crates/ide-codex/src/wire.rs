@@ -1,5 +1,6 @@
 //! The app-server's framing on stdio: one JSON-RPC 2.0 message per line, without the `"jsonrpc"` member, which the
 //! server neither sends nor needs (`docs/codex.md`).
+#![deny(clippy::indexing_slicing)]
 
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,5 @@
 //! What the system says about processes the app did not necessarily start: whether one or a group is still there,
-//! the members of a group, the children of a process and its short name.
+//! the members of a group, the children of a process, its short name and when it started.
 
 /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>`, which the libc crate does not define.
 const PROC_PGRP_ONLY: u32 = 2;
@@ -128,6 +128,24 @@ pub fn working_directory(pid: i32) -> Option<std::path::PathBuf> {
         .then(|| std::path::PathBuf::from(<std::ffi::OsString as std::os::unix::ffi::OsStringExt>::from_vec(bytes)))
 }
 
+/// When `pid` started, in microseconds since 1970, which together with the number names one process for good: the
+/// system hands a number out again, but not with the same start.
+pub fn start_time(pid: u32) -> Option<u64> {
+    let pid = libc::c_int::try_from(pid).ok()?;
+    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: The buffer holds one `proc_bsdinfo` of `size` bytes, which the call fills at most.
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
+    if read != size {
+        return None;
+    }
+    // SAFETY: The whole structure was written by proc_pidinfo, and a zeroed one is valid as well.
+    let info = unsafe { info.assume_init() };
+    info.pbi_start_tvsec
+        .checked_mul(1_000_000)?
+        .checked_add(info.pbi_start_tvusec)
+}
+
 /// Sends `signal` to every process in group `group`; a group that is gone already is no error.
 pub fn signal_group(group: i32, signal: i32) {
     if group <= 0 {
@@ -175,6 +193,18 @@ mod tests {
         assert!(!exists(pid));
         assert!(!group_exists(i32::try_from(pid).unwrap()));
         assert!(!group_exists(1) && !group_exists(0) && !group_exists(-5));
+    }
+
+    #[test]
+    fn a_process_keeps_its_start_time_and_one_that_is_gone_has_none() {
+        let own = start_time(std::process::id()).unwrap();
+        assert_eq!(start_time(std::process::id()), Some(own));
+        let mut child = Command::new("/bin/sleep").arg("5").spawn().unwrap();
+        let started = start_time(child.id()).unwrap();
+        assert!(started >= own, "a child starts after its parent");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(start_time(child.id()), None);
     }
 
     #[test]

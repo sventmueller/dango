@@ -4,7 +4,11 @@
 //!
 //! They send only the tiny made-up file below, never code of the user's.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::path::Path;
 use std::sync::Arc;

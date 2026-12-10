@@ -20,7 +20,9 @@ pub use flipped::flipped;
 pub(crate) use guard::UndoGroupGuard;
 pub use guard::{FlagGuard, OnDrop, with_editing};
 pub use ide_core::main_thread::{after_frame, guarded, main_after, main_on_run_loop, main_soon};
-pub use layout::{activate, auto_layout, center_in, center_y, fixed_size, pin_edges, pin_inset, pin_sides};
+pub use layout::{
+    activate, auto_layout, center_in, center_y, fixed_size, framed_field, pin_edges, pin_inset, pin_sides,
+};
 pub use observe::{Observation, observe, observe_window_visibility};
 pub use own_symbol::{FACTORY_SYMBOL, GIT_SYMBOL, is_own_symbol, own_symbol_in};
 pub use thread::{Joined, spawn, spawn_joined, spawn_with};

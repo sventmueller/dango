@@ -1,7 +1,11 @@
 //! Who owns which process (Review C7), with the fake adapter as a process under the supervisor: a launched program
 //! ends with its session and with a crashed adapter, an attached program and foreign processes keep running.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::os::unix::process::CommandExt;
 use std::path::Path;

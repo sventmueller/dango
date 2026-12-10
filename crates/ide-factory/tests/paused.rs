@@ -1,5 +1,6 @@
 //! Results that arrive while an order does not run (E166, E167): each is recorded, nothing new starts, and resuming
 //! goes on from what was recorded, a failed gate to the builder and a passed one not again.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod support;
 

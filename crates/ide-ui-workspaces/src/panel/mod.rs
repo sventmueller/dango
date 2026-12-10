@@ -128,7 +128,7 @@ define_class!(
 
         #[unsafe(method_id(tableView:rowViewForRow:))]
         fn row_view(&self, _table: &NSTableView, _row: isize) -> Option<Retained<objc2_app_kit::NSTableRowView>> {
-            Some(crate::row_view::WideRow::make(self.mtm()))
+            guarded(None, || Some(crate::row_view::WideRow::make(self.mtm())))
         }
     }
 
@@ -284,6 +284,10 @@ impl WorkspacesPanel {
         &*self.ivars().host
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &Ui {
         self.ivars().ui.get().expect("the panel builds its views in `new`")
     }

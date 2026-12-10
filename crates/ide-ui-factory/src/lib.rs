@@ -255,3 +255,55 @@ pub(crate) fn local_day(wall: u64) -> String {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub use selftest_probe::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2026-06-15 12:00 UTC.
+    const MIDSUMMER: u64 = 1_781_524_800_000;
+
+    /// 2026-01-01 12:00 UTC.
+    const NEW_YEAR: u64 = 1_767_268_800_000;
+
+    const DAY: u64 = 86_400_000;
+
+    #[test]
+    fn a_day_reads_as_year_month_day_with_leading_zeros() {
+        let day = local_day(MIDSUMMER);
+        assert!(
+            ["2026-06-14", "2026-06-15", "2026-06-16"].contains(&day.as_str()),
+            "{day}"
+        );
+    }
+
+    #[test]
+    fn a_day_around_new_year_has_the_right_year() {
+        let day = local_day(NEW_YEAR);
+        assert!(
+            ["2025-12-31", "2026-01-01", "2026-01-02"].contains(&day.as_str()),
+            "{day}"
+        );
+    }
+
+    #[test]
+    fn days_two_days_apart_follow_each_other_in_text_order() {
+        let mut wall = NEW_YEAR;
+        let mut before = local_day(wall);
+        for _ in 0..200 {
+            wall += 2 * DAY;
+            let day = local_day(wall);
+            assert!(day > before, "{before} then {day}");
+            before = day;
+        }
+    }
+
+    #[test]
+    fn tab_keys_of_orders_and_drafts_never_meet() {
+        let order = order_tab_key(&OrderId("x".into()));
+        assert_eq!(draft_of_tab_key(&order), None);
+        assert_eq!(order_of_tab_key(&draft::tab_key("x")), None);
+        assert_ne!(order, draft::tab_key("x"));
+        assert_ne!(order, board::TAB_KEY);
+    }
+}

@@ -344,26 +344,26 @@ pub(crate) fn line_table(
 ) -> (Retained<NSScrollView>, Retained<NSTableView>, Retained<NSTableColumn>) {
     let frame = ide_ui_common::style::START_FRAME;
     let table = NSTableView::initWithFrame(NSTableView::alloc(mtm), frame);
-    let mut text_column = None;
-    for (id, width, title) in [
-        ("old", NUMBER_WIDTH, t("Alt")),
-        ("new", NUMBER_WIDTH, t("Neu")),
-        ("mark", MARK_WIDTH, ""),
-        ("text", 600.0, t("Inhalt")),
-    ] {
+    let column = |id: &str, width, title: &str| {
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &ns(id));
         column.setWidth(width);
         column.setMinWidth(width);
         column.setTitle(&ns(title));
-        if id == "text" {
-            column.setResizingMask(NSTableColumnResizingOptions::AutoresizingMask);
-            text_column = Some(column.clone());
-        } else {
-            column.setResizingMask(NSTableColumnResizingOptions::NoResizing);
-            column.setMaxWidth(width);
-        }
+        column
+    };
+    for (id, width, title) in [
+        ("old", NUMBER_WIDTH, t("Alt")),
+        ("new", NUMBER_WIDTH, t("Neu")),
+        ("mark", MARK_WIDTH, ""),
+    ] {
+        let column = column(id, width, title);
+        column.setResizingMask(NSTableColumnResizingOptions::NoResizing);
+        column.setMaxWidth(width);
         table.addTableColumn(&column);
     }
+    let text_column = column("text", 600.0, t("Inhalt"));
+    text_column.setResizingMask(NSTableColumnResizingOptions::AutoresizingMask);
+    table.addTableColumn(&text_column);
     table.setHeaderView(None);
     table.setStyle(NSTableViewStyle::Plain);
     table.setIntercellSpacing(NSSize::new(4.0, 0.0));
@@ -377,7 +377,6 @@ pub(crate) fn line_table(
     scroll.setAutohidesScrollers(true);
     scroll.setUserInterfaceLayoutDirection(NSUserInterfaceLayoutDirection::LeftToRight);
     scroll.setDocumentView(Some(&table));
-    let text_column = text_column.expect("the loop above adds the text column");
     (scroll, table, text_column)
 }
 

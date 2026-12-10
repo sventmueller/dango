@@ -294,6 +294,7 @@ impl Terminal {
         let screen = self.modes.screen();
         self.anchors
             .prune(&self.grid, screen, &mut self.graphics, &mut self.ratty);
+        self.graphics.keep_budget();
     }
 
     /// Resizes to `size`, rewrapping the main screen's lines; the scrolling region resets to the whole screen.
@@ -418,6 +419,25 @@ impl Terminal {
     /// Hands the graphics protocols what reads files and decodes image formats (E27).
     pub fn set_graphics_loader(&mut self, loader: Arc<dyn crate::graphics::Loader>) {
         self.loads.set_loader(loader);
+    }
+
+    /// Makes the terminal keep its images within `budget`, which it shares with the owner's other terminals; `wake`
+    /// makes the owner call `keep_image_budget` soon, from wherever it feeds the terminal.
+    pub fn set_image_budget(&mut self, budget: &crate::graphics::ImageBudget, wake: crate::graphics::Waker) {
+        self.graphics.share = Some(budget.join(wake));
+        self.graphics.keep_budget();
+    }
+
+    /// Tells the shared image budget whether the terminal is on screen; one that is not gives up its images first.
+    pub fn set_images_visible(&self, visible: bool) {
+        if let Some(share) = &self.graphics.share {
+            share.set_visible(visible);
+        }
+    }
+
+    /// Gives up the images the shared budget asked for; whether any went, so the screen should be drawn again.
+    pub fn keep_image_budget(&mut self) -> bool {
+        self.graphics.keep_budget()
     }
 
     /// Tells the graphics protocols how large a cell is drawn, in pixels.

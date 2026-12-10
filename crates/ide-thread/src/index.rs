@@ -17,7 +17,6 @@ const VERSION: u64 = 1;
 
 /// One thread as the session manager lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct IndexEntry {
     /// The app's id for the thread.
     pub id: ThreadId,

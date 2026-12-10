@@ -72,7 +72,7 @@ pub(crate) use search::{HierarchyPanels, SearchPanels};
 pub(crate) use search::{LIMIT as SEARCH_LIMIT, Toggle as SearchToggle, selftest as search_selftest};
 pub(crate) use search::{buffer_edited, files_changed as files_changed_on_disk};
 #[cfg(feature = "selftest")]
-pub(crate) use selftest_probe::{merge_all_windows, move_front_tab, pane_frames, tab_frames};
+pub(crate) use selftest_probe::{merge_all_windows, move_front_tab, pane_frames, tab_frames, tab_views};
 #[cfg(feature = "selftest")]
 pub(crate) use sidebar::ACTIVITY_WIDTH;
 #[cfg(feature = "selftest")]

@@ -20,7 +20,7 @@ pub(crate) fn install(demo: bool) -> Result<(), String> {
     let app = assemble(&target_dir().join(TARGET).join("debug").join(PACKAGE))?;
     files::copy(root().join(PROFILE), app.join("embedded.mobileprovision"))?;
     let entitlements = dir().join("device.entitlements");
-    files::write(&entitlements, with_debugging(&entitlements_plist(true)))?;
+    files::write(&entitlements, with_debugging(&entitlements_plist(true, "development")))?;
     let identity = crate::icloud::development_identity(&mut System)?;
     run(Command::new("codesign")
         .args(["--force", "--sign", &identity, "--entitlements"])

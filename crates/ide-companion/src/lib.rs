@@ -11,14 +11,16 @@ mod fetch;
 mod overview;
 mod preview;
 mod snapshot;
+mod tail;
 
 pub use control::{
-    ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action,
-    COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES,
-    HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK, Image, Line, MAX_IMAGES, Notice, Request, RequestKind, Role, SEEN_FIELD,
-    Setting, Step, THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION,
-    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, command_record, fit, from_json, hint_json, hinted, image_field, mac_prefix,
-    thread_record, to_json, wait_record, with_images, without_images,
+    ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
+    ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command,
+    HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK, Image, Line, MAX_IMAGES, Notice,
+    Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD,
+    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, command_record,
+    fit, from_json, hint_json, hinted, image_field, mac_prefix, thread_record, to_json, wait_record, with_images,
+    without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
@@ -32,6 +34,7 @@ pub use overview::{Activity, Attention, activity, attention};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 use serde::{Deserialize, Serialize};
 pub use snapshot::{FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
+pub use tail::{TAIL_BYTES, Taken, ThreadCopy, ThreadRead, ThreadTail, tail_record, whole_json};
 
 /// A workspace open on one of the user's Macs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

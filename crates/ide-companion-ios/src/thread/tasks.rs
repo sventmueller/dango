@@ -167,14 +167,11 @@ impl TasksController {
         let stopping = self.ivars().stopping.borrow().contains(&task.id);
         content.setText(Some(&ns(&task.label)));
         content.textProperties().setNumberOfLines(2);
-        let mut parts = vec![
-            if stopping {
-                t("Wird gestoppt …")
-            } else {
-                state_text(task.state)
-            }
-            .to_owned(),
-        ];
+        let mut parts = vec![crate::look::lowercase_first(if stopping {
+            t("Wird gestoppt …")
+        } else {
+            state_text(task.state)
+        })];
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,

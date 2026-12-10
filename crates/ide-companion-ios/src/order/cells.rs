@@ -36,7 +36,7 @@ pub(super) fn state(table: &UITableView, view: &OrderView, mtm: MainThreadMarker
     };
     content.setText(Some(&ns(words)));
     if view.state.is_empty() {
-        content.setSecondaryText(Some(&ns(status_text(view.status))));
+        content.setSecondaryText(Some(&ns(&crate::look::status_word(view.status))));
     }
     content.secondaryTextProperties().setColor(&status_colour(view.status));
     symbol(&content, status_symbol(view.status), &status_colour(view.status));

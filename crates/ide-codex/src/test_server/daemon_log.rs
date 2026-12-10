@@ -1,5 +1,6 @@
 //! Codex's log database and the daemon's pid file as Codex 0.172 writes them, with anonymised lines of its Remote
 //! Control connection.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::path::Path;
 

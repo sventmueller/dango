@@ -27,6 +27,8 @@ pub(crate) fn run() {
     let before = std::fs::read(&file).ok();
     let _ = std::fs::create_dir_all(ide_core::paths::data_dir());
     let _ = std::fs::write(&file, DAMAGED);
+    // What the data folder's watcher reports a moment later, so the window opens on the damaged file.
+    ide_core::settings::changed_outside(&[file.as_path()]);
     ide_ui_settings::show(crate::context::app().settings(), mtm);
     damaged(before);
     wait_until(|| general_view().is_some(), |_| general());
@@ -64,6 +66,7 @@ fn damaged(before: Option<Vec<u8>>) {
             let _ = std::fs::remove_file(&file);
         }
     }
+    ide_core::settings::changed_outside(&[file.as_path()]);
 }
 
 /// The General tab's view.

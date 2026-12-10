@@ -19,7 +19,6 @@ const MOST_TRIANGLES: usize = 1 << 20;
 
 /// A model's file format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the formats' own names")]
 pub enum Format {
     Obj,
     Stl,

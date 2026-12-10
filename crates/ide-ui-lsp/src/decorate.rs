@@ -31,7 +31,6 @@ use ide_ui_common::text_view::text_range;
 
 /// How serious a diagnostic is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Severity {
     Hint,
     Info,

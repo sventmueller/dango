@@ -11,6 +11,7 @@ use ide_product::{COMPANION_BUNDLE_ID, ICLOUD_CONTAINER, NAME, TEAM_ID, VERSION}
 use crate::*;
 
 mod device;
+mod testflight;
 
 const PACKAGE: &str = "ide-companion-ios";
 const TARGET: &str = "aarch64-apple-ios-sim";
@@ -18,7 +19,7 @@ pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
-/// starts on that workspace's sessions or that session; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's and `--device` puts the app on the first paired iPhone instead.
+/// starts on that workspace's sessions or that session; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's, `--device` puts the app on the first paired iPhone instead and `--testflight` uploads it to App Store Connect for TestFlight.
 /// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     let (open, args) = match args.iter().position(|a| a == "--open") {
@@ -36,8 +37,20 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
         }
         None => (None, args.to_vec()),
     };
-    let [screenshot, show, check, demo, on_device] =
-        flags(&args, ["--screenshot", "--show", "--check", "--demo", "--device"])?;
+    let [screenshot, show, check, demo, on_device, upload] = flags(
+        &args,
+        [
+            "--screenshot",
+            "--show",
+            "--check",
+            "--demo",
+            "--device",
+            "--testflight",
+        ],
+    )?;
+    if upload {
+        return testflight::upload();
+    }
     if on_device {
         return device::install(demo);
     }
@@ -97,7 +110,7 @@ fn simctl() -> Command {
 /// Cargo from rustup's toolchain, which has the simulator's standard library, configured as every run here needs it.
 fn cargo() -> Result<Command, String> {
     files::create_dir_all(dir())?;
-    let plist = entitlements_plist(false);
+    let plist = entitlements_plist(false, "development");
     // Cargo relinks only when the flags change, not the file they name, so the file is named after its content.
     let entitlements = dir().join(format!("companion-{:016x}.entitlements", hash(&plist)));
     files::write(&entitlements, plist)?;
@@ -214,7 +227,7 @@ fn device() -> Result<String, String> {
 /// What the app may use: the shared CloudKit container and push notifications for its subscriptions. A simulator app may
 /// subscribe only in the development environment, which the debug app on the Mac shares; on a phone it uses production,
 /// as the distributed app does.
-fn entitlements_plist(production: bool) -> String {
+fn entitlements_plist(production: bool, push: &str) -> String {
     let environment = if production { "Production" } else { "Development" };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -236,7 +249,7 @@ fn entitlements_plist(production: bool) -> String {
 	<key>com.apple.developer.icloud-container-environment</key>
 	<string>{environment}</string>
 	<key>aps-environment</key>
-	<string>development</string>
+	<string>{push}</string>
 </dict>
 </plist>
 "#

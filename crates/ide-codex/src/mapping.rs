@@ -1,6 +1,7 @@
 //! How the server's notifications change the thread (E147, B2); `docs/codex.md` has the table this
 //! follows. Items are keyed by turn and item id, which Codex keeps unique, so a session continuing a thread another one
 //! filled never overwrites its entries; what the thread model has no place for is ignored, never guessed at.
+#![deny(clippy::indexing_slicing)]
 
 mod cards;
 mod code_mode;
@@ -11,8 +12,8 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
-    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
-    ToolPatch, Update, UserMessage,
+    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, Todo, TodoStatus, ToolPatch,
+    Update, UserMessage,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,6 +21,7 @@ use serde_json::Value;
 use crate::capabilities::{Account, Capabilities};
 use crate::protocol::{FileChange, Item, number, text};
 
+pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use tasks::Stop;
 pub(crate) use usage::{rate_limits, subscription as usage_subscription};
 
@@ -58,15 +60,6 @@ pub struct Mapper {
     diff: Option<String>,
     tasks: tasks::Tasks,
     code_mode: code_mode::CodeMode,
-}
-
-pub(crate) fn put(key: String, at: SystemTime, entry: EntryKind) -> Update {
-    Update::Put {
-        lane: Lane::Main,
-        key: Some(key),
-        at,
-        entry,
-    }
 }
 
 /// The time of a `...AtMs` field of `value`, else `fallback`.
@@ -178,12 +171,10 @@ impl Mapper {
             .map(|(key, _)| key.clone())
             .collect();
         keys.sort();
-        keys.into_iter()
-            .map(|key| {
-                self.open.remove(&key);
-                Update::Finish { key, text: None, at }
-            })
-            .collect()
+        for key in &keys {
+            self.open.remove(key);
+        }
+        ide_agent_core::mapping::finish_all(keys, at)
     }
 
     /// A message the user sent, which starts a turn; the key it returns goes out as `clientUserMessageId`.

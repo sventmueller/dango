@@ -12,7 +12,6 @@ use crate::types::Request;
 
 /// How one program is debugged: which adapter, launch or attach, and the arguments the adapter gets.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct LaunchConfig {
     /// What the user reads, such as in the menu of configurations.
     pub name: String,

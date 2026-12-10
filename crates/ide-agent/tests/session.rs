@@ -1,7 +1,7 @@
 //! The agent's turn against a stub provider in a scratch project: tools that read, edit and run, the approvals the
 //! policy asks for, the sandbox, retries, cancelling and resuming a stored thread.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(clippy::unwrap_used, clippy::panic, reason = "test helpers")]
 
 mod common;
 

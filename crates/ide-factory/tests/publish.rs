@@ -1,6 +1,11 @@
 //! Publishing an order on the user's click (E177): G2 with the branch kept, then the scan of everything that goes out,
 //! push, merge request and the issue's comment, each a logged operation; a failure stops it with its reason and a
 //! retry goes on where it stopped; a restart verifies what was begun and sends nothing until the next click (C66).
+#![expect(
+    clippy::panic,
+    clippy::unreachable,
+    reason = "test support: a failure is the test's report"
+)]
 
 mod support;
 

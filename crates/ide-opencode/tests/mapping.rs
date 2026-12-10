@@ -2,7 +2,11 @@
 //! the cards know, the streaming of text and reasoning, usage, compaction, retries, the ends of turns and what is
 //! left out.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 mod support;
 

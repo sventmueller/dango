@@ -1,0 +1,144 @@
+//! What the user picks in the sheet of a question request, and the answers that makes, without UIKit.
+
+use ide_companion::Asked;
+
+/// The options picked and the own words typed for each question of a request.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Picks {
+    chosen: Vec<Vec<usize>>,
+    own: Vec<String>,
+}
+
+impl Picks {
+    pub(crate) fn new(questions: &[Asked]) -> Self {
+        Self {
+            chosen: vec![Vec::new(); questions.len()],
+            own: vec![String::new(); questions.len()],
+        }
+    }
+
+    /// Picks option `option` of question `question`, or drops it again where several may be picked; one option
+    /// alone replaces the own words, as the Mac's card sends one or the other.
+    pub(crate) fn toggle(&mut self, questions: &[Asked], question: usize, option: usize) {
+        let (Some(asked), Some(chosen)) = (questions.get(question), self.chosen.get_mut(question)) else {
+            return;
+        };
+        if option >= asked.options.len() {
+            return;
+        }
+        if asked.multi {
+            match chosen.iter().position(|o| *o == option) {
+                Some(at) => {
+                    chosen.remove(at);
+                }
+                None => chosen.push(option),
+            }
+        } else {
+            *chosen = vec![option];
+            if let Some(own) = self.own.get_mut(question) {
+                own.clear();
+            }
+        }
+    }
+
+    /// Takes `text` as the own words for question `question`; where one option alone counts, typing drops it.
+    pub(crate) fn type_own(&mut self, questions: &[Asked], question: usize, text: &str) {
+        let Some(own) = self.own.get_mut(question) else { return };
+        text.clone_into(own);
+        let single = questions.get(question).is_some_and(|asked| !asked.multi);
+        if single
+            && !text.trim().is_empty()
+            && let Some(chosen) = self.chosen.get_mut(question)
+        {
+            chosen.clear();
+        }
+    }
+
+    pub(crate) fn picked(&self, question: usize, option: usize) -> bool {
+        self.chosen.get(question).is_some_and(|chosen| chosen.contains(&option))
+    }
+
+    pub(crate) fn own(&self, question: usize) -> &str {
+        self.own.get(question).map_or("", String::as_str)
+    }
+
+    /// The answer to each question: the labels picked in the order the question lists them, then the own words,
+    /// joined as the Mac's card joins them; `None` while a question has neither.
+    pub(crate) fn answers(&self, questions: &[Asked]) -> Option<Vec<String>> {
+        questions
+            .iter()
+            .enumerate()
+            .map(|(n, asked)| {
+                let mut parts: Vec<&str> = (asked.options.iter().enumerate())
+                    .filter(|(o, _)| self.picked(n, *o))
+                    .map(|(_, option)| option.label.as_str())
+                    .collect();
+                let own = self.own(n).trim();
+                if !own.is_empty() {
+                    parts.push(own);
+                }
+                (!parts.is_empty()).then(|| parts.join(", "))
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_companion::Offered;
+
+    use super::*;
+
+    fn asked(multi: bool) -> Asked {
+        Asked {
+            question: "Which?".into(),
+            header: None,
+            options: ["Tabs", "Spaces", "Both"]
+                .map(|label| Offered {
+                    label: label.into(),
+                    description: None,
+                })
+                .to_vec(),
+            multi,
+        }
+    }
+
+    #[test]
+    fn one_option_or_the_own_words_answer_a_single_choice() {
+        let questions = [asked(false)];
+        let mut picks = Picks::new(&questions);
+        assert_eq!(picks.answers(&questions), None);
+        picks.toggle(&questions, 0, 1);
+        picks.toggle(&questions, 0, 0);
+        assert_eq!(picks.answers(&questions), Some(vec!["Tabs".into()]));
+        picks.type_own(&questions, 0, "  two spaces ");
+        assert!(!picks.picked(0, 0));
+        assert_eq!(picks.answers(&questions), Some(vec!["two spaces".into()]));
+        picks.toggle(&questions, 0, 2);
+        assert_eq!(
+            (picks.own(0), picks.answers(&questions)),
+            ("", Some(vec!["Both".into()]))
+        );
+        picks.toggle(&questions, 0, 9);
+        assert!(picks.picked(0, 2));
+    }
+
+    #[test]
+    fn several_options_and_the_own_words_answer_together_and_every_question_needs_one() {
+        let questions = [asked(true), asked(false)];
+        let mut picks = Picks::new(&questions);
+        picks.toggle(&questions, 0, 2);
+        picks.toggle(&questions, 0, 0);
+        picks.toggle(&questions, 0, 1);
+        picks.toggle(&questions, 0, 1);
+        picks.type_own(&questions, 0, "tabs in Makefiles");
+        assert_eq!(picks.answers(&questions), None);
+        picks.type_own(&questions, 1, "none");
+        assert_eq!(
+            picks.answers(&questions),
+            Some(vec!["Tabs, Both, tabs in Makefiles".into(), "none".into()])
+        );
+        picks.type_own(&questions, 1, "   ");
+        assert_eq!(picks.answers(&questions), None);
+    }
+}

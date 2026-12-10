@@ -166,6 +166,50 @@ fn inset(at: usize, messages: &[(crate::lsp::Severity, String)]) -> Option<Inset
     Some(inset)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lsp::Severity;
+
+    #[test]
+    fn a_line_without_messages_shows_nothing() {
+        assert!(inset(4, &[]).is_none());
+    }
+
+    #[test]
+    fn one_message_shows_its_first_line_and_its_severity() {
+        let shown = inset(7, &[(Severity::Warning, "unused variable\nhelp: prefix it".into())]).expect("a message");
+        assert_eq!((shown.at, shown.text.as_str()), (7, "unused variable"));
+        assert_eq!(shown.place, Place::LineEnd);
+        assert_eq!(shown.severity, Some(Severity::Warning));
+        assert_eq!(shown.tooltip.as_deref(), Some("⚠ unused variable\nhelp: prefix it"));
+    }
+
+    #[test]
+    fn more_messages_are_counted_behind_the_first_and_all_go_in_the_tooltip() {
+        let messages = [
+            (Severity::Error, "mismatched types".to_string()),
+            (Severity::Warning, "unused".to_string()),
+            (Severity::Hint, "consider this".to_string()),
+        ];
+        let shown = inset(0, &messages).expect("messages");
+        assert_eq!(shown.text, "mismatched types (+2)");
+        assert_eq!(shown.severity, Some(Severity::Error));
+        assert_eq!(
+            shown.tooltip.as_deref(),
+            Some("✕ mismatched types\n⚠ unused\n· consider this")
+        );
+    }
+
+    #[test]
+    fn a_long_message_is_cut_to_the_longest_a_line_end_shows() {
+        let long = "ä".repeat(LONGEST + 40);
+        let shown = inset(0, &[(Severity::Info, long.clone())]).expect("a message");
+        assert_eq!(shown.text.chars().count(), LONGEST);
+        assert_eq!(shown.tooltip, Some(format!("ℹ {long}")));
+    }
+}
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]

@@ -1,4 +1,5 @@
 //! Entry points for the fuzz targets in `fuzz/`.
+#![expect(clippy::expect_used, reason = "fuzz harness: a failure is the finding")]
 
 use serde_json::{Map, Value, json};
 

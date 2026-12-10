@@ -670,6 +670,7 @@
 "Ablehnen" = "Tolak";
 "Alle {} Zeilen zeigen" = "Tampilkan Semua {} Baris";
 "Andere Antwort …" = "Jawaban lain…";
+"Mehrere möglich" = "Bisa pilih lebih dari satu";
 "Anfrage für {} zurückgezogen" = "Permintaan untuk {} ditarik";
 "Anmeldung nötig" = "Perlu Masuk";
 "Anmeldung" = "Masuk";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud tidak menyerahkan jawaban Mac: {}";
 "{} arbeiten" = "{} bekerja";
 "{} warten" = "{} menunggu";
+"Beantworten …" = "Jawab…";
+"Frage {} von {}" = "Pertanyaan {} dari {}";
+"Eigene Antwort auf die Frage" = "Jawaban Anda sendiri untuk pertanyaan ini";
+"Eigene Antwort auf alle Fragen" = "Jawaban Anda sendiri untuk semua pertanyaan";
+"Mit Begründung ablehnen" = "Tolak dengan alasan";
+"Wartet auf die Antwort zur Anfrage" = "Menunggu permintaan dijawab";

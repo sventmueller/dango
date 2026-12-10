@@ -1,4 +1,5 @@
 //! What a session reports to the app.
+#![deny(clippy::indexing_slicing)]
 
 use std::fmt;
 use std::path::PathBuf;
@@ -72,13 +73,14 @@ pub struct TerminalAnswer {
 impl TerminalAnswer {
     /// The program started; `process` is its number, `shell` the number of the shell that runs it, if known.
     pub fn started(self, process: Option<u32>, shell: Option<u32>) {
-        let mut body = json!({});
+        let mut body = serde_json::Map::new();
         if let Some(pid) = process {
-            body["processId"] = json!(pid);
+            body.insert("processId".into(), json!(pid));
         }
         if let Some(pid) = shell {
-            body["shellProcessId"] = json!(pid);
+            body.insert("shellProcessId".into(), json!(pid));
         }
+        let body = serde_json::Value::Object(body);
         self.responder.ok(body);
     }
 

@@ -307,4 +307,60 @@ mod tests {
         assert_eq!(kind_symbol(Kind::DevServer), "server.rack");
         assert_eq!(kind_symbol(Kind::Gate), "gearshape");
     }
+
+    #[test]
+    fn running_times_switch_unit_exactly_at_a_minute_and_an_hour() {
+        assert_eq!(duration(0), "0 s");
+        assert_eq!(duration(59), "59 s");
+        assert_eq!(duration(60), "1 min");
+        assert_eq!(duration(3599), "59 min");
+        assert_eq!(duration(3600), "1 h");
+    }
+
+    #[test]
+    fn the_focus_finds_nothing_past_the_end_of_an_empty_list() {
+        let old: [&str; 0] = [];
+        assert_eq!(same_or_next(&old, 0, &["a"]), None);
+        assert_eq!(same_or_next(&["a", "b"], 5, &["a"]), None);
+        assert_eq!(same_or_next(&["a", "b"], 0, &[]), None);
+    }
+
+    #[test]
+    fn identities_skip_headings_and_are_none_for_a_line_without_buttons() {
+        let plain = Line::new("gearshape", Tint::Tertiary, "idle", "");
+        let shape = shape_of(&[
+            Section::new("Agenten", vec![plain]),
+            Section::new("Prozesse", vec![line("", "a")]),
+        ]);
+        let ids = identities(&shape);
+        assert_eq!(ids.len(), 2);
+        assert!(ids[0].is_none());
+        assert!(ids[1] == Some(Action::new("a", || {})));
+    }
+
+    #[test]
+    fn actions_are_equal_by_id_alone_whatever_they_run() {
+        let ran = Rc::new(std::cell::Cell::new(0));
+        let counter = Rc::clone(&ran);
+        let one = Action::new("x", move || counter.set(counter.get() + 1));
+        assert!(one == Action::new("x", || {}));
+        assert!(one != Action::new("y", || {}));
+        one.run();
+        one.clone().run();
+        assert_eq!(ran.get(), 2);
+    }
+
+    #[test]
+    fn indent_belongs_to_the_shape_so_changing_it_rebuilds_the_rows() {
+        let flat = shape_of(&[Section::new("Prozesse", vec![line("", "a")])]);
+        let deep = shape_of(&[Section::new("Prozesse", vec![line("", "a").indented(true)])]);
+        assert!(flat != deep);
+        let built = line("d", "a").indented(true).button("Stopp", Action::new("s", || {}));
+        assert!(built.is_indented());
+        assert_eq!(built.button_titles(), vec!["Zeigen", "Stopp"]);
+        assert_eq!(
+            (built.title(), built.detail(), built.tint()),
+            ("shell", "d", Tint::Secondary)
+        );
+    }
 }

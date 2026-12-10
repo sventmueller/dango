@@ -670,6 +670,7 @@
 "Ablehnen" = "거부";
 "Alle {} Zeilen zeigen" = "{}줄 모두 보기";
 "Andere Antwort …" = "다른 응답…";
+"Mehrere möglich" = "여러 개 선택 가능";
 "Anfrage für {} zurückgezogen" = "{}에 대한 요청이 철회됨";
 "Anmeldung nötig" = "로그인 필요";
 "Anmeldung" = "로그인";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud가 Mac의 응답을 전달하지 않습니다: {}";
 "{} arbeiten" = "{}개 작업 중";
 "{} warten" = "{}개 대기 중";
+"Beantworten …" = "응답…";
+"Frage {} von {}" = "질문 {}/{}";
+"Eigene Antwort auf die Frage" = "질문에 대한 직접 응답";
+"Eigene Antwort auf alle Fragen" = "모든 질문에 대한 직접 응답";
+"Mit Begründung ablehnen" = "이유와 함께 거부";
+"Wartet auf die Antwort zur Anfrage" = "요청에 대한 응답 대기 중";

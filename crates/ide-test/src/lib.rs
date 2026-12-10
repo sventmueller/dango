@@ -98,7 +98,6 @@ pub enum State {
 
 /// One test's outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Report {
     pub id: TestId,
     /// What became of it.
@@ -133,7 +132,6 @@ pub enum Scope {
 
 /// A command to start, in a folder, with variables beside the login shell's.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Command {
     /// The program, looked for on the PATH where it is no path.
     pub program: String,

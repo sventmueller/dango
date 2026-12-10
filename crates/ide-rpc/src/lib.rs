@@ -47,6 +47,7 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 
+#![deny(clippy::indexing_slicing)]
 #![forbid(unsafe_code)]
 
 mod responder;

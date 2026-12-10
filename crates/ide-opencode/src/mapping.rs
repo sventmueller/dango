@@ -2,6 +2,7 @@
 //! reasoning are keyed by their assistant message and ordinal, tools by their message and call id, so a session
 //! continuing a thread another one filled never overwrites its entries; what the thread model has no place for is
 //! ignored, never guessed at.
+#![deny(clippy::indexing_slicing)]
 
 mod cards;
 mod history;
@@ -11,13 +12,14 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
-    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, ToolCall, ToolOutput,
-    ToolPatch, ToolStatus, Update, UserMessage,
+    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, ToolCall, ToolOutput, ToolPatch,
+    ToolStatus, Update, UserMessage,
 };
 use serde_json::Value;
 
 use crate::capabilities::{Capabilities, ModelRef};
 
+pub(crate) use ide_agent_core::mapping::put;
 pub(crate) use usage::rate_limits;
 
 /// The most command output a card keeps while it streams; older output is dropped from the front.
@@ -57,15 +59,6 @@ pub struct Mapper {
     open: HashMap<String, bool>,
     tools: HashMap<String, Tool>,
     usage: usage::Tally,
-}
-
-pub(crate) fn put(key: String, at: SystemTime, entry: EntryKind) -> Update {
-    Update::Put {
-        lane: Lane::Main,
-        key: Some(key),
-        at,
-        entry,
-    }
 }
 
 pub(crate) fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
@@ -213,9 +206,7 @@ impl Mapper {
     pub(crate) fn settle(&mut self, at: SystemTime) -> Vec<Update> {
         let mut keys: Vec<String> = self.open.drain().map(|(key, _)| key).collect();
         keys.sort();
-        keys.into_iter()
-            .map(|key| Update::Finish { key, text: None, at })
-            .collect()
+        ide_agent_core::mapping::finish_all(keys, at)
     }
 
     /// A message the user sent, which starts a turn.

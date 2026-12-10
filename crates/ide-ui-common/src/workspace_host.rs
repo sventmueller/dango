@@ -179,6 +179,10 @@ pub fn install(host: &'static (dyn WorkspaceHost + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 fn host() -> &'static (dyn WorkspaceHost + Sync) {
     *HOST
         .get()
@@ -289,6 +293,7 @@ impl Workspace {
     }
 
     /// The main-thread marker, which every workspace call needs.
+    #[expect(clippy::expect_used, reason = "a workspace is made and used on the main thread only")]
     pub fn mtm(self) -> MainThreadMarker {
         MainThreadMarker::new().expect("workspaces live on the main thread")
     }

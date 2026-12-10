@@ -538,4 +538,20 @@ mod tests {
         assert_eq!(plain("モデル："), "モデル");
         assert_eq!(plain("Agenten"), "Agenten");
     }
+
+    #[test]
+    fn only_a_trailing_colon_goes_and_only_one() {
+        assert_eq!(plain("Modell:  "), "Modell");
+        assert_eq!(plain("Zeit: 10:30"), "Zeit: 10:30");
+        assert_eq!(plain("Modell::"), "Modell:");
+        assert_eq!(plain(":"), "");
+        assert_eq!(plain(""), "");
+    }
+
+    #[test]
+    fn dollars_round_to_cents() {
+        assert_eq!(dollars_with(0.0, "."), "0.00");
+        assert_eq!(dollars_with(2.999, "."), "3.00");
+        assert_eq!(dollars_with(1234.5, ","), "1234,50");
+    }
 }

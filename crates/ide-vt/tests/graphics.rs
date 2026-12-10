@@ -330,3 +330,46 @@ fn an_image_of_millions_of_rows_moves_the_cursor_without_taking_long() {
     );
     assert_eq!(terminal.cursor().line, 4);
 }
+
+#[test]
+fn terminals_sharing_a_budget_drop_the_images_of_the_hidden_one_first_once_it_runs() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let budget = ide_vt::graphics::ImageBudget::new(16, 1 << 20);
+    let woken = Arc::new(AtomicBool::new(false));
+    let (mut hidden, mut shown) = (terminal(), terminal());
+    let flag = Arc::clone(&woken);
+    hidden.set_image_budget(&budget, Arc::new(move || flag.store(true, Ordering::Release)));
+    shown.set_image_budget(&budget, Arc::new(|| {}));
+    hidden.set_images_visible(false);
+    shown.set_images_visible(true);
+    let image = |id: u32| format!("\x1b_Ga=T,f=32,s=2,v=2,i={id};{}\x1b\\", base64(&square()));
+    hidden.advance(image(1).as_bytes());
+    assert_eq!(budget.used(), 16);
+    shown.advance(image(2).as_bytes());
+    assert!(
+        woken.load(Ordering::Acquire),
+        "the hidden terminal is asked to give up its image"
+    );
+    assert_eq!(shown.visible_images().len(), 1, "the terminal on screen keeps its own");
+    assert_eq!(hidden.visible_images().len(), 1, "until the hidden one runs again");
+    assert!(hidden.keep_image_budget());
+    assert!(hidden.visible_images().is_empty());
+    assert_eq!(budget.used(), 16);
+}
+
+#[test]
+fn a_transmission_in_chunks_past_the_shared_room_for_loading_fails() {
+    let budget = ide_vt::graphics::ImageBudget::new(1 << 20, 8);
+    let mut terminal = terminal();
+    terminal.set_image_budget(&budget, Arc::new(|| {}));
+    let data = base64(&square());
+    let (first, rest) = data.split_at(8);
+    terminal.advance(format!("\x1b_Ga=T,f=32,s=2,v=2,i=3,m=1;{first}\x1b\\").as_bytes());
+    terminal.advance(format!("\x1b_Gm=0;{rest}\x1b\\").as_bytes());
+    assert_eq!(
+        replies(&mut terminal),
+        vec!["\x1b_Gi=3;ENOSPC:too many images are loading\x1b\\".to_string()]
+    );
+    assert!(terminal.visible_images().is_empty());
+    assert_eq!(budget.loading(), 0, "the failed transmission holds no room");
+}

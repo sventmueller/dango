@@ -3,11 +3,12 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_companion::{
-    Choice, Line, Request, RequestKind, Role, Setting, Status, Step, Task, TaskKind, TaskState, ThreadView,
+    Asked, Choice, Line, Offered, Request, RequestKind, Role, Setting, Status, Step, Task, TaskKind, TaskState,
+    ThreadView,
 };
 use ide_thread::{
     Attachment, BackgroundItem, BackgroundKind, Decision, EntryKind, HookOutcome, Lane, Notice, PermissionOption,
-    PermissionRequest, RequestState, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
+    PermissionRequest, QuestionItem, RequestState, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
 };
 use ide_ui_agent::{PlanReply, Reply};
 use splat_i18n::{t, tf};
@@ -18,18 +19,22 @@ const DETAIL_CHARS: usize = 20_000;
 const TASKS: usize = 30;
 
 /// What a thread names and where it stands, beside its entries.
-pub(super) struct Head<'a> {
-    pub(super) session: &'a str,
-    pub(super) workspace: &'a str,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Head {
+    pub(super) session: String,
+    pub(super) workspace: String,
     pub(super) title: String,
     pub(super) status: Status,
+    /// The agent hears why the user refused a tool, so a permission takes a typed reason.
+    pub(super) reasons: bool,
 }
 
 /// `thread` with every entry of its main lane and the requests that wait.
-pub(super) fn view(head: Head<'_>, thread: &Thread) -> ThreadView {
+pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
+    let reasons = head.reasons;
     ThreadView {
-        session: head.session.to_owned(),
-        workspace: head.workspace.to_owned(),
+        session: head.session,
+        workspace: head.workspace,
         title: head.title,
         agent: thread.agent().to_owned(),
         status: head.status,
@@ -42,6 +47,10 @@ pub(super) fn view(head: Head<'_>, thread: &Thread) -> ThreadView {
             .pending_requests()
             .into_iter()
             .filter_map(|entry| request(entry.id.get(), &entry.kind))
+            .map(|mut asked| {
+                asked.takes_text &= asked.kind != RequestKind::Permission || reasons;
+                asked
+            })
             .collect(),
         tasks: thread
             .background()
@@ -266,7 +275,26 @@ pub(super) fn request(entry: u64, kind: &EntryKind) -> Option<Request> {
         title: request_title(kind),
         detail: detail.chars().take(DETAIL_CHARS).collect(),
         choices,
+        takes_text: true,
+        questions: match kind {
+            EntryKind::Question(asked) => asked.items.iter().map(asked_of).collect(),
+            _ => Vec::new(),
+        },
     })
+}
+
+fn asked_of(item: &QuestionItem) -> Asked {
+    Asked {
+        question: item.question.clone(),
+        header: item.header.clone(),
+        options: (item.options.iter())
+            .map(|option| Offered {
+                label: option.label.clone(),
+                description: option.description.clone(),
+            })
+            .collect(),
+        multi: item.multi_select,
+    }
 }
 
 fn choice(id: &str, label: &str, allows: bool) -> Choice {
@@ -363,6 +391,7 @@ fn unlink(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ide_companion::{ANSWERS_CHOICE, CANCEL_CHOICE, TEXT_CHOICE};
     use ide_thread::{
         AgentMessage, PlanApproval, Question, QuestionItem, QuestionOption, RequestState, RuleScope, Thought, Todo,
     };
@@ -514,6 +543,14 @@ mod tests {
             ("q1.1", "Tests?: no")
         );
         assert_eq!(reply_of("q1.1"), Some(Reply::Question { question: 1, option: 1 }));
+        assert!(asked.takes_text);
+        let questions: Vec<_> = (asked.questions.iter())
+            .map(|q| (q.question.as_str(), q.options.len(), q.multi))
+            .collect();
+        assert_eq!(questions, [("Tabs?", 2, false), ("Tests?", 2, false)]);
+        for typed in [TEXT_CHOICE, ANSWERS_CHOICE, CANCEL_CHOICE] {
+            assert_eq!(reply_of(typed), None, "{typed} is no button of the card");
+        }
         let plan = EntryKind::PlanApproval(PlanApproval {
             request_id: Some("r".into()),
             tool_call: "t".into(),
@@ -521,6 +558,7 @@ mod tests {
             state: RequestState::Pending,
         });
         let asked = request(5, &plan).expect("a request");
+        assert!(asked.questions.is_empty());
         let ids: Vec<_> = asked.choices.iter().map(|c| reply_of(&c.id)).collect();
         assert_eq!(
             ids,
@@ -571,7 +609,7 @@ mod tests {
                 state: RequestState::Decided(decision),
                 ..asked
             }),
-            _ => unreachable!(),
+            _ => panic!(),
         };
         let text = |kind| line(1, &kind).map(|l| l.text).unwrap_or_default();
         assert_eq!(

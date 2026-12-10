@@ -69,6 +69,11 @@ impl Streaming {
         Some(self.render_now(mtm, markdown, width))
     }
 
+    /// Notes the formulas and diagrams of the text among those the card being built shows, as rendering it does.
+    pub(crate) fn want_figures(&self) {
+        super::super::figures::want_among(self.figures.keys(), Vec::new());
+    }
+
     fn render_now(
         &mut self,
         mtm: MainThreadMarker,

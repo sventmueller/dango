@@ -5,7 +5,6 @@
 
 /// How the agent signs in in a terminal: its arguments and variables for its environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct TerminalSignIn {
     /// The arguments the agent runs with.
     pub args: Vec<String>,
@@ -83,7 +82,6 @@ pub enum OptionValue {
 
 /// A setting of the session the agent lets the user change.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ConfigOption {
     /// The agent's id for it.
     pub id: String,
@@ -130,7 +128,6 @@ pub struct SlashCommand {
 
 /// What the agent and its session offer.
 #[derive(Debug, Clone, PartialEq, Default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Capabilities {
     /// The protocol version agreed on.
     pub protocol_version: Option<u16>,

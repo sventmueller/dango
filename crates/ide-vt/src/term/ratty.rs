@@ -145,7 +145,6 @@ impl Default for Camera {
 
 /// A camera preset's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the protocol's own names")]
 pub enum CameraKind {
     Flat,
     Ortho,
@@ -182,7 +181,7 @@ impl Terminal {
             b"s" => self.events.reply(format!("\x1b_ratty;g;s;{SUPPORT}\x1b\\")),
             b"r" => {
                 if let Some((id, work)) = self.ratty.register(rest) {
-                    self.start_load(work, Then::Model(id));
+                    self.start_load(work, Then::Model(id), None);
                 }
             }
             b"p" => {

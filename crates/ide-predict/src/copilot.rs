@@ -301,7 +301,7 @@ impl Core {
             _ => Err(ide_lsp::Error::NotOpen),
         };
         if changed.is_err() {
-            self.server.open(uri, &request.language, version, &request.text);
+            self.server.open(uri, &request.language, version, request.text.as_str());
         }
         documents.push_back((uri.clone(), version));
         while documents.len() > OPEN_DOCUMENTS {

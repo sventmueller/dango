@@ -2,6 +2,7 @@
 //! (E173, C47), which after each turn looks whether anything moved branches, checkpoints, seals, notes or the stash of
 //! the user's repository. It detects, it does not protect: a builder that can write the shared git folder can change
 //! refs, and only the comparison afterwards tells.
+#![deny(clippy::indexing_slicing)]
 
 use std::collections::BTreeMap;
 

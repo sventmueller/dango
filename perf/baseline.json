@@ -14,50 +14,74 @@
       "lower_is_better": true
     },
     {
+      "name": "agent-perf: finishing an answer of 106 KB",
+      "value": 3.5885,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
       "name": "agent-perf: streaming update, 1001 rows, 10 KB answer",
-      "value": 3.854146,
+      "value": 2.7453329999999996,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 10 KB answer, p95",
-      "value": 4.354833,
+      "value": 3.926292,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 100 KB answer",
-      "value": 5.178479,
+      "value": 4.102207999999999,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 1001 rows, 100 KB answer, p95",
-      "value": 5.9797080000000005,
+      "value": 5.055834,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 10 KB answer",
-      "value": 4.5244375,
+      "value": 3.5368329999999997,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 10 KB answer, p95",
-      "value": 5.102416,
+      "value": 4.5255410000000005,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 100 KB answer",
-      "value": 5.9271875,
+      "value": 4.4627289999999995,
       "unit": "ms",
       "lower_is_better": true
     },
     {
       "name": "agent-perf: streaming update, 10051 rows, 100 KB answer, p95",
-      "value": 6.553625,
+      "value": 5.562792000000001,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "deleting the fence again restyles the Markdown in slices as short as a keystroke's",
+      "value": 9.914,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "dragging the sidebar, the inspector and the divider beside a preview never holds up input",
+      "value": 23.732,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "dragging the sidebar, the inspector and the divider beside an AI tab and a terminal never holds up input",
+      "value": 20.592,
       "unit": "ms",
       "lower_is_better": true
     },
@@ -185,6 +209,30 @@
       "name": "memory: six workspaces with an AI tab each",
       "value": 224.78244018554688,
       "unit": "MB",
+      "lower_is_better": true
+    },
+    {
+      "name": "opening a code fence at the top of 10 000 lines of Markdown restyles them in slices as short as a keystroke's",
+      "value": 5.986,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "snappy-workspaces: a switch",
+      "value": 4.0044585,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "styling the Markdown scrolled to never holds up input",
+      "value": 15.148,
+      "unit": "ms",
+      "lower_is_better": true
+    },
+    {
+      "name": "switching through four workspaces with their tabs and terminals never holds up input",
+      "value": 6.867,
+      "unit": "ms",
       "lower_is_better": true
     }
   ]

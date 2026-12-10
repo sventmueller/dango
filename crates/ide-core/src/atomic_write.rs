@@ -1,6 +1,8 @@
 //! Replacing a file as a whole, so that after a crash or a power loss it holds the old content or the new one, never
 //! a part or an empty file: the settings, the trusted folders, the thread index and the shell scripts are written so.
-//! Small JSON stores read their file here too, so that one that does not parse is kept rather than reset.
+//! The flush to the disk empties the drive's cache too, which takes tens of milliseconds, so the main thread hands its
+//! writes to a lane, as the settings and state stores do. Small JSON stores read their file here too, so that one that
+//! does not parse is kept rather than reset.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -18,19 +20,26 @@ pub fn remove(path: &Path) -> io::Result<()> {
 
 /// Writes `bytes` as the file at `path`, creating its folder: into a new file beside it that is flushed to the disk
 /// and then takes its place, after which the folder is flushed, so the new name survives a power loss too. Every
-/// write has a scratch file of its own, so two writers of one file at once leave one of the two whole.
+/// write has a scratch file of its own, so two writers of one file at once leave one of the two whole. It returns once
+/// the file is on the disk, which is too long a wait for the main thread.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    replace(path, bytes, None)
+    replace(path, bytes, None, true)
+}
+
+/// Writes `bytes` as the file at `path` as [`write`] does but without handing it to the disk: for a cache the app
+/// writes again whenever it finds it missing or different, so no reader sees a half-written file and no wait is due.
+pub fn write_cache(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace(path, bytes, None, false)
 }
 
 /// Writes `bytes` over the file at `path` as [`write`] does, the new file taking the old one's permissions before it
 /// takes its place, so a script stays executable throughout.
 pub fn write_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let permissions = fs::metadata(path)?.permissions();
-    replace(path, bytes, Some(permissions))
+    replace(path, bytes, Some(permissions), true)
 }
 
-fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<()> {
+fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>, durable: bool) -> io::Result<()> {
     let dir = match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -41,7 +50,7 @@ fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> i
     let written = file
         .write_all(bytes)
         .and_then(|()| permissions.map_or(Ok(()), |p| file.set_permissions(p)))
-        .and_then(|()| flush(&file))
+        .and_then(|()| if durable { flush(&file, path) } else { Ok(()) })
         .and_then(|()| fs::rename(&temporary, path));
     drop(file);
     if let Err(error) = written {
@@ -49,14 +58,17 @@ fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> i
         return Err(error);
     }
     // Some file systems refuse to flush a folder; the file has its new content and name either way.
-    let _ = File::open(dir).and_then(|folder| flush(&folder));
+    if durable {
+        let _ = File::open(dir).and_then(|folder| flush(&folder, dir));
+    }
     Ok(())
 }
 
-/// Hands `file` to the disk with `fsync`; std's `sync_all` is `F_FULLFSYNC` on macOS, which also empties the drive's
-/// cache and can hold the main thread, where settings are written, for tens of milliseconds.
-fn flush(file: &File) -> io::Result<()> {
-    rustix::fs::fsync(file).map_err(io::Error::from)
+/// Hands `file` to the disk: std's `sync_all` is `F_FULLFSYNC` on macOS, which also empties the drive's cache, where a
+/// plain `fsync` leaves the data there until the drive gets to it, and a power loss before that loses or tears it.
+fn flush(file: &File, path: &Path) -> io::Result<()> {
+    crate::main_guard::blocking(&format!("a flush to the disk of {}", path.display()));
+    file.sync_all()
 }
 
 /// Writes `value` as pretty JSON with a final newline, as [`write`] does.

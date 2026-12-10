@@ -357,6 +357,7 @@ pub(super) fn remove_worktree(
 }
 
 /// A commit id no repository has; only for a worktree record rebuilt to remove it.
+#[expect(clippy::expect_used, reason = "forty zeros are a well-formed commit id")]
 fn unreachable_commit() -> CommitId {
     CommitId::parse(&"0".repeat(40)).expect("forty zeros name a commit")
 }

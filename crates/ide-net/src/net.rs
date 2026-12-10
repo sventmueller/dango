@@ -133,7 +133,6 @@ pub struct Service {
 
 /// What a service answered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Answer {
     /// The status code.
     pub status: u16,

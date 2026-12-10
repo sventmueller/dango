@@ -46,6 +46,27 @@ mod tests {
     }
 
     #[test]
+    fn a_size_rounds_to_the_nearest_point() {
+        assert_eq!(font_size_text(9.4), "9 pt");
+        assert_eq!(font_size_text(24.0), "24 pt");
+    }
+
+    #[test]
+    fn hiding_a_panel_twice_lists_it_once_and_moves_it_last() {
+        let hidden = with_panel(vec!["git".to_string(), "files".to_string()], "git", false);
+        assert_eq!(hidden, ["files", "git"]);
+        let doubled = vec!["git".to_string(), "git".to_string()];
+        assert_eq!(with_panel(doubled.clone(), "git", false), ["git"]);
+        assert!(with_panel(doubled, "git", true).is_empty());
+    }
+
+    #[test]
+    fn showing_a_panel_leaves_the_others_hidden() {
+        let hidden = vec!["git".to_string(), "files".to_string()];
+        assert_eq!(with_panel(hidden, "terminal", true), ["git", "files"]);
+    }
+
+    #[test]
     fn every_lock_has_its_reason() {
         assert!(locked_reason(Locked::Damaged).contains("beschädigt"));
         assert!(locked_reason(Locked::Newer).contains("neueren Version"));

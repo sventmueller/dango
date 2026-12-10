@@ -1,7 +1,11 @@
 //! Sessions against the fake adapter on threads of the test: start, breakpoints of every kind, inspecting, stepping,
 //! the terminal request and the end.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;

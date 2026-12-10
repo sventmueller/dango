@@ -346,6 +346,41 @@ pub fn all_written() -> bool {
     crate::store::all_written()
 }
 
+/// A folder whose changes from outside the app a watcher reports through [`changed_outside`] while this lives: the
+/// settings, state and layout files below it are then not looked at again on every load, only once reported changed.
+#[must_use = "dropping it stops trusting the watcher at once"]
+pub struct Watched {
+    /// `None` when the folder's name has links in it, as then the files' names differ from those the watcher reports.
+    root: Option<PathBuf>,
+}
+
+impl Watched {
+    /// Trusts the watcher of `root`, whose reports name paths with links resolved, from now on.
+    pub fn new(root: &Path) -> Watched {
+        let resolved = root.canonicalize().is_ok_and(|resolved| resolved == root);
+        if resolved {
+            crate::store::watch(root);
+        }
+        Watched {
+            root: resolved.then(|| root.to_path_buf()),
+        }
+    }
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        if let Some(root) = &self.root {
+            crate::store::unwatch(root);
+        }
+    }
+}
+
+/// The files or folders at `paths` changed from outside the app, as a watcher of a [`Watched`] folder reports: the
+/// stores of the files at or below them read them again. Looks at the files, so it belongs on the watcher's thread.
+pub fn changed_outside(paths: &[&Path]) {
+    crate::store::changed_outside(paths);
+}
+
 /// How many folders the recent list keeps.
 pub(crate) const RECENT_LIMIT: usize = 12;
 

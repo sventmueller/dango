@@ -6,7 +6,6 @@ use crate::input::InputModes;
 
 /// A colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-#[expect(missing_docs, reason = "the channels")]
 pub struct Rgb {
     pub r: u8,
     pub g: u8,
@@ -125,7 +124,6 @@ impl Palette {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct CellFlags(u16);
 
-#[expect(missing_docs, reason = "the names are the attributes")]
 impl CellFlags {
     pub const BOLD: CellFlags = CellFlags(1);
     pub const ITALIC: CellFlags = CellFlags(1 << 1);
@@ -190,7 +188,6 @@ pub struct Point {
 
 /// The cursor's look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names are the shapes")]
 pub enum CursorShape {
     Block,
     Underline,
@@ -201,7 +198,6 @@ pub enum CursorShape {
 
 /// The cursor as drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Cursor {
     /// Where it is.
     pub point: Point,
@@ -236,7 +232,6 @@ pub enum Damage {
 
 /// The changed columns of a line, `left` to `right` inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the struct says it")]
 pub struct LineDamage {
     pub line: usize,
     pub(crate) left: usize,
@@ -245,7 +240,6 @@ pub struct LineDamage {
 
 /// The visible screen at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Snapshot {
     /// Columns per line.
     pub columns: usize,

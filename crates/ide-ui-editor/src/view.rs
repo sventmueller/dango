@@ -40,9 +40,11 @@ define_class!(
     unsafe impl NSTextStorageDelegate for EditorTextView {
         #[unsafe(method(textStorage:didProcessEditing:range:changeInLength:))]
         fn storage_edited(&self, storage: &NSTextStorage, mask: NSTextStorageEditActions, range: NSRange, delta: isize) {
-            if mask.contains(NSTextStorageEditActions::EditedCharacters) && !self.ivars().applying.get() {
-                self.guarded((), || self.follow_edit(storage, range, delta));
-            }
+            self.guarded((), || {
+                if mask.contains(NSTextStorageEditActions::EditedCharacters) && !self.ivars().applying.get() {
+                    self.follow_edit(storage, range, delta);
+                }
+            });
         }
     }
 
@@ -64,7 +66,7 @@ define_class!(
 
         #[unsafe(method(insertText:replacementRange:))]
         fn insert_text(&self, text: &AnyObject, range: NSRange) {
-            let _interval = ide_core::signpost::begin(ide_core::signpost::name!("keystroke"));
+            let _interval = self.guarded(None, || Some(ide_core::signpost::begin(ide_core::signpost::name!("keystroke"))));
             if self.guarded(false, || crate::editing::double_space(self, text, range)) {
                 return;
             }
@@ -80,9 +82,11 @@ define_class!(
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
                 let _: () = unsafe { msg_send![super(self), insertText: text, replacementRange: range] };
             }
-            if !crate::multi::replaying(self) {
-                self.guarded((), || crate::lsp::typed(self, text));
-            }
+            self.guarded((), || {
+                if !crate::multi::replaying(self) {
+                    crate::lsp::typed(self, text);
+                }
+            });
         }
 
         #[unsafe(method(setMarkedText:selectedRange:replacementRange:))]
@@ -232,8 +236,10 @@ define_class!(
 
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: objc2_foundation::NSSize) {
-            let _interval = ide_ui_common::util::live::dragging(self)
-                .then(|| ide_core::signpost::begin(ide_core::signpost::name!("resize")));
+            let _interval = self.guarded(None, || {
+                ide_ui_common::util::live::dragging(self)
+                    .then(|| ide_core::signpost::begin(ide_core::signpost::name!("resize")))
+            });
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
         }
@@ -325,10 +331,11 @@ define_class!(
                     .or_else(|| crate::structure::validate(self, item))
                     .or_else(|| crate::lsp::validate(self, item.action()))
             });
-            match answer {
-                Some(enabled) => enabled,
+            if let Some(enabled) = answer {
+                enabled
+            } else {
                 // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
-                None => unsafe { msg_send![super(self), validateMenuItem: item] },
+                unsafe { msg_send![super(self), validateMenuItem: item] }
             }
         }
 
@@ -426,10 +433,12 @@ define_class!(
 
         #[unsafe(method(ideMarkdown:))]
         fn markdown(&self, sender: Option<&AnyObject>) {
-            let tag = sender
-                .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
-                .map_or(0, |item| item.tag());
-            self.guarded((), || crate::markdown::perform(self, tag));
+            self.guarded((), || {
+                let tag = sender
+                    .and_then(|s| s.downcast_ref::<objc2_app_kit::NSMenuItem>())
+                    .map_or(0, |item| item.tag());
+                crate::markdown::perform(self, tag);
+            });
         }
 
         #[unsafe(method(ideShowPreview:))]

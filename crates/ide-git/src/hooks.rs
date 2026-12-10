@@ -1,5 +1,6 @@
 //! Which hook made a git command fail. git exits with 1 whatever refused, so its trace2 event stream, which records
 //! every hook it starts and how each ended, tells.
+#![deny(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
 
@@ -34,17 +35,19 @@ fn failed_hook(trace: &str) -> Option<String> {
             continue;
         };
         // git processes started by hooks write to the same file; their session ids continue the parent's after a slash.
-        if event["sid"].as_str().is_none_or(|sid| sid.contains('/')) {
+        let field = |name: &str| event.get(name);
+        if field("sid").and_then(Value::as_str).is_none_or(|sid| sid.contains('/')) {
             continue;
         }
-        let Some(child) = event["child_id"].as_i64() else {
+        let Some(child) = field("child_id").and_then(Value::as_i64) else {
             continue;
         };
-        match event["event"].as_str() {
-            Some("child_start") if event["child_class"] == "hook" => {
-                started.insert(child, event["hook_name"].as_str().unwrap_or("hook").to_string());
+        match field("event").and_then(Value::as_str) {
+            Some("child_start") if field("child_class").is_some_and(|class| class == "hook") => {
+                let name = field("hook_name").and_then(Value::as_str).unwrap_or("hook");
+                started.insert(child, name.to_string());
             }
-            Some("child_exit") if event["code"].as_i64() != Some(0) => {
+            Some("child_exit") if field("code").and_then(Value::as_i64) != Some(0) => {
                 if let Some(hook) = started.remove(&child) {
                     return Some(hook);
                 }

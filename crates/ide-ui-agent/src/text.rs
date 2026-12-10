@@ -73,7 +73,8 @@ define_class!(
         #[unsafe(method(setFrameSize:))]
         fn set_frame_size(&self, size: NSSize) {
             // NSTextView scrolls its selection into view as it resizes, which would pull the timeline away from its end.
-            let outer = self.ivars().resizing.replace(true);
+            let outer = self.ivars().resizing.get();
+            self.ivars().resizing.set(true);
             // SAFETY: The overridden method with arguments of its types, which objc2 checks in debug builds.
             let _: () = unsafe { msg_send![super(self), setFrameSize: size] };
             self.ivars().resizing.set(outer);
@@ -206,6 +207,24 @@ impl CardText {
         self.setSelectedRange(NSRange::new(start, selected.length.min(storage.length() - start)));
         self.measure();
         self.invalidateIntrinsicContentSize();
+        true
+    }
+
+    /// Whether the text still follows an answer that is arriving.
+    pub(crate) fn is_streaming(&self) -> bool {
+        self.ivars().streaming.borrow().is_some()
+    }
+
+    /// Takes `markdown`, the whole of what streamed in, and stops following it, so a finished card can show the text
+    /// as it is; whether it could, which it cannot once it stopped or at another width than `width`.
+    pub(crate) fn finish(&self, markdown: &str, width: f64) -> bool {
+        if !self.is_streaming() || (self.ivars().width.get() - width.max(40.0)).abs() >= 0.5 {
+            return false;
+        }
+        self.update_markdown(markdown);
+        if let Some(streaming) = self.ivars().streaming.borrow_mut().take() {
+            streaming.want_figures();
+        }
         true
     }
 

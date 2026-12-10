@@ -3,8 +3,8 @@
 mod details;
 
 use crate::{
-    AgentOffer, Choice, CiSummary, GitSummary, Kind, Line, Request, RequestKind, Role, Session, Setting, Source,
-    Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
+    AgentOffer, Asked, Choice, CiSummary, GitSummary, Kind, Line, Offered, Request, RequestKind, Role, Session,
+    Setting, Source, Status, Step, Task, TaskKind, TaskState, ThreadView, Workspace,
 };
 
 /// A fixed set of workspaces on two Macs, with terminals, agent threads and orders.
@@ -130,6 +130,101 @@ fn settings(pairs: &[(&str, &str)]) -> Vec<Setting> {
         .collect()
 }
 
+const FONT_QUESTION: &str = "The pricing page needs a font for its headings. The rest of the site uses the system font. Which one should I use?";
+
+fn offered(label: &str, description: &str) -> Offered {
+    Offered {
+        label: label.into(),
+        description: Some(description.into()),
+    }
+}
+
+/// The request that waits in agent session `session`: a permission, one question or two.
+fn requests(session: &str) -> Vec<Request> {
+    let question = |title: &str, questions: Vec<Asked>| Request {
+        entry: 8,
+        kind: RequestKind::Question,
+        title: title.into(),
+        detail: if questions.len() > 1 {
+            questions
+                .iter()
+                .map(|q| q.question.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            String::new()
+        },
+        choices: Vec::new(),
+        takes_text: true,
+        questions,
+    };
+    match session {
+        "app-3" => vec![Request {
+            entry: 8,
+            kind: RequestKind::Permission,
+            title: "Edit src/login.rs".into(),
+            detail: "+ if form.password.trim().is_empty() {\n+     return Err(Error::MissingPassword);\n+ }".into(),
+            choices: vec![
+                choice("allow", "Allow", true),
+                Choice {
+                    always: true,
+                    ..choice("always", "Always Allow", true)
+                },
+                choice("deny", "Deny", false),
+            ],
+            takes_text: false,
+            questions: Vec::new(),
+        }],
+        "site-3" => vec![question(
+            FONT_QUESTION,
+            vec![Asked {
+                question: FONT_QUESTION.into(),
+                header: None,
+                options: vec![
+                    offered(
+                        "System font (Recommended)",
+                        "Matches the rest of the site and loads nothing extra.",
+                    ),
+                    offered(
+                        "Inter",
+                        "A webfont of about 90 KB; headings look the same on every platform.",
+                    ),
+                    offered("Georgia", "A serif for a calmer, more editorial look."),
+                ],
+                multi: false,
+            }],
+        )],
+        "api-2" => vec![question(
+            "Question: Where should the rate limits be stored?",
+            vec![
+                Asked {
+                    question: "Where should the rate limits be stored?".into(),
+                    header: Some("Storage".into()),
+                    options: vec![
+                        offered(
+                            "Redis",
+                            "Shared by every instance; needs the Redis the cache already uses.",
+                        ),
+                        offered("In memory", "No new dependency, but each instance counts on its own."),
+                    ],
+                    multi: false,
+                },
+                Asked {
+                    question: "Which routes should be limited?".into(),
+                    header: Some("Routes".into()),
+                    options: vec![
+                        offered("Login", "POST /session, the target of password guessing."),
+                        offered("Search", "GET /search, the most expensive query."),
+                        offered("Uploads", "POST /files, which fills the disk."),
+                    ],
+                    multi: true,
+                },
+            ],
+        )],
+        _ => Vec::new(),
+    }
+}
+
 impl Demo {
     /// The thread of agent session `session`, `None` for sessions that are no agent thread.
     pub fn thread(&self, session: &str) -> Option<ThreadView> {
@@ -157,25 +252,17 @@ impl Demo {
             line(5, Role::Agent, ANSWER, None),
             line(6, Role::Todos, TODOS, None),
             line(7, Role::Tool, "Edit src/login.rs", Some(Step::Running)),
-            line(8, Role::Request, "Edit src/login.rs", None),
         ];
-        let mut requests = vec![Request {
-            entry: 8,
-            kind: RequestKind::Permission,
-            title: "Edit src/login.rs".into(),
-            detail: "+ if form.password.trim().is_empty() {\n+     return Err(Error::MissingPassword);\n+ }".into(),
-            choices: vec![
-                choice("allow", "Allow", true),
-                Choice {
-                    always: true,
-                    ..choice("always", "Always Allow", true)
-                },
-                choice("deny", "Deny", false),
-            ],
-        }];
-        if found.status != Status::Waiting {
+        let mut requests = requests(&found.id);
+        if found.status != Status::Waiting || requests.is_empty() {
             lines.truncate(6);
             requests.clear();
+        }
+        if requests.first().is_some_and(|r| r.kind != RequestKind::Permission) {
+            lines.truncate(6);
+        }
+        if let Some(request) = requests.first() {
+            lines.push(line(request.entry, Role::Request, &request.title, None));
         }
         let models = settings(&[("opus", "Opus 5.5"), ("sonnet", "Sonnet 5"), ("haiku", "Haiku 4.5")]);
         let efforts = settings(&[
@@ -258,10 +345,16 @@ impl Source for Demo {
                     ("Newsletter signup", "Specification waits for approval"),
                     Status::Waiting,
                 ),
+                (Kind::Agent, ("Heading font", "Asks which font to use"), Status::Waiting),
             ],
             "api" => &[
                 (Kind::Terminal, ("logs", "tail -f app.log"), Status::Running),
                 (Kind::Order, ("Rate limits", "Tests failed"), Status::Failed),
+                (
+                    Kind::Agent,
+                    ("Rate limit storage", "Asks two questions"),
+                    Status::Waiting,
+                ),
             ],
             _ => &[],
         };
@@ -282,6 +375,11 @@ mod tests {
         assert_eq!(waiting.requests.len(), 1);
         assert!(waiting.lines.iter().any(|l| l.id == waiting.requests[0].entry));
         assert!(Demo.thread("app-4").is_some_and(|t| t.requests.is_empty()));
+        for (session, questions) in [("site-3", 1), ("api-2", 2)] {
+            let asking = Demo.thread(session).expect("an agent thread");
+            assert!(asking.requests[0].takes_text);
+            assert_eq!(asking.requests[0].questions.len(), questions);
+        }
         assert!(Demo.thread("app-0").is_none());
         assert!(waiting.models.contains(waiting.model.as_ref().expect("a model")));
         assert!(waiting.efforts.contains(waiting.effort.as_ref().expect("an effort")));

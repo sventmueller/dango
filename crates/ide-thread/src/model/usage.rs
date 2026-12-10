@@ -112,7 +112,6 @@ impl Tokens {
 
 /// One model's share of a session.
 #[derive(Debug, Clone, Default, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ModelCost {
     /// The model.
     pub model: String,
@@ -146,7 +145,6 @@ pub struct ContextBreakdown {
 
 /// One row of the context breakdown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ContextRow {
     /// The agent's stable name for the row, such as `system_prompt`, `messages` or `free_space`, when it sends one.
     pub id: Option<String>,
@@ -171,7 +169,6 @@ pub enum ContextKind {
 
 /// One part of a context row.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ContextPart {
     /// Which sort of part.
     pub group: ContextGroup,

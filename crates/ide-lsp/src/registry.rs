@@ -54,7 +54,6 @@ pub enum Source {
 
 /// How to start a server.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Launch {
     pub(crate) language: Language,
     pub program: PathBuf,
@@ -119,7 +118,6 @@ pub const VTSLS: Install = Install::Npm {
 
 /// No server was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct NotFound {
     pub language: Language,
     /// The server's program, as the status bar names it.

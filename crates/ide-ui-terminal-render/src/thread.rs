@@ -310,6 +310,10 @@ struct Thread {
 }
 
 /// The render thread, started on first use.
+#[expect(
+    clippy::expect_used,
+    reason = "Core Foundation gives every thread, the main one included, a run loop"
+)]
 fn thread() -> &'static Thread {
     static THREAD: OnceLock<Thread> = OnceLock::new();
     THREAD.get_or_init(|| {

@@ -2,7 +2,12 @@
 //! signing in, loading a session, modes and options, an agent that speaks another protocol version, and recording a
 //! session for replay.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use ide_core::testing::scratch;
 use std::path::{Path, PathBuf};

@@ -1,17 +1,16 @@
 //! The rules on the app's AppKit code that read single calls: no `mem::forget`, the body of every block the system
-//! calls is a `guarded(..)` (or `contained(..)`) call, alone or before the constant the block returns, so that a panic
-//! cannot unwind through the system's frames, and sizes and the views' starting frame come from
-//! `ide_ui_common::style`, not from literals.
+//! calls and of every method of a `define_class!` class the Objective-C runtime calls is a `guarded(..)` (or
+//! `contained(..)`) call, alone or before the constant it returns, so that a panic cannot unwind through the system's
+//! frames, and sizes and the views' starting frame come from `ide_ui_common::style`, not from literals.
 
-use syn::{Expr, Stmt};
+use syn::{Expr, ImplItem, Item, Stmt};
 
 use crate::source::{Cx, Hooks, line};
 
+mod methods;
+
 /// The block constructors of block2, whose closures the system calls.
 const BLOCKS: [&str; 2] = ["RcBlock", "StackBlock"];
-
-/// The functions that catch a panic of the closure they are handed.
-const GUARDS: [&str; 2] = ["guarded", "contained"];
 
 /// The calls whose first argument is a size, by the end of their name.
 const SIZED: [&str; 5] = [
@@ -32,6 +31,31 @@ pub(super) struct Callbacks {
 }
 
 impl Hooks for Callbacks {
+    fn item(&mut self, cx: &Cx, item: &Item) {
+        let Item::Impl(block) = item else {
+            return;
+        };
+        if !cx.in_macro("define_class") {
+            return;
+        }
+        let reader = methods::Reader::new(cx, &cx.source.syntax);
+        for item in &block.items {
+            if let ImplItem::Fn(method) = item
+                && methods::is_objc_method(&method.attrs)
+                && !reader.is_guarded_body(&method.block)
+            {
+                self.problems.push(format!(
+                    "{}:{}: `{}`, which the Objective-C runtime calls, does more outside `guarded(..)` than reading \
+                     values, so a panic in it would unwind through the system's frames; outside the guard go only {}",
+                    cx.source.relative,
+                    line(method.sig.ident.span()),
+                    method.sig.ident,
+                    methods::ALLOWED,
+                ));
+            }
+        }
+    }
+
     fn expr(&mut self, cx: &Cx, expr: &Expr) {
         let relative = &cx.source.relative;
         match expr {
@@ -125,28 +149,28 @@ impl Callbacks {
 /// Whether the closure body `body` is a call of a guard, or a block of nothing but one, perhaps followed by the
 /// literal or constant the block returns, or empty.
 fn is_guarded(cx: &Cx, body: &Expr) -> bool {
-    let is_guard = |expr: &Expr| match expr {
-        Expr::Call(call) => match &*call.func {
-            Expr::Path(path) => cx
-                .resolve(&path.path)
-                .last()
-                .is_some_and(|name| GUARDS.contains(&name.as_str())),
-            _ => false,
-        },
-        _ => false,
-    };
     match body {
-        Expr::Block(block) => match block.block.stmts.as_slice() {
-            [] => true,
-            [Stmt::Expr(expr, _)] => is_guard(expr),
-            [
-                Stmt::Expr(expr, Some(_)),
-                Stmt::Expr(Expr::Lit(_) | Expr::Path(_), None),
-            ] => is_guard(expr),
-            _ => false,
-        },
-        expr => is_guard(expr),
+        Expr::Block(block) => is_guarded_block(cx, &block.block),
+        expr => is_guard(cx, expr),
     }
+}
+
+/// Whether `block` is empty or holds nothing but a call of a guard, perhaps followed by the literal or constant it
+/// returns.
+fn is_guarded_block(cx: &Cx, block: &syn::Block) -> bool {
+    match block.stmts.as_slice() {
+        [] => true,
+        [Stmt::Expr(expr, _)] => is_guard(cx, expr),
+        [
+            Stmt::Expr(expr, Some(_)),
+            Stmt::Expr(Expr::Lit(_) | Expr::Path(_), None),
+        ] => is_guard(cx, expr),
+        _ => false,
+    }
+}
+
+fn is_guard(cx: &Cx, expr: &Expr) -> bool {
+    matches!(expr, Expr::Call(call) if methods::is_guard_path(cx, &call.func))
 }
 
 /// The value of `expr` when it is a number literal.
@@ -234,7 +258,50 @@ mod tests {
     fn a_block_in_an_appkit_class_is_read_too() {
         let code = "define_class!(\n    struct V;\n    impl V {\n        #[unsafe(method(go))]\n        fn go(&self) {\n            \
                     let b = RcBlock::new(|| run());\n        }\n    }\n);\n";
-        assert_eq!(lines(&problems("src/a.rs", code)), ["src/a.rs:6"]);
+        assert_eq!(lines(&problems("src/a.rs", code)), ["src/a.rs:5", "src/a.rs:6"]);
+    }
+
+    #[test]
+    fn a_method_the_runtime_calls_must_be_guarded_unless_it_only_reads() {
+        let code = "define_class!(\n    struct V;\n    impl V {\n        #[unsafe(method(a))]\n        fn a(&self) {\n            \
+                    go();\n        }\n        #[unsafe(method(b))]\n        fn b(&self) {\n            \
+                    guarded((), || go());\n        }\n        #[unsafe(method(c))]\n        fn c(&self) -> Bool {\n            \
+                    guarded((), || go());\n            Bool::YES\n        }\n        #[unsafe(method(d))]\n        \
+                    fn d(&self) -> bool {\n            true\n        }\n        #[unsafe(method(e))]\n        \
+                    fn e(&self) -> Bool {\n            Bool::NO\n        }\n        #[unsafe(method_id(f))]\n        \
+                    fn f(&self) -> Option<Retained<NSView>> {\n            self.ivars().view.clone()\n        }\n        \
+                    #[unsafe(method(g))]\n        fn g(&self) -> f64 {\n            self.ivars().width.get()\n        }\n        \
+                    #[unsafe(method_id(h))]\n        fn h(&self) -> Retained<NSString> {\n            \
+                    label(\"x\")\n        }\n        #[unsafe(method(i))]\n        fn i(&self) -> bool {\n            \
+                    self.ivars().list.borrow().is_empty()\n        }\n        #[unsafe(method(j))]\n        fn j(&self) {}\n        \
+                    fn helper(&self) {\n            go();\n        }\n        #[unsafe(method(k))]\n        fn k(&self) -> bool {\n            \
+                    contained(|| go()).is_some()\n        }\n    }\n);\nimpl V {\n    fn outside(&self) {\n        go();\n    }\n}\n";
+        let found = problems("src/a.rs", code);
+        assert_eq!(lines(&found), ["src/a.rs:5", "src/a.rs:34", "src/a.rs:38"]);
+        assert!(found[1].contains("`h`"), "{found:?}");
+    }
+
+    #[test]
+    fn a_method_may_read_values_and_call_its_superclass_outside_the_guard() {
+        let code = "define_class!(\n    struct V;\n    impl V {\n        #[unsafe(method(keyDown:))]\n        \
+                    fn key_down(&self, event: &NSEvent) {\n            \
+                    if !self.guarded(false, || handled(self, event)) {\n                \
+                    let _: () = unsafe { msg_send![super(self), keyDown: event] };\n            }\n        }\n        \
+                    #[unsafe(method(resignFirstResponder))]\n        fn resign(&self) -> bool {\n            \
+                    let own: bool = unsafe { msg_send![super(self), resignFirstResponder] };\n            \
+                    own && ide_core::main_thread::guarded(false, || ended(self))\n        }\n        \
+                    #[unsafe(method(width))]\n        fn width(&self) -> f64 {\n            \
+                    self.ivars().width.get() + 1.0\n        }\n        #[unsafe(method(count))]\n        \
+                    fn count(&self) -> usize {\n            let n = self.guarded(0, || rows(self));\n            \
+                    match n {\n                0 => 1,\n                n => n,\n            }\n        }\n        \
+                    #[unsafe(method(act))]\n        fn act(&self) {\n            self.on(|| go());\n        }\n        \
+                    #[unsafe(method(other))]\n        fn other(&self) {\n            self.bad();\n        }\n        \
+                    fn on(&self, f: impl FnOnce()) {\n            guarded((), f);\n        }\n        \
+                    fn bad(&self) {\n            go();\n        }\n    }\n);\n";
+        assert_eq!(
+            lines(&problems("src/a.rs", code)),
+            ["src/a.rs:16", "src/a.rs:20", "src/a.rs:32"]
+        );
     }
 
     #[test]

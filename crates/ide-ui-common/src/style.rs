@@ -63,7 +63,6 @@ pub const START_FRAME: NSRect = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(
 pub const ROW_HEIGHT: f64 = 22.0;
 
 /// The spacing scale for stack views and gaps between controls.
-#[expect(missing_docs, reason = "the steps of a scale, which their names and values say")]
 pub mod space {
     pub const NONE: f64 = 0.0;
     pub const HAIR: f64 = 1.0;

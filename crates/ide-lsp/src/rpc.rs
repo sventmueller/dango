@@ -1,5 +1,6 @@
 //! JSON-RPC 2.0 on the shared transport (`ide-rpc`): requests with deadlines and cancellation, notifications, and
 //! requests from the other side.
+#![deny(clippy::indexing_slicing)]
 
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Weak};
@@ -64,8 +65,10 @@ impl Connection {
     ) -> Result<RequestId, Error> {
         let id = self.transport.next_id();
         let mut message = json!({"jsonrpc": "2.0", "id": id.get(), "method": method});
-        if !params.is_null() {
-            message["params"] = params;
+        if !params.is_null()
+            && let Some(object) = message.as_object_mut()
+        {
+            object.insert("params".into(), params);
         }
         self.transport
             .call(id, encode(&message)?, timeout, Waiting(reply))
@@ -119,8 +122,10 @@ impl Connection {
 
 fn notification(method: &str, params: Value) -> Value {
     let mut message = json!({"jsonrpc": "2.0", "method": method});
-    if !params.is_null() {
-        message["params"] = params;
+    if !params.is_null()
+        && let Some(object) = message.as_object_mut()
+    {
+        object.insert("params".into(), params);
     }
     message
 }

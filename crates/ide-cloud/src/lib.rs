@@ -2,13 +2,16 @@
 //! state, records saved, fetched and deleted by name in the default zone, every record of a type, a query subscription
 //! that pushes when records of a type are created or changed, and the record such a push is about. The caller names the
 //! container, so this crate knows no product. Files travel as assets: a saved one is read from its path, a read one is
-//! copied to a temporary file the caller deletes.
+//! copied to a temporary file the caller deletes. After CloudKit asked to wait (`CKErrorRetryAfterKey`) or the network
+//! was gone, the next requests wait that long before they go out.
 //!
 //! Every `done` closure runs once, on one of CloudKit's background queues.
 
 #[cfg(target_vendor = "apple")]
 mod cloud;
 
+#[cfg(any(test, target_vendor = "apple"))]
+mod gate;
 mod instance;
 pub use instance::InstanceSlot;
 

@@ -28,7 +28,6 @@ const MAX_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Where an installation comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Source {
     /// An archive to download and unpack.
     Archive {
@@ -241,7 +240,6 @@ impl Plan {
 
 /// An installed version of an agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Installed {
     pub version: String,
     /// The program, relative to the version's folder.

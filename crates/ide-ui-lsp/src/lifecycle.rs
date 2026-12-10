@@ -60,8 +60,8 @@ pub(crate) fn opened_in(state: &LspState, view: &dyn Editor) {
         view_state.uri = Some(uri::from_path(&path));
     }
     if let State::Running(server) = &*slot.state.borrow() {
-        let text = view.document().text().to_string();
-        server.open(&uri::from_path(&path), &language_id, version(view), &text);
+        let text = view.document().text().clone();
+        server.open(&uri::from_path(&path), &language_id, version(view), text);
     }
     open_companions(state, view, &workspace, &path, &language_id);
     status::refresh_in(state, view);
@@ -86,8 +86,8 @@ fn open_companions(state: &LspState, view: &dyn Editor, workspace: &Rc<Workspace
             .companions
             .push((slot.id, language_id.to_string()));
         if let State::Running(server) = &*slot.state.borrow() {
-            let text = view.document().text().to_string();
-            server.open(&uri::from_path(path), language_id, version(view), &text);
+            let text = view.document().text().clone();
+            server.open(&uri::from_path(path), language_id, version(view), text);
         }
     }
 }
@@ -209,8 +209,8 @@ fn found_server(folder: &Path, id: u64, found: Result<ServerConfig, NotFound>) {
             else {
                 continue;
             };
-            let text = view.document().text().to_string();
-            server.open(&uri, &language_id, version(&*view), &text);
+            let text = view.document().text().clone();
+            server.open(&uri, &language_id, version(&*view), text);
         }
     }
     refresh_slot(&lsp, folder, id);

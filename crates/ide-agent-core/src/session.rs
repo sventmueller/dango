@@ -41,6 +41,28 @@ macro_rules! core_calls {
     };
 }
 
+/// The reading calls every path's session offers besides [`AgentSession`], written into its own `impl`: the thread
+/// from the core at the field path given, and the capabilities from the state's field `$caps` of type `$ty`.
+#[macro_export]
+macro_rules! core_facade {
+    ($($core:ident).+, $caps:ident: $ty:ty) => {
+        /// A copy of the thread as it is now; entries are shared, not copied.
+        pub fn snapshot(&self) -> ::ide_thread::Thread {
+            ::ide_thread::Thread::clone(&self.$($core).+.state().thread)
+        }
+
+        /// Reads the thread without copying it.
+        pub fn with_thread<R>(&self, read: impl FnOnce(&::ide_thread::Thread) -> R) -> R {
+            self.$($core).+.with_thread(read)
+        }
+
+        /// What the agent, its account and the session offer.
+        pub fn capabilities(&self) -> $ty {
+            self.$($core).+.state().$caps.clone()
+        }
+    };
+}
+
 /// A running session on one of the paths: send, stop, answer, read the thread. Clones of a session share it; the
 /// calls only queue work or take a short lock, so the main thread never waits for the agent.
 pub trait AgentSession: Any {

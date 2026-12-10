@@ -200,7 +200,7 @@ pub(crate) fn in_path(name: &str, folder: &Path) -> Option<PathBuf> {
 /// The folders of `PATH` and the usual ones for Homebrew, outside `folder` and absolute.
 pub(crate) fn path_folders(folder: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = crate::programs::programs()
-        .path()
+        .and_then(|programs| programs.path())
         .map(|path| std::env::split_paths(&path).collect())
         .unwrap_or_default();
     dirs.extend(
@@ -229,7 +229,7 @@ fn ask(program: &str, args: &[&str], folder: &Path, home: &Path, deadline: Insta
         return Vec::new();
     };
     crate::programs::programs()
-        .output(&path, args, home, deadline)
+        .and_then(|programs| programs.output(&path, args, home, deadline))
         .unwrap_or_default()
         .lines()
         .map(str::trim)

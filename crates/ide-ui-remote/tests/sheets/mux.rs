@@ -1,5 +1,6 @@
 //! A master connection as far as ssh's clients ask one through its control socket (OpenSSH's PROTOCOL.mux): it says
 //! it is alive, and each session it opens ends at once with an exit status of 3; a server is never reached.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};

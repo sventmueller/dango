@@ -75,7 +75,6 @@ pub enum Event {
 
 /// The message as `message_start` gives it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Started {
     #[serde(default, deserialize_with = "or_default")]
     pub id: String,
@@ -90,7 +89,6 @@ pub struct Started {
 /// Token counts of a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Usage {
     /// Input tokens not read from or written to the cache.
     pub input_tokens: Option<u64>,

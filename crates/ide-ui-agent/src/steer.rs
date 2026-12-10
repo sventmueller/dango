@@ -91,6 +91,62 @@ pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> bool {
     true
 }
 
+/// Answers the request of entry `entry` in `tab` with what the user typed, as the Mac's card takes it: a question's
+/// own answer, for each of its questions still without one; a permission refused with the text as the reason; a plan
+/// revised by the text as a comment. False when it no longer waits or [`takes_text`] says no.
+pub fn answer_request_text(tab: &AgentTab, entry: u64, text: &str) -> bool {
+    let Some(found) = tab.entry(entry) else {
+        return false;
+    };
+    let text = text.trim();
+    if text.is_empty() || !found.kind.waits_for_answer() || !takes_text(tab, &found.kind) {
+        return false;
+    }
+    let card = tab.request(entry);
+    match &found.kind {
+        EntryKind::Question(_) => card.answer_rest(text),
+        EntryKind::PermissionRequest(_) => card.deny_with(text),
+        EntryKind::PlanApproval(_) => {
+            card.plan_with_comment(text);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Answers the questions of entry `entry` in `tab` with `answers`, one each in turn, as the Mac's card sends them;
+/// false when they no longer wait or a question would stay without an answer.
+pub fn answer_questions(tab: &AgentTab, entry: u64, answers: &[String]) -> bool {
+    let waits = tab
+        .entry(entry)
+        .is_some_and(|found| matches!(found.kind, EntryKind::Question(_)) && found.kind.waits_for_answer());
+    waits && tab.request(entry).answer_each(answers)
+}
+
+/// Whether [`answer_text`] takes a typed answer to a request of `kind` in `tab`; a permission only where the agent
+/// hears why it was refused.
+pub(crate) fn takes_text(tab: &AgentTab, kind: &EntryKind) -> bool {
+    match kind {
+        EntryKind::Question(_) | EntryKind::PlanApproval(_) => true,
+        EntryKind::PermissionRequest(_) => super::requests::hears_reasons(tab),
+        _ => false,
+    }
+}
+
+/// Cancels the question of entry `entry` in `tab` as Esc does in Claude Code: the agent hears that the user declined
+/// it, and the turn stops. False when no question waits there.
+pub fn cancel_question(tab: &AgentTab, entry: u64) -> bool {
+    let waits = tab
+        .entry(entry)
+        .is_some_and(|found| matches!(found.kind, EntryKind::Question(_)) && found.kind.waits_for_answer());
+    if !waits {
+        return false;
+    }
+    tab.request(entry).decline();
+    tab.stop_turn(super::Stop::Remote);
+    true
+}
+
 /// The tag of the permission card's button that stands for `option`.
 fn tag_of(option: &PermissionOption) -> u8 {
     match option {

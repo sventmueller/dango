@@ -70,7 +70,10 @@ impl Terminal {
             height: arguments.get("height").map(ToString::to_string),
             keep: arguments.get("preserveAspectRatio").copied() != Some("0"),
         };
-        self.start_load(Work::Picture(bytes), Then::Iterm(shown));
+        let Ok(held) = self.graphics.hold(bytes.len()) else {
+            return;
+        };
+        self.start_load(Work::Picture(bytes), Then::Iterm(shown), held);
     }
 
     /// Writes the decoded file into cells at the cursor, sized as `shown` asks.

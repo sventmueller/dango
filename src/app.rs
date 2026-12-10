@@ -82,6 +82,7 @@ define_class!(
                     });
                 });
                 let cx = self.context();
+                crate::data_watch::start(&cx);
                 crate::settings_sync::launched(&cx, mtm);
                 let settings = ide_core::settings::Settings::load_user();
                 ide_ui_agent::set_text_size(settings.get(&crate::agent_tab::CHAT_FONT_SIZE));

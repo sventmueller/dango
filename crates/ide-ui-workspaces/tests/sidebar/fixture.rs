@@ -1,4 +1,9 @@
 //! A sidebar in a window of its own that writes down what it tells the app, and the workspaces it shows.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::cell::RefCell;
 use std::path::PathBuf;

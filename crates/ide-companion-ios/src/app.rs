@@ -100,7 +100,7 @@ define_class!(
                 if let Some(cloud) = self.ivars().cloud.get() {
                     link::answer(cloud, user_info);
                 }
-                link::announce();
+                link::pushed(user_info);
             });
             done.call((UIBackgroundFetchResult::NewData,));
         }

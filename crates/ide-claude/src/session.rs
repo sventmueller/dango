@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
-use ide_agent_core::{AgentError, AgentSession, Core, END_GRACE, SessionState, WriteError, Writer};
+use ide_agent_core::{AgentError, AgentSession, Core, END_GRACE, WriteError, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_core::explain::Explain;
 use ide_core::path_map::PathMap;
@@ -113,14 +113,7 @@ impl ide_agent_core::Failure for SessionError {
     }
 }
 
-impl From<ide_agent_core::StartError> for SessionError {
-    fn from(error: ide_agent_core::StartError) -> SessionError {
-        match error {
-            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
-            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
-        }
-    }
-}
+ide_agent_core::from_start_error!(SessionError);
 
 /// How many lines may wait for the CLI to read them; more mean it hangs, and the app says so instead of piling up.
 const WRITE_QUEUE: usize = 256;
@@ -148,14 +141,7 @@ struct State {
     remote_asked: u64,
 }
 
-impl SessionState for State {
-    fn thread(&self) -> &Arc<Thread> {
-        &self.thread
-    }
-    fn thread_mut(&mut self) -> &mut Arc<Thread> {
-        &mut self.thread
-    }
-}
+ide_agent_core::session_state!(State);
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -449,20 +435,7 @@ impl Session {
         self.shared.request(request, after)
     }
 
-    /// Calls `f` with the thread as it is now.
-    pub fn with_thread<R>(&self, f: impl FnOnce(&Thread) -> R) -> R {
-        self.shared.core.with_thread(f)
-    }
-
-    /// A copy of the thread as it is now; entries are shared, not copied.
-    pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.lock_state().thread)
-    }
-
-    /// What the CLI reported about itself so far.
-    pub fn capabilities(&self) -> Capabilities {
-        self.shared.lock_state().capabilities.clone()
-    }
+    ide_agent_core::core_facade!(shared.core, capabilities: Capabilities);
 
     /// The supervisor's handle for this CLI process.
     pub fn process_id(&self) -> ProcessId {

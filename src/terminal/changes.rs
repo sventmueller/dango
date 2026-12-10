@@ -17,9 +17,9 @@ pub(crate) fn changed(cx: &Rc<AppContext>, view: u64, change: Change) {
     let terminals = cx.terminals();
     match change {
         Change::Title(title) => show_title(cx, view, title),
-        Change::Directory(folder) => terminals.moved(view, folder),
+        Change::Directory(folder) => terminals.moved(view, folder, cx.back()),
         Change::Prompt => {
-            terminals.prompted(view);
+            terminals.prompted(view, cx.back());
             signals::reported(cx, view, None);
         }
         Change::CommandStarted(line) => {
@@ -65,7 +65,7 @@ fn moved_there(cx: &AppContext, view: u64, folder: &std::path::Path) {
         .and_then(|controller| crate::window::remote_of(&controller))
         .and_then(|remote| remote.here(folder));
     if let Some(here) = here {
-        cx.terminals().moved(view, here);
+        cx.terminals().moved(view, here, cx.back());
     }
 }
 

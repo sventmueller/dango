@@ -8,7 +8,7 @@ use std::rc::Weak as RcWeak;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObjectProtocol};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSBox, NSColor, NSEvent, NSLayoutConstraint, NSScrollView, NSStackView, NSTextField, NSView,
 };
@@ -53,15 +53,18 @@ define_class!(
         /// its origin, so `point`, in the superview's coordinates, is the same in the layer's.
         #[unsafe(method_id(hitTest:))]
         fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
-            let card = self.ivars().card.borrow().clone();
-            if let Some(card) = card {
-                let local = card.convertPoint_fromView(point, Some(self));
-                if objc2_foundation::NSPointInRect(local, card.bounds()) {
-                    // SAFETY: The overridden method with arguments of its types.
-                    return unsafe { msg_send![super(self), hitTest: point] };
-                }
+            let on_card = guarded(false, || {
+                let card = self.ivars().card.borrow().clone();
+                card.is_some_and(|card| {
+                    let local = card.convertPoint_fromView(point, Some(self));
+                    objc2_foundation::NSPointInRect(local, card.bounds())
+                })
+            });
+            if on_card {
+                // SAFETY: The overridden method with arguments of its types.
+                return unsafe { msg_send![super(self), hitTest: point] };
             }
-            Some(crate::ui::view(self))
+            Some(self.retain().into_super())
         }
 
         #[unsafe(method(acceptsFirstResponder))]

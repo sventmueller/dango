@@ -43,6 +43,10 @@ impl AppHost {
         ide_ui_dictation::install(host);
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the app delegate exists from launch on, before anything asks for the app context"
+    )]
     pub(crate) fn context(&self) -> Rc<crate::context::AppContext> {
         self.try_context()
             .expect("the app delegate exists before anything asks for the app context")
@@ -94,6 +98,10 @@ impl ide_ui_terminal::Host for TerminalHost {
 
     fn config(&self) -> Rc<ide_terminal_config::Config> {
         self.0.with(|cx| cx.terminals().config()).unwrap_or_default()
+    }
+
+    fn image_budget(&self) -> Option<ide_terminal::graphics::ImageBudget> {
+        self.0.with(|cx| cx.terminals().views().image_budget().clone())
     }
 
     fn themes(&self) -> Rc<ide_terminal_config::theme::Themes> {

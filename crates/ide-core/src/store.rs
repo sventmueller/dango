@@ -1,6 +1,7 @@
 //! A JSON object in a file, with a version number, replaced as a whole so a crash leaves the old file or the new one.
 //! Every store of a file shares one snapshot of it, which a write replaces at once; a store written behind hands the
-//! write to the disk lane, so the main thread never waits for `fsync`.
+//! write to the disk lane, so the main thread never waits for the flush. Below a folder the app watches, the snapshot
+//! stands without a `stat` until the watcher reports a change from outside; elsewhere each load asks the file's stamp.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -21,8 +22,23 @@ static WRITING: Mutex<()> = Mutex::new(());
 static CHANGING: Mutex<()> = Mutex::new(());
 
 /// The files read or written so far, as the app knows them: the main thread asks for the settings on every caret rest
-/// and every language server event, and one `stat` answers instead of a read, a parse and a copy.
-static FILES: Mutex<BTreeMap<PathBuf, Entry>> = Mutex::new(BTreeMap::new());
+/// and every language server event, and the snapshot answers instead of a read, a parse and a copy.
+static FILES: Mutex<Files> = Mutex::new(Files {
+    entries: BTreeMap::new(),
+    watched: Vec::new(),
+});
+
+struct Files {
+    entries: BTreeMap<PathBuf, Entry>,
+    /// The folders whose changes from outside a watcher reports, once for each watcher.
+    watched: Vec<PathBuf>,
+}
+
+impl Files {
+    fn watched(&self, path: &Path) -> bool {
+        self.watched.iter().any(|root| path.starts_with(root))
+    }
+}
 
 /// Turns an object of one version into the next.
 pub(crate) type Migration = fn(&mut Map<String, Value>);
@@ -66,7 +82,53 @@ impl Entry {
 }
 
 fn with_files<R>(f: impl FnOnce(&mut BTreeMap<PathBuf, Entry>) -> R) -> R {
-    f(&mut FILES.lock_ignoring_poison())
+    f(&mut FILES.lock_ignoring_poison().entries)
+}
+
+/// From now on until [`unwatch`], a watcher reports the changes from outside below `root` through
+/// [`changed_outside`], so loads of a file there trust its snapshot. What was known there is read again once, as it
+/// may have changed before the watcher started.
+pub(crate) fn watch(root: &Path) {
+    let mut files = FILES.lock_ignoring_poison();
+    files
+        .entries
+        .retain(|path, entry| entry.unwritten() || !path.starts_with(root));
+    files.watched.push(root.to_path_buf());
+}
+
+/// The watcher of `root` that [`watch`] announced stopped.
+pub(crate) fn unwatch(root: &Path) {
+    let mut files = FILES.lock_ignoring_poison();
+    if let Some(at) = files.watched.iter().position(|watched| watched == root) {
+        files.watched.swap_remove(at);
+    }
+}
+
+/// Forgets the snapshots of the files at or below `paths`, which changed from outside, unless they hold changes not
+/// written yet or the file still has the stamp it was read or written with, as after the app's own write. On the
+/// watcher's thread, which may look at the files.
+pub(crate) fn changed_outside(paths: &[&Path]) {
+    let known: Vec<(PathBuf, Option<Stamp>)> = with_files(|files| {
+        files
+            .iter()
+            .filter(|(path, entry)| !entry.unwritten() && paths.iter().any(|changed| path.starts_with(changed)))
+            .map(|(path, entry)| (path.clone(), entry.stamp))
+            .collect()
+    });
+    for (path, stamp) in known {
+        let now = Stamp::of(&path);
+        if now.is_some() && now == stamp {
+            continue;
+        }
+        with_files(|files| {
+            if files
+                .get(&path)
+                .is_some_and(|entry| !entry.unwritten() && entry.stamp == stamp)
+            {
+                files.remove(&path);
+            }
+        });
+    }
 }
 
 /// A versioned JSON object read from and written to one file.
@@ -208,16 +270,19 @@ impl Store {
     }
 }
 
-/// What `path` holds now: the snapshot while it has changes the file lacks or the file kept its stamp, else the file
-/// read again.
+/// What `path` holds now: the snapshot while it has changes the file lacks, is watched or the file kept its stamp,
+/// else the file read again.
 fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
-    let unwritten = with_files(|files| {
+    let known = {
+        let files = FILES.lock_ignoring_poison();
+        let watched = files.watched(path);
         files
+            .entries
             .get(path)
-            .filter(|entry| entry.unwritten())
+            .filter(|entry| entry.unwritten() || watched)
             .map(|entry| entry.values.clone())
-    });
-    if let Some(values) = unwritten {
+    };
+    if let Some(values) = known {
         return values;
     }
     let stamp = Stamp::of(path);
@@ -231,23 +296,26 @@ fn current(path: &Path, migrations: &[Migration]) -> Arc<Values> {
         return values;
     }
     let read = Arc::new(Store::read(path, migrations));
-    // A file that changed while it was read is not kept, so the next question reads it again; without a file nothing
-    // is kept either.
-    if stamp.is_none() || Stamp::of(path) != stamp {
-        return read;
-    }
-    with_files(|files| match files.get_mut(path) {
+    let unchanged = Stamp::of(path) == stamp;
+    let mut files = FILES.lock_ignoring_poison();
+    // A file that changed while it was read is not kept, so the next question reads it again; a missing one only where
+    // the watcher reports its creation.
+    let keep = unchanged && (stamp.is_some() || files.watched(path));
+    match files.entries.get_mut(path) {
         Some(entry) if entry.unwritten() => entry.values.clone(),
-        Some(entry) => {
+        Some(entry) if keep => {
             entry.values = read.clone();
             entry.stamp = stamp;
             read
         }
-        None => {
-            files.insert(path.to_path_buf(), Entry::read(read.clone(), stamp));
+        None if keep => {
+            files
+                .entries
+                .insert(path.to_path_buf(), Entry::read(read.clone(), stamp));
             read
         }
-    })
+        _ => read,
+    }
 }
 
 /// Writes `path`'s snapshot if it has changes the file lacks; the caller holds `WRITING`.
@@ -514,6 +582,48 @@ pub(crate) mod tests {
         assert!(store.set("a", Value::from(1), &[]).is_err());
         assert_eq!(Store::load(path.clone(), &[]).get("a"), None);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+    }
+
+    #[test]
+    fn below_a_watched_folder_the_snapshot_stands_until_a_change_from_outside_is_reported() {
+        let dir = scratch("watched");
+        let path = dir.join("settings.json");
+        let missing = dir.join("state.json");
+        std::fs::write(&path, r#"{"version": 1, "a": 1}"#).unwrap();
+        assert_eq!(Store::load(path.clone(), &[]).get("a"), Some(&Value::from(1)));
+        std::fs::write(&path, r#"{"version": 1, "a": 2, "padding": true}"#).unwrap();
+        watch(&dir);
+        assert_eq!(
+            Store::load(path.clone(), &[]).get("a"),
+            Some(&Value::from(2)),
+            "what changed before the watcher started is read again"
+        );
+        assert_eq!(Store::load(missing.clone(), &[]).get("b"), None);
+
+        std::fs::write(&path, r#"{"version": 1, "a": 3, "padding": false}"#).unwrap();
+        std::fs::write(&missing, r#"{"version": 1, "b": 1}"#).unwrap();
+        assert_eq!(
+            Store::load(path.clone(), &[]).get("a"),
+            Some(&Value::from(2)),
+            "no stat"
+        );
+        assert_eq!(Store::load(missing.clone(), &[]).get("b"), None, "no stat");
+        changed_outside(&[path.as_path(), missing.as_path()]);
+        assert_eq!(Store::load(path.clone(), &[]).get("a"), Some(&Value::from(3)));
+        assert_eq!(Store::load(missing.clone(), &[]).get("b"), Some(&Value::from(1)));
+
+        let mut store = Store::load(path.clone(), &[]);
+        store.set("a", Value::from(4), &[]).unwrap();
+        let shared = Store::load(path.clone(), &[]);
+        changed_outside(&[dir.path()]);
+        assert!(
+            Arc::ptr_eq(&shared.values, &Store::load(path.clone(), &[]).values),
+            "the app's own write is no change from outside"
+        );
+
+        unwatch(&dir);
+        std::fs::write(&path, r#"{"version": 1, "a": 5}"#).unwrap();
+        assert_eq!(Store::load(path, &[]).get("a"), Some(&Value::from(5)), "a stat again");
     }
 
     #[test]

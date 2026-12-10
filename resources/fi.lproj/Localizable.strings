@@ -670,6 +670,7 @@
 "Ablehnen" = "Hylkää";
 "Alle {} Zeilen zeigen" = "Näytä kaikki {} riviä";
 "Andere Antwort …" = "Muu vastaus…";
+"Mehrere möglich" = "Voit valita useita";
 "Anfrage für {} zurückgezogen" = "Pyyntö työkalulle {} peruttiin";
 "Anmeldung nötig" = "Kirjautuminen vaaditaan";
 "Anmeldung" = "Kirjautuminen";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ei luovuta Macin vastausta: {}";
 "{} arbeiten" = "{} työskentelee";
 "{} warten" = "{} odottaa";
+"Beantworten …" = "Vastaa…";
+"Frage {} von {}" = "Kysymys {}/{}";
+"Eigene Antwort auf die Frage" = "Oma vastauksesi kysymykseen";
+"Eigene Antwort auf alle Fragen" = "Oma vastauksesi kaikkiin kysymyksiin";
+"Mit Begründung ablehnen" = "Hylkää perustellen";
+"Wartet auf die Antwort zur Anfrage" = "Odottaa vastausta pyyntöön";

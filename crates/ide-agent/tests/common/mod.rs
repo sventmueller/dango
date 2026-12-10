@@ -1,4 +1,9 @@
 //! What the tests of the agent's turns share: a scratch project, the stub provider's streams and a running session.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

@@ -1,18 +1,21 @@
 use std::ptr::NonNull;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use block2::RcBlock;
-use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{AnyThread, Message};
 use objc2_cloud_kit::{
-    CKAccountStatus, CKAsset, CKContainer, CKDatabase, CKErrorDomain, CKFetchRecordsOperation,
-    CKModifyRecordsOperation, CKNotification, CKNotificationInfo, CKOperation, CKOperationConfiguration, CKQuery,
-    CKQueryCursor, CKQueryNotification, CKQueryOperation, CKQuerySubscription, CKQuerySubscriptionOptions, CKRecord,
-    CKRecordID, CKRecordSavePolicy, CKRecordValue, CKSubscription,
+    CKAccountStatus, CKAsset, CKContainer, CKDatabase, CKDatabaseOperation, CKErrorDomain, CKErrorRetryAfterKey,
+    CKFetchRecordsOperation, CKModifyRecordsOperation, CKNotification, CKNotificationInfo, CKOperation,
+    CKOperationConfiguration, CKPartialErrorsByItemIDKey, CKQuery, CKQueryCursor, CKQueryNotification,
+    CKQueryOperation, CKQuerySubscription, CKQuerySubscriptionOptions, CKRecord, CKRecordID, CKRecordSavePolicy,
+    CKRecordValue, CKSubscription,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NSQualityOfService, NSString, NSURL};
 
+use crate::gate::{Failure, Gate};
 use crate::{Account, Fields, Once, PARTIAL_FAILURE, Record, UNKNOWN_ITEM, Value, copy_out, describe};
 
 /// A query result with its server modification time in seconds since 1970, if known.
@@ -30,6 +33,7 @@ pub struct DatedRecord {
 pub struct Cloud {
     container: Retained<CKContainer>,
     database: Retained<CKDatabase>,
+    gate: Arc<Gate>,
 }
 
 impl Cloud {
@@ -41,7 +45,34 @@ impl Cloud {
         let container = unsafe { CKContainer::containerWithIdentifier(&identifier) };
         // SAFETY: the container is valid and the property is only read here, once.
         let database = unsafe { container.privateCloudDatabase() };
-        Cloud { container, database }
+        Cloud {
+            container,
+            database,
+            gate: Arc::default(),
+        }
+    }
+
+    /// Runs `operation`, once CloudKit's last request to wait has passed.
+    fn add(&self, operation: &CKDatabaseOperation) {
+        let wait = self.gate.wait(Instant::now());
+        if wait.is_zero() {
+            // SAFETY: the operation is configured and added once.
+            unsafe { self.database.addOperation(operation) };
+            return;
+        }
+        let held = Held(operation.retain());
+        let database = self.database.clone();
+        let started = std::thread::Builder::new()
+            .name("ide-cloud-wait".to_owned())
+            .spawn(move || {
+                std::thread::sleep(wait);
+                let Held(operation) = held;
+                // SAFETY: the operation is configured and added once.
+                unsafe { database.addOperation(&operation) };
+            });
+        if let Err(why) = started {
+            eprintln!("ide-cloud: no thread to hold a request back: {why}");
+        }
     }
 
     /// The state of the iCloud account on this device.
@@ -106,10 +137,13 @@ impl Cloud {
         unsafe { operation.setSavePolicy(CKRecordSavePolicy::AllKeys) };
         promptly(&operation);
         let done = Once::new(done);
+        let gate = Arc::clone(&self.gate);
         let block = RcBlock::new(
             move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let result = match unsafe { error.as_ref() } {
+                let error = unsafe { error.as_ref() };
+                note(&gate, error);
+                let result = match error {
                     Some(error) => Err(text_of(error)),
                     None => Ok(()),
                 };
@@ -120,8 +154,7 @@ impl Cloud {
         );
         // SAFETY: the operation is not running yet; the block is copied and Send.
         unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
-        // SAFETY: the operation is configured and added once.
-        unsafe { self.database.addOperation(&operation) };
+        self.add(&operation);
     }
 
     /// Deletes record `name` of the default zone; deleting one that does not exist succeeds.
@@ -137,10 +170,13 @@ impl Cloud {
         };
         promptly(&operation);
         let done = Once::new(done);
+        let gate = Arc::clone(&self.gate);
         let block = RcBlock::new(
             move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
                 // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-                let result = match unsafe { error.as_ref() } {
+                let error = unsafe { error.as_ref() };
+                note(&gate, error);
+                let result = match error {
                     Some(error) if is_missing(error) => Ok(()),
                     Some(error) => Err(text_of(error)),
                     None => Ok(()),
@@ -152,33 +188,15 @@ impl Cloud {
         );
         // SAFETY: the operation is not running yet; the block is copied and Send.
         unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
-        // SAFETY: the operation is configured and added once.
-        unsafe { self.database.addOperation(&operation) };
+        self.add(&operation);
     }
 
     /// The fields `keys` of record `name`, all of them when `keys` is empty, or `None` when there is no such record.
     /// Fields of other types than number, text and asset are left out.
     pub fn fetch(&self, name: &str, keys: &[&str], done: impl FnOnce(Result<Option<Fields>, String>) + Send + 'static) {
-        let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
-        let done = Once::new(done);
-        let block = RcBlock::new(move |record: *mut CKRecord, error: *mut NSError| {
-            // SAFETY: CloudKit passes nil or objects that stay valid for the call.
-            let (record, error) = unsafe { (record.as_ref(), error.as_ref()) };
-            let result = match (record, error) {
-                (_, Some(error)) if is_missing(error) => Ok(None),
-                (_, Some(error)) => Err(text_of(error)),
-                (Some(record), None) => Ok(Some(fields_of(record, &keys))),
-                (None, None) => Ok(None),
-            };
-            if let Some(done) = done.take() {
-                done(result);
-            }
+        self.fetch_all(&[name.to_owned()], keys, move |found| {
+            done(found.map(|records| records.into_iter().next().map(|(_, fields)| fields)));
         });
-        // SAFETY: the id is valid; the block is Send.
-        unsafe {
-            self.database
-                .fetchRecordWithID_completionHandler(&record_id(name), &block)
-        };
     }
 
     /// The records of `names` that exist, by name, with their fields `keys` as [`Cloud::fetch`] reads them, in one
@@ -224,10 +242,13 @@ impl Cloud {
             })
         };
         let done = Once::new(done);
+        let gate = Arc::clone(&self.gate);
         let finish = RcBlock::new(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error: *mut NSError| {
             let (records, failed) = std::mem::take(&mut *found.lock().unwrap_or_else(PoisonError::into_inner));
             // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-            let result = match (unsafe { error.as_ref() }, failed) {
+            let error = unsafe { error.as_ref() };
+            note(&gate, error);
+            let result = match (error, failed) {
                 (Some(error), _) if error.code() != PARTIAL_FAILURE => Err(text_of(error)),
                 (_, Some(failed)) => Err(failed),
                 _ => Ok(records),
@@ -241,8 +262,7 @@ impl Cloud {
             operation.setPerRecordCompletionBlock(Some(&collect));
             operation.setFetchRecordsCompletionBlock(Some(&finish));
         }
-        // SAFETY: the operation is configured and added once.
-        unsafe { self.database.addOperation(&operation) };
+        self.add(&operation);
     }
 
     /// Every record of type `kind` in the default zone by name, with their fields `keys` as [`Cloud::fetch`] reads them.
@@ -315,9 +335,12 @@ impl Cloud {
             })
         };
         let done = Once::new(done);
+        let gate = Arc::clone(&self.gate);
         let finish = RcBlock::new(move |_: *mut CKQueryCursor, error: *mut NSError| {
             // SAFETY: CloudKit passes nil or an error that stays valid for the call.
-            let result = match unsafe { error.as_ref() } {
+            let error = unsafe { error.as_ref() };
+            note(&gate, error);
+            let result = match error {
                 Some(error) => Err(text_of(error)),
                 None => Ok(std::mem::take(
                     &mut *found.lock().unwrap_or_else(PoisonError::into_inner),
@@ -332,8 +355,7 @@ impl Cloud {
             operation.setRecordMatchedBlock(Some(&collect));
             operation.setQueryCompletionBlock(Some(&finish));
         }
-        // SAFETY: the operation is configured and added once.
-        unsafe { self.database.addOperation(&operation) };
+        self.add(&operation);
     }
 
     /// Subscribes with id `id` to records of type `kind`; saving an existing id replaces that subscription.
@@ -465,6 +487,47 @@ pub fn record_of_push(user_info: &NSDictionary<AnyObject, AnyObject>) -> Option<
     let id = unsafe { query.recordID() }?;
     // SAFETY: the id is owned here and not shared.
     Some(unsafe { id.recordName() }.to_string())
+}
+
+/// An operation held back until CloudKit's wait has passed, on a thread of its own.
+struct Held(Retained<CKDatabaseOperation>);
+
+// SAFETY: the operation is fully configured and nothing else refers to it until it is added, and CloudKit takes
+// operations from any thread.
+unsafe impl Send for Held {}
+
+/// Notes on `gate` how a request ended: with `error`, or through when it is `None`.
+fn note(gate: &Gate, error: Option<&NSError>) {
+    gate.ended(error.map(failure_of), Instant::now());
+}
+
+/// How long `error`, or the worst error of the items of a partial failure, asks to wait.
+fn failure_of(error: &NSError) -> Failure {
+    // SAFETY: CKErrorDomain is an immutable constant CloudKit exports.
+    if *error.domain() != *unsafe { CKErrorDomain } {
+        return Failure::Other;
+    }
+    let after = |error: &NSError| {
+        // SAFETY: CKErrorRetryAfterKey is an immutable constant CloudKit exports.
+        let key = unsafe { CKErrorRetryAfterKey };
+        let after = error.userInfo().objectForKey(key)?;
+        after.downcast_ref::<NSNumber>().map(NSNumber::as_f64)
+    };
+    let mut failure = Failure::of(error.code(), after(error));
+    if error.code() == PARTIAL_FAILURE {
+        // SAFETY: CKPartialErrorsByItemIDKey is an immutable constant CloudKit exports.
+        let key = unsafe { CKPartialErrorsByItemIDKey };
+        let items = error.userInfo().objectForKey(key);
+        let items = items
+            .as_deref()
+            .and_then(|items| items.downcast_ref::<NSDictionary<AnyObject, AnyObject>>());
+        for item in items.map(|items| items.allValues()).iter().flatten() {
+            if let Some(item) = item.downcast_ref::<NSError>() {
+                failure = failure.or(Failure::of(item.code(), after(item)));
+            }
+        }
+    }
+    failure
 }
 
 /// At the default quality macOS treats an operation as discretionary and holds it back for up to a minute.

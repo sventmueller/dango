@@ -111,8 +111,8 @@ impl DebugPanel {
         let key = super::panel::row_key(item)?;
         let inspector = std::ptr::eq(view, &*self.ui().inspector.outline);
         let shown = match key {
-            RowKey::Inspector(row) if inspector => self.inspector_row(row)?,
-            RowKey::Panel(key) if !inspector => self.panel_row(key)?,
+            RowKey::Inspector(row) if inspector => inspector_row(&self.read().variables, row)?,
+            RowKey::Panel(key) if !inspector => panel_row(&self.read(), key)?,
             _ => return None,
         };
         self.ivars().cells.cell(key, &shown, || Some(self.build(&shown)))
@@ -156,100 +156,6 @@ impl DebugPanel {
                 view
             }
         }
-    }
-
-    fn panel_row(&self, key: &Key) -> Option<Shown> {
-        let model = self.read();
-        Some(match key {
-            Key::Section(Section::Sessions) => Shown::Section(t("Sitzungen")),
-            Key::Section(Section::Breakpoints) => Shown::Section(t("Haltepunkte")),
-            Key::Empty(Section::Sessions) => Shown::Note(t("Keine Debug-Sitzung")),
-            Key::Empty(Section::Breakpoints) => {
-                Shown::Note(t("Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen."))
-            }
-            Key::Session(id) => {
-                let session = model.session(*id)?;
-                let tint = if session.is_paused() {
-                    Tint::Orange
-                } else if session.is_over() {
-                    Tint::Tertiary
-                } else {
-                    Tint::Accent
-                };
-                Shown::TwoLines(("ladybug", tint), session.name.clone(), phase_words(session))
-            }
-            Key::Thread(id, thread) => {
-                let session = model.session(*id)?;
-                let known = session.thread(*thread)?;
-                let detail = if session.paused_thread() == Some(*thread) {
-                    t("Angehalten")
-                } else {
-                    ""
-                };
-                Shown::Line(
-                    Some(("square.stack.3d.down.right", Tint::Secondary)),
-                    known.name.clone(),
-                    detail.to_string(),
-                )
-            }
-            Key::Frame(id, thread, index) => {
-                let session = model.session(*id)?;
-                let frame = session.thread(*thread)?.frames.as_ref()?.get(*index)?;
-                let detail = frame.path.as_deref().map(|p| place(p, frame.line)).unwrap_or_default();
-                let paused = session.paused_thread() == Some(*thread) && *index == 0;
-                // The innermost frame of the stopped thread carries the arrow the editor shows, not only a colour.
-                let symbol = if paused {
-                    ("arrowtriangle.right.fill", Tint::Green)
-                } else {
-                    ("function", Tint::Secondary)
-                };
-                Shown::Line(Some(symbol), frame.name.clone(), detail)
-            }
-            Key::Filter(id) => {
-                let index = model.filters.iter().position(|f| &f.id == id)?;
-                let filter = &model.filters[index];
-                Shown::Switch {
-                    title: filter.label.clone(),
-                    on: filter.enabled,
-                    index,
-                    action: Switched::Filter,
-                    unset: None,
-                }
-            }
-            Key::Breakpoint(path, line) => breakpoint_row(&model, path, *line)?,
-        })
-    }
-
-    fn inspector_row(&self, row: &Row) -> Option<Shown> {
-        let model = self.read();
-        let variables = &model.variables;
-        Some(match row {
-            Row::Part(Part::Variables) => Shown::Section(t("Variablen")),
-            Row::Part(Part::Watches) => Shown::Section(t("Überwachte Ausdrücke")),
-            Row::Empty(Part::Variables) => Shown::Note(if variables.frame.is_some() {
-                t("Die Variablen werden gelesen …")
-            } else {
-                t("Variablen zeigen sich, wenn das Programm anhält.")
-            }),
-            Row::Empty(Part::Watches) => Shown::Note(t("Keine überwachten Ausdrücke")),
-            Row::Node(Path::Watch(index, names)) if names.is_empty() => {
-                let watch = variables.watches.get(*index)?;
-                let value = match &watch.value {
-                    None => "–".to_string(),
-                    Some(Ok(node)) => node.value.clone(),
-                    Some(Err(error)) => error.clone(),
-                };
-                Shown::Line(Some(("eye", Tint::Secondary)), watch.expression.clone(), value)
-            }
-            Row::Node(path) => {
-                let node = variables.node(path)?;
-                let detail = match &node.kind {
-                    Some(kind) if !node.value.is_empty() => format!("{} ({kind})", node.value),
-                    _ => node.value.clone(),
-                };
-                Shown::Line(None, node.name.clone(), detail)
-            }
-        })
     }
 
     /// The user chose a row of the panel: a thread or frame shows its place and its variables.
@@ -373,6 +279,99 @@ impl DebugPanel {
     }
 }
 
+/// What the panel's row `key` shows.
+fn panel_row(model: &super::model::Model, key: &Key) -> Option<Shown> {
+    Some(match key {
+        Key::Section(Section::Sessions) => Shown::Section(t("Sitzungen")),
+        Key::Section(Section::Breakpoints) => Shown::Section(t("Haltepunkte")),
+        Key::Empty(Section::Sessions) => Shown::Note(t("Keine Debug-Sitzung")),
+        Key::Empty(Section::Breakpoints) => {
+            Shown::Note(t("Klicke neben eine Zeilennummer, um einen Haltepunkt zu setzen."))
+        }
+        Key::Session(id) => {
+            let session = model.session(*id)?;
+            let tint = if session.is_paused() {
+                Tint::Orange
+            } else if session.is_over() {
+                Tint::Tertiary
+            } else {
+                Tint::Accent
+            };
+            Shown::TwoLines(("ladybug", tint), session.name.clone(), phase_words(session))
+        }
+        Key::Thread(id, thread) => {
+            let session = model.session(*id)?;
+            let known = session.thread(*thread)?;
+            let detail = if session.paused_thread() == Some(*thread) {
+                t("Angehalten")
+            } else {
+                ""
+            };
+            Shown::Line(
+                Some(("square.stack.3d.down.right", Tint::Secondary)),
+                known.name.clone(),
+                detail.to_string(),
+            )
+        }
+        Key::Frame(id, thread, index) => {
+            let session = model.session(*id)?;
+            let frame = session.thread(*thread)?.frames.as_ref()?.get(*index)?;
+            let detail = frame.path.as_deref().map(|p| place(p, frame.line)).unwrap_or_default();
+            let paused = session.paused_thread() == Some(*thread) && *index == 0;
+            // The innermost frame of the stopped thread carries the arrow the editor shows, not only a colour.
+            let symbol = if paused {
+                ("arrowtriangle.right.fill", Tint::Green)
+            } else {
+                ("function", Tint::Secondary)
+            };
+            Shown::Line(Some(symbol), frame.name.clone(), detail)
+        }
+        Key::Filter(id) => {
+            let index = model.filters.iter().position(|f| &f.id == id)?;
+            let filter = &model.filters[index];
+            Shown::Switch {
+                title: filter.label.clone(),
+                on: filter.enabled,
+                index,
+                action: Switched::Filter,
+                unset: None,
+            }
+        }
+        Key::Breakpoint(path, line) => breakpoint_row(model, path, *line)?,
+    })
+}
+
+/// What the inspector's row `row` shows.
+fn inspector_row(variables: &super::model::variables::Variables, row: &Row) -> Option<Shown> {
+    Some(match row {
+        Row::Part(Part::Variables) => Shown::Section(t("Variablen")),
+        Row::Part(Part::Watches) => Shown::Section(t("Überwachte Ausdrücke")),
+        Row::Empty(Part::Variables) => Shown::Note(if variables.frame.is_some() {
+            t("Die Variablen werden gelesen …")
+        } else {
+            t("Variablen zeigen sich, wenn das Programm anhält.")
+        }),
+        Row::Empty(Part::Watches) => Shown::Note(t("Keine überwachten Ausdrücke")),
+        Row::Node(Path::Watch(index, names)) if names.is_empty() => {
+            let watch = variables.watches.get(*index)?;
+            let value = match &watch.value {
+                None => "–".to_string(),
+                Some(Ok(node)) => node.value.clone(),
+                Some(Err(error)) => error.clone(),
+            };
+            Shown::Line(Some(("eye", Tint::Secondary)), watch.expression.clone(), value)
+        }
+        Row::Node(path) => {
+            let node = variables.node(path)?;
+            let detail = match &node.kind {
+                Some(kind) if !node.value.is_empty() => format!("{} ({kind})", node.value),
+                _ => node.value.clone(),
+            };
+            Shown::Line(None, node.name.clone(), detail)
+        }
+    })
+}
+
 /// Whether `menu` is the context menu of `view`.
 fn menu_belongs_to(menu: &NSMenu, view: &NSOutlineView) -> bool {
     view.menu().is_some_and(|own| std::ptr::eq(&*own, menu))
@@ -453,116 +452,4 @@ pub(crate) fn tag_of(sender: Option<&AnyObject>) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn session(phase: Phase, origin: Origin, waiting: bool) -> Session {
-        Session {
-            phase,
-            origin,
-            waiting,
-            ..Session::new(1, "app", Origin::Launched)
-        }
-    }
-
-    #[test]
-    fn a_session_says_how_it_stands_and_why_it_stopped() {
-        let cases = [
-            (
-                Phase::Starting,
-                Origin::Launched,
-                true,
-                "Wartet auf Freigabe durch macOS …",
-            ),
-            (Phase::Starting, Origin::Launched, false, "Startet …"),
-            (Phase::Running, Origin::Launched, false, "Läuft"),
-            (Phase::Running, Origin::Attached, false, "Angehängt"),
-            (
-                Phase::Paused {
-                    thread: 1,
-                    reason: "function breakpoint".into(),
-                },
-                Origin::Launched,
-                false,
-                "Angehalten: Haltepunkt",
-            ),
-            (
-                Phase::Paused {
-                    thread: 1,
-                    reason: "goto".into(),
-                },
-                Origin::Launched,
-                false,
-                "Angehalten: Sprung",
-            ),
-            (
-                Phase::Paused {
-                    thread: 1,
-                    reason: "signal".into(),
-                },
-                Origin::Launched,
-                false,
-                "Angehalten: signal",
-            ),
-            (
-                Phase::Ended {
-                    code: Some(3),
-                    problem: None,
-                },
-                Origin::Launched,
-                false,
-                "Beendet mit Code 3",
-            ),
-            (
-                Phase::Ended {
-                    code: None,
-                    problem: Some("lldb-dap fehlt.".into()),
-                },
-                Origin::Launched,
-                false,
-                "Beendet: lldb-dap fehlt.",
-            ),
-            (
-                Phase::Ended {
-                    code: None,
-                    problem: None,
-                },
-                Origin::Attached,
-                false,
-                "Beendet",
-            ),
-        ];
-        for (phase, origin, waiting, words) in cases {
-            assert_eq!(phase_words(&session(phase, origin, waiting)), words);
-        }
-        let reasons: Vec<String> = ["step", "exception", "pause", "entry", "data breakpoint"]
-            .into_iter()
-            .map(reason_words)
-            .collect();
-        assert_eq!(reasons, ["Schritt", "Ausnahme", "Pause", "Programmstart", "Haltepunkt"]);
-    }
-
-    #[test]
-    fn a_place_counts_its_line_from_one_and_a_breakpoint_says_how_it_looks() {
-        assert_eq!(place(std::path::Path::new("/p/src/main.rs"), 11), "main.rs:12");
-        assert_eq!(place(std::path::Path::new("/"), 0), "/:1");
-        let looks = [
-            Look::Enabled,
-            Look::Disabled,
-            Look::Log,
-            Look::Conditional,
-            Look::Unverified,
-        ]
-        .map(look_words);
-        assert_eq!(
-            looks,
-            [
-                "Haltepunkt",
-                "Haltepunkt, ausgeschaltet",
-                "Logpunkt",
-                "Haltepunkt mit Bedingung",
-                "Haltepunkt, nicht gesetzt"
-            ]
-        );
-    }
-}
+mod tests;

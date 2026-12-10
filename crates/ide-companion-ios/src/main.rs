@@ -3,6 +3,11 @@
 
 #[cfg(target_os = "ios")]
 mod app;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod ask_model;
 #[cfg(target_os = "ios")]
 mod changes;
 #[cfg(target_os = "ios")]

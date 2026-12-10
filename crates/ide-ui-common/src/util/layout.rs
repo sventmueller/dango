@@ -1,6 +1,12 @@
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSLayoutConstraint, NSView};
-use objc2_foundation::NSEdgeInsets;
+use objc2_app_kit::{
+    NSBox, NSBoxType, NSColor, NSFocusRingType, NSLayoutConstraint, NSLayoutConstraintOrientation, NSTextField,
+    NSTitlePosition, NSView,
+};
+use objc2_foundation::{NSEdgeInsets, NSSize};
+
+use crate::ui_size;
 
 /// No room between a view and its container's edges.
 const FLUSH: NSEdgeInsets = NSEdgeInsets {
@@ -87,4 +93,41 @@ pub fn fixed_size(view: &NSView, width: f64, height: f64) -> [Retained<NSLayoutC
     ];
     activate(constraints.clone());
     constraints
+}
+
+/// `field` drawn borderless inside a rounded box `radius` round at the interface size, which takes its place in the
+/// layout: a bezeled field costs some 65 MiB of graphics memory while it shows on macOS 27.
+pub fn framed_field(field: &NSTextField, radius: f64) -> Retained<NSBox> {
+    field.setBezeled(false);
+    field.setDrawsBackground(false);
+    field.setFocusRingType(NSFocusRingType::None);
+    let frame = NSBox::new(field.mtm());
+    frame.setBoxType(NSBoxType::Custom);
+    frame.setTitlePosition(NSTitlePosition::NoTitle);
+    frame.setFillColor(&NSColor::textBackgroundColor());
+    frame.setBorderColor(&NSColor::separatorColor());
+    frame.setBorderWidth(1.0);
+    ui_size::keep(&*frame, ui_size::Aspect::Layout, move |frame| {
+        frame.setCornerRadius(ui_size::scaled(radius));
+        frame.setContentViewMargins(NSSize::new(ui_size::scaled(radius.min(6.0)), ui_size::scaled(2.0)));
+    });
+    // NSBox sizes its content view by autoresizing, so the field is pinned inside it rather than made the content.
+    if let Some(content) = frame.contentView() {
+        content.addSubview(field);
+        pin_edges(field, &content);
+    }
+    for orientation in [
+        NSLayoutConstraintOrientation::Horizontal,
+        NSLayoutConstraintOrientation::Vertical,
+    ] {
+        frame.setContentHuggingPriority_forOrientation(
+            field.contentHuggingPriorityForOrientation(orientation),
+            orientation,
+        );
+        frame.setContentCompressionResistancePriority_forOrientation(
+            field.contentCompressionResistancePriorityForOrientation(orientation),
+            orientation,
+        );
+    }
+    frame
 }

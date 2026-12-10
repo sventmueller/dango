@@ -670,6 +670,7 @@
 "Ablehnen" = "Reddet";
 "Alle {} Zeilen zeigen" = "{} Satırın Tümünü Göster";
 "Andere Antwort …" = "Başka bir yanıt…";
+"Mehrere möglich" = "Birden fazla seçilebilir";
 "Anfrage für {} zurückgezogen" = "{} isteği geri çekildi";
 "Anmeldung nötig" = "Giriş Gerekli";
 "Anmeldung" = "Giriş";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud, Mac'in yanıtını teslim etmiyor: {}";
 "{} arbeiten" = "{} çalışıyor";
 "{} warten" = "{} bekliyor";
+"Beantworten …" = "Yanıtla…";
+"Frage {} von {}" = "Soru {}/{}";
+"Eigene Antwort auf die Frage" = "Soruya kendi yanıtınız";
+"Eigene Antwort auf alle Fragen" = "Tüm sorulara kendi yanıtınız";
+"Mit Begründung ablehnen" = "Gerekçeyle reddet";
+"Wartet auf die Antwort zur Anfrage" = "İsteğin yanıtlanması bekleniyor";

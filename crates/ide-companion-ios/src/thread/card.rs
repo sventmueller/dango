@@ -1,23 +1,29 @@
-//! The card of a request that waits for the user, pinned above the input: what is asked and a button per answer.
+//! The card of a request that waits for the user, pinned above the input: what is asked, a button per answer and
+//! one that cancels it; a question the Mac describes in full gets a button that opens its sheet instead.
 
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use ide_companion::{Choice, Request, RequestKind};
+use ide_companion::{CANCEL_CHOICE, Choice, Request, RequestKind};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_ui_kit::{
-    NSDirectionalEdgeInsets, NSLineBreakMode, UIAction, UIButton, UIButtonConfiguration,
-    UIButtonConfigurationCornerStyle, UIButtonConfigurationSize, UIColor, UIFontDescriptorSymbolicTraits,
+    NSDirectionalEdgeInsets, NSLineBreakMode, NSObjectUIAccessibility, UIAction, UIButton, UIButtonConfiguration,
+    UIButtonConfigurationCornerStyle, UIButtonConfigurationSize, UIButtonType, UIColor, UIFontDescriptorSymbolicTraits,
     UILayoutConstraintAxis, UIStackViewAlignment, UIStackViewDistribution, UIView,
 };
 use splat_i18n::t;
 
-use crate::kit::{Text, label, round, stack, symbol};
+use crate::kit::{Text, hug, label, round, stack, symbol};
 use crate::look::ns;
 
-/// The card of `request`; a tap on a button calls `choose` with its choice's id, `answered` names the choice already
-/// sent, which disables the buttons.
+/// What the card asks for that is no answer of the request: its question's sheet.
+pub(super) const OPEN: &str = "open sheet";
+/// What the card asks for that is no answer of the request: stopping the turn, how an older Mac cancels a question.
+pub(super) const STOP: &str = "stop turn";
+
+/// The card of `request`; a tap on a button calls `choose` with its choice's id, or [`OPEN`] or [`STOP`],
+/// `answered` names the choice already sent, which disables the buttons.
 pub(super) fn card(
     mtm: MainThreadMarker,
     request: &Request,
@@ -29,11 +35,14 @@ pub(super) fn card(
         RequestKind::Question => ("questionmark.bubble.fill", t("Frage")),
         RequestKind::Plan => ("list.bullet.clipboard.fill", t("Plan")),
     };
+    let kind_label = label(mtm, kind, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 1);
+    kind_label.setContentHuggingPriority_forAxis(1.0, UILayoutConstraintAxis::Horizontal);
     let head = stack(
         mtm,
         &[
             &symbol(mtm, name, &UIColor::systemOrangeColor(), Text::Footnote),
-            &label(mtm, kind, &Text::Footnote.font(), &UIColor::secondaryLabelColor(), 1),
+            &kind_label,
+            &close(mtm, request, answered, choose.clone()),
         ],
         UILayoutConstraintAxis::Horizontal,
         6.0,
@@ -66,7 +75,18 @@ pub(super) fn card(
         last = words.into_super();
     }
     column.setCustomSpacing_afterView(10.0, &last);
-    column.addArrangedSubview(&buttons(mtm, request, answered, choose));
+    let answers = if sheet(request) {
+        let open = Choice {
+            id: OPEN.to_owned(),
+            label: t("Beantworten …").to_owned(),
+            allows: true,
+            always: false,
+        };
+        button(mtm, &open, true, answered, choose)
+    } else {
+        buttons(mtm, request, answered, choose)
+    };
+    column.addArrangedSubview(&answers);
     column.setLayoutMarginsRelativeArrangement(true);
     column.setDirectionalLayoutMargins(NSDirectionalEdgeInsets {
         top: 12.0,
@@ -161,5 +181,48 @@ fn button(
     let action = unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), mtm) };
     let button = UIButton::buttonWithConfiguration_primaryAction(&config, Some(&action));
     button.setEnabled(answered.is_none());
+    button.into_super().into_super()
+}
+
+/// Whether `request` is answered in its sheet, which needs a Mac that describes its questions and takes the answers.
+pub(super) fn sheet(request: &Request) -> bool {
+    request.kind == RequestKind::Question && request.takes_text && !request.questions.is_empty()
+}
+
+/// What cancels `request`: refusing a permission or a plan, declining a question, which an older Mac only does by
+/// stopping the turn.
+pub(super) fn cancel_choice(request: &Request) -> &str {
+    match request.kind {
+        RequestKind::Question if request.takes_text => CANCEL_CHOICE,
+        RequestKind::Question => STOP,
+        RequestKind::Permission | RequestKind::Plan => request
+            .choices
+            .iter()
+            .find(|choice| !choice.allows)
+            .map_or(STOP, |choice| choice.id.as_str()),
+    }
+}
+
+/// The round close button at the card's top trailing corner, which cancels the request.
+fn close(
+    mtm: MainThreadMarker,
+    request: &Request,
+    answered: Option<&str>,
+    choose: impl Fn(&str) + 'static,
+) -> Retained<UIView> {
+    let id = cancel_choice(request).to_owned();
+    let block = RcBlock::new(move |_: NonNull<UIAction>| choose(&id));
+    // SAFETY: the action copies the block, which only calls back into the app.
+    let action = unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), mtm) };
+    let button = UIButton::buttonWithType(UIButtonType::Close, mtm);
+    button.addAction_forControlEvents(&action, objc2_ui_kit::UIControlEvents::PrimaryActionTriggered);
+    let what = match request.kind {
+        RequestKind::Question => t("Abbrechen"),
+        RequestKind::Permission => t("Ablehnen"),
+        RequestKind::Plan => t("Plan ablehnen"),
+    };
+    button.setAccessibilityLabel(Some(&ns(what)), mtm);
+    button.setEnabled(answered.is_none());
+    hug(&button);
     button.into_super().into_super()
 }

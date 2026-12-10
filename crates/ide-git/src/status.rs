@@ -1,5 +1,6 @@
 //! `git status --porcelain=v2 -z`: the branch, its upstream, the stash, and every changed, unmerged, untracked or
 //! ignored file.
+#![deny(clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 
@@ -55,7 +56,6 @@ pub struct BranchStatus {
 
 /// One file in the status.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct StatusEntry {
     /// The path relative to the repository's root; for a rename, the new one.
     pub path: PathBuf,
@@ -225,8 +225,9 @@ fn fields(record: &[u8], count: usize) -> Option<(Vec<&[u8]>, &[u8])> {
     let mut rest = record;
     for _ in 0..count {
         let space = rest.iter().position(|&b| b == b' ')?;
-        parts.push(&rest[..space]);
-        rest = &rest[space + 1..];
+        let (part, after) = rest.split_at_checked(space)?;
+        parts.push(part);
+        rest = after.get(1..)?;
     }
     Some((parts, rest))
 }
@@ -265,20 +266,20 @@ fn submodule(field: &[u8]) -> Option<Submodule> {
 
 fn ordinary(record: &[u8]) -> Option<StatusEntry> {
     let (parts, path) = fields(record, 8)?;
-    let (index, worktree) = states(parts[1])?;
+    let (index, worktree) = states(parts.get(1)?)?;
     Some(StatusEntry {
         path: from_bytes(path),
         kind: EntryKind::Ordinary,
         index,
         worktree,
-        submodule: submodule(parts[2]),
+        submodule: submodule(parts.get(2)?),
     })
 }
 
 fn renamed(record: &[u8], from: &[u8]) -> Option<StatusEntry> {
     let (parts, path) = fields(record, 9)?;
-    let (index, worktree) = states(parts[1])?;
-    let score_field = std::str::from_utf8(parts[8]).ok()?;
+    let (index, worktree) = states(parts.get(1)?)?;
+    let score_field = std::str::from_utf8(parts.get(8)?).ok()?;
     let score = score_field.get(1..)?.parse().ok()?;
     let from = from_bytes(from);
     let kind = match score_field.as_bytes().first()? {
@@ -291,13 +292,13 @@ fn renamed(record: &[u8], from: &[u8]) -> Option<StatusEntry> {
         kind,
         index,
         worktree,
-        submodule: submodule(parts[2]),
+        submodule: submodule(parts.get(2)?),
     })
 }
 
 fn unmerged(record: &[u8]) -> Option<StatusEntry> {
     let (parts, path) = fields(record, 10)?;
-    let conflict = match parts[1] {
+    let conflict = match *parts.get(1)? {
         b"DD" => Conflict::BothDeleted,
         b"AU" => Conflict::AddedByUs,
         b"UD" => Conflict::DeletedByThem,
@@ -312,7 +313,7 @@ fn unmerged(record: &[u8]) -> Option<StatusEntry> {
         kind: EntryKind::Unmerged(conflict),
         index: FileState::Unmerged,
         worktree: FileState::Unmerged,
-        submodule: submodule(parts[2]),
+        submodule: submodule(parts.get(2)?),
     })
 }
 

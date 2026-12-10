@@ -10,7 +10,7 @@ use std::rc::Weak;
 use ide_ui_common::panel::{HeldReload, KeptCells, Nesting, PanelOutline, RowItem, RowItems};
 use ide_ui_common::registry::WorkspacePart;
 use ide_ui_common::style;
-use ide_ui_common::util::{guarded, ns};
+use ide_ui_common::util::guarded;
 use ide_ui_common::{
     workbench::{Panel, Panels},
     workspace_host::Workspace,
@@ -125,7 +125,7 @@ define_class!(
                 let key = self.ivars().tree.borrow().children(item).get(usize::try_from(index).ok()?)?.clone();
                 Some(self.item_for(&key))
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]
@@ -289,6 +289,10 @@ impl FactoryPanel {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the panel builds its parts in `attach`, before anything calls this"
+    )]
     pub(crate) fn ui(&self) -> &PanelUi {
         self.ivars().ui.get().expect("the panel builds its views in `attach`")
     }
@@ -504,3 +508,110 @@ fn empty_state(mtm: MainThreadMarker, panel: &AnyObject) -> Retained<NSStackView
 
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use ide_factory::event::BaseRef;
+    use ide_factory::options::NewOrder;
+    use ide_factory::panel::Panel;
+    use ide_factory::workflow::rules::Rules;
+    use ide_factory::{Factory, Input, InputKind, OrderId, Stage, Stamp};
+
+    use super::*;
+
+    /// A factory with the orders `ids`, each just come in.
+    fn factory(ids: &[&str]) -> Factory {
+        let mut factory = Factory::new(Stage::One, Rules::default());
+        for (n, id) in ids.iter().enumerate() {
+            let wall = 1_700_000_000_000 + u64::try_from(n).unwrap();
+            let _ = factory.handle(Input::new(
+                Stamp::new(wall, wall),
+                InputKind::NewOrder {
+                    id: OrderId((*id).into()),
+                    order: NewOrder {
+                        title: format!("Order {id}"),
+                        goal: "A goal.".into(),
+                        criteria: "- works\n".into(),
+                        ..NewOrder::default()
+                    },
+                    base: BaseRef {
+                        branch: "main".into(),
+                        commit: "c0".into(),
+                    },
+                    dirty: false,
+                },
+            ));
+        }
+        factory
+    }
+
+    fn list(ids: &[&str], drafts: &[(&str, &str)]) -> List {
+        let factory = factory(ids);
+        let drafts: Vec<(String, String)> = drafts.iter().map(|(i, l)| (i.to_string(), l.to_string())).collect();
+        List::with_drafts(&Panel::new(&factory, factory.now()), &drafts)
+    }
+
+    #[test]
+    fn an_empty_list_has_no_rows() {
+        let tree = Tree::of(&List::default());
+        assert!(tree.headings.is_empty() && tree.below.is_empty() && tree.index.is_empty());
+        assert!(tree.children(None).is_empty());
+    }
+
+    #[test]
+    fn drafts_stand_below_their_heading() {
+        let tree = Tree::of(&list(&[], &[("d1", "One"), ("d2", "Two")]));
+        assert_eq!(tree.headings, [Key::Drafts]);
+        assert_eq!(
+            tree.below[&Key::Drafts],
+            [Key::Draft("d1".into()), Key::Draft("d2".into())]
+        );
+    }
+
+    #[test]
+    fn every_order_stands_below_the_heading_of_its_station() {
+        let list = list(&["o1", "o2"], &[("d1", "One")]);
+        let tree = Tree::of(&list);
+        assert_eq!(tree.headings.first(), Some(&Key::Drafts));
+        let mut heading = None;
+        let mut orders = 0;
+        for line in list.lines() {
+            match line {
+                Line::Station(..) | Line::Drafts(_) => heading = Some(line.key()),
+                Line::Order(_) | Line::Draft(..) => {
+                    let heading = heading.as_ref().expect("a line stands below a heading");
+                    assert!(tree.below[heading].contains(&line.key()), "{:?}", line.key());
+                    orders += usize::from(matches!(line, Line::Order(_)));
+                }
+            }
+        }
+        assert_eq!(orders, 2);
+        let below: usize = tree.below.values().map(Vec::len).sum();
+        assert_eq!(below, 3, "two orders and one draft");
+    }
+
+    #[test]
+    fn headings_keep_the_lists_order_and_only_headings_count() {
+        let list = list(&["o1", "o2"], &[("d1", "One")]);
+        let tree = Tree::of(&list);
+        let expected: Vec<Key> = list
+            .lines()
+            .iter()
+            .filter(|l| matches!(l, Line::Station(..) | Line::Drafts(_)))
+            .map(Line::key)
+            .collect();
+        assert_eq!(tree.headings, expected);
+        assert_eq!(tree.children(None), expected.as_slice());
+    }
+
+    #[test]
+    fn each_row_knows_its_place_in_the_list() {
+        let list = list(&["o1", "o2"], &[("d1", "One")]);
+        let tree = Tree::of(&list);
+        assert_eq!(tree.index.len(), list.lines().len());
+        for (at, line) in list.lines().iter().enumerate() {
+            assert_eq!(tree.index[&line.key()], at);
+        }
+        assert!(tree.index.contains_key(&Key::Order(OrderId("o2".into()))));
+    }
+}

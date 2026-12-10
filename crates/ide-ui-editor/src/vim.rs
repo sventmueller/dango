@@ -634,7 +634,7 @@ fn ascii_key(c: char) -> char {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, ascii_key, key_of};
+    use super::{Mode, Note, ascii_key, key_of, mode_name, say};
 
     #[test]
     fn the_vim_mode_shadows_only_go_to_line_among_the_apps_shortcuts() {
@@ -678,6 +678,56 @@ mod tests {
         assert_eq!(key_of('о', Mode::Prompt, false), 'о');
         assert_eq!(key_of('ח', Mode::Prompt, false), 'ח');
         assert_eq!(key_of('ξ', Mode::Insert, false), 'ξ');
+    }
+
+    #[test]
+    fn visual_line_maps_like_visual_and_replace_takes_the_character_as_typed() {
+        assert_eq!(key_of('о', Mode::VisualLine, false), 'j');
+        assert_eq!(key_of('о', Mode::Replace, false), 'о');
+    }
+
+    #[test]
+    fn a_character_of_no_known_layout_and_capitals_of_one_map_as_expected() {
+        assert_eq!(ascii_key('ü'), 'ü');
+        assert_eq!(ascii_key('€'), '€');
+        assert_eq!(ascii_key('Ξ'), 'J');
+        assert_eq!(ascii_key('Й'), 'Q');
+        assert_eq!(ascii_key('ς'), 'w');
+    }
+
+    #[test]
+    fn every_mode_but_the_prompt_has_a_name_of_its_own() {
+        let modes = [
+            Mode::Normal,
+            Mode::Insert,
+            Mode::Replace,
+            Mode::Visual,
+            Mode::VisualLine,
+            Mode::VisualBlock,
+        ];
+        let names: std::collections::HashSet<_> = modes.into_iter().map(mode_name).collect();
+        assert_eq!(names.len(), modes.len());
+        assert!(!names.contains(""));
+        assert_eq!(mode_name(Mode::Prompt), "");
+    }
+
+    #[test]
+    fn vims_notes_keep_their_error_numbers_and_name_what_failed() {
+        assert_eq!(
+            say(&Note::PatternNotFound("fo+".into())),
+            "E486: Muster nicht gefunden: fo+"
+        );
+        assert!(say(&Note::NoPreviousPattern).starts_with("E35:"));
+        assert!(say(&Note::NoWordUnderCursor).starts_with("E348:"));
+        assert!(say(&Note::MarkNotSet).starts_with("E20:"));
+        assert!(say(&Note::ReadOnly).starts_with("E21:"));
+        assert!(say(&Note::NoPreviousMacro).starts_with("E748:"));
+        assert!(say(&Note::UnsupportedRegister).starts_with("E354:"));
+        assert_eq!(say(&Note::InvalidDigraph('a', '*')), "Unbekannter Digraph: a*");
+        assert_eq!(
+            say(&Note::UnsupportedCommand(":wq".into())),
+            "Befehl nicht unterstützt: :wq"
+        );
     }
 }
 

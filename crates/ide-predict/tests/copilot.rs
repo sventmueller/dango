@@ -1,7 +1,11 @@
 //! Copilot against a stand-in for its language server: sign-in, document sync, completions, next edits, feedback
 //! and cancelling.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};

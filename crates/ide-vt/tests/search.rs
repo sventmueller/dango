@@ -7,6 +7,7 @@
 //! - `runtime_cache_error`: tests Alacritty's lazy DFA giving up on a full cache; `regex` has no such failure.
 //! - `newline_breaking_semantic`: word selection, not search; ported to `tests/selection.rs`.
 //! - `fullwidth_semantic`: needs configurable word separators; ours are fixed and contain no wide character.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_vt::search::{Options, compile, find_all};
 use ide_vt::{Size, Terminal};

@@ -34,7 +34,7 @@ const KNOB: CGFloat = 36.0;
 /// How far the send button takes touches beyond the circle it draws, so a finger gets 44 pt.
 const REACH: CGFloat = 4.0;
 const RADIUS: CGFloat = (KNOB + 2.0 * PAD) / 2.0;
-const HAIRLINE: CGFloat = 0.5;
+const HAIRLINE: CGFloat = 1.0;
 /// The side of the remove badge on a thumbnail.
 const BADGE: CGFloat = 20.0;
 
@@ -472,10 +472,10 @@ fn text_view(
     (text, placeholder)
 }
 
-/// The rounded field: a hairline in the separator's colour around a fill that holds the text view and the buttons.
+/// The rounded field: a line in the opaque separator's colour around a fill that holds the text view and the buttons.
 fn field(mtm: MainThreadMarker) -> (Retained<UIView>, Retained<UIView>) {
     let field = UIView::new(mtm);
-    field.setBackgroundColor(Some(&UIColor::separatorColor()));
+    field.setBackgroundColor(Some(&UIColor::opaqueSeparatorColor()));
     round(&field, RADIUS + HAIRLINE);
     let fill = UIView::new(mtm);
     fill.setBackgroundColor(Some(&UIColor::tertiarySystemBackgroundColor()));

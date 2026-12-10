@@ -1,5 +1,6 @@
 //! A session's pane builds its find bar, notice and input field only once they are needed. AppKit makes views on the
 //! main thread alone, which the test harness never runs a test on, so this test has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::rc::Rc;
 use std::sync::Arc;

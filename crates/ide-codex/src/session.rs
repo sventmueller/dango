@@ -23,7 +23,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentError, AgentSession, Core, SessionState, Writer};
+use ide_agent_core::{AgentError, AgentSession, Core, Writer};
 use ide_core::LockIgnoringPoison;
 use ide_process::{ProcessId, Supervisor};
 use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
@@ -82,14 +82,7 @@ struct State {
     goal: Option<crate::manage::Goal>,
 }
 
-impl SessionState for State {
-    fn thread(&self) -> &Arc<Thread> {
-        &self.thread
-    }
-    fn thread_mut(&mut self) -> &mut Arc<Thread> {
-        &mut self.thread
-    }
-}
+ide_agent_core::session_state!(State);
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -444,20 +437,7 @@ impl Session {
         Ok(Session { shared })
     }
 
-    /// The thread as it is now.
-    pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.core.state().thread)
-    }
-
-    /// Reads the thread without copying it.
-    pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
-        self.shared.core.with_thread(read)
-    }
-
-    /// What the server, the account and the thread offer.
-    pub fn capabilities(&self) -> Capabilities {
-        self.shared.core.state().caps.clone()
-    }
+    ide_agent_core::core_facade!(shared.core, caps: Capabilities);
 
     /// Codex's id for the thread, once it opened it; resuming names it.
     pub fn session_id(&self) -> Option<String> {

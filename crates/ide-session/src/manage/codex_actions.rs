@@ -229,7 +229,7 @@ mod tests {
             tab: Rc::downgrade(&tab),
             thread_id: ThreadId::new(),
             cwd: PathBuf::from("/p"),
-            forget: |_, _| unreachable!("nothing ended"),
+            forget: |_, _| panic!("nothing ended"),
         };
         CodexActions::new(None, place)
     }

@@ -5,7 +5,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -112,8 +112,8 @@ impl Terminals {
     }
 
     /// Keeps view `view`, which shows in tab `tab` with `banner` above it and starts in `folder`.
-    pub(super) fn add(&self, view: u64, tab: TabId, banner: &DevServerBanner, folder: PathBuf) {
-        let branch = ide_ui_terminal::git::branch(&folder);
+    pub(super) fn add(&self, view: u64, tab: TabId, banner: &DevServerBanner, folder: PathBuf, back: Back) {
+        read_branch(back, view, folder.clone());
         let mut shells = self.shells.borrow_mut();
         shells.retain(|id, _| ide_ui_terminal::find(*id).is_some());
         shells.insert(
@@ -123,7 +123,7 @@ impl Terminals {
                 passing: false,
                 banner: Weak::from(banner),
                 folder,
-                branch,
+                branch: None,
                 running: None,
                 previous: None,
                 previous_exit: None,
@@ -228,17 +228,29 @@ impl Terminals {
     }
 
     /// The shell of `view` works in `folder` now.
-    pub(super) fn moved(&self, view: u64, folder: PathBuf) {
+    pub(super) fn moved(&self, view: u64, folder: PathBuf, back: Back) {
         if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
-            shell.branch = ide_ui_terminal::git::branch(&folder);
-            shell.folder = folder;
+            if shell.folder != folder {
+                shell.branch = None;
+            }
+            shell.folder = folder.clone();
+            read_branch(back, view, folder);
         }
     }
 
     /// The shell of `view` prompts again, perhaps on another branch.
-    pub(super) fn prompted(&self, view: u64) {
-        if let Some(shell) = self.shells.borrow_mut().get_mut(&view) {
-            shell.branch = ide_ui_terminal::git::branch(&shell.folder);
+    pub(super) fn prompted(&self, view: u64, back: Back) {
+        if let Some(shell) = self.shells.borrow().get(&view) {
+            read_branch(back, view, shell.folder.clone());
+        }
+    }
+
+    /// The branch of `folder` came for the shell of `view`, which takes it while it still works there.
+    fn branch_read(&self, view: u64, folder: &Path, branch: Option<String>) {
+        if let Some(shell) = self.shells.borrow_mut().get_mut(&view)
+            && shell.folder == folder
+        {
+            shell.branch = branch;
         }
     }
 
@@ -367,3 +379,11 @@ impl Terminals {
 mod selftest_probe;
 #[cfg(feature = "selftest")]
 pub(crate) use selftest_probe::*;
+
+/// Reads the branch of `folder` for the shell of `view` off the main thread, for what the suggestions weigh.
+fn read_branch(back: Back, view: u64, folder: PathBuf) {
+    let asked = folder.clone();
+    ide_ui_terminal::git::branch_soon(&folder, move |branch| {
+        back.with(|cx| cx.terminals().branch_read(view, &asked, branch));
+    });
+}

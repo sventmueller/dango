@@ -17,7 +17,8 @@ ide-core.workspace = true
 ide-factory.workspace = true
 ide-git.workspace = true
 ide-process.workspace = true
-ide-ui-agent.workspace = true
+# ide-ui-factory turns on ide-session/own-agent through ide-leitstand, so ide-ui-agent must match it.
+ide-ui-agent = { workspace = true, features = ["own-agent"] }
 ide-ui-common.workspace = true
 ide-ui-factory.workspace = true
 ide-ui-git.workspace = true

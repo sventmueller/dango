@@ -4,6 +4,7 @@
 //! of a known type whose fields do not fit becomes `Message::Malformed`, both with the raw JSON; the CLI adds types
 //! and fields over time and readers are to ignore what they do not know, while a known frame that does not fit is
 //! worth a diagnostic.
+#![deny(clippy::indexing_slicing)]
 
 mod system;
 

@@ -20,6 +20,7 @@ pub mod diff;
 pub mod error;
 pub mod event;
 pub mod lines;
+pub mod mapping;
 pub mod reply;
 pub mod session;
 #[cfg(any(test, feature = "testing"))]

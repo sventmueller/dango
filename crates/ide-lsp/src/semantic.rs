@@ -21,7 +21,6 @@ pub(crate) struct Legend {
 
 /// One token: a stretch of one line, with columns in UTF-16 code units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Token {
     pub line: u32,
     /// Its first column.

@@ -7,8 +7,8 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSAutoresizingMaskOptions, NSButton, NSButtonType, NSCellImagePosition, NSColor, NSControlSize,
-    NSControlStateValueOff, NSControlStateValueOn, NSImageSymbolConfiguration, NSLayoutAttribute,
+    NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSButton, NSButtonType, NSCellImagePosition, NSColor,
+    NSControlSize, NSControlStateValueOff, NSControlStateValueOn, NSImageSymbolConfiguration, NSLayoutAttribute,
     NSLayoutConstraintOrientation, NSScrollView, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::NSEdgeInsets;
@@ -67,8 +67,7 @@ impl Views {
         field_row.setOrientation(NSUserInterfaceLayoutOrientation::Horizontal);
         ui_size::follow_spacing(&field_row, space::XXS);
         field_row.addArrangedSubview(&replace_toggle);
-        field_row.addArrangedSubview(&field);
-        field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
+        field_row.addArrangedSubview(&framed(&field));
         let (replace_row, replace, replace_all) = replace_row(mtm, panel);
         let (disclosure_row, disclosure) = disclosure(mtm, panel);
         let include = glob_field(
@@ -83,7 +82,7 @@ impl Views {
             t("Ausschließen, z. B. tests, *.md"),
             t("Dateien ausschließen"),
         );
-        let globs = glob_fields(mtm, &include, &exclude);
+        let globs = glob_fields(mtm, &framed(&include), &framed(&exclude));
         let status = NSTextField::wrappingLabelWithString(&ns(""), mtm);
         ui_size::set_system_font(&status, SMALL_FONT);
         status.setTextColor(Some(&NSColor::secondaryLabelColor()));
@@ -238,6 +237,12 @@ fn small_field(field: &NSTextField) {
     ui_size::set_system_font(field, SMALL_FONT);
 }
 
+/// `field` in its rounded box, giving the room the field leaves to it.
+fn framed(field: &NSTextField) -> Retained<NSBox> {
+    field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
+    ide_ui_common::util::framed_field(field, 5.0)
+}
+
 /// Keeps `view` `base` wide at the interface size.
 fn follow_width(view: &NSView, base: f64) {
     let width = view.widthAnchor().constraintEqualToConstant(base);
@@ -315,7 +320,6 @@ fn replace_row(
     small_field(&field);
     // SAFETY: The field holds its delegate weakly; the window controller keeps the panel alive while the field shows.
     unsafe { field.setDelegate(Some(ProtocolObject::from_ref(panel))) };
-    field.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     let all = ui_size::symbol_button(
         mtm,
         "arrow.2.squarepath",
@@ -333,7 +337,7 @@ fn replace_row(
     let indent = NSView::new(mtm);
     follow_width(&indent, CHEVRON_WIDTH);
     row.addArrangedSubview(&indent);
-    row.addArrangedSubview(&field);
+    row.addArrangedSubview(&framed(&field));
     row.addArrangedSubview(&all);
     row.setHidden(true);
     (row, field, all)
@@ -385,7 +389,7 @@ fn size_chevron(button: &NSButton) {
 }
 
 /// The include and exclude fields, beginning where the fields above do; hidden until the disclosure opens them.
-fn glob_fields(mtm: MainThreadMarker, include: &NSTextField, exclude: &NSTextField) -> Retained<NSView> {
+fn glob_fields(mtm: MainThreadMarker, include: &NSView, exclude: &NSView) -> Retained<NSView> {
     let globs = NSView::new(mtm);
     for field in [include, exclude] {
         globs.addSubview(field);

@@ -1,7 +1,7 @@
 //! Build tasks in the language of the project: the app bundle, its signature, the selftest and the release with its
 //! disk image, update feed and Homebrew Cask. The Makefile names the entry points.
 
-// Only `compare` and `displays` reach into macOS through FFI; they allow unsafe code module by module.
+// Only `compare`, `displays` and `packing` reach into macOS through FFI; they allow unsafe code module by module.
 #![deny(unsafe_code)]
 
 mod affected;
@@ -25,6 +25,11 @@ mod icloud;
 mod icon;
 mod integration;
 mod licenses;
+#[expect(
+    unsafe_code,
+    reason = "Apple's Compression framework, which packs the renderer's scripts"
+)]
+mod packing;
 mod perf;
 mod release;
 mod remote_testbed;
@@ -35,6 +40,7 @@ mod selftest;
 mod shape;
 mod shared;
 mod shell;
+mod size;
 mod source;
 mod structure;
 mod sweep;
@@ -79,6 +85,12 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    than 20 % worse than its baseline, report only for one without a baseline or when
                                    the baseline is of another Mac model (sysctl hw.model)
   perf-accept                      take the measurements in target/perf/ as perf/baseline.json for this Mac model
+  size [--app <bundle>] [--dsyms <folder>]
+                                   measure the distribution bundle (target/distribution) and the code of each crate
+                                   from its dSYMs' relocation maps (target/universal, or a release's dSYM folder) into
+                                   target/size/size.json and compare it with perf/size.json: fail for a part of the
+                                   bundle more than 3 % or a crate more than 100 KB larger; the release runs it
+  size-accept                      take target/size/size.json as perf/size.json
   integration [--list] [--paid] [--only <group>[,<group>…]]
                                    the checks against real servers, CLIs and services with this Mac's sign-ins;
                                    --list only says what would run and why the rest is skipped; the groups that use
@@ -90,13 +102,13 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    stapled, into dist/; the version unchanged
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
-  companion [--check] [--demo] [--device] [--screenshot] [--show] [--open <workspace>[/<session>]]
+  companion [--check] [--demo] [--device] [--testflight] [--screenshot] [--show] [--open <workspace>[/<session>]]
                                    build the iPhone companion app for the simulator into target/companion/, install
                                    and start it on a booted iPhone simulator (booting one if none is); --screenshot
                                    saves its screen to target/companion/screen.png, --show opens the Simulator window,
                                    --open starts on a workspace's sessions or on one session; --check only runs
                                    clippy on it for the simulator, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
-                                   paired iPhone
+                                   paired iPhone, --testflight signs it for the App Store and uploads it to TestFlight
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the
                                    app relies on without a sign-in; --signed-in adds a short turn with haiku (R7)
   fuzz [<target>…|properties]      run the crates' fuzz targets (all if none) for FUZZ_SECONDS each, 60 by default, with
@@ -218,6 +230,11 @@ fn task(args: &[String]) -> Result<(), String> {
             flags(rest, [])?;
             perf::accept()
         }
+        "size" => size::size(rest),
+        "size-accept" => {
+            flags(rest, [])?;
+            size::accept()
+        }
         "integration" => integration::integration(rest),
         "companion" => companion::companion(rest),
         "claude-latest" => claude_latest::claude_latest(rest),
@@ -312,6 +329,7 @@ pub(crate) fn scenarios(args: &[String]) -> Result<Vec<String>, String> {
     }
 }
 
+#[expect(clippy::expect_used, reason = "xtask is a member one level below the workspace root")]
 pub(crate) fn root() -> PathBuf {
     // `cargo run` sets the variable for the run as well; the compiled-in path is wrong for a binary built in another
     // checkout whose target folder was copied here.
@@ -392,6 +410,10 @@ pub(crate) mod files {
 
     pub(crate) fn write(path: impl AsRef<Path>, content: impl AsRef<[u8]>) -> Result<(), String> {
         at(path.as_ref(), fs::write(path.as_ref(), content))
+    }
+
+    pub(crate) fn read(path: impl AsRef<Path>) -> Result<Vec<u8>, String> {
+        at(path.as_ref(), fs::read(path.as_ref()))
     }
 
     pub(crate) fn read_to_string(path: impl AsRef<Path>) -> Result<String, String> {

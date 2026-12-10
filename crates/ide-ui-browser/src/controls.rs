@@ -7,8 +7,8 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{
     NSAccessibility, NSButton, NSControlSize, NSLayoutAttribute, NSLayoutConstraintOrientation, NSLineBreakMode,
-    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSTextFieldBezelStyle,
-    NSUserInterfaceLayoutOrientation, NSWritingDirection,
+    NSProgressIndicator, NSProgressIndicatorStyle, NSStackView, NSTextField, NSUserInterfaceLayoutOrientation,
+    NSWritingDirection,
 };
 use objc2_foundation::NSEdgeInsets;
 use splat_i18n::t;
@@ -52,6 +52,7 @@ impl Controls {
             sel!(ideBrowserOpenExternally:),
         );
         let field = address_field(mtm, target);
+        let frame = ide_ui_common::util::framed_field(&field, 6.0);
         let spinner = NSProgressIndicator::new(mtm);
         spinner.setStyle(NSProgressIndicatorStyle::Spinning);
         spinner.setControlSize(NSControlSize::Small);
@@ -72,7 +73,7 @@ impl Controls {
             &*back as &objc2_app_kit::NSView,
             &forward,
             &reload,
-            &field,
+            &frame,
             &spinner,
             &login,
             &external,
@@ -80,7 +81,7 @@ impl Controls {
             row.addArrangedSubview(view);
         }
         row.setCustomSpacing_afterView(ide_ui_common::style::space::M, &reload);
-        row.setCustomSpacing_afterView(ide_ui_common::style::space::S, &field);
+        row.setCustomSpacing_afterView(ide_ui_common::style::space::S, &frame);
         row.setCustomSpacing_afterView(ide_ui_common::style::space::S, &spinner);
         Controls {
             row,
@@ -118,7 +119,6 @@ impl Controls {
 fn address_field(mtm: MainThreadMarker, target: &BrowserView) -> Retained<NSTextField> {
     let field = NSTextField::textFieldWithString(&ns(""), mtm);
     field.setPlaceholderString(Some(&ns(t("Suchen oder Adresse eingeben"))));
-    field.setBezelStyle(NSTextFieldBezelStyle::RoundedBezel);
     field.setUsesSingleLineMode(true);
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
     field.setBaseWritingDirection(NSWritingDirection::LeftToRight);

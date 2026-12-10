@@ -1,9 +1,20 @@
 ## iPhone
-- Un fil ouvert affiche la réponse de l’agent au fur et à mesure qu’elle s’écrit, au lieu de seulement après l’avoir quitté et rouvert.
-- Les commandes du téléphone arrivent plus vite sur le Mac, et plusieurs envoyées en même temps sont toutes exécutées.
-- Le téléphone indique les espaces de travail où des agents travaillent ou attendent, et affiche les ordres de travail terminés comme terminés.
-- Le téléphone ne propose que les agents activés dans les réglages et indique pourquoi le Mac n’ouvre pas un nouveau fil.
-- Un espace de travail affiche aussitôt ses lignes ajoutées et supprimées avec son dossier et sa branche, et ±0 quand rien n’a changé.
+- Une question d’un agent s’ouvre dans une feuille avec ses options et leurs descriptions : choisissez-en une ou plusieurs, saisissez votre propre réponse ou annulez la question avec le X de sa carte.
+- Tant qu’une question, une autorisation ou un plan attend, ce que vous saisissez en bas y répond : comme votre propre réponse, comme motif d’un refus ou comme commentaire sur le plan.
+- Les fils s’ouvrent et suivent l’agent plus vite, car le Mac n’envoie plus que ce qui a changé, et le Mac répond au téléphone sans délai tant qu’il est à proximité.
+- La deuxième ligne d’un espace de travail, d’un fil ou d’une tâche indique son état en minuscules, et le champ pour écrire à l’agent a une bordure plus nette.
+- Le mode vocal répond plus tôt une fois que vous avez cessé de parler.
 
-## Espaces de travail
-- Le passage d’un espace de travail à l’autre est plus rapide, et le nombre de modifications Git ne touche plus la surbrillance de l’espace sélectionné.
+## Vitesse
+- La saisie dans le champ de l’agent, la fin d’une longue réponse et la recherche d’agents prennent moins de temps, et l’ouverture de fichiers ne bloque plus la fenêtre.
+- Le téléchargement est environ un huitième plus petit.
+
+## Mémoire
+- La Recherche de la barre latérale utilise environ 70 Mo de moins tant qu’elle est affichée.
+- Un onglet de navigateur masqué depuis 30 minutes libère sa mémoire et recharge sa page quand vous l’affichez.
+- Les images dans les terminaux partagent une seule limite au lieu d’une par terminal.
+
+## Fiabilité
+- Les réglages et les autres données sont écrits jusque sur le disque, si bien qu’un plantage ou une coupure de courant ne fait plus perdre la dernière modification.
+- Les programmes laissés en marche par un plantage sont arrêtés au démarrage suivant.
+- Les réglages Agents indiquent le mode d’installation d’un agent réellement utilisé.

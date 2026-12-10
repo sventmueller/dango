@@ -210,6 +210,41 @@ mod tests {
     }
 
     #[test]
+    fn a_root_that_never_left_is_shown_once_more_with_its_entries() {
+        let scratch = Scratch::new("files-root-stays");
+        std::fs::write(scratch.path().join("a.txt"), "").unwrap();
+        let mut tree = Tree::new(scratch.path(), TreeOptions { show_ignored: false }).unwrap();
+        let root = tree.root().to_path_buf();
+        tree.expand(&root).unwrap();
+        let dirs = recheck(&mut tree, root.clone());
+        assert_eq!(dirs.iter().filter(|dir| **dir == root).count(), 1);
+        let listed = listings(&tree, vec![root.clone()]);
+        let names: Vec<_> = listed[0]
+            .1
+            .iter()
+            .flat_map(|e| e.iter())
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(names, ["a.txt"]);
+    }
+
+    #[test]
+    fn a_folder_the_tree_does_not_hold_lists_as_none_and_an_empty_one_as_empty() {
+        let scratch = Scratch::new("files-unread");
+        std::fs::create_dir(scratch.path().join("closed")).unwrap();
+        std::fs::create_dir(scratch.path().join("empty")).unwrap();
+        let mut tree = Tree::new(scratch.path(), TreeOptions { show_ignored: false }).unwrap();
+        let root = tree.root().to_path_buf();
+        tree.expand(&root).unwrap();
+        tree.expand(&root.join("empty")).unwrap();
+        let listed = listings(&tree, vec![root.join("closed"), root.join("empty")]);
+        assert_eq!(listed[0], (root.join("closed"), None));
+        assert_eq!(listed[1].1.as_deref().map(<[Entry]>::len), Some(0));
+        tree.collapse(&root);
+        assert_eq!(listings(&tree, vec![root.join("empty")]), [(root.join("empty"), None)]);
+    }
+
+    #[test]
     fn a_folder_that_cannot_be_read_says_why_once() {
         let scratch = Scratch::new("files-refused");
         std::fs::create_dir(scratch.path().join("locked")).unwrap();

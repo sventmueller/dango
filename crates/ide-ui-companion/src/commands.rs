@@ -11,14 +11,17 @@ use std::time::Duration;
 
 use ide_cloud::{Push, Value};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_FIELD, COMMAND_TYPE, Command, HERE_LIFETIME_MS, HERE_PREFIX, Image,
-    MAX_IMAGES, SEEN_FIELD, from_json,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, ANSWERS_CHOICE, Action, CANCEL_CHOICE, COMMAND_FIELD, COMMAND_TYPE, Command,
+    HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, SEEN_FIELD, TEXT_CHOICE, from_json,
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
 use objc2_app_kit::NSApplication;
+use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString};
 
 use splat_i18n::t;
 
@@ -44,8 +47,6 @@ pub(super) struct Commands {
     here: RefCell<Vec<String>>,
     /// Whether a read of the presence records is under way.
     hinting: Cell<bool>,
-    /// When the presence records were last read, in milliseconds since 1970.
-    hinted: Cell<f64>,
     /// When this Mac last wrote that the app answers, in milliseconds since 1970 (E261).
     alive: Cell<f64>,
     /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
@@ -53,6 +54,14 @@ pub(super) struct Commands {
     launched: Cell<f64>,
     /// Whether the poll runs, so that turning the link on again starts no second one.
     polling: Cell<bool>,
+    /// The poll's round; a round that is no longer the current one ends, as when the iPhone came to the front while
+    /// the poll waited for its slow tick.
+    tick: Cell<u64>,
+    /// Whether a query of the commands is under way, and whether another was asked for meanwhile.
+    reading: Cell<bool>,
+    reread: Cell<bool>,
+    /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
+    activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
 }
 
 /// How often the Mac reads the iPhones' presence records while the app is in front there; unlike a query, such a read
@@ -84,36 +93,92 @@ pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
     super::threads::sweep(link);
     super::answer::sweep(cx);
     if !cx.commands.polling.replace(true) {
-        poll(Back);
+        restart(cx);
     }
 }
 
-fn poll(back: Back) {
-    let alive = back.with(|cx| {
+/// Starts a new round of the poll at once, ending the one that waits.
+fn restart(cx: &State) {
+    let tick = cx.commands.tick.get().wrapping_add(1);
+    cx.commands.tick.set(tick);
+    main_soon(move || poll(Back, tick));
+}
+
+/// A tick of the poll's round `tick`: every [`POLL_OFTEN`] while the iPhone app is in front, else every
+/// [`HINT_IDLE`], each on its own clock, so a read under way delays no tick.
+fn poll(back: Back, tick: u64) {
+    let next = back.with(|cx| {
         let commands = &cx.commands;
+        if commands.tick.get() != tick {
+            return None;
+        }
         if cx.link().is_none() {
             commands.polling.set(false);
-            return false;
+            hold_awake(commands, false);
+            return None;
         }
         super::heartbeat(cx);
         let now = millis_now();
-        let often = now - commands.seen.get() < HERE_LIFETIME_MS;
+        let often = often(commands, now);
+        hold_awake(commands, often);
         if often && now - commands.alive.get() >= ALIVE_EVERY_MS {
             commands.alive.set(now);
             alive(cx, now);
         }
-        let due = if often { QUERY_OFTEN } else { POLL };
-        if now - commands.read.get() >= due.as_secs_f64() * 1000.0 {
+        let (due, every) = if often {
+            (QUERY_OFTEN, POLL_OFTEN)
+        } else {
+            (POLL, HINT_IDLE)
+        };
+        // A tick that comes a little early still counts, so a read every few ticks does not slip by one.
+        let slack = every.as_secs_f64() * 500.0;
+        if now - commands.read.get() + slack >= due.as_secs_f64() * 1000.0 {
             commands.read.set(now);
             read(cx);
-        } else if often || now - commands.hinted.get() >= HINT_IDLE.as_secs_f64() * 1000.0 {
-            commands.hinted.set(now);
+        } else {
             hints(cx);
         }
-        true
+        Some(every)
     });
-    if alive == Some(true) {
-        main_after(POLL_OFTEN, move || poll(back));
+    if let Some(every) = next.flatten() {
+        main_after(every, move || poll(back, tick));
+    }
+}
+
+/// Whether the iPhone app was in front or sent a command lately, at `now`.
+fn often(commands: &Commands, now: f64) -> bool {
+    now - commands.seen.get() < HERE_LIFETIME_MS
+}
+
+/// Notes that the iPhone app was seen at `seen`, and polls often at once when it was not before.
+fn seen(cx: &State, seen: f64) {
+    let commands = &cx.commands;
+    let now = millis_now();
+    let before = often(commands, now);
+    commands.seen.set(commands.seen.get().max(seen));
+    if !before && often(commands, now) && commands.polling.get() {
+        restart(cx);
+    }
+}
+
+/// Holds an activity against App Nap while `awake`, which would stretch the poll's timers to seconds in a Mac app in
+/// the background, and lets it go otherwise.
+fn hold_awake(commands: &Commands, awake: bool) {
+    let mut activity = commands.activity.borrow_mut();
+    match (awake, activity.take()) {
+        (true, None) => {
+            let reason = NSString::from_str("Answering the iPhone");
+            *activity = Some(
+                NSProcessInfo::processInfo()
+                    .beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &reason),
+            );
+        }
+        (true, Some(held)) => *activity = Some(held),
+        (false, Some(held)) => {
+            // SAFETY: the activity came from this process info's `beginActivityWithOptions` and ends only once.
+            unsafe { NSProcessInfo::processInfo().endActivity(&held) };
+        }
+        (false, None) => {}
     }
 }
 
@@ -133,10 +198,15 @@ pub fn pushed(record: &str) {
     }
 }
 
+/// Queries the commands that wait; while a query is under way, one more follows it instead.
 fn read(cx: &State) {
     let Some(link) = cx.link() else {
         return;
     };
+    if cx.commands.reading.replace(true) {
+        cx.commands.reread.set(true);
+        return;
+    }
     latency("query start");
     let back = crate::Back;
     link.cloud
@@ -167,15 +237,27 @@ fn read(cx: &State) {
                     .collect();
                 main_soon(move || {
                     back.with(|cx| {
-                        let known = &cx.commands;
-                        known.seen.set(known.seen.get().max(seen));
-                        *known.here.borrow_mut() = here;
+                        *cx.commands.here.borrow_mut() = here;
+                        read_done(cx);
+                        self::seen(cx, seen);
                         carry_out(cx, commands);
                     });
                 });
             }
-            Err(why) => ide_core::diag::report("reading the iPhone's commands", why),
+            Err(why) => {
+                ide_core::diag::report("reading the iPhone's commands", why);
+                main_soon(move || {
+                    back.with(read_done);
+                });
+            }
         });
+}
+
+fn read_done(cx: &State) {
+    cx.commands.reading.set(false);
+    if cx.commands.reread.replace(false) {
+        read(cx);
+    }
 }
 
 /// Writes that the app on this Mac answers as of `now`, which the iPhone shows and gives up waiting by (E261).
@@ -231,9 +313,8 @@ fn hints(cx: &State) {
             }
             main_soon(move || {
                 back.with(|cx| {
-                    let known = &cx.commands;
-                    known.hinting.set(false);
-                    known.seen.set(known.seen.get().max(seen));
+                    cx.commands.hinting.set(false);
+                    self::seen(cx, seen);
                     carry_out(cx, commands);
                 });
             });
@@ -255,7 +336,7 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
         };
         let fresh = publisher.commands.done.borrow_mut().insert(command.id.clone());
         if fresh {
-            publisher.commands.seen.set(publisher.commands.seen.get().max(now));
+            seen(cx, now);
             latency(&format!(
                 "carry out {} sent {:.0} ms ago",
                 command.id,
@@ -280,13 +361,20 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
     }
 }
 
-/// Appends `what` with the time to the log that measures the way from the iPhone and back.
+/// How large the latency log grows before it starts anew, keeping one older log.
+const LATENCY_LOG_BYTES: u64 = 1024 * 1024;
+
+/// Appends `what` with the time to the log that measures the way from the iPhone and back, on the disk lane; a line
+/// that finds the lane full is dropped.
 pub fn latency(what: &str) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
+    let line = format!("{now} {what}");
     let log = std::env::temp_dir().join(format!("{}-latency.log", ide_core::identity::identity().bundle_id));
-    let _ = ide_core::log_file::append(&log, &format!("{now} {what}"), u64::MAX);
+    let _ = ide_core::lane::DISK.try_run(move || {
+        let _ = ide_core::log_file::append(&log, &line, LATENCY_LOG_BYTES);
+    });
 }
 
 fn delete(cx: &State, record: &str) {
@@ -367,11 +455,21 @@ fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachmen
             }
             answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
-        Action::Answer { session, entry, choice } => {
-            let replied = find_tab(cx, prefix, session)
-                .map(|(_, tab)| tab)
-                .zip(reply_of(choice))
-                .is_some_and(|(tab, reply)| ide_ui_agent::answer_request(&tab, *entry, reply));
+        Action::Answer {
+            session,
+            entry,
+            choice,
+            text,
+            answers,
+        } => {
+            let replied = find_tab(cx, prefix, session).is_some_and(|(_, tab)| match choice.as_str() {
+                TEXT_CHOICE => text
+                    .as_deref()
+                    .is_some_and(|text| ide_ui_agent::answer_request_text(&tab, *entry, text)),
+                ANSWERS_CHOICE => ide_ui_agent::answer_questions(&tab, *entry, answers),
+                CANCEL_CHOICE => ide_ui_agent::cancel_question(&tab, *entry),
+                other => reply_of(other).is_some_and(|reply| ide_ui_agent::answer_request(&tab, *entry, reply)),
+            });
             answer.done(
                 replied
                     .then_some(())

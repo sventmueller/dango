@@ -1,6 +1,30 @@
 use objc2_foundation::NSEdgeInsets;
 
-use super::{column_insets, number_width};
+use super::{Row, column_insets, lines_of, number_width};
+
+fn row(line: usize) -> Row {
+    Row {
+        line,
+        y: 0.0,
+        height: 0.0,
+    }
+}
+
+#[test]
+fn the_lines_of_rows_run_from_the_first_rows_line_to_the_last_ones() {
+    let first = [row(3), row(4)];
+    let second = [row(9)];
+    let empty: [Row; 0] = [];
+    assert_eq!(lines_of(&[&first[..], &empty[..], &second[..]]), 2..9);
+    assert_eq!(lines_of(&[&second[..], &first[..]]), 2..9, "whichever comes first");
+}
+
+#[test]
+fn no_rows_hold_no_lines() {
+    let empty: [Row; 0] = [];
+    assert_eq!(lines_of(&[]), 0..0);
+    assert_eq!(lines_of(&[&empty[..]]), 0..0);
+}
 
 #[test]
 fn a_number_is_as_wide_as_its_digits() {

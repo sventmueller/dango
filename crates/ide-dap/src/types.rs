@@ -243,7 +243,6 @@ pub struct Scope {
 
 /// A variable, a field or an element.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Variable {
     pub name: String,
     /// Its value as the adapter writes it.

@@ -1,5 +1,6 @@
 //! The timing rules of E168 with a set clock: hanging turns, the tool-call and turn limits, retries with a growing
 //! wait, the grace after waking, sleep, budgets before each turn and late usage reports, quotas and the wake lock.
+#![expect(clippy::unreachable, reason = "test support: a failure is the test's report")]
 
 mod support;
 

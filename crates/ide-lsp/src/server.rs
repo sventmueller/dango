@@ -267,8 +267,9 @@ impl Server {
         self.inner().restart();
     }
 
-    /// Opens `uri` with `text` at `version`; opening an open document replaces it.
-    pub fn open(&self, uri: &Uri, language_id: &str, version: i32, text: &str) {
+    /// Opens `uri` with `text` at `version`; opening an open document replaces it. A document's `Text` is kept as a
+    /// copy that shares its pieces, so the server's text costs memory only where edits made the two differ.
+    pub fn open(&self, uri: &Uri, language_id: &str, version: i32, text: impl Into<ide_document::Text>) {
         let uri = uri::normalize(uri);
         let mut state = self.inner().lock();
         let replaced = state.documents.remove(&uri);
@@ -280,7 +281,7 @@ impl Server {
             Doc {
                 language: language_id.to_string(),
                 version,
-                text: Text::new(text),
+                text: Text::from(text.into()),
                 sync: Told::NeedsOpen,
                 tokens: None,
                 pulled: None,

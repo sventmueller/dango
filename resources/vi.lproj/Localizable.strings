@@ -670,6 +670,7 @@
 "Ablehnen" = "Từ chối";
 "Alle {} Zeilen zeigen" = "Hiển thị tất cả {} dòng";
 "Andere Antwort …" = "Câu trả lời khác…";
+"Mehrere möglich" = "Có thể chọn nhiều";
 "Anfrage für {} zurückgezogen" = "Đã rút lại yêu cầu cho {}";
 "Anmeldung nötig" = "Cần đăng nhập";
 "Anmeldung" = "Đăng nhập";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud không chuyển câu trả lời của Mac: {}";
 "{} arbeiten" = "{} đang làm việc";
 "{} warten" = "{} đang chờ";
+"Beantworten …" = "Trả lời…";
+"Frage {} von {}" = "Câu hỏi {}/{}";
+"Eigene Antwort auf die Frage" = "Câu trả lời của bạn cho câu hỏi";
+"Eigene Antwort auf alle Fragen" = "Câu trả lời của bạn cho tất cả câu hỏi";
+"Mit Begründung ablehnen" = "Từ chối kèm lý do";
+"Wartet auf die Antwort zur Anfrage" = "Đang chờ trả lời yêu cầu";

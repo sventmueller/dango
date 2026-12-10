@@ -8,6 +8,11 @@
 //! runs them with `IDE_LIVE_ORDERS=1` (`make test-integration ARGS="--only factory"`).
 
 #![cfg(feature = "orders")]
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;

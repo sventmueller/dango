@@ -60,7 +60,8 @@ define_class!(
 
 impl TabShell {
     fn fresh_loop(&self) {
-        if self.ivars().stale_loop.replace(false) {
+        if self.ivars().stale_loop.get() {
+            self.ivars().stale_loop.set(false);
             // SAFETY: NSWindow's method, which takes and returns nothing.
             let () = unsafe { msg_send![super(self), recalculateKeyViewLoop] };
         }

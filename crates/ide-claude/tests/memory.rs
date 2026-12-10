@@ -1,5 +1,6 @@
 //! The memory a long Claude session takes when it is shown again from its transcript (E25): while it is read and
 //! once its timeline stands.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::fmt::Write as _;

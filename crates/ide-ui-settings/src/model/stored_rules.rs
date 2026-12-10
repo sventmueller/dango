@@ -22,4 +22,11 @@ mod tests {
         let folders = ["/b", "/a", "/b", "/c", "/a"].map(PathBuf::from);
         assert_eq!(once_each(folders), ["/b", "/a", "/c"].map(PathBuf::from));
     }
+
+    #[test]
+    fn a_trailing_slash_names_the_same_folder_but_case_does_not() {
+        let folders = ["/a", "/a/", "/A"].map(PathBuf::from);
+        assert_eq!(once_each(folders), ["/a", "/A"].map(PathBuf::from));
+        assert!(once_each(Vec::new()).is_empty());
+    }
 }

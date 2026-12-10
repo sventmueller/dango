@@ -205,7 +205,8 @@ pub(crate) const FORMULA_FIELD: [&str; 4] = [
     "LICENSE-mathlive",
 ];
 
-/// Copies the renderer's page and libraries from splat's `resources` into the bundle's `resources`.
+/// Copies the renderer's page and libraries from splat's `resources` into the bundle's `resources`, the large ones
+/// packed as `splat_render::scheme` unpacks them.
 pub(crate) fn copy_render_page(splat: &Path, resources: &Path) -> Result<(), String> {
     files::copy(splat.join(RENDER_PAGE), resources.join(RENDER_PAGE))?;
     let (from, to) = (splat.join("js"), resources.join("js"));
@@ -222,7 +223,7 @@ pub(crate) fn copy_render_page(splat: &Path, resources: &Path) -> Result<(), Str
             files::copy(entry.path(), to.join(&name))?;
         }
     }
-    Ok(())
+    crate::packing::pack_scripts(&to)
 }
 
 /// The program inside a bundle.

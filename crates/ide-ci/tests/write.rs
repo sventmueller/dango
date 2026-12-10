@@ -1,7 +1,11 @@
 //! What the app writes on the user's click (E177), answered from recordings: merge requests and pull requests opened
 //! and found again by their marker, comments on issues, where a branch points, and tokens without write rights.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::sync::Arc;
 

@@ -24,7 +24,6 @@ pub use server::serve;
 /// What the pretend program does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Script {
     /// The file it runs through.
     pub path: PathBuf,

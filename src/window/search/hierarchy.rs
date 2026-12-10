@@ -207,7 +207,7 @@ define_class!(
                 let child = self.with_children(item, |children| children.get(index).copied())??;
                 self.item(child)
             });
-            found.map_or_else(|| ns("").into(), Into::into)
+            found.map_or_else(|| objc2_foundation::NSString::new().into(), Into::into)
         }
 
         #[unsafe(method(outlineView:isItemExpandable:))]

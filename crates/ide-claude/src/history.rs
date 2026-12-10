@@ -24,7 +24,6 @@ const TAIL_BYTES: u64 = 256 * 1024;
 
 /// A session the CLI saved.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct PastSession {
     /// Its id, which resuming names.
     pub id: String,

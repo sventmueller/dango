@@ -186,13 +186,15 @@ impl FromLane {
     }
 }
 
-/// What `f` answers on the main thread, for a worker thread that waits for it.
+/// What `f` answers on the main thread, for a worker thread that waits for it. A panic there, which the panic hook
+/// already reported, unwinds this thread without a second report, so the lane ends the edit as not run instead of
+/// carrying on as if no editor showed the file.
 fn on_main<R: Send>(f: impl FnOnce(MainThreadMarker) -> R + Send) -> R {
     let mut answer = None;
     dispatch2::DispatchQueue::main().exec_sync(|| {
         answer = MainThreadMarker::new().and_then(|mtm| guarded(None, || Some(f(mtm))));
     });
-    answer.expect("the main thread answers unless the code there panicked")
+    answer.unwrap_or_else(|| std::panic::resume_unwind(Box::new("a workspace edit failed on the main thread")))
 }
 
 impl super::apply::Editors for FromLane {

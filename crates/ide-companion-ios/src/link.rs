@@ -9,16 +9,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ide_cloud::{Cloud, Push, Value, record_of_push};
 use ide_companion::{
     ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, FIELD,
-    HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD, THREAD_TYPE, ThreadView,
-    WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, from_json, thread_record, to_json,
+    HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD, THREAD_TYPE, Taken,
+    ThreadCopy, ThreadRead, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, tail_record, thread_record,
+    to_json,
 };
 use ide_product::ICLOUD_CONTAINER;
 use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
 
 /// The notification the screens reload on: a push, or the app coming to the front.
 pub(crate) const CHANGED: &str = "IDECompanionChanged";
-/// A periodic refresh of just the workspace list, independent of silent pushes.
+/// A refresh of just the workspace list: periodic, or a push about a Mac's snapshot.
 pub(crate) const REFRESH_MACS: &str = "IDECompanionRefreshMacs";
+/// A push about a thread record, whose name is the notification's object.
+pub(crate) const THREAD_PUSHED: &str = "IDECompanionThreadPushed";
 const PINGS: &str = "pings";
 const MACS: &str = "macs";
 const THREADS: &str = "threads";
@@ -70,6 +73,25 @@ pub(crate) fn announce() {
 
 pub(crate) fn refresh_macs() {
     post(REFRESH_MACS);
+}
+
+/// Tells the screens what push `user_info` is about, so each reads only what changed: a Mac's snapshot reloads the
+/// list, a thread record its screen; the notices and pings have their own ways, and a push of no record reloads all.
+pub(crate) fn pushed(user_info: &NSDictionary) {
+    match record_of_push(user_info) {
+        Some(record) if record.starts_with("mac-") => refresh_macs(),
+        Some(record) if record.starts_with("thread-") || record.starts_with("tail-") => {
+            let record = NSString::from_str(&record);
+            // SAFETY: posting a named notification with a string object and without user info has no further
+            // requirements.
+            unsafe {
+                NSNotificationCenter::defaultCenter()
+                    .postNotificationName_object(&NSString::from_str(THREAD_PUSHED), Some(&record));
+            }
+        }
+        Some(_) => {}
+        None => announce(),
+    }
 }
 
 fn post(name: &str) {
@@ -202,20 +224,52 @@ fn stored_after_all(id: String, why: String, done: impl FnOnce(Result<String, St
     });
 }
 
-/// Reads the thread of session `session`; `done` gets `None` when it is missing or could not be read.
+/// Reads the thread of session `session` whole; `done` gets `None` when it is missing or could not be read.
 pub(crate) fn thread(cloud: &Cloud, session: &str, done: impl FnOnce(Option<ThreadView>) + Send + 'static) {
-    cloud.fetch(&thread_record(session), &[THREAD_FIELD], move |found| {
-        let view = match found {
-            Ok(Some(fields)) => fields.into_iter().find_map(|(_, value)| match value {
-                Value::Text(text) => from_json(&text),
-                Value::Number(_) | Value::Asset(_) => None,
-            }),
-            Ok(None) => None,
+    thread_read(cloud, session, true, move |read| {
+        done(match read.map(|read| ThreadCopy::default().take(&read)) {
+            Some(Taken::Changed(view)) => Some(*view),
+            _ => None,
+        });
+    });
+}
+
+/// Reads the tail record of session `session`'s thread, and the thread record too when `whole`, in one request; `done`
+/// gets `None` when they could not be read.
+pub(crate) fn thread_read(
+    cloud: &Cloud,
+    session: &str,
+    whole: bool,
+    done: impl FnOnce(Option<ThreadRead>) + Send + 'static,
+) {
+    let (tail, thread) = (tail_record(session), thread_record(session));
+    let mut names = vec![tail.clone()];
+    if whole {
+        names.push(thread.clone());
+    }
+    cloud.fetch_all(&names, &[THREAD_FIELD], move |found| {
+        let records = match found {
+            Ok(records) => records,
             Err(why) => {
                 eprintln!("companion: thread not read: {why}");
-                None
+                return done(None);
             }
         };
-        done(view);
+        let mut read = ThreadRead {
+            whole,
+            ..ThreadRead::default()
+        };
+        for (name, fields) in records {
+            let text = fields.into_iter().find_map(|(key, value)| match value {
+                Value::Text(text) if key == THREAD_FIELD => Some(text),
+                _ => None,
+            });
+            if name == tail {
+                read.tail = text;
+            } else if name == thread {
+                read.thread = text;
+            }
+        }
+        done(Some(read));
     });
 }

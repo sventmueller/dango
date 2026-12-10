@@ -1,5 +1,6 @@
 //! What the crates' tests and the app's self-tests share, behind the feature `testing`: a folder of its own for each
 //! test that goes away with it, a writer that fails, a wait for a condition, and a thread's CPU time for timing budgets.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::io;
 use std::path::{Path, PathBuf};

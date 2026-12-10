@@ -1,6 +1,7 @@
 //! The framing the Language Server Protocol and the Debug Adapter Protocol share on a process's standard streams: each
 //! message is a header block with its byte length, a blank line, then the JSON. Also the capped line reading that
 //! line-based protocols use.
+#![deny(clippy::indexing_slicing)]
 
 use std::io::{self, BufRead, Read};
 
@@ -51,7 +52,7 @@ pub fn read_line(reader: &mut impl BufRead, line: &mut Vec<u8>, limit: usize) ->
             line.clear();
         }
         if !too_long {
-            line.extend_from_slice(&available[..take]);
+            line.extend_from_slice(available.get(..take).unwrap_or(available));
         }
         reader.consume(take);
         if newline.is_some() {

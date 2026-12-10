@@ -412,3 +412,15 @@ pub fn open_agent(window: Workspace) -> Option<Rc<ide_ui_agent::AgentTab>> {
     }
     ide_ui_agent::open_tab(&window, None)
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_draft_for_an_agent_names_job_run_and_place() {
+        let draft = super::draft("test", "CI", "main @ abc1234");
+        assert!(
+            draft.starts_with("Der CI-Job „test“ von „CI“ (main @ abc1234)"),
+            "{draft}"
+        );
+    }
+}

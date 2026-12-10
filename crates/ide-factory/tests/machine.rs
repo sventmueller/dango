@@ -1,5 +1,6 @@
 //! The state machine of E166 driven through a scripted app: the stations an order passes, the conditions it waits
 //! or pauses in, and that only the factory moves it on.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod support;
 

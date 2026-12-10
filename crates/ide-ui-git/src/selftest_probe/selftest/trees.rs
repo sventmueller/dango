@@ -48,7 +48,6 @@ pub fn tree_rows(controller: &(impl AsWorkspace + ?Sized), tree: &Path) -> Vec<P
 
 /// What a worktree row offers.
 #[derive(Debug, Clone, Copy)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum TreeAction {
     TakeOver,
     OpenThread,

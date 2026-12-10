@@ -670,6 +670,7 @@
 "Ablehnen" = "Recusar";
 "Alle {} Zeilen zeigen" = "Mostrar todas as {} linhas";
 "Andere Antwort …" = "Outra resposta…";
+"Mehrere möglich" = "Várias opções possíveis";
 "Anfrage für {} zurückgezogen" = "Pedido para {} retirado";
 "Anmeldung nötig" = "Início de sessão necessário";
 "Anmeldung" = "Início de sessão";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "O iCloud não entrega a resposta do Mac: {}";
 "{} arbeiten" = "{} a trabalhar";
 "{} warten" = "{} a aguardar";
+"Beantworten …" = "Responder…";
+"Frage {} von {}" = "Pergunta {} de {}";
+"Eigene Antwort auf die Frage" = "A sua própria resposta à pergunta";
+"Eigene Antwort auf alle Fragen" = "A sua própria resposta a todas as perguntas";
+"Mit Begründung ablehnen" = "Recusar com um motivo";
+"Wartet auf die Antwort zur Anfrage" = "A aguardar a resposta ao pedido";

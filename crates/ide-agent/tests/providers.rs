@@ -1,5 +1,6 @@
 //! Every provider against a stub server answering with hand-made recordings of its stream: what is sent, what comes
 //! back, a tool call's round trip, and the failures the loop has to tell apart. No request leaves this Mac.
+#![expect(clippy::panic, reason = "test support: a failure is the test's report")]
 
 use std::time::Duration;
 

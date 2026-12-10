@@ -15,6 +15,6 @@ impl ConsoleTab {
 
     /// Whether the field for expressions shows, for the self-test.
     pub(crate) fn takes_input(&self) -> bool {
-        !self.input.isHidden()
+        !self.input.isHiddenOrHasHiddenAncestor()
     }
 }

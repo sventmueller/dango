@@ -237,6 +237,10 @@ impl ReviewDiff {
         self.ivars().state.borrow().files.iter().all(|f| f.viewed)
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the review builds its table when it is made, before anything calls this"
+    )]
     fn table(&self) -> &NSTableView {
         self.ivars().table.get().expect("`new` builds the table")
     }

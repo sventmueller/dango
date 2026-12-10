@@ -201,9 +201,6 @@ struct Benchmark {
 /// The running benchmark, carried from step to step.
 type Bench = Rc<RefCell<Benchmark>>;
 
-/// How long rendering and laying out a finished answer's card of up to about 100 KB may take; 106 KB took 106 ms when
-/// measured, and about 400 ms while its text was laid out twice.
-const CARD: Duration = Duration::from_millis(200);
 /// The pause between two timed updates, about two frames, as a stream delivers them.
 const SAMPLE_GAP: Duration = Duration::from_millis(30);
 
@@ -283,7 +280,7 @@ fn sample(bench: Bench) {
 }
 
 fn finish_samples(bench: Bench) {
-    let (tab, bytes, _) = current(&bench);
+    let (tab, bytes, first) = current(&bench);
     let (view, mut times, before, slowest) = {
         let mut bench = bench.borrow_mut();
         let data = (
@@ -353,24 +350,17 @@ fn finish_samples(bench: Bench) {
         ..
     }) = thread.entries(&ide_thread::Lane::Main).last().map(|entry| &**entry)
     {
-        let started = ide_core::testing::thread_time();
         let expected = ide_ui_agent::answer_height(view.mtm(), &message.markdown, view.frame().size.width);
-        let built = ide_core::testing::thread_time().saturating_sub(started);
-        super::snappy::record(
-            &format!("agent-perf: a finished card of {} KB", message.markdown.len() / 1024),
-            &[built],
-        );
-        check(
-            "E25: a finished answer's card is rendered and laid out in under 200 ms",
-            built < CARD,
-            format!("{built:?} for {} KB", message.markdown.len() / 1024),
-        );
         let height = view.intrinsicContentSize().height;
         check(
             "streaming keeps the full render's height",
             (height - expected).abs() < 2.0,
             format!("{height} / {expected}, width {}", view.frame().size.width),
         );
+    }
+    // The next case streams on into the same answer after the first of a tab.
+    if !first {
+        finish_answer(&tab, &view);
     }
     let done = {
         let mut bench = bench.borrow_mut();
@@ -383,6 +373,46 @@ fn finish_samples(bench: Bench) {
         }
         finish_benchmark(&bench);
     });
+}
+
+/// Finishes the answer streaming in `tab`, whose text `view` shows: its card takes that text over, in one step within a
+/// frame, instead of rendering and laying out all of it again.
+fn finish_answer(tab: &AgentTab, view: &NSTextView) {
+    let kb = tab
+        .view_snapshot()
+        .entries(&ide_thread::Lane::Main)
+        .last()
+        .map_or(0, |entry| match &entry.kind {
+            ide_thread::EntryKind::AgentMessage(message) => message.markdown.len() / 1024,
+            _ => 0,
+        });
+    let began = Instant::now();
+    tab.probe()
+        .feed(&frame(json!({"type":"content_block_stop", "index":0})));
+    tab.timeline().settle();
+    let took = began.elapsed();
+    super::snappy::record(&format!("agent-perf: finishing an answer of {kb} KB"), &[took]);
+    let kept = tab
+        .timeline()
+        .streaming_text()
+        .is_some_and(|text| std::ptr::eq(&*text, view));
+    check(
+        "a finished answer's card keeps the streamed text",
+        kept,
+        format!("{kb} KB"),
+    );
+    let budget = super::snappy::budget();
+    check(
+        "E25: a finished answer's card is shown within a frame",
+        took < budget,
+        format!("{took:?} for {kb} KB, budget {budget:?}"),
+    );
+    let result = comparison(tab, view);
+    check(
+        "the finished answer matches a full render",
+        result.is_ok(),
+        result.err().unwrap_or_else(|| format!("{kb} KB")),
+    );
 }
 
 /// Records the median and the 95th percentile of the sorted update `times` of a streaming answer of `bytes`.

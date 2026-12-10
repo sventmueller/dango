@@ -1,5 +1,6 @@
 //! The protocol's messages as they cross the wire: requests, responses and events, each a JSON object in a
 //! Content-Length frame (`ide_process::framing`).
+#![deny(clippy::indexing_slicing)]
 
 use serde_json::{Map, Value, json};
 
@@ -125,8 +126,10 @@ impl Message {
                 arguments,
             } => {
                 let mut message = json!({"seq": seq, "type": "request", "command": command});
-                if !arguments.is_null() {
-                    message["arguments"] = arguments.clone();
+                if !arguments.is_null()
+                    && let Some(object) = message.as_object_mut()
+                {
+                    object.insert("arguments".into(), arguments.clone());
                 }
                 message
             }
@@ -140,18 +143,22 @@ impl Message {
             } => {
                 let mut out = json!({"seq": seq, "type": "response", "request_seq": request_seq,
                     "success": success, "command": command});
-                if let Some(text) = message {
-                    out["message"] = json!(text);
-                }
-                if !body.is_null() {
-                    out["body"] = body.clone();
+                if let Some(object) = out.as_object_mut() {
+                    if let Some(text) = message {
+                        object.insert("message".into(), json!(text));
+                    }
+                    if !body.is_null() {
+                        object.insert("body".into(), body.clone());
+                    }
                 }
                 out
             }
             Message::Event { seq, event, body } => {
                 let mut message = json!({"seq": seq, "type": "event", "event": event});
-                if !body.is_null() {
-                    message["body"] = body.clone();
+                if !body.is_null()
+                    && let Some(object) = message.as_object_mut()
+                {
+                    object.insert("body".into(), body.clone());
                 }
                 message
             }

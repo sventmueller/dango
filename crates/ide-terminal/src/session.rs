@@ -58,7 +58,6 @@ pub enum Program {
 
 /// The size of the terminal in cells and of one cell in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Size {
     pub columns: u16,
     pub lines: u16,
@@ -109,7 +108,6 @@ impl Size {
 
 /// How a session starts.
 #[derive(Debug, Clone)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Options {
     /// What runs in it.
     pub program: Program,
@@ -193,7 +191,6 @@ pub enum SelectionKind {
 
 /// Which half of a cell the pointer is in, which decides whether the cell belongs to a selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum CellSide {
     Left,
     Right,
@@ -775,6 +772,18 @@ impl Session {
             Err(_) => loader,
         };
         self.shared.own.lock().terminal.set_graphics_loader(loader);
+    }
+
+    /// Keeps the terminal's images within `budget`, which the app's terminals share (E27, E202).
+    pub fn set_image_budget(&self, budget: &ide_vt::graphics::ImageBudget) {
+        let poller = Arc::clone(&self.poller);
+        let wake: ide_vt::graphics::Waker = Arc::new(move || drop(poller.notify()));
+        self.shared.own.lock().terminal.set_image_budget(budget, wake);
+    }
+
+    /// Tells the shared image budget whether the terminal is on screen.
+    pub fn set_images_visible(&self, visible: bool) {
+        self.shared.own.lock().terminal.set_images_visible(visible);
     }
 
     /// Answers the program's last request to read the clipboard (`Event::ClipboardLoad`) with `text`.

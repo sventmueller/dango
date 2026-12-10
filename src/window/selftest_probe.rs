@@ -28,6 +28,15 @@ pub(crate) fn move_front_tab(controller: &WindowController, by: f64) {
     }
 }
 
+/// The kind and the view of each tab of `controller`, in the order of the tab bar.
+pub(crate) fn tab_views(controller: &WindowController) -> Vec<(super::TabKind, Retained<NSView>)> {
+    controller
+        .documents()
+        .iter()
+        .map(|document| (document.kind, document.view.clone()))
+        .collect()
+}
+
 /// "Alle Fenster zusammenführen" as the window menu sends it to `controller`.
 pub(crate) fn merge_all_windows(controller: &WindowController) {
     super::documents::merge_tabs(controller);

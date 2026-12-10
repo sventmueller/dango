@@ -288,6 +288,6 @@ mod tests {
             Ok(Recovery::sealed(dir, Arc::new(Plain)))
         };
         assert!(settle(&place, found).is_ok());
-        assert!(settle(&place, || -> Result<Recovery, NoCopies> { unreachable!("asked again") }).is_ok());
+        assert!(settle(&place, || -> Result<Recovery, NoCopies> { panic!("asked again") }).is_ok());
     }
 }

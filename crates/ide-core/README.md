@@ -16,8 +16,9 @@ flowchart LR
     panes -->|"layout::Node of version 4"| main
     main -->|"layout::load, layout::save: Tab of a kind a feature names, Tab::new and Tab::read"| store
     features["features beside the tabs: ide-dap kept"] -->|"layout::load_part, layout::save_part"| store
-    store -->|"stamp::ByStamp: one stat while the file is unchanged"| files
-    store -->|"atomic_write: scratch file of its own, fsync, rename, fsync of the folder"| files[("settings.json, state.json, layouts in paths::data_dir, settings.json in paths::project_dir")]
+    store -->|"one shared snapshot: no stat below a settings::Watched folder until settings::changed_outside, else one stat"| files
+    store -->|"on the DISK lane for the user's settings and state, coalesced: atomic_write, scratch file of its own, F_FULLFSYNC, rename, flush of the folder"| files[("settings.json, state.json, layouts in paths::data_dir, settings.json in paths::project_dir")]
+    watcher["the app's watchers of the data folder and the projects"] -->|"settings::changed_outside"| store
     others["ide-project trust, ide-thread index, ide-agent conversations, ide-acp installs"] -->|"atomic_write::write, write_json"| own_files[("their files")]
     main -->|"Keymap::load"| keys[("keybindings.json")]
     crates["the crates"] -->|"diag::report"| limit["at most BURST a minute per kind"]

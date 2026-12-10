@@ -37,4 +37,16 @@ mod tests {
         let text = allowed_text(&["anthropic".into(), CLAUDE.into(), "gone".into()], &endpoints);
         assert_eq!(text, "Erlaubt: Anthropic, Claude (claude -p), gone");
     }
+
+    #[test]
+    fn claude_is_named_without_any_endpoint() {
+        assert_eq!(allowed_text(&[CLAUDE.into()], &[]), "Erlaubt: Claude (claude -p)");
+    }
+
+    #[test]
+    fn a_renamed_endpoint_shows_its_new_name() {
+        let mut endpoint = Endpoint::preset(ProviderKind::Anthropic).unwrap();
+        endpoint.name = "Firma".into();
+        assert_eq!(allowed_text(&[endpoint.id.clone()], &[endpoint]), "Erlaubt: Firma");
+    }
 }

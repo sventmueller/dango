@@ -71,7 +71,6 @@ pub struct Frame {
 
 /// A thread of the program.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Thread {
     /// The adapter's id for it.
     pub id: i64,

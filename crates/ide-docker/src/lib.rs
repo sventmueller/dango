@@ -101,7 +101,6 @@ impl ContainerState {
 
 /// A container as `docker ps -a` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Container {
     pub id: String,
     pub name: String,
@@ -176,7 +175,6 @@ pub struct Volume {
 
 /// A Docker context as `docker context ls` lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Context {
     pub name: String,
     /// Whether it is the user's current one.

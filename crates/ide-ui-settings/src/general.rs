@@ -453,6 +453,20 @@ fn engine_index(engine: SearchEngine) -> isize {
     isize::try_from(index).unwrap_or(0)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pull_down_picks_the_engine_its_index_names() {
+        for engine in SearchEngine::ALL {
+            let index = usize::try_from(engine_index(engine)).unwrap();
+            assert_eq!(SearchEngine::ALL[index], engine);
+        }
+        assert_eq!(engine_index(SearchEngine::default()), 0);
+    }
+}
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 #[cfg(feature = "selftest")]

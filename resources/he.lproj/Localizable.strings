@@ -670,6 +670,7 @@
 "Ablehnen" = "סירוב";
 "Alle {} Zeilen zeigen" = "הצגת כל {} השורות";
 "Andere Antwort …" = "תשובה אחרת…";
+"Mehrere möglich" = "אפשר לבחור כמה";
 "Anfrage für {} zurückgezogen" = "הבקשה עבור {} בוטלה";
 "Anmeldung nötig" = "נדרשת התחברות";
 "Anmeldung" = "התחברות";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud לא מוסר את תשובת ה-Mac: {}";
 "{} arbeiten" = "{} עובדים";
 "{} warten" = "{} ממתינים";
+"Beantworten …" = "תשובה…";
+"Frage {} von {}" = "שאלה {} מתוך {}";
+"Eigene Antwort auf die Frage" = "התשובה שלך לשאלה";
+"Eigene Antwort auf alle Fragen" = "התשובה שלך לכל השאלות";
+"Mit Begründung ablehnen" = "סירוב עם נימוק";
+"Wartet auf die Antwort zur Anfrage" = "ממתין לתשובה לבקשה";

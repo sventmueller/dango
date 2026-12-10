@@ -74,6 +74,10 @@ pub fn install(host: &'static (dyn Host + Sync)) {
     let _ = HOST.set(host);
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 fn host() -> &'static (dyn Host + Sync) {
     *HOST.get().expect("the app installs its host before the first editor")
 }

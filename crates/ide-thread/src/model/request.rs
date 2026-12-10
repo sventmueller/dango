@@ -43,7 +43,6 @@ pub enum Decision {
 
 /// The answer to one question.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Answer {
     pub question: String,
     /// The chosen labels, or the user's own words.
@@ -125,7 +124,6 @@ pub struct Question {
 
 /// One question with its options; the user may also answer in their own words.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct QuestionItem {
     /// A short label for the question.
     pub header: Option<String>,

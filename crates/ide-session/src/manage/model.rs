@@ -58,7 +58,6 @@ pub enum Transport {
     Sse,
 }
 
-#[expect(missing_docs, reason = "the names say it")]
 impl Transport {
     pub const ALL: [Transport; 3] = [Transport::Stdio, Transport::Http, Transport::Sse];
 
@@ -83,7 +82,6 @@ pub enum Scope {
     User,
 }
 
-#[expect(missing_docs, reason = "the names say it")]
 impl Scope {
     pub const ALL: [Scope; 3] = [Scope::Local, Scope::Project, Scope::User];
 
@@ -121,7 +119,6 @@ pub struct McpServer {
 }
 
 /// A new MCP server as the form describes it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpDraft {
     pub name: String,
@@ -141,7 +138,6 @@ pub struct McpDraft {
 pub type Blocked = Option<&'static str>;
 
 /// What `/mcp` can do for an agent; an action it cannot do shows greyed with the reason.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpCaps {
     /// Why the states are not live, such as when they apply from the next session start.
@@ -160,7 +156,6 @@ pub struct McpCaps {
 }
 
 /// What a permission rule does.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Behavior {
     Allow,
@@ -168,7 +163,6 @@ pub enum Behavior {
     Deny,
 }
 
-#[expect(missing_docs, reason = "the names say it")]
 impl Behavior {
     pub const ALL: [Behavior; 3] = [Behavior::Allow, Behavior::Ask, Behavior::Deny];
 
@@ -186,7 +180,6 @@ impl Behavior {
 }
 
 /// A permission rule as `/permissions` lists it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRule {
     pub behavior: Behavior,
@@ -203,7 +196,6 @@ pub struct PermissionRule {
 }
 
 /// The permission rules and the folders the agent may work in besides its own.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Permissions {
     pub rules: Vec<PermissionRule>,
@@ -211,7 +203,6 @@ pub struct Permissions {
 }
 
 /// What `/permissions` can do for an agent.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionCaps {
     pub add: Blocked,
@@ -221,7 +212,6 @@ pub struct PermissionCaps {
 }
 
 /// A hook event the agent knows.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookEvent {
     pub name: String,
@@ -230,7 +220,6 @@ pub struct HookEvent {
 }
 
 /// A hook as `/hooks` lists it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hook {
     pub event: String,
@@ -248,7 +237,6 @@ pub struct Hook {
 }
 
 /// The hooks and the events they can run on.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Hooks {
     pub hooks: Vec<Hook>,
@@ -258,7 +246,6 @@ pub struct Hooks {
 }
 
 /// A new or changed hook as the form describes it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct HookDraft {
     pub event: String,
@@ -269,7 +256,6 @@ pub struct HookDraft {
 }
 
 /// An instruction file the agent reads.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstructionFile {
     pub label: String,
@@ -279,7 +265,6 @@ pub struct InstructionFile {
 }
 
 /// The rows of `/memory`.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Memory {
     pub files: Vec<InstructionFile>,
@@ -304,7 +289,6 @@ pub struct AutoMemory {
 }
 
 /// A setting as `/config` shows it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setting {
     /// The agent's name for it.
@@ -320,7 +304,6 @@ pub struct Setting {
 }
 
 /// The rows of `/config`: the settings in effect, the output style and the files they live in.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
     pub settings: Vec<Setting>,
@@ -364,7 +347,6 @@ impl Settings {
 }
 
 /// A skill as `/skills` lists it.
-#[expect(missing_docs, reason = "the names say it")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skill {
     pub name: String,
@@ -509,7 +491,6 @@ pub enum FeedbackKind {
     Idea,
 }
 
-#[expect(missing_docs, reason = "the names say it")]
 impl FeedbackKind {
     pub const ALL: [FeedbackKind; 2] = [FeedbackKind::Bug, FeedbackKind::Idea];
 

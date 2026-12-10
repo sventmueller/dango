@@ -155,12 +155,7 @@ fn open_reports(target: &Target, detail: &Detail) {
             tf("Von {} ist keine Kopie gesichert.", &[&named]),
         ),
     };
-    let written: Vec<PathBuf> = detail
-        .reports()
-        .iter()
-        .map(|report| folder.join(report))
-        .filter(|path| path.is_file())
-        .collect();
+    let written = written(&folder, detail.reports());
     if written.is_empty() {
         tell(target, &missing);
     }
@@ -177,12 +172,7 @@ fn accept(target: &Target, detail: &Detail, rejected: &BTreeSet<HunkId>) {
 
 /// Sends `input`, after asking first when its G2 turns sections down (C55).
 fn confirm_rejected(target: &Target, input: InputKind) {
-    let count = match &input {
-        InputKind::Accept { rejected, .. }
-        | InputKind::KeepBranch { rejected, .. }
-        | InputKind::Publish { rejected, .. } => rejected.len(),
-        _ => 0,
-    };
+    let count = rejected_count(&input);
     if count == 0 {
         send(target, input);
         return;
@@ -288,4 +278,83 @@ pub(crate) fn line_field(mtm: MainThreadMarker, start: &str, placeholder: &str) 
     field.setPlaceholderString(Some(&ns(placeholder)));
     ide_ui_common::util::set_label(&field, Some(placeholder));
     field
+}
+
+/// The files of `reports` that lie in `folder`, in their order.
+fn written(folder: &Path, reports: &[String]) -> Vec<PathBuf> {
+    reports
+        .iter()
+        .map(|report| folder.join(report))
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+/// How many sections the G2 of `input` turns down.
+fn rejected_count(input: &InputKind) -> usize {
+    match input {
+        InputKind::Accept { rejected, .. }
+        | InputKind::KeepBranch { rejected, .. }
+        | InputKind::Publish { rejected, .. } => rejected.len(),
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hunks(count: usize) -> Vec<HunkId> {
+        (0..count).map(|n| HunkId(format!("h{n}"))).collect()
+    }
+
+    #[test]
+    fn every_kind_of_acceptance_counts_its_rejected_sections() {
+        let order = OrderId("o1".into());
+        let accept = InputKind::Accept {
+            order: order.clone(),
+            fingerprint: "f".into(),
+            rejected: hunks(2),
+        };
+        let keep = InputKind::KeepBranch {
+            order: order.clone(),
+            fingerprint: "f".into(),
+            rejected: hunks(1),
+        };
+        let publish = InputKind::Publish {
+            order,
+            fingerprint: Some("f".into()),
+            rejected: hunks(3),
+            texts: ide_factory::publish::Outgoing::default(),
+        };
+        assert_eq!(rejected_count(&accept), 2);
+        assert_eq!(rejected_count(&keep), 1);
+        assert_eq!(rejected_count(&publish), 3);
+    }
+
+    #[test]
+    fn an_acceptance_of_everything_and_other_inputs_ask_nothing() {
+        let accept = InputKind::Accept {
+            order: OrderId("o1".into()),
+            fingerprint: "f".into(),
+            rejected: Vec::new(),
+        };
+        assert_eq!(rejected_count(&accept), 0);
+        assert_eq!(rejected_count(&InputKind::Abort(OrderId("o1".into()))), 0);
+    }
+
+    #[test]
+    fn only_the_reports_written_as_files_open() {
+        let dir = std::env::temp_dir().join(format!("factory-reports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("docs/folder.md")).unwrap();
+        std::fs::write(dir.join("docs/plan.md"), "plan").unwrap();
+        std::fs::write(dir.join("notes.md"), "notes").unwrap();
+        let reports = ["notes.md", "docs/missing.md", "docs/folder.md", "docs/plan.md"].map(String::from);
+        assert_eq!(
+            written(&dir, &reports),
+            [dir.join("notes.md"), dir.join("docs/plan.md")]
+        );
+        assert!(written(&dir.join("absent"), &reports).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

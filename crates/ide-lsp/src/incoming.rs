@@ -1,4 +1,5 @@
 //! What a server sends on its own: notifications become events, requests are answered here or handed to the app.
+#![deny(clippy::indexing_slicing)]
 
 use std::sync::Arc;
 

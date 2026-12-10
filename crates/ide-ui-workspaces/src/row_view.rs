@@ -60,16 +60,18 @@ define_class!(
 
         #[unsafe(method(drawSelectionInRect:))]
         fn draw_selection(&self, _dirty: NSRect) {
-            let bounds = self.bounds();
-            let rect = NSRect::new(
-                NSPoint::new(bounds.origin.x + WIDE_INSET.0, bounds.origin.y + WIDE_INSET.2),
-                NSSize::new(
-                    bounds.size.width - WIDE_INSET.0 - WIDE_INSET.1,
-                    bounds.size.height - 2.0 * WIDE_INSET.2,
-                ),
-            );
-            NSColor::unemphasizedSelectedContentBackgroundColor().setFill();
-            NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, WIDE_RADIUS, WIDE_RADIUS).fill();
+            ide_ui_common::util::guarded((), || {
+                let bounds = self.bounds();
+                let rect = NSRect::new(
+                    NSPoint::new(bounds.origin.x + WIDE_INSET.0, bounds.origin.y + WIDE_INSET.2),
+                    NSSize::new(
+                        bounds.size.width - WIDE_INSET.0 - WIDE_INSET.1,
+                        bounds.size.height - 2.0 * WIDE_INSET.2,
+                    ),
+                );
+                NSColor::unemphasizedSelectedContentBackgroundColor().setFill();
+                NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(rect, WIDE_RADIUS, WIDE_RADIUS).fill();
+            });
         }
     }
 );

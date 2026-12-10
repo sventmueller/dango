@@ -62,7 +62,7 @@ impl Metal {
     }
 
     /// Whether the terminal shows: in the selected tab of a window that is on screen and not covered entirely.
-    fn in_front(view: &TerminalView) -> bool {
+    pub(crate) fn in_front(view: &TerminalView) -> bool {
         !view.isHiddenOrHasHiddenAncestor()
             && view.window().is_some_and(|window| {
                 ide_ui_common::util::window_in_front(&window)
@@ -71,11 +71,15 @@ impl Metal {
     }
 
     pub(crate) fn update_surface_visibility(&self, view: &TerminalView) {
+        let in_front = Self::in_front(view);
+        view.ivars()
+            .process
+            .with(|session| session.set_images_visible(in_front));
         if !self.supported {
             return;
         }
         let state = crate::host::state();
-        if Self::in_front(view) {
+        if in_front {
             if self.hidden_since.take().is_some() {
                 state.hidden.borrow_mut().forget(view.id());
                 self.with_renderer(|renderer| renderer.set_visible(true));

@@ -106,14 +106,7 @@ impl ide_agent_core::Failure for SessionError {
     }
 }
 
-impl From<ide_agent_core::StartError> for SessionError {
-    fn from(error: ide_agent_core::StartError) -> SessionError {
-        match error {
-            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
-            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
-        }
-    }
-}
+ide_agent_core::from_start_error!(SessionError);
 
 impl SessionError {
     /// Whether the server does not know the method or a field of it: an older Codex, or an experimental method the

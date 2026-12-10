@@ -13,7 +13,7 @@ impl BrowserView {
             url: self.current_url(),
             address: parts.controls.field.stringValue().to_string(),
             editing: parts.controls.field.currentEditor().is_some(),
-            inspector: web::has_inspector(&parts.web),
+            inspector: self.live_web().is_some_and(|web| web::has_inspector(&web)),
             failure: parts.failure.is_shown().then(|| parts.failure.heading()),
             proceed: parts.failure.offers_proceed(),
             notice: parts.notice.text(),
@@ -23,10 +23,9 @@ impl BrowserView {
     /// Hands `done` the page's title, address and text, read in the app's own script world, which runs also where
     /// the page's scripts may not.
     pub(crate) fn read_page(&self, done: impl FnOnce(String) + 'static) {
-        let parts = self.parts();
         let head = format!(
             "title {:?} url {:?}",
-            web::state(&parts.web).title,
+            web::state(&self.web()).title,
             self.current_url().unwrap_or_default()
         );
         let done = Cell::new(Some(done));
@@ -43,8 +42,7 @@ impl BrowserView {
         });
         // SAFETY: A script without arguments in the main frame; the client world keeps the page's scripts out of it.
         unsafe {
-            parts
-                .web
+            self.web()
                 .callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
                     &ns("return document.body ? document.body.innerText : ''"),
                     None,

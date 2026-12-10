@@ -1,11 +1,14 @@
 //! The thread screen: an agent thread's history as the Mac last wrote it, the requests that wait for the user, and the
 //! bar to send a prompt with images or stop the agent; what the user sends goes to the Mac as a command (E242).
 
+mod ask;
 mod attach;
 mod bar;
 mod card;
 mod cells;
 mod chip;
+mod load;
+mod reply;
 mod tasks;
 pub(crate) mod text;
 
@@ -15,13 +18,12 @@ use std::ptr::NonNull;
 use std::time::Duration;
 
 use block2::RcBlock;
-use dispatch2::{DispatchQueue, DispatchTime};
-use ide_companion::{Action, Demo, Image, Line, Role, Status, ThreadView, image_field};
+use ide_companion::{Action, Image, Line, Role, Status, ThreadCopy, image_field, tail_record, thread_record};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_core_foundation::CGRect;
-use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSObjectProtocol};
+use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotification, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
     UIColor, UIContentUnavailableConfiguration, UIContentUnavailableView, UIControlEvents, UIImage,
@@ -30,15 +32,15 @@ use objc2_ui_kit::{
     UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle,
     UITextView, UITextViewDelegate, UIViewController,
 };
-use splat_i18n::{t, tf};
+use splat_i18n::t;
 
 use self::attach::Attacher;
 use self::bar::Bar;
 use crate::app::with_cloud;
 use crate::feed::{Feed, Row, Sending};
 use crate::kit::{activate, later};
-use crate::link::{self, CHANGED};
-use crate::look::{agent_name, guarded, ns, status_text};
+use crate::link::{self, CHANGED, THREAD_PUSHED};
+use crate::look::{agent_name, guarded, lowercase_first, ns, status_word};
 
 /// How long to wait before reading the thread again while it may change.
 const POLL: Duration = Duration::from_secs(1);
@@ -55,7 +57,13 @@ pub(crate) struct Ivars {
     /// The newest line is in view, so new ones scroll it along.
     stuck: Cell<bool>,
     height: Cell<f64>,
+    /// The poll's clock runs.
     polling: Cell<bool>,
+    /// What was read of the thread's record, so a read asks only for what changed.
+    copy: RefCell<ThreadCopy>,
+    /// A read is under way, and another was asked for meanwhile.
+    loading: Cell<bool>,
+    again: Cell<bool>,
     attacher: OnceCell<Retained<Attacher>>,
     /// The images attached to the next prompt.
     images: RefCell<Vec<Picked>>,
@@ -63,6 +71,8 @@ pub(crate) struct Ivars {
     dictating: Cell<bool>,
     /// The sheet of background tasks while it is open.
     sheet: RefCell<Option<Weak<tasks::TasksController>>>,
+    /// The sheet of a question while it is open.
+    ask: RefCell<Option<Weak<ask::AskController>>>,
 }
 
 /// An image attached to the next prompt: its JPEG file, its name if it had one, and its thumbnail.
@@ -88,6 +98,21 @@ define_class!(
             guarded((), || self.load());
         }
 
+        #[unsafe(method(threadPushed:))]
+        fn thread_pushed(&self, notification: &NSNotification) {
+            guarded((), || {
+                let record = notification.object();
+                let record = record.as_deref().and_then(|record| record.downcast_ref::<NSString>());
+                let session = &self.ivars().session;
+                if record.is_some_and(|record| {
+                    let record = record.to_string();
+                    record == thread_record(session) || record == tail_record(session)
+                }) {
+                    self.load();
+                }
+            });
+        }
+
         #[unsafe(method(viewDidLayoutSubviews))]
         fn did_layout(&self) {
             // SAFETY: calling the superclass's implementation of the same method.
@@ -99,7 +124,10 @@ define_class!(
         fn did_appear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
-            guarded((), || self.poll());
+            guarded((), || {
+                self.poll();
+                self.demo_sheet();
+            });
         }
 
         #[unsafe(method(viewDidDisappear:))]
@@ -185,7 +213,7 @@ fn tappable(row: &Row) -> bool {
     match row {
         Row::Line(line) => line.role == Role::Thought,
         Row::Tools { .. } => true,
-        Row::Prompt { state, .. } => *state != Sending::Pending,
+        Row::Prompt { state, .. } => matches!(state, Sending::Failed | Sending::Unanswered),
     }
 }
 
@@ -210,10 +238,14 @@ impl ThreadController {
             stuck: Cell::new(true),
             height: Cell::new(0.0),
             polling: Cell::new(false),
+            copy: RefCell::new(ThreadCopy::default()),
+            loading: Cell::new(false),
+            again: Cell::new(false),
             attacher: OnceCell::new(),
             images: RefCell::new(Vec::new()),
             dictating: Cell::new(false),
             sheet: RefCell::new(None),
+            ask: RefCell::new(None),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -230,6 +262,12 @@ impl ThreadController {
                     &this,
                     sel!(refresh:),
                     Some(&ns(CHANGED)),
+                    None,
+                );
+                objc2_foundation::NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
+                    sel!(threadPushed:),
+                    Some(&ns(THREAD_PUSHED)),
                     None,
                 );
             }
@@ -343,58 +381,23 @@ impl ThreadController {
         }
     }
 
-    /// Reads the thread, from the demo or from CloudKit.
-    fn load(&self) {
-        if self.ivars().demo {
-            let demo = Demo.thread(&self.ivars().session);
-            self.show(demo);
-            return;
-        }
-        let done = later(self, |this: &Self, found: Option<ThreadView>| this.show(found));
-        let session = self.ivars().session.clone();
-        with_cloud(self.mtm(), move |cloud| link::thread(cloud, &session, done));
-    }
-
-    fn show(&self, found: Option<ThreadView>) {
-        if let Some(control) = self.ivars().table.get().and_then(|t| t.refreshControl()) {
-            control.endRefreshing();
-        }
-        for done in self.ivars().feed.borrow_mut().show(found) {
-            let _ = std::fs::remove_file(done);
-        }
-        self.redraw();
-        self.poll();
-    }
-
-    /// While the thread is on screen and may change, reads it again in a moment, since a push may come late or not at
-    /// all.
-    fn poll(&self) {
-        let on_screen = self.viewIfLoaded().is_some_and(|view| view.window().is_some());
-        if self.ivars().demo || self.ivars().polling.get() || !on_screen || !self.ivars().feed.borrow().follows_mac() {
-            return;
-        }
-        self.ivars().polling.set(true);
-        let again = later(self, |this: &Self, ()| {
-            this.ivars().polling.set(false);
-            this.load();
-        });
-        let when = DispatchTime::try_from(POLL).unwrap_or(DispatchTime::NOW);
-        let _ = DispatchQueue::main().after(when, move || again(()));
-    }
-
     /// Shows the feed as it stands: the history, the title, the request cards and the bar.
     fn redraw(&self) {
         let Some(table) = self.ivars().table.get() else { return };
         let stuck = self.ivars().stuck.get();
         let had = !self.ivars().rows.borrow().is_empty();
-        *self.ivars().rows.borrow_mut() = self.ivars().feed.borrow().rows(link::now());
-        table.reloadData();
+        let rows = self.ivars().feed.borrow().rows(link::now());
+        let changed = *self.ivars().rows.borrow() != rows;
+        if changed {
+            *self.ivars().rows.borrow_mut() = rows;
+            table.reloadData();
+        }
         self.show_title();
         self.show_empty(table);
         self.show_cards();
         self.show_tasks();
         self.update_bar();
-        if stuck {
+        if stuck && changed {
             self.scroll_to_end(had);
         }
     }
@@ -407,8 +410,8 @@ impl ThreadController {
         }
         let agent = agent_name(&view.agent);
         let status = match view.status {
-            Status::Running => t("Arbeitet"),
-            other => status_text(other),
+            Status::Running => lowercase_first(t("Arbeitet")),
+            other => status_word(other),
         };
         let subtitle = if agent.is_empty() {
             status.to_owned()
@@ -457,25 +460,21 @@ impl ThreadController {
             let choose = move |choice: &str| {
                 if let Some(this) = weak.load() {
                     let choice = choice.to_owned();
-                    guarded((), || this.answer(entry, &choice));
+                    guarded((), || this.chosen(entry, &choice));
                 }
             };
             bar.cards
                 .addArrangedSubview(&card::card(self.mtm(), request, feed.answered(entry), choose));
         }
         bar.cards.setHidden(requests.is_empty());
+        drop(feed);
+        self.close_gone_sheet();
     }
 
     fn update_bar(&self) {
         let Some(bar) = self.ivars().bar.get() else { return };
         let feed = self.ivars().feed.borrow();
-        let hint = self
-            .ivars()
-            .agent
-            .borrow()
-            .as_deref()
-            .map(|agent| tf("Nachricht an {}", &[agent]))
-            .unwrap_or_default();
+        let hint = self.hint();
         let weak = Weak::from(self);
         bar.set_chip(feed.chip(link::now()), move |choice| {
             if let Some(this) = weak.load() {
@@ -503,7 +502,13 @@ impl ThreadController {
                 }
             }
             Some(Row::Tools { id, .. }) => self.toggle_tools(id, path),
-            Some(Row::Prompt { text, images, state }) if state != Sending::Pending => self.retry(&text, images),
+            Some(Row::Prompt {
+                text,
+                images,
+                state: Sending::Failed | Sending::Unanswered,
+            }) => {
+                self.retry(&text, images);
+            }
             _ => {}
         }
     }
@@ -550,7 +555,9 @@ impl ThreadController {
             .into_iter()
             .map(|picked| (picked.path, picked.name))
             .collect();
-        if !text.is_empty() || !images.is_empty() {
+        if images.is_empty() && self.answer_typed(&text) {
+            bar.set_typed("");
+        } else if !text.is_empty() || !images.is_empty() {
             bar.set_typed("");
             self.show_images();
             self.prompt(text, images);
@@ -646,24 +653,6 @@ impl ThreadController {
         self.update_bar();
     }
 
-    fn answer(&self, entry: u64, choice: &str) {
-        self.ivars().feed.borrow_mut().answer(entry, choice);
-        self.redraw();
-        let action = Action::Answer {
-            session: self.ivars().session.clone(),
-            entry,
-            choice: choice.to_owned(),
-        };
-        self.send(action, Vec::new(), move |this, result| match result {
-            Ok(()) => this.poll(),
-            Err(why) => {
-                this.ivars().feed.borrow_mut().unanswer(entry);
-                this.redraw();
-                this.alert(&why);
-            }
-        });
-    }
-
     /// Has the Mac run the thread with the model or effort chosen in the chip's menu, which shows it at once.
     fn configure(&self, choice: chip::Choice) {
         let (model, effort) = match choice {
@@ -684,22 +673,6 @@ impl ThreadController {
             Ok(()) => this.poll(),
             Err(why) => {
                 this.ivars().feed.borrow_mut().unconfigure();
-                this.update_bar();
-                this.alert(&why);
-            }
-        });
-    }
-
-    fn stop(&self) {
-        self.ivars().feed.borrow_mut().set_stopping(true);
-        self.update_bar();
-        let action = Action::Stop {
-            session: self.ivars().session.clone(),
-        };
-        self.send(action, Vec::new(), |this, result| match result {
-            Ok(()) => this.poll(),
-            Err(why) => {
-                this.ivars().feed.borrow_mut().set_stopping(false);
                 this.update_bar();
                 this.alert(&why);
             }

@@ -261,6 +261,10 @@ pub fn install(host: &'static (dyn Host + Sync)) {
 }
 
 /// The app the agent tabs belong to.
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 pub fn host() -> &'static (dyn Host + Sync) {
     *HOST
         .get()
@@ -349,7 +353,7 @@ pub(crate) mod tests {
     #[cfg(feature = "own-agent")]
     impl OwnAgentHost for Bare {
         fn agent_diagnostics(&self, _: &Path) -> Arc<dyn ide_agent::Diagnostics> {
-            unreachable!("no own agent in these tests")
+            panic!("no own agent in these tests")
         }
         fn show_agent_settings(&self, _: MainThreadMarker) {}
     }

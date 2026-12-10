@@ -326,6 +326,10 @@ impl OrderTab {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     fn ui(&self) -> &OrderUi {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
@@ -671,6 +675,7 @@ fn more_menu(mtm: MainThreadMarker, me: &AnyObject) -> (Retained<NSPopUpButton>,
     let heading = ide_ui_common::util::item(mtm, "", None, "");
     heading.setTag(-1);
     heading.setImage(ide_ui_common::util::symbol("ellipsis.circle", t("Weitere Befehle")).as_deref());
+    #[expect(clippy::expect_used, reason = "AppKit gives every pop-up button a menu")]
     let menu = more.menu().expect("a pop-up button has a menu");
     menu.addItem(&heading);
     let mut items = Vec::new();
@@ -722,3 +727,40 @@ mod review;
 #[cfg(feature = "selftest")]
 mod selftest_probe;
 mod split;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_order_key_reads_back_as_its_order_even_with_a_colon_in_the_id() {
+        for id in ["o-7", "o:7", ""] {
+            let order = OrderId(id.into());
+            assert_eq!(order_of_key(&tab_key(&order)), Some(order));
+        }
+    }
+
+    #[test]
+    fn other_tabs_keys_name_no_order() {
+        assert_eq!(order_of_key(&crate::draft::tab_key("o1")), None);
+        assert_eq!(order_of_key(crate::board::TAB_KEY), None);
+        assert_eq!(order_of_key("Order:o1"), None);
+    }
+
+    #[test]
+    fn the_commands_that_go_out_say_so_on_hover() {
+        let merge = tooltip(Command::MergeRequest);
+        let publish = tooltip(Command::Publish);
+        assert!(merge.is_some() && publish.is_some());
+        assert_eq!(tooltip(Command::AcceptAsChange), publish);
+        assert_ne!(merge, publish);
+    }
+
+    #[test]
+    fn commands_that_stay_on_the_mac_have_no_tooltip() {
+        let outward = [Command::MergeRequest, Command::Publish, Command::AcceptAsChange];
+        for command in Command::ALL.into_iter().filter(|c| !outward.contains(c)) {
+            assert_eq!(tooltip(command), None, "{command:?}");
+        }
+    }
+}

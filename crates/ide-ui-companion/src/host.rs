@@ -114,6 +114,10 @@ pub(crate) fn installed() -> Option<&'static (dyn Host + Sync)> {
 }
 
 /// The app the companion belongs to.
+#[expect(
+    clippy::expect_used,
+    reason = "the app installs its host at startup, before any view of this crate exists"
+)]
 pub fn host() -> &'static (dyn Host + Sync) {
     *HOST
         .get()

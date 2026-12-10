@@ -135,12 +135,7 @@ impl SetupView {
         self.field_widths.borrow_mut().clear();
         let caption = ide_ui_common::util::label(mtm, t("Prüfbefehl"));
         self.commands.addArrangedSubview(&caption);
-        let lines: Vec<(&str, &str)> = if setup.commands().is_empty() {
-            vec![("", "")]
-        } else {
-            setup.commands().iter().map(|c| (c.name(), c.run())).collect()
-        };
-        for (name, run) in lines {
+        for (name, run) in command_lines(setup) {
             let field = crate::actions::line_field(mtm, run, t("Prüfbefehl, etwa make test"));
             field.setFont(Some(&ide_ui_common::style::mono(ide_ui_common::style::CODE)));
             if !name.is_empty() {
@@ -201,10 +196,8 @@ impl SetupView {
             return;
         };
         window.makeFirstResponder(Some(&field));
-        let length = field.stringValue().length();
-        let location = range.location.min(length);
         if let Some(editor) = field.currentEditor() {
-            editor.setSelectedRange(NSRange::new(location, range.length.min(length - location)));
+            editor.setSelectedRange(clamped(range, field.stringValue().length()));
         }
     }
 
@@ -236,13 +229,8 @@ impl SetupView {
         self.trial.setStringValue(&ns(&setup.trial_line()));
         self.trial
             .setTextColor(Some(&message_color(!matches!(trial, Trial::Failed { .. }))));
-        let excerpt = match trial {
-            Trial::Failed { excerpt, .. } => excerpt.trim(),
-            _ => "",
-        };
-        let tail: Vec<&str> = excerpt.lines().rev().take(12).collect();
-        let tail: Vec<&str> = tail.into_iter().rev().collect();
-        self.excerpt.setStringValue(&ns(&tail.join("\n")));
+        let excerpt = excerpt_tail(trial);
+        self.excerpt.setStringValue(&ns(&excerpt));
         self.excerpt.setHidden(excerpt.is_empty());
         self.try_run.setEnabled(setup.can_try());
         self.try_run.setTitle(&ns(if *trial == Trial::Running {
@@ -281,5 +269,113 @@ impl SetupView {
             .copied()
             .unwrap_or_default();
         (runs, copied, sandbox)
+    }
+}
+
+/// How many of the last lines of a failed trial's output the setup shows.
+const EXCERPT_LINES: usize = 12;
+
+/// The name and command line of each field: one empty field where no check command was found.
+fn command_lines(setup: &Setup) -> Vec<(&str, &str)> {
+    if setup.commands().is_empty() {
+        vec![("", "")]
+    } else {
+        setup.commands().iter().map(|c| (c.name(), c.run())).collect()
+    }
+}
+
+/// The end of what a failed trial printed; nothing for any other trial.
+fn excerpt_tail(trial: &Trial) -> String {
+    let excerpt = match trial {
+        Trial::Failed { excerpt, .. } => excerpt.trim(),
+        _ => "",
+    };
+    let tail: Vec<&str> = excerpt.lines().rev().take(EXCERPT_LINES).collect();
+    let tail: Vec<&str> = tail.into_iter().rev().collect();
+    tail.join("\n")
+}
+
+/// `range` cut to a text of `length`, as the field may have become shorter while it was built again.
+fn clamped(range: NSRange, length: usize) -> NSRange {
+    let location = range.location.min(length);
+    NSRange::new(location, range.length.min(length - location))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::setup::SetupCommand;
+
+    fn failed(excerpt: &str) -> Trial {
+        Trial::Failed {
+            reason: "exit 1".into(),
+            excerpt: excerpt.into(),
+        }
+    }
+
+    #[test]
+    fn a_setup_without_commands_offers_one_empty_field() {
+        let setup = Setup::new(Vec::new(), Vec::new(), Vec::new(), GateSandbox::default(), Vec::new());
+        assert_eq!(command_lines(&setup), [("", "")]);
+    }
+
+    #[test]
+    fn each_found_command_gets_its_field_in_order() {
+        let commands = vec![
+            SetupCommand::new("test", "make test"),
+            SetupCommand::new("lint", "make lint"),
+        ];
+        let setup = Setup::new(commands, Vec::new(), Vec::new(), GateSandbox::default(), Vec::new());
+        assert_eq!(command_lines(&setup), [("test", "make test"), ("lint", "make lint")]);
+    }
+
+    #[test]
+    fn only_a_failed_trial_has_an_excerpt() {
+        assert_eq!(excerpt_tail(&Trial::NotRun), "");
+        assert_eq!(excerpt_tail(&Trial::Running), "");
+        assert_eq!(
+            excerpt_tail(&Trial::Passed {
+                took: 10,
+                tests: Some(3)
+            }),
+            ""
+        );
+        assert_eq!(excerpt_tail(&failed("  \n\n ")), "");
+    }
+
+    #[test]
+    fn the_excerpt_keeps_the_last_lines_in_their_order() {
+        let output: Vec<String> = (1..=20).map(|n| format!("line {n}")).collect();
+        let tail = excerpt_tail(&failed(&output.join("\n")));
+        let expected: Vec<String> = (9..=20).map(|n| format!("line {n}")).collect();
+        assert_eq!(tail, expected.join("\n"));
+    }
+
+    #[test]
+    fn trailing_blank_lines_do_not_count_against_the_excerpt() {
+        let output: Vec<String> = (1..=12).map(|n| format!("line {n}")).collect();
+        let tail = excerpt_tail(&failed(&format!("{}\n\n\n\n", output.join("\n"))));
+        assert!(tail.starts_with("line 1\n"), "{tail}");
+        assert!(tail.ends_with("line 12"), "{tail}");
+    }
+
+    #[test]
+    fn a_selection_within_the_text_stays() {
+        let range = clamped(NSRange::new(2, 3), 10);
+        assert_eq!((range.location, range.length), (2, 3));
+    }
+
+    #[test]
+    fn a_selection_past_the_end_moves_to_the_end() {
+        let range = clamped(NSRange::new(8, 4), 5);
+        assert_eq!((range.location, range.length), (5, 0));
+        let range = clamped(NSRange::new(3, 0), 0);
+        assert_eq!((range.location, range.length), (0, 0));
+    }
+
+    #[test]
+    fn a_selection_reaching_past_the_end_is_shortened() {
+        let range = clamped(NSRange::new(3, 10), 5);
+        assert_eq!((range.location, range.length), (3, 2));
     }
 }

@@ -10,7 +10,6 @@ use crate::color::Color;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Attrs(pub u16);
 
-#[expect(missing_docs, reason = "the names are the attributes")]
 impl Attrs {
     pub const BOLD: Attrs = Attrs(1);
     pub const DIM: Attrs = Attrs(1 << 1);

@@ -670,6 +670,7 @@
 "Ablehnen" = "Avslå";
 "Alle {} Zeilen zeigen" = "Vis alle {} linjer";
 "Andere Antwort …" = "Annet svar…";
+"Mehrere möglich" = "Flere mulige";
 "Anfrage für {} zurückgezogen" = "Forespørselen om {} er trukket tilbake";
 "Anmeldung nötig" = "Pålogging kreves";
 "Anmeldung" = "Pålogging";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud utleverer ikke svaret fra Macen: {}";
 "{} arbeiten" = "{} arbeider";
 "{} warten" = "{} venter";
+"Beantworten …" = "Svar…";
+"Frage {} von {}" = "Spørsmål {} av {}";
+"Eigene Antwort auf die Frage" = "Ditt eget svar på spørsmålet";
+"Eigene Antwort auf alle Fragen" = "Ditt eget svar på alle spørsmålene";
+"Mit Begründung ablehnen" = "Avslå med en begrunnelse";
+"Wartet auf die Antwort zur Anfrage" = "Venter på svar på forespørselen";

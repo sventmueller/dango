@@ -194,10 +194,10 @@ mod tests {
             self.0.clone()
         }
         fn unsaved_buffers(&self, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-            unreachable!()
+            panic!()
         }
         fn take_back_buffers(&self, _: WorkspaceId, _: Vec<(PathBuf, Vec<u8>)>) {
-            unreachable!()
+            panic!()
         }
     }
 

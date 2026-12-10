@@ -670,6 +670,7 @@
 "Ablehnen" = "Refuzați";
 "Alle {} Zeilen zeigen" = "Afișați toate liniile ({})";
 "Andere Antwort …" = "Alt răspuns…";
+"Mehrere möglich" = "Se pot alege mai multe";
 "Anfrage für {} zurückgezogen" = "Cerere pentru {} retrasă";
 "Anmeldung nötig" = "Autentificare necesară";
 "Anmeldung" = "Autentificare";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nu predă răspunsul Mac-ului: {}";
 "{} arbeiten" = "{} lucrează";
 "{} warten" = "{} așteaptă";
+"Beantworten …" = "Răspundeți…";
+"Frage {} von {}" = "Întrebarea {} din {}";
+"Eigene Antwort auf die Frage" = "Răspunsul dvs. la întrebare";
+"Eigene Antwort auf alle Fragen" = "Răspunsul dvs. la toate întrebările";
+"Mit Begründung ablehnen" = "Refuzați cu un motiv";
+"Wartet auf die Antwort zur Anfrage" = "Se așteaptă răspunsul la cerere";

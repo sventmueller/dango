@@ -15,6 +15,8 @@ pub(crate) enum Sending {
     Failed,
     /// Stored, but the Mac did not take it over while the command counted.
     Unanswered,
+    /// Taken by the Mac, which sends it once the request that waits is answered.
+    Queued,
 }
 
 /// A row of the thread's history.
@@ -165,6 +167,8 @@ impl Feed {
             images: p.images.clone(),
             state: if p.failed {
                 Sending::Failed
+            } else if !open.is_empty() {
+                Sending::Queued
             } else if now - p.sent > COMMAND_LIFETIME_MS {
                 Sending::Unanswered
             } else {
@@ -178,6 +182,13 @@ impl Feed {
     /// The requests that wait for the user's answer.
     pub(crate) fn requests(&self) -> Vec<Request> {
         self.view.as_ref().map(|v| v.requests.clone()).unwrap_or_default()
+    }
+
+    /// The request a typed message answers rather than waits behind: the first one open, when the Mac takes typed
+    /// answers for it and none was sent yet.
+    pub(crate) fn typed_answer(&self) -> Option<&Request> {
+        let first = self.view.as_ref()?.requests.first()?;
+        (first.takes_text && !self.answers.contains_key(&first.entry)).then_some(first)
     }
 
     /// Notes prompt `text` with the files of `images` sent at `now`; the key names it in [`Feed::failed`].
@@ -437,20 +448,42 @@ mod tests {
                 allows: true,
                 always: false,
             }],
+            takes_text: true,
+            questions: Vec::new(),
         };
         let lines = vec![line(1, Role::Agent, "hi"), line(2, Role::Request, "Edit")];
         let mut feed = Feed::default();
-        feed.show(Some(view(lines.clone(), vec![request], Status::Waiting)));
+        feed.show(Some(view(lines.clone(), vec![request.clone()], Status::Waiting)));
         assert_eq!(feed.rows(0.0).len(), 1);
+        assert_eq!(feed.typed_answer().map(|r| r.entry), Some(2));
+        feed.prompt("later", vec![], 0.0);
+        let queued = |feed: &Feed| {
+            matches!(
+                feed.rows(COMMAND_LIFETIME_MS + 1.0).last(),
+                Some(Row::Prompt {
+                    state: Sending::Queued,
+                    ..
+                })
+            )
+        };
+        assert!(queued(&feed));
+        feed.forget("later", &[]);
         feed.answer(2, "allow");
+        assert_eq!(feed.typed_answer(), None);
         assert_eq!(feed.answered(2), Some("allow"));
         feed.show(None);
         assert_eq!(feed.answered(2), Some("allow"));
-        feed.show(Some(view(lines, vec![], Status::Running)));
+        feed.show(Some(view(lines.clone(), vec![], Status::Running)));
         assert_eq!(feed.answered(2), None);
         assert_eq!(feed.rows(0.0).len(), 2);
         feed.toggle(1);
         assert!(feed.expanded(1));
+        let older = Request {
+            takes_text: false,
+            ..request
+        };
+        feed.show(Some(view(lines, vec![older], Status::Waiting)));
+        assert_eq!(feed.typed_answer(), None);
     }
 
     #[test]

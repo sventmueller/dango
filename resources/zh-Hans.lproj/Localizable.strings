@@ -670,6 +670,7 @@
 "Ablehnen" = "拒绝";
 "Alle {} Zeilen zeigen" = "显示全部 {} 行";
 "Andere Antwort …" = "其他回答…";
+"Mehrere möglich" = "可多选";
 "Anfrage für {} zurückgezogen" = "已撤回对 {} 的请求";
 "Anmeldung nötig" = "需要登录";
 "Anmeldung" = "登录";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud 未交出 Mac 的回答：{}";
 "{} arbeiten" = "{} 个工作中";
 "{} warten" = "{} 个等待中";
+"Beantworten …" = "回答…";
+"Frage {} von {}" = "问题 {}/{}";
+"Eigene Antwort auf die Frage" = "你对该问题的回答";
+"Eigene Antwort auf alle Fragen" = "你对所有问题的回答";
+"Mit Begründung ablehnen" = "附理由拒绝";
+"Wartet auf die Antwort zur Anfrage" = "正在等待对请求的回复";

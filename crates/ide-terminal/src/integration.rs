@@ -48,7 +48,7 @@ pub(crate) fn install(dir: &Path) -> io::Result<()> {
         if std::fs::read(&path).is_ok_and(|current| current == content.as_bytes()) {
             continue;
         }
-        ide_core::atomic_write::write(&path, content.as_bytes())?;
+        ide_core::atomic_write::write_cache(&path, content.as_bytes())?;
     }
     Ok(())
 }

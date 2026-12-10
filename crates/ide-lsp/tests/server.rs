@@ -1,6 +1,11 @@
 //! The client against the fake server in `support/fake_server.rs`, a real process under a real supervisor.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

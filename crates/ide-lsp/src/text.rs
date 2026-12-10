@@ -16,6 +16,15 @@ pub(crate) struct Text {
     rope: Rope,
 }
 
+impl From<ide_document::Text> for Text {
+    /// The document's own rope, whose pieces both share until an edit on either side replaces the ones it touches.
+    fn from(text: ide_document::Text) -> Text {
+        Text {
+            rope: text.rope().clone(),
+        }
+    }
+}
+
 impl Text {
     pub(crate) fn new(text: &str) -> Text {
         Text {
@@ -135,6 +144,16 @@ mod tests {
             edited(text, range((0, 9), (0, 9)), "x", Encoding::Utf8),
             "fn 😀()x {\n    x\n}\n"
         );
+    }
+
+    #[test]
+    fn a_document_text_taken_over_is_the_same_and_edits_leave_the_document_alone() {
+        let document = ide_document::Text::new("one\r\ntwo\rthree");
+        let mut text = Text::from(document.clone());
+        assert_eq!(text, Text::new("one\r\ntwo\rthree"));
+        text.replace(range((1, 0), (1, 3)), "2", Encoding::Utf16);
+        assert_eq!(text.text(), "one\r\n2\rthree");
+        assert_eq!(document.to_string(), "one\r\ntwo\rthree");
     }
 
     #[test]

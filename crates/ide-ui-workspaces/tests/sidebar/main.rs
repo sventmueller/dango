@@ -1,6 +1,7 @@
 //! The sidebar of workspaces as the user and the app drive it: its rows, their switches and menus, renaming in place,
 //! dragging rows into another order, the panel in the list's place and the settings button at its foot. AppKit makes
 //! views on the main thread alone, which the test harness never runs a test on, so this test has a `main` of its own.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 mod fixture;
 mod menus;

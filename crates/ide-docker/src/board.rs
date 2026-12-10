@@ -64,7 +64,6 @@ pub struct Row {
 
 /// What Docker shows for one context.
 #[derive(Debug, Clone, Default)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Board {
     pub containers: Vec<Container>,
     pub images: Vec<Image>,

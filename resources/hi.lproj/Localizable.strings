@@ -670,6 +670,7 @@
 "Ablehnen" = "अस्वीकार करें";
 "Alle {} Zeilen zeigen" = "सभी {} पंक्तियाँ दिखाएँ";
 "Andere Antwort …" = "अन्य जवाब…";
+"Mehrere möglich" = "एक से ज़्यादा चुन सकते हैं";
 "Anfrage für {} zurückgezogen" = "{} के लिए अनुरोध वापस लिया गया";
 "Anmeldung nötig" = "साइन इन ज़रूरी";
 "Anmeldung" = "साइन इन";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud Mac का उत्तर नहीं दे रहा: {}";
 "{} arbeiten" = "{} काम कर रहे हैं";
 "{} warten" = "{} प्रतीक्षा में";
+"Beantworten …" = "जवाब दें…";
+"Frage {} von {}" = "सवाल {} / {}";
+"Eigene Antwort auf die Frage" = "सवाल का अपना जवाब";
+"Eigene Antwort auf alle Fragen" = "सभी सवालों का अपना जवाब";
+"Mit Begründung ablehnen" = "कारण बताकर अस्वीकार करें";
+"Wartet auf die Antwort zur Anfrage" = "अनुरोध के जवाब की प्रतीक्षा में";

@@ -1,7 +1,11 @@
 //! Checkpoints of a remote workspace (phase 16 stage 7a): taken, finished and restored on a server that is a shell of
 //! this Mac, in a repository there and in a folder outside git, while the copy here is only a path.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 #[expect(dead_code, reason = "each test file uses a different part of the helpers")]
 mod common;

@@ -137,7 +137,16 @@ mod tests {
     use ide_core::lane::Lane;
     use ide_document::{Checksum, New, Store, StoreError};
 
-    use super::{link_destination, send_picture, write_picture};
+    use super::{extension, link_destination, send_picture, write_picture};
+
+    #[test]
+    fn only_pictures_markdown_shows_get_an_extension() {
+        assert_eq!(extension("image/png"), Some("png"));
+        assert_eq!(extension("image/jpeg"), Some("jpeg"));
+        assert_eq!(extension("image/tiff"), None);
+        assert_eq!(extension("IMAGE/PNG"), None);
+        assert_eq!(extension("text/plain"), None);
+    }
 
     /// A server that keeps the files it was sent in memory.
     struct Server {
@@ -151,12 +160,12 @@ mod tests {
         }
 
         fn write(&self, _: &Path, _: &[u8], _: Option<Checksum>) -> Result<(), StoreError> {
-            unreachable!("a paste only makes files")
+            panic!("a paste only makes files")
         }
 
         fn create(&self, path: &Path, new: New<'_>) -> io::Result<()> {
             let New::File(bytes) = new else {
-                unreachable!("a paste makes no folder")
+                panic!("a paste makes no folder")
             };
             self.files
                 .lock_ignoring_poison()
@@ -165,11 +174,11 @@ mod tests {
         }
 
         fn rename(&self, _: &Path, _: &Path) -> io::Result<()> {
-            unreachable!("a paste renames nothing")
+            panic!("a paste renames nothing")
         }
 
         fn delete(&self, _: &Path) -> io::Result<()> {
-            unreachable!("a paste deletes nothing")
+            panic!("a paste deletes nothing")
         }
 
         fn holds(&self, path: &Path) -> bool {

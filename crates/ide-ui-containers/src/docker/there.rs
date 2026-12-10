@@ -162,6 +162,23 @@ mod tests {
         assert!(matches!(answer(None, String::new()), Err(DockerError::TimedOut)));
     }
 
+    #[test]
+    fn a_call_there_ended_by_a_signal_fails_with_what_it_printed() {
+        assert!(matches!(
+            answer(Some(Ending::Signal(9)), "  killed \n".into()),
+            Err(DockerError::Failed(said)) if said == "killed"
+        ));
+        assert!(
+            matches!(answer(Some(Ending::Unknown), String::new()), Err(DockerError::Failed(said)) if said.is_empty())
+        );
+    }
+
+    #[test]
+    fn a_call_is_labelled_by_its_verb_after_the_context() {
+        assert_eq!(label(&docker(&["--context", "default", "ps"], None)), "docker ps");
+        assert_eq!(label(&docker(&["version"], None)), "docker ");
+    }
+
     use std::sync::mpsc;
 
     use crate::testing::Bench;

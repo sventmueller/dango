@@ -98,7 +98,13 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
         done.call(());
         return true;
     };
-    let action = Action::Answer { session, entry, choice };
+    let action = Action::Answer {
+        session,
+        entry,
+        choice,
+        text: None,
+        answers: Vec::new(),
+    };
     let mut finish = Some(MainThreadBound::new(done, mtm));
     let mut pending = Some(title);
     let here = crate::app::device(mtm);

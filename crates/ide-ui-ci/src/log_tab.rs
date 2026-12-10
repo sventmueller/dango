@@ -213,6 +213,10 @@ impl LogTab {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the view builds its parts when it is made, before anything calls this"
+    )]
     pub(crate) fn ui(&self) -> &LogUi {
         self.ivars().ui.get().expect("the tab builds its views in `new`")
     }
@@ -569,6 +573,49 @@ mod tests {
         )
         .expect("the log changed");
         assert_eq!((prepared.text.as_str(), prepared.from), ("x\nb\nc", 0));
+    }
+
+    #[test]
+    fn a_log_after_an_empty_one_is_shown_whole() {
+        let prepared = Prepared::of(vec![line("a", LineKind::Plain)], Some(Shown::of(""))).expect("it grew");
+        assert_eq!((prepared.text.as_str(), prepared.from, prepared.recolor), ("a", 0, 0));
+    }
+
+    #[test]
+    fn a_log_that_shrank_is_shown_anew() {
+        let prepared = Prepared::of(
+            vec![line("a", LineKind::Plain), line("b", LineKind::Plain)],
+            Some(Shown::of("a\nb\nc")),
+        )
+        .expect("it changed");
+        assert_eq!((prepared.text.as_str(), prepared.from), ("a\nb", 0));
+    }
+
+    #[test]
+    fn a_log_whose_old_end_falls_inside_a_character_is_shown_anew() {
+        let before = Shown {
+            bytes: 1,
+            utf16: 1,
+            hash: hash("x"),
+        };
+        let prepared = Prepared::of(vec![line("äb", LineKind::Plain)], Some(before)).expect("it changed");
+        assert_eq!((prepared.text.as_str(), prepared.from), ("äb", 0));
+    }
+
+    #[test]
+    fn a_grown_log_drops_the_marks_of_lines_before_the_one_it_continues() {
+        let prepared = Prepared::of(
+            vec![
+                line("Error: a", LineKind::Error),
+                line("b", LineKind::Plain),
+                line("c", LineKind::Plain),
+            ],
+            Some(Shown::of("Error: a\nb")),
+        )
+        .expect("the log grew");
+        assert_eq!(prepared.text, "\nc");
+        assert_eq!((prepared.from, prepared.recolor), (10, 9));
+        assert!(prepared.marked.is_empty());
     }
 }
 

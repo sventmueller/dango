@@ -18,7 +18,7 @@ use objc2_ui_kit::{
 use splat_i18n::t;
 
 use crate::compose;
-use crate::look::{cell, guarded, kind_title, ns, session_image, status_colour, status_text};
+use crate::look::{cell, guarded, kind_title, ns, session_image, status_colour, status_word};
 use crate::order::OrderController;
 use crate::pending::{MARK, PATIENCE, Placeholders};
 use crate::project;
@@ -367,10 +367,10 @@ impl SessionsController {
                     t("Der Mac hat den Thread nicht geöffnet. Tippen zum Entfernen.").to_owned()
                 }
                 (true, _) => t("Wird auf dem Mac erstellt …").to_owned(),
-                (false, status) if session.detail.is_empty() => status_text(status).to_owned(),
+                (false, status) if session.detail.is_empty() => status_word(status),
                 // The Mac's line of an order starts with where it stands, such as "Erledigt".
                 (false, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),
-                (false, status) => format!("{} · {}", status_text(status), session.detail),
+                (false, status) => format!("{} · {}", status_word(status), session.detail),
             };
             content.setSecondaryText(Some(&ns(&line)));
             content

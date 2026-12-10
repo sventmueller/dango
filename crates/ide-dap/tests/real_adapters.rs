@@ -2,7 +2,11 @@
 //! and run by `make test-integration` where the adapter is installed. `IDE_DAP_RECORD=<file>` keeps the lldb-dap
 //! session as a recording for `tests/replay.rs`.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 #[path = "support/drive.rs"]
 mod drive;

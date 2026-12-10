@@ -129,7 +129,6 @@ impl CheckpointKind {
 
 /// A new checkpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Created {
     pub checkpoint: Checkpoint,
     /// Untracked files left out: larger than the limit, or folders with a repository of their own.

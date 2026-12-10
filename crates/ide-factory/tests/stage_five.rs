@@ -2,7 +2,12 @@
 //! sub-orders that start once their predecessors are taken over, share the parent's budget and stop only their
 //! successors (E222).
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 mod support;
 

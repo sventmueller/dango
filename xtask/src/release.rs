@@ -73,6 +73,8 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
     check_translations(sh)?;
     let feed = updates::feed_url(releases);
     let app = assemble(Build::Distribution, version, Some(&updates::Feed { url: &feed, key }))?;
+    // Before signing and notarizing, which take long, and measured without the signature, which only those add.
+    crate::size::check(&app, None)?;
     println!("signing {version} with {name}");
     let sparkle = updates::sparkle(sh)?;
     let (image, signature) = package(

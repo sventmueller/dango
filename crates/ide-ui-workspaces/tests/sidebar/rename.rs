@@ -1,6 +1,7 @@
 //! Renaming a workspace in its row: begun by the app, the pencil, a click on the selected workspace's name or the
 //! table as a click reaches it; kept as the field loses the keyboard, dropped by Escape, never for the Terminal, and
 //! left to the menu alone where the settings say so.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use objc2::rc::Retained;
 use objc2::runtime::Sel;

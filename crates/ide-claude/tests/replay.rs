@@ -1,7 +1,11 @@
 //! Recordings under `fixtures/` replayed through the mapper and checked against the thread they produce; the
 //! `recorded_*` ones come from the real CLI, the others are written from the SDK's typings.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

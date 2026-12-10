@@ -1,4 +1,5 @@
 //! Worktrees, so that a thread can work on a branch of its own beside the user's (I1).
+#![deny(clippy::indexing_slicing)]
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -166,7 +167,7 @@ pub(crate) fn parse(output: &[u8]) -> Vec<Worktree> {
             continue;
         }
         let (key, value) = match field.iter().position(|&b| b == b' ') {
-            Some(space) => (&field[..space], Some(&field[space + 1..])),
+            Some(space) => (field.get(..space).unwrap_or(field), field.get(space + 1..)),
             None => (field, None),
         };
         let text = || value.map(|v| String::from_utf8_lossy(v).into_owned());

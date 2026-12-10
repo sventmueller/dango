@@ -1,4 +1,5 @@
 //! A packed history (F8) reads, searches, reflows and renumbers its styles as the same history left open.
+#![expect(clippy::expect_used, reason = "test support: a failure is the test's report")]
 
 use ide_vt::reference::dump;
 use ide_vt::search::{Options, compile, find_all};

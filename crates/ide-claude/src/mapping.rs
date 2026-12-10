@@ -1,4 +1,5 @@
 //! Turns the CLI's frames into thread updates, as `docs/claude-mapping.md` lays down.
+#![deny(clippy::indexing_slicing)]
 
 mod assistant;
 mod context;
@@ -367,14 +368,7 @@ impl Mapper {
 
     fn close_streams(&mut self, now: SystemTime) -> Vec<Update> {
         self.streamed.clear();
-        self.open
-            .drain(..)
-            .map(|key| Update::Finish {
-                key,
-                text: None,
-                at: now,
-            })
-            .collect()
+        ide_agent_core::mapping::finish_all(self.open.drain(..), now)
     }
 
     fn reset(&mut self, now: SystemTime) -> Vec<Update> {

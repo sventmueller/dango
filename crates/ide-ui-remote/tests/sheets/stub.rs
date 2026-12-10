@@ -1,5 +1,10 @@
 //! The app as far as remote workspaces need one: a window that is never shown, a keychain in memory, every call noted;
 //! and how the test finds a sheet's fields and buttons and waits for what the main thread does next.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support: a failure is the test's report"
+)]
 
 use std::cell::RefCell;
 use std::collections::HashMap;

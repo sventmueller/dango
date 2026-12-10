@@ -86,7 +86,6 @@ pub fn stash_staged(controller: &(impl AsWorkspace + ?Sized)) {
 
 /// What a stash row offers.
 #[derive(Debug, Clone, Copy)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum StashAction {
     Apply,
     Pop,

@@ -186,7 +186,6 @@ impl Modifiers {
 
 /// A key event.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct Key {
     pub code: KeyCode,
     /// The modifiers held, including the key itself when it is a modifier being pressed.
@@ -243,7 +242,6 @@ pub enum KeyCode {
 
 /// Keys by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names are the keys'")]
 pub enum NamedKey {
     Enter,
     Tab,
@@ -274,7 +272,6 @@ pub enum NamedKey {
 
 /// A modifier key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names are the keys'")]
 pub enum ModifierKey {
     Shift,
     Control,
@@ -284,7 +281,6 @@ pub enum ModifierKey {
 
 /// Which of a pair of keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum Side {
     Left,
     Right,
@@ -652,7 +648,6 @@ fn legacy_named(named: NamedKey, keypad: bool, modifiers: Modifiers, modes: &Inp
 
 /// A mouse button, wheel direction included.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[expect(missing_docs, reason = "the names say it")]
 pub enum MouseButton {
     Left,
     Middle,

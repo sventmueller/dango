@@ -120,7 +120,7 @@ pub(crate) fn configure(language: &str) -> String {
                     "turn_detection": {
                         "type": "server_vad",
                         "threshold": SPEECH_THRESHOLD,
-                        "silence_duration_ms": 700,
+                        "silence_duration_ms": 500,
                         "create_response": true,
                         "interrupt_response": true,
                     },

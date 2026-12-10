@@ -670,6 +670,7 @@
 "Ablehnen" = "Odbij";
 "Alle {} Zeilen zeigen" = "Prikaži sve retke ({})";
 "Andere Antwort …" = "Drugi odgovor…";
+"Mehrere möglich" = "Moguće je više odgovora";
 "Anfrage für {} zurückgezogen" = "Zahtjev za {} povučen";
 "Anmeldung nötig" = "Potrebna je prijava";
 "Anmeldung" = "Prijava";
@@ -3088,3 +3089,9 @@
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne predaje odgovor Maca: {}";
 "{} arbeiten" = "{} radi";
 "{} warten" = "{} čeka";
+"Beantworten …" = "Odgovori…";
+"Frage {} von {}" = "Pitanje {} od {}";
+"Eigene Antwort auf die Frage" = "Vlastiti odgovor na pitanje";
+"Eigene Antwort auf alle Fragen" = "Vlastiti odgovor na sva pitanja";
+"Mit Begründung ablehnen" = "Odbij uz obrazloženje";
+"Wartet auf die Antwort zur Anfrage" = "Čeka odgovor na zahtjev";

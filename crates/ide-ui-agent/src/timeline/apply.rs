@@ -366,33 +366,36 @@ impl Timeline {
         }
     }
 
+    /// Brings the text of a streaming answer in `row` up to date in place; whether it did. As the answer finishes, its
+    /// text goes to the card built for the finished answer instead of being rendered again.
     pub(super) fn update_stream(&self, row: usize) -> bool {
         let Some(entry) = self.entry(row) else { return false };
         let EntryKind::AgentMessage(message) = &entry.kind else {
             return false;
         };
-        if !message.streaming || message.markdown.trim().is_empty() {
+        if message.markdown.trim().is_empty() {
             return false;
         }
-        let Some(cell) = self
+        let Some(card) = self
             .table
             .viewAtColumn_row_makeIfNecessary(0, isize::try_from(row).unwrap_or(0), false)
+            .and_then(|cell| cell.subviews().firstObject())
         else {
             return false;
         };
-        let Some(text) = cell
-            .subviews()
-            .firstObject()
-            .and_then(|v| v.downcast::<crate::text::CardText>().ok())
-        else {
+        let Some(text) = cards::streaming_text(&card) else {
             return false;
         };
+        if !message.streaming {
+            self.inputs.borrow_mut().streamed = Some((entry.id, text));
+            return false;
+        }
         let before = self.known_height(&entry);
         let (updated, figures) =
             crate::figures::collect(&self.figures.shared, || text.update_markdown(&message.markdown));
         if updated {
             self.figures.by_entry.borrow_mut().insert(entry.id, figures);
-            ui_summary(&text, &entry, &self.thread.borrow());
+            ui_summary(&card, &entry, &self.thread.borrow());
             // `measure` sizes a detached cell. Resizing a live table cell would invalidate other rows.
             let height = text.intrinsicContentSize().height.ceil() + TOP + BOTTOM;
             self.record_height(row, entry.id, self.table_width(), before, height);

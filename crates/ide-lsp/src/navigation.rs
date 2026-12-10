@@ -16,7 +16,6 @@ use crate::uri;
 
 /// A symbol the project search found.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct ProjectSymbol {
     pub name: String,
     pub kind: SymbolKind,
@@ -49,7 +48,6 @@ pub enum Types {
 
 /// An entry of a call or type hierarchy.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(missing_docs, reason = "the names say it")]
 pub struct HierarchyItem {
     pub name: String,
     pub kind: SymbolKind,

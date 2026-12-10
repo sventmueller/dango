@@ -15,6 +15,8 @@ use super::tab::AgentTab;
 
 /// What the model is told when the user refuses a tool; for the model, so not translated.
 const DENIED: &str = "The user denied this tool call.";
+/// What the model is told of a question the user cancelled; for the model, so not translated.
+const DECLINED: &str = "The user declined to answer this question.";
 
 /// The rules a request offers to store, by suggestion: the rule and where it would be stored.
 pub(super) fn always_rules(options: &[PermissionOption]) -> Vec<(usize, String, RuleScope)> {
@@ -217,6 +219,94 @@ impl RequestCard<'_> {
         }
     }
 
+    /// Answers every question of request `id` that has no answer yet with `text`, and sends the answers.
+    pub(crate) fn answer_rest(&self, text: &str) -> bool {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return false };
+        let EntryKind::Question(asked) = &entry.kind else {
+            return false;
+        };
+        {
+            let mut inputs = self.tab.timeline().inputs().borrow_mut();
+            for question in (0..asked.items.len()).filter_map(|n| u8::try_from(n).ok()) {
+                inputs.chosen.entry((id, question)).or_insert_with(|| text.to_owned());
+            }
+        }
+        self.send_answers()
+    }
+
+    /// Answers the questions of request `id` with `answers`, one each in turn, and sends them; false unless every
+    /// question has one.
+    pub(crate) fn answer_each(&self, answers: &[String]) -> bool {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return false };
+        let EntryKind::Question(asked) = &entry.kind else {
+            return false;
+        };
+        if answers.len() != asked.items.len() || answers.iter().any(|a| a.trim().is_empty()) {
+            return false;
+        }
+        {
+            let mut inputs = self.tab.timeline().inputs().borrow_mut();
+            for (question, answer) in answers.iter().enumerate() {
+                let Ok(question) = u8::try_from(question) else {
+                    return false;
+                };
+                inputs.chosen.insert((id, question), answer.trim().to_owned());
+            }
+        }
+        self.send_answers()
+    }
+
+    /// Answers every question of request `id` as declined, whatever was chosen for it so far.
+    pub(crate) fn decline(&self) -> bool {
+        let id = self.id;
+        let Some(entry) = self.tab.entry(id) else { return false };
+        let EntryKind::Question(asked) = &entry.kind else {
+            return false;
+        };
+        let Some(request) = asked.request_id.clone() else {
+            return false;
+        };
+        let answers = (asked.items.iter())
+            .map(|item| Answer {
+                question: item.question.clone(),
+                answer: DECLINED.to_owned(),
+            })
+            .collect();
+        let result = self.tab.state.borrow().source().answer_questions(&request, answers);
+        self.tab.timeline().inputs().borrow_mut().forget(id);
+        match result {
+            Ok(()) => true,
+            Err(error) => {
+                ide_core::diag::report("declining a question", &error);
+                false
+            }
+        }
+    }
+
+    /// Refuses permission request `id`, telling the agent `reason`; false where the agent would not hear it.
+    pub(crate) fn deny_with(&self, reason: &str) -> bool {
+        if !hears_reasons(self.tab) {
+            return false;
+        }
+        let Some(entry) = self.tab.entry(self.id) else {
+            return false;
+        };
+        let EntryKind::PermissionRequest(request) = &entry.kind else {
+            return false;
+        };
+        if request.state != RequestState::Pending {
+            return false;
+        }
+        let answer = PermissionAnswer::Deny {
+            message: format!("{DENIED} They said: {reason}"),
+            interrupt: false,
+        };
+        self.settle(&request.request_id, answer);
+        true
+    }
+
     /// The checked options and the typed words of question `question`, joined as the official extension does.
     fn typed(&self, question: u8) -> String {
         let id = self.id;
@@ -290,17 +380,30 @@ impl RequestCard<'_> {
 
     /// Answers plan `id` as its button `what` says: approve, revise with the comment, or reject.
     pub(crate) fn plan(&self, what: u8) {
+        let answer = match what {
+            PLAN_APPROVE => PlanAnswer::Approve,
+            PLAN_REJECT => PlanAnswer::Reject,
+            _ => PlanAnswer::Revise(crate::plan::plan_feedback(self.tab, self.id)),
+        };
+        self.answer_plan(answer);
+    }
+
+    /// Has the agent revise plan `id` by `comment`, after the comments written in its card.
+    pub(crate) fn plan_with_comment(&self, comment: &str) {
+        let feedback = match crate::plan::plan_feedback(self.tab, self.id) {
+            Some(notes) => format!("{notes}\n\n{comment}"),
+            None => comment.to_owned(),
+        };
+        self.answer_plan(PlanAnswer::Revise(Some(feedback)));
+    }
+
+    fn answer_plan(&self, answer: PlanAnswer) {
         let id = self.id;
         let Some(entry) = self.tab.entry(id) else { return };
         let EntryKind::PlanApproval(plan) = &entry.kind else {
             return;
         };
         let Some(request) = plan.request_id.clone() else { return };
-        let answer = match what {
-            PLAN_APPROVE => PlanAnswer::Approve,
-            PLAN_REJECT => PlanAnswer::Reject,
-            _ => PlanAnswer::Revise(crate::plan::plan_feedback(self.tab, id)),
-        };
         if let Some(state) = self.tab.agents() {
             super::plan::close_comment(&state);
         }
@@ -387,6 +490,12 @@ impl RequestCard<'_> {
             ide_core::diag::report("answering a permission request", &error);
         }
     }
+}
+
+/// Whether the agent of `tab` hears why the user refused a tool: Claude does, an ACP agent and the own one only
+/// get the refusal.
+pub fn hears_reasons(tab: &AgentTab) -> bool {
+    !tab.agent.is_acp() && !tab.agent.is_own()
 }
 
 #[cfg(test)]

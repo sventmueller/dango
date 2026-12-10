@@ -155,7 +155,7 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
         });
     }
     let tab = controller.add_tab(TabKind::Terminal, None, t("Terminal"), content);
-    cx.terminals().add(view.id(), tab, &banner, cwd);
+    cx.terminals().add(view.id(), tab, &banner, cwd, cx.back());
     if let Some(window) = controller.window() {
         window.makeFirstResponder(Some(&view));
     }

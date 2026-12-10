@@ -368,4 +368,105 @@ mod tests {
         assert!(tree.below[5].is_empty());
         assert_eq!(tree.index.get(&Node::Container("b".into())), Some(&3));
     }
+
+    #[test]
+    fn tags_start_at_one_so_zero_and_negatives_name_no_command() {
+        assert_eq!(Command::Start.tag(), 1);
+        assert_eq!(Command::Refresh.tag(), 12);
+        assert_eq!(Command::from_tag(-1), None);
+        assert_eq!(Command::from_tag(isize::MAX), None);
+    }
+
+    #[test]
+    fn images_and_volumes_can_be_removed_but_projects_and_sections_cannot() {
+        let board = Board::default();
+        for node in [Node::Image("nginx".into()), Node::Volume("data".into())] {
+            assert_eq!(
+                applying(&Reach::Ready, &board, false, Some(&row(node))),
+                [Command::Remove, Command::Prune, Command::Refresh]
+            );
+        }
+        let project = row(Node::Project("app".into(), None));
+        assert!(!Command::Remove.applies_to(&Reach::Ready, &board, true, Some(&project)));
+    }
+
+    #[test]
+    fn a_container_the_board_no_longer_lists_offers_only_removal() {
+        let gone = row(Node::Container("c9".into()));
+        let board = board(ide_docker::ContainerState::Running, true);
+        assert_eq!(
+            applying(&Reach::Ready, &board, true, Some(&gone)),
+            [Command::Remove, Command::Prune, Command::Refresh]
+        );
+    }
+
+    #[test]
+    fn until_docker_answers_only_refresh_applies_whatever_the_reason() {
+        let container = row(Node::Container("c1".into()));
+        let board = board(ide_docker::ContainerState::Exited, true);
+        for reach in [Reach::Unknown, Reach::TooOld("20.10".into()), Reach::WaitsForServer] {
+            assert_eq!(
+                applying(&reach, &board, true, Some(&container)),
+                [Command::Refresh],
+                "{reach:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn compose_commands_ignore_the_trust_of_a_folder_while_docker_is_away() {
+        let project = row(Node::Project("app".into(), Some("compose.yaml".into())));
+        let not_running = Reach::NotRunning("refused".into());
+        assert!(!Command::Up.applies_to(&not_running, &Board::default(), true, Some(&project)));
+        assert!(!Command::Start.applies_to(&Reach::Ready, &Board::default(), true, Some(&project)));
+    }
+
+    #[test]
+    fn the_tree_leaves_out_rows_that_skip_a_level_or_have_no_parent() {
+        let row = |level: usize, node: Node| Row {
+            level,
+            label: String::new(),
+            detail: String::new(),
+            look: Look::Plain,
+            node,
+        };
+        let rows = [
+            row(1, Node::Image("orphan".into())),
+            row(0, Node::Section(Section::Containers)),
+            row(2, Node::Container("deep".into())),
+            row(1, Node::Container("a".into())),
+        ];
+        let tree = Tree::of(&rows);
+        assert_eq!(tree.top, [1]);
+        assert_eq!(tree.below[1], [3]);
+        assert!(tree.below[2].is_empty());
+        assert_eq!(tree.index.len(), 4);
+    }
+
+    #[test]
+    fn a_node_listed_twice_is_found_at_its_first_row() {
+        let row = |level: usize, node: Node| Row {
+            level,
+            label: String::new(),
+            detail: String::new(),
+            look: Look::Plain,
+            node,
+        };
+        let rows = [
+            row(0, Node::Section(Section::Compose)),
+            row(1, Node::Container("a".into())),
+            row(0, Node::Section(Section::Containers)),
+            row(1, Node::Container("a".into())),
+        ];
+        let tree = Tree::of(&rows);
+        assert_eq!(tree.index.get(&Node::Container("a".into())), Some(&1));
+        assert_eq!(tree.below[2], [3]);
+        assert!(Tree::of(&[]).top.is_empty());
+    }
+
+    #[test]
+    fn every_command_has_a_title_of_its_own() {
+        let titles: std::collections::HashSet<_> = COMMANDS.into_iter().map(Command::title).collect();
+        assert_eq!(titles.len(), COMMANDS.len());
+    }
 }

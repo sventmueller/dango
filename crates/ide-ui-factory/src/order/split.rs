@@ -156,17 +156,17 @@ impl OrderTab {
         form.row(t("Titel:"), &title);
         let merge = NSPopUpButton::new(mtm);
         merge.addItemWithTitle(&ns(t("Nicht zusammenlegen")));
-        for other in (0..count).filter(|other| *other != index) {
+        for other in merge_targets(index, count) {
             merge.addItemWithTitle(&ns(&tf(
                 "In Teilauftrag {} aufgehen",
                 &[&other.saturating_add(1).to_string()],
             )));
             if let Some(item) = merge.lastItem() {
-                item.setTag(isize::try_from(other.saturating_add(1)).unwrap_or(0));
+                item.setTag(merge_tag(other));
             }
         }
         if let Some(into) = choice.and_then(PartChoice::merge_into) {
-            merge.selectItemWithTag(isize::try_from(into.saturating_add(1)).unwrap_or(0));
+            merge.selectItemWithTag(merge_tag(into));
         }
         let merge_title = form.row(t("Zusammenlegen:"), &merge);
         ide_ui_common::util::set_title_element(&merge, &merge_title);
@@ -286,10 +286,7 @@ fn choices(parts: &[PartFields]) -> Vec<PartChoice> {
         .map(|part| {
             PartChoice::new(
                 &part.title.stringValue().to_string(),
-                part.merge
-                    .selectedItem()
-                    .and_then(|item| usize::try_from(item.tag()).ok())
-                    .and_then(|tag| tag.checked_sub(1)),
+                part.merge.selectedItem().and_then(|item| merge_of_tag(item.tag())),
                 part.strike.state() == NSControlStateValueOn,
                 &part.comment.stringValue().to_string(),
             )
@@ -297,5 +294,50 @@ fn choices(parts: &[PartFields]) -> Vec<PartChoice> {
         .collect()
 }
 
+/// The parts, counted from zero, that part `index` of `count` can merge into: every other one.
+fn merge_targets(index: usize, count: usize) -> impl Iterator<Item = usize> {
+    (0..count).filter(move |other| *other != index)
+}
+
+/// The tag of the merge menu's item for part `into`; tag 0 is "Nicht zusammenlegen".
+fn merge_tag(into: usize) -> isize {
+    isize::try_from(into.saturating_add(1)).unwrap_or(0)
+}
+
+/// The part the merge menu's item tagged `tag` merges into.
+fn merge_of_tag(tag: isize) -> Option<usize> {
+    usize::try_from(tag).ok().and_then(|tag| tag.checked_sub(1))
+}
+
 #[cfg(feature = "selftest")]
 mod selftest_probe;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_merges_into_every_other_part_but_itself() {
+        assert_eq!(merge_targets(1, 4).collect::<Vec<_>>(), [0, 2, 3]);
+        assert_eq!(merge_targets(0, 1).count(), 0);
+        assert_eq!(merge_targets(0, 0).count(), 0);
+    }
+
+    #[test]
+    fn a_merge_tag_reads_back_as_its_part() {
+        for into in [0, 1, 7] {
+            assert_eq!(merge_of_tag(merge_tag(into)), Some(into));
+        }
+    }
+
+    #[test]
+    fn the_first_item_and_a_stray_tag_merge_nowhere() {
+        assert_eq!(merge_of_tag(0), None);
+        assert_eq!(merge_of_tag(-1), None);
+        assert_ne!(
+            merge_tag(0),
+            0,
+            "part one must not share the tag of \"Nicht zusammenlegen\""
+        );
+    }
+}

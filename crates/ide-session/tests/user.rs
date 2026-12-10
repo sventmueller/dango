@@ -3,7 +3,12 @@
 //! into the running turn, the workspace's trust on the command line, a rewind at launch, and the typed failure of
 //! each path.
 
-#![expect(clippy::unwrap_used, reason = "test helpers, which allow-unwrap-in-tests misses")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::unreachable,
+    reason = "test helpers, which the allow-*-in-tests settings miss"
+)]
 
 mod support;
 

@@ -101,11 +101,11 @@ mod tests {
     fn only_agents_and_orders_count() {
         let of = |working, waiting| Activity { working, waiting };
         assert_eq!(activity(&Demo, "app"), of(0, 2), "running terminals do not count");
-        assert_eq!(activity(&Demo, "site"), of(1, 1));
+        assert_eq!(activity(&Demo, "site"), of(1, 2));
         assert_eq!(
             activity(&Demo, "api"),
-            of(0, 0),
-            "a running terminal and a failed order"
+            of(0, 1),
+            "a running terminal and a failed order do not count, its waiting agent does"
         );
         assert_eq!(activity(&Demo, "missing"), of(0, 0));
     }

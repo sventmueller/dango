@@ -22,7 +22,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ide_agent_core::{AgentError, AgentSession, Core, Done, SessionState};
+use ide_agent_core::{AgentError, AgentSession, Core, Done};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
@@ -199,14 +199,7 @@ impl ide_agent_core::Failure for SessionError {
     }
 }
 
-impl From<ide_agent_core::StartError> for SessionError {
-    fn from(error: ide_agent_core::StartError) -> SessionError {
-        match error {
-            ide_agent_core::StartError::NotFound(path) => SessionError::NotFound(path),
-            ide_agent_core::StartError::Start(why) => SessionError::Start(why),
-        }
-    }
-}
+ide_agent_core::from_start_error!(SessionError);
 
 type After = Box<dyn FnOnce(&Result<Value, SessionError>, &Arc<Shared>) + Send>;
 /// What a request's thread hands its answer to: the `After` and the reply's sender, taken once.
@@ -228,14 +221,7 @@ struct State {
     command: Option<String>,
 }
 
-impl SessionState for State {
-    fn thread(&self) -> &Arc<Thread> {
-        &self.thread
-    }
-    fn thread_mut(&mut self) -> &mut Arc<Thread> {
-        &mut self.thread
-    }
-}
+ide_agent_core::session_state!(State);
 
 struct Shared {
     core: Core<State, SessionError>,
@@ -597,20 +583,7 @@ impl Session {
         Ok(Session { shared })
     }
 
-    /// The thread as it is now.
-    pub fn snapshot(&self) -> Thread {
-        Thread::clone(&self.shared.core.state().thread)
-    }
-
-    /// Reads the thread without copying it.
-    pub fn with_thread<R>(&self, read: impl FnOnce(&Thread) -> R) -> R {
-        self.shared.core.with_thread(read)
-    }
-
-    /// What the server and the session offer.
-    pub fn capabilities(&self) -> Capabilities {
-        self.shared.core.state().caps.clone()
-    }
+    ide_agent_core::core_facade!(shared.core, caps: Capabilities);
 
     /// OpenCode's id of the session, once it is open; resuming names it.
     pub fn session_id(&self) -> Option<String> {

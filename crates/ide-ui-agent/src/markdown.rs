@@ -11,15 +11,18 @@ use objc2_app_kit::{
     NSTextBlock, NSTextBlockLayer, NSTextBlockValueType, NSTextTab, NSTextTable, NSTextTableBlock,
     NSTextTableLayoutAlgorithm, NSWritingDirection,
 };
-use objc2_foundation::{NSArray, NSAttributedString, NSDictionary, NSMutableAttributedString, NSRectEdge, NSURL};
+use objc2_foundation::{
+    NSArray, NSAttributedString, NSDictionary, NSMutableAttributedString, NSRange, NSRectEdge, NSURL,
+};
 use splat_markdown::code;
 use splat_markdown::doc::Align;
 use splat_markdown::highlight::Token;
 use splat_markdown::style::Baseline;
+use splat_markdown::text::{Byte, Utf16Cursor};
 use splat_preview::layout::{Atom, Link, NoImages, Para, ParaKind, ParaStyle, Run, RunMap, layout};
 use splat_render::js;
 
-use super::attrs::{Attribute, add_attribute, attributed, attributed_mut, utf16_range};
+use super::attrs::{Attribute, add_attribute, attributed, attributed_mut};
 use super::style::{code_background, mono, token_color};
 use ide_ui_common::util::ns;
 
@@ -414,11 +417,14 @@ impl Renderer {
         let text = shown_text(run);
         let out = attributed_mut(&text, &attributes);
         if let (ParaKind::Code { info }, RunMap::Text { .. }, Tone::Primary) = (&para.style.kind, &run.map, self.tone) {
+            let mut units = Utf16Cursor::new(&text);
             for (range, token) in code::tokens(info, &text) {
+                let start = units.at(Byte::new(range.start));
+                let end = units.at(Byte::new(range.end));
                 add_attribute(
                     &out,
                     &Attribute::foreground(&token_color(Token::from(token))),
-                    utf16_range(&text, range.start, range.end, 0),
+                    NSRange::new(start.get(), end - start),
                 );
             }
         }

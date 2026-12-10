@@ -1,16 +1,18 @@
 //! How the agent's session updates change the thread (E4); `docs/acp.md` has the table this follows. Streamed text
 //! goes into one entry until something else arrives; tool calls are keyed by the agent's id for them; what the
 //! thread model has no place for is ignored, never guessed at.
+#![deny(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use agent_client_protocol::v1::schema as acp;
+use ide_agent_core::mapping::{finish_all, put};
 use ide_thread::{
-    AgentMessage, EntryKind, ErrorKind, Lane, Notice, PermissionOption, PermissionRequest, RequestState, RuleScope,
-    Status, TextEdit, Thought, Todo, TodoStatus, ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView,
-    Update, UserMessage,
+    AgentMessage, EntryKind, ErrorKind, Notice, PermissionOption, PermissionRequest, RequestState, RuleScope, Status,
+    TextEdit, Thought, Todo, TodoStatus, ToolCall, ToolKind, ToolOutput, ToolPatch, ToolStatus, ToolView, Update,
+    UserMessage,
 };
 use serde_json::Value;
 
@@ -42,15 +44,6 @@ pub struct Mapper {
     /// The tool calls so far by the agent's id: their name, title and, until they end, input, which a permission request
     /// may leave out.
     tools: HashMap<String, (String, String, Value)>,
-}
-
-fn put(key: String, at: SystemTime, entry: EntryKind) -> Update {
-    Update::Put {
-        lane: Lane::Main,
-        key: Some(key),
-        at,
-        entry,
-    }
 }
 
 /// What a content block reads as in markdown; images and audio have no text.
@@ -269,11 +262,7 @@ impl Mapper {
     /// Ends the text that streams now.
     pub(crate) fn settle(&mut self, at: SystemTime) -> Vec<Update> {
         self.user = None;
-        self.open
-            .take()
-            .map(|(key, ..)| Update::Finish { key, text: None, at })
-            .into_iter()
-            .collect()
+        finish_all(self.open.take().map(|(key, ..)| key), at)
     }
 
     /// A prompt the user sent, which starts a turn.
@@ -581,6 +570,7 @@ fn wire_name(reason: acp::StopReason) -> String {
 
 #[cfg(test)]
 mod tests {
+    use ide_thread::Lane;
     use serde_json::json;
 
     use super::*;

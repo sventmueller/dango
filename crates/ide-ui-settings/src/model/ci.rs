@@ -74,6 +74,69 @@ mod tests {
     }
 
     #[test]
+    fn the_scheme_is_dropped_and_the_host_lowered() {
+        let entries = with_rule(&[], "http://Git.Example.COM/", Kind::GitHub).unwrap();
+        assert_eq!(entries, ["git.example.com=github"]);
+        let entries = with_rule(&[], "https://code.example.com/group/", Kind::GitLab).unwrap();
+        assert_eq!(entries, ["code.example.com/group=gitlab"]);
+    }
+
+    #[test]
+    fn rules_for_another_prefix_on_the_same_host_are_kept() {
+        let entries = vec![
+            "code.example.com/a=gitlab".to_string(),
+            "code.example.com=github".to_string(),
+        ];
+        let entries = with_rule(&entries, "code.example.com/b", Kind::GitLab).unwrap();
+        assert_eq!(
+            entries,
+            [
+                "code.example.com/a=gitlab",
+                "code.example.com=github",
+                "code.example.com/b=gitlab"
+            ]
+        );
+        let entries = with_rule(&entries, "code.example.com/a", Kind::GitHub).unwrap();
+        assert_eq!(
+            entries,
+            [
+                "code.example.com=github",
+                "code.example.com/b=gitlab",
+                "code.example.com/a=github"
+            ]
+        );
+    }
+
+    #[test]
+    fn entries_the_app_does_not_understand_survive_a_new_rule() {
+        let entries = vec!["nonsense".to_string()];
+        let entries = with_rule(&entries, "git.example.com", Kind::GitHub).unwrap();
+        assert_eq!(entries, ["nonsense", "git.example.com=github"]);
+    }
+
+    #[test]
+    fn hosts_with_bad_characters_or_ports_are_refused() {
+        for place in ["git example.com", "git.example.com:99999", "host/a?b", "https://"] {
+            let refused = with_rule(&[], place, Kind::GitHub).unwrap_err();
+            assert!(refused.0.contains(place.trim()), "{place}: {refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_rule_with_a_prefix_shows_host_and_prefix_together() {
+        assert_eq!(
+            host_rows(&["code.example.com:8443/gitlab=GitLab".to_string()]),
+            [["code.example.com:8443/gitlab".to_string(), "GitLab".to_string()]]
+        );
+        assert_eq!(service_name(Kind::GitHub), "GitHub");
+    }
+
+    #[test]
+    fn an_app_id_may_hold_an_equals_sign() {
+        assert_eq!(app_rows(&["h=a=b".to_string()]), [["h".to_string(), "a=b".to_string()]]);
+    }
+
+    #[test]
     fn a_place_that_is_no_host_is_refused_in_words() {
         let refused = with_rule(&[], "", Kind::GitHub).unwrap_err();
         assert!(refused.0.contains("kein Host"), "{refused:?}");

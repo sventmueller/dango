@@ -280,11 +280,11 @@ impl Document {
 
     /// A document brought back after a crash: its text, its file if it had one, and the text that file held then.
     pub(crate) fn recovered(text: &str, path: Option<PathBuf>, format: FileFormat, base: Option<&str>) -> Document {
+        let shared = Text::new(text);
         let disk = path.as_ref().map(|_| {
-            let base = base.unwrap_or(text);
-            let bytes = disk::encode(format, base);
+            let bytes = disk::encode(format, base.unwrap_or(text));
             OnDisk {
-                base: Text::new(base),
+                base: base.map_or_else(|| shared.clone(), Text::new),
                 revision: None,
                 stamp: Stamp::UNREACHABLE,
                 fingerprint: Fingerprint::of(&bytes),
@@ -297,7 +297,7 @@ impl Document {
         let copy = path
             .as_deref()
             .is_some_and(|path| ide_core::copy_mark::writable_there(path).is_some());
-        let mut document = Document::build(Text::new(text), path, format, None, disk, None);
+        let mut document = Document::build(shared, path, format, None, disk, None);
         document.copy = copy;
         document.dirty = true;
         document
