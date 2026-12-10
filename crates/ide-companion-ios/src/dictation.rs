@@ -7,7 +7,7 @@ use serde_json::Value;
 pub(crate) const MODEL: &str = "gpt-4o-mini-transcribe";
 
 /// Tells the model what it hears, so file names and programming words come out as written.
-const PROMPT: &str = "Ein Prompt an einen Coding-Agenten, oft mit englischen Fachbegriffen, Datei- und Funktionsnamen.";
+const PROMPT: &str = "A prompt to a coding agent, often with English technical terms, file and function names.";
 
 /// `pcm` as a 16-bit mono WAV file at `rate` samples per second.
 pub(crate) fn wav(pcm: &[i16], rate: u32) -> Vec<u8> {
@@ -31,10 +31,17 @@ pub(crate) fn wav(pcm: &[i16], rate: u32) -> Vec<u8> {
     out
 }
 
-/// The form `/v1/audio/transcriptions` takes, with the WAV file `audio`, split by `boundary`.
-pub(crate) fn form(boundary: &str, audio: &[u8]) -> Vec<u8> {
+/// The form `/v1/audio/transcriptions` takes, with the WAV file `audio` spoken in `language` (`de`, `pt-BR`), split
+/// by `boundary`.
+pub(crate) fn form(boundary: &str, audio: &[u8], language: &str) -> Vec<u8> {
+    let iso = language.split(['-', '_']).next().unwrap_or("en").to_lowercase();
     let mut out = Vec::with_capacity(audio.len() + 512);
-    for (name, value) in [("model", MODEL), ("prompt", PROMPT), ("response_format", "json")] {
+    for (name, value) in [
+        ("model", MODEL),
+        ("prompt", PROMPT),
+        ("language", &iso),
+        ("response_format", "json"),
+    ] {
         out.extend_from_slice(
             format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
         );
@@ -85,12 +92,13 @@ mod tests {
 
     #[test]
     fn the_form_carries_the_model_and_the_file_between_boundaries() {
-        let body = String::from_utf8(form("XB", b"WAVE")).unwrap();
+        let body = String::from_utf8(form("XB", b"WAVE", "pt-BR")).unwrap();
         assert!(
             body.starts_with(
                 "--XB\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ngpt-4o-mini-transcribe\r\n"
             )
         );
+        assert!(body.contains("name=\"language\"\r\n\r\npt\r\n"));
         assert!(body.contains("filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\nWAVE\r\n--XB--\r\n"));
     }
 

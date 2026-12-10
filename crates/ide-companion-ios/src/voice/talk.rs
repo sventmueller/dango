@@ -192,7 +192,7 @@ impl Talk {
 
     fn handle(&self, event: Event) {
         match event {
-            Event::Created => self.send(&realtime::configure()),
+            Event::Created => self.send(&realtime::configure(&crate::look::language())),
             Event::Updated => self.configured(),
             Event::SpeechStarted => {
                 self.last.set(Instant::now());
@@ -326,8 +326,8 @@ impl Talk {
             return;
         }
         self.send(&realtime::note(
-            "Der Mac hat den Befehl nach 15 Sekunden noch nicht übernommen. Sag dem Nutzer jetzt kurz, dass sein Mac \
-             nicht antwortet, wohl schläft oder aus ist, und der Befehl bis zu zehn Minuten liegen bleibt.",
+            "The Mac has not taken the command after 15 seconds. Tell the user briefly now that their Mac does not \
+             answer, is probably asleep or off, and the command waits for up to ten minutes.",
         ));
         if self.responding.get() || self.calls.get() > 0 {
             self.tell_when_done.set(true);

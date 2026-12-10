@@ -36,6 +36,14 @@ pub(crate) fn install_texts() {
     splat_i18n::install(&strings);
 }
 
+/// The language iOS picked for the app's texts, such as `de` or `pt-BR`.
+pub(crate) fn language() -> String {
+    NSBundle::mainBundle()
+        .preferredLocalizations()
+        .firstObject()
+        .map_or_else(|| "en".to_string(), |l| l.to_string())
+}
+
 pub(crate) fn kind_title(kind: Kind) -> &'static str {
     match kind {
         Kind::Terminal => t("Terminal"),
