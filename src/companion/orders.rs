@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use ide_companion::{Detail, OrderAct, OrderAction, OrderCheck, OrderRequest, OrderView, Status, relative_path};
 use ide_core::explain::Explained;
-use ide_factory::{Condition, Order, OrderId, RequestId, WaitReason};
+use ide_factory::{Condition, Order, OrderId, RequestId, Station, WaitReason};
 use ide_leitstand::model::detail::{AcceptBlock, Command as Can, Detail as Tab};
 use ide_leitstand::model::draft::Draft;
 use ide_leitstand::model::words;
@@ -45,9 +45,10 @@ fn find(cx: &AppContext, prefix: &str, session: &str) -> Result<(PathBuf, OrderI
     Err(Explained(gone()))
 }
 
-/// Where an order stands, as the iPhone shows it.
-fn status_of(condition: &Condition) -> Status {
+/// Where an order stands, as the iPhone shows it; a finished order keeps the condition it ran under.
+fn status_of(station: Station, condition: &Condition) -> Status {
     match condition {
+        _ if station == Station::Done => Status::Idle,
         Condition::Running => Status::Running,
         Condition::Waiting(_) => Status::Waiting,
         Condition::Paused(_) | Condition::Aborted => Status::Idle,
@@ -112,7 +113,7 @@ fn view(cx: &AppContext, root: &Path, id: &OrderId) -> Option<OrderView> {
         .collect();
     leitstand.with_order(root, id, |o| OrderView {
         title: o.title().to_owned(),
-        status: status_of(o.condition()),
+        status: status_of(o.station(), o.condition()),
         state,
         description: o.spec().filter(|s| !s.trim().is_empty()).unwrap_or(o.goal()).to_owned(),
         criteria: tab.criteria().to_vec(),
@@ -304,7 +305,8 @@ mod tests {
 
     #[test]
     fn orders_name_their_status() {
-        assert_eq!(status_of(&Condition::Running), Status::Running);
-        assert_eq!(status_of(&Condition::Aborted), Status::Idle);
+        assert_eq!(status_of(Station::Build, &Condition::Running), Status::Running);
+        assert_eq!(status_of(Station::Build, &Condition::Aborted), Status::Idle);
+        assert_eq!(status_of(Station::Done, &Condition::Running), Status::Idle, "a finished order does not run");
     }
 }

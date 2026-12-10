@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ide_companion::{AgentOffer, CiSummary, GitSummary, Kind, Session, Snapshot, Status, Workspace};
-use ide_factory::Condition;
+use ide_factory::{Condition, Station};
 use ide_factory::panel::Row;
 use ide_thread::{EntryKind, Lane, Thread};
 use ide_ui_common::workspace_host::{AgentStatus, TabKind};
@@ -228,6 +228,7 @@ fn orders(cx: &AppContext, root: &Path, workspace: &str) -> Vec<Session> {
 
 fn order(row: &Row, workspace: &str) -> Option<Session> {
     let status = match row.condition() {
+        _ if row.station() == Station::Done => Status::Idle,
         Condition::Running => Status::Running,
         Condition::Waiting(_) => Status::Waiting,
         Condition::Paused(_) => Status::Idle,

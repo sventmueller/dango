@@ -360,6 +360,8 @@ impl SessionsController {
                 }
                 (true, _) => t("Wird auf dem Mac erstellt …").to_owned(),
                 (false, status) if session.detail.is_empty() => status_text(status).to_owned(),
+                // The Mac's line of an order starts with where it stands, such as "Erledigt".
+                (false, _) if session.kind == ide_companion::Kind::Order => session.detail.clone(),
                 (false, status) => format!("{} · {}", status_text(status), session.detail),
             };
             content.setSecondaryText(Some(&ns(&line)));

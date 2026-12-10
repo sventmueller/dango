@@ -39,8 +39,11 @@ pub(crate) fn row(table: &UITableView, item: &Attention, mtm: MainThreadMarker) 
         Some(session) => session.detail.clone(),
         None => item.workspace.ci.as_ref().map(|c| c.text.clone()).unwrap_or_default(),
     };
+    let is_order = item.session.as_ref().is_some_and(|s| s.kind == Kind::Order);
     let about = if detail.is_empty() {
         status_text(status).to_owned()
+    } else if is_order {
+        detail
     } else {
         format!("{} · {detail}", status_text(status))
     };
