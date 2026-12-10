@@ -61,7 +61,7 @@ pub(crate) fn cask(release: &Release) -> String {
   end
 
   auto_updates true
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "{NAME}.app"
 
@@ -105,7 +105,7 @@ mod tests {
                 "    url \"https://h.example/releases/latest/download/appcast.xml\"\n    strategy :sparkle\n"
             )
         );
-        assert!(cask.contains("  auto_updates true\n  depends_on macos: \">= :sonoma\"\n"));
+        assert!(cask.contains("  auto_updates true\n  depends_on macos: :sonoma\n"));
         assert!(cask.contains(&format!("  app \"{NAME}.app\"\n")));
         assert!(cask.contains(&format!("\"~/Library/Application Support/{BUNDLE_ID}\"")));
         assert!(
