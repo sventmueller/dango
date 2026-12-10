@@ -8,8 +8,8 @@ help: ## List the targets
 build: ## Build the app into target/release with dictation, signed with the local certificate; the version unchanged
 	cargo xtask bundle --release
 
-run: ## Build the debug app into target/debug and open it
-	cargo xtask run
+run: ## Build the debug app into target/debug, signed for CloudKit development so the simulator sees it, and open it
+	cargo xtask run --icloud
 
 icon: ## Compile the app icon after a change in Icon Composer (assets/AppIcon.icon); the only target that needs Xcode
 	cargo xtask icon

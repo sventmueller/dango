@@ -1,2 +1,4 @@
 ## iPhone
-- Dango se prek vašega računa iCloud poveže s svojo aplikacijo za iPhone: telefon prikaže delovne prostore Maca z nitmi agentov, terminali, datotekami, Gitom in CI, njegovi ukazi, odgovori in nove datoteke pa dosežejo Mac v sekundi ali dveh. Mac sodeluje šele, ko ga vklopite v Nastavitve › Splošno › iPhone; izklopljen v iCloud ne zapiše ničesar in izgine s telefona.
+- Telefon prikaže delovne prostore v vrstnem redu stranske vrstice Maca in vsako zagnano kopijo Danga v svojem razdelku; zaprta kopija izgine s seznama v treh minutah.
+- Besedilne datoteke do 256 KB je mogoče urejati v telefonu; shranjevanje doseže Mac le, dokler se datoteka tam ni spremenila in je noben urejevalnik ne drži neshranjene. Slike, PDF-ji, zvok, video, pisave in pisarniški dokumenti do 20 MB se odprejo v predogledu.
+- Popravki iz preizkušanja v telefonu: veja sledi commitu ali pushu, ukaz, ustavljen s Ctrl-C, ne šteje več za neuspešnega, vprašanje obvesti šele, ko so odgovori pripravljeni, seznam delovnih prostorov pa namesto praznine pojasni, da manjka račun iCloud ali Mac.
