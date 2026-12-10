@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "接続されたMacがありません";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "MacのDangoで設定 > 一般の「iPhone アプリと接続」をオンにしてください。";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloudがMacからの応答を渡しません: {}";
+"{} arbeiten" = "{} 件作業中";
+"{} warten" = "{} 件待機中";

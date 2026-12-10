@@ -27,7 +27,7 @@ pub use fetch::{
     RECEIPT_FIELD, RECEIPT_TYPE, Receipt, TERMINAL_LINES, TextTail, Want, detail_record, is_secret_file,
     receipt_record, relative_path,
 };
-pub use overview::{Attention, attention};
+pub use overview::{Activity, Attention, activity, attention};
 pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 use serde::{Deserialize, Serialize};
 pub use snapshot::{FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};

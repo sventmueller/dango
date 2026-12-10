@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "연결된 Mac 없음";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Mac의 Dango에서 설정 > 일반의 „iPhone 앱과 연결“을(를) 켜세요.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud가 Mac의 응답을 전달하지 않습니다: {}";
+"{} arbeiten" = "{}개 작업 중";
+"{} warten" = "{}개 대기 중";

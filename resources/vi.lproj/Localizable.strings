@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Chưa kết nối Mac nào";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Trong Dango trên máy Mac, bật “Kết nối với ứng dụng iPhone” tại Cài đặt > Cài đặt chung.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud không chuyển câu trả lời của Mac: {}";
+"{} arbeiten" = "{} đang làm việc";
+"{} warten" = "{} đang chờ";

@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Nijedan Mac nije povezan";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "U Dangu na Macu uključi „Poveži s aplikacijom za iPhone“ u Postavke > Općenito.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne predaje odgovor Maca: {}";
+"{} arbeiten" = "{} radi";
+"{} warten" = "{} čeka";

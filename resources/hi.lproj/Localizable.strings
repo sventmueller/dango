@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "कोई Mac जुड़ा नहीं";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Mac पर Dango में सेटिंग्ज़ > सामान्य में „iPhone ऐप से जोड़ें“ चालू करें।";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud Mac का उत्तर नहीं दे रहा: {}";
+"{} arbeiten" = "{} काम कर रहे हैं";
+"{} warten" = "{} प्रतीक्षा में";

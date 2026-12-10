@@ -6,18 +6,23 @@ use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_companion::{Attention, Demo, Notice, Publication, Snapshots, Source, Workspace, attention, mac_prefix, macs};
+use ide_companion::{
+    Activity, Attention, Demo, Notice, Publication, Snapshots, Source, Workspace, attention, mac_prefix, macs,
+};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotificationCenter, NSObjectProtocol, NSString};
+use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_foundation::{
+    NSArray, NSAttributedString, NSDictionary, NSIndexPath, NSInteger, NSMutableAttributedString, NSNotificationCenter,
+    NSObjectProtocol, NSString,
+};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonItemStyle, UIColor,
     UIControlEvents, UIImage, UIListContentConfiguration, UIRefreshControl, UIResponder, UIScrollViewDelegate,
     UITableView, UITableViewCell, UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
     UIViewController,
 };
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
 use crate::link::{self, CHANGED};
@@ -496,10 +501,8 @@ impl WorkspacesController {
                 Some(server) => format!("{server}: {}", workspace.path),
                 None => workspace.path.clone(),
             };
-            content.setSecondaryText(Some(&ns(&place)));
-            content
-                .secondaryTextProperties()
-                .setColor(&UIColor::secondaryLabelColor());
+            let activity = ide_companion::activity(&**self.ivars().source.borrow(), &workspace.id);
+            content.setSecondaryAttributedText(Some(&with_activity(&place, activity)));
             let icon = if workspace.remote.is_some() {
                 "server.rack"
             } else {
@@ -509,4 +512,39 @@ impl WorkspacesController {
         }
         cell(table, &content, true, mtm)
     }
+}
+
+/// A workspace's place, followed by how many of its agents are at work, in green, and wait for the user, in red.
+fn with_activity(place: &str, activity: Activity) -> Retained<NSAttributedString> {
+    let line = NSMutableAttributedString::new();
+    line.appendAttributedString(&coloured(place, &UIColor::secondaryLabelColor()));
+    let working = match activity.working {
+        0 => None,
+        1 => Some(t("Arbeitet").to_owned()),
+        n => Some(tf("{} arbeiten", &[&n.to_string()])),
+    };
+    let waiting = match activity.waiting {
+        0 => None,
+        1 => Some(t("Wartet").to_owned()),
+        n => Some(tf("{} warten", &[&n.to_string()])),
+    };
+    let parts = [
+        (working, UIColor::systemGreenColor()),
+        (waiting, UIColor::systemRedColor()),
+    ];
+    for (text, colour) in parts {
+        if let Some(text) = text {
+            line.appendAttributedString(&coloured(" · ", &UIColor::secondaryLabelColor()));
+            line.appendAttributedString(&coloured(&text, &colour));
+        }
+    }
+    Retained::into_super(line)
+}
+
+fn coloured(text: &str, colour: &UIColor) -> Retained<NSAttributedString> {
+    // SAFETY: the attribute name is an immutable string UIKit exports.
+    let key = unsafe { objc2_ui_kit::NSForegroundColorAttributeName };
+    let attributes = NSDictionary::from_slices(&[key], &[colour.as_ref() as &AnyObject]);
+    // SAFETY: the foreground colour attribute holds a colour, as UIKit expects.
+    unsafe { NSAttributedString::initWithString_attributes(NSAttributedString::alloc(), &ns(text), Some(&attributes)) }
 }
