@@ -247,6 +247,7 @@ impl Explain for SyncError {
 
 fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
     let mut own = None;
+    let mut written = None;
     let mut others = Vec::new();
     let entries = std::fs::read_dir(folder).map_err(SyncError::Io)?;
     for entry in entries.flatten() {
@@ -260,6 +261,7 @@ fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
         };
         if file.device == device {
             own = Some(file);
+            written = Some(bytes);
         } else {
             others.push(file);
         }
@@ -280,7 +282,11 @@ fn round_in(folder: &Path, device: &str) -> Result<Round, SyncError> {
     };
     let round = ide_core::settings_sync::round(own, &inputs);
     let bytes = serde_json::to_vec_pretty(&round.own).map_err(SyncError::Encode)?;
-    coordinated_write(&folder.join(format!("{device}.json")), &bytes)?;
+    // The folder's presenter hears this app's own writes too, so an unchanged file written again would ask for the
+    // next round and keep the sync going every second.
+    if written.as_deref() != Some(bytes.as_slice()) {
+        coordinated_write(&folder.join(format!("{device}.json")), &bytes)?;
+    }
     Ok(round)
 }
 
