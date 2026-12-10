@@ -38,6 +38,7 @@ mod shell;
 mod source;
 mod structure;
 mod sweep;
+mod tap;
 mod thread_locals;
 mod toolchain;
 mod universal;
@@ -124,7 +125,9 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    commit the version in Cargo.toml and
                                    the lock files,
                                    upload the draft, push main, its green seal if any and the version tag, then publish
-                                   the release
+                                   the release and put its Cask into ../homebrew-tap
+  tap                              put the published Cask of the version in Cargo.toml into ../homebrew-tap after brew
+                                   style, commit and push it
   thread-locals                    fail for a thread-local that docs/thread-locals.md does not allow to stay
   versions                         fail unless every member inherits the version of [workspace.package] but the shared
                                    crates and the workspace-hack, which keep a fixed one (A5), the lock files lock them
@@ -231,6 +234,7 @@ fn task(args: &[String]) -> Result<(), String> {
         "ci" => ci::ci(rest),
         "seal" => seal::seal(rest),
         "deploy" => deploy::deploy(rest),
+        "tap" => tap::main(),
         "release" => {
             let [notarize, layout] = flags(rest, ["--notarize", "--layout"])?;
             let out = release::release(release::Options {
