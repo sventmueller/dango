@@ -145,6 +145,8 @@ pub struct Summary {
     pub changed: usize,
     /// Commits ahead of and behind the upstream; `None` without one.
     pub ahead_behind: Option<(u32, u32)>,
+    /// Lines added and removed in the tracked files against HEAD; `None` when git could not count them.
+    pub lines: Option<(usize, usize)>,
 }
 
 /// What the workspace's Git panel last read, once it read a repository.
@@ -155,6 +157,7 @@ pub fn summary(state: &State, workspace: &(impl AsWorkspace + ?Sized)) -> Option
         branch: read.branch.head.clone(),
         changed: read.model.changed_files(),
         ahead_behind: read.branch.ahead_behind,
+        lines: read.lines,
     })
 }
 

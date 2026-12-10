@@ -1,6 +1,6 @@
 //! The second screen: a workspace's sessions, its terminals, agent threads and orders in a section each.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
 use ide_companion::{Detail, GitSummary, GitView, Kind, Session, Source, Want, Workspace, sections};
@@ -38,6 +38,10 @@ pub(crate) struct Ivars {
     project: RefCell<Vec<project::Row>>,
     header: OnceCell<Header>,
     git_summary: RefCell<Option<GitSummary>>,
+    /// The working copy the Mac last answered with, which names the repository's own folder.
+    git_view: RefCell<Option<GitView>>,
+    /// That answer's line counts, until the workspace list brings newer ones.
+    answered_lines: Cell<Option<(u32, u32)>>,
 }
 
 mod header;
@@ -67,7 +71,7 @@ define_class!(
                     table.setTableHeaderView(Some(&header.root));
                 }
                 let _ = self.ivars().header.set(header);
-                self.show_git(None);
+                self.show_git();
             });
         }
 
@@ -175,6 +179,8 @@ impl SessionsController {
             project: RefCell::new(project::rows(workspace)),
             header: OnceCell::new(),
             git_summary: RefCell::new(workspace.git.clone()),
+            git_view: RefCell::new(None),
+            answered_lines: Cell::new(None),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -249,6 +255,8 @@ impl SessionsController {
             *self.ivars().project.borrow_mut() = project::rows(&workspace);
             let previous = self.ivars().git_summary.replace(workspace.git.clone());
             if previous != workspace.git {
+                self.ivars().answered_lines.set(None);
+                self.show_git();
                 self.load_git();
             }
         }
@@ -380,20 +388,29 @@ impl SessionsController {
         };
         screen::load(self, self.mtm(), want, self.ivars().demo, |this: &Self, found| {
             if let Ok(Detail::Git(view)) = found {
-                this.show_git(Some(&view));
+                this.ivars().answered_lines.set(balance(&view));
+                this.ivars().git_view.replace(Some(view));
+                this.show_git();
             }
         });
     }
 
-    /// Shows the repository's folder with the branch and balance of `view`, or the branch the workspace list has while
-    /// there is none.
-    fn show_git(&self, view: Option<&GitView>) {
+    /// Shows the repository's folder, branch and balance: the workspace list's at once, what the Mac answered about the
+    /// working copy once it came.
+    fn show_git(&self) {
         let Some(header) = self.ivars().header.get() else {
             return;
         };
         let summary = self.ivars().git_summary.borrow();
+        let view = self.ivars().git_view.borrow();
+        let view = view.as_ref();
         let listed = summary.as_ref().and_then(|git| git.branch.as_deref());
         let branch = view.map_or(listed, |view| view.branch.as_deref());
+        let lines = self
+            .ivars()
+            .answered_lines
+            .get()
+            .or_else(|| summary.as_ref().and_then(|git| git.lines));
         let workspace = &self.ivars().workspace;
         let path = view
             .and_then(|view| view.repository.as_deref())
@@ -402,7 +419,7 @@ impl SessionsController {
             Some(host) if !path.is_empty() => format!("{host}: {path}"),
             _ => path.to_owned(),
         };
-        header.show(&place, branch, view.and_then(balance));
+        header.show(&place, branch, lines);
     }
 
     /// Puts the name in the navigation bar once the header's name scrolled under it.

@@ -90,6 +90,7 @@ impl Header {
         };
         self.location.setText(Some(&ns(&location)));
         match balance {
+            Some((0, 0)) => self.balance.setText(Some(&ns("±0"))),
             Some((added, removed)) => {
                 let counts = crate::screen::counts(Some(added), Some(removed), "");
                 self.balance.setAttributedText(Some(&counts));
