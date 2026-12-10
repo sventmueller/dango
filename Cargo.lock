@@ -1541,6 +1541,7 @@ dependencies = [
  "ide-ui-browser",
  "ide-ui-ci",
  "ide-ui-common",
+ "ide-ui-companion",
  "ide-ui-containers",
  "ide-ui-debug",
  "ide-ui-dictation",
@@ -1616,7 +1617,7 @@ dependencies = [
 
 [[package]]
 name = "ide-cloud"
-version = "1.0.26"
+version = "1.0.0"
 dependencies = [
  "block2",
  "ide-workspace-hack",
@@ -1644,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "ide-companion"
-version = "1.0.26"
+version = "1.0.0"
 dependencies = [
  "ide-workspace-hack",
  "serde",
@@ -2159,6 +2160,29 @@ dependencies = [
  "objc2-user-notifications",
  "splat-i18n",
  "splat-markdown",
+]
+
+[[package]]
+name = "ide-ui-companion"
+version = "1.0.0"
+dependencies = [
+ "ide-cloud",
+ "ide-companion",
+ "ide-core",
+ "ide-git",
+ "ide-project",
+ "ide-thread",
+ "ide-ui-agent",
+ "ide-ui-common",
+ "ide-ui-git",
+ "ide-ui-terminal",
+ "ide-workspace-hack",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde_json",
+ "splat-i18n",
 ]
 
 [[package]]

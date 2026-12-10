@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "A jegyzék nem ad meg ellenőrzőösszeget; a letöltés nincs ellenőrizve.";
 "Das Register wurde nicht geladen" = "A jegyzék nincs betöltve";
 "Das Terminal konnte nicht starten: {}" = "A terminál nem indult el: {}";
+"Das kann diese App auf dem Mac nicht." = "Ez a Macen futó app erre nem képes.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "A helyi modell nincs telepítve. Töltse le a Beállítások Diktálás részében.";
 "Dateien" = "Fájlok";
 "Dateien: {}" = "Fájlok: {}";

@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Το μητρώο δεν αναφέρει άθροισμα ελέγχου, οπότε η λήψη δεν θα ελεγχθεί.";
 "Das Register wurde nicht geladen" = "Το μητρώο δεν φορτώθηκε";
 "Das Terminal konnte nicht starten: {}" = "Δεν ήταν δυνατή η εκκίνηση του τερματικού: {}";
+"Das kann diese App auf dem Mac nicht." = "Αυτή η εφαρμογή στο Mac δεν μπορεί να το κάνει αυτό.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Το τοπικό μοντέλο δεν είναι εγκατεστημένο. Κάντε λήψη του στις Ρυθμίσεις, στην ενότητα «Υπαγόρευση».";
 "Dateien" = "Αρχεία";
 "Dateien: {}" = "Αρχεία: {}";

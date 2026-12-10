@@ -1,0 +1,112 @@
+//! What the companion asks of the app: its workspaces in the sidebar's order, their terminals and what only one app
+//! has, such as orders and CI (phase 15 G4).
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use ide_companion::{Action, CiSummary, GitSummary, Session, Status, Want};
+use ide_ui_common::workspace_host::{TabId, Trust, Workspace};
+use ide_ui_terminal::TerminalView;
+use objc2::rc::Retained;
+use splat_i18n::t;
+
+use crate::{Answer, State};
+
+/// Where a remote workspace's folder lies (E25).
+pub struct Remote {
+    /// The folder of its copy on this Mac, where its agents are looked up.
+    pub base: PathBuf,
+    /// The server.
+    pub host: String,
+    /// The folder there, empty for the home folder.
+    pub folder: String,
+}
+
+/// A terminal tab as the iPhone lists it.
+pub struct Terminal {
+    /// The tab.
+    pub tab: TabId,
+    /// Its title.
+    pub title: String,
+    /// Whether it runs something, waits or failed.
+    pub status: Status,
+    /// What it runs, or its folder.
+    pub detail: String,
+}
+
+/// The app the companion belongs to.
+pub trait Host {
+    /// The link's state in the running app.
+    fn state(&self) -> Rc<State>;
+    /// The CloudKit container the iPhone app reads.
+    fn container(&self) -> &str;
+    /// The open workspaces in the order the sidebar lists them.
+    fn workspaces(&self) -> Vec<Workspace>;
+    /// The workspace's name as the sidebar shows it.
+    fn title(&self, workspace: Workspace) -> String;
+    /// Where a remote workspace's folder lies, `None` for a local one.
+    fn remote(&self, workspace: Workspace) -> Option<Remote>;
+    /// The branch and changes the Git panel read last.
+    fn git(&self, workspace: Workspace) -> Option<GitSummary>;
+    /// The workspace's terminal tabs.
+    fn terminals(&self, workspace: Workspace) -> Vec<Terminal>;
+    /// The view of terminal `tab`, its shell started if the workspace trusts it and it never showed.
+    fn terminal_view(&self, workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>>;
+    /// The program terminal `tab` runs in place of a waiting shell.
+    fn running(&self, workspace: Workspace, tab: TabId) -> Option<String>;
+    /// Opens a terminal in `cwd` of the workspace that runs `command` if there is one.
+    fn open_terminal(&self, workspace: Workspace, cwd: &Path, command: Option<String>) -> Option<TabId>;
+    /// The files below `root` with changes an editor has not saved.
+    fn unsaved_below(&self, root: &Path) -> Vec<PathBuf>;
+
+    /// Whether the user trusts `folder`, where an agent tab of the workspace works.
+    fn folder_trusted(&self, workspace: Workspace, folder: &Path) -> bool {
+        let _ = folder;
+        workspace.is_trusted()
+    }
+    /// The state of the workspace's CI.
+    fn ci(&self, workspace: Workspace) -> Option<CiSummary> {
+        let _ = workspace;
+        None
+    }
+    /// The sessions beyond terminals and agent threads, such as orders; `id` is the workspace's id there.
+    fn more_sessions(&self, workspace: Workspace, id: &str) -> Vec<Session> {
+        let _ = (workspace, id);
+        Vec::new()
+    }
+    /// Carries out an action only this app knows, such as an order's; `prefix` starts this Mac's workspace ids.
+    fn act(&self, prefix: &str, action: &Action, answer: Answer) {
+        let _ = (prefix, action);
+        answer.refuse(unsupported());
+    }
+    /// Answers a fetch only this app knows.
+    fn fetch(&self, prefix: &str, want: &Want, answer: Answer) {
+        let _ = (prefix, want);
+        answer.refuse(unsupported());
+    }
+}
+
+/// Why a command this app does not know was refused.
+fn unsupported() -> &'static str {
+    t("Das kann diese App auf dem Mac nicht.")
+}
+
+static HOST: OnceLock<&'static (dyn Host + Sync)> = OnceLock::new();
+
+/// Makes `host` the app the companion belongs to; once, before [`crate::launched`].
+pub fn install(host: &'static (dyn Host + Sync)) {
+    let _ = HOST.set(host);
+}
+
+/// The app the companion belongs to, `None` before it installed itself.
+pub(crate) fn installed() -> Option<&'static (dyn Host + Sync)> {
+    HOST.get().copied()
+}
+
+/// The app the companion belongs to.
+pub fn host() -> &'static (dyn Host + Sync) {
+    *HOST
+        .get()
+        .expect("the app installs its host before the companion starts")
+}

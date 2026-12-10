@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "A(z) {} távoli munkaterületen csak akkor indul el, ha engedélyezi a programok futtatását a szerveren: az ügynökök parancsokat futtatnak, és olvassák a projekt szabályait.";
 "Noch keine Sitzung" = "Még nincs munkamenet";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Itt jelennek meg az ügynökök munkamenetei ebben a mappában.";
+"Gestoppt vom iPhone" = "Leállítva az iPhone-ról";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Azóta {} fájlt módosított saját maga. Állítsa vissza a Mac gépen, hogy megtartsa vagy felülírja őket.";

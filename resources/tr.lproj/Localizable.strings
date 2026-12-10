@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Kayıt defteri bir sağlama toplamı belirtmiyor; indirilen dosya doğrulanmıyor.";
 "Das Register wurde nicht geladen" = "Kayıt defteri yüklenmedi";
 "Das Terminal konnte nicht starten: {}" = "Terminal başlatılamadı: {}";
+"Das kann diese App auf dem Mac nicht." = "Mac’teki bu uygulama bunu yapamaz.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Yerel model yüklü değil. Ayarlar’da “Dikte” altında indirin.";
 "Dateien" = "Dosyalar";
 "Dateien: {}" = "Dosyalar: {}";

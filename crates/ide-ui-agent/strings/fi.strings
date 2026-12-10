@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} käynnistyy etätyötilassa vasta, kun sallit ohjelmien suorittamisen palvelimella: agentit suorittavat komentoja ja lukevat projektin sääntöjä.";
 "Noch keine Sitzung" = "Ei vielä istuntoja";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tämän kansion agenttien istunnot näkyvät tässä.";
+"Gestoppt vom iPhone" = "Pysäytetty iPhonesta";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Olet muuttanut sen jälkeen itse {} tiedostoa. Palauta Macissa säilyttääksesi tai korvataksesi ne.";

@@ -35,7 +35,7 @@ impl QuietRow {
 }
 
 /// How far a [`WideRow`]'s selection keeps from the list's leading and trailing edge and from the next row.
-const WIDE_INSET: (f64, f64, f64) = (2.5, 8.0, 1.0);
+const WIDE_INSET: (f64, f64, f64) = (4.5, 8.0, 1.0);
 /// The rounding of a [`WideRow`]'s selection.
 const WIDE_RADIUS: f64 = 6.0;
 

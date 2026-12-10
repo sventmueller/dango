@@ -24,9 +24,10 @@ use splat_i18n::t;
 
 use super::answer::Answer;
 use super::view::reply_of;
-use crate::context::AppContext;
-use crate::window::WindowController;
-use crate::window::workspaces::{agent_session, workspace_id};
+use ide_ui_common::workspace_host::{Trust, Workspace};
+
+use crate::snapshot::{agent_session, workspace_id};
+use crate::{Back, State, host};
 
 /// How often the Mac reads the commands that wait, in case a push did not come.
 const POLL: Duration = Duration::from_secs(30);
@@ -45,7 +46,7 @@ pub(super) struct Commands {
     hinting: Cell<bool>,
     /// When the presence records were last read, in milliseconds since 1970.
     hinted: Cell<f64>,
-    /// When this Mac last wrote that Dango answers, in milliseconds since 1970 (E261).
+    /// When this Mac last wrote that the app answers, in milliseconds since 1970 (E261).
     alive: Cell<f64>,
     /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
     /// one carried out before the launch would run again.
@@ -68,11 +69,11 @@ const QUERY_OFTEN: Duration = Duration::from_secs(1);
 
 /// Starts receiving commands as the app launched: subscribes to them, registers for pushes, reads those that wait
 /// and every 30 seconds again.
-pub(crate) fn launched(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
-    let Some(link) = cx.companion().link() else {
+pub(crate) fn launched(cx: &State, mtm: MainThreadMarker) {
+    let Some(link) = cx.link() else {
         return;
     };
-    cx.companion().commands.launched.set(millis_now());
+    cx.commands.launched.set(millis_now());
     NSApplication::sharedApplication(mtm).registerForRemoteNotifications();
     let id = format!("commands-{}", link.prefix);
     link.cloud.subscribe(&id, COMMAND_TYPE, Push::Silent, |done| {
@@ -80,17 +81,17 @@ pub(crate) fn launched(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
             ide_core::diag::report("subscribing to the iPhone's commands", why);
         }
     });
-    super::threads::sweep(cx, link);
+    super::threads::sweep(link);
     super::answer::sweep(cx);
-    if !cx.companion().commands.polling.replace(true) {
-        poll(cx.back());
+    if !cx.commands.polling.replace(true) {
+        poll(Back);
     }
 }
 
-fn poll(back: crate::leitstand::Back) {
+fn poll(back: Back) {
     let alive = back.with(|cx| {
-        let commands = &cx.companion().commands;
-        if cx.companion().link().is_none() {
+        let commands = &cx.commands;
+        if cx.link().is_none() {
             commands.polling.set(false);
             return false;
         }
@@ -123,19 +124,21 @@ fn millis_now() -> f64 {
 }
 
 /// A push about record `record` arrived; a command's has the Mac read the commands that wait.
-pub(crate) fn pushed(cx: &AppContext, record: &str) {
+pub fn pushed(record: &str) {
     latency(&format!("push {record}"));
-    if record.starts_with("cmd-") {
-        read(cx);
+    if record.starts_with("cmd-")
+        && let Some(host) = crate::host::installed()
+    {
+        read(&host.state());
     }
 }
 
-fn read(cx: &AppContext) {
-    let Some(link) = cx.companion().link() else {
+fn read(cx: &State) {
+    let Some(link) = cx.link() else {
         return;
     };
     latency("query start");
-    let back = cx.back();
+    let back = crate::Back;
     link.cloud
         .query(COMMAND_TYPE, &[COMMAND_FIELD, SEEN_FIELD], move |found| match found {
             Ok(records) => {
@@ -164,7 +167,7 @@ fn read(cx: &AppContext) {
                     .collect();
                 main_soon(move || {
                     back.with(|cx| {
-                        let known = &cx.companion().commands;
+                        let known = &cx.commands;
                         known.seen.set(known.seen.get().max(seen));
                         *known.here.borrow_mut() = here;
                         carry_out(cx, commands);
@@ -175,9 +178,9 @@ fn read(cx: &AppContext) {
         });
 }
 
-/// Writes that Dango on this Mac answers as of `now`, which the iPhone shows and gives up waiting by (E261).
-fn alive(cx: &AppContext, now: f64) {
-    let Some(link) = cx.companion().link() else {
+/// Writes that the app on this Mac answers as of `now`, which the iPhone shows and gives up waiting by (E261).
+fn alive(cx: &State, now: f64) {
+    let Some(link) = cx.link() else {
         return;
     };
     let fields = [(SEEN_FIELD, Value::Number(now))];
@@ -187,15 +190,15 @@ fn alive(cx: &AppContext, now: f64) {
         &fields,
         |done| {
             if let Err(why) = done {
-                ide_core::diag::report("telling the iPhone that Dango answers", why);
+                ide_core::diag::report("telling the iPhone that the app answers", why);
             }
         },
     );
 }
 
 /// Reads the iPhones' presence records and carries out the command each sent last, if it is new since the launch.
-fn hints(cx: &AppContext) {
-    let (Some(link), commands) = (cx.companion().link(), &cx.companion().commands) else {
+fn hints(cx: &State) {
+    let (Some(link), commands) = (cx.link(), &cx.commands) else {
         return;
     };
     let names = commands.here.borrow().clone();
@@ -203,7 +206,7 @@ fn hints(cx: &AppContext) {
         return;
     }
     let since = commands.launched.get();
-    let back = cx.back();
+    let back = crate::Back;
     link.cloud
         .fetch_all(&names, &[COMMAND_FIELD, SEEN_FIELD], move |found| {
             let fields: Vec<(String, Value)> = match found {
@@ -228,7 +231,7 @@ fn hints(cx: &AppContext) {
             }
             main_soon(move || {
                 back.with(|cx| {
-                    let known = &cx.companion().commands;
+                    let known = &cx.commands;
                     known.hinting.set(false);
                     known.seen.set(known.seen.get().max(seen));
                     carry_out(cx, commands);
@@ -238,8 +241,8 @@ fn hints(cx: &AppContext) {
 }
 
 /// Carries out those of `commands` that are for this Mac and not done yet, deleting each.
-fn carry_out(cx: &AppContext, commands: Vec<(String, Option<Command>)>) {
-    let publisher = cx.companion();
+fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
+    let publisher = cx;
     let Some(link) = publisher.link() else {
         return;
     };
@@ -263,7 +266,7 @@ fn carry_out(cx: &AppContext, commands: Vec<(String, Option<Command>)>) {
             continue;
         }
         if command.expired(now) {
-            Answer::new(&command.id).refuse(cx, t("Der Befehl kam zu spät auf dem Mac an."));
+            Answer::new(&command.id).refuse(t("Der Befehl kam zu spät auf dem Mac an."));
             delete(cx, &record);
             continue;
         }
@@ -277,16 +280,17 @@ fn carry_out(cx: &AppContext, commands: Vec<(String, Option<Command>)>) {
     }
 }
 
-pub(crate) fn latency(what: &str) {
+/// Appends `what` with the time to the log that measures the way from the iPhone and back.
+pub fn latency(what: &str) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let log = std::path::Path::new("/tmp/dango-latency.log");
-    let _ = ide_core::log_file::append(log, &format!("{now} {what}"), u64::MAX);
+    let log = std::env::temp_dir().join(format!("{}-latency.log", ide_core::identity::identity().bundle_id));
+    let _ = ide_core::log_file::append(&log, &format!("{now} {what}"), u64::MAX);
 }
 
-fn delete(cx: &AppContext, record: &str) {
-    let Some(link) = cx.companion().link() else {
+fn delete(cx: &State, record: &str) {
+    let Some(link) = cx.link() else {
         return;
     };
     link.cloud.delete(record, |done| {
@@ -297,8 +301,8 @@ fn delete(cx: &AppContext, record: &str) {
 }
 
 /// Reads the images of prompt `command` from its record, then carries it out and deletes the record.
-fn with_images(cx: &AppContext, record: String, command: Command) {
-    let Some(link) = cx.companion().link() else {
+fn with_images(cx: &State, record: String, command: Command) {
+    let Some(link) = cx.link() else {
         return;
     };
     let Action::Prompt { images, .. } = &command.action else {
@@ -307,7 +311,7 @@ fn with_images(cx: &AppContext, record: String, command: Command) {
     let images: Vec<Image> = images.iter().take(MAX_IMAGES).cloned().collect();
     let fields: Vec<String> = images.iter().map(|image| image.field.clone()).collect();
     let keys: Vec<&str> = fields.iter().map(String::as_str).collect();
-    let back = cx.back();
+    let back = crate::Back;
     let prefix = link.prefix.clone();
     let name = record.clone();
     link.cloud.fetch(&name, &keys, move |found| {
@@ -353,54 +357,55 @@ fn attachments(images: &[Image], mut files: Vec<(String, Vec<u8>)>) -> Vec<Attac
         .collect()
 }
 
-fn execute(cx: &AppContext, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
+fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachment>, answer: Answer) {
     let gone = || Explained(t("Den Thread gibt es auf dem Mac nicht mehr.").to_owned());
     match action {
         Action::Prompt { session, text, .. } => {
-            let tab = find_tab(cx, prefix, session);
+            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
             if let Some(tab) = &tab {
                 ide_ui_agent::send_remote(tab, text, attachments);
             }
-            answer.done(cx, tab.map(|_| ()).ok_or_else(gone));
+            answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
         Action::Answer { session, entry, choice } => {
             let replied = find_tab(cx, prefix, session)
+                .map(|(_, tab)| tab)
                 .zip(reply_of(choice))
                 .is_some_and(|(tab, reply)| ide_ui_agent::answer_request(&tab, *entry, reply));
             answer.done(
-                cx,
                 replied
                     .then_some(())
                     .ok_or_else(|| Explained(t("Die Anfrage wartet nicht mehr.").to_owned())),
             );
         }
         Action::Stop { session } => {
-            let tab = find_tab(cx, prefix, session);
+            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
             if let Some(tab) = &tab {
                 tab.stop_turn(ide_ui_agent::Stop::Remote);
             }
-            answer.done(cx, tab.map(|_| ()).ok_or_else(gone));
+            answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
         Action::StopTask { session, task } => {
-            let tab = find_tab(cx, prefix, session);
+            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
             if let Some(tab) = &tab {
                 tab.stop_task(task);
             }
-            answer.done(cx, tab.map(|_| ()).ok_or_else(gone));
+            answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
         Action::Configure { session, model, effort } => {
-            let tab = find_tab(cx, prefix, session);
+            let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);
             if let Some(tab) = &tab {
                 ide_ui_agent::configure(tab, model.as_deref(), effort.as_deref());
             }
-            answer.done(cx, tab.map(|_| ()).ok_or_else(gone));
+            answer.done(tab.map(|_| ()).ok_or_else(gone));
         }
         Action::NewThread {
             workspace,
             agent,
             prompt,
-        } => answer.done(cx, new_thread(cx, prefix, workspace, agent, prompt.as_deref())),
+        } => answer.done(new_thread(cx, prefix, workspace, agent, prompt.as_deref())),
         Action::Fetch(want) => super::fetch::fetch(cx, prefix, want, answer),
+        #[cfg(feature = "checkpoints")]
         Action::Restore {
             session,
             checkpoint,
@@ -412,11 +417,7 @@ fn execute(cx: &AppContext, prefix: &str, action: &Action, attachments: Vec<Atta
             head,
         } => super::git::commit(cx, prefix, workspace, message, head, answer),
         Action::Push { workspace, head } => super::git::push(cx, prefix, workspace, head, answer),
-        Action::RerunCi { workspace, run } => super::ci::rerun(cx, prefix, workspace, run, answer),
-        Action::FixCi { workspace, job } => super::ci::fix(cx, prefix, workspace, job, answer),
         Action::Interrupt { session } => super::terminal::interrupt(cx, prefix, session, answer),
-        Action::Order { session, act } => super::orders::act(cx, prefix, session, act, answer),
-        Action::NewOrder { workspace, text } => super::orders::new_order(cx, prefix, workspace, text, answer),
         Action::CreateFile { workspace, path, text } => super::files::create(cx, prefix, workspace, path, text, answer),
         Action::SaveFile {
             workspace,
@@ -430,22 +431,17 @@ fn execute(cx: &AppContext, prefix: &str, action: &Action, attachments: Vec<Atta
         Action::TypeLine { session, text, running } => {
             super::terminal::type_line(cx, prefix, session, text, running.as_deref(), answer);
         }
+        other => host().act(prefix, other, answer),
     }
 }
 
 /// Opens a thread of `agent` in workspace `workspace` and sends it `prompt`, only in a folder the user trusts (E22).
-fn new_thread(
-    cx: &AppContext,
-    prefix: &str,
-    workspace: &str,
-    agent: &str,
-    prompt: Option<&str>,
-) -> Result<(), Explained> {
-    let controller = find_controller(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
-    if !controller.is_trusted() {
+fn new_thread(cx: &State, prefix: &str, workspace: &str, agent: &str, prompt: Option<&str>) -> Result<(), Explained> {
+    let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+    if !workspace.is_trusted() {
         return Err(Explained(not_trusted().to_owned()));
     }
-    let tab = ide_ui_agent::open_agent(&*controller, ide_ui_agent::Agent::of_thread(agent), None)
+    let tab = ide_ui_agent::open_agent(&workspace, ide_ui_agent::Agent::of_thread(agent), None)
         .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
     if let Some(prompt) = prompt.filter(|p| !p.trim().is_empty()) {
         ide_ui_agent::send_remote(&tab, prompt, Vec::new());
@@ -454,39 +450,32 @@ fn new_thread(
 }
 
 /// Why a command about a workspace found none.
-pub(super) fn no_workspace() -> &'static str {
+pub fn no_workspace() -> &'static str {
     t("Der Arbeitsbereich ist auf dem Mac nicht mehr offen.")
 }
 
 /// Why a command that runs something in a workspace was refused.
-pub(super) fn not_trusted() -> &'static str {
+pub fn not_trusted() -> &'static str {
     t("Dem Ordner ist auf dem Mac noch nicht vertraut.")
 }
 
-/// The window of workspace `workspace`.
-pub(super) fn find_controller(
-    cx: &AppContext,
-    prefix: &str,
-    workspace: &str,
-) -> Option<objc2::rc::Retained<WindowController>> {
-    cx.windows()
-        .all()
+/// The open workspace the iPhone knows as `workspace`.
+pub fn find_workspace(cx: &State, prefix: &str, workspace: &str) -> Option<Workspace> {
+    host()
+        .workspaces()
         .into_iter()
-        .find(|c| !c.is_closed() && workspace_id(prefix, c) == workspace)
+        .find(|w| workspace_id(cx, prefix, *w) == workspace)
 }
 
-/// The agent tab the iPhone knows as `session`.
-pub(super) fn find_tab(cx: &AppContext, prefix: &str, session: &str) -> Option<Rc<ide_ui_agent::AgentTab>> {
-    cx.windows()
-        .all()
-        .into_iter()
-        .filter(|c| !c.is_closed())
-        .find_map(|controller| {
-            let workspace = workspace_id(prefix, &controller);
-            ide_ui_agent::of_workspace(&*controller)
-                .into_iter()
-                .find(|tab| agent_session(&workspace, tab).as_deref() == Some(session))
-        })
+/// The agent tab the iPhone knows as `session`, with its workspace.
+pub fn find_tab(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, Rc<ide_ui_agent::AgentTab>)> {
+    host().workspaces().into_iter().find_map(|workspace| {
+        let id = workspace_id(cx, prefix, workspace);
+        ide_ui_agent::of_workspace(&workspace)
+            .into_iter()
+            .find(|tab| agent_session(&id, tab).as_deref() == Some(session))
+            .map(|tab| (workspace, tab))
+    })
 }
 
 #[cfg(test)]

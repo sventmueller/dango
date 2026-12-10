@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "El registre no indica cap suma de verificació; la descàrrega no es verificarà.";
 "Das Register wurde nicht geladen" = "No s’ha carregat el registre";
 "Das Terminal konnte nicht starten: {}" = "No s’ha pogut iniciar el terminal: {}";
+"Das kann diese App auf dem Mac nicht." = "Aquesta app del Mac no ho pot fer.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "El model local no està instal·lat. Descarrega’l a la configuració, a Dictat.";
 "Dateien" = "Fitxers";
 "Dateien: {}" = "Fitxers: {}";

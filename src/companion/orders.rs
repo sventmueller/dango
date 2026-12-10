@@ -12,13 +12,12 @@ use ide_leitstand::model::draft::Draft;
 use ide_leitstand::model::words;
 use splat_i18n::t;
 
-use super::answer::Answer;
-use super::commands::{find_controller, no_workspace, not_trusted};
-use super::diff;
-use super::git::outside;
+use ide_ui_common::workspace_host::AsWorkspace;
+use ide_ui_companion::{Answer, diff, no_workspace, not_trusted, outside, workspace_id};
+
+use super::find_controller;
 use crate::context::AppContext;
 use crate::leitstand::Command;
-use crate::window::workspaces::workspace_id;
 
 /// The request id of the planner's questions, which one answer covers (E221).
 const QUESTIONS: &str = "questions";
@@ -30,7 +29,10 @@ fn gone() -> String {
 /// The folder and id of the order the iPhone knows as `session`, while its Leitstand runs.
 fn find(cx: &AppContext, prefix: &str, session: &str) -> Result<(PathBuf, OrderId), Explained> {
     for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
-        let start = format!("{}-order-", workspace_id(prefix, controller));
+        let start = format!(
+            "{}-order-",
+            workspace_id(cx.companion(), prefix, controller.as_workspace())
+        );
         let Some(id) = session.strip_prefix(&start) else {
             continue;
         };
@@ -46,7 +48,7 @@ fn find(cx: &AppContext, prefix: &str, session: &str) -> Result<(PathBuf, OrderI
 }
 
 /// Where an order stands, as the iPhone shows it; a finished order keeps the condition it ran under.
-fn status_of(station: Station, condition: &Condition) -> Status {
+pub(super) fn status_of(station: Station, condition: &Condition) -> Status {
     match condition {
         _ if station == Station::Done => Status::Idle,
         Condition::Running => Status::Running,
@@ -136,42 +138,39 @@ fn view(cx: &AppContext, root: &Path, id: &OrderId) -> Option<OrderView> {
 
 pub(super) fn order(cx: &AppContext, prefix: &str, session: &str, answer: Answer) {
     let detail = find(cx, prefix, session).and_then(|(root, id)| view(cx, &root, &id).ok_or_else(|| Explained(gone())));
-    answer.detail(cx, detail.map(Detail::Order));
+    answer.detail(detail.map(Detail::Order));
 }
 
 pub(super) fn diff(cx: &AppContext, prefix: &str, session: &str, file: &str, answer: Answer) {
     let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
-        return answer.refuse(cx, outside());
+        return answer.refuse(outside());
     };
     let (root, id) = match find(cx, prefix, session) {
         Ok(found) => found,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     let files = crate::leitstand::review_files(cx.leitstand(), &root, &id);
     if files.is_empty() {
         // Reading the order's tab model starts reading its diff, which is there on the next fetch.
         let _ = cx.leitstand().detail(&root, &id);
-        return answer.refuse(
-            cx,
-            t("Der Diff des Auftrags wird noch gelesen. Bitte gleich noch einmal."),
-        );
+        return answer.refuse(t("Der Diff des Auftrags wird noch gelesen. Bitte gleich noch einmal."));
     }
     let found = files.iter().map(|(file, _)| file).find(|f| diff::path_of(f) == path);
-    answer.detail(cx, Ok(Detail::Diff(diff::view(&path, found))));
+    answer.detail(Ok(Detail::Diff(diff::view(&path, found))));
 }
 
 pub(super) fn act(cx: &AppContext, prefix: &str, session: &str, act: &OrderAct, answer: Answer) {
     let (root, id) = match find(cx, prefix, session) {
         Ok(found) => found,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     let leitstand = cx.leitstand();
     let Some(command) = leitstand.with_order(&root, &id, |o| command_of(o, act, leitstand.gates(&root))) else {
-        return answer.refuse(cx, gone());
+        return answer.refuse(gone());
     };
     let command = match command {
         Ok(command) => command,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     let before = leitstand.refusals(&root);
     leitstand.command(cx, &root, command);
@@ -182,14 +181,11 @@ pub(super) fn act(cx: &AppContext, prefix: &str, session: &str, act: &OrderAct, 
     } else {
         after.iter().map(words::refusal).collect()
     };
-    answer.done(
-        cx,
-        if refused.is_empty() {
-            Ok(())
-        } else {
-            Err(Explained(refused.join(" ")))
-        },
-    );
+    answer.done(if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(Explained(refused.join(" ")))
+    });
 }
 
 /// The Leitstand's command for `act` on order `o`, as the Mac's order tab sends it; `gates` is the folder's gate
@@ -263,27 +259,27 @@ fn texts_of(text: &str) -> (String, String) {
 
 pub(super) fn new_order(cx: &AppContext, prefix: &str, workspace: &str, text: &str, answer: Answer) {
     let Some(controller) = find_controller(cx, prefix, workspace) else {
-        return answer.refuse(cx, no_workspace());
+        return answer.refuse(no_workspace());
     };
     if !controller.is_trusted() {
-        return answer.refuse(cx, not_trusted());
+        return answer.refuse(not_trusted());
     }
     let leitstand = cx.leitstand();
     let Some(root) = controller.project_root().filter(|root| leitstand.has(root)) else {
-        return answer.refuse(cx, t("Die Software Factory läuft für diesen Ordner nicht."));
+        return answer.refuse(t("Die Software Factory läuft für diesen Ordner nicht."));
     };
     let (title, goal) = texts_of(text);
     if title.is_empty() {
-        return answer.refuse(cx, t("Der Auftrag braucht eine Beschreibung."));
+        return answer.refuse(t("Der Auftrag braucht eine Beschreibung."));
     }
     let context = crate::leitstand::draft_context(leitstand, &root);
     let mut draft = Draft::new("iphone", 0);
     draft.set_texts(&title, &goal);
     if !draft.can_start(&context) {
-        return answer.refuse(cx, draft.messages(&context).join(" "));
+        return answer.refuse(draft.messages(&context).join(" "));
     }
     let started = leitstand.command(cx, &root, Command::New(draft.order(&context, Vec::new())));
-    answer.done(cx, started.map(drop).ok_or_else(|| Explained(gone())));
+    answer.done(started.map(drop).ok_or_else(|| Explained(gone())));
 }
 
 #[cfg(test)]
@@ -307,6 +303,10 @@ mod tests {
     fn orders_name_their_status() {
         assert_eq!(status_of(Station::Build, &Condition::Running), Status::Running);
         assert_eq!(status_of(Station::Build, &Condition::Aborted), Status::Idle);
-        assert_eq!(status_of(Station::Done, &Condition::Running), Status::Idle, "a finished order does not run");
+        assert_eq!(
+            status_of(Station::Done, &Condition::Running),
+            Status::Idle,
+            "a finished order does not run"
+        );
     }
 }

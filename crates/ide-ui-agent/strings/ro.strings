@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} pornește într-un spațiu de lucru la distanță doar după ce permiteți rularea programelor pe server: agenții execută comenzi și citesc regulile proiectului.";
 "Noch keine Sitzung" = "Nicio sesiune încă";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesiunile agenților din acest dosar apar aici.";
+"Gestoppt vom iPhone" = "Oprit de pe iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "De atunci ați modificat singur {} fișiere. Restabiliți pe Mac pentru a le păstra sau a le suprascrie.";

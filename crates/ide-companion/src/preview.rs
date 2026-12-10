@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 /// How large a file a [`crate::Want::Preview`] hands over, in bytes.
 pub const MAX_PREVIEW_BYTES: u64 = 20 * 1024 * 1024;
 
-/// The extensions of the files Dango's previews on the Mac show, in lower case.
+/// The extensions of the files the Mac app's previews show, in lower case.
 const PREVIEWED: &[&str] = &[
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "ico", "icns", "psd", "pdf",
     "mp3", "wav", "m4a", "aac", "aif", "aiff", "flac", "mp4", "mov", "m4v", "ttf", "otf", "ttc", "doc", "docx", "xls",

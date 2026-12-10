@@ -1,0 +1,38 @@
+[package]
+name = "ide-ui-companion"
+version = "1.0.0"
+description = "The Mac's side of the iPhone companion: the workspaces, threads and notices it writes to CloudKit and the commands it carries out, and behind features the checkpoints and the secrets check"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.shared]
+
+[lints]
+workspace = true
+
+[dependencies]
+ide-cloud.workspace = true
+ide-companion.workspace = true
+ide-core.workspace = true
+ide-git.workspace = true
+ide-project.workspace = true
+ide-thread.workspace = true
+serde_json.workspace = true
+ide-ui-agent.workspace = true
+ide-ui-common.workspace = true
+ide-ui-git.workspace = true
+ide-ui-terminal.workspace = true
+splat-i18n.workspace = true
+libc.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+ide-workspace-hack.workspace = true
+
+[features]
+# The checkpoints of an agent thread, their diffs and restoring one (E250); only one app takes them (phase 15 G5).
+checkpoints = ["ide-ui-agent/checkpoints"]
+# The secrets check before a commit or a push from the iPhone (phase 15 G5).
+secrets = ["ide-git/secrets", "ide-ui-git/secrets"]

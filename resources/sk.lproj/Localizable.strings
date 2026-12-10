@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Register neuvádza kontrolný súčet; stiahnutý súbor sa nekontroluje.";
 "Das Register wurde nicht geladen" = "Register sa nenačítal";
 "Das Terminal konnte nicht starten: {}" = "Terminál sa nepodarilo spustiť: {}";
+"Das kann diese App auf dem Mac nicht." = "Toto táto aplikácia na Macu nevie.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Lokálny model nie je nainštalovaný. Stiahnite ho v Nastaveniach v časti Diktovanie.";
 "Dateien" = "Súbory";
 "Dateien: {}" = "Súbory: {}";

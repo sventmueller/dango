@@ -82,7 +82,7 @@ pub(crate) fn changed() {
     if cx.session().quitting.get() {
         return;
     }
-    crate::companion::changed(&cx);
+    ide_ui_companion::changed();
     if cx.session().write_pending.replace(true) {
         return;
     }

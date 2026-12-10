@@ -264,7 +264,7 @@ impl WorkspacesController {
             let mut records = self.ivars().publications.borrow_mut();
             let before = records.len();
             records.retain(|record| record.is_active(now));
-            (records.len() != before).then(|| Snapshots::active(&records, now))
+            (records.len() != before).then(|| Snapshots::active(&records, now, ide_product::NAME))
         };
         if let Some(active) = active {
             self.show_active(active);
@@ -297,7 +297,7 @@ impl WorkspacesController {
         };
         let now = link::now() / 1000.0;
         found.retain(|record| record.is_active(now));
-        let active = Snapshots::active(&found, now);
+        let active = Snapshots::active(&found, now, ide_product::NAME);
         *self.ivars().publications.borrow_mut() = found;
         self.show_active(active);
     }

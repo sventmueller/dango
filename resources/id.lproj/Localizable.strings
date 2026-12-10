@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Registri tidak menyebutkan checksum; unduhan tidak diverifikasi.";
 "Das Register wurde nicht geladen" = "Registri tidak dimuat";
 "Das Terminal konnte nicht starten: {}" = "Terminal tidak dapat dimulai: {}";
+"Das kann diese App auf dem Mac nicht." = "App ini di Mac tidak dapat melakukannya.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Model lokal tidak terinstal. Unduh di Pengaturan bagian Dikte.";
 "Dateien" = "File";
 "Dateien: {}" = "File: {}";

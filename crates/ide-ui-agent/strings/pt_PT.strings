@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} só arranca num espaço de trabalho remoto depois de permitir a execução de programas no servidor: os agentes executam comandos e leem as regras do projeto.";
 "Noch keine Sitzung" = "Ainda não há sessões";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "As sessões dos agentes nesta pasta aparecem aqui.";
+"Gestoppt vom iPhone" = "Interrompido a partir do iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Desde então, alterou {} ficheiros por si. Restaure no Mac para os manter ou substituir.";

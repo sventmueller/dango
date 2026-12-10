@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "レジストリにチェックサムがないため、ダウンロードは検証されません。";
 "Das Register wurde nicht geladen" = "レジストリが読み込まれていません";
 "Das Terminal konnte nicht starten: {}" = "ターミナルを起動できませんでした: {}";
+"Das kann diese App auf dem Mac nicht." = "Mac 上のこの App ではこの操作はできません。";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "ローカルモデルがインストールされていません。設定の“音声入力”でダウンロードしてください。";
 "Dateien" = "ファイル";
 "Dateien: {}" = "ファイル: {}";

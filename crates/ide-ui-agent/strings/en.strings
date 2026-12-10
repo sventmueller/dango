@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} only starts in a remote workspace once you allow programs to run on the server: agents run commands and read the project's rules.";
 "Noch keine Sitzung" = "No Sessions Yet";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agent sessions in this folder appear here.";
+"Gestoppt vom iPhone" = "Stopped from iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "You changed {} files yourself since then. Restore on the Mac to keep or overwrite them.";

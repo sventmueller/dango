@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "레지스트리에 체크섬이 없으므로 다운로드를 검증하지 않습니다.";
 "Das Register wurde nicht geladen" = "레지스트리를 불러오지 못했습니다";
 "Das Terminal konnte nicht starten: {}" = "터미널을 시작할 수 없습니다: {}";
+"Das kann diese App auf dem Mac nicht." = "Mac의 이 앱은 이 작업을 할 수 없습니다.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "로컬 모델이 설치되어 있지 않습니다. 설정의 받아쓰기에서 다운로드하십시오.";
 "Dateien" = "파일";
 "Dateien: {}" = "파일: {}";

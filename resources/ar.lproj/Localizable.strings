@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "لا يذكر الفهرس مجموعًا اختباريًا؛ لن يتم التحقق من التنزيل.";
 "Das Register wurde nicht geladen" = "لم يتم تحميل الفهرس";
 "Das Terminal konnte nicht starten: {}" = "تعذّر بدء الطرفية: {}";
+"Das kann diese App auf dem Mac nicht." = "لا يستطيع هذا التطبيق على الـ Mac القيام بذلك.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "النموذج المحلي غير مثبّت. قم بتنزيله في الإعدادات ضمن الإملاء.";
 "Dateien" = "الملفات";
 "Dateien: {}" = "الملفات: {}";

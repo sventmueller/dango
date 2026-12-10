@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}은(는) 원격 작업 공간에서 서버의 프로그램 실행을 허용한 후에만 시작됩니다. 에이전트는 명령을 실행하고 프로젝트의 규칙을 읽습니다.";
 "Noch keine Sitzung" = "아직 세션이 없습니다";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "이 폴더의 에이전트 세션이 여기에 표시됩니다.";
+"Gestoppt vom iPhone" = "iPhone에서 중지됨";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "그 이후 파일 {}개를 직접 변경했습니다. 유지하거나 덮어쓰려면 Mac에서 복원하십시오.";

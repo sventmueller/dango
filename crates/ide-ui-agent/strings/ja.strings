@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{}はリモートワークスペースでは、サーバでのプログラム実行を許可してから起動します: エージェントはコマンドを実行し、プロジェクトのルールを読み込みます。";
 "Noch keine Sitzung" = "セッションはまだありません";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "このフォルダでのエージェントのセッションがここに表示されます。";
+"Gestoppt vom iPhone" = "iPhoneから停止しました";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "それ以降、{} 個のファイルを自分で変更しています。保持または上書きするには、Macで戻してください。";

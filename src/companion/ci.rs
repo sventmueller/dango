@@ -1,16 +1,17 @@
 //! The CI of a workspace's branch for the iPhone: runs and jobs, a job's log, rerunning and handing a failure to an
 //! agent (E252). Only for a folder the user trusts, as the CI panel talks to the service only there.
 
+use std::rc::Rc;
+
 use ide_ci::{Client, Job, Run};
 use ide_companion::{CiJob, CiRun, CiView, Detail, TextTail};
 use ide_core::explain::Explained;
 use splat_i18n::t;
 
-use super::answer::{Answer, Off};
-use super::commands::{find_controller, no_workspace, not_trusted};
-use super::git::At;
+use ide_ui_companion::{Answer, At, Off, no_workspace, not_trusted};
+
+use super::{ci_status, find_controller};
 use crate::context::AppContext;
-use crate::window::workspaces::ci_status;
 
 /// How many runs of the branch the iPhone lists.
 const RUNS: usize = 10;
@@ -35,7 +36,7 @@ impl Ci {
         Ok(Ci {
             client: crate::ci_panel::client_of(&controller),
             remote: crate::window::remote_of(&controller).is_some(),
-            at: At::of(cx, prefix, workspace)?,
+            at: At::of(cx.companion(), prefix, workspace)?,
         })
     }
 
@@ -128,9 +129,9 @@ fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
 pub(super) fn runs(cx: &AppContext, prefix: &str, workspace: &str, answer: Answer) {
     let ci = match Ci::of(cx, prefix, workspace) {
         Ok(ci) => ci,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Thread("companion-ci"), move || {
+    answer.detail_after(Off::Thread("companion-ci"), move || {
         let client = ci.client()?;
         let (branch, runs) = ci.runs(&client)?;
         let runs: Vec<CiRun> = runs
@@ -150,13 +151,13 @@ pub(super) fn runs(cx: &AppContext, prefix: &str, workspace: &str, answer: Answe
 
 pub(super) fn log(cx: &AppContext, prefix: &str, workspace: &str, job: &str, answer: Answer) {
     let Some((run, job)) = parse_job(job) else {
-        return answer.refuse(cx, gone());
+        return answer.refuse(gone());
     };
     let ci = match Ci::of(cx, prefix, workspace) {
         Ok(ci) => ci,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
-    answer.detail_after(cx, Off::Thread("companion-ci"), move || {
+    answer.detail_after(Off::Thread("companion-ci"), move || {
         let client = ci.client()?;
         let (_, job) = ci.find(&client, run, Some(job))?;
         let job = job.ok_or_else(|| Explained(gone()))?;
@@ -175,11 +176,11 @@ pub(super) fn log(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
 
 pub(super) fn rerun(cx: &AppContext, prefix: &str, workspace: &str, run: &str, answer: Answer) {
     let Ok(run) = run.parse::<u64>() else {
-        return answer.refuse(cx, gone());
+        return answer.refuse(gone());
     };
     let ci = match Ci::of(cx, prefix, workspace) {
         Ok(ci) => ci,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     let work = move || {
         let client = ci.client()?;
@@ -188,18 +189,18 @@ pub(super) fn rerun(cx: &AppContext, prefix: &str, workspace: &str, run: &str, a
             .rerun_failed(&run)
             .map_err(|e| Explained(crate::ci_panel::problem(&e)))
     };
-    answer.after(cx, Off::Thread("companion-ci"), work, |cx, result, answer| {
-        answer.done(cx, result);
+    answer.after(Off::Thread("companion-ci"), work, |_, result, answer| {
+        answer.done(result)
     });
 }
 
 pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, answer: Answer) {
     let Some((run, job)) = parse_job(job) else {
-        return answer.refuse(cx, gone());
+        return answer.refuse(gone());
     };
     let ci = match Ci::of(cx, prefix, workspace) {
         Ok(ci) => ci,
-        Err(why) => return answer.done(cx, Err(why)),
+        Err(why) => return answer.done(Err(why)),
     };
     let work = move || {
         let client = ci.client()?;
@@ -215,7 +216,12 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
         ))
     };
     let (prefix, workspace) = (prefix.to_owned(), workspace.to_owned());
-    answer.after(cx, Off::Thread("companion-ci"), work, move |cx, read, answer| {
+    let back = cx.back();
+    answer.after(Off::Thread("companion-ci"), work, move |_, read, answer| {
+        let Some(cx) = back.with(Rc::clone) else {
+            return answer.refuse(no_workspace());
+        };
+        let cx = &cx;
         let result = read.and_then(|(job, run, place, excerpt)| {
             let controller =
                 find_controller(cx, &prefix, &workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
@@ -225,7 +231,7 @@ pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, ans
             tab.attach_outside(ide_ui_agent::ci_log(&job.name, &run, excerpt));
             Ok(())
         });
-        answer.done(cx, result);
+        answer.done(result);
     });
 }
 

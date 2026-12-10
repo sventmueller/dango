@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Il registro non indica alcun checksum; il download non viene verificato.";
 "Das Register wurde nicht geladen" = "Il registro non è stato caricato";
 "Das Terminal konnte nicht starten: {}" = "Impossibile avviare il terminale: {}";
+"Das kann diese App auf dem Mac nicht." = "Questa app sul Mac non può farlo.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Il modello locale non è installato. Scaricalo in Impostazioni, sotto Dettatura.";
 "Dateien" = "File";
 "Dateien: {}" = "File: {}";

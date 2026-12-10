@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "รีจิสทรีไม่ได้ระบุเช็คซัม การดาวน์โหลดจึงไม่ได้รับการตรวจสอบ";
 "Das Register wurde nicht geladen" = "ไม่ได้โหลดรีจิสทรี";
 "Das Terminal konnte nicht starten: {}" = "ไม่สามารถเริ่มเทอร์มินัลได้: {}";
+"Das kann diese App auf dem Mac nicht." = "แอปนี้บน Mac ทำสิ่งนี้ไม่ได้";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "ไม่ได้ติดตั้งโมเดลในเครื่อง ดาวน์โหลดได้ในการตั้งค่า ส่วนการป้อนตามคำบอก";
 "Dateien" = "ไฟล์";
 "Dateien: {}" = "ไฟล์: {}";

@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} se u udaljenom radnom prostoru pokreće tek kad dopustite pokretanje programa na poslužitelju: agenti izvršavaju naredbe i čitaju pravila projekta.";
 "Noch keine Sitzung" = "Još nema sesija";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Ovdje se prikazuju sesije agenata u ovoj mapi.";
+"Gestoppt vom iPhone" = "Zaustavljeno s iPhonea";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od tada ste sami promijenili datoteke: {}. Vratite na Macu da biste ih zadržali ili prepisali.";

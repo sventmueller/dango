@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "登錄庫未提供核對碼；下載內容不會經過驗證。";
 "Das Register wurde nicht geladen" = "未載入登錄庫";
 "Das Terminal konnte nicht starten: {}" = "無法啟動終端機：{}";
+"Das kann diese App auf dem Mac nicht." = "Mac 上的這個 App 無法執行此操作。";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "未安裝本機模型。請在設定的「聽寫」中下載。";
 "Dateien" = "檔案";
 "Dateien: {}" = "檔案：{}";

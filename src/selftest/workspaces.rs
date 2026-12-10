@@ -319,7 +319,7 @@ fn arrange(f: Folders) {
         moved && folders == [Some(f.b.clone()), Some(f.a.clone())],
         format!("{folders:?}"),
     );
-    let snapshot = crate::window::workspaces::snapshot(a.context(), "Mac", "selftest");
+    let snapshot = ide_ui_companion::snapshot(a.context().companion(), "Mac", "selftest");
     let listed: Vec<_> = crate::window::workspaces::rows(&a)
         .iter()
         .map(|row| row.title.clone())

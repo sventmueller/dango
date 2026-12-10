@@ -6,13 +6,13 @@ use ide_git::LineKind;
 use splat_i18n::t;
 
 /// Why a file that may hold keys is not handed out.
-pub(super) fn secret_reason() -> String {
+pub(crate) fn secret_reason() -> String {
     t("Die Datei kann Schlüssel enthalten und bleibt auf dem Mac.").to_owned()
 }
 
 /// The diff of `path` from `diff`, as the iPhone shows it; a file without changes, a binary or a key file gives a
 /// reason instead of lines.
-pub(super) fn view(path: &str, diff: Option<&ide_git::FileDiff>) -> FileDiff {
+pub fn view(path: &str, diff: Option<&ide_git::FileDiff>) -> FileDiff {
     let empty = |reason: String| FileDiff {
         path: path.to_owned(),
         reason: Some(reason),
@@ -82,12 +82,12 @@ fn header(hunk: &ide_git::Hunk) -> String {
 }
 
 /// The path of `diff` as the iPhone names it.
-pub(super) fn path_of(diff: &ide_git::FileDiff) -> String {
+pub fn path_of(diff: &ide_git::FileDiff) -> String {
     diff.path().to_string_lossy().into_owned()
 }
 
 /// The file `diff` changes, with its added and removed lines; a binary file has no counts.
-pub(super) fn change_of(diff: &ide_git::FileDiff) -> FileChange {
+pub fn change_of(diff: &ide_git::FileDiff) -> FileChange {
     let count = |kind: LineKind| {
         let lines = diff
             .hunks

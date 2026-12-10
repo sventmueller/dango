@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Реєстр не вказує контрольної суми; завантаження не буде перевірено.";
 "Das Register wurde nicht geladen" = "Реєстр не завантажено";
 "Das Terminal konnte nicht starten: {}" = "Не вдалося запустити термінал: {}";
+"Das kann diese App auf dem Mac nicht." = "Ця програма на Mac так не вміє.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Локальну модель не інстальовано. Завантажте її в параметрах, у розділі «Диктування».";
 "Dateien" = "Файли";
 "Dateien: {}" = "Файли: {}";

@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} sa vo vzdialenom pracovnom priestore spustí, až keď povolíte spúšťanie programov na serveri: agenti spúšťajú príkazy a čítajú pravidlá projektu.";
 "Noch keine Sitzung" = "Zatiaľ žiadna relácia";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tu sa zobrazujú relácie agentov v tomto priečinku.";
+"Gestoppt vom iPhone" = "Zastavené z iPhonu";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Odvtedy ste sami zmenili súbory ({}). Obnovte na Macu, aby ste ich zachovali alebo prepísali.";

@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} startar i en fjärrarbetsyta först när du tillåter att program körs på servern: agenter kör kommandon och läser projektets regler.";
 "Noch keine Sitzung" = "Inga sessioner ännu";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agenternas sessioner i den här mappen visas här.";
+"Gestoppt vom iPhone" = "Stoppad från iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Du har ändrat {} filer själv sedan dess. Återställ på Macen för att behålla eller skriva över dem.";

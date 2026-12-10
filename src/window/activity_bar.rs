@@ -24,9 +24,9 @@ const SETTINGS_INSET: f64 = 4.0;
 const RULE_WIDTH: f64 = 20.0;
 /// The size of the number of changes beside the Git symbol, the smallest that stays legible (E205).
 const COUNT_FONT_SIZE: f64 = 8.0;
-/// Where the number starts, right of the middle of the Git symbol, in the corner its merge leaves empty; three digits
-/// end short of the workspaces list's selection beside the bar.
-const COUNT_LEFT: f64 = 1.0;
+/// Where the number starts, from the middle of the Git symbol, in the corner its merge leaves empty; three digits end
+/// about 3.5 pt short of the workspaces list's selection beside the bar.
+const COUNT_LEFT: f64 = -0.5;
 /// Where the number ends, below the middle of the Git symbol: half its 18 pt height and a little more.
 const COUNT_BOTTOM: f64 = 10.5;
 /// The most changes the number spells out; more show in thousands, as `1k+`.

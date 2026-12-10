@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Rekisteri ei ilmoita tarkistussummaa; latausta ei tarkisteta.";
 "Das Register wurde nicht geladen" = "Rekisteriä ei ladattu";
 "Das Terminal konnte nicht starten: {}" = "Päätettä ei voitu käynnistää: {}";
+"Das kann diese App auf dem Mac nicht." = "Tämä Macin app ei pysty tähän.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Paikallista mallia ei ole asennettu. Lataa se asetusten kohdassa Sanelu.";
 "Dateien" = "Tiedostot";
 "Dateien: {}" = "Tiedostot: {}";

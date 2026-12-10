@@ -73,6 +73,7 @@
 "Das Register nennt keine Prüfsumme; der Download wird nicht geprüft." = "Registrul nu indică nicio sumă de control; descărcarea nu este verificată.";
 "Das Register wurde nicht geladen" = "Registrul nu a fost încărcat";
 "Das Terminal konnte nicht starten: {}" = "Terminalul nu a putut porni: {}";
+"Das kann diese App auf dem Mac nicht." = "Această aplicație de pe Mac nu poate face asta.";
 "Das lokale Modell ist nicht installiert. Lade es in den Einstellungen unter Diktat." = "Modelul local nu este instalat. Descărcați-l în Configurări, la Dictare.";
 "Dateien" = "Fișiere";
 "Dateien: {}" = "Fișiere: {}";

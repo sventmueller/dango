@@ -648,3 +648,5 @@
 "{} startet in einem entfernten Arbeitsbereich erst, wenn du erlaubst, auf dem Server Programme auszuführen: Agenten führen Befehle aus und lesen die Regeln des Projekts." = "{} запускається у віддаленому робочому просторі, лише коли ви дозволите виконувати програми на сервері: агенти виконують команди й читають правила проєкту.";
 "Noch keine Sitzung" = "Сеансів ще немає";
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Тут з’являються сеанси агентів у цій папці.";
+"Gestoppt vom iPhone" = "Зупинено з iPhone";
+"Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Відтоді ви самі змінили файли ({}). Відновіть на Mac, щоб зберегти їх або перезаписати.";

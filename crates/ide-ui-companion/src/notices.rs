@@ -11,8 +11,7 @@ use ide_companion::{Kind, Notice, Snapshot, Status, WAIT_SESSION, WAIT_TEXT, WAI
 use ide_core::main_thread::main_after;
 use splat_i18n::t;
 
-use super::Link;
-use crate::context::AppContext;
+use crate::{Link, State};
 
 /// How long an agent has to work before its end is worth a notice, in milliseconds.
 const LONG_RUN_MS: u64 = 30_000;
@@ -118,8 +117,8 @@ fn millis_now() -> u64 {
 }
 
 /// Writes the notices the step to `snapshot` gives, each removed again after ten minutes.
-pub(super) fn publish(cx: &AppContext, link: &Link, snapshot: &Snapshot) {
-    let notices = &cx.companion().notices;
+pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
+    let notices = &cx.notices;
     let now = millis_now();
     let told = between(
         notices.before.borrow().as_ref(),
@@ -140,10 +139,10 @@ pub(super) fn publish(cx: &AppContext, link: &Link, snapshot: &Snapshot) {
                 ide_core::diag::report("writing a notice for the iPhone", why);
             }
         });
-        let back = cx.back();
+        let back = crate::Back;
         main_after(LIFETIME, move || {
             back.with(|cx| {
-                if let Some(link) = cx.companion().link() {
+                if let Some(link) = cx.link() {
                     link.cloud.delete(&record, |done| {
                         if let Err(why) = done {
                             ide_core::diag::report("removing a notice for the iPhone", why);
@@ -164,8 +163,8 @@ mod tests {
     fn workspace(ci: Option<Status>) -> Workspace {
         Workspace {
             id: "m-1".into(),
-            name: "dango".into(),
-            path: "~/dango".into(),
+            name: "app".into(),
+            path: "~/app".into(),
             mac: "Mac".into(),
             remote: None,
             agents: Vec::new(),
@@ -207,7 +206,7 @@ mod tests {
         let told = between(Some(&first), &idle, &mut running, 1_000 + LONG_RUN_MS);
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].notice, Notice::Done("m-1-2".into()));
-        assert_eq!(told[0].title, "dango · m-1-2");
+        assert_eq!(told[0].title, "app · m-1-2");
         assert!(running.is_empty());
 
         between(Some(&idle), &first, &mut running, 50_000);

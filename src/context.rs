@@ -28,7 +28,7 @@ struct FileViews {
 #[derive(Default)]
 struct Records {
     session: crate::session::Saving,
-    companion: crate::companion::Publisher,
+    companion: Rc<ide_ui_companion::State>,
 }
 
 #[derive(Default)]
@@ -107,7 +107,7 @@ impl AppContext {
         &self.records.session
     }
 
-    pub(crate) fn companion(&self) -> &crate::companion::Publisher {
+    pub(crate) fn companion(&self) -> &Rc<ide_ui_companion::State> {
         &self.records.companion
     }
 
