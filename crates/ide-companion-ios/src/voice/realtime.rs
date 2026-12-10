@@ -5,6 +5,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
+use crate::cost::Usage;
+
 /// The rate of every sample the API takes and gives, mono PCM16.
 pub(crate) const RATE: f64 = 24_000.0;
 /// [`RATE`] as a count.
@@ -34,8 +36,8 @@ pub(crate) enum Event {
     ResponseStarted,
     /// A piece of the answer's audio, as samples.
     Audio { item: String, samples: Vec<i16> },
-    /// The response ended, with the functions it called.
-    ResponseDone { calls: Vec<Call> },
+    /// The response ended, with the functions it called and the tokens it was billed.
+    ResponseDone { calls: Vec<Call>, usage: Usage },
     /// The server refused something.
     Error { code: String, message: String },
     /// Nothing the app acts on.
@@ -59,6 +61,7 @@ pub(crate) fn parse(text: &str) -> Event {
             samples: samples(event["delta"].as_str().unwrap_or_default()),
         },
         "response.done" => Event::ResponseDone {
+            usage: Usage::of(&event["response"]),
             calls: event["response"]["output"]
                 .as_array()
                 .into_iter()
@@ -92,9 +95,13 @@ fn samples(delta: &str) -> Vec<i16> {
 /// The most one answer may produce, about a minute of speech, so a rambling answer cannot run up the bill.
 const MAX_OUTPUT_TOKENS: u32 = 1_500;
 
-/// How much of the conversation every answer reads again; older turns drop out beyond it, a fifth at a time so the
-/// cached prefix survives most turns.
+/// How much of the conversation every answer reads again; older turns drop out beyond it.
 const CONVERSATION_TOKENS: u32 = 6_000;
+/// What a truncation keeps of [`CONVERSATION_TOKENS`]: a cut re-bills everything after the instructions uncached, and
+/// one exchange with a read adds about a fifth, so cutting to four fifths would cut on nearly every exchange (R104).
+const RETAINED: f64 = 0.5;
+/// How loud speech must be to start a turn; above the default 0.5 so road noise does not start paid answers.
+const SPEECH_THRESHOLD: f64 = 0.6;
 
 /// The whole configuration, sent once the session exists; the voice cannot change after the first answer.
 pub(crate) fn configure() -> String {
@@ -111,6 +118,7 @@ pub(crate) fn configure() -> String {
                     "noise_reduction": {"type": "far_field"},
                     "turn_detection": {
                         "type": "server_vad",
+                        "threshold": SPEECH_THRESHOLD,
                         "silence_duration_ms": 700,
                         "create_response": true,
                         "interrupt_response": true,
@@ -122,7 +130,7 @@ pub(crate) fn configure() -> String {
             "max_output_tokens": MAX_OUTPUT_TOKENS,
             "truncation": {
                 "type": "retention_ratio",
-                "retention_ratio": 0.8,
+                "retention_ratio": RETAINED,
                 "token_limits": {"post_instructions": CONVERSATION_TOKENS},
             },
             "tools": super::tools::schema(),
@@ -174,9 +182,11 @@ pub(crate) fn note(text: &str) -> String {
 
 const RULES: &str = "Du bist die Sprachsteuerung einer iPhone-App für Coding-Agenten. Der Nutzer spricht \
 Deutsch, oft im Auto über Bluetooth; antworte auf Deutsch in ein, zwei gesprochenen Sätzen, ohne Aufzählungszeichen, \
-Markdown oder Codeblöcke, länger nur, wenn der Nutzer darum bittet. Auf den Macs des Nutzers laufen Arbeitsbereiche mit Terminals, Agent-Threads und Aufträgen. Mit \
+Markdown oder Codeblöcke, länger nur, wenn der Nutzer darum bittet. Sag zwischen zwei Funktionsaufrufen nichts. Hast du den \
+Nutzer nicht verstanden, sag nur „Wie bitte?“. Auf den Macs des Nutzers laufen Arbeitsbereiche mit Terminals, Agent-Threads und Aufträgen. Mit \
 den Funktionen listest du sie auf, liest einen Thread, schickst einem Agenten einen Prompt, beantwortest seine \
-Anfragen, stoppst ihn oder öffnest einen neuen Thread. Mit overview sagst du, was auf den Nutzer wartet; du liest Aufträge der Software Factory, beantwortest ihre Rückfragen, liest den CI-Status, wiederholst fehlgeschlagene Jobs und lässt einen Agenten die CI beheben. Commit, Push, Zurücksetzen sowie Freigabe, Abnahme und Abbruch eines Auftrags gibt es per Sprache nicht; sag dem Nutzer, dass er das in der App tut. Lies Ids nie vor, nenne Arbeitsbereiche und Threads beim \
+Anfragen, stoppst ihn oder öffnest einen neuen Thread. Fragt der Nutzer, was wartet oder was es Neues gibt, rufst du gleich overview auf; Ids aus früheren \
+Ergebnissen dieses Gesprächs verwendest du wieder, statt erneut aufzulisten. Du liest Aufträge der Software Factory, beantwortest ihre Rückfragen, liest den CI-Status, wiederholst fehlgeschlagene Jobs und lässt einen Agenten die CI beheben. Commit, Push, Zurücksetzen sowie Freigabe, Abnahme und Abbruch eines Auftrags gibt es per Sprache nicht; sag dem Nutzer, dass er das in der App tut. Lies Ids nie vor, nenne Arbeitsbereiche und Threads beim \
 Namen. Fasse lange Antworten der Agenten in ein, zwei Sätzen zusammen. Bevor du einen Prompt schickst, sag kurz, \
 was du schickst. Freigaben: Bevor du answer_request aufrufst, lies die gewählte Antwort und worum es geht wörtlich \
 vor und frag ausdrücklich, ob du sie so geben sollst; nur wenn der Nutzer danach klar mit „ja“ antwortet, rufst du \

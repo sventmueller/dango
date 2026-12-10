@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Bir OpenAI anahtarıyla uygulamayı sesle yönetirsiniz: listedeki mikrofon tüm çalışma alanlarıyla konuşur, giriş alanındaki mikrofon mesajınızı dikte eder.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "OpenAI’da oturum açın, “API keys” altında yeni bir anahtar oluşturun, kopyalayıp buraya yapıştırın. Anahtar “sk-” ile başlar.";
 "Schlüssel bei OpenAI erstellen" = "OpenAI’da Anahtar Oluştur";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Son konuşma yaklaşık {} ABD senti tuttu.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dikte başarısız oldu";
 "Hört zu, zum Übernehmen tippen" = "Dinliyor, eklemek için dokunun";
 "Schreibt mit" = "Yazıya döküyor";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Return ile çalışan programa gider, örneğin bir soruya yanıt olarak.";
 "Im Terminal läuft gerade ein Befehl." = "Terminalde şu anda bir komut çalışıyor.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Terminalde artık başka bir komut çalışıyor.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone, uzak bir çalışma alanında dosya oluşturmaz.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Dosyayı Mac’te bu klasörde oluşturur.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac’teki terminalde, orada yazılmış gibi çalışır.";
 "Terminal nicht geöffnet" = "Terminal Açılmadı";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "iPhone Uygulamasına Bağlan";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Bu Mac'in çalışma alanlarını iCloud hesabınız üzerinden iPhone uygulamasına gösterir ve komutlarını alır. Kapalıyken bu Mac iCloud'a artık hiçbir şey yazmaz.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Kaydetmek, Mac'teki dosyayı değiştirir.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Dosya Mac'te kaydedilmemiş değişikliklerle açık.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Dosya Mac'te değişti. Yeniden yükleyin, sonra değiştirin.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone uzak çalışma alanına dosya yazmaz.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Dosya 20 MB'tan büyük ve Mac'te kalıyor.";
+"Die Datei kam nicht auf dem iPhone an." = "Dosya iPhone'a ulaşmadı.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone bu tür bir dosyayı gösteremiyor.";
+"iCloud nicht erreichbar" = "iCloud Kullanılamıyor";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Çalışma alanları iCloud üzerinden gelir. iPhone Ayarlar'ında Apple Hesabınla giriş yapıp yapmadığını kontrol et.";
+"Kein Mac verbunden" = "Bağlı Mac Yok";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Mac'teki Dango'da Ayarlar > Genel bölümünde “iPhone Uygulamasına Bağlan” seçeneğini aç.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud, Mac'in yanıtını teslim etmiyor: {}";

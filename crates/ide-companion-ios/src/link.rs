@@ -9,14 +9,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ide_cloud::{Cloud, Push, Value, record_of_push};
 use ide_companion::{
     ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action, COMMAND_FIELD, COMMAND_TYPE, Command, FIELD,
-    HERE_PREFIX, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD, THREAD_TYPE, ThreadView, WAIT_SESSION,
-    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, from_json, thread_record, to_json,
+    HERE_PREFIX, Publication, RECORD_TYPE, SEEN_FIELD, Snapshot, Snapshots, THREAD_FIELD, THREAD_TYPE, ThreadView,
+    WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, from_json, thread_record, to_json,
 };
 use ide_product::ICLOUD_CONTAINER;
 use objc2_foundation::{NSDictionary, NSNotificationCenter, NSString};
 
 /// The notification the screens reload on: a push, or the app coming to the front.
 pub(crate) const CHANGED: &str = "IDECompanionChanged";
+/// A periodic refresh of just the workspace list, independent of silent pushes.
+pub(crate) const REFRESH_MACS: &str = "IDECompanionRefreshMacs";
 const PINGS: &str = "pings";
 const MACS: &str = "macs";
 const THREADS: &str = "threads";
@@ -63,8 +65,16 @@ pub(crate) fn open() -> Cloud {
 
 /// Tells the screens to reload.
 pub(crate) fn announce() {
+    post(CHANGED);
+}
+
+pub(crate) fn refresh_macs() {
+    post(REFRESH_MACS);
+}
+
+fn post(name: &str) {
     // SAFETY: posting a named notification without object or user info has no further requirements.
-    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(CHANGED), None) };
+    unsafe { NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(name), None) };
 }
 
 /// Writes that the app on device `device` is in front now, which has the Macs read its commands every few seconds:
@@ -78,19 +88,33 @@ pub(crate) fn here(cloud: &Cloud, device: &str) {
     });
 }
 
-/// Reads every Mac's snapshot; `done` gets `None` when CloudKit could not be asked.
+/// Reads recently active instances for callers that do not keep a local copy.
 pub(crate) fn snapshots(cloud: &Cloud, done: impl FnOnce(Option<Snapshots>) + Send + 'static) {
-    cloud.query(RECORD_TYPE, &[FIELD], move |found| match found {
+    publications(cloud, move |records| {
+        done(records.map(|records| Snapshots::active(&records, now() / 1000.0)));
+    });
+}
+
+/// Reads each instance's snapshot and the time CloudKit received its last update.
+pub(crate) fn publications(cloud: &Cloud, done: impl FnOnce(Option<Vec<Publication>>) + Send + 'static) {
+    cloud.query_modified(RECORD_TYPE, &[FIELD], move |found| match found {
         Ok(records) => {
-            let snapshots = records
-                .iter()
-                .flat_map(|(_, fields)| fields)
-                .filter_map(|(_, value)| match value {
-                    Value::Text(text) => Snapshot::from_json(text),
-                    Value::Number(_) | Value::Asset(_) => None,
+            let publications = records
+                .into_iter()
+                .filter_map(|record| {
+                    let modified = record.modified?;
+                    let snapshot = record.fields.into_iter().find_map(|(key, value)| match value {
+                        Value::Text(text) if key == FIELD => Snapshot::from_json(&text),
+                        _ => None,
+                    })?;
+                    Some(Publication {
+                        record: record.name,
+                        modified,
+                        snapshot,
+                    })
                 })
                 .collect();
-            done(Some(Snapshots(snapshots)));
+            done(Some(publications));
         }
         Err(why) => {
             eprintln!("companion: snapshots not read: {why}");
@@ -150,7 +174,20 @@ pub(crate) fn send(
     if let Some(presence) = &presence {
         records.push((COMMAND_TYPE, presence, &hint));
     }
-    cloud.save_all(&records, move |stored| done(stored.map(|()| id)));
+    cloud.save_all(&records, move |stored| match stored {
+        Ok(()) => done(Ok(id)),
+        Err(why) => stored_after_all(id, why, done),
+    });
+}
+
+/// A failed request can still have stored the command when only its presence record lost against another command's;
+/// the command or the receipt of a Mac that already carried it out tells.
+fn stored_after_all(id: String, why: String, done: impl FnOnce(Result<String, String>) + Send + 'static) {
+    let names = [ide_companion::command_record(&id), ide_companion::receipt_record(&id)];
+    Cloud::new(ICLOUD_CONTAINER).fetch_all(&names, &[COMMAND_FIELD], move |found| match found {
+        Ok(records) if !records.is_empty() => done(Ok(id)),
+        _ => done(Err(why)),
+    });
 }
 
 /// Reads the thread of session `session`; `done` gets `None` when it is missing or could not be read.

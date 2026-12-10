@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Dengan kunci OpenAI anda mengawal app dengan suara: mikrofon dalam senarai bercakap dengan semua ruang kerja, mikrofon dalam medan input mengimlak mesej anda.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Log masuk ke OpenAI, cipta kunci baharu di bawah “API keys”, salin dan tampal di sini. Ia bermula dengan “sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Cipta Kunci di OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Perbualan terakhir berharga kira-kira {} sen AS.";
 "Die Spracheingabe ist fehlgeschlagen" = "Imlak gagal";
 "Hört zu, zum Übernehmen tippen" = "Mendengar, ketik untuk masukkan";
 "Schreibt mit" = "Menyalin";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Dihantar kepada program yang sedang berjalan dengan Return, contohnya sebagai jawapan kepada soalan.";
 "Im Terminal läuft gerade ein Befehl." = "Satu perintah sedang berjalan dalam terminal.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Kini perintah lain sedang berjalan dalam terminal.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone tidak mencipta fail dalam ruang kerja jauh.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Mencipta fail dalam folder ini pada Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Berjalan dalam terminal pada Mac, seolah-olah ditaip di sana.";
 "Terminal nicht geöffnet" = "Terminal Tidak Dibuka";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Sambung ke App iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Menunjukkan ruang kerja Mac ini kepada app iPhone melalui akaun iCloud anda dan menerima arahannya. Apabila dimatikan, Mac ini tidak lagi menulis apa-apa ke iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Menyimpan menggantikan fail pada Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Fail dibuka pada Mac dengan perubahan yang belum disimpan.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Fail telah berubah pada Mac. Muat semula, kemudian ubah.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone tidak menulis fail dalam ruang kerja jauh.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Fail lebih besar daripada 20 MB dan kekal di Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Fail tidak sampai ke iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone tidak dapat memaparkan jenis fail ini.";
+"iCloud nicht erreichbar" = "iCloud Tidak Tersedia";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Ruang kerja datang melalui iCloud. Semak dalam Seting iPhone bahawa anda telah daftar masuk dengan Akaun Apple anda.";
+"Kein Mac verbunden" = "Tiada Mac Disambungkan";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Dalam Dango pada Mac, hidupkan „Sambung ke App iPhone“ di Seting > Umum.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud tidak menyerahkan jawapan Mac: {}";

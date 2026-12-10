@@ -61,10 +61,10 @@ pub(crate) const PACKAGE: &str = "ide-app";
 pub(crate) const PROGRAM: &str = "ide";
 
 pub(crate) const USAGE: &str = "usage: cargo xtask <task>
-  bundle [--release] [--selftest] [--icloud]
+  bundle [--release] [--selftest] [--icloud | --icloud-production]
                                    build and sign target/<profile>/<name>.app without changing the version; --icloud
-                                   signs the debug app with the team's development certificate and profile for CloudKit
-  run [--release] [--icloud]       bundle, then open the app
+                                   signs the debug app for CloudKit development, --icloud-production for the release's CloudKit database
+  run [--release] [--icloud | --icloud-production]  bundle, then open the app
   selftest [<scenario>…|--offline] [--except <scenario>]…
                                    bundle the release with the selftest built in (and dictation for its scenario), then
                                    run each scenario (probe if none, every one without network, account or person with
@@ -184,14 +184,15 @@ fn task(args: &[String]) -> Result<(), String> {
     let (task, rest) = args.split_first().ok_or(USAGE)?;
     match task.as_str() {
         "bundle" => {
-            let [release, selftest, cloud] = flags(rest, ["--release", "--selftest", "--icloud"])?;
-            let app = icloud_or(release, selftest, cloud)?;
+            let [release, selftest, cloud, production] =
+                flags(rest, ["--release", "--selftest", "--icloud", "--icloud-production"])?;
+            let app = icloud_or(release, selftest, cloud, production)?;
             println!("{}", app.display());
             Ok(())
         }
         "run" => {
-            let [release, cloud] = flags(rest, ["--release", "--icloud"])?;
-            let app = icloud_or(release, false, cloud)?;
+            let [release, cloud, production] = flags(rest, ["--release", "--icloud", "--icloud-production"])?;
+            let app = icloud_or(release, false, cloud, production)?;
             println!("{}", app.display());
             run(Command::new("open").arg("-n").arg(&app))
         }
@@ -276,10 +277,13 @@ fn task(args: &[String]) -> Result<(), String> {
 }
 
 /// The bundle of `bundle` and `run`: the debug app signed for iCloud with `--icloud`, else the usual one.
-fn icloud_or(release: bool, selftest: bool, cloud: bool) -> Result<PathBuf, String> {
-    match (cloud, release || selftest) {
-        (true, true) => Err(format!("--icloud signs only the debug app\n{USAGE}")),
-        (true, false) => icloud::bundle(),
+fn icloud_or(release: bool, selftest: bool, cloud: bool, production: bool) -> Result<PathBuf, String> {
+    if cloud && production {
+        return Err(format!("choose one CloudKit environment\n{USAGE}"));
+    }
+    match (cloud || production, release || selftest) {
+        (true, true) => Err(format!("the CloudKit options sign only the debug app\n{USAGE}")),
+        (true, false) => icloud::bundle(production),
         (false, _) => bundle(Build::of(release, selftest)),
     }
 }

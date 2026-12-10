@@ -570,6 +570,10 @@ impl ide_ui_git::Host for AppHost {
 
     fn set_change_count(&self, window: WorkspaceId, count: usize) {
         workbench::PanelsHost::set_symbol_count(self, window, Panel::Git, count);
+        // The iPhone shows the branch, changes and ahead/behind of the last read, which only this call reports.
+        if let Some(controller) = self.window(window) {
+            crate::companion::changed(controller.context());
+        }
     }
 
     fn add_preview_tab(&self, window: WorkspaceId, kind: TabKind, key: &str, title: &str, view: Retained<NSView>) {

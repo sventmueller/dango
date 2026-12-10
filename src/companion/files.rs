@@ -1,9 +1,11 @@
-//! A workspace's folders and files for the iPhone, inside the project and without secrets (E255), and a new file it
-//! asks for (E258). For a remote workspace they come from its copy on this Mac, which is only read.
+//! A workspace's folders and files for the iPhone, inside the project and without secrets (E255), a new file it asks
+//! for (E258) and a changed one (E263). For a remote workspace they come from its copy on this Mac, which is only read.
 
 use std::path::{Path, PathBuf};
 
-use ide_companion::{Detail, Entry, FileText, Listing, MAX_FILE_BYTES, is_secret_file, relative_path};
+use ide_companion::{
+    Detail, Entry, FilePreview, FileText, Listing, MAX_FILE_BYTES, MAX_PREVIEW_BYTES, is_secret_file, relative_path,
+};
 use ide_core::explain::Explained;
 use ide_core::small_file::Links;
 use ide_project::{Kind, Tree, TreeOptions};
@@ -75,28 +77,39 @@ pub(super) fn folder(cx: &AppContext, prefix: &str, workspace: &str, path: &str,
 }
 
 pub(super) fn file(cx: &AppContext, prefix: &str, workspace: &str, path: &str, answer: Answer) {
+    let writable = writable(cx, prefix, workspace).is_ok();
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
         Err(why) => return answer.done(cx, Err(why)),
     };
     answer.detail_after(cx, Off::Lane(&ide_core::lane::DISK), move || {
-        Ok(Detail::File(read(&root, &path)?))
+        let mut text = read(&root, &path)?;
+        if !writable {
+            text.revision = None;
+        }
+        Ok(Detail::File(text))
     });
+}
+
+/// Why the iPhone may not write into workspace `workspace`: one the user does not trust, or a remote one, whose copy
+/// only `ide-mirror` writes (E207).
+fn writable(cx: &AppContext, prefix: &str, workspace: &str) -> Result<(), &'static str> {
+    let controller = find_controller(cx, prefix, workspace).ok_or_else(no_workspace)?;
+    if !controller.is_trusted() {
+        return Err(not_trusted());
+    }
+    if crate::window::remote_of(&controller).is_some() {
+        return Err(t(
+            "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien.",
+        ));
+    }
+    Ok(())
 }
 
 /// Creates file `path` of workspace `workspace` with `text`, in a folder the user trusts and never over a file.
 pub(super) fn create(cx: &AppContext, prefix: &str, workspace: &str, path: &str, text: &str, answer: Answer) {
-    let Some(controller) = find_controller(cx, prefix, workspace) else {
-        return answer.refuse(cx, no_workspace());
-    };
-    if !controller.is_trusted() {
-        return answer.refuse(cx, not_trusted());
-    }
-    if crate::window::remote_of(&controller).is_some() {
-        return answer.refuse(
-            cx,
-            t("In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an."),
-        );
+    if let Err(why) = writable(cx, prefix, workspace) {
+        return answer.refuse(cx, why);
     }
     let (root, path) = match place(cx, prefix, workspace, path) {
         Ok(place) => place,
@@ -112,6 +125,65 @@ pub(super) fn create(cx: &AppContext, prefix: &str, workspace: &str, path: &str,
         move || write_new(&root, &path, &bytes),
         |cx, written, answer| answer.done(cx, written),
     );
+}
+
+/// Replaces the text of file `path` of workspace `workspace` with `text`, when it still has the content `revision`
+/// names and no editor on this Mac holds unsaved changes of it.
+pub(super) fn save(
+    cx: &AppContext,
+    prefix: &str,
+    workspace: &str,
+    path: &str,
+    (text, revision): (&str, &str),
+    answer: Answer,
+) {
+    if let Err(why) = writable(cx, prefix, workspace) {
+        return answer.refuse(cx, why);
+    }
+    let (root, path) = match place(cx, prefix, workspace, path) {
+        Ok(place) => place,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    if text.len() > MAX_FILE_BYTES {
+        return answer.refuse(cx, t("Der Text ist zu lang für eine Datei vom iPhone."));
+    }
+    let file = root.join(&path);
+    let same = |p: &Path| p == file || p.canonicalize().ok() == file.canonicalize().ok();
+    if crate::editor::unsaved_below(&root).iter().any(|p| same(p)) {
+        return answer.refuse(
+            cx,
+            t("Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet."),
+        );
+    }
+    let bytes = text.as_bytes().to_vec();
+    let revision = revision.to_owned();
+    answer.after(
+        cx,
+        Off::Lane(&ide_core::lane::DISK),
+        move || write_over(&root, &path, &bytes, &revision),
+        |cx, written, answer| answer.done(cx, written),
+    );
+}
+
+/// Writes `bytes` over file `path` of the project at `root` if it still has the content `revision` names, keeping
+/// its permissions, such as a script's executable bit.
+fn write_over(root: &Path, path: &str, bytes: &[u8], revision: &str) -> Result<(), Explained> {
+    let current = read(root, path)?;
+    if current.revision.as_deref() != Some(revision) {
+        return Err(Explained(
+            t("Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann.").to_owned(),
+        ));
+    }
+    let (_, full) = inside(root, path).ok_or_else(|| Explained(outside()))?;
+    ide_core::atomic_write::write_keeping_permissions(&full, bytes).map_err(|e| Explained(e.to_string()))
+}
+
+/// The fingerprint of a file's content, FNV-1a over its bytes with their length.
+fn revision_of(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    format!("{}-{hash:016x}", bytes.len())
 }
 
 /// Writes `bytes` as the new file `path` of the project at `root`, or says why not.
@@ -149,16 +221,8 @@ fn read(root: &Path, path: &str) -> Result<FileText, Explained> {
         return Ok(without(secret_reason()));
     }
     let (root, full) = inside(root, path).ok_or_else(|| Explained(outside()))?;
-    let parent = full.parent().ok_or_else(|| Explained(outside()))?;
-    // Only what the Files panel lists is handed out, which leaves out what `.gitignore` excludes.
-    let shown = listed(&root, parent)
-        .map_err(|e| Explained(e.to_string()))?
-        .iter()
-        .any(|e| e.path == full && e.kind == Kind::File);
-    if !shown {
-        return Ok(without(
-            t("Die Datei ist ausgeschlossen und bleibt auf dem Mac.").to_owned(),
-        ));
+    if shown(&root, &full)?.is_none() {
+        return Ok(without(excluded()));
     }
     let limit = u64::try_from(MAX_FILE_BYTES).unwrap_or(u64::MAX);
     let bytes = match ide_core::small_file::read(&full, limit, Links::Follow) {
@@ -173,12 +237,76 @@ fn read(root: &Path, path: &str) -> Result<FileText, Explained> {
     };
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     ide_core::redact::redact_lines(&mut lines);
+    let shown = lines.join("\n");
+    // Masked text written back would replace the secrets with the mask.
+    let revision = (shown == text).then(|| revision_of(&bytes));
     Ok(FileText {
         path: path.to_owned(),
-        text: lines.join("\n"),
+        text: shown,
         truncated: false,
         reason: None,
+        revision,
     })
+}
+
+/// File `full` of the project at `root` as the Files panel lists it, `None` for one it leaves out, as `.gitignore`
+/// excludes it; only what it lists is handed out.
+fn shown(root: &Path, full: &Path) -> Result<Option<ide_project::Entry>, Explained> {
+    let parent = full.parent().ok_or_else(|| Explained(outside()))?;
+    let entries = listed(root, parent).map_err(|e| Explained(e.to_string()))?;
+    Ok(entries.into_iter().find(|e| e.path == full && e.kind == Kind::File))
+}
+
+fn excluded() -> String {
+    t("Die Datei ist ausgeschlossen und bleibt auf dem Mac.").to_owned()
+}
+
+pub(super) fn preview(cx: &AppContext, prefix: &str, workspace: &str, path: &str, answer: Answer) {
+    let (root, path) = match place(cx, prefix, workspace, path) {
+        Ok(place) => place,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    answer.preview_after(cx, move || {
+        let (preview, file) = prepared(&root, &path)?;
+        Ok((Detail::Preview(preview), file))
+    });
+}
+
+/// The preview of file `path` of the project at `root` and the file to send with it, or why it goes without (E264).
+fn prepared(root: &Path, path: &str) -> Result<(FilePreview, Option<PathBuf>), Explained> {
+    let without = |size: u64, reason: String| {
+        let preview = FilePreview {
+            path: path.to_owned(),
+            size,
+            reason: Some(reason),
+            local: None,
+        };
+        Ok((preview, None))
+    };
+    if path.is_empty() {
+        return Err(Explained(outside()));
+    }
+    if is_secret_file(path) {
+        return without(0, secret_reason());
+    }
+    let (root, full) = inside(root, path).ok_or_else(|| Explained(outside()))?;
+    let Some(entry) = shown(&root, &full)? else {
+        return without(0, excluded());
+    };
+    let size = entry.size();
+    if size > MAX_PREVIEW_BYTES {
+        return without(
+            size,
+            t("Die Datei ist größer als 20 MB und bleibt auf dem Mac.").to_owned(),
+        );
+    }
+    let preview = FilePreview {
+        path: path.to_owned(),
+        size,
+        reason: None,
+        local: None,
+    };
+    Ok((preview, Some(full)))
 }
 
 /// `bytes` as text, `None` for a binary file: one with a NUL byte or not UTF-8.
@@ -225,10 +353,35 @@ mod tests {
         assert!(write_new(&root, "src/new.md", b"again").is_err());
         assert!(write_new(&root, "missing/new.md", b"x").is_err());
         assert!(write_new(&root, ".env.local", b"KEY=1").is_err());
+        let revision = read(&root, "src/new.md").unwrap().revision.unwrap();
+        assert!(write_over(&root, "src/new.md", b"# Changed\n", "0-0").is_err());
+        write_over(&root, "src/new.md", b"# Changed\n", &revision).unwrap();
+        assert_eq!(std::fs::read(root.join("src/new.md")).unwrap(), b"# Changed\n");
+        assert!(
+            write_over(&root, "src/new.md", b"# Again\n", &revision).is_err(),
+            "the file changed since"
+        );
+        std::fs::write(
+            root.join("keys.txt"),
+            "token = ghp_abcdefghijklmnopqrstuvwxyz0123456789\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read(&root, "keys.txt").unwrap().revision,
+            None,
+            "masked text is never written back"
+        );
         std::fs::create_dir_all(scratch.join("elsewhere")).unwrap();
         std::os::unix::fs::symlink(scratch.join("elsewhere"), root.join("out")).unwrap();
         assert!(write_new(&root, "out/escape.md", b"x").is_err());
         assert!(!scratch.join("elsewhere/escape.md").exists());
+        std::fs::write(root.join("shot.png"), [0x89, b'P', b'N', b'G', 0]).unwrap();
+        let (preview, file) = prepared(&root, "shot.png").unwrap();
+        assert_eq!((preview.size, preview.reason), (5, None));
+        assert_eq!(file, Some(root.canonicalize().unwrap().join("shot.png")));
+        let (secret, file) = prepared(&root, ".env").unwrap();
+        assert!(secret.reason.is_some() && file.is_none());
+        assert!(prepared(&root, "link.txt").is_err());
         std::fs::remove_dir_all(scratch).unwrap();
     }
 }

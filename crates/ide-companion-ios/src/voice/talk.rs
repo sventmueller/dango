@@ -17,6 +17,7 @@ use super::socket::Socket;
 use super::tools::{self, Outcome};
 use super::{Hub, Phase};
 use crate::app::with_cloud;
+use crate::cost::{self, Usage};
 use crate::look::guarded;
 
 /// Quiet this long ends the conversation, since every minute costs (R104).
@@ -98,6 +99,9 @@ pub(crate) struct Talk {
     configured: Cell<bool>,
     responding: Cell<bool>,
     calls: Cell<usize>,
+    /// Whether a function of the running round read something or failed, so the model has to speak about it.
+    speak_after: Cell<bool>,
+    usage: Cell<Usage>,
     /// The answer playing and the frame it started at.
     item: RefCell<Option<(String, u64)>>,
     last: Cell<Instant>,
@@ -123,6 +127,8 @@ impl Talk {
             configured: Cell::new(false),
             responding: Cell::new(false),
             calls: Cell::new(0),
+            speak_after: Cell::new(false),
+            usage: Cell::new(Usage::default()),
             item: RefCell::new(None),
             last: Cell::new(Instant::now()),
             tell_when_done: Cell::new(false),
@@ -199,7 +205,12 @@ impl Talk {
             }
             Event::ResponseStarted => self.responding.set(true),
             Event::Audio { item, samples } => self.speak(item, &samples),
-            Event::ResponseDone { calls } => self.done(calls),
+            Event::ResponseDone { calls, usage } => {
+                let mut total = self.usage.get();
+                total.add(usage);
+                self.usage.set(total);
+                self.done(calls);
+            }
             Event::Error { code, message } => {
                 eprintln!("companion: realtime error {code}: {message}");
                 if !self.configured.get() || code == "invalid_api_key" {
@@ -262,6 +273,7 @@ impl Talk {
             return;
         }
         self.show(Phase::Thinking);
+        self.speak_after.set(false);
         self.calls.set(self.calls.get() + calls.len());
         for call in calls {
             let back = self.back.clone();
@@ -277,13 +289,21 @@ impl Talk {
             return;
         }
         self.send(&realtime::output(call, &outcome.result));
-        if let Some(command) = outcome.command {
-            self.watch(command);
+        match outcome.command {
+            Some(command) => self.watch(command),
+            None => self.speak_after.set(true),
         }
         let left = self.calls.get().saturating_sub(1);
         self.calls.set(left);
-        if left == 0 {
+        if left > 0 {
+            return;
+        }
+        // A command the Mac took needs no spoken confirmation: the model announced it, and a second answer would
+        // re-bill the whole conversation (R104).
+        if self.speak_after.get() || self.tell_when_done.replace(false) {
             self.send(&realtime::bare("response.create"));
+        } else if let Some(audio) = self.audio.borrow().as_ref() {
+            audio.play(&chime());
         }
     }
 
@@ -381,8 +401,37 @@ impl Talk {
             return;
         }
         self.close();
+        let usage = self.usage.get();
+        if usage.responses > 0 {
+            eprintln!(
+                "companion: conversation cost {:.2} US cents over {} responses, {}% of input cached: {usage:?}",
+                usage.cents(),
+                usage.responses,
+                usage.cached_percent()
+            );
+            cost::remember(&usage);
+        }
         if let Some(hub) = self.hub.upgrade() {
             hub.finished(phase, reason);
         }
     }
+}
+
+/// Two short rising tones that say a command went to the Mac.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a few thousand samples within ±6,000"
+)]
+fn chime() -> Vec<i16> {
+    let rate = realtime::RATE;
+    let tone = |hz: f64, ms: f64| {
+        let count = (rate * ms / 1000.0) as usize;
+        (0..count).map(move |n| {
+            let at = n as f64 / rate;
+            let fade = (n.min(count - n) as f64 / (rate * 0.01)).min(1.0);
+            (f64::sin(at * hz * std::f64::consts::TAU) * fade * 6_000.0) as i16
+        })
+    };
+    tone(880.0, 90.0).chain(tone(1_320.0, 120.0)).collect()
 }

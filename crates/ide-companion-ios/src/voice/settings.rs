@@ -15,9 +15,10 @@ use objc2_ui_kit::{
     UINavigationController, UIResponder, UIStackView, UITextBorderStyle, UITextField, UITextFieldViewMode,
     UITextInputTraits, UIView, UIViewController,
 };
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use super::key;
+use crate::cost;
 use crate::look::{guarded, ns};
 
 #[derive(Default)]
@@ -169,6 +170,14 @@ impl KeyController {
                  Der Schlüssel bleibt im Schlüsselbund dieses iPhones.",
             ),
         );
+        let last = cost::last();
+        let spent = footnote(
+            mtm,
+            &last.as_ref().map_or_else(String::new, |cents| {
+                tf("Das letzte Gespräch kostete etwa {} US-Cent.", &[cents])
+            }),
+        );
+        spent.setHidden(last.is_none());
         let note = footnote(mtm, "");
         let delete = UIButton::buttonWithConfiguration_primaryAction(
             &UIButtonConfiguration::plainButtonConfiguration(mtm),
@@ -179,7 +188,7 @@ impl KeyController {
         unsafe { delete.setTintColor(Some(&UIColor::systemRedColor())) };
         // SAFETY: the controller is the target and outlives its view.
         unsafe { delete.addTarget_action_forControlEvents(Some(self), sel!(remove:), UIControlEvents::TouchUpInside) };
-        let views: [&UIView; 7] = [&purpose, &steps, &link, &field, &note, &about, &delete];
+        let views: [&UIView; 8] = [&purpose, &steps, &link, &field, &note, &about, &spent, &delete];
         let stack = UIStackView::initWithArrangedSubviews(
             UIStackView::alloc(mtm),
             &objc2_foundation::NSArray::from_slice(&views),

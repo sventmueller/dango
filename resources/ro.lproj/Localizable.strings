@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Cu o cheie OpenAI controlezi aplicația prin voce: microfonul din listă vorbește cu toate spațiile de lucru, cel din câmpul de introducere îți dictează mesajul.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Conectează-te la OpenAI, creează o cheie nouă la „API keys”, copiaz-o și lipește-o aici. Începe cu „sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Creează o cheie la OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Ultima conversație a costat aproximativ {} cenți americani.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dictarea a eșuat";
 "Hört zu, zum Übernehmen tippen" = "Ascultă, atinge pentru a insera";
 "Schreibt mit" = "Transcrie";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Ajunge la programul în execuție cu tasta Retur, de exemplu ca răspuns la o întrebare.";
 "Im Terminal läuft gerade ein Befehl." = "În terminal rulează acum o comandă.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Între timp, în terminal rulează o altă comandă.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "Într-un spațiu de lucru la distanță, iPhone-ul nu creează fișiere.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Creează fișierul în acest dosar pe Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Rulează în terminalul de pe Mac, ca și cum ar fi fost tastat acolo.";
 "Terminal nicht geöffnet" = "Terminalul nu a fost deschis";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Conectați la aplicația pentru iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Arată aplicației pentru iPhone spațiile de lucru ale acestui Mac prin contul dvs. iCloud și preia comenzile ei. Dezactivat, acest Mac nu mai scrie nimic în iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Salvarea înlocuiește fișierul de pe Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Fișierul este deschis pe Mac cu modificări nesalvate.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Fișierul s-a schimbat pe Mac. Reîncărcați-l, apoi modificați-l.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone-ul nu scrie fișiere într-un spațiu de lucru la distanță.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Fișierul are peste 20 MB și rămâne pe Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Fișierul nu a ajuns pe iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone-ul nu poate afișa acest tip de fișier.";
+"iCloud nicht erreichbar" = "iCloud indisponibil";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Spațiile de lucru vin prin iCloud. Verificați în Configurările iPhone-ului dacă sunteți autentificat cu contul Apple.";
+"Kein Mac verbunden" = "Niciun Mac conectat";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "În Dango pe Mac, activați „Conectați la aplicația pentru iPhone” în Configurări > General.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nu predă răspunsul Mac-ului: {}";

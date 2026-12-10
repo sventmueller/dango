@@ -1,14 +1,14 @@
 //! A thread as the voice reads it: the conversation without tool output, a page at a time.
 
-use ide_companion::{Choice, Role, Setting, ThreadView};
+use ide_companion::{Choice, Role, ThreadView};
 use serde_json::{Value, json};
 
 /// How many messages one read returns.
-const PAGE: usize = 6;
+const PAGE: usize = 4;
 /// How much of a message a read shows; the newest answer gets `NEWEST_CHARS`, one asked for by index `FULL_CHARS`.
 const MESSAGE_CHARS: usize = 300;
 const NEWEST_CHARS: usize = 2_000;
-const FULL_CHARS: usize = 12_000;
+const FULL_CHARS: usize = 4_000;
 
 /// Which part of a thread a read returns.
 #[derive(Debug, Clone, Copy, Default)]
@@ -32,7 +32,12 @@ pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
         .collect();
     if let Some(index) = page.message {
         return match messages.get(index) {
-            Some(l) => json!({"index": index, "role": format!("{:?}", l.role), "text": short(&l.text, FULL_CHARS)}),
+            Some(l) => json!({
+                "index": index,
+                "role": format!("{:?}", l.role),
+                "text": short(&l.text, FULL_CHARS),
+                "chars": l.text.chars().count(),
+            }),
             None => json!({"error": format!("no message {index}; there are {}", messages.len())}),
         };
     }
@@ -77,16 +82,12 @@ pub(crate) fn digest(view: Option<ThreadView>, page: Page) -> Value {
             })
         })
         .collect();
-    let settings =
-        |all: &[Setting]| -> Vec<Value> { all.iter().map(|s| json!({"id": s.id, "label": s.label})).collect() };
     json!({
         "title": view.title,
         "agent": view.agent,
         "status": format!("{:?}", view.status),
         "model": view.model.as_ref().map(|s| &s.label),
         "effort": view.effort.as_ref().map(|s| &s.label),
-        "models": settings(&view.models),
-        "efforts": settings(&view.efforts),
         "messages": lines,
         "earlier_messages": start,
         "steps_since_prompt": steps.len(),
@@ -157,8 +158,8 @@ mod tests {
     #[test]
     fn a_read_gives_the_conversation_without_tools_and_says_what_runs() {
         let read = digest(Some(thread()), Page::default());
-        assert_eq!(texts(&read), [(5, 301), (6, 5), (7, 301), (8, 5), (9, 2_001), (10, 8)]);
-        assert_eq!(read["earlier_messages"], 5);
+        assert_eq!(texts(&read), [(7, 301), (8, 5), (9, 2_001), (10, 8)]);
+        assert_eq!(read["earlier_messages"], 7);
         assert_eq!(read["steps_since_prompt"], 2);
         assert_eq!(read["current_step"], "Edit a.rs");
     }
@@ -168,7 +169,7 @@ mod tests {
         let earlier = digest(
             Some(thread()),
             Page {
-                earlier: 6,
+                earlier: 7,
                 message: None,
             },
         );

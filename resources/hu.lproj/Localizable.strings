@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "OpenAI-kulccsal hanggal irányítod az appot: a lista mikrofonja minden munkaterülettel beszél, a beviteli mező mikrofonja lediktálja az üzenetedet.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Jelentkezz be az OpenAI-nál, az „API keys” alatt hozz létre új kulcsot, másold ki, és illeszd be ide. „sk-” kezdetű.";
 "Schlüssel bei OpenAI erstellen" = "Kulcs létrehozása az OpenAI-nál";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Az utolsó beszélgetés körülbelül {} amerikai centbe került.";
 "Die Spracheingabe ist fehlgeschlagen" = "A diktálás nem sikerült";
 "Hört zu, zum Übernehmen tippen" = "Figyel, koppints a beillesztéshez";
 "Schreibt mit" = "Átírja";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "A Return billentyűvel a futó programhoz kerül, például egy kérdésre adott válaszként.";
 "Im Terminal läuft gerade ein Befehl." = "A terminálban éppen fut egy parancs.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "A terminálban időközben egy másik parancs fut.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "Távoli munkaterületen az iPhone nem hoz létre fájlokat.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Létrehozza a fájlt ebben a mappában a Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "A Mac termináljában fut, mintha ott gépelték volna be.";
 "Terminal nicht geöffnet" = "A terminál nem nyílt meg";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Kapcsolódás az iPhone-apphoz";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Az iCloud-fiókodon keresztül megmutatja az iPhone-appnak ennek a Macnek a munkaterületeit, és fogadja a parancsait. Kikapcsolva ez a Mac semmit sem ír többé az iCloudba.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "A mentés lecseréli a fájlt a Macen.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "A fájl mentetlen módosításokkal van megnyitva a Macen.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "A fájl megváltozott a Macen. Töltsd be újra, majd módosítsd.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "Távoli munkaterületen az iPhone nem ír fájlokat.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "A fájl nagyobb 20 MB-nál, és a Macen marad.";
+"Die Datei kam nicht auf dem iPhone an." = "A fájl nem érkezett meg az iPhone-ra.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "Az iPhone nem tudja megjeleníteni ezt a fájltípust.";
+"iCloud nicht erreichbar" = "Az iCloud nem érhető el";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "A munkaterületek az iCloudon keresztül érkeznek. Ellenőrizd az iPhone Beállításaiban, hogy be vagy-e jelentkezve az Apple-fiókoddal.";
+"Kein Mac verbunden" = "Nincs csatlakoztatott Mac";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "A Macen futó Dangóban kapcsold be a(z) „Kapcsolódás az iPhone-apphoz” lehetőséget itt: Beállítások > Általános.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "Az iCloud nem adja át a Mac válaszát: {}";

@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Con una chiave OpenAI controlli l’app con la voce: il microfono nell’elenco parla con tutti gli spazi di lavoro, quello nel campo di testo detta il tuo messaggio.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Accedi a OpenAI, crea una nuova chiave in «API keys», copiala e incollala qui. Inizia con «sk-».";
 "Schlüssel bei OpenAI erstellen" = "Crea una chiave su OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "L’ultima conversazione è costata circa {} centesimi di dollaro.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dettatura non riuscita";
 "Hört zu, zum Übernehmen tippen" = "In ascolto, tocca per inserire";
 "Schreibt mit" = "Trascrizione";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Va al programma in esecuzione con il tasto A capo, ad esempio come risposta a una domanda.";
 "Im Terminal läuft gerade ein Befehl." = "Nel terminale è in esecuzione un comando.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Nel terminale è ora in esecuzione un altro comando.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone non crea file in uno spazio di lavoro remoto.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Crea il file in questa cartella sul Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Viene eseguito nel terminale del Mac, come se fosse digitato lì.";
 "Terminal nicht geöffnet" = "Terminale non aperto";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Collega all'app per iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Mostra all'app per iPhone gli spazi di lavoro di questo Mac tramite il tuo account iCloud e ne accetta i comandi. Disattivato, questo Mac non scrive più nulla su iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Il salvataggio sostituisce il file sul Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Il file è aperto sul Mac con modifiche non salvate.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Il file è cambiato sul Mac. Ricaricalo e poi modificalo.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "L'iPhone non scrive file in uno spazio di lavoro remoto.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Il file supera i 20 MB e resta sul Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Il file non è arrivato sull'iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "L'iPhone non può mostrare questo tipo di file.";
+"iCloud nicht erreichbar" = "iCloud non disponibile";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Gli spazi di lavoro arrivano tramite iCloud. Controlla nelle Impostazioni dell'iPhone di aver effettuato l'accesso con il tuo Account Apple.";
+"Kein Mac verbunden" = "Nessun Mac collegato";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "In Dango sul Mac, attiva «Collega all'app per iPhone» in Impostazioni > Generali.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud non consegna la risposta del Mac: {}";

@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "עם מפתח OpenAI שולטים באפליקציה בקול: המיקרופון ברשימה מדבר עם כל סביבות העבודה, המיקרופון בשדה הקלט מכתיב את ההודעה שלכם.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "התחברו ל‑OpenAI, צרו מפתח חדש תחת „API keys”, העתיקו אותו והדביקו כאן. הוא מתחיל ב‑„sk-”.";
 "Schlüssel bei OpenAI erstellen" = "יצירת מפתח ב‑OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "השיחה האחרונה עלתה כ־{} סנט אמריקאי.";
 "Die Spracheingabe ist fehlgeschlagen" = "ההכתבה נכשלה";
 "Hört zu, zum Übernehmen tippen" = "מאזין, הקישו כדי להוסיף";
 "Schreibt mit" = "מתמלל";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "נשלח לתוכנית הפועלת עם Return, למשל כתשובה לשאלה.";
 "Im Terminal läuft gerade ein Befehl." = "פקודה פועלת כעת במסוף.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "פקודה אחרת פועלת כעת במסוף.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "ה‑iPhone אינו יוצר קבצים בסביבת עבודה מרוחקת.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "יוצר את הקובץ בתיקיה זו ב‑Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "פועל במסוף ב‑Mac, כאילו הוקלד שם.";
 "Terminal nicht geöffnet" = "המסוף לא נפתח";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "חיבור לאפליקציית ה-iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "מציג לאפליקציית ה-iPhone את סביבות העבודה של ה-Mac הזה דרך חשבון ה-iCloud שלך ומקבל את הפקודות שלה. כשכבוי, ה-Mac הזה לא כותב עוד דבר ל-iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "השמירה מחליפה את הקובץ ב-Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "הקובץ פתוח ב-Mac עם שינויים שלא נשמרו.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "הקובץ השתנה ב-Mac. יש לטעון אותו מחדש ואז לשנות אותו.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "ה-iPhone לא כותב קבצים בסביבת עבודה מרוחקת.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "הקובץ גדול מ-20 MB ונשאר ב-Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "הקובץ לא הגיע ל-iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "ה-iPhone לא יכול להציג סוג קובץ זה.";
+"iCloud nicht erreichbar" = "iCloud לא זמין";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "סביבות העבודה מגיעות דרך iCloud. בדוק בהגדרות ה-iPhone שאתה מחובר עם חשבון Apple שלך.";
+"Kein Mac verbunden" = "אין Mac מחובר";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "ב-Dango ב-Mac, הפעל את „חיבור לאפליקציית ה-iPhone“ בהגדרות > כללי.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud לא מוסר את תשובת ה-Mac: {}";

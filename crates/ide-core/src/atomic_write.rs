@@ -20,6 +20,17 @@ pub fn remove(path: &Path) -> io::Result<()> {
 /// and then takes its place, after which the folder is flushed, so the new name survives a power loss too. Every
 /// write has a scratch file of its own, so two writers of one file at once leave one of the two whole.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace(path, bytes, None)
+}
+
+/// Writes `bytes` over the file at `path` as [`write`] does, the new file taking the old one's permissions before it
+/// takes its place, so a script stays executable throughout.
+pub fn write_keeping_permissions(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let permissions = fs::metadata(path)?.permissions();
+    replace(path, bytes, Some(permissions))
+}
+
+fn replace(path: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> io::Result<()> {
     let dir = match path.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
         _ => Path::new("."),
@@ -29,6 +40,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let (temporary, mut file) = create_beside(dir, &name)?;
     let written = file
         .write_all(bytes)
+        .and_then(|()| permissions.map_or(Ok(()), |p| file.set_permissions(p)))
         .and_then(|()| flush(&file))
         .and_then(|()| fs::rename(&temporary, path));
     drop(file);
@@ -142,6 +154,19 @@ mod tests {
         write(&path, b"second").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"second");
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_script_written_over_stays_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("atomic-write-mode");
+        let path = dir.join("run.sh");
+        write(&path, b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_keeping_permissions(&path, b"#!/bin/sh\necho ok\n").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"#!/bin/sh\necho ok\n");
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o755);
+        assert!(write_keeping_permissions(&dir.join("missing.sh"), b"x").is_err());
     }
 
     #[test]

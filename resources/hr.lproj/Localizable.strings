@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "S OpenAI ključem upravljate aplikacijom glasom: mikrofon na popisu razgovara sa svim radnim prostorima, mikrofon u polju za unos diktira vašu poruku.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Prijavite se u OpenAI, pod „API keys” izradite novi ključ, kopirajte ga i zalijepite ovdje. Počinje s „sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Izradi ključ kod OpenAI-ja";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Posljednji razgovor stajao je oko {} američkih centi.";
 "Die Spracheingabe ist fehlgeschlagen" = "Diktiranje nije uspjelo";
 "Hört zu, zum Übernehmen tippen" = "Sluša, dodirnite za umetanje";
 "Schreibt mit" = "Prepisuje";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Tipkom Return šalje se pokrenutom programu, primjerice kao odgovor na pitanje.";
 "Im Terminal läuft gerade ein Befehl." = "U terminalu se upravo izvršava naredba.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "U terminalu se sada izvršava druga naredba.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone ne stvara datoteke u udaljenom radnom prostoru.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Stvara datoteku u ovoj mapi na Macu.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Izvršava se u terminalu na Macu, kao da je ondje utipkano.";
 "Terminal nicht geöffnet" = "Terminal nije otvoren";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Poveži s aplikacijom za iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Prikazuje aplikaciji za iPhone radne prostore ovog Maca putem vašeg iCloud računa i prima njezine naredbe. Kad je isključeno, ovaj Mac više ništa ne zapisuje u iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Spremanje zamjenjuje datoteku na Macu.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Datoteka je otvorena na Macu s nespremljenim promjenama.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Datoteka se promijenila na Macu. Ponovno je učitajte, a zatim promijenite.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone ne zapisuje datoteke u udaljeni radni prostor.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Datoteka je veća od 20 MB i ostaje na Macu.";
+"Die Datei kam nicht auf dem iPhone an." = "Datoteka nije stigla na iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone ne može prikazati ovu vrstu datoteke.";
+"iCloud nicht erreichbar" = "iCloud nije dostupan";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Radni prostori dolaze putem iClouda. U Postavkama iPhonea provjeri jesi li prijavljen svojim Apple računom.";
+"Kein Mac verbunden" = "Nijedan Mac nije povezan";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "U Dangu na Macu uključi „Poveži s aplikacijom za iPhone“ u Postavke > Općenito.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne predaje odgovor Maca: {}";

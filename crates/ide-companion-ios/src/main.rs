@@ -12,6 +12,11 @@ mod code;
 #[cfg(target_os = "ios")]
 mod compose;
 #[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod cost;
+#[cfg_attr(
     all(not(target_os = "ios"), not(test)),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
 )]
@@ -59,6 +64,8 @@ mod overview;
     expect(dead_code, reason = "the screens that use it build for iOS only")
 )]
 mod pending;
+#[cfg(target_os = "ios")]
+mod preview;
 #[cfg(target_os = "ios")]
 mod project;
 #[cfg(target_os = "ios")]

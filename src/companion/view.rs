@@ -6,8 +6,8 @@ use ide_companion::{
     Choice, Line, Request, RequestKind, Role, Setting, Status, Step, Task, TaskKind, TaskState, ThreadView,
 };
 use ide_thread::{
-    Attachment, BackgroundItem, BackgroundKind, EntryKind, HookOutcome, Lane, Notice, PermissionOption,
-    PermissionRequest, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
+    Attachment, BackgroundItem, BackgroundKind, Decision, EntryKind, HookOutcome, Lane, Notice, PermissionOption,
+    PermissionRequest, RequestState, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
 };
 use ide_ui_agent::{PlanReply, Reply};
 use splat_i18n::{t, tf};
@@ -124,9 +124,12 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
                 .join("\n");
             (Role::Todos, text, None, false)
         }
-        EntryKind::PermissionRequest(_) | EntryKind::Question(_) | EntryKind::PlanApproval(_) => {
-            (Role::Request, request_title(kind), None, false)
-        }
+        EntryKind::PermissionRequest(_) | EntryKind::Question(_) | EntryKind::PlanApproval(_) => (
+            Role::Request,
+            decided(kind).unwrap_or_else(|| request_title(kind)),
+            None,
+            false,
+        ),
         EntryKind::Notice(notice) => (Role::Notice, ide_ui_agent::notice_text(notice), None, false),
     };
     Some(Line {
@@ -162,6 +165,31 @@ fn step(status: ToolStatus) -> Step {
     }
 }
 
+/// How the user decided a request, in the words of the Mac's thread; `None` while it waits or for a plan.
+fn decided(kind: &EntryKind) -> Option<String> {
+    match kind {
+        EntryKind::PermissionRequest(asked) => match &asked.state {
+            RequestState::Decided(Decision::Allowed { .. }) => Some(tf("{} erlaubt", &[&asked.tool_name])),
+            RequestState::Decided(Decision::Denied { message }) => {
+                let mut text = tf("{} abgelehnt", &[&asked.tool_name]);
+                if let Some(message) = message.as_ref().filter(|m| !m.is_empty()) {
+                    text.push_str(&format!(" · {message}"));
+                }
+                Some(text)
+            }
+            _ => None,
+        },
+        EntryKind::Question(asked) => match &asked.state {
+            RequestState::Decided(Decision::Answered(answers)) if !answers.is_empty() => {
+                let chosen: Vec<&str> = answers.iter().map(|a| a.answer.as_str()).collect();
+                Some(format!("{} · {}", request_title(kind), chosen.join(", ")))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// What a request asks, in one line.
 fn request_title(kind: &EntryKind) -> String {
     match kind {
@@ -191,12 +219,17 @@ pub(super) fn request(entry: u64, kind: &EntryKind) -> Option<Request> {
         ),
         EntryKind::Question(asked) => {
             let several = asked.items.len() > 1;
-            let detail = asked
-                .items
-                .iter()
-                .map(|item| item.question.as_str())
-                .collect::<Vec<_>>()
-                .join("\n");
+            // A single question is the card's title already.
+            let detail = if several {
+                asked
+                    .items
+                    .iter()
+                    .map(|item| item.question.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                String::new()
+            };
             let choices = asked
                 .items
                 .iter()
@@ -500,5 +533,59 @@ mod tests {
         assert_eq!(reply_of("q1"), None);
         assert_eq!(reply_of("px"), None);
         assert!(request(6, &EntryKind::Todos(Vec::new())).is_none());
+    }
+
+    #[test]
+    fn a_single_question_is_the_title_alone_and_its_answer_follows_it_once_given() {
+        let item = QuestionItem {
+            header: None,
+            question: "Red or blue?".into(),
+            options: vec![QuestionOption {
+                label: "Blue".into(),
+                description: None,
+            }],
+            multi_select: false,
+        };
+        let asked = |state| {
+            EntryKind::Question(Question {
+                request_id: Some("r".into()),
+                tool_call: "t".into(),
+                items: vec![item.clone()],
+                state,
+            })
+        };
+        let pending = request(1, &asked(RequestState::Pending)).expect("a request");
+        assert_eq!((pending.title.as_str(), pending.detail.as_str()), ("Red or blue?", ""));
+        let answers = vec![ide_thread::Answer {
+            question: "Red or blue?".into(),
+            answer: "Blue".into(),
+        }];
+        let answered = asked(RequestState::Decided(Decision::Answered(answers)));
+        assert_eq!(line(1, &answered).map(|l| l.text), Some("Red or blue? · Blue".into()));
+    }
+
+    #[test]
+    fn a_decided_permission_says_how() {
+        let decided = |decision| match permission(Vec::new()) {
+            EntryKind::PermissionRequest(asked) => EntryKind::PermissionRequest(PermissionRequest {
+                state: RequestState::Decided(decision),
+                ..asked
+            }),
+            _ => unreachable!(),
+        };
+        let text = |kind| line(1, &kind).map(|l| l.text).unwrap_or_default();
+        assert_eq!(
+            text(decided(Decision::Allowed {
+                always: false,
+                edited: false
+            })),
+            tf("{} erlaubt", &["Bash"])
+        );
+        assert_eq!(
+            text(decided(Decision::Denied {
+                message: Some("use b.txt".into())
+            })),
+            format!("{} · use b.txt", tf("{} abgelehnt", &["Bash"]))
+        );
     }
 }

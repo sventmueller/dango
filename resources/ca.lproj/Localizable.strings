@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Amb una clau d’OpenAI controles l’app amb la veu: el micròfon de la llista parla amb tots els espais de treball, el del camp d’entrada dicta el teu missatge.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Inicia sessió a OpenAI, crea una clau nova a «API keys», copia-la i enganxa-la aquí. Comença per «sk-».";
 "Schlüssel bei OpenAI erstellen" = "Crear una clau a OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "L’última conversa va costar uns {} cèntims de dòlar.";
 "Die Spracheingabe ist fehlgeschlagen" = "El dictat ha fallat";
 "Hört zu, zum Übernehmen tippen" = "Escoltant, toca per inserir";
 "Schreibt mit" = "Transcrivint";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "S’envia al programa en execució amb la tecla Retorn, per exemple com a resposta a una pregunta.";
 "Im Terminal läuft gerade ein Befehl." = "Hi ha una ordre en execució al terminal.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Ara hi ha una altra ordre en execució al terminal.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "L’iPhone no crea fitxers en un espai de treball remot.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Crea el fitxer en aquesta carpeta al Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "S’executa al terminal del Mac com si s’hi hagués escrit.";
 "Terminal nicht geöffnet" = "No s’ha obert el terminal";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Connecta amb l'app de l'iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Mostra els espais de treball d'aquest Mac a l'app de l'iPhone a través del teu compte d'iCloud i n'accepta les ordres. Desactivat, aquest Mac ja no escriu res a iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Desar substitueix el fitxer al Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "El fitxer és obert al Mac amb canvis sense desar.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "El fitxer ha canviat al Mac. Torna'l a carregar i després canvia'l.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "L'iPhone no escriu fitxers en un espai de treball remot.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "El fitxer ocupa més de 20 MB i es queda al Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "El fitxer no ha arribat a l'iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "L'iPhone no pot mostrar aquest tipus de fitxer.";
+"iCloud nicht erreichbar" = "iCloud no disponible";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Els espais de treball arriben a través d'iCloud. Comprova a la configuració de l'iPhone que has iniciat sessió amb el teu compte d'Apple.";
+"Kein Mac verbunden" = "Cap Mac connectat";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Al Dango del Mac, activa «Connecta amb l'app de l'iPhone» a Configuració > General.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud no lliura la resposta del Mac: {}";

@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "ด้วยคีย์ OpenAI คุณสั่งงานแอปด้วยเสียงได้: ไมโครโฟนในรายการคุยกับพื้นที่ทำงานทั้งหมด ไมโครโฟนในช่องป้อนข้อความใช้พูดป้อนข้อความของคุณ";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "ลงชื่อเข้าใช้ OpenAI สร้างคีย์ใหม่ใน “API keys” คัดลอกแล้ววางที่นี่ คีย์จะขึ้นต้นด้วย “sk-”";
 "Schlüssel bei OpenAI erstellen" = "สร้างคีย์ที่ OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "การสนทนาล่าสุดมีค่าใช้จ่ายประมาณ {} เซนต์สหรัฐ";
 "Die Spracheingabe ist fehlgeschlagen" = "การป้อนตามคำบอกล้มเหลว";
 "Hört zu, zum Übernehmen tippen" = "กำลังฟัง แตะเพื่อแทรกข้อความ";
 "Schreibt mit" = "กำลังถอดความ";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "ส่งไปยังโปรแกรมที่กำลังทำงานด้วยปุ่ม Return เช่น เป็นคำตอบของคำถาม";
 "Im Terminal läuft gerade ein Befehl." = "มีคำสั่งกำลังทำงานอยู่ในเทอร์มินัล";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "ตอนนี้มีคำสั่งอื่นกำลังทำงานอยู่ในเทอร์มินัล";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone ไม่สร้างไฟล์ในพื้นที่ทำงานระยะไกล";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "สร้างไฟล์ในโฟลเดอร์นี้บน Mac";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "ทำงานในเทอร์มินัลบน Mac เหมือนพิมพ์ที่นั่น";
 "Terminal nicht geöffnet" = "ไม่ได้เปิดเทอร์มินัล";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "เชื่อมต่อกับแอป iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "แสดงพื้นที่ทำงานของ Mac เครื่องนี้ให้แอป iPhone ผ่านบัญชี iCloud ของคุณและรับคำสั่งจากแอป เมื่อปิด Mac เครื่องนี้จะไม่เขียนสิ่งใดลง iCloud อีก";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "การบันทึกจะแทนที่ไฟล์บน Mac";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "ไฟล์เปิดอยู่บน Mac และมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "ไฟล์มีการเปลี่ยนแปลงบน Mac โหลดใหม่แล้วจึงแก้ไข";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone ไม่เขียนไฟล์ในพื้นที่ทำงานระยะไกล";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "ไฟล์มีขนาดใหญ่กว่า 20 MB และยังอยู่บน Mac";
+"Die Datei kam nicht auf dem iPhone an." = "ไฟล์ไม่ได้มาถึง iPhone";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone ไม่สามารถแสดงไฟล์ประเภทนี้ได้";
+"iCloud nicht erreichbar" = "ไม่สามารถใช้ iCloud ได้";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "พื้นที่ทำงานมาทาง iCloud ตรวจสอบในการตั้งค่าของ iPhone ว่าคุณลงชื่อเข้าด้วยบัญชี Apple แล้ว";
+"Kein Mac verbunden" = "ไม่มี Mac ที่เชื่อมต่อ";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "ใน Dango บน Mac ให้เปิด „เชื่อมต่อกับแอป iPhone“ ที่ การตั้งค่า > ทั่วไป";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ไม่ส่งคำตอบของ Mac: {}";

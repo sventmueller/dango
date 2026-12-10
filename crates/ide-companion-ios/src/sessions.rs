@@ -143,7 +143,7 @@ impl SessionsController {
                 Some(sel!(compose:)),
             )
         };
-        item.setAccessibilityLabel(Some(&ns(t("Neuer AI-Thread"))), mtm);
+        item.setAccessibilityLabel(Some(&ns(t("Neu"))), mtm);
         this.navigationItem().setRightBarButtonItem(Some(&item));
         this
     }
@@ -294,6 +294,7 @@ impl SessionsController {
         let mut opens = true;
         if let Some(session) = self.session(path) {
             content.setText(Some(&ns(&session.title)));
+            content.textProperties().setNumberOfLines(2);
             let placeholder = session.id.starts_with(MARK);
             opens = !placeholder;
             let line = match (placeholder, session.status) {

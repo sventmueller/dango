@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Met een OpenAI-sleutel bestuur je de app met je stem: de microfoon in de lijst praat met alle werkruimtes, de microfoon in het invoerveld dicteert je bericht.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Log in bij OpenAI, maak onder ‘API keys’ een nieuwe sleutel, kopieer die en plak hem hier. Hij begint met ‘sk-’.";
 "Schlüssel bei OpenAI erstellen" = "Sleutel maken bij OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Het laatste gesprek kostte ongeveer {} Amerikaanse cent.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dicteren mislukt";
 "Hört zu, zum Übernehmen tippen" = "Luistert, tik om in te voegen";
 "Schreibt mit" = "Schrijft uit";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Gaat met Return naar het actieve programma, bijvoorbeeld als antwoord op een vraag.";
 "Im Terminal läuft gerade ein Befehl." = "In de terminal wordt een commando uitgevoerd.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "In de terminal wordt inmiddels een ander commando uitgevoerd.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "In een werkruimte op afstand maakt de iPhone geen bestanden aan.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Maakt het bestand aan in deze map op de Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Wordt uitgevoerd in de terminal op de Mac, alsof het daar is getypt.";
 "Terminal nicht geöffnet" = "Terminal niet geopend";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Verbinden met de iPhone-app";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Toont de werkruimtes van deze Mac aan de iPhone-app via je iCloud-account en neemt de opdrachten ervan aan. Uitgeschakeld schrijft deze Mac niets meer naar iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Bewaren vervangt het bestand op de Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Het bestand is op de Mac geopend met niet-bewaarde wijzigingen.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Het bestand is op de Mac gewijzigd. Laad het opnieuw en wijzig het daarna.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "De iPhone schrijft geen bestanden in een externe werkruimte.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Het bestand is groter dan 20 MB en blijft op de Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Het bestand is niet op de iPhone aangekomen.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "De iPhone kan dit soort bestand niet tonen.";
+"iCloud nicht erreichbar" = "iCloud niet bereikbaar";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "De werkruimtes komen via iCloud. Controleer in de Instellingen van de iPhone of je bent ingelogd met je Apple Account.";
+"Kein Mac verbunden" = "Geen Mac verbonden";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Zet in Dango op de Mac onder Instellingen > Algemeen ‘Verbinden met de iPhone-app’ aan.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud geeft het antwoord van de Mac niet door: {}";

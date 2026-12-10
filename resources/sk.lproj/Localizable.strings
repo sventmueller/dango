@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "S kľúčom OpenAI ovládate aplikáciu hlasom: mikrofón v zozname hovorí so všetkými pracovnými priestormi, mikrofón vo vstupnom poli diktuje vašu správu.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Prihláste sa do OpenAI, v časti „API keys“ vytvorte nový kľúč, skopírujte ho a vložte sem. Začína sa na „sk-“.";
 "Schlüssel bei OpenAI erstellen" = "Vytvoriť kľúč v OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Posledný rozhovor stál asi {} amerických centov.";
 "Die Spracheingabe ist fehlgeschlagen" = "Diktovanie zlyhalo";
 "Hört zu, zum Übernehmen tippen" = "Počúva, ťuknite na vloženie";
 "Schreibt mit" = "Prepisuje";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Klávesom Return sa odošle bežiacemu programu, napríklad ako odpoveď na otázku.";
 "Im Terminal läuft gerade ein Befehl." = "V termináli práve beží príkaz.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "V termináli medzitým beží iný príkaz.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "Vo vzdialenom pracovnom priestore iPhone nevytvára súbory.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Vytvorí súbor v tomto priečinku na Macu.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Spustí sa v termináli na Macu, akoby bol napísaný tam.";
 "Terminal nicht geöffnet" = "Terminál nebol otvorený";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Pripojiť k aplikácii pre iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Ukazuje aplikácii pre iPhone pracovné priestory tohto Macu cez váš účet iCloud a prijíma jej príkazy. Keď je vypnuté, tento Mac už do iCloudu nič nezapisuje.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Uloženie nahradí súbor v Macu.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Súbor je v Macu otvorený s neuloženými zmenami.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Súbor sa v Macu zmenil. Načítajte ho znova a potom ho upravte.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "Vo vzdialenom pracovnom priestore iPhone nezapisuje žiadne súbory.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Súbor je väčší ako 20 MB a zostáva na Macu.";
+"Die Datei kam nicht auf dem iPhone an." = "Súbor do iPhonu nedorazil.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone nedokáže zobraziť tento typ súboru.";
+"iCloud nicht erreichbar" = "iCloud nie je dostupný";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Pracovné priestory prichádzajú cez iCloud. V Nastaveniach iPhonu skontroluj, či si prihlásený svojím účtom Apple.";
+"Kein Mac verbunden" = "Žiadny pripojený Mac";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "V Dangu na Macu zapni „Pripojiť k aplikácii pre iPhone“ v Nastavenia > Všeobecné.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud nevydá odpoveď Macu: {}";

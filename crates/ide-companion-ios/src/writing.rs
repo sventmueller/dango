@@ -1,17 +1,20 @@
 //! A sheet to write a longer text in, such as a new order or a comment on one: a multi-line field, Cancel on the left
-//! and the prominent button that sends it on the right.
+//! and the prominent button that sends it on the right. A file's text is changed in it too, as code: monospaced, kept
+//! as typed and without the keyboard's corrections.
 
 use std::cell::{OnceCell, RefCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, ProtocolObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::NSObjectProtocol;
 use objc2_ui_kit::{
     NSDirectionalEdgeInsets, UIBarButtonItem, UIBarButtonItemStyle, UIBarButtonSystemItem, UIColor,
     UIContentSizeCategoryAdjusting, UILayoutConstraintAxis, UINavigationController,
     UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollViewDelegate, UISheetPresentationControllerDetent,
-    UIStackViewAlignment, UITextView, UITextViewDelegate, UIViewController,
+    UIStackViewAlignment, UITextAutocapitalizationType, UITextAutocorrectionType, UITextSmartDashesType,
+    UITextSmartInsertDeleteType, UITextSmartQuotesType, UITextSpellCheckingType, UITextView, UITextViewDelegate,
+    UIViewController,
 };
 
 use crate::kit::{Text, activate, label, round, stack};
@@ -22,6 +25,9 @@ type Done = Box<dyn FnOnce(String)>;
 
 pub(crate) struct Ivars {
     hint: String,
+    /// The text the field starts with, a file's when it is changed as code.
+    initial: String,
+    code: bool,
     text: OnceCell<Retained<UITextView>>,
     confirm: OnceCell<Retained<UIBarButtonItem>>,
     done: RefCell<Option<Done>>,
@@ -69,12 +75,39 @@ pub(crate) fn present(
     confirm: &str,
     done: impl FnOnce(String) + 'static,
 ) {
+    show(from, (title, hint, confirm), ("", false), Box::new(done));
+}
+
+/// Presents the sheet as [`present`] does, its text starting as `draft`.
+pub(crate) fn present_draft(
+    from: &UIViewController,
+    (title, hint, confirm): (&str, &str, &str),
+    draft: &str,
+    done: impl FnOnce(String) + 'static,
+) {
+    show(from, (title, hint, confirm), (draft, false), Box::new(done));
+}
+
+/// Shows the sheet that changes `text` as code; `confirm` hands the changed text, as typed, to `done`.
+pub(crate) fn present_code(
+    from: &UIViewController,
+    (title, hint, confirm): (&str, &str, &str),
+    text: &str,
+    done: impl FnOnce(String) + 'static,
+) {
+    show(from, (title, hint, confirm), (text, true), Box::new(done));
+}
+
+/// The sheet with `text` in it, as code when `code` is set.
+fn show(from: &UIViewController, (title, hint, confirm): (&str, &str, &str), (text, code): (&str, bool), done: Done) {
     let mtm = from.mtm();
     let this = WritingController::alloc(mtm).set_ivars(Ivars {
         hint: hint.to_owned(),
+        initial: text.to_owned(),
+        code,
         text: OnceCell::new(),
         confirm: OnceCell::new(),
-        done: RefCell::new(Some(Box::new(done))),
+        done: RefCell::new(Some(done)),
     });
     // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
     let this: Retained<WritingController> = unsafe { msg_send![super(this), init] };
@@ -114,7 +147,24 @@ impl WritingController {
         let Some(view) = self.view() else { return };
         view.setBackgroundColor(Some(&UIColor::systemGroupedBackgroundColor()));
         let text = UITextView::new(mtm);
-        text.setFont(Some(&Text::Body.font()));
+        if self.ivars().code {
+            text.setFont(Some(&Text::Body.mono()));
+            text.setText(Some(&ns(&self.ivars().initial)));
+            crate::screen::set_traits(
+                &*text,
+                &[
+                    (sel!(setAutocorrectionType:), UITextAutocorrectionType::No.0),
+                    (sel!(setAutocapitalizationType:), UITextAutocapitalizationType::None.0),
+                    (sel!(setSpellCheckingType:), UITextSpellCheckingType::No.0),
+                    (sel!(setSmartQuotesType:), UITextSmartQuotesType::No.0),
+                    (sel!(setSmartDashesType:), UITextSmartDashesType::No.0),
+                    (sel!(setSmartInsertDeleteType:), UITextSmartInsertDeleteType::No.0),
+                ],
+            );
+        } else {
+            text.setFont(Some(&Text::Body.font()));
+            text.setText(Some(&ns(&self.ivars().initial)));
+        }
         text.setAdjustsFontForContentSizeCategory(true);
         text.setBackgroundColor(Some(&UIColor::secondarySystemGroupedBackgroundColor()));
         text.setTextContainerInset(objc2_ui_kit::UIEdgeInsets {
@@ -159,25 +209,44 @@ impl WritingController {
                 .constraintEqualToAnchor(&view.keyboardLayoutGuide().topAnchor()),
         ]);
         let _ = self.ivars().text.set(text);
+        self.update();
     }
 
+    /// The text as it goes out: a file's as typed, other texts trimmed.
     fn typed(&self) -> String {
-        self.ivars()
+        let text = self
+            .ivars()
             .text
             .get()
-            .map(|t| t.text().to_string().trim().to_owned())
-            .unwrap_or_default()
+            .map(|t| t.text().to_string())
+            .unwrap_or_default();
+        if self.ivars().code {
+            text
+        } else {
+            text.trim().to_owned()
+        }
+    }
+
+    /// Whether there is something to send: a changed file, or any other text.
+    fn ready(&self) -> bool {
+        let text = self.typed();
+        if self.ivars().code {
+            text != self.ivars().initial
+        } else {
+            !text.is_empty()
+        }
     }
 
     fn update(&self) {
         if let Some(confirm) = self.ivars().confirm.get() {
-            confirm.setEnabled(!self.typed().is_empty());
+            confirm.setEnabled(self.ready());
         }
     }
 
     fn close(&self, send: bool) {
+        let ready = self.ready();
         let text = self.typed();
-        let done = if send && !text.is_empty() {
+        let done = if send && ready {
             self.ivars().done.borrow_mut().take()
         } else {
             None

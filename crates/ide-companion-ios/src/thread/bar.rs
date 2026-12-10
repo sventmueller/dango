@@ -54,7 +54,7 @@ pub(super) struct Bar {
     /// The model and effort, shown in the open field while the thread offers a choice.
     chip: Retained<UIButton>,
     shown: RefCell<Option<Chip>>,
-    /// Holds the text view at five lines once it has more, when it scrolls instead of growing.
+    /// Holds the text view at its text's height, at most five lines, beyond which it scrolls.
     tall: Retained<NSLayoutConstraint>,
     /// The text view beside the buttons, at rest.
     beside: Vec<Retained<NSLayoutConstraint>>,
@@ -299,11 +299,13 @@ impl Bar {
             height: CGFloat::MAX,
         });
         let scrolls = needs.height > most;
+        // A text view that scrolled keeps lacking its intrinsic height once scrolling is off, so the bar would grow
+        // over the thread; the height is therefore always set here.
+        self.tall.setConstant(needs.height.min(most).max(KNOB));
+        self.tall.setActive(true);
         if scrolls != self.text.isScrollEnabled() {
             self.text.setScrollEnabled(scrolls);
         }
-        self.tall.setConstant(most);
-        self.tall.setActive(scrolls);
     }
 
     /// Puts `button` beside the send button, in place of one put there before.

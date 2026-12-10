@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "有了 OpenAI 金鑰，就能用語音操作 App：列表中的麥克風與所有工作區對話，輸入欄中的麥克風聽寫你的訊息。";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "登入 OpenAI，在「API keys」下建立新金鑰，拷貝後貼到這裡。金鑰以「sk-」開頭。";
 "Schlüssel bei OpenAI erstellen" = "在 OpenAI 建立金鑰";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "上一次對話約花費 {} 美分。";
 "Die Spracheingabe ist fehlgeschlagen" = "聽寫失敗";
 "Hört zu, zum Übernehmen tippen" = "正在聆聽，點一下即可插入";
 "Schreibt mit" = "正在轉寫";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "按 Return 鍵傳送給正在執行的程式，例如作為對提問的回答。";
 "Im Terminal läuft gerade ein Befehl." = "終端機中正在執行一個指令。";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "終端機中現在正在執行另一個指令。";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone 不會在遠端工作區中建立檔案。";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "在 Mac 上的此檔案夾中建立檔案。";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "在 Mac 的終端機中執行，就像在那裡輸入一樣。";
 "Terminal nicht geöffnet" = "未開啟終端機";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "連接 iPhone App";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "透過你的 iCloud 帳號向 iPhone App 顯示這台 Mac 的工作區並接收它的指令。關閉後，這台 Mac 不再向 iCloud 寫入任何內容。";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "儲存會取代 Mac 上的檔案。";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "該檔案在 Mac 上開啟且有未儲存的變更。";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "該檔案已在 Mac 上變更。請重新載入後再修改。";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone 不會在遠端工作區中寫入檔案。";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "檔案大於 20 MB，保留在 Mac 上。";
+"Die Datei kam nicht auf dem iPhone an." = "檔案未送達 iPhone。";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone 無法顯示此類檔案。";
+"iCloud nicht erreichbar" = "無法使用 iCloud";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "工作區透過 iCloud 傳輸。請在 iPhone 的「設定」中確認你已登入 Apple 帳號。";
+"Kein Mac verbunden" = "未連接 Mac";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "請在 Mac 上的 Dango 中，於「設定 > 一般」中開啟「連接 iPhone App」。";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud 未交出 Mac 的回答：{}";

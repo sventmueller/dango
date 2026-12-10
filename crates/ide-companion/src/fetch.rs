@@ -97,6 +97,13 @@ pub enum Want {
         /// The file's path in the project.
         path: String,
     },
+    /// File `path` of workspace `workspace` to preview, with its content (E264).
+    Preview {
+        /// The workspace's id.
+        workspace: String,
+        /// The file's path in the project.
+        path: String,
+    },
     /// Order `session` of the Software Factory.
     Order {
         /// The order's session id.
@@ -125,7 +132,8 @@ impl Want {
             | Want::Ci { workspace }
             | Want::JobLog { workspace, .. }
             | Want::Folder { workspace, .. }
-            | Want::File { workspace, .. } => workspace,
+            | Want::File { workspace, .. }
+            | Want::Preview { workspace, .. } => workspace,
         }
     }
 }
@@ -147,6 +155,8 @@ pub enum Detail {
     Folder(Listing),
     /// For [`Want::File`].
     File(FileText),
+    /// For [`Want::Preview`].
+    Preview(crate::FilePreview),
     /// For [`Want::Order`].
     Order(OrderView),
 }
@@ -405,6 +415,10 @@ pub struct FileText {
     pub truncated: bool,
     /// Why there is no text, such as a binary file or a file left out for its secrets.
     pub reason: Option<String>,
+    /// The fingerprint of the file's content when the iPhone may change it (E263): whole, nothing masked, in a
+    /// trusted local workspace; [`crate::Action::SaveFile`] names it.
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 /// What an order asks of the user.

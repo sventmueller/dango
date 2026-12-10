@@ -21,6 +21,7 @@ pub(super) fn fetch(cx: &AppContext, prefix: &str, want: &Want, answer: Answer) 
         Want::Terminal { session } => super::terminal::tail(cx, prefix, session, answer),
         Want::Folder { workspace, path } => super::files::folder(cx, prefix, workspace, path, answer),
         Want::File { workspace, path } => super::files::file(cx, prefix, workspace, path, answer),
+        Want::Preview { workspace, path } => super::files::preview(cx, prefix, workspace, path, answer),
         Want::Order { session } => super::orders::order(cx, prefix, session, answer),
         Want::OrderDiff { session, file } => super::orders::diff(cx, prefix, session, file, answer),
     }

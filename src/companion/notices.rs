@@ -194,6 +194,7 @@ mod tests {
         Snapshot {
             workspaces: vec![workspace(ci)],
             sessions,
+            ..Snapshot::default()
         }
     }
 

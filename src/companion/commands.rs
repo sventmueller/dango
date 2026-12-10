@@ -94,6 +94,7 @@ fn poll(back: crate::leitstand::Back) {
             commands.polling.set(false);
             return false;
         }
+        super::heartbeat(cx);
         let now = millis_now();
         let often = now - commands.seen.get() < HERE_LIFETIME_MS;
         if often && now - commands.alive.get() >= ALIVE_EVERY_MS {
@@ -417,6 +418,12 @@ fn execute(cx: &AppContext, prefix: &str, action: &Action, attachments: Vec<Atta
         Action::Order { session, act } => super::orders::act(cx, prefix, session, act, answer),
         Action::NewOrder { workspace, text } => super::orders::new_order(cx, prefix, workspace, text, answer),
         Action::CreateFile { workspace, path, text } => super::files::create(cx, prefix, workspace, path, text, answer),
+        Action::SaveFile {
+            workspace,
+            path,
+            text,
+            revision,
+        } => super::files::save(cx, prefix, workspace, path, (text, revision), answer),
         Action::NewTerminal { workspace, command } => {
             super::terminal::open(cx, prefix, workspace, command.as_deref(), answer);
         }

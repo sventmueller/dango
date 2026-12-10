@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Με ένα κλειδί OpenAI ελέγχεις την εφαρμογή με τη φωνή: το μικρόφωνο στη λίστα μιλά με όλους τους χώρους εργασίας, το μικρόφωνο στο πεδίο εισαγωγής υπαγορεύει το μήνυμά σου.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Συνδέσου στο OpenAI, δημιούργησε νέο κλειδί στην ενότητα «API keys», αντίγραψέ το και επικόλλησέ το εδώ. Ξεκινά με «sk-».";
 "Schlüssel bei OpenAI erstellen" = "Δημιουργία κλειδιού στο OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Η τελευταία συνομιλία κόστισε περίπου {} σεντ ΗΠΑ.";
 "Die Spracheingabe ist fehlgeschlagen" = "Η υπαγόρευση απέτυχε";
 "Hört zu, zum Übernehmen tippen" = "Ακούει, πατήστε για εισαγωγή";
 "Schreibt mit" = "Μεταγράφει";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Πηγαίνει με το Return στο πρόγραμμα που εκτελείται, π.χ. ως απάντηση σε μια ερώτηση.";
 "Im Terminal läuft gerade ein Befehl." = "Στο τερματικό εκτελείται αυτή τη στιγμή μια εντολή.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Στο τερματικό εκτελείται πλέον άλλη εντολή.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "Σε απομακρυσμένο χώρο εργασίας το iPhone δεν δημιουργεί αρχεία.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Δημιουργεί το αρχείο σε αυτόν τον φάκελο στο Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Εκτελείται στο τερματικό του Mac, σαν να πληκτρολογήθηκε εκεί.";
 "Terminal nicht geöffnet" = "Το τερματικό δεν άνοιξε";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Σύνδεση με την εφαρμογή iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Δείχνει στην εφαρμογή iPhone τους χώρους εργασίας αυτού του Mac μέσω του λογαριασμού σας iCloud και δέχεται τις εντολές της. Όταν είναι απενεργοποιημένο, αυτό το Mac δεν γράφει πλέον τίποτα στο iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Η αποθήκευση αντικαθιστά το αρχείο στο Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Το αρχείο είναι ανοιχτό στο Mac με μη αποθηκευμένες αλλαγές.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Το αρχείο άλλαξε στο Mac. Φορτώστε το ξανά και μετά αλλάξτε το.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "Το iPhone δεν γράφει αρχεία σε απομακρυσμένο χώρο εργασίας.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Το αρχείο είναι μεγαλύτερο από 20 MB και μένει στο Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Το αρχείο δεν έφτασε στο iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "Το iPhone δεν μπορεί να εμφανίσει αυτόν τον τύπο αρχείου.";
+"iCloud nicht erreichbar" = "Το iCloud δεν είναι διαθέσιμο";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Οι χώροι εργασίας έρχονται μέσω iCloud. Έλεγξε στις Ρυθμίσεις του iPhone ότι έχεις συνδεθεί με τον λογαριασμό Apple σου.";
+"Kein Mac verbunden" = "Κανένα συνδεδεμένο Mac";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Στο Dango στο Mac, ενεργοποίησε το «Σύνδεση με την εφαρμογή iPhone» στο Ρυθμίσεις > Γενικά.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "Το iCloud δεν παραδίδει την απάντηση του Mac: {}";

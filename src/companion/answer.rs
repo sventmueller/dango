@@ -61,7 +61,7 @@ impl Answer {
         };
         let json = to_json(&detail);
         if json.len() <= DETAIL_INLINE_BYTES {
-            return save_detail(cx, self.command, (DETAIL_FIELD, Value::Text(json)), None);
+            return save_detail(cx, self.command, vec![(DETAIL_FIELD, Value::Text(json))], None);
         }
         let path = std::env::temp_dir().join(format!("dango-detail-{}.json", self.command));
         let write = move || ide_core::atomic_write::write(&path, json.as_bytes()).map(|()| path);
@@ -73,7 +73,7 @@ impl Answer {
                 Ok(path) => save_detail(
                     cx,
                     answer.command,
-                    (DETAIL_ASSET, Value::Asset(path.clone())),
+                    vec![(DETAIL_ASSET, Value::Asset(path.clone()))],
                     Some(path),
                 ),
                 Err(error) => answer.done(cx, Err(Explained::of(&error))),
@@ -82,16 +82,17 @@ impl Answer {
     }
 }
 
-/// Saves the detail of `command` as `value` and its receipt in one request, so the iPhone finds both at once; `file` is
-/// the asset's file, removed once saved. A detail CloudKit refused leaves a refusal as the receipt.
-fn save_detail(cx: &AppContext, command: String, value: (&'static str, Value), file: Option<PathBuf>) {
+/// Saves the detail of `command` as `values` and its receipt in one request, so the iPhone finds both at once; `file`
+/// is a scratch file of an asset, removed once saved. A detail CloudKit refused leaves a refusal as the receipt.
+fn save_detail(cx: &AppContext, command: String, values: Vec<(&'static str, Value)>, file: Option<PathBuf>) {
     let Some(link) = cx.companion().link() else {
         if let Some(file) = file {
             let _ = ide_core::atomic_write::remove(&file);
         }
         return;
     };
-    let detail = [value, (AT_FIELD, Value::Number(now()))];
+    let mut detail = values;
+    detail.push((AT_FIELD, Value::Number(now())));
     let carried_out = receipt_fields(&command, Ok(()));
     let (detail_name, receipt_name) = (detail_record(&command), receipt_record(&command));
     let records: [ide_cloud::Record<'_>; 2] = [
@@ -155,6 +156,28 @@ impl Answer {
         if !started {
             self.refuse(cx, t("Der Mac ist gerade beschäftigt. Bitte gleich noch einmal."));
         }
+    }
+
+    /// Answers with the preview `work` reads off the main thread and the file it names, which CloudKit uploads as it
+    /// is (E264).
+    pub(super) fn preview_after(
+        self,
+        cx: &AppContext,
+        work: impl FnOnce() -> Result<(Detail, Option<PathBuf>), Explained> + Send + 'static,
+    ) {
+        self.after(
+            cx,
+            Off::Lane(&ide_core::lane::DISK),
+            work,
+            |cx, found, answer| match found {
+                Ok((detail, file)) => {
+                    let mut values = vec![(DETAIL_FIELD, Value::Text(to_json(&detail)))];
+                    values.extend(file.map(|file| (DETAIL_ASSET, Value::Asset(file))));
+                    save_detail(cx, answer.command, values, None);
+                }
+                Err(why) => answer.done(cx, Err(why)),
+            },
+        );
     }
 
     /// Answers with the detail `work` reads off the main thread.

@@ -9,14 +9,15 @@ mod control;
 mod demo;
 mod fetch;
 mod overview;
+mod preview;
 mod snapshot;
 
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TYPE, Action,
     COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, IMAGES_MARK,
     Image, Line, MAX_IMAGES, Notice, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, THREAD_BYTES, THREAD_FIELD,
-    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, fit, from_json,
-    image_field, mac_prefix, thread_record, to_json, wait_record, with_images, without_images,
+    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, command_record,
+    fit, from_json, image_field, mac_prefix, thread_record, to_json, wait_record, with_images, without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
@@ -27,8 +28,9 @@ pub use fetch::{
     receipt_record, relative_path,
 };
 pub use overview::{Attention, attention};
+pub use preview::{FilePreview, MAX_PREVIEW_BYTES, previewable};
 use serde::{Deserialize, Serialize};
-pub use snapshot::{FIELD, RECORD_TYPE, Snapshot, Snapshots};
+pub use snapshot::{FIELD, Publication, RECORD_TYPE, Snapshot, Snapshots};
 
 /// A workspace open on one of the user's Macs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,7 +103,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the app lists them.
-    pub const ALL: [Kind; 3] = [Kind::Terminal, Kind::Agent, Kind::Order];
+    pub const ALL: [Kind; 3] = [Kind::Agent, Kind::Terminal, Kind::Order];
 }
 
 /// Where a session stands.
@@ -230,8 +232,8 @@ mod tests {
         ];
         let sections = sections(&sessions);
         let kinds: Vec<Kind> = sections.iter().map(|(kind, _)| *kind).collect();
-        assert_eq!(kinds, [Kind::Terminal, Kind::Agent]);
-        assert_eq!(sections[0].1.len(), 2);
+        assert_eq!(kinds, [Kind::Agent, Kind::Terminal]);
+        assert_eq!(sections[1].1.len(), 2);
         assert_eq!(waiting(&sessions), 1);
     }
 

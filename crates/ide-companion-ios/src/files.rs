@@ -1,5 +1,6 @@
 //! The files of a workspace (E255), folder by folder without what `.gitignore` leaves out; a file opens as text,
-//! markdown set. A new file can be added to a folder of a trusted local workspace (E258); none is edited.
+//! markdown set. A new file can be added to a folder of a trusted local workspace (E258); the code screen changes one
+//! (E263).
 
 use ide_companion::{Action, Detail, Entry, Listing, Want, Workspace};
 use objc2::rc::Retained;
@@ -10,6 +11,7 @@ use splat_i18n::t;
 use crate::code::CodeController;
 use crate::list::{ListController, Row, Screen, Section};
 use crate::look::{ns, symbol};
+use crate::preview::PreviewController;
 use crate::screen::{self, size, split_path};
 
 #[derive(Clone)]
@@ -139,6 +141,13 @@ impl Folder {
             let folder = Folder { path, ..self.clone() };
             return open_folder(mtm, folder, then).into_super().into_super();
         }
+        if ide_companion::previewable(&entry.name) {
+            let want = Want::Preview {
+                workspace: self.workspace.clone(),
+                path,
+            };
+            return PreviewController::new(mtm, &entry.name, want, self.demo).into_super();
+        }
         let want = Want::File {
             workspace: self.workspace.clone(),
             path,
@@ -183,18 +192,16 @@ impl Folder {
         let workspace = self.workspace.clone();
         let demo = self.demo;
         let weak = objc2::rc::Weak::from(list);
-        crate::writing::present(
+        crate::writing::present_code(
             list.as_super().as_super(),
-            &name,
-            t("Was soll in der Datei stehen?"),
-            t("Anlegen"),
-            move |text| {
+            (&name, t("Was soll in der Datei stehen?"), t("Anlegen")),
+            "",
+            move |mut text| {
                 let Some(list) = weak.load() else { return };
-                let action = Action::CreateFile {
-                    workspace,
-                    path,
-                    text: text + "\n",
-                };
+                if !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                let action = Action::CreateFile { workspace, path, text };
                 screen::perform(&*list, action, demo, |list: &ListController, ok| {
                     if ok {
                         list.reload(false);
