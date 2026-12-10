@@ -328,7 +328,7 @@ fn read(git: &Git, root: &Path, policy: Policy, status: StatusOptions, limit: us
         Err(error) => return Loaded::Failed(problem(&error)),
     };
     let branches = repo.branches().unwrap_or_default();
-    let lines = repo.uncommitted_lines().ok();
+    let lines = ide_git::uncommitted_lines(&repo).ok();
     let log = repo
         .history(limit, status.branch.upstream.as_deref())
         .unwrap_or_default();
