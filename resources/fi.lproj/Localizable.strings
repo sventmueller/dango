@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Päätettä ei avattu";
 "Was soll in der Datei stehen?" = "Mitä tiedostoon kirjoitetaan?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Avautuu Macissa projektin kansiossa.";
+"Mit der iPhone-App verbinden" = "Yhdistä iPhone-appiin";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Näyttää tämän Macin työtilat iPhone-apille iCloud-tilisi kautta ja ottaa vastaan sen komennot. Pois päältä tämä Mac ei enää kirjoita mitään iCloudiin.";
+"iPhone" = "iPhone";

@@ -1,7 +1,7 @@
 //! The debug app with iCloud: signed with the team's Apple Development certificate and the development profile that
 //! grants it the CloudKit container on this Mac, which the local signing certificate cannot carry.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ide_product::{ICLOUD_CONTAINER, TEAM_ID};
@@ -13,33 +13,48 @@ fn profile() -> PathBuf {
     root().join("assets/provisioning/debug.provisionprofile")
 }
 
+/// The Developer ID profile of the distributed app, valid on every Mac.
+fn release_profile() -> PathBuf {
+    root().join("assets/provisioning/release.provisionprofile")
+}
+
+/// What a signature grants the app of iCloud: the profile the bundle embeds and the CloudKit environment, which must be
+/// the iPhone app's for the two to see each other's records.
+pub(crate) struct Grant {
+    profile: PathBuf,
+    production: bool,
+}
+
+impl Grant {
+    /// The debug app's, in the development environment the iPhone app in the simulator shares.
+    pub(crate) fn debug() -> Grant {
+        Grant {
+            profile: profile(),
+            production: false,
+        }
+    }
+
+    /// The distributed app's, in the production environment the iPhone app on a phone uses.
+    pub(crate) fn release() -> Grant {
+        Grant {
+            profile: release_profile(),
+            production: true,
+        }
+    }
+
+    /// Puts the profile into `app`, which must happen before it is signed, and returns the app's entitlements.
+    pub(crate) fn embed(&self, app: &Path, keys: &[&str], bundle_id: &str) -> Result<String, String> {
+        files::copy(&self.profile, app.join("Contents/embedded.provisionprofile"))?;
+        Ok(entitlements_plist_with_icloud(keys, bundle_id, self.production))
+    }
+}
+
 /// Builds the debug bundle signed for iCloud.
 pub(crate) fn bundle() -> Result<PathBuf, String> {
     let build = Build::Debug;
     let app = assemble(build, &version()?, None)?;
-    files::copy(profile(), app.join("Contents/embedded.provisionprofile"))?;
     let identity = development_identity(&mut System)?;
-    sign(&mut System, &app, &identity, build, false)?;
-    let file = target_dir().join(format!("{}-icloud.entitlements", build.bundle_id()));
-    files::write(
-        &file,
-        entitlements_plist_with_icloud(entitlements(build), &build.bundle_id()),
-    )?;
-    run(Command::new("codesign")
-        .args([
-            "--force",
-            "--sign",
-            &identity,
-            "--options",
-            "runtime",
-            "--timestamp=none",
-            "--entitlements",
-        ])
-        .arg(&file)
-        .arg(&app))?;
-    run(Command::new("codesign")
-        .args(["--verify", "--deep", "--strict"])
-        .arg(&app))?;
+    sign(&mut System, &app, &identity, build, false, Some(&Grant::debug()))?;
     register(&app)?;
     Ok(app)
 }
@@ -70,9 +85,13 @@ fn development_identities(listed: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `entitlements_plist` with what the profile grants for CloudKit, in the development environment the iPhone app in the
-/// simulator shares.
-fn entitlements_plist_with_icloud(keys: &[&str], bundle_id: &str) -> String {
+/// `entitlements_plist` with what the profile grants for CloudKit.
+fn entitlements_plist_with_icloud(keys: &[&str], bundle_id: &str, production: bool) -> String {
+    let (environment, push) = if production {
+        ("Production", "production")
+    } else {
+        ("Development", "development")
+    };
     let flags: String = keys
         .iter()
         .map(|key| format!("\t<key>{key}</key>\n\t<true/>\n"))
@@ -95,9 +114,9 @@ fn entitlements_plist_with_icloud(keys: &[&str], bundle_id: &str) -> String {
 		<string>CloudKit</string>
 	</array>
 	<key>com.apple.developer.icloud-container-environment</key>
-	<string>Development</string>
+	<string>{environment}</string>
 	<key>com.apple.developer.aps-environment</key>
-	<string>development</string>
+	<string>{push}</string>
 </dict>
 </plist>
 "#
@@ -127,17 +146,21 @@ mod tests {
     #[test]
     fn the_profiles_grant_the_container_to_their_app() {
         assert!(grants(&profile(), "local.agentide.debug"));
-        assert!(grants(
-            &root().join("assets/provisioning/release.provisionprofile"),
-            "local.agentide"
-        ));
+        assert!(grants(&release_profile(), "local.agentide"));
     }
 
     #[test]
     fn the_entitlements_name_the_app_and_keep_the_build_s_own() {
-        let plist = entitlements_plist_with_icloud(&["com.apple.security.device.audio-input"], "local.agentide.debug");
+        let plist = entitlements_plist_with_icloud(
+            &["com.apple.security.device.audio-input"],
+            "local.agentide.debug",
+            false,
+        );
         assert!(plist.contains("<string>R5F5FUKVSD.local.agentide.debug</string>"));
         assert!(plist.contains("<key>com.apple.security.device.audio-input</key>\n\t<true/>"));
         assert!(plist.contains("<string>iCloud.app.dango</string>"));
+        assert!(plist.contains("<string>Development</string>") && plist.contains("<string>development</string>"));
+        let released = entitlements_plist_with_icloud(&[], "local.agentide", true);
+        assert!(released.contains("<string>Production</string>") && released.contains("<string>production</string>"));
     }
 }

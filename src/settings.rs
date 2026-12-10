@@ -37,6 +37,10 @@ impl ide_ui_settings::GeneralHost for AppHost {
         &crate::agent_tab::CHAT_FONT_SIZE
     }
 
+    fn iphone(&self) -> Option<&'static Key<bool>> {
+        crate::companion::entitled().then_some(&crate::companion::ENABLED)
+    }
+
     fn show_ignored_files(&self, on: bool) {
         crate::window::show_ignored_files(&self.context(), on);
     }

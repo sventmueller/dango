@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "لم يتم فتح الطرفية";
 "Was soll in der Datei stehen?" = "ماذا يجب أن يحتوي الملف؟";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "يُفتح على الـ Mac في مجلد المشروع.";
+"Mit der iPhone-App verbinden" = "الاتصال بتطبيق iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "يعرض مساحات العمل على هذا الـMac لتطبيق iPhone عبر حساب iCloud الخاص بك ويستقبل أوامره. عند الإيقاف لا يكتب هذا الـMac شيئًا في iCloud.";
+"iPhone" = "iPhone";

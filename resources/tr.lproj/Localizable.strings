@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminal Açılmadı";
 "Was soll in der Datei stehen?" = "Dosyada ne yazsın?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Mac’te projenin klasöründe açılır.";
+"Mit der iPhone-App verbinden" = "iPhone Uygulamasına Bağlan";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Bu Mac'in çalışma alanlarını iCloud hesabınız üzerinden iPhone uygulamasına gösterir ve komutlarını alır. Kapalıyken bu Mac iCloud'a artık hiçbir şey yazmaz.";
+"iPhone" = "iPhone";

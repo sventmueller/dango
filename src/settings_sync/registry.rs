@@ -8,6 +8,7 @@ const SETTINGS: &[&[Declared]] = &[
     ide_ui_agent::own_agent::SETTINGS,
     crate::agent_tab::SETTINGS,
     crate::agent_accounts::SETTINGS,
+    crate::companion::SETTINGS,
     ide_ui_git::SETTINGS,
     ide_ui_lsp::SETTINGS,
     #[cfg(feature = "dictation")]
@@ -114,6 +115,7 @@ mod tests {
         "editPredictionOllama",
         "editPredictionUnchecked",
         "factoryDefaults",
+        "iphoneCompanion",
         "languageServers",
         "settingsSync",
         "settingsSyncFolder",

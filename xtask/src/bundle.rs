@@ -383,7 +383,7 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
 pub(crate) fn bundle(build: Build) -> Result<PathBuf, String> {
     let version = version()?;
     let app = assemble(build, &version, None)?;
-    sign(&mut System, &app, &signing_identity()?, build, false)?;
+    sign(&mut System, &app, &signing_identity()?, build, false, None)?;
     register(&app)?;
     Ok(app)
 }
@@ -470,14 +470,20 @@ fn programs(build: Build) -> Result<Vec<PathBuf>, String> {
 
 /// Signs with the hardened runtime, inside out as Sparkle's documentation prescribes instead of `--deep`: the services
 /// and Sparkle's helpers with their own entitlements first, the app with the build's last; then has codesign check the
-/// result. Notarization needs the secure timestamp, a request to Apple that local builds skip.
+/// result. Notarization needs the secure timestamp, a request to Apple that local builds skip; `cloud` embeds a profile
+/// that lets the app use iCloud.
 pub(crate) fn sign(
     sh: &mut dyn Shell,
     app: &Path,
     identity: &str,
     build: Build,
     timestamp: bool,
+    cloud: Option<&icloud::Grant>,
 ) -> Result<(), String> {
+    let own = match cloud {
+        Some(grant) => grant.embed(app, entitlements(build), &build.bundle_id())?,
+        None => entitlements_plist(entitlements(build)),
+    };
     let mut parts: Vec<(PathBuf, &[&str])> = SERVICES
         .iter()
         .map(|service| (service.bundle(app), service.entitlements))
@@ -497,7 +503,10 @@ pub(crate) fn sign(
         codesign
             .args(["--force", "--sign", identity, "--options", "runtime"])
             .arg(if timestamp { "--timestamp" } else { "--timestamp=none" });
-        if part.as_path() == app || !keys.is_empty() {
+        if part.as_path() == app {
+            files::write(&file, &own)?;
+            codesign.arg("--entitlements").arg(&file);
+        } else if !keys.is_empty() {
             files::write(&file, entitlements_plist(keys))?;
             codesign.arg("--entitlements").arg(&file);
         }

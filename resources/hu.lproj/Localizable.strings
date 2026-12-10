@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "A terminál nem nyílt meg";
 "Was soll in der Datei stehen?" = "Mi legyen a fájlban?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "A Macen a projekt mappájában nyílik meg.";
+"Mit der iPhone-App verbinden" = "Kapcsolódás az iPhone-apphoz";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Az iCloud-fiókodon keresztül megmutatja az iPhone-appnak ennek a Macnek a munkaterületeit, és fogadja a parancsait. Kikapcsolva ez a Mac semmit sem ír többé az iCloudba.";
+"iPhone" = "iPhone";

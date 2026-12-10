@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Το τερματικό δεν άνοιξε";
 "Was soll in der Datei stehen?" = "Τι πρέπει να περιέχει το αρχείο;";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Ανοίγει στο Mac στον φάκελο του έργου.";
+"Mit der iPhone-App verbinden" = "Σύνδεση με την εφαρμογή iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Δείχνει στην εφαρμογή iPhone τους χώρους εργασίας αυτού του Mac μέσω του λογαριασμού σας iCloud και δέχεται τις εντολές της. Όταν είναι απενεργοποιημένο, αυτό το Mac δεν γράφει πλέον τίποτα στο iCloud.";
+"iPhone" = "iPhone";

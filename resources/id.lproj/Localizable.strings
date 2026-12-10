@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "Terminal Tidak Dibuka";
 "Was soll in der Datei stehen?" = "Apa isi file ini?";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Terbuka di Mac pada folder proyek.";
+"Mit der iPhone-App verbinden" = "Hubungkan ke App iPhone";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Menampilkan ruang kerja Mac ini ke app iPhone melalui akun iCloud Anda dan menerima perintahnya. Jika mati, Mac ini tidak lagi menulis apa pun ke iCloud.";
+"iPhone" = "iPhone";

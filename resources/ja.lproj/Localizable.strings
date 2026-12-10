@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "ターミナルが開きませんでした";
 "Was soll in der Datei stehen?" = "ファイルに何を書きますか？";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "Macでプロジェクトのフォルダに開きます。";
+"Mit der iPhone-App verbinden" = "iPhone アプリと接続";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "iCloud アカウントを通じてこの Mac のワークスペースを iPhone アプリに表示し、そのコマンドを受け付けます。オフにすると、この Mac は iCloud に何も書き込みません。";
+"iPhone" = "iPhone";

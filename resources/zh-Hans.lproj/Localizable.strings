@@ -3069,3 +3069,6 @@
 "Terminal nicht geöffnet" = "未打开终端";
 "Was soll in der Datei stehen?" = "文件中应包含什么内容？";
 "Öffnet sich auf dem Mac im Ordner des Projekts." = "在 Mac 上的项目文件夹中打开。";
+"Mit der iPhone-App verbinden" = "连接 iPhone App";
+"Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "通过你的 iCloud 账户向 iPhone App 显示这台 Mac 的工作区并接收它的命令。关闭后，这台 Mac 不再向 iCloud 写入任何内容。";
+"iPhone" = "iPhone";
