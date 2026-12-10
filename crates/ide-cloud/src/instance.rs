@@ -31,3 +31,21 @@ impl InstanceSlot {
         Err(io::Error::other("no free companion instance numbers"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_publishers_get_distinct_numbers_and_restarts_reuse_them() {
+        let dir = std::env::temp_dir().join(format!("ide-cloud-instance-{}", std::process::id()));
+        let first = InstanceSlot::reserve(&dir).unwrap();
+        let second = InstanceSlot::reserve(&dir).unwrap();
+        assert_eq!((first.number, second.number), (1, 2));
+        drop(first);
+        let restarted = InstanceSlot::reserve(&dir).unwrap();
+        assert_eq!(restarted.number, 1);
+        drop((restarted, second));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

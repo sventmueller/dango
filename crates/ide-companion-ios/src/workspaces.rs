@@ -33,6 +33,7 @@ pub(crate) struct Ivars {
     source: RefCell<Rc<dyn Source>>,
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
     publications: RefCell<Vec<Publication>>,
+    active: RefCell<Option<Rc<Snapshots>>>,
     loading: Cell<bool>,
     reload: Cell<bool>,
     /// What needs the user, the first section while there is any.
@@ -167,6 +168,7 @@ impl WorkspacesController {
             source: RefCell::new(source),
             groups: RefCell::new(groups),
             publications: RefCell::default(),
+            active: RefCell::default(),
             loading: Cell::new(false),
             reload: Cell::new(false),
             loaded: Cell::new(demo),
@@ -296,8 +298,13 @@ impl WorkspacesController {
     }
 
     fn show_active(&self, found: Snapshots) {
+        if self.ivars().active.borrow().as_deref() == Some(&found) {
+            return;
+        }
         *self.ivars().groups.borrow_mut() = found.groups();
-        let source: Rc<dyn Source> = Rc::new(found);
+        let active = Rc::new(found);
+        *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
+        let source: Rc<dyn Source> = active;
         self.ivars().loaded.set(true);
         *self.ivars().attention.borrow_mut() = attention(&*source);
         *self.ivars().source.borrow_mut() = Rc::clone(&source);

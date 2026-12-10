@@ -48,7 +48,8 @@ fn in_sidebar_order(cx: &AppContext) -> Vec<objc2::rc::Retained<WindowController
 
 /// The id the iPhone knows `controller`'s workspace by.
 pub(crate) fn workspace_id(prefix: &str, controller: &WindowController) -> String {
-    format!("{prefix}-{}", controller.id().get())
+    let run_id = controller.context().companion().run_id();
+    format!("{prefix}-{run_id:016x}.{}", controller.id().get())
 }
 
 /// The session id of agent tab `tab` of workspace `workspace`, once the tab has its window tab.

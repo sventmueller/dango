@@ -265,7 +265,6 @@ fn present(mtm: MainThreadMarker, round: u64) {
     if !is_current(mtm, round) {
         return;
     }
-    link::refresh_macs();
     if let Some(device) = device(mtm) {
         with_cloud(mtm, |cloud| link::here(cloud, &device));
     }

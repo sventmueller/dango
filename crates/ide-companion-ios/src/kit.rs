@@ -15,6 +15,7 @@ use crate::look::{guarded, ns};
 /// The Dynamic Type styles the screens use.
 #[derive(Clone, Copy)]
 pub(crate) enum Text {
+    LargeTitle,
     Body,
     Headline,
     Subheadline,
@@ -27,6 +28,7 @@ impl Text {
         // SAFETY: the text style constants are immutable strings UIKit exports.
         unsafe {
             match self {
+                Text::LargeTitle => objc2_ui_kit::UIFontTextStyleLargeTitle,
                 Text::Body => objc2_ui_kit::UIFontTextStyleBody,
                 Text::Headline => objc2_ui_kit::UIFontTextStyleHeadline,
                 Text::Subheadline => objc2_ui_kit::UIFontTextStyleSubheadline,

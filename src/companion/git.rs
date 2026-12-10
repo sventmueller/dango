@@ -115,7 +115,13 @@ fn read_status(at: &At) -> GitView {
         Err(error) => return failed(error.explain()),
     };
     let (ahead, behind) = status.branch.ahead_behind.unwrap_or((0, 0));
+    let repository = match &at.place {
+        ide_git::Where::Here => Some(ide_ui_common::panel::display_path(repo.root())),
+        ide_git::Where::There(server) => server.there(repo.root()).map(|path| path.display().to_string()),
+        ide_git::Where::Waits => None,
+    };
     GitView {
+        repository,
         branch: status.branch.head.clone(),
         head: status.branch.commit.map(|c| c.to_string()).unwrap_or_default(),
         upstream: status.branch.upstream.clone(),

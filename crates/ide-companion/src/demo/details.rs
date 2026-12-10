@@ -131,6 +131,7 @@ fn git(workspace: &str) -> GitView {
         _ => Vec::new(),
     };
     GitView {
+        repository: None,
         branch: Some(if workspace == "api" { "rate-limits" } else { "main" }.into()),
         head: HEAD.into(),
         upstream: Some("origin/main".into()),

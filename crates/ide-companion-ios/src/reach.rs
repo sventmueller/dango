@@ -12,7 +12,7 @@ use objc2::MainThreadMarker;
 use objc2_foundation::{NSNotificationCenter, NSString};
 
 use crate::app::{with_cloud, with_reach};
-use crate::link::now;
+use crate::link::{self, now};
 
 /// The notification that the reachability of a Mac may have changed.
 pub(crate) const REACH: &str = "IDECompanionReach";
@@ -41,6 +41,7 @@ fn later(delay: Duration, round: u64, current: fn(MainThreadMarker, u64) -> bool
     let _ = DispatchQueue::main().after(when, move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         if current(mtm, round) {
+            link::refresh_macs();
             with_cloud(mtm, read);
             later(EVERY, round, current);
         }
