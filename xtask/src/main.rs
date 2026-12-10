@@ -93,8 +93,8 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    build the iPhone companion app for the simulator into target/companion/, install
                                    and start it on a booted iPhone simulator (booting one if none is); --screenshot
                                    saves its screen to target/companion/screen.png, --show opens the Simulator window,
-                                   --open starts on a workspace's sessions or on one session; --check only builds
-                                   it, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
+                                   --open starts on a workspace's sessions or on one session; --check only runs
+                                   clippy on it for the simulator, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
                                    paired iPhone
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the
                                    app relies on without a sign-in; --signed-in adds a short turn with haiku (R7)
