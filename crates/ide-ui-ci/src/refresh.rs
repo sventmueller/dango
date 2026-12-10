@@ -4,7 +4,6 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use ide_ci::State as RunState;
 use objc2::DefinedClass;
 
 use super::load;
@@ -156,7 +155,7 @@ impl CiPanel {
             self.start_clock();
         }
         self.ui().show_problem(self.read().problem.as_deref());
-        let summary = RunState::summary(self.read().runs.iter().map(|r| r.run.state));
+        let summary = ide_ci::Run::current_state(self.read().runs.iter().map(|r| &r.run));
         if let Some(window) = self.workspace() {
             match summary.filter(|_| phase == Phase::Ready) {
                 Some(state) => window.set_symbol_status(Panel::Ci, Some(model::word(state))),
