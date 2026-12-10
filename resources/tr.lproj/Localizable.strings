@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Bağlı Mac Yok";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Mac'teki Dango'da Ayarlar > Genel bölümünde “iPhone Uygulamasına Bağlan” seçeneğini aç.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud, Mac'in yanıtını teslim etmiyor: {}";
+"{} arbeiten" = "{} çalışıyor";
+"{} warten" = "{} bekliyor";

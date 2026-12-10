@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Nincs csatlakoztatott Mac";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "A Macen futó Dangóban kapcsold be a(z) „Kapcsolódás az iPhone-apphoz” lehetőséget itt: Beállítások > Általános.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "Az iCloud nem adja át a Mac válaszát: {}";
+"{} arbeiten" = "{} dolgozik";
+"{} warten" = "{} vár";

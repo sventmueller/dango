@@ -1,6 +1,6 @@
 //! What waits for the user across every Mac, which the first screen lists above the workspaces (E256).
 
-use crate::{Session, Source, Status, Workspace};
+use crate::{Kind, Session, Source, Status, Workspace};
 
 /// Something that needs the user: a session that waits or failed, or a workspace whose CI failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +50,28 @@ pub fn attention(source: &dyn Source) -> Vec<Attention> {
     waiting
 }
 
+/// How many agent threads and orders of a workspace are at work and how many wait for the user.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Activity {
+    /// Those at work.
+    pub working: usize,
+    /// Those waiting for the user.
+    pub waiting: usize,
+}
+
+/// The activity of workspace `id`; terminals do not count, since a dev server or a watcher runs for good.
+pub fn activity(source: &dyn Source, id: &str) -> Activity {
+    let mut activity = Activity::default();
+    for session in source.sessions(id).iter().filter(|s| s.kind != Kind::Terminal) {
+        match session.status {
+            Status::Running => activity.working += 1,
+            Status::Waiting => activity.waiting += 1,
+            Status::Idle | Status::Failed => {}
+        }
+    }
+    activity
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,5 +95,18 @@ mod tests {
             items.iter().any(|a| a.session.is_none()),
             "the demo has a failed pipeline"
         );
+    }
+
+    #[test]
+    fn only_agents_and_orders_count() {
+        let of = |working, waiting| Activity { working, waiting };
+        assert_eq!(activity(&Demo, "app"), of(0, 2), "running terminals do not count");
+        assert_eq!(activity(&Demo, "site"), of(1, 1));
+        assert_eq!(
+            activity(&Demo, "api"),
+            of(0, 0),
+            "a running terminal and a failed order"
+        );
+        assert_eq!(activity(&Demo, "missing"), of(0, 0));
     }
 }

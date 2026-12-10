@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Κανένα συνδεδεμένο Mac";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Στο Dango στο Mac, ενεργοποίησε το «Σύνδεση με την εφαρμογή iPhone» στο Ρυθμίσεις > Γενικά.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "Το iCloud δεν παραδίδει την απάντηση του Mac: {}";
+"{} arbeiten" = "{} εργάζονται";
+"{} warten" = "{} σε αναμονή";

@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "Aucun Mac connecté";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Dans Dango sur le Mac, active « Se connecter à l'app iPhone » dans Réglages > Général.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ne transmet pas la réponse du Mac : {}";
+"{} arbeiten" = "{} au travail";
+"{} warten" = "{} en attente";

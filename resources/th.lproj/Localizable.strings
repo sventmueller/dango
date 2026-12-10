@@ -3084,3 +3084,5 @@
 "Kein Mac verbunden" = "ไม่มี Mac ที่เชื่อมต่อ";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "ใน Dango บน Mac ให้เปิด „เชื่อมต่อกับแอป iPhone“ ที่ การตั้งค่า > ทั่วไป";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ไม่ส่งคำตอบของ Mac: {}";
+"{} arbeiten" = "กำลังทำงาน {}";
+"{} warten" = "กำลังรอ {}";
