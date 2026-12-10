@@ -292,6 +292,9 @@ impl FileDiff {
 /// A workspace's branch and working copy.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitView {
+    /// The top of the working tree, on the host that owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<String>,
     /// The branch checked out, `None` for a detached HEAD.
     pub branch: Option<String>,
     /// The HEAD commit, which a commit and a push name.

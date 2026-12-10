@@ -1,17 +1,19 @@
 //! The second screen: a workspace's sessions, its terminals, agent threads and orders in a section each.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::time::{Duration, Instant};
 
-use ide_companion::{Kind, Session, Source, Workspace, sections};
+use ide_companion::{Detail, GitSummary, GitView, Kind, Session, Source, Want, Workspace, sections};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSIndexPath, NSInteger, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonSystemItem,
-    UIListContentConfiguration, UIResponder, UIScrollViewDelegate, UITableView, UITableViewCell, UITableViewController,
-    UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIViewController,
+    NSIndexPathUIKitAdditions, NSLineBreakMode, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonSystemItem,
+    UIListContentConfiguration, UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollView, UIScrollViewDelegate,
+    UITableView, UITableViewAutomaticDimension, UITableViewCell, UITableViewController, UITableViewDataSource,
+    UITableViewDelegate, UITableViewStyle, UIViewController,
 };
 use splat_i18n::t;
 
@@ -20,6 +22,7 @@ use crate::look::{cell, guarded, kind_title, ns, session_image, status_colour, s
 use crate::order::OrderController;
 use crate::pending::{MARK, PATIENCE, Placeholders};
 use crate::project;
+use crate::screen;
 use crate::thread::ThreadController;
 
 pub(crate) struct Ivars {
@@ -33,7 +36,12 @@ pub(crate) struct Ivars {
     sections: RefCell<Vec<(Kind, Vec<Session>)>>,
     /// The rows of the project's section, above the sessions.
     project: RefCell<Vec<project::Row>>,
+    header: OnceCell<Header>,
+    git_summary: RefCell<Option<GitSummary>>,
 }
+
+mod header;
+use header::Header;
 
 /// The project's section comes first, the sessions' sections after it.
 const PROJECT: NSInteger = 0;
@@ -49,6 +57,27 @@ define_class!(
     unsafe impl NSObjectProtocol for SessionsController {}
 
     impl SessionsController {
+        #[unsafe(method(viewDidLoad))]
+        fn did_load(&self) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewDidLoad] };
+            guarded((), || {
+                let header = Header::new(self.mtm(), &self.ivars().workspace.name);
+                if let Some(table) = self.tableView() {
+                    table.setTableHeaderView(Some(&header.root));
+                }
+                let _ = self.ivars().header.set(header);
+                self.show_git(None);
+            });
+        }
+
+        #[unsafe(method(viewWillAppear:))]
+        fn will_appear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
+            guarded((), || self.load_git());
+        }
+
         #[unsafe(method(compose:))]
         fn compose(&self, sender: Option<&AnyObject>) {
             guarded((), || {
@@ -59,7 +88,12 @@ define_class!(
         }
     }
 
-    unsafe impl UIScrollViewDelegate for SessionsController {}
+    unsafe impl UIScrollViewDelegate for SessionsController {
+        #[unsafe(method(scrollViewDidScroll:))]
+        fn scrolled(&self, scroll: &UIScrollView) {
+            guarded((), || self.title_in_bar(scroll));
+        }
+    }
 
     unsafe impl UITableViewDataSource for SessionsController {
         #[unsafe(method(numberOfSectionsInTableView:))]
@@ -99,6 +133,15 @@ define_class!(
     }
 
     unsafe impl UITableViewDelegate for SessionsController {
+        #[unsafe(method(tableView:heightForRowAtIndexPath:))]
+        fn height(&self, _table: &UITableView, path: &NSIndexPath) -> CGFloat {
+            if path.section() == PROJECT {
+                // SAFETY: the constant is an immutable number UIKit exports.
+                return unsafe { UITableViewAutomaticDimension };
+            }
+            session_height(self.mtm())
+        }
+
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
@@ -130,10 +173,16 @@ impl SessionsController {
             listed: RefCell::new(listed),
             pending: RefCell::new(Placeholders::default()),
             project: RefCell::new(project::rows(workspace)),
+            header: OnceCell::new(),
+            git_summary: RefCell::new(workspace.git.clone()),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
         this.setTitle(Some(&ns(&workspace.name)));
+        let navigation = this.navigationItem();
+        navigation.setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Never);
+        // The name stands in the header row below, and enters the bar only once that row scrolls under it.
+        navigation.setTitle(None);
         // SAFETY: the controller answers `compose:` and owns the item through its navigation item.
         let item = unsafe {
             UIBarButtonItem::initWithBarButtonSystemItem_target_action(
@@ -198,6 +247,10 @@ impl SessionsController {
         let id = &self.ivars().workspace.id;
         if let Some(workspace) = source.workspaces().into_iter().find(|w| w.id == *id) {
             *self.ivars().project.borrow_mut() = project::rows(&workspace);
+            let previous = self.ivars().git_summary.replace(workspace.git.clone());
+            if previous != workspace.git {
+                self.load_git();
+            }
         }
         self.ivars().pending.borrow_mut().settle(&listed);
         *self.ivars().listed.borrow_mut() = listed;
@@ -295,6 +348,10 @@ impl SessionsController {
         if let Some(session) = self.session(path) {
             content.setText(Some(&ns(&session.title)));
             content.textProperties().setNumberOfLines(2);
+            content.secondaryTextProperties().setNumberOfLines(1);
+            content
+                .secondaryTextProperties()
+                .setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
             let placeholder = session.id.starts_with(MARK);
             opens = !placeholder;
             let line = match (placeholder, session.status) {
@@ -313,4 +370,79 @@ impl SessionsController {
         }
         cell(table, &content, opens, mtm)
     }
+
+    /// Reads the working copy's changes for the header's balance.
+    fn load_git(&self) {
+        let want = Want::Git {
+            workspace: self.ivars().workspace.id.clone(),
+        };
+        screen::load(self, self.mtm(), want, self.ivars().demo, |this: &Self, found| {
+            if let Ok(Detail::Git(view)) = found {
+                this.show_git(Some(&view));
+            }
+        });
+    }
+
+    /// Shows the repository's folder with the branch and balance of `view`, or the branch the workspace list has while
+    /// there is none.
+    fn show_git(&self, view: Option<&GitView>) {
+        let Some(header) = self.ivars().header.get() else {
+            return;
+        };
+        let summary = self.ivars().git_summary.borrow();
+        let listed = summary.as_ref().and_then(|git| git.branch.as_deref());
+        let branch = view.map_or(listed, |view| view.branch.as_deref());
+        let workspace = &self.ivars().workspace;
+        let path = view
+            .and_then(|view| view.repository.as_deref())
+            .unwrap_or(&workspace.path);
+        let place = match &workspace.remote {
+            Some(host) if !path.is_empty() => format!("{host}: {path}"),
+            _ => path.to_owned(),
+        };
+        header.show(&place, branch, view.and_then(balance));
+    }
+
+    /// Puts the name in the navigation bar once the header's name scrolled under it.
+    fn title_in_bar(&self, scroll: &UIScrollView) {
+        let Some(header) = self.ivars().header.get() else {
+            return;
+        };
+        let scrolled = scroll.contentOffset().y + scroll.adjustedContentInset().top;
+        let under = scrolled >= header.name_bottom();
+        let title = under.then(|| ns(&self.ivars().workspace.name));
+        let item = self.navigationItem();
+        if item.title().is_some() != under {
+            item.setTitle(title.as_deref());
+        }
+    }
+}
+
+/// The lines added and removed in the files `view` counted, `None` when it counted none.
+fn balance(view: &GitView) -> Option<(u32, u32)> {
+    let counted: Vec<_> = view
+        .files
+        .iter()
+        .filter(|f| f.added.is_some() || f.removed.is_some())
+        .collect();
+    if counted.is_empty() && !view.files.is_empty() {
+        return None;
+    }
+    let added = counted.iter().filter_map(|f| f.added).sum();
+    let removed = counted.iter().filter_map(|f| f.removed).sum();
+    Some((added, removed))
+}
+
+/// The height of every session row: two lines of title and one of status, so that all rows match.
+fn session_height(mtm: MainThreadMarker) -> CGFloat {
+    let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
+    let margins = content.directionalLayoutMargins();
+    // SAFETY: reading the line heights of fonts UIKit just made.
+    let (title, status) = unsafe {
+        (
+            content.textProperties().font().lineHeight(),
+            content.secondaryTextProperties().font().lineHeight(),
+        )
+    };
+    (2.0 * title + status + content.textToSecondaryTextVerticalPadding() + margins.top + margins.bottom).ceil()
 }

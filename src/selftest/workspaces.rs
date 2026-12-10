@@ -319,6 +319,22 @@ fn arrange(f: Folders) {
         moved && folders == [Some(f.b.clone()), Some(f.a.clone())],
         format!("{folders:?}"),
     );
+    let snapshot = crate::window::workspaces::snapshot(a.context(), "Mac", "selftest");
+    let listed: Vec<_> = crate::window::workspaces::rows(&a)
+        .iter()
+        .map(|row| row.title.clone())
+        .collect();
+    let published: Vec<_> = snapshot
+        .workspaces
+        .iter()
+        .filter(|workspace| listed.contains(&workspace.name))
+        .map(|workspace| workspace.name.as_str())
+        .collect();
+    check(
+        "the companion snapshot follows the reordered workspace sidebar",
+        published == listed,
+        format!("{published:?} / {listed:?}"),
+    );
     for id in a.tab_ids() {
         a.close_tab(id);
     }

@@ -20,6 +20,8 @@ pub(crate) use commands::{latency, pushed};
 pub(crate) use threads::changed as thread_changed;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::io;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -56,6 +58,7 @@ pub(crate) struct Publisher {
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
     link: OnceCell<Link>,
     opening: Cell<bool>,
+    run_id: OnceCell<u64>,
     /// Whether the user turned the link on, as the settings said last.
     enabled: Cell<bool>,
     pending: Cell<bool>,
@@ -82,6 +85,13 @@ struct Link {
 }
 
 impl Publisher {
+    /// Window and tab numbers are local to a run. Keep old commands from matching a reused number.
+    pub(crate) fn run_id(&self) -> u64 {
+        *self
+            .run_id
+            .get_or_init(|| RandomState::new().hash_one(std::process::id()))
+    }
+
     fn link(&self) -> Option<&Link> {
         if !self.enabled.get() {
             return None;
@@ -181,9 +191,13 @@ fn opened(cx: &Rc<AppContext>, prepared: Option<io::Result<Instance>>) {
 fn retry_open(cx: &AppContext) {
     let back = cx.back();
     main_after(RETRY, move || {
-        if let Some(mtm) = MainThreadMarker::new() {
-            back.with(|cx| start(cx, mtm));
-        }
+        back.with(|cx| {
+            if cx.companion().link.get().is_none()
+                && let Some(mtm) = MainThreadMarker::new()
+            {
+                start(cx, mtm);
+            }
+        });
     });
 }
 
