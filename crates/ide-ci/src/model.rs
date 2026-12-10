@@ -69,6 +69,22 @@ pub struct Run {
     pub updated: Option<i64>,
 }
 
+impl Run {
+    /// Where the runs of `runs` stand now: each workflow counts with its newest run only, so an older failure that a
+    /// later run of the same workflow put right no longer shows.
+    pub fn current_state<'a>(runs: impl IntoIterator<Item = &'a Run>) -> Option<State> {
+        let mut newest: Vec<&Run> = Vec::new();
+        for run in runs {
+            match newest.iter_mut().find(|n| n.name == run.name) {
+                Some(n) if (run.created, run.number) > (n.created, n.number) => *n = run,
+                Some(_) => {}
+                None => newest.push(run),
+            }
+        }
+        State::summary(newest.into_iter().map(|r| r.state))
+    }
+}
+
 /// One job of a run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say it")]
@@ -381,5 +397,33 @@ mod tests {
         assert_eq!(State::summary([State::Skipped]), Some(State::Skipped));
         assert_eq!(State::summary([]), None);
         assert!(State::Queued.is_active() && !State::Failed.is_active());
+    }
+
+    #[test]
+    fn only_the_newest_run_of_each_workflow_counts() {
+        let run = |name: &str, number: u64, created: i64, state: State| Run {
+            id: number,
+            name: name.into(),
+            state,
+            url: String::new(),
+            branch: Some("main".into()),
+            sha: String::new(),
+            event: None,
+            number,
+            created: Some(created),
+            updated: None,
+        };
+        let runs = [
+            run("CI", 46, 300, State::Success),
+            run("Nightly", 36, 200, State::Success),
+            run("Nightly", 35, 100, State::Failed),
+        ];
+        assert_eq!(Run::current_state(&runs), Some(State::Success));
+        let broken = [
+            run("Nightly", 35, 100, State::Failed),
+            run("CI", 46, 300, State::Failed),
+        ];
+        assert_eq!(Run::current_state(&broken), Some(State::Failed));
+        assert_eq!(Run::current_state(&[]), None);
     }
 }

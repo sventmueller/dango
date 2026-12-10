@@ -48,7 +48,7 @@ pub fn head_state(state: &State, window: Workspace) -> Option<(ide_ci::State, &'
     if read.phase != model::Phase::Ready {
         return None;
     }
-    ide_ci::State::summary(read.runs.iter().map(|r| r.run.state)).map(|s| (s, model::word(s)))
+    ide_ci::Run::current_state(read.runs.iter().map(|r| &r.run)).map(|s| (s, model::word(s)))
 }
 
 /// The window shows its CI panel, or the panel's symbol again: a panel that waited for that starts reading.
