@@ -88,8 +88,10 @@ impl Demo {
                 text: README.into(),
                 truncated: false,
                 reason: None,
+                revision: Some("demo".into()),
             }),
             Want::Order { session } => Detail::Order(order(session)),
+            Want::Preview { .. } => return None,
         })
     }
 }

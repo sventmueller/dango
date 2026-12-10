@@ -112,3 +112,15 @@
 "Mit der iPhone-App verbinden" = "Mit der iPhone-App verbinden";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Sichern ersetzt die Datei auf dem Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Die Datei ist größer als 20 MB und bleibt auf dem Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Die Datei kam nicht auf dem iPhone an.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "Das iPhone kann diese Art Datei nicht zeigen.";
+"iCloud nicht erreichbar" = "iCloud nicht erreichbar";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.";
+"Kein Mac verbunden" = "Kein Mac verbunden";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud gibt die Antwort des Macs nicht heraus: {}";

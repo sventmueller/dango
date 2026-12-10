@@ -1,6 +1,7 @@
 //! A text fetched from a Mac in the monospaced font: a diff with its added and removed lines tinted, a log, a
 //! terminal's last lines or a file; markdown files set as text. Lines never wrap, the text scrolls sideways.
 
+mod edit;
 mod text;
 
 use std::cell::{Cell, OnceCell, RefCell};
@@ -150,20 +151,9 @@ impl CodeController {
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
         this.setTitle(Some(&ns(title)));
-        let item = this.navigationItem();
-        item.setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Never);
-        let weak = objc2::rc::Weak::from(&*this);
-        item.setRightBarButtonItem(Some(&screen::bar_item(
-            mtm,
-            t("Neu laden"),
-            Some("arrow.clockwise"),
-            false,
-            move || {
-                if let Some(this) = weak.load() {
-                    this.load(true);
-                }
-            },
-        )));
+        this.navigationItem()
+            .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Never);
+        edit::offer(&this, None);
         this.build(mtm);
         this.load(true);
         this
@@ -225,6 +215,9 @@ impl CodeController {
     }
 
     fn show(&self, detail: Detail) {
+        if let Detail::File(file) = &detail {
+            edit::offer(self, Some(file.clone()));
+        }
         let shown = match shown(detail) {
             Ok(shown) => shown,
             Err(reason) => {
@@ -245,6 +238,10 @@ impl CodeController {
         let Some(scroll) = self.ivars().scroll.get() else {
             return;
         };
+        // A toolbar shown just now enters the scroll view's insets only with the next layout.
+        if let Some(root) = self.navigationController().and_then(|navigation| navigation.view()) {
+            root.layoutIfNeeded();
+        }
         let mtm = self.mtm();
         let width = scroll.bounds().size.width;
         let width = if width > 0.0 { width } else { 390.0 };
@@ -470,9 +467,12 @@ fn shown(detail: Detail) -> Result<Shown, String> {
                 },
             })
         }
-        Detail::Changes(_) | Detail::Git(_) | Detail::Ci(_) | Detail::Folder(_) | Detail::Order(_) => {
-            Err(t("Nichts zu zeigen.").to_owned())
-        }
+        Detail::Changes(_)
+        | Detail::Git(_)
+        | Detail::Ci(_)
+        | Detail::Folder(_)
+        | Detail::Order(_)
+        | Detail::Preview(_) => Err(t("Nichts zu zeigen.").to_owned()),
     }
 }
 

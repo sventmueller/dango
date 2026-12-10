@@ -467,6 +467,18 @@ pub enum Action {
         /// What the file holds.
         text: String,
     },
+    /// Replaces the text of file `path` of workspace `workspace` with `text`, refused when the file no longer has the
+    /// content `revision` names or an editor on the Mac holds unsaved changes of it (E263).
+    SaveFile {
+        /// The workspace's id.
+        workspace: String,
+        /// The file's path in the project.
+        path: String,
+        /// What the file holds from now on.
+        text: String,
+        /// The [`crate::FileText::revision`] the iPhone changed.
+        revision: String,
+    },
     /// Opens a terminal in workspace `workspace` that runs `command` if there is one; the Mac answers with the
     /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it (E259).
     NewTerminal {
@@ -507,16 +519,22 @@ impl Action {
             | Action::FixCi { workspace, .. }
             | Action::NewOrder { workspace, .. }
             | Action::CreateFile { workspace, .. }
+            | Action::SaveFile { workspace, .. }
             | Action::NewTerminal { workspace, .. } => workspace,
             Action::Fetch(want) => want.target(),
         }
     }
 }
 
+/// The record name of command `id`.
+pub fn command_record(id: &str) -> String {
+    format!("cmd-{id}")
+}
+
 impl Command {
     /// The record name of the command.
     pub fn record(&self) -> String {
-        format!("cmd-{}", self.id)
+        command_record(&self.id)
     }
 
     /// Whether the command is for the Mac whose ids start with `prefix`.

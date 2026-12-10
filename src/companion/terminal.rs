@@ -3,6 +3,7 @@
 
 use ide_companion::{Detail, TERMINAL_LINES, TextTail};
 use ide_core::explain::Explained;
+use ide_ui_terminal::TerminalView;
 use objc2::rc::Retained;
 use splat_i18n::t;
 
@@ -31,11 +32,20 @@ fn find(cx: &AppContext, prefix: &str, session: &str) -> Option<(Retained<Window
         })
 }
 
+/// The view of terminal `tab`, its shell started if the window restored it and it never showed (F15).
+fn live(controller: &WindowController, tab: TabId) -> Option<Retained<TerminalView>> {
+    let view = crate::terminal::of_document(controller, tab)?;
+    if controller.is_trusted() {
+        crate::terminal::wake(&view);
+    }
+    Some(view)
+}
+
 pub(super) fn tail(cx: &AppContext, prefix: &str, session: &str, answer: Answer) {
     let Some((controller, tab, title)) = find(cx, prefix, session) else {
         return answer.refuse(cx, gone());
     };
-    let Some(view) = crate::terminal::of_document(&controller, tab) else {
+    let Some(view) = live(&controller, tab) else {
         return answer.refuse(cx, gone());
     };
     let Some(mut lines) = view.with_session(|s| s.tail_rows(TERMINAL_LINES, TAIL_BYTES)) else {
@@ -54,8 +64,7 @@ pub(super) fn interrupt(cx: &AppContext, prefix: &str, session: &str, answer: An
     let Some((controller, tab, _)) = find(cx, prefix, session) else {
         return answer.refuse(cx, gone());
     };
-    let sent =
-        crate::terminal::of_document(&controller, tab).and_then(|view| view.with_session(|s| s.type_bytes(vec![0x03])));
+    let sent = live(&controller, tab).and_then(|view| view.with_session(|s| s.type_bytes(vec![0x03])));
     answer.done(cx, sent.ok_or_else(|| Explained(gone().to_owned())));
 }
 
@@ -94,8 +103,7 @@ pub(super) fn type_line(cx: &AppContext, prefix: &str, session: &str, text: &str
         return answer.refuse(cx, why);
     }
     let line = format!("{text}\r").into_bytes();
-    let sent =
-        crate::terminal::of_document(&controller, tab).and_then(|view| view.with_session(|s| s.type_bytes(line)));
+    let sent = live(&controller, tab).and_then(|view| view.with_session(|s| s.type_bytes(line)));
     answer.done(cx, sent.ok_or_else(|| Explained(gone().to_owned())));
 }
 

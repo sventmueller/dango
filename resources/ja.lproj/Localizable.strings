@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "OpenAI のキーがあれば、アプリを声で操作できます。リストのマイクはすべてのワークスペースと話し、入力欄のマイクはメッセージを音声入力します。";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "OpenAI にサインインし、「API keys」で新しいキーを作成してコピーし、ここに貼り付けます。キーは「sk-」で始まります。";
 "Schlüssel bei OpenAI erstellen" = "OpenAI でキーを作成";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "前回の会話の費用は約 {} 米セントでした。";
 "Die Spracheingabe ist fehlgeschlagen" = "音声入力に失敗しました";
 "Hört zu, zum Übernehmen tippen" = "聞き取り中。タップすると入力されます";
 "Schreibt mit" = "文字に変換中";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "returnキーで実行中のプログラムに送られます。例えば質問への回答として使います。";
 "Im Terminal läuft gerade ein Befehl." = "ターミナルでコマンドを実行中です。";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "ターミナルでは別のコマンドが実行されています。";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "リモートのワークスペースでは、iPhoneはファイルを作成しません。";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Macのこのフォルダにファイルを作成します。";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Macのターミナルで、そこで入力したように実行されます。";
 "Terminal nicht geöffnet" = "ターミナルが開きませんでした";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "iPhone アプリと接続";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "iCloud アカウントを通じてこの Mac のワークスペースを iPhone アプリに表示し、そのコマンドを受け付けます。オフにすると、この Mac は iCloud に何も書き込みません。";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "保存すると Mac 上のファイルが置き換えられます。";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "このファイルは Mac 上で未保存の変更がある状態で開かれています。";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Mac 上でファイルが変更されました。再読み込みしてから変更してください。";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "リモートのワークスペースでは iPhone はファイルを書き込みません。";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "ファイルが20 MBを超えているため、Macに残ります。";
+"Die Datei kam nicht auf dem iPhone an." = "ファイルがiPhoneに届きませんでした。";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhoneではこの種類のファイルを表示できません。";
+"iCloud nicht erreichbar" = "iCloudに接続できません";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "ワークスペースはiCloud経由で届きます。iPhoneの設定でApple Accountにサインインしているか確認してください。";
+"Kein Mac verbunden" = "接続されたMacがありません";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "MacのDangoで設定 > 一般の「iPhone アプリと接続」をオンにしてください。";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloudがMacからの応答を渡しません: {}";

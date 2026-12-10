@@ -9,8 +9,11 @@
 #[cfg(target_vendor = "apple")]
 mod cloud;
 
+mod instance;
+pub use instance::InstanceSlot;
+
 #[cfg(target_vendor = "apple")]
-pub use cloud::{Cloud, Push, fields_of_push, record_of_push};
+pub use cloud::{Cloud, DatedRecord, Push, fields_of_push, record_of_push};
 
 /// A field's value as the records of this crate hold it.
 #[derive(Debug, Clone, PartialEq)]

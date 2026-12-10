@@ -143,10 +143,10 @@ pub fn settings(tab: &AgentTab) -> Settings {
     };
     let model = current(false).or_else(|| {
         let id = tab.state.borrow().thread().model().map(str::to_owned)?;
-        Some(Setting {
-            label: super::model::model_name(&id),
-            id,
-        })
+        let label = super::model::model_name(&id);
+        // The running model's id is the full one, an offer's often its alias, so its name finds it among them.
+        let offered = offers.iter().find(|o| !o.effort && o.setting.label == label);
+        Some(offered.map_or(Setting { label, id }, |o| o.setting.clone()))
     });
     let effort = current(true);
     let (efforts, models): (Vec<&Offer>, Vec<&Offer>) = offers.iter().partition(|o| o.effort);

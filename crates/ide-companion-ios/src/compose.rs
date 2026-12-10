@@ -28,7 +28,7 @@ const AGENTS: [(&str, &str); 2] = [("claude", "Claude"), ("codex", "Codex")];
 pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace: &Workspace, demo: bool) {
     let mtm = from.mtm();
     let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
-        Some(&ns(t("Neuer AI-Thread"))),
+        None,
         None,
         UIAlertControllerStyle::ActionSheet,
         mtm,
@@ -65,7 +65,7 @@ pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace
     let workspace_id = workspace.id.clone();
     let order = RcBlock::new(move |_: NonNull<UIAlertAction>| {
         if let Some(from) = weak.load() {
-            ask_order(&from, &workspace_id, demo);
+            ask_order(&from, &workspace_id, demo, String::new());
         }
     });
     let new_order = UIAlertAction::actionWithTitle_style_handler(
@@ -194,29 +194,58 @@ fn send(from: &SessionsController, action: Action, row: String) {
     });
 }
 
-/// Asks for what a new order in `workspace` should do, its first line the title, and starts it on the Mac.
-fn ask_order(from: &SessionsController, workspace: &str, demo: bool) {
+/// Asks for what a new order in `workspace` should do, starting from `draft`, its first line the title, and starts it
+/// on the Mac.
+fn ask_order(from: &SessionsController, workspace: &str, demo: bool, draft: String) {
     let workspace = workspace.to_owned();
     let weak = Weak::from(from);
-    writing::present(
+    writing::present_draft(
         from.as_super().as_super(),
-        t("Neuer Auftrag"),
-        t("Was soll die Software Factory bauen? Die erste Zeile wird der Titel."),
-        t("Starten"),
+        (
+            t("Neuer Auftrag"),
+            t("Was soll die Software Factory bauen? Die erste Zeile wird der Titel."),
+            t("Starten"),
+        ),
+        &draft,
         move |text| {
             let Some(from) = weak.load() else { return };
             let action = Action::NewOrder {
                 workspace: workspace.clone(),
-                text,
+                text: text.clone(),
             };
             let back = Weak::from(&*from);
             remote::act(from.mtm(), action, demo, move |_, done| {
                 if let (Some(from), Err(why)) = (back.load(), done) {
-                    tap::alert(from.as_super().as_super(), t("Auftrag nicht gestartet"), &why);
+                    refused(&from, workspace, demo, text, &why);
                 }
             });
         },
     );
+}
+
+/// Tells why the Mac did not start the order `text`, which the user may edit and send again.
+fn refused(from: &SessionsController, workspace: String, demo: bool, text: String, why: &str) {
+    let mtm = from.mtm();
+    let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+        Some(&ns(t("Auftrag nicht gestartet"))),
+        Some(&ns(why)),
+        UIAlertControllerStyle::Alert,
+        mtm,
+    );
+    let weak = Weak::from(from);
+    let again = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+        if let Some(from) = weak.load() {
+            ask_order(&from, &workspace, demo, text.clone());
+        }
+    });
+    alert.addAction(&cancel(mtm));
+    alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Bearbeiten"))),
+        UIAlertActionStyle::Default,
+        Some(&again),
+        mtm,
+    ));
+    from.presentViewController_animated_completion(&alert, true, None);
 }
 
 /// Asks for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac and then

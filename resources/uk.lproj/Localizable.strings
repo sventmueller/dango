@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "З ключем OpenAI ви керуєте застосунком голосом: мікрофон у списку говорить з усіма робочими просторами, мікрофон у полі введення диктує ваше повідомлення.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Увійдіть в OpenAI, створіть новий ключ у розділі «API keys», скопіюйте його та вставте сюди. Він починається з «sk-».";
 "Schlüssel bei OpenAI erstellen" = "Створити ключ в OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Остання розмова коштувала близько {} центів США.";
 "Die Spracheingabe ist fehlgeschlagen" = "Не вдалося надиктувати";
 "Hört zu, zum Übernehmen tippen" = "Слухає, торкніться, щоб вставити";
 "Schreibt mit" = "Розпізнає";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Передається запущеній програмі клавішею Return, наприклад як відповідь на запитання.";
 "Im Terminal läuft gerade ein Befehl." = "У терміналі зараз виконується команда.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "У терміналі тепер виконується інша команда.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "У віддаленому робочому просторі iPhone не створює файли.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Створює файл у цій папці на Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Виконується в терміналі на Mac, ніби введено там.";
 "Terminal nicht geöffnet" = "Термінал не відкрито";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Під'єднати до програми для iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Показує програмі для iPhone робочі простори цього Mac через ваш обліковий запис iCloud і приймає її команди. Якщо вимкнено, цей Mac більше нічого не записує в iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Збереження замінює файл на Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Файл відкрито на Mac із незбереженими змінами.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Файл змінився на Mac. Завантажте його знову, а тоді змініть.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "У віддаленому робочому просторі iPhone не записує файли.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Файл більший за 20 МБ і залишається на Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Файл не дійшов до iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone не може показати файл такого типу.";
+"iCloud nicht erreichbar" = "iCloud недоступний";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Робочі простори надходять через iCloud. Перевір у Параметрах iPhone, чи ти ввійшов у свій обліковий запис Apple.";
+"Kein Mac verbunden" = "Mac не під'єднано";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "У Dango на Mac увімкни «Під'єднати до програми для iPhone» у розділі Параметри > Загальні.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud не видає відповідь Mac: {}";

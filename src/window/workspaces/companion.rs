@@ -14,8 +14,11 @@ use crate::window::WindowController;
 
 /// The workspaces open on this Mac, named `mac`; `prefix` keeps their ids apart from other Macs'.
 pub(crate) fn snapshot(cx: &AppContext, mac: &str, prefix: &str) -> Snapshot {
-    let mut snapshot = Snapshot::default();
-    for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
+    let mut snapshot = Snapshot {
+        mac: mac.to_owned(),
+        ..Snapshot::default()
+    };
+    for controller in &in_sidebar_order(cx) {
         let id = workspace_id(prefix, controller);
         snapshot.workspaces.push(workspace(controller, &id, mac));
         snapshot.sessions.extend(terminals(cx, controller, &id));
@@ -25,6 +28,22 @@ pub(crate) fn snapshot(cx: &AppContext, mac: &str, prefix: &str) -> Snapshot {
         }
     }
     snapshot
+}
+
+/// The open windows in the order of the workspaces panel: each group's members as the panel lists them.
+fn in_sidebar_order(cx: &AppContext) -> Vec<objc2::rc::Retained<WindowController>> {
+    let mut ordered: Vec<objc2::rc::Retained<WindowController>> = Vec::new();
+    for controller in cx.windows().all().iter().filter(|c| !c.is_closed()) {
+        for member in super::members(controller) {
+            if !ordered.iter().any(|seen| seen.id() == member.id()) {
+                ordered.push(member);
+            }
+        }
+        if !ordered.iter().any(|seen| seen.id() == controller.id()) {
+            ordered.push(controller.clone());
+        }
+    }
+    ordered
 }
 
 /// The id the iPhone knows `controller`'s workspace by.
@@ -137,7 +156,8 @@ fn terminals(cx: &AppContext, controller: &WindowController, workspace: &str) ->
             let (status, detail) = match shell {
                 _ if red => (Status::Waiting, String::new()),
                 Some((Some(command), _, _)) => (Status::Running, command),
-                Some((None, Some(code), folder)) if code != 0 => (Status::Failed, shown(&folder)),
+                // 130 is the shell's code for a command stopped with Ctrl-C, which the user asked for.
+                Some((None, Some(code), folder)) if code != 0 && code != 130 => (Status::Failed, shown(&folder)),
                 Some((None, _, folder)) => (Status::Idle, shown(&folder)),
                 None => (Status::Idle, String::new()),
             };

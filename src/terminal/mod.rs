@@ -150,7 +150,7 @@ fn open(controller: &WindowController, cwd: Option<&Path>) -> Retained<TerminalV
         let id = view.id();
         ide_ui_common::panel::when_first_shown(&content, move || {
             if let Some(view) = find(id) {
-                start(&view);
+                wake(&view);
             }
         });
     }
@@ -249,6 +249,13 @@ pub(crate) fn agents_running() -> Vec<String> {
 }
 
 /// Starts the shell now if the login shell's environment is known, else once it is.
+/// Starts the shell of restored terminal `view` before it first shows, as the iPhone asks for it; nothing if it runs.
+pub(crate) fn wake(view: &TerminalView) {
+    if !view.is_started() {
+        start(view);
+    }
+}
+
 fn start(view: &TerminalView) {
     if let Some(env) = crate::environment::get() {
         view.spawn(env);

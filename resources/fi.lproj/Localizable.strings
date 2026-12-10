@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "OpenAI-avaimella ohjaat sovellusta puheella: luettelon mikrofoni puhuu kaikille työtiloille, syöttökentän mikrofoni sanelee viestisi.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Kirjaudu OpenAI:hin, luo uusi avain kohdassa ”API keys”, kopioi se ja liitä tähän. Se alkaa ”sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Luo avain OpenAI:ssa";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Viimeisin keskustelu maksoi noin {} Yhdysvaltain senttiä.";
 "Die Spracheingabe ist fehlgeschlagen" = "Sanelu epäonnistui";
 "Hört zu, zum Übernehmen tippen" = "Kuuntelee, napauta lisätäksesi";
 "Schreibt mit" = "Litteroi";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Menee rivinvaihtonäppäimellä käynnissä olevalle ohjelmalle, esimerkiksi vastauksena kysymykseen.";
 "Im Terminal läuft gerade ein Befehl." = "Päätteessä on käynnissä komento.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Päätteessä on nyt käynnissä toinen komento.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone ei luo tiedostoja etätyötilaan.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Luo tiedoston tähän kansioon Macissa.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Suoritetaan Macin päätteessä kuin se olisi kirjoitettu siellä.";
 "Terminal nicht geöffnet" = "Päätettä ei avattu";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Yhdistä iPhone-appiin";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Näyttää tämän Macin työtilat iPhone-apille iCloud-tilisi kautta ja ottaa vastaan sen komennot. Pois päältä tämä Mac ei enää kirjoita mitään iCloudiin.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Tallennus korvaa tiedoston Macissa.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Tiedosto on auki Macissa tallentamattomin muutoksin.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Tiedosto muuttui Macissa. Lataa se uudelleen ja muuta sitä sitten.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone ei kirjoita tiedostoja etätyötilaan.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Tiedosto on yli 20 Mt ja jää Maciin.";
+"Die Datei kam nicht auf dem iPhone an." = "Tiedosto ei saapunut iPhoneen.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone ei pysty näyttämään tämäntyyppistä tiedostoa.";
+"iCloud nicht erreichbar" = "iCloud ei ole käytettävissä";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Työtilat tulevat iCloudin kautta. Tarkista iPhonen asetuksista, että olet kirjautunut Apple-tilillesi.";
+"Kein Mac verbunden" = "Ei yhdistettyä Macia";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Laita Macin Dangossa päälle ”Yhdistä iPhone-appiin” kohdassa Asetukset > Yleiset.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud ei luovuta Macin vastausta: {}";

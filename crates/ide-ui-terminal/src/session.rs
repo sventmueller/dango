@@ -347,6 +347,11 @@ fn exited(view: &TerminalView) {
 }
 
 impl TerminalView {
+    /// Whether the shell was started, which a restored terminal does only once it shows.
+    pub fn is_started(&self) -> bool {
+        self.ivars().process.started()
+    }
+
     /// Starts the shell with the login shell's environment `env`.
     pub fn spawn(&self, env: &[(String, String)]) {
         self.spawn_restored(env, Vec::new());

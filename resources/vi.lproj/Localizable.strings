@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Với khóa OpenAI, bạn điều khiển ứng dụng bằng giọng nói: micrô trong danh sách nói với mọi không gian làm việc, micrô trong ô nhập đọc chính tả tin nhắn của bạn.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Đăng nhập OpenAI, tạo khóa mới trong “API keys”, sao chép và dán vào đây. Khóa bắt đầu bằng “sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Tạo khóa tại OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Cuộc trò chuyện gần nhất tốn khoảng {} xu Mỹ.";
 "Die Spracheingabe ist fehlgeschlagen" = "Đọc chính tả không thành công";
 "Hört zu, zum Übernehmen tippen" = "Đang nghe, chạm để chèn";
 "Schreibt mit" = "Đang chép lời";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Được gửi đến chương trình đang chạy bằng phím Return, ví dụ như câu trả lời cho một câu hỏi.";
 "Im Terminal läuft gerade ein Befehl." = "Một lệnh đang chạy trong terminal.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Hiện có một lệnh khác đang chạy trong terminal.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone không tạo tệp trong không gian làm việc từ xa.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Tạo tệp trong thư mục này trên máy Mac.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Chạy trong terminal trên máy Mac, như thể được gõ ở đó.";
 "Terminal nicht geöffnet" = "Chưa mở terminal";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Kết nối với ứng dụng iPhone";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Hiển thị các không gian làm việc của máy Mac này cho ứng dụng iPhone qua tài khoản iCloud của bạn và nhận lệnh từ ứng dụng. Khi tắt, máy Mac này không ghi gì vào iCloud nữa.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Lưu sẽ thay thế tệp trên máy Mac.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Tệp đang mở trên máy Mac với các thay đổi chưa lưu.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Tệp đã thay đổi trên máy Mac. Hãy tải lại rồi thay đổi.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone không ghi tệp trong không gian làm việc từ xa.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Tệp lớn hơn 20 MB và vẫn ở trên máy Mac.";
+"Die Datei kam nicht auf dem iPhone an." = "Tệp không đến được iPhone.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone không thể hiển thị loại tệp này.";
+"iCloud nicht erreichbar" = "Không thể dùng iCloud";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Không gian làm việc đến qua iCloud. Hãy kiểm tra trong Cài đặt của iPhone rằng bạn đã đăng nhập bằng Tài khoản Apple.";
+"Kein Mac verbunden" = "Chưa kết nối Mac nào";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Trong Dango trên máy Mac, bật “Kết nối với ứng dụng iPhone” tại Cài đặt > Cài đặt chung.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud không chuyển câu trả lời của Mac: {}";

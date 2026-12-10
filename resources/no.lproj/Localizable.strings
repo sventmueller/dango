@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Med en OpenAI-nøkkel styrer du appen med stemmen: mikrofonen i listen snakker med alle arbeidsområder, mikrofonen i inndatafeltet dikterer meldingen din.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Logg på OpenAI, opprett en ny nøkkel under «API keys», kopier den og lim den inn her. Den begynner med «sk-».";
 "Schlüssel bei OpenAI erstellen" = "Opprett nøkkel hos OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Den siste samtalen kostet omtrent {} amerikanske cent.";
 "Die Spracheingabe ist fehlgeschlagen" = "Diktering mislyktes";
 "Hört zu, zum Übernehmen tippen" = "Lytter, trykk for å sette inn";
 "Schreibt mit" = "Skriver ned";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Sendes til programmet som kjører med Retur, for eksempel som svar på et spørsmål.";
 "Im Terminal läuft gerade ein Befehl." = "En kommando kjører i terminalen.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "En annen kommando kjører nå i terminalen.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone oppretter ikke filer i et eksternt arbeidsområde.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Oppretter filen i denne mappen på Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Kjører i terminalen på Macen, som om det ble skrevet der.";
 "Terminal nicht geöffnet" = "Terminalen ble ikke åpnet";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Koble til iPhone-appen";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Viser denne Macens arbeidsområder i iPhone-appen via iCloud-kontoen din og tar imot kommandoene dens. Når den er av, skriver ikke denne Macen noe mer til iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Arkivering erstatter filen på Macen.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Filen er åpen på Macen med endringer som ikke er arkivert.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Filen er endret på Macen. Last den inn på nytt, og endre den deretter.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone skriver ingen filer i et eksternt arbeidsområde.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Filen er større enn 20 MB og blir værende på Macen.";
+"Die Datei kam nicht auf dem iPhone an." = "Filen kom ikke frem til iPhonen.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhonen kan ikke vise denne filtypen.";
+"iCloud nicht erreichbar" = "iCloud er ikke tilgjengelig";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Arbeidsområdene kommer via iCloud. Sjekk i iPhonens Innstillinger at du er logget på med Apple-kontoen din.";
+"Kein Mac verbunden" = "Ingen Mac tilkoblet";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Slå på «Koble til iPhone-appen» i Dango på Macen under Innstillinger > Generelt.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud utleverer ikke svaret fra Macen: {}";

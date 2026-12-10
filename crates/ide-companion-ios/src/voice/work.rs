@@ -16,6 +16,8 @@ use crate::{link, remote};
 const RUNS: usize = 5;
 /// How many changed files of an order a read names.
 const FILES: usize = 20;
+/// How many acceptance criteria of an order a read names.
+const CRITERIA: usize = 10;
 
 /// The declarations of these functions.
 pub(super) fn schema(function: impl Fn(&str, &str, Value, &[&str]) -> Value) -> Vec<Value> {
@@ -239,7 +241,8 @@ fn order(view: &OrderView) -> Value {
         "status": format!("{:?}", view.status),
         "state": view.state,
         "description": short(&view.description, 1_500),
-        "criteria": view.criteria,
+        "criteria": view.criteria.iter().take(CRITERIA).map(|c| short(c, 200)).collect::<Vec<_>>(),
+        "all_criteria": view.criteria.len(),
         "requests": requests,
         "checks": checks,
         "changed_files": view.files.len(),

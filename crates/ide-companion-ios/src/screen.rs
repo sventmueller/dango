@@ -280,19 +280,13 @@ pub(crate) fn ask_line(
             // SAFETY: UIKit passes the alert's new text field, valid for the call.
             let field = unsafe { field.as_ref() };
             field.setPlaceholder(Some(&ns(&placeholder)));
-            // An alert's text field forwards these traits to another object, so objc2's checked message sends
-            // (and key-value coding) do not find them; the runtime's own send does.
-            let send: unsafe extern "C-unwind" fn(&UITextField, Sel, isize) =
-                // SAFETY: `objc_msgSend` takes the receiver, the selector and the arguments of the method it calls.
-                unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn()) };
-            let traits = [
-                (sel!(setAutocapitalizationType:), UITextAutocapitalizationType::None.0),
-                (sel!(setAutocorrectionType:), UITextAutocorrectionType::No.0),
-            ];
-            for (selector, value) in traits {
-                // SAFETY: both setters take one NSInteger enum and return nothing; UITextField answers them.
-                unsafe { send(field, selector, value) };
-            }
+            set_traits(
+                field,
+                &[
+                    (sel!(setAutocapitalizationType:), UITextAutocapitalizationType::None.0),
+                    (sel!(setAutocorrectionType:), UITextAutocorrectionType::No.0),
+                ],
+            );
         });
     });
     alert.addTextFieldWithConfigurationHandler(Some(&setup));
@@ -463,5 +457,19 @@ pub(crate) fn split_path(path: &str) -> (&str, &str) {
     match path.rsplit_once('/') {
         Some((folder, name)) => (name, folder),
         None => (path, ""),
+    }
+}
+
+/// Sets text input traits such as `setAutocorrectionType:` on `view`, each taking one NSInteger enum. UIKit's text
+/// fields and views forward them to another object, so objc2's checked message sends (and key-value coding) do not
+/// find them; the runtime's own send does.
+pub(crate) fn set_traits<T: objc2::Message>(view: &T, traits: &[(Sel, isize)]) {
+    let send: unsafe extern "C-unwind" fn(&T, Sel, isize) =
+        // SAFETY: `objc_msgSend` takes the receiver, the selector and the arguments of the method it calls.
+        unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn()) };
+    for (selector, value) in traits {
+        // SAFETY: the callers pass setters of UITextInputTraits, which take one NSInteger and return nothing, to a
+        // text field or view, which answers them.
+        unsafe { send(view, *selector, *value) };
     }
 }

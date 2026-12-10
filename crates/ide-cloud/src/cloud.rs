@@ -15,6 +15,16 @@ use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NS
 
 use crate::{Account, Fields, Once, PARTIAL_FAILURE, Record, UNKNOWN_ITEM, Value, copy_out, describe};
 
+/// A query result with its server modification time in seconds since 1970, if known.
+pub struct DatedRecord {
+    /// The record name in the default zone.
+    pub name: String,
+    /// When the record was last written.
+    pub modified: Option<f64>,
+    /// The requested fields.
+    pub fields: Fields,
+}
+
 /// The private database of one CloudKit container.
 #[derive(Debug)]
 pub struct Cloud {
@@ -243,6 +253,35 @@ impl Cloud {
         keys: &[&str],
         done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
     ) {
+        self.query_records(kind, keys, |name, _, fields| (name, fields), done);
+    }
+
+    /// Like [`Cloud::query`], including each record's server modification time in seconds since 1970, if known.
+    pub fn query_modified(
+        &self,
+        kind: &str,
+        keys: &[&str],
+        done: impl FnOnce(Result<Vec<DatedRecord>, String>) + Send + 'static,
+    ) {
+        self.query_records(
+            kind,
+            keys,
+            |name, record, fields| {
+                // SAFETY: the record stays valid throughout CloudKit's result callback.
+                let modified = unsafe { record.modificationDate() }.map(|date| date.timeIntervalSince1970());
+                DatedRecord { name, modified, fields }
+            },
+            done,
+        );
+    }
+
+    fn query_records<T: Send + 'static>(
+        &self,
+        kind: &str,
+        keys: &[&str],
+        map: impl Fn(String, &CKRecord, Fields) -> T + Send + Sync + 'static,
+        done: impl FnOnce(Result<Vec<T>, String>) + Send + 'static,
+    ) {
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
         // SAFETY: type and predicate are valid; the query is freshly allocated.
         let query = unsafe {
@@ -271,7 +310,7 @@ impl Cloud {
                     // SAFETY: the id is only read here.
                     let name = unsafe { id.recordName() }.to_string();
                     let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
-                    found.push((name, fields_of(record, &keys)));
+                    found.push(map(name, record, fields_of(record, &keys)));
                 }
             })
         };

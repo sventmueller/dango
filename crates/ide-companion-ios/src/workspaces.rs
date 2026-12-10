@@ -6,10 +6,10 @@ use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_companion::{Attention, Demo, Notice, Snapshots, Source, Workspace, attention, mac_prefix, macs};
+use ide_companion::{Attention, Demo, Notice, Publication, Snapshots, Source, Workspace, attention, mac_prefix, macs};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotificationCenter, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonItemStyle, UIColor,
@@ -23,6 +23,7 @@ use crate::app::with_cloud;
 use crate::link::{self, CHANGED};
 use crate::look::{cell, guarded, ns, symbol};
 use crate::order::OrderController;
+use crate::screen;
 use crate::sessions::SessionsController;
 use crate::thread::ThreadController;
 
@@ -31,6 +32,9 @@ pub(crate) struct Ivars {
     demo: bool,
     source: RefCell<Rc<dyn Source>>,
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
+    publications: RefCell<Vec<Publication>>,
+    loading: Cell<bool>,
+    reload: Cell<bool>,
     /// What needs the user, the first section while there is any.
     attention: RefCell<Vec<Attention>>,
     /// The snapshots have been read once, so a missing workspace or session is really missing.
@@ -66,7 +70,7 @@ define_class!(
         #[unsafe(method(reachChanged:))]
         fn reach_changed(&self, _sender: Option<&AnyObject>) {
             guarded((), || {
-                if let Some(table) = self.tableView() {
+                if !self.expire() && let Some(table) = self.tableView() {
                     table.reloadData();
                 }
             });
@@ -162,6 +166,9 @@ impl WorkspacesController {
             attention: RefCell::new(attention(&*source)),
             source: RefCell::new(source),
             groups: RefCell::new(groups),
+            publications: RefCell::default(),
+            loading: Cell::new(false),
+            reload: Cell::new(false),
             loaded: Cell::new(demo),
             pending: RefCell::new(None),
         });
@@ -199,6 +206,12 @@ impl WorkspacesController {
                 );
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                     &this,
+                    sel!(refresh:),
+                    Some(&NSString::from_str(link::REFRESH_MACS)),
+                    None,
+                );
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
                     sel!(reachChanged:),
                     Some(&NSString::from_str(crate::reach::REACH)),
                     None,
@@ -210,38 +223,96 @@ impl WorkspacesController {
 
     /// Asks CloudKit for every Mac's snapshot and shows them when they arrive.
     fn load(&self) {
+        self.expire();
+        if self.ivars().loading.replace(true) {
+            self.ivars().reload.set(true);
+            return;
+        }
         let mtm = self.mtm();
         let this = MainThreadBound::new(Weak::from(self), mtm);
         with_cloud(mtm, |cloud| {
-            link::snapshots(cloud, move |found| {
+            link::publications(cloud, move |found| {
                 DispatchQueue::main().exec_async(move || {
                     let Some(mtm) = MainThreadMarker::new() else {
                         return;
                     };
                     if let Some(this) = this.get(mtm).load() {
-                        guarded((), || this.show(found));
+                        guarded((), || {
+                            this.ivars().loading.set(false);
+                            this.show(found);
+                            if this.ivars().reload.replace(false) {
+                                this.load();
+                            }
+                        });
                     }
                 });
             });
         });
     }
 
-    fn show(&self, found: Option<Snapshots>) {
+    /// Drops expired instances even if the next CloudKit request fails.
+    fn expire(&self) -> bool {
+        let now = link::now() / 1000.0;
+        let active = {
+            let mut records = self.ivars().publications.borrow_mut();
+            let before = records.len();
+            records.retain(|record| record.is_active(now));
+            (records.len() != before).then(|| Snapshots::active(&records, now))
+        };
+        if let Some(active) = active {
+            self.show_active(active);
+            return true;
+        }
+        false
+    }
+
+    fn show(&self, found: Option<Vec<Publication>>) {
         if let Some(control) = self.refreshControl() {
             control.endRefreshing();
         }
-        let Some(found) = found else {
+        let Some(mut found) = found else {
+            self.expire();
+            if !self.ivars().loaded.get() {
+                screen::empty(
+                    self.as_super().as_super(),
+                    "icloud.slash",
+                    t("iCloud nicht erreichbar"),
+                    Some(t(
+                        "Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist.",
+                    )),
+                );
+            }
             let pending = self.ivars().pending.borrow_mut().take();
             if let Some(Opening::Notice(notice)) = pending {
                 self.open_directly(&notice);
             }
             return;
         };
+        let now = link::now() / 1000.0;
+        found.retain(|record| record.is_active(now));
+        let active = Snapshots::active(&found, now);
+        *self.ivars().publications.borrow_mut() = found;
+        self.show_active(active);
+    }
+
+    fn show_active(&self, found: Snapshots) {
+        *self.ivars().groups.borrow_mut() = found.groups();
         let source: Rc<dyn Source> = Rc::new(found);
         self.ivars().loaded.set(true);
-        *self.ivars().groups.borrow_mut() = macs(&source.workspaces());
         *self.ivars().attention.borrow_mut() = attention(&*source);
         *self.ivars().source.borrow_mut() = Rc::clone(&source);
+        if self.ivars().groups.borrow().is_empty() {
+            screen::empty(
+                self.as_super().as_super(),
+                "macbook",
+                t("Kein Mac verbunden"),
+                Some(t(
+                    "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein.",
+                )),
+            );
+        } else {
+            screen::clear(self.as_super().as_super());
+        }
         if let Some(table) = self.tableView() {
             table.reloadData();
         }

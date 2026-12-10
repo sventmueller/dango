@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "OpenAI कुंजी से आप ऐप को आवाज़ से चलाते हैं: सूची का माइक्रोफ़ोन सभी वर्कस्पेस से बात करता है, इनपुट फ़ील्ड का माइक्रोफ़ोन आपका संदेश लिखवाता है।";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "OpenAI में साइन इन करें, “API keys” में नई कुंजी बनाएँ, उसे कॉपी करके यहाँ पेस्ट करें। वह “sk-” से शुरू होती है।";
 "Schlüssel bei OpenAI erstellen" = "OpenAI पर कुंजी बनाएँ";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "पिछली बातचीत की लागत लगभग {} अमेरिकी सेंट रही।";
 "Die Spracheingabe ist fehlgeschlagen" = "डिक्टेशन विफल रहा";
 "Hört zu, zum Übernehmen tippen" = "सुन रहा है, जोड़ने के लिए टैप करें";
 "Schreibt mit" = "लिख रहा है";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Return दबाने पर चल रहे प्रोग्राम को जाता है, जैसे किसी सवाल के जवाब के रूप में।";
 "Im Terminal läuft gerade ein Befehl." = "टर्मिनल में अभी एक कमांड चल रही है।";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "टर्मिनल में अब एक दूसरी कमांड चल रही है।";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "रिमोट वर्कस्पेस में iPhone फ़ाइलें नहीं बनाता।";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Mac पर इस फ़ोल्डर में फ़ाइल बनाता है।";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Mac के टर्मिनल में ऐसे चलता है जैसे वहीं टाइप किया गया हो।";
 "Terminal nicht geöffnet" = "टर्मिनल नहीं खुला";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "iPhone ऐप से जोड़ें";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "आपके iCloud खाते के ज़रिए iPhone ऐप को इस Mac के कार्यक्षेत्र दिखाता है और उसके आदेश लेता है। बंद होने पर यह Mac iCloud में कुछ नहीं लिखता।";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "सहेजने से Mac पर फ़ाइल बदल जाती है।";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "फ़ाइल Mac पर बिना सहेजे बदलावों के साथ खुली है।";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "फ़ाइल Mac पर बदल गई है। उसे फिर से लोड करें, फिर बदलें।";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone दूरस्थ कार्यक्षेत्र में कोई फ़ाइल नहीं लिखता।";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "फ़ाइल 20 MB से बड़ी है और Mac पर ही रहती है।";
+"Die Datei kam nicht auf dem iPhone an." = "फ़ाइल iPhone तक नहीं पहुँची।";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhone इस प्रकार की फ़ाइल नहीं दिखा सकता।";
+"iCloud nicht erreichbar" = "iCloud उपलब्ध नहीं";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "वर्कस्पेस iCloud से आते हैं। iPhone की सेटिंग्ज़ में जाँचें कि आप अपने Apple अकाउंट से साइन इन हैं।";
+"Kein Mac verbunden" = "कोई Mac जुड़ा नहीं";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Mac पर Dango में सेटिंग्ज़ > सामान्य में „iPhone ऐप से जोड़ें“ चालू करें।";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud Mac का उत्तर नहीं दे रहा: {}";

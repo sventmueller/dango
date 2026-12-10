@@ -2,6 +2,7 @@
 //! carry out a command; both wait for the Mac's receipt and hand the outcome to the main thread. The demo answers
 //! from its own data.
 
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
@@ -11,7 +12,7 @@ use ide_companion::{
     detail_record, from_json, mac_prefix, receipt_record,
 };
 use objc2::MainThreadMarker;
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::app::with_cloud;
 use crate::link;
@@ -149,15 +150,23 @@ fn wait(mtm: MainThreadMarker, id: String, detail: bool, sent: (String, Instant)
                 let Some(mtm) = MainThreadMarker::new() else { return };
                 let done = back.into_inner(mtm);
                 match found {
-                    Some((Outcome::Done, detail)) => guarded((), || done(mtm, Ok(detail))),
-                    Some((Outcome::Refused(why), _)) => guarded((), || done(mtm, Err(why))),
-                    None if gone(mtm, &sent) => guarded((), || {
+                    Ok(Some((Outcome::Done, detail))) => guarded((), || done(mtm, Ok(detail))),
+                    Ok(Some((Outcome::Refused(why), _))) => guarded((), || done(mtm, Err(why))),
+                    // The Mac may well have answered: iCloud failed to hand its answer to this iPhone.
+                    Err(why) if sent.1.elapsed() >= PATIENCE => guarded((), || {
+                        done(
+                            mtm,
+                            Err(tf("iCloud gibt die Antwort des Macs nicht heraus: {}", &[&why])),
+                        );
+                    }),
+                    Err(_) => after(mtm, POLL, move |mtm| wait(mtm, id, detail, sent, done)),
+                    Ok(None) if gone(mtm, &sent) => guarded((), || {
                         done(
                             mtm,
                             Err(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?").to_owned()),
                         );
                     }),
-                    None => after(mtm, POLL, move |mtm| wait(mtm, id, detail, sent, done)),
+                    Ok(None) => after(mtm, POLL, move |mtm| wait(mtm, id, detail, sent, done)),
                 }
             });
         });
@@ -177,32 +186,45 @@ fn answer(
     cloud: &Cloud,
     id: &str,
     detail: bool,
-    done: impl FnOnce(Option<(Outcome, Option<Detail>)>) + Send + 'static,
+    done: impl FnOnce(Result<Option<(Outcome, Option<Detail>)>, String>) + Send + 'static,
 ) {
     let mut names = vec![receipt_record(id)];
     if detail {
         names.push(detail_record(id));
     }
     cloud.fetch_all(&names, &[RECEIPT_FIELD, DETAIL_FIELD, DETAIL_ASSET], move |found| {
-        let fields = found.unwrap_or_else(|why| {
-            eprintln!("companion: answer not read: {why}");
-            Vec::new()
-        });
-        let (mut receipt, mut detail) = (None::<Receipt>, None);
+        let fields = match found {
+            Ok(fields) => fields,
+            Err(why) => {
+                eprintln!("companion: answer not read: {why}");
+                return done(Err(why));
+            }
+        };
+        let (mut receipt, mut detail, mut asset) = (None::<Receipt>, None, None);
         for (key, value) in fields.into_iter().flat_map(|(_, fields)| fields) {
             match value {
                 Value::Text(json) if key == RECEIPT_FIELD => receipt = from_json(&json),
                 Value::Text(json) if key == DETAIL_FIELD => detail = from_json::<Detail>(&json),
-                Value::Asset(path) if key == DETAIL_ASSET => {
-                    detail = ide_cloud::take_asset(&path)
-                        .ok()
-                        .and_then(|bytes| from_json(&String::from_utf8_lossy(&bytes)));
-                }
+                Value::Asset(path) if key == DETAIL_ASSET => asset = Some(path),
                 _ => {}
             }
         }
-        done(receipt.map(|receipt| (receipt.outcome, detail)));
+        done(Ok(receipt.map(|receipt| (receipt.outcome, with_asset(detail, asset)))));
     });
+}
+
+/// A preview's asset is the file itself (E264), every other detail's asset its JSON too large to go inline.
+fn with_asset(detail: Option<Detail>, asset: Option<PathBuf>) -> Option<Detail> {
+    match (detail, asset) {
+        (Some(Detail::Preview(mut preview)), asset) => {
+            preview.local = asset;
+            Some(Detail::Preview(preview))
+        }
+        (detail, None) => detail,
+        (_, Some(path)) => ide_cloud::take_asset(&path)
+            .ok()
+            .and_then(|bytes| from_json(&String::from_utf8_lossy(&bytes))),
+    }
 }
 
 /// Runs `f` on the main thread after `delay`.

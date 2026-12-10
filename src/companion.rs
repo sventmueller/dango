@@ -20,13 +20,16 @@ pub(crate) use commands::{latency, pushed};
 pub(crate) use threads::changed as thread_changed;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::io;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dispatch2::MainThreadBound;
-use ide_cloud::{Cloud, Value};
+use ide_cloud::{Cloud, InstanceSlot, Value};
 use ide_companion::{FIELD, RECORD_TYPE};
-use ide_core::main_thread::main_after;
+use ide_core::explain::Explained;
+use ide_core::lane::DISK;
+use ide_core::main_thread::{main_after, main_soon};
 use ide_core::settings::{Declared, Key, Settings, Sharing};
 use ide_product::ICLOUD_CONTAINER;
 use objc2::MainThreadMarker;
@@ -43,16 +46,24 @@ pub(crate) const SETTINGS: &[Declared] = &[ENABLED.declared()];
 
 /// How long changes gather before the Mac writes them, so a burst of tab dots becomes one record.
 const SETTLE: Duration = Duration::from_secs(1);
+/// Renew the snapshot's server timestamp even when its contents have not changed.
+const HEARTBEAT: Duration = Duration::from_secs(60);
+const RETRY: Duration = Duration::from_secs(10);
 
 /// What the Mac last wrote and whether a write is due.
 #[derive(Default)]
 pub(crate) struct Publisher {
     /// The link, `None` in a build without the iCloud entitlements, which may not touch CloudKit.
-    link: OnceCell<Option<Link>>,
+    link: OnceCell<Link>,
+    opening: Cell<bool>,
     /// Whether the user turned the link on, as the settings said last.
     enabled: Cell<bool>,
     pending: Cell<bool>,
     last: RefCell<String>,
+    due: Cell<Option<Instant>>,
+    writing: Cell<bool>,
+    dirty: Cell<bool>,
+    remove: Cell<bool>,
     threads: threads::Threads,
     commands: commands::Commands,
     notices: notices::Notices,
@@ -60,11 +71,13 @@ pub(crate) struct Publisher {
 
 struct Link {
     cloud: Cloud,
-    /// This Mac's record.
+    /// Keeps the instance number reserved until the process exits.
+    _slot: InstanceSlot,
+    /// This instance's record.
     record: String,
     /// Its name as the iPhone lists it.
     mac: String,
-    /// What its workspace ids start with, to keep them apart from other Macs'.
+    /// What its workspace ids start with, to keep them apart from other instances'.
     prefix: String,
 }
 
@@ -73,7 +86,7 @@ impl Publisher {
         if !self.enabled.get() {
             return None;
         }
-        self.link.get_or_init(Link::open).as_ref()
+        self.link.get()
     }
 }
 
@@ -91,7 +104,7 @@ pub(crate) fn launched(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
     cx.companion()
         .enabled
         .set(entitled() && Settings::load_user().get(&ENABLED));
-    commands::launched(cx, mtm);
+    start(cx, mtm);
 }
 
 /// The settings `names` changed; turning the link on starts it, turning it off takes this Mac off the iPhone.
@@ -104,31 +117,101 @@ pub(crate) fn settings_changed(cx: &Rc<AppContext>, names: &[String]) {
     if publisher.enabled.get() == on {
         return;
     }
-    if !on && let Some(link) = publisher.link() {
-        link.cloud.delete(&link.record, |done| {
-            if let Err(why) = done {
-                ide_core::diag::report("taking this Mac off the iPhone", why);
-            }
-        });
-    }
     publisher.enabled.set(on);
-    publisher.last.replace(String::new());
+    publisher.last.borrow_mut().clear();
+    publisher.due.set(None);
+    publisher.remove.set(!on);
+    if !on {
+        publish(cx);
+    }
     if on && let Some(mtm) = MainThreadMarker::new() {
-        commands::launched(cx, mtm);
-        changed(cx);
+        start(cx, mtm);
     }
 }
 
-impl Link {
-    fn open() -> Option<Link> {
-        entitled().then_some(())?;
-        let id = host_id()?;
-        Some(Link {
-            cloud: Cloud::new(ICLOUD_CONTAINER),
-            record: format!("mac-{id}"),
-            mac: computer_name().unwrap_or_default(),
-            prefix: id.chars().take(8).collect(),
+fn start(cx: &Rc<AppContext>, mtm: MainThreadMarker) {
+    let publisher = cx.companion();
+    if !publisher.enabled.get() {
+        return;
+    }
+    if publisher.link().is_some() {
+        commands::launched(cx, mtm);
+        // Changes before the link became available had nothing to write to.
+        changed(cx);
+        threads::republish(cx);
+        return;
+    }
+    if publisher.opening.replace(true) {
+        return;
+    }
+    let back = cx.back();
+    let queued = DISK.ask(Instance::prepare, move |prepared| {
+        main_soon(move || {
+            back.with(|cx| opened(cx, prepared));
         })
+    });
+    if let Err(why) = queued {
+        publisher.opening.set(false);
+        ide_core::diag::report("reserving an iPhone companion instance", format!("{why:?}"));
+        retry_open(cx);
+    }
+}
+
+fn opened(cx: &Rc<AppContext>, prepared: Option<io::Result<Instance>>) {
+    let publisher = cx.companion();
+    publisher.opening.set(false);
+    if !publisher.enabled.get() {
+        return;
+    }
+    match prepared {
+        Some(Ok(instance)) => {
+            let _ = publisher.link.set(instance.open());
+            if let Some(mtm) = MainThreadMarker::new() {
+                start(cx, mtm);
+            }
+        }
+        Some(Err(why)) => {
+            ide_core::diag::report("reserving an iPhone companion instance", why);
+            retry_open(cx);
+        }
+        None => retry_open(cx),
+    }
+}
+
+fn retry_open(cx: &AppContext) {
+    let back = cx.back();
+    main_after(RETRY, move || {
+        if let Some(mtm) = MainThreadMarker::new() {
+            back.with(|cx| start(cx, mtm));
+        }
+    });
+}
+
+struct Instance {
+    prefix: String,
+    mac: String,
+    slot: InstanceSlot,
+}
+
+impl Instance {
+    fn prepare() -> io::Result<Self> {
+        let id = host_id().ok_or_else(|| io::Error::other("no hardware UUID"))?;
+        let slot = InstanceSlot::reserve(&ide_core::paths::data_dir().join("companion"))?;
+        let bundle = &ide_core::identity::identity().bundle_id;
+        let bundle: String = bundle.bytes().map(|byte| format!("{byte:02x}")).collect();
+        let prefix = format!("{id}.{bundle}.{}", slot.number);
+        let mac = objc2::rc::autoreleasepool(|_| computer_name()).unwrap_or_else(|| "Mac".to_owned());
+        Ok(Self { prefix, mac, slot })
+    }
+
+    fn open(self) -> Link {
+        Link {
+            cloud: Cloud::new(ICLOUD_CONTAINER),
+            _slot: self.slot,
+            record: format!("mac-{}", self.prefix),
+            mac: self.mac,
+            prefix: self.prefix,
+        }
     }
 }
 
@@ -168,23 +251,66 @@ pub(crate) fn changed(cx: &Rc<AppContext>) {
     });
 }
 
+/// The command poll also renews the snapshot when no workspace changed.
+fn heartbeat(cx: &AppContext) {
+    let publisher = cx.companion();
+    if !publisher.pending.get() && publisher.due.get().is_none_or(|due| Instant::now() >= due) {
+        publish(cx);
+    }
+}
+
 fn publish(cx: &AppContext) {
     let publisher = cx.companion();
     publisher.pending.set(false);
+    if publisher.writing.get() {
+        publisher.dirty.set(true);
+        return;
+    }
+    let back = cx.back();
+    if publisher.remove.replace(false) {
+        if let Some(link) = publisher.link.get() {
+            publisher.writing.set(true);
+            link.cloud.delete(&link.record, move |done| {
+                finished(back, done.map_err(Explained), "taking this instance off the iPhone");
+            });
+        }
+        return;
+    }
     let Some(link) = publisher.link() else {
         return;
     };
     let snapshot = crate::window::workspaces::snapshot(cx, &link.mac, &link.prefix);
     notices::publish(cx, link, &snapshot);
     let json = snapshot.to_json();
-    if *publisher.last.borrow() == json {
+    let now = Instant::now();
+    if *publisher.last.borrow() == json && publisher.due.get().is_some_and(|due| now < due) {
         return;
     }
     publisher.last.replace(json.clone());
+    publisher.due.set(Some(now + HEARTBEAT));
+    publisher.writing.set(true);
     link.cloud
-        .save(RECORD_TYPE, &link.record, &[(FIELD, Value::Text(json))], |done| {
+        .save(RECORD_TYPE, &link.record, &[(FIELD, Value::Text(json))], move |done| {
+            finished(back, done.map_err(Explained), "writing the workspaces for the iPhone");
+        });
+}
+
+fn finished(back: crate::leitstand::Back, done: Result<(), Explained>, what: &'static str) {
+    main_soon(move || {
+        back.with(|cx| {
+            let publisher = cx.companion();
+            publisher.writing.set(false);
             if let Err(why) = done {
-                ide_core::diag::report("writing the workspaces for the iPhone", why);
+                ide_core::diag::report(what, why);
+                publisher.last.borrow_mut().clear();
+                publisher.due.set(Some(Instant::now() + RETRY));
+            }
+            let dirty = publisher.dirty.replace(false);
+            if publisher.remove.get() || publisher.enabled.get() && publisher.due.get().is_none() {
+                publish(cx);
+            } else if dirty {
+                changed(cx);
             }
         });
+    });
 }

@@ -2924,6 +2924,7 @@
 "Mit einem OpenAI-Schlüssel steuerst du die App per Sprache: das Mikrofon in der Liste spricht mit allen Arbeitsbereichen, das Mikrofon im Eingabefeld diktiert deine Nachricht." = "Med en OpenAI-nyckel styr du appen med rösten: mikrofonen i listan pratar med alla arbetsytor, mikrofonen i inmatningsfältet dikterar ditt meddelande.";
 "Melde dich bei OpenAI an, erstelle unter „API keys“ einen neuen Schlüssel, kopiere ihn und füge ihn hier ein. Er beginnt mit „sk-“." = "Logga in hos OpenAI, skapa en ny nyckel under ”API keys”, kopiera den och klistra in den här. Den börjar med ”sk-”.";
 "Schlüssel bei OpenAI erstellen" = "Skapa nyckel hos OpenAI";
+"Das letzte Gespräch kostete etwa {} US-Cent." = "Det senaste samtalet kostade ungefär {} amerikanska cent.";
 "Die Spracheingabe ist fehlgeschlagen" = "Dikteringen misslyckades";
 "Hört zu, zum Übernehmen tippen" = "Lyssnar, tryck för att infoga";
 "Schreibt mit" = "Skriver ner";
@@ -3063,7 +3064,6 @@
 "Geht mit Enter an das laufende Programm, etwa als Antwort auf eine Rückfrage." = "Skickas till det program som körs med returtangenten, till exempel som svar på en fråga.";
 "Im Terminal läuft gerade ein Befehl." = "Ett kommando körs i terminalen.";
 "Im Terminal läuft inzwischen ein anderer Befehl." = "Ett annat kommando körs nu i terminalen.";
-"In einem entfernten Arbeitsbereich legt das iPhone keine Dateien an." = "iPhone skapar inte filer i en fjärransluten arbetsyta.";
 "Legt die Datei auf dem Mac in diesem Ordner an." = "Skapar filen i den här mappen på Macen.";
 "Läuft im Terminal auf dem Mac, wie dort eingetippt." = "Körs i terminalen på Macen, som om det skrevs där.";
 "Terminal nicht geöffnet" = "Terminalen öppnades inte";
@@ -3072,3 +3072,15 @@
 "Mit der iPhone-App verbinden" = "Anslut till iPhone-appen";
 "Zeigt der iPhone-App über deinen iCloud-Account die Arbeitsbereiche dieses Macs und nimmt ihre Befehle an. Ausgeschaltet schreibt dieser Mac nichts mehr in iCloud." = "Visar den här Macens arbetsytor för iPhone-appen via ditt iCloud-konto och tar emot dess kommandon. Avstängt skriver den här Macen inget mer till iCloud.";
 "iPhone" = "iPhone";
+"Sichern ersetzt die Datei auf dem Mac." = "Att spara ersätter filen på Macen.";
+"Die Datei ist auf dem Mac mit ungesicherten Änderungen geöffnet." = "Filen är öppen på Macen med osparade ändringar.";
+"Die Datei hat sich auf dem Mac geändert. Lade sie neu und ändere sie dann." = "Filen har ändrats på Macen. Läs in den igen och ändra den sedan.";
+"In einem entfernten Arbeitsbereich schreibt das iPhone keine Dateien." = "iPhone skriver inga filer i en fjärrarbetsyta.";
+"Die Datei ist größer als 20 MB und bleibt auf dem Mac." = "Filen är större än 20 MB och stannar på Macen.";
+"Die Datei kam nicht auf dem iPhone an." = "Filen kom inte fram till iPhonen.";
+"Das iPhone kann diese Art Datei nicht zeigen." = "iPhonen kan inte visa den här typen av fil.";
+"iCloud nicht erreichbar" = "iCloud är inte tillgängligt";
+"Die Arbeitsbereiche kommen über iCloud. Prüfe in den Einstellungen des iPhones, ob du mit deinem Apple Account angemeldet bist." = "Arbetsytorna kommer via iCloud. Kontrollera i iPhonens Inställningar att du är inloggad med ditt Apple-konto.";
+"Kein Mac verbunden" = "Ingen Mac ansluten";
+"Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Slå på ”Anslut till iPhone-appen” i Dango på Macen under Inställningar > Allmänt.";
+"iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud lämnar inte ut Macens svar: {}";

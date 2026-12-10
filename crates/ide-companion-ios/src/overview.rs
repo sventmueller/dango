@@ -33,6 +33,7 @@ fn title_of(item: &Attention) -> String {
 pub(crate) fn row(table: &UITableView, item: &Attention, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
     let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
     content.setText(Some(&ns(&title_of(item))));
+    content.textProperties().setNumberOfLines(2);
     let status = item.status();
     let detail = match &item.session {
         Some(session) => session.detail.clone(),

@@ -3,7 +3,7 @@
 
 use dispatch2::DispatchQueue;
 use ide_cloud::Cloud;
-use ide_companion::{Action, Setting, Source, macs};
+use ide_companion::{Action, Setting, Source, Status};
 use objc2::MainThreadMarker;
 use serde_json::{Value, json};
 
@@ -103,11 +103,12 @@ pub(crate) fn schema() -> Value {
         ),
         function(
             "configure_session",
-            "Chooses the model or the reasoning effort an agent thread runs with, from those read_thread offers.",
+            "Chooses the model or the reasoning effort an agent thread runs with. Called with neither, it lists \
+             those the thread offers.",
             json!({
                 "session": session,
-                "model": {"type": "string", "description": "The id or label of a model from read_thread."},
-                "effort": {"type": "string", "description": "The id or label of an effort from read_thread."},
+                "model": {"type": "string", "description": "The id or label of an offered model."},
+                "effort": {"type": "string", "description": "The id or label of an offered effort."},
             }),
             &["session"],
         ),
@@ -269,9 +270,15 @@ fn configure(
         let (model_id, effort_id) = (find(&model, &view.models), find(&effort, &view.efforts));
         let unknown = model.is_some() != model_id.is_some() || effort.is_some() != effort_id.is_some();
         if unknown || (model_id.is_none() && effort_id.is_none()) {
-            finish(Outcome::refused(
-                "not offered; read_thread lists the models and efforts",
-            ));
+            let offered =
+                |all: &[Setting]| -> Vec<Value> { all.iter().map(|s| json!({"id": s.id, "label": s.label})).collect() };
+            finish(Outcome::result(json!({
+                "error": if unknown { Some("not offered") } else { None },
+                "model": view.model.as_ref().map(|s| &s.label),
+                "effort": view.effort.as_ref().map(|s| &s.label),
+                "models": offered(&view.models),
+                "efforts": offered(&view.efforts),
+            })));
             return;
         }
         let action = Action::Configure {
@@ -290,7 +297,8 @@ fn listing(found: Option<ide_companion::Snapshots>) -> Value {
     let Some(found) = found else {
         return json!({"error": "iCloud could not be read"});
     };
-    let macs: Vec<Value> = macs(&found.workspaces())
+    let macs: Vec<Value> = found
+        .groups()
         .into_iter()
         .map(|(mac, workspaces)| {
             let workspaces: Vec<Value> = workspaces
@@ -300,14 +308,19 @@ fn listing(found: Option<ide_companion::Snapshots>) -> Value {
                         .sessions(&w.id)
                         .iter()
                         .map(|s| {
-                            json!({
+                            let mut session = json!({
                                 "id": s.id,
                                 "kind": format!("{:?}", s.kind),
                                 "title": s.title,
                                 "status": format!("{:?}", s.status),
-                                "detail": short(&s.detail, 120),
-                                "agent": s.agent,
-                            })
+                            });
+                            if matches!(s.status, Status::Waiting | Status::Failed) && !s.detail.is_empty() {
+                                session["detail"] = json!(short(&s.detail, 120));
+                            }
+                            if let Some(agent) = &s.agent {
+                                session["agent"] = json!(agent);
+                            }
+                            session
                         })
                         .collect();
                     let agents: Vec<Value> = w.agents.iter().map(|a| json!({"id": a.id, "name": a.name})).collect();

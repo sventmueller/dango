@@ -66,6 +66,12 @@ pub(crate) fn changed(cx: &AppContext) {
     });
 }
 
+/// Writes every agent tab again, such as when the link was turned on after the tabs opened.
+pub(super) fn republish(cx: &AppContext) {
+    cx.companion().threads.written.borrow_mut().clear();
+    changed(cx);
+}
+
 fn publish(cx: &AppContext) {
     let publisher = cx.companion();
     let threads = &publisher.threads;
@@ -92,7 +98,9 @@ fn publish(cx: &AppContext) {
             let mut thread = view(head, &tab.view_snapshot());
             with_settings(&mut thread, ide_ui_agent::settings(&tab));
             fit(&mut thread, THREAD_BYTES);
-            waits.extend(thread.requests.iter().map(|request| Wait {
+            // A question still streaming in has no answers yet, and its notice would stay without its text.
+            let ready = thread.requests.iter().filter(|request| !request.choices.is_empty());
+            waits.extend(ready.map(|request| Wait {
                 record: wait_record(&session, request.entry),
                 title: format!("{name} · {}", thread.title),
                 text: request.title.clone(),
