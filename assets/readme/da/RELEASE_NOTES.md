@@ -1,4 +1,15 @@
-## Agentkonti
-- Kontoskift er nu et valg: Slå “Brug flere konti” til i indstillingerne under Agenter for at vise kontomenuen i værktøjslinjen. Slået fra kører hver session med agentens eget login. En ny installation starter med det slået fra; efter denne opdatering forbliver det slået til som hidtil.
-- Codex får også konti: Yderligere ChatGPT-abonnementer logger ind i en terminal med `codex login` og deler indstillinger, skills og historikken med din egen Codex, og en API-nøgle fra platform.openai.com bliver i denne Macs nøglering med en kopi i kontoens mappe, hvor Codex læser den. Menuen viser femtimers- og ugegrænsen for hvert abonnement, læst uden at åbne en samtale, og nye Codex-tråde og arbejdsordrer kører med den valgte konto.
-- Menuen grupperer konti efter agent, hver markeret med agentens gnist i dens farve, og omdøber en konto allerede fra den første, også din egen.
+## Indstillinger
+- Indstillingsvinduet er bygget op som macOS’ eget: siderne i en indholdsoversigt med deres symboler, sidens navn som vinduets titel og hver side i afsnit af afrundede bokse med en rækkes titel til venstre, dens kontakt eller betjeningselement til højre og dens forklaring i gråt nedenunder. Siden “Generelt” er grupperet i vinduer, skriftstørrelser, editor, browser og synkronisering.
+
+## Arbejdsområder og Git
+- Git har sit eget symbol i aktivitetslinjen, to branches der merges, med antallet af ændringer i hjørnet.
+- Listen over arbejdsområder er roligere: Hver række viser navnet over den mappe, du valgte, og det, der venter, uden mappesymbol.
+
+## Agenter
+- Codex’ tilladelser bliver hos dig: Medmindre andet er angivet, overlader Codex 0.175 tilladelserne for visse OpenAI-sessioner til sin egen reviewer-agent, så Dango beder nu altid om, at de kommer til dig.
+- En Claude-tråd kan igen fortsætte under en anden konto med Claude Code 2.1.341, som ellers nægter at genoptage en session, som en anden konto startede.
+- Kontomenuen viser igen sin første overskrift, og kontiene klarer sig uden agentens gnist; overskrifterne grupperer dem.
+
+## Rettet
+- Skift af arbejdsområde kunne efterlade vinduet, så det ikke længere blev tegnet og afviste enhver advarsel, også bekræftelsen ved afslutning, når AppKit udløste en fejl under omgrupperingen af fanerne. Skiftet afsluttes nu altid, og vinduet får sine faner tilbage.
+- Alle afhængigheder er opdateret til deres nyeste version.

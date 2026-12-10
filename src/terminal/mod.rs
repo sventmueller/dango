@@ -191,6 +191,16 @@ pub(crate) fn open_passing(controller: &WindowController, cwd: &Path, title: &st
     type_when_started(view.id(), line + "\n", Box::new(|_| {}), 100);
 }
 
+/// Opens a terminal tab in `cwd` whose shell runs the command `line` once it has started, if there is one, as the
+/// iPhone asks (E259); the tab it opened.
+pub(crate) fn open_with(controller: &WindowController, cwd: &Path, line: Option<String>) -> Option<TabId> {
+    let view = open(controller, Some(cwd));
+    if let Some(line) = line {
+        type_when_started(view.id(), line + "\n", Box::new(|_| {}), 100);
+    }
+    controller.context().terminals().tab_of(view.id())
+}
+
 /// Types `line` into the shell of terminal `id` once it has started, trying `tries` more times.
 fn type_when_started(id: u64, line: String, then: Box<dyn FnOnce(Option<u32>) + Send>, tries: u32) {
     let typed = find(id).and_then(|view| {

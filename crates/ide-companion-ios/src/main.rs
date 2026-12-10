@@ -4,15 +4,83 @@
 #[cfg(target_os = "ios")]
 mod app;
 #[cfg(target_os = "ios")]
-mod detail;
+mod changes;
+#[cfg(target_os = "ios")]
+mod ci;
+#[cfg(target_os = "ios")]
+mod code;
+#[cfg(target_os = "ios")]
+mod compose;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod dictation;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod digest;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod feed;
+#[cfg(target_os = "ios")]
+mod files;
+#[cfg(target_os = "ios")]
+mod git;
+#[cfg(target_os = "ios")]
+mod kit;
 #[cfg(target_os = "ios")]
 mod link;
 #[cfg(target_os = "ios")]
+mod list;
+#[cfg(target_os = "ios")]
 mod look;
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod markdown;
+#[cfg(target_os = "ios")]
+mod notify;
+#[cfg(target_os = "ios")]
+mod order;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screen that uses it builds for iOS only")
+)]
+mod order_model;
+#[cfg(target_os = "ios")]
+mod overview;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod pending;
+#[cfg(target_os = "ios")]
+mod project;
+#[cfg(target_os = "ios")]
+mod reach;
+#[cfg(target_os = "ios")]
+mod remote;
+#[cfg(target_os = "ios")]
+mod screen;
 #[cfg(target_os = "ios")]
 mod sessions;
 #[cfg(target_os = "ios")]
+mod tap;
+#[cfg(target_os = "ios")]
+mod terminal;
+#[cfg(target_os = "ios")]
+mod thread;
+#[cfg(target_os = "ios")]
+mod voice;
+#[cfg(target_os = "ios")]
 mod workspaces;
+#[cfg(target_os = "ios")]
+mod writing;
 
 fn main() {
     #[cfg(target_os = "ios")]

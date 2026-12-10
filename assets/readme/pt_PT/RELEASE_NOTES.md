@@ -1,4 +1,15 @@
-## Contas dos agentes
-- Alternar contas é agora uma opção: ative “Usar várias contas” nas definições de Agentes para mostrar o menu de contas na barra de ferramentas. Desativada, cada sessão é executada com o início de sessão próprio do agente. Uma nova instalação começa com a opção desativada; após esta atualização, mantém-se ativada, como até agora.
-- O Codex também passa a ter contas: outras subscrições do ChatGPT iniciam sessão num terminal com `codex login` e partilham as definições, as skills e o histórico com o seu próprio Codex, e uma chave da API da platform.openai.com fica no Porta-chaves deste Mac, com uma cópia na pasta da conta, de onde o Codex a lê. O menu mostra o limite de cinco horas e o limite semanal de cada subscrição, lidos sem abrir uma conversa, e os novos threads e ordens de trabalho do Codex são executados com a conta escolhida.
-- O menu agrupa as contas por agente, cada uma marcada com o brilho do agente na sua cor, e permite alterar o nome de uma conta logo a partir da primeira, incluindo a sua.
+## Definições
+- A janela das definições está organizada como a do próprio macOS: as páginas numa barra lateral com os seus símbolos, o nome da página como título da janela e cada página em secções de caixas arredondadas, com o título de uma linha à esquerda, o seu interruptor ou controlo à direita e a sua explicação a cinzento por baixo. A página “Geral” está agrupada em janelas, tamanhos do tipo de letra, editor, navegador e sincronização.
+
+## Espaços de trabalho e Git
+- O Git tem um símbolo próprio na barra de atividades, dois branches que se fundem, com o número de alterações no canto.
+- A lista de espaços de trabalho está mais calma: cada linha mostra o nome sobre a pasta que escolheu e o que está à sua espera, sem símbolo de pasta.
+
+## Agentes
+- As permissões do Codex ficam consigo: salvo indicação em contrário, o Codex 0.175 entrega as permissões de algumas sessões da OpenAI ao seu próprio agente revisor, pelo que o Dango passa a pedir sempre que cheguem até si.
+- Um thread do Claude volta a poder continuar noutra conta com o Claude Code 2.1.341, que de outro modo se recusa a retomar uma sessão iniciada por outra conta.
+- O menu de contas volta a mostrar o primeiro cabeçalho, e as contas dispensam o brilho do agente; são os cabeçalhos que as agrupam.
+
+## Corrigido
+- Alternar entre espaços de trabalho podia deixar a janela sem se desenhar e a recusar todos os alertas, incluindo a confirmação para sair, quando o AppKit gerava um erro ao reagrupar os separadores. A alternância termina agora sempre e a janela recupera os seus separadores.
+- Todas as dependências foram atualizadas para a versão mais recente.

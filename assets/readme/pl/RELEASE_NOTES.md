@@ -1,4 +1,15 @@
-## Konta agentów
-- Przełączanie kont jest teraz opcją: włącz „Używaj wielu kont” w ustawieniach Agenty, aby menu kont pojawiło się na pasku narzędzi. Po wyłączeniu każda sesja działa z własnym logowaniem agenta. Nowa instalacja zaczyna z wyłączoną opcją; po tej aktualizacji pozostaje ona włączona, tak jak dotąd.
-- Codex też dostaje konta: kolejne subskrypcje ChatGPT logują się w terminalu poleceniem `codex login` i dzielą ustawienia, umiejętności i historię z Twoim własnym Codexem, a klucz API z platform.openai.com pozostaje w pęku kluczy tego Maca, z kopią w folderze konta, skąd odczytuje go Codex. Menu pokazuje pięciogodzinny i tygodniowy limit każdej subskrypcji, odczytane bez otwierania rozmowy, a nowe wątki i zlecenia Codexa działają z wybranym kontem.
-- Menu grupuje konta według agenta, każde oznaczone iskrą agenta w jego kolorze, i pozwala zmienić nazwę konta już od pierwszego, także Twojego własnego.
+## Ustawienia
+- Okno ustawień jest zbudowane jak w samym macOS: strony na pasku bocznym z ich symbolami, nazwa strony jako tytuł okna, a każda strona w sekcjach z zaokrąglonych ramek, z tytułem wiersza po lewej, jego przełącznikiem lub elementem sterującym po prawej i objaśnieniem na szaro poniżej. Strona „Ogólne” jest podzielona na okna, rozmiary czcionki, edytor, przeglądarkę i synchronizację.
+
+## Obszary robocze i Git
+- Git ma własny symbol na pasku działań, dwie scalające się gałęzie, z liczbą zmian w rogu.
+- Lista obszarów roboczych jest spokojniejsza: każdy wiersz pokazuje nazwę nad wybranym przez Ciebie folderem i tym, co na Ciebie czeka, bez symbolu folderu.
+
+## Agenty
+- Uprawnienia Codexa zostają przy Tobie: o ile nie wskaże mu się inaczej, Codex 0.175 przekazuje uprawnienia niektórych sesji OpenAI własnemu agentowi recenzentowi, dlatego Dango teraz zawsze prosi, by trafiały do Ciebie.
+- Wątek Claude znów można kontynuować na innym koncie w Claude Code 2.1.341, który w przeciwnym razie odmawia wznowienia sesji rozpoczętej przez inne konto.
+- Menu kont znów pokazuje swój pierwszy nagłówek, a konta obywają się bez iskry agenta; grupują je nagłówki.
+
+## Naprawiono
+- Przełączenie obszaru roboczego mogło sprawić, że okno przestawało się rysować i odrzucało każdy alert, łącznie z potwierdzeniem zakończenia, gdy AppKit zgłosił błąd podczas przegrupowywania kart. Przełączenie zawsze się teraz kończy, a okno odzyskuje swoje karty.
+- Wszystkie zależności zostały zaktualizowane do najnowszych wersji.

@@ -157,6 +157,19 @@ impl Session {
         )
     }
 
+    /// The tail up to and including the cursor's row, where a program that waits for an answer shows its question;
+    /// the oldest retained row first.
+    pub fn tail_rows(&self, lines: usize, bytes: usize) -> Vec<String> {
+        let own = self.shared.own.lock();
+        let grid = own.terminal.grid();
+        let cursor = grid.history().len() + own.terminal.cursor().line;
+        restore_tail(
+            (0..=cursor).rev().map_while(|index| grid.row_in_all(index)),
+            lines,
+            bytes,
+        )
+    }
+
     /// Which rows the view shows now.
     pub fn rows_view(&self) -> RowsView {
         {

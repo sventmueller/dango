@@ -20,7 +20,7 @@ pub const TESTED: Version = Version {
 pub const NEWEST_CHECKED: Version = Version {
     major: 2,
     minor: 5,
-    patch: 0,
+    patch: 1,
 };
 
 /// `found` when this build speaks its API, else why not.

@@ -73,6 +73,7 @@ mod rewind_actions;
 mod row;
 mod source;
 mod status;
+mod steer;
 mod stop;
 pub mod style;
 mod suggest;
@@ -107,7 +108,9 @@ pub(crate) use actions::ask_text;
 pub use activity::{activity_count, activity_section};
 pub use agent_panel::{past_session, wait_for_writes};
 pub use cards::request::scope_name;
-pub use cards::window_name;
+pub use cards::{notice_text, window_name};
+#[cfg(feature = "checkpoints")]
+pub use checkpoint::{checkpoints_of, restore_checkpoint, with_checkpoints};
 pub use dialogs::remove_claude_rule;
 pub use driven::{Attach, Sessions};
 pub use field::{ComposeField, ComposerOwner, ComposerSetup};
@@ -122,6 +125,7 @@ pub use outside::{ci_log, terminal_block};
 #[cfg(feature = "own-agent")]
 pub use own::{fill_menu as fill_own_menu, menu_choice as own_menu_choice};
 pub use source::Resume;
+pub use steer::{PlanReply, Reply, Setting, Settings, answer_request, configure, send_remote, settings};
 pub use stop::Stop;
 pub use tab::AgentTab;
 pub use tab_driven::{attach, session_fed};
@@ -536,6 +540,7 @@ fn remove(state: &State, key: AgentKey) {
     };
     if let Some(tab) = removed {
         tab.close();
+        host::host().thread_changed(&tab);
         if let Some(controller) = tab.controller() {
             plan::close_docs(state, &controller, key);
             changed(state, &controller);

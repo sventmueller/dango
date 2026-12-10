@@ -45,7 +45,7 @@ pub(crate) fn bundle() -> Result<PathBuf, String> {
 }
 
 /// The hash of the only Apple Development identity in the login keychain, the certificate the profile names.
-fn development_identity(sh: &mut dyn Shell) -> Result<String, String> {
+pub(crate) fn development_identity(sh: &mut dyn Shell) -> Result<String, String> {
     let listed = sh.stdout(Command::new("security").args(["find-identity", "-v", "-p", "codesigning"]))?;
     match development_identities(&listed).as_slice() {
         [hash] => Ok((*hash).to_string()),

@@ -757,6 +757,12 @@ impl ide_ui_agent::SessionEventsHost for AppHost {
         ide_ui_common::notify::post(key, &message);
     }
 
+    fn thread_changed(&self, _tab: &ide_ui_agent::AgentTab) {
+        if let Some(cx) = self.try_context() {
+            crate::companion::thread_changed(&cx);
+        }
+    }
+
     fn reread_file(&self, path: &Path) {
         crate::editor::check_disk_below(path);
     }

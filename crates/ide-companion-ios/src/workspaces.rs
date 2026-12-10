@@ -1,34 +1,50 @@
-//! The first screen: the workspaces open on the user's Macs, one section per Mac.
+//! The first screen: what needs the user across every Mac (E256), then the workspaces open on the user's Macs, one
+//! section per Mac.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use dispatch2::{DispatchQueue, MainThreadBound};
 
-use ide_companion::{Demo, Snapshots, Source, Workspace, macs};
+use ide_companion::{Attention, Demo, Notice, Snapshots, Source, Workspace, attention, mac_prefix, macs};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_foundation::{NSIndexPath, NSInteger, NSNotificationCenter, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotificationCenter, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, UIColor, UIControlEvents, UIListContentConfiguration, UIRefreshControl, UIResponder,
-    UIScrollViewDelegate, UITableView, UITableViewCell, UITableViewController, UITableViewDataSource,
-    UITableViewDelegate, UITableViewStyle, UIViewController,
+    NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonItemStyle, UIColor,
+    UIControlEvents, UIImage, UIListContentConfiguration, UIRefreshControl, UIResponder, UIScrollViewDelegate,
+    UITableView, UITableViewCell, UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
+    UIViewController,
 };
 use splat_i18n::t;
 
 use crate::app::with_cloud;
 use crate::link::{self, CHANGED};
 use crate::look::{cell, guarded, ns, symbol};
+use crate::order::OrderController;
 use crate::sessions::SessionsController;
+use crate::thread::ThreadController;
 
 pub(crate) struct Ivars {
     /// The fixed demo workspaces instead of the Macs' snapshots.
     demo: bool,
     source: RefCell<Rc<dyn Source>>,
     groups: RefCell<Vec<(String, Vec<Workspace>)>>,
-    /// The `-open` path, until the snapshots holding it have arrived.
-    pending: RefCell<Option<String>>,
+    /// What needs the user, the first section while there is any.
+    attention: RefCell<Vec<Attention>>,
+    /// The snapshots have been read once, so a missing workspace or session is really missing.
+    loaded: Cell<bool>,
+    /// What to show once the snapshots holding it have arrived.
+    pending: RefCell<Option<Opening>>,
+}
+
+/// A screen to show once the snapshots are there.
+enum Opening {
+    /// The `-open` path, `<workspace>[/<session>]`.
+    Path(String),
+    /// What a tapped notification is about.
+    Notice(Notice),
 }
 
 define_class!(
@@ -46,6 +62,24 @@ define_class!(
         fn refresh(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.load());
         }
+
+        #[unsafe(method(reachChanged:))]
+        fn reach_changed(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(table) = self.tableView() {
+                    table.reloadData();
+                }
+            });
+        }
+
+        #[unsafe(method(openSettings:))]
+        fn open_settings(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if let Some(navigation) = self.navigationController() {
+                    navigation.pushViewController_animated(&crate::voice::settings_controller(self.mtm()), true);
+                }
+            });
+        }
     }
 
     unsafe impl UIScrollViewDelegate for WorkspacesController {}
@@ -53,17 +87,39 @@ define_class!(
     unsafe impl UITableViewDataSource for WorkspacesController {
         #[unsafe(method(numberOfSectionsInTableView:))]
         fn section_count(&self, _table: &UITableView) -> NSInteger {
-            guarded(0, || count(self.ivars().groups.borrow().len()))
+            guarded(0, || count(self.ivars().groups.borrow().len() + self.offset()))
         }
 
         #[unsafe(method(tableView:numberOfRowsInSection:))]
         fn row_count(&self, _table: &UITableView, section: NSInteger) -> NSInteger {
-            guarded(0, || count(self.group(section).map_or(0, |(_, w)| w.len())))
+            guarded(0, || {
+                if self.is_attention(section) {
+                    return count(self.ivars().attention.borrow().len());
+                }
+                count(self.group(section).map_or(0, |(_, w)| w.len()))
+            })
         }
 
         #[unsafe(method_id(tableView:titleForHeaderInSection:))]
         fn header(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
-            guarded(None, || self.group(section).map(|(mac, _)| ns(&mac)))
+            guarded(None, || {
+                if self.is_attention(section) {
+                    return Some(ns(t("Braucht dich")));
+                }
+                self.group(section).map(|(mac, _)| ns(&mac))
+            })
+        }
+
+        #[unsafe(method_id(tableView:titleForFooterInSection:))]
+        fn footer(&self, _table: &UITableView, section: NSInteger) -> Option<Retained<NSString>> {
+            guarded(None, || {
+                let (_, workspaces) = self.group(section)?;
+                let prefix = mac_prefix(&workspaces.first()?.id);
+                match crate::reach::reachable(self.mtm(), prefix) {
+                    Some((false, _)) => Some(ns(t("Der Mac antwortet nicht. Ist er wach und Dango geöffnet?"))),
+                    _ => None,
+                }
+            })
         }
 
         #[unsafe(method_id(tableView:cellForRowAtIndexPath:))]
@@ -78,7 +134,9 @@ define_class!(
         fn select(&self, table: &UITableView, path: &NSIndexPath) {
             guarded((), || {
                 table.deselectRowAtIndexPath_animated(path, true);
-                if let Some(workspace) = self.workspace(path) {
+                if let Some(item) = self.item(path) {
+                    self.reveal(&item.workspace, item.session.as_ref().map(|s| s.id.as_str()));
+                } else if let Some(workspace) = self.workspace(path) {
                     self.push(&workspace, None, true);
                 }
             });
@@ -101,13 +159,29 @@ impl WorkspacesController {
         let groups = macs(&source.workspaces());
         let this = Self::alloc(mtm).set_ivars(Ivars {
             demo,
+            attention: RefCell::new(attention(&*source)),
             source: RefCell::new(source),
             groups: RefCell::new(groups),
+            loaded: Cell::new(demo),
             pending: RefCell::new(None),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
         this.setTitle(Some(&ns(t("Arbeitsbereiche"))));
+        this.navigationItem()
+            .setRightBarButtonItem(Some(&crate::voice::button(mtm)));
+        // SAFETY: the controller answers `openSettings:` and owns the item through its navigation item.
+        let settings = unsafe {
+            UIBarButtonItem::initWithImage_style_target_action(
+                UIBarButtonItem::alloc(mtm),
+                UIImage::systemImageNamed(&ns("gearshape")).as_deref(),
+                UIBarButtonItemStyle::Plain,
+                Some(&this),
+                Some(sel!(openSettings:)),
+            )
+        };
+        settings.setAccessibilityLabel(Some(&ns(t("OpenAI-Schlüssel"))), mtm);
+        this.navigationItem().setLeftBarButtonItem(Some(&settings));
         if !demo {
             let control = UIRefreshControl::new(mtm);
             // SAFETY: the controller answers `refresh:` and outlives its own table's control.
@@ -121,6 +195,12 @@ impl WorkspacesController {
                     &this,
                     sel!(refresh:),
                     Some(&NSString::from_str(CHANGED)),
+                    None,
+                );
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
+                    sel!(reachChanged:),
+                    Some(&NSString::from_str(crate::reach::REACH)),
                     None,
                 );
             }
@@ -151,10 +231,16 @@ impl WorkspacesController {
             control.endRefreshing();
         }
         let Some(found) = found else {
+            let pending = self.ivars().pending.borrow_mut().take();
+            if let Some(Opening::Notice(notice)) = pending {
+                self.open_directly(&notice);
+            }
             return;
         };
         let source: Rc<dyn Source> = Rc::new(found);
+        self.ivars().loaded.set(true);
         *self.ivars().groups.borrow_mut() = macs(&source.workspaces());
+        *self.ivars().attention.borrow_mut() = attention(&*source);
         *self.ivars().source.borrow_mut() = Rc::clone(&source);
         if let Some(table) = self.tableView() {
             table.reloadData();
@@ -167,8 +253,10 @@ impl WorkspacesController {
             }
         }
         let pending = self.ivars().pending.borrow_mut().take();
-        if let Some(path) = pending {
-            self.open(&path);
+        match pending {
+            Some(Opening::Path(path)) => self.open(&path),
+            Some(Opening::Notice(notice)) => self.open_notice(notice),
+            None => {}
         }
     }
 
@@ -185,7 +273,9 @@ impl WorkspacesController {
             .cloned();
         match found {
             Some(workspace) => self.push(&workspace, session, false),
-            None if !self.ivars().demo => *self.ivars().pending.borrow_mut() = Some(path.to_owned()),
+            None if !self.ivars().loaded.get() => {
+                *self.ivars().pending.borrow_mut() = Some(Opening::Path(path.to_owned()));
+            }
             None => {}
         }
     }
@@ -195,19 +285,119 @@ impl WorkspacesController {
             return;
         };
         let source = Rc::clone(&self.ivars().source.borrow());
-        let next = SessionsController::new(self.mtm(), &*source, workspace);
+        let next = SessionsController::new(self.mtm(), &*source, workspace, self.ivars().demo);
         navigation.pushViewController_animated(&next, animated);
         if let Some(session) = session {
             next.open(session);
         }
     }
 
-    fn group(&self, section: NSInteger) -> Option<(String, Vec<Workspace>)> {
+    /// Shows what `notice` is about over this screen, once the snapshots are there to find its workspace.
+    pub(crate) fn open_notice(&self, notice: Notice) {
+        if !self.ivars().loaded.get() {
+            *self.ivars().pending.borrow_mut() = Some(Opening::Notice(notice));
+            return;
+        }
+        let source = Rc::clone(&self.ivars().source.borrow());
+        let workspaces = source.workspaces();
+        match &notice {
+            Notice::Waits(session) | Notice::Done(session) | Notice::Order(session) => {
+                if self.showing(session) {
+                    return;
+                }
+                let home = workspaces
+                    .iter()
+                    .find(|w| source.sessions(&w.id).iter().any(|s| s.id == *session));
+                match home {
+                    Some(workspace) => self.reveal(workspace, Some(session)),
+                    None => self.open_directly(&notice),
+                }
+            }
+            Notice::Ci(workspace) => {
+                if let Some(workspace) = workspaces.iter().find(|w| w.id == *workspace) {
+                    self.reveal(workspace, None);
+                }
+            }
+        }
+    }
+
+    /// Whether the screen in front already shows session `session`.
+    fn showing(&self, session: &str) -> bool {
+        let Some(top) = self.navigationController().and_then(|n| n.topViewController()) else {
+            return false;
+        };
+        top.downcast_ref::<ThreadController>()
+            .is_some_and(|t| t.session() == session)
+            || top
+                .downcast_ref::<OrderController>()
+                .is_some_and(|o| o.session() == session)
+    }
+
+    /// Shows the thread or order `notice` is about without its workspace, which the snapshots do not list.
+    fn open_directly(&self, notice: &Notice) {
+        let Some(navigation) = self.navigationController() else {
+            return;
+        };
+        let mtm = self.mtm();
+        let demo = self.ivars().demo;
+        let next: Retained<UIViewController> = match notice {
+            Notice::Waits(session) | Notice::Done(session) => {
+                ThreadController::new(mtm, session, "", None, demo).into_super()
+            }
+            Notice::Order(session) => OrderController::new(mtm, session, t("Auftrag"), demo)
+                .into_super()
+                .into_super(),
+            Notice::Ci(_) => return,
+        };
+        navigation.popToRootViewControllerAnimated(false);
+        navigation.pushViewController_animated(&next, true);
+    }
+
+    /// Shows workspace `workspace`'s sessions and, with `session`, that session over them, sliding in from here.
+    fn reveal(&self, workspace: &Workspace, session: Option<&str>) {
+        let Some(navigation) = self.navigationController() else {
+            return;
+        };
+        navigation.popToRootViewControllerAnimated(false);
+        let source = Rc::clone(&self.ivars().source.borrow());
+        let next = SessionsController::new(self.mtm(), &*source, workspace, self.ivars().demo);
+        let Some(session) = session else {
+            navigation.pushViewController_animated(&next, true);
+            return;
+        };
+        navigation.pushViewController_animated(&next, false);
+        next.open(session);
+        // The sessions screen pushes the session without animation; setting the whole stack again animates it in.
+        let stack = navigation.viewControllers();
+        if let Some(root) = stack.firstObject() {
+            navigation.setViewControllers_animated(&NSArray::from_retained_slice(&[root]), false);
+            navigation.setViewControllers_animated(&stack, true);
+        }
+    }
+
+    /// How many sections come before the Macs: the one of what needs the user, while there is any.
+    fn offset(&self) -> usize {
+        usize::from(!self.ivars().attention.borrow().is_empty())
+    }
+
+    fn is_attention(&self, section: NSInteger) -> bool {
+        section == 0 && self.offset() == 1
+    }
+
+    fn item(&self, path: &NSIndexPath) -> Option<Attention> {
+        if !self.is_attention(path.section()) {
+            return None;
+        }
         self.ivars()
-            .groups
+            .attention
             .borrow()
-            .get(usize::try_from(section).ok()?)
+            .get(usize::try_from(path.row()).ok()?)
             .cloned()
+    }
+
+    fn group(&self, section: NSInteger) -> Option<(String, Vec<Workspace>)> {
+        let index = usize::try_from(section).ok()?.checked_sub(self.offset())?;
+        self.ivars().groups.borrow().get(index).cloned()
     }
 
     fn workspace(&self, path: &NSIndexPath) -> Option<Workspace> {
@@ -218,6 +408,9 @@ impl WorkspacesController {
     }
 
     fn row(&self, table: &UITableView, path: &NSIndexPath, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
+        if let Some(item) = self.item(path) {
+            return crate::overview::row(table, &item, mtm);
+        }
         let content = UIListContentConfiguration::subtitleCellConfiguration(mtm);
         if let Some(workspace) = self.workspace(path) {
             content.setText(Some(&ns(&workspace.name)));

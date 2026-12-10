@@ -1,4 +1,15 @@
-## Agentkontoer
-- Kontobytte er nå et valg: Slå på «Bruk flere kontoer» i innstillingene under Agenter for å vise kontomenyen i verktøylinjen. Når det er slått av, kjører hver økt med agentens egen pålogging. En ny installasjon starter med det slått av; etter denne oppdateringen forblir det slått på som før.
-- Codex får også kontoer: Flere ChatGPT-abonnementer logger på i en terminal med `codex login` og deler innstillinger, skills og historikken med din egen Codex, og en API-nøkkel fra platform.openai.com blir i nøkkelringen på denne Macen, med en kopi i kontoens mappe, der Codex leser den. Menyen viser femtimers- og ukesgrensen for hvert abonnement, lest uten å åpne en samtale, og nye Codex-tråder og arbeidsordrer kjører med den valgte kontoen.
-- Menyen grupperer kontoene etter agent, hver merket med agentens gnist i dens farge, og gir nytt navn til en konto allerede fra den første, også din egen.
+## Innstillinger
+- Innstillingsvinduet er bygd opp som macOS sitt eget: sidene i et sidepanel med symbolene sine, sidens navn som vinduets tittel og hver side i seksjoner av avrundede bokser, med tittelen på en rad til venstre, bryteren eller kontrollen til høyre og forklaringen i grått under. Siden «Generelt» er gruppert i vinduer, skriftstørrelser, editor, nettleser og synkronisering.
+
+## Arbeidsområder og Git
+- Git har et eget symbol i aktivitetslinjen, to brancher som slås sammen, med antall endringer i hjørnet.
+- Listen over arbeidsområder er roligere: Hver rad viser navnet over mappen du valgte og det som venter, uten mappesymbol.
+
+## Agenter
+- Codex-tillatelsene blir hos deg: Med mindre noe annet er angitt, overlater Codex 0.175 tillatelsene for enkelte OpenAI-økter til sin egen kontrollør-agent, så Dango ber nå alltid om at de kommer til deg.
+- En Claude-tråd kan igjen fortsette under en annen konto med Claude Code 2.1.341, som ellers nekter å gjenoppta en økt en annen konto startet.
+- Kontomenyen viser sin første overskrift igjen, og kontoene klarer seg uten agentens gnist; overskriftene grupperer dem.
+
+## Rettet
+- Bytte av arbeidsområde kunne etterlate vinduet slik at det ikke lenger ble tegnet og avviste alle varsler, også bekreftelsen ved avslutning, når AppKit utløste en feil under omgrupperingen av fanene. Byttet fullføres nå alltid, og vinduet får fanene sine tilbake.
+- Alle avhengigheter er oppdatert til nyeste versjon.

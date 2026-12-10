@@ -89,11 +89,13 @@ pub(crate) const USAGE: &str = "usage: cargo xtask <task>
                                    stapled, into dist/; the version unchanged
   universal                        target/universal/ide with dictation for Apple Silicon and Intel; needs rustup
   acknowledgements                 target/Acknowledgements.txt, the license texts the distribution carries
-  companion [--screenshot] [--show] [--open <workspace>[/<session>]]
+  companion [--check] [--demo] [--device] [--screenshot] [--show] [--open <workspace>[/<session>]]
                                    build the iPhone companion app for the simulator into target/companion/, install
                                    and start it on a booted iPhone simulator (booting one if none is); --screenshot
                                    saves its screen to target/companion/screen.png, --show opens the Simulator window,
-                                   --open starts on a workspace's sessions or on one session
+                                   --open starts on a workspace's sessions or on one session; --check only builds
+                                   it, --demo shows sample data instead of iCloud's, --device installs and starts it on the first
+                                   paired iPhone
   claude-latest [--signed-in]      install the newest Claude CLI into target/claude-latest and check the contract the
                                    app relies on without a sign-in; --signed-in adds a short turn with haiku (R7)
   fuzz [<target>…|properties]      run the crates' fuzz targets (all if none) for FUZZ_SECONDS each, 60 by default, with

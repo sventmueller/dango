@@ -1,0 +1,264 @@
+//! "New AI Thread" in a workspace: the agent from an action sheet, then an optional first message, sent to the Mac as
+//! a command that opens the thread there; from the same sheet a new order of the Software Factory (E254) and a new
+//! terminal (E259).
+
+use std::ptr::NonNull;
+
+use block2::RcBlock;
+use ide_companion::{Action, Detail, TextTail, Workspace};
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::ProtocolObject;
+use objc2::{ClassType, MainThreadMarker, MainThreadOnly};
+use objc2_ui_kit::{
+    UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem, UITextField,
+};
+use splat_i18n::{t, tf};
+
+use crate::app::with_cloud;
+use crate::kit::later;
+use crate::link;
+use crate::look::ns;
+use crate::sessions::SessionsController;
+use crate::{remote, tap, writing};
+
+/// The agents offered when the workspace's Mac does not list its own yet.
+const AGENTS: [(&str, &str); 2] = [("claude", "Claude"), ("codex", "Codex")];
+
+/// Offers the agents of `workspace` for a new thread in a sheet from `item`; `demo` sends nothing.
+pub(crate) fn offer(from: &SessionsController, item: &UIBarButtonItem, workspace: &Workspace, demo: bool) {
+    let mtm = from.mtm();
+    let sheet = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+        Some(&ns(t("Neuer AI-Thread"))),
+        None,
+        UIAlertControllerStyle::ActionSheet,
+        mtm,
+    );
+    let agents: Vec<(String, String)> = if workspace.agents.is_empty() {
+        AGENTS
+            .iter()
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .collect()
+    } else {
+        workspace
+            .agents
+            .iter()
+            .map(|a| (a.id.clone(), a.name.clone()))
+            .collect()
+    };
+    for (id, name) in agents {
+        let weak = Weak::from(from);
+        let workspace = workspace.id.clone();
+        let title = name.clone();
+        let pick = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+            if let Some(from) = weak.load() {
+                ask_prompt(&from, &workspace, &id, &name, demo);
+            }
+        });
+        sheet.addAction(&UIAlertAction::actionWithTitle_style_handler(
+            Some(&ns(&title)),
+            UIAlertActionStyle::Default,
+            Some(&pick),
+            mtm,
+        ));
+    }
+    let weak = Weak::from(from);
+    let workspace_id = workspace.id.clone();
+    let order = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+        if let Some(from) = weak.load() {
+            ask_order(&from, &workspace_id, demo);
+        }
+    });
+    let new_order = UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Neuer Auftrag"))),
+        UIAlertActionStyle::Default,
+        Some(&order),
+        mtm,
+    );
+    new_order.setEnabled(workspace.trusted);
+    let weak = Weak::from(from);
+    let workspace_id = workspace.id.clone();
+    let terminal = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+        if let Some(from) = weak.load() {
+            ask_terminal(&from, &workspace_id, demo);
+        }
+    });
+    let new_terminal = UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Neues Terminal"))),
+        UIAlertActionStyle::Default,
+        Some(&terminal),
+        mtm,
+    );
+    new_terminal.setEnabled(workspace.trusted);
+    if !workspace.trusted {
+        sheet.setMessage(Some(&ns(t(
+            "Aufträge und Terminals gibt es nur in Ordnern, denen du auf dem Mac vertraust.",
+        ))));
+    }
+    sheet.addAction(&new_order);
+    sheet.addAction(&new_terminal);
+    sheet.addAction(&cancel(mtm));
+    if let Some(popover) = sheet.popoverPresentationController() {
+        popover.setSourceItem(Some(ProtocolObject::from_ref(item)));
+    }
+    from.presentViewController_animated_completion(&sheet, true, None);
+}
+
+fn cancel(mtm: MainThreadMarker) -> Retained<UIAlertAction> {
+    UIAlertAction::actionWithTitle_style_handler(Some(&ns(t("Abbrechen"))), UIAlertActionStyle::Cancel, None, mtm)
+}
+
+/// Asks for the first message to agent `name`, then sends the command and shows the thread as being opened.
+fn ask_prompt(from: &SessionsController, workspace: &str, agent: &str, name: &str, demo: bool) {
+    let mtm = from.mtm();
+    let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+        Some(&ns(t("Neuer AI-Thread"))),
+        Some(&ns(name)),
+        UIAlertControllerStyle::Alert,
+        mtm,
+    );
+    let hint = tf("Nachricht an {}", &[name]);
+    let agent = agent.to_owned();
+    let fallback = tf("Neuer Thread mit {}", &[name]);
+    let setup = RcBlock::new(move |field: NonNull<UITextField>| {
+        // SAFETY: UIKit passes the alert's new text field, valid for the call.
+        let field = unsafe { field.as_ref() };
+        field.setPlaceholder(Some(&ns(&hint)));
+    });
+    alert.addTextFieldWithConfigurationHandler(Some(&setup));
+    let weak_alert = Weak::from(&*alert);
+    let weak_from = Weak::from(from);
+    let workspace = workspace.to_owned();
+    let open = RcBlock::new(move |_: NonNull<UIAlertAction>| {
+        let prompt = weak_alert
+            .load()
+            .and_then(|a| a.textFields())
+            .and_then(|fields| fields.firstObject())
+            .and_then(|field| field.text())
+            .map(|text| text.to_string().trim().to_owned())
+            .filter(|text| !text.is_empty());
+        let action = Action::NewThread {
+            workspace: workspace.clone(),
+            agent: agent.clone(),
+            prompt,
+        };
+        let Some(from) = weak_from.load() else { return };
+        let title = match &action {
+            Action::NewThread {
+                prompt: Some(prompt), ..
+            } => prompt.lines().next().unwrap_or(prompt).to_owned(),
+            _ => fallback.clone(),
+        };
+        let row = from.opening(&title, &agent);
+        if !demo {
+            send(&from, action, row);
+        }
+    });
+    let confirm = UIAlertAction::actionWithTitle_style_handler(
+        Some(&ns(t("Öffnen"))),
+        UIAlertActionStyle::Default,
+        Some(&open),
+        mtm,
+    );
+    alert.addAction(&cancel(mtm));
+    alert.addAction(&confirm);
+    alert.setPreferredAction(Some(&confirm));
+    from.presentViewController_animated_completion(&alert, true, None);
+}
+
+fn send(from: &SessionsController, action: Action, row: String) {
+    let done = later(
+        from,
+        move |from: &SessionsController, stored: Result<String, String>| {
+            if let Err(why) = stored {
+                from.not_opened(&row);
+                let mtm = from.mtm();
+                let alert = UIAlertController::alertControllerWithTitle_message_preferredStyle(
+                    Some(&ns(t("Nicht gesendet"))),
+                    Some(&ns(&why)),
+                    UIAlertControllerStyle::Alert,
+                    mtm,
+                );
+                alert.addAction(&UIAlertAction::actionWithTitle_style_handler(
+                    Some(&ns(t("OK"))),
+                    UIAlertActionStyle::Default,
+                    None,
+                    mtm,
+                ));
+                from.presentViewController_animated_completion(&alert, true, None);
+            }
+        },
+    );
+    let here = crate::app::device(from.mtm());
+    with_cloud(from.mtm(), move |cloud| {
+        link::send(cloud, here, action, Vec::new(), done)
+    });
+}
+
+/// Asks for what a new order in `workspace` should do, its first line the title, and starts it on the Mac.
+fn ask_order(from: &SessionsController, workspace: &str, demo: bool) {
+    let workspace = workspace.to_owned();
+    let weak = Weak::from(from);
+    writing::present(
+        from.as_super().as_super(),
+        t("Neuer Auftrag"),
+        t("Was soll die Software Factory bauen? Die erste Zeile wird der Titel."),
+        t("Starten"),
+        move |text| {
+            let Some(from) = weak.load() else { return };
+            let action = Action::NewOrder {
+                workspace: workspace.clone(),
+                text,
+            };
+            let back = Weak::from(&*from);
+            remote::act(from.mtm(), action, demo, move |_, done| {
+                if let (Some(from), Err(why)) = (back.load(), done) {
+                    tap::alert(from.as_super().as_super(), t("Auftrag nicht gestartet"), &why);
+                }
+            });
+        },
+    );
+}
+
+/// Asks for a command for a new terminal in `workspace`, which may stay empty, opens the terminal on the Mac and then
+/// shows it (E259).
+fn ask_terminal(from: &SessionsController, workspace: &str, demo: bool) {
+    let weak = Weak::from(from);
+    let workspace = workspace.to_owned();
+    crate::screen::ask_line(
+        from.as_super().as_super(),
+        t("Neues Terminal"),
+        t("Öffnet sich auf dem Mac im Ordner des Projekts."),
+        t("Befehl (optional)"),
+        t("Öffnen"),
+        move |line| {
+            let Some(from) = weak.load() else { return };
+            let command = Some(line.trim().to_owned()).filter(|line| !line.is_empty());
+            let action = Action::NewTerminal {
+                workspace: workspace.clone(),
+                command,
+            };
+            let back = Weak::from(&*from);
+            remote::ask(from.mtm(), action, demo, move |mtm, answer| {
+                let Some(from) = back.load() else { return };
+                match answer {
+                    Ok(Detail::Text(TextTail {
+                        session: Some(session),
+                        title,
+                        ..
+                    })) => {
+                        let screen = crate::terminal::controller(mtm, &session, &title, demo);
+                        if let Some(navigation) = from.navigationController() {
+                            navigation.pushViewController_animated(&screen, true);
+                        }
+                    }
+                    Ok(_) => tap::alert(
+                        from.as_super().as_super(),
+                        t("Terminal nicht geöffnet"),
+                        t("Die Antwort des Macs ließ sich nicht lesen."),
+                    ),
+                    Err(why) => tap::alert(from.as_super().as_super(), t("Terminal nicht geöffnet"), &why),
+                }
+            });
+        },
+    );
+}

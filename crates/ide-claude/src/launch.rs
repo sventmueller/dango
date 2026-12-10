@@ -108,6 +108,8 @@ pub(crate) struct Bounds {
 /// The variable that makes the CLI load the `CLAUDE.md` files of the folders `--add-dir` names, such as an order's
 /// frozen configuration (E172).
 pub(crate) const ADDED_DIRECTORIES_CLAUDE_MD: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
+/// The variable that lets `--print` continue a session another account or API key started.
+const ACCOUNT_SWITCH: &str = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG";
 
 /// The variable the CLI reads to know who started it; it is left for the CLI to choose, so the app never passes
 /// itself off as another client such as the VS Code extension.
@@ -277,6 +279,7 @@ impl Launch {
                 name != ENTRYPOINT
                     && name != "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"
                     && name != ADDED_DIRECTORIES_CLAUDE_MD
+                    && name != ACCOUNT_SWITCH
             })
             .cloned()
             .collect();
@@ -285,6 +288,11 @@ impl Launch {
         }
         if self.bounds().is_some_and(|bounds| bounds.added_claude_md) {
             env.push((ADDED_DIRECTORIES_CLAUDE_MD.into(), "1".into()));
+        }
+        if self.resume.is_some() {
+            // Since 2.1.341 `--print` refuses to continue another account's session without it (E238); older releases
+            // ignore the variable, where the flag `--allow-account-switch` would stop them.
+            env.push((ACCOUNT_SWITCH.into(), "1".into()));
         }
         env
     }
@@ -488,6 +496,14 @@ pub(crate) mod tests {
             !args.iter().any(|a| a.starts_with("--setting-sources")),
             "a trusted workspace loads every source"
         );
+    }
+
+    #[test]
+    fn a_resumed_session_may_continue_under_another_account() {
+        let mut launch = launch();
+        assert!(launch.environment().iter().all(|(name, _)| name != ACCOUNT_SWITCH));
+        launch.resume = Some("s1".into());
+        assert!(launch.environment().contains(&(ACCOUNT_SWITCH.into(), "1".into())));
     }
 
     #[test]

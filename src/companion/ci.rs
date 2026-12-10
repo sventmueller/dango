@@ -1,0 +1,253 @@
+//! The CI of a workspace's branch for the iPhone: runs and jobs, a job's log, rerunning and handing a failure to an
+//! agent (E252). Only for a folder the user trusts, as the CI panel talks to the service only there.
+
+use ide_ci::{Client, Job, Run};
+use ide_companion::{CiJob, CiRun, CiView, Detail, TextTail};
+use ide_core::explain::Explained;
+use splat_i18n::t;
+
+use super::answer::{Answer, Off};
+use super::commands::{find_controller, no_workspace, not_trusted};
+use super::git::At;
+use crate::context::AppContext;
+use crate::window::workspaces::ci_status;
+
+/// How many runs of the branch the iPhone lists.
+const RUNS: usize = 10;
+/// How many lines of a job's log the iPhone gets.
+const LOG_LINES: usize = 400;
+/// How many lines of a failed job's log go to the agent, as the CI panel sends them.
+const EXCERPT_LINES: usize = 120;
+
+/// A workspace's CI as found on the main thread: the panel's client if it read one, and the repository.
+struct Ci {
+    client: Option<Client>,
+    remote: bool,
+    at: At,
+}
+
+impl Ci {
+    fn of(cx: &AppContext, prefix: &str, workspace: &str) -> Result<Ci, Explained> {
+        let controller = find_controller(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+        if !controller.is_trusted() {
+            return Err(Explained(not_trusted().to_owned()));
+        }
+        Ok(Ci {
+            client: crate::ci_panel::client_of(&controller),
+            remote: crate::window::remote_of(&controller).is_some(),
+            at: At::of(cx, prefix, workspace)?,
+        })
+    }
+
+    /// The client of the folder's service; blocks on the network.
+    fn client(&self) -> Result<Client, Explained> {
+        if let Some(client) = &self.client {
+            return Ok(client.clone());
+        }
+        if self.remote {
+            return Err(Explained(
+                t("Der Mac hat die CI dieses Arbeitsbereichs noch nicht gelesen. Öffne ihr Panel auf dem Mac.")
+                    .to_owned(),
+            ));
+        }
+        crate::ci_panel::client(self.at.root()).map_err(|e| Explained(crate::ci_panel::problem(&e)))
+    }
+
+    /// The branch and HEAD commit; blocks.
+    fn head(&self) -> Result<(Option<String>, String), Explained> {
+        let repo = self.at.repo()?;
+        let sha = repo.head().ok().flatten().map(|c| c.to_string());
+        let sha = sha.ok_or_else(|| Explained(t("Das Repository hat noch keinen Commit.").to_owned()))?;
+        Ok((repo.current_branch().ok().flatten(), sha))
+    }
+
+    /// The runs of the branch, newest first; blocks on the network.
+    fn runs(&self, client: &Client) -> Result<(Option<String>, Vec<Run>), Explained> {
+        let (branch, sha) = self.head()?;
+        let mut runs = client
+            .runs(branch.as_deref(), &sha)
+            .map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+        runs.sort_by(|a, b| b.created.cmp(&a.created).then(b.id.cmp(&a.id)));
+        runs.truncate(RUNS);
+        Ok((branch, runs))
+    }
+
+    /// Run `run` of the branch and its job `job`, when one is named; blocks on the network.
+    fn find(&self, client: &Client, run: u64, job: Option<u64>) -> Result<(Run, Option<Job>), Explained> {
+        let (_, runs) = self.runs(client)?;
+        let run = runs
+            .into_iter()
+            .find(|r| r.id == run)
+            .ok_or_else(|| Explained(gone()))?;
+        let Some(job) = job else {
+            return Ok((run, None));
+        };
+        let jobs = client.jobs(&run).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+        let job = jobs
+            .into_iter()
+            .find(|j| j.id == job)
+            .ok_or_else(|| Explained(gone()))?;
+        Ok((run, Some(job)))
+    }
+}
+
+fn gone() -> String {
+    t("Den CI-Lauf gibt es nicht mehr. Bitte neu laden.").to_owned()
+}
+
+/// The id the iPhone knows job `job` by, which names its run too.
+fn job_id(job: &Job) -> String {
+    format!("{}-{}", job.run, job.id)
+}
+
+/// The run and job a [`job_id`] names.
+fn parse_job(id: &str) -> Option<(u64, u64)> {
+    let (run, job) = id.split_once('-')?;
+    Some((run.parse().ok()?, job.parse().ok()?))
+}
+
+/// The run as the iPhone lists it.
+fn run_view(run: &Run, jobs: &[Job]) -> CiRun {
+    CiRun {
+        id: run.id.to_string(),
+        title: format!("{} #{}", run.name, run.number),
+        status: ci_status(run.state),
+        commit: run.sha.chars().take(8).collect(),
+        at: run.created.and_then(|s| u64::try_from(s).ok()).map(|s| s * 1000),
+        jobs: jobs
+            .iter()
+            .map(|job| CiJob {
+                id: job_id(job),
+                name: job.name.clone(),
+                status: ci_status(job.state),
+            })
+            .collect(),
+    }
+}
+
+pub(super) fn runs(cx: &AppContext, prefix: &str, workspace: &str, answer: Answer) {
+    let ci = match Ci::of(cx, prefix, workspace) {
+        Ok(ci) => ci,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    answer.detail_after(cx, Off::Thread("companion-ci"), move || {
+        let client = ci.client()?;
+        let (branch, runs) = ci.runs(&client)?;
+        let runs: Vec<CiRun> = runs
+            .iter()
+            .map(|run| run_view(run, &client.jobs(run).unwrap_or_default()))
+            .collect();
+        let reason = runs
+            .is_empty()
+            .then(|| t("Für diesen Branch gibt es keine CI-Läufe.").to_owned());
+        Ok(Detail::Ci(CiView {
+            branch: branch.unwrap_or_default(),
+            runs,
+            reason,
+        }))
+    });
+}
+
+pub(super) fn log(cx: &AppContext, prefix: &str, workspace: &str, job: &str, answer: Answer) {
+    let Some((run, job)) = parse_job(job) else {
+        return answer.refuse(cx, gone());
+    };
+    let ci = match Ci::of(cx, prefix, workspace) {
+        Ok(ci) => ci,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    answer.detail_after(cx, Off::Thread("companion-ci"), move || {
+        let client = ci.client()?;
+        let (_, job) = ci.find(&client, run, Some(job))?;
+        let job = job.ok_or_else(|| Explained(gone()))?;
+        let raw = client.log(&job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+        let all = ide_ci::log::lines(&raw);
+        let mut lines = ide_ci::log::excerpt(&all, LOG_LINES)
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        ide_core::redact::redact_lines(&mut lines);
+        let mut tail = TextTail::of(&job.name, lines, LOG_LINES);
+        tail.truncated |= all.len() > LOG_LINES;
+        Ok(Detail::Text(tail))
+    });
+}
+
+pub(super) fn rerun(cx: &AppContext, prefix: &str, workspace: &str, run: &str, answer: Answer) {
+    let Ok(run) = run.parse::<u64>() else {
+        return answer.refuse(cx, gone());
+    };
+    let ci = match Ci::of(cx, prefix, workspace) {
+        Ok(ci) => ci,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    let work = move || {
+        let client = ci.client()?;
+        let (run, _) = ci.find(&client, run, None)?;
+        client
+            .rerun_failed(&run)
+            .map_err(|e| Explained(crate::ci_panel::problem(&e)))
+    };
+    answer.after(cx, Off::Thread("companion-ci"), work, |cx, result, answer| {
+        answer.done(cx, result);
+    });
+}
+
+pub(super) fn fix(cx: &AppContext, prefix: &str, workspace: &str, job: &str, answer: Answer) {
+    let Some((run, job)) = parse_job(job) else {
+        return answer.refuse(cx, gone());
+    };
+    let ci = match Ci::of(cx, prefix, workspace) {
+        Ok(ci) => ci,
+        Err(why) => return answer.done(cx, Err(why)),
+    };
+    let work = move || {
+        let client = ci.client()?;
+        let (run, job) = ci.find(&client, run, Some(job))?;
+        let job = job.ok_or_else(|| Explained(gone()))?;
+        let raw = client.log(&job).map_err(|e| Explained(crate::ci_panel::problem(&e)))?;
+        let excerpt = ide_ci::log::excerpt(&ide_ci::log::lines(&raw), EXCERPT_LINES);
+        Ok((
+            job,
+            format!("{} #{}", run.name, run.number),
+            client.forge().to_string(),
+            excerpt,
+        ))
+    };
+    let (prefix, workspace) = (prefix.to_owned(), workspace.to_owned());
+    answer.after(cx, Off::Thread("companion-ci"), work, move |cx, read, answer| {
+        let result = read.and_then(|(job, run, place, excerpt)| {
+            let controller =
+                find_controller(cx, &prefix, &workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
+            let tab = crate::ci_panel::open_agent(&controller)
+                .ok_or_else(|| Explained(t("Der Mac konnte den Thread nicht öffnen.").to_owned()))?;
+            tab.set_draft(&ide_ui_ci::agent_draft(&job.name, &run, &place));
+            tab.attach_outside(ide_ui_agent::ci_log(&job.name, &run, excerpt));
+            Ok(())
+        });
+        answer.done(cx, result);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_id_names_its_run() {
+        let job = Job {
+            id: 42,
+            run: 7,
+            name: "test".into(),
+            stage: None,
+            state: ide_ci::State::Failed,
+            url: String::new(),
+            started: None,
+            finished: None,
+            steps: Vec::new(),
+        };
+        assert_eq!(parse_job(&job_id(&job)), Some((7, 42)));
+        assert_eq!(parse_job("7"), None);
+        assert_eq!(parse_job("a-1"), None);
+    }
+}

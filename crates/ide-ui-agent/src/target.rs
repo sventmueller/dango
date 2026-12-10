@@ -250,12 +250,18 @@ define_class!(
 
         #[unsafe(method(ideAgentPickModel:))]
         fn pick_model(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, |tab, index| tab.menus.pick_model(tab, index));
+            self.on_index(sender, |tab, index| {
+                tab.menus.pick_model(tab, index);
+                crate::host::host().thread_changed(tab);
+            });
         }
 
         #[unsafe(method(ideAgentPickEffort:))]
         fn pick_effort(&self, sender: Option<&AnyObject>) {
-            self.on_index(sender, |tab, index| tab.menus.pick_effort(tab, index));
+            self.on_index(sender, |tab, index| {
+                tab.menus.pick_effort(tab, index);
+                crate::host::host().thread_changed(tab);
+            });
         }
 
         #[unsafe(method(ideAgentModeMenu:))]

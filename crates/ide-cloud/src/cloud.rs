@@ -6,14 +6,14 @@ use objc2::AnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_cloud_kit::{
-    CKAccountStatus, CKContainer, CKDatabase, CKErrorDomain, CKModifyRecordsOperation, CKNotification,
-    CKNotificationInfo, CKOperation, CKOperationConfiguration, CKQuery, CKQueryCursor, CKQueryNotification,
-    CKQueryOperation, CKQuerySubscription, CKQuerySubscriptionOptions, CKRecord, CKRecordID, CKRecordSavePolicy,
-    CKRecordValue, CKSubscription,
+    CKAccountStatus, CKAsset, CKContainer, CKDatabase, CKErrorDomain, CKFetchRecordsOperation,
+    CKModifyRecordsOperation, CKNotification, CKNotificationInfo, CKOperation, CKOperationConfiguration, CKQuery,
+    CKQueryCursor, CKQueryNotification, CKQueryOperation, CKQuerySubscription, CKQuerySubscriptionOptions, CKRecord,
+    CKRecordID, CKRecordSavePolicy, CKRecordValue, CKSubscription,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NSQualityOfService, NSString};
+use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSPredicate, NSQualityOfService, NSString, NSURL};
 
-use crate::{Account, Fields, Once, UNKNOWN_ITEM, Value, describe};
+use crate::{Account, Fields, Once, PARTIAL_FAILURE, Record, UNKNOWN_ITEM, Value, copy_out, describe};
 
 /// The private database of one CloudKit container.
 #[derive(Debug)]
@@ -60,14 +60,29 @@ impl Cloud {
         fields: &[(&str, Value)],
         done: impl FnOnce(Result<(), String>) + Send + 'static,
     ) {
-        let id = record_id(name);
-        // SAFETY: type and id are valid; the record is freshly allocated.
-        let record =
-            unsafe { CKRecord::initWithRecordType_recordID(CKRecord::alloc(), &NSString::from_str(kind), &id) };
-        for (key, value) in fields {
-            set(&record, key, value);
-        }
-        let records = NSArray::from_retained_slice(&[record]);
+        self.save_all(&[(kind, name, fields)], done);
+    }
+
+    /// Saves each `(kind, name, fields)` of `records` as [`Cloud::save`] does, all in one request.
+    pub fn save_all(&self, records: &[Record<'_>], done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        let records: Vec<Retained<CKRecord>> = records
+            .iter()
+            .map(|(kind, name, fields)| {
+                // SAFETY: type and id are valid; the record is freshly allocated.
+                let record = unsafe {
+                    CKRecord::initWithRecordType_recordID(
+                        CKRecord::alloc(),
+                        &NSString::from_str(kind),
+                        &record_id(name),
+                    )
+                };
+                for (key, value) in *fields {
+                    set(&record, key, value);
+                }
+                record
+            })
+            .collect();
+        let records = NSArray::from_retained_slice(&records);
         // SAFETY: the array holds valid records; nothing is deleted.
         let operation = unsafe {
             CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
@@ -99,8 +114,40 @@ impl Cloud {
         unsafe { self.database.addOperation(&operation) };
     }
 
+    /// Deletes record `name` of the default zone; deleting one that does not exist succeeds.
+    pub fn delete(&self, name: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        let ids = NSArray::from_retained_slice(&[record_id(name)]);
+        // SAFETY: the array holds a valid id; nothing is saved.
+        let operation = unsafe {
+            CKModifyRecordsOperation::initWithRecordsToSave_recordIDsToDelete(
+                CKModifyRecordsOperation::alloc(),
+                None,
+                Some(&ids),
+            )
+        };
+        promptly(&operation);
+        let done = Once::new(done);
+        let block = RcBlock::new(
+            move |_: *mut NSArray<CKRecord>, _: *mut NSArray<CKRecordID>, error: *mut NSError| {
+                // SAFETY: CloudKit passes nil or an error that stays valid for the call.
+                let result = match unsafe { error.as_ref() } {
+                    Some(error) if is_missing(error) => Ok(()),
+                    Some(error) => Err(text_of(error)),
+                    None => Ok(()),
+                };
+                if let Some(done) = done.take() {
+                    done(result);
+                }
+            },
+        );
+        // SAFETY: the operation is not running yet; the block is copied and Send.
+        unsafe { operation.setModifyRecordsCompletionBlock(Some(&block)) };
+        // SAFETY: the operation is configured and added once.
+        unsafe { self.database.addOperation(&operation) };
+    }
+
     /// The fields `keys` of record `name`, all of them when `keys` is empty, or `None` when there is no such record.
-    /// Fields of other types than number and text are left out.
+    /// Fields of other types than number, text and asset are left out.
     pub fn fetch(&self, name: &str, keys: &[&str], done: impl FnOnce(Result<Option<Fields>, String>) + Send + 'static) {
         let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
         let done = Once::new(done);
@@ -124,6 +171,70 @@ impl Cloud {
         };
     }
 
+    /// The records of `names` that exist, by name, with their fields `keys` as [`Cloud::fetch`] reads them, in one
+    /// request; unlike a query it sees a record as soon as it is saved.
+    pub fn fetch_all(
+        &self,
+        names: &[String],
+        keys: &[&str],
+        done: impl FnOnce(Result<Vec<(String, Fields)>, String>) + Send + 'static,
+    ) {
+        let keys: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
+        let ids: Vec<Retained<CKRecordID>> = names.iter().map(|name| record_id(name)).collect();
+        // SAFETY: the array holds valid ids; the operation is freshly allocated.
+        let operation = unsafe {
+            CKFetchRecordsOperation::initWithRecordIDs(
+                CKFetchRecordsOperation::alloc(),
+                &NSArray::from_retained_slice(&ids),
+            )
+        };
+        if !keys.is_empty() {
+            let desired: Vec<Retained<NSString>> = keys.iter().map(|key| NSString::from_str(key)).collect();
+            // SAFETY: the operation is not running yet and the array holds field names.
+            unsafe { operation.setDesiredKeys(Some(&NSArray::from_retained_slice(&desired))) };
+        }
+        promptly(&operation);
+        let found = Arc::new(Mutex::new((Vec::new(), None::<String>)));
+        let collect = {
+            let found = Arc::clone(&found);
+            RcBlock::new(move |record: *mut CKRecord, id: *mut CKRecordID, error: *mut NSError| {
+                // SAFETY: CloudKit passes nil or objects that stay valid for the call.
+                let (record, id, error) = unsafe { (record.as_ref(), id.as_ref(), error.as_ref()) };
+                let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
+                match (record, id, error) {
+                    (_, _, Some(error)) if is_missing(error) => {}
+                    (_, _, Some(error)) => found.1 = Some(text_of(error)),
+                    (Some(record), Some(id), None) => {
+                        // SAFETY: the id is only read here.
+                        let name = unsafe { id.recordName() }.to_string();
+                        found.0.push((name, fields_of(record, &keys)));
+                    }
+                    _ => {}
+                }
+            })
+        };
+        let done = Once::new(done);
+        let finish = RcBlock::new(move |_: *mut NSDictionary<CKRecordID, CKRecord>, error: *mut NSError| {
+            let (records, failed) = std::mem::take(&mut *found.lock().unwrap_or_else(PoisonError::into_inner));
+            // SAFETY: CloudKit passes nil or an error that stays valid for the call.
+            let result = match (unsafe { error.as_ref() }, failed) {
+                (Some(error), _) if error.code() != PARTIAL_FAILURE => Err(text_of(error)),
+                (_, Some(failed)) => Err(failed),
+                _ => Ok(records),
+            };
+            if let Some(done) = done.take() {
+                done(result);
+            }
+        });
+        // SAFETY: the operation is not running yet; the blocks are copied and Send.
+        unsafe {
+            operation.setPerRecordCompletionBlock(Some(&collect));
+            operation.setFetchRecordsCompletionBlock(Some(&finish));
+        }
+        // SAFETY: the operation is configured and added once.
+        unsafe { self.database.addOperation(&operation) };
+    }
+
     /// Every record of type `kind` in the default zone by name, with their fields `keys` as [`Cloud::fetch`] reads them.
     /// The type's record names must be queryable in the container's schema.
     pub fn query(
@@ -143,6 +254,12 @@ impl Cloud {
         };
         // SAFETY: the query is valid and not shared.
         let operation = unsafe { CKQueryOperation::initWithQuery(CKQueryOperation::alloc(), &query) };
+        if !keys.is_empty() {
+            let desired: Vec<Retained<NSString>> = keys.iter().map(|key| NSString::from_str(key)).collect();
+            // Without desired keys CloudKit also downloads every asset of every record.
+            // SAFETY: the operation is not running yet and the array holds field names.
+            unsafe { operation.setDesiredKeys(Some(&NSArray::from_retained_slice(&desired))) };
+        }
         promptly(&operation);
         let found = Arc::new(Mutex::new(Vec::new()));
         let collect = {
@@ -180,17 +297,21 @@ impl Cloud {
         unsafe { self.database.addOperation(&operation) };
     }
 
-    /// Subscribes with id `id` to the creation and change of records of type `kind`: `silent` pushes wake the app in the
-    /// background, otherwise the push shows `alert`. Saving an existing id replaces that subscription.
+    /// Subscribes with id `id` to records of type `kind`; saving an existing id replaces that subscription.
     pub fn subscribe(
         &self,
         id: &str,
         kind: &str,
-        silent: bool,
-        alert: &str,
+        push: Push<'_>,
         done: impl FnOnce(Result<(), String>) + Send + 'static,
     ) {
         let predicate = NSPredicate::predicateWithValue(true);
+        let options = match push {
+            Push::Silent => {
+                CKQuerySubscriptionOptions::FiresOnRecordCreation | CKQuerySubscriptionOptions::FiresOnRecordUpdate
+            }
+            Push::Alert { .. } => CKQuerySubscriptionOptions::FiresOnRecordCreation,
+        };
         // SAFETY: type, predicate and id are valid; the subscription is freshly allocated.
         let subscription = unsafe {
             CKQuerySubscription::initWithRecordType_predicate_subscriptionID_options(
@@ -198,16 +319,39 @@ impl Cloud {
                 &NSString::from_str(kind),
                 &predicate,
                 &NSString::from_str(id),
-                CKQuerySubscriptionOptions::FiresOnRecordCreation | CKQuerySubscriptionOptions::FiresOnRecordUpdate,
+                options,
             )
         };
         // SAFETY: a fresh notification info that only this function touches.
         let info = unsafe { CKNotificationInfo::new() };
-        // SAFETY: as above, the info is not shared yet.
-        unsafe { info.setShouldSendContentAvailable(silent) };
-        if !silent {
+        match push {
             // SAFETY: as above, the info is not shared yet.
-            unsafe { info.setAlertBody(Some(&NSString::from_str(alert))) };
+            Push::Silent => unsafe { info.setShouldSendContentAvailable(true) },
+            Push::Alert {
+                title,
+                body,
+                category,
+                keys,
+            } => {
+                // A localization key the app does not translate serves as the format itself.
+                let format = NSString::from_str("%1$@");
+                // SAFETY: as above, the info is not shared yet.
+                unsafe {
+                    info.setTitleLocalizationKey(Some(&format));
+                    info.setTitleLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(title)])));
+                    info.setAlertLocalizationKey(Some(&format));
+                    info.setAlertLocalizationArgs(Some(&NSArray::from_retained_slice(&[NSString::from_str(body)])));
+                    info.setSoundName(Some(&NSString::from_str("default")));
+                    info.setShouldSendContentAvailable(true);
+                    if let Some(category) = category {
+                        info.setCategory(Some(&NSString::from_str(category)));
+                    }
+                    if !keys.is_empty() {
+                        let keys: Vec<Retained<NSString>> = keys.iter().map(|key| NSString::from_str(key)).collect();
+                        info.setDesiredKeys(Some(&NSArray::from_retained_slice(&keys)));
+                    }
+                }
+            }
         }
         // SAFETY: the subscription is not shared yet; it copies the info.
         unsafe { subscription.setNotificationInfo(Some(&info)) };
@@ -225,6 +369,52 @@ impl Cloud {
         // SAFETY: the subscription is valid; the block is Send.
         unsafe { self.database.saveSubscription_completionHandler(&subscription, &block) };
     }
+}
+
+/// How a subscription tells the device about a record.
+#[derive(Clone, Copy, Debug)]
+pub enum Push<'a> {
+    /// A background push on every creation and change.
+    Silent,
+    /// A visible notification on creation, its title and text taken from the record's string fields of these names.
+    Alert {
+        /// The field holding the title.
+        title: &'a str,
+        /// The field holding the text.
+        body: &'a str,
+        /// The notification category whose buttons it shows, registered by the app.
+        category: Option<&'a str>,
+        /// The record's fields the push carries, which [`fields_of_push`] reads.
+        keys: &'a [&'a str],
+    },
+}
+
+/// The text and number fields a query subscription's push carries, as its `keys` named them.
+pub fn fields_of_push(user_info: &NSDictionary<AnyObject, AnyObject>) -> Fields {
+    // SAFETY: a push's userInfo is the dictionary the method expects; it returns nil for others.
+    let Some(notification) = (unsafe { CKNotification::notificationFromRemoteNotificationDictionary(user_info) })
+    else {
+        return Vec::new();
+    };
+    let Ok(query) = notification.downcast::<CKQueryNotification>() else {
+        return Vec::new();
+    };
+    // SAFETY: the notification is owned here and not shared.
+    let Some(fields) = (unsafe { query.recordFields() }) else {
+        return Vec::new();
+    };
+    let (keys, values) = fields.to_vecs();
+    keys.into_iter()
+        .zip(values)
+        .filter_map(|(key, value)| {
+            let value = if let Some(text) = value.downcast_ref::<NSString>() {
+                Value::Text(text.to_string())
+            } else {
+                Value::Number(value.downcast_ref::<NSNumber>()?.as_f64())
+            };
+            Some((key.to_string(), value))
+        })
+        .collect()
 }
 
 /// The record name a CloudKit push's `userInfo` is about, `None` for pushes of other kinds than a query subscription's.
@@ -266,6 +456,13 @@ fn set(record: &CKRecord, key: &str, value: &Value) {
             // SAFETY: NSString is a record value and the record is not shared yet.
             unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*text)), &key) };
         }
+        Value::Asset(path) => {
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+            // SAFETY: the URL is a valid file URL; the asset is freshly allocated.
+            let asset = unsafe { CKAsset::initWithFileURL(CKAsset::alloc(), &url) };
+            // SAFETY: CKAsset is a record value and the record is not shared yet.
+            unsafe { record.setObject_forKey(Some(ProtocolObject::from_ref(&*asset)), &key) };
+        }
     }
 }
 
@@ -290,9 +487,19 @@ fn value_of(object: &ProtocolObject<dyn CKRecordValue>) -> Option<Value> {
     if let Some(text) = object.downcast_ref::<NSString>() {
         return Some(Value::Text(text.to_string()));
     }
-    object
-        .downcast_ref::<NSNumber>()
-        .map(|number| Value::Number(number.as_f64()))
+    if let Some(number) = object.downcast_ref::<NSNumber>() {
+        return Some(Value::Number(number.as_f64()));
+    }
+    let asset = object.downcast_ref::<CKAsset>()?;
+    // SAFETY: the asset is CloudKit's answer and only read here.
+    let cached = unsafe { asset.fileURL() }?.to_file_path()?;
+    match copy_out(&cached) {
+        Ok(copy) => Some(Value::Asset(copy)),
+        Err(why) => {
+            eprintln!("ide-cloud: asset {} not copied: {why}", cached.display());
+            None
+        }
+    }
 }
 
 fn is_missing(error: &NSError) -> bool {

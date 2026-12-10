@@ -13,13 +13,21 @@ workspace = true
 [dependencies]
 ide-companion = { path = "../ide-companion" }
 ide-workspace-hack.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
+base64.workspace = true
 block2.workspace = true
 dispatch2.workspace = true
 ide-cloud.workspace = true
 ide-product.workspace = true
 objc2.workspace = true
+objc2-avf-audio = "0.3.2"
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
 objc2-foundation.workspace = true
+objc2-photos-ui = { version = "0.3.2", default-features = false, features = ["std", "block2", "bitflags", "PHPicker"] }
+objc2-security = { workspace = true, features = ["SecItem"] }
 objc2-ui-kit = "0.3.2"
+objc2-user-notifications.workspace = true
 splat-i18n.workspace = true

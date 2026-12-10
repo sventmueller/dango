@@ -1,4 +1,15 @@
-## Účty agentov
-- Prepínanie účtov je teraz voliteľné: zapnite „Používať viac účtov“ v nastaveniach Agenti a ponuka účtov sa zobrazí na paneli s nástrojmi. Keď je voľba vypnutá, každá relácia beží s vlastným prihlásením agenta. Nová inštalácia začína s vypnutou voľbou; po tejto aktualizácii zostáva zapnutá ako doteraz.
-- Účty dostáva aj Codex: ďalšie predplatné ChatGPT sa prihlasujú v termináli príkazom `codex login` a zdieľajú nastavenia, skills a históriu s vaším vlastným Codexom, a kľúč API z platform.openai.com zostáva v kľúčenke tohto Macu, s kópiou v priečinku účtu, odkiaľ ho Codex číta. Ponuka zobrazuje päťhodinový a týždenný limit každého predplatného, zistené bez otvorenia konverzácie, a nové vlákna a zákazky Codexu bežia so zvoleným účtom.
-- Ponuka zoskupuje účty podľa agenta, každý označený iskrou agenta v jeho farbe, a umožňuje premenovať účet už od prvého, vrátane vášho vlastného.
+## Nastavenia
+- Okno nastavení je usporiadané ako v samotnom macOS: stránky v postrannom paneli s ich symbolmi, názov stránky ako názov okna a každá stránka v sekciách zo zaoblených rámčekov, vľavo názov riadka, vpravo jeho prepínač alebo ovládací prvok a pod ním sivou farbou vysvetlenie. Stránka „Všeobecné“ je rozdelená na okná, veľkosti písma, editor, prehliadač a synchronizáciu.
+
+## Pracovné priestory a Git
+- Git má na paneli aktivít vlastný symbol, dve vetvy, ktoré sa zlučujú, s počtom zmien v rohu.
+- Zoznam pracovných priestorov je pokojnejší: každý riadok ukazuje názov nad priečinkom, ktorý ste zvolili, a tým, čo na vás čaká, bez symbolu priečinka.
+
+## Agenti
+- Povolenia Codexu zostávajú u vás: Codex 0.175 odovzdáva povolenia niektorých relácií OpenAI vlastnému agentovi recenzentovi, ak sa mu nepovie inak, a preto Dango teraz vždy žiada, aby prichádzali k vám.
+- Vo vlákne Clauda možno s Claude Code 2.1.341 opäť pokračovať pod iným účtom; táto verzia inak odmieta obnoviť reláciu, ktorú začal iný účet.
+- Ponuka účtov opäť zobrazuje svoj prvý nadpis a účty sa zaobídu bez iskry agenta; zoskupujú ich nadpisy.
+
+## Opravené
+- Prepnutie pracovného priestoru mohlo zanechať okno v stave, keď sa prestalo vykresľovať a odmietalo každé upozornenie vrátane potvrdenia ukončenia, ak AppKit pri preskupovaní tabov vyvolal chybu. Prepnutie sa teraz vždy dokončí a okno opäť získa svoje taby.
+- Všetky závislosti sú aktualizované na najnovšiu verziu.

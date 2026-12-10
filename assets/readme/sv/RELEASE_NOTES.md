@@ -1,4 +1,15 @@
-## Agentkonton
-- Kontobyte är nu ett val: slå på ”Använd flera konton” i inställningarna under Agenter för att visa kontomenyn i verktygsfältet. Avslaget körs varje session med agentens egen inloggning. En ny installation börjar med det avslaget; efter den här uppdateringen förblir det påslaget som tidigare.
-- Codex får också konton: ytterligare ChatGPT-abonnemang loggar in i en terminal med `codex login` och delar inställningar, skills och historiken med din egen Codex, och en API-nyckel från platform.openai.com stannar i den här Macens nyckelring, med en kopia i kontots mapp, där Codex läser den. Menyn visar femtimmars- och veckogränsen för varje abonnemang, avlästa utan att någon konversation öppnas, och nya Codex-trådar och arbetsordrar körs med det valda kontot.
-- Menyn grupperar kontona efter agent, vart och ett märkt med agentens gnista i dess färg, och byter namn på ett konto redan från det första, även ditt eget.
+## Inställningar
+- Inställningsfönstret är uppbyggt som macOS eget: sidorna i ett sidofält med sina symboler, sidans namn som fönstrets titel och varje sida i avsnitt av rundade rutor, med radens titel till vänster, dess reglage eller kontroll till höger och dess förklaring i grått under. Sidan ”Allmänt” är grupperad i fönster, teckenstorlekar, redigerare, webbläsare och synkronisering.
+
+## Arbetsytor och Git
+- Git har en egen symbol i aktivitetsfältet, två grenar som slås ihop, med antalet ändringar i hörnet.
+- Listan över arbetsytor är lugnare: varje rad visar namnet ovanför mappen du valde och det som väntar, utan mappsymbol.
+
+## Agenter
+- Codex behörighetsfrågor stannar hos dig: om inget annat anges lämnar Codex 0.175 behörigheterna för vissa OpenAI-sessioner till sin egen granskaragent, så Dango ber nu alltid om att de ska komma till dig.
+- En Claude-tråd kan åter fortsätta under ett annat konto med Claude Code 2.1.341, som annars vägrar att återuppta en session som ett annat konto startade.
+- Kontomenyn visar sin första rubrik igen, och kontona klarar sig utan agentens gnista; rubrikerna grupperar dem.
+
+## Åtgärdat
+- Att byta arbetsyta kunde lämna fönstret så att det slutade ritas och avvisade alla varningar, även bekräftelsen vid avslut, när AppKit gav ett fel medan flikarna grupperades om. Bytet slutförs nu alltid och fönstret får tillbaka sina flikar.
+- Alla beroenden är uppdaterade till sin senaste version.

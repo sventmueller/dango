@@ -27,7 +27,7 @@ pub use load::{access, client, default_branch, remote_client};
 pub use log_tab::came_to_front;
 pub use login::CI_OAUTH_CLIENTS;
 pub use model::problem;
-pub use ops::{open_agent, open_url};
+pub use ops::{draft as agent_draft, open_agent, open_url};
 pub use work::run as on_lane;
 pub use work::{CI_HOSTS, use_secrets};
 

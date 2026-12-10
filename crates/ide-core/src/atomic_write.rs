@@ -90,6 +90,24 @@ pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Opti
     })
 }
 
+/// Writes `bytes` as a new file at `path` in a folder that exists, whole or not at all: an error of kind
+/// `AlreadyExists` when there is a file of that name, which stays as it is.
+pub fn create(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let name = path.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy());
+    let (temporary, mut file) = create_beside(dir, &name)?;
+    // A hard link fails when the name is taken, so a file that appeared meanwhile is never replaced.
+    let created = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::hard_link(&temporary, path));
+    let _ = fs::remove_file(&temporary);
+    created
+}
+
 /// Where [`read_json`] keeps a copy of the file at `path` it could not read.
 pub fn bad_copy(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
@@ -133,6 +151,17 @@ mod tests {
         fs::create_dir_all(path.join("blocker")).unwrap();
         assert!(write(&path, b"new").is_err());
         assert!(path.join("blocker").is_dir());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_new_file_is_created_once_and_never_replaced() {
+        let dir = scratch("atomic-create");
+        let path = dir.join("notes.md");
+        create(&path, b"first").unwrap();
+        let again = create(&path, b"second").unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"first");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
