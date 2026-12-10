@@ -18,7 +18,7 @@ pub(crate) const MINIMUM_IOS: &str = "18.0";
 
 /// Builds, bundles and starts the app on a booted iPhone simulator, booting one if none is; `--screenshot` saves the
 /// screen to `target/companion/screen.png`, `--show` opens the Simulator app's window and `--open <workspace>[/<session>]`
-/// starts on that workspace's sessions or that session; `--check` only builds, `--demo` shows fixed sample data instead of iCloud's and `--device` puts the app on the first paired iPhone instead.
+/// starts on that workspace's sessions or that session; `--check` only runs clippy for the simulator, `--demo` shows fixed sample data instead of iCloud's and `--device` puts the app on the first paired iPhone instead.
 /// What the app prints goes to `target/companion/app.log`.
 pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     let (open, args) = match args.iter().position(|a| a == "--open") {
@@ -41,10 +41,10 @@ pub(crate) fn companion(args: &[String]) -> Result<(), String> {
     if on_device {
         return device::install(demo);
     }
-    let program = build()?;
     if check {
-        return Ok(());
+        return lint();
     }
+    let program = build()?;
     let app = assemble(&program)?;
     // The simulator runs as a Mac process, whose signature may not carry iCloud entitlements without a profile.
     run(Command::new("codesign").args(["--force", "--sign", "-"]).arg(&app))?;
@@ -110,6 +110,31 @@ fn cargo() -> Result<Command, String> {
     cargo.env("CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS", section);
     cargo.env("IPHONEOS_DEPLOYMENT_TARGET", MINIMUM_IOS);
     Ok(cargo)
+}
+
+/// Clippy for the simulator, the only place it sees the app's code: on the Mac nearly all of it is compiled out, and
+/// Homebrew's Rust has no iOS standard library.
+fn lint() -> Result<(), String> {
+    let mut cargo = cargo()?;
+    // `cargo clippy` runs the clippy-driver first on the PATH, which may be Homebrew's beside rustup's rustc.
+    let toolchain = Path::new(cargo.get_program())
+        .parent()
+        .ok_or("rustup named no folder")?;
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(toolchain.to_path_buf()).chain(std::env::split_paths(&rest)))
+        .map_err(|e| e.to_string())?;
+    cargo.env("PATH", path);
+    cargo.args([
+        "clippy",
+        "--package",
+        PACKAGE,
+        "--target",
+        TARGET,
+        "--",
+        "-D",
+        "warnings",
+    ]);
+    run(&mut cargo)
 }
 
 fn build() -> Result<PathBuf, String> {
