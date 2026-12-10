@@ -4,11 +4,11 @@
 
 **Editorul nativ pentru macOS pentru lucrul cu agenți de programare.**
 
-Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într-o singură fereastră pentru fiecare dosar: un editor cu servere de limbaj și predicții în timp ce tastați, terminale, un browser, Git, CI, un depanator și conversații IA cu Claude, Codex, Antigravity, OpenCode sau un agent integrat în aplicație. Fiecare agent lucrează în aceeași cronologie, întreabă înainte să modifice fișiere sau să ruleze comenzi și lasă un punct de control înaintea fiecărui prompt, astfel încât să puteți examina și derula înapoi ce a făcut, mesaj cu mesaj. Nimic din ce configurează un dosar nu rulează înainte să aveți încredere în el, iar textul din afară ajunge la un agent marcat ca nesigur. Dictați în editor și în câmpul de mesaj; recunoașterea vocală poate rămâne pe Mac-ul dvs. Dango este scris în Rust pe controale AppKit reale, fără Electron, vorbește 35 de limbi și nu are telemetrie.
+Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într-o singură fereastră, în care fiecare proiect este un spațiu de lucru în bara laterală, pe acest Mac sau pe un server prin SSH: un editor cu servere de limbaj și predicții în timp ce tastați, terminale, un browser, Git, CI, un depanator și conversații IA cu Claude, Codex, Antigravity, OpenCode sau un agent integrat în aplicație. Software Factory transformă un obiectiv într-un ordin de lucru pe care agenții îl planifică, îl construiesc și îl verifică, în timp ce dvs. aprobați planul și acceptați rezultatul, iar aplicația pentru iPhone vă supraveghează agenții când nu sunteți la Mac. Fiecare agent lucrează în aceeași cronologie, întreabă înainte să modifice fișiere sau să ruleze comenzi și lasă un punct de control înaintea fiecărui prompt, astfel încât să puteți examina și derula înapoi ce a făcut, mesaj cu mesaj. Nimic din ce configurează un dosar nu rulează înainte să aveți încredere în el, iar textul din afară ajunge la un agent marcat ca nesigur. Dictați în editor și în câmpul de mesaj; recunoașterea vocală poate rămâne pe Mac-ul dvs. Dango este scris în Rust pe controale AppKit reale, fără Electron, vorbește 35 de limbi și nu are telemetrie.
 
 [![Descărcați Dango.dmg](https://img.shields.io/badge/Desc%C4%83rca%C8%9Bi_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Descărcați Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: semnat și notarizat de Apple, pentru macOS 14 sau o versiune ulterioară pe Apple Silicon și Intel. Linkul va fi disponibil de la prima publicare.
+**[Descărcați Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: semnat și notarizat de Apple, pentru macOS 14 sau o versiune ulterioară pe Apple Silicon și Intel.
 
 **Ați găsit o eroare?** [Deschideți un issue](https://github.com/sventmueller/dango/issues/new) și spuneți cu ce agent și în ce tip de proiect a apărut.
 
@@ -22,10 +22,16 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 - [Cerințe](#cerințe)
 - [Instalare](#instalare)
 - [Primii pași](#primii-pași)
+- [Spații de lucru](#spații-de-lucru)
+  - [Spații de lucru la distanță](#spații-de-lucru-la-distanță)
 - [Agenți IA](#agenți-ia)
   - [Cronologia](#cronologia)
   - [Permisiuni și moduri](#permisiuni-și-moduri)
   - [Puncte de control și worktree-uri](#puncte-de-control-și-worktree-uri)
+  - [Conturi](#conturi)
+- [Software Factory](#software-factory)
+- [Aplicația pentru iPhone](#aplicația-pentru-iphone)
+  - [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone)
 - [Editor](#editor)
 - [Servere de limbaj](#servere-de-limbaj)
 - [Teste](#teste)
@@ -52,10 +58,12 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 
 - **Toți agenții într-o singură cronologie.** Claude prin propria comandă `claude`, Codex, Antigravity și OpenCode prin Agent Client Protocol, alții din registrul ACP și un agent integrat în aplicație pentru Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama și LM Studio. Răspunsurile, apelurile de instrumente, cererile de permisiune, planurile, listele De făcut, subagenții și sarcinile din fundal arată la fel, indiferent ce agent rulează.
 - **Examinare și derulare înapoi.** Înaintea fiecărui prompt, Dango păstrează un punct de control. Ce a modificat un agent poate fi examinat și derulat înapoi pentru fiecare mesaj, iar o conversație poate lucra într-un worktree Git propriu și își poate preda munca prin comasare sau cherry-pick.
-- **O fereastră pentru fiecare dosar.** Fișierele, terminalele, paginile web, conversațiile IA, diferențele și previzualizările sunt file macOS ale acelei ferestre. Bara laterală conține Fișiere, Căutare, Agenți, Git, Teste, Depanare, CI și Containere.
-- **Un editor de cod adevărat.** Culori de sintaxă, mai multe puncte de inserare, pliere, `.editorconfig`, servere de limbaj pentru 17 limbaje cu completare, salt la definiție, referințe, redenumire, corecturi rapide și ierarhii, plus predicții în timp ce tastați de la GitHub Copilot sau de la un model local.
+- **Spații de lucru, locale și la distanță.** Fiecare proiect este un spațiu de lucru în bara laterală a ferestrei; un clic comută, iar celelalte continuă să ruleze. Un spațiu de lucru se poate afla și pe un server: Dango se conectează cu propriul dvs. `ssh`, rulează acolo terminalele, Git și agenții și păstrează pe Mac o copie doar pentru citire. Fișierele, terminalele, paginile web, conversațiile IA, diferențele și previzualizările sunt file macOS, iar o filă se împarte în zone. Bara laterală conține Spații de lucru, Fișiere, Căutare, Agenți, Software Factory, Git, Teste, Depanare, Containere și CI.
+- **Software Factory.** Un ordin de lucru este un obiectiv cu criterii pe care le puteți verifica. Agenți cu roluri fixe îl planifică, îl construiesc și îl evaluează într-un worktree propriu; dvs. aprobați planul și acceptați rezultatul, iar nimic nu este comasat fără dvs.
+- **Aplicația pentru iPhone.** Spațiile de lucru, conversațiile agenților, ordinele de lucru, Git, CI, terminalele și fișierele pe telefon, prin propriul dvs. iCloud: răspundeți la întrebarea unui agent, trimiteți un prompt, vedeți ce a modificat sau vorbiți cu aplicația în mașină. Nu este încă în App Store; consultați [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone).
+- **Un editor de cod adevărat.** Culori de sintaxă, mai multe puncte de inserare, pliere, `.editorconfig`, servere de limbaj pentru 21 de limbaje cu completare, salt la definiție, referințe, redenumire, corecturi rapide și ierarhii, plus predicții în timp ce tastați de la GitHub Copilot sau de la un model local.
 - **Depanator, Git și CI integrate.** Puncte de întrerupere și execuție pas cu pas pentru Rust, C, C++, Swift, Go, JavaScript, TypeScript și Python; pregătirea pentru commit a unor fragmente separate, ramuri, stash-uri, conflicte și un graf al commiturilor; rulări, joburi și jurnale din GitHub Actions și GitLab CI.
-- **Terminalul lui Tapa.** Blocuri de comenzi a căror ieșire o copiați, o salvați sau o predați unui agent, un câmp de introducere cu propuneri din istoricul dvs. și din proiect, căutare în tot istoricul, precum și notificări și progres de la programele care rulează în el.
+- **Terminalul lui Tapa.** Blocuri de comenzi a căror ieșire o copiați, o salvați sau o predați unui agent, un câmp de introducere cu propuneri din istoricul dvs. și din proiect, căutare în tot istoricul, imagini Kitty, Sixel și iTerm2, precum și notificări și progres de la programele care rulează în el.
 - **Atent cu dosarele dvs.** Un dosar în care nu aveți încredere nu pornește nimic: niciun proces Git, server de limbaj, hook sau agent. Comenzile Git distructive nu sunt niciodată permise definitiv, iar commiturile sunt verificate pentru secrete.
 - **Dictare.** Vorbiți în editor și în câmpul de mesaj, online prin OpenAI sau Groq ori local cu Whisper și Parakeet.
 - **Nativ până în măduva oaselor.** Ferestre, file, meniuri și bare de instrumente AppKit, TextKit 2 pentru editor, Metal pentru terminal, WebKit doar în fila browserului. Modul întunecat, Măriți contrastul și VoiceOver funcționează ca în orice aplicație Mac.
@@ -65,12 +73,14 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 
 - macOS 14 Sonoma sau o versiune ulterioară, pe Apple Silicon sau Intel. Dango este dezvoltat și testat pe macOS 27.
 - Pentru conversațiile IA, agentul pe care doriți să îl folosiți; consultați [Agenți IA](#agenți-ia).
-- Pentru serverele de limbaj și adaptoarele de depanare, pe care Dango le instalează la cerere: Go pentru gopls și `dlv`; Node.js pentru serverele TypeScript, Python, JSON, YAML, CSS, HTML și shell și pentru depanatorul JavaScript; Xcode Command Line Tools pentru clangd, sourcekit-lsp și `lldb-dap`. rust-analyzer este descărcat din versiunile sale de pe GitHub.
+- Pentru serverele de limbaj și adaptoarele de depanare, pe care Dango le instalează la cerere: Go pentru gopls și `dlv`; Node.js pentru serverele TypeScript, Python, PHP, JSON, YAML, CSS, HTML și shell și pentru depanatorul JavaScript; Xcode Command Line Tools pentru clangd, sourcekit-lsp și `lldb-dap`. rust-analyzer este descărcat din versiunile sale de pe GitHub.
 - Pentru predicțiile în timp ce tastați, un abonament GitHub Copilot (cel gratuit este suficient) sau un model fill-in-the-middle în Ollama sau LM Studio.
+- Pentru spațiile de lucru la distanță, acces `ssh` la un server Linux sau macOS cu `sha256sum` sau `shasum`, `find` și `mv`; acolo nu trebuie instalat nimic.
+- Pentru aplicația pentru iPhone, un iPhone cu iOS 18 sau o versiune ulterioară, conectat la același cont Apple ca Mac-ul, iar pentru comanda vocală, propria dvs. cheie OpenAI.
 
 ## Instalare
 
-**Din imaginea de disc.** Fiecare versiune este o imagine de disc, `Dango-<version>.dmg`, cu o aplicație universală pentru Apple Silicon și Intel, semnată cu un Developer ID și notarizată de Apple. Deschideți-o și trageți Dango în dosarul Aplicații. Un Cask Homebrew instalează aceeași imagine. Nicio versiune nu a fost publicată încă.
+**Din imaginea de disc.** Fiecare versiune este o imagine de disc, `Dango-<version>.dmg`, cu o aplicație universală pentru Apple Silicon și Intel, semnată cu un Developer ID și notarizată de Apple. Deschideți-o și trageți Dango în dosarul Aplicații. Homebrew instalează aceeași imagine cu `brew install --cask sventmueller/tap/dango`.
 
 **Actualizări.** Dango instalat din imaginea de disc se menține la zi cu [Sparkle](https://sparkle-project.org). La a doua pornire întreabă dacă poate căuta singur actualizări; până nu sunteți de acord, nu face nicio solicitare. **Dango › Căutați actualizări…** caută imediat. Actualizările sunt semnate cu cheia proprie a aplicației, pe care Sparkle o verifică înainte de a instala ceva. O versiune compilată de dvs. nu are actualizare automată.
 
@@ -81,13 +91,25 @@ Dango aduce codul, agenții care îl modifică și tot ce îi înconjoară într
 ## Primii pași
 
 1. **Deschideți un dosar** cu ⌘O sau `dango <folder>`. Prima dată, Dango vă întreabă dacă aveți încredere în el (consultați [Încredere](#încredere)).
-2. **Bara laterală** comută între Fișiere (⌘1), Căutare (⌘2), Agenți (⌘3), Git (⌘4), Teste (⌘5), Depanare (⌘6), CI (⌘7) și Containere (⌘8); un clic dreapta le ascunde pe cele pe care nu le folosiți, iar ⌃⌘S pliază bara laterală.
-3. **Fiecare document este o filă** a ferestrei dosarului, filele proprii ale macOS. „+” de la capătul barei de file și ⌘T oferă un fișier nou, un terminal, browserul și fiecare agent instalat, și într-un worktree Git propriu; dacă țineți apăsat „+”, apare același lucru sub formă de meniu.
+2. **Bara laterală** comută între Spații de lucru, Fișiere (⌘1), Căutare (⌘2), Agenți (⌘3), Software Factory (⌘9), Git (⌘4), Teste (⌘5), Depanare (⌘6), Containere (⌘8) și CI (⌘7); un clic dreapta le ascunde pe cele pe care nu le folosiți, iar ⌃⌘S pliază bara laterală.
+3. **Fiecare document este o filă** a ferestrei, filele proprii ale macOS. „+” de la capătul barei de file și ⌘T oferă un fișier nou, un terminal, browserul și fiecare agent instalat, și într-un worktree Git propriu; dacă țineți apăsat „+”, apare același lucru sub formă de meniu. **Vizualizare › Zone** împarte o filă la dreapta (⌃⌘T) sau în jos (⌃⌥⌘T).
 4. **Deschidere rapidă** cu ⌘P găsește fișiere, iar cu `#` simbolurile proiectului; ⇧⌘F caută și înlocuiește în proiect.
 5. **Vorbiți cu un agent** într-o filă IA. ⌘Esc mută focalizarea tastaturii în câmpul său de mesaj și înapoi.
-6. **Configurări** cu ⌘, conține filele General, Terminal, CI, Agenți, Software Factory, Agent propriu, Server de limbaj, Dictare și Predicție.
+6. **Configurări** cu ⌘, conține paginile General, Terminal, CI, Agenți, Software Factory, Agent propriu, Server de limbaj, Dictare și Predicție.
 
-Bara de instrumente conține înapoi și înainte prin locurile pe care le-ați editat (⌃- și ⌃⇧-), ramura, Deschidere rapidă și prezentarea Activitate, care listează tot ce rulează. **Deschideți alături** din meniul contextual al unui fișier afișează un al doilea document lângă primul. După o repornire sau o blocare, fiecare fereastră revine cu filele sale, iar editoarele cu text nesalvat revin cu acel text. Imaginile, sunetul, videoclipurile, fonturile și documentele Office se deschid într-o filă prin Quick Look, fișierele PDF prin PDFKit.
+Bara de instrumente conține înapoi și înainte prin locurile pe care le-ați editat (⌃- și ⌃⇧-), ramura, butoane pentru un terminal nou, o conversație IA și o filă de browser, Împărțiți la dreapta și Împărțiți în jos, câmpul de introducere al terminalului, Deschidere rapidă și prezentarea Activitate, care listează tot ce rulează. Prima filă a unui spațiu de lucru este pagina sa de start, cu ramura, modificările și starea CI a proiectului și sesiunile recente de continuat. **Deschideți alături** din meniul contextual al unui fișier afișează un al doilea document lângă primul. După o repornire sau o blocare, fiecare fereastră revine cu filele sale, iar editoarele cu text nesalvat revin cu acel text. Imaginile, sunetul, videoclipurile, fonturile și documentele Office se deschid într-o filă prin Quick Look, fișierele PDF prin PDFKit.
+
+## Spații de lucru
+
+Panoul Spații de lucru din partea de sus a barei laterale listează proiectele unei ferestre. Un clic comută la unul dintre ele, în timp ce celelalte continuă să ruleze, iar un punct indică un spațiu de lucru ai cărui agenți lucrează sau vă așteaptă. Trageți rândurile pentru a le reordona; meniul contextual redenumește, afișează, copiază calea sau elimină un spațiu de lucru, iar „+” oferă dosarele recente și **Computer la distanță…**. Un dosar pe care îl deschideți se alătură ferestrei din față, **Fereastră › Spațiu de lucru nou…** adaugă unul, iar ⌃⌘] și ⌃⌘[ comută la următorul și la precedentul. Ferestrele revin la lansare cu spațiile lor de lucru. **Configurări › General › Spații de lucru în bara laterală** dezactivează acest lucru, iar fiecare dosar primește din nou o fereastră proprie.
+
+### Spații de lucru la distanță
+
+**Computer la distanță…** din panoul Spații de lucru sau **Fișier › Deschideți un dosar pe un computer la distanță…** deschide un dosar pe un server prin SSH. Dango folosește `ssh` al sistemului cu configurația și cheile dvs. și nu instalează nimic pe server. Rândul arată contul, dosarul și dacă conexiunea este activă; meniul său contextual reconectează, deconectează sau editează conexiunea, iar spațiul de lucru se reconectează după o repornire.
+
+- **Pe server:** terminale, agenți, salvarea, crearea, redenumirea și ștergerea fișierelor, și Git cu stare, pregătire pentru commit, commituri, stash-uri și push. Depanatorul rulează acolo pentru Go, Node.js, Python și Rust (Rust necesită LLDB pe server).
+- **Pe Mac:** o copie doar pentru citire a dosarului, pe care o citesc lista de fișiere, căutarea, Deschidere rapidă, previzualizarea și serverele de limbaj. Doar oglindirea lui Dango scrie în ea.
+- **După ce cereți:** testele, Prettier, Docker, porturile redirecționate, CI, punctele de control și agenții pornesc pe server doar după **Rulați pe server…**, deoarece rulează acolo codul proiectului.
 
 ## Agenți IA
 
@@ -114,13 +136,51 @@ Conversațiile noi încep în modul „Manual”: agentul întreabă înainte s�
 
 Înaintea fiecărui prompt, Dango păstrează un punct de control, ca commit sub `refs/ide-checkpoints/` în depozitul proiectului, sau într-un dosar propriu pentru un proiect fără Git; un push sau fetch obișnuit nu le ia niciodată cu el. Ce a modificat un agent poate fi examinat și derulat înapoi pentru fiecare mesaj. O conversație poate lucra într-un worktree Git propriu: panoul Git arată ce a modificat și preia munca prin comasare sau cherry-pick.
 
+### Conturi
+
+**Configurări › Agenți › Folosiți mai multe conturi** adaugă un meniu de conturi în bara de instrumente. Acesta comută între propria dvs. autentificare `claude` sau `codex`, abonamente suplimentare, fiecare autentificat cu `claude auth login` sau `codex login` într-un dosar de configurare propriu, și chei API, care rămân în portchei. Meniul arată limitele de cinci ore și săptămânale ale fiecărui abonament, simbolul din bara de instrumente le arată pe cele ale contului activ sub formă de indicator, iar sesiunile și ordinele de lucru noi folosesc contul pe care l-ați ales.
+
+## Software Factory
+
+Software Factory (⌘9) execută ordine de lucru: un obiectiv cu criterii pe care le puteți verifica, scris de mână sau preluat dintr-un issue cu **Preluați ca ordin de lucru** din panoul CI. **Fișier › Ordin de lucru nou…** deschide o ciornă care acceptă fișiere, imagini și text, verificate mai întâi pentru secrete. Cu planificare, un planificator scrie specificația, vă poate pune întrebări sau poate împărți obiectivul în două până la opt ordine secundare, iar dvs. o aprobați; direct, constructorul începe imediat. Agenți cu roluri fixe, planificator, constructor, evaluator și asistent, lucrează într-un worktree Git propriu, iar controalele proiectului și evaluatorul rulează înainte să vedeți rezultatul.
+
+Fila ordinului de lucru arată ce rulează acum, diferențele cu acceptare și respingere pentru fiecare fragment și raportul de verificare. Dvs. acceptați rezultatul și abia atunci este comasat; la cerere, fabrica face push ramurii, deschide un pull request sau merge request și comentează la issue, după ce gitleaks nu a găsit niciun secret. Primul ordin de lucru dintr-un proiect configurează fabrica printr-o rulare de probă, iar doar una reușită scrie `.dango/factory.toml`. **Configurări › Software Factory** stabilește bugetul pentru fiecare ordin de lucru, câte rulează simultan și dacă cele întrerupte se reiau după o repornire.
+
+## Aplicația pentru iPhone
+
+Aplicația pentru iPhone afișează spațiile de lucru ale tuturor Mac-urilor dvs. cu terminalele, conversațiile agenților și ordinele de lucru ale acestora și începe cu ce are nevoie de dvs.: întrebări de la agenți, ordine de lucru care așteaptă la o etapă de aprobare, pipeline-uri eșuate și terminale. De pe telefon puteți:
+
+- **urmări o conversație a unui agent,** trimite un prompt, răspunde la întrebările și cererile sale de permisiune, o opri sau porni una nouă și vedea ce a modificat la fiecare punct de control, cu diferențele și o derulare înapoi;
+- **răspunde dintr-o notificare:** când un agent așteaptă o permisiune, notificarea conține Permiteți și Refuzați;
+- **consulta Git și CI,** face commit și push într-un dosar de încredere, rula din nou joburile eșuate sau cere unui agent să le repare;
+- **citi ultimele rânduri ale unui terminal,** opri comanda care rulează, tasta o comandă când shellul așteaptă și deschide un terminal nou;
+- **urmări și aproba ordinele de lucru** din Software Factory;
+- **răsfoi fișierele,** citi și edita fișiere text de până la 256 KB, crea fișiere noi și previzualiza imagini, PDF-uri, sunet, video și documente de până la 20 MB;
+- **vorbi cu aplicația** prin Realtime API de la OpenAI cu propria dvs. cheie, de exemplu în mașină prin Bluetooth, și dicta în câmpul de mesaj al unei conversații. Un minut de conversație costă aproximativ 2–5 cenți. Commiturile, push-urile, derulările înapoi și acceptarea unui ordin de lucru nu sunt disponibile prin voce, iar o permisiune se acordă doar după ce aplicația a citit-o cu voce tare și ați spus da.
+
+Dango nu are un server propriu: Mac-ul și telefonul își schimbă starea și comenzile prin baza de date iCloud privată a contului dvs. Apple. Activați **Configurări › General › iPhone › Conectați la aplicația pentru iPhone** pe fiecare Mac pe care doriți să-l vedeți; cât timp este dezactivat, acel Mac nu scrie nimic în iCloud. Agenții continuă să ruleze pe Mac, deci acesta trebuie să fie treaz: o comandă pentru un Mac care doarme așteaptă până la zece minute, iar aplicația vă spune când un Mac nu răspunde. Fișierele din afara proiectului și secretele precum `.env` nu ajung niciodată pe telefon.
+
+### Instalarea aplicației pe iPhone
+
+Aplicația nu este încă în App Store. Până atunci, ajunge pe un iPhone doar compilată din codul sursă, semnată de echipa de dezvoltatori Apple care deține containerul iCloud al lui Dango, astfel încât să poată comunica cu Dango publicat:
+
+1. Pregătiți Mac-ul ca în [Compilare din codul sursă](#compilare-din-codul-sursă), cu Xcode instalat și rustup, care adaugă țintele iOS indicate de `rust-toolchain.toml`.
+2. Certificatul Apple Development al echipei trebuie să fie singura identitate „Apple Development” din portcheiul de autentificare.
+3. iPhone-ul trebuie să fie înregistrat în profilul de dezvoltare al echipei, `assets/provisioning/companion-development.mobileprovision`; înregistrarea unui telefon înseamnă un profil nou în depozit.
+4. Pe iPhone, activați **Configurări › Confidențialitate și securitate › Mod dezvoltator**, conectați-l o dată la Mac prin cablu și aveți încredere în Mac.
+5. Rulați `cargo xtask companion --device`. Comanda compilează aplicația, o semnează, o instalează pe primul iPhone asociat și o pornește.
+6. În Dango pe Mac, activați **Conectați la aplicația pentru iPhone**; pentru comanda vocală, introduceți cheia OpenAI în configurările aplicației, unde rămâne în portcheiul telefonului.
+
+Fără certificatul echipei, aplicația rulează totuși în Simulatorul iPhone: `cargo xtask companion --demo --show` o pornește cu date de exemplu.
+
 ## Editor
 
 - **Culori de sintaxă, numere de linie și marcaje de modificare** față de ultimul commit, căutare și înlocuire, Deschidere rapidă (⌘P) și căutare în proiect (⇧⌘F).
 - **Indentarea** urmează fișierul și `.editorconfig`: taburi sau spații, indentare automată, perechi de paranteze.
-- **Mai multe puncte de inserare:** ⌥-clic, ⌥-tragere pentru o coloană, ⌃⇧↑ și ⌃⇧↓, ⌘D pentru următoarea apariție.
-- **Pliere** (⌥⌘← și ⌥⌘→, cu ⇧ pentru tot), activarea sau dezactivarea comentariului (⌘/), salt la linie (⌃G), spații vizibile și încadrarea liniilor (⌥Z).
-- **Fișierele își păstrează codificarea**, marcajul de ordine a octeților și terminațiile de linie. Un fișier modificat pe disc este reîncărcat dacă editorul nu are text nesalvat; altfel, o bară oferă diferențele și o comasare.
+- **Mai multe puncte de inserare:** ⌥-clic, ⌥-tragere pentru o coloană, ⌃⇧↑ și ⌃⇧↓, ⌘D pentru următoarea apariție. **Extindeți selecția** (⌃⇧⌘→) și **Restrângeți selecția** (⌃⇧⌘←) măresc și micșorează selecția de-a lungul structurii codului.
+- **Paleta de comenzi** (⇧⌘P) găsește după nume orice comandă din meniuri.
+- **Pliere** (⌥⌘← și ⌥⌘→, cu ⇧ pentru tot), activarea sau dezactivarea comentariului (⌘/), salt la linie (⌃G), spații vizibile și încadrarea liniilor (⌥Z). Pentru Rust, Go, TypeScript, JavaScript, Python și JSON, plierea, schița, calea de navigare și Sticky Scroll funcționează fără server de limbaj.
+- **Fișierele își păstrează codificarea**, marcajul de ordine a octeților și terminațiile de linie. Un fișier modificat pe disc este reîncărcat dacă editorul nu are text nesalvat; altfel, o bară oferă diferențele și o comasare. Un fișier de 20 MB sau mai mare, ori cu o linie de peste 10.000 de caractere, se deschide doar pentru citire, cu o notificare.
 - **Predicții în timp ce tastați.** În timp ce tastați apare o sugestie cu gri, iar Tab o acceptă. Provine de la GitHub Copilot sau de la un model local din Ollama sau LM Studio, după alegerea din **Configurări › Predicție**; un model local vă păstrează codul pe acest Mac.
 - **Minihartă și Derulare fixată** (meniul Editor): o imagine îngustă a întregului fișier lângă text și liniile de antet ale blocurilor în care se află linia de sus, fixate deasupra ei.
 - **Diagnostice la sfârșitul rândului** (meniul Vizualizare): cel mai grav mesaj al fiecărei linii după o secundă de repaus, cu un simbol pentru gravitatea sa.
@@ -131,7 +191,7 @@ Conversațiile noi încep în modul „Manual”: agentul întreabă înainte s�
 
 ## Servere de limbaj
 
-Go, Rust, TypeScript și JavaScript, Python, C, C++ și Objective-C, Swift, scripturi shell, JSON, YAML, CSS, HTML, TOML, Markdown și Lua, plus servere proprii din **Configurări › Server de limbaj**. Dango instalează un server la cerere, în propriul dosar de instrumente, și folosește `tsc`-ul unui proiect TypeScript atunci când poate servi drept server de limbaj.
+Go, Rust, TypeScript și JavaScript, Python, C, C++ și Objective-C, Swift, PHP, Ruby, C#, Java, scripturi shell, JSON, YAML, CSS, HTML, TOML, Markdown și Lua, plus servere proprii din **Configurări › Server de limbaj**. Dango instalează un server la cerere, în propriul dosar de instrumente, și folosește `tsc`-ul unui proiect TypeScript atunci când poate servi drept server de limbaj.
 
 Ce oferă: diagnosticări (⌘' și ⇧⌘' trec de la una la alta), informații la trecerea cursorului (⌃⌘I), completare (⌥Esc), ajutor pentru semnături, salt la definiție (⌃⌘J), la definiția tipului și la implementare, referințe (⌃⇧⌘F), ierarhii de apeluri și de tipuri (⌃⇧⌘H), redenumire (⌃⌘E), formatare (⌥⇧F), culori semantice, pliere și schița (⇧⌘O); tipuri și nume de parametri în interiorul liniei; corecturi rapide și refactorizări în spatele unui bec (⌥⌘A); simbolurile proiectului cu ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminalele se deschid ca file (**Fișier › Terminal nou**, ⌃\`) cu shellul 
 - **Găsiți** (⌘F, ⌘G și ⇧⌘G cât timp un terminal este focalizat) caută în tot istoricul, cu expresii regulate, cu respectarea majusculelor și pe cuvinte întregi, și numără rezultatele; bara de derulare marchează rezultatele, prompturile și comenzile eșuate.
 - **Selectare și copiere.** Un dublu clic selectează în întregime un URL, o cale, un hash sau o adresă IP, iar tragerea cu ⌥ selectează un dreptunghi. **Selectare cu tastatura** (⇧⌘C) mută o selecție cu tastele Vim, **Copiați cu formatare** (⇧⌥⌘C) păstrează culorile și stilurile. Un program poate copia prin OSC 52 doar cât timp terminalul său are focalizarea tastaturii, iar terminalul vă anunță; niciun program nu citește clipboardul.
 - **Lipire.** Textul care ar rula o comandă la ruptura de rând sau care conține caractere de control apare întâi într-o casetă de dialog, cu excepția cazului în care programul îl citește ca lipire între paranteze (bracketed paste). Lipirea unei imagini o predă unui agent de programare care rulează în terminal și o citește singur din clipboard, ori lipește calea unei copii salvate printre cache-uri; prin `ssh`, terminalul spune de ce nu o face. Fișierele trase pe un terminal, inclusiv imaginile, ajung ca căi între ghilimele; o imagine trasă din altă parte, de exemplu dintr-o pagină web, urmează drumul uneia lipite.
+- **Imagini.** Programele pot afișa imagini cu protocolul grafic Kitty, inclusiv animații, Sixel și imaginile inline iTerm2.
 - **Linkuri.** ⌘-clic deschide o adresă web în fila browserului, un link `mailto:` în Mail și un nume de fișier, inclusiv cu rândul și coloana, în editorul lui Dango; linkurile sunt găsite chiar și fără OSC 8. Linkurile de alte tipuri nu se deschid.
 - **Servere de dezvoltare.** Când un program din terminal pornește un server de dezvoltare, o bară deasupra terminalului îi afișează adresa, iar **Deschideți într-o filă de browser** îl deschide acolo.
 - **Notificări și progres.** Clopoțelul și o notificare cerută de un program (OSC 9 și OSC 777) pun punctul roșu pe fila terminalului cât timp nu îl vedeți; cât timp altă aplicație este în prim-plan, notificarea ajunge și la macOS, iar un clic pe ea readuce terminalul. Progresul raportat de un program (OSC 9;4) apare ca un inel pe fila sa și ca o bară pe pictograma din Dock.
@@ -256,12 +317,15 @@ Dango urmează ordinea limbilor din **Configurări sistem › General › Limbă
 | Deschidere dosar, fereastră nouă, închidere fereastră | ⌘O, ⇧⌘N, ⇧⌘W |
 | Fișier nou, salvare, salvare ca | ⌘N, ⌘S, ⇧⌘S |
 | Filă nouă, închidere filă, fila următoare și anterioară | ⌘T, ⌘W, ⇧⌘] și ⇧⌘[ |
-| Deschidere rapidă, căutare în proiect | ⌘P, ⇧⌘F |
-| Fișiere, Căutare, Agenți, Git, Teste, Depanare, CI, Containere | ⌘1 până la ⌘8 |
+| Deschidere rapidă, paleta de comenzi, căutare în proiect | ⌘P, ⇧⌘P, ⇧⌘F |
+| Fișiere, Căutare, Agenți, Git, Teste, Depanare, CI, Containere, Software Factory | ⌘1 până la ⌘9 |
+| Spațiul de lucru următor și precedent | ⌃⌘] și ⌃⌘[ |
+| Împărțire la dreapta, împărțire în jos, maximizare zonă, închidere zonă | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Afișarea sau ascunderea barei laterale, panoul următor | ⌃⌘S, ⌥⌘\` |
 | Înapoi și înainte prin locurile editate | ⌃- și ⌃⇧- |
 | Activare/dezactivare comentariu, salt la linie | ⌘/, ⌃G |
 | Următoarea apariție, punct de inserare deasupra și dedesubt | ⌘D, ⌃⇧↑ și ⌃⇧↓ |
+| Extinderea și restrângerea selecției | ⌃⇧⌘→ și ⌃⇧⌘← |
 | Pliere, depliere, pliere totală, depliere totală | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Încadrarea liniilor, inspector | ⌥Z, ⌥⌘I |
 | Completare, informații, salt la definiție | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango urmează ordinea limbilor din **Configurări sistem › General › Limbă
 ## Confidențialitate și securitate
 
 - **Fără telemetrie,** fără analize, fără rapoarte de blocare trimise undeva. Erorile ajung în jurnalul sistemului (Consolă, sub numele aplicației).
-- **Rețeaua doar pentru ce porniți dvs.:** agenții pe care îi folosiți, fiecare cu propriul serviciu; registrul ACP și descărcările de agenți, servere de limbaj, adaptoare de depanare și modele de dictare când le cereți; gazdele CI la care vă autentificați; predicțiile Copilot, dacă l-ați ales; furnizorii agentului propriu; transcrierea online, dacă ați ales-o; paginile pe care le deschideți în fila browserului; și căutarea de actualizări după ce ați permis-o.
+- **Rețeaua doar pentru ce porniți dvs.:** agenții pe care îi folosiți, fiecare cu propriul serviciu, și limitele abonamentelor pe care le-ați adăugat; conexiunile SSH ale spațiilor de lucru la distanță; baza de date iCloud privată a contului dvs. Apple, după ce ați conectat un Mac la aplicația pentru iPhone; gazdele push-urilor, pull sau merge requesturilor și comentariilor la issue-uri ale Software Factory; registrul ACP și descărcările de agenți, servere de limbaj, adaptoare de depanare și modele de dictare când le cereți; gazdele CI la care vă autentificați; predicțiile Copilot, dacă l-ați ales; furnizorii agentului propriu; transcrierea online, dacă ați ales-o; paginile pe care le deschideți în fila browserului; și căutarea de actualizări după ce ați permis-o.
 - **Codul părăsește Mac-ul** doar acolo unde ați ales un serviciu pentru asta: un agent, predicțiile Copilot, un mesaj de commit scris cu IA. Diferențele pentru un mesaj de commit pleacă doar după ce gitleaks nu a găsit niciun secret în ele.
 - **Cheile și tokenurile** rămân în portcheiul macOS, niciodată într-un fișier de configurări. Cheile altor aplicații, cum ar fi cele ale Lowspeak, sunt citite doar dacă sunteți de acord și doar o singură dată.
 - **Descărcări fixate.** Agenții, serverele de limbaj și adaptoarele de depanare pe care le instalează Dango sunt fixați la versiuni testate și verificați după sumele lor de control.
@@ -302,14 +366,16 @@ Dango urmează ordinea limbilor din **Configurări sistem › General › Limbă
 
 | Loc | Ce |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (istoricul comenzilor din terminale); `threads/` (lista panoului IA), `agent-threads/` (conversațiile agentului propriu), `layouts/` (file pentru fiecare proiect), `recovery/` (editoare nesalvate după o blocare), `checkpoints/` (pentru dosare fără Git), `worktrees/`, `agents/` și `tools/` (agenți, servere de limbaj și adaptoare de depanare instalate), `task-output/` |
-| `~/Library/Caches/<id>/` | imagini lipite, scripturi de integrare cu shellul, registrul ACP; poate fi șters |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (istoricul comenzilor din terminale); `threads/` (lista panoului IA), `agent-threads/` (conversațiile agentului propriu), `layouts/` (file pentru fiecare proiect), `recovery/` (editoare nesalvate după o blocare), `checkpoints/` (pentru dosare fără Git), `worktrees/`, `agents/` și `tools/` (agenți, servere de limbaj și adaptoare de depanare instalate), `task-output/`, `leitstand/` (ordinele de lucru, ciornele și jurnalele Software Factory), `claude-accounts/` și `codex-accounts/` (abonamente suplimentare), `companion/` (conexiunea cu iPhone-ul) |
+| `~/Library/Caches/<id>/` | imagini lipite, scripturi de integrare cu shellul, registrul ACP; poate fi șters. `remote/` conține copiile spațiilor de lucru la distanță, pe care Dango le descarcă din nou |
 | `~/Library/Logs/<id>/dictation/` | fișierele jurnal ale dictării |
 | `~/Library/Application Support/Lowspeak` și `FluidAudio` | modele locale de dictare, partajate cu Lowspeak |
 | `~/Library/WebKit/<id>/` | cookie-uri și date ale site-urilor din fila browserului |
 | `<project>/.dango/settings.json` | configurările proprii ale proiectului |
+| `<project>/.dango/factory.toml` | configurarea Software Factory pentru proiect și șabloanele sale de prompt din `.dango/factory/` |
 | depozitul Git al proiectului | puncte de control, ca commituri sub `refs/ide-checkpoints/`; un push sau fetch obișnuit nu le ia niciodată cu el |
-| portchei, serviciul `<id>` | cheile API ale agentului propriu și ale dictării, tokenuri CI |
+| portchei, serviciul `<id>` | cheile API ale agentului propriu, ale conturilor și ale dictării, tokenuri CI |
+| baza dvs. de date iCloud privată, containerul `iCloud.app.dango` | ce afișează aplicația pentru iPhone și comenzile pe care le trimite, cât timp un Mac este conectat; dezactivarea conexiunii șterge intrarea acelui Mac |
 | `~/.local/bin/dango` | comanda de terminal, dacă ați instalat-o |
 
 Claude își păstrează propriile sesiuni în `~/.claude/projects`; Dango le citește pentru a relua o sesiune, dar nu le modifică.
@@ -317,33 +383,36 @@ Claude își păstrează propriile sesiuni în `~/.claude/projects`; Dango le ci
 ## Limitări cunoscute
 
 - **Fără App Sandbox** pentru aplicația însăși, deoarece terminalele, Git, serverele de limbaj și agenții l-ar moșteni; un dosar trebuie să fie de încredere înainte să ruleze ceva din ce configurează. Antigravity și OpenCode nu au un sandbox pe care Dango să-l poată activa.
+- **Spațiile de lucru la distanță** nu oferă nici Software Factory, nici agentul propriu, nici worktree-uri pentru conversații, nici previzualizarea în timp real a paginilor statice.
+- **Software Factory** rulează doar pe acest Mac, iar worktree-urile sale se află în dosarul de date al aplicației.
+- **Aplicația pentru iPhone** nu este încă în App Store, are nevoie de Mac-ul treaz cu Dango pornit și nu are widget și nici tastare tastă cu tastă într-un terminal.
 - **Cifrele de consum și defalcarea contextului lui Claude** se bazează pe părți ale protocolului său marcate ca experimentale și sunt ascunse când acestea lipsesc.
-- **Derularea înapoi a discuției** funcționează doar pentru Claude; la ceilalți agenți se derulează înapoi doar codul.
+- **Derularea înapoi a discuției** funcționează pentru Claude, Codex și OpenCode; la ceilalți agenți se derulează înapoi doar codul.
 - **Autentificarea la CI prin browser** este dezactivată; folosiți `gh`, `glab`, un token sau mediul.
-- **Fără imagini în terminal:** grafica Kitty, Sixel și imaginile iTerm2 nu se afișează.
 - **Gemini CLI nu este oferit:** Google a încheiat autentificarea cu un cont personal și trimite la Antigravity. Conversațiile Gemini anterioare rămân lizibile.
 
 ## Compilare din codul sursă
 
 Aveți nevoie de:
 
-- macOS 14 sau o versiune ulterioară cu Xcode Command Line Tools (`xcode-select --install`); Xcode în sine nu este necesar.
-- Rust așa cum îl indică `rust-toolchain.toml`. `rust` din Homebrew compilează pentru procesorul acestui Mac; compilarea universală a unei versiuni necesită rustup cu țintele `aarch64-apple-darwin` și `x86_64-apple-darwin`.
+- macOS 14 sau o versiune ulterioară cu Xcode Command Line Tools (`xcode-select --install`); Xcode în sine este necesar doar pentru aplicația pentru iPhone și `make icon`.
+- Rust așa cum îl indică `rust-toolchain.toml`. `rust` din Homebrew compilează pentru procesorul acestui Mac; compilarea universală a unei versiuni și aplicația pentru iPhone necesită rustup, care instalează țintele indicate în fișier.
 - Copii ale [splat](https://github.com/sventmueller/splat) și [lowspeak](https://github.com/sventmueller/lowspeak) lângă aceasta (`../splat`, `../lowspeak`), fiecare pe ramura sa `main`; workspace-ul preia crate-uri din ele prin cale.
 - O copie a [tapa](https://github.com/sventmueller/tapa) lângă aceasta (`../tapa`) nu este necesară; dacă există, `make check` verifică și că Tapa încă se compilează cu crate-urile comune celor două aplicații.
 - cmake, pentru fiecare compilare cu dictare (`make run`, `make build`, `make release`), care compilează whisper.cpp. `make check` compilează fără.
 
 | Comandă | Ce face |
 |---|---|
-| `make run` | compilează aplicația de depanare (`target/debug/Dango Debug.app`) și o deschide |
-| `make build` | compilează aplicația de versiune (`target/release/Dango.app`), semnată cu un certificat local pe care prima compilare îl creează în portcheiul de autentificare; lasă `Cargo.toml` neschimbat |
+| `make run` | compilează aplicația de depanare (`target/debug/Dango Debug.app`) cu iCloud în mediul de dezvoltare și o deschide; pentru aceasta este nevoie de certificatul Apple Development al echipei, așa că folosiți `cargo xtask run` pentru o aplicație de depanare fără iCloud |
+| `cargo xtask companion` | compilează aplicația pentru iPhone și o pornește în Simulatorul iPhone; `--device` o instalează pe iPhone-ul dvs. (consultați [Instalarea aplicației pe iPhone](#instalarea-aplicației-pe-iphone)), `--check` rulează clippy pe ea |
+| `make build` | compilează aplicația de versiune (`target/release/Dango.app`), semnată cu un certificat local pe care prima compilare îl creează în portcheiul de autentificare; lasă neschimbată versiunea din `Cargo.toml` |
 | `make lint` | formatare și clippy; avertismentele îl fac să eșueze |
-| `make check` | `lint`, apoi toate testele; nu are nevoie de portchei, fereastră sau rețea |
+| `make check` | `lint`, apoi testele crate-urilor modificate și ale celor care depind de ele (`ALL=1`: toate testele); nu are nevoie de portchei, fereastră sau rețea |
 | `make test` | `check`, apoi autotestul `probe` și auditul de accesibilitate, de la stânga la dreapta și de la dreapta la stânga, în aplicația reală |
 | `make perf` | bugetele de timp, într-o compilare de versiune; relevant doar pe un Mac altfel inactiv |
 | `make release` | o repetiție a publicării în `target/release-dry-run/`, semnată cu certificatul local; nu trimite nimic nicăieri |
-| `make release-notarized` | `check`, apoi publicarea propriu-zisă în `dist/`: semnătură Developer ID, notarizare, fluxul de actualizări semnat cu cheia proprie a aplicației; lasă `Cargo.toml` neschimbat |
-| `make deploy` | pe un `main` curat, cu sau fără sigiliu CI: notarizează versiunea următoare, comite `Cargo.toml`, încarcă fișierele versiunii, trimite codul și eticheta versiunii, împreună cu sigiliul CI verde dacă există, apoi publică singur versiunea |
+| `make release-notarized` | `check`, apoi versiunea curentă în `dist/`: semnătură Developer ID, notarizare, fluxul de actualizări semnat cu cheia proprie a aplicației; lasă neschimbată versiunea din `Cargo.toml` |
+| `make deploy` | pe un `main` curat, cu sau fără sigiliu CI: notarizează versiunea următoare, o comite în `Cargo.toml` și în fișierele lock, încarcă fișierele versiunii, trimite codul și eticheta versiunii, împreună cu sigiliul CI verde dacă există, apoi publică singur versiunea |
 
 Depanarea și versiunea sunt aplicații separate, cu configurări și date proprii. Compilarea, testarea, autotestele, publicarea și regulile pe care le urmează codul sunt descrise în [docs/development.md](../../../docs/development.md), iar deciziile din spatele lor în [docs/plan.md](../../../docs/plan.md). Notele de versiune sunt [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), traduse lângă fiecare README în `assets/readme/<language>/`.
 

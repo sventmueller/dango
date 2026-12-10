@@ -4,11 +4,11 @@
 
 **El editor nativo de macOS para trabajar con agentes de programación.**
 
-Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en una ventana por carpeta: un editor con servidores de lenguaje y predicciones mientras escribes, terminales, un navegador, Git, CI, un depurador e hilos de IA con Claude, Codex, Antigravity, OpenCode o un agente integrado en la app. Cada agente trabaja en la misma línea de tiempo, pregunta antes de cambiar archivos o ejecutar comandos y deja un punto de control antes de cada prompt, para que puedas revisar y rebobinar lo que ha hecho, mensaje a mensaje. Nada de lo que configura una carpeta se ejecuta antes de que confíes en ella, y el texto de fuera llega a un agente marcado como no fiable. Dicta en el editor y en el campo de mensaje; el reconocimiento de voz puede quedarse en tu Mac. Dango está escrito en Rust sobre controles reales de AppKit, sin Electron, habla 35 idiomas y no tiene telemetría.
+Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en una sola ventana, con cada proyecto como espacio de trabajo en su barra lateral, en este Mac o en un servidor por SSH: un editor con servidores de lenguaje y predicciones mientras escribes, terminales, un navegador, Git, CI, un depurador e hilos de IA con Claude, Codex, Antigravity, OpenCode o un agente integrado en la app. La Software Factory convierte un objetivo en una orden de trabajo que los agentes planifican, construyen y comprueban mientras tú apruebas el plan y aceptas el resultado, y la app para iPhone vigila a tus agentes cuando estás lejos del Mac. Cada agente trabaja en la misma línea de tiempo, pregunta antes de cambiar archivos o ejecutar comandos y deja un punto de control antes de cada prompt, para que puedas revisar y rebobinar lo que ha hecho, mensaje a mensaje. Nada de lo que configura una carpeta se ejecuta antes de que confíes en ella, y el texto de fuera llega a un agente marcado como no fiable. Dicta en el editor y en el campo de mensaje; el reconocimiento de voz puede quedarse en tu Mac. Dango está escrito en Rust sobre controles reales de AppKit, sin Electron, habla 35 idiomas y no tiene telemetría.
 
 [![Descargar Dango.dmg](https://img.shields.io/badge/Descargar_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Descargar Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: firmado y notarizado por Apple, para macOS 14 o posterior en Apple Silicon e Intel. El enlace estará disponible con la primera publicación.
+**[Descargar Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: firmado y notarizado por Apple, para macOS 14 o posterior en Apple Silicon e Intel.
 
 **¿Has encontrado un error?** [Abre un issue](https://github.com/sventmueller/dango/issues/new) e indica con qué agente y en qué tipo de proyecto ocurrió.
 
@@ -22,10 +22,16 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
 - [Requisitos](#requisitos)
 - [Instalación](#instalación)
 - [Primeros pasos](#primeros-pasos)
+- [Espacios de trabajo](#espacios-de-trabajo)
+  - [Espacios de trabajo remotos](#espacios-de-trabajo-remotos)
 - [Agentes de IA](#agentes-de-ia)
   - [La línea de tiempo](#la-línea-de-tiempo)
   - [Permisos y modos](#permisos-y-modos)
   - [Puntos de control y worktrees](#puntos-de-control-y-worktrees)
+  - [Cuentas](#cuentas)
+- [Software Factory](#software-factory)
+- [App para iPhone](#app-para-iphone)
+  - [Instalar la app en tu iPhone](#instalar-la-app-en-tu-iphone)
 - [Editor](#editor)
 - [Servidores de lenguaje](#servidores-de-lenguaje)
 - [Pruebas](#pruebas)
@@ -52,10 +58,12 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
 
 - **Todos los agentes en una línea de tiempo.** Claude mediante su propio comando `claude`, Codex, Antigravity y OpenCode mediante el Agent Client Protocol, más desde el registro ACP, y un agente integrado en la app para Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama y LM Studio. Respuestas, llamadas a herramientas, solicitudes de permiso, planes, tareas pendientes, subagentes y tareas en segundo plano tienen el mismo aspecto, sea cual sea el agente.
 - **Revisar y rebobinar.** Antes de cada prompt, Dango guarda un punto de control. Lo que un agente ha cambiado se puede revisar y rebobinar por mensaje, y un hilo puede trabajar en su propio worktree de Git y entregar su trabajo fusionando o con cherry-pick.
-- **Una ventana por carpeta.** Archivos, terminales, páginas web, hilos de IA, diffs y vistas previas son pestañas de macOS de esa ventana. La barra lateral contiene Archivos, Búsqueda, Agentes, Git, Pruebas, Depurar, CI y Contenedores.
-- **Un editor de código de verdad.** Colores de sintaxis, varios puntos de inserción, plegado, `.editorconfig`, servidores de lenguaje para 17 lenguajes con autocompletado, ir a la definición, referencias, renombrar, correcciones rápidas y jerarquías, y predicciones mientras escribes de GitHub Copilot o de un modelo local.
+- **Espacios de trabajo, locales y remotos.** Cada proyecto es un espacio de trabajo en la barra lateral de la ventana; un clic cambia de uno a otro, y los demás siguen ejecutándose. Un espacio de trabajo también puede estar en un servidor: Dango se conecta con tu propio `ssh`, ejecuta allí los terminales, Git y los agentes y guarda una copia de solo lectura en el Mac. Archivos, terminales, páginas web, hilos de IA, diffs y vistas previas son pestañas de macOS, y una pestaña se divide en áreas. La barra lateral contiene Espacios de trabajo, Archivos, Búsqueda, Agentes, Software Factory, Git, Pruebas, Depurar, Contenedores y CI.
+- **La Software Factory.** Una orden de trabajo es un objetivo con criterios que puedes comprobar. Agentes con funciones fijas la planifican, la construyen y la revisan en su propio worktree; tú apruebas el plan y aceptas el resultado, y no se fusiona nada sin ti.
+- **La app para iPhone.** Tus espacios de trabajo, hilos de agentes, órdenes de trabajo, Git, CI, terminales y archivos en el teléfono, a través de tu propio iCloud: responde a la pregunta de un agente, envía un prompt, mira lo que ha cambiado o habla con la app en el coche. Todavía no está en el App Store; consulta [Instalar la app en tu iPhone](#instalar-la-app-en-tu-iphone).
+- **Un editor de código de verdad.** Colores de sintaxis, varios puntos de inserción, plegado, `.editorconfig`, servidores de lenguaje para 21 lenguajes con autocompletado, ir a la definición, referencias, renombrar, correcciones rápidas y jerarquías, y predicciones mientras escribes de GitHub Copilot o de un modelo local.
 - **Depurador, Git y CI integrados.** Puntos de interrupción y ejecución paso a paso para Rust, C, C++, Swift, Go, JavaScript, TypeScript y Python; preparar fragmentos sueltos, ramas, stashes, conflictos y un grafo de commits; ejecuciones, jobs y logs de GitHub Actions y GitLab CI.
-- **El terminal de Tapa.** Bloques de comandos cuya salida copias, guardas o entregas a un agente, un campo de entrada con propuestas de tu historial y del proyecto, búsqueda en todo el historial, y notificaciones y progreso de los programas que se ejecutan en él.
+- **El terminal de Tapa.** Bloques de comandos cuya salida copias, guardas o entregas a un agente, un campo de entrada con propuestas de tu historial y del proyecto, búsqueda en todo el historial, imágenes de Kitty, Sixel e iTerm2, y notificaciones y progreso de los programas que se ejecutan en él.
 - **Cuidadoso con tus carpetas.** Una carpeta en la que no confías no inicia nada: ni procesos de Git, ni servidores de lenguaje, ni hooks, ni agentes. Los comandos destructivos de Git nunca se permiten para siempre, y los commits se revisan en busca de secretos.
 - **Dictado.** Habla en el editor y en el campo de mensaje, en línea con OpenAI o Groq o en local con Whisper y Parakeet.
 - **Nativo hasta la médula.** Ventanas, pestañas, menús y barras de herramientas de AppKit, TextKit 2 para el editor, Metal para el terminal, WebKit solo en la pestaña del navegador. El modo oscuro, Aumentar contraste y VoiceOver funcionan como en cualquier app del Mac.
@@ -65,12 +73,14 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
 
 - macOS 14 Sonoma o posterior, en Apple Silicon o Intel. Dango se desarrolla y se prueba en macOS 27.
 - Para los hilos de IA, el agente que quieras usar; consulta [Agentes de IA](#agentes-de-ia).
-- Para los servidores de lenguaje y los adaptadores de depuración, que Dango instala cuando se lo pides: Go para gopls y `dlv`; Node.js para los servidores de TypeScript, Python, JSON, YAML, CSS, HTML y shell y para el depurador de JavaScript; las Xcode Command Line Tools para clangd, sourcekit-lsp y `lldb-dap`. rust-analyzer se descarga de sus versiones de GitHub.
+- Para los servidores de lenguaje y los adaptadores de depuración, que Dango instala cuando se lo pides: Go para gopls y `dlv`; Node.js para los servidores de TypeScript, Python, PHP, JSON, YAML, CSS, HTML y shell y para el depurador de JavaScript; las Xcode Command Line Tools para clangd, sourcekit-lsp y `lldb-dap`. rust-analyzer se descarga de sus versiones de GitHub.
 - Para las predicciones mientras escribes, un plan de GitHub Copilot (el gratuito sirve) o un modelo fill-in-the-middle en Ollama o LM Studio.
+- Para los espacios de trabajo remotos, acceso por `ssh` a un servidor Linux o macOS con `sha256sum` o `shasum`, `find` y `mv`; no hace falta instalar nada allí.
+- Para la app para iPhone, un iPhone con iOS 18 o posterior, con la sesión iniciada en la misma Cuenta de Apple que el Mac, y para el control por voz tu propia clave de OpenAI.
 
 ## Instalación
 
-**Desde la imagen de disco.** Cada versión es una imagen de disco, `Dango-<version>.dmg`, con una app universal para Apple Silicon e Intel, firmada con un Developer ID y notarizada por Apple. Ábrela y arrastra Dango a la carpeta Aplicaciones. Un Cask de Homebrew instala la misma imagen. Todavía no se ha publicado ninguna versión.
+**Desde la imagen de disco.** Cada versión es una imagen de disco, `Dango-<version>.dmg`, con una app universal para Apple Silicon e Intel, firmada con un Developer ID y notarizada por Apple. Ábrela y arrastra Dango a la carpeta Aplicaciones. Homebrew instala la misma imagen con `brew install --cask sventmueller/tap/dango`.
 
 **Actualizaciones.** Dango instalado desde la imagen de disco se mantiene al día con [Sparkle](https://sparkle-project.org). En el segundo arranque pregunta si puede buscar actualizaciones por su cuenta; hasta que aceptes, no hace ninguna solicitud. **Dango › Buscar actualizaciones…** busca al momento. Las actualizaciones están firmadas con la clave propia de la app, que Sparkle comprueba antes de instalar nada. Una versión compilada por ti no tiene actualizador.
 
@@ -81,13 +91,25 @@ Dango reúne el código, los agentes que lo cambian y todo lo que los rodea en u
 ## Primeros pasos
 
 1. **Abre una carpeta** con ⌘O o `dango <folder>`. La primera vez, Dango pregunta si confías en ella (consulta [Confianza](#confianza)).
-2. **La barra lateral** cambia entre Archivos (⌘1), Búsqueda (⌘2), Agentes (⌘3), Git (⌘4), Pruebas (⌘5), Depurar (⌘6), CI (⌘7) y Contenedores (⌘8); con un clic derecho ocultas los que no usas, y ⌃⌘S pliega la barra lateral.
-3. **Cada documento es una pestaña** de la ventana de la carpeta, las pestañas propias de macOS. El «+» al final de la barra de pestañas y ⌘T ofrecen un archivo nuevo, un terminal, el navegador y cada agente instalado, también en su propio worktree de Git; si mantienes pulsado el «+», aparece lo mismo como menú.
+2. **La barra lateral** cambia entre Espacios de trabajo, Archivos (⌘1), Búsqueda (⌘2), Agentes (⌘3), Software Factory (⌘9), Git (⌘4), Pruebas (⌘5), Depurar (⌘6), Contenedores (⌘8) y CI (⌘7); con un clic derecho ocultas los que no usas, y ⌃⌘S pliega la barra lateral.
+3. **Cada documento es una pestaña** de la ventana, las pestañas propias de macOS. El «+» al final de la barra de pestañas y ⌘T ofrecen un archivo nuevo, un terminal, el navegador y cada agente instalado, también en su propio worktree de Git; si mantienes pulsado el «+», aparece lo mismo como menú. **Visualización › Áreas** divide una pestaña a la derecha (⌃⌘T) o hacia abajo (⌃⌥⌘T).
 4. **Abrir rápidamente** con ⌘P encuentra archivos, y con `#` los símbolos del proyecto; ⇧⌘F busca y reemplaza en el proyecto.
 5. **Habla con un agente** en una pestaña de IA. ⌘Esc lleva el foco del teclado a su campo de mensaje y de vuelta.
-6. **Ajustes** con ⌘, contiene las pestañas General, Terminal, CI, Agentes, Software Factory, Agente propio, Servidor de lenguaje, Dictado y Predicción.
+6. **Ajustes** con ⌘, contiene las páginas General, Terminal, CI, Agentes, Software Factory, Agente propio, Servidor de lenguaje, Dictado y Predicción.
 
-La barra de herramientas contiene atrás y adelante por los lugares que has editado (⌃- y ⌃⇧-), la rama, Abrir rápidamente y el resumen de Actividad, que lista todo lo que se está ejecutando. **Abrir al lado** en el menú contextual de un archivo muestra un segundo documento junto al primero. Tras un reinicio o un fallo, cada ventana vuelve con sus pestañas, y los editores con texto sin guardar vuelven con ese texto. Imágenes, audio, vídeo, tipos de letra y documentos de Office se abren en una pestaña mediante Vista Rápida, los PDF mediante PDFKit.
+La barra de herramientas contiene atrás y adelante por los lugares que has editado (⌃- y ⌃⇧-), la rama, botones para un terminal nuevo, un hilo de IA y una pestaña del navegador, Dividir a la derecha y Dividir hacia abajo, el campo de entrada del terminal, Abrir rápidamente y el resumen de Actividad, que lista todo lo que se está ejecutando. La primera pestaña de un espacio de trabajo es su página de inicio, con la rama, los cambios y el estado de CI del proyecto y las sesiones recientes para continuar. **Abrir al lado** en el menú contextual de un archivo muestra un segundo documento junto al primero. Tras un reinicio o un fallo, cada ventana vuelve con sus pestañas, y los editores con texto sin guardar vuelven con ese texto. Imágenes, audio, vídeo, tipos de letra y documentos de Office se abren en una pestaña mediante Vista Rápida, los PDF mediante PDFKit.
+
+## Espacios de trabajo
+
+El panel Espacios de trabajo, en la parte superior de la barra lateral, lista los proyectos de una ventana. Un clic cambia a uno mientras los demás siguen ejecutándose, y un punto señala un espacio de trabajo cuyos agentes trabajan o te esperan. Arrastra las filas para reordenarlas; el menú contextual renombra, muestra en el Finder, copia la ruta o elimina un espacio de trabajo, y «+» ofrece las carpetas recientes y **Ordenador remoto…**. Una carpeta que abres se une a la ventana de delante, **Ventana › Nuevo espacio de trabajo…** añade uno, y ⌃⌘] y ⌃⌘[ cambian al siguiente y al anterior. Las ventanas vuelven con sus espacios de trabajo al arrancar. **Ajustes › General › Espacios de trabajo en la barra lateral** lo desactiva, y cada carpeta vuelve a tener su propia ventana.
+
+### Espacios de trabajo remotos
+
+**Ordenador remoto…** en el panel Espacios de trabajo, o **Archivo › Abrir carpeta en un ordenador remoto…**, abre una carpeta en un servidor por SSH. Dango usa el `ssh` del sistema con tu configuración y tus claves y no instala nada en el servidor. La fila muestra la cuenta, la carpeta y si la conexión está establecida; su menú contextual vuelve a conectar, desconecta o edita la conexión, y el espacio de trabajo vuelve a conectarse tras un reinicio.
+
+- **En el servidor:** terminales, agentes, guardar, crear, renombrar y eliminar archivos, y Git con estado, preparación, commits, stashes y push. El depurador se ejecuta allí para Go, Node.js, Python y Rust (Rust necesita LLDB en el servidor).
+- **En el Mac:** una copia de solo lectura de la carpeta que leen la lista de archivos, la búsqueda, Abrir rápidamente, la vista previa y los servidores de lenguaje. Solo la réplica de Dango escribe en ella.
+- **Cuando lo pides:** las pruebas, Prettier, Docker, los puertos reenviados, la CI, los puntos de control y los agentes solo se inician en el servidor después de **Ejecutar en el servidor…**, ya que ejecutan allí el código del proyecto.
 
 ## Agentes de IA
 
@@ -114,13 +136,51 @@ Los hilos nuevos empiezan en el modo «Manual»: el agente pregunta antes de cam
 
 Antes de cada prompt, Dango guarda un punto de control, como commit bajo `refs/ide-checkpoints/` en el repositorio del proyecto, o en su propia carpeta para un proyecto sin Git; un push o fetch normal nunca se los lleva. Lo que un agente ha cambiado se puede revisar y rebobinar por mensaje. Un hilo puede trabajar en su propio worktree de Git: el panel de Git muestra lo que ha cambiado e incorpora el trabajo fusionando o con cherry-pick.
 
+### Cuentas
+
+**Ajustes › Agentes › Usar varias cuentas** añade un menú de cuentas a la barra de herramientas. Cambia entre tu propio inicio de sesión de `claude` o `codex`, otras suscripciones, cada una con la sesión iniciada mediante `claude auth login` o `codex login` en su propia carpeta de configuración, y claves de API, que se quedan en el llavero. El menú muestra los límites de cinco horas y semanales de cada suscripción, el símbolo de la barra de herramientas muestra los de la activa como indicador, y las sesiones y órdenes de trabajo nuevas usan la cuenta que has elegido.
+
+## Software Factory
+
+La Software Factory (⌘9) lleva a cabo órdenes de trabajo: un objetivo con criterios que puedes comprobar, escrito a mano o tomado de un issue con **Convertir en orden de trabajo** en el panel de CI. **Archivo › Nueva orden de trabajo…** abre un borrador, que admite archivos, imágenes y texto, revisados antes en busca de secretos. Con planificación, un planificador escribe la especificación, puede hacerte preguntas o dividir el objetivo en entre dos y ocho subórdenes, y tú la apruebas; de forma directa, el constructor empieza enseguida. Agentes con funciones fijas, planificador, constructor, revisor y ayudante, trabajan en su propio worktree de Git, y las comprobaciones del proyecto y el revisor se ejecutan antes de que veas el resultado.
+
+La pestaña de la orden de trabajo muestra lo que se está ejecutando, el diff con aceptar y descartar por fragmento, y el informe de pruebas. Tú aceptas el resultado, y solo entonces se fusiona; si lo pides, la fábrica envía la rama, abre una pull request o merge request y comenta en el issue, después de que gitleaks no haya encontrado ningún secreto. La primera orden de trabajo de un proyecto configura la fábrica con una ejecución de prueba, y solo una en verde escribe `.dango/factory.toml`. **Ajustes › Software Factory** establece el presupuesto por orden de trabajo, cuántas se ejecutan a la vez y si las que están en pausa se reanudan tras un reinicio.
+
+## App para iPhone
+
+La app para iPhone muestra los espacios de trabajo de todos tus Mac con sus terminales, hilos de agentes y órdenes de trabajo, y empieza por lo que te necesita: preguntas de los agentes, órdenes de trabajo que esperan en una etapa de aprobación, pipelines fallidos y terminales. Desde el teléfono puedes:
+
+- **seguir un hilo de agente,** enviar un prompt, responder a sus preguntas y solicitudes de permiso, detenerlo o iniciar uno nuevo, y ver lo que ha cambiado por punto de control, con el diff y la opción de rebobinar;
+- **responder desde una notificación:** cuando un agente espera un permiso, la notificación lleva Permitir y Denegar;
+- **ver Git y CI,** hacer commit y push en una carpeta de confianza, volver a ejecutar jobs fallidos o hacer que un agente los corrija;
+- **leer las últimas líneas de un terminal,** detener el comando en curso, escribir un comando cuando el shell espera y abrir un terminal nuevo;
+- **seguir y aprobar órdenes de trabajo** de la Software Factory;
+- **explorar los archivos,** leer y editar archivos de texto de hasta 256 KB, crear nuevos y previsualizar imágenes, PDF, audio, vídeo y documentos de hasta 20 MB;
+- **hablar con la app** mediante la Realtime API de OpenAI con tu propia clave, por ejemplo en el coche por Bluetooth, y dictar en el campo de mensaje de un hilo. Un minuto de conversación cuesta entre 2 y 5 céntimos aproximadamente. Los commits, los push, rebobinar y aceptar una orden de trabajo no están disponibles por voz, y un permiso solo se concede después de que la app lo haya leído en voz alta y hayas dicho que sí.
+
+Dango no tiene servidor propio: el Mac y el teléfono intercambian su estado y sus comandos a través de la base de datos privada de iCloud de tu Cuenta de Apple. Activa **Ajustes › General › iPhone › Conectar con la app del iPhone** en cada Mac que quieras ver; mientras está desactivado, ese Mac no escribe nada en iCloud. Los agentes siguen ejecutándose en el Mac, así que tiene que estar despierto: un comando para un Mac en reposo espera hasta diez minutos, y la app avisa cuando un Mac no responde. Los archivos de fuera del proyecto y los secretos como `.env` nunca llegan al teléfono.
+
+### Instalar la app en tu iPhone
+
+La app todavía no está en el App Store. Hasta entonces, solo llega a un iPhone compilada desde el código fuente, firmada por el equipo de desarrollo de Apple al que pertenece el contenedor de iCloud de Dango, para que pueda comunicarse con el Dango publicado:
+
+1. Prepara el Mac como en [Compilar desde el código fuente](#compilar-desde-el-código-fuente), con Xcode instalado y rustup, que añade los destinos de iOS que indica `rust-toolchain.toml`.
+2. El certificado Apple Development del equipo tiene que ser la única identidad «Apple Development» del llavero de inicio de sesión.
+3. El iPhone tiene que estar registrado en el perfil de desarrollo del equipo, `assets/provisioning/companion-development.mobileprovision`; registrar un teléfono supone un perfil nuevo en el repositorio.
+4. En el iPhone, activa **Ajustes › Privacidad y seguridad › Modo de desarrollador**, conéctalo una vez al Mac por cable y confía en el Mac.
+5. Ejecuta `cargo xtask companion --device`. Compila la app, la firma, la instala en el primer iPhone emparejado y la inicia.
+6. En Dango, en el Mac, activa **Conectar con la app del iPhone**; para el control por voz, introduce tu clave de OpenAI en los ajustes de la app, donde se queda en el llavero del teléfono.
+
+Sin el certificado del equipo, la app funciona igualmente en el simulador de iPhone: `cargo xtask companion --demo --show` la inicia con datos de ejemplo.
+
 ## Editor
 
 - **Colores de sintaxis, números de línea y marcas de cambios** respecto al último commit, buscar y reemplazar, Abrir rápidamente (⌘P) y búsqueda en el proyecto (⇧⌘F).
 - **La sangría** sigue el archivo y `.editorconfig`: tabuladores o espacios, sangría automática, pares de paréntesis.
-- **Varios puntos de inserción:** ⌥-clic, ⌥-arrastrar para una columna, ⌃⇧↑ y ⌃⇧↓, ⌘D para la siguiente aparición.
-- **Plegado** (⌥⌘← y ⌥⌘→, con ⇧ para todo), comentar/descomentar (⌘/), ir a la línea (⌃G), espacios visibles y ajustar líneas (⌥Z).
-- **Los archivos conservan su codificación**, marca de orden de bytes y finales de línea. Un archivo que cambia en el disco se vuelve a cargar si el editor no tiene texto sin guardar; si no, una barra ofrece las diferencias y una fusión.
+- **Varios puntos de inserción:** ⌥-clic, ⌥-arrastrar para una columna, ⌃⇧↑ y ⌃⇧↓, ⌘D para la siguiente aparición. **Expandir selección** (⌃⇧⌘→) y **Reducir selección** (⌃⇧⌘←) amplían y reducen la selección siguiendo la estructura del código.
+- **Paleta de comandos** (⇧⌘P) encuentra por su nombre cualquier comando de los menús.
+- **Plegado** (⌥⌘← y ⌥⌘→, con ⇧ para todo), comentar/descomentar (⌘/), ir a la línea (⌃G), espacios visibles y ajustar líneas (⌥Z). Para Rust, Go, TypeScript, JavaScript, Python y JSON, el plegado, el esquema, la ruta de navegación y el Desplazamiento fijo funcionan sin servidor de lenguaje.
+- **Los archivos conservan su codificación**, marca de orden de bytes y finales de línea. Un archivo que cambia en el disco se vuelve a cargar si el editor no tiene texto sin guardar; si no, una barra ofrece las diferencias y una fusión. Un archivo de 20 MB o más, o con una línea de más de 10.000 caracteres, se abre en solo lectura con un aviso.
 - **Predicciones mientras escribes.** Mientras escribes aparece una propuesta en gris, y Tab la acepta. Viene de GitHub Copilot o de un modelo local en Ollama o LM Studio, según lo elegido en **Ajustes › Predicción**; un modelo local mantiene tu código en este Mac.
 - **Minimapa y Desplazamiento fijo** (menú Editor): una imagen estrecha de todo el archivo junto al texto, y las líneas de cabecera de los bloques en los que está la línea superior, fijadas encima de ella.
 - **Diagnósticos al final de la línea** (menú Visualización): el mensaje más grave de cada línea tras un segundo de reposo, con un símbolo para su gravedad.
@@ -131,7 +191,7 @@ Antes de cada prompt, Dango guarda un punto de control, como commit bajo `refs/i
 
 ## Servidores de lenguaje
 
-Go, Rust, TypeScript y JavaScript, Python, C, C++ y Objective-C, Swift, scripts de shell, JSON, YAML, CSS, HTML, TOML, Markdown y Lua, y servidores propios desde **Ajustes › Servidor de lenguaje**. Dango instala un servidor cuando lo pides, en su propia carpeta de herramientas, y usa el `tsc` de un proyecto de TypeScript cuando puede servir como servidor de lenguaje.
+Go, Rust, TypeScript y JavaScript, Python, C, C++ y Objective-C, Swift, PHP, Ruby, C#, Java, scripts de shell, JSON, YAML, CSS, HTML, TOML, Markdown y Lua, y servidores propios desde **Ajustes › Servidor de lenguaje**. Dango instala un servidor cuando lo pides, en su propia carpeta de herramientas, y usa el `tsc` de un proyecto de TypeScript cuando puede servir como servidor de lenguaje.
 
 Lo que aportan: diagnósticos (⌘' y ⇧⌘' pasan de uno a otro), información del símbolo (⌃⌘I), autocompletado (⌥Esc), ayuda de firmas, ir a la definición (⌃⌘J), a la definición de tipo y a la implementación, referencias (⌃⇧⌘F), jerarquías de llamadas y de tipos (⌃⇧⌘H), renombrar (⌃⌘E), formatear (⌥⇧F), colores semánticos, plegado y el esquema (⇧⌘O); tipos y nombres de parámetros dentro de la línea; correcciones rápidas y refactorizaciones tras una bombilla (⌥⌘A); los símbolos del proyecto con ⌥⌘O.
 
@@ -165,6 +225,7 @@ Los terminales se abren como pestañas (**Archivo › Nuevo terminal**, ⌃\`) c
 - **Buscar** (⌘F, ⌘G y ⇧⌘G mientras un terminal tiene el foco) busca en todo el historial, con expresiones regulares, distinción de mayúsculas y palabras completas, y cuenta los resultados; la barra de desplazamiento marca los resultados, los prompts y los comandos fallidos.
 - **Seleccionar y copiar.** Un doble clic selecciona entera una URL, una ruta, un hash o una dirección IP, y arrastrar con ⌥ selecciona un rectángulo. **Seleccionar con el teclado** (⇧⌘C) mueve una selección con las teclas de Vim, **Copiar con formato** (⇧⌥⌘C) conserva los colores y los estilos. Un programa solo puede copiar con OSC 52 mientras su terminal tiene el foco del teclado, y el terminal lo indica; ningún programa lee el portapapeles.
 - **Pegar.** Un texto que ejecutaría un comando en su salto de línea, o que contiene caracteres de control, se muestra primero en un cuadro de diálogo, salvo que el programa lo lea como pegado entre corchetes (bracketed paste). Pegar una imagen la entrega a un agente de programación que se ejecute en el terminal, que la lee él mismo del portapapeles, o pega la ruta de una copia guardada entre las cachés; por `ssh` el terminal dice por qué no lo hace. Los archivos soltados sobre un terminal, imágenes incluidas, llegan como rutas entre comillas; una imagen soltada desde otro sitio, como una página web, sigue el mismo camino que una pegada.
+- **Imágenes.** Los programas pueden mostrar imágenes con el protocolo gráfico de Kitty, animaciones incluidas, Sixel y las imágenes en línea de iTerm2.
 - **Enlaces.** ⌘-clic abre una dirección web en la pestaña del navegador, un enlace `mailto:` en Mail, y un nombre de archivo, también con su línea y columna, en el editor de Dango; los enlaces se detectan incluso sin OSC 8. Los enlaces de otros tipos no se abren.
 - **Servidores de desarrollo.** Cuando un programa del terminal inicia un servidor de desarrollo, una barra sobre el terminal indica su dirección, y **Abrir en una pestaña del navegador** lo abre allí.
 - **Notificaciones y progreso.** La campana y una notificación que pide un programa (OSC 9 y OSC 777) ponen el punto rojo en la pestaña del terminal mientras no lo ves; mientras otra app está delante, la notificación también va a macOS, y hacer clic en ella te devuelve al terminal. El progreso que indica un programa (OSC 9;4) se muestra como un anillo en su pestaña y como una barra en el icono del Dock.
@@ -256,12 +317,15 @@ Dango sigue el orden de idiomas de **Ajustes del Sistema › General › Idioma 
 | Abrir carpeta, nueva ventana, cerrar ventana | ⌘O, ⇧⌘N, ⇧⌘W |
 | Nuevo archivo, guardar, guardar como | ⌘N, ⌘S, ⇧⌘S |
 | Nueva pestaña, cerrar pestaña, pestaña siguiente y anterior | ⌘T, ⌘W, ⇧⌘] y ⇧⌘[ |
-| Abrir rápidamente, buscar en el proyecto | ⌘P, ⇧⌘F |
-| Archivos, Búsqueda, Agentes, Git, Pruebas, Depurar, CI, Contenedores | ⌘1 a ⌘8 |
+| Abrir rápidamente, paleta de comandos, buscar en el proyecto | ⌘P, ⇧⌘P, ⇧⌘F |
+| Archivos, Búsqueda, Agentes, Git, Pruebas, Depurar, CI, Contenedores, Software Factory | ⌘1 a ⌘9 |
+| Espacio de trabajo siguiente y anterior | ⌃⌘] y ⌃⌘[ |
+| Dividir a la derecha, dividir hacia abajo, maximizar el área, cerrar el área | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Mostrar u ocultar la barra lateral, panel siguiente | ⌃⌘S, ⌥⌘\` |
 | Atrás y adelante por los lugares editados | ⌃- y ⌃⇧- |
 | Comentar/descomentar, ir a la línea | ⌘/, ⌃G |
 | Siguiente aparición, punto de inserción arriba y abajo | ⌘D, ⌃⇧↑ y ⌃⇧↓ |
+| Expandir y reducir la selección | ⌃⇧⌘→ y ⌃⇧⌘← |
 | Plegar, desplegar, plegar todo, desplegar todo | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Ajustar líneas, Inspector | ⌥Z, ⌥⌘I |
 | Autocompletado, información del símbolo, ir a la definición | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango sigue el orden de idiomas de **Ajustes del Sistema › General › Idioma 
 ## Privacidad y seguridad
 
 - **Sin telemetría,** sin analíticas, sin informes de fallos enviados a ninguna parte. Los errores van al registro del sistema (Consola, con el nombre de la app).
-- **La red solo para lo que tú inicias:** los agentes que usas, cada uno con su propio servicio; el registro ACP y las descargas de agentes, servidores de lenguaje, adaptadores de depuración y modelos de dictado cuando los pides; los servidores de CI en los que inicias sesión; las predicciones de Copilot si lo has elegido; los proveedores del agente propio; la transcripción en línea si la has elegido; las páginas que abres en la pestaña del navegador; y la búsqueda de actualizaciones una vez que la has permitido.
+- **La red solo para lo que tú inicias:** los agentes que usas, cada uno con su propio servicio, y los límites de las suscripciones que has añadido; las conexiones SSH de los espacios de trabajo remotos; la base de datos privada de iCloud de tu Cuenta de Apple una vez que has conectado un Mac a la app para iPhone; los servidores de los push, las pull o merge requests y los comentarios en issues de la Software Factory; el registro ACP y las descargas de agentes, servidores de lenguaje, adaptadores de depuración y modelos de dictado cuando los pides; los servidores de CI en los que inicias sesión; las predicciones de Copilot si lo has elegido; los proveedores del agente propio; la transcripción en línea si la has elegido; las páginas que abres en la pestaña del navegador; y la búsqueda de actualizaciones una vez que la has permitido.
 - **El código solo sale del Mac** donde has elegido un servicio para ello: un agente, las predicciones de Copilot, un mensaje de commit escrito con IA. El diff para un mensaje de commit solo sale después de que gitleaks no haya encontrado ningún secreto en él.
 - **Las claves y los tokens** se quedan en el llavero de macOS, nunca en un archivo de ajustes. Las claves de otras apps, como las de Lowspeak, solo se leen si aceptas, y solo una vez.
 - **Descargas fijadas.** Los agentes, servidores de lenguaje y adaptadores de depuración que instala Dango están fijados a versiones probadas y se comprueban con sus sumas de comprobación.
@@ -302,14 +366,16 @@ Dango sigue el orden de idiomas de **Ajustes del Sistema › General › Idioma 
 
 | Lugar | Qué |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (el historial de comandos de los terminales); `threads/` (la lista del panel de IA), `agent-threads/` (conversaciones del agente propio), `layouts/` (pestañas por proyecto), `recovery/` (editores sin guardar tras un fallo), `checkpoints/` (para carpetas sin Git), `worktrees/`, `agents/` y `tools/` (agentes, servidores de lenguaje y adaptadores de depuración instalados), `task-output/` |
-| `~/Library/Caches/<id>/` | imágenes pegadas, scripts de integración con el shell, el registro ACP; se puede eliminar |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (el historial de comandos de los terminales); `threads/` (la lista del panel de IA), `agent-threads/` (conversaciones del agente propio), `layouts/` (pestañas por proyecto), `recovery/` (editores sin guardar tras un fallo), `checkpoints/` (para carpetas sin Git), `worktrees/`, `agents/` y `tools/` (agentes, servidores de lenguaje y adaptadores de depuración instalados), `task-output/`, `leitstand/` (órdenes de trabajo, borradores y logs de la Software Factory), `claude-accounts/` y `codex-accounts/` (otras suscripciones), `companion/` (la conexión con el iPhone) |
+| `~/Library/Caches/<id>/` | imágenes pegadas, scripts de integración con el shell, el registro ACP; se puede eliminar. `remote/` contiene las copias de los espacios de trabajo remotos, que Dango vuelve a descargar |
 | `~/Library/Logs/<id>/dictation/` | los archivos de registro del dictado |
 | `~/Library/Application Support/Lowspeak` y `FluidAudio` | modelos de dictado locales, compartidos con Lowspeak |
 | `~/Library/WebKit/<id>/` | cookies y datos de sitios web de la pestaña del navegador |
 | `<project>/.dango/settings.json` | los ajustes propios del proyecto |
+| `<project>/.dango/factory.toml` | la configuración de la Software Factory para el proyecto, y sus plantillas de prompt en `.dango/factory/` |
 | el repositorio de Git del proyecto | puntos de control, como commits bajo `refs/ide-checkpoints/`; un push o fetch normal nunca se los lleva |
-| llavero, servicio `<id>` | claves de API del agente propio y del dictado, tokens de CI |
+| llavero, servicio `<id>` | claves de API del agente propio, de las cuentas y del dictado, tokens de CI |
+| tu base de datos privada de iCloud, contenedor `iCloud.app.dango` | lo que muestra la app para iPhone y los comandos que envía, mientras un Mac está conectado; desactivar la conexión elimina la entrada de ese Mac |
 | `~/.local/bin/dango` | el comando de terminal, si lo has instalado |
 
 Claude guarda sus propias sesiones en `~/.claude/projects`; Dango las lee para reanudar una sesión, pero no las cambia.
@@ -317,33 +383,36 @@ Claude guarda sus propias sesiones en `~/.claude/projects`; Dango las lee para r
 ## Limitaciones conocidas
 
 - **Sin App Sandbox** para la app en sí, ya que terminales, Git, servidores de lenguaje y agentes lo heredarían; una carpeta debe ser de confianza antes de que se ejecute nada de lo que configura. Antigravity y OpenCode no tienen un sandbox que Dango pueda activar.
+- **Los espacios de trabajo remotos** no ofrecen la Software Factory, el agente propio, los worktrees para hilos ni la vista previa en directo de páginas estáticas.
+- **La Software Factory** solo se ejecuta en este Mac, y sus worktrees están en la carpeta de datos de la app.
+- **La app para iPhone** todavía no está en el App Store, necesita el Mac despierto con Dango en ejecución, y no tiene widget ni permite escribir tecla a tecla en un terminal.
 - **Las cifras de uso y el desglose del contexto de Claude** dependen de partes de su protocolo marcadas como experimentales, y se ocultan cuando faltan.
-- **Rebobinar la conversación** solo funciona con Claude; con los demás agentes solo se rebobina el código.
+- **Rebobinar la conversación** funciona con Claude, Codex y OpenCode; con los demás agentes solo se rebobina el código.
 - **El inicio de sesión en la CI mediante el navegador** está desactivado; usa `gh`, `glab`, un token o el entorno.
-- **No hay imágenes dentro del terminal:** los gráficos de Kitty, Sixel y las imágenes de iTerm2 no se muestran.
 - **Gemini CLI no se ofrece:** Google ha dejado de permitir el inicio de sesión con una cuenta personal y remite a Antigravity. Los hilos de Gemini anteriores siguen pudiendo leerse.
 
 ## Compilar desde el código fuente
 
 Necesitas:
 
-- macOS 14 o posterior con las Xcode Command Line Tools (`xcode-select --install`); Xcode en sí no hace falta.
-- Rust tal como lo indica `rust-toolchain.toml`. El `rust` de Homebrew compila para el procesador de este Mac; la compilación universal de una versión necesita rustup con los destinos `aarch64-apple-darwin` y `x86_64-apple-darwin`.
+- macOS 14 o posterior con las Xcode Command Line Tools (`xcode-select --install`); Xcode en sí solo hace falta para la app para iPhone y `make icon`.
+- Rust tal como lo indica `rust-toolchain.toml`. El `rust` de Homebrew compila para el procesador de este Mac; la compilación universal de una versión y la app para iPhone necesitan rustup, que instala los destinos que indica el archivo.
 - Copias de [splat](https://github.com/sventmueller/splat) y [lowspeak](https://github.com/sventmueller/lowspeak) junto a esta (`../splat`, `../lowspeak`), cada una en su rama `main`; el espacio de trabajo toma crates de ellas por ruta.
 - No hace falta una copia de [tapa](https://github.com/sventmueller/tapa) junto a esta (`../tapa`); si la hay, `make check` también comprueba que Tapa sigue compilando con los crates que comparten ambas apps.
 - cmake, para cada compilación con dictado (`make run`, `make build`, `make release`), que compila whisper.cpp. `make check` compila sin él.
 
 | Comando | Qué hace |
 |---|---|
-| `make run` | compila la app de depuración (`target/debug/Dango Debug.app`) y la abre |
-| `make build` | compila la app de versión (`target/release/Dango.app`), firmada con un certificado local que crea la primera compilación en el llavero de inicio de sesión; deja `Cargo.toml` sin cambios |
+| `make run` | compila la app de depuración (`target/debug/Dango Debug.app`) con iCloud en el entorno de desarrollo y la abre; para ello necesita el certificado Apple Development del equipo, así que usa `cargo xtask run` para una app de depuración sin iCloud |
+| `cargo xtask companion` | compila la app para iPhone y la inicia en el simulador de iPhone; `--device` la instala en tu iPhone (consulta [Instalar la app en tu iPhone](#instalar-la-app-en-tu-iphone)), `--check` ejecuta clippy sobre ella |
+| `make build` | compila la app de versión (`target/release/Dango.app`), firmada con un certificado local que crea la primera compilación en el llavero de inicio de sesión; deja sin cambios la versión en `Cargo.toml` |
 | `make lint` | formato y clippy; los avisos lo hacen fallar |
-| `make check` | `lint` y después todas las pruebas; no necesita llavero, ventana ni red |
+| `make check` | `lint` y después las pruebas de los crates modificados y de los que dependen de ellos (`ALL=1`: todas las pruebas); no necesita llavero, ventana ni red |
 | `make test` | `check` y después la autoprueba `probe` y la auditoría de accesibilidad, de izquierda a derecha y de derecha a izquierda, en la app real |
 | `make perf` | los presupuestos de tiempo, en una compilación de versión; solo tiene sentido en un Mac por lo demás inactivo |
 | `make release` | un ensayo de la publicación en `target/release-dry-run/`, firmado con el certificado local; no envía nada a ninguna parte |
-| `make release-notarized` | `check` y después la publicación en sí en `dist/`: firma con Developer ID, notarización, el feed de actualizaciones firmado con la clave propia de la app; deja `Cargo.toml` sin cambios |
-| `make deploy` | en un `main` limpio, con o sin sello de CI: notariza la siguiente versión, hace commit de `Cargo.toml`, sube los archivos de la publicación, envía el código y la etiqueta de versión, con el sello verde de CI si lo hay, y después publica la versión él mismo |
+| `make release-notarized` | `check` y después la versión actual en `dist/`: firma con Developer ID, notarización, el feed de actualizaciones firmado con la clave propia de la app; deja sin cambios la versión en `Cargo.toml` |
+| `make deploy` | en un `main` limpio, con o sin sello de CI: notariza la siguiente versión, hace commit de ella en `Cargo.toml` y los archivos de bloqueo, sube los archivos de la publicación, envía el código y la etiqueta de versión, con el sello verde de CI si lo hay, y después publica la versión él mismo |
 
 Depuración y versión son apps separadas con sus propios ajustes y datos. La compilación, las pruebas, las autopruebas, la publicación y las reglas que sigue el código se describen en [docs/development.md](../../../docs/development.md), y las decisiones que hay detrás, en [docs/plan.md](../../../docs/plan.md). Las notas de la versión son [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), traducidas junto a cada README en `assets/readme/<language>/`.
 

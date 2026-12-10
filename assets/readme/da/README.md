@@ -4,11 +4,11 @@
 
 **Den native macOS-editor til arbejde med kodeagenter.**
 
-Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue pr. mappe: en editor med sprogservere og forudsigelser, mens du skriver, terminaler, en browser, Git, CI, en debugger og AI-tråde med Claude, Codex, Antigravity, OpenCode eller en agent, der er bygget ind i appen. Hver agent arbejder i den samme tidslinje, spørger, før den ændrer arkiver eller kører kommandoer, og efterlader et checkpoint før hver prompt, så du kan gennemgå og spole tilbage, hvad den har gjort, besked for besked. Intet, som en mappe konfigurerer, kører, før du stoler på den, og tekst udefra når frem til en agent mærket som upålidelig. Dikter ind i editoren og beskedfeltet, og talegenkendelsen kan blive på din Mac. Dango er skrevet i Rust på ægte AppKit-betjeningselementer, uden Electron, taler 35 sprog og har ingen telemetri.
+Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue, hvor hvert projekt er et arbejdsområde i indholdsoversigten, på denne Mac eller på en server over SSH: en editor med sprogservere og forudsigelser, mens du skriver, terminaler, en browser, Git, CI, en debugger og AI-tråde med Claude, Codex, Antigravity, OpenCode eller en agent, der er bygget ind i appen. Software Factory gør et mål til en arbejdsordre, som agenter planlægger, bygger og tjekker, mens du godkender planen og accepterer resultatet, og iPhone-appen holder øje med dine agenter, når du er væk fra din Mac. Hver agent arbejder i den samme tidslinje, spørger, før den ændrer arkiver eller kører kommandoer, og efterlader et checkpoint før hver prompt, så du kan gennemgå og spole tilbage, hvad den har gjort, besked for besked. Intet, som en mappe konfigurerer, kører, før du stoler på den, og tekst udefra når frem til en agent mærket som upålidelig. Dikter ind i editoren og beskedfeltet, og talegenkendelsen kan blive på din Mac. Dango er skrevet i Rust på ægte AppKit-betjeningselementer, uden Electron, taler 35 sprog og har ingen telemetri.
 
 [![Hent Dango.dmg](https://img.shields.io/badge/Hent_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Hent Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: signeret og notariseret af Apple, til macOS 14 eller nyere på Apple Silicon og Intel. Linket bliver tilgængeligt med den første udgivelse.
+**[Hent Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: signeret og notariseret af Apple, til macOS 14 eller nyere på Apple Silicon og Intel.
 
 **Har du fundet en fejl?** [Opret et issue](https://github.com/sventmueller/dango/issues/new), og skriv, med hvilken agent og i hvilken slags projekt den opstod.
 
@@ -22,10 +22,16 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
 - [Krav](#krav)
 - [Installation](#installation)
 - [Kom i gang](#kom-i-gang)
+- [Arbejdsområder](#arbejdsområder)
+  - [Fjernarbejdsområder](#fjernarbejdsområder)
 - [AI-agenter](#ai-agenter)
   - [Tidslinjen](#tidslinjen)
   - [Tilladelser og tilstande](#tilladelser-og-tilstande)
   - [Checkpoints og worktrees](#checkpoints-og-worktrees)
+  - [Konti](#konti)
+- [Software Factory](#software-factory)
+- [iPhone-app](#iphone-app)
+  - [Sådan kommer appen på din iPhone](#sådan-kommer-appen-på-din-iphone)
 - [Editor](#editor)
 - [Sprogservere](#sprogservere)
 - [Tests](#tests)
@@ -52,10 +58,12 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
 
 - **Alle agenter i én tidslinje.** Claude via sin egen kommando `claude`, Codex, Antigravity og OpenCode via Agent Client Protocol, flere fra ACP-registret og en agent bygget ind i appen til Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama og LM Studio. Svar, værktøjskald, anmodninger om tilladelse, planer, opgaver, underagenter og baggrundsopgaver ser ens ud, uanset hvilken agent der kører.
 - **Gennemgå og spol tilbage.** Før hver prompt gemmer Dango et checkpoint. Det, en agent har ændret, kan gennemgås og spoles tilbage for hver besked, og en tråd kan arbejde i sit eget Git-worktree og aflevere sit arbejde med merge eller cherry-pick.
-- **Ét vindue pr. mappe.** Arkiver, terminaler, browsersider, AI-tråde, forskelle og eksempler er macOS-faner i det vindue. Indholdsoversigten rummer Arkiver, Søgning, Agenter, Git, Tests, Fejlfind, CI og Containere.
-- **En rigtig kodeeditor.** Syntaksfarver, flere indsætningsmærker, foldning, `.editorconfig`, sprogservere til 17 sprog med fuldførelse, gå til definition, referencer, omdøbning, hurtige rettelser og hierarkier, og forudsigelser, mens du skriver, fra GitHub Copilot eller en lokal model.
+- **Arbejdsområder, lokale og eksterne.** Hvert projekt er et arbejdsområde i vinduets indholdsoversigt; ét klik skifter, og de andre bliver ved med at køre. Et arbejdsområde kan også ligge på en server: Dango forbinder med din egen `ssh`, kører terminaler, Git og agenter dér og holder en skrivebeskyttet kopi på din Mac. Arkiver, terminaler, browsersider, AI-tråde, forskelle og eksempler er macOS-faner, og en fane kan deles i ruder. Indholdsoversigten rummer Arbejdsområder, Arkiver, Søgning, Agenter, Software Factory, Git, Tests, Fejlfind, Containere og CI.
+- **Software Factory.** En arbejdsordre er et mål med kriterier, du kan tjekke. Agenter i faste roller planlægger, bygger og reviewer den i sit eget worktree; du godkender planen og accepterer resultatet, og intet merges uden dig.
+- **iPhone-appen.** Dine arbejdsområder, agenttråde, arbejdsordrer, Git, CI, terminaler og arkiver på telefonen via din egen iCloud: svar på en agents spørgsmål, send en prompt, se, hvad den har ændret, eller tal med appen i bilen. Den findes endnu ikke i App Store; se [Sådan kommer appen på din iPhone](#sådan-kommer-appen-på-din-iphone).
+- **En rigtig kodeeditor.** Syntaksfarver, flere indsætningsmærker, foldning, `.editorconfig`, sprogservere til 21 sprog med fuldførelse, gå til definition, referencer, omdøbning, hurtige rettelser og hierarkier, og forudsigelser, mens du skriver, fra GitHub Copilot eller en lokal model.
 - **Debugger, Git og CI indbygget.** Breakpoints og trinvis kørsel til Rust, C, C++, Swift, Go, JavaScript, TypeScript og Python; stage enkelte blokke, branches, stashes, konflikter og en commitgraf; kørsler, jobs og logge fra GitHub Actions og GitLab CI.
-- **Tapas terminal.** Kommandoblokke, hvis output du kopierer, gemmer eller giver til en agent, et inputfelt med forslag fra din historik og projektet, søgning i hele historikken og meddelelser og fremskridt fra programmerne i den.
+- **Tapas terminal.** Kommandoblokke, hvis output du kopierer, gemmer eller giver til en agent, et inputfelt med forslag fra din historik og projektet, søgning i hele historikken, billeder fra Kitty, Sixel og iTerm2 og meddelelser og fremskridt fra programmerne i den.
 - **Forsigtig med dine mapper.** En mappe, du ikke stoler på, starter intet: ingen Git-processer, sprogservere, hooks eller agenter. Destruktive Git-kommandoer tillades aldrig for altid, og commits tjekkes for secrets.
 - **Diktering.** Tal ind i editoren og beskedfeltet, online via OpenAI eller Groq eller lokalt med Whisper og Parakeet.
 - **Helt igennem native.** AppKit-vinduer, -faner, -menuer og -værktøjslinjer, TextKit 2 til editoren, Metal til terminalen, WebKit kun i browserfanen. Mørk tilstand, Øg kontrast og VoiceOver virker som i enhver Mac-app.
@@ -65,12 +73,14 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
 
 - macOS 14 Sonoma eller nyere, på Apple Silicon eller Intel. Dango udvikles og testes på macOS 27.
 - Til AI-trådene den agent, du vil bruge; se [AI-agenter](#ai-agenter).
-- Til sprogservere og debugadaptere, som Dango installerer, når du beder om det: Go til gopls og `dlv`; Node.js til serverne til TypeScript, Python, JSON, YAML, CSS, HTML og shell og JavaScript-debuggeren; Xcode Command Line Tools til clangd, sourcekit-lsp og `lldb-dap`. rust-analyzer hentes fra dets GitHub-udgivelser.
+- Til sprogservere og debugadaptere, som Dango installerer, når du beder om det: Go til gopls og `dlv`; Node.js til serverne til TypeScript, Python, PHP, JSON, YAML, CSS, HTML og shell og JavaScript-debuggeren; Xcode Command Line Tools til clangd, sourcekit-lsp og `lldb-dap`. rust-analyzer hentes fra dets GitHub-udgivelser.
 - Til forudsigelser, mens du skriver, et GitHub Copilot-abonnement (det gratis er nok) eller en fill-in-the-middle-model i Ollama eller LM Studio.
+- Til fjernarbejdsområder `ssh`-adgang til en Linux- eller macOS-server med `sha256sum` eller `shasum`, `find` og `mv`; intet skal installeres dér.
+- Til iPhone-appen en iPhone med iOS 18 eller nyere, logget ind på den samme Apple-konto som din Mac, og til stemmestyring din egen OpenAI-nøgle.
 
 ## Installation
 
-**Fra diskbilledet.** Hver udgivelse er et diskbillede, `Dango-<version>.dmg`, med én universel app til Apple Silicon og Intel, signeret med et Developer ID og notariseret af Apple. Åbn det, og træk Dango til mappen Programmer. En Homebrew Cask installerer det samme billede. Der er endnu ikke udgivet nogen version.
+**Fra diskbilledet.** Hver udgivelse er et diskbillede, `Dango-<version>.dmg`, med én universel app til Apple Silicon og Intel, signeret med et Developer ID og notariseret af Apple. Åbn det, og træk Dango til mappen Programmer. Homebrew installerer det samme billede med `brew install --cask sventmueller/tap/dango`.
 
 **Opdateringer.** Dango fra diskbilledet holder sig selv opdateret med [Sparkle](https://sparkle-project.org). Ved anden start spørger det, om det selv må søge efter opdateringer; indtil du siger ja, sender det ingen forespørgsler. **Dango › Søg efter opdateringer…** søger med det samme. Opdateringer er signeret med appens egen nøgle, som Sparkle tjekker, før det installerer noget. En version, du selv har bygget, har ingen opdateringsfunktion.
 
@@ -81,13 +91,25 @@ Dango samler koden, de agenter, der ændrer den, og alt omkring dem i ét vindue
 ## Kom i gang
 
 1. **Åbn en mappe** med ⌘O eller `dango <folder>`. Første gang spørger Dango, om du stoler på den (se [Tillid](#tillid)).
-2. **Indholdsoversigten** skifter mellem Arkiver (⌘1), Søgning (⌘2), Agenter (⌘3), Git (⌘4), Tests (⌘5), Fejlfind (⌘6), CI (⌘7) og Containere (⌘8); et højreklik skjuler dem, du ikke bruger, og ⌃⌘S folder indholdsoversigten væk.
-3. **Hvert dokument er en fane** i mappens vindue, macOS' egne faner. “+” for enden af fanelinjen og ⌘T tilbyder et nyt arkiv, en terminal, browseren og hver installeret agent, også i sit eget Git-worktree; holder du “+” nede, vises det samme som en menu.
+2. **Indholdsoversigten** skifter mellem Arbejdsområder, Arkiver (⌘1), Søgning (⌘2), Agenter (⌘3), Software Factory (⌘9), Git (⌘4), Tests (⌘5), Fejlfind (⌘6), Containere (⌘8) og CI (⌘7); et højreklik skjuler dem, du ikke bruger, og ⌃⌘S folder indholdsoversigten væk.
+3. **Hvert dokument er en fane** i vinduet, macOS' egne faner. “+” for enden af fanelinjen og ⌘T tilbyder et nyt arkiv, en terminal, browseren og hver installeret agent, også i sit eget Git-worktree; holder du “+” nede, vises det samme som en menu. **Oversigt › Ruder** deler en fane til højre (⌃⌘T) eller nedad (⌃⌥⌘T).
 4. **Åbn hurtigt** med ⌘P finder arkiver og med `#` projektets symboler; ⇧⌘F søger og erstatter i projektet.
 5. **Tal med en agent** i en AI-fane. ⌘Esc flytter tastaturfokus til dens beskedfelt og tilbage.
-6. **Indstillinger** med ⌘, rummer fanerne Generelt, Terminal, CI, Agenter, Software Factory, Egen agent, Sprogserver, Diktering og Forudsigelse.
+6. **Indstillinger** med ⌘, rummer siderne Generelt, Terminal, CI, Agenter, Software Factory, Egen agent, Sprogserver, Diktering og Forudsigelse.
 
-Værktøjslinjen rummer tilbage og frem gennem de steder, du har redigeret (⌃- og ⌃⇧-), branchen, Åbn hurtigt og aktivitetsoversigten, der viser alt, hvad der kører. **Åbn ved siden af** i et arkivs kontekstmenu viser et andet dokument ved siden af det første. Efter en genstart eller et nedbrud kommer hvert vindue tilbage med sine faner, og editorer med ikke-arkiveret tekst kommer tilbage med teksten. Billeder, lyd, video, skrifter og Office-dokumenter åbner i en fane via Kvikvisning, PDF'er via PDFKit.
+Værktøjslinjen rummer tilbage og frem gennem de steder, du har redigeret (⌃- og ⌃⇧-), branchen, knapper til en ny terminal, AI-tråd og browserfane, Opdel til højre og Opdel nedad, terminalens inputfelt, Åbn hurtigt og aktivitetsoversigten, der viser alt, hvad der kører. Den første fane i et arbejdsområde er dets startside med projektets branch, ændringer og CI-tilstand og de seneste sessioner, du kan fortsætte. **Åbn ved siden af** i et arkivs kontekstmenu viser et andet dokument ved siden af det første. Efter en genstart eller et nedbrud kommer hvert vindue tilbage med sine faner, og editorer med ikke-arkiveret tekst kommer tilbage med teksten. Billeder, lyd, video, skrifter og Office-dokumenter åbner i en fane via Kvikvisning, PDF'er via PDFKit.
+
+## Arbejdsområder
+
+Panelet Arbejdsområder øverst i indholdsoversigten viser et vindues projekter. Et klik skifter til et af dem, mens de andre bliver ved med at køre, og en prik viser et arbejdsområde, hvis agenter arbejder eller venter på dig. Træk rækker for at ændre rækkefølgen; kontekstmenuen omdøber, viser, kopierer stien til eller fjerner et arbejdsområde, og “+” tilbyder seneste mapper og **Fjerncomputer…**. En mappe, du åbner, kommer med i det forreste vindue, **Vindue › Nyt arbejdsområde…** tilføjer et, og ⌃⌘] og ⌃⌘[ skifter til det næste og det forrige. Vinduerne kommer tilbage med deres arbejdsområder ved start. **Indstillinger › Generelt › Arbejdsområder i indholdsoversigten** slår det fra, og hver mappe får igen sit eget vindue.
+
+### Fjernarbejdsområder
+
+**Fjerncomputer…** i panelet Arbejdsområder eller **Arkiv › Åbn mappe på fjerncomputer…** åbner en mappe på en server over SSH. Dango bruger systemets `ssh` med din konfiguration og dine nøgler og installerer intet på serveren. Rækken viser kontoen, mappen og om forbindelsen står; dens kontekstmenu forbinder igen, afbryder eller redigerer forbindelsen, og arbejdsområdet forbinder igen efter en genstart.
+
+- **På serveren:** terminaler, agenter, arkivering, oprettelse, omdøbning og sletning af arkiver og Git med status, staging, commits, stashes og push. Debuggeren kører dér til Go, Node.js, Python og Rust (Rust kræver LLDB på serveren).
+- **På din Mac:** en skrivebeskyttet kopi af mappen, som arkivlisten, søgningen, Åbn hurtigt, eksemplet og sprogserverne læser. Kun Dangos spejl skriver i den.
+- **Når du beder om det:** tests, Prettier, Docker, videresendte porte, CI, checkpoints og agenter starter først på serveren efter **Kør på serveren…**, da de kører projektets kode dér.
 
 ## AI-agenter
 
@@ -114,13 +136,51 @@ Nye tråde starter i tilstanden “Manuel”: Agenten spørger, før den ændrer
 
 Før hver prompt gemmer Dango et checkpoint som et commit under `refs/ide-checkpoints/` i projektets repository eller i sin egen mappe for et projekt uden Git; en almindelig push eller fetch tager dem aldrig med. Det, en agent har ændret, kan gennemgås og spoles tilbage for hver besked. En tråd kan arbejde i sit eget Git-worktree: Git-panelet viser, hvad den har ændret, og overtager arbejdet med merge eller cherry-pick.
 
+### Konti
+
+**Indstillinger › Agenter › Brug flere konti** tilføjer en kontomenu til værktøjslinjen. Den skifter mellem dit eget `claude`- eller `codex`-login, yderligere abonnementer, hver logget ind med `claude auth login` eller `codex login` i sin egen konfigurationsmappe, og API-nøgler, som bliver i nøgleringen. Menuen viser hvert abonnements femtimers- og ugegrænser, symbolet i værktøjslinjen viser den aktive kontos som en måler, og nye sessioner og arbejdsordrer bruger den konto, du har valgt.
+
+## Software Factory
+
+Software Factory (⌘9) udfører arbejdsordrer: et mål med kriterier, du kan tjekke, skrevet i hånden eller taget fra et issue med **Brug som arbejdsordre** i CI-panelet. **Arkiv › Ny arbejdsordre…** åbner en kladde, der tager imod arkiver, billeder og tekst, som først tjekkes for secrets. Med planlægning skriver en planlægger specifikationen, kan stille dig spørgsmål eller dele målet op i to til otte delordrer, og du godkender den; direkte starter builderen med det samme. Agenter i faste roller, planlægger, builder, reviewer og hjælper, arbejder i deres eget Git-worktree, og projektets tjek og revieweren kører, før du ser resultatet.
+
+Arbejdsordrens fane viser, hvad der kører nu, forskellen med accepter og kassér pr. blok og testrapporten. Du accepterer resultatet, og først da merges det; på opfordring pusher fabrikken branchen, åbner en pull request eller merge request og kommenterer issuet, når gitleaks ikke har fundet et secret. Den første arbejdsordre i et projekt sætter fabrikken op med en prøvekørsel, og kun en grøn prøvekørsel skriver `.dango/factory.toml`. **Indstillinger › Software Factory** indstiller budgettet pr. arbejdsordre, hvor mange der kører på én gang, og om arbejdsordrer på pause genoptages efter en genstart.
+
+## iPhone-app
+
+iPhone-appen viser arbejdsområderne på alle dine Mac-computere med deres terminaler, agenttråde og arbejdsordrer og begynder med det, der venter på dig: spørgsmål fra agenter, arbejdsordrer, der venter ved en port, mislykkede pipelines og terminaler. Fra telefonen kan du:
+
+- **følge en agenttråd,** sende en prompt, svare på dens spørgsmål og anmodninger om tilladelse, stoppe den eller starte en ny og se, hvad den har ændret pr. checkpoint, med forskellen og en tilbagespoling;
+- **svare fra en meddelelse:** når en agent venter på en tilladelse, har meddelelsen Tillad og Afvis;
+- **se på Git og CI,** committe og pushe i en betroet mappe, genkøre mislykkede jobs eller lade en agent rette dem;
+- **læse en terminals seneste linjer,** stoppe den kørende kommando, skrive en kommando, når shellen venter, og åbne en ny terminal;
+- **følge og godkende arbejdsordrer** fra Software Factory;
+- **gennemse arkiverne,** læse og redigere tekstarkiver op til 256 KB, oprette nye og se eksempler af billeder, PDF'er, lyd, video og dokumenter op til 20 MB;
+- **tale med appen** via OpenAI's Realtime API med din egen nøgle, for eksempel i bilen over Bluetooth, og diktere ind i en tråds beskedfelt. Et minuts samtale koster omkring 2 til 5 cent. Commits, push, tilbagespoling og accept af en arbejdsordre er ikke tilgængelige med stemmen, og en tilladelse gives først, når appen har læst den op, og du har sagt ja.
+
+Der er ingen server, som Dango selv driver: Din Mac og telefonen udveksler deres tilstand og kommandoer via den private iCloud-database på din Apple-konto. Slå **Indstillinger › Generelt › iPhone › Forbind med iPhone-appen** til på hver Mac, du vil se; mens den er slået fra, skriver den Mac intet til iCloud. Agenterne bliver ved med at køre på din Mac, så den skal være vågen: En kommando til en Mac, der sover, venter op til ti minutter, og appen siger det, når en Mac ikke svarer. Arkiver uden for projektet og secrets som `.env` går aldrig til telefonen.
+
+### Sådan kommer appen på din iPhone
+
+Appen findes endnu ikke i App Store. Indtil den gør, kommer den kun på en iPhone bygget fra kildekoden og signeret af det Apple-udviklerteam, der ejer Dangos iCloud-container, så den kan tale med den udgivne Dango:
+
+1. Gør din Mac klar som i [Byg fra kildekoden](#byg-fra-kildekoden), med Xcode installeret og rustup, som tilføjer de iOS-mål, `rust-toolchain.toml` angiver.
+2. Teamets Apple Development-certifikat skal være den eneste “Apple Development”-identitet i login-nøgleringen.
+3. Din iPhone skal være registreret i teamets udviklingsprofil, `assets/provisioning/companion-development.mobileprovision`; at registrere en telefon betyder en ny profil i repositoryet.
+4. Slå **Indstillinger › Anonymitet & sikkerhed › Udviklertilstand** til på din iPhone, forbind den med din Mac med kabel én gang, og stol på din Mac.
+5. Kør `cargo xtask companion --device`. Den bygger appen, signerer den, installerer den på den første parrede iPhone og starter den.
+6. Slå **Forbind med iPhone-appen** til i Dango på din Mac; til stemmestyring indtaster du din OpenAI-nøgle i appens indstillinger, hvor den bliver i telefonens nøglering.
+
+Uden teamets certifikat kører appen stadig i iPhone-simulatoren: `cargo xtask companion --demo --show` starter den med eksempeldata.
+
 ## Editor
 
 - **Syntaksfarver, linjenumre og ændringsmærker** i forhold til det seneste commit, søg og erstat, Åbn hurtigt (⌘P) og søgning i projektet (⇧⌘F).
 - **Indrykning** følger arkivet og `.editorconfig`: tabulatorer eller mellemrum, automatisk indrykning, parenteser i par.
-- **Flere indsætningsmærker:** ⌥-klik, ⌥-træk for en kolonne, ⌃⇧↑ og ⌃⇧↓, ⌘D for den næste forekomst.
-- **Foldning** (⌥⌘← og ⌥⌘→, med ⇧ for alt), slå kommentar til/fra (⌘/), gå til linje (⌃G), synlige mellemrum og linjeombrydning (⌥Z).
-- **Arkiver beholder deres tegnkodning**, byte order mark og linjeskift. Et arkiv, der ændres på disken, indlæses igen, når editoren ikke har ikke-arkiveret tekst; ellers tilbyder en bjælke forskellene og en sammenfletning.
+- **Flere indsætningsmærker:** ⌥-klik, ⌥-træk for en kolonne, ⌃⇧↑ og ⌃⇧↓, ⌘D for den næste forekomst. **Udvid det valgte** (⌃⇧⌘→) og **Formindsk det valgte** (⌃⇧⌘←) gør markeringen større og mindre efter kodens struktur.
+- **Kommandopalet** (⇧⌘P) finder alle menuernes kommandoer efter navn.
+- **Foldning** (⌥⌘← og ⌥⌘→, med ⇧ for alt), slå kommentar til/fra (⌘/), gå til linje (⌃G), synlige mellemrum og linjeombrydning (⌥Z). Til Rust, Go, TypeScript, JavaScript, Python og JSON virker foldning, dispositionen, stinavigationen og fastgjort rulning uden sprogserver.
+- **Arkiver beholder deres tegnkodning**, byte order mark og linjeskift. Et arkiv, der ændres på disken, indlæses igen, når editoren ikke har ikke-arkiveret tekst; ellers tilbyder en bjælke forskellene og en sammenfletning. Et arkiv på 20 MB eller mere eller med en linje på over 10.000 tegn åbner skrivebeskyttet med en besked.
 - **Forudsigelser, mens du skriver.** Mens du skriver, vises et forslag i gråt, og Tab tager det. Det kommer fra GitHub Copilot eller fra en lokal model i Ollama eller LM Studio, som valgt i **Indstillinger › Forudsigelse**; en lokal model holder din kode på denne Mac.
 - **Minikort og fastgjort rulning** (menuen Editor): et smalt billede af hele arkivet ved siden af teksten, og overskriftslinjerne for de blokke, den øverste linje står i, holdt fast over den.
 - **Diagnoser ved linjeslut** (menuen Oversigt): hver linjes alvorligste meddelelse efter et sekunds ro, med et symbol for dens alvorsgrad.
@@ -131,7 +191,7 @@ Før hver prompt gemmer Dango et checkpoint som et commit under `refs/ide-checkp
 
 ## Sprogservere
 
-Go, Rust, TypeScript og JavaScript, Python, C, C++ og Objective-C, Swift, shellscripts, JSON, YAML, CSS, HTML, TOML, Markdown og Lua samt dine egne servere fra **Indstillinger › Sprogserver**. Dango installerer en server, når du beder om det, i sin egen værktøjsmappe og bruger et TypeScript-projekts egen `tsc`, når den kan fungere som sprogserver.
+Go, Rust, TypeScript og JavaScript, Python, C, C++ og Objective-C, Swift, PHP, Ruby, C#, Java, shellscripts, JSON, YAML, CSS, HTML, TOML, Markdown og Lua samt dine egne servere fra **Indstillinger › Sprogserver**. Dango installerer en server, når du beder om det, i sin egen værktøjsmappe og bruger et TypeScript-projekts egen `tsc`, når den kan fungere som sprogserver.
 
 Det giver de: diagnoser (⌘' og ⇧⌘' skifter mellem dem), hover (⌃⌘I), fuldførelse (⌥Esc), signaturhjælp, gå til definition (⌃⌘J), typedefinition og implementering, referencer (⌃⇧⌘F), kalde- og typehierarkier (⌃⇧⌘H), omdøbning (⌃⌘E), formatering (⌥⇧F), semantiske farver, foldning og dispositionen (⇧⌘O); typer og parameternavne inde i linjen; hurtige rettelser og refaktoreringer bag en pære (⌥⌘A); projektets symboler med ⌥⌘O.
 
@@ -165,6 +225,7 @@ Terminaler åbner som faner (**Arkiv › Ny terminal**, ⌃\`) med login-shellen
 - **Find** (⌘F, ⌘G og ⇧⌘G, mens en terminal har fokus) søger i hele historikken med regulære udtryk, store og små bogstaver og hele ord og tæller resultaterne; rullepanelet markerer resultaterne, prompterne og de mislykkede kommandoer.
 - **Markering og kopiering.** Et dobbeltklik markerer en URL, en sti, en hash eller en IP-adresse som helhed, og træk med ⌥ markerer et rektangel. **Vælg med tastaturet** (⇧⌘C) flytter en markering med Vims taster, **Kopiér med formatering** (⇧⌥⌘C) bevarer farver og typografi. Et program må kun kopiere med OSC 52, mens dets terminal har tastaturfokus, og terminalen siger det; intet program læser udklipsholderen.
 - **Indsættelse.** Tekst, der ville køre en kommando ved sit linjeskift eller indeholder kontroltegn, vises først i en dialog, medmindre programmet læser den som bracketed paste. Et indsat billede går til en kodeagent, der kører i terminalen og selv læser det fra udklipsholderen, eller stien til en kopi gemt blandt cachefilerne indsættes; over `ssh` siger terminalen, hvorfor det ikke sker. Arkiver, der trækkes til en terminal, billeder medregnet, ankommer som stier i anførselstegn; et billede, der trækkes fra et andet sted, som en webside, går samme vej som et indsat.
+- **Billeder.** Programmer kan vise billeder med Kitty-grafikprotokollen, animationer medregnet, Sixel og iTerm2's indlejrede billeder.
 - **Links.** ⌘-klik åbner en webadresse i browserfanen, et `mailto:`-link i Mail og et arkivnavn, også med linje og kolonne, i Dangos editor; links findes også uden OSC 8. Links af andre slags åbnes ikke.
 - **Udviklingsservere.** Når et program i terminalen starter en udviklingsserver, nævner en bjælke over terminalen dens adresse, og **Åbn i browserfane** åbner den dér.
 - **Meddelelser og fremskridt.** Klokken og en meddelelse, som et program beder om (OSC 9 og OSC 777), sætter den røde prik på terminalens fane, mens du ikke ser den; når en anden app er forrest, går meddelelsen også til macOS, og et klik på den bringer terminalen tilbage. Fremskridt, som et program rapporterer (OSC 9;4), vises som en ring på dets fane og som en bjælke på Dock-symbolet.
@@ -256,12 +317,15 @@ Dango følger sprogrækkefølgen i **Systemindstillinger › Generelt › Sprog 
 | Åbn mappe, nyt vindue, luk vindue | ⌘O, ⇧⌘N, ⇧⌘W |
 | Nyt arkiv, arkiver, arkiver som | ⌘N, ⌘S, ⇧⌘S |
 | Ny fane, luk fane, næste og forrige fane | ⌘T, ⌘W, ⇧⌘] og ⇧⌘[ |
-| Åbn hurtigt, søg i projektet | ⌘P, ⇧⌘F |
-| Arkiver, Søgning, Agenter, Git, Tests, Fejlfind, CI, Containere | ⌘1 til ⌘8 |
+| Åbn hurtigt, kommandopalet, søg i projektet | ⌘P, ⇧⌘P, ⇧⌘F |
+| Arkiver, Søgning, Agenter, Git, Tests, Fejlfind, CI, Containere, Software Factory | ⌘1 til ⌘9 |
+| Næste og forrige arbejdsområde | ⌃⌘] og ⌃⌘[ |
+| Opdel til højre, opdel nedad, maksimer rude, luk rude | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Vis eller skjul indholdsoversigten, næste panel | ⌃⌘S, ⌥⌘\` |
 | Tilbage og frem gennem redigerede steder | ⌃- og ⌃⇧- |
 | Slå kommentar til/fra, gå til linje | ⌘/, ⌃G |
 | Næste forekomst, indsætningsmærke over og under | ⌘D, ⌃⇧↑ og ⌃⇧↓ |
+| Udvid og formindsk markeringen | ⌃⇧⌘→ og ⌃⇧⌘← |
 | Fold, fold ud, fold alt, fold alt ud | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Linjeombrydning, inspektør | ⌥Z, ⌥⌘I |
 | Fuldførelse, hover, gå til definition | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ Dango følger sprogrækkefølgen i **Systemindstillinger › Generelt › Sprog 
 ## Privatliv og sikkerhed
 
 - **Ingen telemetri,** ingen analyse, ingen nedbrudsrapporter sendt nogen steder hen. Fejl går til systemloggen (Konsol, under appens navn).
-- **Netværket kun til det, du starter:** de agenter, du bruger, hver med sin egen tjeneste; ACP-registret og overførsler af agenter, sprogservere, debugadaptere og dikteringsmodeller, når du beder om dem; de CI-værter, du logger ind på; forudsigelser fra Copilot, hvis du har valgt det; den egne agents udbydere; onlinetransskription, hvis du har valgt det; de sider, du åbner i browserfanen; og søgningen efter opdateringer, når du har tilladt den.
+- **Netværket kun til det, du starter:** de agenter, du bruger, hver med sin egen tjeneste, og grænserne for de abonnementer, du har tilføjet; fjernarbejdsområdernes SSH-forbindelser; den private iCloud-database på din Apple-konto, når du har forbundet en Mac med iPhone-appen; værterne for Software Factorys push, pull eller merge requests og kommentarer til issues; ACP-registret og overførsler af agenter, sprogservere, debugadaptere og dikteringsmodeller, når du beder om dem; de CI-værter, du logger ind på; forudsigelser fra Copilot, hvis du har valgt det; den egne agents udbydere; onlinetransskription, hvis du har valgt det; de sider, du åbner i browserfanen; og søgningen efter opdateringer, når du har tilladt den.
 - **Kode forlader kun din Mac**, hvor du har valgt en tjeneste til det: en agent, Copilots forudsigelser, en commitbesked skrevet med AI. Forskellen til en commitbesked sendes først, når gitleaks ikke har fundet et secret i den.
 - **Nøgler og tokens** bliver i macOS-nøgleringen, aldrig i et indstillingsarkiv. Andre apps' nøgler, som Lowspeaks, læses kun, når du siger ja, og kun én gang.
 - **Fastlåste overførsler.** Agenter, sprogservere og debugadaptere, som Dango installerer, er fastlåst til afprøvede versioner og tjekket mod deres kontrolsummer.
@@ -302,14 +366,16 @@ Dango følger sprogrækkefølgen i **Systemindstillinger › Generelt › Sprog 
 
 | Sted | Hvad |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminalernes kommandohistorik); `threads/` (AI-panelets liste), `agent-threads/` (den egne agents samtaler), `layouts/` (faner pr. projekt), `recovery/` (ikke-arkiverede editorer efter et nedbrud), `checkpoints/` (til mapper uden Git), `worktrees/`, `agents/` og `tools/` (installerede agenter, sprogservere og debugadaptere), `task-output/` |
-| `~/Library/Caches/<id>/` | indsatte billeder, scripts til shell-integration, ACP-registret; kan slettes |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (terminalernes kommandohistorik); `threads/` (AI-panelets liste), `agent-threads/` (den egne agents samtaler), `layouts/` (faner pr. projekt), `recovery/` (ikke-arkiverede editorer efter et nedbrud), `checkpoints/` (til mapper uden Git), `worktrees/`, `agents/` og `tools/` (installerede agenter, sprogservere og debugadaptere), `task-output/`, `leitstand/` (Software Factorys arbejdsordrer, kladder og logge), `claude-accounts/` og `codex-accounts/` (yderligere abonnementer), `companion/` (forbindelsen til iPhone) |
+| `~/Library/Caches/<id>/` | indsatte billeder, scripts til shell-integration, ACP-registret; kan slettes. `remote/` rummer kopierne af fjernarbejdsområder, som Dango henter igen |
 | `~/Library/Logs/<id>/dictation/` | dikteringens logarkiver |
 | `~/Library/Application Support/Lowspeak` og `FluidAudio` | lokale dikteringsmodeller, delt med Lowspeak |
 | `~/Library/WebKit/<id>/` | cookies og webstedsdata fra browserfanen |
 | `<project>/.dango/settings.json` | projektets egne indstillinger |
+| `<project>/.dango/factory.toml` | Software Factorys opsætning for projektet og dens promptskabeloner i `.dango/factory/` |
 | projektets Git-repository | checkpoints, som commits under `refs/ide-checkpoints/`; en almindelig push eller fetch tager dem aldrig med |
-| nøglering, tjeneste `<id>` | API-nøgler til den egne agent og til diktering, CI-tokens |
+| nøglering, tjeneste `<id>` | API-nøgler til den egne agent, til kontiene og til diktering, CI-tokens |
+| din private iCloud-database, container `iCloud.app.dango` | det, iPhone-appen viser, og de kommandoer, den sender, mens en Mac er forbundet; slås forbindelsen fra, slettes den Macs post |
 | `~/.local/bin/dango` | terminalkommandoen, hvis du har installeret den |
 
 Claude gemmer sine egne sessioner under `~/.claude/projects`; Dango læser dem for at genoptage en session, men ændrer dem ikke.
@@ -317,33 +383,36 @@ Claude gemmer sine egne sessioner under `~/.claude/projects`; Dango læser dem f
 ## Kendte begrænsninger
 
 - **Ingen App Sandbox** til selve appen, da terminaler, Git, sprogservere og agenter ville arve den; en mappe skal være betroet, før noget, den konfigurerer, kører. Antigravity og OpenCode har ingen sandbox, som Dango kan slå til.
+- **Fjernarbejdsområder** tilbyder hverken Software Factory, den egne agent, worktrees til tråde eller live-eksemplet af statiske sider.
+- **Software Factory** kører kun på denne Mac, og dens worktrees ligger i appens datamappe.
+- **iPhone-appen** findes endnu ikke i App Store, kræver, at din Mac er vågen med Dango kørende, og har ingen widget og ingen indtastning tast for tast i en terminal.
 - **Claudes forbrugstal og opdeling af konteksten** bygger på dele af protokollen, der er markeret som eksperimentelle, og skjules, når de mangler.
-- **At spole samtalen tilbage** virker kun for Claude; for de andre agenter spoles kun koden tilbage.
+- **At spole samtalen tilbage** virker for Claude, Codex og OpenCode; for de andre agenter spoles kun koden tilbage.
 - **Login til CI via browseren** er slået fra; brug `gh`, `glab`, et token eller miljøet.
-- **Ingen billeder i terminalen:** Kitty-grafik, Sixel- og iTerm2-billeder vises ikke.
 - **Gemini CLI tilbydes ikke:** Google har stoppet login med en personlig konto og henviser til Antigravity. Tidligere Gemini-tråde kan stadig læses.
 
 ## Byg fra kildekoden
 
 Du skal bruge:
 
-- macOS 14 eller nyere med Xcode Command Line Tools (`xcode-select --install`); Xcode selv er ikke nødvendigt.
-- Rust, som `rust-toolchain.toml` angiver det. Homebrews `rust` bygger til denne Macs processor; det universelle build af en udgivelse kræver rustup med målene `aarch64-apple-darwin` og `x86_64-apple-darwin`.
+- macOS 14 eller nyere med Xcode Command Line Tools (`xcode-select --install`); Xcode selv er kun nødvendigt til iPhone-appen og `make icon`.
+- Rust, som `rust-toolchain.toml` angiver det. Homebrews `rust` bygger til denne Macs processor; det universelle build af en udgivelse og iPhone-appen kræver rustup, som installerer de mål, arkivet angiver.
 - Checkouts af [splat](https://github.com/sventmueller/splat) og [lowspeak](https://github.com/sventmueller/lowspeak) ved siden af dette (`../splat`, `../lowspeak`), hver på sin branch `main`; workspacet tager crates fra dem via sti.
 - En checkout af [tapa](https://github.com/sventmueller/tapa) ved siden af denne (`../tapa`) er ikke nødvendig; findes den, tjekker `make check` også, at Tapa stadig kan bygges med de crates, begge apps deler.
 - cmake til hvert build med diktering (`make run`, `make build`, `make release`), som bygger whisper.cpp. `make check` bygger uden.
 
 | Kommando | Hvad den gør |
 |---|---|
-| `make run` | bygger debug-appen (`target/debug/Dango Debug.app`) og åbner den |
-| `make build` | bygger release-appen (`target/release/Dango.app`), signeret med et lokalt certifikat, som det første build opretter i login-nøgleringen; lader `Cargo.toml` være uændret |
+| `make run` | bygger debug-appen (`target/debug/Dango Debug.app`) med iCloud i udviklingsmiljøet og åbner den; det kræver teamets Apple Development-certifikat, så brug `cargo xtask run` til en debug-app uden iCloud |
+| `cargo xtask companion` | bygger iPhone-appen og starter den i iPhone-simulatoren; `--device` lægger den på din iPhone (se [Sådan kommer appen på din iPhone](#sådan-kommer-appen-på-din-iphone)), `--check` kører clippy på den |
+| `make build` | bygger release-appen (`target/release/Dango.app`), signeret med et lokalt certifikat, som det første build opretter i login-nøgleringen; lader versionen i `Cargo.toml` være uændret |
 | `make lint` | formatering og clippy; advarsler får den til at fejle |
-| `make check` | `lint`, derefter alle tests; kræver ingen nøglering, intet vindue og intet netværk |
+| `make check` | `lint`, derefter testene for de ændrede crates og for dem, der afhænger af dem (`ALL=1`: alle tests); kræver ingen nøglering, intet vindue og intet netværk |
 | `make test` | `check`, derefter selvtesten `probe` og tilgængelighedstjekket, fra venstre mod højre og fra højre mod venstre, i den rigtige app |
 | `make perf` | tidsbudgetterne i et release-build; giver kun mening på en Mac, der ellers er i ro |
 | `make release` | en prøvekørsel af udgivelsen til `target/release-dry-run/`, signeret med det lokale certifikat; sender intet nogen steder hen |
-| `make release-notarized` | `check`, derefter selve udgivelsen til `dist/`: Developer ID-signatur, notarisering, opdateringsfeedet signeret med appens egen nøgle; lader `Cargo.toml` være uændret |
-| `make deploy` | på en ren `main`, med eller uden CI-segl: notariserer den næste version, committer `Cargo.toml`, uploader udgivelsesfilerne, pusher koden og versionstagget, et grønt CI-segl med, hvis der er et, og udgiver derefter selv versionen |
+| `make release-notarized` | `check`, derefter den aktuelle version til `dist/`: Developer ID-signatur, notarisering, opdateringsfeedet signeret med appens egen nøgle; lader versionen i `Cargo.toml` være uændret |
+| `make deploy` | på en ren `main`, med eller uden CI-segl: notariserer den næste version, committer den i `Cargo.toml` og lock-filerne, uploader udgivelsesfilerne, pusher koden og versionstagget, et grønt CI-segl med, hvis der er et, og udgiver derefter selv versionen |
 
 Debug og release er separate apps med deres egne indstillinger og data. Bygning, test, selvtestene, udgivelsen og de regler, koden følger, er beskrevet i [docs/development.md](../../../docs/development.md), beslutningerne bag i [docs/plan.md](../../../docs/plan.md). Udgivelsesnoterne er [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), oversat ved siden af hver README i `assets/readme/<language>/`.
 

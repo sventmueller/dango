@@ -4,11 +4,11 @@
 
 **L’editor natiu de macOS per treballar amb agents de programació.**
 
-El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en una finestra per carpeta: un editor amb servidors de llenguatge i prediccions mentre escrius, terminals, un navegador, Git, CI, un depurador i fils d’IA amb Claude, Codex, Antigravity, OpenCode o un agent integrat a l’app. Cada agent treballa a la mateixa línia de temps, pregunta abans de canviar fitxers o executar ordres i deixa un punt de control abans de cada prompt, perquè puguis revisar i retrocedir el que ha fet, missatge a missatge. Res del que configura una carpeta s’executa abans que hi confiïs, i el text de fora arriba a un agent marcat com a no fiable. Dicta a l’editor i al camp del missatge; el reconeixement de veu es pot quedar al teu Mac. El Dango està escrit en Rust sobre controls reals d’AppKit, sense Electron, parla 35 idiomes i no té telemetria.
+El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en una sola finestra, amb cada projecte com a espai de treball a la seva barra lateral, en aquest Mac o en un servidor per SSH: un editor amb servidors de llenguatge i prediccions mentre escrius, terminals, un navegador, Git, CI, un depurador i fils d’IA amb Claude, Codex, Antigravity, OpenCode o un agent integrat a l’app. La Software Factory converteix un objectiu en una ordre de treball que els agents planifiquen, construeixen i revisen mentre tu n’aproves el pla i n’acceptes el resultat, i l’app per a l’iPhone vigila els teus agents quan no ets davant del Mac. Cada agent treballa a la mateixa línia de temps, pregunta abans de canviar fitxers o executar ordres i deixa un punt de control abans de cada prompt, perquè puguis revisar i retrocedir el que ha fet, missatge a missatge. Res del que configura una carpeta s’executa abans que hi confiïs, i el text de fora arriba a un agent marcat com a no fiable. Dicta a l’editor i al camp del missatge; el reconeixement de veu es pot quedar al teu Mac. El Dango està escrit en Rust sobre controls reals d’AppKit, sense Electron, parla 35 idiomes i no té telemetria.
 
 [![Descarrega Dango.dmg](https://img.shields.io/badge/Descarrega_Dango-0A84FF?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)
 
-**[Descarrega Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: signat i notaritzat per Apple, per a macOS 14 o posterior en Apple Silicon i Intel. L’enllaç estarà disponible amb la primera publicació.
+**[Descarrega Dango.dmg](https://github.com/sventmueller/dango/releases/latest/download/Dango.dmg)**: signat i notaritzat per Apple, per a macOS 14 o posterior en Apple Silicon i Intel.
 
 **Has trobat un error?** [Obre un issue](https://github.com/sventmueller/dango/issues/new) i indica amb quin agent i en quin tipus de projecte s’ha produït.
 
@@ -22,10 +22,16 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 - [Requisits](#requisits)
 - [Instal·lació](#installació)
 - [Primers passos](#primers-passos)
+- [Espais de treball](#espais-de-treball)
+  - [Espais de treball remots](#espais-de-treball-remots)
 - [Agents IA](#agents-ia)
   - [La línia de temps](#la-línia-de-temps)
   - [Permisos i modes](#permisos-i-modes)
   - [Punts de control i worktrees](#punts-de-control-i-worktrees)
+  - [Comptes](#comptes)
+- [Software Factory](#software-factory)
+- [App per a l’iPhone](#app-per-a-liphone)
+  - [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone)
 - [Editor](#editor)
 - [Servidors de llenguatge](#servidors-de-llenguatge)
 - [Proves](#proves)
@@ -52,10 +58,12 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 
 - **Tots els agents en una línia de temps.** Claude amb la seva pròpia ordre `claude`, Codex, Antigravity i OpenCode amb l’Agent Client Protocol, més des del registre ACP, i un agent integrat a l’app per a Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama i LM Studio. Respostes, crides a eines, sol·licituds de permís, plans, tasques, subagents i tasques en segon pla tenen el mateix aspecte, sigui quin sigui l’agent.
 - **Revisar i retrocedir.** Abans de cada prompt, el Dango desa un punt de control. El que ha canviat un agent es pot revisar i retrocedir per missatge, i un fil pot treballar en el seu propi worktree de Git i lliurar la feina fusionant o amb cherry-pick.
-- **Una finestra per carpeta.** Fitxers, terminals, pàgines web, fils d’IA, diffs i previsualitzacions són pestanyes de macOS d’aquesta finestra. La barra lateral conté Fitxers, Cerca, Agents, Git, Proves, Depura, CI i Contenidors.
-- **Un editor de codi de debò.** Colors de sintaxi, diversos punts d’inserció, plegat, `.editorconfig`, servidors de llenguatge per a 17 llenguatges amb compleció, anar a la definició, referències, canvi de nom, correccions ràpides i jerarquies, i prediccions mentre escrius de GitHub Copilot o d’un model local.
+- **Espais de treball, locals i remots.** Cada projecte és un espai de treball a la barra lateral de la finestra; un clic hi canvia, i els altres continuen funcionant. Un espai de treball també pot ser en un servidor: el Dango s’hi connecta amb el teu propi `ssh`, hi executa terminals, Git i agents, i en manté una còpia de només lectura al Mac. Fitxers, terminals, pàgines web, fils d’IA, diffs i previsualitzacions són pestanyes de macOS, i una pestanya es divideix en àrees. La barra lateral conté Espais de treball, Fitxers, Cerca, Agents, Software Factory, Git, Proves, Depura, Contenidors i CI.
+- **La Software Factory.** Una ordre de treball és un objectiu amb criteris que es poden comprovar. Agents amb rols fixos la planifiquen, la construeixen i la revisen en el seu propi worktree; tu n’aproves el pla i n’acceptes el resultat, i no es fusiona res sense tu.
+- **L’app per a l’iPhone.** Els teus espais de treball, fils d’agents, ordres de treball, Git, CI, terminals i fitxers al telèfon, a través del teu propi iCloud: respon la pregunta d’un agent, envia un prompt, mira què ha canviat o parla amb l’app al cotxe. Encara no és a l’App Store; consulta [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone).
+- **Un editor de codi de debò.** Colors de sintaxi, diversos punts d’inserció, plegat, `.editorconfig`, servidors de llenguatge per a 21 llenguatges amb compleció, anar a la definició, referències, canvi de nom, correccions ràpides i jerarquies, i prediccions mentre escrius de GitHub Copilot o d’un model local.
 - **Depurador, Git i CI integrats.** Punts d’interrupció i execució pas a pas per a Rust, C, C++, Swift, Go, JavaScript, TypeScript i Python; preparar fragments solts, branques, stashes, conflictes i un graf de commits; execucions, jobs i logs de GitHub Actions i GitLab CI.
-- **El terminal del Tapa.** Blocs d’ordres la sortida dels quals copies, desas o lliures a un agent, un camp d’entrada amb suggeriments del teu historial i del projecte, cerca a tot l’historial, i notificacions i progrés dels programes que s’hi executen.
+- **El terminal del Tapa.** Blocs d’ordres la sortida dels quals copies, desas o lliures a un agent, un camp d’entrada amb suggeriments del teu historial i del projecte, cerca a tot l’historial, imatges del Kitty, Sixel i l’iTerm2, i notificacions i progrés dels programes que s’hi executen.
 - **Curós amb les teves carpetes.** Una carpeta en què no confies no inicia res: ni processos de Git, ni servidors de llenguatge, ni hooks, ni agents. Les ordres destructives de Git mai no es permeten per sempre, i els commits es revisen per buscar-hi secrets.
 - **Dictat.** Parla a l’editor i al camp del missatge, en línia amb OpenAI o Groq o en local amb Whisper i Parakeet.
 - **Natiu fins al moll de l’os.** Finestres, pestanyes, menús i barres d’eines d’AppKit, TextKit 2 per a l’editor, Metal per al terminal, WebKit només a la pestanya del navegador. El mode fosc, Augmenta el contrast i el VoiceOver funcionen com en qualsevol app del Mac.
@@ -65,12 +73,14 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 
 - macOS 14 Sonoma o posterior, en Apple Silicon o Intel. El Dango es desenvolupa i es prova a macOS 27.
 - Per als fils d’IA, l’agent que vulguis fer servir; consulta [Agents IA](#agents-ia).
-- Per als servidors de llenguatge i els adaptadors de depuració, que el Dango instal·la quan l’hi demanes: Go per a gopls i `dlv`; Node.js per als servidors de TypeScript, Python, JSON, YAML, CSS, HTML i shell i per al depurador de JavaScript; les Xcode Command Line Tools per a clangd, sourcekit-lsp i `lldb-dap`. rust-analyzer es baixa de les seves versions de GitHub.
+- Per als servidors de llenguatge i els adaptadors de depuració, que el Dango instal·la quan l’hi demanes: Go per a gopls i `dlv`; Node.js per als servidors de TypeScript, Python, PHP, JSON, YAML, CSS, HTML i shell i per al depurador de JavaScript; les Xcode Command Line Tools per a clangd, sourcekit-lsp i `lldb-dap`. rust-analyzer es baixa de les seves versions de GitHub.
 - Per a les prediccions mentre escrius, un pla de GitHub Copilot (el gratuït ja va bé) o un model fill-in-the-middle a Ollama o LM Studio.
+- Per als espais de treball remots, accés per `ssh` a un servidor Linux o macOS amb `sha256sum` o `shasum`, `find` i `mv`; no cal instal·lar-hi res.
+- Per a l’app per a l’iPhone, un iPhone amb iOS 18 o posterior, amb la sessió iniciada al mateix compte d’Apple que el Mac, i per al control per veu, la teva pròpia clau d’OpenAI.
 
 ## Instal·lació
 
-**Des de la imatge de disc.** Cada versió és una imatge de disc, `Dango-<version>.dmg`, amb una app universal per a Apple Silicon i Intel, signada amb un Developer ID i notaritzada per Apple. Obre-la i arrossega el Dango a la carpeta Aplicacions. Un Cask de Homebrew instal·la la mateixa imatge. Encara no s’ha publicat cap versió.
+**Des de la imatge de disc.** Cada versió és una imatge de disc, `Dango-<version>.dmg`, amb una app universal per a Apple Silicon i Intel, signada amb un Developer ID i notaritzada per Apple. Obre-la i arrossega el Dango a la carpeta Aplicacions. Homebrew instal·la la mateixa imatge amb `brew install --cask sventmueller/tap/dango`.
 
 **Actualitzacions.** El Dango de la imatge de disc es manté al dia amb [Sparkle](https://sparkle-project.org). En el segon inici pregunta si pot cercar actualitzacions pel seu compte; fins que no hi estiguis d’acord, no fa cap sol·licitud. **Dango › Cerca actualitzacions…** cerca immediatament. Les actualitzacions estan signades amb la clau pròpia de l’app, que Sparkle comprova abans d’instal·lar res. Una versió compilada per tu no té actualitzador.
 
@@ -81,13 +91,25 @@ El Dango reuneix el codi, els agents que el canvien i tot el que els envolta en 
 ## Primers passos
 
 1. **Obre una carpeta** amb ⌘O o `dango <folder>`. La primera vegada, el Dango et pregunta si hi confies (consulta [Confiança](#confiança)).
-2. **La barra lateral** canvia entre Fitxers (⌘1), Cerca (⌘2), Agents (⌘3), Git (⌘4), Proves (⌘5), Depura (⌘6), CI (⌘7) i Contenidors (⌘8); amb un clic dret amagues els que no fas servir, i ⌃⌘S plega la barra lateral.
-3. **Cada document és una pestanya** de la finestra de la carpeta, les pestanyes pròpies de macOS. El “+” al final de la barra de pestanyes i ⌘T ofereixen un fitxer nou, un terminal, el navegador i cada agent instal·lat, també en el seu propi worktree de Git; si mantens premut el “+”, apareix el mateix com a menú.
+2. **La barra lateral** canvia entre Espais de treball, Fitxers (⌘1), Cerca (⌘2), Agents (⌘3), Software Factory (⌘9), Git (⌘4), Proves (⌘5), Depura (⌘6), Contenidors (⌘8) i CI (⌘7); amb un clic dret amagues els que no fas servir, i ⌃⌘S plega la barra lateral.
+3. **Cada document és una pestanya** de la finestra, les pestanyes pròpies de macOS. El “+” al final de la barra de pestanyes i ⌘T ofereixen un fitxer nou, un terminal, el navegador i cada agent instal·lat, també en el seu propi worktree de Git; si mantens premut el “+”, apareix el mateix com a menú. **Mostra › Àrees** divideix una pestanya a la dreta (⌃⌘T) o a sota (⌃⌥⌘T).
 4. **Obertura ràpida** amb ⌘P troba fitxers, i amb `#` els símbols del projecte; ⇧⌘F cerca i substitueix al projecte.
 5. **Parla amb un agent** en una pestanya d’IA. ⌘Esc porta el focus del teclat al seu camp del missatge i de tornada.
-6. **Configuració** amb ⌘, conté les pestanyes General, Terminal, CI, Agents, Software Factory, Agent propi, Servidor de llenguatge, Dictat i Predicció.
+6. **Configuració** amb ⌘, conté les pàgines General, Terminal, CI, Agents, Software Factory, Agent propi, Servidor de llenguatge, Dictat i Predicció.
 
-La barra d’eines conté enrere i endavant pels llocs que has editat (⌃- i ⌃⇧-), la branca, Obertura ràpida i el resum d’Activitat, que llista tot el que s’executa. **Obre al costat** al menú contextual d’un fitxer mostra un segon document al costat del primer. Després d’un reinici o d’una fallada, cada finestra torna amb les seves pestanyes, i els editors amb text sense desar tornen amb aquest text. Imatges, àudio, vídeo, tipus de lletra i documents d’Office s’obren en una pestanya amb Quick Look, els PDF amb PDFKit.
+La barra d’eines conté enrere i endavant pels llocs que has editat (⌃- i ⌃⇧-), la branca, botons per a un terminal nou, un fil d’IA nou i una pestanya de navegador nova, Divideix a la dreta i Divideix cap avall, el camp d’entrada del terminal, Obertura ràpida i el resum d’Activitat, que llista tot el que s’executa. La primera pestanya d’un espai de treball és la seva pàgina d’inici, amb la branca, els canvis i l’estat de la CI del projecte i les sessions recents per continuar. **Obre al costat** al menú contextual d’un fitxer mostra un segon document al costat del primer. Després d’un reinici o d’una fallada, cada finestra torna amb les seves pestanyes, i els editors amb text sense desar tornen amb aquest text. Imatges, àudio, vídeo, tipus de lletra i documents d’Office s’obren en una pestanya amb Quick Look, els PDF amb PDFKit.
+
+## Espais de treball
+
+El tauler Espais de treball, a la part superior de la barra lateral, llista els projectes d’una finestra. Un clic canvia a un d’ells mentre els altres continuen funcionant, i un punt indica un espai de treball amb agents que treballen o t’esperen. Arrossega les files per reordenar-les; el menú contextual canvia el nom d’un espai de treball, el mostra, en copia el camí o l’elimina, i el “+” ofereix les carpetes recents i **Ordinador remot…**. Una carpeta que obres s’afegeix a la finestra del davant, **Finestra › Espai de treball nou…** n’afegeix un, i ⌃⌘] i ⌃⌘[ canvien al següent i a l’anterior. Les finestres tornen amb els seus espais de treball en iniciar l’app. **Configuració › General › Espais de treball a la barra lateral** ho desactiva, i cada carpeta torna a tenir la seva pròpia finestra.
+
+### Espais de treball remots
+
+**Ordinador remot…** al tauler Espais de treball, o **Arxiu › Obre una carpeta en un ordinador remot…**, obre una carpeta en un servidor per SSH. El Dango fa servir l’`ssh` del sistema amb la teva configuració i les teves claus, i no instal·la res al servidor. La fila mostra el compte, la carpeta i si la connexió està establerta; el seu menú contextual torna a connectar, desconnecta o edita la connexió, i l’espai de treball es torna a connectar després d’un reinici.
+
+- **Al servidor:** terminals, agents, desar, crear, canviar el nom i eliminar fitxers, i Git amb estat, preparació, commits, stashes i push. El depurador s’hi executa per a Go, Node.js, Python i Rust (Rust necessita LLDB al servidor).
+- **Al Mac:** una còpia de només lectura de la carpeta, que llegeixen la llista de fitxers, la cerca, Obertura ràpida, la previsualització i els servidors de llenguatge. Només el mirall del Dango hi escriu.
+- **Quan ho demanes:** les proves, el Prettier, Docker, els ports reenviats, la CI, els punts de control i els agents només s’inicien al servidor després de **Executa al servidor…**, perquè hi executen el codi del projecte.
 
 ## Agents IA
 
@@ -114,13 +136,51 @@ Els fils nous comencen en el mode “Manual”: l’agent pregunta abans de canv
 
 Abans de cada prompt, el Dango desa un punt de control, com a commit sota `refs/ide-checkpoints/` al repositori del projecte, o a la seva pròpia carpeta per a un projecte sense Git; un push o un fetch normal mai no se’ls emporta. El que ha canviat un agent es pot revisar i retrocedir per missatge. Un fil pot treballar en el seu propi worktree de Git: el tauler de Git mostra el que ha canviat i n’incorpora la feina fusionant o amb cherry-pick.
 
+### Comptes
+
+**Configuració › Agents › Utilitza diversos comptes** afegeix un menú de comptes a la barra d’eines. Canvia entre la teva pròpia sessió de `claude` o `codex`, altres subscripcions, cadascuna amb la sessió iniciada amb `claude auth login` o `codex login` en una carpeta de configuració pròpia, i claus d’API, que es queden al clauer. El menú mostra els límits de cinc hores i setmanals de cada subscripció, el símbol de la barra d’eines mostra els de l’activa com a indicador, i les sessions i ordres de treball noves fan servir el compte que has triat.
+
+## Software Factory
+
+La Software Factory (⌘9) executa ordres de treball: un objectiu amb criteris que es poden comprovar, escrit a mà o pres d’un issue amb **Converteix en ordre de treball** al tauler de CI. **Arxiu › Nova ordre de treball…** obre un esborrany, que admet fitxers, imatges i text, revisats abans per buscar-hi secrets. Amb planificació, un planificador escriu l’especificació, et pot fer preguntes o dividir l’objectiu en dues a vuit subordres, i tu l’aproves; directament, el constructor comença tot seguit. Agents amb rols fixos, planificador, constructor, revisor i ajudant, treballen en el seu propi worktree de Git, i les comprovacions del projecte i el revisor s’executen abans que vegis el resultat.
+
+La pestanya de l’ordre de treball mostra el que s’executa ara, el diff amb acceptar i descartar per fragment, i l’informe de proves. Tu acceptes el resultat, i només llavors es fusiona; si ho demanes, la factory envia la branca, obre una pull request o merge request i comenta l’issue, després que gitleaks no hi hagi trobat cap secret. La primera ordre de treball d’un projecte configura la factory amb una execució de prova, i només una de verda escriu `.dango/factory.toml`. **Configuració › Software Factory** estableix el pressupost per ordre de treball, quantes se n’executen alhora i si les pausades es reprenen després d’un reinici.
+
+## App per a l’iPhone
+
+L’app per a l’iPhone mostra els espais de treball de tots els teus Mac amb els seus terminals, fils d’agents i ordres de treball, i comença pel que et necessita: preguntes dels agents, ordres de treball que esperen en una validació, pipelines fallits i terminals. Des del telèfon pots:
+
+- **seguir un fil d’agent,** enviar un prompt, respondre les seves preguntes i sol·licituds de permís, aturar-lo o iniciar-ne un de nou, i mirar què ha canviat per punt de control, amb el diff i l’opció de retrocedir;
+- **respondre des d’una notificació:** quan un agent espera un permís, la notificació porta Permet i Denega;
+- **consultar Git i la CI,** fer commit i push en una carpeta de confiança, tornar a executar jobs fallits o fer que un agent els arregli;
+- **llegir les últimes línies d’un terminal,** aturar l’ordre en curs, escriure una ordre quan el shell espera i obrir un terminal nou;
+- **seguir i aprovar ordres de treball** de la Software Factory;
+- **explorar els fitxers,** llegir i editar fitxers de text de fins a 256 KB, crear-ne de nous i previsualitzar imatges, PDF, àudio, vídeo i documents de fins a 20 MB;
+- **parlar amb l’app** a través de la Realtime API d’OpenAI amb la teva pròpia clau, per exemple al cotxe per Bluetooth, i dictar al camp del missatge d’un fil. Un minut de conversa costa uns 2 a 5 cèntims. Els commits, els push, retrocedir i acceptar una ordre de treball no estan disponibles per veu, i un permís només es dona després que l’app te l’hagi llegit i hagis dit que sí.
+
+El Dango no té cap servidor propi: el Mac i el telèfon intercanvien el seu estat i les ordres a través de la base de dades privada d’iCloud del teu compte d’Apple. Activa **Configuració › General › iPhone › Connecta amb l'app de l'iPhone** a cada Mac que vulguis veure; mentre està desactivat, aquest Mac no escriu res a iCloud. Els agents continuen funcionant al Mac, de manera que ha d’estar despert: una ordre per a un Mac que dorm espera fins a deu minuts, i l’app avisa quan un Mac no respon. Els fitxers de fora del projecte i els secrets com ara `.env` mai no arriben al telèfon.
+
+### Instal·lar l’app a l’iPhone
+
+L’app encara no és a l’App Store. Fins que hi sigui, només arriba a un iPhone compilada des del codi font i signada per l’equip de desenvolupadors d’Apple propietari del contenidor d’iCloud del Dango, perquè pugui parlar amb el Dango publicat:
+
+1. Prepara el Mac com a [Compilar des del codi font](#compilar-des-del-codi-font), amb l’Xcode instal·lat i rustup, que afegeix els destins d’iOS que indica `rust-toolchain.toml`.
+2. El certificat Apple Development de l’equip ha de ser l’única identitat “Apple Development” al clauer d’inici de sessió.
+3. L’iPhone ha d’estar registrat al perfil de desenvolupament de l’equip, `assets/provisioning/companion-development.mobileprovision`; registrar un telèfon vol dir un perfil nou al repositori.
+4. A l’iPhone, activa **Configuració › Privacitat i seguretat › Mode de desenvolupador**, connecta’l al Mac amb un cable una vegada i confia en el Mac.
+5. Executa `cargo xtask companion --device`. Compila l’app, la signa, la instal·la al primer iPhone emparellat i l’inicia.
+6. Al Dango del Mac, activa **Connecta amb l'app de l'iPhone**; per al control per veu, introdueix la teva clau d’OpenAI a la configuració de l’app, on es queda al clauer del telèfon.
+
+Sense el certificat de l’equip, l’app igualment s’executa al Simulador d’iPhone: `cargo xtask companion --demo --show` l’inicia amb dades d’exemple.
+
 ## Editor
 
 - **Colors de sintaxi, números de línia i marques de canvis** respecte de l’últim commit, cerca i substitueix, Obertura ràpida (⌘P) i cerca al projecte (⇧⌘F).
 - **El sagnat** segueix el fitxer i `.editorconfig`: tabulacions o espais, sagnat automàtic, parelles de parèntesis.
-- **Diversos punts d’inserció:** ⌥-clic, ⌥-arrossegar per a una columna, ⌃⇧↑ i ⌃⇧↓, ⌘D per a la següent aparició.
-- **Plegat** (⌥⌘← i ⌥⌘→, amb ⇧ per a tot), comentar o descomentar (⌘/), anar a la línia (⌃G), espais visibles i ajustar les línies (⌥Z).
-- **Els fitxers conserven la codificació**, la marca d’ordre de bytes i els finals de línia. Un fitxer que canvia al disc es torna a carregar si l’editor no té text sense desar; si no, una barra n’ofereix les diferències i una fusió.
+- **Diversos punts d’inserció:** ⌥-clic, ⌥-arrossegar per a una columna, ⌃⇧↑ i ⌃⇧↓, ⌘D per a la següent aparició. **Amplia la selecció** (⌃⇧⌘→) i **Redueix la selecció** (⌃⇧⌘←) fan créixer i encongir la selecció seguint l’estructura del codi.
+- **Paleta d’ordres** (⇧⌘P) troba per nom qualsevol ordre dels menús.
+- **Plegat** (⌥⌘← i ⌥⌘→, amb ⇧ per a tot), comentar o descomentar (⌘/), anar a la línia (⌃G), espais visibles i ajustar les línies (⌥Z). Per a Rust, Go, TypeScript, JavaScript, Python i JSON, el plegat, l’esquema, les rutes de navegació i el Desplaçament fix funcionen sense servidor de llenguatge.
+- **Els fitxers conserven la codificació**, la marca d’ordre de bytes i els finals de línia. Un fitxer que canvia al disc es torna a carregar si l’editor no té text sense desar; si no, una barra n’ofereix les diferències i una fusió. Un fitxer de 20 MB o més, o amb una línia de més de 10.000 caràcters, s’obre només per llegir amb un avís.
 - **Prediccions mentre escrius.** Mentre escrius apareix un suggeriment en gris, i Tab l’accepta. Ve de GitHub Copilot o d’un model local a Ollama o LM Studio, segons el que hagis triat a **Configuració › Predicció**; un model local manté el teu codi en aquest Mac.
 - **Minimapa i Desplaçament fix** (menú Editor): una imatge estreta de tot el fitxer al costat del text, i les línies de capçalera dels blocs on es troba la línia superior, fixades a sobre seu.
 - **Diagnòstics al final de la línia** (menú Mostra): el missatge més greu de cada línia després d’un segon de repòs, amb un símbol per a la seva gravetat.
@@ -131,7 +191,7 @@ Abans de cada prompt, el Dango desa un punt de control, com a commit sota `refs/
 
 ## Servidors de llenguatge
 
-Go, Rust, TypeScript i JavaScript, Python, C, C++ i Objective-C, Swift, scripts de shell, JSON, YAML, CSS, HTML, TOML, Markdown i Lua, i servidors propis des de **Configuració › Servidor de llenguatge**. El Dango instal·la un servidor quan ho demanes, a la seva pròpia carpeta d’eines, i fa servir el `tsc` d’un projecte de TypeScript quan pot fer de servidor de llenguatge.
+Go, Rust, TypeScript i JavaScript, Python, C, C++ i Objective-C, Swift, PHP, Ruby, C#, Java, scripts de shell, JSON, YAML, CSS, HTML, TOML, Markdown i Lua, i servidors propis des de **Configuració › Servidor de llenguatge**. El Dango instal·la un servidor quan ho demanes, a la seva pròpia carpeta d’eines, i fa servir el `tsc` d’un projecte de TypeScript quan pot fer de servidor de llenguatge.
 
 El que aporten: diagnòstics (⌘' i ⇧⌘' passen de l’un a l’altre), informació del símbol (⌃⌘I), compleció (⌥Esc), ajuda de signatures, anar a la definició (⌃⌘J), a la definició de tipus i a la implementació, referències (⌃⇧⌘F), jerarquies de crides i de tipus (⌃⇧⌘H), canvi de nom (⌃⌘E), format (⌥⇧F), colors semàntics, plegat i l’esquema (⇧⌘O); tipus i noms de paràmetres dins de la línia; correccions ràpides i refactoritzacions darrere d’una bombeta (⌥⌘A); els símbols del projecte amb ⌥⌘O.
 
@@ -165,6 +225,7 @@ Els terminals s’obren com a pestanyes (**Arxiu › Nou terminal**, ⌃\`) amb 
 - **Cerca** (⌘F, ⌘G i ⇧⌘G quan un terminal té el focus) cerca a tot l’historial, amb expressions regulars, distinció de majúscules i paraules senceres, i compta els resultats; la barra de desplaçament marca els resultats, els prompts i les ordres fallides.
 - **Seleccionar i copiar.** Un doble clic selecciona sencera una URL, un camí, un hash o una adreça IP, i arrossegar amb ⌥ selecciona un rectangle. **Seleccionar amb el teclat** (⇧⌘C) mou una selecció amb les tecles del Vim, **Copia amb format** (⇧⌥⌘C) conserva els colors i els estils. Un programa només pot copiar amb OSC 52 mentre el seu terminal té el focus del teclat, i el terminal ho indica; cap programa no llegeix el porta-retalls.
 - **Enganxar.** Un text que executaria una ordre al seu salt de línia, o que conté caràcters de control, es mostra primer en un quadre de diàleg, tret que el programa el llegeixi com a enganxament entre claudàtors (bracketed paste). Enganxar una imatge la lliura a un agent de programació que s’executi al terminal, que la llegeix ell mateix del porta-retalls, o enganxa el camí d’una còpia desada entre les memòries cau; per `ssh` el terminal diu per què no ho fa. Els fitxers deixats anar sobre un terminal, imatges incloses, arriben com a camins entre cometes; una imatge deixada anar des d’un altre lloc, com ara una pàgina web, segueix el mateix camí que una imatge enganxada.
+- **Imatges.** Els programes poden mostrar imatges amb el protocol de gràfics del Kitty, animacions incloses, Sixel i les imatges en línia de l’iTerm2.
 - **Enllaços.** ⌘-clic obre una adreça web a la pestanya del navegador, un enllaç `mailto:` al Mail, i un nom de fitxer, també amb la seva línia i columna, a l’editor del Dango; els enllaços es detecten fins i tot sense OSC 8. Els enllaços d’altres tipus no s’obren.
 - **Servidors de desenvolupament.** Quan un programa del terminal inicia un servidor de desenvolupament, una barra sobre el terminal n’indica l’adreça, i **Obre a la pestanya del navegador** l’hi obre.
 - **Notificacions i progrés.** La campana i una notificació que demana un programa (OSC 9 i OSC 777) posen el punt vermell a la pestanya del terminal mentre no el veus; mentre una altra app és al davant, la notificació també va a macOS, i fer-hi clic torna al terminal. El progrés que indica un programa (OSC 9;4) es mostra com un anell a la seva pestanya i com una barra a la icona del Dock.
@@ -256,12 +317,15 @@ El Dango segueix l’ordre d’idiomes de **Configuració del Sistema › Genera
 | Obrir carpeta, finestra nova, tancar finestra | ⌘O, ⇧⌘N, ⇧⌘W |
 | Fitxer nou, desar, desar com a | ⌘N, ⌘S, ⇧⌘S |
 | Pestanya nova, tancar pestanya, pestanya següent i anterior | ⌘T, ⌘W, ⇧⌘] i ⇧⌘[ |
-| Obertura ràpida, cercar al projecte | ⌘P, ⇧⌘F |
-| Fitxers, Cerca, Agents, Git, Proves, Depura, CI, Contenidors | ⌘1 a ⌘8 |
+| Obertura ràpida, paleta d’ordres, cercar al projecte | ⌘P, ⇧⌘P, ⇧⌘F |
+| Fitxers, Cerca, Agents, Git, Proves, Depura, CI, Contenidors, Software Factory | ⌘1 a ⌘9 |
+| Espai de treball següent i anterior | ⌃⌘] i ⌃⌘[ |
+| Dividir a la dreta, dividir cap avall, maximitzar l’àrea, tancar l’àrea | ⌃⌘T, ⌃⌥⌘T, ⌃⇧⌘↩, ⌃⇧⌘W |
 | Mostrar o amagar la barra lateral, tauler següent | ⌃⌘S, ⌥⌘\` |
 | Enrere i endavant pels llocs editats | ⌃- i ⌃⇧- |
 | Comentar o descomentar, anar a la línia | ⌘/, ⌃G |
 | Següent aparició, punt d’inserció a dalt i a baix | ⌘D, ⌃⇧↑ i ⌃⇧↓ |
+| Ampliar i reduir la selecció | ⌃⇧⌘→ i ⌃⇧⌘← |
 | Plegar, desplegar, plegar-ho tot, desplegar-ho tot | ⌥⌘←, ⌥⌘→, ⇧⌥⌘←, ⇧⌥⌘→ |
 | Ajustar les línies, Inspector | ⌥Z, ⌥⌘I |
 | Compleció, informació del símbol, anar a la definició | ⌥Esc, ⌃⌘I, ⌃⌘J |
@@ -290,7 +354,7 @@ El Dango segueix l’ordre d’idiomes de **Configuració del Sistema › Genera
 ## Privadesa i seguretat
 
 - **Sense telemetria,** sense analítiques, sense informes de fallades enviats enlloc. Els errors van al registre del sistema (Consola, amb el nom de l’app).
-- **La xarxa només per al que inicies tu:** els agents que fas servir, cadascun amb el seu propi servei; el registre ACP i les baixades d’agents, servidors de llenguatge, adaptadors de depuració i models de dictat quan els demanes; els servidors de CI on inicies sessió; les prediccions de Copilot si l’has triat; els proveïdors de l’agent propi; la transcripció en línia si l’has triada; les pàgines que obres a la pestanya del navegador; i la cerca d’actualitzacions un cop l’has permesa.
+- **La xarxa només per al que inicies tu:** els agents que fas servir, cadascun amb el seu propi servei, i els límits de les subscripcions que has afegit; les connexions SSH dels espais de treball remots; la base de dades privada d’iCloud del teu compte d’Apple un cop has connectat un Mac a l’app per a l’iPhone; els servidors dels push, de les pull requests o merge requests i dels comentaris a issues de la Software Factory; el registre ACP i les baixades d’agents, servidors de llenguatge, adaptadors de depuració i models de dictat quan els demanes; els servidors de CI on inicies sessió; les prediccions de Copilot si l’has triat; els proveïdors de l’agent propi; la transcripció en línia si l’has triada; les pàgines que obres a la pestanya del navegador; i la cerca d’actualitzacions un cop l’has permesa.
 - **El codi només surt del Mac** on has triat un servei per a això: un agent, les prediccions de Copilot, un missatge de commit escrit amb IA. El diff per a un missatge de commit només surt quan gitleaks no hi ha trobat cap secret.
 - **Les claus i els tokens** es queden al clauer del macOS, mai en un fitxer de configuració. Les claus d’altres apps, com les del Lowspeak, només es llegeixen si hi estàs d’acord, i només una vegada.
 - **Baixades fixades.** Els agents, servidors de llenguatge i adaptadors de depuració que instal·la el Dango estan fixats a versions provades i es comproven amb les seves sumes de verificació.
@@ -302,14 +366,16 @@ El Dango segueix l’ordre d’idiomes de **Configuració del Sistema › Genera
 
 | Lloc | Què |
 |---|---|
-| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (l’historial d’ordres dels terminals); `threads/` (la llista del tauler d’IA), `agent-threads/` (converses de l’agent propi), `layouts/` (pestanyes per projecte), `recovery/` (editors sense desar després d’una fallada), `checkpoints/` (per a carpetes sense Git), `worktrees/`, `agents/` i `tools/` (agents, servidors de llenguatge i adaptadors de depuració instal·lats), `task-output/` |
-| `~/Library/Caches/<id>/` | imatges enganxades, scripts d’integració amb el shell, el registre ACP; es pot eliminar |
+| `~/Library/Application Support/<id>/` | `settings.json`, `state.json`, `keybindings.json`, `trust.json`, `terminal-history.sqlite` (l’historial d’ordres dels terminals); `threads/` (la llista del tauler d’IA), `agent-threads/` (converses de l’agent propi), `layouts/` (pestanyes per projecte), `recovery/` (editors sense desar després d’una fallada), `checkpoints/` (per a carpetes sense Git), `worktrees/`, `agents/` i `tools/` (agents, servidors de llenguatge i adaptadors de depuració instal·lats), `task-output/`, `leitstand/` (les ordres de treball, els esborranys i els logs de la Software Factory), `claude-accounts/` i `codex-accounts/` (altres subscripcions), `companion/` (la connexió amb l’iPhone) |
+| `~/Library/Caches/<id>/` | imatges enganxades, scripts d’integració amb el shell, el registre ACP; es pot eliminar. `remote/` conté les còpies dels espais de treball remots, que el Dango torna a obtenir |
 | `~/Library/Logs/<id>/dictation/` | els fitxers de registre del dictat |
 | `~/Library/Application Support/Lowspeak` i `FluidAudio` | models de dictat locals, compartits amb el Lowspeak |
 | `~/Library/WebKit/<id>/` | galetes i dades de llocs web de la pestanya del navegador |
 | `<project>/.dango/settings.json` | la configuració pròpia del projecte |
+| `<project>/.dango/factory.toml` | la configuració de la Software Factory per al projecte, i les seves plantilles de prompt a `.dango/factory/` |
 | el repositori de Git del projecte | punts de control, com a commits sota `refs/ide-checkpoints/`; un push o un fetch normal mai no se’ls emporta |
-| clauer, servei `<id>` | claus d’API de l’agent propi i del dictat, tokens de CI |
+| clauer, servei `<id>` | claus d’API de l’agent propi, dels comptes i del dictat, tokens de CI |
+| la teva base de dades privada d’iCloud, contenidor `iCloud.app.dango` | el que mostra l’app per a l’iPhone i les ordres que envia, mentre hi ha un Mac connectat; desactivar la connexió elimina l’entrada d’aquest Mac |
 | `~/.local/bin/dango` | l’ordre de terminal, si l’has instal·lada |
 
 Claude desa les seves pròpies sessions a `~/.claude/projects`; el Dango les llegeix per reprendre una sessió, però no les canvia.
@@ -317,33 +383,36 @@ Claude desa les seves pròpies sessions a `~/.claude/projects`; el Dango les lle
 ## Limitacions conegudes
 
 - **Sense App Sandbox** per a l’app mateixa, ja que terminals, Git, servidors de llenguatge i agents l’heretarien; una carpeta ha de ser de confiança abans que s’executi res del que configura. Antigravity i OpenCode no tenen cap sandbox que el Dango pugui activar.
+- **Els espais de treball remots** no ofereixen ni la Software Factory, ni l’agent propi, ni worktrees per als fils, ni la previsualització en directe de pàgines estàtiques.
+- **La Software Factory** només s’executa en aquest Mac, i els seus worktrees es troben a la carpeta de dades de l’app.
+- **L’app per a l’iPhone** encara no és a l’App Store, necessita el Mac despert amb el Dango en execució, i no té widget ni permet escriure tecla a tecla en un terminal.
 - **Les xifres d’ús i el desglossament del context de Claude** depenen de parts del seu protocol marcades com a experimentals, i s’amaguen quan falten.
-- **Retrocedir la conversa** només funciona amb Claude; amb els altres agents només retrocedeix el codi.
+- **Retrocedir la conversa** funciona amb Claude, Codex i OpenCode; amb els altres agents només retrocedeix el codi.
 - **L’inici de sessió a la CI amb el navegador** està desactivat; fes servir `gh`, `glab`, un token o l’entorn.
-- **No hi ha imatges dins del terminal:** els gràfics del Kitty, Sixel i les imatges de l’iTerm2 no es mostren.
 - **Gemini CLI no s’ofereix:** Google ha deixat de permetre l’inici de sessió amb un compte personal i remet a Antigravity. Els fils de Gemini anteriors encara es poden llegir.
 
 ## Compilar des del codi font
 
 Necessites:
 
-- macOS 14 o posterior amb les Xcode Command Line Tools (`xcode-select --install`); l’Xcode en si no cal.
-- Rust tal com l’indica `rust-toolchain.toml`. El `rust` de Homebrew compila per al processador d’aquest Mac; la compilació universal d’una versió necessita rustup amb els destins `aarch64-apple-darwin` i `x86_64-apple-darwin`.
+- macOS 14 o posterior amb les Xcode Command Line Tools (`xcode-select --install`); l’Xcode en si només cal per a l’app per a l’iPhone i `make icon`.
+- Rust tal com l’indica `rust-toolchain.toml`. El `rust` de Homebrew compila per al processador d’aquest Mac; la compilació universal d’una versió i l’app per a l’iPhone necessiten rustup, que instal·la els destins que indica el fitxer.
 - Còpies de [splat](https://github.com/sventmueller/splat) i [lowspeak](https://github.com/sventmueller/lowspeak) al costat d’aquesta (`../splat`, `../lowspeak`), cadascuna a la seva branca `main`; l’espai de treball en pren crates per camí.
 - No cal una còpia de [tapa](https://github.com/sventmueller/tapa) al costat d’aquesta (`../tapa`); si n’hi ha una, `make check` també comprova que Tapa encara es compila amb els crates que comparteixen totes dues apps.
 - cmake, per a cada compilació amb dictat (`make run`, `make build`, `make release`), que compila whisper.cpp. `make check` compila sense.
 
 | Ordre | Què fa |
 |---|---|
-| `make run` | compila l’app de depuració (`target/debug/Dango Debug.app`) i l’obre |
-| `make build` | compila l’app de versió (`target/release/Dango.app`), signada amb un certificat local que la primera compilació crea al clauer d’inici de sessió; deixa `Cargo.toml` sense canvis |
+| `make run` | compila l’app de depuració (`target/debug/Dango Debug.app`) amb l’iCloud a l’entorn de desenvolupament i l’obre; això necessita el certificat Apple Development de l’equip, de manera que fes servir `cargo xtask run` per a una app de depuració sense iCloud |
+| `cargo xtask companion` | compila l’app per a l’iPhone i l’inicia al Simulador d’iPhone; `--device` la posa al teu iPhone (consulta [Instal·lar l’app a l’iPhone](#installar-lapp-a-liphone)), `--check` hi executa clippy |
+| `make build` | compila l’app de versió (`target/release/Dango.app`), signada amb un certificat local que la primera compilació crea al clauer d’inici de sessió; deixa sense canvis la versió a `Cargo.toml` |
 | `make lint` | format i clippy; els avisos el fan fallar |
-| `make check` | `lint` i després totes les proves; no necessita clauer, finestra ni xarxa |
+| `make check` | `lint` i després les proves dels crates modificats i dels que en depenen (`ALL=1`: totes les proves); no necessita clauer, finestra ni xarxa |
 | `make test` | `check` i després l’autoprova `probe` i l’auditoria d’accessibilitat, d’esquerra a dreta i de dreta a esquerra, a l’app real |
 | `make perf` | els pressupostos de temps, en una compilació de versió; només té sentit en un Mac que altrament estigui inactiu |
 | `make release` | un assaig de la publicació a `target/release-dry-run/`, signat amb el certificat local; no envia res enlloc |
-| `make release-notarized` | `check` i després la publicació mateixa a `dist/`: signatura amb Developer ID, notarització, el canal d’actualitzacions signat amb la clau pròpia de l’app; deixa `Cargo.toml` sense canvis |
-| `make deploy` | en un `main` net, amb segell de CI o sense: notaritza la versió següent, commet `Cargo.toml`, puja els fitxers de publicació, envia el codi i l’etiqueta de versió, amb el segell verd de CI si n’hi ha, i després publica la versió ell mateix |
+| `make release-notarized` | `check` i després la versió actual a `dist/`: signatura amb Developer ID, notarització, el canal d’actualitzacions signat amb la clau pròpia de l’app; deixa sense canvis la versió a `Cargo.toml` |
+| `make deploy` | en un `main` net, amb segell de CI o sense: notaritza la versió següent, la commet a `Cargo.toml` i als fitxers de bloqueig, puja els fitxers de publicació, envia el codi i l’etiqueta de versió, amb el segell verd de CI si n’hi ha, i després publica la versió ell mateix |
 
 Depuració i versió són apps separades amb la seva pròpia configuració i dades. La compilació, les proves, les autoproves, la publicació i les regles que segueix el codi es descriuen a [docs/development.md](../../../docs/development.md), i les decisions que hi ha al darrere, a [docs/plan.md](../../../docs/plan.md). Les notes de la versió són [RELEASE_NOTES.md](../../../RELEASE_NOTES.md), traduïdes al costat de cada README a `assets/readme/<language>/`.
 
