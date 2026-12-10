@@ -1,5 +1,5 @@
 //! The settings window as macOS's own: the areas in a sidebar, the chosen one's page beside it, scrolling when it is
-//! taller than the window, and its name as the window's title.
+//! taller than the window; the window's title names the page for the Window menu and VoiceOver but does not show.
 
 use std::rc::Rc;
 
@@ -7,14 +7,15 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSControlTextEditingDelegate, NSFontAttributeName, NSImageScaling, NSImageView, NSScrollView,
-    NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController, NSTabViewControllerTabStyle,
-    NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate,
-    NSTableViewRowSizeStyle, NSTableViewStyle, NSToolbar, NSToolbarDelegate, NSToolbarItem, NSToolbarItemIdentifier,
-    NSToolbarSidebarTrackingSeparatorItemIdentifier, NSView, NSViewController, NSViewControllerTransitionOptions,
-    NSWindow, NSWindowStyleMask, NSWindowToolbarStyle,
+    NSAccessibility, NSControlTextEditingDelegate, NSFont, NSFontAttributeName, NSImageScaling, NSImageView,
+    NSScrollView, NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController,
+    NSTabViewControllerTabStyle, NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource,
+    NSTableViewDelegate, NSTableViewRowSizeStyle, NSTableViewStyle, NSView, NSViewController,
+    NSViewControllerTransitionOptions, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSIndexSet, NSNotification, NSObjectProtocol, NSSize, NSString};
+use objc2_foundation::{
+    NSDictionary, NSEdgeInsets, NSIndexSet, NSNotification, NSObjectProtocol, NSPoint, NSSize, NSString,
+};
 use splat_i18n::t;
 
 use crate::form::{MARGIN, WIDTH};
@@ -71,10 +72,8 @@ pub(crate) fn build(
             | NSWindowStyleMask::Resizable
             | NSWindowStyleMask::FullSizeContentView,
     );
-    let toolbar = NSToolbar::initWithIdentifier(NSToolbar::alloc(mtm), &ns("settings"));
-    toolbar.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*sidebar)));
-    window.setToolbar(Some(&toolbar));
-    window.setToolbarStyle(NSWindowToolbarStyle::Unified);
+    window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
+    window.setTitlebarAppearsTransparent(true);
     window.setContentMinSize(NSSize::new(width + PAGE_WIDTH, MIN_HEIGHT));
     window.setContentSize(NSSize::new(width + PAGE_WIDTH, HEIGHT));
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the state owns it.
@@ -88,8 +87,7 @@ pub(crate) fn build(
 const PAGE_WIDTH: f64 = WIDTH + 2.0 * MARGIN + 16.0;
 const HEIGHT: f64 = 640.0;
 const MIN_HEIGHT: f64 = 360.0;
-/// The width of the sidebar's column of symbols, which stands under the window's close button, and the room around
-/// it and its title.
+/// The width of the sidebar's column of symbols and the room around it and its title.
 const ICON: f64 = 20.0;
 const ICON_GAP: f64 = 6.0;
 const ROW_PADDING: f64 = 8.0;
@@ -98,9 +96,6 @@ const SIDEBAR_MARGIN: f64 = 28.0;
 const SIDEBAR_MIN: f64 = 190.0;
 /// The height of a sidebar row, as in macOS's own settings windows.
 const SIDEBAR_ROW: f64 = 28.0;
-/// The room between the title bar and the first sidebar row; the list starts under the title bar, as macOS blurs
-/// and fades what scrolls beneath it.
-const SIDEBAR_TOP: f64 = 6.0;
 
 /// A page of the settings window before it is added.
 pub(crate) struct Page {
@@ -117,7 +112,7 @@ impl Page {
 
 /// The sidebar's width at which every page's title shows whole.
 fn sidebar_width(pages: &[Page]) -> f64 {
-    let font = objc2_app_kit::NSFont::systemFontOfSize(objc2_app_kit::NSFont::systemFontSize());
+    let font = NSFont::systemFontOfSize(NSFont::systemFontSize());
     let attributes = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[ide_ui_common::constant!(NSFontAttributeName)],
         &[font.into()],
@@ -171,6 +166,7 @@ pub(crate) struct SidebarIvars {
     images: Vec<&'static str>,
     tabs: Retained<NSTabViewController>,
     table: std::cell::OnceCell<Retained<NSTableView>>,
+    scroll: std::cell::OnceCell<Retained<NSScrollView>>,
 }
 
 define_class!(
@@ -212,36 +208,7 @@ define_class!(
             guarded((), || self.follow());
         }
     }
-
-    unsafe impl NSToolbarDelegate for Sidebar {
-        #[unsafe(method_id(toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar:))]
-        fn toolbar_item(
-            &self,
-            _toolbar: &NSToolbar,
-            _id: &NSToolbarItemIdentifier,
-            _insert: bool,
-        ) -> Option<Retained<NSToolbarItem>> {
-            guarded(None, || None)
-        }
-
-        #[unsafe(method_id(toolbarDefaultItemIdentifiers:))]
-        fn toolbar_default(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> {
-            guarded(NSArray::new(), separator_only)
-        }
-
-        #[unsafe(method_id(toolbarAllowedItemIdentifiers:))]
-        fn toolbar_allowed(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> {
-            guarded(NSArray::new(), separator_only)
-        }
-    }
 );
-
-/// The toolbar's only item, which puts the window's title over the page rather than over the sidebar.
-fn separator_only() -> Retained<NSArray<NSToolbarItemIdentifier>> {
-    NSArray::from_retained_slice(&[
-        ide_ui_common::constant!(NSToolbarSidebarTrackingSeparatorItemIdentifier).to_owned(),
-    ])
-}
 
 impl Sidebar {
     fn new(mtm: MainThreadMarker, pages: &[Page], tabs: &NSTabViewController) -> Retained<Sidebar> {
@@ -250,6 +217,7 @@ impl Sidebar {
             images: pages.iter().map(|page| page.image).collect(),
             tabs: tabs.retain(),
             table: std::cell::OnceCell::new(),
+            scroll: std::cell::OnceCell::new(),
         });
         // SAFETY: NSObject's initializer, called once on the newly allocated object.
         unsafe { msg_send![super(this), init] }
@@ -277,15 +245,14 @@ impl Sidebar {
         scroll.setAutohidesScrollers(true);
         scroll.setDrawsBackground(false);
         scroll.setAutomaticallyAdjustsContentInsets(false);
+        let _ = self.ivars().scroll.set(scroll.clone());
         table.reloadData();
         debug_assert_eq!(table.numberOfRows(), isize::try_from(pages.len()).unwrap_or(0));
         let view = NSView::new(mtm);
         view.addSubview(&scroll);
         scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
         activate([
-            scroll
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&view.safeAreaLayoutGuide().topAnchor(), SIDEBAR_TOP),
+            scroll.topAnchor().constraintEqualToAnchor(&view.topAnchor()),
             scroll.bottomAnchor().constraintEqualToAnchor(&view.bottomAnchor()),
             scroll.leadingAnchor().constraintEqualToAnchor(&view.leadingAnchor()),
             scroll.trailingAnchor().constraintEqualToAnchor(&view.trailingAnchor()),
@@ -300,6 +267,47 @@ impl Sidebar {
             table.selectRowIndexes_byExtendingSelection(&rows, false);
         }
         self.follow();
+    }
+
+    /// Moves the list so that the top of the first row's selection meets the top of the letters of the page's first
+    /// heading; a source list's own room above its rows differs between an active window and an inactive one.
+    pub(crate) fn align(&self) {
+        let ivars = self.ivars();
+        let (Some(table), Some(scroll)) = (ivars.table.get(), ivars.scroll.get()) else {
+            return;
+        };
+        let Some(window) = table.window() else { return };
+        if let Some(content) = window.contentView() {
+            content.layoutSubtreeIfNeeded();
+        }
+        let Some(page) = ivars
+            .tabs
+            .tabViewItems()
+            .iter()
+            .next()
+            .and_then(|item| item.viewController(self.mtm()))
+            .and_then(|page| page.view().downcast::<NSScrollView>().ok())
+        else {
+            return;
+        };
+        let top = |view: &NSView| {
+            let rect = view.convertRect_toView(view.bounds(), None);
+            rect.origin.y + rect.size.height
+        };
+        let clip = page.contentView();
+        let room_above_page = clip.contentInsets().top + crate::form::TOP;
+        let font = NSFont::boldSystemFontOfSize(NSFont::systemFontSize());
+        let first_row = table.rectOfRow(0).origin.y;
+        let inset = room_above_page + font.ascender() - font.capHeight() - first_row + top(scroll) - top(&page);
+        scroll.setContentInsets(NSEdgeInsets {
+            top: inset,
+            left: 0.0,
+            bottom: 0.0,
+            right: 0.0,
+        });
+        let list = scroll.contentView();
+        list.scrollToPoint(NSPoint::new(0.0, -inset));
+        scroll.reflectScrolledClipView(&list);
     }
 
     /// Shows the page the sidebar marks, and its name as the window's title.
