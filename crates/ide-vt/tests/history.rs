@@ -14,7 +14,7 @@ fn output(lines: usize) -> Vec<u8> {
         let pad = "x".repeat(n % 90);
         out.extend_from_slice(
             format!(
-                "\x1b]133;A\x07$ cmd {n}\r\n\x1b[1;{colour}mbold {n}\x1b[0m 中文 e\u{301} \
+                "\x1b]133;A\x07$ cmd {n}\r\n\x1b[1;{colour}mbold {n}\x1b[0m 中文 é ÿ e\u{301} \
                  \x1b]8;;http://x/{n}\x07link\x1b]8;;\x07 {pad}\r\n"
             )
             .as_bytes(),
@@ -115,6 +115,40 @@ fn idle_packing_works_in_steps_keeps_the_view_and_saves_memory() {
     let packed = terminal.grid().history().bytes();
     let full = terminal.grid().history().len() * 200 * 8;
     println!("history of 200 columns: {full} bytes at full width, {open} kept, {packed} packed");
-    assert!(open * 3 < full, "pages keep only written cells: {open} of {full}");
-    assert!(packed * 3 < open * 2, "packing saves a third more: {packed} of {open}");
+    assert!(
+        open * 2 < full,
+        "pages keep only written cells and extras: {open} of {full}"
+    );
+    // The extras count on both sides and pack no smaller, so the saving shows less than the cells alone save.
+    assert!(
+        packed * 10 < open * 7,
+        "packing saves more than 30 %: {packed} of {open}"
+    );
+}
+
+#[test]
+fn output_that_never_pauses_keeps_the_history_packed_but_its_newest_rows() {
+    let size = Size {
+        columns: 200,
+        lines: 24,
+    };
+    let mut flooded = Terminal::new(size, 30_000);
+    let mut open = Terminal::new(size, 30_000);
+    let mut bytes = Vec::new();
+    for n in 0..30_000 {
+        let pad = "x".repeat(n % 80);
+        bytes.extend_from_slice(format!("\x1b[3{}mline {n}\x1b[0m {pad}\r\n", n % 7 + 1).as_bytes());
+    }
+    let mut most_open = 0;
+    for chunk in bytes.chunks(64 * 1024) {
+        flooded.advance(chunk);
+        open.advance(chunk);
+        while flooded.pack_backlog(2000) > 0 {}
+        most_open = most_open.max(flooded.grid().history().open_pages(500));
+    }
+    assert!(most_open <= 8, "{most_open} open pages behind the newest rows");
+    let packed = flooded.grid().history().bytes();
+    let unpacked = open.grid().history().bytes();
+    assert!(packed * 2 < unpacked, "{packed} of {unpacked} bytes");
+    same(&open, &flooded, "flooded");
 }

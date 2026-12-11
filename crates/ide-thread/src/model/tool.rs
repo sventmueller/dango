@@ -85,6 +85,11 @@ pub struct ToolCall {
 pub const OUTPUT_LINES: usize = 400;
 /// How many characters of one output line stay once the call has ended.
 pub const OUTPUT_LINE: usize = 400;
+/// How many lines of a tool's output stay once the call is among the older entries of its timeline; a closed card
+/// shows fewer, and the count of the lines that went stays.
+pub(crate) const OLD_OUTPUT_LINES: usize = 20;
+/// How many characters of one such line stay.
+pub(crate) const OLD_OUTPUT_LINE: usize = 200;
 
 impl ToolCall {
     /// A call that has just been announced.
@@ -125,7 +130,7 @@ impl ToolCall {
     /// proposed change once the diff is there, and text output and diff lines beyond `OUTPUT_LINES`. A subagent's
     /// report stays whole.
     pub(crate) fn settle(&mut self) {
-        if !matches!(self.status, ToolStatus::Completed | ToolStatus::Failed) {
+        if !self.has_ended() {
             return;
         }
         if !matches!(self.view, ToolView::Mcp { .. } | ToolView::Other) {
@@ -138,27 +143,67 @@ impl ToolCall {
                 _ => {}
             }
         }
+        self.cut_output(OUTPUT_LINES, OUTPUT_LINE);
+    }
+
+    /// Once the call is among the older entries of its timeline, cuts its output further, to `OLD_OUTPUT_LINES`
+    /// lines of at most `OLD_OUTPUT_LINE` characters, counting what went as `settle` does; whether that changed it.
+    /// A call that runs and a subagent's report stay as they are.
+    pub(crate) fn compact(&mut self) -> bool {
+        self.has_ended() && self.cut_output(OLD_OUTPUT_LINES, OLD_OUTPUT_LINE)
+    }
+
+    /// Whether `compact` would cut anything; it tells without copying the call.
+    pub(crate) fn would_compact(&self) -> bool {
+        let (lines, chars) = (OLD_OUTPUT_LINES, OLD_OUTPUT_LINE);
+        self.has_ended()
+            && !matches!(self.view, ToolView::Agent { .. })
+            && match &self.output {
+                Some(ToolOutput::Text(text)) => !fits(text, lines, chars),
+                Some(ToolOutput::Terminal { stdout, stderr, .. }) => {
+                    !fits(stdout, lines, chars) || !fits(stderr, lines, chars)
+                }
+                Some(ToolOutput::Diff { hunks, .. }) => {
+                    hunks.iter().map(|hunk| hunk.lines.len()).sum::<usize>() + hunks.len().saturating_sub(1) > lines
+                }
+                None => false,
+            }
+    }
+
+    fn has_ended(&self) -> bool {
+        matches!(self.status, ToolStatus::Completed | ToolStatus::Failed)
+    }
+
+    /// Cuts the output to its first `lines` lines of at most `chars` characters, but not a subagent's report, and
+    /// counts the lines that went; whether it cut anything.
+    fn cut_output(&mut self, lines: usize, chars: usize) -> bool {
         if matches!(self.view, ToolView::Agent { .. }) {
-            return;
+            return false;
         }
-        self.left_out += match &mut self.output {
-            Some(ToolOutput::Text(text)) => cut(text),
-            Some(ToolOutput::Terminal { stdout, stderr, .. }) => cut_text(stdout) + cut(stderr),
+        let cut = match &mut self.output {
+            Some(ToolOutput::Text(text)) => cut(text, lines, chars),
+            Some(ToolOutput::Terminal { stdout, stderr, .. }) => {
+                match (cut_text(stdout, lines, chars), cut(stderr, lines, chars)) {
+                    (None, None) => None,
+                    (out, err) => Some(out.unwrap_or(0) + err.unwrap_or(0)),
+                }
+            }
             Some(ToolOutput::Diff { hunks, .. }) => {
-                let (lines, added, removed) = cut_hunks(hunks);
+                let (dropped, added, removed) = cut_hunks(hunks, lines);
                 self.changes_left_out.0 += added;
                 self.changes_left_out.1 += removed;
-                lines
+                (dropped > 0).then_some(dropped)
             }
-            None => 0,
+            None => None,
         };
+        self.left_out += cut.unwrap_or(0);
+        cut.is_some()
     }
 }
 
-/// Cuts `hunks` to their first `OUTPUT_LINES` lines, counting the one a card shows between two hunks; returns how
-/// many lines were dropped, separators included, and how many of them added and removed lines.
-fn cut_hunks(hunks: &mut Vec<Hunk>) -> (usize, usize, usize) {
-    let mut room = OUTPUT_LINES;
+/// Cuts `hunks` to their first `room` lines, counting the one a card shows between two hunks; returns how many lines
+/// were dropped, separators included, and how many of them added and removed lines.
+fn cut_hunks(hunks: &mut Vec<Hunk>, mut room: usize) -> (usize, usize, usize) {
     let (mut lines, mut added, mut removed) = (0, 0, 0);
     let mut lines_of_separators = 0;
     let mut first = true;
@@ -187,46 +232,48 @@ fn cut_hunks(hunks: &mut Vec<Hunk>) -> (usize, usize, usize) {
     (lines + lines_of_separators, added, removed)
 }
 
-/// Cuts `text` to its first `OUTPUT_LINES` lines of at most `OUTPUT_LINE` characters, a cut line ending in `…`;
-/// returns how many lines were dropped.
-pub(crate) fn cut(text: &mut String) -> usize {
-    let Some((kept, dropped)) = cut_str(text) else {
-        return 0;
-    };
+/// Cuts `text` to its first `lines` lines of at most `chars` characters, a cut line ending in `…`; how many lines
+/// were dropped, `None` where it fits.
+fn cut(text: &mut String, lines: usize, chars: usize) -> Option<usize> {
+    let (kept, dropped) = cut_str(text, lines, chars)?;
     *text = kept;
-    dropped
+    Some(dropped)
 }
 
 /// `cut` for a text that streamed in.
-fn cut_text(text: &mut crate::Text) -> usize {
-    let Some((kept, dropped)) = cut_str(text) else {
-        return 0;
-    };
+fn cut_text(text: &mut crate::Text, lines: usize, chars: usize) -> Option<usize> {
+    let (kept, dropped) = cut_str(text, lines, chars)?;
     *text = kept.into();
-    dropped
+    Some(dropped)
 }
 
-/// `text` cut to its first lines, each cut too where too long, and how many lines went; `None` where it fits.
-fn cut_str(text: &str) -> Option<(String, usize)> {
-    let long_line = |line: &str| line.chars().nth(OUTPUT_LINE).is_some();
-    let total = text.lines().count();
-    if total <= OUTPUT_LINES && !text.lines().any(long_line) {
+/// `text` cut to its first `lines` lines, each cut too where longer than `chars`, and how many lines went; `None`
+/// where it fits.
+fn cut_str(text: &str, lines: usize, chars: usize) -> Option<(String, usize)> {
+    if fits(text, lines, chars) {
         return None;
     }
+    let long_line = |line: &str| line.chars().nth(chars).is_some();
+    let total = text.lines().count();
     let mut kept = String::new();
-    for (n, line) in text.lines().take(OUTPUT_LINES).enumerate() {
+    for (n, line) in text.lines().take(lines).enumerate() {
         if n > 0 {
             kept.push('\n');
         }
         if long_line(line) {
-            kept.extend(line.chars().take(OUTPUT_LINE));
+            kept.extend(line.chars().take(chars));
             kept.push('…');
         } else {
             kept.push_str(line);
         }
     }
     kept.shrink_to_fit();
-    Some((kept, total.saturating_sub(OUTPUT_LINES)))
+    Some((kept, total.saturating_sub(lines)))
+}
+
+/// Whether `text` has at most `lines` lines of at most `chars` characters.
+fn fits(text: &str, lines: usize, chars: usize) -> bool {
+    text.lines().count() <= lines && !text.lines().any(|line| line.chars().nth(chars).is_some())
 }
 
 /// The input of a tool call field by field, for the tools whose cards show more than the raw input.

@@ -370,8 +370,8 @@ fn clip(text: &str, lines: usize, left_out: usize) -> String {
         .collect();
     if lines >= MAX_LINES {
         let total = text.lines().count() + left_out;
-        if total > lines {
-            out.push(tf("… {} weitere Zeilen", &[&(total - lines).to_string()]));
+        if total > out.len() {
+            out.push(tf("… {} weitere Zeilen", &[&(total - out.len()).to_string()]));
         }
     }
     out.join("\n")
@@ -627,6 +627,12 @@ mod tests {
         assert!(
             clip(&kept, MAX_LINES, 7).ends_with("7 weitere Zeilen"),
             "lines the timeline dropped are counted"
+        );
+        let compacted: String = (0..20).map(|n| format!("line {n}\n")).collect();
+        assert_eq!(
+            clip(&compacted, MAX_LINES, 480).lines().last(),
+            Some("… 480 weitere Zeilen"),
+            "an older call keeps fewer lines than an open card shows"
         );
         assert_eq!(clip("a\nb\nc", PREVIEW_LINES, 0), "a\nb\nc");
         assert_eq!(

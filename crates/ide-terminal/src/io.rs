@@ -53,7 +53,8 @@ const UNSETTLED: std::time::Duration = std::time::Duration::from_millis(8);
 /// How long the program has to be quiet before the history is packed (F8).
 const IDLE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// How many history rows one step packs; about a millisecond under the lock, so a keystroke's echo barely waits.
+/// How many history rows one step packs, while idle or amid output that does not pause; about a millisecond under the
+/// lock, so a keystroke's echo barely waits.
 const PACK_STEP: usize = 2000;
 
 /// Writes waiting for the PTY beyond which the emulator's answers to the program are dropped: a program that leaves
@@ -396,6 +397,7 @@ impl Reader {
         if !bytes.is_empty() {
             self.quiet_since = Some(Instant::now());
             self.parsed(settled);
+            self.pack_backlog();
         }
         self.scanner.feed(bytes);
         self.report_marks();
@@ -439,6 +441,14 @@ impl Reader {
             self.quiet_since = Some(Instant::now());
             self.parsed(true);
             self.report_marks();
+        }
+    }
+
+    /// Packs the history amid output that does not pause once it left many rows open, a step for each hold of the
+    /// lock, so a flood is bounded in memory as well.
+    fn pack_backlog(&mut self) {
+        while self.shared.own.lock().terminal.pack_backlog(PACK_STEP) > 0 {
+            self.packed = true;
         }
     }
 

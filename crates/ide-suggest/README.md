@@ -26,7 +26,7 @@ The delayed stage runs in a pool of two threads with a 500 ms limit, a cache of 
 flowchart TB
     field["input field, main thread"] -->|"each key: History::suggest, complete, highlight"| instant["instant stage: memory only, within 2 ms"]
     instant --> history[("History in memory: the newest 50,000, ranked by Context")]
-    instant --> specs[("parsed Fig specs; specs/fig.tsv mapped into memory")]
+    instant --> specs[("parsed Fig specs; specs/fig.specs mapped into memory")]
     instant --> folders[("folders and PATH programs the pool listed")]
     field -->|"warm_spec on the first word"| warm["thread suggest-spec"]
     warm -->|"spec::load"| specs
@@ -41,7 +41,7 @@ flowchart TB
 
 ## Fig specs
 
-`specs/fig.tsv` holds the static part of [withfig/autocomplete](https://github.com/withfig/autocomplete) (MIT, `specs/LICENSE-fig`) at commit `aef52acff84c45edde61ae610cc2c964802b9a38`. It has one line per spec, `name<TAB>json`, sorted by name so a spec is found by bisecting without reading the others. The bundle step copies it with its license into the app's `Contents/Resources`, once for both architectures, and the app hands its path to `use_specs` at start; the file is mapped into memory, so a lookup reads only the pages it touches. Without a path, as in tests and a program outside the bundle, the crate's own file is read. Nothing is fetched at runtime.
+`specs/fig.specs` holds the static part of [withfig/autocomplete](https://github.com/withfig/autocomplete) (MIT, `specs/LICENSE-fig`) at commit `aef52acff84c45edde61ae610cc2c964802b9a38`. It holds an index of the names, sorted so a spec is found by bisecting it, and then each spec's JSON packed on its own with LZFSE through Apple's Compression framework (1.6 MB instead of 10.4 MB as lines of JSON), so a lookup unpacks only the spec it needs; `src/spec.rs` describes the layout, and `../tapa/xtask/specs` writes it. The bundle step copies it with its license into the app's `Contents/Resources`, once for both architectures, and the app hands its path to `use_specs` at start; the file is mapped into memory, so a lookup reads only the pages it touches, and the 64 specs used last stay parsed. Without a path, as in tests and a program outside the bundle, the crate's own file is read. Nothing is fetched at runtime.
 
 The file is converted by hand, not in the build (R17):
 

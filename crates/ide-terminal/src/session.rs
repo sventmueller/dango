@@ -40,6 +40,10 @@ pub use marks::{ScrollMark, ScrollMarks};
 /// The most history lines a session keeps, whatever the settings say.
 pub(crate) const MAX_SCROLLBACK: usize = 100_000;
 
+/// The most bytes a session's history takes besides its lines, so that rows of many styles, links or combining marks
+/// cannot grow it without bound; packed plain text of `MAX_SCROLLBACK` rows at 200 columns takes about a fifth.
+pub(crate) const MAX_SCROLLBACK_BYTES: usize = 128 << 20;
+
 /// What runs in the terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Program {
@@ -392,6 +396,7 @@ impl Session {
         let master = pty.file().try_clone()?;
         let hang_up_master = pty.file().try_clone()?;
         let mut terminal = ide_vt::Terminal::new(options.size.grid(), options.scrollback.min(MAX_SCROLLBACK));
+        terminal.grid_mut().set_max_history_bytes(MAX_SCROLLBACK_BYTES);
         let product = ide_core::identity();
         terminal.set_identity(&product.name, &product.version);
         terminal.allow_clipboard_read(options.allow_clipboard_read);
