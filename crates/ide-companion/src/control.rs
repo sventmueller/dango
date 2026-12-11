@@ -19,6 +19,12 @@ pub const HERE_PREFIX: &str = "here-";
 pub const SEEN_FIELD: &str = "seen";
 /// How long after the app was last seen in front the Macs read the commands every few seconds, in milliseconds.
 pub const HERE_LIFETIME_MS: f64 = 2.0 * 60.0 * 1000.0;
+/// How often an iPhone in front says which sessions it shows, in milliseconds (E277).
+pub const WATCH_EVERY_MS: f64 = 10.0 * 1000.0;
+/// How long a Mac keeps writing a session's thread after an iPhone last said it shows it, in milliseconds.
+pub const WATCH_LIFETIME_MS: f64 = 20.0 * 1000.0;
+/// How many sessions one iPhone watches at most.
+pub const WATCH_MOST: usize = 2;
 /// What starts the name of the record among the commands that says when the app on a Mac last answered, followed by the
 /// Mac's prefix; its [`SEEN_FIELD`] holds the time (E261).
 pub const ALIVE_PREFIX: &str = "alive-";
@@ -62,6 +68,9 @@ pub fn without_images(text: &str) -> &str {
 pub const THREAD_BYTES: usize = 200_000;
 /// How long a command waits for its Mac before it no longer counts, in milliseconds.
 pub const COMMAND_LIFETIME_MS: f64 = 10.0 * 60.0 * 1000.0;
+/// How far a command's sending time may lie ahead of the Mac's clock, in milliseconds; one further ahead never counts,
+/// as it would otherwise never expire.
+pub const COMMAND_AHEAD_MS: f64 = 5.0 * 60.0 * 1000.0;
 /// The record type that tells the iPhone an agent waits for an answer; created once per request, named
 /// [`wait_record`], its creation shows a notification.
 pub const WAIT_TYPE: &str = "Wait";
@@ -95,6 +104,9 @@ pub enum Notice {
     Order(String),
     /// The CI of workspace `0`, whose pipeline failed.
     Ci(String),
+    /// Several requests of the Mac whose ids start with `0` wait, more than it tells one by one (E275); a tap opens the
+    /// overview.
+    Many(String),
 }
 
 impl Notice {
@@ -105,6 +117,7 @@ impl Notice {
             Notice::Done(session) => format!("done-{session}-{n}"),
             Notice::Order(session) => format!("order-{session}-{n}"),
             Notice::Ci(workspace) => format!("ci-{workspace}-{n}"),
+            Notice::Many(prefix) => format!("many-{prefix}-{n}"),
         }
     }
 
@@ -121,6 +134,7 @@ impl Notice {
             "done" => Some(Notice::Done(target)),
             "order" => Some(Notice::Order(target)),
             "ci" => Some(Notice::Ci(target)),
+            "many" => Some(Notice::Many(target)),
             _ => None,
         }
     }
@@ -487,6 +501,11 @@ pub enum Action {
         /// The terminal's session id.
         session: String,
     },
+    /// Closes terminal or agent thread `session` on the Mac, as its tab's close button does (E270).
+    Close {
+        /// The terminal's or thread's session id.
+        session: String,
+    },
     /// Does `act` with order `session` of the Software Factory (E254).
     Order {
         /// The order's session id.
@@ -522,6 +541,13 @@ pub enum Action {
         /// The [`crate::FileText::revision`] the iPhone changed.
         revision: String,
     },
+    /// The sessions an iPhone shows now, at most [`WATCH_MOST`], whose threads the Macs keep writing (E277). It travels
+    /// only in the iPhone's presence record, every [`WATCH_EVERY_MS`] while the app is in front, and is never stored as a
+    /// command of its own nor answered.
+    Watch {
+        /// The session ids, of any Mac.
+        sessions: Vec<String>,
+    },
     /// Opens a terminal in workspace `workspace` that runs `command` if there is one; the Mac answers with the
     /// terminal's lines as a detail, whose [`crate::TextTail::session`] names it (E259).
     NewTerminal {
@@ -553,6 +579,7 @@ impl Action {
             | Action::Configure { session, .. }
             | Action::Restore { session, .. }
             | Action::Interrupt { session }
+            | Action::Close { session }
             | Action::TypeLine { session, .. }
             | Action::Order { session, .. } => session,
             Action::NewThread { workspace, .. }
@@ -565,6 +592,7 @@ impl Action {
             | Action::SaveFile { workspace, .. }
             | Action::NewTerminal { workspace, .. } => workspace,
             Action::Fetch(want) => want.target(),
+            Action::Watch { sessions } => sessions.first().map_or("", String::as_str),
         }
     }
 }
@@ -585,9 +613,9 @@ impl Command {
         self.action.target().starts_with(&format!("{prefix}-"))
     }
 
-    /// Whether the command waited too long to be carried out at `now`.
+    /// Whether the command waited too long to be carried out at `now`, or claims to be sent too far after it.
     pub fn expired(&self, now: f64) -> bool {
-        now - self.sent > COMMAND_LIFETIME_MS
+        now - self.sent > COMMAND_LIFETIME_MS || self.sent - now > COMMAND_AHEAD_MS
     }
 }
 

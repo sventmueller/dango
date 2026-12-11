@@ -1,6 +1,7 @@
 //! What the iPhone fetches from a Mac on demand and how the Mac acknowledges a command (E248, E249): a `Fetch`
 //! command names a [`Want`], the Mac answers with a `Detail` record holding a [`Detail`], and for every command it
-//! writes a `Receipt` record holding a [`Receipt`].
+//! writes a `Receipt` record holding a [`Receipt`]. A terminal the iPhone watches also gets a `Detail` record of its
+//! own, [`live_record`], which the Mac writes again while the terminal's lines change.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,11 @@ pub const DETAIL_INLINE_BYTES: usize = 700_000;
 pub const RECEIPT_TYPE: &str = "Receipt";
 /// The field holding the [`Receipt`] as JSON.
 pub const RECEIPT_FIELD: &str = "receipt";
+/// The number field of details and receipts with when the Mac wrote them, in milliseconds since 1970.
+pub const DETAIL_AT: &str = "at";
+/// How long a terminal stays watched after the iPhone last fetched it, in milliseconds; the iPhone fetches it again
+/// before, while its screen shows.
+pub const LIVE_WATCH_MS: f64 = 20_000.0;
 /// How long details and receipts stay before the Mac removes them, in milliseconds.
 pub const DETAIL_LIFETIME_MS: f64 = 10.0 * 60.0 * 1000.0;
 /// How many lines of a terminal, a log or a diff a detail carries at most.
@@ -35,6 +41,12 @@ pub fn detail_record(command: &str) -> String {
 /// The record name of the receipt for command `command`.
 pub fn receipt_record(command: &str) -> String {
     format!("receipt-{command}")
+}
+
+/// The record name of the `Detail` the Mac keeps writing with the last lines of terminal `session` while the iPhone
+/// watches it; [`DETAIL_FIELD`] holds a [`Detail::Text`] and [`DETAIL_AT`] when it was written.
+pub fn live_record(session: &str) -> String {
+    format!("live-{session}")
 }
 
 /// What a `Fetch` command asks a Mac for.
@@ -526,6 +538,8 @@ pub enum OrderAct {
     Resume,
     /// Aborts the order.
     Abort,
+    /// Deletes the order once it finished, aborting it first while it is still open (E270).
+    Delete,
 }
 
 /// How a command ended.
@@ -548,19 +562,35 @@ pub struct Receipt {
     pub at: u64,
 }
 
-/// Whether file `path` is one a Mac never hands out, as its name says it holds keys or credentials (E248).
+/// Whether file `path` is one a Mac never hands out, as its name or a folder it lies in says it holds keys or
+/// credentials (E248).
 pub fn is_secret_file(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    let lower = path.to_ascii_lowercase();
+    let parts: Vec<&str> = lower.split('/').filter(|part| !part.is_empty()).collect();
+    let in_folder = |folder: &str, name: &str| parts.windows(2).any(|pair| pair == [folder, name]);
+    parts.iter().any(|part| is_secret_name(part)) || in_folder(".kube", "config") || in_folder(".docker", "config.json")
+}
+
+/// Whether a file or folder named `name`, in lower case, holds keys or credentials.
+fn is_secret_name(name: &str) -> bool {
     let extension = name.rsplit_once('.').map(|(_, e)| e);
     name.starts_with(".env")
         || name.starts_with("id_rsa")
         || name.starts_with("id_ed25519")
         || name.starts_with("id_ecdsa")
         || name.starts_with("credentials")
-        || name == ".netrc"
-        || name == ".npmrc"
-        || name == ".pypirc"
-        || matches!(extension, Some("pem" | "key" | "p12" | "pfx" | "keystore" | "jks"))
+        || (name.starts_with("service-account") && name.ends_with(".json"))
+        || name.ends_with(".tfvars")
+        || name.ends_with(".tfvars.json")
+        || name.contains(".tfstate")
+        || matches!(
+            name,
+            ".netrc" | ".npmrc" | ".pypirc" | ".git-credentials" | ".pgpass" | ".ssh" | ".aws" | ".gnupg"
+        )
+        || matches!(
+            extension,
+            Some("pem" | "key" | "p12" | "pfx" | "keystore" | "jks" | "p8" | "keychain-db")
+        )
 }
 
 /// Path `path` of a [`Want`] made safe to join to a project folder: relative, without `..`, `.` or empty parts;
@@ -617,6 +647,21 @@ mod tests {
             "certs/server.pem",
             "a.KEY",
             ".netrc",
+            ".git-credentials",
+            "AuthKey_ABC123.p8",
+            ".pgpass",
+            ".kube/config",
+            "home/.docker/config.json",
+            "prod.tfvars",
+            "prod.tfvars.json",
+            "terraform.tfstate",
+            "terraform.tfstate.backup",
+            "login.keychain-db",
+            "service-account-prod.json",
+            ".ssh/known_hosts",
+            "backup/.aws/config",
+            ".gnupg/pubring.kbx",
+            ".env/settings.txt",
         ] {
             assert!(is_secret_file(secret), "{secret}");
         }
@@ -626,6 +671,11 @@ mod tests {
             "environment.rs",
             "keyboard.rs",
             "docs/keys.md",
+            "config",
+            "docker/config.json",
+            "kube/config",
+            "service-account.md",
+            "src/ssh.rs",
         ] {
             assert!(!is_secret_file(plain), "{plain}");
         }

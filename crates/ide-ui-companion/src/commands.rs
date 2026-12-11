@@ -1,35 +1,34 @@
 //! The commands the iPhone sends this Mac as `Command` records (E241, E245): read on a push, at launch and every
 //! 30 seconds, carried out here on the main thread once each and then deleted. Commands for other Macs stay for
-//! them; one that waited longer than its lifetime is deleted unread. A prompt's images are read from its record only
-//! when it is carried out.
+//! them; one that waited longer than its lifetime is refused and deleted. A prompt's images are read from its record
+//! only when it is carried out.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ide_cloud::{Push, Value};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, ANSWERS_CHOICE, Action, CANCEL_CHOICE, COMMAND_FIELD, COMMAND_TYPE, Command,
-    HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, SEEN_FIELD, TEXT_CHOICE, from_json,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, ANSWERS_CHOICE, Action, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD,
+    COMMAND_LIFETIME_MS, COMMAND_TYPE, Command, HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, RECEIPT_FIELD,
+    SEEN_FIELD, TEXT_CHOICE, from_json, receipt_record,
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
 use ide_thread::Attachment;
 use objc2::MainThreadMarker;
-use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
 use objc2_app_kit::NSApplication;
-use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString};
 
 use splat_i18n::t;
 
 use super::answer::Answer;
 use super::view::reply_of;
-use ide_ui_common::workspace_host::{Trust, Workspace};
+use ide_ui_common::workspace_host::{Tabs, Trust, Workspace};
 
 use crate::snapshot::{agent_session, workspace_id};
+use crate::viewers::{Viewers, Want, is_watch};
 use crate::{Back, State, host};
 
 /// How often the Mac reads the commands that wait, in case a push did not come.
@@ -38,7 +37,8 @@ const POLL: Duration = Duration::from_secs(30);
 /// The commands carried out, by id, so that one read twice before its record is gone runs once.
 #[derive(Default)]
 pub(super) struct Commands {
-    done: RefCell<HashSet<String>>,
+    /// When each was sent, in milliseconds since 1970; one past its lifetime is forgotten, as it is refused anyway.
+    done: RefCell<HashMap<String, f64>>,
     /// When the iPhone app was last seen in front or a command last arrived, in milliseconds since 1970.
     seen: Cell<f64>,
     /// When the poll last read the commands, in milliseconds since 1970.
@@ -52,6 +52,11 @@ pub(super) struct Commands {
     /// When the app launched, in milliseconds since 1970; a presence record's older command is left to the query, as
     /// one carried out before the launch would run again.
     launched: Cell<f64>,
+    /// Whether an iPhone wrote a command into an encrypted twin, so that it reads them too and this Mac writes its own
+    /// there (E272).
+    sealed: Cell<bool>,
+    /// The iPhones in front and the sessions they watch (E276, E277).
+    viewers: RefCell<Viewers>,
     /// Whether the poll runs, so that turning the link on again starts no second one.
     polling: Cell<bool>,
     /// The poll's round; a round that is no longer the current one ends, as when the iPhone came to the front while
@@ -61,16 +66,19 @@ pub(super) struct Commands {
     reading: Cell<bool>,
     reread: Cell<bool>,
     /// What keeps App Nap from slowing the poll's timers while the iPhone app is in front.
-    activity: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
+    activity: crate::awake::Awake,
 }
 
 /// How often the Mac reads the iPhones' presence records while the app is in front there; unlike a query, such a read
 /// sees a command as soon as it is saved.
-const POLL_OFTEN: Duration = Duration::from_millis(250);
+const POLL_OFTEN: Duration = Duration::from_millis(500);
 
 /// How often the Mac reads the iPhones' presence records while none is in front there, so that it notices within
 /// seconds when one comes to the front, which a query every [`POLL`] would take half a minute for.
-const HINT_IDLE: Duration = Duration::from_secs(2);
+const HINT_IDLE: Duration = Duration::from_secs(5);
+
+/// How long after an iPhone was last in front the Mac stops reading the presence records between two queries (E280).
+const HINT_STALE_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// How often the Mac queries the commands while the iPhone app is in front, since macOS holds a silent push back to a
 /// few an hour and a presence record carries only the command sent last.
@@ -135,7 +143,7 @@ fn poll(back: Back, tick: u64) {
         if now - commands.read.get() + slack >= due.as_secs_f64() * 1000.0 {
             commands.read.set(now);
             read(cx);
-        } else {
+        } else if often || now - commands.seen.get() < HINT_STALE_MS {
             hints(cx);
         }
         Some(every)
@@ -156,30 +164,18 @@ fn seen(cx: &State, seen: f64) {
     let now = millis_now();
     let before = often(commands, now);
     commands.seen.set(commands.seen.get().max(seen));
-    if !before && often(commands, now) && commands.polling.get() {
-        restart(cx);
+    if !before && often(commands, now) {
+        // Changes gathered for the longer window while no iPhone was in front go out now.
+        super::publish(cx);
+        if commands.polling.get() {
+            restart(cx);
+        }
     }
 }
 
-/// Holds an activity against App Nap while `awake`, which would stretch the poll's timers to seconds in a Mac app in
-/// the background, and lets it go otherwise.
+/// Holds App Nap off while `awake`, which would stretch the poll's timers to seconds in a Mac app in the background.
 fn hold_awake(commands: &Commands, awake: bool) {
-    let mut activity = commands.activity.borrow_mut();
-    match (awake, activity.take()) {
-        (true, None) => {
-            let reason = NSString::from_str("Answering the iPhone");
-            *activity = Some(
-                NSProcessInfo::processInfo()
-                    .beginActivityWithOptions_reason(NSActivityOptions::UserInitiatedAllowingIdleSystemSleep, &reason),
-            );
-        }
-        (true, Some(held)) => *activity = Some(held),
-        (false, Some(held)) => {
-            // SAFETY: the activity came from this process info's `beginActivityWithOptions` and ends only once.
-            unsafe { NSProcessInfo::processInfo().endActivity(&held) };
-        }
-        (false, None) => {}
-    }
+    commands.activity.set(awake, "Answering the iPhone");
 }
 
 fn millis_now() -> f64 {
@@ -188,10 +184,11 @@ fn millis_now() -> f64 {
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
-/// A push about record `record` arrived; a command's has the Mac read the commands that wait.
+/// A push about record `record` arrived; a command's has the Mac read the commands that wait, a presence record's
+/// too, as it says an iPhone came to the front or watches other threads.
 pub fn pushed(record: &str) {
     latency(&format!("push {record}"));
-    if record.starts_with("cmd-")
+    if (record.starts_with("cmd-") || record.starts_with(HERE_PREFIX))
         && let Some(host) = crate::host::installed()
     {
         read(&host.state());
@@ -225,11 +222,18 @@ fn read(cx: &State) {
                     .filter(|(name, _)| name.starts_with(HERE_PREFIX))
                     .map(|(name, _)| name.clone())
                     .collect();
+                let sealed = (records.iter())
+                    .flat_map(|(_, fields)| fields)
+                    .any(|(key, value)| key == COMMAND_FIELD && value.is_sealed());
+                let presence: Vec<Presence> = (records.iter())
+                    .filter(|(name, _)| name.starts_with(HERE_PREFIX))
+                    .map(|(name, fields)| presence_of(name, fields))
+                    .collect();
                 let commands: Vec<(String, Option<Command>)> = records
                     .into_iter()
                     .map(|(name, fields)| {
                         let command = fields.into_iter().find_map(|(key, value)| match value {
-                            Value::Text(json) if key == COMMAND_FIELD => from_json::<Command>(&json),
+                            value if key == COMMAND_FIELD => value.text().and_then(from_json::<Command>),
                             _ => None,
                         });
                         (name, command)
@@ -237,10 +241,13 @@ fn read(cx: &State) {
                     .collect();
                 main_soon(move || {
                     back.with(|cx| {
+                        cx.commands.viewers.borrow_mut().keep_only(&here);
                         *cx.commands.here.borrow_mut() = here;
+                        take_presence(cx, presence);
+                        note_sealed(cx, sealed);
                         read_done(cx);
                         self::seen(cx, seen);
-                        carry_out(cx, commands);
+                        carry_out_queried(cx, commands);
                     });
                 });
             }
@@ -251,6 +258,63 @@ fn read(cx: &State) {
                 });
             }
         });
+}
+
+/// A presence record as read: its name, when its iPhone was last in front and the commands its hint carries.
+type Presence = (String, Option<f64>, Vec<Command>);
+
+fn presence_of(name: &str, fields: &[(String, Value)]) -> Presence {
+    let seen = fields.iter().find_map(|(key, value)| match value {
+        Value::Number(seen) if key == SEEN_FIELD => Some(*seen),
+        _ => None,
+    });
+    let hinted = (fields.iter())
+        .find(|(key, _)| key == COMMAND_FIELD)
+        .and_then(|(_, value)| value.text())
+        .map(ide_companion::hinted)
+        .unwrap_or_default();
+    (name.to_owned(), seen, hinted)
+}
+
+/// Takes in what the presence records say about who looks at this Mac; a change has the threads looked at again.
+fn take_presence(cx: &State, presence: Vec<Presence>) {
+    let Some(link) = cx.link() else {
+        return;
+    };
+    let (mut changed, now) = (false, millis_now());
+    {
+        let mut viewers = cx.commands.viewers.borrow_mut();
+        for (record, seen, hinted) in &presence {
+            changed |= viewers.take(record, *seen, hinted, &link.prefix, now);
+        }
+    }
+    if changed {
+        super::threads::changed(cx);
+    }
+}
+
+/// Which threads to write now.
+pub(crate) fn want(cx: &State) -> Want {
+    cx.commands.viewers.borrow().want(millis_now())
+}
+
+/// Whether an iPhone was in front lately.
+pub(crate) fn in_front(cx: &State) -> bool {
+    often(&cx.commands, millis_now())
+}
+
+fn note_sealed(cx: &State, sealed: bool) {
+    if sealed {
+        cx.commands.sealed.set(true);
+    }
+}
+
+/// `text` as a field the iPhone reads, in its encrypted twin once an iPhone wrote there (E272).
+pub(crate) fn private(cx: &State, text: String) -> Value {
+    Value::Private {
+        text,
+        sealed: cx.commands.sealed.get(),
+    }
 }
 
 fn read_done(cx: &State) {
@@ -291,20 +355,30 @@ fn hints(cx: &State) {
     let back = crate::Back;
     link.cloud
         .fetch_all(&names, &[COMMAND_FIELD, SEEN_FIELD], move |found| {
-            let fields: Vec<(String, Value)> = match found {
-                Ok(records) => records.into_iter().flat_map(|(_, fields)| fields).collect(),
+            let records = match found {
+                Ok(records) => records,
                 Err(why) => {
                     ide_core::diag::report("reading the iPhone's presence", why);
                     Vec::new()
                 }
             };
+            let presence: Vec<Presence> = (records.iter())
+                .map(|(name, fields)| presence_of(name, fields))
+                .collect();
+            let fields = records.into_iter().flat_map(|(_, fields)| fields);
             let mut seen = 0.0_f64;
+            let mut sealed = false;
             let mut commands: Vec<(String, Option<Command>)> = Vec::new();
             for (key, value) in fields {
                 match value {
                     Value::Number(at) if key == SEEN_FIELD => seen = seen.max(at),
-                    Value::Text(json) if key == COMMAND_FIELD => {
-                        for command in ide_companion::hinted(&json).into_iter().filter(|c| c.sent >= since) {
+                    value if key == COMMAND_FIELD => {
+                        sealed |= value.is_sealed();
+                        let now = millis_now();
+                        let hinted = ide_companion::hinted(value.text().unwrap_or_default()).into_iter();
+                        // An expired one stays in the presence record until the next command; the query refuses it.
+                        let wanted = |c: &Command| c.sent >= since && !c.expired(now) && !is_watch(c);
+                        for command in hinted.filter(wanted) {
                             commands.push((command.record(), Some(command)));
                         }
                     }
@@ -314,11 +388,70 @@ fn hints(cx: &State) {
             main_soon(move || {
                 back.with(|cx| {
                     cx.commands.hinting.set(false);
+                    take_presence(cx, presence);
+                    note_sealed(cx, sealed);
                     self::seen(cx, seen);
                     carry_out(cx, commands);
                 });
             });
         });
+}
+
+/// Carries out the `commands` a query found, without those an earlier run of the app answered already: one sent
+/// before the launch may have run then and kept its record, if deleting it failed.
+fn carry_out_queried(cx: &State, commands: Vec<(String, Option<Command>)>) {
+    let Some(link) = cx.link() else {
+        return;
+    };
+    let receipts = earlier(
+        &commands,
+        &link.prefix,
+        &cx.commands.done.borrow(),
+        cx.commands.launched.get(),
+    );
+    if receipts.is_empty() {
+        return carry_out(cx, commands);
+    }
+    let back = crate::Back;
+    let asked = receipts.clone();
+    link.cloud.fetch_all(&receipts, &[RECEIPT_FIELD], move |found| {
+        // Unsure whether they ran, the commands wait for the next read instead.
+        let (answered, sure): (HashSet<String>, bool) = match found {
+            Ok(records) => (records.into_iter().map(|(name, _)| name).collect(), true),
+            Err(why) => {
+                ide_core::diag::report("reading the answers to the iPhone's commands", why);
+                (asked.into_iter().collect(), false)
+            }
+        };
+        main_soon(move || {
+            back.with(|cx| {
+                let (gone, open): (Vec<_>, Vec<_>) = commands.into_iter().partition(|(_, command)| {
+                    command
+                        .as_ref()
+                        .is_some_and(|c| answered.contains(&receipt_record(&c.id)))
+                });
+                for (record, _) in gone.into_iter().filter(|_| sure) {
+                    delete(cx, &record);
+                }
+                carry_out(cx, open);
+            });
+        });
+    });
+}
+
+/// The receipt records to look for before carrying out `commands` for the Mac `prefix` starts: of those not `done`
+/// yet that were sent before `launched`, or so shortly after it that the iPhone's clock may be ahead.
+fn earlier(
+    commands: &[(String, Option<Command>)],
+    prefix: &str,
+    done: &HashMap<String, f64>,
+    launched: f64,
+) -> Vec<String> {
+    (commands.iter())
+        .filter_map(|(_, command)| command.as_ref())
+        .filter(|c| c.is_for(prefix) && !done.contains_key(&c.id) && c.sent < launched + COMMAND_AHEAD_MS)
+        .map(|c| receipt_record(&c.id))
+        .collect()
 }
 
 /// Carries out those of `commands` that are for this Mac and not done yet, deleting each.
@@ -334,7 +467,7 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
         let Some(command) = command.filter(|c| c.is_for(&link.prefix)) else {
             continue;
         };
-        let fresh = publisher.commands.done.borrow_mut().insert(command.id.clone());
+        let fresh = remember(&mut publisher.commands.done.borrow_mut(), &command, now);
         if fresh {
             seen(cx, now);
             latency(&format!(
@@ -361,12 +494,21 @@ fn carry_out(cx: &State, commands: Vec<(String, Option<Command>)>) {
     }
 }
 
+/// Notes `command` as carried out at `now`, forgetting those past their lifetime; false when it was carried out before.
+fn remember(done: &mut HashMap<String, f64>, command: &Command, now: f64) -> bool {
+    done.retain(|_, sent| now - *sent <= COMMAND_LIFETIME_MS);
+    done.insert(command.id.clone(), command.sent).is_none()
+}
+
 /// How large the latency log grows before it starts anew, keeping one older log.
 const LATENCY_LOG_BYTES: u64 = 1024 * 1024;
 
 /// Appends `what` with the time to the log that measures the way from the iPhone and back, on the disk lane; a line
-/// that finds the lane full is dropped.
+/// that finds the lane full is dropped. A release build keeps none.
 pub fn latency(what: &str) {
+    if !cfg!(any(debug_assertions, feature = "selftest")) {
+        return;
+    }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
@@ -516,6 +658,10 @@ fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachmen
         } => super::git::commit(cx, prefix, workspace, message, head, answer),
         Action::Push { workspace, head } => super::git::push(cx, prefix, workspace, head, answer),
         Action::Interrupt { session } => super::terminal::interrupt(cx, prefix, session, answer),
+        Action::Close { session } => {
+            close(cx, prefix, session);
+            answer.done(Ok(()));
+        }
         Action::CreateFile { workspace, path, text } => super::files::create(cx, prefix, workspace, path, text, answer),
         Action::SaveFile {
             workspace,
@@ -529,7 +675,21 @@ fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachmen
         Action::TypeLine { session, text, running } => {
             super::terminal::type_line(cx, prefix, session, text, running.as_deref(), answer);
         }
+        // It only says what an iPhone watches, which its presence record already told; there is nothing to answer.
+        Action::Watch { .. } => {}
         other => host().act(prefix, other, answer),
+    }
+}
+
+/// Closes the terminal or agent thread the iPhone knows as `session`; one already gone counts as closed.
+fn close(cx: &State, prefix: &str, session: &str) {
+    let terminal = super::terminal::find(cx, prefix, session).map(|(workspace, tab, _)| (workspace, tab));
+    let found = terminal.or_else(|| {
+        let (workspace, tab) = find_tab(cx, prefix, session)?;
+        Some((workspace, tab.tab()?))
+    });
+    if let Some((workspace, tab)) = found {
+        workspace.close_tab(tab);
     }
 }
 
@@ -590,32 +750,4 @@ pub fn find_tab(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, R
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_prompts_images_become_attachments_from_their_fields() {
-        let image = |field: &str, media_type: &str| Image {
-            name: None,
-            media_type: media_type.into(),
-            field: field.into(),
-        };
-        let images = [
-            image("image0", "image/jpeg"),
-            image("image1", "image/jpeg"),
-            image("image2", "text/html"),
-        ];
-        let files = vec![
-            ("image2".to_string(), b"html".to_vec()),
-            ("image0".to_string(), b"jpeg".to_vec()),
-        ];
-        assert_eq!(
-            attachments(&images, files),
-            [Attachment::Image {
-                name: None,
-                media_type: "image/jpeg".into(),
-                data: Arc::from(&b"jpeg"[..]),
-            }]
-        );
-    }
-}
+mod tests;

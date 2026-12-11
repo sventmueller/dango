@@ -1,20 +1,18 @@
 ## iPhone
-- Et spørgsmål fra en agent åbner som et ark med dets valgmuligheder og deres beskrivelser: vælg én eller flere, skriv dit eget svar, eller annuller spørgsmålet med X’et på dets kort.
-- Mens et spørgsmål, en tilladelse eller en plan venter, besvarer det, du skriver nedenfor, den: som dit eget svar, som begrundelse for en afvisning eller som din kommentar til planen.
-- Tråde åbner og følger agenten hurtigere, fordi Mac’en kun sender det, der er ændret, og Mac’en svarer telefonen uden forsinkelse, så længe den er i nærheden.
-- Anden linje i et arbejdsområde, en tråd eller en opgave nævner dens tilstand med små bogstaver, og feltet til at skrive til agenten har en tydeligere kant.
-- Stemmetilstand svarer hurtigere, efter du er holdt op med at tale.
+- Med mange projekter og agenter på én gang holder iPhone sig opdateret: Mac’en sender kun de tråde, du kigger på, alle i ét hug, og kommandoer, svar og meddelelser går forud for alt andet.
+- Når det, du ser, sidst blev indlæst for mere end et par sekunder siden, viser listen og tråden, hvor længe siden det er, med et tip om at trække ned for at opdatere.
+- Hold en række i et arbejdsområde nede for at lukke en agent eller en terminal eller for at slette en opgave efter en bekræftelse.
+- Et spørgsmål fra en agent åbner i et panel under titlen på dens tråd, som forbliver læsbar og brugbar bagved.
+- Når mange anmodninger venter på én gang, kommer mere end seks i minuttet som én meddelelse, der fortæller, hvor mange flere der venter.
+- Rulning og åbning af tråde går hurtigere, billeder klargøres i baggrunden, og ny tekst rulles helt frem, så den kan ses.
+- Feltet til at skrive til agenten og den kørende opgave flugter præcist med trådens tekst.
+- Stemmetilstand beder dig bekræfte, før den sender det, du sagde, til en agent, og diktering stopper, når appen går i baggrunden.
+- Appen skjuler sit indhold i appskifteren, og eksempler på filer, den gemmer, er låst, mens iPhone er låst.
 
-## Hastighed
-- Skrivning i agentens felt, afslutning af et langt svar og søgning efter agenter tager kortere tid, og åbning af filer holder ikke længere vinduet op.
-- Downloaden er cirka en ottendedel mindre.
+## Mac
+- iPhone kan ikke længere læse filer inde i `.git` eller filer med secrets, der nås via et link, og et commit fra iPhone afviser stagede filer med secrets, når ingen scanner for secrets kører.
+- En terminal, der oversvømmes af output, som aldrig holder pause, holder langt mindre historik i hukommelsen: 100.000 rækker fylder omkring 28 i stedet for 165 MB.
+- Fuldførelsesspecifikationer til terminalen fylder omkring 1,6 i stedet for 10,4 MB, og lange agenttråde komprimerer deres ældre poster.
 
-## Hukommelse
-- Søgning i indholdsoversigten bruger omkring 70 MB mindre, mens den vises.
-- En browserfane, der har været ude af syne i 30 minutter, giver sin hukommelse tilbage og indlæser sin side igen, når du viser den.
-- Billeder i terminaler deler én grænse i stedet for én pr. terminal.
-
-## Pålidelighed
-- Indstillinger og andre data skrives helt ned på disken, så et nedbrud eller en strømafbrydelse ikke længere mister den sidste ændring.
-- Programmer, som et nedbrud lod køre, afsluttes ved næste start.
-- Indstillingerne for agenter nævner den installationsmåde for en agent, der faktisk bruges.
+## Agenter
+- Kontrolleret med Claude Code 2.1.345 og Codex 0.177.1.

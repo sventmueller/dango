@@ -1,20 +1,18 @@
 ## iPhone
-- Otázka od agenta se otevře jako list s jejími možnostmi a jejich popisy: vyber jednu nebo více, napiš vlastní odpověď, nebo otázku zruš křížkem na její kartě.
-- Dokud čeká otázka, povolení nebo plán, odpovídá na ně to, co napíšeš dole: jako tvoje vlastní odpověď, jako důvod odmítnutí nebo jako tvůj komentář k plánu.
-- Vlákna se otevírají a sledují agenta rychleji, protože Mac posílá jen to, co se změnilo, a Mac odpovídá telefonu bez prodlevy, dokud je nablízku.
-- Druhý řádek pracovního prostoru, vlákna nebo úlohy uvádí jejich stav malými písmeny a pole pro psaní agentovi má výraznější okraj.
-- Hlasový režim odpovídá dřív, jakmile přestaneš mluvit.
+- I s mnoha projekty a agenty najednou zůstává iPhone aktuální: Mac posílá jen vlákna, na která se díváš, všechna naráz, a příkazy, odpovědi a oznámení mají přednost přede vším ostatním.
+- Když bylo to, co vidíš, naposledy načteno před více než pár sekundami, seznam i vlákno uvádějí, jak dávno to bylo, s nápovědou, že stažením dolů je obnovíš.
+- Podržením řádku v pracovním prostoru po potvrzení zavřeš agenta nebo terminál, nebo smažeš úlohu.
+- Dotaz agenta se otevře v panelu pod názvem jeho vlákna, které za ním zůstává čitelné a použitelné.
+- Když najednou čeká mnoho požadavků, víc než šest za minutu jich přijde jako jedno oznámení, které uvádí, kolik dalších čeká.
+- Posouvání a otevírání vláken je rychlejší, obrázky se připravují na pozadí a nový text se posune tak, aby byl vidět celý.
+- Pole pro psaní agentovi a běžící úloha jsou přesně zarovnané s textem vlákna.
+- Hlasový režim tě požádá o potvrzení, než agentovi pošle, co jsi řekl, a diktování skončí, když aplikace přejde na pozadí.
+- Aplikace skrývá svůj obsah v přepínači aplikací a náhledy souborů, které uchovává, jsou zamčené, dokud je iPhone zamčený.
 
-## Rychlost
-- Psaní do pole agenta, dokončení dlouhé odpovědi a hledání agentů zaberou méně času a otevírání souborů už nezdržuje okno.
-- Stahovaný soubor je zhruba o osminu menší.
+## Mac
+- iPhone už nemůže číst soubory uvnitř `.git` ani soubory s tajnými údaji dostupné přes odkaz a commit z iPhonu odmítne soubory s tajnými údaji připravené k commitu, když neběží žádný skener tajných údajů.
+- Terminál zahlcený výstupem, který se nikdy nezastaví, drží v paměti mnohem méně historie: 100 000 řádků zabere asi 28 místo 165 MB.
+- Specifikace doplňování pro terminál zaberou asi 1,6 místo 10,4 MB a dlouhá vlákna agentů zestručňují své starší záznamy.
 
-## Paměť
-- Hledání v bočním panelu potřebuje asi o 70 MB méně, dokud je zobrazené.
-- Panel prohlížeče, který 30 minut nebyl vidět, uvolní svou paměť a znovu načte stránku, když ho zobrazíš.
-- Obrázky v terminálech sdílejí jeden limit místo jednoho pro každý terminál.
-
-## Spolehlivost
-- Nastavení a další data se zapisují až na disk, takže pád nebo výpadek proudu už nepřijde o poslední změnu.
-- Programy, které nechal běžet pád, se při dalším spuštění ukončí.
-- Nastavení agentů uvádí způsob instalace agenta, který se skutečně používá.
+## Agenti
+- Ověřeno s Claude Code 2.1.345 a Codex 0.177.1.

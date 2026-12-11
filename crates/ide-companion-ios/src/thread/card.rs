@@ -1,5 +1,5 @@
 //! The card of a request that waits for the user, pinned above the input: what is asked, a button per answer and
-//! one that cancels it; a question the Mac describes in full gets a button that opens its sheet instead.
+//! one that cancels it; a question the Mac describes in full gets its panel instead.
 
 use std::ptr::NonNull;
 
@@ -17,12 +17,10 @@ use splat_i18n::t;
 use crate::kit::{Text, hug, label, round, stack, symbol};
 use crate::look::ns;
 
-/// What the card asks for that is no answer of the request: its question's sheet.
-pub(super) const OPEN: &str = "open sheet";
 /// What the card asks for that is no answer of the request: stopping the turn, how an older Mac cancels a question.
 pub(super) const STOP: &str = "stop turn";
 
-/// The card of `request`; a tap on a button calls `choose` with its choice's id, or [`OPEN`] or [`STOP`],
+/// The card of `request`; a tap on a button calls `choose` with its choice's id or [`STOP`],
 /// `answered` names the choice already sent, which disables the buttons.
 pub(super) fn card(
     mtm: MainThreadMarker,
@@ -75,18 +73,7 @@ pub(super) fn card(
         last = words.into_super();
     }
     column.setCustomSpacing_afterView(10.0, &last);
-    let answers = if sheet(request) {
-        let open = Choice {
-            id: OPEN.to_owned(),
-            label: t("Beantworten …").to_owned(),
-            allows: true,
-            always: false,
-        };
-        button(mtm, &open, true, answered, choose)
-    } else {
-        buttons(mtm, request, answered, choose)
-    };
-    column.addArrangedSubview(&answers);
+    column.addArrangedSubview(&buttons(mtm, request, answered, choose));
     column.setLayoutMarginsRelativeArrangement(true);
     column.setDirectionalLayoutMargins(NSDirectionalEdgeInsets {
         top: 12.0,
@@ -184,7 +171,7 @@ fn button(
     button.into_super().into_super()
 }
 
-/// Whether `request` is answered in its sheet, which needs a Mac that describes its questions and takes the answers.
+/// Whether `request` is answered in its panel, which needs a Mac that describes its questions and takes the answers.
 pub(super) fn sheet(request: &Request) -> bool {
     request.kind == RequestKind::Question && request.takes_text && !request.questions.is_empty()
 }

@@ -1,6 +1,11 @@
 //! The companion app on the iPhone: the workspaces open on the user's Macs, the sessions in each and a session's
 //! details. It builds for iOS only; `cargo xtask companion` runs it in the simulator.
 
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the screens that use it build for iOS only")
+)]
+mod age;
 #[cfg(target_os = "ios")]
 mod app;
 #[cfg_attr(
@@ -16,6 +21,11 @@ mod ci;
 mod code;
 #[cfg(target_os = "ios")]
 mod compose;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the voice that uses it builds for iOS only")
+)]
+mod consent;
 #[cfg_attr(
     not(target_os = "ios"),
     expect(dead_code, reason = "the voice that uses it builds for iOS only")
@@ -89,6 +99,11 @@ mod terminal;
 mod thread;
 #[cfg(target_os = "ios")]
 mod voice;
+#[cfg_attr(
+    all(not(target_os = "ios"), not(test)),
+    expect(dead_code, reason = "the app that uses it builds for iOS only")
+)]
+mod watching;
 #[cfg(target_os = "ios")]
 mod workspaces;
 #[cfg(target_os = "ios")]

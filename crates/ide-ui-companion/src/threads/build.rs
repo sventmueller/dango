@@ -9,6 +9,7 @@ use ide_companion::{
 };
 use ide_thread::Thread;
 
+use super::mask::{Masks, mask};
 use crate::view::{Head, view, with_settings};
 
 /// What a record is built from that can change, so a tab with the same key needs no new record.
@@ -63,6 +64,7 @@ pub(super) struct Job {
     pub(super) last: Option<u64>,
     /// The revision a write gets.
     pub(super) revision: u64,
+    pub(super) masks: Masks,
 }
 
 /// A thread's records as built.
@@ -74,6 +76,7 @@ pub(super) struct Built {
     pub(super) waits: Vec<Wait>,
     /// What to save; `None` when the thread's JSON is the one built last.
     pub(super) write: Option<Write>,
+    pub(super) masks: Masks,
 }
 
 /// What a write saves: the tail record, and the thread record when the write saves the whole thread.
@@ -94,9 +97,13 @@ pub(super) fn build(job: Job) -> Built {
         base,
         last,
         revision,
+        mut masks,
     } = job;
     let mut built = view(key.head.clone(), &thread);
     with_settings(&mut built, key.settings.clone());
+    // Masking only the lines that fit keeps its cost bounded; the masks can lengthen them, hence the second fit.
+    fit(&mut built, THREAD_BYTES);
+    mask(&mut built, &mut masks);
     let json = fit(&mut built, THREAD_BYTES);
     let mut hasher = DefaultHasher::new();
     json.hash(&mut hasher);
@@ -110,6 +117,7 @@ pub(super) fn build(job: Job) -> Built {
         streaming,
         waits,
         write,
+        masks,
     }
 }
 

@@ -17,6 +17,7 @@ use super::socket::Socket;
 use super::tools::{self, Outcome};
 use super::{Hub, Phase};
 use crate::app::with_cloud;
+use crate::consent::{self, Consent, Verdict};
 use crate::cost::{self, Usage};
 use crate::look::guarded;
 
@@ -24,6 +25,8 @@ use crate::look::guarded;
 const SILENCE: Duration = Duration::from_secs(120);
 /// A command still waiting this long means the Mac is asleep or off (R105).
 const MAC_WAIT: Duration = Duration::from_secs(15);
+/// How long a call that needs the user's yes waits for the transcript of their answer.
+const TRANSCRIPT_WAIT: Duration = Duration::from_secs(5);
 /// About fifteen seconds of microphone chunks kept until the session is configured.
 const BACKLOG: usize = 300;
 
@@ -107,6 +110,9 @@ pub(crate) struct Talk {
     last: Cell<Instant>,
     tell_when_done: Cell<bool>,
     ended: Cell<bool>,
+    consent: RefCell<Consent>,
+    /// Calls that need the user's yes, waiting for the transcript of their answer.
+    awaiting: RefCell<Vec<Call>>,
 }
 
 impl Talk {
@@ -133,6 +139,8 @@ impl Talk {
             last: Cell::new(Instant::now()),
             tell_when_done: Cell::new(false),
             ended: Cell::new(false),
+            consent: RefCell::new(Consent::default()),
+            awaiting: RefCell::new(Vec::new()),
         });
         if let Err(why) = talk.connect(key).and_then(|()| talk.listen()) {
             talk.close();
@@ -203,6 +211,11 @@ impl Talk {
                 self.last.set(Instant::now());
                 self.show(Phase::Thinking);
             }
+            Event::Committed(item) => self.consent.borrow_mut().committed(item),
+            Event::Transcribed { item, text } => {
+                self.consent.borrow_mut().transcribed(&item, text);
+                self.judge_awaiting();
+            }
             Event::ResponseStarted => self.responding.set(true),
             Event::Audio { item, samples } => self.speak(item, &samples),
             Event::ResponseDone { calls, usage } => {
@@ -237,6 +250,7 @@ impl Talk {
 
     fn speak(&self, item: String, samples: &[i16]) {
         self.last.set(Instant::now());
+        self.consent.borrow_mut().spoke();
         let audio = self.audio.borrow();
         let Some(audio) = audio.as_ref() else { return };
         let start = audio.play(samples);
@@ -264,6 +278,11 @@ impl Talk {
     fn done(&self, calls: Vec<Call>) {
         self.responding.set(false);
         self.last.set(Instant::now());
+        let verdicts: Vec<Option<Verdict>> = calls
+            .iter()
+            .map(|call| consent::needed(&call.name, &call.arguments).then(|| self.consent.borrow_mut().ask()))
+            .collect();
+        self.consent.borrow_mut().response_done();
         if calls.is_empty() {
             if self.tell_when_done.replace(false) {
                 self.send(&realtime::bare("response.create"));
@@ -275,12 +294,43 @@ impl Talk {
         self.show(Phase::Thinking);
         self.speak_after.set(false);
         self.calls.set(self.calls.get() + calls.len());
-        for call in calls {
-            let back = self.back.clone();
-            let id = call.id.clone();
-            tools::run(self.mtm, &call, move |outcome| {
-                back.run(move |talk| talk.answered(&id, outcome));
+        let mut waits = false;
+        for (call, verdict) in calls.into_iter().zip(verdicts) {
+            match verdict {
+                None | Some(Verdict::Yes) => self.run(&call),
+                Some(Verdict::No(why)) => self.answered(&call.id, Outcome::refused(why)),
+                Some(Verdict::Pending) => {
+                    self.awaiting.borrow_mut().push(call);
+                    waits = true;
+                }
+            }
+        }
+        if waits {
+            self.back.later(TRANSCRIPT_WAIT, |talk| {
+                talk.consent.borrow_mut().give_up();
+                talk.judge_awaiting();
             });
+        }
+    }
+
+    fn run(&self, call: &Call) {
+        let back = self.back.clone();
+        let id = call.id.clone();
+        tools::run(self.mtm, call, move |outcome| {
+            back.run(move |talk| talk.answered(&id, outcome));
+        });
+    }
+
+    /// Runs or refuses the calls that waited for the transcript of the user's answer, once it is there.
+    fn judge_awaiting(&self) {
+        let calls = std::mem::take(&mut *self.awaiting.borrow_mut());
+        for call in calls {
+            let verdict = self.consent.borrow_mut().decide();
+            match verdict {
+                Verdict::Yes => self.run(&call),
+                Verdict::No(why) => self.answered(&call.id, Outcome::refused(why)),
+                Verdict::Pending => self.awaiting.borrow_mut().push(call),
+            }
         }
     }
 

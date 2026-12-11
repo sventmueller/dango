@@ -7,7 +7,7 @@ Dango runs Codex through `codex app-server`, the protocol the Codex SDK builds o
 | Item | Value |
 |---|---|
 | Choice | The Codex entry of the agents (preset `codex-acp`); there is no second Codex agent |
-| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (0.176.0); a newer release runs and is reported to the diagnostics, and what a later release than 0.167 brings is gated by `version::FEATURES` (E239) |
+| Tested range | Codex `0.167.0` and newer (`ide_codex::TESTED`); `codex --version` is read through the supervisor before each start. Release notes are read up to `version::NEWEST_CHECKED` (0.177.1); a newer release runs and is reported to the diagnostics, and what a later release than 0.167 brings is gated by `version::FEATURES` (E239) |
 | Fallback | `codex` missing from the login shell's PATH, too old or unreadable: the tab starts `codex-acp` over ACP |
 | Thread | Its agent stays `codex-acp`, so a restored thread opens the same choice; the Codex thread id is the thread's session id and goes to `thread/resume` |
 | Self-test | The app itself is the server with `IDE_CODEX_TEST_SERVER` (`ide_codex::test_server`, only with the crate's feature `testing`, which the self-test build turns on; Tapa's self-test uses the same stand-in); `set_test_codex` replaces the route, and without it no Codex on the Mac starts |

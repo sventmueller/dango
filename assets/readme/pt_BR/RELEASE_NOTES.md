@@ -1,20 +1,18 @@
 ## iPhone
-- Uma pergunta de um agente abre como uma folha com as opções e suas descrições: escolha uma ou várias, digite sua própria resposta ou cancele a pergunta com o X no cartão dela.
-- Enquanto uma pergunta, uma permissão ou um plano espera, o que você digita embaixo responde: como sua própria resposta, como motivo de uma recusa ou como seu comentário sobre o plano.
-- As threads abrem e acompanham o agente mais rápido, pois o Mac envia só o que mudou, e o Mac responde ao telefone sem demora enquanto ele está por perto.
-- A segunda linha de um espaço de trabalho, de uma thread ou de uma tarefa indica o estado em letras minúsculas, e o campo para escrever ao agente tem uma borda mais nítida.
-- O modo de voz responde mais cedo depois que você para de falar.
+- Com muitos projetos e agentes ao mesmo tempo, o iPhone fica atualizado: o Mac envia só as threads que você está vendo, todas de uma vez, e comandos, respostas e notificações passam à frente de todo o resto.
+- Quando o que você vê foi carregado pela última vez há mais de alguns segundos, a lista e a thread dizem há quanto tempo, com uma dica para puxar para baixo e atualizar.
+- Mantenha pressionada uma linha em um espaço de trabalho para fechar um agente ou um terminal, ou apagar uma tarefa, após uma confirmação.
+- Uma pergunta de um agente abre em um painel abaixo do título da thread dela, que continua legível e utilizável atrás dele.
+- Quando muitas solicitações esperam ao mesmo tempo, mais de seis por minuto chegam como uma única notificação que diz quantas mais esperam.
+- Rolar e abrir threads ficou mais rápido, as imagens são preparadas em segundo plano e o texto novo rola até ficar totalmente visível.
+- O campo para escrever ao agente e a tarefa em execução ficam alinhados exatamente com o texto da thread.
+- O modo de voz pede que você confirme antes de enviar a um agente o que você disse, e o ditado termina quando o app vai para o segundo plano.
+- O app oculta seu conteúdo no alternador de apps, e as pré-visualizações dos arquivos que ele guarda ficam bloqueadas enquanto o iPhone está bloqueado.
 
-## Velocidade
-- Digitar no campo do agente, concluir uma resposta longa e buscar agentes levam menos tempo, e abrir arquivos não trava mais a janela.
-- O download ficou cerca de um oitavo menor.
+## Mac
+- O iPhone não consegue mais ler arquivos dentro de `.git` nem arquivos secretos acessados por um link, e um commit feito no iPhone recusa arquivos secretos preparados quando nenhum verificador de segredos está em execução.
+- Um terminal inundado por uma saída que nunca pausa guarda muito menos histórico na memória: 100.000 linhas ocupam cerca de 28 em vez de 165 MB.
+- As especificações de preenchimento do terminal ocupam cerca de 1,6 em vez de 10,4 MB, e threads longas de agentes compactam suas entradas mais antigas.
 
-## Memória
-- A Busca da barra lateral precisa de cerca de 70 MB a menos enquanto está visível.
-- Uma aba do navegador fora de vista por 30 minutos libera a memória e recarrega a página quando você a mostra.
-- As imagens nos terminais dividem um único limite em vez de um por terminal.
-
-## Confiabilidade
-- Os ajustes e outros dados são gravados até o disco, então uma falha ou uma queda de energia não perde mais a última alteração.
-- Os programas deixados em execução por uma falha são encerrados na próxima inicialização.
-- Os ajustes de Agentes indicam a forma de instalação de um agente que é realmente usada.
+## Agentes
+- Verificado com o Claude Code 2.1.345 e o Codex 0.177.1.

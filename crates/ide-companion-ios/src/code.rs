@@ -6,26 +6,35 @@ mod text;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier, MainThreadBound};
 use ide_companion::{Action, Detail, DiffLine, Want};
-use objc2::rc::Retained;
-use objc2::runtime::NSObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSArray, NSObjectProtocol};
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{AnyObject, NSObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGSize};
+use objc2_foundation::{NSArray, NSNotificationCenter, NSObjectProtocol};
 use objc2_ui_kit::{
-    UIBarButtonItem, UIColor, UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollView, UIView,
-    UIViewController,
+    UIApplication, UIApplicationState, UIBarButtonItem, UIColor, UINavigationItemLargeTitleDisplayMode, UIResponder,
+    UIScrollView, UIView, UIViewController,
 };
 use splat_i18n::t;
 
+use crate::app::with_cloud;
 use crate::kit::{Text, activate};
+use crate::link;
 use crate::look::{guarded, ns};
 use crate::screen;
 
-/// How often a terminal's lines are fetched again while it runs a command and the screen shows.
+/// How often a text's lines are fetched again while it runs a command and the screen shows, and a terminal's, whose
+/// live record the Mac has not written yet, as an older Mac does not.
 const FOLLOW: Duration = Duration::from_secs(3);
+/// How often a terminal's live record is read while it runs a command and the screen shows (E269).
+const LIVE: Duration = Duration::from_secs(1);
+/// How often a terminal is fetched by command while its live record is read, which keeps the Mac writing it: half of
+/// [`ide_companion::LIVE_WATCH_MS`].
+const RENEW: Duration = Duration::from_secs(10);
 /// How long after a line was typed the terminal's lines are fetched again, so its output is there.
 const AFTER_TYPING: Duration = Duration::from_millis(1500);
 
@@ -65,6 +74,7 @@ pub(crate) enum When {
 }
 
 /// What the screen shows of a detail.
+#[derive(Clone, PartialEq)]
 enum Body {
     Lines(Vec<String>),
     Diff(Vec<DiffLine>),
@@ -95,6 +105,18 @@ pub(crate) struct Ivars {
     round: Cell<u64>,
     /// Whether the toolbar was built for a running command, so a fetch that changes nothing keeps its buttons.
     tools_for: Cell<Option<bool>>,
+    /// When the text was last fetched by command.
+    fetched: Cell<Option<Instant>>,
+    /// When the Mac wrote the terminal's live record last shown, in milliseconds since 1970; zero before one.
+    live_at: Cell<f64>,
+    /// Counts the fetches by command, so an older one answering late does not replace a newer text.
+    fetch: Cell<u64>,
+    /// What the content shows or is being set to show, so a fetch that brings the same keeps it.
+    last: RefCell<Option<(Body, Option<&'static str>, bool)>>,
+    /// Counts the texts set off the main thread, so only the newest is shown.
+    builds: Cell<u64>,
+    /// The monospaced text while it is the content, reused for the next text.
+    mono: RefCell<Option<text::Mono>>,
 }
 
 define_class!(
@@ -130,6 +152,11 @@ define_class!(
                 }
             });
         }
+
+        #[unsafe(method(becameActive:))]
+        fn became_active(&self, _sender: Option<&AnyObject>) {
+            guarded((), || self.follow());
+        }
     }
 );
 
@@ -147,6 +174,12 @@ impl CodeController {
             visible: Cell::new(false),
             round: Cell::new(0),
             tools_for: Cell::new(None),
+            fetched: Cell::new(None),
+            live_at: Cell::new(0.0),
+            fetch: Cell::new(0),
+            last: RefCell::new(None),
+            builds: Cell::new(0),
+            mono: RefCell::new(None),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -154,6 +187,15 @@ impl CodeController {
         this.navigationItem()
             .setLargeTitleDisplayMode(UINavigationItemLargeTitleDisplayMode::Never);
         edit::offer(&this, None);
+        // SAFETY: the controller answers `becameActive:`; the center holds observers weakly since iOS 9.
+        unsafe {
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                &this,
+                sel!(becameActive:),
+                Some(&ns(link::BECAME_ACTIVE)),
+                None,
+            );
+        }
         this.build(mtm);
         this.load(true);
         this
@@ -187,15 +229,21 @@ impl CodeController {
             screen::loading(self);
         }
         self.ivars().round.set(self.ivars().round.get() + 1);
+        let fetch = self.ivars().fetch.get() + 1;
+        self.ivars().fetch.set(fetch);
+        self.ivars().fetched.set(Some(Instant::now()));
         let demo = self.ivars().demo;
         screen::load(
             self,
             self.mtm(),
             self.ivars().want.clone(),
             demo,
-            |this: &Self, found| {
+            move |this: &Self, found| {
                 if let Some(scroll) = this.ivars().scroll.get() {
                     screen::refreshed(scroll);
+                }
+                if this.ivars().fetch.get() != fetch {
+                    return;
                 }
                 this.ivars().loaded.set(true);
                 match found {
@@ -233,53 +281,78 @@ impl CodeController {
             shown.running.as_deref().map(|r| format!("$ {r}")).as_deref(),
         );
         self.ivars().running.replace(shown.running.clone());
-        self.update_tools();
+        let toolbar_changed = self.update_tools();
         self.follow();
         let Some(scroll) = self.ivars().scroll.get() else {
             return;
         };
         // A toolbar shown just now enters the scroll view's insets only with the next layout.
-        if let Some(root) = self.navigationController().and_then(|navigation| navigation.view()) {
+        if toolbar_changed && let Some(root) = self.navigationController().and_then(|navigation| navigation.view()) {
             root.layoutIfNeeded();
         }
+        let Shown { body, note, tail, .. } = shown;
+        let key = (body, note, tail);
+        let ivars = self.ivars();
+        if ivars.content.borrow().is_some() && ivars.last.borrow().as_ref() == Some(&key) {
+            return;
+        }
+        let build = ivars.builds.get() + 1;
+        ivars.builds.set(build);
+        ivars.last.replace(Some(key.clone()));
+        let (body, note, tail) = key;
+        if let Body::Markdown(markdown) = &body {
+            return self.show_markdown(self.mtm(), scroll, markdown, note);
+        }
+        let job = text::Job::new(body, note, tail);
+        let done = crate::kit::later(self, move |this: &Self, built: text::Built| {
+            this.apply(build, &built, tail)
+        });
+        DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated))
+            .exec_async(move || done(text::build(&job)));
+    }
+
+    /// Shows text `built` of build `build` unless a newer one came, keeping the reader's place; `tail` opens it on
+    /// its last line.
+    fn apply(&self, build: u64, built: &text::Built, tail: bool) {
+        let ivars = self.ivars();
+        let Some(scroll) = ivars.scroll.get().filter(|_| ivars.builds.get() == build) else {
+            return;
+        };
         let mtm = self.mtm();
         let width = scroll.bounds().size.width;
         let width = if width > 0.0 { width } else { 390.0 };
-        match &shown.body {
-            Body::Markdown(markdown) => self.show_markdown(mtm, scroll, markdown, &shown),
-            Body::Lines(_) | Body::Diff(_) => {
-                let before = self.ivars().content.borrow().is_some().then(|| place(scroll));
-                let (view, size) = text::mono(mtm, &shown.body, shown.note, shown.tail, width);
-                view.setFrame(CGRect {
-                    origin: CGPoint::ZERO,
-                    size,
-                });
-                scroll.addSubview(&view);
-                self.set_content(Some(view));
-                scroll.setContentSize(size);
-                scroll.layoutIfNeeded();
-                let inset = scroll.adjustedContentInset();
-                let end = (size.height - scroll.bounds().size.height + inset.bottom).max(-inset.top);
-                let offset = match before {
-                    Some(Place { offset, at_end }) if !(shown.tail && at_end) => CGPoint {
-                        x: offset.x,
-                        y: offset.y.min(end),
-                    },
-                    Some(Place { offset, .. }) => CGPoint { x: offset.x, y: end },
-                    None if shown.tail => CGPoint { x: -inset.left, y: end },
-                    None => CGPoint {
-                        x: -inset.left,
-                        y: -inset.top,
-                    },
-                };
-                scroll.setContentOffset_animated(offset, false);
-            }
+        let before = ivars.content.borrow().is_some().then(|| place(scroll));
+        if ivars.mono.borrow().is_none() {
+            let mono = text::Mono::new(mtm);
+            scroll.addSubview(&mono.holder);
+            self.set_content(Some(mono.holder.clone()));
+            ivars.mono.replace(Some(mono));
         }
+        let Some(size) = ivars.mono.borrow().as_ref().map(|mono| mono.set(mtm, built, width)) else {
+            return;
+        };
+        scroll.setContentSize(size);
+        scroll.layoutIfNeeded();
+        let inset = scroll.adjustedContentInset();
+        let end = (size.height - scroll.bounds().size.height + inset.bottom).max(-inset.top);
+        let offset = match before {
+            Some(Place { offset, at_end }) if !(tail && at_end) => CGPoint {
+                x: offset.x,
+                y: offset.y.min(end),
+            },
+            Some(Place { offset, .. }) => CGPoint { x: offset.x, y: end },
+            None if tail => CGPoint { x: -inset.left, y: end },
+            None => CGPoint {
+                x: -inset.left,
+                y: -inset.top,
+            },
+        };
+        scroll.setContentOffset_animated(offset, false);
     }
 
-    fn show_markdown(&self, mtm: MainThreadMarker, scroll: &UIScrollView, markdown: &str, shown: &Shown) {
+    fn show_markdown(&self, mtm: MainThreadMarker, scroll: &UIScrollView, markdown: &str, note: Option<&str>) {
         let column = crate::thread::text::message(mtm, markdown, Text::Body, &UIColor::labelColor());
-        if let Some(note) = shown.note {
+        if let Some(note) = note {
             column.addArrangedSubview(&crate::kit::label(
                 mtm,
                 note,
@@ -310,7 +383,13 @@ impl CodeController {
     }
 
     fn set_content(&self, view: Option<Retained<UIView>>) {
-        if let Some(old) = self.ivars().content.replace(view) {
+        let ivars = self.ivars();
+        if view.is_none() {
+            ivars.last.replace(None);
+            ivars.builds.set(ivars.builds.get() + 1);
+        }
+        ivars.mono.replace(None);
+        if let Some(old) = ivars.content.replace(view) {
             old.removeFromSuperview();
         }
         if let Some(scroll) = self.ivars().scroll.get() {
@@ -318,12 +397,14 @@ impl CodeController {
         }
     }
 
-    /// Builds the toolbar again when whether a command runs changed since it was built.
-    fn update_tools(&self) {
+    /// Builds the toolbar again when whether a command runs changed since it was built; whether it did.
+    fn update_tools(&self) -> bool {
         let running = self.ivars().running.borrow().is_some();
-        if self.ivars().tools_for.get() != Some(running) {
+        let changed = self.ivars().tools_for.get() != Some(running);
+        if changed {
             self.show_tools(true);
         }
+        changed
     }
 
     /// Shows the tools the text allows now in the toolbar, hiding it when there are none.
@@ -398,21 +479,91 @@ impl CodeController {
         });
     }
 
-    /// Fetches the text again in a moment while it names a running command and the screen shows.
+    /// Fetches the text again in a moment while it names a running command, the screen shows and the app is in front;
+    /// a terminal's lines come from its live record, and by command only every [`RENEW`]. Each call starts a new
+    /// round, ending the one before, so a screen shown again or a fetch answering does not run a second.
     fn follow(&self) {
         let ivars = self.ivars();
-        if !ivars.visible.get() || ivars.running.borrow().is_none() {
+        if !self.following() {
             return;
         }
-        let round = ivars.round.get();
-        let weak = objc2::rc::Weak::from(self);
-        crate::remote::after(self.mtm(), FOLLOW, move |_| {
+        let round = ivars.round.get() + 1;
+        ivars.round.set(round);
+        let live = self.live_session().is_some();
+        let weak = Weak::from(self);
+        crate::remote::after(self.mtm(), if live { LIVE } else { FOLLOW }, move |_| {
             let Some(this) = weak.load() else { return };
-            let ivars = this.ivars();
-            if ivars.round.get() == round && ivars.visible.get() && ivars.running.borrow().is_some() {
+            if this.ivars().round.get() != round || !this.following() {
+                return;
+            }
+            if live && !this.renew_due() {
+                this.read_live(round);
+            } else {
                 this.load(false);
             }
         });
+    }
+
+    /// Whether the text is followed: the screen shows, a command runs and the app is in front.
+    fn following(&self) -> bool {
+        let ivars = self.ivars();
+        ivars.visible.get()
+            && ivars.running.borrow().is_some()
+            && UIApplication::sharedApplication(self.mtm()).applicationState() == UIApplicationState::Active
+    }
+
+    /// The terminal whose live record the screen reads, outside the demo.
+    fn live_session(&self) -> Option<&str> {
+        match &self.ivars().want {
+            Want::Terminal { session } if !self.ivars().demo => Some(session),
+            _ => None,
+        }
+    }
+
+    /// Whether the next look fetches by command: every [`RENEW`], or every [`FOLLOW`] while no live record came.
+    fn renew_due(&self) -> bool {
+        let every = if self.ivars().live_at.get() > 0.0 {
+            RENEW
+        } else {
+            FOLLOW
+        };
+        self.ivars().fetched.get().is_none_or(|at| at.elapsed() >= every)
+    }
+
+    /// Reads the terminal's live record for round `round` and shows it when the Mac wrote it after the one shown.
+    fn read_live(&self, round: u64) {
+        let Some(session) = self.live_session() else { return };
+        let mtm = self.mtm();
+        let this = MainThreadBound::new(Weak::from(self), mtm);
+        let mut asked = false;
+        with_cloud(mtm, |cloud| {
+            asked = true;
+            link::live(cloud, session, move |found| {
+                DispatchQueue::main().exec_async(move || {
+                    let Some(mtm) = MainThreadMarker::new() else { return };
+                    if let Some(this) = this.get(mtm).load() {
+                        guarded((), || this.read_live_done(round, found));
+                    }
+                });
+            });
+        });
+        if !asked {
+            self.follow();
+        }
+    }
+
+    fn read_live_done(&self, round: u64, found: Option<(f64, Detail)>) {
+        let ivars = self.ivars();
+        if ivars.round.get() != round {
+            return;
+        }
+        match found {
+            Some((at, detail)) if at > ivars.live_at.get() => {
+                ivars.live_at.set(at);
+                self.show(detail);
+            }
+            _ => self.follow(),
+        }
     }
 }
 

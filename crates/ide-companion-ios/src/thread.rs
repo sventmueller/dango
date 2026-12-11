@@ -11,26 +11,28 @@ mod load;
 mod reply;
 mod tasks;
 pub(crate) mod text;
+mod update;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::time::Duration;
 
 use block2::RcBlock;
-use ide_companion::{Action, Image, Line, Role, Status, ThreadCopy, image_field, tail_record, thread_record};
+use ide_companion::{Action, Image, Line, Request, Role, Status, ThreadCopy, image_field, tail_record, thread_record};
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_core_foundation::CGRect;
+use objc2_core_foundation::{CGFloat, CGRect};
 use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSNotification, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIAction, UIAlertAction, UIAlertActionStyle, UIAlertController, UIAlertControllerStyle,
     UIColor, UIContentUnavailableConfiguration, UIContentUnavailableView, UIControlEvents, UIImage,
     UINavigationItemLargeTitleDisplayMode, UIRefreshControl, UIResponder, UIScrollView, UIScrollViewDelegate,
     UIScrollViewKeyboardDismissMode, UITableView, UITableViewCell, UITableViewCellSeparatorStyle,
-    UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewScrollPosition, UITableViewStyle,
-    UITextView, UITextViewDelegate, UIViewController,
+    UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewStyle, UITextView,
+    UITextViewDelegate, UIViewController,
 };
 use splat_i18n::t;
 
@@ -52,6 +54,12 @@ pub(crate) struct Ivars {
     agent: RefCell<Option<String>>,
     feed: RefCell<Feed>,
     rows: RefCell<Vec<Row>>,
+    /// The heights rows had when they last showed, by index, which spare the rows above a jump as they come in.
+    heights: RefCell<HashMap<usize, f64>>,
+    /// The thumbnails of the images sent, for their bubbles.
+    thumbs: RefCell<HashMap<PathBuf, Retained<UIImage>>>,
+    /// The requests the cards show, with the answer sent to each.
+    cards: RefCell<Vec<(Request, Option<String>)>>,
     table: OnceCell<Retained<UITableView>>,
     bar: OnceCell<Bar>,
     /// The newest line is in view, so new ones scroll it along.
@@ -71,8 +79,17 @@ pub(crate) struct Ivars {
     dictating: Cell<bool>,
     /// The sheet of background tasks while it is open.
     sheet: RefCell<Option<Weak<tasks::TasksController>>>,
-    /// The sheet of a question while it is open.
-    ask: RefCell<Option<Weak<ask::AskController>>>,
+    /// The panel of the question that waits, while it shows.
+    ask: RefCell<Option<Retained<ask::AskController>>>,
+    footer: crate::age::footer::Footer,
+}
+
+impl Drop for Ivars {
+    fn drop(&mut self) {
+        for picked in self.images.get_mut().drain(..) {
+            let _ = std::fs::remove_file(picked.path);
+        }
+    }
 }
 
 /// An image attached to the next prompt: its JPEG file, its name if it had one, and its thumbnail.
@@ -94,8 +111,11 @@ define_class!(
 
     impl ThreadController {
         #[unsafe(method(refresh:))]
-        fn refresh(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.load());
+        fn refresh(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                crate::age::footer::pulled(sender);
+                self.load();
+            });
         }
 
         #[unsafe(method(threadPushed:))]
@@ -125,8 +145,12 @@ define_class!(
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
             guarded((), || {
+                if !self.ivars().demo {
+                    crate::app::shown(self.mtm(), &self.ivars().session, true);
+                }
                 self.poll();
-                self.demo_sheet();
+                crate::age::footer::keep_current(self);
+                self.demo_fill();
             });
         }
 
@@ -135,6 +159,9 @@ define_class!(
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewDidDisappear: animated] };
             guarded((), || {
+                if !self.ivars().demo {
+                    crate::app::shown(self.mtm(), &self.ivars().session, false);
+                }
                 if self.isMovingFromParentViewController() {
                     crate::voice::cancel_dictation(self.mtm(), &self.ivars().session);
                 }
@@ -148,6 +175,15 @@ define_class!(
             guarded((), || {
                 if scroll.isDragging() || scroll.isDecelerating() {
                     self.ivars().stuck.set(self.at_bottom());
+                }
+            });
+        }
+
+        #[unsafe(method(scrollViewDidEndScrollingAnimation:))]
+        fn scrolled_to(&self, _scroll: &UIScrollView) {
+            guarded((), || {
+                if self.ivars().stuck.get() {
+                    self.settle_at_end();
                 }
             });
         }
@@ -170,7 +206,7 @@ define_class!(
                     Row::Line(Line { id, .. }) | Row::Tools { id, .. } => self.ivars().feed.borrow().expanded(*id),
                     Row::Prompt { .. } => false,
                 };
-                cells::cell(mtm, &row, expanded)
+                cells::cell(mtm, &row, expanded, &self.ivars().thumbs.borrow())
             })
         }
     }
@@ -179,6 +215,16 @@ define_class!(
         #[unsafe(method(tableView:shouldHighlightRowAtIndexPath:))]
         fn highlights(&self, _table: &UITableView, path: &NSIndexPath) -> bool {
             guarded(false, || self.row(path).is_some_and(|row| tappable(&row)))
+        }
+
+        #[unsafe(method(tableView:willDisplayCell:forRowAtIndexPath:))]
+        fn will_display(&self, _table: &UITableView, cell: &UITableViewCell, path: &NSIndexPath) {
+            guarded((), || self.shown_height(path, cell.frame().size.height));
+        }
+
+        #[unsafe(method(tableView:estimatedHeightForRowAtIndexPath:))]
+        fn estimated(&self, _table: &UITableView, path: &NSIndexPath) -> CGFloat {
+            guarded(update::ESTIMATE, || self.estimated_height(path))
         }
 
         #[unsafe(method(tableView:didSelectRowAtIndexPath:))]
@@ -233,6 +279,9 @@ impl ThreadController {
             agent: RefCell::new(agent.map(agent_name)),
             feed: RefCell::new(Feed::default()),
             rows: RefCell::new(Vec::new()),
+            heights: RefCell::new(HashMap::new()),
+            thumbs: RefCell::new(HashMap::new()),
+            cards: RefCell::new(Vec::new()),
             table: OnceCell::new(),
             bar: OnceCell::new(),
             stuck: Cell::new(true),
@@ -246,6 +295,7 @@ impl ThreadController {
             dictating: Cell::new(false),
             sheet: RefCell::new(None),
             ask: RefCell::new(None),
+            footer: crate::age::footer::Footer::new(mtm, demo),
         });
         // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), init] };
@@ -268,6 +318,12 @@ impl ThreadController {
                     &this,
                     sel!(threadPushed:),
                     Some(&ns(THREAD_PUSHED)),
+                    None,
+                );
+                objc2_foundation::NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
+                    sel!(refresh:),
+                    Some(&ns(link::BECAME_ACTIVE)),
                     None,
                 );
             }
@@ -383,14 +439,18 @@ impl ThreadController {
 
     /// Shows the feed as it stands: the history, the title, the request cards and the bar.
     fn redraw(&self) {
+        let rows = self.ivars().feed.borrow().rows(link::now());
+        self.redraw_with(rows);
+    }
+
+    /// Shows the feed with `rows`, the rows it makes now.
+    fn redraw_with(&self, rows: Vec<Row>) {
         let Some(table) = self.ivars().table.get() else { return };
         let stuck = self.ivars().stuck.get();
         let had = !self.ivars().rows.borrow().is_empty();
-        let rows = self.ivars().feed.borrow().rows(link::now());
         let changed = *self.ivars().rows.borrow() != rows;
         if changed {
-            *self.ivars().rows.borrow_mut() = rows;
-            table.reloadData();
+            self.replace_rows(table, rows);
         }
         self.show_title();
         self.show_empty(table);
@@ -449,12 +509,21 @@ impl ThreadController {
 
     fn show_cards(&self) {
         let Some(bar) = self.ivars().bar.get() else { return };
+        let feed = self.ivars().feed.borrow();
+        let requests = feed.requests();
+        let shown: Vec<(Request, Option<String>)> = (requests.iter())
+            .map(|r| (r.clone(), feed.answered(r.entry).map(str::to_owned)))
+            .collect();
+        if *self.ivars().cards.borrow() == shown {
+            drop(feed);
+            return self.sync_panel();
+        }
+        *self.ivars().cards.borrow_mut() = shown;
         for old in bar.cards.arrangedSubviews() {
             old.removeFromSuperview();
         }
-        let feed = self.ivars().feed.borrow();
-        let requests = feed.requests();
-        for request in &requests {
+        let carded: Vec<&Request> = requests.iter().filter(|r| !card::sheet(r)).collect();
+        for request in &carded {
             let weak = Weak::from(self);
             let entry = request.entry;
             let choose = move |choice: &str| {
@@ -466,9 +535,9 @@ impl ThreadController {
             bar.cards
                 .addArrangedSubview(&card::card(self.mtm(), request, feed.answered(entry), choose));
         }
-        bar.cards.setHidden(requests.is_empty());
+        bar.cards.setHidden(carded.is_empty());
         drop(feed);
-        self.close_gone_sheet();
+        self.sync_panel();
     }
 
     fn update_bar(&self) {
@@ -526,6 +595,7 @@ impl ThreadController {
         let before = calls(&self.ivars().rows.borrow());
         self.ivars().feed.borrow_mut().toggle(id);
         *self.ivars().rows.borrow_mut() = self.ivars().feed.borrow().rows(link::now());
+        self.ivars().heights.borrow_mut().retain(|row, _| *row <= at);
         let after = calls(&self.ivars().rows.borrow());
         let paths = |count: usize| {
             let paths: Vec<Retained<NSIndexPath>> = (at + 1..at + 1 + count)
@@ -548,13 +618,12 @@ impl ThreadController {
         }
         let Some(bar) = self.ivars().bar.get() else { return };
         let text = bar.typed();
-        let images: Vec<(PathBuf, Option<String>)> = self
-            .ivars()
-            .images
-            .take()
-            .into_iter()
-            .map(|picked| (picked.path, picked.name))
-            .collect();
+        let picked = self.ivars().images.take();
+        let mut thumbs = self.ivars().thumbs.borrow_mut();
+        thumbs.extend(picked.iter().map(|p| (p.path.clone(), p.thumb.clone())));
+        drop(thumbs);
+        let images: Vec<(PathBuf, Option<String>)> =
+            picked.into_iter().map(|picked| (picked.path, picked.name)).collect();
         if images.is_empty() && self.answer_typed(&text) {
             bar.set_typed("");
         } else if !text.is_empty() || !images.is_empty() {
@@ -610,12 +679,11 @@ impl ThreadController {
     }
 
     /// Attaches the JPEG file at `path`, named `name`, to the next prompt, deleting it when the prompt is full.
-    pub(super) fn attach(&self, path: PathBuf, name: Option<String>) {
-        let thumb = attach::picture(&path).filter(|_| self.room() > 0);
-        let Some(thumb) = thumb else {
+    pub(super) fn attach(&self, path: PathBuf, thumb: Retained<UIImage>, name: Option<String>) {
+        if self.room() == 0 {
             let _ = std::fs::remove_file(path);
             return;
-        };
+        }
         self.ivars().images.borrow_mut().push(Picked { path, name, thumb });
         self.show_images();
     }
@@ -691,7 +759,7 @@ impl ThreadController {
             return;
         }
         let done = later(self, done);
-        let here = crate::app::device(self.mtm());
+        let here = crate::app::sender(self.mtm());
         with_cloud(self.mtm(), move |cloud| {
             link::send(cloud, here, action, assets, move |stored| done(stored.map(|_| ())));
         });
@@ -712,42 +780,5 @@ impl ThreadController {
             mtm,
         ));
         self.presentViewController_animated_completion(&alert, true, None);
-    }
-
-    fn at_bottom(&self) -> bool {
-        let Some(table) = self.ivars().table.get() else {
-            return true;
-        };
-        let inset = table.adjustedContentInset();
-        let seen = table.contentOffset().y + table.bounds().size.height - inset.bottom;
-        seen >= table.contentSize().height - 24.0
-    }
-
-    /// Brings the newest line into view.
-    fn scroll_to_end(&self, animated: bool) {
-        let Some(table) = self.ivars().table.get() else { return };
-        let count = self.ivars().rows.borrow().len();
-        self.ivars().stuck.set(true);
-        let Some(last) = count.checked_sub(1).and_then(|n| NSInteger::try_from(n).ok()) else {
-            return;
-        };
-        table.layoutIfNeeded();
-        let path = NSIndexPath::indexPathForRow_inSection(last, 0);
-        table.scrollToRowAtIndexPath_atScrollPosition_animated(&path, UITableViewScrollPosition::Bottom, animated);
-    }
-
-    /// Keeps the newest line in view when the keyboard or the bar changes the table's height.
-    fn laid_out(&self) {
-        if let Some(bar) = self.ivars().bar.get() {
-            bar.fit();
-        }
-        let Some(table) = self.ivars().table.get() else { return };
-        let height = table.bounds().size.height;
-        if (height - self.ivars().height.get()).abs() > 0.5 {
-            self.ivars().height.set(height);
-            if self.ivars().stuck.get() {
-                self.scroll_to_end(false);
-            }
-        }
     }
 }

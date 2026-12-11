@@ -17,7 +17,7 @@ use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, UIActivityIndicatorView, UIActivityIndicatorViewStyle, UIAlertAction,
     UIAlertActionStyle, UIAlertController, UIAlertControllerStyle, UIBarButtonItem, UIContentUnavailableConfiguration,
     UIControlEvents, UIImage, UIRefreshControl, UIResponder, UIScrollViewDelegate, UITableView, UITableViewCell,
-    UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIViewController,
+    UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle, UIView, UIViewController,
 };
 use splat_i18n::{t, tf};
 
@@ -38,6 +38,8 @@ pub(crate) struct Ivars {
     diff_opened: Cell<bool>,
     /// What the user typed as answers, by request.
     drafts: RefCell<HashMap<String, String>>,
+    /// The description's text and its set view, so scrolling it back in does not set the markdown again.
+    description: RefCell<Option<(String, Retained<UIView>)>>,
 }
 
 define_class!(
@@ -147,6 +149,7 @@ impl OrderController {
             busy: Cell::new(false),
             diff_opened: Cell::new(false),
             drafts: RefCell::new(HashMap::new()),
+            description: RefCell::new(None),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -173,22 +176,28 @@ impl OrderController {
         let want = Want::Order {
             session: self.ivars().session.clone(),
         };
-        remote::fetch(self.mtm(), want, self.ivars().demo, move |_, found| {
-            let Some(this) = weak.load() else { return };
-            if let Some(control) = this.refreshControl() {
-                control.endRefreshing();
-            }
-            match found {
-                Ok(Detail::Order(view)) => {
-                    this.setTitle(Some(&ns(&view.title)));
-                    *this.ivars().view.borrow_mut() = Some(view);
-                    *this.ivars().error.borrow_mut() = None;
+        remote::fetch_while(
+            self.mtm(),
+            want,
+            self.ivars().demo,
+            remote::watch(self),
+            move |_, found| {
+                let Some(this) = weak.load() else { return };
+                if let Some(control) = this.refreshControl() {
+                    control.endRefreshing();
                 }
-                Ok(_) => *this.ivars().error.borrow_mut() = Some(t("Die Antwort des Macs passt nicht.").to_owned()),
-                Err(why) => *this.ivars().error.borrow_mut() = Some(why),
-            }
-            this.redraw();
-        });
+                match found {
+                    Ok(Detail::Order(view)) => {
+                        this.setTitle(Some(&ns(&view.title)));
+                        *this.ivars().view.borrow_mut() = Some(view);
+                        *this.ivars().error.borrow_mut() = None;
+                    }
+                    Ok(_) => *this.ivars().error.borrow_mut() = Some(t("Die Antwort des Macs passt nicht.").to_owned()),
+                    Err(why) => *this.ivars().error.borrow_mut() = Some(why),
+                }
+                this.redraw();
+            },
+        );
     }
 
     fn redraw(&self) {
@@ -281,15 +290,15 @@ impl OrderController {
     }
 
     fn cell(&self, table: &UITableView, path: &NSIndexPath, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
-        let view = self.ivars().view.borrow().clone();
-        let (Some(view), Some(part)) = (view, self.part(path.section())) else {
+        let view = self.ivars().view.borrow();
+        let (Some(view), Some(part)) = (view.as_ref(), self.part(path.section())) else {
             return UITableViewCell::new(mtm);
         };
         let row = usize::try_from(path.row()).unwrap_or(0);
         let busy = self.ivars().busy.get();
         match part {
-            Part::State => cells::state(table, &view, mtm),
-            Part::Description => cells::description(&view.description, mtm),
+            Part::State => cells::state(table, view, mtm),
+            Part::Description => cells::description(&self.ivars().description, &view.description, mtm),
             Part::Criteria => cells::criterion(table, view.criteria.get(row).map_or("", String::as_str), mtm),
             Part::Requests => match view.requests.get(row) {
                 Some(request) => {
@@ -312,15 +321,15 @@ impl OrderController {
                 Some(file) => cells::file(table, file, mtm),
                 None => UITableViewCell::new(mtm),
             },
-            Part::Primary => match primary(&view) {
+            Part::Primary => match primary(view) {
                 Some(action) => {
                     let enabled =
-                        !busy && (action != OrderAction::Accept || can_accept(&view, self.ivars().diff_opened.get()));
+                        !busy && (action != OrderAction::Accept || can_accept(view, self.ivars().diff_opened.get()));
                     cells::primary(self, action, enabled)
                 }
                 None => UITableViewCell::new(mtm),
             },
-            Part::Actions => match others(&view).get(row) {
+            Part::Actions => match others(view).get(row) {
                 Some(action) => cells::action_row(table, *action, busy, mtm),
                 None => UITableViewCell::new(mtm),
             },
@@ -460,15 +469,21 @@ impl OrderController {
             session: self.ivars().session.clone(),
             act,
         };
-        remote::act(self.mtm(), action, self.ivars().demo, move |_, done| {
-            let Some(this) = weak.load() else { return };
-            this.ivars().busy.set(false);
-            if let Err(why) = done {
-                tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
-            }
-            this.redraw();
-            this.load();
-        });
+        remote::act_while(
+            self.mtm(),
+            action,
+            self.ivars().demo,
+            remote::watch(self),
+            move |_, done| {
+                let Some(this) = weak.load() else { return };
+                this.ivars().busy.set(false);
+                if let Err(why) = done {
+                    tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                }
+                this.redraw();
+                this.load();
+            },
+        );
     }
 
     /// The controller in front, which alerts are shown over.
@@ -503,13 +518,19 @@ impl OrderController {
             session: self.ivars().session.clone(),
             act: OrderAct::DiffOpened,
         };
-        remote::act(self.mtm(), action, self.ivars().demo, move |_, done| {
-            let Some(this) = weak.load() else { return };
-            if let Err(why) = done {
-                this.ivars().diff_opened.set(false);
-                tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
-            }
-            this.redraw();
-        });
+        remote::act_while(
+            self.mtm(),
+            action,
+            self.ivars().demo,
+            remote::watch(self),
+            move |_, done| {
+                let Some(this) = weak.load() else { return };
+                if let Err(why) = done {
+                    this.ivars().diff_opened.set(false);
+                    tap::alert(&this.presenter(), t("Nicht ausgeführt"), &why);
+                }
+                this.redraw();
+            },
+        );
     }
 }

@@ -1,5 +1,6 @@
 //! The rows of a thread's history: the user's bubbles, the agent's messages, thoughts, tool calls, to-dos and notices.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ide_companion::{Line, Role, Step};
@@ -7,7 +8,7 @@ use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_ui_kit::{
     NSLineBreakMode, UIActivityIndicatorView, UIActivityIndicatorViewStyle, UIBackgroundConfiguration, UIColor,
-    UILayoutConstraintAxis, UIStackView, UIStackViewAlignment, UITableViewCell, UITableViewCellSelectionStyle,
+    UIImage, UILayoutConstraintAxis, UIStackView, UIStackViewAlignment, UITableViewCell, UITableViewCellSelectionStyle,
     UITableViewCellStyle, UIView,
 };
 use splat_i18n::{t, tf};
@@ -26,9 +27,20 @@ enum Place {
 }
 
 /// The cell of `row`; a thought shows its text when `expanded`, a group of tool calls points down.
-pub(super) fn cell(mtm: MainThreadMarker, row: &Row, expanded: bool) -> Retained<UITableViewCell> {
+pub(super) fn cell(
+    mtm: MainThreadMarker,
+    row: &Row,
+    expanded: bool,
+    thumbs: &HashMap<PathBuf, Retained<UIImage>>,
+) -> Retained<UITableViewCell> {
     let (view, place, room) = match row {
-        Row::Prompt { text, images, state } => (bubble(mtm, text, images, Some(*state)), Place::Trailing, 10.0),
+        Row::Prompt { text, images, state } => {
+            let pictures = images
+                .iter()
+                .filter_map(|path| thumbs.get(path).cloned().or_else(|| picture(path)))
+                .collect::<Vec<_>>();
+            (bubble(mtm, text, &pictures, Some(*state)), Place::Trailing, 10.0)
+        }
         Row::Tools { count, unfinished, .. } => (tools(mtm, *count, *unfinished, expanded), Place::Full, 10.0),
         Row::Line(line) => match line.role {
             Role::User => (bubble(mtm, &line.text, &[], None), Place::Trailing, 10.0),
@@ -92,7 +104,12 @@ pub(super) fn cell(mtm: MainThreadMarker, row: &Row, expanded: bool) -> Retained
 
 /// The user's message in a tinted bubble under the thumbnails of its `images`; one that is still `sending` dimmed, with
 /// how far it got under it.
-fn bubble(mtm: MainThreadMarker, text: &str, images: &[PathBuf], sending: Option<Sending>) -> Retained<UIView> {
+fn bubble(
+    mtm: MainThreadMarker,
+    text: &str,
+    images: &[Retained<UIImage>],
+    sending: Option<Sending>,
+) -> Retained<UIView> {
     let failed = matches!(sending, Some(Sending::Failed | Sending::Unanswered));
     let words = label(mtm, text.trim(), &Text::Body.font(), &UIColor::whiteColor(), 0);
     words.setTranslatesAutoresizingMaskIntoConstraints(false);
@@ -119,11 +136,7 @@ fn bubble(mtm: MainThreadMarker, text: &str, images: &[PathBuf], sending: Option
             .trailingAnchor()
             .constraintEqualToAnchor_constant(&bubble.trailingAnchor(), -13.0),
     ]);
-    let tiles: Vec<Retained<UIView>> = images
-        .iter()
-        .filter_map(|path| picture(path))
-        .map(|image| tile(mtm, &image))
-        .collect();
+    let tiles: Vec<Retained<UIView>> = images.iter().map(|image| tile(mtm, image)).collect();
     let tiles: Vec<&UIView> = tiles.iter().map(|tile| &**tile).collect();
     let row = stack(
         mtm,

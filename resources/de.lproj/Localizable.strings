@@ -124,3 +124,8 @@
 "Kein Mac verbunden" = "Kein Mac verbunden";
 "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein." = "Schalte in Dango auf dem Mac unter Einstellungen > Allgemein „Mit der iPhone-App verbinden“ ein.";
 "iCloud gibt die Antwort des Macs nicht heraus: {}" = "iCloud gibt die Antwort des Macs nicht heraus: {}";
+"Stand vor {} s" = "Stand vor {} s";
+"Stand vor {} min" = "Stand vor {} min";
+"Stand vor {} h" = "Stand vor {} h";
+"Zum Aktualisieren nach unten ziehen" = "Zum Aktualisieren nach unten ziehen";
+"Weitere Anfragen warten auf dich: {}" = "Weitere Anfragen warten auf dich: {}";

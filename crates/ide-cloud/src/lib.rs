@@ -2,21 +2,97 @@
 //! state, records saved, fetched and deleted by name in the default zone, every record of a type, a query subscription
 //! that pushes when records of a type are created or changed, and the record such a push is about. The caller names the
 //! container, so this crate knows no product. Files travel as assets: a saved one is read from its path, a read one is
-//! copied to a temporary file the caller deletes. After CloudKit asked to wait (`CKErrorRetryAfterKey`) or the network
-//! was gone, the next requests wait that long before they go out.
+//! copied to a temporary file the caller deletes. Every request goes with a [`Priority`]: a few at a time, each priority
+//! paced by its own budget and commands always ahead of bulk work, with [`Stats`] counting what went out. After CloudKit
+//! asked to wait (`CKErrorRetryAfterKey`) or the network was gone, the next requests wait that long and then go out
+//! staggered by priority.
 //!
 //! Every `done` closure runs once, on one of CloudKit's background queues.
 
 #[cfg(target_vendor = "apple")]
 mod cloud;
+#[cfg(target_vendor = "apple")]
+mod seal;
 
 #[cfg(any(test, target_vendor = "apple"))]
 mod gate;
 mod instance;
+#[cfg(any(test, target_vendor = "apple"))]
+mod schedule;
 pub use instance::InstanceSlot;
 
 #[cfg(target_vendor = "apple")]
 pub use cloud::{Cloud, DatedRecord, Push, fields_of_push, record_of_push};
+
+/// How urgently a request goes to CloudKit; the requests of a higher priority go first and lower ones never hold them up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Priority {
+    /// Commands, receipts, answers, notifications and signs of life.
+    Control,
+    /// A device's published state.
+    State,
+    /// What a user looks at now.
+    Watched,
+    /// Catching up and cleaning up.
+    Bulk,
+}
+
+impl Priority {
+    /// Every priority, the most urgent first.
+    pub const ALL: [Priority; 4] = [Priority::Control, Priority::State, Priority::Watched, Priority::Bulk];
+}
+
+/// What the requests of one [`Priority`] did since the database was opened.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Requests that went out, each page of a query counted apart.
+    pub operations: u64,
+    /// Records saved.
+    pub saved: u64,
+    /// Records fetched or found by a query.
+    pub fetched: u64,
+    /// Bytes of the text fields and asset files saved.
+    pub bytes_saved: u64,
+    /// Milliseconds requests waited before they went out.
+    pub waited_ms: u64,
+    /// Requests CloudKit refused as busy or over its rate.
+    pub busy: u64,
+}
+
+/// What the requests of one database did, by [`Priority`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stats {
+    /// [`Priority::Control`].
+    pub control: Counts,
+    /// [`Priority::State`].
+    pub state: Counts,
+    /// [`Priority::Watched`].
+    pub watched: Counts,
+    /// [`Priority::Bulk`].
+    pub bulk: Counts,
+}
+
+impl Stats {
+    /// The counts of `priority`.
+    pub fn of(&self, priority: Priority) -> &Counts {
+        match priority {
+            Priority::Control => &self.control,
+            Priority::State => &self.state,
+            Priority::Watched => &self.watched,
+            Priority::Bulk => &self.bulk,
+        }
+    }
+
+    #[cfg(any(test, target_vendor = "apple"))]
+    fn of_mut(&mut self, priority: Priority) -> &mut Counts {
+        match priority {
+            Priority::Control => &mut self.control,
+            Priority::State => &mut self.state,
+            Priority::Watched => &mut self.watched,
+            Priority::Bulk => &mut self.bulk,
+        }
+    }
+}
 
 /// A field's value as the records of this crate hold it.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +103,32 @@ pub enum Value {
     Text(String),
     /// A file: saved from this path, read as a copy in the temporary folder that the caller deletes once done.
     Asset(std::path::PathBuf),
+    /// A text with an encrypted twin `<key>Sealed` (`CKRecord.encryptedValues`): written there when `sealed`, while the
+    /// schema allows it, else under the key itself; read from the twin when that holds a value, with `sealed` set.
+    Private {
+        /// The text.
+        text: String,
+        /// It goes, or came, through the encrypted twin.
+        sealed: bool,
+    },
+}
+
+/// What the key of a [`Value::Private`] field's encrypted twin adds to the key.
+pub const SEALED: &str = "Sealed";
+
+impl Value {
+    /// The text of a [`Value::Text`] or [`Value::Private`].
+    pub fn text(&self) -> Option<&str> {
+        match self {
+            Value::Text(text) | Value::Private { text, .. } => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Whether the value came through an encrypted twin.
+    pub fn is_sealed(&self) -> bool {
+        matches!(self, Value::Private { sealed: true, .. })
+    }
 }
 
 /// A record's fields by key.

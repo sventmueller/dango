@@ -120,13 +120,24 @@ pub(super) fn present(
 impl TasksController {
     /// Shows `tasks` as the thread has them now.
     pub(super) fn update(&self, tasks: Vec<Task>) {
+        let stopping_before = self.ivars().stopping.borrow().len();
         self.ivars()
             .stopping
             .borrow_mut()
             .retain(|id| tasks.iter().any(|task| task.id == *id && !task.state.ended()));
-        *self.ivars().tasks.borrow_mut() = tasks;
-        if let Some(table) = self.tableView() {
+        let same = *self.ivars().tasks.borrow() == tasks && self.ivars().stopping.borrow().len() == stopping_before;
+        let Some(table) = self.tableView() else {
+            *self.ivars().tasks.borrow_mut() = tasks;
+            return;
+        };
+        if !same {
+            *self.ivars().tasks.borrow_mut() = tasks;
             table.reloadData();
+        } else if tasks.iter().any(|task| !task.state.ended())
+            && let Some(visible) = table.indexPathsForVisibleRows()
+        {
+            // Only the running tasks' durations moved on.
+            table.reconfigureRowsAtIndexPaths(&visible);
         }
     }
 

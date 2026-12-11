@@ -128,6 +128,11 @@ pub(super) fn publish(cx: &State, link: &Link, snapshot: &Snapshot) {
     );
     notices.before.replace(Some(snapshot.clone()));
     for (n, told) in (now..).zip(told) {
+        // Beyond the notifications a minute these go untold; the overview on the iPhone still shows them (E275).
+        #[expect(clippy::cast_precision_loss, reason = "milliseconds since 1970 stay far below 2^53")]
+        if !cx.alerts.borrow_mut().allow(n as f64) {
+            continue;
+        }
         let record = told.notice.record(n);
         let fields = [
             (WAIT_TITLE, Value::Text(told.title)),

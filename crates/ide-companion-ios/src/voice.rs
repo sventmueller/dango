@@ -48,6 +48,21 @@ pub(crate) fn cancel_dictation(mtm: MainThreadMarker, session: &str) {
     hub(mtm).cancel(session);
 }
 
+/// The app went to the background: a dictation's text goes into its field unsent and the microphone closes.
+pub(crate) fn backgrounded(mtm: MainThreadMarker) {
+    hub(mtm).stop_dictation();
+}
+
+/// The iPhone locks: the conversation ends as well, so nothing listens on a locked phone.
+pub(crate) fn locked(mtm: MainThreadMarker) {
+    let hub = hub(mtm);
+    hub.stop_dictation();
+    let talk = hub.talk.borrow().clone();
+    if let Some(talk) = talk {
+        talk.end(Phase::Ended, "");
+    }
+}
+
 /// Where the conversation stands, as the buttons show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Phase {
@@ -312,17 +327,24 @@ impl Hub {
         audio::permitted(move |granted| back.run(move |hub| hub.may_record(granted)));
     }
 
-    fn may_record(&self, granted: bool) {
-        if self.dictation.borrow().is_none() {
+    fn may_record(self: &Rc<Self>, granted: bool) {
+        let Some(session) = self.dictation.borrow().as_ref().map(|d| d.session.clone()) else {
             return;
-        }
+        };
         if !granted {
             self.dictation_failed(t(
                 "Die App darf das Mikrofon nicht benutzen. Erlaube es in den Einstellungen.",
             ));
             return;
         }
-        match dictate::Recording::start() {
+        let back = std::sync::Mutex::new(Some(Back::of(self)));
+        let full = move || {
+            if let Some(back) = back.lock().ok().and_then(|mut back| back.take()) {
+                let session = session.clone();
+                back.run(move |hub| hub.full(&session));
+            }
+        };
+        match dictate::Recording::start(full) {
             Ok(recording) => {
                 if let Some(dictation) = self.dictation.borrow_mut().as_mut() {
                     dictation.recording = Some(recording);
@@ -331,6 +353,28 @@ impl Hub {
                 self.show_pushes();
             }
             Err(why) => self.dictation_failed(&why),
+        }
+    }
+
+    /// Thread `session`'s recording reached its longest: it ends as a second tap would.
+    fn full(self: &Rc<Self>, session: &str) {
+        let listening = self
+            .dictation
+            .borrow()
+            .as_ref()
+            .is_some_and(|d| d.session == session && d.phase == Phase::Listening);
+        if listening {
+            self.finish(false);
+        }
+    }
+
+    /// Ends the dictation without sending: what was heard goes into the field, one still connecting is dropped.
+    fn stop_dictation(self: &Rc<Self>) {
+        let running = self.dictation.borrow().as_ref().map(|d| (d.session.clone(), d.phase));
+        match running {
+            Some((_, Phase::Listening)) => self.finish(false),
+            Some((session, Phase::Connecting)) => self.cancel(&session),
+            _ => {}
         }
     }
 

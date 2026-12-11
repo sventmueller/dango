@@ -307,9 +307,34 @@ impl Feed {
     }
 }
 
+/// Beyond this many changed rows the whole table is loaded again, as after older lines came in above.
+const MOST_RELOADS: usize = 8;
+
+/// The indexes at which `new` differs from `old` where both have a row; `None` when so many differ, or nothing was
+/// shown, that loading the whole table is cheaper.
+pub(crate) fn differing(old: &[Row], new: &[Row]) -> Option<Vec<usize>> {
+    let changed: Vec<usize> = (0..old.len().min(new.len())).filter(|&n| old[n] != new[n]).collect();
+    (!old.is_empty() && changed.len() <= MOST_RELOADS).then_some(changed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_rows_that_changed_are_built_again() {
+        let row = |id, text| Row::Line(line(id, Role::Agent, text));
+        let old = [row(1, "a"), row(2, "b")];
+        assert_eq!(
+            differing(&old, &[row(1, "a"), row(2, "bc"), row(3, "d")]),
+            Some(vec![1])
+        );
+        assert_eq!(differing(&old, &[row(1, "a")]), Some(vec![]));
+        assert_eq!(differing(&[], &old), None);
+        let shifted: Vec<Row> = (0..20).map(|n| row(n, "x")).collect();
+        let older: Vec<Row> = (100..120).map(|n| row(n, "x")).collect();
+        assert_eq!(differing(&shifted, &older), None);
+    }
     use ide_companion::{Choice, RequestKind};
 
     fn line(id: u64, role: Role, text: &str) -> Line {

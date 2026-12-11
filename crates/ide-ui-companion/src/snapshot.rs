@@ -14,6 +14,7 @@ pub fn snapshot(cx: &State, mac: &str, prefix: &str) -> Snapshot {
     let mut snapshot = Snapshot {
         mac: mac.to_owned(),
         app: ide_core::identity::identity().name.clone(),
+        sealed: true,
         ..Snapshot::default()
     };
     for workspace in host().workspaces() {
@@ -96,8 +97,8 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<Session> {
             id: format!("{id}-{}", terminal.tab.get()),
             workspace: id.to_owned(),
             kind: Kind::Terminal,
-            title: terminal.title,
-            detail: terminal.detail,
+            title: masked(terminal.title),
+            detail: masked(terminal.detail),
             status: terminal.status,
             agent: None,
         })
@@ -115,13 +116,21 @@ fn agents(workspace: Workspace, id: &str) -> Vec<Session> {
                 id: agent_session(id, tab)?,
                 workspace: id.to_owned(),
                 kind: Kind::Agent,
-                title: tab.title(),
-                detail: reason.unwrap_or_else(|| step(&thread)),
+                title: masked(tab.title()),
+                detail: masked(reason.unwrap_or_else(|| step(&thread))),
                 status,
                 agent: Some(thread.agent().to_owned()),
             })
         })
         .collect()
+}
+
+/// `text` with its secrets masked, as the overview and the notices built from it show it (E17).
+fn masked(text: String) -> String {
+    match ide_core::redact::redact(&text) {
+        std::borrow::Cow::Owned(masked) => masked,
+        std::borrow::Cow::Borrowed(_) => text,
+    }
 }
 
 /// The request the thread waits on, else the last tool it called.
@@ -141,4 +150,48 @@ fn step(thread: &Thread) -> String {
             _ => None,
         })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::SystemTime;
+
+    use ide_core::redact::MASK;
+    use ide_thread::{PermissionRequest, RequestState, ThreadId, Update};
+
+    use super::*;
+
+    #[test]
+    fn the_step_of_an_agent_and_a_terminal_command_are_masked() {
+        let mut thread = Thread::new(ThreadId::from("t"), "claude", "/work");
+        let asked = EntryKind::PermissionRequest(PermissionRequest {
+            request_id: "r".into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: Some("curl -H 'Authorization: Bearer abcdefghijklmnop'".into()),
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::Value::Null,
+            options: Vec::new(),
+            default_to_no: false,
+            state: RequestState::Pending,
+        });
+        thread.apply(Update::Put {
+            lane: Lane::Main,
+            key: None,
+            at: SystemTime::now(),
+            entry: asked,
+        });
+        let detail = masked(step(&thread));
+        assert!(
+            detail.contains(MASK) && !detail.contains("abcdefghijklmnop"),
+            "{detail}"
+        );
+        assert_eq!(
+            masked("PGPASSWORD=hunter22 psql".into()),
+            format!("PGPASSWORD={MASK} psql")
+        );
+        assert_eq!(masked("cargo test".into()), "cargo test");
+    }
 }

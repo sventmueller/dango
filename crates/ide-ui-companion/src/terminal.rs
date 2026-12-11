@@ -22,7 +22,7 @@ fn gone() -> &'static str {
 }
 
 /// The workspace, the tab and the title of the terminal the iPhone knows as `session`.
-fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, TabId, String)> {
+pub(super) fn find(cx: &State, prefix: &str, session: &str) -> Option<(Workspace, TabId, String)> {
     host().workspaces().into_iter().find_map(|workspace| {
         let id = workspace_id(cx, prefix, workspace);
         let terminal = host()
@@ -38,23 +38,28 @@ fn live(workspace: Workspace, tab: TabId) -> Option<Retained<TerminalView>> {
     host().terminal_view(workspace, tab)
 }
 
+/// Answers with the last lines of terminal `session` and has the Mac keep them in its live record for a while, which
+/// the iPhone reads while its screen shows (E269).
 pub(super) fn tail(cx: &State, prefix: &str, session: &str, answer: Answer) {
-    let Some((workspace, tab, title)) = find(cx, prefix, session) else {
+    let Some(tail) = read_tail(cx, prefix, session) else {
         return answer.refuse(gone());
     };
-    let Some(view) = live(workspace, tab) else {
-        return answer.refuse(gone());
-    };
-    let Some(mut lines) = view.with_session(|s| s.tail_rows(TERMINAL_LINES, TAIL_BYTES)) else {
-        return answer.refuse(gone());
-    };
+    super::live::watch(cx, session);
+    answer.detail(Ok(Detail::Text(tail)));
+}
+
+/// The last lines of terminal `session`, masked, with what it runs; `None` when it is no longer open.
+pub(super) fn read_tail(cx: &State, prefix: &str, session: &str) -> Option<TextTail> {
+    let (workspace, tab, title) = find(cx, prefix, session)?;
+    let view = live(workspace, tab)?;
+    let mut lines = view.with_session(|s| s.tail_rows(TERMINAL_LINES, TAIL_BYTES))?;
     while lines.last().is_some_and(|line| line.trim().is_empty()) {
         lines.pop();
     }
     ide_core::redact::redact_lines(&mut lines);
     let mut tail = TextTail::of(&title, lines, TERMINAL_LINES);
     tail.running = running_of(workspace, tab);
-    answer.detail(Ok(Detail::Text(tail)));
+    Some(tail)
 }
 
 pub(super) fn interrupt(cx: &State, prefix: &str, session: &str, answer: Answer) {
