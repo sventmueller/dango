@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "נעצר בכפתור העצירה";
 "Gestoppt mit Esc" = "נעצר באמצעות Esc";
 "Unterhaltung bis hierher zurückspulen" = "החזרת השיחה לאחור עד לכאן";
-"Verdichte …" = "דוחס…";
+"Verdichtet den Kontext …" = "דוחס את ההקשר…";
 "Verdichtet · {} ({})" = "נדחס · {} ({})";
 "Verdichtet · {} Tokens frei" = "נדחס · {} טוקנים פונו";
 "Verlauf der Sitzung" = "ציר הזמן של הסשן";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "עודכן לפני {} שע׳";
 "Zum Aktualisieren nach unten ziehen" = "משוך למטה כדי לרענן";
 "Weitere Anfragen warten auf dich: {}" = "בקשות נוספות ממתינות לך: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ביקש הרשאה שלא ניתן היה לקרוא, ולכן היא נדחתה: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "עדכן את האפליקציה ב‑iPhone כדי לענות לבקשות.";
+"Die Antwort passt nicht zur Anfrage." = "התשובה אינה מתאימה לבקשה.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "הסוכן אינו יכול לסרב לבקשה בלי לעצור.";
+"Der Agent hat die Antwort nicht angenommen." = "הסוכן לא קיבל את התשובה.";
+"Immer ablehnen" = "סירוב קבוע";

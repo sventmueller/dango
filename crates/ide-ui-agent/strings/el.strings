@@ -479,7 +479,7 @@
 "Verbindung" = "Σύνδεση";
 "Verbrauch" = "Κατανάλωση";
 "Verbunden" = "Συνδέθηκε";
-"Verdichte …" = "Συμπύκνωση…";
+"Verdichtet den Kontext …" = "Συμπύκνωση συμφραζομένων…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Η συμπύκνωση απέτυχε, το νήμα συνεχίζει χωρίς συμπύκνωση: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Αυτόματη συμπύκνωση από {} token και πάνω";
 "Verdichtet · {} ({})" = "Συμπυκνώθηκε · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Οι συνεδρίες των πρακτόρων σε αυτόν τον φάκελο εμφανίζονται εδώ.";
 "Gestoppt vom iPhone" = "Διακόπηκε από το iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Έχετε αλλάξει μόνοι σας {} αρχεία από τότε. Κάντε επαναφορά στο Mac για να τα κρατήσετε ή να τα αντικαταστήσετε.";
+"Immer ablehnen" = "Άρνηση πάντα";

@@ -56,3 +56,8 @@
 "{} erlaubt" = "Επιτράπηκε: {}";
 "Überarbeiten lassen" = "Αίτημα αλλαγών";
 "Weitere Anfragen warten auf dich: {}" = "Περισσότερα αιτήματα σας περιμένουν: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Ενημερώστε την εφαρμογή στο iPhone για να απαντάτε σε αιτήματα.";
+"Die Antwort passt nicht zur Anfrage." = "Η απάντηση δεν ταιριάζει στο αίτημα.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ο πράκτορας δεν μπορεί να απορρίψει το αίτημα χωρίς να σταματήσει.";
+"Der Agent hat die Antwort nicht angenommen." = "Ο πράκτορας δεν δέχτηκε την απάντηση.";
+"Immer ablehnen" = "Άρνηση πάντα";

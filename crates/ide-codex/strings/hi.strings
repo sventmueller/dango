@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex को साइन इन चाहिए। टर्मिनल में “codex login” से साइन इन करें।";
 "Codex: {}" = "Codex : {}";
 "Diese Version von Codex ist älter als {}." = "Codex का यह संस्करण {} से पुराना है।";
+"Frage" = "सवाल";
 "Im Projekt arbeiten" = "प्रोजेक्ट में काम करना";
+"Ja" = "हाँ";
 "Modell" = "मॉडल";
+"Nein" = "नहीं";
 "Nur lesen" = "केवल पढ़ना";
 "Planen" = "योजना";
 "Standard" = "डिफ़ॉल्ट";

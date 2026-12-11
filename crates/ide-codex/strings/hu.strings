@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "A Codexnek bejelentkezés kell. Jelentkezzen be a terminálban a „codex login” paranccsal.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "A Codex ezen verziója régebbi, mint {}.";
+"Frage" = "Kérdés";
 "Im Projekt arbeiten" = "Munka a projektben";
+"Ja" = "Igen";
 "Modell" = "Modell";
+"Nein" = "Nem";
 "Nur lesen" = "Csak olvasás";
 "Planen" = "Tervezés";
 "Standard" = "Alapértelmezett";

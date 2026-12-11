@@ -80,6 +80,12 @@ pub enum Update {
         /// The agent's id for the request.
         request_id: String,
     },
+    /// Withdraws the questions and plans the agent showed but never asked with its own id, in `lane` or, for None,
+    /// in every lane: what the agent leaves unasked when its turn, process or history ends waits for nothing (E282).
+    WithdrawPreviews {
+        /// The timeline, or None for all.
+        lane: Option<Lane>,
+    },
     /// Records which frames of the agent's conversation the entry with `key` stands for: `uuid` replaces the last
     /// one, `follows` is kept from the first time it is given.
     Chain {

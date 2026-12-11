@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} sallittu";
 "Überarbeiten lassen" = "Pyydä muutoksia";
 "Weitere Anfragen warten auf dich: {}" = "Lisää pyyntöjä odottaa sinua: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Päivitä iPhonen appi vastataksesi pyyntöihin.";
+"Die Antwort passt nicht zur Anfrage." = "Vastaus ei sovi pyyntöön.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agentti ei voi hylätä pyyntöä pysähtymättä.";
+"Der Agent hat die Antwort nicht angenommen." = "Agentti ei hyväksynyt vastausta.";
+"Immer ablehnen" = "Hylkää aina";

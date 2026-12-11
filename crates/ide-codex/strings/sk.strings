@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vyžaduje prihlásenie. Prihláste sa v termináli príkazom „codex login“.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Táto verzia Codex je staršia ako {}.";
+"Frage" = "Otázka";
 "Im Projekt arbeiten" = "Práca v projekte";
+"Ja" = "Áno";
 "Modell" = "Model";
+"Nein" = "Nie";
 "Nur lesen" = "Iba na čítanie";
 "Planen" = "Plánovať";
 "Standard" = "Predvolené";

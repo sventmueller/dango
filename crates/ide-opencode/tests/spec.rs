@@ -200,6 +200,7 @@ fn every_answer_the_crate_reads_is_one_the_schema_describes() {
         "/api/provider",
         "/api/mcp",
         "/api/permission/request",
+        "/api/form",
         "/api/experimental/usage/limits",
     ] {
         conforms(&spec, &server, "GET", &format!("{path}{location}"), None);

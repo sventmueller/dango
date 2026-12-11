@@ -479,7 +479,7 @@
 "Verbindung" = "Verbinding";
 "Verbrauch" = "Verbruik";
 "Verbunden" = "Verbonden";
-"Verdichte …" = "Compacteren…";
+"Verdichtet den Kontext …" = "Context compacteren…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Compacteren is mislukt; de thread gaat niet-gecompacteerd verder: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Compacteert zichzelf vanaf {} tokens";
 "Verdichtet · {} ({})" = "Gecompacteerd · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sessies van agents in deze map verschijnen hier.";
 "Gestoppt vom iPhone" = "Gestopt vanaf iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Je hebt sindsdien {} bestanden zelf gewijzigd. Zet terug op de Mac om ze te behouden of te overschrijven.";
+"Immer ablehnen" = "Weiger altijd";

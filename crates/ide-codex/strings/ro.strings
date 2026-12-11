@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex necesită autentificare. Autentificați-vă în terminal cu „codex login”.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Această versiune de Codex este mai veche decât {}.";
+"Frage" = "Întrebare";
 "Im Projekt arbeiten" = "Lucru în proiect";
+"Ja" = "Da";
 "Modell" = "Model";
+"Nein" = "Nu";
 "Nur lesen" = "Doar citire";
 "Planen" = "Planificare";
 "Standard" = "Implicit";

@@ -120,6 +120,7 @@ fn head(view: &ThreadView) -> ThreadView {
         models: view.models.clone(),
         efforts: view.efforts.clone(),
         tasks: view.tasks.clone(),
+        compacting: view.compacting,
     }
 }
 

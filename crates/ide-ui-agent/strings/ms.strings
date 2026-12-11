@@ -479,7 +479,7 @@
 "Verbindung" = "Sambungan";
 "Verbrauch" = "Penggunaan";
 "Verbunden" = "Disambungkan";
-"Verdichte …" = "Memadatkan…";
+"Verdichtet den Kontext …" = "Memadatkan konteks…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Pemadatan gagal; thread diteruskan tanpa dipadatkan: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Memadatkan sendiri mulai {} token";
 "Verdichtet · {} ({})" = "Dipadatkan · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesi ejen dalam folder ini dipaparkan di sini.";
 "Gestoppt vom iPhone" = "Dihentikan dari iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Anda telah mengubah {} fail sendiri sejak itu. Pulihkan pada Mac untuk mengekalkan atau menimpanya.";
+"Immer ablehnen" = "Sentiasa Tolak";

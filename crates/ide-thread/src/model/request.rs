@@ -41,6 +41,9 @@ pub enum Decision {
     },
 }
 
+/// The answer to every question of a request the user declined, which the model reads, so not translated.
+pub const DECLINED_ANSWER: &str = "The user declined to answer this question.";
+
 /// The answer to one question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -92,6 +95,8 @@ pub enum PermissionOption {
     },
     /// Refuse this call.
     Deny,
+    /// Refuse this call and every similar one from now on (E284).
+    DenyAlways,
 }
 
 /// Where a stored rule applies.

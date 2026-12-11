@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Leállítva a leállítás gombbal";
 "Gestoppt mit Esc" = "Leállítva az Esc billentyűvel";
 "Unterhaltung bis hierher zurückspulen" = "Beszélgetés visszatekerése eddig";
-"Verdichte …" = "Tömörítés…";
+"Verdichtet den Kontext …" = "Kontextus tömörítése…";
 "Verdichtet · {} ({})" = "Tömörítve · {} ({})";
 "Verdichtet · {} Tokens frei" = "Tömörítve · {} token felszabadítva";
 "Verlauf der Sitzung" = "A munkamenet idővonala";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Frissítve {} órája";
 "Zum Aktualisieren nach unten ziehen" = "Húzd le a frissítéshez";
 "Weitere Anfragen warten auf dich: {}" = "További kérések várnak rád: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "A Claude Code olyan engedélyt kért, amelyet nem lehetett beolvasni, ezért elutasítva: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Frissítsd az appot az iPhone-on, hogy válaszolhass a kérésekre.";
+"Die Antwort passt nicht zur Anfrage." = "A válasz nem illik a kéréshez.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Az ügynök nem tudja elutasítani a kérést leállás nélkül.";
+"Der Agent hat die Antwort nicht angenommen." = "Az ügynök nem fogadta el a választ.";
+"Immer ablehnen" = "Elutasítás mindig";

@@ -1,5 +1,6 @@
 /* Dutch interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code heeft het terugspoelen geweigerd: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code vroeg om een toestemming die niet te lezen was, dus die is geweigerd: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code heeft niet op tijd geantwoord.";
 "Claude Code ist beendet." = "Claude Code is gestopt.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code is niet gestart: {}";

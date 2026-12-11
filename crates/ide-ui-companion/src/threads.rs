@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use ide_cloud::{Priority, Value};
 use ide_companion::{
-    ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TYPE, Notice, Status, THREAD_FIELD, THREAD_TYPE, ThreadView, WAIT_SESSION,
-    WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, tail_record, thread_record,
+    ASK_ALLOW, ASK_DENY, ASK_ENTRY, ASK_TOKEN, ASK_TYPE, Notice, Status, THREAD_FIELD, THREAD_TYPE, ThreadView,
+    WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, tail_record, thread_record,
 };
 use ide_core::lane::WORK;
 use ide_core::main_thread::{main_after, main_soon};
@@ -181,12 +181,17 @@ fn publish(cx: &State) {
                 continue;
             };
             open.insert(session.clone());
+            let declinable = (tab.view_snapshot().pending_requests().iter())
+                .filter(|entry| ide_ui_agent::declinable(&tab, &entry.kind))
+                .map(|entry| entry.id.get())
+                .collect();
             let head = Head {
                 session,
                 workspace: id.clone(),
                 title: tab.title(),
                 status: agent_status(&tab),
                 reasons: ide_ui_agent::hears_reasons(&tab),
+                declinable,
             };
             later |= look_at(cx, &tab, head, &name, &want);
         }
@@ -473,6 +478,7 @@ fn send_wait(cx: &State, link: &Link, wait: Wait) {
             fields.push((ASK_ENTRY, Value::Number(entry as f64)));
             fields.push((ASK_ALLOW, Value::Text(allow)));
             fields.push((ASK_DENY, Value::Text(deny)));
+            fields.push((ASK_TOKEN, Value::Text(wait.token)));
             ASK_TYPE
         }
         None => WAIT_TYPE,

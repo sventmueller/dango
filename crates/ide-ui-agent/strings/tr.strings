@@ -479,7 +479,7 @@
 "Verbindung" = "Bağlantı";
 "Verbrauch" = "Kullanım";
 "Verbunden" = "Bağlı";
-"Verdichte …" = "Sıkıştırılıyor…";
+"Verdichtet den Kontext …" = "Bağlam sıkıştırılıyor…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Sıkıştırma başarısız oldu, sohbet sıkıştırılmadan devam ediyor: {}";
 "Verdichtet sich selbst ab {} Tokens" = "{} token’dan itibaren kendiliğinden sıkıştırılır";
 "Verdichtet · {} ({})" = "Sıkıştırıldı · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Bu klasördeki ajan oturumları burada görünür.";
 "Gestoppt vom iPhone" = "iPhone’dan durduruldu";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "O zamandan beri {} dosyayı kendiniz değiştirdiniz. Bunları korumak veya üzerine yazmak için Mac’te geri dönün.";
+"Immer ablehnen" = "Her Zaman Reddet";

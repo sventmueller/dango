@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Διακόπηκε με το κουμπί διακοπής";
 "Gestoppt mit Esc" = "Διακόπηκε με Esc";
 "Unterhaltung bis hierher zurückspulen" = "Επιστροφή της συνομιλίας ως εδώ";
-"Verdichte …" = "Συμπύκνωση…";
+"Verdichtet den Kontext …" = "Συμπύκνωση συμφραζομένων…";
 "Verdichtet · {} ({})" = "Συμπυκνώθηκε · {} ({})";
 "Verdichtet · {} Tokens frei" = "Συμπυκνώθηκε · ελευθερώθηκαν {} token";
 "Verlauf der Sitzung" = "Χρονολόγιο συνεδρίας";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Ενημέρωση πριν από {} ώ";
 "Zum Aktualisieren nach unten ziehen" = "Σύρε προς τα κάτω για ανανέωση";
 "Weitere Anfragen warten auf dich: {}" = "Περισσότερα αιτήματα σας περιμένουν: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Το Claude Code ζήτησε μια άδεια που δεν ήταν δυνατό να διαβαστεί, οπότε απορρίφθηκε: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Ενημερώστε την εφαρμογή στο iPhone για να απαντάτε σε αιτήματα.";
+"Die Antwort passt nicht zur Anfrage." = "Η απάντηση δεν ταιριάζει στο αίτημα.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ο πράκτορας δεν μπορεί να απορρίψει το αίτημα χωρίς να σταματήσει.";
+"Der Agent hat die Antwort nicht angenommen." = "Ο πράκτορας δεν δέχτηκε την απάντηση.";
+"Immer ablehnen" = "Άρνηση πάντα";

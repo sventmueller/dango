@@ -479,7 +479,7 @@
 "Verbindung" = "חיבור";
 "Verbrauch" = "צריכה";
 "Verbunden" = "מחובר";
-"Verdichte …" = "דוחס…";
+"Verdichtet den Kontext …" = "דוחס את ההקשר…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "הדחיסה נכשלה, והשרשור ממשיך ללא דחיסה: {}";
 "Verdichtet sich selbst ab {} Tokens" = "נדחס אוטומטית החל מ-{} טוקנים";
 "Verdichtet · {} ({})" = "נדחס · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "הסשנים של הסוכנים בתיקיה זו מופיעים כאן.";
 "Gestoppt vom iPhone" = "נעצר מה‑iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "מאז שונו על ידך {} קבצים. יש לחזור לנקודת שחזור ב-Mac כדי לשמור אותם או לדרוס אותם.";
+"Immer ablehnen" = "סירוב קבוע";

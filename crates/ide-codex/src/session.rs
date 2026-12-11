@@ -84,6 +84,27 @@ struct State {
 
 ide_agent_core::session_state!(State);
 
+impl State {
+    fn new(thread: Thread, origin: u64) -> State {
+        State {
+            mapper: Mapper::new(origin),
+            thread: Arc::new(thread),
+            caps: Capabilities::default(),
+            thread_id: None,
+            asks: HashMap::new(),
+            overrides: Overrides::default(),
+            starting: false,
+            interrupt: false,
+            remote: RemoteControl::Off,
+            shared_children: HashSet::new(),
+            shared_foreign: HashSet::new(),
+            early_requests: Vec::new(),
+            asides: aside::Asides::default(),
+            goal: None,
+        }
+    }
+}
+
 struct Shared {
     core: Core<State, SessionError>,
     launch: Launch,
@@ -174,6 +195,9 @@ impl Shared {
             "turn/started" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
                 self.core.state().starting = false;
             }
+            "turn/completed" if text(params, "threadId") == self.core.state().thread_id.as_deref() => {
+                self.main_turn_ended();
+            }
             _ => {}
         }
         let (mut updates, learned) = {
@@ -256,25 +280,32 @@ impl Shared {
         self.core.apply(updates);
     }
 
+    /// Takes the main thread's requests out of the bookkeeping; a child's request belongs to that child.
+    fn take_main_asks(&self) -> Vec<Ask> {
+        let mut state = self.core.state();
+        let (ours, children): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut state.asks)
+            .into_iter()
+            .partition(|(_, ask)| ask.thread.is_none() || ask.thread == state.thread_id);
+        state.asks = children;
+        ours.into_values().collect()
+    }
+
     /// Dismisses the main turn's requests; a child's pending approval belongs to that child, not to Stop Turn.
     fn withdraw_asks(&self) {
-        let asks = {
-            let mut state = self.core.state();
-            let (ours, children): (HashMap<_, _>, HashMap<_, _>) = std::mem::take(&mut state.asks)
-                .into_iter()
-                .partition(|(_, ask)| ask.thread.is_none() || ask.thread == state.thread_id);
-            state.asks = children;
-            ours.into_values().collect::<Vec<_>>()
-        };
         let mut updates = Vec::new();
-        for ask in asks {
-            let _ = self.respond(ask.id, crate::requests::response(&ask.offer.kind, None));
-            updates.push(Update::Resolve {
-                key: ask.offer.key,
-                state: RequestState::Withdrawn,
-            });
+        for ask in self.take_main_asks() {
+            let _ = self.respond(ask.id.clone(), crate::requests::response(&ask.offer.kind, None));
+            updates.push(withdrawn(ask));
         }
         self.core.apply(updates);
+    }
+
+    /// The main turn ended: what it still asked waits for nothing, nor do requests of threads that never showed,
+    /// while a child that runs on keeps its requests.
+    fn main_turn_ended(&self) {
+        let updates = self.take_main_asks().into_iter().map(withdrawn).collect();
+        self.core.apply(updates);
+        self.expire_early_requests(true);
     }
 
     /// Asks the server to stop the turn; a refusal is told as a failure unless the session ends meanwhile.
@@ -305,30 +336,32 @@ impl Shared {
         self.writer.close();
         self.pending().clear();
         self.core.state().asides.clear();
-        let withdrawn: Vec<Update> = {
+        let dropped: Vec<Update> = {
             let mut state = self.core.state();
             state.starting = false;
             state.interrupt = false;
-            (state.asks.drain())
-                .map(|(_, ask)| Update::Resolve {
-                    key: ask.offer.key,
-                    state: RequestState::Withdrawn,
-                })
-                .collect()
+            state.early_requests.clear();
+            state.asks.drain().map(|(_, ask)| withdrawn(ask)).collect()
         };
-        self.core.apply(withdrawn);
+        self.core.apply(dropped);
         self.core.tell_end(|state, ending| {
             let now = SystemTime::now();
             let mut updates = Vec::new();
-            if state.thread.status() != Status::Idle {
-                if !ending.asked {
-                    updates.extend(state.mapper.error(ErrorKind::Process, ending.last_words(), now));
-                }
-                updates.extend(state.mapper.abandon(now));
+            if state.thread.status() != Status::Idle && !ending.asked {
+                updates.extend(state.mapper.error(ErrorKind::Process, ending.last_words(), now));
             }
+            updates.extend(state.mapper.abandon(now));
             updates.extend(state.mapper.end_tasks(now));
             updates
         });
+    }
+}
+
+/// The update that withdraws `ask`'s entry.
+fn withdrawn(ask: Ask) -> Update {
+    Update::Resolve {
+        key: ask.offer.key,
+        state: RequestState::Withdrawn,
     }
 }
 
@@ -381,22 +414,7 @@ impl Session {
         let (writer, queue) = Writer::new(WRITE_QUEUE);
         let (upgraded, upgrade) = channel();
         let upgrade = launch.shared.then_some(upgrade);
-        let state = State {
-            mapper: Mapper::new(origin),
-            thread: Arc::new(thread),
-            caps: Capabilities::default(),
-            thread_id: None,
-            asks: HashMap::new(),
-            overrides: Overrides::default(),
-            starting: false,
-            interrupt: false,
-            remote: RemoteControl::Off,
-            shared_children: HashSet::new(),
-            shared_foreign: HashSet::new(),
-            early_requests: Vec::new(),
-            asides: aside::Asides::default(),
-            goal: None,
-        };
+        let state = State::new(thread, origin);
         let shared = Arc::new(Shared {
             core: Core::new("codex", supervisor, started.id, started.stderr, state, sink),
             launch,
@@ -643,12 +661,7 @@ impl AgentSession for Session {
 
     /// Answers the questions of `request`, or the form of an MCP server with the answers as its fields.
     fn answer_questions(&self, request: &str, answers: Vec<ide_thread::Answer>) -> Result<(), AgentError> {
-        let form: serde_json::Map<String, Value> = (answers.iter())
-            .map(|a| (a.question.clone(), Value::from(a.answer.clone())))
-            .collect();
-        Session::answer_questions(self, request, answers)
-            .or_else(|_| self.answer_form(request, Value::Object(form)))
-            .map_err(|e| AgentError::said(&e))
+        Session::answer_questions(self, request, answers).map_err(|e| AgentError::said(&e))
     }
 
     fn stop_task(&self, task: &str) -> bool {
@@ -661,29 +674,4 @@ impl AgentSession for Session {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::mpsc::channel;
-
-    use ide_agent_core::testing;
-    use ide_thread::ThreadId;
-
-    use super::*;
-
-    #[test]
-    fn a_panic_on_the_reading_thread_ends_the_session_and_stops_the_server() {
-        let dir = ide_core::testing::scratch("codex-reader-panic");
-        let script = testing::sleeper(&dir, "codex");
-        let mut launch = Launch::new(script, testing::env(&[]), dir.to_path_buf());
-        launch.version = Some(crate::TESTED);
-        let supervisor = Supervisor::new();
-        let (tx, rx) = channel();
-        let thread = Thread::new(ThreadId::from("t"), crate::AGENT, dir.to_path_buf());
-        let session = Session::start(&supervisor, launch, thread, move |event| drop(tx.send(event))).unwrap();
-        let shared = session.shared.clone();
-        let end = || shared.core.end_after_panic(|| shared.finish());
-        ide_core::panic::contain("codex test", || panic!("in the mapper"), end);
-        assert!(testing::hears_end(&rx), "the tab hears the end");
-        assert!(session.is_ended());
-        assert!(supervisor.wait(session.process(), Duration::from_secs(10)).is_some());
-    }
-}
+mod tests;

@@ -1,5 +1,6 @@
 /* Hindi interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code ने रिवाइंड अस्वीकार किया : {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ने ऐसी अनुमति माँगी जिसे पढ़ा नहीं जा सका, इसलिए उसे अस्वीकार कर दिया गया: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code ने समय पर जवाब नहीं दिया।";
 "Claude Code ist beendet." = "Claude Code बंद हो गया है।";
 "Claude Code ist nicht gestartet: {}" = "Claude Code शुरू नहीं हुआ : {}";

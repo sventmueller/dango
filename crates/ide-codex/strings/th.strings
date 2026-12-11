@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex ต้องลงชื่อเข้า ลงชื่อเข้าในเทอร์มินัลด้วย “codex login”";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Codex เวอร์ชันนี้เก่ากว่า {}";
+"Frage" = "คำถาม";
 "Im Projekt arbeiten" = "ทำงานในโปรเจ็กต์";
+"Ja" = "ใช่";
 "Modell" = "โมเดล";
+"Nein" = "ไม่ใช่";
 "Nur lesen" = "อ่านอย่างเดียว";
 "Planen" = "วางแผน";
 "Standard" = "ค่าเริ่มต้น";

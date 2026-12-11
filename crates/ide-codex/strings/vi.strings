@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex cần đăng nhập. Hãy đăng nhập trong terminal bằng “codex login”.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Phiên bản Codex này cũ hơn {}.";
+"Frage" = "Câu hỏi";
 "Im Projekt arbeiten" = "Làm việc trong dự án";
+"Ja" = "Có";
 "Modell" = "Mô hình";
+"Nein" = "Không";
 "Nur lesen" = "Chỉ đọc";
 "Planen" = "Lập kế hoạch";
 "Standard" = "Mặc định";

@@ -1,5 +1,6 @@
 /* Vietnamese interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code đã từ chối tua lại: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code yêu cầu một quyền không đọc được nên đã bị từ chối: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code không phản hồi kịp thời.";
 "Claude Code ist beendet." = "Claude Code đã kết thúc.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code chưa khởi động: {}";

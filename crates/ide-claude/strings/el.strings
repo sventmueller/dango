@@ -1,5 +1,6 @@
 /* Greek interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Το Claude Code απέρριψε την επιστροφή: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Το Claude Code ζήτησε μια άδεια που δεν ήταν δυνατό να διαβαστεί, οπότε απορρίφθηκε: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Το Claude Code δεν απάντησε εγκαίρως.";
 "Claude Code ist beendet." = "Το Claude Code τερματίστηκε.";
 "Claude Code ist nicht gestartet: {}" = "Το Claude Code δεν ξεκίνησε: {}";

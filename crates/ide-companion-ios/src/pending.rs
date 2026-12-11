@@ -79,6 +79,7 @@ impl Placeholders {
                     Status::Failed
                 },
                 agent: Some(row.agent.clone()),
+                finished: 0,
             })
             .collect()
     }
@@ -101,6 +102,7 @@ mod tests {
             detail: String::new(),
             status: Status::Idle,
             agent: Some("opencode".into()),
+            finished: 0,
         }
     }
 

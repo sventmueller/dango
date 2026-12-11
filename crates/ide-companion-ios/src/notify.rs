@@ -4,16 +4,16 @@
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, MainThreadBound};
 use ide_cloud::{Value, fields_of_push, record_of_push};
-use ide_companion::{ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, Action, Notice, WAIT_SESSION};
+use ide_companion::{ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY, ASK_TOKEN, Action, Notice, WAIT_SESSION};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
-use objc2_foundation::{NSArray, NSError, NSSet};
+use objc2_foundation::{NSArray, NSError, NSSet, NSString};
 use objc2_ui_kit::{UIApplication, UINavigationController, UIWindowScene};
 use objc2_user_notifications::{
-    UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationAction, UNNotificationActionOptions,
-    UNNotificationCategory, UNNotificationCategoryOptions, UNNotificationRequest, UNNotificationResponse,
-    UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationAction,
+    UNNotificationActionOptions, UNNotificationCategory, UNNotificationCategoryOptions, UNNotificationRequest,
+    UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
 use splat_i18n::{t, tf};
 
@@ -82,24 +82,30 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
     let title = content.title().to_string();
     let info = content.userInfo();
     let finish = MainThreadBound::new(done, mtm);
-    if let Some(action) = action_of(&fields_of_push(&info), allow) {
-        send(mtm, action, title, finish);
-        return true;
-    }
     let Some(record) = record_of_push(&info) else {
         failed(mtm, &title, finish);
         return true;
     };
+    if let Some(action) = action_of(&fields_of_push(&info), allow, &record) {
+        send(mtm, action, title, finish);
+        return true;
+    }
     let mut pending = Some((title, finish));
     with_cloud(mtm, |cloud| {
         let Some((title, finish)) = pending.take() else { return };
-        cloud.fetch(&record, &[WAIT_SESSION, ASK_ENTRY, ASK_ALLOW, ASK_DENY], move |found| {
+        let fields = [WAIT_SESSION, ASK_ENTRY, ASK_ALLOW, ASK_DENY, ASK_TOKEN];
+        let name = record.clone();
+        cloud.fetch(&record, &fields, move |found| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
-                let fields = found.ok().flatten().unwrap_or_default();
-                match action_of(&fields, allow) {
-                    Some(action) => send(mtm, action, title, finish),
-                    None => failed(mtm, &title, finish),
+                match found {
+                    // The Mac removed the record as the request no longer waits, so there is nothing to answer.
+                    Ok(None) => finish.into_inner(mtm).call(()),
+                    Ok(Some(fields)) => match action_of(&fields, allow, &name) {
+                        Some(action) => send(mtm, action, title, finish),
+                        None => failed(mtm, &title, finish),
+                    },
+                    Err(_) => failed(mtm, &title, finish),
                 }
             });
         });
@@ -111,8 +117,9 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
     true
 }
 
-/// The answer that `fields` of an `Ask` give, allowing when `allow`; `None` while one of them is missing.
-fn action_of(fields: &[(String, Value)], allow: bool) -> Option<Action> {
+/// The answer that `fields` of `Ask` record `record` give, allowing when `allow`; `None` while one of them is missing.
+/// A push carries no token, which the record's name holds as well.
+fn action_of(fields: &[(String, Value)], allow: bool, record: &str) -> Option<Action> {
     let text = |key: &str| {
         fields.iter().find_map(|(k, v)| match v {
             Value::Text(text) if k == key => Some(text.clone()),
@@ -123,8 +130,14 @@ fn action_of(fields: &[(String, Value)], allow: bool) -> Option<Action> {
         Value::Number(n) if k == ASK_ENTRY && *n >= 0.0 => Some(entry_id(*n)),
         _ => None,
     })?;
+    let session = text(WAIT_SESSION)?;
+    let named = (record.strip_prefix("wait-"))
+        .and_then(|rest| rest.strip_prefix(session.as_str()))
+        .and_then(|rest| rest.strip_prefix('-'))
+        .map(str::to_owned);
     Some(Action::Answer {
-        session: text(WAIT_SESSION)?,
+        token: text(ASK_TOKEN).or(named).unwrap_or_default(),
+        session,
         entry,
         choice: text(if allow { ASK_ALLOW } else { ASK_DENY })?,
         text: None,
@@ -185,6 +198,40 @@ fn not_arrived(title: &str) {
     UNUserNotificationCenter::currentNotificationCenter().addNotificationRequest_withCompletionHandler(&request, None);
 }
 
+/// Takes out of Notification Center the notices of requests that no longer wait (E283): for each session of
+/// `open`, those of its requests whose token is not among the tokens given, all of them for an empty list.
+pub(crate) fn withdraw(open: Vec<(String, Vec<String>)>) {
+    if open.is_empty() {
+        return;
+    }
+    let found = RcBlock::new(move |delivered: std::ptr::NonNull<NSArray<UNNotification>>| {
+        // SAFETY: UserNotifications passes an array that stays valid for the call.
+        let delivered = unsafe { delivered.as_ref() };
+        let gone: Vec<Retained<NSString>> = (delivered.iter())
+            .filter_map(|notification| {
+                let request = notification.request();
+                let record = record_of_push(&request.content().userInfo())?;
+                stale(&record, &open).then(|| request.identifier())
+            })
+            .collect();
+        if !gone.is_empty() {
+            UNUserNotificationCenter::currentNotificationCenter()
+                .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&gone));
+        }
+    });
+    UNUserNotificationCenter::currentNotificationCenter().getDeliveredNotificationsWithCompletionHandler(&found);
+}
+
+/// Whether `record` is the notice of a request of a session of `open` that is not among its open tokens.
+fn stale(record: &str, open: &[(String, Vec<String>)]) -> bool {
+    open.iter().any(|(session, tokens)| {
+        (record.strip_prefix("wait-"))
+            .and_then(|rest| rest.strip_prefix(session.as_str()))
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|token| !token.contains('-') && !tokens.iter().any(|open| open == token))
+    })
+}
+
 /// Shows what `notice` is about over the workspace list; `false` while no window is there to show it in.
 pub(crate) fn open(mtm: MainThreadMarker, notice: Notice) -> bool {
     let Some(navigation) = navigation(mtm) else {
@@ -206,4 +253,53 @@ fn navigation(mtm: MainThreadMarker) -> Option<Retained<UINavigationController>>
         .flat_map(|scene| scene.windows().to_vec())
         .filter_map(|window| window.rootViewController())
         .find_map(|root| root.downcast::<UINavigationController>().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_companion::wait_record;
+
+    use super::*;
+
+    #[test]
+    fn only_the_notices_of_requests_that_no_longer_wait_go() {
+        let open = vec![
+            ("m-1".to_owned(), vec!["11".to_owned()]),
+            ("m-3".to_owned(), Vec::new()),
+        ];
+        assert!(!stale(&wait_record("m-1", "11"), &open));
+        assert!(stale(&wait_record("m-1", "12"), &open));
+        assert!(stale(&wait_record("m-3", "5"), &open));
+        assert!(
+            !stale(&wait_record("m-1-2", "5"), &open),
+            "another session that starts alike"
+        );
+        assert!(!stale(&wait_record("m-2", "5"), &open), "a session nobody looked at");
+        assert!(!stale("done-m-3-5", &open));
+    }
+
+    #[test]
+    fn an_answer_from_a_push_takes_its_token_from_the_record_name() {
+        let fields = vec![
+            (WAIT_SESSION.to_owned(), Value::Text("m-1".into())),
+            (ASK_ENTRY.to_owned(), Value::Number(4.0)),
+            (ASK_ALLOW.to_owned(), Value::Text("p0".into())),
+        ];
+        let token = |action: Option<Action>| match action {
+            Some(Action::Answer { token, .. }) => Some(token),
+            _ => None,
+        };
+        assert_eq!(
+            token(action_of(&fields, true, &wait_record("m-1", "77"))).as_deref(),
+            Some("77")
+        );
+        assert_eq!(
+            token(action_of(&fields, false, &wait_record("m-1", "77"))),
+            None,
+            "the refusal is read from the record"
+        );
+        let mut read = fields;
+        read.push((ASK_TOKEN.to_owned(), Value::Text("88".into())));
+        assert_eq!(token(action_of(&read, true, "wait-m-1-77")).as_deref(), Some("88"));
+    }
 }

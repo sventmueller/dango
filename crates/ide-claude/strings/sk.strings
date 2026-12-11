@@ -1,5 +1,6 @@
 /* Slovak interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code zamietol pretočenie späť: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code požiadal o povolenie, ktoré sa nedalo prečítať, preto bolo zamietnuté: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code neodpovedal včas.";
 "Claude Code ist beendet." = "Claude Code je ukončený.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code sa nespustil: {}";

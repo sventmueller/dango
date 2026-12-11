@@ -13,6 +13,7 @@ mod activity_actions;
 mod agent;
 mod agent_actions;
 mod agent_background;
+mod agent_compact;
 mod agent_context;
 mod agent_dialogs;
 mod agent_links;

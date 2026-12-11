@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{FORK, PERMISSION, PLUGIN, SAVED_PERMISSION, SESSION};
+use super::{CHILD, CHILD_FORM, CHILD_TITLE, FORK, PERMISSION, PLUGIN, SAVED_PERMISSION, SESSION};
 
 /// The agents: two to pick, a subagent and a hidden one.
 pub(super) fn agents(location: &Value) -> Value {
@@ -58,6 +58,22 @@ pub(super) fn session(id: &str, directory: &str, title: &str, agent: &str, model
            "location": {"directory": directory}})
 }
 
+/// The `Session.Info` of a session made before, such as a resumed one; [`CHILD`] is the subagent's of `ses_old`.
+pub(super) fn earlier(id: &str, directory: &str) -> Value {
+    let mut info = session(
+        id,
+        directory,
+        "Earlier",
+        "plan",
+        &json!({"providerID": "openai", "id": "gpt-5", "variant": "high"}),
+    );
+    if id == CHILD {
+        info["parentID"] = json!("ses_old");
+        info["title"] = json!(CHILD_TITLE);
+    }
+    info
+}
+
 pub(super) fn fork(directory: &str) -> Value {
     let mut info = session(
         FORK,
@@ -96,6 +112,19 @@ pub(super) fn waiting(location: &Value, id: &str) -> Value {
     json!({"location": location, "data": [
         {"id": PERMISSION, "sessionID": id, "action": "edit", "resources": ["b.txt"], "save": ["*"]},
         {"id": "per_other", "sessionID": "ses_someone_else", "action": "shell", "resources": ["rm -rf /"]}]})
+}
+
+/// The forms that wait in the project folder: in the `subagent` scenario one of [`CHILD`] and one of a session of
+/// someone else.
+pub(super) fn forms(location: &Value, scenario: &str) -> Value {
+    if scenario != "subagent" {
+        return json!({"location": location, "data": []});
+    }
+    json!({"location": location, "data": [
+        {"id": CHILD_FORM, "sessionID": CHILD, "title": "Colour",
+         "fields": [{"key": "color", "type": "string", "title": "Which colour?",
+                     "options": [{"value": "red", "label": "Red"}, {"value": "blue", "label": "Blue"}]}]},
+        {"id": "frm_other", "sessionID": "ses_someone_else", "title": "Other", "fields": []}]})
 }
 
 pub(super) fn mcp(location: &Value) -> Value {

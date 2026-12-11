@@ -3,7 +3,7 @@
 
 use std::cell::Cell;
 
-use ide_thread::{Activity, EntryKind, Lane, Notice, Thread};
+use ide_thread::{EntryKind, Lane, Notice, Thread};
 use objc2::rc::Retained;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSAccessibility, NSBezierPath, NSColor, NSStackView, NSTextField, NSView};
@@ -210,9 +210,6 @@ fn turn_notes(thread: &Thread) -> (String, String) {
         .unwrap_or(0);
     let mut activity = Vec::new();
     let mut problem = String::new();
-    if thread.activity() == Some(Activity::Compacting) {
-        activity.push(t("Verdichte …").to_string());
-    }
     // A long turn compacts again and again; the line names the last time, the transcript each one.
     let compacted = entries[start..].iter().rev().find_map(|entry| match &entry.kind {
         EntryKind::Notice(notice @ Notice::Compaction { .. }) => notice.freed_tokens(),

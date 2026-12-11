@@ -3,7 +3,7 @@
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{
-    BackgroundItem, BackgroundKind, BackgroundPatch, OutputTail, SubagentPatch, TaskStatus, ToolPatch, Update,
+    BackgroundItem, BackgroundKind, BackgroundPatch, Lane, OutputTail, SubagentPatch, TaskStatus, ToolPatch, Update,
 };
 
 use super::{Mapper, Task, epoch_millis};
@@ -181,10 +181,16 @@ impl Mapper {
                 patch.backgrounded = u.patch.is_backgrounded;
                 patch.summary.clone_from(&u.patch.error);
                 patch.description.clone_from(&u.patch.description);
-                if status.is_some_and(TaskStatus::is_final) {
+                let lane = Lane::Subagent(patch.key.clone());
+                let end = status.is_some_and(TaskStatus::is_final);
+                if end {
                     patch.cancellable = Some(false);
                 }
-                vec![Update::Subagent(patch)]
+                let mut out = vec![Update::Subagent(patch)];
+                if end {
+                    out.push(Update::WithdrawPreviews { lane: Some(lane) });
+                }
+                out
             }
             None => vec![Update::BackgroundItem(BackgroundPatch {
                 id: u.task_id.clone(),
@@ -219,7 +225,8 @@ impl Mapper {
                     patch.tool_uses = Some(usage.tool_uses);
                     patch.elapsed = Some(Duration::from_millis(usage.duration_ms));
                 }
-                vec![Update::Subagent(patch)]
+                let lane = Lane::Subagent(patch.key.clone());
+                vec![Update::Subagent(patch), Update::WithdrawPreviews { lane: Some(lane) }]
             }
             None => vec![Update::BackgroundItem(BackgroundPatch {
                 id: n.task_id.clone(),

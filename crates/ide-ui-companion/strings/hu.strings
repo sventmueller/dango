@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} engedélyezve";
 "Überarbeiten lassen" = "Átdolgoztatás";
 "Weitere Anfragen warten auf dich: {}" = "További kérések várnak rád: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Frissítsd az appot az iPhone-on, hogy válaszolhass a kérésekre.";
+"Die Antwort passt nicht zur Anfrage." = "A válasz nem illik a kéréshez.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Az ügynök nem tudja elutasítani a kérést leállás nélkül.";
+"Der Agent hat die Antwort nicht angenommen." = "Az ügynök nem fogadta el a választ.";
+"Immer ablehnen" = "Elutasítás mindig";

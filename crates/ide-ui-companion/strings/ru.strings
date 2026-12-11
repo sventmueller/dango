@@ -56,3 +56,8 @@
 "{} erlaubt" = "{}: разрешено";
 "Überarbeiten lassen" = "Попросить доработать";
 "Weitere Anfragen warten auf dich: {}" = "Вас ждут другие запросы: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Обновите приложение на iPhone, чтобы отвечать на запросы.";
+"Die Antwort passt nicht zur Anfrage." = "Ответ не подходит к запросу.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Агент не может отклонить запрос, не остановившись.";
+"Der Agent hat die Antwort nicht angenommen." = "Агент не принял ответ.";
+"Immer ablehnen" = "Запрещать всегда";

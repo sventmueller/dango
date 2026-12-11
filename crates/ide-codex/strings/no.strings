@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex trenger en pålogging. Logg på i terminalen med «codex login».";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Denne versjonen av Codex er eldre enn {}.";
+"Frage" = "Spørsmål";
 "Im Projekt arbeiten" = "Arbeid i prosjektet";
+"Ja" = "Ja";
 "Modell" = "Modell";
+"Nein" = "Nei";
 "Nur lesen" = "Bare lesing";
 "Planen" = "Planlegg";
 "Standard" = "Standard";

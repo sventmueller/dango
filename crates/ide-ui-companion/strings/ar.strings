@@ -56,3 +56,8 @@
 "{} erlaubt" = "تم السماح بـ {}";
 "Überarbeiten lassen" = "طلب تعديلات";
 "Weitere Anfragen warten auf dich: {}" = "طلبات أخرى بانتظارك: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "حدّث التطبيق على iPhone للرد على الطلبات.";
+"Die Antwort passt nicht zur Anfrage." = "الإجابة لا تناسب الطلب.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "لا يستطيع الوكيل رفض الطلب دون أن يتوقف.";
+"Der Agent hat die Antwort nicht angenommen." = "لم يقبل الوكيل الإجابة.";
+"Immer ablehnen" = "الرفض دائمًا";

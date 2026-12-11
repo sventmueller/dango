@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} tillatt";
 "Überarbeiten lassen" = "Be om endringer";
 "Weitere Anfragen warten auf dich: {}" = "Flere forespørsler venter på deg: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Oppdater appen på iPhone for å svare på forespørsler.";
+"Die Antwort passt nicht zur Anfrage." = "Svaret passer ikke til forespørselen.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agenten kan ikke avslå forespørselen uten å stoppe.";
+"Der Agent hat die Antwort nicht angenommen." = "Agenten tok ikke imot svaret.";
+"Immer ablehnen" = "Avslå alltid";

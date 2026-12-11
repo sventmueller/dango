@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "‏Codex דורש התחברות. יש להתחבר במסוף עם ״codex login״.";
 "Codex: {}" = "‏Codex: {}";
 "Diese Version von Codex ist älter als {}." = "הגירסה הזו של Codex ישנה מ-{}.";
+"Frage" = "שאלה";
 "Im Projekt arbeiten" = "עבודה בפרויקט";
+"Ja" = "כן";
 "Modell" = "מודל";
+"Nein" = "לא";
 "Nur lesen" = "קריאה בלבד";
 "Planen" = "תכנון";
 "Standard" = "ברירת המחדל";

@@ -254,14 +254,16 @@ fn draw_git(full: f64) {
         x: x * full,
         y: (GIT_BOX.height - y) * full,
     };
-    let (stem, side, ring) = (6.0, 14.0, 1.7);
+    let (stem, side, ring, line) = (6.0, 14.0, 1.7, 1.45);
+    let low = ring + line / 2.0;
+    let high = GIT_BOX.height - low;
     let lines = UIBezierPath::bezierPath();
-    lines.moveToPoint(at(stem, 14.4));
-    lines.addLineToPoint(at(stem, 3.6));
-    lines.moveToPoint(at(side, 14.4));
-    lines.addLineToPoint(at(side, 12.4));
-    lines.addCurveToPoint_controlPoint1_controlPoint2(at(stem, 6.6), at(side, 9.4), at(stem, 9.6));
-    for (x, y) in [(stem, 16.1), (side, 16.1), (stem, 1.9)] {
+    lines.moveToPoint(at(stem, high - ring));
+    lines.addLineToPoint(at(stem, low + ring));
+    lines.moveToPoint(at(side, high - ring));
+    lines.addLineToPoint(at(side, 12.15));
+    lines.addCurveToPoint_controlPoint1_controlPoint2(at(stem, 6.78), at(side, 9.37), at(stem, 9.56));
+    for (x, y) in [(stem, high), (side, high), (stem, low)] {
         let square = CGSize {
             width: 2.0 * ring * full,
             height: 2.0 * ring * full,
@@ -272,7 +274,7 @@ fn draw_git(full: f64) {
         };
         lines.appendPath(&UIBezierPath::bezierPathWithOvalInRect(oval));
     }
-    lines.setLineWidth(1.45 * full);
+    lines.setLineWidth(line * full);
     lines.setLineJoinStyle(CGLineJoin::Round);
     lines.setLineCapStyle(CGLineCap::Round);
     UIColor::blackColor().setStroke();

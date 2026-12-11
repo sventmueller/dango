@@ -56,3 +56,8 @@
 "{} erlaubt" = "השימוש ב-{} אושר";
 "Überarbeiten lassen" = "בקשת שינויים";
 "Weitere Anfragen warten auf dich: {}" = "בקשות נוספות ממתינות לך: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "עדכן את האפליקציה ב‑iPhone כדי לענות לבקשות.";
+"Die Antwort passt nicht zur Anfrage." = "התשובה אינה מתאימה לבקשה.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "הסוכן אינו יכול לסרב לבקשה בלי לעצור.";
+"Der Agent hat die Antwort nicht angenommen." = "הסוכן לא קיבל את התשובה.";
+"Immer ablehnen" = "סירוב קבוע";

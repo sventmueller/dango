@@ -576,7 +576,9 @@ impl AgentTab {
         let delegated_before = delegates(self.state.borrow().thread());
         let delegated_now = delegates(&snapshot);
         let title_changed = snapshot.title() != self.state.borrow().thread().title();
+        let (busy_before, compacting_before) = (self.state.borrow().busy(), self.state.borrow().compacting());
         self.state.borrow_mut().absorbed(snapshot.clone());
+        let (busy_now, compacting_now) = (self.state.borrow().busy(), self.state.borrow().compacting());
         let had_rows = self.timeline.count() > 0;
         self.timeline.inputs().borrow_mut().forget_answered(&snapshot, changes);
         self.timeline.apply(snapshot, changes);
@@ -584,6 +586,7 @@ impl AgentTab {
             || changes.is_empty()
             || title_changed
             || before != now
+            || busy_before != busy_now
             || had_rows != (self.timeline.count() > 0)
         {
             self.refresh_in(&cx);
@@ -608,9 +611,17 @@ impl AgentTab {
         }
         self.attention.work_moved(
             self,
-            before != Status::Idle || delegated_before,
-            now != Status::Idle || delegated_now,
+            busy_before || delegated_before,
+            busy_now || delegated_now,
+            delegated_now,
         );
+        if compacting_before != compacting_now {
+            self.refresh_queue();
+        }
+        // A compaction outside a turn ends without a status of its own, which would leave the queue waiting (E286).
+        if before == now && busy_before && !busy_now {
+            self.send_queued();
+        }
         if title_changed || before != now {
             self.persist();
         }
@@ -748,7 +759,7 @@ impl AgentTab {
         match state.status() {
             Status::RequiresAction => AgentStatus::Waiting,
             Status::Running => AgentStatus::Running,
-            Status::Idle if delegates(state.thread()) => AgentStatus::Running,
+            Status::Idle if state.busy() || delegates(state.thread()) => AgentStatus::Running,
             Status::Idle if state.problem().is_some() => AgentStatus::Failed,
             Status::Idle if self.attention.wanted() => AgentStatus::Attention,
             Status::Idle => AgentStatus::Idle,

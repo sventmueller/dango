@@ -52,6 +52,8 @@ pub(super) struct Wait {
     pub(super) session: String,
     /// The request's entry with the ids of its choices that allow once and refuse, for an `Ask` record.
     pub(super) ask: Option<(u64, String, String)>,
+    /// The request's [`Request::token`], which an answer from the notification names.
+    pub(super) token: String,
 }
 
 /// What a worker builds a record from.
@@ -154,22 +156,23 @@ fn waits(thread: &ThreadView, session: &str, name: &str) -> Vec<Wait> {
     let ready = thread.requests.iter().filter(|request| !request.choices.is_empty());
     ready
         .map(|request| Wait {
-            record: wait_record(session, request.entry),
+            record: wait_record(session, &request.token),
             title: format!("{name} · {}", thread.title),
             text: request.title.clone(),
             session: session.to_owned(),
             ask: ask_of(request).map(|(allow, deny)| (request.entry, allow, deny)),
+            token: request.token.clone(),
         })
         .collect()
 }
 
-/// The choices of permission request `request` that allow it once and refuse it, when it has both.
+/// The choices of permission request `request` that allow it once and refuse it once, when it has both.
 fn ask_of(request: &Request) -> Option<(String, String)> {
     if request.kind != RequestKind::Permission {
         return None;
     }
     let allow = request.choices.iter().find(|c| c.allows && !c.always)?;
-    let deny = request.choices.iter().find(|c| !c.allows)?;
+    let deny = request.choices.iter().find(|c| !c.allows && !c.always)?;
     Some((allow.id.clone(), deny.id.clone()))
 }
 
@@ -197,6 +200,8 @@ mod tests {
             choices,
             takes_text: false,
             questions: Vec::new(),
+            token: "t".into(),
+            declinable: false,
         }
     }
 
@@ -212,6 +217,16 @@ mod tests {
             Some(("once".to_owned(), "deny".to_owned()))
         );
         assert_eq!(ask_of(&request(RequestKind::Question, choices)), None);
+        let deny_always_first = vec![
+            choice("once", true, false),
+            choice("never", false, true),
+            choice("deny", false, false),
+        ];
+        assert_eq!(
+            ask_of(&request(RequestKind::Permission, deny_always_first)),
+            Some(("once".to_owned(), "deny".to_owned())),
+            "a notification never refuses for good"
+        );
         let only_always = vec![choice("always", true, true), choice("deny", false, false)];
         assert_eq!(ask_of(&request(RequestKind::Permission, only_always)), None);
         assert_eq!(

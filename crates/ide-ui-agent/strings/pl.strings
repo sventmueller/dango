@@ -479,7 +479,7 @@
 "Verbindung" = "Połączenie";
 "Verbrauch" = "Zużycie";
 "Verbunden" = "Połączono";
-"Verdichte …" = "Kompaktowanie…";
+"Verdichtet den Kontext …" = "Kompaktowanie kontekstu…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Kompaktowanie nie powiodło się; wątek trwa dalej bez kompaktowania: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Kompaktuje się samoczynnie od {} tokenów";
 "Verdichtet · {} ({})" = "Skompaktowano · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tutaj pojawiają się sesje agentów w tym folderze.";
 "Gestoppt vom iPhone" = "Zatrzymano z iPhone’a";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od tego czasu samodzielnie zmieniono plików: {}. Przywróć na Macu, aby je zachować lub nadpisać.";
+"Immer ablehnen" = "Nigdy nie pozwalaj";

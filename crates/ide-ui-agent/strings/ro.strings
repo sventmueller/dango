@@ -479,7 +479,7 @@
 "Verbindung" = "Conexiune";
 "Verbrauch" = "Consum";
 "Verbunden" = "Conectat";
-"Verdichte …" = "Se compactează…";
+"Verdichtet den Kontext …" = "Se compactează contextul…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Compactarea a eșuat, conversația continuă necompactată: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Se compactează automat când tokenurile depășesc {}";
 "Verdichtet · {} ({})" = "Compactat · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Sesiunile agenților din acest dosar apar aici.";
 "Gestoppt vom iPhone" = "Oprit de pe iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "De atunci ați modificat singur {} fișiere. Restabiliți pe Mac pentru a le păstra sau a le suprascrie.";
+"Immer ablehnen" = "Refuzați întotdeauna";

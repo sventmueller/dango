@@ -479,7 +479,7 @@
 "Verbindung" = "Підключення";
 "Verbrauch" = "Витрати";
 "Verbunden" = "Підключено";
-"Verdichte …" = "Стиснення…";
+"Verdichtet den Kontext …" = "Стиснення контексту…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Не вдалося стиснути, чат продовжується без стиснення: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Автостиснення з {} токенів";
 "Verdichtet · {} ({})" = "Стиснуто · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Тут з’являються сеанси агентів у цій папці.";
 "Gestoppt vom iPhone" = "Зупинено з iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Відтоді ви самі змінили файли ({}). Відновіть на Mac, щоб зберегти їх або перезаписати.";
+"Immer ablehnen" = "Завжди забороняти";

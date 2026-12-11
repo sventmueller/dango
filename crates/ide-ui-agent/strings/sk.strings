@@ -479,7 +479,7 @@
 "Verbindung" = "Pripojenie";
 "Verbrauch" = "Spotreba";
 "Verbunden" = "Pripojené";
-"Verdichte …" = "Zhusťuje sa…";
+"Verdichtet den Kontext …" = "Zhusťuje sa kontext…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Zhustenie zlyhalo, vlákno pokračuje bez zhustenia: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Kontext sa sám zhustí od {} tokenov";
 "Verdichtet · {} ({})" = "Zhustené · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tu sa zobrazujú relácie agentov v tomto priečinku.";
 "Gestoppt vom iPhone" = "Zastavené z iPhonu";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Odvtedy ste sami zmenili súbory ({}). Obnovte na Macu, aby ste ich zachovali alebo prepísali.";
+"Immer ablehnen" = "Vždy zamietnuť";

@@ -59,6 +59,8 @@ pub struct Mapper {
     open: HashMap<String, bool>,
     tools: HashMap<String, Tool>,
     usage: usage::Tally,
+    /// The session compacts its history; nothing else it does meanwhile shows as its activity (E286).
+    compacting: bool,
 }
 
 pub(crate) fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
@@ -202,6 +204,16 @@ impl Mapper {
         format!("{prefix}-{:x}-{}", self.origin, self.next)
     }
 
+    /// Starts or ends showing the session compacting, which a compaction the user asked for does at once, while the
+    /// server runs it outside a turn.
+    pub(crate) fn set_compacting(&mut self, on: bool) -> Vec<Update> {
+        if self.compacting == on {
+            return Vec::new();
+        }
+        self.compacting = on;
+        vec![Update::Activity(on.then_some(Activity::Compacting))]
+    }
+
     /// Ends the text and reasoning that stream now.
     pub(crate) fn settle(&mut self, at: SystemTime) -> Vec<Update> {
         let mut keys: Vec<String> = self.open.drain().map(|(key, _)| key).collect();
@@ -228,6 +240,7 @@ impl Mapper {
     /// The turn is over without the server saying so, such as when the prompt failed or the process ended.
     pub(crate) fn abandon(&mut self, at: SystemTime) -> Vec<Update> {
         self.running = false;
+        self.compacting = false;
         let mut out = self.settle(at);
         let open: Vec<Tool> = self.tools.drain().map(|(_, tool)| tool).collect();
         for tool in open {
@@ -290,7 +303,7 @@ impl Mapper {
             "session.model.selected" => return self.model_selected(data, caps),
             _ => {}
         }
-        let updates = match kind {
+        let mut updates = match kind {
             "session.execution.started" => self.execution_started(at),
             "session.execution.succeeded" => self.execution_ended(None, at),
             "session.idle" if self.running => self.execution_ended(None, at),
@@ -319,9 +332,13 @@ impl Mapper {
             "session.tool.success" => self.tool_settled(data, false, at),
             "session.tool.failed" => self.tool_settled(data, true, at),
             "session.retry.scheduled" => self.retry(data, at),
-            "session.compaction.started" => vec![Update::Activity(Some(Activity::Compacting))],
+            "session.compaction.started" => {
+                self.compacting = true;
+                vec![Update::Activity(Some(Activity::Compacting))]
+            }
             "session.compaction.ended" => self.compacted(data, at),
             "session.compaction.failed" => {
+                self.compacting = false;
                 let error = data.get("error").unwrap_or(&Value::Null);
                 let mut out = vec![Update::Activity(None)];
                 out.extend(self.error(ErrorKind::Compaction, error_message(error), at));
@@ -335,6 +352,13 @@ impl Mapper {
             "session.usage.updated" => self.usage.totals(data),
             _ => Vec::new(),
         };
+        if self.compacting {
+            for update in &mut updates {
+                if let Update::Activity(activity) = update {
+                    *activity = Some(Activity::Compacting);
+                }
+            }
+        }
         (updates, false)
     }
 
@@ -607,6 +631,7 @@ impl Mapper {
     }
 
     fn compacted(&mut self, data: &Value, at: SystemTime) -> Vec<Update> {
+        self.compacting = false;
         let notice = Notice::Compaction {
             manual: text(data, "reason") == Some("manual"),
             tokens_before: self.usage.context_used().unwrap_or_default(),
@@ -654,5 +679,40 @@ mod tests {
         assert!(
             matches!(second.as_slice(), [Update::Append { key, text: appended }] if key == "text:msg_1:0" && appended == "a")
         );
+    }
+
+    #[test]
+    fn a_compaction_stays_the_activity_until_it_ended_whatever_runs_meanwhile() {
+        let mut mapper = Mapper::new(1);
+        let mut caps = Capabilities::default();
+        let mut on = |mapper: &mut Mapper, kind: &str| {
+            let event = json!({"type": kind, "data": {"assistantMessageID": "msg_1"}});
+            mapper.event(&event, &mut caps, UNIX_EPOCH).0
+        };
+        assert_eq!(
+            mapper.set_compacting(true),
+            [Update::Activity(Some(Activity::Compacting))]
+        );
+        assert!(mapper.set_compacting(true).is_empty(), "once");
+        for kind in [
+            "session.compaction.started",
+            "session.step.started",
+            "session.step.ended",
+        ] {
+            let updates = on(&mut mapper, kind);
+            assert!(
+                updates.contains(&Update::Activity(Some(Activity::Compacting))),
+                "{kind}: {updates:?}"
+            );
+        }
+        let ended = on(&mut mapper, "session.compaction.ended");
+        assert!(ended.contains(&Update::Activity(None)));
+        assert!(on(&mut mapper, "session.step.started").contains(&Update::Activity(Some(Activity::Requesting))));
+        mapper.set_compacting(true);
+        let failed = on(&mut mapper, "session.compaction.failed");
+        assert!(failed.contains(&Update::Activity(None)));
+        mapper.set_compacting(true);
+        assert!(mapper.abandon(UNIX_EPOCH).contains(&Update::Activity(None)));
+        assert!(mapper.set_compacting(false).is_empty(), "abandoning ended it");
     }
 }

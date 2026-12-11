@@ -1,5 +1,6 @@
 /* Finnish interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code hylkäsi taaksepäin kelauksen: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code pyysi lupaa, jota ei voitu lukea, joten se hylättiin: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code ei vastannut ajoissa.";
 "Claude Code ist beendet." = "Claude Code on päättynyt.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code ei käynnistynyt: {}";

@@ -1,5 +1,6 @@
 /* Romanian interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code a refuzat derularea înapoi: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code a cerut o permisiune care nu a putut fi citită, așa că a fost refuzată: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code nu a răspuns la timp.";
 "Claude Code ist beendet." = "Claude Code s-a încheiat.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code nu a pornit: {}";

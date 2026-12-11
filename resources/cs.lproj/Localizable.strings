@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Zastaveno tlačítkem Zastavit";
 "Gestoppt mit Esc" = "Zastaveno klávesou Esc";
 "Unterhaltung bis hierher zurückspulen" = "Přetočit konverzaci zpět sem";
-"Verdichte …" = "Zestručňování…";
+"Verdichtet den Kontext …" = "Zestručňování kontextu…";
 "Verdichtet · {} ({})" = "Zestručněno · {} ({})";
 "Verdichtet · {} Tokens frei" = "Zestručněno · uvolněno {} tokenů";
 "Verlauf der Sitzung" = "Průběh relace";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Aktualizováno před {} h";
 "Zum Aktualisieren nach unten ziehen" = "Stáhni dolů pro aktualizaci";
 "Weitere Anfragen warten auf dich: {}" = "Další žádosti na vás čekají: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code požádal o povolení, které nešlo přečíst, a proto bylo zamítnuto: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Aktualizujte aplikaci v iPhonu, abyste mohli odpovídat na požadavky.";
+"Die Antwort passt nicht zur Anfrage." = "Odpověď neodpovídá požadavku.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agent nemůže požadavek zamítnout, aniž by se zastavil.";
+"Der Agent hat die Antwort nicht angenommen." = "Agent odpověď nepřijal.";
+"Immer ablehnen" = "Vždy zamítnout";

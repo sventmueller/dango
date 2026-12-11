@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Oprit cu butonul de oprire";
 "Gestoppt mit Esc" = "Oprit cu Esc";
 "Unterhaltung bis hierher zurückspulen" = "Derulați discuția înapoi până aici";
-"Verdichte …" = "Se compactează…";
+"Verdichtet den Kontext …" = "Se compactează contextul…";
 "Verdichtet · {} ({})" = "Compactat · {} ({})";
 "Verdichtet · {} Tokens frei" = "Compactat · tokenuri eliberate: {}";
 "Verlauf der Sitzung" = "Istoricul sesiunii";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Actualizat acum {} h";
 "Zum Aktualisieren nach unten ziehen" = "Trageți în jos pentru a reîmprospăta";
 "Weitere Anfragen warten auf dich: {}" = "Alte solicitări vă așteaptă: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code a cerut o permisiune care nu a putut fi citită, așa că a fost refuzată: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Actualizați aplicația de pe iPhone pentru a răspunde la cereri.";
+"Die Antwort passt nicht zur Anfrage." = "Răspunsul nu se potrivește cererii.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agentul nu poate refuza cererea fără să se oprească.";
+"Der Agent hat die Antwort nicht angenommen." = "Agentul nu a acceptat răspunsul.";
+"Immer ablehnen" = "Refuzați întotdeauna";

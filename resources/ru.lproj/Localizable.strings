@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Остановлено кнопкой остановки";
 "Gestoppt mit Esc" = "Остановлено клавишей Esc";
 "Unterhaltung bis hierher zurückspulen" = "Откатить диалог до этого места";
-"Verdichte …" = "Сжатие…";
+"Verdichtet den Kontext …" = "Сжатие контекста…";
 "Verdichtet · {} ({})" = "Сжато · {} ({})";
 "Verdichtet · {} Tokens frei" = "Сжато · освобождено токенов: {}";
 "Verlauf der Sitzung" = "Хронология сеанса";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Обновлено {} ч назад";
 "Zum Aktualisieren nach unten ziehen" = "Потяни вниз, чтобы обновить";
 "Weitere Anfragen warten auf dich: {}" = "Вас ждут другие запросы: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code запросил разрешение, которое не удалось прочитать, поэтому оно отклонено: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Обновите приложение на iPhone, чтобы отвечать на запросы.";
+"Die Antwort passt nicht zur Anfrage." = "Ответ не подходит к запросу.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Агент не может отклонить запрос, не остановившись.";
+"Der Agent hat die Antwort nicht angenommen." = "Агент не принял ответ.";
+"Immer ablehnen" = "Запрещать всегда";

@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Arrêté avec le bouton d’arrêt";
 "Gestoppt mit Esc" = "Arrêté avec Échap";
 "Unterhaltung bis hierher zurückspulen" = "Ramener la conversation à ce point";
-"Verdichte …" = "Compactage…";
+"Verdichtet den Kontext …" = "Compactage du contexte…";
 "Verdichtet · {} ({})" = "Compacté · {} ({})";
 "Verdichtet · {} Tokens frei" = "Compacté · {} jetons libérés";
 "Verlauf der Sitzung" = "Chronologie de la session";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Mis à jour il y a {} h";
 "Zum Aktualisieren nach unten ziehen" = "Tire vers le bas pour actualiser";
 "Weitere Anfragen warten auf dich: {}" = "D’autres demandes vous attendent : {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code a demandé une autorisation illisible ; elle a donc été refusée : {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Mettez à jour l’app sur l’iPhone pour répondre aux demandes.";
+"Die Antwort passt nicht zur Anfrage." = "La réponse ne correspond pas à la demande.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "L’agent ne peut pas refuser la demande sans s’arrêter.";
+"Der Agent hat die Antwort nicht angenommen." = "L’agent n’a pas accepté la réponse.";
+"Immer ablehnen" = "Toujours refuser";

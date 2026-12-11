@@ -43,12 +43,16 @@ impl PermissionAnswer {
     }
 
     /// The option of `request` this answer picks on a path that only takes one of the request's options: allowing
-    /// once, or refusing; an answer that changes the input or keeps a rule is not one of them.
+    /// once, or refusing this once; an answer that changes the input or keeps a rule is not one of them. A refusal
+    /// never picks an option that refuses from now on, and without an option to refuse once it dismisses the request,
+    /// which stops the turn, only when the answer stops it anyway (E284).
     pub fn choice(&self, request: &PermissionRequest) -> Result<Choice, AgentError> {
-        let allow = match self {
-            PermissionAnswer::Allow { updated_input, always } if updated_input.is_none() && always.is_empty() => true,
+        let (allow, interrupt) = match self {
+            PermissionAnswer::Allow { updated_input, always } if updated_input.is_none() && always.is_empty() => {
+                (true, false)
+            }
             PermissionAnswer::Allow { .. } => return Err(AgentError::unsupported("edited input or rule to keep")),
-            PermissionAnswer::Deny { .. } => false,
+            PermissionAnswer::Deny { interrupt, .. } => (false, *interrupt),
         };
         let wanted = if allow {
             PermissionOption::AllowOnce
@@ -61,9 +65,19 @@ impl PermissionAnswer {
                 ErrorKind::Unsupported,
                 "the request offers no way to allow it once",
             )),
-            None => Ok(Choice::Dismiss),
+            None if interrupt => Ok(Choice::Dismiss),
+            None => Err(AgentError::new(
+                ErrorKind::Unsupported,
+                "the request offers no way to refuse it without stopping the turn",
+            )),
         }
     }
+}
+
+/// Whether `request` can be refused this once without stopping the turn, which it can only by an option that does
+/// so; without one, dismissing it stops the turn, so the UI offers no way to decline it (E284).
+pub fn can_decline(request: &PermissionRequest) -> bool {
+    request.options.contains(&PermissionOption::Deny)
 }
 
 /// The answer to a plan.
@@ -110,12 +124,38 @@ mod tests {
         assert_eq!(PermissionAnswer::allow().choice(&both), Ok(Choice::Option(1)));
         assert_eq!(deny.choice(&both), Ok(Choice::Option(0)));
         let none = request(Vec::new());
-        assert_eq!(deny.choice(&none), Ok(Choice::Dismiss), "a refusal needs no option");
+        assert!(
+            deny.choice(&none).is_err(),
+            "a refusal that may not stop the turn needs an option"
+        );
+        let stop = PermissionAnswer::Deny {
+            message: "no".into(),
+            interrupt: true,
+        };
+        assert_eq!(stop.choice(&none), Ok(Choice::Dismiss), "one that stops it needs none");
         assert!(PermissionAnswer::allow().choice(&none).is_err());
         let edited = PermissionAnswer::Allow {
             updated_input: Some(json!({})),
             always: Vec::new(),
         };
         assert!(edited.choice(&both).is_err(), "only Claude takes an edited input");
+    }
+
+    #[test]
+    fn a_refusal_this_once_never_picks_the_option_that_refuses_from_now_on() {
+        let deny = PermissionAnswer::Deny {
+            message: "no".into(),
+            interrupt: false,
+        };
+        let both = request(vec![
+            PermissionOption::AllowOnce,
+            PermissionOption::DenyAlways,
+            PermissionOption::Deny,
+        ]);
+        assert_eq!(deny.choice(&both), Ok(Choice::Option(2)));
+        assert!(can_decline(&both));
+        let always_only = request(vec![PermissionOption::AllowOnce, PermissionOption::DenyAlways]);
+        assert!(deny.choice(&always_only).is_err());
+        assert!(!can_decline(&always_only), "refusing from now on is no decline");
     }
 }

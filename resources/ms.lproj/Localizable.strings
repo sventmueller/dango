@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Dihentikan dengan butang henti";
 "Gestoppt mit Esc" = "Dihentikan dengan Esc";
 "Unterhaltung bis hierher zurückspulen" = "Putar Balik Perbualan hingga Sini";
-"Verdichte …" = "Memadatkan…";
+"Verdichtet den Kontext …" = "Memadatkan konteks…";
 "Verdichtet · {} ({})" = "Dipadatkan · {} ({})";
 "Verdichtet · {} Tokens frei" = "Dipadatkan · {} token dibebaskan";
 "Verlauf der Sitzung" = "Garis Masa Sesi";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Dikemas kini {} jam lalu";
 "Zum Aktualisieren nach unten ziehen" = "Tarik ke bawah untuk segar semula";
 "Weitere Anfragen warten auf dich: {}" = "Lebih banyak permintaan menunggu anda: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code meminta keizinan yang tidak dapat dibaca, jadi ia ditolak: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Kemas kini app pada iPhone untuk menjawab permintaan.";
+"Die Antwort passt nicht zur Anfrage." = "Jawapan tidak sepadan dengan permintaan.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ejen tidak dapat menolak permintaan tanpa berhenti.";
+"Der Agent hat die Antwort nicht angenommen." = "Ejen tidak menerima jawapan.";
+"Immer ablehnen" = "Sentiasa Tolak";

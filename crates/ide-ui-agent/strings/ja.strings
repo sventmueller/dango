@@ -479,7 +479,7 @@
 "Verbindung" = "接続";
 "Verbrauch" = "使用量";
 "Verbunden" = "接続済み";
-"Verdichte …" = "圧縮中…";
+"Verdichtet den Kontext …" = "コンテキストを圧縮中…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "圧縮に失敗したため、スレッドは圧縮せずに続行します: {}";
 "Verdichtet sich selbst ab {} Tokens" = "{}トークンから自動的に圧縮";
 "Verdichtet · {} ({})" = "圧縮済み · {}（{}）";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "このフォルダでのエージェントのセッションがここに表示されます。";
 "Gestoppt vom iPhone" = "iPhoneから停止しました";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "それ以降、{} 個のファイルを自分で変更しています。保持または上書きするには、Macで戻してください。";
+"Immer ablehnen" = "常に拒否";

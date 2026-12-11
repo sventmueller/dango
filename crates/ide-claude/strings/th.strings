@@ -1,5 +1,6 @@
 /* Thai interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code ปฏิเสธการกรอกลับ: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ขอสิทธิ์ที่อ่านไม่ได้ จึงถูกปฏิเสธ: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code ไม่ตอบสนองภายในเวลาที่กำหนด";
 "Claude Code ist beendet." = "Claude Code สิ้นสุดการทำงานแล้ว";
 "Claude Code ist nicht gestartet: {}" = "Claude Code ไม่ได้เริ่มทำงาน: {}";

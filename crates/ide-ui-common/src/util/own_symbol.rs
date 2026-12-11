@@ -23,6 +23,15 @@ const BOX: NSSize = NSSize::new(20.0, 18.0);
 /// How much of the box the drawing fills, so it looks as large as the SF Symbols beside it, which leave room in theirs.
 const INK: f64 = 0.8;
 
+/// The radius of the Git symbol's commit rings, in units of the box.
+const GIT_RING: f64 = 1.7;
+/// The width of the Git symbol's lines, in units of the box.
+const GIT_LINE: f64 = 1.45;
+/// The height of the lower ring's middle, so its stroke ends at the box's bottom.
+const GIT_LOW: f64 = GIT_RING + GIT_LINE / 2.0;
+/// The height of the upper rings' middle, so their stroke ends at the box's top.
+const GIT_HIGH: f64 = BOX.height - GIT_LOW;
+
 /// Pixels per point of the bitmap, as many as a Retina display has.
 const PIXELS_PER_POINT: f64 = 2.0;
 
@@ -122,19 +131,43 @@ fn draw_factory(rect: NSRect) {
 fn draw_git(rect: NSRect) {
     let full = rect.size.width / BOX.width;
     let at = |x: f64, y: f64| NSPoint::new(rect.origin.x + x * full, rect.origin.y + y * full);
-    let (stem, side, ring) = (6.0, 14.0, 1.7);
+    let (stem, side, ring) = (6.0, 14.0, GIT_RING);
     let lines = NSBezierPath::bezierPath();
-    lines.moveToPoint(at(stem, 14.4));
-    lines.lineToPoint(at(stem, 3.6));
-    lines.moveToPoint(at(side, 14.4));
-    lines.lineToPoint(at(side, 12.4));
-    lines.curveToPoint_controlPoint1_controlPoint2(at(stem, 6.6), at(side, 9.4), at(stem, 9.6));
-    for (x, y) in [(stem, 16.1), (side, 16.1), (stem, 1.9)] {
+    lines.moveToPoint(at(stem, GIT_HIGH - ring));
+    lines.lineToPoint(at(stem, GIT_LOW + ring));
+    lines.moveToPoint(at(side, GIT_HIGH - ring));
+    lines.lineToPoint(at(side, 12.15));
+    lines.curveToPoint_controlPoint1_controlPoint2(at(stem, 6.78), at(side, 9.37), at(stem, 9.56));
+    for (x, y) in [(stem, GIT_HIGH), (side, GIT_HIGH), (stem, GIT_LOW)] {
         let origin = at(x - ring, y - ring);
         lines.appendBezierPathWithOvalInRect(NSRect::new(origin, NSSize::new(2.0 * ring * full, 2.0 * ring * full)));
     }
-    lines.setLineWidth(1.45 * full);
+    lines.setLineWidth(GIT_LINE * full);
     lines.setLineJoinStyle(NSLineJoinStyle::Round);
     lines.setLineCapStyle(NSLineCapStyle::Round);
     lines.stroke();
+}
+
+#[cfg(test)]
+mod tests {
+    use objc2_app_kit::NSImageRep;
+
+    use super::*;
+
+    #[test]
+    fn the_git_symbol_is_not_cut_at_its_top_or_bottom() {
+        let image = render(GIT_SYMBOL, "Git", 16.0, &NSColor::blackColor()).expect("drawn");
+        let rep: Retained<NSImageRep> = image.representations().firstObject().expect("a bitmap");
+        let rep = rep.downcast::<NSBitmapImageRep>().expect("a bitmap");
+        let (wide, high) = (rep.pixelsWide(), rep.pixelsHigh());
+        for y in [0, high - 1] {
+            for x in 0..wide {
+                let alpha = rep.colorAtX_y(x, y).map_or(0.0, |color| color.alphaComponent());
+                assert!(
+                    alpha < 0.95,
+                    "pixel {x},{y} is fully inked, so the drawing runs past the edge"
+                );
+            }
+        }
+    }
 }

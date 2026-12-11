@@ -10,6 +10,7 @@ use ide_thread::{
     RequestState, RuleScope, Status, ToolPatch, ToolStatus, Update,
 };
 use serde_json::{Map, Value, json};
+use splat_i18n::{t, tf};
 
 use crate::mapping::{Mapper, put, text, tool_key};
 
@@ -69,8 +70,8 @@ pub(crate) enum FieldKind {
     Text(Vec<(String, String)>),
     /// A number; whole when `true`.
     Number(bool),
-    /// Yes or no.
-    Boolean,
+    /// Yes or no, with the labels the entry offers for them.
+    Boolean(String, String),
     /// Several of the options, label to value.
     Multiselect(Vec<(String, String)>),
 }
@@ -101,6 +102,10 @@ pub(crate) struct Offer {
     pub(crate) key: String,
     /// The tool card it is about.
     pub(crate) item: Option<String>,
+    /// The subagent's session that asks, when not the session itself; the answer goes to its path.
+    pub(crate) session: Option<String>,
+    /// The answer on its way to the server; the request takes no second one meanwhile.
+    pub(crate) sending: Option<Decision>,
 }
 
 fn strings(value: Option<&Value>) -> Vec<String> {
@@ -137,14 +142,20 @@ fn form_fields(fields: &[Value], title: &str) -> (Vec<QuestionItem>, Vec<Field>)
         if field.get("hidden").and_then(Value::as_bool) == Some(true) {
             continue;
         }
-        let choices = options(field);
-        let pairs = || choices.iter().map(|(l, v, _)| (l.clone(), v.clone())).collect();
+        let mut choices = options(field);
+        let pairs = |choices: &[(String, String, Option<String>)]| {
+            choices.iter().map(|(l, v, _)| (l.clone(), v.clone())).collect()
+        };
         let kind = match text(field, "type") {
-            Some("string") => FieldKind::Text(pairs()),
+            Some("string") => FieldKind::Text(pairs(&choices)),
             Some("number") => FieldKind::Number(false),
             Some("integer") => FieldKind::Number(true),
-            Some("boolean") => FieldKind::Boolean,
-            Some("multiselect") => FieldKind::Multiselect(pairs()),
+            Some("boolean") => {
+                let (yes, no) = (t("Ja").to_string(), t("Nein").to_string());
+                choices = vec![(yes.clone(), "true".into(), None), (no.clone(), "false".into(), None)];
+                FieldKind::Boolean(yes, no)
+            }
+            Some("multiselect") => FieldKind::Multiselect(pairs(&choices)),
             _ => continue,
         };
         let question = text(field, "title")
@@ -227,6 +238,8 @@ impl Mapper {
             picks,
             key,
             item,
+            session: None,
+            sending: None,
         };
         Some((id, offer, out))
     }
@@ -234,8 +247,15 @@ impl Mapper {
     /// The entry and offer for the `form` of a `form.created` event, with OpenCode's id of the form.
     pub(crate) fn form(&mut self, form: &Value, at: SystemTime) -> Option<(String, Offer, Vec<Update>)> {
         let id = text(form, "id")?.to_string();
-        let fields = form.get("fields").and_then(Value::as_array)?;
-        let (items, read) = form_fields(fields, text(form, "title").unwrap_or_default());
+        let fields = form
+            .get("fields")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let title = text(form, "title").unwrap_or_default();
+        let (mut items, read) = form_fields(fields, title);
+        if items.is_empty() {
+            items.push(bare_form(fields, title));
+        }
         let item = form
             .get("metadata")
             .and_then(|m| m.get("tool"))
@@ -261,14 +281,66 @@ impl Mapper {
             picks: Vec::new(),
             key,
             item,
+            session: None,
+            sending: None,
         };
         Some((id, offer, out))
     }
 }
 
-/// The updates once the user answered the request behind `offer` with `decision`; `still_asking` says whether
-/// other requests wait.
-pub(crate) fn decided(offer: &Offer, decision: Decision, still_asking: bool) -> Vec<Update> {
+/// The question a form shows when none of its fields can be answered here, such as one that only links to a page:
+/// answering it submits the form as it is, dismissing it cancels the form, so the agent never waits for nothing.
+fn bare_form(fields: &[Value], title: &str) -> QuestionItem {
+    let mut lines: Vec<String> = Some(title.to_string()).filter(|t| !t.is_empty()).into_iter().collect();
+    for field in fields {
+        let said = text(field, "title").or_else(|| text(field, "description"));
+        lines.extend(said.into_iter().chain(text(field, "url")).map(str::to_string));
+    }
+    if lines.is_empty() {
+        lines.push(t("Rückfrage").to_string());
+    }
+    QuestionItem {
+        header: None,
+        question: lines.join("\n"),
+        options: Vec::new(),
+        multi_select: false,
+    }
+}
+
+/// Labels the request `made` of the subagent session `session`, called `name`, which the main timeline shows; its
+/// tool card is in the subagent's session, which the thread does not show.
+pub(crate) fn from_child(made: &mut (String, Offer, Vec<Update>), session: &str, name: &str) {
+    let label = tf("Subagent „{}“", &[name]);
+    let (_, offer, updates) = made;
+    offer.session = Some(session.to_string());
+    offer.item = None;
+    updates.retain(|u| !matches!(u, Update::Tool { .. }));
+    for update in updates.iter_mut() {
+        let Update::Put { entry, .. } = update else {
+            continue;
+        };
+        match entry {
+            EntryKind::PermissionRequest(permission) => {
+                permission.tool_call = None;
+                permission.description = Some(label.clone());
+            }
+            EntryKind::Question(question) => {
+                question.tool_call = String::new();
+                if let Some(first) = question.items.first_mut() {
+                    first.header = Some(match first.header.take() {
+                        Some(header) => format!("{label}: {header}"),
+                        None => label.clone(),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The updates once the answer `decision` to the request behind `offer` reached the server; `resume` says whether
+/// the turn goes on, as no other request waits.
+pub(crate) fn decided(offer: &Offer, decision: Decision, resume: bool) -> Vec<Update> {
     let allowed = matches!(decision, Decision::Allowed { .. } | Decision::Answered(_));
     let mut out = Vec::new();
     if let Some(item) = offer.item.as_ref().filter(|_| offer.kind == AskKind::Permission) {
@@ -288,10 +360,18 @@ pub(crate) fn decided(offer: &Offer, decision: Decision, still_asking: bool) -> 
         key: offer.key.clone(),
         state: RequestState::Decided(decision),
     });
-    if !still_asking {
+    if resume {
         out.push(Update::Status(Status::Running));
     }
     out
+}
+
+/// The update that withdraws the request behind `offer`, which the server no longer waits for.
+pub(crate) fn withdrawn(offer: Offer) -> Update {
+    Update::Resolve {
+        key: offer.key,
+        state: RequestState::Withdrawn,
+    }
 }
 
 /// The value an answer `given` to a field of `kind` takes; `None` when it does not fit.
@@ -307,9 +387,11 @@ fn value(kind: &FieldKind, given: &str) -> Option<Value> {
         FieldKind::Text(options) => Some(json!(pick(options, given))),
         FieldKind::Number(true) => given.parse::<i64>().ok().map(Value::from),
         FieldKind::Number(false) => given.parse::<f64>().ok().map(Value::from),
-        FieldKind::Boolean => match given.to_ascii_lowercase().as_str() {
+        FieldKind::Boolean(yes, no) => match given.to_lowercase().as_str() {
             "true" | "yes" | "y" | "1" | "ja" => Some(json!(true)),
             "false" | "no" | "n" | "0" | "nein" => Some(json!(false)),
+            word if word == yes.to_lowercase() => Some(json!(true)),
+            word if word == no.to_lowercase() => Some(json!(false)),
             _ => None,
         },
         FieldKind::Multiselect(options) => Some(json!(
@@ -425,5 +507,108 @@ mod tests {
             form_reply(fields, &[answer("How many?", "many")]),
             json!({"answer": {}})
         );
+    }
+
+    fn question(updates: &[Update]) -> Question {
+        updates
+            .iter()
+            .find_map(|u| match u {
+                Update::Put {
+                    entry: EntryKind::Question(q),
+                    ..
+                } => Some(q.clone()),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn a_yes_or_no_field_offers_the_labels_it_takes_back_in_any_language() {
+        let mut mapper = Mapper::new(1);
+        let form = json!({"id": "frm_1", "sessionID": "ses_1", "title": "",
+            "fields": [{"key": "sure", "type": "boolean", "title": "Sure?"}]});
+        let (_, offer, updates) = mapper.form(&form, UNIX_EPOCH).unwrap();
+        let labels: Vec<String> = question(&updates).items[0]
+            .options
+            .iter()
+            .map(|o| o.label.clone())
+            .collect();
+        assert_eq!(labels, [t("Ja").to_string(), t("Nein").to_string()]);
+        let AskKind::Form(fields) = &offer.kind else { panic!() };
+        let reply = |given: &str| {
+            form_reply(
+                fields,
+                &[Answer {
+                    question: "Sure?".into(),
+                    answer: given.into(),
+                }],
+            )
+        };
+        assert_eq!(reply(&labels[0]), json!({"answer": {"sure": true}}));
+        assert_eq!(reply(&labels[1].to_uppercase()), json!({"answer": {"sure": false}}));
+        assert_eq!(reply("Yes"), json!({"answer": {"sure": true}}));
+        assert_eq!(reply("vielleicht"), json!({"answer": {}}));
+        let french = FieldKind::Boolean("Oui".into(), "Non".into());
+        assert_eq!(value(&french, "oui"), Some(json!(true)));
+        assert_eq!(value(&french, "Non"), Some(json!(false)));
+    }
+
+    #[test]
+    fn a_form_without_a_field_to_answer_here_still_asks_and_is_submitted_as_it_is() {
+        let mut mapper = Mapper::new(1);
+        let linked = json!({"id": "frm_1", "sessionID": "ses_1", "title": "Sign in",
+            "fields": [{"key": "page", "type": "external", "url": "https://example.test/login"}]});
+        let (id, offer, updates) = mapper.form(&linked, UNIX_EPOCH).unwrap();
+        assert_eq!(id, "frm_1");
+        let asked = question(&updates);
+        assert_eq!(asked.request_id.as_deref(), Some("frm_1"), "it waits for an answer");
+        assert_eq!(asked.items.len(), 1);
+        assert_eq!(asked.items[0].question, "Sign in\nhttps://example.test/login");
+        let AskKind::Form(fields) = &offer.kind else { panic!() };
+        let answer = Answer {
+            question: asked.items[0].question.clone(),
+            answer: "done".into(),
+        };
+        assert_eq!(form_reply(fields, &[answer]), json!({"answer": {}}));
+        let bare = json!({"id": "frm_2", "sessionID": "ses_1", "title": ""});
+        let (_, _, updates) = mapper.form(&bare, UNIX_EPOCH).expect("a form without fields is shown");
+        assert_eq!(question(&updates).items[0].question, t("Rückfrage"));
+    }
+
+    #[test]
+    fn a_subagent_s_request_names_the_subagent_and_no_card_of_the_session() {
+        let mut mapper = Mapper::new(1);
+        let data = json!({"id": "per_1", "sessionID": "ses_child", "action": "shell", "resources": ["ls"],
+            "source": {"type": "tool", "messageID": "msg_c", "id": "call_c"}});
+        let mut made = mapper.permission(&data, UNIX_EPOCH).unwrap();
+        from_child(&mut made, "ses_child", "explore");
+        let (_, offer, updates) = made;
+        assert_eq!(offer.session.as_deref(), Some("ses_child"));
+        assert_eq!(offer.item, None);
+        assert!(!updates.iter().any(|u| matches!(u, Update::Tool { .. })));
+        let asked = entry(&updates);
+        assert_eq!(asked.tool_call, None);
+        assert_eq!(asked.description, Some(tf("Subagent „{}“", &["explore"])));
+        let form = json!({"id": "frm_1", "sessionID": "ses_child", "title": "Colour",
+            "fields": [{"key": "c", "type": "string", "title": "Which?"}]});
+        let mut made = mapper.form(&form, UNIX_EPOCH).unwrap();
+        from_child(&mut made, "ses_child", "explore");
+        let header = question(&made.2).items[0].header.clone().unwrap();
+        assert!(header.contains("explore") && header.ends_with("Colour"), "{header}");
+    }
+
+    #[test]
+    fn a_decision_goes_on_with_the_turn_only_when_asked_to() {
+        let offer = Offer {
+            kind: AskKind::Permission,
+            picks: vec![Pick::Once],
+            key: "permission-per_1".into(),
+            item: None,
+            session: None,
+            sending: None,
+        };
+        let decision = Pick::Reject.decision();
+        assert!(!decided(&offer, decision.clone(), false).contains(&Update::Status(Status::Running)));
+        assert!(decided(&offer, decision, true).contains(&Update::Status(Status::Running)));
     }
 }

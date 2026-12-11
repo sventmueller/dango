@@ -100,13 +100,47 @@ pub(crate) fn run_command(tab: &AgentTab, action: CommandAction, rest: &str) {
                 act(tab, |actions, done| actions.delete(done), close_own_tab);
             }
         }
-        CommandAction::Compact => act(tab, |actions, done| actions.compact(done), |_| {}),
+        CommandAction::Compact => compact(tab),
         CommandAction::Init => act(tab, |actions, done| actions.init(done), |_| {}),
         CommandAction::Plan => {
             let text = rest.to_string();
             act(tab, move |actions, done| actions.plan(&text, done), |_| {});
         }
     }
+}
+
+/// How long the tab counts a compaction the agent took without showing it yet as running (E286).
+const COMPACT_SHOWS_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Asks the agent to compact, which counts as work from now on, so messages wait for it (E286).
+fn compact(tab: &AgentTab) {
+    tab.state.borrow_mut().set_compact_asked(true);
+    tab.refresh_composer();
+    tab.refresh_queue();
+    let done = on_main(tab, |tab, result: Result<(), Explained>| match result {
+        Ok(()) => {
+            let bound = MainThreadBound::new(tab.me.borrow().clone(), tab.mtm);
+            ide_ui_common::util::main_after(COMPACT_SHOWS_WITHIN, move || {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                if let Some(tab) = bound.into_inner(mtm).upgrade() {
+                    compact_ended(&tab);
+                }
+            });
+        }
+        Err(why) => {
+            compact_ended(tab);
+            tell(tab, &why.0);
+        }
+    });
+    crate::dialogs::actions_of(tab).compact(Box::new(done));
+}
+
+/// The agent refused the compaction or did not show it: what waited for it goes out.
+fn compact_ended(tab: &AgentTab) {
+    tab.state.borrow_mut().set_compact_asked(false);
+    tab.refresh_composer();
+    tab.refresh_queue();
+    tab.send_queued();
 }
 
 /// Runs `work` on the agent's actions; `then` once it is done, or the reason it failed as a notice.
@@ -187,7 +221,7 @@ fn rename_everywhere(tab: &AgentTab, name: &str) {
 
 /// Takes the last prompt back, its conversation and code as far as the agent and the checkpoints allow (I6).
 fn undo_last_turn(tab: &AgentTab) {
-    if tab.status() != ide_thread::Status::Idle {
+    if tab.state.borrow().busy() {
         return tell(tab, t("Erst wenn der Agent fertig ist."));
     }
     let thread = tab.snapshot();

@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex’in giriş yapması gerekiyor. Terminalde “codex login” ile giriş yapın.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Codex’in bu sürümü {} sürümünden eski.";
+"Frage" = "Soru";
 "Im Projekt arbeiten" = "Projede Çalış";
+"Ja" = "Evet";
 "Modell" = "Model";
+"Nein" = "Hayır";
 "Nur lesen" = "Salt Okunur";
 "Planen" = "Planla";
 "Standard" = "Saptanmış";

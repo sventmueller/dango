@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use ide_agent_core::AgentError;
 use ide_process::Supervisor;
-use ide_thread::{EntryId, Status, Thread, UserMessage};
+use ide_thread::{EntryId, Thread, UserMessage};
 use serde_json::Value;
 
 use crate::backend::{Backend, GRACE};
@@ -303,10 +303,11 @@ impl Driver {
         turn::running_work(&self.thread)
     }
 
-    /// Whether anything of the session works: a turn, a prompt that waits, a subagent or background item; what the
-    /// question before quitting and the activity view count (C58).
+    /// Whether anything of the session works: a turn, a prompt that waits, a subagent or background item, a
+    /// compaction; what the question before quitting and the activity view count (C58, E286).
     pub fn is_working(&self) -> bool {
-        !self.is_ended() && (self.open.is_some() || !self.queue.is_empty() || self.running_work() > 0)
+        !self.is_ended()
+            && (self.open.is_some() || !self.queue.is_empty() || self.running_work() > 0 || compacting(&self.thread))
     }
 
     /// Hands `prompt` over: it goes out once the session takes prompts and no turn runs, after the checkpoint where
@@ -356,7 +357,7 @@ impl Driver {
 
     /// Whether the agent works on a turn as its session stands now, not as of the last flush.
     fn agent_works(&self) -> bool {
-        self.backend.busy() || self.backend.snapshot().status() != Status::Idle
+        self.backend.busy() || self.backend.snapshot().busy()
     }
 
     /// Drops the prompts that wait; each of their turns ends as cancelled. How many there were.
@@ -538,9 +539,8 @@ impl Driver {
         if !matches!(open.phase, Phase::Running) {
             return;
         }
-        let status = self.thread.status();
-        let busy = self.backend.busy();
-        if status != Status::Idle || busy {
+        let busy = self.backend.busy() || self.thread.busy();
+        if busy {
             open.running_seen = true;
         }
         if self.ended || self.backend.is_ended() {
@@ -552,7 +552,7 @@ impl Driver {
             };
             return self.end_turn(outcome, signals);
         }
-        let rests = status == Status::Idle && !busy && self.thread.pending_requests().is_empty();
+        let rests = !busy && self.thread.pending_requests().is_empty();
         if rests && (open.running_seen || turn::answered(&self.thread, open.since)) {
             let outcome = turn::outcome(&self.thread, open.since);
             self.end_turn(outcome, signals);
@@ -578,7 +578,8 @@ impl Driver {
     /// nothing: only OpenCode's stream breaks off, and OpenCode takes no order, while the user's session goes on and
     /// is reconciled once the stream is back (C62).
     fn advance(&mut self, signals: &mut Vec<Signal>) {
-        if self.open.is_some() || self.queue.is_empty() || !self.is_ready() {
+        // A prompt never goes out while the agent compacts, also outside a turn (E286); its end flushes again.
+        if self.open.is_some() || self.queue.is_empty() || !self.is_ready() || compacting(&self.thread) {
             return;
         }
         let Some((turn, prompt)) = self.queue.pop_front() else {
@@ -599,7 +600,7 @@ impl Driver {
         }
         let since = turn::last_entry(&self.backend.snapshot());
         let sent = self.backend.send(prompt.message.clone(), prompt.schema.clone());
-        let working = self.backend.busy() || self.backend.snapshot().status() != Status::Idle;
+        let working = self.backend.busy() || self.backend.snapshot().busy();
         let Some(open) = self.open.as_mut() else { return };
         let sent = match sent {
             Err(error) if error.is_busy() => {
@@ -669,6 +670,11 @@ impl Driver {
 }
 
 /// The end of a turn whose prompt never went out.
+/// Whether the agent of `thread` compacts its conversation.
+fn compacting(thread: &Thread) -> bool {
+    thread.activity() == Some(ide_thread::Activity::Compacting)
+}
+
 fn cancelled(turn: TurnId, thread: &Thread) -> Signal {
     Signal::TurnEnded(TurnEnd {
         turn,

@@ -479,7 +479,7 @@
 "Verbindung" = "Kết nối";
 "Verbrauch" = "Mức dùng";
 "Verbunden" = "Đã kết nối";
-"Verdichte …" = "Đang thu gọn…";
+"Verdichtet den Kontext …" = "Đang thu gọn ngữ cảnh…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Thu gọn không thành công, luồng tiếp tục mà không thu gọn: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Tự thu gọn từ {} token";
 "Verdichtet · {} ({})" = "Đã thu gọn · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Các phiên của tác nhân trong thư mục này hiển thị tại đây.";
 "Gestoppt vom iPhone" = "Đã dừng từ iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Từ đó bạn đã tự sửa {} tệp. Hãy khôi phục trên Mac để giữ lại hoặc ghi đè chúng.";
+"Immer ablehnen" = "Luôn từ chối";

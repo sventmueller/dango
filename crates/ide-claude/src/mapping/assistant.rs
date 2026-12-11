@@ -56,7 +56,7 @@ impl Mapper {
             }
         }
         for gone in &a.supersedes {
-            out.extend(self.retract(gone));
+            out.extend(self.retract(gone, &keys));
         }
         if let Some(uuid) = &a.uuid {
             if lane == Lane::Main {
@@ -99,12 +99,14 @@ impl Mapper {
         vec![notice(now, Notice::Error { kind, message })]
     }
 
-    pub(super) fn retract(&mut self, uuid: &str) -> Vec<Update> {
+    /// Removes the entries of the frame `uuid`, except those in `kept` and requests that still wait for the user.
+    pub(super) fn retract(&mut self, uuid: &str, kept: &[String]) -> Vec<Update> {
         self.chain.retain(|frame| frame != uuid);
         self.frames
             .remove(uuid)
             .unwrap_or_default()
             .into_iter()
+            .filter(|key| !kept.contains(key) && !self.holds_ask(key))
             .map(|key| Update::Remove { key })
             .collect()
     }

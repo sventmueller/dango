@@ -1,5 +1,6 @@
 /* Swedish interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code avvisade tillbakaspolningen: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code bad om en behörighet som inte gick att läsa, så den nekades: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code svarade inte i tid.";
 "Claude Code ist beendet." = "Claude Code har avslutats.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code har inte startat: {}";

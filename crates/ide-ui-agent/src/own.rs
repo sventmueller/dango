@@ -12,7 +12,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSColor, NSControlStateValueOn, NSMenu};
 use splat_i18n::{t, tf};
 
-use super::cards::request::{ALLOW_ALWAYS, ALLOW_ONCE};
+use super::cards::request::ALLOW_ALWAYS;
 use super::driven::Driven;
 use super::source::Problem;
 use super::tab::AgentTab;
@@ -456,25 +456,31 @@ pub(crate) fn own_toggle_sandbox(tab: &AgentTab) {
 }
 
 /// Answers permission request `id`: allowing once, allowing always with the rule it offers, or refusing.
-pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) {
-    let Some(entry) = tab.entry(id) else { return };
+pub(crate) fn own_permission(tab: &AgentTab, id: u64, what: u8) -> Result<(), crate::steer::Refused> {
+    use crate::steer::Refused;
+    let entry = tab.entry(id).ok_or(Refused::NotWaiting)?;
     let EntryKind::PermissionRequest(request) = &entry.kind else {
-        return;
+        return Err(Refused::Unfit);
     };
     if request.state != RequestState::Pending {
-        return;
+        return Err(Refused::NotWaiting);
     }
-    let wanted = |option: &PermissionOption| match what {
-        ALLOW_ONCE => *option == PermissionOption::AllowOnce,
-        ALLOW_ALWAYS => matches!(option, PermissionOption::AllowAlways { .. }),
-        _ => *option == PermissionOption::Deny,
+    let option = match what {
+        ALLOW_ALWAYS => {
+            (request.options.iter()).position(|option| matches!(option, PermissionOption::AllowAlways { .. }))
+        }
+        _ => crate::requests::option_of(&request.options, what),
     };
-    let option = request.options.iter().position(wanted);
+    // Without the option the session would hear a dismissal, which ends the turn (E284).
+    let option = option.ok_or(Refused::Unfit)?;
     let session = tab.state.borrow().source().tab_session().cloned();
-    let result = session.map(|driven| driven.answer_option(&request.request_id, option));
-    if let Some(Err(error)) = result {
-        ide_ui_common::diag::report("answering a permission request", &error);
-    }
+    let driven = session.ok_or(Refused::NotWaiting)?;
+    driven
+        .answer_option(&request.request_id, Some(option))
+        .map_err(|error| {
+            ide_ui_common::diag::report("answering a permission request", &error);
+            Refused::Failed
+        })
 }
 
 fn sel_pick_model() -> objc2::runtime::Sel {

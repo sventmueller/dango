@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} dibenarkan";
 "Überarbeiten lassen" = "Minta Perubahan";
 "Weitere Anfragen warten auf dich: {}" = "Lebih banyak permintaan menunggu anda: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Kemas kini app pada iPhone untuk menjawab permintaan.";
+"Die Antwort passt nicht zur Anfrage." = "Jawapan tidak sepadan dengan permintaan.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ejen tidak dapat menolak permintaan tanpa berhenti.";
+"Der Agent hat die Antwort nicht angenommen." = "Ejen tidak menerima jawapan.";
+"Immer ablehnen" = "Sentiasa Tolak";

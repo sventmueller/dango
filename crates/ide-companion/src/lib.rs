@@ -15,12 +15,12 @@ mod tail;
 
 pub use control::{
     ALIVE_EVERY_MS, ALIVE_FRESH_MS, ALIVE_PREFIX, ANSWERS_CHOICE, ASK_ALLOW, ASK_CATEGORY, ASK_DENY, ASK_ENTRY,
-    ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Choice,
-    Command, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK, Image, Line, MAX_IMAGES,
-    Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, TEXT_CHOICE, THREAD_BYTES, THREAD_FIELD,
-    THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT, WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS,
-    WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json, hint_json, hinted, image_field, mac_prefix,
-    thread_record, to_json, wait_record, with_images, without_images,
+    ASK_TOKEN, ASK_TYPE, Action, Asked, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS,
+    COMMAND_TYPE, Choice, Command, HERE_LIFETIME_MS, HERE_PREFIX, HINT_BYTES, HINT_KEEP, HINT_KEEP_MS, IMAGES_MARK,
+    Image, Line, MAX_IMAGES, Notice, Offered, Request, RequestKind, Role, SEEN_FIELD, Setting, Step, TEXT_CHOICE,
+    THREAD_BYTES, THREAD_FIELD, THREAD_TYPE, Task, TaskKind, TaskState, ThreadView, WAIT_SESSION, WAIT_TEXT,
+    WAIT_TITLE, WAIT_TYPE, WATCH_EVERY_MS, WATCH_LIFETIME_MS, WATCH_MOST, command_record, fit, from_json, hint_json,
+    hinted, image_field, mac_prefix, request_token, thread_record, to_json, wait_record, with_images, without_images,
 };
 pub use demo::Demo;
 pub use fetch::{
@@ -162,6 +162,14 @@ pub struct Session {
     pub status: Status,
     /// The agent's id for an agent thread or order, such as `claude` or `codex`.
     pub agent: Option<String>,
+    /// How often the agent session has finished since the Mac opened it, counted only once its turn, subagents and
+    /// background work rested long enough (E285); the iPhone tells the user it is done when this grows.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub finished: u64,
+}
+
+fn is_zero(count: &u64) -> bool {
+    *count == 0
 }
 
 /// Where the app reads the workspaces and sessions from.
@@ -245,6 +253,7 @@ mod tests {
             detail: String::new(),
             status,
             agent: None,
+            finished: 0,
         }
     }
 

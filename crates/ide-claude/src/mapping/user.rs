@@ -3,7 +3,8 @@
 use std::time::{Duration, SystemTime};
 
 use ide_thread::{
-    Decision, EntryKind, Lane, RequestState, SubagentPatch, TaskStatus, ToolPatch, ToolStatus, Update, UserMessage,
+    Decision, EntryKind, Lane, RequestState, Status, SubagentPatch, TaskStatus, ToolPatch, ToolStatus, Update,
+    UserMessage,
 };
 use serde_json::Value;
 
@@ -129,8 +130,16 @@ impl Mapper {
     ) {
         self.running.remove(id);
         let name = self.tools.get(id).map(|t| t.name.clone()).unwrap_or_default();
+        // The user's own answer stands; the result's is read only for a request answered elsewhere or rebuilt from a
+        // transcript.
+        let answered = self.answered.remove(id);
+        let waiting = self.settled_elsewhere(id);
+        if waiting.is_some() && self.asks.is_empty() {
+            out.push(self.status(Status::Running));
+        }
         match tools::shape(&name) {
             Shape::Todos => {}
+            Shape::Question | Shape::Plan if answered => {}
             Shape::Question => {
                 let answers: Vec<ide_thread::Answer> = structured
                     .and_then(|s| s.get("answers"))
@@ -156,8 +165,6 @@ impl Mapper {
                     state: RequestState::Decided(decision),
                 });
             }
-            // The user's own answer stands; only a session rebuilt from a transcript reads it back from the result.
-            Shape::Plan if self.answered.remove(id) => {}
             Shape::Plan => {
                 let decision = if failed {
                     let text = tools::result_text(content);
@@ -171,6 +178,18 @@ impl Mapper {
                 });
             }
             Shape::Card => {
+                if let Some(key) = waiting {
+                    // A failed call may have been refused or have failed running, so only a success tells the answer.
+                    let state = if failed {
+                        RequestState::Withdrawn
+                    } else {
+                        RequestState::Decided(Decision::Allowed {
+                            always: false,
+                            edited: false,
+                        })
+                    };
+                    out.push(Update::Resolve { key, state });
+                }
                 out.push(Update::Tool {
                     key: id.to_string(),
                     patch: ToolPatch {
@@ -189,7 +208,13 @@ impl Mapper {
                 if tools::starts_subagent(&name)
                     && let Some(update) = self.subagent_result(id, failed, structured, now)
                 {
+                    let ended = matches!(&update, Update::Subagent(patch) if patch.ended.is_some());
                     out.push(update);
+                    if ended {
+                        out.push(Update::WithdrawPreviews {
+                            lane: Some(Lane::Subagent(id.to_string())),
+                        });
+                    }
                 }
             }
         }

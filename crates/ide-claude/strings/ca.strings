@@ -1,5 +1,6 @@
 /* Catalan interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code ha rebutjat el retrocés: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ha demanat un permís que no s’ha pogut llegir, així que s’ha denegat: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code no ha respost a temps.";
 "Claude Code ist beendet." = "Claude Code s’ha aturat.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code no s’ha iniciat: {}";

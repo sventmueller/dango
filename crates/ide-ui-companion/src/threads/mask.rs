@@ -131,6 +131,8 @@ mod tests {
                     }],
                     multi: false,
                 }],
+                token: "t".into(),
+                declinable: true,
             }],
             tasks: vec![Task {
                 id: "t".into(),

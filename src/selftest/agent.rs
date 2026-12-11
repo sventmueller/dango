@@ -725,7 +725,7 @@ fn requests(root: PathBuf, first: AgentKey) {
         if let Some(controller) = controller_of(&root) {
             picture(&controller, "agent-requests");
         }
-        super::agent_plan::run(root, key, first, context);
+        super::agent_compact::run(root, key, first);
     });
 }
 

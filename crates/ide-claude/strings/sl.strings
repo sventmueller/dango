@@ -1,5 +1,6 @@
 /* Slovenian interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code je zavrnil previjanje nazaj: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code je zaprosil za dovoljenje, ki ga ni bilo mogoče prebrati, zato je bilo zavrnjeno: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code ni pravočasno odgovoril.";
 "Claude Code ist beendet." = "Claude Code se je končal.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code se ni zagnal: {}";

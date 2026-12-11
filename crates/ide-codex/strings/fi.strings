@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex vaatii kirjautumisen. Kirjaudu päätteessä komennolla ”codex login”.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Tämä Codex-versio on vanhempi kuin {}.";
+"Frage" = "Kysymys";
 "Im Projekt arbeiten" = "Työskentely projektissa";
+"Ja" = "Kyllä";
 "Modell" = "Malli";
+"Nein" = "Ei";
 "Nur lesen" = "Vain luku";
 "Planen" = "Suunnittele";
 "Standard" = "Oletus";

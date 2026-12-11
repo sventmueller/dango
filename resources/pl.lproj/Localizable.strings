@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Zatrzymano przyciskiem Zatrzymaj";
 "Gestoppt mit Esc" = "Zatrzymano klawiszem Esc";
 "Unterhaltung bis hierher zurückspulen" = "Przewiń rozmowę do tego miejsca";
-"Verdichte …" = "Kompaktowanie…";
+"Verdichtet den Kontext …" = "Kompaktowanie kontekstu…";
 "Verdichtet · {} ({})" = "Skompaktowano · {} ({})";
 "Verdichtet · {} Tokens frei" = "Skompaktowano · zwolnione tokeny: {}";
 "Verlauf der Sitzung" = "Oś czasu sesji";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Zaktualizowano {} godz. temu";
 "Zum Aktualisieren nach unten ziehen" = "Przeciągnij w dół, aby odświeżyć";
 "Weitere Anfragen warten auf dich: {}" = "Czekają na Ciebie kolejne prośby: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code poprosił o uprawnienie, którego nie dało się odczytać, więc zostało odrzucone: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Zaktualizuj aplikację na iPhonie, aby odpowiadać na prośby.";
+"Die Antwort passt nicht zur Anfrage." = "Odpowiedź nie pasuje do prośby.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agent nie może odrzucić prośby bez zatrzymania się.";
+"Der Agent hat die Antwort nicht angenommen." = "Agent nie przyjął odpowiedzi.";
+"Immer ablehnen" = "Nigdy nie pozwalaj";

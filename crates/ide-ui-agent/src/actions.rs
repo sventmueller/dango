@@ -187,6 +187,19 @@ impl AgentTab {
             .filter(|(_, m)| m.waiting_key().is_none())
             .map(|(n, m)| (n, m.text.clone()))
             .collect();
+        // Derived from the session's activity rather than kept as an entry, so no missed end leaves it standing (E286).
+        let compacting = self.state.borrow().compacting();
+        if compacting {
+            let spinner = ui::spinner(self.mtm);
+            let label = ui::label(
+                self.mtm,
+                t("Verdichtet den Kontext …"),
+                &style::chat_small(),
+                &objc2_app_kit::NSColor::secondaryLabelColor(),
+            );
+            let spacer = ui::spacer(self.mtm);
+            ui::add_full_width(&self.queue_view, &ui::row(self.mtm, 6.0, &[&spinner, &label, &spacer]));
+        }
         for (n, text) in &queue {
             let mtm = self.mtm;
             let icon = ui::icon(
@@ -215,7 +228,7 @@ impl AgentTab {
             let row = ui::row(mtm, 6.0, &[&icon, &label, &spacer, &remove]);
             ui::add_full_width(&self.queue_view, &row);
         }
-        self.queue_view.setHidden(queue.is_empty());
+        self.queue_view.setHidden(queue.is_empty() && !compacting);
     }
 
     /// Drops the message at `index` from the messages waiting for the running turn to end.

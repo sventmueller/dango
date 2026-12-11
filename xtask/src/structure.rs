@@ -16,7 +16,7 @@ pub(crate) const MAX_LINES: usize = 1000;
 const SOFT_MAX_LINES: usize = 800;
 
 /// How many Rust files have more than `SOFT_MAX_LINES`, a ratchet held exactly like `MODEL_PUB_FIELDS`.
-const LONG_FILES: usize = 60;
+const LONG_FILES: usize = 59;
 
 /// The public fields the models hold, a ratchet held exactly: a state whose fields anyone may set keeps its rules only
 /// as long as every caller follows them, so models hand out methods for their changes instead.

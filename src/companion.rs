@@ -113,5 +113,6 @@ fn order(row: &Row, workspace: &str) -> Option<Session> {
         detail: ide_leitstand::model::words::status(row.station(), row.condition(), row.held()),
         status,
         agent: row.agent().map(str::to_owned),
+        finished: 0,
     })
 }

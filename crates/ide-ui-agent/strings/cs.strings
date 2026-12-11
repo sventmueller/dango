@@ -479,7 +479,7 @@
 "Verbindung" = "Připojení";
 "Verbrauch" = "Spotřeba";
 "Verbunden" = "Připojeno";
-"Verdichte …" = "Zestručňování…";
+"Verdichtet den Kontext …" = "Zestručňování kontextu…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Zestručnění se nezdařilo, vlákno pokračuje nezestručněné: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Automaticky se zestruční od {} tokenů";
 "Verdichtet · {} ({})" = "Zestručněno · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Zde se zobrazují relace agentů v této složce.";
 "Gestoppt vom iPhone" = "Zastaveno z iPhonu";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od té doby jste ručně změnili {} souborů. Obnovte na Macu, abyste je zachovali nebo přepsali.";
+"Immer ablehnen" = "Vždy zamítnout";

@@ -56,3 +56,8 @@
 "{} erlaubt" = "Povolené: {}";
 "Überarbeiten lassen" = "Požiadať o zmeny";
 "Weitere Anfragen warten auf dich: {}" = "Čakajú na vás ďalšie žiadosti: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Aktualizujte aplikáciu v iPhone, aby ste mohli odpovedať na žiadosti.";
+"Die Antwort passt nicht zur Anfrage." = "Odpoveď nezodpovedá žiadosti.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agent nemôže žiadosť zamietnuť bez toho, aby sa zastavil.";
+"Der Agent hat die Antwort nicht angenommen." = "Agent odpoveď neprijal.";
+"Immer ablehnen" = "Vždy zamietnuť";

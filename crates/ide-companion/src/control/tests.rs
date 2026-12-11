@@ -43,6 +43,7 @@ fn a_typed_answer_reads_on_an_older_mac_and_an_older_answer_reads_here() {
         choice: TEXT_CHOICE.into(),
         text: Some("use Postgres".into()),
         answers: Vec::new(),
+        token: "17".into(),
     };
     let Some(Older::Answer { session, entry, choice }) = from_json(&to_json(&typed)) else {
         panic!("an older Mac reads it");
@@ -57,6 +58,7 @@ fn a_typed_answer_reads_on_an_older_mac_and_an_older_answer_reads_here() {
             choice: "q0.1".into(),
             text: None,
             answers: Vec::new(),
+            token: String::new(),
         })
     );
     assert_eq!(to_json(&from_json::<Action>(older).expect("reads")), older);
@@ -184,4 +186,29 @@ fn a_long_thread_keeps_its_newest_lines() {
     assert_eq!(view.lines.last().map(|l| l.id), Some(99));
     assert!(view.lines.len() < 100);
     assert_eq!(thread_record("a-1"), "thread-a-1");
+}
+
+#[test]
+fn a_new_request_under_an_old_entry_id_has_another_token_and_notice() {
+    let token = request_token("t1", 7, "r1", 1_000);
+    assert_eq!(token, request_token("t1", 7, "r1", 1_000));
+    for other in [
+        request_token("t2", 7, "r1", 1_000),
+        request_token("t1", 8, "r1", 1_000),
+        request_token("t1", 7, "r2", 1_000),
+        request_token("t1", 7, "r1", 1_001),
+    ] {
+        assert_ne!(token, other);
+    }
+    let record = wait_record("abcd1234-7-3", &token);
+    assert_eq!(Notice::of_record(&record), Some(Notice::Waits("abcd1234-7-3".into())));
+}
+
+#[test]
+fn an_answer_of_an_older_iphone_carries_no_token() {
+    let old = r#"{"Answer":{"session":"s","entry":3,"choice":"allow"}}"#;
+    let Action::Answer { token, .. } = from_json::<Action>(old).unwrap() else {
+        panic!("an answer")
+    };
+    assert!(token.is_empty());
 }

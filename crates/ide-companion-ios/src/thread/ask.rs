@@ -42,6 +42,10 @@ pub(crate) struct Ivars {
     rows: RefCell<Vec<Vec<OptionRow>>>,
     fields: RefCell<Vec<Retained<UITextField>>>,
     send: OnceCell<Retained<UIButton>>,
+    /// The buttons that decline the question, which a question the agent cannot decline lacks.
+    declines: RefCell<Vec<Retained<UIButton>>>,
+    /// The answer is on its way to the Mac, which leaves the panel as it is until the receipt.
+    sending: Cell<bool>,
     /// The demo's `-ask` has filled it.
     filled: Cell<bool>,
     decide: Box<dyn Fn(Decided)>,
@@ -72,6 +76,8 @@ pub(super) fn embed(
         rows: RefCell::new(Vec::new()),
         fields: RefCell::new(Vec::new()),
         send: OnceCell::new(),
+        declines: RefCell::new(Vec::new()),
+        sending: Cell::new(false),
         filled: Cell::new(false),
         decide: Box::new(decide),
     });
@@ -100,6 +106,13 @@ impl AskController {
         self.ivars().request.entry
     }
 
+    /// Shows the answer as on its way to the Mac while `sending`, with every button off, or takes input again.
+    pub(super) fn set_sending(&self, sending: bool) {
+        if self.ivars().sending.replace(sending) != sending {
+            self.refresh();
+        }
+    }
+
     /// Takes the panel off its parent.
     pub(super) fn remove(&self) {
         self.willMoveToParentViewController(None);
@@ -119,6 +132,8 @@ impl AskController {
         let close = UIButton::buttonWithType(UIButtonType::Close, mtm);
         close.addAction_forControlEvents(&self.action(Self::cancel), UIControlEvents::PrimaryActionTriggered);
         close.setAccessibilityLabel(Some(&ns(t("Abbrechen"))), mtm);
+        close.setHidden(!self.ivars().request.declinable);
+        self.ivars().declines.borrow_mut().push(close.clone());
         hug(&close);
         let content = stack(
             mtm,
@@ -353,6 +368,8 @@ impl AskController {
         })
         .collect();
         let _ = self.ivars().send.set(buttons[1].clone());
+        buttons[0].setHidden(!self.ivars().request.declinable);
+        self.ivars().declines.borrow_mut().push(buttons[0].clone());
         let row = stack(
             mtm,
             &[&buttons[0], &buttons[1]],
@@ -425,11 +442,16 @@ impl AskController {
         self.refresh();
     }
 
-    /// Shows which options are picked, and allows sending once every question has an answer.
+    /// Shows which options are picked, and allows sending once every question has an answer and none is on its way.
     fn refresh(&self) {
         let picks = self.ivars().picks.borrow();
+        let sending = self.ivars().sending.get();
+        for field in self.ivars().fields.borrow().iter() {
+            field.setEnabled(!sending);
+        }
         for (n, rows) in self.ivars().rows.borrow().iter().enumerate() {
             for (o, (row, check)) in rows.iter().enumerate() {
+                row.setEnabled(!sending);
                 let picked = picks.picked(n, o);
                 check.setAlpha(if picked { 1.0 } else { 0.0 });
                 // SAFETY: the traits are constants UIKit exports.
@@ -445,17 +467,30 @@ impl AskController {
             }
         }
         if let Some(send) = self.ivars().send.get() {
-            send.setEnabled(picks.answers(self.questions()).is_some());
+            send.setEnabled(!sending && picks.answers(self.questions()).is_some());
+            if let Some(config) = send.configuration() {
+                config.setShowsActivityIndicator(sending);
+                send.setConfiguration(Some(&config));
+            }
+        }
+        for decline in self.ivars().declines.borrow().iter() {
+            decline.setEnabled(!sending);
         }
     }
 
     fn submit(&self) {
+        if self.ivars().sending.get() {
+            return;
+        }
         let answers = self.ivars().picks.borrow().answers(self.questions());
         let Some(answers) = answers else { return };
         (self.ivars().decide)(Decided::Answers(answers));
     }
 
     fn cancel(&self) {
+        if self.ivars().sending.get() || !self.ivars().request.declinable {
+            return;
+        }
         (self.ivars().decide)(Decided::Cancel);
     }
 }

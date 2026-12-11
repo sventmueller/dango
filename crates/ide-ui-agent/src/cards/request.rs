@@ -41,6 +41,8 @@ pub const ALLOW_ALWAYS: u8 = 2;
 )]
 /// The tag of refusing.
 pub const DENY: u8 = 3;
+/// The tag of refusing and keeping a rule that refuses such calls from then on (E284); never the default.
+pub(crate) const DENY_ALWAYS: u8 = 4;
 
 /// How much of a rule the button that stores it shows; its tooltip shows all of it.
 const RULE_LENGTH: usize = 48;
@@ -344,13 +346,16 @@ fn permission_buttons(ctx: &Ctx<'_>, id: EntryId, request: &PermissionRequest) -
         }
         buttons.push(ui::view(&always));
     }
-    buttons.push(ui::view(&ui::button(
-        mtm,
-        t("Ablehnen"),
-        ctx.target,
-        sel!(ideAgentPermission:),
-        pack(id, DENY),
-    )));
+    // Refusing without the agent's own option would stop its turn (E284).
+    for (option, title, what) in [
+        (PermissionOption::Deny, t("Ablehnen"), DENY),
+        (PermissionOption::DenyAlways, t("Immer ablehnen"), DENY_ALWAYS),
+    ] {
+        if request.options.contains(&option) {
+            let button = ui::button(mtm, title, ctx.target, sel!(ideAgentPermission:), pack(id, what));
+            buttons.push(ui::view(&button));
+        }
+    }
     buttons.push(ui::spacer(mtm));
     let refs: Vec<&NSView> = buttons.iter().map(|v| &**v).collect();
     ui::view(&ui::row(mtm, 8.0, &refs))
@@ -443,6 +448,22 @@ pub(crate) fn question(ctx: &Ctx<'_>, id: EntryId, question: &Question) -> Retai
         let index = u8::try_from(n).unwrap_or(0);
         parts.extend(question_item(ctx, id, index, item, waiting));
     }
+    // Declining a question goes on with the turn for every agent (E284), so a question that waits has the cross.
+    if waiting && let Some(first) = parts.first().cloned() {
+        let close = ui::symbol_button(
+            ctx.mtm,
+            "xmark",
+            t("Ablehnen"),
+            style::chat(11.0),
+            ctx.target,
+            sel!(ideAgentDecline:),
+            pack(id, 0),
+        );
+        let spacer = ui::spacer(ctx.mtm);
+        let top = ui::row(ctx.mtm, 6.0, &[&first, &spacer, &close]);
+        top.setAlignment(objc2_app_kit::NSLayoutAttribute::Top);
+        parts[0] = ui::view(&top);
+    }
     let refs: Vec<&NSView> = parts.iter().map(|v| &**v).collect();
     let column = ui::column(mtm, 7.0, &refs);
     ui::view(&ui::framed(
@@ -467,12 +488,14 @@ fn question_item(ctx: &Ctx<'_>, id: EntryId, index: u8, item: &QuestionItem, wai
             &NSColor::secondaryLabelColor(),
         )));
     }
+    // The first line of a waiting question leaves room for its cross.
+    let beside_close = index == 0 && waiting && item.header.is_none();
     parts.push(ui::view(&ui::wrapping(
         mtm,
         &item.question,
         &style::bold(style::chat(style::BODY)),
         &NSColor::labelColor(),
-        inner,
+        if beside_close { inner - 24.0 } else { inner },
     )));
     let chosen = ctx.inputs.borrow().chosen.get(&(id.get(), index)).cloned();
     let mut options: Vec<Retained<NSView>> = Vec::new();

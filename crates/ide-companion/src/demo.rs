@@ -75,6 +75,7 @@ fn session(workspace: &str, n: usize, kind: Kind, (title, detail): (&str, &str),
         detail: detail.into(),
         status,
         agent,
+        finished: 0,
     }
 }
 
@@ -157,6 +158,8 @@ fn requests(session: &str) -> Vec<Request> {
         choices: Vec::new(),
         takes_text: true,
         questions,
+        token: format!("{session}-8"),
+        declinable: true,
     };
     match session {
         "app-3" => vec![Request {
@@ -173,6 +176,8 @@ fn requests(session: &str) -> Vec<Request> {
                 choice("deny", "Deny", false),
             ],
             takes_text: false,
+            token: format!("{session}-8"),
+            declinable: true,
             questions: Vec::new(),
         }],
         "site-3" => vec![question(
@@ -284,6 +289,7 @@ impl Demo {
             status: found.status,
             lines,
             requests,
+            compacting: false,
             tasks: vec![
                 Task {
                     id: "b1".into(),

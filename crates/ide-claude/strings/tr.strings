@@ -1,5 +1,6 @@
 /* Turkish interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code geri sarmayı reddetti: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code okunamayan bir izin istedi, bu yüzden reddedildi: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code zamanında yanıt vermedi.";
 "Claude Code ist beendet." = "Claude Code sonlandı.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code başlamadı: {}";

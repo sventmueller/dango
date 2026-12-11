@@ -30,6 +30,8 @@ pub enum SessionError {
     UnknownRequest(String),
     /// The session has no setting or mode with this id.
     UnknownOption(String),
+    /// The answer to the form field with this key does not fit its type, or the required field has none.
+    InvalidAnswer(String),
     /// A turn is being started; a message can follow once it runs.
     Busy,
     /// Too many requests or writes are waiting for the server.
@@ -57,6 +59,7 @@ impl std::fmt::Display for SessionError {
             SessionError::Malformed(why) => write!(f, "codex answered unexpectedly: {why}"),
             SessionError::UnknownRequest(id) => write!(f, "no request {id} waits for this answer"),
             SessionError::UnknownOption(id) => write!(f, "codex has no setting {id}"),
+            SessionError::InvalidAnswer(field) => write!(f, "the answer for {field} does not fit the form"),
             SessionError::Busy => f.write_str("a turn is starting"),
             SessionError::Congested => f.write_str("the Codex request queue is full"),
             SessionError::Timeout => f.write_str("codex did not answer in time"),

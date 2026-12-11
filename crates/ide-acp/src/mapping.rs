@@ -206,8 +206,9 @@ fn todos(plan: &acp::Plan) -> Vec<Todo> {
         .collect()
 }
 
-/// The thread model's options for the agent's: allowing once or always, refusing; the agent's own names are kept
-/// in the order given, which `option_index` maps back.
+/// The thread model's options for the agent's: allowing once or always, refusing once or from now on; the agent's
+/// own names are kept in the order given, which `option_index` maps back. A kind this build does not know counts as
+/// refusing from now on, so that declining never picks it.
 pub(crate) fn permission_options(options: &[acp::PermissionOption]) -> Vec<PermissionOption> {
     options
         .iter()
@@ -219,7 +220,8 @@ pub(crate) fn permission_options(options: &[acp::PermissionOption]) -> Vec<Permi
                 rule: o.name.clone(),
                 scope: RuleScope::Other(String::new()),
             },
-            _ => PermissionOption::Deny,
+            acp::PermissionOptionKind::RejectOnce => PermissionOption::Deny,
+            _ => PermissionOption::DenyAlways,
         })
         .collect()
 }
@@ -252,6 +254,12 @@ impl Mapper {
             generation: GENERATION.fetch_add(1, Ordering::Relaxed) + 1,
             ..Mapper::default()
         }
+    }
+
+    /// The app's id for the session's `n`th permission request, which no request of an earlier session that filled
+    /// the thread had, so that a new request never takes an old one's entry.
+    pub(crate) fn request_id(&self, n: u64) -> String {
+        format!("p{}-{n}", self.generation)
     }
 
     fn key(&mut self, prefix: &str) -> String {
