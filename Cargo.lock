@@ -1442,7 +1442,7 @@ dependencies = [
 
 [[package]]
 name = "ide-agent"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "base64 0.23.1",
  "globset",
@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "ide-app"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1562,7 +1562,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ci"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "base64 0.23.1",
  "ide-core",
@@ -1631,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "ide-companion-ios"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -1672,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "ide-dap"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-dap",
@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "ide-docker"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "ide-factory"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "globset",
  "ide-product",
@@ -1747,7 +1747,7 @@ dependencies = [
 
 [[package]]
 name = "ide-leitstand"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "dispatch2",
  "globset",
@@ -1777,7 +1777,7 @@ dependencies = [
 
 [[package]]
 name = "ide-lsp"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "flate2",
  "ide-core",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "ide-predict"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-lsp",
@@ -1868,7 +1868,7 @@ dependencies = [
 
 [[package]]
 name = "ide-product"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-workspace-hack",
 ]
@@ -1916,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "ide-rpc"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-process",
@@ -1926,7 +1926,7 @@ dependencies = [
 
 [[package]]
 name = "ide-secrets"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "ide-syntax"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-document",
  "ide-workspace-hack",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "ide-test"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-workspace-hack",
@@ -2101,7 +2101,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-ci"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-agent",
  "ide-ci",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-containers"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "ide-core",
  "ide-docker",
@@ -2181,7 +2181,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-debug"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "ide-core",
@@ -2256,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-export"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "ide-core",
@@ -2278,7 +2278,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-factory"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "ide-core",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-lsp"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2416,7 +2416,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-settings"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "dispatch2",
  "ide-acp",
@@ -2491,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "ide-ui-tests"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "dispatch2",
  "ide-core",
@@ -6042,7 +6042,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "1.0.30"
+version = "1.0.31"
 dependencies = [
  "block2",
  "dispatch2",
