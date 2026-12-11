@@ -441,7 +441,7 @@ impl AgentsSettings {
         views.extend(accounts::views(self));
         views.extend(self.ivars().rules.views());
         let content = form::stack(mtm, &views);
-        content.setCustomSpacing_afterView(ide_ui_common::style::space::XL, &groups[0]);
+        crate::scale::set_room_after(&content, ide_ui_common::style::space::XL, &groups[0]);
         form::page(mtm, &content)
     }
 
@@ -682,7 +682,7 @@ fn show_register(state: &State, target: &AgentsSettings) {
         .get_or_insert_with(|| {
             let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
                 NSPanel::alloc(mtm),
-                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(520.0, 560.0)),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(REGISTER_WIDTH, 560.0)),
                 NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Resizable,
                 NSBackingStoreType::Buffered,
                 false,
@@ -716,9 +716,18 @@ fn show_register(state: &State, target: &AgentsSettings) {
         .widthAnchor()
         .constraintEqualToAnchor(&scroll.contentView().widthAnchor())
         .setActive(true);
+    crate::scale::follow(&document);
+    let width = ide_ui_common::ui_size::scaled(REGISTER_WIDTH);
+    let size = panel.contentRectForFrameRect(panel.frame()).size;
+    if size.width < width {
+        panel.setContentSize(NSSize::new(width, size.height));
+    }
     panel.setContentView(Some(&scroll));
     panel.makeKeyAndOrderFront(None);
 }
+
+/// The registry window's width when it opens, at the default interface size.
+const REGISTER_WIDTH: f64 = 520.0;
 
 /// Redraws the registry window, if it is open, after an installation or a new fetch.
 fn refresh_register(state: &State) {

@@ -10,8 +10,8 @@ use objc2_app_kit::{
     NSAccessibility, NSControlTextEditingDelegate, NSFont, NSFontAttributeName, NSImageScaling, NSImageView,
     NSScrollView, NSSplitViewController, NSSplitViewItem, NSStringDrawing, NSTabViewController,
     NSTabViewControllerTabStyle, NSTabViewItem, NSTableCellView, NSTableColumn, NSTableView, NSTableViewDataSource,
-    NSTableViewDelegate, NSTableViewRowSizeStyle, NSTableViewStyle, NSView, NSViewController,
-    NSViewControllerTransitionOptions, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility,
+    NSTableViewDelegate, NSTableViewStyle, NSView, NSViewController, NSViewControllerTransitionOptions, NSWindow,
+    NSWindowStyleMask, NSWindowTitleVisibility,
 };
 use objc2_foundation::{
     NSDictionary, NSEdgeInsets, NSIndexSet, NSNotification, NSObjectProtocol, NSPoint, NSSize, NSString,
@@ -21,13 +21,20 @@ use splat_i18n::t;
 use crate::form::{MARGIN, WIDTH};
 use crate::general::{self, SettingsController};
 use crate::{State, predict};
-use ide_ui_common::util::{activate, fixed_size, guarded, label, ns};
+use ide_ui_common::ui_size::{self, Aspect};
+use ide_ui_common::util::{Observation, activate, fixed_size, guarded, label, ns};
 
-/// The settings window, its controller and its sidebar, built with every page.
+/// The settings window, its controller and its sidebar, built with every page, and the watches that keep what the pages
+/// build later at the interface size.
 pub(crate) fn build(
     state: &Rc<State>,
     mtm: MainThreadMarker,
-) -> (Retained<NSWindow>, Retained<SettingsController>, Retained<Sidebar>) {
+) -> (
+    Retained<NSWindow>,
+    Retained<SettingsController>,
+    Retained<Sidebar>,
+    Vec<Observation>,
+) {
     let controller = SettingsController::new(state, mtm);
     let ivars = controller.ivars();
     let mut pages = vec![
@@ -46,6 +53,10 @@ pub(crate) fn build(
     #[cfg(feature = "dictation")]
     pages.push(Page::of(ivars.dictation.view(), t("Diktat"), "mic"));
     pages.push(Page::of(predict::view(state, mtm), t("Vorhersage"), "text.cursor"));
+    for page in &pages {
+        crate::scale::follow(&page.view);
+    }
+    let watches = pages.iter().map(|page| crate::scale::watch(&page.view)).collect();
     let tabs = NSTabViewController::new(mtm);
     tabs.setTabStyle(NSTabViewControllerTabStyle::Unspecified);
     tabs.setTransitionOptions(NSViewControllerTransitionOptions::None);
@@ -56,14 +67,20 @@ pub(crate) fn build(
     let split = NSSplitViewController::new(mtm);
     let list = NSViewController::new(mtm);
     list.setView(&sidebar.list_view(&pages));
-    let width = sidebar_width(&pages);
+    let titles: Rc<[&'static str]> = pages.iter().map(|page| page.title).collect();
     let side = NSSplitViewItem::sidebarWithViewController(&list);
     side.setCanCollapse(false);
-    side.setMinimumThickness(width);
-    side.setMaximumThickness(width);
+    let widths = Rc::clone(&titles);
+    ui_size::keep(&*side, Aspect::Length, move |side| {
+        let width = sidebar_width(&widths);
+        side.setMinimumThickness(width);
+        side.setMaximumThickness(width);
+    });
     split.addSplitViewItem(&side);
     let content = NSSplitViewItem::splitViewItemWithViewController(&tabs);
-    content.setMinimumThickness(PAGE_WIDTH);
+    ui_size::keep(&*content, Aspect::Length, |content| {
+        content.setMinimumThickness(ui_size::scaled(PAGE_WIDTH))
+    });
     split.addSplitViewItem(&content);
     let window = NSWindow::windowWithContentViewController(&split);
     window.setStyleMask(
@@ -74,13 +91,34 @@ pub(crate) fn build(
     );
     window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
     window.setTitlebarAppearsTransparent(true);
-    window.setContentMinSize(NSSize::new(width + PAGE_WIDTH, MIN_HEIGHT));
-    window.setContentSize(NSSize::new(width + PAGE_WIDTH, HEIGHT));
+    window.setContentSize(NSSize::new(natural_width(&titles), HEIGHT));
+    follow_width(&window, titles);
     // SAFETY: Switching it off keeps AppKit from releasing the window behind Rust's back; the state owns it.
     unsafe { window.setReleasedWhenClosed(false) };
     sidebar.select(0);
+    ui_size::keep(&*sidebar, Aspect::Layout, |sidebar| sidebar.align());
     window.center();
-    (window, controller, sidebar)
+    (window, controller, sidebar, watches)
+}
+
+/// The window's width with the sidebar showing `titles` whole and a page beside it, at the interface size.
+fn natural_width(titles: &[&str]) -> f64 {
+    sidebar_width(titles) + ui_size::scaled(PAGE_WIDTH)
+}
+
+/// Keeps `window` no narrower than its sidebar and a page at the interface size, and as wide as they are while the user
+/// did not widen it.
+fn follow_width(window: &NSWindow, titles: Rc<[&'static str]>) {
+    let shown = std::cell::Cell::new(natural_width(&titles));
+    ui_size::keep(window, Aspect::Layout, move |window| {
+        let width = natural_width(&titles);
+        window.setContentMinSize(NSSize::new(width, MIN_HEIGHT));
+        let size = window.contentRectForFrameRect(window.frame()).size;
+        if size.width < width || (size.width - shown.get()).abs() < 1.0 {
+            window.setContentSize(NSSize::new(width, size.height));
+        }
+        shown.set(width);
+    });
 }
 
 /// The width of a page with its margins and the room of a scroller beside it.
@@ -110,21 +148,21 @@ impl Page {
     }
 }
 
-/// The sidebar's width at which every page's title shows whole.
-fn sidebar_width(pages: &[Page]) -> f64 {
-    let font = NSFont::systemFontOfSize(NSFont::systemFontSize());
+/// The sidebar's width at which every page's title shows whole, at the interface size.
+fn sidebar_width(titles: &[&str]) -> f64 {
+    let font = ui_size::system(NSFont::systemFontSize());
     let attributes = NSDictionary::<NSString, AnyObject>::from_retained_objects(
         &[ide_ui_common::constant!(NSFontAttributeName)],
         &[font.into()],
     );
-    let widest = pages
+    let widest = titles
         .iter()
         // SAFETY: The attributes hold a font, as the method expects.
-        .map(|page| unsafe { ns(page.title).sizeWithAttributes(Some(&attributes)) }.width)
+        .map(|title| unsafe { ns(title).sizeWithAttributes(Some(&attributes)) }.width)
         .fold(0.0, f64::max);
-    (widest + ICON + ICON_GAP + 2.0 * ROW_PADDING + SIDEBAR_MARGIN)
+    (widest + ui_size::scaled(ICON + ICON_GAP + 2.0 * ROW_PADDING + SIDEBAR_MARGIN))
         .ceil()
-        .max(SIDEBAR_MIN)
+        .max(ui_size::scaled(SIDEBAR_MIN))
 }
 
 /// Adds `page` as a tab, in a scroll view that shows it from its top.
@@ -228,8 +266,7 @@ impl Sidebar {
         let mtm = self.mtm();
         let table = NSTableView::new(mtm);
         table.setStyle(NSTableViewStyle::SourceList);
-        table.setRowSizeStyle(NSTableViewRowSizeStyle::Custom);
-        table.setRowHeight(SIDEBAR_ROW);
+        ui_size::follow_rows(&table, SIDEBAR_ROW);
         table.setHeaderView(None);
         table.addTableColumn(&NSTableColumn::initWithIdentifier(
             NSTableColumn::alloc(mtm),
@@ -295,8 +332,8 @@ impl Sidebar {
             rect.origin.y + rect.size.height
         };
         let clip = page.contentView();
-        let room_above_page = clip.contentInsets().top + crate::form::TOP;
-        let font = NSFont::boldSystemFontOfSize(NSFont::systemFontSize());
+        let room_above_page = clip.contentInsets().top + ui_size::scaled(crate::form::TOP);
+        let font = NSFont::boldSystemFontOfSize(ui_size::scaled(NSFont::systemFontSize()));
         let first_row = table.rectOfRow(0).origin.y;
         let inset = room_above_page + font.ascender() - font.capHeight() - first_row + top(scroll) - top(&page);
         scroll.setContentInsets(NSEdgeInsets {
@@ -310,6 +347,16 @@ impl Sidebar {
         scroll.reflectScrolledClipView(&list);
     }
 
+    /// Keeps at the interface size what the pages built since they were last followed.
+    pub(crate) fn follow_pages(&self) {
+        let mtm = self.mtm();
+        for item in self.ivars().tabs.tabViewItems().iter() {
+            if let Some(page) = item.viewController(mtm) {
+                crate::scale::follow(&page.view());
+            }
+        }
+    }
+
     /// Shows the page the sidebar marks, and its name as the window's title.
     fn follow(&self) {
         let Some(table) = self.ivars().table.get() else { return };
@@ -320,6 +367,7 @@ impl Sidebar {
         let tabs = &self.ivars().tabs;
         if tabs.selectedTabViewItemIndex() != row {
             tabs.setSelectedTabViewItemIndex(row);
+            self.follow_pages();
         }
         if let Some(window) = table.window() {
             window.setTitle(&ns(title));
@@ -353,15 +401,18 @@ fn sidebar_cell(mtm: MainThreadMarker, title: &str, image: &str) -> Retained<NSV
             .constraintLessThanOrEqualToAnchor(&cell.trailingAnchor()),
         text.centerYAnchor().constraintEqualToAnchor(&cell.centerYAnchor()),
     ]);
-    cell.into_super()
+    let cell = cell.into_super();
+    crate::scale::follow(&cell);
+    cell
 }
 
 /// The point size of every sidebar symbol, the app's own among them, so none is scaled to the column.
 const SYMBOL: f64 = 15.0;
 
-/// The image `name` of a sidebar row at the size of the others.
+/// The image `name` of a sidebar row at the size of the others, at the interface size; the rows are built anew at a
+/// change.
 fn sidebar_image(name: &str, description: &str) -> Option<Retained<objc2_app_kit::NSImage>> {
-    ide_ui_common::util::symbol_at(name, description, SYMBOL)
+    ide_ui_common::util::symbol_at(name, description, ui_size::scaled(SYMBOL))
 }
 
 #[cfg(feature = "selftest")]

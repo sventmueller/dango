@@ -87,7 +87,7 @@ fn scope_width(mtm: MainThreadMarker) -> f64 {
     [Scope::Local, Scope::Project]
         .into_iter()
         .map(|scope| {
-            form::cell(mtm, &ide_ui_agent::scope_name(&scope.into()))
+            form::plain_cell(mtm, &ide_ui_agent::scope_name(&scope.into()))
                 .fittingSize()
                 .width
         })

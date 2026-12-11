@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "A platform.openai.com-ról származó kulcs ennek a Macnek a kulcskarikájában marad, a Codex pedig egy másolatot kap belőle ennek a fióknak a mappájában.";
 "Schriftgrößen" = "Betűméretek";
 "Editor und Terminal" = "Szerkesztő és terminál";
-"Seitenleiste und Tabs" = "Oldalsáv és lapok";
+"Oberfläche" = "Felület";
 "AI-Tab" = "AI-lap";
 "Nicht gesendet" = "Nincs elküldve";
 "Mac antwortet nicht" = "A Mac nem válaszol";

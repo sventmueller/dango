@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com’daki anahtar bu Mac’in Anahtar Zinciri’nde kalır ve Codex bu hesabın klasöründe bir kopyasını alır.";
 "Schriftgrößen" = "Font Boyutları";
 "Editor und Terminal" = "Düzenleyici ve terminal";
-"Seitenleiste und Tabs" = "Kenar çubuğu ve sekmeler";
+"Oberfläche" = "Arayüz";
 "AI-Tab" = "AI sekmesi";
 "Nicht gesendet" = "Gönderilmedi";
 "Mac antwortet nicht" = "Mac yanıt vermiyor";

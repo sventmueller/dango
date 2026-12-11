@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.comin avain pysyy tämän Macin avainnipussa, ja Codex saa siitä kopion tämän tilin kansioon.";
 "Schriftgrößen" = "Fonttikoot";
 "Editor und Terminal" = "Editori ja pääte";
-"Seitenleiste und Tabs" = "Sivupalkki ja välilehdet";
+"Oberfläche" = "Käyttöliittymä";
 "AI-Tab" = "AI-välilehti";
 "Nicht gesendet" = "Ei lähetetty";
 "Mac antwortet nicht" = "Mac ei vastaa";

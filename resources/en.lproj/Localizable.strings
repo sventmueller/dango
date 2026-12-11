@@ -2929,7 +2929,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "The key from platform.openai.com stays in this Mac's keychain, and Codex gets a copy in this account's folder.";
 "Schriftgrößen" = "Font Sizes";
 "Editor und Terminal" = "Editor and terminal";
-"Seitenleiste und Tabs" = "Sidebar and tabs";
+"Oberfläche" = "Interface";
 "AI-Tab" = "AI tab";
 "Nicht gesendet" = "Not Sent";
 "Mac antwortet nicht" = "Mac not responding";

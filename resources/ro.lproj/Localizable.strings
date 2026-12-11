@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Cheia de pe platform.openai.com rămâne în portcheiul acestui Mac, iar Codex primește o copie în dosarul acestui cont.";
 "Schriftgrößen" = "Dimensiuni font";
 "Editor und Terminal" = "Editor și terminal";
-"Seitenleiste und Tabs" = "Bara laterală și file";
+"Oberfläche" = "Interfață";
 "AI-Tab" = "Fila IA";
 "Nicht gesendet" = "Netrimis";
 "Mac antwortet nicht" = "Mac-ul nu răspunde";

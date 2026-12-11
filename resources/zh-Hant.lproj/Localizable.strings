@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "來自 platform.openai.com 的金鑰會保留在這台 Mac 的鑰匙圈中，Codex 會在此帳號的檔案夾中取得一份副本。";
 "Schriftgrößen" = "字體大小";
 "Editor und Terminal" = "編輯器與終端機";
-"Seitenleiste und Tabs" = "側邊欄與標籤頁";
+"Oberfläche" = "介面";
 "AI-Tab" = "AI 標籤頁";
 "Nicht gesendet" = "未傳送";
 "Mac antwortet nicht" = "Mac 沒有回應";

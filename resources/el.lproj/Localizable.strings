@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Το κλειδί από το platform.openai.com παραμένει στην κλειδοθήκη αυτού του Mac, και το Codex λαμβάνει ένα αντίγραφο στον φάκελο αυτού του λογαριασμού.";
 "Schriftgrößen" = "Μεγέθη γραμματοσειράς";
 "Editor und Terminal" = "Επεξεργαστής και τερματικό";
-"Seitenleiste und Tabs" = "Πλαϊνή στήλη και καρτέλες";
+"Oberfläche" = "Διεπαφή";
 "AI-Tab" = "Καρτέλα AI";
 "Nicht gesendet" = "Δεν στάλθηκε";
 "Mac antwortet nicht" = "Το Mac δεν αποκρίνεται";

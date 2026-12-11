@@ -15,7 +15,7 @@ use objc2_foundation::NSLocale;
 
 use ide_ui_common::util::{activate, label, ns, set_action};
 
-pub(crate) use list::{LIST, cell, table};
+pub(crate) use list::{LIST, cell, plain_cell, table};
 
 /// The room between a page's content and the edges of the area it shows in.
 pub(crate) const MARGIN: f64 = 20.0;
@@ -477,7 +477,7 @@ fn space(stack: &NSStackView) {
         } else {
             GAP
         };
-        stack.setCustomSpacing_afterView(room, before);
+        crate::scale::set_room_after(stack, room, before);
     }
     super::list_bar::attach(stack);
 }

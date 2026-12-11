@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com의 키는 이 Mac의 키체인에 그대로 남고, Codex는 이 계정의 폴더에 사본을 받습니다.";
 "Schriftgrößen" = "서체 크기";
 "Editor und Terminal" = "편집기 및 터미널";
-"Seitenleiste und Tabs" = "사이드바 및 탭";
+"Oberfläche" = "인터페이스";
 "AI-Tab" = "AI 탭";
 "Nicht gesendet" = "보내지 않음";
 "Mac antwortet nicht" = "Mac이 응답하지 않음";

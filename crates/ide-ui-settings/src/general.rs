@@ -376,7 +376,7 @@ fn problems(mtm: MainThreadMarker, settings: &Settings) -> Vec<Retained<NSView>>
         .collect()
 }
 
-/// The rows of the text sizes: editors and terminals, sidebar and tab bars, AI tabs.
+/// The rows of the text sizes: editors and terminals, the interface, AI tabs.
 fn size_rows(controller: &SettingsController, settings: &Settings) -> [Row; 3] {
     [
         (
@@ -386,7 +386,7 @@ fn size_rows(controller: &SettingsController, settings: &Settings) -> [Row; 3] {
             sel!(ideFontSizeChanged:),
         ),
         (
-            t("Seitenleiste und Tabs"),
+            t("Oberfläche"),
             |settings| settings.get(&keys::INTERFACE_FONT_SIZE),
             (ide_ui_common::ui_size::MIN, ide_ui_common::ui_size::MAX),
             sel!(ideInterfaceFontSizeChanged:),

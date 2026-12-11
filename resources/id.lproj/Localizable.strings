@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Kunci dari platform.openai.com tetap berada di Rantai Kunci Mac ini, dan Codex mendapatkan salinannya di folder akun ini.";
 "Schriftgrößen" = "Ukuran Font";
 "Editor und Terminal" = "Editor dan terminal";
-"Seitenleiste und Tabs" = "Bar samping dan tab";
+"Oberfläche" = "Antarmuka";
 "AI-Tab" = "Tab AI";
 "Nicht gesendet" = "Tidak Terkirim";
 "Mac antwortet nicht" = "Mac tidak merespons";
