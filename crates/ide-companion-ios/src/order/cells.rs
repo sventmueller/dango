@@ -1,5 +1,7 @@
 //! The rows of the order screen.
 
+use std::cell::RefCell;
+
 use ide_companion::{Change, FileChange, OrderAction, OrderCheck, OrderRequest, OrderView, Status};
 use objc2::rc::{Retained, Weak};
 use objc2::{MainThreadMarker, MainThreadOnly};
@@ -64,8 +66,21 @@ fn holding(view: &UIView, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
     cell
 }
 
-pub(super) fn description(text: &str, mtm: MainThreadMarker) -> Retained<UITableViewCell> {
-    let message = crate::thread::text::message(mtm, text, Text::Body, &UIColor::labelColor());
+/// The description's cell, reusing the view in `cache` while the text is the same.
+pub(super) fn description(
+    cache: &RefCell<Option<(String, Retained<UIView>)>>,
+    text: &str,
+    mtm: MainThreadMarker,
+) -> Retained<UITableViewCell> {
+    let mut cache = cache.borrow_mut();
+    let message = match &*cache {
+        Some((shown, message)) if shown == text => message.clone(),
+        _ => {
+            let message = crate::thread::text::message(mtm, text, Text::Body, &UIColor::labelColor()).into_super();
+            *cache = Some((text.to_owned(), message.clone()));
+            message
+        }
+    };
     holding(&message, mtm)
 }
 

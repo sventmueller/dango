@@ -83,6 +83,8 @@ fn commands_survive_their_record_and_know_their_mac() {
     assert!(!read.is_for("abcd"));
     assert!(!read.expired(1000.0 + COMMAND_LIFETIME_MS));
     assert!(read.expired(1001.0 + COMMAND_LIFETIME_MS));
+    assert!(!read.expired(1000.0 - COMMAND_AHEAD_MS), "a phone clock a little ahead");
+    assert!(read.expired(999.0 - COMMAND_AHEAD_MS), "a phone clock far ahead");
 }
 
 #[test]

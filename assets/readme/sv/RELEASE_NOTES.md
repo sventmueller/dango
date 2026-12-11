@@ -1,20 +1,18 @@
 ## iPhone
-- En fråga från en agent öppnas som ett ark med alternativen och deras beskrivningar: välj ett eller flera, skriv ett eget svar eller avbryt frågan med krysset på dess kort.
-- Medan en fråga, en behörighet eller en plan väntar besvarar det du skriver nedanför den: som ditt eget svar, som skäl till ett avslag eller som din kommentar till planen.
-- Trådar öppnas och följer agenten snabbare eftersom Macen bara skickar det som ändrats, och Macen svarar telefonen utan fördröjning så länge den är i närheten.
-- Andra raden i en arbetsyta, en tråd eller en uppgift anger dess tillstånd med små bokstäver, och fältet för att skriva till agenten har en tydligare kant.
-- Röstläget svarar snabbare efter att du slutat tala.
+- Med många projekt och agenter samtidigt håller sig iPhonen aktuell: Macen skickar bara de trådar du tittar på, alla på en gång, och kommandon, svar och notiser går före allt annat.
+- När det du ser senast lästes in för mer än några sekunder sedan visar listan och tråden hur länge sedan, med ett tips om att dra nedåt för att uppdatera.
+- Håll ned en rad i en arbetsyta för att stänga en agent eller en terminal, eller radera en uppgift, efter en bekräftelse.
+- En fråga från en agent öppnas i en panel under trådens rubrik, och tråden förblir läsbar och användbar bakom den.
+- När många förfrågningar väntar samtidigt kommer fler än sex i minuten som en enda notis som anger hur många fler som väntar.
+- Rullning och öppning av trådar går snabbare, bilder förbereds i bakgrunden och ny text rullas helt in i vyn.
+- Fältet för att skriva till agenten och den pågående uppgiften ligger exakt i linje med trådens text.
+- Röstläget ber dig bekräfta innan det skickar det du sa till en agent, och dikteringen avslutas när appen går till bakgrunden.
+- Appen döljer sitt innehåll i appväxlaren, och förhandsvisningar av filer den sparar är låsta medan iPhonen är låst.
 
-## Hastighet
-- Att skriva i agentens fält, slutföra ett långt svar och söka efter agenter tar kortare tid, och att öppna filer håller inte längre upp fönstret.
-- Hämtningen är ungefär en åttondel mindre.
+## Mac
+- iPhonen kan inte längre läsa filer i `.git` eller hemliga filer som nås via en länk, och en commit från iPhonen vägrar stageade hemliga filer när ingen skanner för hemligheter körs.
+- En terminal som översvämmas av utdata som aldrig pausar håller mycket mindre historik i minnet: 100 000 rader tar ungefär 28 i stället för 165 MB.
+- Kompletteringsspecifikationer för terminalen tar ungefär 1,6 i stället för 10,4 MB, och långa agenttrådar komprimerar sina äldre poster.
 
-## Minne
-- Sök i sidofältet behöver ungefär 70 MB mindre medan det visas.
-- En webbläsarflik som varit dold i 30 minuter lämnar tillbaka sitt minne och läser in sin sida igen när du visar den.
-- Bilder i terminaler delar en gräns i stället för en per terminal.
-
-## Tillförlitlighet
-- Inställningar och andra data skrivs hela vägen ner till disken, så en krasch eller ett strömavbrott förlorar inte längre den senaste ändringen.
-- Program som en krasch lämnade igång avslutas vid nästa start.
-- Agentinställningarna anger det sätt att installera en agent som faktiskt används.
+## Agenter
+- Kontrollerat mot Claude Code 2.1.345 och Codex 0.177.1.

@@ -51,6 +51,8 @@ pub(super) struct Bar {
     thumbs: Retained<UIStackView>,
     pictures: Cell<usize>,
     button: Retained<UIButton>,
+    /// Whether the button shows the stop square, once it showed anything.
+    knob: Cell<Option<bool>>,
     /// The model and effort, shown in the open field while the thread offers a choice.
     chip: Retained<UIButton>,
     shown: RefCell<Option<Chip>>,
@@ -148,6 +150,7 @@ impl Bar {
             thumbs,
             pictures: Cell::new(0),
             button,
+            knob: Cell::new(None),
             chip,
             shown: RefCell::new(None),
             tall,
@@ -179,44 +182,14 @@ impl Bar {
     /// disabled once `stopping`; and `hint` while nothing is typed. Opens the field while the user types or there is
     /// text or an image.
     pub(super) fn update(&self, works: bool, stopping: bool, dictating: bool, hint: &str) {
-        let mtm = self.text.mtm();
         let pictures = self.pictures.get();
         let empty = self.typed().is_empty() && pictures == 0 && !dictating;
         self.placeholder.setText(Some(&ns(hint)));
         self.placeholder.setHidden(!self.text.text().is_empty());
         let stop = empty && works;
-        let (name, size, title) = if stop {
-            ("stop.fill", 12.0, t("Stoppen"))
-        } else {
-            ("arrow.up", 15.0, t("Senden"))
-        };
-        let config = UIButtonConfiguration::filledButtonConfiguration(mtm);
-        config.setImage(UIImage::systemImageNamed(&ns(name)).as_deref());
-        config.setPreferredSymbolConfigurationForImage(Some(
-            &UIImageSymbolConfiguration::configurationWithPointSize_weight(size, UIImageSymbolWeight::Semibold),
-        ));
-        let background = config.background();
-        background.setBackgroundInsets(NSDirectionalEdgeInsets {
-            top: REACH,
-            leading: REACH,
-            bottom: REACH,
-            trailing: REACH,
-        });
-        background.setCornerRadius(KNOB / 2.0);
-        config.setBackground(&background);
-        config.setCornerStyle(UIButtonConfigurationCornerStyle::Fixed);
-        config.setContentInsets(NSDirectionalEdgeInsets {
-            top: 0.0,
-            leading: 0.0,
-            bottom: 0.0,
-            trailing: 0.0,
-        });
-        if stop {
-            config.setBaseBackgroundColor(Some(&UIColor::labelColor()));
-            config.setBaseForegroundColor(Some(&UIColor::systemBackgroundColor()));
+        if self.knob.replace(Some(stop)) != Some(stop) {
+            knob(&self.button, stop);
         }
-        self.button.setConfiguration(Some(&config));
-        self.button.setAccessibilityLabel(Some(&ns(title)), mtm);
         self.button.setEnabled(if stop { !stopping } else { !empty });
         self.plus.setEnabled(attach::room(pictures) > 0);
         let open = self.text.isFirstResponder() || !self.text.text().is_empty() || pictures > 0;
@@ -472,10 +445,10 @@ fn text_view(
     (text, placeholder)
 }
 
-/// The rounded field: a line in the opaque separator's colour around a fill that holds the text view and the buttons.
+/// The rounded field: a line in the second system grey around a fill that holds the text view and the buttons.
 fn field(mtm: MainThreadMarker) -> (Retained<UIView>, Retained<UIView>) {
     let field = UIView::new(mtm);
-    field.setBackgroundColor(Some(&UIColor::opaqueSeparatorColor()));
+    field.setBackgroundColor(Some(&UIColor::systemGray2Color()));
     round(&field, RADIUS + HAIRLINE);
     let fill = UIView::new(mtm);
     fill.setBackgroundColor(Some(&UIColor::tertiarySystemBackgroundColor()));
@@ -500,7 +473,10 @@ fn frame(mtm: MainThreadMarker, column: &UIView) -> Retained<UIView> {
     let root = UIView::new(mtm);
     root.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
     column.setTranslatesAutoresizingMaskIntoConstraints(false);
+    // The table's cells take the system's side margins (16 or 20 pt by device), which the root takes on this way.
+    root.setPreservesSuperviewLayoutMargins(true);
     root.addSubview(column);
+    let margins = root.layoutMarginsGuide();
     activate(&[
         column
             .topAnchor()
@@ -508,12 +484,10 @@ fn frame(mtm: MainThreadMarker, column: &UIView) -> Retained<UIView> {
         column
             .bottomAnchor()
             .constraintEqualToAnchor_constant(&root.bottomAnchor(), -8.0),
-        column
-            .leadingAnchor()
-            .constraintEqualToAnchor_constant(&root.leadingAnchor(), 16.0),
+        column.leadingAnchor().constraintEqualToAnchor(&margins.leadingAnchor()),
         column
             .trailingAnchor()
-            .constraintEqualToAnchor_constant(&root.trailingAnchor(), -16.0),
+            .constraintEqualToAnchor(&margins.trailingAnchor()),
     ]);
     root
 }
@@ -530,12 +504,49 @@ fn tasks_button(mtm: MainThreadMarker) -> Retained<UIButton> {
     config.setBaseForegroundColor(Some(&UIColor::secondaryLabelColor()));
     config.setContentInsets(NSDirectionalEdgeInsets {
         top: 4.0,
-        leading: 4.0,
+        leading: 0.0,
         bottom: 4.0,
-        trailing: 4.0,
+        trailing: 0.0,
     });
     let button = UIButton::buttonWithConfiguration_primaryAction(&config, None);
     button.setContentHorizontalAlignment(objc2_ui_kit::UIControlContentHorizontalAlignment::Leading);
     button.setHidden(true);
     button
+}
+
+/// Has `button` show the stop square while `stop`, else the send arrow.
+fn knob(button: &UIButton, stop: bool) {
+    let (name, size, title) = if stop {
+        ("stop.fill", 12.0, t("Stoppen"))
+    } else {
+        ("arrow.up", 15.0, t("Senden"))
+    };
+    let mtm = button.mtm();
+    let config = UIButtonConfiguration::filledButtonConfiguration(mtm);
+    config.setImage(UIImage::systemImageNamed(&ns(name)).as_deref());
+    config.setPreferredSymbolConfigurationForImage(Some(
+        &UIImageSymbolConfiguration::configurationWithPointSize_weight(size, UIImageSymbolWeight::Semibold),
+    ));
+    let background = config.background();
+    background.setBackgroundInsets(NSDirectionalEdgeInsets {
+        top: REACH,
+        leading: REACH,
+        bottom: REACH,
+        trailing: REACH,
+    });
+    background.setCornerRadius(KNOB / 2.0);
+    config.setBackground(&background);
+    config.setCornerStyle(UIButtonConfigurationCornerStyle::Fixed);
+    config.setContentInsets(NSDirectionalEdgeInsets {
+        top: 0.0,
+        leading: 0.0,
+        bottom: 0.0,
+        trailing: 0.0,
+    });
+    if stop {
+        config.setBaseBackgroundColor(Some(&UIColor::labelColor()));
+        config.setBaseForegroundColor(Some(&UIColor::systemBackgroundColor()));
+    }
+    button.setConfiguration(Some(&config));
+    button.setAccessibilityLabel(Some(&ns(title)), mtm);
 }

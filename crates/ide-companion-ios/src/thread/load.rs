@@ -2,10 +2,12 @@
 //! on a push and every second on its own clock while the thread may change.
 
 use dispatch2::{DispatchQueue, DispatchTime};
-use ide_companion::{Demo, Taken, ThreadRead, ThreadView};
+use ide_companion::{Demo, Taken, ThreadCopy, ThreadView};
 use objc2::{DefinedClass, MainThreadOnly};
+use objc2_ui_kit::{UIApplication, UIApplicationState};
 
 use super::{POLL, ThreadController};
+use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
 use crate::kit::later;
 use crate::link;
@@ -26,24 +28,38 @@ impl ThreadController {
         self.fetch(false);
     }
 
-    /// Reads the tail, with the whole thread when the copy needs it or `whole`.
+    /// Reads the tail, with the whole thread when the copy needs it or `whole`; the copy goes along to take in what
+    /// was read off the main thread, as parsing a whole thread takes a while.
     fn fetch(&self, whole: bool) {
         let whole = whole || self.ivars().copy.borrow().needs_whole();
-        let done = later(self, move |this: &Self, read: Option<ThreadRead>| this.fetched(read));
+        let mut copy = self.ivars().copy.take();
+        let done = later(self, move |this: &Self, (copy, taken, read_whole, read)| {
+            if read {
+                this.ivars().footer.read();
+            }
+            this.fetched(copy, taken, read_whole);
+        });
         let session = self.ivars().session.clone();
         let mut asked = false;
+        let mut done = Some(done);
         with_cloud(self.mtm(), |cloud| {
+            let Some(done) = done.take() else { return };
             asked = true;
-            link::thread_read(cloud, &session, whole, done);
+            link::thread_read(cloud, &session, whole, move |read| {
+                let read_whole = read.as_ref().is_some_and(|read| read.whole);
+                let found = read.is_some();
+                let taken = read.map_or(Taken::Unchanged, |read| copy.take(&read));
+                done((copy, taken, read_whole, found));
+            });
         });
         if !asked {
-            self.fetched(None);
+            self.ivars().loading.set(false);
+            self.show(None);
         }
     }
 
-    fn fetched(&self, read: Option<ThreadRead>) {
-        let whole = read.as_ref().is_some_and(|read| read.whole);
-        let taken = read.map_or(Taken::Unchanged, |read| self.ivars().copy.borrow_mut().take(&read));
+    fn fetched(&self, copy: ThreadCopy, taken: Taken, whole: bool) {
+        *self.ivars().copy.borrow_mut() = copy;
         let view = match taken {
             Taken::Whole if !whole => return self.fetch(true),
             Taken::Changed(view) => Some(*view),
@@ -67,18 +83,21 @@ impl ThreadController {
             (!feed.loaded(), same)
         };
         for done in self.ivars().feed.borrow_mut().show(found) {
+            self.ivars().thumbs.borrow_mut().remove(&done);
             let _ = std::fs::remove_file(done);
         }
-        if first || !same || *self.ivars().rows.borrow() != self.ivars().feed.borrow().rows(link::now()) {
-            self.redraw();
+        let rows = self.ivars().feed.borrow().rows(link::now());
+        if first || !same || *self.ivars().rows.borrow() != rows {
+            self.redraw_with(rows);
         }
         self.poll();
+        footer::keep_current(self);
     }
 
     /// While the thread is on screen and may change, reads it every [`POLL`], since a push may come late or not at
     /// all; a tick that finds a read under way skips it.
     pub(super) fn poll(&self) {
-        let on_screen = self.viewIfLoaded().is_some_and(|view| view.window().is_some());
+        let on_screen = self.on_screen();
         if self.ivars().demo || self.ivars().polling.get() || !on_screen || !self.ivars().feed.borrow().follows_mac() {
             return;
         }
@@ -86,10 +105,16 @@ impl ThreadController {
         self.tick();
     }
 
+    /// Whether the thread shows: its view is in a window and the app is in front, as a window stays in the
+    /// background.
+    fn on_screen(&self) -> bool {
+        let active = UIApplication::sharedApplication(self.mtm()).applicationState() == UIApplicationState::Active;
+        active && self.viewIfLoaded().is_some_and(|view| view.window().is_some())
+    }
+
     fn tick(&self) {
         let again = later(self, |this: &Self, ()| {
-            let on_screen = this.viewIfLoaded().is_some_and(|view| view.window().is_some());
-            if !on_screen || !this.ivars().feed.borrow().follows_mac() {
+            if !this.on_screen() || !this.ivars().feed.borrow().follows_mac() {
                 this.ivars().polling.set(false);
                 return;
             }
@@ -100,5 +125,26 @@ impl ThreadController {
         });
         let when = DispatchTime::try_from(POLL).unwrap_or(DispatchTime::NOW);
         let _ = DispatchQueue::main().after(when, move || again(()));
+    }
+}
+
+impl Aged for ThreadController {
+    fn footer(&self) -> &Footer {
+        &self.ivars().footer
+    }
+
+    fn show_age(&self) -> bool {
+        if let Some(table) = self.ivars().table.get() {
+            let empty = self.ivars().rows.borrow().is_empty();
+            let moved = if empty {
+                self.ivars().footer.clear(table)
+            } else {
+                self.ivars().footer.update(table)
+            };
+            if moved && self.ivars().stuck.get() && !table.isTracking() {
+                self.settle_at_end();
+            }
+        }
+        self.on_screen()
     }
 }

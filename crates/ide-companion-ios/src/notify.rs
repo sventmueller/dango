@@ -73,15 +73,46 @@ pub(crate) fn notice_of(response: &UNNotificationResponse) -> Option<Notice> {
 /// Answers the request of `response` when the user pressed one of its buttons, without opening the app; `done` runs
 /// once the answer is stored or failed. `false` for any other response, which `done` is left to.
 pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, done: RcBlock<dyn Fn()>) -> bool {
-    let button = response.actionIdentifier().to_string();
-    let allow = match button.as_str() {
+    let allow = match response.actionIdentifier().to_string().as_str() {
         ALLOW => true,
         DENY => false,
         _ => return false,
     };
     let content = response.notification().request().content();
     let title = content.title().to_string();
-    let fields = fields_of_push(&content.userInfo());
+    let info = content.userInfo();
+    let finish = MainThreadBound::new(done, mtm);
+    if let Some(action) = action_of(&fields_of_push(&info), allow) {
+        send(mtm, action, title, finish);
+        return true;
+    }
+    let Some(record) = record_of_push(&info) else {
+        failed(mtm, &title, finish);
+        return true;
+    };
+    let mut pending = Some((title, finish));
+    with_cloud(mtm, |cloud| {
+        let Some((title, finish)) = pending.take() else { return };
+        cloud.fetch(&record, &[WAIT_SESSION, ASK_ENTRY, ASK_ALLOW, ASK_DENY], move |found| {
+            DispatchQueue::main().exec_async(move || {
+                let Some(mtm) = MainThreadMarker::new() else { return };
+                let fields = found.ok().flatten().unwrap_or_default();
+                match action_of(&fields, allow) {
+                    Some(action) => send(mtm, action, title, finish),
+                    None => failed(mtm, &title, finish),
+                }
+            });
+        });
+    });
+    if let Some((title, finish)) = pending {
+        eprintln!("companion: no iCloud for the answer");
+        failed(mtm, &title, finish);
+    }
+    true
+}
+
+/// The answer that `fields` of an `Ask` give, allowing when `allow`; `None` while one of them is missing.
+fn action_of(fields: &[(String, Value)], allow: bool) -> Option<Action> {
     let text = |key: &str| {
         fields.iter().find_map(|(k, v)| match v {
             Value::Text(text) if k == key => Some(text.clone()),
@@ -91,27 +122,22 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
     let entry = fields.iter().find_map(|(k, v)| match v {
         Value::Number(n) if k == ASK_ENTRY && *n >= 0.0 => Some(entry_id(*n)),
         _ => None,
-    });
-    let choice = text(if allow { ASK_ALLOW } else { ASK_DENY });
-    let (Some(session), Some(entry), Some(choice)) = (text(WAIT_SESSION), entry, choice) else {
-        not_arrived(&title);
-        done.call(());
-        return true;
-    };
-    let action = Action::Answer {
-        session,
+    })?;
+    Some(Action::Answer {
+        session: text(WAIT_SESSION)?,
         entry,
-        choice,
+        choice: text(if allow { ASK_ALLOW } else { ASK_DENY })?,
         text: None,
         answers: Vec::new(),
-    };
-    let mut finish = Some(MainThreadBound::new(done, mtm));
-    let mut pending = Some(title);
-    let here = crate::app::device(mtm);
+    })
+}
+
+/// Writes `action` for the Mac, telling the user when it does not arrive for request `title`; `finish` runs after.
+fn send(mtm: MainThreadMarker, action: Action, title: String, finish: MainThreadBound<RcBlock<dyn Fn()>>) {
+    let mut pending = Some((title, finish));
+    let here = crate::app::sender(mtm);
     with_cloud(mtm, |cloud| {
-        let (Some(finish), Some(title)) = (finish.take(), pending.take()) else {
-            return;
-        };
+        let Some((title, finish)) = pending.take() else { return };
         link::send(cloud, here, action, Vec::new(), move |stored| {
             DispatchQueue::main().exec_async(move || {
                 let Some(mtm) = MainThreadMarker::new() else { return };
@@ -123,12 +149,15 @@ pub(crate) fn answer(mtm: MainThreadMarker, response: &UNNotificationResponse, d
             });
         });
     });
-    if let (Some(finish), Some(title)) = (finish, pending) {
+    if let Some((title, finish)) = pending {
         eprintln!("companion: no iCloud for the answer");
-        not_arrived(&title);
-        finish.into_inner(mtm).call(());
+        failed(mtm, &title, finish);
     }
-    true
+}
+
+fn failed(mtm: MainThreadMarker, title: &str, finish: MainThreadBound<RcBlock<dyn Fn()>>) {
+    not_arrived(title);
+    finish.into_inner(mtm).call(());
 }
 
 #[expect(

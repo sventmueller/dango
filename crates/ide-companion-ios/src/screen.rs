@@ -34,7 +34,7 @@ pub(crate) fn load<C: Message + 'static>(
     show: impl FnOnce(&C, Result<Detail, String>) + 'static,
 ) {
     let weak = Weak::from(this);
-    remote::fetch(mtm, want, demo, move |_, found| {
+    remote::fetch_while(mtm, want, demo, remote::watch(this), move |_, found| {
         if let Some(this) = weak.load() {
             show(&this, found);
         }
@@ -50,7 +50,7 @@ pub(crate) fn perform<C: Message + AsRef<UIViewController> + 'static>(
 ) {
     let weak = Weak::from(from);
     let mtm = from.as_ref().mtm();
-    remote::act(mtm, action, demo, move |_, done| {
+    remote::act_while(mtm, action, demo, remote::watch(from), move |_, done| {
         let Some(from) = weak.load() else { return };
         if let Err(why) = &done {
             alert(from.as_ref(), t("Nicht ausgeführt"), why);

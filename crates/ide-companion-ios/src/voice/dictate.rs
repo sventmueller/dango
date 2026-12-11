@@ -1,6 +1,7 @@
 //! Dictation for one thread's prompt (E247): the microphone records while the button is held, and OpenAI's
 //! transcription turns the recording into text for the input field.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -32,17 +33,21 @@ pub(crate) struct Recording {
 }
 
 impl Recording {
-    /// Opens the microphone; the user was asked for it before.
-    pub(crate) fn start() -> Result<Recording, String> {
+    /// Opens the microphone; the user was asked for it before. `full` runs once, on the audio's thread, when the
+    /// recording reached its longest.
+    pub(crate) fn start(full: impl Fn() + Send + Sync + 'static) -> Result<Recording, String> {
         audio::activate_for_dictation()?;
         let samples = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&samples);
+        let told = AtomicBool::new(false);
         let started = Audio::start(
             Arc::new(move |chunk: Vec<i16>| {
-                if let Ok(mut all) = sink.lock()
-                    && all.len() < MOST_SAMPLES
-                {
+                let Ok(mut all) = sink.lock() else { return };
+                if all.len() < MOST_SAMPLES {
                     all.extend_from_slice(&chunk);
+                } else if !told.swap(true, Ordering::Relaxed) {
+                    drop(all);
+                    full();
                 }
             }),
             Arc::new(|| {}),

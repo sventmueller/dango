@@ -1,20 +1,18 @@
 ## iPhone
-- Câu hỏi của tác tử mở ra dưới dạng một trang với các lựa chọn và mô tả của chúng: chọn một hoặc nhiều, nhập câu trả lời của riêng bạn, hoặc hủy câu hỏi bằng dấu X trên thẻ của nó.
-- Khi một câu hỏi, một yêu cầu quyền hoặc một kế hoạch đang chờ, những gì bạn nhập bên dưới sẽ trả lời nó: như câu trả lời của bạn, như lý do từ chối hoặc như nhận xét của bạn về kế hoạch.
-- Luồng mở ra và theo kịp tác tử nhanh hơn vì máy Mac chỉ gửi những gì đã thay đổi, và máy Mac trả lời điện thoại không chậm trễ khi điện thoại ở gần.
-- Dòng thứ hai của không gian làm việc, luồng hoặc tác vụ ghi trạng thái bằng chữ thường, và ô để viết cho tác tử có viền rõ hơn.
-- Chế độ giọng nói trả lời sớm hơn sau khi bạn ngừng nói.
+- Khi có nhiều dự án và tác nhân cùng lúc, iPhone vẫn luôn được cập nhật: máy Mac chỉ gửi các luồng bạn đang xem, tất cả trong một lần, và lệnh, câu trả lời và thông báo được ưu tiên trước mọi thứ khác.
+- Khi nội dung bạn thấy được tải lần cuối cách đây hơn vài giây, danh sách và luồng cho biết đã bao lâu, kèm gợi ý kéo xuống để làm mới.
+- Giữ một hàng trong không gian làm việc để đóng một tác nhân hoặc một terminal, hoặc xóa một tác vụ, sau khi xác nhận.
+- Câu hỏi của tác nhân mở ra trong một bảng bên dưới tiêu đề luồng của nó, và luồng vẫn đọc và dùng được ở phía sau.
+- Khi nhiều yêu cầu cùng chờ, những yêu cầu vượt quá sáu mỗi phút sẽ đến dưới dạng một thông báo duy nhất cho biết còn bao nhiêu yêu cầu đang chờ.
+- Cuộn và mở luồng nhanh hơn, hình ảnh được chuẩn bị ở chế độ nền, và văn bản mới cuộn cho đến khi hiện ra hoàn toàn.
+- Ô để viết cho tác nhân và tác vụ đang chạy thẳng hàng chính xác với văn bản của luồng.
+- Chế độ giọng nói yêu cầu bạn xác nhận trước khi gửi những gì bạn nói đến tác nhân, và đọc chính tả kết thúc khi ứng dụng chuyển sang chế độ nền.
+- Ứng dụng ẩn nội dung của nó trong trình chuyển đổi ứng dụng, và bản xem trước của các tệp nó lưu giữ bị khóa khi iPhone bị khóa.
 
-## Tốc độ
-- Gõ trong ô của tác tử, hoàn tất một câu trả lời dài và tìm kiếm tác tử mất ít thời gian hơn, và việc mở tệp không còn làm cửa sổ bị chậm lại.
-- Bản tải về nhỏ hơn khoảng một phần tám.
+## Mac
+- iPhone không còn đọc được các tệp bên trong `.git` hoặc các tệp chứa thông tin bí mật truy cập qua liên kết, và commit từ iPhone sẽ từ chối các tệp chứa thông tin bí mật đã stage khi không có trình quét thông tin bí mật nào đang chạy.
+- Một terminal bị tràn ngập bởi đầu ra không bao giờ tạm dừng giữ ít lịch sử hơn nhiều trong bộ nhớ: 100.000 dòng chiếm khoảng 28 thay vì 165 MB.
+- Đặc tả hoàn thành lệnh cho terminal chiếm khoảng 1,6 thay vì 10,4 MB, và các luồng tác nhân dài sẽ nén các mục cũ hơn.
 
-## Bộ nhớ
-- Tìm kiếm trong thanh bên cần ít hơn khoảng 70 MB trong khi hiển thị.
-- Một tab trình duyệt bị khuất trong 30 phút sẽ trả lại bộ nhớ và tải lại trang khi bạn hiển thị nó.
-- Hình ảnh trong các terminal dùng chung một giới hạn thay vì mỗi terminal một giới hạn.
-
-## Độ tin cậy
-- Cài đặt và dữ liệu khác được ghi hẳn xuống ổ đĩa, nên sự cố treo ứng dụng hoặc mất điện không còn làm mất thay đổi cuối cùng.
-- Các chương trình bị bỏ lại đang chạy sau một sự cố sẽ được kết thúc ở lần khởi động tiếp theo.
-- Cài đặt Tác tử ghi đúng cách cài đặt tác tử thực sự được dùng.
+## Tác nhân
+- Đã kiểm tra với Claude Code 2.1.345 và Codex 0.177.1.

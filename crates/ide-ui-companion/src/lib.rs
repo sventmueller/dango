@@ -3,7 +3,9 @@
 //! threads go as records of their own (`threads`), and the iPhone's commands come back the same way (`commands`). The
 //! app answers what only it knows through its [`Host`].
 
+mod alerts;
 mod answer;
+mod awake;
 #[cfg(feature = "checkpoints")]
 mod changes;
 mod commands;
@@ -12,11 +14,14 @@ mod fetch;
 mod files;
 mod git;
 mod host;
+mod live;
 mod notices;
+mod settle;
 mod snapshot;
 mod terminal;
 mod threads;
 mod view;
+mod viewers;
 
 pub use answer::{Answer, Off};
 #[cfg(feature = "selftest")]
@@ -33,7 +38,7 @@ use std::io;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ide_cloud::{Cloud, InstanceSlot, Value};
+use ide_cloud::{Cloud, InstanceSlot, Priority, Value};
 use ide_companion::{FIELD, RECORD_TYPE};
 use ide_core::explain::Explained;
 use ide_core::lane::DISK;
@@ -42,8 +47,11 @@ use objc2::MainThreadMarker;
 use objc2::runtime::AnyObject;
 use objc2_foundation::{NSDictionary, NSMutableDictionary, NSObjectNSKeyValueCoding, NSString};
 
-/// How long changes gather before the Mac writes them, so a burst of tab dots becomes one record.
+/// How often the Mac writes the record at most; the first change after a quiet second goes at once, the ones after it
+/// gather, so a burst of tab dots becomes one record.
 const SETTLE: Duration = Duration::from_secs(1);
+/// How long changes gather into one write while no iPhone was in front lately (E280).
+const SETTLE_AWAY: Duration = Duration::from_secs(10);
 /// Renew the snapshot's server timestamp even when its contents have not changed.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 const RETRY: Duration = Duration::from_secs(10);
@@ -57,7 +65,7 @@ pub struct State {
     run_id: OnceCell<u64>,
     /// Whether the user turned the link on, as the settings said last.
     enabled: Cell<bool>,
-    pending: Cell<bool>,
+    settle: settle::Settle,
     last: RefCell<String>,
     due: Cell<Option<Instant>>,
     writing: Cell<bool>,
@@ -65,6 +73,9 @@ pub struct State {
     remove: Cell<bool>,
     threads: threads::Threads,
     commands: commands::Commands,
+    /// The notifications sent lately, which both the threads and the notices count (E275).
+    alerts: RefCell<alerts::Alerts>,
+    live: live::Live,
     notices: notices::Notices,
 }
 
@@ -265,10 +276,22 @@ pub fn changed() {
     let Some(cx) = host::installed().map(|host| host.state()) else {
         return;
     };
-    if cx.link().is_none() || cx.pending.replace(true) {
+    if cx.link().is_none() {
         return;
     }
-    main_after(SETTLE, || publish(&state()));
+    let window = if commands::in_front(&cx) { SETTLE } else { SETTLE_AWAY };
+    if let Some(wait) = cx.settle.changed(Instant::now(), window) {
+        soon_or_after(wait, || publish(&state()));
+    }
+}
+
+/// Runs `then` on the main thread after `wait`, without a timer when it is zero.
+fn soon_or_after(wait: Duration, then: impl FnOnce() + Send + 'static) {
+    if wait.is_zero() {
+        main_soon(then);
+    } else {
+        main_after(wait, then);
+    }
 }
 
 /// An agent tab changed or closed; its record follows a moment later.
@@ -280,13 +303,13 @@ pub fn thread_changed() {
 
 /// The command poll also renews the snapshot when no workspace changed.
 fn heartbeat(cx: &State) {
-    if !cx.pending.get() && cx.due.get().is_none_or(|due| Instant::now() >= due) {
+    if !cx.settle.pending() && cx.due.get().is_none_or(|due| Instant::now() >= due) {
         publish(cx);
     }
 }
 
 fn publish(cx: &State) {
-    cx.pending.set(false);
+    cx.settle.fired(Instant::now());
     if cx.writing.get() {
         cx.dirty.set(true);
         return;
@@ -314,6 +337,7 @@ fn publish(cx: &State) {
     cx.due.set(Some(now + HEARTBEAT));
     cx.writing.set(true);
     link.cloud
+        .at(Priority::State)
         .save(RECORD_TYPE, &link.record, &[(FIELD, Value::Text(json))], move |done| {
             finished(done.map_err(Explained), "writing the workspaces for the iPhone");
         });

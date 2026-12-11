@@ -100,8 +100,17 @@ impl PreviewController {
         }
         screen::loading(self.as_super());
         let want = self.ivars().want.clone();
-        screen::load(self, self.mtm(), want, self.ivars().demo, |this: &Self, found| {
-            this.show(found);
+        let weak = objc2::rc::Weak::from(self);
+        let alive = crate::remote::watch(self);
+        crate::remote::fetch_while(self.mtm(), want, self.ivars().demo, alive, move |_, found| {
+            match weak.load() {
+                Some(this) => this.show(found),
+                None => {
+                    if let Ok(Detail::Preview(preview)) = found {
+                        remove(preview.local.as_deref());
+                    }
+                }
+            }
         });
     }
 
@@ -112,9 +121,11 @@ impl PreviewController {
             Err(why) => return self.failed(&why),
         };
         if let Some(reason) = &preview.reason {
+            remove(preview.local.as_deref());
             return screen::empty(self.as_super(), "doc", &self.ivars().name, Some(reason));
         }
         let Some(file) = self.named(&preview) else {
+            remove(preview.local.as_deref());
             return self.failed(t("Die Datei kam nicht auf dem iPhone an."));
         };
         screen::clear(self.as_super());
@@ -155,8 +166,13 @@ impl PreviewController {
     }
 
     fn forget_file(&self) {
-        if let Some(file) = self.ivars().file.borrow_mut().take() {
-            let _ = std::fs::remove_file(file);
-        }
+        remove(self.ivars().file.borrow_mut().take().as_deref());
+    }
+}
+
+/// Removes a received file nobody shows.
+fn remove(file: Option<&Path>) {
+    if let Some(file) = file {
+        let _ = std::fs::remove_file(file);
     }
 }

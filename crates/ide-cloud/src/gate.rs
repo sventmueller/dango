@@ -1,7 +1,6 @@
 //! When the next request may go to CloudKit, after it asked to wait or the network was gone: requests until then are
 //! held back instead of failing again at once, and polls that skip a round while one is under way slow down with them.
 
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// How long CloudKit is left alone after it said it is busy without saying for how long.
@@ -49,10 +48,7 @@ impl Failure {
 
 /// The time before which requests wait.
 #[derive(Debug, Default)]
-pub(crate) struct Gate(Mutex<Hold>);
-
-#[derive(Debug, Default)]
-struct Hold {
+pub(crate) struct Gate {
     until: Option<Instant>,
     /// Failures for want of a network since the last request that went through.
     offline: u32,
@@ -61,30 +57,28 @@ struct Hold {
 impl Gate {
     /// How long a request made at `now` waits.
     pub(crate) fn wait(&self, now: Instant) -> Duration {
-        let hold = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        hold.until
+        self.until
             .map_or(Duration::ZERO, |until| until.saturating_duration_since(now))
     }
 
     /// Notes how a request ended at `now`: `None` when it went through.
-    pub(crate) fn ended(&self, failure: Option<Failure>, now: Instant) {
-        let mut hold = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    pub(crate) fn ended(&mut self, failure: Option<Failure>, now: Instant) {
         let seconds = |after: f64| Duration::try_from_secs_f64(after).unwrap_or(WAIT_MOST);
         let wait = match failure {
             None => {
-                hold.offline = 0;
+                self.offline = 0;
                 return;
             }
             Some(Failure::Other) => return,
             Some(Failure::Busy(after)) => after.map_or(BUSY_WAIT, seconds),
             Some(Failure::Offline(after)) => {
-                hold.offline = hold.offline.saturating_add(1);
-                let doubled = OFFLINE_FIRST.saturating_mul(1 << hold.offline.saturating_sub(1).min(16));
+                self.offline = self.offline.saturating_add(1);
+                let doubled = OFFLINE_FIRST.saturating_mul(1 << self.offline.saturating_sub(1).min(16));
                 after.map_or(doubled.min(OFFLINE_MOST), seconds)
             }
         };
         let until = now + wait.min(WAIT_MOST);
-        hold.until = Some(hold.until.map_or(until, |earlier| earlier.max(until)));
+        self.until = Some(self.until.map_or(until, |earlier| earlier.max(until)));
     }
 }
 
@@ -94,7 +88,7 @@ mod tests {
 
     #[test]
     fn requests_wait_as_long_as_cloudkit_asks_and_longer_each_time_the_network_is_gone() {
-        let (gate, now) = (Gate::default(), Instant::now());
+        let (mut gate, now) = (Gate::default(), Instant::now());
         assert_eq!(gate.wait(now), Duration::ZERO);
         gate.ended(Some(Failure::of(7, Some(3.0))), now);
         assert_eq!(gate.wait(now), Duration::from_secs(3));

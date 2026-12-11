@@ -1,5 +1,6 @@
 //! What the screens share: texts, symbols, colours and the guard around UIKit's calls into the app.
 
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 
@@ -12,9 +13,9 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGLineCap, CGLineJoin};
 use objc2_foundation::{NSBundle, NSString};
 use objc2_ui_kit::{
-    UIBezierPath, UIColor, UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIImage, UIImageRenderingMode,
-    UIImageSymbolConfiguration, UIImageSymbolScale, UIListContentConfiguration, UITableView, UITableViewCell,
-    UITableViewCellAccessoryType, UITableViewCellStyle,
+    UIBezierPath, UIColor, UIFont, UIGraphicsImageRenderer, UIGraphicsImageRendererContext, UIImage,
+    UIImageRenderingMode, UIImageSymbolConfiguration, UIImageSymbolScale, UIListContentConfiguration, UITableView,
+    UITableViewCell, UITableViewCellAccessoryType, UITableViewCellStyle,
 };
 use splat_i18n::t;
 
@@ -112,14 +113,29 @@ pub(crate) fn session_symbol(session: &Session) -> (&'static str, Retained<UICol
     }
 }
 
-/// Sets `content`'s image to `session`'s symbol: in Google's four colours for its agents, else in the agent's colour.
-pub(crate) fn session_image(content: &UIListContentConfiguration, session: &Session) {
+/// The four-coloured symbols drawn so far, by agent, symbol and the body text's size in points.
+pub(crate) type Drawn = HashMap<(String, &'static str, u64), Option<Retained<UIImage>>>;
+
+/// Sets `content`'s image to `session`'s symbol: in Google's four colours for its agents, drawn once into `drawn`,
+/// else in the agent's colour.
+pub(crate) fn session_image(content: &UIListContentConfiguration, session: &Session, drawn: &mut Drawn) {
     let (name, tint) = session_symbol(session);
-    let four = match session.kind {
+    let agent = match session.kind {
         Kind::Terminal => None,
-        Kind::Agent | Kind::Order => session.agent.as_deref().and_then(agent_four_colours),
+        Kind::Agent | Kind::Order => session.agent.as_deref(),
     };
-    match four.and_then(|colours| four_coloured(name, colours.map(rgb))) {
+    let four = agent.and_then(|agent| {
+        let colours = agent_four_colours(agent)?;
+        // SAFETY: the text style is a constant of UIKit.
+        let style = unsafe { objc2_ui_kit::UIFontTextStyleBody };
+        // SAFETY: reading the size of a font UIKit just made.
+        let points = unsafe { UIFont::preferredFontForTextStyle(style).pointSize() };
+        drawn
+            .entry((agent.to_owned(), name, points.to_bits()))
+            .or_insert_with(|| four_coloured(name, colours.map(rgb)))
+            .clone()
+    });
+    match four {
         Some(image) => content.setImage(Some(&image)),
         None => symbol(content, name, &tint),
     }

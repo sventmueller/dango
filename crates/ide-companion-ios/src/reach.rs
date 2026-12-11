@@ -21,6 +21,8 @@ pub(crate) const REACH: &str = "IDECompanionReach";
 const FIRST: Duration = Duration::from_secs(4);
 /// How often the app reads while it is in front.
 const EVERY: Duration = Duration::from_secs(10);
+/// Every how many reads the shown list of workspaces is read again in full, about every 30 s.
+const LIST_EVERY: u32 = 3;
 
 /// When Dango last answered on each Mac, by the Mac's prefix.
 #[derive(Default)]
@@ -28,29 +30,55 @@ pub(crate) struct Reach {
     seen: RefCell<HashMap<String, f64>>,
     /// Whether the times were read since the app came to the front, before which nothing is known.
     known: Cell<bool>,
+    /// A read is on its way.
+    reading: Cell<bool>,
+    /// Which Macs answered by the last read the screens were told of.
+    fresh: RefCell<Option<HashMap<String, bool>>>,
 }
 
 /// Forgets what was known, as the app comes to the front, and reads again shortly, as long as round `round` lasts.
 pub(crate) fn start(mtm: MainThreadMarker, round: u64, current: fn(MainThreadMarker, u64) -> bool) {
-    with_reach(mtm, |reach| reach.known.set(false));
-    later(FIRST, round, current);
+    with_reach(mtm, |reach| {
+        reach.known.set(false);
+        reach.reading.set(false);
+        reach.fresh.replace(None);
+    });
+    later(FIRST, round, 0, current);
 }
 
-fn later(delay: Duration, round: u64, current: fn(MainThreadMarker, u64) -> bool) {
+fn later(delay: Duration, round: u64, tick: u32, current: fn(MainThreadMarker, u64) -> bool) {
     let when = DispatchTime::try_from(delay).unwrap_or(DispatchTime::NOW);
     let _ = DispatchQueue::main().after(when, move || {
         let Some(mtm) = MainThreadMarker::new() else { return };
         if current(mtm, round) {
-            link::refresh_macs();
-            with_cloud(mtm, read);
-            later(EVERY, round, current);
+            if tick.is_multiple_of(LIST_EVERY) {
+                link::refresh_macs();
+            }
+            if with_reach(mtm, |reach| !reach.reading.replace(true)) == Some(true) {
+                let mut asked = false;
+                with_cloud(mtm, |cloud| {
+                    asked = true;
+                    read(cloud);
+                });
+                if !asked {
+                    with_reach(mtm, |reach| reach.reading.set(false));
+                }
+            }
+            later(EVERY, round, tick.wrapping_add(1), current);
         }
     });
 }
 
 fn read(cloud: &Cloud) {
     cloud.query(COMMAND_TYPE, &[SEEN_FIELD], |found| {
-        let Ok(records) = found else { return };
+        let Ok(records) = found else {
+            DispatchQueue::main().exec_async(|| {
+                if let Some(mtm) = MainThreadMarker::new() {
+                    with_reach(mtm, |reach| reach.reading.set(false));
+                }
+            });
+            return;
+        };
         let seen: HashMap<String, f64> = records
             .into_iter()
             .filter_map(|(name, fields)| {
@@ -63,16 +91,32 @@ fn read(cloud: &Cloud) {
             .collect();
         DispatchQueue::main().exec_async(move || {
             let Some(mtm) = MainThreadMarker::new() else { return };
-            with_reach(mtm, |reach| {
+            let flipped = with_reach(mtm, |reach| {
+                reach.reading.set(false);
+                let fresh = freshness(&seen, now());
                 *reach.seen.borrow_mut() = seen;
                 reach.known.set(true);
+                let changed = reach.fresh.borrow().as_ref() != Some(&fresh);
+                if changed {
+                    reach.fresh.replace(Some(fresh));
+                }
+                changed
             });
-            // SAFETY: posting a named notification without object or user info has no further requirements.
-            unsafe {
-                NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(REACH), None);
-            };
+            if flipped == Some(true) {
+                // SAFETY: posting a named notification without object or user info has no further requirements.
+                unsafe {
+                    NSNotificationCenter::defaultCenter().postNotificationName_object(&NSString::from_str(REACH), None);
+                };
+            }
         });
     });
+}
+
+/// Whether Dango answered on each Mac of `seen` recently enough at `now`.
+fn freshness(seen: &HashMap<String, f64>, now: f64) -> HashMap<String, bool> {
+    seen.iter()
+        .map(|(prefix, at)| (prefix.clone(), now - at < ALIVE_FRESH_MS))
+        .collect()
 }
 
 /// Whether Dango answers on the Mac of `prefix`: `None` while that is not known yet, else `Some` with whether it does

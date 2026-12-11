@@ -193,7 +193,7 @@ pub(crate) fn run(mtm: MainThreadMarker, call: &Call, done: impl FnOnce(Outcome)
 }
 
 pub(super) fn command(cloud: &Cloud, action: Action, finish: impl FnOnce(Outcome) + Send + 'static) {
-    let here = MainThreadMarker::new().and_then(crate::app::device);
+    let here = MainThreadMarker::new().map(crate::app::sender).unwrap_or_default();
     link::send(cloud, here, action, Vec::new(), move |sent| {
         finish(match sent {
             Ok(id) => Outcome {

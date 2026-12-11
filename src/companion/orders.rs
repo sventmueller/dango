@@ -210,6 +210,8 @@ fn command_of(o: &Order, act: &OrderAct, gates: Option<(String, bool)>) -> Resul
         },
         OrderAct::Resume => Command::Resume(Some(id)),
         OrderAct::Abort => Command::Abort(id),
+        OrderAct::Delete if o.finished() => Command::Delete(id),
+        OrderAct::Delete => Command::Abort(id),
         OrderAct::Answer { request, text } => match o.condition() {
             // One answer from the iPhone stands for every question the planner asked.
             Condition::Waiting(WaitReason::Clarification { questions }) if request == QUESTIONS => {

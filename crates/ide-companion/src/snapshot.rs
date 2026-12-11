@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Session, Source, Workspace};
+use crate::{Session, Source, Workspace, mac_prefix};
 
 /// The record type of a Mac's publication; one record per running instance.
 pub const RECORD_TYPE: &str = "Mac";
@@ -22,6 +22,12 @@ pub struct Snapshot {
     pub workspaces: Vec<Workspace>,
     /// The sessions of all of them.
     pub sessions: Vec<Session>,
+    /// The Mac reads commands from their encrypted twins and writes its threads and answers there (E272).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sealed: bool,
+    /// The Mac takes `Watch` and writes agent threads only for the sessions an iPhone watches (E277).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watch: bool,
 }
 
 impl Snapshot {
@@ -47,6 +53,34 @@ pub struct Publication {
 }
 
 impl Publication {
+    /// Puts `found`, read by its name `record`, into `publications`, where it replaces that record's older one; `None`,
+    /// as for a record that is gone, takes it out.
+    pub fn take_in(publications: &mut Vec<Publication>, record: &str, found: Option<Publication>) {
+        let at = publications.iter().position(|kept| kept.record == record);
+        match (at, found) {
+            (Some(at), Some(found)) if found.modified >= publications[at].modified => publications[at] = found,
+            (Some(_), Some(_)) => {}
+            (Some(at), None) => {
+                publications.remove(at);
+            }
+            (None, Some(found)) => publications.push(found),
+            (None, None) => {}
+        }
+    }
+
+    /// The publications a query `found`, each replaced by the one of `kept` of its record when that is newer, as one
+    /// read by name since: the query's index may lag behind the record.
+    pub fn newest(kept: Vec<Publication>, found: Vec<Publication>) -> Vec<Publication> {
+        let mut kept = kept;
+        found
+            .into_iter()
+            .map(|found| match kept.iter().position(|old| old.record == found.record) {
+                Some(at) if kept[at].modified > found.modified => kept.swap_remove(at),
+                _ => found,
+            })
+            .collect()
+    }
+
     /// Whether this instance has reported to CloudKit in the last three minutes.
     pub fn is_active(&self, now: f64) -> bool {
         now - self.modified < 180.0
@@ -73,6 +107,53 @@ impl Publication {
             .map(|w| w.mac.as_str())
             .filter(|name| !name.is_empty())
             .unwrap_or("Mac")
+    }
+}
+
+/// What the active Macs can, as their snapshots announce it: read commands from encrypted twins (E272) and write threads
+/// only for the sessions an iPhone watches (E277).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Abilities {
+    /// The prefixes of the Macs that read encrypted twins.
+    sealing: Vec<String>,
+    /// Every active Mac does, and there is one.
+    all_seal: bool,
+    /// Every active Mac takes `Watch`, and there is one.
+    all_watch: bool,
+}
+
+impl Abilities {
+    /// The abilities of the Macs of `snapshots`.
+    pub fn of(snapshots: &Snapshots) -> Abilities {
+        let prefix = |snapshot: &Snapshot| {
+            let id = (snapshot.workspaces.first().map(|w| w.id.as_str()))
+                .or_else(|| snapshot.sessions.first().map(|s| s.id.as_str()))?;
+            Some(mac_prefix(id).to_owned())
+        };
+        let all = |has: fn(&Snapshot) -> bool| !snapshots.0.is_empty() && snapshots.0.iter().all(has);
+        Abilities {
+            sealing: (snapshots.0.iter())
+                .filter(|snapshot| snapshot.sealed)
+                .filter_map(prefix)
+                .collect(),
+            all_seal: all(|snapshot| snapshot.sealed),
+            all_watch: all(|snapshot| snapshot.watch),
+        }
+    }
+
+    /// Whether the Mac that workspace or session id `id` belongs to reads encrypted commands.
+    pub fn seals(&self, id: &str) -> bool {
+        self.sealing.iter().any(|prefix| prefix == mac_prefix(id))
+    }
+
+    /// Whether every active Mac does, as a record all of them read needs.
+    pub fn seal_all(&self) -> bool {
+        self.all_seal
+    }
+
+    /// Whether every active Mac takes `Watch`, so that the presence record, which all of them read, may carry it.
+    pub fn watch(&self) -> bool {
+        self.all_watch
     }
 }
 
@@ -149,6 +230,81 @@ mod tests {
         assert_eq!(all.workspaces(), Demo.workspaces());
         assert_eq!(all.sessions("app"), Demo.sessions("app"));
         assert!(Snapshot::from_json("{").is_none());
+    }
+
+    #[test]
+    fn commands_are_sealed_for_the_macs_that_read_twins() {
+        let on = |prefix: &str, sealed| Snapshot {
+            workspaces: vec![Workspace {
+                id: format!("{prefix}-1.2"),
+                ..Demo.workspaces().remove(0)
+            }],
+            sealed,
+            ..Snapshot::default()
+        };
+        let abilities = Abilities::of(&Snapshots(vec![on("mac1", true), on("mac2", false)]));
+        assert!(abilities.seals("mac1-1.2-7"));
+        assert!(!abilities.seals("mac2-1.2-7"));
+        assert!(!abilities.seal_all());
+        assert!(Abilities::of(&Snapshots(vec![on("mac1", true)])).seal_all());
+        assert!(!Abilities::default().seal_all());
+        assert!(!abilities.watch());
+        let watching = Snapshot {
+            watch: true,
+            ..on("mac1", true)
+        };
+        assert!(Abilities::of(&Snapshots(vec![watching])).watch());
+        assert!(
+            !Snapshot::default().to_json().contains("sealed"),
+            "older Macs write no flag"
+        );
+    }
+
+    fn dated(record: &str, modified: f64, mac: &str) -> Publication {
+        Publication {
+            record: record.to_owned(),
+            modified,
+            snapshot: Snapshot {
+                mac: mac.to_owned(),
+                ..Snapshot::default()
+            },
+        }
+    }
+
+    fn names(publications: &[Publication]) -> Vec<(&str, f64, &str)> {
+        publications
+            .iter()
+            .map(|p| (p.record.as_str(), p.modified, p.snapshot.mac.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn a_record_read_by_name_replaces_only_an_older_copy() {
+        let mut kept = vec![dated("mac-a", 10.0, "A"), dated("mac-b", 10.0, "B")];
+        Publication::take_in(&mut kept, "mac-a", Some(dated("mac-a", 12.0, "A2")));
+        Publication::take_in(&mut kept, "mac-b", Some(dated("mac-b", 9.0, "B0")));
+        Publication::take_in(&mut kept, "mac-c", Some(dated("mac-c", 1.0, "C")));
+        assert_eq!(
+            names(&kept),
+            [("mac-a", 12.0, "A2"), ("mac-b", 10.0, "B"), ("mac-c", 1.0, "C")]
+        );
+        Publication::take_in(&mut kept, "mac-b", None);
+        Publication::take_in(&mut kept, "mac-x", None);
+        assert_eq!(names(&kept), [("mac-a", 12.0, "A2"), ("mac-c", 1.0, "C")]);
+    }
+
+    #[test]
+    fn a_lagging_query_keeps_what_was_read_by_name_since() {
+        let kept = vec![dated("mac-a", 12.0, "new"), dated("mac-b", 5.0, "old")];
+        let found = vec![
+            dated("mac-a", 10.0, "lagging"),
+            dated("mac-b", 6.0, "newer"),
+            dated("mac-c", 1.0, "C"),
+        ];
+        assert_eq!(
+            names(&Publication::newest(kept, found)),
+            [("mac-a", 12.0, "new"), ("mac-b", 6.0, "newer"), ("mac-c", 1.0, "C")]
+        );
     }
 
     #[test]

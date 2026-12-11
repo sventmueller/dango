@@ -1,20 +1,18 @@
 ## iPhone
-- Une question d’un agent s’ouvre dans une feuille avec ses options et leurs descriptions : choisissez-en une ou plusieurs, saisissez votre propre réponse ou annulez la question avec le X de sa carte.
-- Tant qu’une question, une autorisation ou un plan attend, ce que vous saisissez en bas y répond : comme votre propre réponse, comme motif d’un refus ou comme commentaire sur le plan.
-- Les fils s’ouvrent et suivent l’agent plus vite, car le Mac n’envoie plus que ce qui a changé, et le Mac répond au téléphone sans délai tant qu’il est à proximité.
-- La deuxième ligne d’un espace de travail, d’un fil ou d’une tâche indique son état en minuscules, et le champ pour écrire à l’agent a une bordure plus nette.
-- Le mode vocal répond plus tôt une fois que vous avez cessé de parler.
+- Avec de nombreux projets et agents à la fois, l’iPhone reste à jour : le Mac n’envoie que les fils que vous consultez, tous d’un coup, et les commandes, les réponses et les notifications passent avant tout le reste.
+- Quand ce que vous voyez a été chargé pour la dernière fois il y a plus de quelques secondes, la liste et le fil indiquent depuis combien de temps, avec une invite à tirer vers le bas pour actualiser.
+- Maintenez le doigt sur une ligne d’un espace de travail pour fermer un agent ou un terminal, ou pour supprimer une tâche, après confirmation.
+- Une question d’un agent s’ouvre dans un panneau sous le titre de son fil, qui reste lisible et utilisable derrière.
+- Quand de nombreuses demandes attendent en même temps, celles qui dépassent six par minute arrivent en une seule notification qui indique combien d’autres attendent.
+- Le défilement et l’ouverture des fils sont plus rapides, les images sont préparées en arrière-plan et le nouveau texte défile jusqu’à être entièrement visible.
+- Le champ pour écrire à l’agent et la tâche en cours s’alignent exactement sur le texte du fil.
+- Le mode vocal vous demande de confirmer avant d’envoyer à un agent ce que vous avez dit, et la dictée s’arrête quand l’app passe en arrière-plan.
+- L’app masque son contenu dans le sélecteur d’apps, et les aperçus des fichiers qu’elle conserve sont verrouillés tant que l’iPhone est verrouillé.
 
-## Vitesse
-- La saisie dans le champ de l’agent, la fin d’une longue réponse et la recherche d’agents prennent moins de temps, et l’ouverture de fichiers ne bloque plus la fenêtre.
-- Le téléchargement est environ un huitième plus petit.
+## Mac
+- L’iPhone ne peut plus lire les fichiers dans `.git` ni les fichiers contenant des secrets atteints par un lien, et un commit depuis l’iPhone refuse les fichiers indexés contenant des secrets quand aucun scanner de secrets ne tourne.
+- Un terminal inondé d’une sortie qui ne s’interrompt jamais garde bien moins d’historique en mémoire : 100 000 lignes occupent environ 28 au lieu de 165 Mo.
+- Les spécifications de complétion du terminal occupent environ 1,6 au lieu de 10,4 Mo, et les longs fils d’agent compactent leurs entrées les plus anciennes.
 
-## Mémoire
-- La Recherche de la barre latérale utilise environ 70 Mo de moins tant qu’elle est affichée.
-- Un onglet de navigateur masqué depuis 30 minutes libère sa mémoire et recharge sa page quand vous l’affichez.
-- Les images dans les terminaux partagent une seule limite au lieu d’une par terminal.
-
-## Fiabilité
-- Les réglages et les autres données sont écrits jusque sur le disque, si bien qu’un plantage ou une coupure de courant ne fait plus perdre la dernière modification.
-- Les programmes laissés en marche par un plantage sont arrêtés au démarrage suivant.
-- Les réglages Agents indiquent le mode d’installation d’un agent réellement utilisé.
+## Agents
+- Vérifié avec Claude Code 2.1.345 et Codex 0.177.1.

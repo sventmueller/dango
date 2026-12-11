@@ -1,7 +1,8 @@
-//! The sheet of a question request, as Claude's own app shows one: each question in full, its options as rows that
-//! check when picked, a field for an own answer, and buttons to cancel or send the answers.
+//! The panel of a question request over the thread, below its navigation bar, as Claude's own app shows one: each
+//! question in full, its options as rows that check when picked, a field for an own answer, and buttons to cancel or
+//! send the answers.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ptr::NonNull;
 
 use block2::RcBlock;
@@ -23,7 +24,7 @@ use crate::ask_model::Picks;
 use crate::kit::{Text, activate, hug, label, stack, symbol};
 use crate::look::{guarded, ns};
 
-/// What the user decided in the sheet.
+/// What the user decided in the panel.
 pub(super) enum Decided {
     /// The answer to each question in turn.
     Answers(Vec<String>),
@@ -41,6 +42,8 @@ pub(crate) struct Ivars {
     rows: RefCell<Vec<Vec<OptionRow>>>,
     fields: RefCell<Vec<Retained<UITextField>>>,
     send: OnceCell<Retained<UIButton>>,
+    /// The demo's `-ask` has filled it.
+    filled: Cell<bool>,
     decide: Box<dyn Fn(Decided)>,
 }
 
@@ -55,32 +58,55 @@ define_class!(
     unsafe impl NSObjectProtocol for AskController {}
 );
 
-/// Shows the questions of `request` in a sheet over `from`; `decide` gets what the user sent or that they cancelled.
-pub(super) fn present(
-    from: &UIViewController,
+/// Shows the questions of `request` in a panel over `parent`'s view below its navigation bar, which stays usable;
+/// `decide` gets what the user sent or that they cancelled.
+pub(super) fn embed(
+    parent: &UIViewController,
     request: &Request,
     decide: impl Fn(Decided) + 'static,
 ) -> Retained<AskController> {
-    let mtm = from.mtm();
+    let mtm = parent.mtm();
     let this = AskController::alloc(mtm).set_ivars(Ivars {
         request: request.clone(),
         picks: RefCell::new(Picks::new(&request.questions)),
         rows: RefCell::new(Vec::new()),
         fields: RefCell::new(Vec::new()),
         send: OnceCell::new(),
+        filled: Cell::new(false),
         decide: Box::new(decide),
     });
     // SAFETY: `init` calls UIViewController's designated initializer and the ivars are set.
     let this: Retained<AskController> = unsafe { msg_send![super(this), init] };
     this.build(mtm);
-    from.presentViewController_animated_completion(&this, true, None);
+    parent.addChildViewController(&this);
+    if let (Some(view), Some(into)) = (this.view(), parent.view()) {
+        view.setTranslatesAutoresizingMaskIntoConstraints(false);
+        into.addSubview(&view);
+        activate(&[
+            view.topAnchor()
+                .constraintEqualToAnchor(&into.safeAreaLayoutGuide().topAnchor()),
+            view.leadingAnchor().constraintEqualToAnchor(&into.leadingAnchor()),
+            view.trailingAnchor().constraintEqualToAnchor(&into.trailingAnchor()),
+            view.bottomAnchor().constraintEqualToAnchor(&into.bottomAnchor()),
+        ]);
+    }
+    this.didMoveToParentViewController(Some(parent));
     this
 }
 
 impl AskController {
-    /// The entry of the request the sheet answers.
+    /// The entry of the request the panel answers.
     pub(super) fn entry(&self) -> u64 {
         self.ivars().request.entry
+    }
+
+    /// Takes the panel off its parent.
+    pub(super) fn remove(&self) {
+        self.willMoveToParentViewController(None);
+        if let Some(view) = self.view() {
+            view.removeFromSuperview();
+        }
+        self.removeFromParentViewController();
     }
 
     fn questions(&self) -> &[Asked] {
@@ -338,7 +364,7 @@ impl AskController {
         row.into_super()
     }
 
-    /// An action that runs `f` with the sheet while it exists.
+    /// An action that runs `f` with the panel while it exists.
     fn action(&self, f: impl Fn(&Self) + 'static) -> Retained<UIAction> {
         let weak = Weak::from(self);
         let block = RcBlock::new(move |_: NonNull<UIAction>| {
@@ -346,12 +372,16 @@ impl AskController {
                 guarded((), || f(&this));
             }
         });
-        // SAFETY: the action copies the block, which holds the sheet weakly.
+        // SAFETY: the action copies the block, which holds the panel weakly.
         unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), self.mtm()) }
     }
 
-    /// Fills the sheet as the demo's `-ask` asks: `pick` checks options, `type` writes the last question's own answer.
+    /// Fills the panel once as the demo's `-ask` asks: `pick` checks options, `type` writes the last question's own
+    /// answer.
     pub(super) fn fill(&self, how: &str) {
+        if self.ivars().filled.replace(true) {
+            return;
+        }
         match how {
             "pick" => {
                 for (n, asked) in self.questions().iter().enumerate() {
@@ -423,12 +453,10 @@ impl AskController {
         let answers = self.ivars().picks.borrow().answers(self.questions());
         let Some(answers) = answers else { return };
         (self.ivars().decide)(Decided::Answers(answers));
-        self.dismissViewControllerAnimated_completion(true, None);
     }
 
     fn cancel(&self) {
         (self.ivars().decide)(Decided::Cancel);
-        self.dismissViewControllerAnimated_completion(true, None);
     }
 }
 

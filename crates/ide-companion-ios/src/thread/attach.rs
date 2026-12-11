@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use block2::RcBlock;
+use dispatch2::{DispatchQoS, DispatchQueue, GlobalQueueIdentifier};
 use ide_companion::MAX_IMAGES;
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, NSObject};
@@ -99,9 +100,14 @@ define_class!(
                 let (Some(image), Some(owner)) = (image, self.ivars().owner.load()) else {
                     return;
                 };
-                if let Some(path) = encode(&image) {
-                    owner.attach(path, None);
-                }
+                let image = Shared(image);
+                let done = later(&*owner, |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
+                    if let Some((path, thumb)) = made {
+                        owner.attach(path, thumb.0, None);
+                    }
+                });
+                DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(DispatchQoS::UserInitiated))
+                    .exec_async(move || done(prepare(&image.0)));
             });
         }
 
@@ -242,22 +248,40 @@ fn load(owner: &ThreadController, result: &PHPickerResult) {
     let name = provider.suggestedName().map(|n| format!("{n}.jpg"));
     let done = Mutex::new(Some(later(
         owner,
-        move |owner: &ThreadController, found: Option<PathBuf>| {
-            if let Some(path) = found {
-                owner.attach(path, name);
+        move |owner: &ThreadController, made: Option<(PathBuf, Shared)>| {
+            if let Some((path, thumb)) = made {
+                owner.attach(path, thumb.0, name);
             }
         },
     )));
     let block = RcBlock::new(move |data: *mut NSData, _: *mut NSError| {
         // SAFETY: the provider passes nil or data that stays valid for the call.
         let data = unsafe { data.as_ref() };
-        let path = data.and_then(UIImage::imageWithData).and_then(|i| encode(&i));
+        let path = data.and_then(UIImage::imageWithData).and_then(|i| prepare(&i));
         if let Some(done) = done.lock().unwrap_or_else(PoisonError::into_inner).take() {
             done(path);
         }
     });
     // SAFETY: the type identifier is valid; the provider copies the block and calls it once.
     let _ = unsafe { provider.loadDataRepresentationForTypeIdentifier_completionHandler(&kind, &block) };
+}
+
+/// An image made off the main thread.
+pub(super) struct Shared(pub(super) Retained<UIImage>);
+
+// SAFETY: a UIImage is immutable once made, and Apple documents it as safe to create and use from any thread.
+unsafe impl Send for Shared {}
+
+/// The JPEG file of `image` and its thumbnail, made off the main thread.
+fn prepare(image: &UIImage) -> Option<(PathBuf, Shared)> {
+    let path = encode(image)?;
+    match picture(&path) {
+        Some(thumb) => Some((path, Shared(thumb))),
+        None => {
+            let _ = std::fs::remove_file(path);
+            None
+        }
+    }
 }
 
 /// `image` drawn at most 2048 px on its long side and saved as a JPEG of quality 0.8 in the temporary folder.
@@ -272,11 +296,17 @@ fn encode(image: &UIImage) -> Option<PathBuf> {
         width: (size.width * scale).round().max(1.0),
         height: (size.height * scale).round().max(1.0),
     };
+    // Decoding straight to the target size spares holding the full photo, about 190 MB at 48 MP.
+    let image = if scale < 1.0 {
+        image.imageByPreparingThumbnailOfSize(target)
+    } else {
+        None
+    }
+    .unwrap_or_else(|| image.retain());
     let format = UIGraphicsImageRendererFormat::preferredFormat();
     format.setScale(1.0);
     format.setOpaque(true);
     let renderer = UIGraphicsImageRenderer::initWithSize_format(UIGraphicsImageRenderer::alloc(), target, &format);
-    let image = image.retain();
     let draw = RcBlock::new(move |_: NonNull<UIGraphicsImageRendererContext>| {
         image.drawInRect(CGRect {
             origin: CGPoint::ZERO,

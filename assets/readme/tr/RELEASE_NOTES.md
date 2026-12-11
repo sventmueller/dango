@@ -1,20 +1,18 @@
 ## iPhone
-- Bir ajanın sorusu, seçenekleri ve açıklamalarıyla birlikte bir sayfa olarak açılır: bir veya birkaç seçenek seçin, kendi yanıtınızı yazın ya da soruyu kartındaki X ile iptal edin.
-- Bir soru, bir izin veya bir plan beklerken alta yazdığınız şey onu yanıtlar: kendi yanıtınız, bir reddin gerekçesi ya da plana yorumunuz olarak.
-- Mac artık yalnızca değişenleri gönderdiği için sohbetler daha hızlı açılır ve ajanı daha hızlı izler; telefon yakındayken Mac ona gecikmeden yanıt verir.
-- Bir çalışma alanının, sohbetin veya görevin ikinci satırı durumunu küçük harflerle belirtir ve ajana yazılan alanın kenarlığı daha belirgindir.
-- Ses modu, konuşmayı bıraktıktan sonra daha erken yanıt verir.
+- Aynı anda çok sayıda proje ve ajanla iPhone güncel kalır: Mac yalnızca baktığınız sohbetleri tek seferde gönderir; komutlar, yanıtlar ve bildirimler her şeyin önüne geçer.
+- Gördüğünüz içerik en son birkaç saniyeden daha önce yüklendiyse liste ve sohbet bunun ne kadar önce olduğunu, yenilemek için aşağı çekme ipucuyla birlikte belirtir.
+- Bir onaydan sonra bir ajanı veya terminali kapatmak ya da bir görevi silmek için çalışma alanındaki bir satırı basılı tutun.
+- Bir ajanın sorusu, sohbetinin başlığının altındaki bir panelde açılır; sohbet arkada okunabilir ve kullanılabilir kalır.
+- Aynı anda çok sayıda istek beklediğinde, dakikada altıdan fazlası kaç tane daha beklediğini söyleyen tek bir bildirim olarak gelir.
+- Kaydırma ve sohbet açma daha hızlıdır, resimler arka planda hazırlanır ve yeni metin tamamen görünene kadar kayar.
+- Ajana yazılan alan ve çalışan görev, sohbetin metniyle tam olarak hizalanır.
+- Ses modu, söylediklerinizi bir ajana göndermeden önce onaylamanızı ister; dikte, uygulama arka plana geçtiğinde sona erer.
+- Uygulama, uygulama değiştiricide içeriğini gizler ve sakladığı dosyaların önizlemeleri iPhone kilitliyken kilitlidir.
 
-## Hız
-- Ajanın alanına yazmak, uzun bir yanıtı tamamlamak ve ajan aramak daha az sürer; dosya açmak artık pencereyi bekletmez.
-- İndirme boyutu yaklaşık sekizde bir daha küçüktür.
+## Mac
+- iPhone artık `.git` içindeki dosyaları veya bir bağlantı üzerinden ulaşılan gizli bilgi dosyalarını okuyamaz; gizli bilgi tarayıcısı çalışmıyorsa iPhone’dan yapılan bir commit, hazırlanmış gizli bilgi dosyalarını reddeder.
+- Hiç durmayan çıktıyla dolan bir terminal bellekte çok daha az geçmiş tutar: 100.000 satır 165 MB yerine yaklaşık 28 MB yer kaplar.
+- Terminal için tamamlama tanımları 10,4 MB yerine yaklaşık 1,6 MB yer kaplar ve uzun ajan sohbetleri eski girdilerini sıkıştırır.
 
-## Bellek
-- Kenar çubuğundaki Arama, gösterildiği sürece yaklaşık 70 MB daha az bellek kullanır.
-- 30 dakikadır görünmeyen bir tarayıcı sekmesi belleğini geri verir ve siz onu gösterdiğinizde sayfasını yeniden yükler.
-- Terminallerdeki görseller, terminal başına bir sınır yerine tek bir sınırı paylaşır.
-
-## Güvenilirlik
-- Ayarlar ve diğer veriler diske kadar yazılır; böylece bir çökme veya elektrik kesintisi artık son değişikliği kaybettirmez.
-- Bir çökmenin çalışır bıraktığı programlar bir sonraki başlatmada sonlandırılır.
-- Ajan ayarları, bir ajanın gerçekten kullanılan kurulum biçimini belirtir.
+## Ajanlar
+- Claude Code 2.1.345 ve Codex 0.177.1 ile denetlendi.

@@ -20,7 +20,9 @@ use ide_ui_common::workspace_host::Trust;
 
 /// The project folder of workspace `workspace` and the path the iPhone named in it, made safe.
 fn place(cx: &State, prefix: &str, workspace: &str, path: &str) -> Result<(PathBuf, String), Explained> {
-    let path = relative_path(path).ok_or_else(|| Explained(outside()))?;
+    let path = relative_path(path)
+        .filter(|path| !in_git(Path::new(path)))
+        .ok_or_else(|| Explained(outside()))?;
     let workspace = find_workspace(cx, prefix, workspace).ok_or_else(|| Explained(no_workspace().to_owned()))?;
     let root = workspace
         .project_root()
@@ -28,14 +30,31 @@ fn place(cx: &State, prefix: &str, workspace: &str, path: &str) -> Result<(PathB
     Ok((root, path))
 }
 
-/// `path` below `root` with links resolved, `None` when it leads out of the project folder, as through a link.
+/// Whether `path` lies in a `.git` folder, which the iPhone neither reads nor writes, as its hooks and config run code.
+pub(super) fn in_git(path: &Path) -> bool {
+    path.components()
+        .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
+}
+
+/// `path` below `root` with links resolved, `None` when it leads out of the project folder, as through a link, or
+/// into its `.git` folder.
 fn inside(root: &Path, path: &str) -> Option<(PathBuf, PathBuf)> {
     let root = root.canonicalize().ok()?;
     if path.is_empty() {
         return Some((root.clone(), root));
     }
     let full = root.join(path).canonicalize().ok()?;
-    ide_project::files_panel::is_inside(&full, &root).then_some((root, full))
+    let within =
+        ide_project::files_panel::is_inside(&full, &root) && full.strip_prefix(&root).is_ok_and(|rest| !in_git(rest));
+    within.then_some((root, full))
+}
+
+/// Whether file `path`, or the file `full` below `root` it leads to, holds keys by its name or folder.
+fn secret(path: &str, root: &Path, full: &Path) -> bool {
+    is_secret_file(path)
+        || full
+            .strip_prefix(root)
+            .is_ok_and(|rest| is_secret_file(&rest.to_string_lossy()))
 }
 
 /// The entries of `dir` as the Files panel lists them, without what `.gitignore` excludes; folders first, by name.
@@ -193,7 +212,15 @@ fn write_new(root: &Path, path: &str, bytes: &[u8]) -> Result<(), Explained> {
             t("Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an.").to_owned(),
         ));
     }
-    let (_, folder) = inside(root, folder).ok_or_else(|| Explained(outside()))?;
+    let (root, folder) = inside(root, folder).ok_or_else(|| Explained(outside()))?;
+    if secret(path, &root, &folder.join(name)) {
+        return Err(Explained(
+            t("Dateien für Schlüssel und Zugangsdaten legt das iPhone nicht an.").to_owned(),
+        ));
+    }
+    if !listed_folder(&root, &folder)? {
+        return Err(Explained(excluded()));
+    }
     match ide_core::atomic_write::create(&folder.join(name), bytes) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -217,6 +244,9 @@ fn read(root: &Path, path: &str) -> Result<FileText, Explained> {
         return Ok(without(secret_reason()));
     }
     let (root, full) = inside(root, path).ok_or_else(|| Explained(outside()))?;
+    if secret(path, &root, &full) {
+        return Ok(without(secret_reason()));
+    }
     if shown(&root, &full)?.is_none() {
         return Ok(without(excluded()));
     }
@@ -253,6 +283,20 @@ fn shown(root: &Path, full: &Path) -> Result<Option<ide_project::Entry>, Explain
     Ok(entries.into_iter().find(|e| e.path == full && e.kind == Kind::File))
 }
 
+/// Whether folder `dir` of the project at `root` and each folder above it are ones the Files panel lists.
+fn listed_folder(root: &Path, dir: &Path) -> Result<bool, Explained> {
+    let mut dir = dir;
+    while dir != root {
+        let parent = dir.parent().ok_or_else(|| Explained(outside()))?;
+        let entries = listed(root, parent).map_err(|e| Explained(e.to_string()))?;
+        if !entries.iter().any(|e| e.path == dir && e.kind == Kind::Dir) {
+            return Ok(false);
+        }
+        dir = parent;
+    }
+    Ok(true)
+}
+
 fn excluded() -> String {
     t("Die Datei ist ausgeschlossen und bleibt auf dem Mac.").to_owned()
 }
@@ -286,6 +330,9 @@ fn prepared(root: &Path, path: &str) -> Result<(FilePreview, Option<PathBuf>), E
         return without(0, secret_reason());
     }
     let (root, full) = inside(root, path).ok_or_else(|| Explained(outside()))?;
+    if secret(path, &root, &full) {
+        return without(0, secret_reason());
+    }
     let Some(entry) = shown(&root, &full)? else {
         return without(0, excluded());
     };
@@ -378,6 +425,33 @@ mod tests {
         let (secret, file) = prepared(&root, ".env").unwrap();
         assert!(secret.reason.is_some() && file.is_none());
         assert!(prepared(&root, "link.txt").is_err());
+        std::fs::remove_dir_all(scratch).unwrap();
+    }
+
+    #[test]
+    fn the_git_folder_links_to_keys_and_unlisted_folders_stay_closed() {
+        let scratch = std::env::temp_dir().join(format!("companion-git-{}", std::process::id()));
+        let root = scratch.join("project");
+        std::fs::create_dir_all(root.join(".git/hooks")).unwrap();
+        std::fs::create_dir_all(root.join("target/debug")).unwrap();
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join(".gitignore"), "target/\n").unwrap();
+        std::fs::write(root.join(".git/config"), "[core]\n").unwrap();
+        std::fs::write(root.join(".env"), "KEY=1").unwrap();
+        std::os::unix::fs::symlink(root.join(".env"), root.join("notes.txt")).unwrap();
+        std::os::unix::fs::symlink(root.join(".git/config"), root.join("config.txt")).unwrap();
+        assert!(in_git(Path::new(".git/hooks/pre-commit")) && in_git(Path::new("sub/.GIT/config")));
+        assert!(!in_git(Path::new(".github/workflows/ci.yml")) && !in_git(Path::new(".gitignore")));
+        assert!(inside(&root, ".git/config").is_none());
+        assert!(inside(&root, ".git").is_none());
+        assert!(read(&root, "config.txt").is_err());
+        assert!(write_new(&root, ".git/hooks/pre-commit", b"#!/bin/sh\n").is_err());
+        assert!(!root.join(".git/hooks/pre-commit").exists());
+        assert!(write_new(&root, "target/debug/x.md", b"x").is_err());
+        write_new(&root, "docs/x.md", b"x").unwrap();
+        assert!(read(&root, "notes.txt").unwrap().reason.is_some());
+        let (preview, file) = prepared(&root, "notes.txt").unwrap();
+        assert!(preview.reason.is_some() && file.is_none());
         std::fs::remove_dir_all(scratch).unwrap();
     }
 }

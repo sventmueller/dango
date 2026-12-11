@@ -1,20 +1,18 @@
 ## iPhone
-- Pytanie od agenta otwiera się jako arkusz z opcjami i ich opisami: można wybrać jedną lub kilka, wpisać własną odpowiedź albo anulować pytanie krzyżykiem na jego karcie.
-- Dopóki czeka pytanie, uprawnienie lub plan, to, co wpiszesz na dole, na nie odpowiada: jako własna odpowiedź, jako powód odmowy albo jako komentarz do planu.
-- Wątki otwierają się i podążają za agentem szybciej, bo Mac wysyła tylko to, co się zmieniło, a Mac odpowiada telefonowi bez opóźnienia, dopóki ten jest w pobliżu.
-- Drugi wiersz obszaru roboczego, wątku lub zadania podaje jego stan małymi literami, a pole do pisania do agenta ma wyraźniejszą ramkę.
-- Tryb głosowy odpowiada szybciej, gdy przestaniesz mówić.
+- Przy wielu projektach i agentach naraz iPhone pozostaje aktualny: Mac wysyła tylko wątki, które oglądasz, wszystkie za jednym razem, a polecenia, odpowiedzi i powiadomienia mają pierwszeństwo przed wszystkim innym.
+- Gdy to, co widzisz, zostało ostatnio wczytane ponad kilka sekund temu, lista i wątek podają, jak dawno, ze wskazówką, by pociągnąć w dół i odświeżyć.
+- Przytrzymaj wiersz w obszarze roboczym, aby po potwierdzeniu zamknąć agenta lub terminal albo usunąć zadanie.
+- Pytanie od agenta otwiera się w panelu pod tytułem jego wątku, który pozostaje za nim czytelny i użyteczny.
+- Gdy naraz czeka wiele próśb, ponad sześć na minutę przychodzi jako jedno powiadomienie, które podaje, ile jeszcze czeka.
+- Przewijanie i otwieranie wątków jest szybsze, obrazy są przygotowywane w tle, a nowy tekst przewija się w całości do widoku.
+- Pole do pisania do agenta i trwające zadanie są dokładnie wyrównane z tekstem wątku.
+- Tryb głosowy prosi o potwierdzenie, zanim wyśle agentowi Twoją wypowiedź, a dyktowanie kończy się, gdy aplikacja przechodzi w tło.
+- Aplikacja ukrywa swoją zawartość w przełączniku aplikacji, a podglądy przechowywanych przez nią plików są zablokowane, dopóki iPhone jest zablokowany.
 
-## Szybkość
-- Pisanie w polu agenta, kończenie długiej odpowiedzi i wyszukiwanie agentów zajmują mniej czasu, a otwieranie plików nie wstrzymuje już okna.
-- Pobierany plik jest mniej więcej o jedną ósmą mniejszy.
+## Mac
+- iPhone nie może już odczytywać plików wewnątrz `.git` ani plików z sekretami osiąganych przez dowiązanie, a commit z iPhone’a odrzuca przygotowane pliki z sekretami, gdy nie działa żaden skaner sekretów.
+- Terminal zalewany danymi wyjściowymi bez żadnej przerwy przechowuje w pamięci znacznie mniej historii: 100 000 wierszy zajmuje około 28 zamiast 165 MB.
+- Specyfikacje uzupełniania dla terminala zajmują około 1,6 zamiast 10,4 MB, a długie wątki agentów kompresują swoje starsze wpisy.
 
-## Pamięć
-- Wyszukiwanie na pasku bocznym potrzebuje około 70 MB mniej, gdy jest widoczne.
-- Karta przeglądarki niewidoczna przez 30 minut zwalnia swoją pamięć i ponownie wczytuje stronę, gdy ją pokażesz.
-- Obrazy w terminalach dzielą jeden limit zamiast osobnego dla każdego terminala.
-
-## Niezawodność
-- Ustawienia i inne dane są zapisywane aż na dysk, więc awaria lub zanik zasilania nie gubi już ostatniej zmiany.
-- Programy, które awaria zostawiła uruchomione, są zamykane przy następnym uruchomieniu.
-- Ustawienia agentów podają sposób instalacji agenta, który jest faktycznie używany.
+## Agenty
+- Sprawdzono z Claude Code 2.1.345 i Codex 0.177.1.

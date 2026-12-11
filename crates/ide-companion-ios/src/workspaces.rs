@@ -13,17 +13,18 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_foundation::{
-    NSArray, NSAttributedString, NSDictionary, NSIndexPath, NSInteger, NSMutableAttributedString, NSNotificationCenter,
-    NSObjectProtocol, NSString,
+    NSArray, NSAttributedString, NSDictionary, NSIndexPath, NSInteger, NSMutableAttributedString, NSNotification,
+    NSNotificationCenter, NSObjectProtocol, NSString,
 };
 use objc2_ui_kit::{
-    NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonItemStyle, UIColor,
-    UIControlEvents, UIImage, UIListContentConfiguration, UIRefreshControl, UIResponder, UIScrollViewDelegate,
-    UITableView, UITableViewCell, UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewStyle,
-    UIViewController,
+    NSIndexPathUIKitAdditions, NSObjectUIAccessibility, UIApplication, UIApplicationState, UIBarButtonItem,
+    UIBarButtonItemStyle, UIColor, UIControlEvents, UIImage, UIListContentConfiguration, UIRefreshControl, UIResponder,
+    UIScrollViewDelegate, UITableView, UITableViewCell, UITableViewController, UITableViewDataSource,
+    UITableViewDelegate, UITableViewStyle, UIViewController,
 };
 use splat_i18n::{t, tf};
 
+use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
 use crate::link::{self, CHANGED};
 use crate::look::{cell, guarded, ns, symbol};
@@ -47,6 +48,9 @@ pub(crate) struct Ivars {
     loaded: Cell<bool>,
     /// What to show once the snapshots holding it have arrived.
     pending: RefCell<Option<Opening>>,
+    /// A periodic reading of every snapshot was skipped while neither this list nor a workspace's sessions showed.
+    missed: Cell<bool>,
+    footer: Footer,
 }
 
 /// A screen to show once the snapshots are there.
@@ -69,8 +73,47 @@ define_class!(
 
     impl WorkspacesController {
         #[unsafe(method(refresh:))]
-        fn refresh(&self, _sender: Option<&AnyObject>) {
-            guarded((), || self.load());
+        fn refresh(&self, sender: Option<&AnyObject>) {
+            guarded((), || {
+                footer::pulled(sender);
+                self.load();
+            });
+        }
+
+        #[unsafe(method(viewWillAppear:))]
+        fn will_appear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
+            guarded((), || self.catch_up());
+        }
+
+        #[unsafe(method(viewDidAppear:))]
+        fn did_appear(&self, animated: bool) {
+            // SAFETY: calling the superclass's implementation of the same method.
+            let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            guarded((), || footer::keep_current(self));
+        }
+
+        #[unsafe(method(refreshMacs:))]
+        fn refresh_macs(&self, _sender: Option<&AnyObject>) {
+            guarded((), || {
+                if self.lists_in_front() {
+                    self.load();
+                } else {
+                    self.ivars().missed.set(true);
+                }
+            });
+        }
+
+        #[unsafe(method(macPushed:))]
+        fn mac_pushed(&self, notification: &NSNotification) {
+            guarded((), || {
+                let record = notification.object();
+                match record.as_deref().and_then(|record| record.downcast_ref::<NSString>()) {
+                    Some(record) if self.ivars().loaded.get() => self.load_one(&record.to_string()),
+                    _ => self.load(),
+                }
+            });
         }
 
         #[unsafe(method(reachChanged:))]
@@ -178,6 +221,8 @@ impl WorkspacesController {
             reload: Cell::new(false),
             loaded: Cell::new(demo),
             pending: RefCell::new(None),
+            missed: Cell::new(false),
+            footer: Footer::new(mtm, demo),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -213,8 +258,14 @@ impl WorkspacesController {
                 );
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
                     &this,
-                    sel!(refresh:),
+                    sel!(refreshMacs:),
                     Some(&NSString::from_str(link::REFRESH_MACS)),
+                    None,
+                );
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
+                    sel!(macPushed:),
+                    Some(&NSString::from_str(link::MAC_PUSHED)),
                     None,
                 );
                 NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
@@ -226,6 +277,22 @@ impl WorkspacesController {
             }
         }
         this
+    }
+
+    /// Reads every snapshot when a periodic reading was skipped, as this list or a workspace's sessions come to show.
+    pub(crate) fn catch_up(&self) {
+        if self.ivars().missed.replace(false) {
+            self.load();
+        }
+    }
+
+    /// Whether this list or a workspace's sessions show, which the periodic reading of every snapshot keeps current;
+    /// other screens read what they show themselves.
+    fn lists_in_front(&self) -> bool {
+        let Some(top) = self.navigationController().and_then(|n| n.topViewController()) else {
+            return true;
+        };
+        std::ptr::eq(&*top, self.as_super().as_super()) || top.downcast_ref::<SessionsController>().is_some()
     }
 
     /// Asks CloudKit for every Mac's snapshot and shows them when they arrive.
@@ -257,6 +324,45 @@ impl WorkspacesController {
         });
     }
 
+    /// Reads the snapshot of record `record` by name, as a push about it names it, and shows it; a query may not see
+    /// the change yet. A read that fails falls back to the query.
+    fn load_one(&self, record: &str) {
+        let mtm = self.mtm();
+        let this = MainThreadBound::new(Weak::from(self), mtm);
+        let name = record.to_owned();
+        with_cloud(mtm, |cloud| {
+            link::publication(cloud, record, move |found| {
+                DispatchQueue::main().exec_async(move || {
+                    let Some(mtm) = MainThreadMarker::new() else {
+                        return;
+                    };
+                    if let Some(this) = this.get(mtm).load() {
+                        guarded((), || match found {
+                            Some(found) => {
+                                this.ivars().footer.read();
+                                this.take_in(&name, found);
+                                footer::keep_current(&*this);
+                            }
+                            None => this.load(),
+                        });
+                    }
+                });
+            });
+        });
+    }
+
+    /// Puts the snapshot of record `record` read by name into those shown, `None` taking it out.
+    fn take_in(&self, record: &str, found: Option<Publication>) {
+        let now = link::now() / 1000.0;
+        let active = {
+            let mut records = self.ivars().publications.borrow_mut();
+            Publication::take_in(&mut records, record, found);
+            records.retain(|record| record.is_active(now));
+            Snapshots::active(&records, now, ide_product::NAME)
+        };
+        self.show_active(active);
+    }
+
     /// Drops expired instances even if the next CloudKit request fails.
     fn expire(&self) -> bool {
         let now = link::now() / 1000.0;
@@ -278,6 +384,7 @@ impl WorkspacesController {
             control.endRefreshing();
         }
         let Some(mut found) = found else {
+            footer::keep_current(self);
             self.expire();
             if !self.ivars().loaded.get() {
                 screen::empty(
@@ -295,7 +402,11 @@ impl WorkspacesController {
             }
             return;
         };
+        self.ivars().footer.read();
+        footer::keep_current(self);
         let now = link::now() / 1000.0;
+        let kept = std::mem::take(&mut *self.ivars().publications.borrow_mut());
+        found = Publication::newest(kept, found);
         found.retain(|record| record.is_active(now));
         let active = Snapshots::active(&found, now, ide_product::NAME);
         *self.ivars().publications.borrow_mut() = found;
@@ -307,6 +418,7 @@ impl WorkspacesController {
             return;
         }
         *self.ivars().groups.borrow_mut() = found.groups();
+        crate::app::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
         let active = Rc::new(found);
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
         let source: Rc<dyn Source> = active;
@@ -401,6 +513,7 @@ impl WorkspacesController {
                     self.reveal(workspace, None);
                 }
             }
+            Notice::Many(_) => self.open_directly(&notice),
         }
     }
 
@@ -431,6 +544,10 @@ impl WorkspacesController {
                 .into_super()
                 .into_super(),
             Notice::Ci(_) => return,
+            Notice::Many(_) => {
+                navigation.popToRootViewControllerAnimated(true);
+                return;
+            }
         };
         navigation.popToRootViewControllerAnimated(false);
         navigation.pushViewController_animated(&next, true);
@@ -511,6 +628,24 @@ impl WorkspacesController {
             symbol(&content, icon, &UIColor::tintColor());
         }
         cell(table, &content, true, mtm)
+    }
+}
+
+impl Aged for WorkspacesController {
+    fn footer(&self) -> &Footer {
+        &self.ivars().footer
+    }
+
+    fn show_age(&self) -> bool {
+        if let Some(table) = self.tableView() {
+            if self.ivars().groups.borrow().is_empty() {
+                self.ivars().footer.clear(&table);
+            } else {
+                self.ivars().footer.update(&table);
+            }
+        }
+        let active = UIApplication::sharedApplication(self.mtm()).applicationState() == UIApplicationState::Active;
+        active && self.viewIfLoaded().is_some_and(|view| view.window().is_some())
     }
 }
 

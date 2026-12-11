@@ -6,18 +6,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_cloud::Value;
 use ide_companion::{
-    DETAIL_ASSET, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Outcome, RECEIPT_FIELD,
-    RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
+    DETAIL_ASSET, DETAIL_AT, DETAIL_FIELD, DETAIL_INLINE_BYTES, DETAIL_LIFETIME_MS, DETAIL_TYPE, Detail, Outcome,
+    RECEIPT_FIELD, RECEIPT_TYPE, Receipt, detail_record, receipt_record, to_json,
 };
 use ide_core::explain::Explained;
 use ide_core::lane::Lane;
 use ide_core::main_thread::{main_after, main_soon};
 use splat_i18n::t;
 
-use crate::{Link, State};
+use crate::State;
 
-/// The number field of details and receipts that says when they were written, in milliseconds since 1970.
-const AT_FIELD: &str = "at";
 /// How long after an answer the Mac looks for old ones to remove.
 const SWEEP_AFTER: Duration = Duration::from_secs(11 * 60);
 
@@ -43,11 +41,7 @@ impl Answer {
             Ok(()) => "done".to_owned(),
             Err(why) => format!("refused: {}", why.0),
         });
-        let cx = crate::state();
-        let Some(link) = cx.link() else {
-            return;
-        };
-        receipt(link, &self.command, result);
+        receipt(&crate::state(), &self.command, result);
     }
 
     /// Refuses the command with why in one sentence.
@@ -72,7 +66,8 @@ impl Answer {
         };
         let json = to_json(&detail);
         if json.len() <= DETAIL_INLINE_BYTES {
-            return save_detail(cx, self.command, vec![(DETAIL_FIELD, Value::Text(json))], None);
+            let detail = vec![(DETAIL_FIELD, crate::commands::private(cx, json))];
+            return save_detail(cx, self.command, detail, None);
         }
         let path = std::env::temp_dir().join(format!("companion-detail-{}.json", self.command));
         let write = move || ide_core::atomic_write::write(&path, json.as_bytes()).map(|()| path);
@@ -118,8 +113,8 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
         return;
     };
     let mut detail = values;
-    detail.push((AT_FIELD, Value::Number(now())));
-    let carried_out = receipt_fields(&command, Ok(()));
+    detail.push((DETAIL_AT, Value::Number(now())));
+    let carried_out = receipt_fields(cx, &command, Ok(()));
     let (detail_name, receipt_name) = (detail_record(&command), receipt_record(&command));
     let records: [ide_cloud::Record<'_>; 2] = [
         (DETAIL_TYPE, &detail_name, &detail),
@@ -132,11 +127,7 @@ fn save_detail(cx: &State, command: String, values: Vec<(&'static str, Value)>, 
         }
         if let Err(why) = saved {
             main_soon(move || {
-                back.with(|cx| {
-                    if let Some(link) = cx.link() {
-                        receipt(link, &command, Err(Explained(why)));
-                    }
-                });
+                back.with(|cx| receipt(cx, &command, Err(Explained(why))));
             });
         }
     });
@@ -194,7 +185,7 @@ impl Answer {
             work,
             |cx, found, answer| match found {
                 Ok((detail, file)) => {
-                    let mut values = vec![(DETAIL_FIELD, Value::Text(to_json(&detail)))];
+                    let mut values = vec![(DETAIL_FIELD, crate::commands::private(cx, to_json(&detail)))];
                     values.extend(file.map(|file| (DETAIL_ASSET, Value::Asset(file))));
                     save_detail(cx, answer.command, values, None);
                 }
@@ -215,8 +206,11 @@ fn now() -> f64 {
         .map_or(0.0, |since| since.as_secs_f64() * 1000.0)
 }
 
-fn receipt(link: &Link, command: &str, result: Result<(), Explained>) {
-    let fields = receipt_fields(command, result);
+fn receipt(cx: &State, command: &str, result: Result<(), Explained>) {
+    let Some(link) = cx.link() else {
+        return;
+    };
+    let fields = receipt_fields(cx, command, result);
     link.cloud
         .save(RECEIPT_TYPE, &receipt_record(command), &fields, |done| {
             if let Err(why) = done {
@@ -225,7 +219,7 @@ fn receipt(link: &Link, command: &str, result: Result<(), Explained>) {
         });
 }
 
-fn receipt_fields(command: &str, result: Result<(), Explained>) -> [(&'static str, Value); 2] {
+fn receipt_fields(cx: &State, command: &str, result: Result<(), Explained>) -> [(&'static str, Value); 2] {
     let at = now();
     let receipt = Receipt {
         command: command.to_owned(),
@@ -242,8 +236,8 @@ fn receipt_fields(command: &str, result: Result<(), Explained>) -> [(&'static st
         at: at as u64,
     };
     [
-        (RECEIPT_FIELD, Value::Text(to_json(&receipt))),
-        (AT_FIELD, Value::Number(at)),
+        (RECEIPT_FIELD, crate::commands::private(cx, to_json(&receipt))),
+        (DETAIL_AT, Value::Number(at)),
     ]
 }
 
@@ -261,13 +255,13 @@ pub(crate) fn sweep(cx: &State) {
     };
     for kind in [DETAIL_TYPE, RECEIPT_TYPE] {
         let back = crate::Back;
-        link.cloud.query(kind, &[AT_FIELD], move |found| {
+        link.cloud.query(kind, &[DETAIL_AT], move |found| {
             let Ok(records) = found else { return };
             let old: Vec<String> = records
                 .into_iter()
                 .filter(|(_, fields)| {
                     let at = fields.iter().find_map(|(key, value)| match value {
-                        Value::Number(at) if key == AT_FIELD => Some(*at),
+                        Value::Number(at) if key == DETAIL_AT => Some(*at),
                         _ => None,
                     });
                     at.is_none_or(|at| now() - at > DETAIL_LIFETIME_MS)

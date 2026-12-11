@@ -1,20 +1,18 @@
 ## iPhone
-- Az ügynök kérdése lapként nyílik meg a lehetőségeivel és azok leírásával: válassz egyet vagy többet, írd be a saját válaszodat, vagy vond vissza a kérdést a kártyáján lévő X-szel.
-- Amíg egy kérdés, egy engedély vagy egy terv vár, az, amit alul beírsz, arra válaszol: saját válaszként, elutasítás indokaként vagy a tervhez fűzött megjegyzésedként.
-- A szálak gyorsabban nyílnak meg és követik az ügynököt, mert a Mac csak a változást küldi el, és a Mac késlekedés nélkül válaszol a telefonnak, amíg az a közelben van.
-- Egy munkatér, egy szál vagy egy feladat második sora kisbetűvel írja ki az állapotát, és az ügynöknek szóló üzenet mezőjének határozottabb a kerete.
-- A hangmód hamarabb válaszol, miután abbahagytad a beszédet.
+- Sok projekt és ügynök mellett is naprakész marad az iPhone: a Mac csak azokat a szálakat küldi el, amelyeket nézel, mindet egyszerre, és a parancsok, a válaszok és az értesítések minden más előtt haladnak.
+- Ha amit látsz, legutóbb néhány másodpercnél régebben töltődött be, a lista és a szál kiírja, mennyi ideje, és jelzi, hogy a frissítéshez húzd le.
+- Egy munkaterület sorát nyomva tartva megerősítés után bezárhatsz egy ügynököt vagy egy terminált, vagy törölhetsz egy feladatot.
+- Az ügynök kérdése a szála címe alatti panelen nyílik meg, a szál pedig mögötte olvasható és használható marad.
+- Ha sok kérés vár egyszerre, a percenként hatnál több egyetlen értesítésként érkezik, amely megmondja, hány további vár még.
+- A görgetés és a szálak megnyitása gyorsabb, a képek a háttérben készülnek elő, és az új szöveg teljesen láthatóvá görgetődik.
+- Az ügynöknek szóló üzenet mezője és a futó feladat pontosan egy vonalba kerül a szál szövegével.
+- A hangmód megerősítést kér, mielőtt elküldi az ügynöknek, amit mondtál, és a diktálás véget ér, amikor az app a háttérbe kerül.
+- Az app elrejti a tartalmát az appváltóban, és az általa tárolt fájlok előnézetei zárolva vannak, amíg az iPhone zárolva van.
 
-## Sebesség
-- A gépelés az ügynök mezőjében, egy hosszú válasz befejezése és az ügynökök keresése kevesebb időt vesz igénybe, és a fájlok megnyitása már nem tartja fel az ablakot.
-- A letöltés nagyjából egynyolcaddal kisebb.
+## Mac
+- Az iPhone már nem tudja olvasni a `.git` mappán belüli fájlokat, sem a hivatkozáson keresztül elért, titkos adatokat tartalmazó fájlokat, és az iPhone-ról indított commit elutasítja az előkészített, titkos adatokat tartalmazó fájlokat, ha nem fut titkosadat-kereső.
+- Egy soha meg nem álló kimenettel elárasztott terminál sokkal kevesebb előzményt tart a memóriában: 100 000 sor nagyjából 28 MB-ot foglal 165 helyett.
+- A terminál kiegészítési specifikációi nagyjából 1,6 MB-ot foglalnak 10,4 helyett, és a hosszú ügynökszálak tömörítik a régebbi bejegyzéseiket.
 
-## Memória
-- Az oldalsáv Keresése körülbelül 70 MB-tal kevesebbet igényel, amíg látható.
-- Egy böngészőlap, amely 30 perce nem látszik, felszabadítja a memóriáját, és újratölti az oldalát, amikor megjeleníted.
-- A terminálokban lévő képek egyetlen közös korláton osztoznak terminálonkénti korlát helyett.
-
-## Megbízhatóság
-- A beállítások és más adatok egészen a lemezig kiíródnak, így egy összeomlás vagy áramszünet már nem veszíti el az utolsó módosítást.
-- Az összeomlás után futva maradt programok a következő indításkor leállnak.
-- Az Ügynökök beállítások azt a telepítési módot nevezik meg, amelyet az ügynök ténylegesen használ.
+## Ügynökök
+- Ellenőrizve a Claude Code 2.1.345-tel és a Codex 0.177.1-gyel.

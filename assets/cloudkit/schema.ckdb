@@ -48,6 +48,7 @@ DEFINE SCHEMA
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE QUERYABLE,
         command         STRING,
+        commandSealed   ENCRYPTED STRING,
         image0          ASSET,
         image1          ASSET,
         image2          ASSET,
@@ -66,6 +67,7 @@ DEFINE SCHEMA
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE QUERYABLE,
         thread          STRING,
+        threadSealed    ENCRYPTED STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
@@ -113,6 +115,7 @@ DEFINE SCHEMA
         "___recordID"   REFERENCE QUERYABLE,
         at              DOUBLE,
         detail          STRING,
+        detailSealed    ENCRYPTED STRING,
         file            ASSET,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
@@ -128,6 +131,7 @@ DEFINE SCHEMA
         "___recordID"   REFERENCE QUERYABLE,
         at              DOUBLE,
         receipt         STRING,
+        receiptSealed   ENCRYPTED STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"

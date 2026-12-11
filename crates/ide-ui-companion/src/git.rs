@@ -8,9 +8,7 @@ use ide_core::explain::{Explain, Explained};
 #[cfg(feature = "secrets")]
 use ide_git::SecretScan;
 use ide_git::{EntryKind, FileState, Policy, Repository, StatusEntry, StatusOptions, Untracked};
-use splat_i18n::t;
-#[cfg(feature = "secrets")]
-use splat_i18n::tf;
+use splat_i18n::{t, tf};
 
 use super::answer::{Answer, Off};
 use super::commands::{find_workspace, no_workspace, not_trusted};
@@ -177,7 +175,7 @@ fn change_of(entry: &StatusEntry) -> Change {
 }
 
 pub(super) fn diff(cx: &State, prefix: &str, workspace: &str, file: &str, answer: Answer) {
-    let Some(path) = relative_path(file).filter(|p| !p.is_empty()) else {
+    let Some(path) = relative_path(file).filter(|p| !p.is_empty() && !super::files::in_git(Path::new(p))) else {
         return answer.refuse(outside());
     };
     let at = match At::of(cx, prefix, workspace) {
@@ -242,8 +240,7 @@ fn commit_all(at: &At, message: &str, head: &str) -> Result<(), Explained> {
         ));
     }
     repo.stage_all().map_err(|e| Explained::of(&e))?;
-    #[cfg(feature = "secrets")]
-    if let Err(why) = scanned(repo.scan_staged()) {
+    if let Err(why) = checked(&repo) {
         let _ = repo.unstage_all();
         return Err(why);
     }
@@ -252,11 +249,43 @@ fn commit_all(at: &At, message: &str, head: &str) -> Result<(), Explained> {
         .map_err(|e| Explained::of(&e))
 }
 
-/// Goes on when the secrets check found nothing or gitleaks is missing, as the Git panel does without asking.
+/// Goes on when the secrets check of what `repo` stages found nothing; without gitleaks, or built without the check,
+/// only when no staged file's name says it holds keys, as no one on the Mac sees what the iPhone commits.
+fn checked(repo: &Repository) -> Result<(), Explained> {
+    #[cfg(feature = "secrets")]
+    if scanned(repo.scan_staged())? {
+        return Ok(());
+    }
+    let status = repo
+        .status(StatusOptions {
+            untracked: Untracked::No,
+            ignored: false,
+        })
+        .map_err(|e| Explained::of(&e))?;
+    match secret_files(&status.entries) {
+        0 => Ok(()),
+        found => Err(Explained(tf(
+            "Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte auf dem Mac ansehen.",
+            &[&found.to_string()],
+        ))),
+    }
+}
+
+/// How many of the staged `entries` add or change a file whose name says it holds keys.
+fn secret_files(entries: &[StatusEntry]) -> usize {
+    (entries.iter())
+        .filter(|e| !matches!(e.index, FileState::Unmodified | FileState::Deleted))
+        .filter(|e| is_secret_file(&e.path.to_string_lossy()))
+        .count()
+}
+
+/// Whether the secrets check ran and found nothing; false when gitleaks is missing, as the Git panel then goes on
+/// without asking.
 #[cfg(feature = "secrets")]
-fn scanned(scan: ide_git::Result<SecretScan>) -> Result<(), Explained> {
+fn scanned(scan: ide_git::Result<SecretScan>) -> Result<bool, Explained> {
     match scan {
-        Ok(SecretScan::NotInstalled | SecretScan::Clean) => Ok(()),
+        Ok(SecretScan::Clean) => Ok(true),
+        Ok(SecretScan::NotInstalled) => Ok(false),
         Ok(SecretScan::Found(findings)) => Err(Explained(tf(
             "Die Secrets-Prüfung hat {} mögliche Secrets gefunden. Bitte auf dem Mac ansehen.",
             &[&findings.len().to_string()],
@@ -366,11 +395,27 @@ mod tests {
         );
     }
 
+    #[test]
+    fn staged_key_files_count_unless_they_are_deleted() {
+        let staged = |path: &str, index: FileState| StatusEntry {
+            path: PathBuf::from(path),
+            ..entry(EntryKind::Ordinary, index, FileState::Unmodified)
+        };
+        let entries = [
+            staged(".env", FileState::Added),
+            staged("deploy/.aws/credentials", FileState::Modified),
+            staged("old.pem", FileState::Deleted),
+            staged("src/main.rs", FileState::Added),
+            staged("id_rsa", FileState::Unmodified),
+        ];
+        assert_eq!(secret_files(&entries), 2);
+    }
+
     #[cfg(feature = "secrets")]
     #[test]
     fn a_failed_or_finding_secrets_check_refuses() {
-        assert!(scanned(Ok(SecretScan::Clean)).is_ok());
-        assert!(scanned(Ok(SecretScan::NotInstalled)).is_ok());
+        assert_eq!(scanned(Ok(SecretScan::Clean)).ok(), Some(true));
+        assert_eq!(scanned(Ok(SecretScan::NotInstalled)).ok(), Some(false));
         assert!(scanned(Ok(SecretScan::Found(Vec::new()))).is_err());
         assert!(scanned(Err(ide_git::Error::GitMissing)).is_err());
     }

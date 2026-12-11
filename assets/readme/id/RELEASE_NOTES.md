@@ -1,20 +1,18 @@
 ## iPhone
-- Pertanyaan dari agen terbuka sebagai lembar berisi pilihan dan deskripsinya: pilih satu atau beberapa, ketik jawaban Anda sendiri, atau batalkan pertanyaan dengan X di kartunya.
-- Selama pertanyaan, izin, atau rencana menunggu, yang Anda ketik di bawah menjawabnya: sebagai jawaban Anda sendiri, sebagai alasan penolakan, atau sebagai komentar Anda pada rencana.
-- Thread terbuka dan mengikuti agen lebih cepat karena Mac hanya mengirim yang berubah, dan Mac menjawab ponsel tanpa jeda selama ponsel berada di dekatnya.
-- Baris kedua ruang kerja, thread, atau tugas menyebut statusnya dengan huruf kecil, dan kolom untuk menulis ke agen memiliki batas yang lebih jelas.
-- Mode suara menjawab lebih cepat setelah Anda berhenti berbicara.
+- Dengan banyak proyek dan agen sekaligus, iPhone tetap mutakhir: Mac hanya mengirim thread yang sedang Anda lihat, semuanya dalam sekali kirim, dan perintah, jawaban, serta notifikasi didahulukan dari semua yang lain.
+- Saat yang Anda lihat terakhir dimuat lebih dari beberapa detik yang lalu, daftar dan thread menyebut sudah berapa lama, dengan petunjuk untuk menarik ke bawah guna menyegarkan.
+- Tahan baris di ruang kerja untuk menutup agen atau terminal, atau untuk menghapus tugas, setelah konfirmasi.
+- Pertanyaan dari agen terbuka di panel di bawah judul thread-nya, yang tetap dapat dibaca dan digunakan di belakangnya.
+- Saat banyak permintaan menunggu sekaligus, lebih dari enam per menit tiba sebagai satu notifikasi yang menyebut berapa banyak lagi yang menunggu.
+- Menggulir dan membuka thread lebih cepat, gambar disiapkan di latar belakang, dan teks baru digulir hingga terlihat sepenuhnya.
+- Kolom untuk menulis ke agen dan tugas yang sedang berjalan sejajar tepat dengan teks thread.
+- Mode suara meminta Anda mengonfirmasi sebelum mengirim ucapan Anda ke agen, dan dikte berakhir saat app beralih ke latar belakang.
+- App menyembunyikan isinya di pengalih app, dan pratinjau file yang disimpannya terkunci selama iPhone terkunci.
 
-## Kecepatan
-- Mengetik di kolom agen, menyelesaikan jawaban panjang, dan mencari agen memakan waktu lebih sedikit, dan membuka file tidak lagi menahan jendela.
-- Unduhan sekitar seperdelapan lebih kecil.
+## Mac
+- iPhone tidak lagi dapat membaca file di dalam `.git` atau file berisi rahasia yang dicapai melalui tautan, dan commit dari iPhone menolak file berisi rahasia yang sudah di-stage saat tidak ada pemindai rahasia yang berjalan.
+- Terminal yang dibanjiri output tanpa jeda menyimpan riwayat jauh lebih sedikit di memori: 100.000 baris memakan sekitar 28, bukan 165 MB.
+- Spesifikasi pelengkapan untuk terminal memakan sekitar 1,6, bukan 10,4 MB, dan thread agen yang panjang memadatkan entri lamanya.
 
-## Memori
-- Pencarian di bar samping memerlukan sekitar 70 MB lebih sedikit selama ditampilkan.
-- Tab browser yang tidak terlihat selama 30 menit mengembalikan memorinya dan memuat ulang halamannya saat Anda menampilkannya.
-- Gambar di terminal berbagi satu batas, bukan satu batas per terminal.
-
-## Keandalan
-- Pengaturan dan data lainnya ditulis sampai ke disk, sehingga crash atau listrik padam tidak lagi menghilangkan perubahan terakhir.
-- Program yang dibiarkan berjalan oleh crash diakhiri pada saat mulai berikutnya.
-- Pengaturan Agen menyebut cara pemasangan agen yang benar-benar digunakan.
+## Agen
+- Diperiksa dengan Claude Code 2.1.345 dan Codex 0.177.1.

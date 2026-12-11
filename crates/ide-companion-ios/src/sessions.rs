@@ -1,24 +1,28 @@
 //! The second screen: a workspace's sessions, its terminals, agent threads and orders in a section each.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use ide_companion::{Detail, GitSummary, GitView, Kind, Session, Source, Want, Workspace, sections};
+use ide_companion::{
+    Action, CiSummary, Detail, GitSummary, GitView, Kind, OrderAct, Session, Source, Want, Workspace, sections,
+};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_core_foundation::CGFloat;
-use objc2_foundation::{NSIndexPath, NSInteger, NSObjectProtocol, NSString};
+use objc2_core_foundation::{CGFloat, CGPoint};
+use objc2_foundation::{NSArray, NSIndexPath, NSInteger, NSObjectProtocol, NSString};
 use objc2_ui_kit::{
     NSIndexPathUIKitAdditions, NSLineBreakMode, NSObjectUIAccessibility, UIBarButtonItem, UIBarButtonSystemItem,
-    UIListContentConfiguration, UINavigationItemLargeTitleDisplayMode, UIResponder, UIScrollView, UIScrollViewDelegate,
-    UITableView, UITableViewAutomaticDimension, UITableViewCell, UITableViewController, UITableViewDataSource,
-    UITableViewDelegate, UITableViewStyle, UIViewController,
+    UIContextMenuConfiguration, UIListContentConfiguration, UINavigationItemLargeTitleDisplayMode, UIResponder,
+    UIScrollView, UIScrollViewDelegate, UITableView, UITableViewAutomaticDimension, UITableViewCell,
+    UITableViewController, UITableViewDataSource, UITableViewDelegate, UITableViewRowAnimation, UITableViewStyle,
+    UIViewController,
 };
-use splat_i18n::t;
+use splat_i18n::{t, tf};
 
 use crate::compose;
-use crate::look::{cell, guarded, kind_title, ns, session_image, status_colour, status_word};
+use crate::look::{Drawn, cell, guarded, kind_title, ns, session_image, status_colour, status_word};
 use crate::order::OrderController;
 use crate::pending::{MARK, PATIENCE, Placeholders};
 use crate::project;
@@ -33,6 +37,8 @@ pub(crate) struct Ivars {
     listed: RefCell<Vec<Session>>,
     /// Threads asked for that the Mac does not list yet.
     pending: RefCell<Placeholders>,
+    /// Sessions the user closed or deleted, hidden while the Mac still lists them.
+    closed: RefCell<HashSet<String>>,
     sections: RefCell<Vec<(Kind, Vec<Session>)>>,
     /// The rows of the project's section, above the sessions.
     project: RefCell<Vec<project::Row>>,
@@ -42,6 +48,10 @@ pub(crate) struct Ivars {
     git_view: RefCell<Option<GitView>>,
     /// That answer's line counts, until the workspace list brings newer ones.
     answered_lines: Cell<Option<(u32, u32)>>,
+    /// The CI summary the project's rows were made from, beside `git_summary`.
+    ci_summary: RefCell<Option<CiSummary>>,
+    /// The agents' four-coloured symbols drawn so far.
+    drawn: RefCell<Drawn>,
 }
 
 mod header;
@@ -79,7 +89,13 @@ define_class!(
         fn will_appear(&self, animated: bool) {
             // SAFETY: calling the superclass's implementation of the same method.
             let _: () = unsafe { msg_send![super(self), viewWillAppear: animated] };
-            guarded((), || self.load_git());
+            guarded((), || {
+                self.load_git();
+                let root = self.navigationController().and_then(|n| n.viewControllers().firstObject());
+                if let Some(list) = root.as_deref().and_then(|r| r.downcast_ref::<crate::workspaces::WorkspacesController>()) {
+                    list.catch_up();
+                }
+            });
         }
 
         #[unsafe(method(compose:))]
@@ -164,6 +180,16 @@ define_class!(
                 }
             });
         }
+
+        #[unsafe(method_id(tableView:contextMenuConfigurationForRowAtIndexPath:point:))]
+        fn menu(
+            &self,
+            _table: &UITableView,
+            path: &NSIndexPath,
+            _point: CGPoint,
+        ) -> Option<Retained<UIContextMenuConfiguration>> {
+            guarded(None, || self.menu_of(path))
+        }
     }
 );
 
@@ -176,11 +202,14 @@ impl SessionsController {
             sections: RefCell::new(sections(&listed)),
             listed: RefCell::new(listed),
             pending: RefCell::new(Placeholders::default()),
+            closed: RefCell::new(HashSet::new()),
             project: RefCell::new(project::rows(workspace)),
             header: OnceCell::new(),
             git_summary: RefCell::new(workspace.git.clone()),
             git_view: RefCell::new(None),
             answered_lines: Cell::new(None),
+            ci_summary: RefCell::new(workspace.ci.clone()),
+            drawn: RefCell::new(Drawn::new()),
         });
         // SAFETY: `initWithStyle:` is UITableViewController's designated initializer and the ivars are set.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithStyle: UITableViewStyle::InsetGrouped] };
@@ -251,9 +280,14 @@ impl SessionsController {
     pub(crate) fn update(&self, source: &dyn Source) {
         let listed = source.sessions(&self.ivars().workspace.id);
         let id = &self.ivars().workspace.id;
+        let mut project_before = None;
         if let Some(workspace) = source.workspaces().into_iter().find(|w| w.id == *id) {
-            *self.ivars().project.borrow_mut() = project::rows(&workspace);
             let previous = self.ivars().git_summary.replace(workspace.git.clone());
+            let previous_ci = self.ivars().ci_summary.replace(workspace.ci.clone());
+            if previous != workspace.git || previous_ci != workspace.ci {
+                let rows = project::rows(&workspace);
+                project_before = Some(self.ivars().project.replace(rows).len());
+            }
             if previous != workspace.git {
                 self.ivars().answered_lines.set(None);
                 self.show_git();
@@ -261,8 +295,9 @@ impl SessionsController {
             }
         }
         self.ivars().pending.borrow_mut().settle(&listed);
+        (self.ivars().closed.borrow_mut()).retain(|id| listed.iter().any(|session| session.id == *id));
         *self.ivars().listed.borrow_mut() = listed;
-        self.redraw();
+        self.redraw_with(project_before);
     }
 
     /// A thread of `agent` titled `title` was asked for: its row shows until the Mac lists it; gives the row's id.
@@ -292,17 +327,53 @@ impl SessionsController {
     }
 
     fn redraw(&self) {
-        let mut all = self.ivars().listed.borrow().clone();
+        self.redraw_with(None);
+    }
+
+    /// Shows the sessions again, reloading only the rows that changed, so a context menu that opens stays;
+    /// `project_before` is the project section's former row count when its rows were made anew.
+    fn redraw_with(&self, project_before: Option<usize>) {
+        let closed = self.ivars().closed.borrow();
+        let mut all: Vec<Session> = (self.ivars().listed.borrow().iter())
+            .filter(|session| !closed.contains(&session.id))
+            .cloned()
+            .collect();
+        drop(closed);
         all.extend(
             self.ivars()
                 .pending
                 .borrow()
                 .sessions(&self.ivars().workspace.id, Instant::now()),
         );
-        *self.ivars().sections.borrow_mut() = sections(&all);
-        if let Some(table) = self.tableView() {
-            table.reloadData();
+        let old = self.ivars().sections.replace(sections(&all));
+        let Some(table) = self.tableView() else { return };
+        let project_rows = self.ivars().project.borrow().len();
+        let changed = match project_before {
+            Some(before) if before != project_rows => None,
+            _ => changed_rows(&old, &self.ivars().sections.borrow()),
+        };
+        let Some(mut changed) = changed else {
+            return table.reloadData();
+        };
+        if project_before.is_some() {
+            changed.extend((0..project_rows).map(|row| (PROJECT, row)));
         }
+        if changed.is_empty() {
+            return;
+        }
+        let paths: Vec<Retained<NSIndexPath>> = changed
+            .into_iter()
+            .filter_map(|(section, row)| {
+                Some(NSIndexPath::indexPathForRow_inSection(
+                    NSInteger::try_from(row).ok()?,
+                    section,
+                ))
+            })
+            .collect();
+        table.reloadRowsAtIndexPaths_withRowAnimation(
+            &NSArray::from_retained_slice(&paths),
+            UITableViewRowAnimation::None,
+        );
     }
 
     fn push(&self, session: &Session, animated: bool) {
@@ -327,6 +398,66 @@ impl SessionsController {
             }
         };
         navigation.pushViewController_animated(&next, animated);
+    }
+
+    /// The context menu of a session's row: a red item that closes its terminal or agent, or deletes its order.
+    fn menu_of(&self, path: &NSIndexPath) -> Option<Retained<UIContextMenuConfiguration>> {
+        let session = self.session(path).filter(|session| !session.id.starts_with(MARK))?;
+        let (title, symbol) = match session.kind {
+            Kind::Terminal => (t("Terminal schließen"), "xmark"),
+            Kind::Agent => (t("Agent schließen"), "xmark"),
+            Kind::Order => (t("Auftrag löschen"), "trash"),
+        };
+        let weak = objc2::rc::Weak::from(self);
+        let item = screen::destructive(self.mtm(), title, symbol, move || {
+            if let Some(this) = weak.load() {
+                this.confirm_end(&session);
+            }
+        });
+        screen::menu(self.mtm(), vec![item])
+    }
+
+    /// Asks whether to close or delete `session`, and has the Mac do it; its row goes at once and comes back when the
+    /// Mac refuses.
+    fn confirm_end(&self, session: &Session) {
+        let id = session.id.clone();
+        let (title, message, button, action) = match session.kind {
+            Kind::Terminal => (
+                tf("„{}“ schließen?", &[&session.title]),
+                t("Das Terminal schließt auf dem Mac. Ein Befehl, der darin läuft, endet."),
+                t("Schließen"),
+                Action::Close { session: id.clone() },
+            ),
+            Kind::Agent => (
+                tf("„{}“ schließen?", &[&session.title]),
+                t("Der Agent schließt auf dem Mac. Woran er gerade arbeitet, bricht ab."),
+                t("Schließen"),
+                Action::Close { session: id.clone() },
+            ),
+            Kind::Order => (
+                tf("„{}“ löschen?", &[&session.title]),
+                t("Ein offener Auftrag wird abgebrochen, ein abgeschlossener samt Protokoll und Berichten gelöscht."),
+                t("Löschen"),
+                Action::Order {
+                    session: id.clone(),
+                    act: OrderAct::Delete,
+                },
+            ),
+        };
+        let weak = objc2::rc::Weak::from(self);
+        let demo = self.ivars().demo;
+        screen::confirm(self, &title, message, button, true, move || {
+            let Some(this) = weak.load() else { return };
+            this.ivars().closed.borrow_mut().insert(id.clone());
+            this.redraw();
+            let id = id.clone();
+            screen::perform(&*this, action.clone(), demo, move |this: &Self, done| {
+                if !done {
+                    this.ivars().closed.borrow_mut().remove(&id);
+                    this.redraw();
+                }
+            });
+        });
     }
 
     fn section(&self, section: NSInteger) -> Option<(Kind, Vec<Session>)> {
@@ -376,7 +507,7 @@ impl SessionsController {
             content
                 .secondaryTextProperties()
                 .setColor(&status_colour(session.status));
-            session_image(&content, &session);
+            session_image(&content, &session, &mut self.ivars().drawn.borrow_mut());
         }
         cell(table, &content, opens, mtm)
     }
@@ -435,6 +566,27 @@ impl SessionsController {
             item.setTitle(title.as_deref());
         }
     }
+}
+
+/// The rows of the sessions' sections that differ between `old` and `new`, by table section and row; `None` when
+/// the sections or their lengths differ, which needs the whole table again.
+fn changed_rows(old: &[(Kind, Vec<Session>)], new: &[(Kind, Vec<Session>)]) -> Option<Vec<(NSInteger, usize)>> {
+    if old.len() != new.len() {
+        return None;
+    }
+    let mut changed = Vec::new();
+    for (n, ((old_kind, old), (new_kind, new))) in old.iter().zip(new).enumerate() {
+        if old_kind != new_kind || old.len() != new.len() {
+            return None;
+        }
+        let section = NSInteger::try_from(n + 1).ok()?;
+        changed.extend(
+            (0..new.len())
+                .filter(|&row| old[row] != new[row])
+                .map(|row| (section, row)),
+        );
+    }
+    Some(changed)
 }
 
 /// The lines added and removed in the files `view` counted, `None` when it counted none.
