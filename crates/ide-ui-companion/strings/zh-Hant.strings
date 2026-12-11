@@ -56,3 +56,8 @@
 "{} erlaubt" = "已允許 {}";
 "Überarbeiten lassen" = "要求修改";
 "Weitere Anfragen warten auf dich: {}" = "還有更多請求在等你：{}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "請更新 iPhone 上的 App 以回覆請求。";
+"Die Antwort passt nicht zur Anfrage." = "回答與請求不符。";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "代理程式無法在不停止的情況下拒絕該請求。";
+"Der Agent hat die Antwort nicht angenommen." = "代理程式沒有接受回答。";
+"Immer ablehnen" = "永遠拒絕";

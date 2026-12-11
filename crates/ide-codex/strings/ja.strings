@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codexにはサインインが必要です。ターミナルで“codex login”を使ってサインインしてください。";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "このバージョンのCodexは{}より古いです。";
+"Frage" = "質問";
 "Im Projekt arbeiten" = "プロジェクト内で作業";
+"Ja" = "はい";
 "Modell" = "モデル";
+"Nein" = "いいえ";
 "Nur lesen" = "読み取り専用";
 "Planen" = "プラン";
 "Standard" = "デフォルト";

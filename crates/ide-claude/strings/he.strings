@@ -1,5 +1,6 @@
 /* Hebrew interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "‏Claude Code דחה את החזרה לאחור: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ביקש הרשאה שלא ניתן היה לקרוא, ולכן היא נדחתה: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "‏Claude Code לא הגיב בזמן.";
 "Claude Code ist beendet." = "‏Claude Code הסתיים.";
 "Claude Code ist nicht gestartet: {}" = "‏Claude Code לא הופעל: {}";

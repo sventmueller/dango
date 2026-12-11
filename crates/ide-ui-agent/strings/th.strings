@@ -479,7 +479,7 @@
 "Verbindung" = "การเชื่อมต่อ";
 "Verbrauch" = "การใช้";
 "Verbunden" = "เชื่อมต่อแล้ว";
-"Verdichte …" = "กำลังบีบอัด…";
+"Verdichtet den Kontext …" = "กำลังบีบอัดบริบท…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "บีบอัดไม่สำเร็จ เธรดจะดำเนินต่อโดยไม่บีบอัด: {}";
 "Verdichtet sich selbst ab {} Tokens" = "บีบอัดอัตโนมัติเมื่อถึง {} โทเค็น";
 "Verdichtet · {} ({})" = "บีบอัดแล้ว · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "เซสชันของเอเจนต์ในโฟลเดอร์นี้จะแสดงที่นี่";
 "Gestoppt vom iPhone" = "หยุดจาก iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "ตั้งแต่นั้นคุณแก้ไขไฟล์ด้วยตัวเองแล้ว {} ไฟล์ กู้คืนบน Mac เพื่อเก็บไว้หรือเขียนทับ";
+"Immer ablehnen" = "ปฏิเสธเสมอ";

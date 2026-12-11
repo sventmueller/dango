@@ -479,7 +479,7 @@
 "Verbindung" = "連線";
 "Verbrauch" = "用量";
 "Verbunden" = "已連線";
-"Verdichte …" = "正在壓縮…";
+"Verdichtet den Kontext …" = "正在壓縮上下文…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "壓縮失敗，對話將在未壓縮的情況下繼續：{}";
 "Verdichtet sich selbst ab {} Tokens" = "達到 {} Token 時自動壓縮";
 "Verdichtet · {} ({})" = "已壓縮 · {}（{}）";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "此檔案夾中代理程式的工作階段會顯示在這裡。";
 "Gestoppt vom iPhone" = "已從 iPhone 停止";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "自那時起你已自行變更了 {} 個檔案。請在 Mac 上回復，以保留或覆蓋它們。";
+"Immer ablehnen" = "永遠拒絕";

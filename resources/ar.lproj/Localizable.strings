@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "أُوقف بزر الإيقاف";
 "Gestoppt mit Esc" = "أُوقف باستخدام Esc";
 "Unterhaltung bis hierher zurückspulen" = "إرجاع المحادثة إلى هذه النقطة";
-"Verdichte …" = "جارٍ الضغط…";
+"Verdichtet den Kontext …" = "جارٍ ضغط السياق…";
 "Verdichtet · {} ({})" = "تم الضغط · {} ({})";
 "Verdichtet · {} Tokens frei" = "تم الضغط · تحرّر {} رمز مميز";
 "Verlauf der Sitzung" = "المخطط الزمني للجلسة";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "آخر تحديث قبل {} س";
 "Zum Aktualisieren nach unten ziehen" = "اسحب للأسفل للتحديث";
 "Weitere Anfragen warten auf dich: {}" = "طلبات أخرى بانتظارك: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "طلب Claude Code إذنًا تعذّرت قراءته، فتم رفضه: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "حدّث التطبيق على iPhone للرد على الطلبات.";
+"Die Antwort passt nicht zur Anfrage." = "الإجابة لا تناسب الطلب.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "لا يستطيع الوكيل رفض الطلب دون أن يتوقف.";
+"Der Agent hat die Antwort nicht angenommen." = "لم يقبل الوكيل الإجابة.";
+"Immer ablehnen" = "الرفض دائمًا";

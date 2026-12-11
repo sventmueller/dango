@@ -4,11 +4,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ide_companion::{
     Asked, Choice, Line, Offered, Request, RequestKind, Role, Setting, Status, Step, Task, TaskKind, TaskState,
-    ThreadView,
+    ThreadView, request_token,
 };
 use ide_thread::{
-    Attachment, BackgroundItem, BackgroundKind, Decision, EntryKind, HookOutcome, Lane, Notice, PermissionOption,
-    PermissionRequest, QuestionItem, RequestState, TaskStatus, Thread, TodoStatus, ToolStatus, UserMessage,
+    Activity, Attachment, BackgroundItem, BackgroundKind, Decision, Entry, EntryKind, HookOutcome, Lane, Notice,
+    PermissionOption, PermissionRequest, QuestionItem, RequestState, TaskStatus, Thread, TodoStatus, ToolStatus,
+    UserMessage,
 };
 use ide_ui_agent::{PlanReply, Reply};
 use splat_i18n::{t, tf};
@@ -27,11 +28,14 @@ pub(super) struct Head {
     pub(super) status: Status,
     /// The agent hears why the user refused a tool, so a permission takes a typed reason.
     pub(super) reasons: bool,
+    /// The entries of the waiting requests the agent can decline without stopping its turn (E284).
+    pub(super) declinable: Vec<u64>,
 }
 
 /// `thread` with every entry of its main lane and the requests that wait.
 pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
     let reasons = head.reasons;
+    let id = thread.id().to_string();
     ThreadView {
         session: head.session,
         workspace: head.workspace,
@@ -46,12 +50,15 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
         requests: thread
             .pending_requests()
             .into_iter()
-            .filter_map(|entry| request(entry.id.get(), &entry.kind))
-            .map(|mut asked| {
+            .filter_map(|entry| {
+                let mut asked = request(entry.id.get(), &entry.kind)?;
+                asked.token = token(&id, entry)?;
+                asked.declinable = head.declinable.contains(&asked.entry);
                 asked.takes_text &= asked.kind != RequestKind::Permission || reasons;
-                asked
+                Some(asked)
             })
             .collect(),
+        compacting: thread.activity() == Some(Activity::Compacting),
         tasks: thread
             .background()
             .iter()
@@ -61,6 +68,21 @@ pub(super) fn view(head: Head, thread: &Thread) -> ThreadView {
             .collect(),
         ..ThreadView::default()
     }
+}
+
+/// The [`Request::token`] of request `entry` of the thread with id `thread`, `None` while the agent has not asked it.
+pub(super) fn token(thread: &str, entry: &Entry) -> Option<String> {
+    let request_id = match &entry.kind {
+        EntryKind::PermissionRequest(asked) => Some(asked.request_id.as_str()),
+        EntryKind::Question(asked) => asked.request_id.as_deref(),
+        EntryKind::PlanApproval(plan) => plan.request_id.as_deref(),
+        _ => None,
+    }
+    .filter(|id| !id.is_empty())?;
+    let at = (entry.at.duration_since(UNIX_EPOCH).ok())
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or_default();
+    Some(request_token(thread, entry.id.get(), request_id, at))
 }
 
 /// Background item `item` as the iPhone lists it, without its output, which changes too often for a record.
@@ -133,6 +155,8 @@ pub(super) fn line(id: u64, kind: &EntryKind) -> Option<Line> {
                 .join("\n");
             (Role::Todos, text, None, false)
         }
+        // Nobody can answer a question or plan the agent has not asked yet, so the iPhone waits for it (E282).
+        kind if kind.is_preview() => return None,
         EntryKind::PermissionRequest(_) | EntryKind::Question(_) | EntryKind::PlanApproval(_) => (
             Role::Request,
             decided(kind).unwrap_or_else(|| request_title(kind)),
@@ -218,8 +242,11 @@ fn request_title(kind: &EntryKind) -> String {
     }
 }
 
-/// Entry `entry` of kind `kind` as a request with its answers, `None` for an entry that asks nothing.
+/// Entry `entry` of kind `kind` as a request with its answers, `None` for an entry that does not wait for an answer.
 pub(super) fn request(entry: u64, kind: &EntryKind) -> Option<Request> {
+    if !kind.waits_for_answer() {
+        return None;
+    }
     let (kind_of, detail, choices) = match kind {
         EntryKind::PermissionRequest(asked) => (
             RequestKind::Permission,
@@ -280,6 +307,8 @@ pub(super) fn request(entry: u64, kind: &EntryKind) -> Option<Request> {
             EntryKind::Question(asked) => asked.items.iter().map(asked_of).collect(),
             _ => Vec::new(),
         },
+        token: String::new(),
+        declinable: false,
     })
 }
 
@@ -328,6 +357,7 @@ fn permission_choices(asked: &PermissionRequest) -> Vec<Choice> {
                 PermissionOption::AllowOnce => (t("Einmal erlauben").to_string(), true, false),
                 PermissionOption::AllowAlways { rule, .. } => (tf("Immer erlauben: {}", &[rule]), true, true),
                 PermissionOption::Deny => (t("Ablehnen").to_string(), false, false),
+                PermissionOption::DenyAlways => (t("Immer ablehnen").to_string(), false, true),
             };
             Choice {
                 id: format!("p{n}"),
@@ -394,6 +424,7 @@ mod tests {
     use ide_companion::{ANSWERS_CHOICE, CANCEL_CHOICE, TEXT_CHOICE};
     use ide_thread::{
         AgentMessage, PlanApproval, Question, QuestionItem, QuestionOption, RequestState, RuleScope, Thought, Todo,
+        Update,
     };
 
     use super::*;
@@ -571,6 +602,84 @@ mod tests {
         assert_eq!(reply_of("q1"), None);
         assert_eq!(reply_of("px"), None);
         assert!(request(6, &EntryKind::Todos(Vec::new())).is_none());
+    }
+
+    #[test]
+    fn a_preview_is_no_card_and_no_line_and_a_request_carries_its_token() {
+        let question = |request_id: Option<&str>| {
+            EntryKind::Question(Question {
+                request_id: request_id.map(Into::into),
+                tool_call: "call".into(),
+                items: Vec::new(),
+                state: RequestState::Pending,
+            })
+        };
+        let plan = EntryKind::PlanApproval(PlanApproval {
+            request_id: None,
+            tool_call: "plan".into(),
+            plan: "1. do it".into(),
+            state: RequestState::Pending,
+        });
+        for preview in [question(None), question(Some("")), plan] {
+            assert!(request(1, &preview).is_none(), "{preview:?} is no card");
+            assert!(line(1, &preview).is_none(), "{preview:?} is no line");
+        }
+        let mut thread = Thread::new(ide_thread::ThreadId::from("t1"), "claude", "/work");
+        let put = |key: &str, entry| Update::Put {
+            lane: Lane::Main,
+            key: Some(key.into()),
+            at: UNIX_EPOCH + std::time::Duration::from_millis(5_000),
+            entry,
+        };
+        thread.apply(put("a", question(None)));
+        thread.apply(put("b", question(Some("r1"))));
+        thread.apply(put("c", permission(vec![PermissionOption::Deny])));
+        thread.apply(Update::Activity(Some(Activity::Compacting)));
+        let head = Head {
+            session: "s".into(),
+            workspace: "w".into(),
+            title: "title".into(),
+            status: Status::Running,
+            reasons: false,
+            declinable: vec![2],
+        };
+        let shown = view(head, &thread);
+        let requests: Vec<_> = (shown.requests.iter())
+            .map(|r| (r.entry, r.token.clone(), r.declinable))
+            .collect();
+        assert_eq!(
+            requests,
+            [
+                (2, request_token("t1", 2, "r1", 5_000), true),
+                (3, request_token("t1", 3, "r", 5_000), false)
+            ]
+        );
+        assert!(shown.lines.iter().all(|l| l.id != 1), "the preview has no line");
+        assert!(shown.compacting);
+        thread.apply(Update::Activity(None));
+        assert!(!view(shown_head(), &thread).compacting);
+    }
+
+    fn shown_head() -> Head {
+        Head {
+            session: "s".into(),
+            workspace: "w".into(),
+            title: String::new(),
+            status: Status::Idle,
+            reasons: false,
+            declinable: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn refusing_for_good_is_its_own_choice() {
+        let asked = request(
+            1,
+            &permission(vec![PermissionOption::Deny, PermissionOption::DenyAlways]),
+        )
+        .expect("a request");
+        let choices: Vec<_> = asked.choices.iter().map(|c| (c.allows, c.always)).collect();
+        assert_eq!(choices, [(false, false), (false, true)]);
     }
 
     #[test]

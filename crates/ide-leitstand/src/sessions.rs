@@ -733,7 +733,8 @@ fn changed_activity(link: &mut Link, view: &View<'_>) -> Option<SessionEvent> {
         });
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     let activity = Activity {
-        running: thread.status() == Status::Running,
+        // A compaction outside a turn is work too (E286).
+        running: thread.busy() && thread.status() != Status::RequiresAction,
         tool_since,
         subagents: count(thread.subagents().iter().filter(|s| !s.status.is_final()).count()),
         background: count(

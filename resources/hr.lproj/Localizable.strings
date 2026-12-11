@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Zaustavljeno tipkom za zaustavljanje";
 "Gestoppt mit Esc" = "Zaustavljeno tipkom Esc";
 "Unterhaltung bis hierher zurückspulen" = "Premotaj razgovor do ovdje";
-"Verdichte …" = "Sažimanje…";
+"Verdichtet den Kontext …" = "Sažimanje konteksta…";
 "Verdichtet · {} ({})" = "Sažeto · {} ({})";
 "Verdichtet · {} Tokens frei" = "Sažeto · oslobođeno tokena: {}";
 "Verlauf der Sitzung" = "Tijek sesije";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Ažurirano prije {} h";
 "Zum Aktualisieren nach unten ziehen" = "Povuci prema dolje za osvježavanje";
 "Weitere Anfragen warten auf dich: {}" = "Još zahtjeva čeka na vas: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code zatražio je dozvolu koja se nije mogla pročitati pa je odbijena: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Ažurirajte aplikaciju na iPhoneu da biste odgovarali na zahtjeve.";
+"Die Antwort passt nicht zur Anfrage." = "Odgovor ne odgovara zahtjevu.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agent ne može odbiti zahtjev a da se ne zaustavi.";
+"Der Agent hat die Antwort nicht angenommen." = "Agent nije prihvatio odgovor.";
+"Immer ablehnen" = "Uvijek odbij";

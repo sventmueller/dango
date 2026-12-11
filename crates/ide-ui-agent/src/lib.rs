@@ -128,8 +128,8 @@ pub use own::{fill_menu as fill_own_menu, menu_choice as own_menu_choice};
 pub use requests::hears_reasons;
 pub use source::Resume;
 pub use steer::{
-    PlanReply, Reply, Setting, Settings, answer_questions, answer_request, answer_request_text, cancel_question,
-    configure, send_remote, settings,
+    PlanReply, Refused, Reply, Setting, Settings, answer_questions, answer_request, answer_request_text, configure,
+    declinable, decline_request, finished, send_remote, settings,
 };
 pub use stop::Stop;
 pub use tab::AgentTab;
@@ -595,7 +595,7 @@ fn works(tab: &AgentTab) -> bool {
         return false;
     }
     let thread = tab.view_snapshot();
-    thread.status() != ide_thread::Status::Idle || tab::delegates(&thread)
+    thread.busy() || tab::delegates(&thread)
 }
 
 /// Ends the sessions of a workspace that closes and lets go of its Agents panel.

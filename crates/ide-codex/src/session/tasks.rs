@@ -4,8 +4,7 @@
 use ide_agent_core::AgentSession;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 
@@ -15,17 +14,23 @@ use crate::protocol::{method, text};
 use crate::wire::Id;
 
 const INTERVAL: Duration = Duration::from_secs(1);
+/// How long a child's request waits for its thread to become known before it is declined.
+pub(super) const EARLY_WAIT: Duration = Duration::from_secs(60);
+/// The most requests waiting for their thread; past it a request is declined at once.
+pub(super) const EARLY_LIMIT: usize = 256;
 
 pub(super) struct EarlyRequest {
     pub(super) id: Id,
     method: String,
     params: Value,
+    pub(super) since: Instant,
 }
 
 impl Shared {
     /// A child may ask before its parent's spawn result proves its identity. Do not reject it or answer for
-    /// another client: defer supported requests until the mapper knows that this thread belongs to us.
-    pub(super) fn defer_task_request(&self, id: &Id, method: &str, params: &Value) -> bool {
+    /// another client: defer supported requests until the mapper knows that this thread belongs to us, at most
+    /// [`EARLY_WAIT`] or until the main turn ends.
+    pub(super) fn defer_task_request(self: &Arc<Self>, id: &Id, method: &str, params: &Value) -> bool {
         if !matches!(
             method,
             method::COMMAND_APPROVAL
@@ -39,16 +44,60 @@ impl Shared {
         let Some(thread) = text(params, "threadId") else {
             return false;
         };
-        let mut state = self.core.state();
-        if state.mapper.knows_task_thread(thread) || state.early_requests.len() >= 64 {
-            return false;
-        }
-        state.early_requests.push(EarlyRequest {
+        let request = EarlyRequest {
             id: id.clone(),
             method: method.to_string(),
             params: params.clone(),
-        });
+            since: Instant::now(),
+        };
+        {
+            let mut state = self.core.state();
+            if state.mapper.knows_task_thread(thread) {
+                return false;
+            }
+            if state.early_requests.len() < EARLY_LIMIT {
+                state.early_requests.push(request);
+                let weak = Arc::downgrade(self);
+                ide_core::timer::after(EARLY_WAIT, move || {
+                    if let Some(shared) = weak.upgrade() {
+                        shared.expire_early_requests(false);
+                    }
+                });
+                return true;
+            }
+        }
+        self.drop_early_requests(vec![request]);
         true
+    }
+
+    /// Gives up on the requests whose thread never became known: those older than [`EARLY_WAIT`], or with `all`
+    /// every one, as when the main turn ended.
+    pub(super) fn expire_early_requests(&self, all: bool) {
+        let expired = {
+            let mut state = self.core.state();
+            let (expired, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut state.early_requests)
+                .into_iter()
+                .partition(|request| all || request.since.elapsed() >= EARLY_WAIT);
+            state.early_requests = waiting;
+            expired
+        };
+        self.drop_early_requests(expired);
+    }
+
+    /// Declines `requests` of threads never learned; on a shared server they may be another client's, so they are
+    /// left to it unanswered.
+    fn drop_early_requests(&self, requests: Vec<EarlyRequest>) {
+        for request in requests {
+            let thread = text(&request.params, "threadId").unwrap_or_default();
+            let what = format!("{} of the unknown Codex thread {thread}", request.method);
+            ide_core::diag::report("giving up on a request", what);
+            if self.launch.shared {
+                continue;
+            }
+            if let Some(answer) = super::aside::decline(&request.method) {
+                drop(self.respond(request.id, answer));
+            }
+        }
     }
 
     pub(super) fn replay_task_requests(self: &Arc<Self>) {

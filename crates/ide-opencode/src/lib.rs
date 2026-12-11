@@ -39,8 +39,8 @@
 //!    /api/command`, whose failure leaves the commands empty.
 //! 6. `POST /api/session` with the folder, [`Launch::agent`] and [`Launch::model`]; or for [`Launch::resume`] (an
 //!    OpenCode session id, `ses_…`) `GET /api/session/{id}` and every page of `GET /api/session/{id}/message`, which
-//!    become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET
-//!    /api/session/{id}/form`) that still wait.
+//!    become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET /api/form`)
+//!    of the project folder that still wait for the session or one of its subagents.
 //! 7. Without a default model and without models the session reports [`SessionError::SignIn`]: no provider is
 //!    connected.
 //!

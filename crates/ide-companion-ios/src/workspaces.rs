@@ -7,7 +7,7 @@ use std::rc::Rc;
 use dispatch2::{DispatchQueue, MainThreadBound};
 
 use ide_companion::{
-    Activity, Attention, Demo, Notice, Publication, Snapshots, Source, Workspace, attention, mac_prefix, macs,
+    Activity, Attention, Demo, Notice, Publication, Snapshots, Source, Status, Workspace, attention, mac_prefix, macs,
 };
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObject};
@@ -419,6 +419,13 @@ impl WorkspacesController {
         }
         *self.ivars().groups.borrow_mut() = found.groups();
         crate::app::set_abilities(self.mtm(), ide_companion::Abilities::of(&found));
+        crate::notify::withdraw(
+            (found.workspaces().iter())
+                .flat_map(|workspace| found.sessions(&workspace.id))
+                .filter(|session| session.kind == ide_companion::Kind::Agent && session.status != Status::Waiting)
+                .map(|session| (session.id, Vec::new()))
+                .collect(),
+        );
         let active = Rc::new(found);
         *self.ivars().active.borrow_mut() = Some(Rc::clone(&active));
         let source: Rc<dyn Source> = active;

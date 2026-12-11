@@ -14,7 +14,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ide_agent_core::testing::{message, wait};
-use ide_opencode::test_server::{COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION};
+use ide_opencode::test_server::{
+    CHILD, CHILD_FORM, CHILD_TITLE, COMMAND_OUTPUT, CRASH, FORK, FORM, GAP_ANSWER, PERMISSION, SESSION,
+};
 use ide_opencode::{
     AgentSession, Choice, CredentialKind, Event, McpConfig, McpStatus, ServerError, Session, SessionError,
     SessionQuery, TESTED,
@@ -256,11 +258,13 @@ fn a_form_is_answered_by_its_fields_or_cancelled() {
     );
     run.session.send(message("ask again")).unwrap();
     wait("the second form", || pending_request(&run.session).is_some());
-    run.session.answer(FORM, Choice::Dismiss).unwrap();
+    let second = pending_request(&run.session).unwrap();
+    assert_ne!(second, FORM, "a new form has an id of its own");
+    run.session.answer(&second, Choice::Dismiss).unwrap();
     wait("the end", || idle(&run.session));
     assert!(
         run.routes()
-            .contains(&format!("DELETE /api/session/{SESSION}/form/{FORM}"))
+            .contains(&format!("DELETE /api/session/{SESSION}/form/{second}"))
     );
     run.conforms();
 }
@@ -372,6 +376,47 @@ fn resuming_shows_the_history_and_the_permission_that_still_waits() {
     wait("the reply", || {
         run.last("POST", &format!("/api/session/ses_old/permission/{PERMISSION}/reply"))["body"]
             == json!({"decision": "once"})
+    });
+    run.conforms();
+}
+
+fn form(session: &Session, id: &str) -> Option<ide_thread::Question> {
+    kinds(session).into_iter().find_map(|k| match k {
+        EntryKind::Question(q) if q.request_id.as_deref() == Some(id) => Some(q),
+        _ => None,
+    })
+}
+
+#[test]
+fn resuming_shows_a_subagent_s_waiting_form_and_answers_it_in_the_subagent_s_session() {
+    let (mut launch, log) = launch("subagent", "resume-subagent");
+    launch.resume = Some("ses_old".into());
+    let run = start(launch, log);
+    wait("the subagent's form", || form(&run.session, CHILD_FORM).is_some());
+    let asked = form(&run.session, CHILD_FORM).unwrap();
+    assert_eq!(asked.state, RequestState::Pending);
+    assert!(
+        asked.items[0]
+            .header
+            .as_deref()
+            .is_some_and(|h| h.contains(CHILD_TITLE)),
+        "{asked:?}"
+    );
+    assert!(
+        form(&run.session, "frm_other").is_none(),
+        "another session's form is left out"
+    );
+    let answers = vec![Answer {
+        question: "Which colour?".into(),
+        answer: "Red".into(),
+    }];
+    run.session.answer_questions(CHILD_FORM, answers).unwrap();
+    wait("the reply", || {
+        run.last("POST", &format!("/api/session/{CHILD}/form/{CHILD_FORM}/reply"))["body"]
+            == json!({"answer": {"color": "red"}})
+    });
+    wait("the decision", || {
+        form(&run.session, CHILD_FORM).is_some_and(|q| matches!(q.state, RequestState::Decided(_)))
     });
     run.conforms();
 }

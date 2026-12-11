@@ -479,7 +479,7 @@
 "Verbindung" = "Kapcsolat";
 "Verbrauch" = "Felhasználás";
 "Verbunden" = "Csatlakozva";
-"Verdichte …" = "Tömörítés…";
+"Verdichtet den Kontext …" = "Kontextus tömörítése…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "A tömörítés nem sikerült, a szál tömörítés nélkül folytatódik: {}";
 "Verdichtet sich selbst ab {} Tokens" = "{} tokentől magától tömörít";
 "Verdichtet · {} ({})" = "Tömörítve · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Itt jelennek meg az ügynökök munkamenetei ebben a mappában.";
 "Gestoppt vom iPhone" = "Leállítva az iPhone-ról";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Azóta {} fájlt módosított saját maga. Állítsa vissza a Mac gépen, hogy megtartsa vagy felülírja őket.";
+"Immer ablehnen" = "Elutasítás mindig";

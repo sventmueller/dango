@@ -1,5 +1,6 @@
 /* Japanese interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Codeが巻き戻しを拒否しました: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code が読み取れない権限を求めたため、拒否しました: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Codeが時間内に応答しませんでした。";
 "Claude Code ist beendet." = "Claude Codeは終了しました。";
 "Claude Code ist nicht gestartet: {}" = "Claude Codeが起動しませんでした: {}";

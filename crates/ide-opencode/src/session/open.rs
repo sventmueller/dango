@@ -2,6 +2,7 @@
 //! /api/info`, the event stream (before anything that has events), the agents, models, providers and commands, then the
 //! session itself, created or resumed with its messages and the requests that still wait.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -10,9 +11,10 @@ use std::time::SystemTime;
 use ide_thread::{Status, Update};
 use serde_json::Value;
 
+use super::children::{self, Origin};
 use super::{SessionError, Shared, events, lock};
 use crate::http::{Endpoint, encode};
-use crate::mapping::Mapper;
+use crate::mapping::{Mapper, text};
 
 /// How long the server may take to print its address.
 const URL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -182,31 +184,33 @@ fn header(mapper: &mut Mapper, caps: &crate::Capabilities, id: &str) -> Vec<Upda
     updates
 }
 
-/// The permissions and forms of a resumed session that wait for an answer.
+/// The permissions and forms of a resumed session, and of its subagents, that wait for an answer; one whose answer
+/// is on its way keeps it. Both are read for the whole project folder, so that a subagent's session the session has
+/// not met yet, such as one started before it was resumed, is found by its parents.
 pub(super) fn waiting_requests(shared: &Arc<Shared>) -> Result<(), SessionError> {
-    let target = format!("/api/permission/request?{}", shared.location());
-    let permissions = shared.request_now("GET", &target, None)?;
-    let forms = shared.request_now("GET", &shared.session_path("/form")?, None)?;
-    let own = shared.core.state().session_id.clone();
-    let mut updates = Vec::new();
-    {
-        let mut state = shared.core.state();
-        for permission in permissions.get("data").and_then(Value::as_array).into_iter().flatten() {
-            if permission.get("sessionID").and_then(Value::as_str) != own.as_deref() {
+    let location = shared.location();
+    let permissions = shared.request_now("GET", &format!("/api/permission/request?{location}"), None)?;
+    let forms = shared.request_now("GET", &format!("/api/form?{location}"), None)?;
+    let mut strangers = HashSet::new();
+    let mut asked = Vec::new();
+    for (listed, form) in [(&permissions, false), (&forms, true)] {
+        for data in listed.get("data").and_then(Value::as_array).into_iter().flatten() {
+            let Some(session) = text(data, "sessionID").filter(|s| !strangers.contains(*s)) else {
                 continue;
-            }
-            if let Some((id, offer, made)) = state.mapper.permission(permission, SystemTime::now()) {
-                state.asks.insert(id, offer);
-                updates.extend(made);
-            }
-        }
-        for form in forms.get("data").and_then(Value::as_array).into_iter().flatten() {
-            if let Some((id, offer, made)) = state.mapper.form(form, SystemTime::now()) {
-                state.asks.insert(id, offer);
-                updates.extend(made);
+            };
+            let origin = match children::origin(shared, session) {
+                Origin::Unknown => children::learn(shared, session),
+                known => known,
+            };
+            if origin == Origin::Unknown {
+                strangers.insert(session.to_string());
+            } else {
+                asked.push((data, form, origin));
             }
         }
     }
-    shared.core.apply(updates);
+    for (data, form, origin) in asked {
+        events::ask(shared, data, form, &origin);
+    }
     Ok(())
 }

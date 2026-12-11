@@ -321,6 +321,7 @@ pub fn rebuild(mut thread: Thread, path: &Path) -> std::io::Result<Thread> {
         let updates = mapper.map(&message, at);
         thread.apply_all(updates);
     }
+    thread.apply(ide_thread::Update::WithdrawPreviews { lane: None });
     Ok(thread)
 }
 
@@ -385,6 +386,25 @@ mod tests {
             .map(|e| (e.uuid.as_deref(), e.follows.as_deref()))
             .collect();
         assert_eq!(frames, [(Some("u1"), None), (Some("a1"), Some("u1"))]);
+    }
+
+    #[test]
+    fn a_question_the_transcript_leaves_open_waits_for_nothing_once_rebuilt() {
+        let folder = scratch("open-question");
+        let path = folder.join("s5.jsonl");
+        let transcript = [
+            r#"{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"text","text":"Ask me"}]}}"#,
+            r#"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Which?","options":[]}]}}]}}"#,
+        ];
+        std::fs::write(&path, transcript.join("\n")).unwrap();
+        let thread = rebuild(Thread::new(ide_thread::ThreadId::from("t"), "claude", &folder), &path).unwrap();
+        let entry = thread.entry_by_key("q1").expect("the question is shown");
+        assert!(
+            matches!(&entry.kind, ide_thread::EntryKind::Question(q) if q.state == ide_thread::RequestState::Withdrawn),
+            "{:?}",
+            entry.kind
+        );
+        assert!(thread.pending_requests().is_empty());
     }
 
     #[test]

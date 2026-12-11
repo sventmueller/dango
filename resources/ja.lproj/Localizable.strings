@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "停止ボタンで停止しました";
 "Gestoppt mit Esc" = "Esc で停止しました";
 "Unterhaltung bis hierher zurückspulen" = "ここまで会話を巻き戻す";
-"Verdichte …" = "圧縮中…";
+"Verdichtet den Kontext …" = "コンテキストを圧縮中…";
 "Verdichtet · {} ({})" = "圧縮済み · {}（{}）";
 "Verdichtet · {} Tokens frei" = "圧縮済み · {}トークンを解放";
 "Verlauf der Sitzung" = "セッションのタイムライン";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "{}時間前に更新";
 "Zum Aktualisieren nach unten ziehen" = "下にスワイプして更新";
 "Weitere Anfragen warten auf dich: {}" = "ほかにも待機中のリクエストがあります: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code が読み取れない権限を求めたため、拒否しました: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "リクエストに応答するには、iPhoneのアプリをアップデートしてください。";
+"Die Antwort passt nicht zur Anfrage." = "回答がリクエストに合いません。";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "エージェントは停止せずにリクエストを拒否できません。";
+"Der Agent hat die Antwort nicht angenommen." = "エージェントが回答を受け付けませんでした。";
+"Immer ablehnen" = "常に拒否";

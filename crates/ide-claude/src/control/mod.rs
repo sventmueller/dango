@@ -9,11 +9,12 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::modes::{Effort, PermissionMode};
-use crate::protocol::{ModelUsage, typed};
+use crate::protocol::ModelUsage;
 
 mod context;
 mod dialogs;
 mod error;
+mod unreadable;
 
 pub use context::*;
 pub(crate) use dialogs::DialogRequest;
@@ -25,6 +26,8 @@ pub use dialogs::{
 };
 pub use error::ControlError;
 pub use ide_agent_core::{PermissionAnswer, PlanAnswer};
+use unreadable::null_default;
+pub(crate) use unreadable::unreadable_ask_payload;
 
 /// A request the app sends to the CLI.
 #[derive(Debug, Clone, PartialEq)]
@@ -442,6 +445,13 @@ pub(crate) enum Incoming {
         /// What the hook is about, such as the tool call for `PreToolUse`.
         input: Value,
     },
+    /// A permission request whose body does not fit its type, which the app denies and tells the user about.
+    UnreadableAsk {
+        /// Why it could not be read.
+        error: String,
+        /// The tool call, if the body names one.
+        tool_use_id: String,
+    },
     /// Any other request, which the app refuses.
     Other { subtype: String },
 }
@@ -451,12 +461,17 @@ impl Incoming {
     pub(crate) fn read(body: &Value) -> Incoming {
         let subtype = body.get("subtype").and_then(Value::as_str).unwrap_or_default();
         match subtype {
-            "can_use_tool" => typed(body).map_or_else(
-                || Incoming::Other {
-                    subtype: subtype.to_string(),
+            "can_use_tool" => match PermissionAsk::deserialize(body) {
+                Ok(ask) => Incoming::CanUseTool(Box::new(ask)),
+                Err(error) => Incoming::UnreadableAsk {
+                    error: error.to_string(),
+                    tool_use_id: body
+                        .get("tool_use_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
                 },
-                Incoming::CanUseTool,
-            ),
+            },
             "hook_callback" => Incoming::HookCallback {
                 callback_id: body
                     .get("callback_id")
@@ -476,10 +491,12 @@ impl Incoming {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct PermissionAsk {
+    #[serde(deserialize_with = "null_default")]
     pub(crate) tool_name: String,
     /// The input it would run with.
     pub(crate) input: Value,
     /// Rules or mode changes the CLI suggests for "always allow".
+    #[serde(deserialize_with = "null_default")]
     pub(crate) permission_suggestions: Vec<Value>,
     /// The path that made it ask.
     pub(crate) blocked_path: Option<String>,
@@ -490,12 +507,15 @@ pub(crate) struct PermissionAsk {
     pub(crate) display_name: Option<String>,
     pub(crate) description: Option<String>,
     /// The tool call.
+    #[serde(deserialize_with = "null_default")]
     pub(crate) tool_use_id: String,
     /// The subagent that wants to call it.
     pub(crate) agent_id: Option<String>,
     /// Whether no "always allow" may be offered.
+    #[serde(deserialize_with = "null_default")]
     pub(crate) suppress_always_allow_rule: bool,
     /// Whether allowing must not be preselected.
+    #[serde(deserialize_with = "null_default")]
     pub(crate) default_to_no: bool,
 }
 

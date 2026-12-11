@@ -101,6 +101,7 @@ fn terminals(workspace: Workspace, id: &str) -> Vec<Session> {
             detail: masked(terminal.detail),
             status: terminal.status,
             agent: None,
+            finished: 0,
         })
         .collect()
 }
@@ -120,6 +121,7 @@ fn agents(workspace: Workspace, id: &str) -> Vec<Session> {
                 detail: masked(reason.unwrap_or_else(|| step(&thread))),
                 status,
                 agent: Some(thread.agent().to_owned()),
+                finished: ide_ui_agent::finished(tab),
             })
         })
         .collect()

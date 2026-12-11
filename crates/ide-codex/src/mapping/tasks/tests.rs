@@ -331,3 +331,33 @@ fn an_ephemeral_fork_of_the_thread_is_no_subagent_even_when_it_names_a_parent() 
     assert!(run.thread.subagents().is_empty());
     assert!(!run.mapper.knows_task_thread("side"));
 }
+
+#[test]
+fn the_main_turn_end_and_abandon_end_a_compaction_and_a_childs_turn_end_does_not() {
+    let compacting = |run: &mut Run, id: &str| {
+        run.note(
+            "item/started",
+            json!({"threadId": "main", "turnId": "turn", "item": {"type": "contextCompaction", "id": id}}),
+        );
+        assert!(run.thread.busy());
+    };
+    let mut run = Run::new();
+    run.note("turn/started", json!({"threadId": "main", "turn": {"id": "turn"}}));
+    run.start("child", "main");
+    compacting(&mut run, "c1");
+    run.note(
+        "turn/completed",
+        json!({"threadId": "child", "turn": {"id": "turn", "status": "completed"}}),
+    );
+    assert_eq!(run.thread.activity(), Some(ide_thread::Activity::Compacting));
+    run.note(
+        "turn/completed",
+        json!({"threadId": "main", "turn": {"id": "turn", "status": "interrupted"}}),
+    );
+    assert_eq!(run.thread.activity(), None);
+    compacting(&mut run, "c2");
+    let updates = run.mapper.abandon(UNIX_EPOCH);
+    run.thread.apply_all(updates);
+    assert_eq!(run.thread.activity(), None);
+    assert!(!run.thread.busy());
+}

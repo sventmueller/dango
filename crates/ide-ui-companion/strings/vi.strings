@@ -56,3 +56,8 @@
 "{} erlaubt" = "Đã cho phép {}";
 "Überarbeiten lassen" = "Yêu cầu chỉnh sửa";
 "Weitere Anfragen warten auf dich: {}" = "Có thêm yêu cầu đang chờ bạn: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Cập nhật ứng dụng trên iPhone để trả lời yêu cầu.";
+"Die Antwort passt nicht zur Anfrage." = "Câu trả lời không khớp với yêu cầu.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Tác nhân không thể từ chối yêu cầu mà không dừng lại.";
+"Der Agent hat die Antwort nicht angenommen." = "Tác nhân không nhận câu trả lời.";
+"Immer ablehnen" = "Luôn từ chối";

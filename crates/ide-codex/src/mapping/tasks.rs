@@ -117,6 +117,9 @@ fn nested(thread: &str, updates: Vec<Update>) -> Vec<Update> {
                 Update::Remove { key } => Update::Remove {
                     key: prefix(thread, &key),
                 },
+                Update::WithdrawPreviews { .. } => Update::WithdrawPreviews {
+                    lane: Some(Lane::Subagent(agent_key(thread))),
+                },
                 _ => return None,
             })
         })

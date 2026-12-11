@@ -479,7 +479,7 @@
 "Verbindung" = "Veza";
 "Verbrauch" = "Potrošnja";
 "Verbunden" = "Povezano";
-"Verdichte …" = "Sažimanje…";
+"Verdichtet den Kontext …" = "Sažimanje konteksta…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Sažimanje nije uspjelo, nit se nastavlja nesažeta: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Samostalno se sažima od {} tokena";
 "Verdichtet · {} ({})" = "Sažeto · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Ovdje se prikazuju sesije agenata u ovoj mapi.";
 "Gestoppt vom iPhone" = "Zaustavljeno s iPhonea";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Od tada ste sami promijenili datoteke: {}. Vratite na Macu da biste ih zadržali ili prepisali.";
+"Immer ablehnen" = "Uvijek odbij";

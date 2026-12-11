@@ -1,5 +1,6 @@
-//! The card of a request that waits for the user, pinned above the input: what is asked, a button per answer and
-//! one that cancels it; a question the Mac describes in full gets its panel instead.
+//! The card of a request that waits for the user, pinned above the input: what is asked, a button per answer and,
+//! where the agent can decline it without stopping its turn, one that declines it (E284); a question the Mac describes
+//! in full gets its panel instead.
 
 use std::ptr::NonNull;
 
@@ -17,10 +18,7 @@ use splat_i18n::t;
 use crate::kit::{Text, hug, label, round, stack, symbol};
 use crate::look::ns;
 
-/// What the card asks for that is no answer of the request: stopping the turn, how an older Mac cancels a question.
-pub(super) const STOP: &str = "stop turn";
-
-/// The card of `request`; a tap on a button calls `choose` with its choice's id or [`STOP`],
+/// The card of `request`; a tap on a button calls `choose` with its choice's id or [`CANCEL_CHOICE`],
 /// `answered` names the choice already sent, which disables the buttons.
 pub(super) fn card(
     mtm: MainThreadMarker,
@@ -40,12 +38,14 @@ pub(super) fn card(
         &[
             &symbol(mtm, name, &UIColor::systemOrangeColor(), Text::Footnote),
             &kind_label,
-            &close(mtm, request, answered, choose.clone()),
         ],
         UILayoutConstraintAxis::Horizontal,
         6.0,
         UIStackViewAlignment::Center,
     );
+    if request.declinable {
+        head.addArrangedSubview(&close(mtm, request, answered, choose.clone()));
+    }
     let title = label(
         mtm,
         &request.title,
@@ -176,37 +176,21 @@ pub(super) fn sheet(request: &Request) -> bool {
     request.kind == RequestKind::Question && request.takes_text && !request.questions.is_empty()
 }
 
-/// What cancels `request`: refusing a permission or a plan, declining a question, which an older Mac only does by
-/// stopping the turn.
-pub(super) fn cancel_choice(request: &Request) -> &str {
-    match request.kind {
-        RequestKind::Question if request.takes_text => CANCEL_CHOICE,
-        RequestKind::Question => STOP,
-        RequestKind::Permission | RequestKind::Plan => request
-            .choices
-            .iter()
-            .find(|choice| !choice.allows)
-            .map_or(STOP, |choice| choice.id.as_str()),
-    }
-}
-
-/// The round close button at the card's top trailing corner, which cancels the request.
+/// The round close button at the card's top trailing corner, which declines the request and never stops the turn.
 fn close(
     mtm: MainThreadMarker,
     request: &Request,
     answered: Option<&str>,
     choose: impl Fn(&str) + 'static,
 ) -> Retained<UIView> {
-    let id = cancel_choice(request).to_owned();
-    let block = RcBlock::new(move |_: NonNull<UIAction>| choose(&id));
+    let block = RcBlock::new(move |_: NonNull<UIAction>| choose(CANCEL_CHOICE));
     // SAFETY: the action copies the block, which only calls back into the app.
     let action = unsafe { UIAction::actionWithHandler(RcBlock::as_ptr(&block), mtm) };
     let button = UIButton::buttonWithType(UIButtonType::Close, mtm);
     button.addAction_forControlEvents(&action, objc2_ui_kit::UIControlEvents::PrimaryActionTriggered);
     let what = match request.kind {
         RequestKind::Question => t("Abbrechen"),
-        RequestKind::Permission => t("Ablehnen"),
-        RequestKind::Plan => t("Plan ablehnen"),
+        RequestKind::Permission | RequestKind::Plan => t("Ablehnen"),
     };
     button.setAccessibilityLabel(Some(&ns(what)), mtm);
     button.setEnabled(answered.is_none());

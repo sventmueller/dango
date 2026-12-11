@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "หยุดด้วยปุ่มหยุด";
 "Gestoppt mit Esc" = "หยุดด้วย Esc";
 "Unterhaltung bis hierher zurückspulen" = "กรอกบทสนทนากลับมาถึงตรงนี้";
-"Verdichte …" = "กำลังบีบอัด…";
+"Verdichtet den Kontext …" = "กำลังบีบอัดบริบท…";
 "Verdichtet · {} ({})" = "บีบอัดแล้ว · {} ({})";
 "Verdichtet · {} Tokens frei" = "บีบอัดแล้ว · คืนพื้นที่ {} โทเค็น";
 "Verlauf der Sitzung" = "ไทม์ไลน์ของเซสชัน";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "อัปเดตเมื่อ {} ชม. ที่แล้ว";
 "Zum Aktualisieren nach unten ziehen" = "ดึงลงเพื่อรีเฟรช";
 "Weitere Anfragen warten auf dich: {}" = "มีคำขออื่นรอคุณอยู่: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ขอสิทธิ์ที่อ่านไม่ได้ จึงถูกปฏิเสธ: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "อัปเดตแอปบน iPhone เพื่อตอบคำขอ";
+"Die Antwort passt nicht zur Anfrage." = "คำตอบไม่ตรงกับคำขอ";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "เอเจนต์ปฏิเสธคำขอไม่ได้หากไม่หยุดทำงาน";
+"Der Agent hat die Antwort nicht angenommen." = "เอเจนต์ไม่รับคำตอบ";
+"Immer ablehnen" = "ปฏิเสธเสมอ";

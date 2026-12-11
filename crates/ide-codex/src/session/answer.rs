@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::{Ask, Choice, Event, Session, SessionError};
 use crate::capabilities::MODES;
 use crate::launch::{ApprovalPolicy, SandboxMode};
-use crate::requests::{self, AskKind};
+use crate::requests::{self, AskKind, Pick, form};
 
 impl Session {
     fn reply_to(
@@ -21,7 +21,10 @@ impl Session {
                 return Err(SessionError::UnknownRequest(request.to_string()));
             };
             let (result, decision) = answer(ask)?;
-            self.shared.respond(ask.id.clone(), result)?;
+            if let Err(error) = self.shared.respond(ask.id.clone(), result) {
+                ide_core::diag::report("sending the answer to a Codex request", &error);
+                return Err(error);
+            }
             let still_asking = state.asks.len() > 1;
             let mut updates = requests::decided(&ask.offer, decision, still_asking);
             state.asks.remove(request);
@@ -37,7 +40,7 @@ impl Session {
     /// Answers the permission request `request` with `choice`; for a question, only `Dismiss` fits.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
         self.reply_to(request, |ask| {
-            if matches!(ask.offer.kind, AskKind::Questions(_)) && choice != Choice::Dismiss {
+            if matches!(ask.offer.kind, AskKind::Questions(_) | AskKind::Form(_)) && choice != Choice::Dismiss {
                 return Err(SessionError::UnknownRequest(request.to_string()));
             }
             let pick = match choice {
@@ -55,20 +58,28 @@ impl Session {
         })
     }
 
-    /// Answers the questions of `request`, matched to them by their text.
+    /// Answers the questions of `request`, matched to them by their text; for an MCP server's form, the answers
+    /// are its fields, and a form whose answers do not fit stays open.
     pub fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), SessionError> {
-        self.reply_to(request, |ask| {
-            let AskKind::Questions(ids) = &ask.offer.kind else {
-                return Err(SessionError::UnknownRequest(request.to_string()));
-            };
-            Ok((requests::answers(ids, &answers), Decision::Answered(answers)))
+        self.reply_to(request, |ask| match &ask.offer.kind {
+            AskKind::Questions(ids) => Ok((requests::answers(ids, &answers), Decision::Answered(answers))),
+            AskKind::Form(_) if form::declined(&answers) => Ok((
+                requests::response(&ask.offer.kind, Some(&Pick::Decline)),
+                Decision::Denied { message: None },
+            )),
+            AskKind::Form(fields) => {
+                let content = form::content(fields, &answers).map_err(SessionError::InvalidAnswer)?;
+                let result = json!({"action": "accept", "content": content});
+                Ok((result, Decision::Answered(answers)))
+            }
+            _ => Err(SessionError::UnknownRequest(request.to_string())),
         })
     }
 
     /// Accepts the form an MCP server asked for in `request` with `content`, an object of the form's fields.
     pub fn answer_form(&self, request: &str, content: Value) -> Result<(), SessionError> {
         self.reply_to(request, |ask| {
-            if ask.offer.kind != AskKind::Elicitation {
+            if !matches!(ask.offer.kind, AskKind::Elicitation(_)) {
                 return Err(SessionError::UnknownRequest(request.to_string()));
             }
             let result = json!({"action": "accept", "content": content});

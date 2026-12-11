@@ -56,3 +56,8 @@
 "{} erlaubt" = "İzin verildi: {}";
 "Überarbeiten lassen" = "Değişiklik İste";
 "Weitere Anfragen warten auf dich: {}" = "Sizi bekleyen başka istekler var: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "İsteklere yanıt vermek için iPhone’daki uygulamayı güncelleyin.";
+"Die Antwort passt nicht zur Anfrage." = "Yanıt istekle uyuşmuyor.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ajan durmadan isteği reddedemez.";
+"Der Agent hat die Antwort nicht angenommen." = "Ajan yanıtı kabul etmedi.";
+"Immer ablehnen" = "Her Zaman Reddet";

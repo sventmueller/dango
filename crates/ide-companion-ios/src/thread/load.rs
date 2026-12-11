@@ -82,6 +82,10 @@ impl ThreadController {
             let same = found.as_ref().is_none_or(|found| feed.view() == Some(found));
             (!feed.loaded(), same)
         };
+        if let Some(found) = found.as_ref().filter(|_| first || !same) {
+            let tokens = found.requests.iter().map(|request| request.token.clone()).collect();
+            crate::notify::withdraw(vec![(found.session.clone(), tokens)]);
+        }
         for done in self.ivars().feed.borrow_mut().show(found) {
             self.ivars().thumbs.borrow_mut().remove(&done);
             let _ = std::fs::remove_file(done);

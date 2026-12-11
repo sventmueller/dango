@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use self::requests::{ask, is_preview, keep_asked};
 use crate::model::{
     Activity, BackgroundItem, Decision, Entry, EntryId, EntryKind, Lane, RateLimit, RequestState, Rewind, Status,
     Subagent, TaskStatus, Todo, ToolView, Usage,
 };
 use crate::update::{BackgroundPatch, Change, Field, SubagentPatch, ToolPatch, Update, UsagePatch};
 
+mod requests;
 #[cfg(test)]
 mod tests;
 
@@ -135,6 +137,11 @@ impl Thread {
         self.activity
     }
 
+    /// Whether the agent works, which a compaction outside a turn counts as.
+    pub fn busy(&self) -> bool {
+        self.status != Status::Idle || self.activity == Some(Activity::Compacting)
+    }
+
     /// The agent's mode.
     pub fn mode(&self) -> Option<&str> {
         self.mode.as_deref()
@@ -229,14 +236,19 @@ impl Thread {
         })
     }
 
-    /// Permission requests, questions and plan approvals that wait for the user, in all lanes.
+    /// Permission requests, questions and plan approvals that wait for the user, in all lanes; a question or plan
+    /// the agent has not asked with its own id yet is shown but waits for nothing (E282). Oldest first.
     pub fn pending_requests(&self) -> Vec<&Entry> {
+        let mut waiting: Vec<&Entry> = self.requests().filter(|e| e.kind.waits_for_answer()).collect();
+        waiting.sort_by_key(|e| e.id);
+        waiting
+    }
+
+    fn requests(&self) -> impl Iterator<Item = &Entry> {
         std::iter::once(&self.main)
             .chain(self.lanes.values())
             .flatten()
             .map(Arc::as_ref)
-            .filter(|e| request_state(&e.kind) == Some(&RequestState::Pending))
-            .collect()
     }
 
     /// Applies every update in turn and returns all that changed.
@@ -322,14 +334,11 @@ impl Thread {
                 _ => false,
             }),
             Update::Ask { key, request_id } => self.edit(&key, &mut changes, |kind| match kind {
-                EntryKind::Question(q) => {
-                    replace(&mut q.request_id, Some(request_id)) | replace(&mut q.state, RequestState::Pending)
-                }
-                EntryKind::PlanApproval(p) => {
-                    replace(&mut p.request_id, Some(request_id)) | replace(&mut p.state, RequestState::Pending)
-                }
+                EntryKind::Question(q) => ask(&mut q.request_id, &mut q.state, request_id),
+                EntryKind::PlanApproval(p) => ask(&mut p.request_id, &mut p.state, request_id),
                 _ => false,
             }),
+            Update::WithdrawPreviews { lane } => self.withdraw_previews(lane.as_ref(), &mut changes),
             Update::Chain { key, uuid, follows } => {
                 if let Some(id) = self.keys.get(&key).copied() {
                     self.edit_entry(id, &mut changes, |entry| {
@@ -349,6 +358,22 @@ impl Thread {
             Update::Clear => self.clear(&mut changes),
         }
         changes
+    }
+
+    fn withdraw_previews(&mut self, lane: Option<&Lane>, changes: &mut Vec<Change>) {
+        let previews: Vec<EntryId> = self
+            .requests()
+            .filter(|e| is_preview(&e.kind))
+            .filter(|e| lane.is_none_or(|lane| self.places.get(&e.id).is_some_and(|(at, _)| at == lane)))
+            .map(|e| e.id)
+            .collect();
+        for id in previews {
+            self.edit_id(id, changes, |kind| match kind {
+                EntryKind::Question(q) => replace(&mut q.state, RequestState::Withdrawn),
+                EntryKind::PlanApproval(p) => replace(&mut p.state, RequestState::Withdrawn),
+                _ => false,
+            });
+        }
     }
 
     /// The user message of the main timeline that came last.
@@ -381,7 +406,10 @@ impl Thread {
             call.settle();
         }
         if let Some(id) = key.as_ref().and_then(|k| self.keys.get(k)).copied() {
-            self.edit_id(id, changes, |kind| replace(kind, entry));
+            self.edit_id(id, changes, |kind| {
+                keep_asked(kind, &mut entry);
+                replace(kind, entry)
+            });
             return;
         }
         if let Lane::Subagent(owner) = &lane
@@ -752,22 +780,6 @@ fn compact(entry: &mut Arc<Entry>) -> Option<EntryId> {
         return None;
     };
     call.compact().then_some(entry.id)
-}
-
-impl EntryKind {
-    /// Whether this is a request that waits for the user's answer.
-    pub fn waits_for_answer(&self) -> bool {
-        request_state(self) == Some(&RequestState::Pending)
-    }
-}
-
-fn request_state(kind: &EntryKind) -> Option<&RequestState> {
-    match kind {
-        EntryKind::PermissionRequest(r) => Some(&r.state),
-        EntryKind::Question(q) => Some(&q.state),
-        EntryKind::PlanApproval(p) => Some(&p.state),
-        _ => None,
-    }
 }
 
 fn set<T: PartialEq>(slot: &mut T, value: T, field: Field, changes: &mut Vec<Change>) {

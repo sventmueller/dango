@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Aturat amb el botó d’aturar";
 "Gestoppt mit Esc" = "Aturat amb Esc";
 "Unterhaltung bis hierher zurückspulen" = "Retrocedeix la conversa fins aquí";
-"Verdichte …" = "Compactant…";
+"Verdichtet den Kontext …" = "Compactant el context…";
 "Verdichtet · {} ({})" = "Compactat · {} ({})";
 "Verdichtet · {} Tokens frei" = "Compactat · {} tokens alliberats";
 "Verlauf der Sitzung" = "Historial de la sessió";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Actualitzat fa {} h";
 "Zum Aktualisieren nach unten ziehen" = "Estira cap avall per actualitzar";
 "Weitere Anfragen warten auf dich: {}" = "Més sol·licituds t’esperen: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ha demanat un permís que no s’ha pogut llegir, així que s’ha denegat: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Actualitza l’app de l’iPhone per respondre sol·licituds.";
+"Die Antwort passt nicht zur Anfrage." = "La resposta no correspon a la sol·licitud.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "L’agent no pot denegar la sol·licitud sense aturar-se.";
+"Der Agent hat die Antwort nicht angenommen." = "L’agent no ha acceptat la resposta.";
+"Immer ablehnen" = "Denega sempre";

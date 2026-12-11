@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Đã dừng bằng nút dừng";
 "Gestoppt mit Esc" = "Đã dừng bằng Esc";
 "Unterhaltung bis hierher zurückspulen" = "Tua lại cuộc hội thoại đến đây";
-"Verdichte …" = "Đang thu gọn…";
+"Verdichtet den Kontext …" = "Đang thu gọn ngữ cảnh…";
 "Verdichtet · {} ({})" = "Đã thu gọn · {} ({})";
 "Verdichtet · {} Tokens frei" = "Đã thu gọn · đã giải phóng {} token";
 "Verlauf der Sitzung" = "Dòng thời gian của phiên";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Đã cập nhật {} giờ trước";
 "Zum Aktualisieren nach unten ziehen" = "Kéo xuống để làm mới";
 "Weitere Anfragen warten auf dich: {}" = "Có thêm yêu cầu đang chờ bạn: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code yêu cầu một quyền không đọc được nên đã bị từ chối: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Cập nhật ứng dụng trên iPhone để trả lời yêu cầu.";
+"Die Antwort passt nicht zur Anfrage." = "Câu trả lời không khớp với yêu cầu.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Tác nhân không thể từ chối yêu cầu mà không dừng lại.";
+"Der Agent hat die Antwort nicht angenommen." = "Tác nhân không nhận câu trả lời.";
+"Immer ablehnen" = "Luôn từ chối";

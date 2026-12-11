@@ -1,5 +1,6 @@
 /* Russian interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code отклонил откат: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code запросил разрешение, которое не удалось прочитать, поэтому оно отклонено: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code не ответил вовремя.";
 "Claude Code ist beendet." = "Claude Code завершил работу.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code не запустился: {}";

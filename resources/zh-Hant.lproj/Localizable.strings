@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "已用停止按鈕停止";
 "Gestoppt mit Esc" = "已用 Esc 停止";
 "Unterhaltung bis hierher zurückspulen" = "將對話內容回溯到此處";
-"Verdichte …" = "正在壓縮⋯";
+"Verdichtet den Kontext …" = "正在壓縮上下文⋯";
 "Verdichtet · {} ({})" = "已壓縮 · {}（{}）";
 "Verdichtet · {} Tokens frei" = "已壓縮 · 釋放了 {} Token";
 "Verlauf der Sitzung" = "工作階段時間軸";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "{} 小時前更新";
 "Zum Aktualisieren nach unten ziehen" = "下拉以重新整理";
 "Weitere Anfragen warten auf dich: {}" = "還有更多請求在等你：{}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code 請求的權限無法讀取，因此已被拒絕：{}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "請更新 iPhone 上的 App 以回覆請求。";
+"Die Antwort passt nicht zur Anfrage." = "回答與請求不符。";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "代理程式無法在不停止的情況下拒絕該請求。";
+"Der Agent hat die Antwort nicht angenommen." = "代理程式沒有接受回答。";
+"Immer ablehnen" = "永遠拒絕";

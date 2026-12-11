@@ -84,7 +84,7 @@ pub struct Mapper {
     seen: HashMap<String, SystemTime>,
     live_subagents: HashSet<String>,
     asks: HashMap<String, Ask>,
-    /// The plans the user answered in this session, by their tool call.
+    /// The tool calls whose request the user answered in this session, whose result must not overwrite the answer.
     answered: HashSet<String>,
     frames: HashMap<String, Vec<String>>,
     auth_reported: bool,
@@ -361,6 +361,7 @@ impl Mapper {
             }));
         }
         out.push(Update::Background(Vec::new()));
+        out.push(Update::WithdrawPreviews { lane: None });
         out.push(Update::Activity(None));
         out.push(self.status(Status::Idle));
         out

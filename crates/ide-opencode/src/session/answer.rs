@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use ide_thread::{Answer, Decision, ErrorKind, Update};
+use ide_thread::{Answer, Decision, ErrorKind, Status, Update};
 use serde_json::{Value, json};
 
 use super::{After, Choice, Event, Session, SessionError, Shared, unit};
@@ -31,97 +31,152 @@ fn undo(restore: impl FnOnce(&mut super::State) -> Vec<Update> + Send + 'static)
     })
 }
 
-impl Session {
-    fn take_ask(&self, request: &str, fits: impl Fn(&Offer) -> bool) -> Result<Offer, SessionError> {
-        let mut state = self.shared.core.state();
-        if !state.asks.get(request).is_some_and(fits) {
-            return Err(SessionError::UnknownRequest(request.to_string()));
+/// Whether the server says the request `error` answered is no longer there, so nothing waits for an answer.
+fn gone(error: &SessionError) -> bool {
+    match error {
+        SessionError::Server(error) => {
+            error.status == 404
+                || error.status == 409
+                || error
+                    .tag
+                    .as_deref()
+                    .is_some_and(|tag| tag.ends_with("NotFoundError") || tag.contains("Settled"))
         }
-        state.asks.remove(request).ok_or(SessionError::Closed)
+        _ => false,
+    }
+}
+
+/// What the server's response to the answer of the request `id` changes: on success the request is decided, unless
+/// the event stream told it first; on failure it waits again and the failure becomes a notice, or it is withdrawn
+/// when the server no longer has it.
+pub(super) fn answered(shared: &Shared, id: &str, result: &Result<Value, SessionError>) {
+    let updates = {
+        let mut state = shared.core.state();
+        let state = &mut *state;
+        let Some(offer) = state.asks.get_mut(id) else {
+            return;
+        };
+        match result {
+            Ok(_) => {
+                let decision = offer.sending.take().unwrap_or(Decision::Denied { message: None });
+                let Some(offer) = state.asks.remove(id) else {
+                    return;
+                };
+                let resume = state.asks.is_empty() && state.thread.status() == Status::RequiresAction;
+                requests::decided(&offer, decision, resume)
+            }
+            Err(error) => {
+                offer.sending = None;
+                let mut updates = Vec::new();
+                if gone(error)
+                    && let Some(offer) = state.asks.remove(id)
+                {
+                    updates.push(requests::withdrawn(offer));
+                }
+                updates.extend(
+                    state
+                        .mapper
+                        .error(ErrorKind::Other, error.to_string(), SystemTime::now()),
+                );
+                updates
+            }
+        }
+    };
+    shared.core.apply(updates);
+}
+
+impl Session {
+    /// Marks the request `request` as answered by what `plan` makes of it, the decision and the call that sends it;
+    /// a request that is being answered already, or that `plan` refuses, takes no answer.
+    fn claim<T>(
+        &self,
+        request: &str,
+        plan: impl FnOnce(&Offer) -> Result<(Decision, T), SessionError>,
+    ) -> Result<(Offer, T), SessionError> {
+        let mut state = self.shared.core.state();
+        let Some(offer) = state.asks.get_mut(request).filter(|o| o.sending.is_none()) else {
+            return Err(SessionError::UnknownRequest(request.to_string()));
+        };
+        let (decision, call) = plan(offer)?;
+        offer.sending = Some(decision);
+        Ok((offer.clone(), call))
     }
 
-    /// Sends `body` to the request's `rest` path and shows `decision` at once; a failed answer becomes a notice.
+    /// Sends the answer `body` to the request's `rest` path; the request is decided once the server took it
+    /// ([`answered`]), and waits again when it did not, so the call returns before the outcome is known.
     fn reply_to(
         &self,
+        request: &str,
         offer: &Offer,
         method: &'static str,
         rest: String,
         body: Option<Value>,
-        decision: Decision,
     ) -> Result<(), SessionError> {
-        let path = self.shared.session_path(&rest)?;
-        let still_asking = !self.shared.core.state().asks.is_empty();
-        self.shared.core.apply(requests::decided(offer, decision, still_asking));
-        let after: After = Box::new(|result, shared| {
-            if let Err(error) = result {
-                let updates = shared
-                    .core
-                    .state()
-                    .mapper
-                    .error(ErrorKind::Other, error.to_string(), SystemTime::now());
-                shared.core.apply(updates);
+        let path = match self.shared.request_path(offer.session.as_deref(), &rest) {
+            Ok(path) => path,
+            Err(error) => {
+                if let Some(offer) = self.shared.core.state().asks.get_mut(request) {
+                    offer.sending = None;
+                }
+                return Err(error);
             }
-        });
+        };
+        let id = request.to_string();
+        let after: After = Box::new(move |result, shared| answered(shared, &id, result));
         drop(self.shared.call(method, path, body, Some(after), unit));
         Ok(())
     }
 
     /// Answers the request `request` with `choice`: a permission with one of its options or a rejection, a form
-    /// only with `Dismiss`, which cancels it.
+    /// only with `Dismiss`, which cancels it. The request is decided once the server took the answer.
     pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
-        let offer = self.take_ask(request, |offer| {
-            offer.kind == AskKind::Permission || choice == Choice::Dismiss
-        })?;
         let id = encode(request);
-        if let AskKind::Form(_) = offer.kind {
-            return self.reply_to(
-                &offer,
-                "DELETE",
-                format!("/form/{id}"),
-                None,
-                Decision::Denied { message: None },
-            );
-        }
-        let pick = match choice {
-            Choice::Option(n) => match offer.picks.get(n) {
-                Some(pick) => *pick,
-                None => {
-                    self.shared.core.state().asks.insert(request.to_string(), offer);
-                    return Err(SessionError::UnknownOption(n.to_string()));
+        let (offer, (method, rest, body)) = self.claim(request, |offer| {
+            if let AskKind::Form(_) = offer.kind {
+                if choice != Choice::Dismiss {
+                    return Err(SessionError::UnknownRequest(request.to_string()));
                 }
-            },
-            Choice::Dismiss => requests::Pick::Reject,
-        };
-        let body = json!({"decision": pick.wire()});
-        self.reply_to(
-            &offer,
-            "POST",
-            format!("/permission/{id}/reply"),
-            Some(body),
-            pick.decision(),
-        )
+                let call = ("DELETE", format!("/form/{id}"), None);
+                return Ok((Decision::Denied { message: None }, call));
+            }
+            let pick = match choice {
+                Choice::Option(n) => *offer
+                    .picks
+                    .get(n)
+                    .ok_or_else(|| SessionError::UnknownOption(n.to_string()))?,
+                Choice::Dismiss => requests::Pick::Reject,
+            };
+            let body = json!({"decision": pick.wire()});
+            Ok((pick.decision(), ("POST", format!("/permission/{id}/reply"), Some(body))))
+        })?;
+        self.reply_to(request, &offer, method, rest, body)
     }
 
     /// Answers the questions of the form `request`, matched to its fields by their text.
     pub fn answer_questions(&self, request: &str, answers: Vec<Answer>) -> Result<(), SessionError> {
-        let offer = self.take_ask(request, |offer| matches!(offer.kind, AskKind::Form(_)))?;
-        let AskKind::Form(fields) = &offer.kind else {
-            return Err(SessionError::UnknownRequest(request.to_string()));
-        };
-        let body = requests::form_reply(fields, &answers);
+        let (offer, body) = self.claim(request, |offer| match &offer.kind {
+            AskKind::Form(fields) => Ok((
+                Decision::Answered(answers.clone()),
+                requests::form_reply(fields, &answers),
+            )),
+            AskKind::Permission => Err(SessionError::UnknownRequest(request.to_string())),
+        })?;
         let rest = format!("/form/{}/reply", encode(request));
-        self.reply_to(&offer, "POST", rest, Some(body), Decision::Answered(answers))
+        self.reply_to(request, &offer, "POST", rest, Some(body))
     }
 
     /// Answers the form `request` with `answer`, an object of its fields' keys and values (`Form.Answer`).
     pub fn answer_form(&self, request: &str, answer: Value) -> Result<(), SessionError> {
-        let offer = self.take_ask(request, |offer| matches!(offer.kind, AskKind::Form(_)))?;
-        let rest = format!("/form/{}/reply", encode(request));
         let decision = Decision::Allowed {
             always: false,
             edited: false,
         };
-        self.reply_to(&offer, "POST", rest, Some(json!({"answer": answer})), decision)
+        let (offer, ()) = self.claim(request, |offer| match offer.kind {
+            AskKind::Form(_) => Ok((decision, ())),
+            AskKind::Permission => Err(SessionError::UnknownRequest(request.to_string())),
+        })?;
+        let rest = format!("/form/{}/reply", encode(request));
+        self.reply_to(request, &offer, "POST", rest, Some(json!({"answer": answer})))
     }
 
     /// Switches the session to the agent `id`, which the UI shows as a mode.
@@ -223,3 +278,6 @@ impl Session {
         self.switch_model(model)
     }
 }
+
+#[cfg(test)]
+mod tests;

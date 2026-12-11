@@ -479,7 +479,7 @@
 "Verbindung" = "Connexion";
 "Verbrauch" = "Consommation";
 "Verbunden" = "Connecté";
-"Verdichte …" = "Compactage…";
+"Verdichtet den Kontext …" = "Compactage du contexte…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Échec du compactage ; le fil continue sans être compacté : {}";
 "Verdichtet sich selbst ab {} Tokens" = "Se compacte automatiquement à partir de {} jetons";
 "Verdichtet · {} ({})" = "Compacté · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Les sessions des agents dans ce dossier apparaissent ici.";
 "Gestoppt vom iPhone" = "Arrêté depuis l’iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Vous avez modifié {} fichiers vous-même depuis. Restaurez sur le Mac pour les conserver ou les écraser.";
+"Immer ablehnen" = "Toujours refuser";

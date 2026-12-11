@@ -479,7 +479,7 @@
 "Verbindung" = "Conexão";
 "Verbrauch" = "Consumo";
 "Verbunden" = "Conectado";
-"Verdichte …" = "Compactando…";
+"Verdichtet den Kontext …" = "Compactando o contexto…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "A compactação falhou; a thread continua sem compactar: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Compacta-se sozinho a partir de {} tokens";
 "Verdichtet · {} ({})" = "Compactado · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "As sessões dos agentes nesta pasta aparecem aqui.";
 "Gestoppt vom iPhone" = "Interrompido pelo iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Desde então, você mesmo alterou {} arquivos. Restaure no Mac para mantê-los ou sobrescrevê-los.";
+"Immer ablehnen" = "Negar Sempre";

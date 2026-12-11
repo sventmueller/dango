@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} 허용됨";
 "Überarbeiten lassen" = "수정 요청";
 "Weitere Anfragen warten auf dich: {}" = "대기 중인 요청이 더 있습니다: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "요청에 답하려면 iPhone의 앱을 업데이트하세요.";
+"Die Antwort passt nicht zur Anfrage." = "답변이 요청과 맞지 않습니다.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "에이전트는 중단하지 않고는 요청을 거부할 수 없습니다.";
+"Der Agent hat die Antwort nicht angenommen." = "에이전트가 답변을 받아들이지 않았습니다.";
+"Immer ablehnen" = "항상 거부";

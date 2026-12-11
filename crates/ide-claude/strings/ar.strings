@@ -1,5 +1,6 @@
 /* Arabic interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "رفض Claude Code الإرجاع: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "طلب Claude Code إذنًا تعذّرت قراءته، فتم رفضه: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "لم يستجب Claude Code في الوقت المحدد.";
 "Claude Code ist beendet." = "انتهى Claude Code.";
 "Claude Code ist nicht gestartet: {}" = "لم يبدأ Claude Code: {}";

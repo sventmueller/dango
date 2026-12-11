@@ -3,7 +3,7 @@
 
 use ide_thread::{Attachment, EntryKind, PermissionOption, UserMessage};
 
-use super::cards::request::{ALLOW_ONCE, DENY, PLAN_APPROVE, PLAN_REJECT, PLAN_REVISE};
+use super::cards::request::{ALLOW_ONCE, DENY, DENY_ALWAYS, PLAN_APPROVE, PLAN_REJECT, PLAN_REVISE};
 use super::tab::AgentTab;
 
 /// An answer to a request, given outside the tab.
@@ -33,6 +33,19 @@ pub enum PlanReply {
     Reject,
 }
 
+/// Why an answer given outside the tab did not reach the agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    /// The request no longer waits, or never did.
+    NotWaiting,
+    /// The answer does not fit the request.
+    Unfit,
+    /// The agent cannot decline the request without stopping its turn (E284).
+    NotDeclinable,
+    /// The agent did not take the answer; the request still waits (E283).
+    Failed,
+}
+
 /// Sends `text` with `attachments` to `tab` as the user's message without moving the keyboard focus, queued while a
 /// turn runs.
 pub fn send_remote(tab: &AgentTab, text: &str, attachments: Vec<Attachment>) {
@@ -43,28 +56,30 @@ pub fn send_remote(tab: &AgentTab, text: &str, attachments: Vec<Attachment>) {
     });
 }
 
-/// Answers the request of entry `entry` in `tab` with `reply`; false when it no longer waits or `reply` does not fit it.
-pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> bool {
-    let Some(found) = tab.entry(entry) else {
-        return false;
-    };
-    if !found.kind.waits_for_answer() {
-        return false;
+/// The request of entry `entry` in `tab` while it waits for an answer.
+fn waiting(tab: &AgentTab, entry: u64) -> Result<std::sync::Arc<ide_thread::Entry>, Refused> {
+    let found = tab.entry(entry).ok_or(Refused::NotWaiting)?;
+    if found.kind.waits_for_answer() {
+        Ok(found)
+    } else {
+        Err(Refused::NotWaiting)
     }
-    let card = tab.request(entry);
+}
+
+/// Answers the request of entry `entry` in `tab` with `reply`, with the input the agent asked with rather than one
+/// edited on the Mac (E284).
+pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> Result<(), Refused> {
+    let found = waiting(tab, entry)?;
+    let card = tab.remote_request(entry);
     match (&found.kind, reply) {
         (EntryKind::PermissionRequest(request), Reply::Permission(index)) => {
-            let Some(option) = request.options.get(index) else {
-                return false;
-            };
+            let option = request.options.get(index).ok_or(Refused::Unfit)?;
             if tab.agent.is_acp() {
-                card.acp_permission(ALLOW_ONCE, Some(index));
-                return true;
+                return card.acp_permission(ALLOW_ONCE, Some(index));
             }
             #[cfg(feature = "own-agent")]
             if tab.agent.is_own() {
-                crate::own::own_permission(tab, entry, tag_of(option));
-                return true;
+                return crate::own::own_permission(tab, entry, tag_of(option));
             }
             match option {
                 PermissionOption::AllowAlways { suggestion, .. } => card.allow_rule(*suggestion),
@@ -77,54 +92,49 @@ pub fn answer_request(tab: &AgentTab, entry: u64, reply: Reply) -> bool {
                 .get(usize::from(question))
                 .is_some_and(|item| usize::from(option) < item.options.len());
             if !fits {
-                return false;
+                return Err(Refused::Unfit);
             }
-            card.answer(question, option);
+            card.answer(question, option)
         }
         (EntryKind::PlanApproval(_), Reply::Plan(plan)) => card.plan(match plan {
             PlanReply::Approve => PLAN_APPROVE,
             PlanReply::Revise => PLAN_REVISE,
             PlanReply::Reject => PLAN_REJECT,
         }),
-        _ => return false,
+        _ => Err(Refused::Unfit),
     }
-    true
 }
 
 /// Answers the request of entry `entry` in `tab` with what the user typed, as the Mac's card takes it: a question's
 /// own answer, for each of its questions still without one; a permission refused with the text as the reason; a plan
-/// revised by the text as a comment. False when it no longer waits or [`takes_text`] says no.
-pub fn answer_request_text(tab: &AgentTab, entry: u64, text: &str) -> bool {
-    let Some(found) = tab.entry(entry) else {
-        return false;
-    };
+/// revised by the text as a comment.
+pub fn answer_request_text(tab: &AgentTab, entry: u64, text: &str) -> Result<(), Refused> {
+    let found = waiting(tab, entry)?;
     let text = text.trim();
-    if text.is_empty() || !found.kind.waits_for_answer() || !takes_text(tab, &found.kind) {
-        return false;
+    if text.is_empty() || !takes_text(tab, &found.kind) {
+        return Err(Refused::Unfit);
     }
-    let card = tab.request(entry);
+    let card = tab.remote_request(entry);
     match &found.kind {
         EntryKind::Question(_) => card.answer_rest(text),
         EntryKind::PermissionRequest(_) => card.deny_with(text),
-        EntryKind::PlanApproval(_) => {
-            card.plan_with_comment(text);
-            true
-        }
-        _ => false,
+        EntryKind::PlanApproval(_) => card.plan_with_comment(text),
+        _ => Err(Refused::Unfit),
     }
 }
 
 /// Answers the questions of entry `entry` in `tab` with `answers`, one each in turn, as the Mac's card sends them;
-/// false when they no longer wait or a question would stay without an answer.
-pub fn answer_questions(tab: &AgentTab, entry: u64, answers: &[String]) -> bool {
-    let waits = tab
-        .entry(entry)
-        .is_some_and(|found| matches!(found.kind, EntryKind::Question(_)) && found.kind.waits_for_answer());
-    waits && tab.request(entry).answer_each(answers)
+/// refused when a question would stay without an answer.
+pub fn answer_questions(tab: &AgentTab, entry: u64, answers: &[String]) -> Result<(), Refused> {
+    let found = waiting(tab, entry)?;
+    if !matches!(found.kind, EntryKind::Question(_)) {
+        return Err(Refused::Unfit);
+    }
+    tab.remote_request(entry).answer_each(answers)
 }
 
-/// Whether [`answer_text`] takes a typed answer to a request of `kind` in `tab`; a permission only where the agent
-/// hears why it was refused.
+/// Whether [`answer_request_text`] takes a typed answer to a request of `kind` in `tab`; a permission only where the
+/// agent hears why it was refused.
 pub(crate) fn takes_text(tab: &AgentTab, kind: &EntryKind) -> bool {
     match kind {
         EntryKind::Question(_) | EntryKind::PlanApproval(_) => true,
@@ -133,18 +143,35 @@ pub(crate) fn takes_text(tab: &AgentTab, kind: &EntryKind) -> bool {
     }
 }
 
-/// Cancels the question of entry `entry` in `tab` as Esc does in Claude Code: the agent hears that the user declined
-/// it, and the turn stops. False when no question waits there.
-pub fn cancel_question(tab: &AgentTab, entry: u64) -> bool {
-    let waits = tab
-        .entry(entry)
-        .is_some_and(|found| matches!(found.kind, EntryKind::Question(_)) && found.kind.waits_for_answer());
-    if !waits {
-        return false;
+/// Declines the request of entry `entry` in `tab` as the card's close button does: the agent hears that the user
+/// declined it and its turn goes on (E284); refused where [`declinable`] says no.
+pub fn decline_request(tab: &AgentTab, entry: u64) -> Result<(), Refused> {
+    waiting(tab, entry)?;
+    tab.remote_request(entry).decline()
+}
+
+/// Whether the agent of `tab` can decline a request of `kind` without stopping its turn, which the card's close
+/// button needs (E284).
+pub fn declinable(tab: &AgentTab, kind: &EntryKind) -> bool {
+    declines(kind, matches!(tab.agent, crate::acp::Agent::Claude))
+}
+
+/// Whether a request of `kind` can be declined with the turn going on; `claude` when Claude asks, whose plan goes
+/// back to planning when the user declines it.
+pub(crate) fn declines(kind: &EntryKind, claude: bool) -> bool {
+    match kind {
+        // Every agent hears a declined question as its answer.
+        EntryKind::Question(_) => true,
+        // Refusing once goes on with the turn; refusing always would keep a rule the user did not ask for.
+        EntryKind::PermissionRequest(request) => request.options.contains(&PermissionOption::Deny),
+        EntryKind::PlanApproval(_) => claude,
+        _ => false,
     }
-    tab.request(entry).decline();
-    tab.stop_turn(super::Stop::Remote);
-    true
+}
+
+/// How often `tab`'s session has finished since it opened (E285).
+pub fn finished(tab: &AgentTab) -> u64 {
+    tab.attention.finished()
 }
 
 /// The tag of the permission card's button that stands for `option`.
@@ -153,6 +180,7 @@ fn tag_of(option: &PermissionOption) -> u8 {
         PermissionOption::AllowOnce => ALLOW_ONCE,
         PermissionOption::AllowAlways { .. } => super::cards::request::ALLOW_ALWAYS,
         PermissionOption::Deny => DENY,
+        PermissionOption::DenyAlways => DENY_ALWAYS,
     }
 }
 
@@ -267,4 +295,61 @@ fn offers(tab: &AgentTab) -> Vec<Offer> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use ide_thread::{PermissionRequest, PlanApproval, Question, RequestState};
+
+    use super::*;
+
+    fn permission(options: Vec<PermissionOption>) -> EntryKind {
+        EntryKind::PermissionRequest(PermissionRequest {
+            request_id: "r".into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: None,
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::Value::Null,
+            options,
+            default_to_no: false,
+            state: RequestState::Pending,
+        })
+    }
+
+    #[test]
+    fn only_what_the_agent_declines_with_the_turn_going_on_is_declinable() {
+        let question = EntryKind::Question(Question {
+            request_id: Some("q".into()),
+            tool_call: "t".into(),
+            items: Vec::new(),
+            state: RequestState::Pending,
+        });
+        assert!(declines(&question, false));
+        assert!(declines(
+            &permission(vec![PermissionOption::AllowOnce, PermissionOption::Deny]),
+            false
+        ));
+        assert!(
+            !declines(&permission(vec![PermissionOption::AllowOnce]), false),
+            "without a refusing option the agent would hear a cancellation"
+        );
+        assert!(
+            !declines(
+                &permission(vec![PermissionOption::AllowOnce, PermissionOption::DenyAlways]),
+                false
+            ),
+            "refusing always keeps a rule nobody asked for"
+        );
+        let plan = EntryKind::PlanApproval(PlanApproval {
+            request_id: Some("p".into()),
+            tool_call: "t".into(),
+            plan: "1. a".into(),
+            state: RequestState::Pending,
+        });
+        assert!(declines(&plan, true), "Claude goes on planning");
+        assert!(!declines(&plan, false));
+    }
 }

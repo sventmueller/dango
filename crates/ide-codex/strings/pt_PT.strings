@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "O Codex precisa de um início de sessão. Inicie sessão no terminal com “codex login”.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Esta versão do Codex é anterior à {}.";
+"Frage" = "Pergunta";
 "Im Projekt arbeiten" = "Trabalhar no projeto";
+"Ja" = "Sim";
 "Modell" = "Modelo";
+"Nein" = "Não";
 "Nur lesen" = "Só de leitura";
 "Planen" = "Planear";
 "Standard" = "Predefinição";

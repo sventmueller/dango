@@ -479,7 +479,7 @@
 "Verbindung" = "कनेक्शन";
 "Verbrauch" = "उपयोग";
 "Verbunden" = "कनेक्ट है";
-"Verdichte …" = "कॉम्पैक्ट हो रहा है…";
+"Verdichtet den Kontext …" = "कॉन्टेक्स्ट कॉम्पैक्ट हो रहा है…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "कॉम्पैक्ट करना विफल रहा; थ्रेड बिना कॉम्पैक्ट किए जारी है : {}";
 "Verdichtet sich selbst ab {} Tokens" = "{} टोकन पर अपने आप कॉम्पैक्ट होता है";
 "Verdichtet · {} ({})" = "कॉम्पैक्ट किया गया · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "इस फ़ोल्डर में एजेंटों के सेशन यहाँ दिखते हैं।";
 "Gestoppt vom iPhone" = "iPhone से रोका गया";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "इसके बाद आपने {} फ़ाइलें खुद बदली हैं। उन्हें रखने या ओवरराइट करने के लिए Mac पर लौटें।";
+"Immer ablehnen" = "हमेशा अस्वीकार करें";

@@ -56,3 +56,8 @@
 "{} erlaubt" = "{}を許可";
 "Überarbeiten lassen" = "修正を依頼";
 "Weitere Anfragen warten auf dich: {}" = "ほかにも待機中のリクエストがあります: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "リクエストに応答するには、iPhoneのアプリをアップデートしてください。";
+"Die Antwort passt nicht zur Anfrage." = "回答がリクエストに合いません。";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "エージェントは停止せずにリクエストを拒否できません。";
+"Der Agent hat die Antwort nicht angenommen." = "エージェントが回答を受け付けませんでした。";
+"Immer ablehnen" = "常に拒否";

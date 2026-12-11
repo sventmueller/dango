@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} की अनुमति दी गई";
 "Überarbeiten lassen" = "संशोधित करवाएँ";
 "Weitere Anfragen warten auf dich: {}" = "और अनुरोध आपकी प्रतीक्षा कर रहे हैं: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "अनुरोधों का जवाब देने के लिए iPhone पर ऐप अपडेट करें।";
+"Die Antwort passt nicht zur Anfrage." = "जवाब अनुरोध से मेल नहीं खाता।";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "एजेंट रुके बिना अनुरोध अस्वीकार नहीं कर सकता।";
+"Der Agent hat die Antwort nicht angenommen." = "एजेंट ने जवाब स्वीकार नहीं किया।";
+"Immer ablehnen" = "हमेशा अस्वीकार करें";

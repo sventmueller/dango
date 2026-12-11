@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Stoppad med stoppknappen";
 "Gestoppt mit Esc" = "Stoppad med Esc";
 "Unterhaltung bis hierher zurückspulen" = "Spola tillbaka konversationen hit";
-"Verdichte …" = "Komprimerar…";
+"Verdichtet den Kontext …" = "Komprimerar kontexten…";
 "Verdichtet · {} ({})" = "Komprimerad · {} ({})";
 "Verdichtet · {} Tokens frei" = "Komprimerad · {} tokens frigjorda";
 "Verlauf der Sitzung" = "Sessionens tidslinje";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Uppdaterad för {} tim sedan";
 "Zum Aktualisieren nach unten ziehen" = "Dra nedåt för att uppdatera";
 "Weitere Anfragen warten auf dich: {}" = "Fler förfrågningar väntar på dig: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code bad om en behörighet som inte gick att läsa, så den nekades: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Uppdatera appen på iPhone för att svara på förfrågningar.";
+"Die Antwort passt nicht zur Anfrage." = "Svaret passar inte förfrågan.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agenten kan inte neka förfrågan utan att stanna.";
+"Der Agent hat die Antwort nicht angenommen." = "Agenten tog inte emot svaret.";
+"Immer ablehnen" = "Neka alltid";

@@ -272,11 +272,11 @@ fn question() -> Vec<Step> {
     steps
 }
 
-/// What follows the form's `answer`, or its cancellation with `None`.
-pub(super) fn answered(answer: Option<&Value>) -> VecDeque<Step> {
+/// What follows the `answer` to form `form`, or its cancellation with `None`.
+pub(super) fn answered(form: &str, answer: Option<&Value>) -> VecDeque<Step> {
     let Some(answer) = answer else {
         return vec![
-            event("form.cancelled", json!({"id": FORM})),
+            event("form.cancelled", json!({"id": form})),
             tool_failed("msg_a1", "call_q", "tool.execution", "The user dismissed the question"),
             event("session.execution.succeeded", json!({})),
         ]
@@ -284,7 +284,7 @@ pub(super) fn answered(answer: Option<&Value>) -> VecDeque<Step> {
     };
     let color = answer["color"].as_str().unwrap_or("none").to_string();
     let mut steps = vec![
-        event("form.replied", json!({"id": FORM, "answer": answer})),
+        event("form.replied", json!({"id": form, "answer": answer})),
         tool_success("msg_a1", "call_q", &color, None),
         step_ended("msg_a1", "tool-calls", 0.001, tokens(10, 1, 0, 0, 0)),
     ];

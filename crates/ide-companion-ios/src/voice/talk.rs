@@ -341,6 +341,7 @@ impl Talk {
         self.send(&realtime::output(call, &outcome.result));
         match outcome.command {
             Some(command) => self.watch(command),
+            None if outcome.carried => {}
             None => self.speak_after.set(true),
         }
         let left = self.calls.get().saturating_sub(1);

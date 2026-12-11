@@ -35,6 +35,8 @@ pub(crate) enum Row {
         images: Vec<PathBuf>,
         state: Sending,
     },
+    /// The agent compacts its context now, the last row while it does (E286).
+    Compacting,
 }
 
 #[derive(Debug)]
@@ -118,11 +120,11 @@ impl Feed {
         self.view.as_ref()
     }
 
-    /// A turn runs, so Stop has something to stop.
+    /// A turn runs or the agent compacts its context, so Stop has something to stop.
     pub(crate) fn working(&self) -> bool {
         self.view
             .as_ref()
-            .is_some_and(|v| matches!(v.status, Status::Running | Status::Waiting))
+            .is_some_and(|v| v.compacting || matches!(v.status, Status::Running | Status::Waiting))
     }
 
     /// The history at `now`: the Mac's lines without the requests still open, then the prompts it has not taken over.
@@ -176,6 +178,9 @@ impl Feed {
             },
         });
         rows.extend(prompts);
+        if self.compacting() {
+            rows.push(Row::Compacting);
+        }
         rows
     }
 
@@ -184,11 +189,26 @@ impl Feed {
         self.view.as_ref().map(|v| v.requests.clone()).unwrap_or_default()
     }
 
-    /// The request a typed message answers rather than waits behind: the first one open, when the Mac takes typed
-    /// answers for it and none was sent yet.
+    /// The request a typed message answers rather than waits behind: the only one open, when the Mac names it by its
+    /// token, takes typed answers for it and none was sent yet; with several open, or from a Mac that names none, the
+    /// message goes as a message, as the view may be stale and answer another request than meant (E283).
     pub(crate) fn typed_answer(&self) -> Option<&Request> {
-        let first = self.view.as_ref()?.requests.first()?;
-        (first.takes_text && !self.answers.contains_key(&first.entry)).then_some(first)
+        let [only] = self.view.as_ref()?.requests.as_slice() else {
+            return None;
+        };
+        (only.takes_text && !only.token.is_empty() && !self.answers.contains_key(&only.entry)).then_some(only)
+    }
+
+    /// The token of open request `entry`, which its answer names; `None` once it is no longer open.
+    pub(crate) fn token(&self, entry: u64) -> Option<String> {
+        (self.view.as_ref()?.requests.iter())
+            .find(|request| request.entry == entry)
+            .map(|request| request.token.clone())
+    }
+
+    /// Whether the agent compacts its context now.
+    pub(crate) fn compacting(&self) -> bool {
+        self.view.as_ref().is_some_and(|view| view.compacting)
     }
 
     /// Notes prompt `text` with the files of `images` sent at `now`; the key names it in [`Feed::failed`].
@@ -255,7 +275,11 @@ impl Feed {
     /// The thread may change any moment: the Mac has not shown what was sent, or its agent works, whose text would
     /// otherwise arrive only with iCloud's pushes, which iOS holds back.
     pub(crate) fn follows_mac(&self) -> bool {
-        self.waits_for_mac() || self.view.as_ref().is_some_and(|view| view.status == Status::Running)
+        self.waits_for_mac()
+            || self
+                .view
+                .as_ref()
+                .is_some_and(|view| view.status == Status::Running || view.compacting)
     }
 
     /// What the chip shows at `now`: the Mac's choices with those made here that it has not shown yet; `None` when the
@@ -374,7 +398,7 @@ mod tests {
                 .iter()
                 .filter_map(|r| match r {
                     Row::Prompt { state, .. } => Some(*state),
-                    Row::Line(_) | Row::Tools { .. } => None,
+                    Row::Line(_) | Row::Tools { .. } | Row::Compacting => None,
                 })
                 .collect::<Vec<_>>()
         };
@@ -475,6 +499,8 @@ mod tests {
             }],
             takes_text: true,
             questions: Vec::new(),
+            token: "t2".into(),
+            declinable: false,
         };
         let lines = vec![line(1, Role::Agent, "hi"), line(2, Role::Request, "Edit")];
         let mut feed = Feed::default();
@@ -512,6 +538,45 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_message_answers_only_the_one_request_that_waits_and_names_its_token() {
+        let request = |entry: u64, token: &str| Request {
+            entry,
+            kind: RequestKind::Question,
+            title: "Which?".into(),
+            detail: String::new(),
+            choices: Vec::new(),
+            takes_text: true,
+            questions: Vec::new(),
+            token: token.into(),
+            declinable: true,
+        };
+        let mut feed = Feed::default();
+        feed.show(Some(view(vec![], vec![request(1, "a")], Status::Waiting)));
+        assert_eq!(feed.typed_answer().map(|r| r.entry), Some(1));
+        assert_eq!(feed.token(1).as_deref(), Some("a"));
+        assert_eq!(feed.token(2), None);
+        feed.show(Some(view(
+            vec![],
+            vec![request(1, "a"), request(2, "b")],
+            Status::Waiting,
+        )));
+        assert_eq!(feed.typed_answer(), None, "with two open the message is a message");
+        feed.show(Some(view(vec![], vec![request(1, "")], Status::Waiting)));
+        assert_eq!(feed.typed_answer(), None, "an older Mac names no request");
+    }
+
+    #[test]
+    fn a_compacting_agent_works() {
+        let mut feed = Feed::default();
+        feed.show(Some(ThreadView {
+            compacting: true,
+            ..view(vec![], vec![], Status::Idle)
+        }));
+        assert!(feed.working() && feed.compacting() && feed.follows_mac());
+        assert_eq!(feed.rows(0.0).last(), Some(&Row::Compacting));
+    }
+
+    #[test]
     fn tool_calls_in_a_row_fold_into_one_row_that_keeps_failures_in_view() {
         let lines = vec![
             tool(1, Step::Done),
@@ -528,7 +593,7 @@ mod tests {
                 .map(|r| match r {
                     Row::Line(l) => l.id,
                     Row::Tools { id, .. } => id + 100,
-                    Row::Prompt { .. } => 0,
+                    Row::Prompt { .. } | Row::Compacting => 0,
                 })
                 .collect::<Vec<_>>()
         };

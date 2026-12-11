@@ -11,19 +11,19 @@ use std::future::Future;
 use std::io::{self, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{ChildStdin, ChildStdout};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema as acp;
-use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest, Responder};
+use agent_client_protocol::{Agent, Builder, ByteStreams, Client, ConnectionTo, JsonRpcRequest};
 use futures::channel::oneshot;
 use ide_agent_core::{AgentError, AgentSession, Core};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
-use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, Update, UserMessage};
+use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 
 use crate::capabilities::{Capabilities, Learn};
 use crate::launch::Launch;
@@ -36,6 +36,7 @@ mod ending;
 #[doc(hidden)]
 pub mod fuzzing;
 mod handover;
+mod permission;
 mod sign_out;
 
 /// How long the agent's output may stay open after its process is gone; what it wrote last is still read meanwhile.
@@ -194,26 +195,7 @@ ide_agent_core::from_start_error!(SessionError);
 
 pub use ide_agent_core::Choice;
 
-struct Ask {
-    responder: Responder<acp::RequestPermissionResponse>,
-    options: Vec<acp::PermissionOption>,
-    /// Whether it is about a git command that destroys work, for which no rule may be stored (E27).
-    destructive: bool,
-}
-
-/// The option `choice` stands for; for a destructive git command, allowing always counts as allowing once, so that
-/// the agent stores no rule for it.
-fn picked(options: &[acp::PermissionOption], choice: Choice, destructive: bool) -> Option<&acp::PermissionOption> {
-    let Choice::Option(n) = choice else {
-        return None;
-    };
-    match options.get(n) {
-        Some(option) if destructive && option.kind == acp::PermissionOptionKind::AllowAlways => {
-            options.iter().find(|o| o.kind == acp::PermissionOptionKind::AllowOnce)
-        }
-        other => other,
-    }
-}
+use permission::Ask;
 
 struct State {
     mapper: Mapper,
@@ -260,61 +242,6 @@ impl Shared {
         if learned {
             self.core.emit(Event::Capabilities);
         }
-    }
-
-    fn on_permission(
-        &self,
-        request: acp::RequestPermissionRequest,
-        responder: Responder<acp::RequestPermissionResponse>,
-    ) {
-        let aside = self
-            .core
-            .state()
-            .side
-            .as_ref()
-            .is_some_and(|side| side.is(&request.session_id));
-        if request.options.is_empty() || aside {
-            // Nothing to choose from means nothing the user could allow, and a question beside the conversation runs
-            // no tools; either request is refused (E146).
-            let _ = responder.respond(acp::RequestPermissionResponse::new(
-                acp::RequestPermissionOutcome::Cancelled,
-            ));
-            return;
-        }
-        let id = format!("p{}", self.next_ask.fetch_add(1, Ordering::SeqCst) + 1);
-        let updates = {
-            let mut state = self.core.state();
-            let updates = state
-                .mapper
-                .permission(&id, &request.tool_call, &request.options, SystemTime::now());
-            let destructive = state.mapper.is_destructive(&request.tool_call);
-            state.asks.insert(
-                id,
-                Ask {
-                    responder,
-                    options: request.options,
-                    destructive,
-                },
-            );
-            updates
-        };
-        self.core.apply(updates);
-    }
-
-    /// Answers every open permission request as cancelled, as the protocol asks when a turn is cancelled.
-    fn withdraw_asks(&self) {
-        let asks: Vec<(String, Ask)> = self.core.state().asks.drain().collect();
-        let mut updates = Vec::new();
-        for (id, ask) in asks {
-            let _ = ask.responder.respond(acp::RequestPermissionResponse::new(
-                acp::RequestPermissionOutcome::Cancelled,
-            ));
-            updates.push(Update::Resolve {
-                key: format!("permission-{id}"),
-                state: RequestState::Withdrawn,
-            });
-        }
-        self.core.apply(updates);
     }
 }
 
@@ -511,52 +438,6 @@ impl Session {
                 shared.core.apply(updates);
             },
         );
-        Ok(())
-    }
-
-    /// Answers the permission request `request` with `choice`.
-    pub fn answer(&self, request: &str, choice: Choice) -> Result<(), SessionError> {
-        let ask = self
-            .shared
-            .core
-            .state()
-            .asks
-            .remove(request)
-            .ok_or_else(|| SessionError::UnknownRequest(request.to_string()))?;
-        let picked = picked(&ask.options, choice, ask.destructive);
-        let (outcome, decision) = match picked {
-            Some(option) => {
-                let decision = match option.kind {
-                    acp::PermissionOptionKind::AllowOnce => Decision::Allowed {
-                        always: false,
-                        edited: false,
-                    },
-                    acp::PermissionOptionKind::AllowAlways => Decision::Allowed {
-                        always: true,
-                        edited: false,
-                    },
-                    _ => Decision::Denied { message: None },
-                };
-                let selected = acp::SelectedPermissionOutcome::new(option.option_id.clone());
-                (acp::RequestPermissionOutcome::Selected(selected), decision)
-            }
-            None => (
-                acp::RequestPermissionOutcome::Cancelled,
-                Decision::Denied { message: None },
-            ),
-        };
-        ask.responder
-            .respond(acp::RequestPermissionResponse::new(outcome))
-            .map_err(|e| SessionError::Agent(e.message))?;
-        let still_asking = !self.shared.core.state().asks.is_empty();
-        let mut updates = vec![Update::Resolve {
-            key: format!("permission-{request}"),
-            state: RequestState::Decided(decision),
-        }];
-        if !still_asking {
-            updates.push(Update::Status(Status::Running));
-        }
-        self.shared.core.apply(updates);
         Ok(())
     }
 
@@ -851,18 +732,7 @@ async fn open(shared: &Shared, connection: &ConnectionTo<Agent>) -> Result<(), S
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
-
-    fn options() -> Vec<acp::PermissionOption> {
-        serde_json::from_value(json!([
-            {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-            {"optionId": "always", "name": "Always allow git", "kind": "allow_always"},
-            {"optionId": "reject", "name": "Reject", "kind": "reject_once"}
-        ]))
-        .unwrap()
-    }
 
     #[test]
     fn a_request_without_an_answer_ends_at_its_deadline() {
@@ -899,17 +769,5 @@ mod tests {
         assert_eq!(out, b"{\"a\":1}\n{\"b\":22}\n{\"c\":3}");
         assert_eq!(lines.read(&mut buf).unwrap(), 0);
         assert_eq!(lines.read(&mut []).unwrap(), 0);
-    }
-
-    #[test]
-    fn allowing_a_destructive_git_command_always_stores_no_rule() {
-        let options = options();
-        let id = |o: Option<&acp::PermissionOption>| o.map(|o| o.option_id.0.to_string());
-        assert_eq!(id(picked(&options, Choice::Option(1), true)), Some("allow".into()));
-        assert_eq!(id(picked(&options, Choice::Option(1), false)), Some("always".into()));
-        assert_eq!(id(picked(&options, Choice::Option(2), true)), Some("reject".into()));
-        assert_eq!(id(picked(&options, Choice::Dismiss, true)), None);
-        let only_always: Vec<acp::PermissionOption> = options.into_iter().skip(1).collect();
-        assert_eq!(id(picked(&only_always, Choice::Option(0), true)), None);
     }
 }

@@ -1,5 +1,6 @@
 /* Traditional Chinese interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code 拒絕了回溯：{}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code 請求的權限無法讀取，因此已被拒絕：{}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code 未及時回應。";
 "Claude Code ist beendet." = "Claude Code 已結束。";
 "Claude Code ist nicht gestartet: {}" = "Claude Code 未能啟動：{}";

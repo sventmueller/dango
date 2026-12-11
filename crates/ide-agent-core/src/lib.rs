@@ -28,7 +28,7 @@ pub mod testing;
 pub mod version;
 pub mod writer;
 
-pub use answer::{Choice, PermissionAnswer, PlanAnswer};
+pub use answer::{Choice, PermissionAnswer, PlanAnswer, can_decline};
 pub use core::{Core, END_GRACE, Ending, SessionState, StartError, Started, spawn};
 pub use error::{AgentError, ErrorKind};
 pub use event::{Event, Failure, FailureKind};

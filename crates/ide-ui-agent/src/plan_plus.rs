@@ -62,8 +62,12 @@ impl PlanPlus {
                 continue;
             };
             if allows(request) && self.allowed.borrow_mut().insert(request.request_id.clone()) {
-                tab.request(entry.id.get())
+                let settled = tab
+                    .request(entry.id.get())
                     .settle(&request.request_id, PermissionAnswer::allow());
+                if settled.is_err() {
+                    self.allowed.borrow_mut().remove(&request.request_id);
+                }
             }
         }
     }

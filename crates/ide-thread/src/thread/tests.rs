@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
 use super::*;
-use crate::{AgentMessage, ThreadId};
+use crate::{AgentMessage, Question, QuestionItem, ThreadId};
 
 fn put(thread: &mut Thread, lane: Lane, key: &str) -> EntryId {
     let entry = EntryKind::AgentMessage(AgentMessage {
@@ -122,4 +122,143 @@ fn older_tool_calls_keep_only_the_start_of_their_output() {
 
     put(&mut thread, Lane::Main, "aging report");
     assert_eq!(output(&thread, "report"), (300, 0), "a subagent's report stays whole");
+}
+
+fn asked(request_id: Option<&str>, items: Vec<QuestionItem>) -> EntryKind {
+    EntryKind::Question(Question {
+        request_id: request_id.map(Into::into),
+        tool_call: "call".into(),
+        items,
+        state: RequestState::Pending,
+    })
+}
+
+fn item(question: &str) -> QuestionItem {
+    QuestionItem {
+        header: None,
+        question: question.into(),
+        options: Vec::new(),
+        multi_select: false,
+    }
+}
+
+fn put_kind(key: &str, entry: EntryKind) -> Update {
+    Update::Put {
+        lane: Lane::Main,
+        key: Some(key.into()),
+        at: SystemTime::now(),
+        entry,
+    }
+}
+
+fn answered() -> Update {
+    Update::Resolve {
+        key: "call".into(),
+        state: RequestState::Decided(Decision::Answered(Vec::new())),
+    }
+}
+
+fn question(thread: &Thread) -> &Question {
+    let EntryKind::Question(question) = &thread.entry_by_key("call").unwrap().kind else {
+        panic!("a question")
+    };
+    question
+}
+
+#[test]
+fn a_question_put_again_empty_keeps_its_answer_and_what_it_asked() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    thread.apply(put_kind("call", asked(Some("r1"), vec![item("Which?")])));
+    thread.apply(answered());
+    thread.apply(put_kind("call", asked(None, Vec::new())));
+    assert!(thread.pending_requests().is_empty(), "the answer stands");
+    assert_eq!(question(&thread).items, [item("Which?")]);
+    assert_eq!(question(&thread).request_id.as_deref(), Some("r1"));
+    assert!(
+        thread
+            .apply(Update::Ask {
+                key: "call".into(),
+                request_id: "r1".into()
+            })
+            .is_empty(),
+        "asked again"
+    );
+    assert!(thread.pending_requests().is_empty());
+    thread.apply(Update::Ask {
+        key: "call".into(),
+        request_id: "r2".into(),
+    });
+    assert_eq!(thread.pending_requests().len(), 1, "another id is another question");
+}
+
+#[test]
+fn a_request_put_again_with_another_id_waits_again() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    thread.apply(put_kind("call", asked(Some("r1"), vec![item("Which?")])));
+    thread.apply(answered());
+    thread.apply(put_kind("call", asked(Some("r2"), vec![item("Which?")])));
+    assert_eq!(thread.pending_requests().len(), 1);
+}
+
+#[test]
+fn a_shown_question_waits_for_nothing_and_is_withdrawn_with_its_lane() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    thread.apply(put_kind("call", asked(None, vec![item("Which?")])));
+    thread.apply(Update::Put {
+        lane: Lane::Subagent("sub".into()),
+        key: Some("sub-call".into()),
+        at: SystemTime::now(),
+        entry: asked(None, vec![item("Where?")]),
+    });
+    thread.apply(put_kind("asked", asked(Some("r"), vec![item("When?")])));
+    assert_eq!(thread.pending_requests().len(), 1, "only the asked one waits");
+    assert!(thread.entry_by_key("call").unwrap().kind.is_preview());
+    let changes = thread.apply(Update::WithdrawPreviews { lane: Some(Lane::Main) });
+    assert_eq!(changes.len(), 1, "only the main lane's preview");
+    assert_eq!(question(&thread).state, RequestState::Withdrawn);
+    assert_eq!(
+        thread.apply(Update::WithdrawPreviews { lane: None }).len(),
+        1,
+        "then the subagent's"
+    );
+    assert_eq!(thread.pending_requests().len(), 1, "an asked question stays");
+}
+
+#[test]
+fn a_permission_put_again_keeps_its_decision_unless_it_is_another_request() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    let request = |id: &str| {
+        EntryKind::PermissionRequest(crate::PermissionRequest {
+            request_id: id.into(),
+            tool_call: None,
+            tool_name: "Bash".into(),
+            title: None,
+            description: None,
+            reason: None,
+            blocked_path: None,
+            input: serde_json::json!({"command": "ls"}),
+            options: Vec::new(),
+            default_to_no: false,
+            state: RequestState::Pending,
+        })
+    };
+    thread.apply(put_kind("call", request("p1")));
+    thread.apply(Update::Resolve {
+        key: "call".into(),
+        state: RequestState::Decided(Decision::Denied { message: None }),
+    });
+    thread.apply(put_kind("call", request("p1")));
+    assert!(thread.pending_requests().is_empty(), "the same request stays decided");
+    thread.apply(put_kind("call", request("p2")));
+    assert_eq!(thread.pending_requests().len(), 1);
+}
+
+#[test]
+fn a_compaction_outside_a_turn_is_work() {
+    let mut thread = Thread::new(ThreadId::from("t1"), "claude", "/work");
+    assert!(!thread.busy());
+    thread.apply(Update::Activity(Some(crate::Activity::Compacting)));
+    assert!(thread.busy());
+    thread.apply(Update::Activity(Some(crate::Activity::Requesting)));
+    assert!(!thread.busy(), "a request alone is no work");
 }

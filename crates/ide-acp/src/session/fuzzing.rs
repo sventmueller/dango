@@ -9,7 +9,8 @@ use ide_thread::fuzzing::Replay;
 use ide_thread::{Decision, ErrorKind, RequestState, Status, Thread, ThreadId, Update, UserMessage};
 use serde_json::Value;
 
-use super::{Choice, LINE_LIMIT, Lines, picked};
+use super::permission::outcome;
+use super::{Choice, LINE_LIMIT, Lines};
 use crate::capabilities::{Capabilities, Learn};
 use crate::mapping::Mapper;
 
@@ -128,7 +129,7 @@ impl Session {
             return;
         }
         self.next_ask += 1;
-        let id = format!("p{}", self.next_ask);
+        let id = self.mapper.request_id(self.next_ask);
         let now = self.now();
         let updates = self.mapper.permission(&id, &request.tool_call, &request.options, now);
         let destructive = self.mapper.is_destructive(&request.tool_call);
@@ -191,6 +192,7 @@ impl Session {
                 key: format!("permission-{}", ask.id),
                 state: RequestState::Withdrawn,
             })
+            .chain([Update::WithdrawPreviews { lane: None }])
             .collect();
         self.apply(updates);
     }
@@ -212,22 +214,18 @@ impl Session {
         }
         let ask = self.asks.remove(0);
         let choice = choice.parse::<usize>().map_or(Choice::Dismiss, Choice::Option);
-        let decision = match picked(&ask.options, choice, ask.destructive).map(|option| &option.kind) {
-            Some(acp::PermissionOptionKind::AllowOnce) => Decision::Allowed {
-                always: false,
-                edited: false,
-            },
-            Some(acp::PermissionOptionKind::AllowAlways) => Decision::Allowed {
-                always: true,
-                edited: false,
-            },
-            _ => Decision::Denied { message: None },
+        let decision = match outcome(&ask.options, choice, ask.destructive) {
+            Ok((_, decision)) => decision,
+            Err(_) => {
+                self.asks.insert(0, ask);
+                return;
+            }
         };
         let mut updates = vec![Update::Resolve {
             key: format!("permission-{}", ask.id),
             state: RequestState::Decided(decision),
         }];
-        if self.asks.is_empty() {
+        if self.asks.is_empty() && self.replay.thread().status() == Status::RequiresAction {
             updates.push(Update::Status(Status::Running));
         }
         self.apply(updates);

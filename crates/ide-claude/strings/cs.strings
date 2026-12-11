@@ -1,5 +1,6 @@
 /* Czech interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code odmítl přetočení zpět: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code požádal o povolení, které nešlo přečíst, a proto bylo zamítnuto: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code neodpověděl včas.";
 "Claude Code ist beendet." = "Claude Code byl ukončen.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code se nespustil: {}";

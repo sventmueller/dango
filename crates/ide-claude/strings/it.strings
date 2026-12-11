@@ -1,5 +1,6 @@
 /* Italian interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code ha rifiutato il riavvolgimento: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ha chiesto un permesso che non è stato possibile leggere, quindi è stato negato: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code non ha risposto in tempo.";
 "Claude Code ist beendet." = "Claude Code è terminato.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code non si è avviato: {}";

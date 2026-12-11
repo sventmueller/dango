@@ -1,5 +1,6 @@
 /* English interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code refused the rewind: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code asked for a permission that could not be read, so it was denied: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code did not answer in time.";
 "Claude Code ist beendet." = "Claude Code has ended.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code did not start: {}";

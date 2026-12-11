@@ -5,6 +5,7 @@
 //! the UI never waits for OpenCode.
 
 mod answer;
+mod children;
 mod command;
 mod events;
 mod lists;
@@ -12,6 +13,8 @@ mod manage;
 mod open;
 mod reply;
 mod resync;
+#[cfg(test)]
+mod stub;
 
 use std::collections::HashMap;
 use std::io::BufReader;
@@ -26,7 +29,7 @@ use ide_agent_core::{AgentError, AgentSession, Core, Done};
 use ide_core::LockIgnoringPoison;
 use ide_process::framing::{self, Line};
 use ide_process::{ProcessId, Supervisor};
-use ide_thread::{ErrorKind, RequestState, Status, Thread, Update, UserMessage};
+use ide_thread::{ErrorKind, Status, Thread, Update, UserMessage};
 use serde_json::{Value, json};
 
 use crate::capabilities::Capabilities;
@@ -213,6 +216,8 @@ struct State {
     session_id: Option<String>,
     /// The requests that wait for the user, by OpenCode's id.
     asks: HashMap<String, Offer>,
+    /// The sessions the session's subagents run in, with the name the requests they ask show.
+    children: HashMap<String, String>,
     /// A prompt went out and has no answer yet.
     starting: bool,
     /// The user stopped a turn the server had not begun yet.
@@ -265,6 +270,15 @@ impl Shared {
         }
         let id = self.core.state().session_id.clone().ok_or(SessionError::Closed)?;
         Ok(format!("/api/session/{}{rest}", encode(&id)))
+    }
+
+    /// The path `rest` of a request asked by the session's subagent in the session `child`, or by the session itself.
+    fn request_path(&self, child: Option<&str>, rest: &str) -> Result<String, SessionError> {
+        match child {
+            Some(_) if self.core.is_ended() => Err(SessionError::Closed),
+            Some(id) => Ok(format!("/api/session/{}{rest}", encode(id))),
+            None => self.session_path(rest),
+        }
     }
 
     /// Sends a request on the calling thread and waits for its answer.
@@ -355,27 +369,31 @@ impl Shared {
         }
     }
 
-    /// Answers every open request as refused and withdraws its entry.
+    /// Answers every open request as refused and withdraws its entry, and those the thread only shows; a compaction
+    /// running outside a turn is no longer shown either.
     fn withdraw_asks(self: &Arc<Self>) {
-        let asks: Vec<(String, Offer)> = self.core.state().asks.drain().collect();
-        let mut updates = Vec::new();
+        let (asks, mut updates) = {
+            let mut state = self.core.state();
+            let asks: Vec<(String, Offer)> = state.asks.drain().collect();
+            (asks, state.mapper.set_compacting(false))
+        };
         for (id, offer) in asks {
             let answer = match offer.kind {
                 AskKind::Permission => self
-                    .session_path(&format!("/permission/{}/reply", encode(&id)))
+                    .request_path(offer.session.as_deref(), &format!("/permission/{}/reply", encode(&id)))
                     .map(|p| ("POST", p, Some(json!({"decision": "reject"})))),
                 AskKind::Form(_) => self
-                    .session_path(&format!("/form/{}", encode(&id)))
+                    .request_path(offer.session.as_deref(), &format!("/form/{}", encode(&id)))
                     .map(|p| ("DELETE", p, None)),
             };
-            if let Ok((method, path, body)) = answer {
+            if offer.sending.is_none()
+                && let Ok((method, path, body)) = answer
+            {
                 drop(self.call(method, path, body, None, unit));
             }
-            updates.push(Update::Resolve {
-                key: offer.key,
-                state: RequestState::Withdrawn,
-            });
+            updates.push(crate::requests::withdrawn(offer));
         }
+        updates.push(Update::WithdrawPreviews { lane: None });
         self.core.apply(updates);
     }
 
@@ -416,12 +434,17 @@ impl Shared {
             return;
         }
         self.close();
-        let withdrawn: Vec<Update> = (self.core.state().asks.drain())
-            .map(|(_, offer)| Update::Resolve {
-                key: offer.key,
-                state: RequestState::Withdrawn,
-            })
-            .collect();
+        let mut withdrawn: Vec<Update> = {
+            let mut state = self.core.state();
+            let mut updates: Vec<Update> = state
+                .asks
+                .drain()
+                .map(|(_, offer)| crate::requests::withdrawn(offer))
+                .collect();
+            updates.extend(state.mapper.set_compacting(false));
+            updates
+        };
+        withdrawn.push(Update::WithdrawPreviews { lane: None });
         self.core.apply(withdrawn);
         self.core.tell_end(|state, ending| {
             if state.thread.status() == Status::Idle {
@@ -540,6 +563,7 @@ impl Session {
             caps: Capabilities::default(),
             session_id: None,
             asks: HashMap::new(),
+            children: HashMap::new(),
             starting: false,
             interrupt: false,
             command: None,

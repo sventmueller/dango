@@ -479,7 +479,7 @@
 "Verbindung" = "Yhteys";
 "Verbrauch" = "Kulutus";
 "Verbunden" = "Yhdistetty";
-"Verdichte …" = "Tiivistetään…";
+"Verdichtet den Kontext …" = "Tiivistetään kontekstia…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Tiivistäminen epäonnistui, ja ketju jatkuu tiivistämättä: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Tiivistyy itsestään {} tokenin kohdalla";
 "Verdichtet · {} ({})" = "Tiivistetty · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Tämän kansion agenttien istunnot näkyvät tässä.";
 "Gestoppt vom iPhone" = "Pysäytetty iPhonesta";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Olet muuttanut sen jälkeen itse {} tiedostoa. Palauta Macissa säilyttääksesi tai korvataksesi ne.";
+"Immer ablehnen" = "Hylkää aina";

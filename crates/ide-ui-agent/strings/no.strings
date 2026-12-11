@@ -479,7 +479,7 @@
 "Verbindung" = "Forbindelse";
 "Verbrauch" = "Forbruk";
 "Verbunden" = "Tilkoblet";
-"Verdichte …" = "Komprimerer…";
+"Verdichtet den Kontext …" = "Komprimerer konteksten…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "Komprimeringen mislyktes; tråden fortsetter ukomprimert: {}";
 "Verdichtet sich selbst ab {} Tokens" = "Komprimerer seg selv fra {} tokener";
 "Verdichtet · {} ({})" = "Komprimert · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "Agentenes økter i denne mappen vises her.";
 "Gestoppt vom iPhone" = "Stoppet fra iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "Du har selv endret {} filer siden da. Tilbakestill på Macen for å beholde eller overskrive dem.";
+"Immer ablehnen" = "Avslå alltid";

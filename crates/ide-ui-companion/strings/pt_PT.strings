@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} permitido";
 "Überarbeiten lassen" = "Pedir alterações";
 "Weitere Anfragen warten auf dich: {}" = "Mais pedidos aguardam por si: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Atualize a app no iPhone para responder a pedidos.";
+"Die Antwort passt nicht zur Anfrage." = "A resposta não corresponde ao pedido.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "O agente não pode recusar o pedido sem parar.";
+"Der Agent hat die Antwort nicht angenommen." = "O agente não aceitou a resposta.";
+"Immer ablehnen" = "Recusar sempre";

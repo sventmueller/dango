@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ide_thread::{
-    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Notice, Status, Thought, Todo, TodoStatus, ToolPatch,
-    Update, UserMessage,
+    Activity, AgentMessage, EntryKind, ErrorKind, InfoLevel, Lane, Notice, Status, Thought, Todo, TodoStatus,
+    ToolPatch, Update, UserMessage,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -201,7 +201,11 @@ impl Mapper {
         self.code_mode.clear();
         self.sent.clear();
         let mut out = self.settle(at);
-        out.push(Update::Status(Status::Idle));
+        out.extend([
+            Update::Activity(None),
+            Update::WithdrawPreviews { lane: None },
+            Update::Status(Status::Idle),
+        ]);
         out
     }
 
@@ -343,7 +347,11 @@ impl Mapper {
         }
         let duration = number(turn, "durationMs").map(Duration::from_millis);
         out.extend(self.usage.turn_completed(duration));
-        out.push(Update::Status(Status::Idle));
+        out.extend([
+            Update::Activity(None),
+            Update::WithdrawPreviews { lane: Some(Lane::Main) },
+            Update::Status(Status::Idle),
+        ]);
         self.ended = self.turn.take().or_else(|| text(turn, "id").map(str::to_string));
         self.code_mode.clear();
         self.sent.clear();

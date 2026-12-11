@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Gestopt met de stopknop";
 "Gestoppt mit Esc" = "Gestopt met Esc";
 "Unterhaltung bis hierher zurückspulen" = "Spoel gesprek terug tot hier";
-"Verdichte …" = "Compacteren…";
+"Verdichtet den Kontext …" = "Context compacteren…";
 "Verdichtet · {} ({})" = "Gecompacteerd · {} ({})";
 "Verdichtet · {} Tokens frei" = "Gecompacteerd · {} tokens vrijgemaakt";
 "Verlauf der Sitzung" = "Tijdlijn van de sessie";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "{} u geleden bijgewerkt";
 "Zum Aktualisieren nach unten ziehen" = "Trek omlaag om te vernieuwen";
 "Weitere Anfragen warten auf dich: {}" = "Er wachten meer verzoeken op je: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code vroeg om een toestemming die niet te lezen was, dus die is geweigerd: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Werk de app op de iPhone bij om verzoeken te beantwoorden.";
+"Die Antwort passt nicht zur Anfrage." = "Het antwoord past niet bij het verzoek.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "De agent kan het verzoek niet weigeren zonder te stoppen.";
+"Der Agent hat die Antwort nicht angenommen." = "De agent heeft het antwoord niet aangenomen.";
+"Immer ablehnen" = "Weiger altijd";

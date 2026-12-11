@@ -2,7 +2,7 @@
 //! conversation's rewind through the CLI. The self-test answers the questions this asks.
 
 use ide_session::PathKind;
-use ide_thread::{Entry, EntryKind, Status};
+use ide_thread::{Entry, EntryKind};
 use ide_ui_common::alert::Alert;
 use objc2::{MainThreadMarker, sel};
 use objc2_app_kit::{NSMenu, NSView};
@@ -37,7 +37,7 @@ pub(crate) fn rewind_menu(tab: &AgentTab, id: u64, view: Option<&NSView>) {
 pub(crate) fn rewind_items(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) -> objc2::rc::Retained<NSMenu> {
     let menu = NSMenu::new(tab.mtm);
     menu.setAutoenablesItems(false);
-    let resting = tab.status() == Status::Idle && !tab.state.borrow().is_sending();
+    let resting = !tab.state.borrow().running();
     for (title, what, possible) in crate::rewind_actions::rewind_choices(tab, entry, uuid) {
         let item = crate::menus::menu_item(tab, &menu, title, sel!(ideAgentRewindPick:), pack(entry.id, what));
         item.setEnabled(possible && resting);
@@ -79,9 +79,7 @@ pub(crate) fn rewind_choices(tab: &AgentTab, entry: &Entry, uuid: Option<&str>) 
 
 /// Rewinds to before user message `id`: `what` 1 the conversation, 2 the code, 3 both.
 pub(crate) fn rewind(tab: &AgentTab, id: u64, what: u8) {
-    if tab.is_driven()
-        || tab.status() != Status::Idle
-        || (!crate::rewind_actions::rewinds_conversation(tab) && what != 2)
+    if tab.is_driven() || tab.state.borrow().busy() || (!crate::rewind_actions::rewinds_conversation(tab) && what != 2)
     {
         return;
     }

@@ -11,9 +11,8 @@ use std::time::Duration;
 
 use ide_cloud::{Push, Value};
 use ide_companion::{
-    ALIVE_EVERY_MS, ALIVE_PREFIX, ANSWERS_CHOICE, Action, CANCEL_CHOICE, COMMAND_AHEAD_MS, COMMAND_FIELD,
-    COMMAND_LIFETIME_MS, COMMAND_TYPE, Command, HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, RECEIPT_FIELD,
-    SEEN_FIELD, TEXT_CHOICE, from_json, receipt_record,
+    ALIVE_EVERY_MS, ALIVE_PREFIX, Action, COMMAND_AHEAD_MS, COMMAND_FIELD, COMMAND_LIFETIME_MS, COMMAND_TYPE, Command,
+    HERE_LIFETIME_MS, HERE_PREFIX, Image, MAX_IMAGES, RECEIPT_FIELD, SEEN_FIELD, from_json, receipt_record,
 };
 use ide_core::explain::Explained;
 use ide_core::main_thread::{main_after, main_soon};
@@ -24,8 +23,9 @@ use objc2_app_kit::NSApplication;
 use splat_i18n::t;
 
 use super::answer::Answer;
-use super::view::reply_of;
 use ide_ui_common::workspace_host::{Tabs, Trust, Workspace};
+
+mod reply;
 
 use crate::snapshot::{agent_session, workspace_id};
 use crate::viewers::{Viewers, Want, is_watch};
@@ -600,23 +600,20 @@ fn execute(cx: &State, prefix: &str, action: &Action, attachments: Vec<Attachmen
         Action::Answer {
             session,
             entry,
+            token,
             choice,
             text,
             answers,
         } => {
-            let replied = find_tab(cx, prefix, session).is_some_and(|(_, tab)| match choice.as_str() {
-                TEXT_CHOICE => text
-                    .as_deref()
-                    .is_some_and(|text| ide_ui_agent::answer_request_text(&tab, *entry, text)),
-                ANSWERS_CHOICE => ide_ui_agent::answer_questions(&tab, *entry, answers),
-                CANCEL_CHOICE => ide_ui_agent::cancel_question(&tab, *entry),
-                other => reply_of(other).is_some_and(|reply| ide_ui_agent::answer_request(&tab, *entry, reply)),
-            });
-            answer.done(
-                replied
-                    .then_some(())
-                    .ok_or_else(|| Explained(t("Die Anfrage wartet nicht mehr.").to_owned())),
-            );
+            let asked = reply::Asked {
+                session,
+                entry: *entry,
+                token,
+                choice,
+                text: text.as_deref(),
+                answers,
+            };
+            reply::answer(cx, prefix, &asked, answer);
         }
         Action::Stop { session } => {
             let tab = find_tab(cx, prefix, session).map(|(_, tab)| tab);

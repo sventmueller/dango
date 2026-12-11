@@ -275,11 +275,12 @@ impl Session {
             .collect();
         self.apply(withdrawn);
         let now = self.now();
+        let mut updates = Vec::new();
         if self.replay.thread().status() != Status::Idle {
-            let mut updates = self.mapper.error(ErrorKind::Process, String::new(), now);
-            updates.extend(self.mapper.abandon(now));
-            self.apply(updates);
+            updates.extend(self.mapper.error(ErrorKind::Process, String::new(), now));
         }
+        updates.extend(self.mapper.abandon(now));
+        self.apply(updates);
         let updates = self.mapper.end_tasks(now);
         self.apply(updates);
     }

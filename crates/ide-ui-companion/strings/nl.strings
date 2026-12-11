@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} toegestaan";
 "Überarbeiten lassen" = "Vraag om wijzigingen";
 "Weitere Anfragen warten auf dich: {}" = "Er wachten meer verzoeken op je: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Werk de app op de iPhone bij om verzoeken te beantwoorden.";
+"Die Antwort passt nicht zur Anfrage." = "Het antwoord past niet bij het verzoek.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "De agent kan het verzoek niet weigeren zonder te stoppen.";
+"Der Agent hat die Antwort nicht angenommen." = "De agent heeft het antwoord niet aangenomen.";
+"Immer ablehnen" = "Weiger altijd";

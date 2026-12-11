@@ -68,7 +68,7 @@ On the thread `opencode-open`, in this order:
 3. `GET /api/info` for the server's release.
 4. `GET /api/event`, the event stream, before anything that has events, read from then on by `opencode-events`.
 5. `GET /api/agent`, `/api/model`, `/api/model/default`, `/api/provider` for the project folder.
-6. `POST /api/session` with the folder, `Launch::agent` and `Launch::model`; or for `Launch::resume` (an OpenCode session id, `ses_…`) `GET /api/session/{id}` and every page of `GET /api/session/{id}/message`, which become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET /api/session/{id}/form`) that still wait.
+6. `POST /api/session` with the folder, `Launch::agent` and `Launch::model`; or for `Launch::resume` (an OpenCode session id, `ses_…`) `GET /api/session/{id}` and every page of `GET /api/session/{id}/message`, which become the thread's history, then the permissions (`GET /api/permission/request`) and forms (`GET /api/form`, the subagent sessions' too, found by their `parentID`) that still wait.
 7. Without a default model and without models the session reports `SessionError::SignIn`: no provider is connected.
 
 ## Turns and settings

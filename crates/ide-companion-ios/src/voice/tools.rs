@@ -10,17 +10,23 @@ use serde_json::{Value, json};
 use super::realtime::Call;
 use crate::app::with_cloud;
 use crate::digest::{Page, digest, short, speakable};
-use crate::link;
+use crate::{link, remote};
 
 /// What a call gives back: the result for the model and the id of a command it wrote, which the Mac should take.
 pub(crate) struct Outcome {
     pub(crate) result: Value,
     pub(crate) command: Option<String>,
+    /// Whether the Mac already carried the call out, so a tone confirms it instead of an answer.
+    pub(crate) carried: bool,
 }
 
 impl Outcome {
     pub(super) fn result(result: Value) -> Outcome {
-        Outcome { result, command: None }
+        Outcome {
+            result,
+            command: None,
+            carried: false,
+        }
     }
 
     pub(super) fn refused(why: &str) -> Outcome {
@@ -199,6 +205,7 @@ pub(super) fn command(cloud: &Cloud, action: Action, finish: impl FnOnce(Outcome
             Ok(id) => Outcome {
                 result: json!({"sent": true, "note": "The Mac carries it out within seconds when it is awake."}),
                 command: Some(id),
+                carried: false,
             },
             Err(why) => Outcome::refused(&format!("not sent: {why}")),
         });
@@ -232,13 +239,14 @@ fn answer(cloud: &Cloud, session: String, args: &Value, finish: impl FnOnce(Outc
                 let action = Action::Answer {
                     session,
                     entry,
+                    token: request.token.clone(),
                     choice: choice.id.clone(),
                     text: None,
                     answers: Vec::new(),
                 };
                 DispatchQueue::main().exec_async(move || {
                     let Some(mtm) = MainThreadMarker::new() else { return };
-                    with_cloud(mtm, |cloud| command(cloud, action, finish));
+                    deliver(mtm, action, finish);
                 });
             }
             Some(_) => finish(Outcome::refused(
@@ -247,6 +255,30 @@ fn answer(cloud: &Cloud, session: String, args: &Value, finish: impl FnOnce(Outc
             None => finish(Outcome::refused("no such choice")),
         }
     });
+}
+
+/// Sends answer `action` and waits for the Mac's receipt as a card's answer does (E283).
+fn deliver(mtm: MainThreadMarker, action: Action, finish: impl FnOnce(Outcome) + Send + 'static) {
+    let mut cloud = false;
+    with_cloud(mtm, |_| cloud = true);
+    if !cloud {
+        return finish(Outcome::refused("iCloud is not available"));
+    }
+    remote::act(mtm, action, false, move |_, receipt| finish(receipted(receipt)));
+}
+
+/// What the model hears of the receipt of an answer: that it reached the agent, or the Mac's refusal.
+fn receipted(receipt: Result<(), String>) -> Outcome {
+    match receipt {
+        Ok(()) => Outcome {
+            carried: true,
+            ..Outcome::result(json!({"answered": true, "note": "The answer reached the agent."}))
+        },
+        Err(why) => Outcome::result(json!({
+            "error": why,
+            "note": "The answer did not reach the agent and the request still waits; tell the user why.",
+        })),
+    }
 }
 
 /// Has thread `session` run with `model` and `effort`, each named by id or label, once the thread offers them.
@@ -333,4 +365,31 @@ fn listing(found: Option<ide_companion::Snapshots>) -> Value {
         })
         .collect();
     json!({ "macs": macs })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_receipt_that_the_agent_took_the_answer_is_confirmed_by_a_tone() {
+        let outcome = receipted(Ok(()));
+        assert!(outcome.carried);
+        assert!(outcome.command.is_none());
+        assert_eq!(outcome.result["answered"], true);
+        assert!(outcome.result.get("error").is_none());
+    }
+
+    #[test]
+    fn a_refusal_or_timeout_hands_the_macs_reason_to_the_model() {
+        let outcome = receipted(Err("Die Anfrage wartet nicht mehr.".into()));
+        assert!(!outcome.carried);
+        assert!(outcome.command.is_none());
+        assert_eq!(outcome.result["error"], "Die Anfrage wartet nicht mehr.");
+        assert!(
+            outcome.result["note"]
+                .as_str()
+                .is_some_and(|n| n.contains("still waits"))
+        );
+    }
 }

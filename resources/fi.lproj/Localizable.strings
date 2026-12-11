@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Pysäytetty pysäytyspainikkeella";
 "Gestoppt mit Esc" = "Pysäytetty Esc-näppäimellä";
 "Unterhaltung bis hierher zurückspulen" = "Kelaa keskustelu taaksepäin tähän";
-"Verdichte …" = "Tiivistetään…";
+"Verdichtet den Kontext …" = "Tiivistetään kontekstia…";
 "Verdichtet · {} ({})" = "Tiivistetty · {} ({})";
 "Verdichtet · {} Tokens frei" = "Tiivistetty · {} tokenia vapautettu";
 "Verlauf der Sitzung" = "Istunnon aikajana";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Päivitetty {} t sitten";
 "Zum Aktualisieren nach unten ziehen" = "Päivitä vetämällä alas";
 "Weitere Anfragen warten auf dich: {}" = "Lisää pyyntöjä odottaa sinua: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code pyysi lupaa, jota ei voitu lukea, joten se hylättiin: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Päivitä iPhonen appi vastataksesi pyyntöihin.";
+"Die Antwort passt nicht zur Anfrage." = "Vastaus ei sovi pyyntöön.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agentti ei voi hylätä pyyntöä pysähtymättä.";
+"Der Agent hat die Antwort nicht angenommen." = "Agentti ei hyväksynyt vastausta.";
+"Immer ablehnen" = "Hylkää aina";

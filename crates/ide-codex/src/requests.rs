@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use crate::mapping::{Mapper, put};
 use crate::protocol::{method, text};
 
+pub(crate) mod form;
+
 /// One answer the user can pick, in the order the entry offers them.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Pick {
@@ -75,8 +77,11 @@ pub(crate) enum AskKind {
     Permissions(Value),
     /// `item/tool/requestUserInput`, with the ids of its questions by their text.
     Questions(Vec<(String, String)>),
-    /// `mcpServer/elicitation/request`.
-    Elicitation,
+    /// `mcpServer/elicitation/request` for a link or a form that needs nothing filled in, with the content
+    /// accepting sends.
+    Elicitation(Value),
+    /// `mcpServer/elicitation/request` for a form with fields to fill in, asked as questions.
+    Form(Vec<form::Field>),
 }
 
 /// A request waiting for the user.
@@ -106,10 +111,11 @@ pub(crate) fn response(kind: &AskKind, pick: Option<&Pick>) -> Value {
             json!({"permissions": asked, "scope": if *session { "session" } else { "turn" }})
         }
         (AskKind::Permissions(_), _) => json!({"permissions": {}, "scope": "turn"}),
+        // `ToolRequestUserInputResponse` has no refusal of its own: an answer without answers is the decline.
         (AskKind::Questions(_), _) => json!({"answers": {}}),
-        (AskKind::Elicitation, Some(Pick::Accept)) => json!({"action": "accept", "content": null}),
-        (AskKind::Elicitation, Some(_)) => json!({"action": "decline", "content": null}),
-        (AskKind::Elicitation, None) => json!({"action": "cancel", "content": null}),
+        (AskKind::Elicitation(content), Some(Pick::Accept)) => json!({"action": "accept", "content": content}),
+        (AskKind::Elicitation(_) | AskKind::Form(_), Some(_)) => json!({"action": "decline", "content": null}),
+        (AskKind::Elicitation(_) | AskKind::Form(_), None) => json!({"action": "cancel", "content": null}),
     }
 }
 
@@ -131,14 +137,20 @@ fn command_picks(params: &Value, destructive: bool) -> Vec<Pick> {
     picks
 }
 
-/// The questions of `item/tool/requestUserInput`, and their ids by their text.
+/// The questions of `item/tool/requestUserInput`, and their ids by their text in the same order; a request whose
+/// questions all lack an id still gets one question to answer in the user's own words.
 fn questions(params: &Value) -> (Vec<QuestionItem>, Vec<(String, String)>) {
     let mut items = Vec::new();
     let mut ids = Vec::new();
     for q in params.get("questions").and_then(Value::as_array).into_iter().flatten() {
-        let (Some(id), Some(question)) = (text(q, "id"), text(q, "question")) else {
+        let Some(id) = text(q, "id") else {
             continue;
         };
+        let question = [text(q, "question"), text(q, "header")]
+            .into_iter()
+            .flatten()
+            .find(|t| !t.trim().is_empty())
+            .unwrap_or(id);
         let options = q
             .get("options")
             .and_then(Value::as_array)
@@ -159,7 +171,40 @@ fn questions(params: &Value) -> (Vec<QuestionItem>, Vec<(String, String)>) {
         });
         ids.push((question.to_string(), id.to_string()));
     }
+    if items.is_empty() {
+        items.push(QuestionItem {
+            header: None,
+            question: splat_i18n::t("Frage").to_string(),
+            options: Vec::new(),
+            multi_select: false,
+        });
+    }
     (items, ids)
+}
+
+/// What accepting the MCP server's form sends: nothing for a link, else the form's defaults; `None` when a required
+/// field has no default.
+fn elicitation_content(params: &Value) -> Option<Value> {
+    if text(params, "mode") == Some("url") {
+        return Some(Value::Null);
+    }
+    let schema = params.get("requestedSchema").unwrap_or(&Value::Null);
+    let mut content = serde_json::Map::new();
+    for (name, field) in schema
+        .get("properties")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(default) = field.get("default").filter(|d| !d.is_null()) {
+            content.insert(name.clone(), default.clone());
+        }
+    }
+    let required = schema.get("required").and_then(Value::as_array).into_iter().flatten();
+    let complete = required
+        .filter_map(Value::as_str)
+        .all(|name| content.contains_key(name));
+    complete.then_some(Value::Object(content))
 }
 
 impl Mapper {
@@ -203,14 +248,21 @@ impl Mapper {
                 (AskKind::Permissions(asked), picks, entry)
             }
             method::ELICITATION => {
+                let Some(content) = elicitation_content(params) else {
+                    let (items, fields) = form::form(params);
+                    return Some(asked(ask, None, items, AskKind::Form(fields), at));
+                };
                 let picks = vec![Pick::Accept, Pick::Decline];
                 let server = text(params, "serverName").unwrap_or_default();
                 let mut entry = permission(ask, &None, server, "", &picks, params, false);
                 entry.title = text(params, "message").map(str::to_string);
                 entry.description = text(params, "url").map(str::to_string);
-                (AskKind::Elicitation, picks, entry)
+                (AskKind::Elicitation(content), picks, entry)
             }
-            method::USER_INPUT => return Some(self.question(ask, item, params, at)),
+            method::USER_INPUT => {
+                let (items, ids) = questions(params);
+                return Some(asked(ask, item, items, AskKind::Questions(ids), at));
+            }
             _ => return None,
         };
         let key = format!("permission-{ask}");
@@ -229,32 +281,38 @@ impl Mapper {
         out.push(Update::Status(Status::RequiresAction));
         Some((Offer { kind, picks, key, item }, out))
     }
+}
 
-    fn question(&mut self, ask: &str, item: Option<String>, params: &Value, at: SystemTime) -> (Offer, Vec<Update>) {
-        let (items, ids) = questions(params);
-        let key = format!("question-{ask}");
-        let entry = Question {
-            request_id: Some(ask.to_string()),
-            tool_call: item.clone().unwrap_or_default(),
-            items,
-            state: RequestState::Pending,
-        };
-        let out = vec![
-            put(key.clone(), at, EntryKind::Question(entry)),
-            Update::Ask {
-                key: key.clone(),
-                request_id: ask.to_string(),
-            },
-            Update::Status(Status::RequiresAction),
-        ];
-        let offer = Offer {
-            kind: AskKind::Questions(ids),
-            picks: Vec::new(),
-            key,
-            item,
-        };
-        (offer, out)
-    }
+/// The question entry for the request `ask` with `items`, and its offer to answer as `kind` says.
+fn asked(
+    ask: &str,
+    item: Option<String>,
+    items: Vec<QuestionItem>,
+    kind: AskKind,
+    at: SystemTime,
+) -> (Offer, Vec<Update>) {
+    let key = format!("question-{ask}");
+    let entry = Question {
+        request_id: Some(ask.to_string()),
+        tool_call: item.clone().unwrap_or_default(),
+        items,
+        state: RequestState::Pending,
+    };
+    let out = vec![
+        put(key.clone(), at, EntryKind::Question(entry)),
+        Update::Ask {
+            key: key.clone(),
+            request_id: ask.to_string(),
+        },
+        Update::Status(Status::RequiresAction),
+    ];
+    let offer = Offer {
+        kind,
+        picks: Vec::new(),
+        key,
+        item,
+    };
+    (offer, out)
 }
 
 fn permission(
@@ -287,7 +345,11 @@ fn permission(
 pub(crate) fn decided(offer: &Offer, decision: Decision, still_asking: bool) -> Vec<Update> {
     let allowed = matches!(decision, Decision::Allowed { .. } | Decision::Answered(_));
     let mut out = Vec::new();
-    if let Some(item) = offer.item.as_ref().filter(|_| offer.kind != AskKind::Elicitation) {
+    if let Some(item) = offer
+        .item
+        .as_ref()
+        .filter(|_| !matches!(offer.kind, AskKind::Elicitation(_)))
+    {
         out.push(Update::Tool {
             key: item.clone(),
             patch: ToolPatch {
@@ -310,14 +372,30 @@ pub(crate) fn decided(offer: &Offer, decision: Decision, still_asking: bool) -> 
     out
 }
 
-/// The answers to questions in the protocol's shape: each question's id with the user's answer.
-pub(crate) fn answers(ids: &[(String, String)], given: &[ide_thread::Answer]) -> Value {
-    let mut map = serde_json::Map::new();
-    for answer in given {
-        if let Some((_, id)) = ids.iter().find(|(q, _)| *q == answer.question) {
-            map.insert(id.clone(), json!({"answers": [answer.answer]}));
+/// The answer `given` to each of `questions`. An answer goes to the question at its own place when the texts agree,
+/// else to the first one of its text not yet answered, so questions with the same text keep apart.
+fn matched<'a>(questions: &[&str], given: &'a [ide_thread::Answer]) -> Vec<Option<&'a ide_thread::Answer>> {
+    let mut found = vec![None; questions.len()];
+    for (n, answer) in given.iter().enumerate() {
+        let at_place = questions.get(n).is_some_and(|q| *q == answer.question) && found[n].is_none();
+        let place = if at_place {
+            Some(n)
+        } else {
+            (questions.iter().zip(&found)).position(|(q, taken)| taken.is_none() && *q == answer.question)
+        };
+        if let Some(i) = place {
+            found[i] = Some(answer);
         }
     }
+    found
+}
+
+/// The answers to questions in the protocol's shape: each question's id with the user's answer.
+pub(crate) fn answers(ids: &[(String, String)], given: &[ide_thread::Answer]) -> Value {
+    let questions: Vec<&str> = ids.iter().map(|(q, _)| q.as_str()).collect();
+    let map: serde_json::Map<String, Value> = (ids.iter().zip(matched(&questions, given)))
+        .filter_map(|((_, id), answer)| Some((id.clone(), json!({"answers": [answer?.answer]}))))
+        .collect();
     json!({"answers": map})
 }
 
@@ -359,7 +437,7 @@ mod tests {
             json!({"permissions": {}, "scope": "turn"})
         );
         assert_eq!(
-            answer(&AskKind::Elicitation, None),
+            answer(&AskKind::Elicitation(Value::Null), None),
             json!({"action": "cancel", "content": null})
         );
     }
@@ -400,5 +478,125 @@ mod tests {
             answer: "Red".into(),
         }];
         assert_eq!(answers(&ids, &given), json!({"answers": {"q1": {"answers": ["Red"]}}}));
+    }
+
+    #[test]
+    fn questions_with_the_same_text_get_an_answer_each() {
+        let ids = vec![
+            ("Which?".to_string(), "a".to_string()),
+            ("Which?".to_string(), "b".to_string()),
+        ];
+        let given = [
+            ide_thread::Answer {
+                question: "Which?".into(),
+                answer: "Red".into(),
+            },
+            ide_thread::Answer {
+                question: "Which?".into(),
+                answer: "Blue".into(),
+            },
+        ];
+        assert_eq!(
+            answers(&ids, &given),
+            json!({"answers": {"a": {"answers": ["Red"]}, "b": {"answers": ["Blue"]}}})
+        );
+        let ids = vec![
+            ("One?".to_string(), "a".to_string()),
+            ("Two?".to_string(), "b".to_string()),
+        ];
+        let named = |q: &str, a: &str| ide_thread::Answer {
+            question: q.into(),
+            answer: a.into(),
+        };
+        assert_eq!(
+            answers(&ids, &[named("Two?", "2"), named("One?", "1")]),
+            json!({"answers": {"a": {"answers": ["1"]}, "b": {"answers": ["2"]}}})
+        );
+    }
+
+    fn asked(params: &Value) -> (Offer, Question) {
+        let mut mapper = Mapper::new(1);
+        let (offer, updates) = mapper
+            .request("p1", method::USER_INPUT, params, SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let question = updates.iter().find_map(|u| match u {
+            Update::Put {
+                entry: EntryKind::Question(q),
+                ..
+            } => Some(q.clone()),
+            _ => None,
+        });
+        (offer, question.unwrap())
+    }
+
+    #[test]
+    fn a_question_without_usable_items_still_takes_an_answer_in_words() {
+        let (offer, question) = asked(&json!({"threadId": "t", "turnId": "u", "itemId": "i",
+            "questions": [{"header": "No id"}]}));
+        assert_eq!(question.request_id.as_deref(), Some("p1"));
+        assert_eq!(question.items.len(), 1);
+        assert!(question.items[0].options.is_empty());
+        assert_eq!(offer.kind, AskKind::Questions(Vec::new()));
+        assert_eq!(response(&offer.kind, None), json!({"answers": {}}));
+        let (_, question) = asked(&json!({"turnId": "u", "itemId": "i", "questions": []}));
+        assert_eq!(question.items.len(), 1);
+    }
+
+    #[test]
+    fn a_question_without_text_is_asked_by_its_header() {
+        let (offer, question) = asked(&json!({"turnId": "u", "itemId": "i",
+            "questions": [{"id": "q1", "header": "Colour", "question": ""}]}));
+        assert_eq!(question.items[0].question, "Colour");
+        assert_eq!(offer.kind, AskKind::Questions(vec![("Colour".into(), "q1".into())]));
+    }
+
+    fn elicited(params: &Value) -> Offer {
+        Mapper::new(1)
+            .request("p1", method::ELICITATION, params, SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn accepting_a_form_sends_its_content_and_a_form_to_fill_in_is_asked_as_questions() {
+        let link = elicited(
+            &json!({"serverName": "s", "threadId": "t", "mode": "url", "message": "Sign in",
+            "url": "https://example.com", "elicitationId": "e"}),
+        );
+        assert_eq!(link.picks, [Pick::Accept, Pick::Decline]);
+        assert_eq!(
+            response(&link.kind, Some(&Pick::Accept)),
+            json!({"action": "accept", "content": null})
+        );
+        let defaults = elicited(
+            &json!({"serverName": "s", "threadId": "t", "mode": "form", "message": "Go?",
+            "requestedSchema": {"type": "object", "required": ["n"], "properties": {
+                "n": {"type": "number", "default": 3}, "b": {"type": "boolean"}}}}),
+        );
+        assert_eq!(
+            response(&defaults.kind, Some(&Pick::Accept)),
+            json!({"action": "accept", "content": {"n": 3}})
+        );
+        let empty = elicited(
+            &json!({"serverName": "s", "threadId": "t", "mode": "form", "message": "Go?",
+            "requestedSchema": {"type": "object", "properties": {}}}),
+        );
+        assert_eq!(
+            response(&empty.kind, Some(&Pick::Accept)),
+            json!({"action": "accept", "content": {}})
+        );
+        let fill = elicited(
+            &json!({"serverName": "s", "threadId": "t", "mode": "form", "message": "Name?",
+            "requestedSchema": {"type": "object", "required": ["name"], "properties": {
+                "name": {"type": "string"}}}}),
+        );
+        assert!(fill.picks.is_empty());
+        assert!(matches!(&fill.kind, AskKind::Form(fields) if fields.len() == 1));
+        assert_eq!(fill.key, "question-p1");
+        assert_eq!(response(&fill.kind, None), json!({"action": "cancel", "content": null}));
+        assert_eq!(
+            response(&fill.kind, Some(&Pick::Decline)),
+            json!({"action": "decline", "content": null})
+        );
     }
 }

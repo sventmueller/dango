@@ -392,7 +392,7 @@ impl AgentTab {
     /// Ends the session and starts it again, continuing its conversation, so what applies from the next start
     /// applies now; not while a turn runs.
     pub(crate) fn restart_session(&self) {
-        let running = self.state.borrow().thread().status() != ide_thread::Status::Idle;
+        let running = self.state.borrow().busy();
         if running {
             if let Some(open) = self.overlays.current() {
                 open.frame.set_notice(Some(t("Erst wenn der Agent fertig ist.")));

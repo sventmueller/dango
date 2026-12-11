@@ -1,5 +1,6 @@
 /* Malay interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code menolak putar balik: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code meminta keizinan yang tidak dapat dibaca, jadi ia ditolak: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code tidak menjawab tepat pada masanya.";
 "Claude Code ist beendet." = "Claude Code telah tamat.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code tidak dimulakan: {}";

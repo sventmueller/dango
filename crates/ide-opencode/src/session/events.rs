@@ -13,10 +13,19 @@ use std::time::SystemTime;
 use ide_thread::{Decision, RequestState, Status, Update};
 use serde_json::Value;
 
+use super::children::{self, Origin};
 use super::{Event, ServerError, SessionError, Shared, lock};
 use crate::http::Events;
 use crate::mapping::text;
-use crate::requests::{self, Pick};
+use crate::requests::{self, Offer, Pick};
+
+/// The events that end a session's turn, after which none of its requests waits.
+const TURN_ENDS: [&str; 4] = [
+    "session.execution.succeeded",
+    "session.execution.failed",
+    "session.execution.interrupted",
+    "session.idle",
+];
 
 /// How often a broken stream is opened again.
 const RECONNECTS: u32 = 5;
@@ -142,6 +151,7 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         | "integration.updated"
         | "command.updated" => return refresh(shared),
         "session.inbox.enqueued" => enqueued(shared, data),
+        "session.created" => children::created(shared, data),
         _ => {}
     }
     if kind.starts_with("session.execution.")
@@ -156,6 +166,9 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
         mapper.event(event, caps, SystemTime::now())
     };
     shared.core.apply(updates);
+    if TURN_ENDS.contains(&kind) {
+        orphans(shared, text(data, "sessionID"));
+    }
     if learned {
         shared.core.emit(Event::Capabilities);
     }
@@ -164,11 +177,32 @@ pub(super) fn on_event(shared: &Arc<Shared>, event: &Value) {
     }
 }
 
-/// A permission or form of the session, which waits for the user from now on.
-fn asked(shared: &Shared, data: &Value, form: bool) {
-    if !ours(shared, text(data, "sessionID")) {
+/// A permission or form of the session or one of its subagents, which waits for the user from now on; one of a
+/// session not known yet is asked about on a thread of its own, as the server's answer takes a moment.
+fn asked(shared: &Arc<Shared>, data: &Value, form: bool) {
+    let Some(session) = text(data, "sessionID") else {
         return;
+    };
+    match children::origin(shared, session) {
+        Origin::Unknown => {
+            let (shared, data, session) = (shared.clone(), data.clone(), session.to_string());
+            let spawned = std::thread::Builder::new()
+                .name("opencode-subagent".into())
+                .spawn(move || {
+                    let origin = children::learn(&shared, &session);
+                    if origin != Origin::Unknown {
+                        ask(&shared, &data, form, &origin);
+                    }
+                });
+            drop(spawned);
+        }
+        origin => ask(shared, data, form, &origin),
     }
+}
+
+/// Shows the request `data` asked by `origin` and keeps its offer; one that waits already keeps the offer it has,
+/// which may carry an answer on its way, and its entry is shown again, as after a rebuilt history.
+pub(super) fn ask(shared: &Shared, data: &Value, form: bool, origin: &Origin) {
     let updates = {
         let mut state = shared.core.state();
         let made = if form {
@@ -176,13 +210,41 @@ fn asked(shared: &Shared, data: &Value, form: bool) {
         } else {
             state.mapper.permission(data, SystemTime::now())
         };
-        let Some((id, offer, updates)) = made else {
+        let Some(mut made) = made else {
             return;
         };
-        if state.asks.contains_key(&id) {
-            return;
+        if let Origin::Child(session, name) = origin {
+            requests::from_child(&mut made, session, name);
         }
-        state.asks.insert(id, offer);
+        let (id, offer, updates) = made;
+        state.asks.entry(id).or_insert(offer);
+        updates
+    };
+    shared.core.apply(updates);
+}
+
+/// The turn of `session` ended: what it asked and no answer is on its way to no longer waits, and what the thread
+/// only shows of the session's own turn is withdrawn.
+fn orphans(shared: &Shared, session: Option<&str>) {
+    let Some(session) = session else { return };
+    let updates = {
+        let mut state = shared.core.state();
+        let own = state.session_id.as_deref() == Some(session);
+        let ids: Vec<String> = (state.asks.iter())
+            .filter(|(_, offer)| offer.sending.is_none())
+            .filter(|(_, offer)| match &offer.session {
+                Some(child) => child == session,
+                None => own,
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut updates: Vec<Update> = (ids.iter())
+            .filter_map(|id| state.asks.remove(id))
+            .map(requests::withdrawn)
+            .collect();
+        if own {
+            updates.push(Update::WithdrawPreviews { lane: None });
+        }
         updates
     };
     shared.core.apply(updates);
@@ -205,22 +267,31 @@ fn enqueued(shared: &Shared, data: &Value) {
 fn settled(shared: &Shared, id: Option<&str>, outcome: RequestState) {
     let updates = {
         let mut state = shared.core.state();
-        let Some(offer) = id.and_then(|id| state.asks.remove(id)) else {
+        let Some(mut offer) = id.and_then(|id| state.asks.remove(id)) else {
             return;
         };
-        let mut updates = match outcome {
-            RequestState::Decided(decision) => requests::decided(&offer, decision, true),
-            other => vec![Update::Resolve {
-                key: offer.key,
-                state: other,
-            }],
+        let mut updates = match settled_as(&mut offer, outcome) {
+            RequestState::Decided(decision) => requests::decided(&offer, decision, false),
+            _ => vec![requests::withdrawn(offer)],
         };
+        // A turn that ended set the status already; only one that waited goes on.
         if state.asks.is_empty() && state.thread.status() == Status::RequiresAction {
             updates.push(Update::Status(Status::Running));
         }
         updates
     };
     shared.core.apply(updates);
+}
+
+/// What a request the server settled reads as: the user's answer when this session sent one, as the stream may tell
+/// it before the answer's response comes; a rejection nobody here sent is OpenCode's own as it stopped the turn, so
+/// the request was withdrawn, not refused by the user.
+fn settled_as(offer: &mut Offer, outcome: RequestState) -> RequestState {
+    match (offer.sending.take(), outcome) {
+        (Some(ours), _) => RequestState::Decided(ours),
+        (None, RequestState::Decided(Decision::Denied { .. })) => RequestState::Withdrawn,
+        (None, other) => other,
+    }
 }
 
 /// Reads the agents, models and providers anew after the server said they changed.

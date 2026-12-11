@@ -479,7 +479,7 @@
 "Verbindung" = "الاتصال";
 "Verbrauch" = "الاستهلاك";
 "Verbunden" = "متصل";
-"Verdichte …" = "جارٍ الضغط…";
+"Verdichtet den Kontext …" = "جارٍ ضغط السياق…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "فشل الضغط، وتستمر السلسلة دون ضغط: {}";
 "Verdichtet sich selbst ab {} Tokens" = "يُضغط تلقائيًا عند بلوغ {} رمز مميز";
 "Verdichtet · {} ({})" = "تم الضغط · {} ({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "تظهر هنا جلسات الوكلاء في هذا المجلد.";
 "Gestoppt vom iPhone" = "أُوقف من iPhone";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "غيّرت {} ملفات بنفسك منذ ذلك الحين. استعد الحالة على Mac لإبقائها أو الكتابة فوقها.";
+"Immer ablehnen" = "الرفض دائمًا";

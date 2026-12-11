@@ -92,6 +92,8 @@ pub const ASK_ENTRY: &str = "entry";
 pub const ASK_ALLOW: &str = "allow";
 /// The string field with the id of the choice that refuses.
 pub const ASK_DENY: &str = "deny";
+/// The string field with the request's [`Request::token`], which an answer from the notification names.
+pub const ASK_TOKEN: &str = "token";
 
 /// What a notice opens when tapped.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,7 +115,7 @@ impl Notice {
     /// The record name of the notice; `n` tells notices of the same session apart.
     pub fn record(&self, n: u64) -> String {
         match self {
-            Notice::Waits(session) => wait_record(session, n),
+            Notice::Waits(session) => wait_record(session, &n.to_string()),
             Notice::Done(session) => format!("done-{session}-{n}"),
             Notice::Order(session) => format!("order-{session}-{n}"),
             Notice::Ci(workspace) => format!("ci-{workspace}-{n}"),
@@ -140,9 +142,10 @@ impl Notice {
     }
 }
 
-/// The record name of the notice that request `entry` of session `session` waits.
-pub fn wait_record(session: &str, entry: u64) -> String {
-    format!("wait-{session}-{entry}")
+/// The record name of the notice that the request with [`Request::token`] `token` of session `session` waits, so that
+/// a new request under an old entry id gets a notice of its own.
+pub fn wait_record(session: &str, token: &str) -> String {
+    format!("wait-{session}-{token}")
 }
 
 /// The record name of the thread that is session `session` of the Macs' snapshots.
@@ -182,6 +185,9 @@ pub struct ThreadView {
     /// The work the agent keeps running beside its turn, then the latest that ended.
     #[serde(default)]
     pub tasks: Vec<Task>,
+    /// Whether the agent compacts its context now, which the thread shows as its last line (E286).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compacting: bool,
 }
 
 /// Work an agent keeps running beside its turn, such as a shell command or a subagent.
@@ -316,6 +322,32 @@ pub struct Request {
     /// A question request's questions with their options, which [`ANSWERS_CHOICE`] answers; empty from an older Mac.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<Asked>,
+    /// What tells this request from another with the same entry id, which an [`Action::Answer`] names (E283); empty
+    /// from an older Mac.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub token: String,
+    /// Whether [`CANCEL_CHOICE`] declines the request without stopping the agent's turn, which the card's close button
+    /// offers (E284); false from an older Mac.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declinable: bool,
+}
+
+/// The [`Request::token`] of the request in entry `entry` of thread `thread`, asked by the agent as `request_id` at
+/// `at_ms`; a new thread or an agent's new request under the same entry id gets another one.
+pub fn request_token(thread: &str, entry: u64, request_id: &str, at_ms: u64) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in [
+        thread.as_bytes(),
+        &entry.to_le_bytes(),
+        request_id.as_bytes(),
+        &at_ms.to_le_bytes(),
+    ]
+    .into_iter()
+    .flat_map(|part| part.iter().chain(&[0xff]))
+    {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    hash.to_string()
 }
 
 /// A question the agent asks, with the options it offers.
@@ -422,6 +454,9 @@ pub enum Action {
         /// The answer to each question in turn, for [`ANSWERS_CHOICE`].
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         answers: Vec<String>,
+        /// The answered request's [`Request::token`]; the Mac refuses an answer without it or with another (E283).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        token: String,
     },
     /// Stops the turn that runs in thread `session`.
     Stop {

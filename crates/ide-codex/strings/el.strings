@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Το Codex χρειάζεται σύνδεση. Συνδεθείτε στο τερματικό με «codex login».";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Αυτή η έκδοση του Codex είναι παλαιότερη από {}.";
+"Frage" = "Ερώτηση";
 "Im Projekt arbeiten" = "Εργασία στο έργο";
+"Ja" = "Ναι";
 "Modell" = "Μοντέλο";
+"Nein" = "Όχι";
 "Nur lesen" = "Μόνο ανάγνωση";
 "Planen" = "Σχεδιασμός";
 "Standard" = "Προεπιλογή";

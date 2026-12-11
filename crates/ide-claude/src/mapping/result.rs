@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use ide_thread::{ErrorKind, ModelCost, Notice, Status, ToolPatch, ToolStatus, TurnUsage, Update, UsagePatch};
+use ide_thread::{ErrorKind, Lane, ModelCost, Notice, Status, ToolPatch, ToolStatus, TurnUsage, Update, UsagePatch};
 
 use super::{Mapper, notice, tokens_of, tokens_since};
 use crate::protocol::TurnResult;
@@ -48,6 +48,10 @@ impl Mapper {
         } else if aborted {
             out.push(notice(now, Notice::Interrupted));
         }
+        // An interrupt also stops the subagents of the turn, whose questions are then never asked.
+        out.push(Update::WithdrawPreviews {
+            lane: (!aborted).then_some(Lane::Main),
+        });
         out.push(Update::Activity(None));
         out.push(self.status(Status::Idle));
         self.turn += 1;

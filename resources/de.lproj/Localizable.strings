@@ -129,3 +129,7 @@
 "Stand vor {} h" = "Stand vor {} h";
 "Zum Aktualisieren nach unten ziehen" = "Zum Aktualisieren nach unten ziehen";
 "Weitere Anfragen warten auf dich: {}" = "Weitere Anfragen warten auf dich: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten.";
+"Die Antwort passt nicht zur Anfrage." = "Die Antwort passt nicht zur Anfrage.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten.";
+"Der Agent hat die Antwort nicht angenommen." = "Der Agent hat die Antwort nicht angenommen.";

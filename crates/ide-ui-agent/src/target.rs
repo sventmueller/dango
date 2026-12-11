@@ -97,17 +97,23 @@ define_class!(
         #[unsafe(method(ideAgentPermission:))]
         fn permission(&self, sender: Option<&AnyObject>) {
             let view = sender.and_then(|s| s.downcast_ref::<NSView>()).map(NSView::retain);
-            self.on_entry(sender, |tab, id, what| tab.request(id).permission(what, view.as_deref()));
+            self.on_entry(sender, |tab, id, what| {
+                beep_unless(tab.request(id).permission(what, view.as_deref()));
+            });
         }
 
         #[unsafe(method(ideAgentAllowRule:))]
         fn allow_rule(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.request(id).allow_rule(usize::from(what)));
+            self.on_entry(sender, |tab, id, what| {
+                beep_unless(tab.request(id).allow_rule(usize::from(what)));
+            });
         }
 
         #[unsafe(method(ideAgentAnswer:))]
         fn answer(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.request(id).answer(what >> 4, what & 0xf));
+            self.on_entry(sender, |tab, id, what| {
+                beep_unless(tab.request(id).answer(what >> 4, what & 0xf));
+            });
         }
 
         #[unsafe(method(ideAgentAnswerOther:))]
@@ -117,7 +123,12 @@ define_class!(
 
         #[unsafe(method(ideAgentPlan:))]
         fn plan(&self, sender: Option<&AnyObject>) {
-            self.on_entry(sender, |tab, id, what| tab.request(id).plan(what));
+            self.on_entry(sender, |tab, id, what| beep_unless(tab.request(id).plan(what)));
+        }
+
+        #[unsafe(method(ideAgentDecline:))]
+        fn decline(&self, sender: Option<&AnyObject>) {
+            self.on_entry(sender, |tab, id, _| beep_unless(tab.request(id).decline()));
         }
 
 
@@ -425,5 +436,12 @@ impl AgentTarget {
                 f(&tab, view);
             }
         });
+    }
+}
+
+/// Beeps when an answer given in a card did not go out; why is reported or was told already.
+fn beep_unless(result: Result<(), crate::steer::Refused>) {
+    if result.is_err() {
+        objc2_app_kit::NSBeep();
     }
 }

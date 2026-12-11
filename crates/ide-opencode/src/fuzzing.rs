@@ -131,7 +131,7 @@ impl Session {
         };
         let (_, offer) = self.asks.remove(at);
         let mut updates = match outcome {
-            RequestState::Decided(decision) => requests::decided(&offer, decision, true),
+            RequestState::Decided(decision) => requests::decided(&offer, decision, false),
             other => vec![Update::Resolve {
                 key: offer.key,
                 state: other,
@@ -157,7 +157,11 @@ impl Session {
                 (AskKind::Permission, Some(pick)) => pick.decision(),
                 _ => Decision::Denied { message: None },
             };
-            let updates = requests::decided(&offer, decision, !self.asks.is_empty());
+            let updates = requests::decided(
+                &offer,
+                decision,
+                self.asks.is_empty() && self.replay.thread().status() == Status::RequiresAction,
+            );
             self.apply(updates);
             return;
         }

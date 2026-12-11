@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "रोकें बटन से रोका गया";
 "Gestoppt mit Esc" = "Esc से रोका गया";
 "Unterhaltung bis hierher zurückspulen" = "बातचीत को यहाँ तक रिवाइंड करें";
-"Verdichte …" = "कॉम्पैक्ट हो रहा है…";
+"Verdichtet den Kontext …" = "कॉन्टेक्स्ट कॉम्पैक्ट हो रहा है…";
 "Verdichtet · {} ({})" = "कॉम्पैक्ट किया गया · {} ({})";
 "Verdichtet · {} Tokens frei" = "कॉम्पैक्ट किया गया · {} टोकन खाली हुए";
 "Verlauf der Sitzung" = "सेशन टाइमलाइन";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "{} घं. पहले अपडेट किया गया";
 "Zum Aktualisieren nach unten ziehen" = "रीफ़्रेश करने के लिए नीचे खींचें";
 "Weitere Anfragen warten auf dich: {}" = "और अनुरोध आपकी प्रतीक्षा कर रहे हैं: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code ने ऐसी अनुमति माँगी जिसे पढ़ा नहीं जा सका, इसलिए उसे अस्वीकार कर दिया गया: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "अनुरोधों का जवाब देने के लिए iPhone पर ऐप अपडेट करें।";
+"Die Antwort passt nicht zur Anfrage." = "जवाब अनुरोध से मेल नहीं खाता।";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "एजेंट रुके बिना अनुरोध अस्वीकार नहीं कर सकता।";
+"Der Agent hat die Antwort nicht angenommen." = "एजेंट ने जवाब स्वीकार नहीं किया।";
+"Immer ablehnen" = "हमेशा अस्वीकार करें";

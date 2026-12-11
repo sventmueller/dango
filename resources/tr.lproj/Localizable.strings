@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Durdur düğmesiyle durduruldu";
 "Gestoppt mit Esc" = "Esc ile durduruldu";
 "Unterhaltung bis hierher zurückspulen" = "Konuşmayı Buraya Kadar Geri Sar";
-"Verdichte …" = "Sıkıştırılıyor…";
+"Verdichtet den Kontext …" = "Bağlam sıkıştırılıyor…";
 "Verdichtet · {} ({})" = "Sıkıştırıldı · {} ({})";
 "Verdichtet · {} Tokens frei" = "Sıkıştırıldı · {} token boşaltıldı";
 "Verlauf der Sitzung" = "Oturum Zaman Çizelgesi";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "{} sa önce güncellendi";
 "Zum Aktualisieren nach unten ziehen" = "Yenilemek için aşağı çek";
 "Weitere Anfragen warten auf dich: {}" = "Sizi bekleyen başka istekler var: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code okunamayan bir izin istedi, bu yüzden reddedildi: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "İsteklere yanıt vermek için iPhone’daki uygulamayı güncelleyin.";
+"Die Antwort passt nicht zur Anfrage." = "Yanıt istekle uyuşmuyor.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Ajan durmadan isteği reddedemez.";
+"Der Agent hat die Antwort nicht angenommen." = "Ajan yanıtı kabul etmedi.";
+"Immer ablehnen" = "Her Zaman Reddet";

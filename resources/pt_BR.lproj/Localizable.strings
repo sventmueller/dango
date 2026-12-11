@@ -783,7 +783,7 @@
 "Gestoppt mit dem Stopp-Knopf" = "Interrompido com o botão de parar";
 "Gestoppt mit Esc" = "Interrompido com Esc";
 "Unterhaltung bis hierher zurückspulen" = "Retroceder a Conversa até Aqui";
-"Verdichte …" = "Compactando…";
+"Verdichtet den Kontext …" = "Compactando o contexto…";
 "Verdichtet · {} ({})" = "Compactado · {} ({})";
 "Verdichtet · {} Tokens frei" = "Compactado · {} tokens liberados";
 "Verlauf der Sitzung" = "Linha do Tempo da Sessão";
@@ -3105,3 +3105,9 @@
 "Stand vor {} h" = "Atualizado há {} h";
 "Zum Aktualisieren nach unten ziehen" = "Puxe para baixo para atualizar";
 "Weitere Anfragen warten auf dich: {}" = "Mais solicitações aguardam você: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "O Claude Code pediu uma permissão que não pôde ser lida, então ela foi negada: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Atualize o app no iPhone para responder a solicitações.";
+"Die Antwort passt nicht zur Anfrage." = "A resposta não corresponde à solicitação.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "O agente não pode recusar a solicitação sem parar.";
+"Der Agent hat die Antwort nicht angenommen." = "O agente não aceitou a resposta.";
+"Immer ablehnen" = "Negar Sempre";

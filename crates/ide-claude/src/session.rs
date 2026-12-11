@@ -823,6 +823,8 @@ impl Shared {
                         _ => {}
                     }
                     let updates = state.mapper.map(&other, now);
+                    let state = &mut *state;
+                    state.asks.retain(|request, _| state.mapper.asking(request));
                     Arc::make_mut(&mut state.thread).apply_all(updates)
                 };
                 self.core.emit_changes(changes);
@@ -872,6 +874,15 @@ impl Shared {
                     None => control::error_frame(request_id, &format!("unknown hook: {callback_id}")),
                 };
                 let _ = self.write(&frame);
+            }
+            Incoming::UnreadableAsk { error, tool_use_id } => {
+                ide_core::diag::report("claude: a permission request that does not fit its type", &error);
+                let _ = self.write(&control::success_frame(
+                    request_id,
+                    control::unreadable_ask_payload(&tool_use_id),
+                ));
+                self.core
+                    .apply(vec![Mapper::unreadable_permission(&error, SystemTime::now())]);
             }
             // Requests the app does not serve, such as dialogs, are refused rather than allowed.
             Incoming::Other { subtype } => {

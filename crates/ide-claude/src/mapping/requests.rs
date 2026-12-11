@@ -3,12 +3,14 @@
 use std::time::SystemTime;
 
 use ide_thread::{
-    Decision, EntryKind, Lane, PermissionOption, PermissionRequest, PlanApproval, Question, QuestionItem,
-    QuestionOption, RequestState, Status, ToolPatch, ToolStatus, Update,
+    Decision, EntryKind, ErrorKind, Lane, Notice, PermissionOption, PermissionRequest, PlanApproval, Question,
+    QuestionItem, QuestionOption, RequestState, Status, ToolPatch, ToolStatus, Update,
 };
 use serde_json::Value;
 
-use super::{Ask, Mapper, put};
+use splat_i18n::tf;
+
+use super::{Ask, Mapper, notice, put};
 use crate::control::{PermissionAsk, Suggestion};
 use crate::tools::{self, Shape};
 
@@ -60,43 +62,45 @@ impl Mapper {
         let call = ask.tool_use_id.clone();
         let mut out = Vec::new();
         let key = match tools::shape(&ask.tool_name) {
-            Shape::Question => {
-                self.tool_requests.insert(call.clone(), request_id.to_string());
-                out.push(put(
-                    &lane,
-                    Some(call.clone()),
-                    now,
-                    question(&call, &ask.input, Some(request_id)),
-                ));
-                call.clone()
-            }
-            Shape::Plan => {
-                self.tool_requests.insert(call.clone(), request_id.to_string());
-                out.push(put(
-                    &lane,
-                    Some(call.clone()),
-                    now,
-                    plan(&call, &ask.input, Some(request_id)),
-                ));
-                call.clone()
+            Shape::Question | Shape::Plan => {
+                let key = if call.is_empty() {
+                    self.unnamed += 1;
+                    format!("ask:{request_id}:{}", self.unnamed)
+                } else {
+                    self.tool_requests.insert(call.clone(), request_id.to_string());
+                    call.clone()
+                };
+                let entry = if tools::shape(&ask.tool_name) == Shape::Question {
+                    question(&call, &ask.input, Some(request_id))
+                } else {
+                    plan(&call, &ask.input, Some(request_id))
+                };
+                out.push(put(&lane, Some(key.clone()), now, entry));
+                key
             }
             Shape::Card | Shape::Todos => {
                 // A subagent's request goes to the end of the main timeline: in the subagent's lane it would show in
                 // the card the subagent started in, which has often scrolled out of sight by then.
-                let key = format!("perm:{request_id}");
+                let mut key = format!("perm:{request_id}");
+                if request_id.is_empty() || self.asks.contains_key(request_id) {
+                    self.unnamed += 1;
+                    key = format!("perm:{request_id}:{}", self.unnamed);
+                }
                 out.push(put(
                     &Lane::Main,
                     Some(key.clone()),
                     now,
                     permission_request(request_id, ask),
                 ));
-                out.push(Update::Tool {
-                    key: call.clone(),
-                    patch: ToolPatch {
-                        status: Some(ToolStatus::Pending),
-                        ..ToolPatch::default()
-                    },
-                });
+                if !call.is_empty() {
+                    out.push(Update::Tool {
+                        key: call.clone(),
+                        patch: ToolPatch {
+                            status: Some(ToolStatus::Pending),
+                            ..ToolPatch::default()
+                        },
+                    });
+                }
                 key
             }
         };
@@ -111,13 +115,15 @@ impl Mapper {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if matches!(decision, Decision::Approved | Decision::Rejected { .. }) {
+        if !ask.tool_use_id.is_empty() {
             self.answered.insert(ask.tool_use_id.clone());
         }
-        if matches!(
-            decision,
-            Decision::Allowed { .. } | Decision::Answered(_) | Decision::Approved
-        ) {
+        if !ask.tool_use_id.is_empty()
+            && matches!(
+                decision,
+                Decision::Allowed { .. } | Decision::Answered(_) | Decision::Approved
+            )
+        {
             out.push(Update::Tool {
                 key: ask.tool_use_id.clone(),
                 patch: ToolPatch {
@@ -149,6 +155,40 @@ impl Mapper {
             out.push(self.status(Status::Running));
         }
         out
+    }
+
+    /// Whether the CLI's request `request_id` still waits for the user.
+    pub(crate) fn asking(&self, request_id: &str) -> bool {
+        self.asks.contains_key(request_id)
+    }
+
+    /// Forgets the request still waiting for tool call `call`, which the call's result shows was settled elsewhere,
+    /// such as by a hook or through Remote Control, and returns its key.
+    pub(super) fn settled_elsewhere(&mut self, call: &str) -> Option<String> {
+        if call.is_empty() {
+            return None;
+        }
+        let request = self.asks.iter().find(|(_, ask)| ask.tool_use_id == call)?.0.clone();
+        self.asks.remove(&request).map(|ask| ask.key)
+    }
+
+    /// Whether `key` holds a request the CLI asked with its id and still waits for, or the tool call it is about.
+    pub(super) fn holds_ask(&self, key: &str) -> bool {
+        self.asks.values().any(|ask| ask.key == key || ask.tool_use_id == key)
+    }
+
+    /// The notice that a permission request of the CLI could not be read, for `error`, and was denied.
+    pub(crate) fn unreadable_permission(error: &str, now: SystemTime) -> Update {
+        notice(
+            now,
+            Notice::Error {
+                kind: ErrorKind::Other,
+                message: tf(
+                    "Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}",
+                    &[error],
+                ),
+            },
+        )
     }
 }
 
@@ -202,3 +242,6 @@ fn permission_request(request_id: &str, ask: &PermissionAsk) -> EntryKind {
         state: RequestState::Pending,
     })
 }
+
+#[cfg(test)]
+mod tests;

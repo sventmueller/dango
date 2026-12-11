@@ -118,7 +118,7 @@ impl Probe<'_> {
 
     /// Answers the permission request of entry `id` as its button tagged `what` does.
     pub fn permission(&self, id: u64, what: u8) {
-        self.tab.request(id).permission(what, None);
+        let _ = self.tab.request(id).permission(what, None);
     }
 
     /// Whether the note about the untrusted workspace shows.
@@ -572,7 +572,7 @@ impl Probe<'_> {
 
     /// Answers plan `id` as its button `what` does: approve, revise with the comments, or reject.
     pub fn plan(&self, id: u64, what: u8) {
-        self.tab().request(id).plan(what);
+        let _ = self.tab().request(id).plan(what);
     }
 }
 

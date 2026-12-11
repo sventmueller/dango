@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} permis";
 "Überarbeiten lassen" = "Cereți modificări";
 "Weitere Anfragen warten auf dich: {}" = "Alte solicitări vă așteaptă: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Actualizați aplicația de pe iPhone pentru a răspunde la cereri.";
+"Die Antwort passt nicht zur Anfrage." = "Răspunsul nu se potrivește cererii.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "Agentul nu poate refuza cererea fără să se oprească.";
+"Der Agent hat die Antwort nicht angenommen." = "Agentul nu a acceptat răspunsul.";
+"Immer ablehnen" = "Refuzați întotdeauna";

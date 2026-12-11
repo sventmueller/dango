@@ -5,12 +5,13 @@
 //! `tests/fixtures`, which the crate's tests check them against.
 //!
 //! The scenario comes from `OPENCODE_TEST_SCENARIO`: `basic`, `nomodel` (no provider has a model), `locked` (a
-//! password nobody knows), `old` (an unsupported release, which only `--version` shows). A prompt containing `slow`
-//! streams one delta and waits for the interrupt; `crash` says [`CRASH`] on stderr and exits mid-turn; `ask` asks a
-//! form; `fail` ends the turn with an error; `gap` streams one text, then ends every event stream and plays the end
-//! of the turn while none is open, after which the session's info and messages show the turn as done
-//! ([`GAP_ANSWER`]); any other plays a turn with reasoning, text, to-dos, a read, a command
-//! that asks for permission, an edit, usage and a new title. The commands `init`, `review` and `hello` play a short
+//! password nobody knows), `old` (an unsupported release, which only `--version` shows), `subagent` (as `basic`, and
+//! the subagent's session [`CHILD`] of the resumed session `ses_old` waits on the form [`CHILD_FORM`]). A prompt
+//! containing `slow` streams one delta and waits for the interrupt; `crash` says [`CRASH`] on stderr and exits
+//! mid-turn; `ask` asks a form; `fail` ends the turn with an error; `gap` streams one text, then ends every event
+//! stream and plays the end of the turn while none is open, after which the session's info and messages show the
+//! turn as done ([`GAP_ANSWER`]); any other plays a turn with reasoning, text, to-dos, a read, a command that asks for
+//! permission, an edit, usage and a new title. The commands `init`, `review` and `hello` play a short
 //! turn whose user message enters the inbox as [`COMMAND_MESSAGE`]; compacting plays a compaction. A route it does
 //! not have is answered as OpenCode answers one, 404 without a body. With `OPENCODE_TEST_LOG` set, every request is
 //! appended to that file as one JSON line with its method, path, query, body and whether it was authorized.
@@ -44,6 +45,15 @@ pub const PERMISSION: &str = "per_test1";
 
 /// The id of the form the `ask` turn shows.
 pub const FORM: &str = "frm_test1";
+
+/// The id of the subagent's session of the resumed session `ses_old` whose form waits in the `subagent` scenario.
+pub const CHILD: &str = "ses_old_child";
+
+/// The title of [`CHILD`].
+pub const CHILD_TITLE: &str = "Explore the tests";
+
+/// The id of the form [`CHILD`] waits on.
+pub const CHILD_FORM: &str = "frm_child";
 
 /// The id of the saved permission listed first.
 pub const SAVED_PERMISSION: &str = "psv_1";
@@ -141,6 +151,8 @@ struct World {
     count: u64,
     steps: VecDeque<Step>,
     waiting: Option<Wait>,
+    /// How many forms were shown; every form after the first has an id of its own, as OpenCode gives them.
+    forms: u64,
     agent: String,
     model: Value,
     /// Counts the gaps; an event stream ends when it changes.
@@ -190,7 +202,11 @@ impl World {
                     self.waiting = Some(Wait::Permission);
                     return Played::Rests;
                 }
-                Step::Form(form) => {
+                Step::Form(mut form) => {
+                    if self.forms > 0 {
+                        form["id"] = json!(format!("{FORM}-{}", self.forms + 1));
+                    }
+                    self.forms += 1;
                     self.emit("form.created", json!({"form": form}));
                     self.waiting = Some(Wait::Form);
                     return Played::Rests;
@@ -322,6 +338,7 @@ impl Hub {
             ("GET", ["credential"]) => ok(data::credentials()),
             ("GET", ["experimental", "usage", "limits"]) => ok(data::limits(&location)),
             ("GET", ["permission", "request"]) => ok(data::waiting(&location, "ses_old")),
+            ("GET", ["form"]) => ok(data::forms(&location, &scenario)),
             ("POST", ["session"]) => {
                 let world = self.world();
                 let info = data::session(SESSION, &directory, "New session", &world.agent, &world.model);
@@ -338,16 +355,7 @@ impl Hub {
                 "sessionID": "ses_missing", "message": "Session not found: ses_missing"})),
                 false,
             ),
-            ("GET", ["session", id]) => {
-                let info = data::session(
-                    id,
-                    &directory,
-                    "Earlier",
-                    "plan",
-                    &json!({"providerID": "openai", "id": "gpt-5", "variant": "high"}),
-                );
-                ok(json!({"data": info}))
-            }
+            ("GET", ["session", id]) => ok(json!({"data": data::earlier(id, &directory)})),
             ("GET", ["session", _, "message"]) => (200, Some(data::messages(request.query("cursor"))), true),
             ("GET", ["session", _, "form"]) => ok(json!({"data": []})),
             ("POST", ["session", _, "prompt"]) => self.prompt(request),
@@ -362,14 +370,14 @@ impl Hub {
                 self.changed.notify_all();
                 (204, None, false)
             }
-            ("POST", ["session", _, "form", _, "reply"]) => {
+            ("POST", ["session", _, "form", form, "reply"]) => {
                 self.world()
-                    .resume(Wait::Form, turn::answered(Some(&request.body["answer"])));
+                    .resume(Wait::Form, turn::answered(form, Some(&request.body["answer"])));
                 self.changed.notify_all();
                 (204, None, false)
             }
-            ("DELETE", ["session", _, "form", _]) => {
-                self.world().resume(Wait::Form, turn::answered(None));
+            ("DELETE", ["session", _, "form", form]) => {
+                self.world().resume(Wait::Form, turn::answered(form, None));
                 self.changed.notify_all();
                 (204, None, false)
             }
@@ -531,6 +539,7 @@ pub fn run(input: impl Read + Send + 'static, mut output: impl Write, scenario: 
             count: 0,
             steps: VecDeque::new(),
             waiting: None,
+            forms: 0,
             agent: "build".into(),
             model: json!({"providerID": "anthropic", "id": "claude-sonnet-4"}),
             generation: 0,

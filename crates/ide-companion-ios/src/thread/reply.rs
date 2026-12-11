@@ -2,24 +2,24 @@
 //! message, which answers the request rather than waiting behind it where the Mac takes that.
 
 use ide_companion::{ANSWERS_CHOICE, Action, CANCEL_CHOICE, RequestKind, TEXT_CHOICE};
-use objc2::DefinedClass;
 use objc2::rc::Weak;
+use objc2::{DefinedClass, MainThreadOnly};
 use splat_i18n::{t, tf};
 
 use super::ThreadController;
 use super::ask::{self, Decided};
-use super::card::{self, STOP};
+use super::card;
+use crate::look::guarded;
+use crate::remote;
 
 impl ThreadController {
     /// The user tapped `choice` on the card of request `entry`.
     pub(super) fn chosen(&self, entry: u64, choice: &str) {
-        match choice {
-            STOP => self.stop(),
-            _ => self.answer(entry, choice, None, Vec::new()),
-        }
+        self.answer(entry, choice, None, Vec::new());
     }
 
     /// Sends `text` as the answer to the request that waits, if the Mac takes typed answers for it; false otherwise.
+    /// A refused answer puts `text` back into the input.
     pub(super) fn answer_typed(&self, text: &str) -> bool {
         let entry = self.ivars().feed.borrow().typed_answer().map(|request| request.entry);
         let Some(entry) = entry.filter(|_| !text.trim().is_empty()) else {
@@ -46,16 +46,19 @@ impl ThreadController {
         }
     }
 
-    /// Shows the panel of the first question that waits for it, and takes the panel away once that question is
-    /// answered, declined or gone, so it stays open when the user leaves the thread and comes back.
+    /// Shows the panel of the first question that waits for it, and takes the panel away once that question is gone,
+    /// so it stays open when the user leaves the thread and comes back.
     pub(super) fn sync_panel(&self) {
-        let waiting = {
+        let (waiting, sending) = {
             let feed = self.ivars().feed.borrow();
-            (feed.requests().into_iter()).find(|r| card::sheet(r) && feed.answered(r.entry).is_none())
+            let waiting = (feed.requests().into_iter()).find(card::sheet);
+            let sending = waiting.as_ref().is_some_and(|r| feed.answered(r.entry).is_some());
+            (waiting, sending)
         };
-        let shown = self.ivars().ask.borrow().as_ref().map(|panel| panel.entry());
-        if shown.is_some() && shown == waiting.as_ref().map(|r| r.entry) {
-            return;
+        let shown = self.ivars().ask.borrow().clone();
+        if let Some(panel) = shown.filter(|panel| Some(panel.entry()) == waiting.as_ref().map(|r| r.entry)) {
+            // The panel stays with what the user picked until the Mac took the answer, and takes it again if not.
+            return panel.set_sending(sending);
         }
         let old = self.ivars().ask.borrow_mut().take();
         if let Some(old) = old {
@@ -76,6 +79,7 @@ impl ThreadController {
                 Decided::Cancel => this.answer(entry, CANCEL_CHOICE, None, Vec::new()),
             }
         });
+        panel.set_sending(sending);
         *self.ivars().ask.borrow_mut() = Some(panel);
         self.show_thread(false);
     }
@@ -106,24 +110,48 @@ impl ThreadController {
         }
     }
 
+    /// Answers request `entry` with `choice`, keeping its card or panel busy until the Mac's receipt says the agent
+    /// took it; a refusal, or no receipt in time, gives the card and a typed `text` back (E283).
     fn answer(&self, entry: u64, choice: &str, text: Option<String>, answers: Vec<String>) {
+        let Some(token) = self.ivars().feed.borrow().token(entry) else {
+            return self.alert(t("Die Anfrage wartet nicht mehr."));
+        };
         self.ivars().feed.borrow_mut().answer(entry, choice);
         self.redraw();
+        let typed = text.clone().filter(|_| choice == TEXT_CHOICE);
         let action = Action::Answer {
             session: self.ivars().session.clone(),
             entry,
+            token,
             choice: choice.to_owned(),
             text,
             answers,
         };
-        self.send(action, Vec::new(), move |this, result| match result {
-            Ok(()) => this.poll(),
-            Err(why) => {
-                this.ivars().feed.borrow_mut().unanswer(entry);
-                this.redraw();
-                this.alert(&why);
-            }
+        let weak = Weak::from(self);
+        let alive = remote::watch(self);
+        remote::act_while(self.mtm(), action, self.ivars().demo, alive, move |_, result| {
+            let Some(this) = weak.load() else { return };
+            guarded((), || match result {
+                Ok(()) => this.poll(),
+                Err(why) => {
+                    this.ivars().feed.borrow_mut().unanswer(entry);
+                    this.redraw();
+                    if let Some(typed) = &typed {
+                        this.give_back(typed);
+                    }
+                    this.alert(&why);
+                }
+            });
         });
+    }
+
+    /// Puts the typed answer `text` the Mac refused back into the input, unless the user typed something else since.
+    fn give_back(&self, text: &str) {
+        let Some(bar) = self.ivars().bar.get() else { return };
+        if bar.typed().trim().is_empty() {
+            bar.set_typed(text);
+            self.update_bar();
+        }
     }
 
     pub(super) fn stop(&self) {

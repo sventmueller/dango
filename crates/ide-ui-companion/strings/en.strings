@@ -56,3 +56,8 @@
 "{} erlaubt" = "{} allowed";
 "Überarbeiten lassen" = "Ask for Changes";
 "Weitere Anfragen warten auf dich: {}" = "More requests are waiting for you: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "Update the iPhone app to answer requests.";
+"Die Antwort passt nicht zur Anfrage." = "The answer doesn't fit the request.";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "The agent can't decline the request without stopping.";
+"Der Agent hat die Antwort nicht angenommen." = "The agent did not accept the answer.";
+"Immer ablehnen" = "Always Deny";

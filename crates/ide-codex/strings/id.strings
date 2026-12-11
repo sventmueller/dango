@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex memerlukan proses masuk. Masuk di terminal dengan “codex login”.";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Versi Codex ini lebih lama dari {}.";
+"Frage" = "Pertanyaan";
 "Im Projekt arbeiten" = "Bekerja di Proyek";
+"Ja" = "Ya";
 "Modell" = "Model";
+"Nein" = "Tidak";
 "Nur lesen" = "Hanya Baca";
 "Planen" = "Rencana";
 "Standard" = "Default";

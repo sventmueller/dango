@@ -210,7 +210,7 @@ define_class!(
                 };
                 let expanded = match &row {
                     Row::Line(Line { id, .. }) | Row::Tools { id, .. } => self.ivars().feed.borrow().expanded(*id),
-                    Row::Prompt { .. } => false,
+                    Row::Prompt { .. } | Row::Compacting => false,
                 };
                 cells::cell(mtm, &row, expanded, &self.ivars().thumbs.borrow())
             })
@@ -266,6 +266,7 @@ fn tappable(row: &Row) -> bool {
         Row::Line(line) => line.role == Role::Thought,
         Row::Tools { .. } => true,
         Row::Prompt { state, .. } => matches!(state, Sending::Failed | Sending::Unanswered),
+        Row::Compacting => false,
     }
 }
 

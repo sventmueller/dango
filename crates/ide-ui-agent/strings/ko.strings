@@ -479,7 +479,7 @@
 "Verbindung" = "연결";
 "Verbrauch" = "사용량";
 "Verbunden" = "연결됨";
-"Verdichte …" = "압축 중…";
+"Verdichtet den Kontext …" = "컨텍스트 압축 중…";
 "Verdichten ist fehlgeschlagen, der Thread geht unverdichtet weiter: {}" = "압축에 실패하여 스레드가 압축되지 않은 채 계속됩니다: {}";
 "Verdichtet sich selbst ab {} Tokens" = "{} 토큰부터 자동으로 압축";
 "Verdichtet · {} ({})" = "압축됨 · {}({})";
@@ -650,3 +650,4 @@
 "Hier erscheinen die Sitzungen der Agenten in diesem Ordner." = "이 폴더의 에이전트 세션이 여기에 표시됩니다.";
 "Gestoppt vom iPhone" = "iPhone에서 중지됨";
 "Du hast seitdem {} Dateien selbst geändert. Setze auf dem Mac zurück, um sie zu behalten oder zu überschreiben." = "그 이후 파일 {}개를 직접 변경했습니다. 유지하거나 덮어쓰려면 Mac에서 복원하십시오.";
+"Immer ablehnen" = "항상 거부";

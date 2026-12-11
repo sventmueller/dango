@@ -1,5 +1,6 @@
 /* Korean interface texts; the keys are the German texts in the code. */
 "Claude Code hat das Zurückspulen abgelehnt: {}" = "Claude Code가 되감기를 거부했습니다: {}";
+"Claude Code hat eine Freigabe angefragt, die sich nicht lesen ließ, und sie wurde abgelehnt: {}" = "Claude Code가 읽을 수 없는 권한을 요청해 거부했습니다: {}";
 "Claude Code hat nicht rechtzeitig geantwortet." = "Claude Code가 제시간에 응답하지 않았습니다.";
 "Claude Code ist beendet." = "Claude Code가 종료되었습니다.";
 "Claude Code ist nicht gestartet: {}" = "Claude Code가 시작되지 않았습니다: {}";

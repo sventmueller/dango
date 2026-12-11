@@ -3,8 +3,11 @@
 "Codex braucht eine Anmeldung. Melde dich im Terminal mit „codex login“ an." = "Codex потребує входу. Увійдіть у терміналі командою «codex login».";
 "Codex: {}" = "Codex: {}";
 "Diese Version von Codex ist älter als {}." = "Ця версія Codex старіша за {}.";
+"Frage" = "Запитання";
 "Im Projekt arbeiten" = "Робота в проєкті";
+"Ja" = "Так";
 "Modell" = "Модель";
+"Nein" = "Ні";
 "Nur lesen" = "Лише читання";
 "Planen" = "Планування";
 "Standard" = "Типове";

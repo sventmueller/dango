@@ -67,8 +67,21 @@ impl Session {
     }
 
     /// Asks OpenCode to summarise the session's history, ahead of its next model call; the event stream shows it.
+    /// The thread shows the session compacting from now until the compaction ended or failed, also when no turn runs.
     pub fn compact(&self) -> Reply<()> {
-        self.session_call("POST", "/compact", Some(json!({})), unit)
+        let path = match self.shared.session_path("/compact") {
+            Ok(path) => path,
+            Err(error) => return Reply::failed(error, unit),
+        };
+        let updates = self.shared.core.state().mapper.set_compacting(true);
+        self.shared.core.apply(updates);
+        let after: After = Box::new(|result, shared| {
+            if result.is_err() {
+                let updates = shared.core.state().mapper.set_compacting(false);
+                shared.core.apply(updates);
+            }
+        });
+        self.shared.call("POST", path, Some(json!({})), Some(after), unit)
     }
 
     fn update(&self, body: Value, after: Option<After>) -> Reply<()> {

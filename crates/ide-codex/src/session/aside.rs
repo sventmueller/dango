@@ -108,7 +108,7 @@ fn failure(error: &Value) -> SessionError {
 }
 
 /// The answer that refuses the server's request `method`, `None` when it has no refusal of its own.
-fn decline(method: &str) -> Option<Value> {
+pub(super) fn decline(method: &str) -> Option<Value> {
     Some(match method {
         method::COMMAND_APPROVAL | method::FILE_CHANGE_APPROVAL => json!({"decision": "decline"}),
         method::PERMISSIONS_APPROVAL => json!({"permissions": {}, "scope": "turn"}),

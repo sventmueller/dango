@@ -56,3 +56,8 @@
 "{} erlaubt" = "อนุญาต {} แล้ว";
 "Überarbeiten lassen" = "ขอให้แก้ไข";
 "Weitere Anfragen warten auf dich: {}" = "มีคำขออื่นรอคุณอยู่: {}";
+"Aktualisiere die App auf dem iPhone, um Anfragen zu beantworten." = "อัปเดตแอปบน iPhone เพื่อตอบคำขอ";
+"Die Antwort passt nicht zur Anfrage." = "คำตอบไม่ตรงกับคำขอ";
+"Der Agent kann die Anfrage nicht ablehnen, ohne anzuhalten." = "เอเจนต์ปฏิเสธคำขอไม่ได้หากไม่หยุดทำงาน";
+"Der Agent hat die Antwort nicht angenommen." = "เอเจนต์ไม่รับคำตอบ";
+"Immer ablehnen" = "ปฏิเสธเสมอ";

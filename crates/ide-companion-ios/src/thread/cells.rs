@@ -42,6 +42,11 @@ pub(super) fn cell(
             (bubble(mtm, text, &pictures, Some(*state)), Place::Trailing, 10.0)
         }
         Row::Tools { count, unfinished, .. } => (tools(mtm, *count, *unfinished, expanded), Place::Full, 10.0),
+        Row::Compacting => (
+            step(mtm, &spinner(mtm), t("Verdichtet den Kontext …")),
+            Place::Full,
+            10.0,
+        ),
         Row::Line(line) => match line.role {
             Role::User => (bubble(mtm, &line.text, &[], None), Place::Trailing, 10.0),
             Role::Agent => (
@@ -242,20 +247,23 @@ fn symbol_view(mtm: MainThreadMarker, name: &str, tint: &UIColor) -> Retained<UI
 /// A tool call: a spinner while it runs, else a symbol for where it stands.
 fn tool(mtm: MainThreadMarker, line: &Line) -> Retained<UIView> {
     let status: Retained<UIView> = match line.tool.unwrap_or(Step::Done) {
-        Step::Running => {
-            let spinner = UIActivityIndicatorView::initWithActivityIndicatorStyle(
-                UIActivityIndicatorView::alloc(mtm),
-                UIActivityIndicatorViewStyle::Medium,
-            );
-            spinner.startAnimating();
-            hug(&spinner);
-            spinner.into_super()
-        }
+        Step::Running => spinner(mtm),
         Step::Pending => symbol_view(mtm, "circle", &UIColor::tertiaryLabelColor()),
         Step::Done => symbol_view(mtm, "checkmark.circle.fill", &UIColor::systemGreenColor()),
         Step::Failed => symbol_view(mtm, "xmark.circle.fill", &UIColor::systemRedColor()),
     };
     step(mtm, &status, &line.text)
+}
+
+/// The small spinner of something under way.
+fn spinner(mtm: MainThreadMarker) -> Retained<UIView> {
+    let spinner = UIActivityIndicatorView::initWithActivityIndicatorStyle(
+        UIActivityIndicatorView::alloc(mtm),
+        UIActivityIndicatorViewStyle::Medium,
+    );
+    spinner.startAnimating();
+    hug(&spinner);
+    spinner.into_super()
 }
 
 /// A compact row: `status` in a column of its own, then `text` dimmed.

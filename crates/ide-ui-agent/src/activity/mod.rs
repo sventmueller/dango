@@ -47,7 +47,7 @@ pub fn activity_count(tabs: &[Rc<AgentTab>]) -> usize {
     tabs.iter()
         .map(|tab| {
             let thread = tab.view_snapshot();
-            usize::from(thread.status() != Status::Idle)
+            usize::from(thread.busy())
                 + thread
                     .subagents()
                     .iter()
@@ -62,9 +62,10 @@ pub fn activity_count(tabs: &[Rc<AgentTab>]) -> usize {
         .sum()
 }
 
-/// How a session stands.
-fn session_status(status: Status) -> &'static str {
+/// How a session stands; compacting outside a turn is work too (E286).
+fn session_status(status: Status, busy: bool) -> &'static str {
     match status {
+        Status::Idle if busy => t("Arbeitet"),
         Status::Idle => t("Bereit"),
         Status::Running => t("Arbeitet"),
         Status::RequiresAction => t("Wartet auf dich"),
@@ -103,10 +104,17 @@ fn agent_lines(tab: &AgentTab, now: SystemTime, all_subagents: bool) -> Vec<Line
     };
     let tint = match thread.status() {
         Status::Running => Tint::Accent,
+        Status::Idle if thread.busy() => Tint::Accent,
         Status::RequiresAction => Tint::Orange,
         Status::Idle => Tint::Tertiary,
     };
-    let mut line = Line::new("sparkle", tint, tab.title(), session_status(thread.status())).button(
+    let mut line = Line::new(
+        "sparkle",
+        tint,
+        tab.title(),
+        session_status(thread.status(), thread.busy()),
+    )
+    .button(
         t("Zeigen"),
         Action::new(format!("show-tab:{}", key.key.get()), {
             let on = key.clone();

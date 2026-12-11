@@ -154,6 +154,7 @@ impl Replay {
                     self.asks.insert(request_id, *ask);
                     updates
                 }
+                Incoming::UnreadableAsk { error, .. } => vec![Mapper::unreadable_permission(&error, now)],
                 Incoming::HookCallback { .. } | Incoming::Other { .. } => Vec::new(),
             },
             Message::ControlResponse(response) => {
@@ -204,7 +205,12 @@ impl Replay {
                 self.asks.remove(&request_id);
                 self.mapper.withdrawn(&request_id)
             }
-            other => self.mapper.map(&other, now),
+            other => {
+                let updates = self.mapper.map(&other, now);
+                let mapper = &self.mapper;
+                self.asks.retain(|request, _| mapper.asking(request));
+                updates
+            }
         }
     }
 }

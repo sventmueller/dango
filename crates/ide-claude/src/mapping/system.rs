@@ -126,7 +126,7 @@ impl Mapper {
                 },
             }],
             System::Refusal { content, retracted } => {
-                let mut out: Vec<Update> = retracted.iter().flat_map(|uuid| self.retract(uuid)).collect();
+                let mut out: Vec<Update> = retracted.iter().flat_map(|uuid| self.retract(uuid, &[])).collect();
                 out.push(notice(
                     now,
                     Notice::Info {
@@ -156,6 +156,7 @@ fn status_frame(
     now: SystemTime,
 ) -> Vec<Update> {
     let mut out = vec![Update::Activity(match status {
+        _ if compact_failed => None,
         Some("compacting") => Some(ide_thread::Activity::Compacting),
         Some("requesting") => Some(ide_thread::Activity::Requesting),
         _ => None,
