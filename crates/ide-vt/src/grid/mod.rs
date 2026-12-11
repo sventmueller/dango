@@ -1,6 +1,7 @@
 //! The screen and its history (E4): the rows of the screen, top first, and the rows that scrolled off its top in a
 //! ring buffer, the most recent last. Scrolling moves rows, never cells.
 
+mod reflow;
 pub mod resize;
 
 use std::borrow::Cow;
@@ -11,6 +12,9 @@ use crate::history::History;
 use crate::rows::Rows;
 use crate::style::{StyleId, Styles};
 
+/// How many of the newest history rows stay unpacked, as those are the ones scrolled back to most.
+const OPEN_ROWS: usize = 500;
+
 /// The rows of one screen and its history.
 #[derive(Debug, Clone)]
 pub struct Grid {
@@ -20,6 +24,8 @@ pub struct Grid {
     history: History,
     /// The most rows the history keeps.
     max_history: usize,
+    /// The most bytes the history takes (`History::bytes`), give or take a page.
+    max_history_bytes: usize,
     columns: usize,
     /// How many rows the history dropped from its top, so that a global line number stays with its row.
     dropped: u64,
@@ -27,6 +33,9 @@ pub struct Grid {
     display_offset: usize,
     /// The serial the next new row gets.
     serial: u64,
+    /// Rewraps with all rows unpacked at hand, as the tests compare against.
+    #[cfg(test)]
+    reflow_whole: bool,
 }
 
 impl Grid {
@@ -44,10 +53,13 @@ impl Grid {
                 .collect(),
             history: History::default(),
             max_history,
+            max_history_bytes: usize::MAX,
             columns,
             dropped: 0,
             display_offset: 0,
             serial,
+            #[cfg(test)]
+            reflow_whole: false,
         }
     }
 
@@ -102,9 +114,26 @@ impl Grid {
         self.history.len() - self.display_offset
     }
 
-    /// Packs up to `most` of the history's older rows, keeping the newest `keep` open; how many it packed.
+    /// Lets the history take at most `bytes` (`History::bytes`) besides at most `max_history` rows; it drops its
+    /// oldest rows as it goes over.
+    pub fn set_max_history_bytes(&mut self, bytes: usize) {
+        self.max_history_bytes = bytes;
+    }
+
+    /// How many of the history's newest rows stay unpacked on a screen of `lines`: those in view, and at least
+    /// `OPEN_ROWS`.
+    pub(crate) fn open_rows(&self, lines: usize) -> usize {
+        (self.display_offset + lines).max(OPEN_ROWS)
+    }
+
+    /// Packs up to `most` of the history's older rows, keeping the newest `keep` open; how many it packed. Once
+    /// nothing is left to pack, the memory kept for the history's next page goes too.
     pub fn pack_history(&mut self, keep: usize, most: usize) -> usize {
-        self.history.pack(keep, most)
+        let packed = self.history.pack(keep, most);
+        if packed == 0 {
+            self.history.release_spare();
+        }
+        packed
     }
 
     /// Gives the history's pages tables of their own, so that the screens' table can change (`History::freeze`).
@@ -152,7 +181,9 @@ impl Grid {
         if region.start == 0 && self.max_history > 0 {
             // The history keeps a copy of what each row leaving the top holds; the row comes back in as a blank one.
             for line in 0..count {
-                if self.history.len() >= self.max_history {
+                while !self.history.is_empty()
+                    && (self.history.len() >= self.max_history || self.history.bytes() > self.max_history_bytes)
+                {
                     self.dropped += 1;
                     self.history.drop_front();
                 }
@@ -381,6 +412,36 @@ mod tests {
             grid.display_offset(),
             4,
             "at the top of the history once the rows shown went"
+        );
+    }
+
+    #[test]
+    fn the_history_drops_its_oldest_pages_once_it_takes_more_than_its_bytes() {
+        let budget = 1 << 20;
+        let mut grid = Grid::new(2, 200, 100_000);
+        grid.set_max_history_bytes(budget);
+        let mut most = 0;
+        for n in 0..20_000 {
+            let row = grid.row_mut(0);
+            for (cell, c) in row.cells.iter_mut().zip(format!("{n} ").chars().cycle()) {
+                cell.c = c;
+            }
+            row.touch_all();
+            grid.scroll_up(0..2, 1, StyleId(0), &Styles::default());
+            most = most.max(grid.history().bytes());
+        }
+        let page = (1 << 15) * std::mem::size_of::<crate::cell::Cell>() + 1024 * 64;
+        assert!(most <= budget + page, "{most} bytes for a budget of {budget}");
+        assert!(grid.history().len() < 10_000);
+        assert_eq!(grid.dropped() + grid.history().len() as u64, 20_000);
+        assert_eq!(
+            grid.history()
+                .get(grid.history().len() - 1)
+                .unwrap()
+                .text()
+                .split(' ')
+                .next(),
+            Some("19999")
         );
     }
 

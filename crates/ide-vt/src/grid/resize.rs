@@ -4,7 +4,6 @@
 
 use super::Grid;
 use crate::cell::{Cell, CellFlags, Row};
-use crate::history::History;
 use crate::style::{StyleId, Styles};
 
 /// A cursor's place, as resizing moves it.
@@ -76,32 +75,6 @@ impl Grid {
         self.rows.truncate(target);
     }
 
-    /// All rows, bottom first, as Alacritty's storage holds them; the grid keeps none until `put_raw`.
-    fn take_raw(&mut self) -> Vec<Row> {
-        let mut raw: Vec<Row> = self.rows.take_all().into_iter().rev().collect();
-        raw.extend(self.history.take_all().into_iter().rev());
-        raw
-    }
-
-    /// Puts `raw`, bottom first, back as screen and history of `lines` rows.
-    fn put_raw(&mut self, mut raw: Vec<Row>, lines: usize, styles: &Styles) {
-        raw.reverse();
-        for row in &mut raw {
-            if row.serial == 0 {
-                row.serial = self.next_serial();
-            }
-            row.touch_all();
-        }
-        let history = raw.len().saturating_sub(lines);
-        self.history = History::from_rows(raw.drain(..history), styles);
-        self.rows = raw.into();
-        while self.history.len() > self.max_history {
-            self.history.pop_front();
-            self.dropped += 1;
-        }
-        self.display_offset = self.display_offset.min(self.history.len());
-    }
-
     fn grow_columns(&mut self, reflow: bool, columns: usize, cursor: &mut Place, empty: Empty<'_>, styles: &Styles) {
         let lines = self.lines();
         self.set_columns(columns);
@@ -114,12 +87,12 @@ impl Grid {
             cursor.wrap_pending = false;
             cursor.column += 1;
         }
-        let raw = self.take_raw();
-        let mut reversed: Vec<Row> = Vec::with_capacity(raw.len());
+        let source = self.take_source();
+        let mut out = self.sink(lines, Some(columns));
         let mut cursor_line_delta = 0usize;
-        for (i, mut row) in raw.into_iter().enumerate().rev() {
-            let Some(last) = reversed.last_mut().filter(|last| wraps(last)) else {
-                reversed.push(row);
+        for (i, mut row) in source {
+            let Some(last) = out.last_mut().filter(|last| wraps(last)) else {
+                out.push(row, styles);
                 continue;
             };
             if let Some(cell) = last.cells.last_mut() {
@@ -163,30 +136,26 @@ impl Grid {
                 }
                 continue;
             }
-            if let Some(cell) = reversed.last_mut().and_then(|last| last.cells.last_mut()) {
+            if let Some(cell) = out.last_mut().and_then(|last| last.cells.last_mut()) {
                 cell.flags.insert(CellFlags::WRAPPED);
             }
-            reversed.push(row);
+            out.push(row, styles);
         }
-        if reversed.len() < lines {
-            let delta = lines - reversed.len();
+        if out.len() < lines {
+            let delta = lines - out.len();
             cursor.line = cursor.line.saturating_sub(delta);
-            reversed.resize_with(lines, || Row::new(columns, StyleId(0)));
+            while out.len() < lines {
+                out.push(Row::new(columns, StyleId(0)), styles);
+            }
         }
         if cursor_line_delta != 0 {
             let cursor_buffer_line = lines - cursor.line - 1;
-            let available = cursor_buffer_line.min(reversed.len() - lines);
+            let available = cursor_buffer_line.min(out.len() - lines);
             let overflow = cursor_line_delta.saturating_sub(available);
-            reversed.truncate(reversed.len() + overflow - cursor_line_delta);
+            out.cut(cursor_line_delta - overflow);
             cursor.line = cursor.line.saturating_sub(overflow);
         }
-        let mut raw: Vec<Row> = reversed.into_iter().rev().collect();
-        for row in &mut raw {
-            if row.cells.len() < columns {
-                row.cells.resize(columns, Cell::default());
-            }
-        }
-        self.put_raw(raw, lines, styles);
+        self.put(out, lines, styles);
     }
 
     fn shrink_columns(
@@ -202,10 +171,10 @@ impl Grid {
             cursor.wrap_pending = false;
             cursor.column += 1;
         }
-        let raw = self.take_raw();
-        let mut new_raw: Vec<Row> = Vec::with_capacity(raw.len());
+        let source = self.take_source();
+        let mut out = self.sink(lines, None);
         let mut buffered: Option<Row> = None;
-        for (i, mut row) in raw.into_iter().enumerate().rev() {
+        for (i, mut row) in source {
             if let Some(mut front) = buffered.take() {
                 if i == lines.wrapping_sub(cursor.line + 1) {
                     cursor.column += front.cells.len();
@@ -221,7 +190,7 @@ impl Grid {
                         if reflow && i == cursor_buffer_line && cursor.column > columns {
                             Row::split_from(&row, Vec::new(), Vec::new(), 0)
                         } else {
-                            new_raw.push(row);
+                            out.push(row, styles);
                             break;
                         }
                     }
@@ -243,14 +212,14 @@ impl Grid {
                 if len > 0 && wrapped.cells[len - 1].flags.contains(CellFlags::LEADING_WIDE_SPACER) {
                     if len == 1 {
                         row.cells[columns - 1].flags.insert(CellFlags::WRAPPED);
-                        new_raw.push(row);
+                        out.push(row, styles);
                         break;
                     }
                     wrapped.cells[len - 2].flags.insert(CellFlags::WRAPPED);
                     wrapped.cells.truncate(len - 1);
                 }
-                new_raw.push(row);
-                if let Some(cell) = new_raw.last_mut().and_then(|r| r.cells.last_mut()) {
+                out.push(row, styles);
+                if let Some(cell) = out.last_mut().and_then(|r| r.cells.last_mut()) {
                     cell.flags.insert(CellFlags::WRAPPED);
                 }
                 let continues = wrapped
@@ -276,9 +245,7 @@ impl Grid {
                 row = wrapped;
             }
         }
-        let mut raw: Vec<Row> = new_raw.into_iter().rev().collect();
-        raw.truncate(self.max_history + lines);
-        self.put_raw(raw, lines, styles);
+        self.put(out, lines, styles);
         self.settle_cursor(reflow, columns, lines, cursor);
         saved.column = saved.column.min(columns - 1);
     }

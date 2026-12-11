@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ide_thread::{Change, Entry, EntryKind, Lane, Thread, ToolStatus};
+use ide_thread::{Change, Entry, EntryId, EntryKind, Lane, Thread, ToolStatus};
 use objc2_foundation::NSIndexSet;
 
 use super::{
@@ -84,23 +84,25 @@ impl Timeline {
             Change::Cleared | Change::Inserted { lane: Lane::Main, .. } | Change::Removed { lane: Lane::Main, .. } => {
                 true
             }
-            Change::Updated { lane: Lane::Main, id } => {
-                let new = thread.entry(*id);
-                let old_thread = self.thread.borrow();
-                let old = old_thread.entry(*id);
-                match (old, new) {
-                    (Some(old), Some(new)) => {
-                        is_quiet_hook(old) != is_quiet_hook(new)
-                            || is_running_hook(old) != is_running_hook(new)
-                            || matches!(old.kind, EntryKind::UserMessage(_))
-                                != matches!(new.kind, EntryKind::UserMessage(_))
-                            || (self.focus.get() && hidden_in_focus(old) != hidden_in_focus(new))
-                    }
-                    _ => true,
-                }
-            }
+            Change::Updated { lane: Lane::Main, id } => self.reshapes(thread, *id),
             _ => false,
         })
+    }
+
+    /// Whether the change of the entry `id` in `thread` adds or removes rows: it shows or hides it, or it is gone.
+    pub(super) fn reshapes(&self, thread: &Thread, id: EntryId) -> bool {
+        let new = thread.entry(id);
+        let old_thread = self.thread.borrow();
+        let old = old_thread.entry(id);
+        match (old, new) {
+            (Some(old), Some(new)) => {
+                is_quiet_hook(old) != is_quiet_hook(new)
+                    || is_running_hook(old) != is_running_hook(new)
+                    || matches!(old.kind, EntryKind::UserMessage(_)) != matches!(new.kind, EntryKind::UserMessage(_))
+                    || (self.focus.get() && hidden_in_focus(old) != hidden_in_focus(new))
+            }
+            _ => true,
+        }
     }
 
     /// Rebuilds the filtered index only for structural edits, in linear time.

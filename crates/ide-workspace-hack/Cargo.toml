@@ -125,7 +125,6 @@ objc2-quartz-core = { version = "0.3" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
-thiserror = { version = "2" }
 
 [target.aarch64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -140,7 +139,6 @@ objc2-quartz-core = { version = "0.3" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
-thiserror = { version = "2" }
 
 [target.x86_64-apple-darwin.dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -155,7 +153,6 @@ objc2-quartz-core = { version = "0.3" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
-thiserror = { version = "2" }
 
 [target.x86_64-apple-darwin.build-dependencies]
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
@@ -170,6 +167,5 @@ objc2-quartz-core = { version = "0.3" }
 rustix = { version = "1", default-features = false, features = ["event", "pipe", "process"] }
 security-framework-sys = { version = "2" }
 smallvec = { version = "1", default-features = false, features = ["write"] }
-thiserror = { version = "2" }
 
 ### END HAKARI SECTION

@@ -38,8 +38,8 @@ use crate::grid::Grid;
 use crate::parser::Parser;
 use crate::style::{Style, StyleId, Styles};
 
-/// How many of the newest history rows stay unpacked, as those are the ones scrolled back to most.
-const OPEN_ROWS: usize = 500;
+/// How many open pages of older history rows output that does not pause leaves before they are packed (F8).
+const BACKLOG_PAGES: usize = 8;
 
 /// The size of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -459,7 +459,17 @@ impl Terminal {
     /// Packs up to `most` of the history's older rows (F8), keeping the newest and those in view open; how many it
     /// packed, 0 once nothing is left to pack.
     pub fn pack_history(&mut self, most: usize) -> usize {
-        let keep = (self.grid.display_offset() + self.grid.lines()).max(OPEN_ROWS);
+        let keep = self.grid.open_rows(self.grid.lines());
+        self.grid.pack_history(keep, most)
+    }
+
+    /// Packs up to `most` of the history's older rows as `pack_history` does once output that does not pause has left
+    /// more than `BACKLOG_PAGES` pages of them open, so a flood keeps the history packed too; 0 while it has not.
+    pub fn pack_backlog(&mut self, most: usize) -> usize {
+        let keep = self.grid.open_rows(self.grid.lines());
+        if self.grid.history().open_pages(keep) <= BACKLOG_PAGES {
+            return 0;
+        }
         self.grid.pack_history(keep, most)
     }
 

@@ -1,4 +1,5 @@
-//! Adds entries at the end without building the indices of the earlier rows again.
+//! Adds entries at the end without building the indices of the earlier rows again; an earlier entry may change with
+//! them, as a thread cuts the output of its older tool calls, as long as that shows or hides no row.
 
 use ide_thread::{Change, Lane, Thread};
 
@@ -26,7 +27,9 @@ impl Timeline {
                     next += 1;
                 }
                 Change::Updated { lane: Lane::Main, id }
-                    if thread.place(*id).is_none_or(|(_, index)| index < previous) =>
+                    if thread
+                        .place(*id)
+                        .is_none_or(|(_, index)| index < previous && self.reshapes(thread, *id)) =>
                 {
                     return false;
                 }

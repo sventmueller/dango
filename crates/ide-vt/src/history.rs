@@ -3,9 +3,9 @@
 //! blank style, and the screen keeps its buffer for the row that comes in. A full history drops its oldest page
 //! whole and keeps the memory for the next one. Each page numbers its cells' styles in a table of its own, as
 //! Ghostty's pages do, so the terminal's table holds only the screen's styles and a history of many colours never
-//! fills it; a page holds at most `PAGE_CELLS` cells, so its numbers fit. While the session is idle, older pages are
-//! packed: their cells become runs of one style and flags with the characters as UTF-8. Reading a row builds a copy
-//! that carries its page's table.
+//! fills it; a page holds at most `PAGE_CELLS` cells, so its numbers fit. While the session is idle, and during output
+//! that does not pause once open pages pile up, older pages are packed: their cells become runs of one style and flags
+//! with the characters as UTF-8. Reading a row builds a copy that carries its page's table.
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -29,6 +29,8 @@ pub struct History {
     spare: Vec<Cell>,
     /// Scratch for renumbering a page: its number for each number the cells carry, plus one, 0 where not known yet.
     known: Vec<u16>,
+    /// The sum of the pages' `Page::bytes`.
+    bytes: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -38,6 +40,8 @@ struct Page {
     /// The packed rows' runs one after the other.
     runs: Vec<u8>,
     lines: VecDeque<Line>,
+    /// What the lines' extras take, roughly.
+    extra_bytes: usize,
     packed: bool,
     /// The styles the page's cells are numbered in once `table` is none, the default first. Each number the cells
     /// carried adds its style once, without hashing: the terminal's table already holds each style once.
@@ -54,6 +58,7 @@ impl Default for Page {
             cells: Vec::new(),
             runs: Vec::new(),
             lines: VecDeque::new(),
+            extra_bytes: 0,
             packed: false,
             styles: Arc::new(vec![Style::default()]),
             table: None,
@@ -87,6 +92,7 @@ impl History {
     pub fn clear(&mut self) {
         self.pages.clear();
         self.len = 0;
+        self.bytes = 0;
     }
 
     /// Adds a copy of `row` as the newest: a row of the screen with the numbers of `styles`, the terminal's table, a
@@ -118,6 +124,7 @@ impl History {
             });
         }
         let Some(page) = self.pages.back_mut() else { return };
+        let before = if fits { page.bytes() } else { 0 };
         let start = page.cells.len();
         page.cells.extend_from_slice(&row.cells[..kept]);
         let tail = if page.table.is_some() {
@@ -143,6 +150,8 @@ impl History {
             serial: row.serial,
             extras: row.extras.clone().into_boxed_slice(),
         });
+        page.extra_bytes += extras_bytes(&row.extras);
+        self.bytes = self.bytes - before + page.bytes();
         self.len += 1;
     }
 
@@ -154,7 +163,9 @@ impl History {
         for page in &mut self.pages {
             let Some(table) = page.table else { continue };
             debug_assert_eq!(table, serial, "a page carries the numbers of a table that is gone");
-            if page.packed {
+            let before = page.bytes();
+            let packed = page.packed;
+            if packed {
                 page.unpack();
             }
             known.clear();
@@ -170,6 +181,10 @@ impl History {
                 line.tail = renumber.id(line.tail);
             }
             page.table = None;
+            if packed {
+                page.pack();
+            }
+            self.bytes = self.bytes - before + page.bytes();
         }
         self.known = known;
     }
@@ -186,15 +201,30 @@ impl History {
     /// Forgets the oldest row; a page left empty goes, its memory kept for the next.
     pub fn drop_front(&mut self) {
         let Some(page) = self.pages.front_mut() else { return };
-        if page.lines.pop_front().is_some() {
+        let before = page.bytes();
+        if let Some(line) = page.lines.pop_front() {
+            page.extra_bytes -= extras_bytes(&line.extras);
             self.len -= 1;
         }
+        self.bytes = self.bytes - before + page.bytes();
         if page.lines.is_empty()
             && let Some(page) = self.pages.pop_front()
-            && page.cells.capacity() >= self.spare.capacity()
         {
-            self.spare = page.cells;
+            self.bytes -= page.bytes();
+            self.keep_spare(page.cells);
         }
+    }
+
+    /// Keeps `cells`, a page's memory, for the next page when it holds more than the memory kept already.
+    fn keep_spare(&mut self, cells: Vec<Cell>) {
+        if cells.capacity() >= self.spare.capacity() {
+            self.spare = cells;
+        }
+    }
+
+    /// Lets go of the memory kept for the next page.
+    pub fn release_spare(&mut self) {
+        self.spare = Vec::new();
     }
 
     /// Takes the oldest row.
@@ -207,6 +237,7 @@ impl History {
     /// Takes the newest row.
     pub fn pop_back(&mut self) -> Option<Row> {
         let page = self.pages.back_mut()?;
+        let before = page.bytes();
         let line = page.lines.pop_back()?;
         let row = page.row(&line);
         if page.packed {
@@ -214,8 +245,12 @@ impl History {
         } else {
             page.cells.truncate(line.start);
         }
-        if page.lines.is_empty() {
-            self.pages.pop_back();
+        page.extra_bytes -= extras_bytes(&line.extras);
+        self.bytes = self.bytes - before + page.bytes();
+        if page.lines.is_empty()
+            && let Some(page) = self.pages.pop_back()
+        {
+            self.bytes -= page.bytes();
         }
         self.len -= 1;
         Some(row)
@@ -242,7 +277,9 @@ impl History {
             return;
         }
         if page.packed {
+            let before = page.bytes();
             page.unpack();
+            self.bytes = self.bytes - before + page.bytes();
         }
         if let Some(line) = page.lines.back()
             && let Some(cell) = page.cells.get_mut(line.end.wrapping_sub(1))
@@ -309,34 +346,65 @@ impl History {
     /// rows are packed; how many it packed, so that a caller can do the work in short steps and stop at 0.
     pub fn pack(&mut self, keep: usize, most: usize) -> usize {
         let end = self.len.saturating_sub(keep);
-        let mut before = 0;
+        let mut rows = 0;
         let mut packed = 0;
+        let mut freed = Vec::new();
         for page in &mut self.pages {
-            before += page.lines.len();
-            if before > end || packed >= most {
+            rows += page.lines.len();
+            if rows > end || packed >= most {
                 break;
             }
             if !page.packed {
-                page.pack();
+                let before = page.bytes();
+                let cells = page.pack();
+                self.bytes = self.bytes - before + page.bytes();
+                if cells.capacity() > freed.capacity() {
+                    freed = cells;
+                }
                 packed += page.lines.len();
             }
         }
+        self.keep_spare(freed);
         packed
     }
 
-    /// The bytes the rows take, roughly: their cells and runs and the record of each row, not what the allocator
-    /// adds.
-    pub fn bytes(&self) -> usize {
-        self.pages
-            .iter()
-            .map(|page| {
-                page.cells.capacity() * std::mem::size_of::<Cell>()
-                    + page.runs.capacity()
-                    + page.lines.len() * std::mem::size_of::<Line>()
-                    + page.styles.capacity() * std::mem::size_of::<Style>()
-            })
-            .sum()
+    /// How many open pages hold only rows older than the newest `keep`: what `pack` would pack.
+    pub fn open_pages(&self, keep: usize) -> usize {
+        let end = self.len.saturating_sub(keep);
+        let mut rows = 0;
+        let mut open = 0;
+        for page in &self.pages {
+            rows += page.lines.len();
+            if rows > end {
+                break;
+            }
+            open += usize::from(!page.packed);
+        }
+        open
     }
+
+    /// The bytes the rows take, roughly: their cells and runs, the record of each row and its extras, not what the
+    /// allocator adds.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Gives each row whose serial is still 0 the next of `next`, oldest first.
+    pub(crate) fn number(&mut self, mut next: impl FnMut() -> u64) {
+        for line in self.pages.iter_mut().flat_map(|page| page.lines.iter_mut()) {
+            if line.serial == 0 {
+                line.serial = next();
+            }
+        }
+    }
+}
+
+/// What `extras` take, roughly: their records and their characters of no width.
+fn extras_bytes(extras: &[(u16, Extra)]) -> usize {
+    extras
+        .iter()
+        .map(|(_, extra)| std::mem::size_of::<(u16, Extra)>() + extra.zero_width.len())
+        .sum()
 }
 
 /// Renumbers cells into a page's table: `known` holds the page's number for each number they carry, plus one, 0
@@ -399,6 +467,15 @@ thread_local! {
 }
 
 impl Page {
+    /// What the page takes, roughly: its cells and runs, the record of each row and its extras, and its styles.
+    fn bytes(&self) -> usize {
+        self.cells.capacity() * std::mem::size_of::<Cell>()
+            + self.runs.capacity()
+            + self.lines.len() * std::mem::size_of::<Line>()
+            + self.extra_bytes
+            + self.styles.capacity() * std::mem::size_of::<Style>()
+    }
+
     fn row(&self, line: &Line) -> Row {
         #[cfg(test)]
         COPIES.set(COPIES.get() + 1);
@@ -420,7 +497,8 @@ impl Page {
         )
     }
 
-    fn pack(&mut self) {
+    /// Packs the cells into runs; the cells' memory, emptied, for a page to come.
+    fn pack(&mut self) -> Vec<Cell> {
         let mut runs = Vec::with_capacity(self.cells.len() / 2);
         for line in &mut self.lines {
             let start = runs.len();
@@ -430,8 +508,10 @@ impl Page {
         }
         runs.shrink_to_fit();
         self.runs = runs;
-        self.cells = Vec::new();
         self.packed = true;
+        let mut cells = std::mem::take(&mut self.cells);
+        cells.clear();
+        cells
     }
 
     fn unpack(&mut self) {
@@ -450,18 +530,24 @@ impl Page {
 
 /// `cells` as runs of one style and flags: count, style and flags as varints, then the characters as UTF-8.
 fn encode(cells: &[Cell], out: &mut Vec<u8>) {
-    let mut cells = cells.iter().peekable();
-    while let Some(first) = cells.next() {
-        let mut run = vec![first.c];
-        while let Some(next) = cells.next_if(|next| next.style == first.style && next.flags == first.flags) {
-            run.push(next.c);
-        }
-        put(out, run.len() as u64);
+    let mut rest = cells;
+    while let Some(first) = rest.first() {
+        let len = rest
+            .iter()
+            .position(|next| next.style != first.style || next.flags != first.flags)
+            .unwrap_or(rest.len());
+        let (run, after) = rest.split_at(len);
+        put(out, len as u64);
         put(out, u64::from(first.style.0));
         put(out, u64::from(first.flags.0));
-        for c in run {
-            out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+        out.reserve(run.len());
+        for cell in run {
+            match u8::try_from(cell.c) {
+                Ok(byte) if byte.is_ascii() => out.push(byte),
+                _ => out.extend_from_slice(cell.c.encode_utf8(&mut [0; 4]).as_bytes()),
+            }
         }
+        rest = after;
     }
 }
 
@@ -479,8 +565,11 @@ fn decode(runs: &[u8], cells: &mut Vec<Cell>) {
 }
 
 fn character(bytes: &[u8], at: &mut usize) -> Option<char> {
-    let length = match bytes.get(*at)? {
-        0..0x80 => 1,
+    let length = match *bytes.get(*at)? {
+        byte @ 0..0x80 => {
+            *at += 1;
+            return Some(char::from(byte));
+        }
         0xc0..0xe0 => 2,
         0xe0..0xf0 => 3,
         _ => 4,
@@ -516,146 +605,4 @@ fn take(bytes: &[u8], at: &mut usize) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::color::Color;
-
-    /// A table in which every number below 1000 is a style of its own.
-    fn table() -> Styles {
-        let mut styles = Styles::default();
-        for n in 1..1000u16 {
-            let [high, low] = n.to_be_bytes();
-            styles.intern(Style {
-                fg: Color::Rgb(high, low, 0),
-                ..Style::default()
-            });
-        }
-        styles
-    }
-
-    fn row(text: &str, columns: usize, style: u16) -> Row {
-        let mut row = Row::new(columns, StyleId(0));
-        for (cell, c) in row.cells.iter_mut().zip(text.chars()) {
-            cell.c = c;
-            cell.style = StyleId(style);
-        }
-        row.touch_all();
-        row
-    }
-
-    /// Whether `read` shows what `original` showed: characters, flags, styles, extras and serial.
-    fn same(read: &Row, original: &Row, styles: &Styles) -> bool {
-        read.cells.len() == original.cells.len()
-            && read.cells.iter().zip(&original.cells).all(|(a, b)| {
-                a.c == b.c && a.flags == b.flags && read.style(a.style, styles) == original.style(b.style, styles)
-            })
-            && read.extras == original.extras
-            && read.serial == original.serial
-    }
-
-    #[test]
-    fn a_stored_row_reads_back_the_same_open_and_packed() {
-        let styles = table();
-        let mut wide = row("ab€😀 x", 200, 3);
-        wide.cells[2].flags = CellFlags::WIDE;
-        wide.cells[3].flags = CellFlags::WIDE_SPACER;
-        wide.cells[199] = Cell {
-            c: 'z',
-            style: StyleId(700),
-            flags: CellFlags::WRAPPED,
-        };
-        wide.extra_mut(1).zero_width.push('\u{301}');
-        wide.serial = 42;
-        let mut coloured = Row::new(30, StyleId(5));
-        coloured.cells[0].c = 'q';
-        coloured.touch(1);
-        for original in [wide, row("", 80, 0), row("    ", 4, 9), coloured] {
-            let mut history = History::from_rows([original.clone()], &styles);
-            assert!(same(&history.get(0).unwrap(), &original, &styles));
-            assert_eq!(history.pack(0, usize::MAX), 1);
-            assert!(same(&history.get(0).unwrap(), &original, &styles));
-            assert_eq!(history.serials().next(), Some(original.serial));
-            assert!(same(&history.pop_front().unwrap(), &original, &styles));
-            assert!(history.is_empty());
-        }
-    }
-
-    #[test]
-    fn rows_fill_pages_and_a_full_history_drops_whole_pages_and_reuses_their_memory() {
-        let styles = table();
-        let mut history = History::default();
-        for n in 0..3000 {
-            history.push_back(&row(&format!("line {n}"), 200, 1), &styles);
-        }
-        assert_eq!(history.len(), 3000);
-        assert_eq!(history.pages.len(), 3);
-        for _ in 0..1024 {
-            history.drop_front();
-        }
-        assert_eq!(history.pages.len(), 2);
-        assert!(history.spare.capacity() > 0);
-        assert_eq!(history.get(0).unwrap().text().trim_end(), "line 1024");
-        assert_eq!(history.pop_back().unwrap().text().trim_end(), "line 2999");
-        assert_eq!(history.len(), 1975);
-    }
-
-    #[test]
-    fn packing_keeps_the_newest_rows_works_in_steps_and_saves_most_of_the_memory() {
-        let styles = table();
-        let mut history = History::from_rows(
-            (0..3000).map(|n| row(&format!("line {n}: some output"), 200, 1)),
-            &styles,
-        );
-        let open = history.bytes();
-        assert_eq!(history.pack(900, 1), 1024);
-        assert_eq!(history.pack(900, 1), 1024);
-        assert_eq!(history.pack(900, 1), 0, "the newest page holds rows of the newest 900");
-        assert!(history.pages[1].packed && !history.pages[2].packed);
-        let packed = history.bytes();
-        assert!(packed * 2 < open, "{packed} of {open} bytes");
-        let read = history.get(10).unwrap();
-        assert_eq!(read.text().trim_end(), "line 10: some output");
-        assert_eq!(read.style(read.cells[0].style, &styles), styles.get(StyleId(1)));
-        history.freeze(&styles);
-        let read = history.get(10).unwrap();
-        assert_eq!(read.text().trim_end(), "line 10: some output");
-        assert_eq!(
-            read.style(read.cells[0].style, &Styles::default()),
-            styles.get(StyleId(1)),
-            "a frozen page reads without the terminal's table"
-        );
-    }
-
-    #[test]
-    fn each_page_keeps_its_own_styles_so_the_history_holds_more_colours_than_a_table_can() {
-        let mut history = History::default();
-        let mut styles = Styles::default();
-        let colour = |n: u32| {
-            let [_, r, g, b] = n.to_be_bytes();
-            Style {
-                fg: Color::Rgb(r, g, b),
-                ..Style::default()
-            }
-        };
-        for n in 0..1000u32 {
-            // The terminal has the pages numbered anew before its table changes.
-            history.freeze(&styles);
-            styles = Styles::default();
-            let mut written = Row::new(100, StyleId(0));
-            for (column, cell) in written.cells.iter_mut().enumerate() {
-                cell.c = 'x';
-                cell.style = styles.intern(colour(n * 100 + u32::try_from(column).unwrap())).unwrap();
-            }
-            written.touch_all();
-            history.push_back(&written, &styles);
-        }
-        assert_eq!(history.len(), 1000);
-        for n in [0u32, 499, 999] {
-            let read = history.get(usize::try_from(n).unwrap()).unwrap();
-            for column in [0usize, 57, 99] {
-                let shown = read.style(read.cells[column].style, &styles);
-                assert_eq!(shown, colour(n * 100 + u32::try_from(column).unwrap()));
-            }
-        }
-    }
-}
+mod tests;

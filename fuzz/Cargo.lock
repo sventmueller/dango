@@ -555,15 +555,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "document-features"
-version = "0.2.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
-dependencies = [
- "litrs",
-]
-
-[[package]]
 name = "dunce"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -734,20 +725,6 @@ name = "fallible-streaming-iterator"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
-
-[[package]]
-name = "fast_image_resize"
-version = "6.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
-dependencies = [
- "bytemuck",
- "cfg-if",
- "document-features",
- "image",
- "num-traits",
- "thiserror",
-]
 
 [[package]]
 name = "fastrand"
@@ -1680,7 +1657,6 @@ dependencies = [
  "ide-core",
  "ide-workspace-hack",
  "libc",
- "memchr",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1875,6 +1851,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "num-traits",
  "objc2",
+ "objc2-cloud-kit",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-image",
@@ -1905,7 +1882,6 @@ dependencies = [
  "smallvec",
  "syn 2.0.119",
  "syn 3.0.10",
- "thiserror",
  "toml_datetime",
  "toml_parser",
  "toml_writer",
@@ -2335,12 +2311,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
-name = "litrs"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
-
-[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2584,6 +2554,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73ad74d880bb43877038da939b7427bba67e9dd42004a18b809ba7d87cee241c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -3650,10 +3621,9 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
 name = "splat-decoder"
-version = "1.0.18"
+version = "1.0.20"
 dependencies = [
  "block2",
- "fast_image_resize",
  "image",
  "krilla",
  "krilla-svg",
@@ -3666,15 +3636,15 @@ dependencies = [
 
 [[package]]
 name = "splat-file-state"
-version = "1.0.18"
+version = "1.0.20"
 
 [[package]]
 name = "splat-i18n"
-version = "1.0.18"
+version = "1.0.20"
 
 [[package]]
 name = "splat-markdown"
-version = "1.0.18"
+version = "1.0.20"
 dependencies = [
  "caseless",
  "comrak",
@@ -3687,7 +3657,7 @@ dependencies = [
 
 [[package]]
 name = "splat-ooxml"
-version = "1.0.18"
+version = "1.0.20"
 dependencies = [
  "miniz_oxide 0.9.1",
 ]

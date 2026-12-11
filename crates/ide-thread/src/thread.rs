@@ -24,6 +24,11 @@ const TITLE_LIMIT: usize = 200;
 /// How many ended background items a thread keeps for its list, the latest ones.
 const KEPT_ENDED: usize = 50;
 
+/// How many of the latest entries of a timeline keep their tools' output as it settled; before them, an ended tool
+/// call keeps only the start of its output (`ToolCall::compact`), so a long session's timeline does not grow by
+/// every output it ever showed. The entries themselves stay, for rewinding, resuming and the iPhone's view.
+const KEPT_WHOLE: usize = 200;
+
 /// A thread's title from the first message `text`: its first line that is not blank, with an ellipsis when cut at
 /// [`TITLE_LIMIT`] characters; empty for a message without text.
 pub fn title_from(text: &str) -> String {
@@ -398,11 +403,21 @@ impl Thread {
             uuid: None,
             follows: None,
         }));
+        let aged = index
+            .checked_sub(KEPT_WHOLE)
+            .and_then(|aged| compact(&mut timeline[aged]));
         Arc::make_mut(&mut self.places).insert(id, (lane.clone(), index));
         if let Some(key) = key {
             Arc::make_mut(&mut self.keys).insert(key, id);
         }
-        changes.push(Change::Inserted { lane, id, index });
+        changes.push(Change::Inserted {
+            lane: lane.clone(),
+            id,
+            index,
+        });
+        if let Some(aged) = aged {
+            changes.push(Change::Updated { lane, id: aged });
+        }
     }
 
     fn append(&mut self, key: &str, text: &str, changes: &mut Vec<Change>) {
@@ -715,11 +730,28 @@ impl Thread {
                 None => return,
             },
         };
+        let aged = index + KEPT_WHOLE < timeline.len();
         let Some(slot) = timeline.get_mut(index) else { return };
         if f(Arc::make_mut(slot)) {
+            if aged {
+                compact(slot);
+            }
             changes.push(Change::Updated { lane, id });
         }
     }
+}
+
+/// Cuts the output of `entry` when it is an ended tool call, without copying an entry that stays as it is; the id
+/// of an entry that changed.
+fn compact(entry: &mut Arc<Entry>) -> Option<EntryId> {
+    if !matches!(&entry.kind, EntryKind::ToolCall(call) if call.would_compact()) {
+        return None;
+    }
+    let entry = Arc::make_mut(entry);
+    let EntryKind::ToolCall(call) = &mut entry.kind else {
+        return None;
+    };
+    call.compact().then_some(entry.id)
 }
 
 impl EntryKind {
