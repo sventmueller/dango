@@ -107,13 +107,17 @@ fn a_version_tag_is_reused_only_for_the_same_commit() {
     files::remove_dir_all(&dir).unwrap();
 }
 
+fn deltas() -> Vec<String> {
+    vec!["0.1.2".into(), "0.1.1".into()]
+}
+
 fn deployment() -> Deployment {
     Deployment {
         version: "0.1.3".into(),
         source_commit: "source".into(),
         commit: "release".into(),
         fingerprint: "green".into(),
-        files: assets("0.1.3")
+        files: assets("0.1.3", &deltas())
             .into_iter()
             .map(|name| (name, "digest".into()))
             .collect(),
@@ -147,6 +151,17 @@ fn changed_or_missing_assets_stop_a_resumed_deploy() {
     let mut incomplete = deployment();
     incomplete.files.remove("Dango.dmg");
     assert!(incomplete.verify(&mut sh, Path::new("/dist")).is_err());
+    let mut stray = deployment();
+    stray.files.insert("notes.txt".into(), "digest".into());
+    assert!(stray.verify(&mut sh, Path::new("/dist")).is_err());
+}
+
+#[test]
+fn the_deltas_are_the_files_that_patch_up_to_the_version() {
+    let mut deltas = deployment().deltas();
+    deltas.sort();
+    assert_eq!(deltas, ["0.1.1", "0.1.2"]);
+    assert!(assets("0.1.3", &[]).iter().all(|file| !file.ends_with(".delta")));
 }
 
 #[test]
@@ -155,7 +170,7 @@ fn staging_uploads_every_file_into_a_draft_and_never_publishes_it() {
     stage(&mut sh, Path::new("/dist"), &deployment()).unwrap();
     assert!(sh.commands[1].contains("--draft --target main"));
     let upload = sh.commands.last().unwrap();
-    for file in assets("0.1.3").into_iter().chain([MANIFEST.into()]) {
+    for file in assets("0.1.3", &deltas()).into_iter().chain([MANIFEST.into()]) {
         assert!(upload.contains(&format!("/dist/{file}")), "{upload}");
     }
     assert!(
@@ -196,7 +211,7 @@ fn github(
         } else if line.starts_with("shasum") {
             (0, "manifest  /dist/deployment.json\n".into())
         } else if line.contains("release view") {
-            let files = assets("0.1.3").into_iter().map(|file| {
+            let files = assets("0.1.3", &deltas()).into_iter().map(|file| {
                 let digest = if Some(file.as_str()) == changed {
                     "other"
                 } else {
@@ -237,25 +252,44 @@ fn publishing_needs_the_release_commit_on_origin_and_every_notarized_file_in_the
 }
 
 #[test]
-fn only_a_feed_that_offers_the_signed_image_of_the_version_passes() {
+fn only_a_feed_that_offers_the_signed_image_and_deltas_of_the_version_passes() {
     let dir = scratch("deploy-feed");
     files::write(dir.join("Dango.dmg"), [0u8; 42]).unwrap();
-    let url = updates::image_url(updates::RELEASES, "0.1.3");
-    let feed = |version: &str, signature: &str, length: u64| {
-        format!(
+    for (from, length) in [("0.1.2", 7), ("0.1.1", 9)] {
+        files::write(dir.join(updates::delta_name(from, "0.1.3")), vec![0u8; length]).unwrap();
+    }
+    let feed = |version: &str, signature: &str, length: u64, deltas: &[(&str, u64)]| {
+        let url = updates::image_url(updates::RELEASES, "0.1.3");
+        let mut feed = format!(
             "<sparkle:version>{version}</sparkle:version>\n<enclosure url=\"{url}\" sparkle:edSignature=\"{signature}\" \
-             length=\"{length}\" type=\"application/octet-stream\"/>"
-        )
+             length=\"{length}\" type=\"application/octet-stream\"/>\n"
+        );
+        for (from, length) in deltas {
+            feed.push_str(&format!(
+                "<enclosure url=\"{}\" sparkle:deltaFrom=\"{from}\" sparkle:edSignature=\"ZA==\" length=\"{length}\" \
+                 type=\"application/octet-stream\"/>\n",
+                updates::delta_url(updates::RELEASES, from, "0.1.3")
+            ));
+        }
+        feed
     };
-    files::write(dir.join(updates::FEED), feed("0.1.3", "c2ln", 42)).unwrap();
+    let both = [("0.1.2", 7), ("0.1.1", 9)];
+    files::write(dir.join(updates::FEED), feed("0.1.3", "c2ln", 42, &both)).unwrap();
     deployment().check_feed(&dir).unwrap();
     for wrong in [
-        feed("0.1.2", "c2ln", 42),
-        feed("0.1.3", "DRY-RUN-NOT-SIGNED", 42),
-        feed("0.1.3", "c2ln", 41),
+        feed("0.1.2", "c2ln", 42, &both),
+        feed("0.1.3", "DRY-RUN-NOT-SIGNED", 42, &both),
+        feed("0.1.3", "c2ln", 41, &both),
+        feed("0.1.3", "c2ln", 42, &both[..1]),
+        feed("0.1.3", "c2ln", 42, &[("0.1.2", 7), ("0.1.1", 8)]),
+        feed("0.1.3", "c2ln", 42, &[("0.1.2", 7), ("0.1.1", 9), ("0.1.0", 5)]),
     ] {
         files::write(dir.join(updates::FEED), wrong).unwrap();
         assert!(deployment().check_feed(&dir).is_err());
     }
+    let mut without = deployment();
+    without.files.retain(|file, _| !file.ends_with(".delta"));
+    files::write(dir.join(updates::FEED), feed("0.1.3", "c2ln", 42, &[])).unwrap();
+    without.check_feed(&dir).unwrap();
     files::remove_dir_all(&dir).unwrap();
 }

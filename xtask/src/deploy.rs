@@ -31,8 +31,17 @@ impl Deployment {
         files::write(dist.join(MANIFEST), json)
     }
 
+    /// The versions the release's delta updates start from, as its files name them.
+    fn deltas(&self) -> Vec<String> {
+        self.files
+            .keys()
+            .filter_map(|file| updates::delta_source(file, &self.version))
+            .map(str::to_string)
+            .collect()
+    }
+
     fn verify(&self, sh: &mut dyn Shell, dist: &Path) -> Result<(), String> {
-        let expected = assets(&self.version);
+        let expected = assets(&self.version, &self.deltas());
         if self.files.len() != expected.len() || expected.iter().any(|file| !self.files.contains_key(file)) {
             return Err("the deployment manifest does not list exactly the release assets".into());
         }
@@ -44,37 +53,56 @@ impl Deployment {
         Ok(())
     }
 
-    /// The update feed offers exactly this release's image: its version, its download address, a real signature and
-    /// the image's length.
+    /// The update feed offers exactly this release's image and deltas: its version, their download addresses with
+    /// real signatures and their lengths.
     fn check_feed(&self, dist: &Path) -> Result<(), String> {
         let feed = files::read_to_string(dist.join(updates::FEED))?;
-        let image = dist.join("Dango.dmg");
-        let length = std::fs::metadata(&image)
-            .map_err(|e| format!("{}: {e}", image.display()))?
-            .len();
+        let length = |file: &str| {
+            let path = dist.join(file);
+            std::fs::metadata(&path)
+                .map(|meta| meta.len())
+                .map_err(|e| format!("{}: {e}", path.display()))
+        };
         let version = &self.version;
-        let offered = [
+        let mut offered = vec![
             format!("<sparkle:version>{version}</sparkle:version>"),
-            format!("url=\"{}\"", updates::image_url(updates::RELEASES, version)),
-            format!("length=\"{length}\""),
+            format!(
+                "url=\"{}\" sparkle:edSignature=",
+                updates::image_url(updates::RELEASES, version)
+            ),
+            format!("length=\"{}\"", length("Dango.dmg")?),
         ];
-        if feed.contains("DRY-RUN") || offered.iter().any(|part| !feed.contains(part.as_str())) {
+        let deltas = self.deltas();
+        for from in &deltas {
+            offered.push(format!(
+                "url=\"{}\" sparkle:deltaFrom=\"{from}\" sparkle:edSignature=",
+                updates::delta_url(updates::RELEASES, from, version)
+            ));
+            offered.push(format!("length=\"{}\"", length(&updates::delta_name(from, version))?));
+        }
+        let enclosures = feed.matches("<enclosure ").count();
+        if feed.contains("DRY-RUN")
+            || enclosures != 1 + deltas.len()
+            || offered.iter().any(|part| !feed.contains(part.as_str()))
+        {
             return Err(format!(
-                "the update feed does not offer the notarized image of {version}"
+                "the update feed does not offer the notarized image and deltas of {version}"
             ));
         }
         Ok(())
     }
 }
 
-fn assets(version: &str) -> Vec<String> {
-    vec![
+fn assets(version: &str, deltas: &[String]) -> Vec<String> {
+    let mut assets = vec![
         updates::image_name(version),
         "Dango.dmg".into(),
         format!("Dango-{version}.md"),
         updates::FEED.into(),
         cask::file_name(),
-    ]
+    ];
+    assets.extend(deltas.iter().map(|from| updates::delta_name(from, version)));
+    assets
 }
 
 /// `cargo xtask deploy`. Normal builds and a standalone notarization never change the version.
@@ -201,8 +229,14 @@ fn prepare(
         return Err("the source changed while notarizing; nothing was pushed".into());
     }
     files::copy(dist.join(updates::image_name(&next)), dist.join("Dango.dmg"))?;
+    let mut deltas = Vec::new();
+    for entry in files::read_dir(dist)?.flatten() {
+        if let Some(from) = updates::delta_source(&entry.file_name().to_string_lossy(), &next) {
+            deltas.push(from.to_string());
+        }
+    }
     let mut hashes = BTreeMap::new();
-    for file in assets(&next) {
+    for file in assets(&next, &deltas) {
         hashes.insert(file.clone(), updates::sha256(sh, &dist.join(&file))?);
     }
     let prepared = Deployment {
