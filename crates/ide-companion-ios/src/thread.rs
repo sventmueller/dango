@@ -17,7 +17,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::ptr::NonNull;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use ide_companion::{Action, Image, Line, Request, Role, Status, ThreadCopy, image_field, tail_record, thread_record};
@@ -46,6 +46,9 @@ use crate::look::{agent_name, guarded, lowercase_first, ns, status_word};
 
 /// How long to wait before reading the thread again while it may change.
 const POLL: Duration = Duration::from_secs(1);
+/// How long after the thread appears it is read as if it changed: a Mac writes a thread only once it learned that this
+/// iPhone shows it, which takes up to its idle poll of the presence records and a round through CloudKit.
+const CATCH_UP: Duration = Duration::from_secs(20);
 
 pub(crate) struct Ivars {
     session: String,
@@ -67,6 +70,8 @@ pub(crate) struct Ivars {
     height: Cell<f64>,
     /// The poll's clock runs.
     polling: Cell<bool>,
+    /// When the thread last appeared, which starts its catching up.
+    appeared: Cell<Option<Instant>>,
     /// What was read of the thread's record, so a read asks only for what changed.
     copy: RefCell<ThreadCopy>,
     /// A read is under way, and another was asked for meanwhile.
@@ -147,6 +152,7 @@ define_class!(
             guarded((), || {
                 if !self.ivars().demo {
                     crate::app::shown(self.mtm(), &self.ivars().session, true);
+                    self.ivars().appeared.set(Some(Instant::now()));
                 }
                 self.poll();
                 crate::age::footer::keep_current(self);
@@ -287,6 +293,7 @@ impl ThreadController {
             stuck: Cell::new(true),
             height: Cell::new(0.0),
             polling: Cell::new(false),
+            appeared: Cell::new(None),
             copy: RefCell::new(ThreadCopy::default()),
             loading: Cell::new(false),
             again: Cell::new(false),
@@ -491,7 +498,7 @@ impl ThreadController {
     fn show_empty(&self, table: &UITableView) {
         let feed = self.ivars().feed.borrow();
         let mtm = self.mtm();
-        let state = if !feed.loaded() {
+        let state = if !feed.loaded() || (feed.view().is_none() && self.catching_up()) {
             Some(UIContentUnavailableConfiguration::loadingConfiguration(mtm))
         } else if feed.view().is_none() && self.ivars().rows.borrow().is_empty() {
             let empty = UIContentUnavailableConfiguration::emptyConfiguration(mtm);

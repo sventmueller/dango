@@ -6,7 +6,7 @@ use ide_companion::{Demo, Taken, ThreadCopy, ThreadView};
 use objc2::{DefinedClass, MainThreadOnly};
 use objc2_ui_kit::{UIApplication, UIApplicationState};
 
-use super::{POLL, ThreadController};
+use super::{CATCH_UP, POLL, ThreadController};
 use crate::age::footer::{self, Aged, Footer};
 use crate::app::with_cloud;
 use crate::kit::later;
@@ -98,7 +98,7 @@ impl ThreadController {
     /// all; a tick that finds a read under way skips it.
     pub(super) fn poll(&self) {
         let on_screen = self.on_screen();
-        if self.ivars().demo || self.ivars().polling.get() || !on_screen || !self.ivars().feed.borrow().follows_mac() {
+        if self.ivars().demo || self.ivars().polling.get() || !on_screen || !self.may_change() {
             return;
         }
         self.ivars().polling.set(true);
@@ -112,10 +112,22 @@ impl ThreadController {
         active && self.viewIfLoaded().is_some_and(|view| view.window().is_some())
     }
 
+    /// Whether the thread may still change: the Mac runs a turn or waits for this iPhone, or the thread appeared
+    /// moments ago and the Mac may not have written it yet.
+    fn may_change(&self) -> bool {
+        self.ivars().feed.borrow().follows_mac() || self.catching_up()
+    }
+
+    /// The thread appeared within [`CATCH_UP`].
+    pub(super) fn catching_up(&self) -> bool {
+        self.ivars().appeared.get().is_some_and(|at| at.elapsed() < CATCH_UP)
+    }
+
     fn tick(&self) {
         let again = later(self, |this: &Self, ()| {
-            if !this.on_screen() || !this.ivars().feed.borrow().follows_mac() {
+            if !this.on_screen() || !this.may_change() {
                 this.ivars().polling.set(false);
+                this.redraw();
                 return;
             }
             this.tick();
