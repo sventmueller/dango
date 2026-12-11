@@ -58,8 +58,16 @@ where
     (table, list.into_super())
 }
 
-/// A list's cell showing `text` in the middle of its row's height, cut in the middle when it does not fit.
+/// A list's cell showing `text` in the middle of its row's height, cut in the middle when it does not fit, at the
+/// interface size.
 pub(crate) fn cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
+    let cell = plain_cell(mtm, text);
+    crate::scale::follow(&cell);
+    cell
+}
+
+/// [`cell`] at the default size, as the widths of a list's columns are given.
+pub(crate) fn plain_cell(mtm: MainThreadMarker, text: &str) -> Retained<NSView> {
     let cell = NSTableCellView::new(mtm);
     let field = label(mtm, text);
     field.setLineBreakMode(NSLineBreakMode::ByTruncatingMiddle);

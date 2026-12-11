@@ -1,8 +1,9 @@
 //! The `settings-general` scenario: a damaged settings file is named on the General tab and left alone; each switch,
 //! the font size's stepper and the search engine's menu on that tab store what they show at once, as do the switches
-//! of the Terminal tab; the Agents tab lists the agents again when they change while it is open, in a page as tall as
-//! the list; a change of the CI settings from elsewhere reaches the open window; the own agent keeps and forgets
-//! its rules, endpoints and keys and starts on the service that has a key.
+//! of the Terminal tab; the open window follows the interface size its stepper stores; the Agents tab lists the agents
+//! again when they change while it is open, in a page as tall as the list; a change of the CI settings from elsewhere
+//! reaches the open window; the own agent keeps and forgets its rules, endpoints and keys and starts on the service
+//! that has a key.
 
 use ide_core::settings::{Key, SearchEngine, Settings, keys};
 use objc2::rc::Retained;
@@ -191,9 +192,65 @@ fn general() {
         wrong.join("; "),
     );
     font_and_engine(&view);
+    larger_text(|| {
+        wait_until(
+            || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
+            |_| agents(),
+        )
+    });
+}
+
+/// The interface size the stepper stores in [`font_and_engine`].
+const INTERFACE: f64 = 16.0;
+
+/// What the step measures of the settings window: the largest text of the General page, the height of the sidebar's
+/// rows and the width of the page.
+fn measured() -> Option<(f64, f64, f64)> {
+    let view = general_view()?;
+    let mut fields = Vec::new();
+    controls(&view, &mut fields);
+    let text = fields
+        .iter()
+        .filter(|control| control.downcast_ref::<NSTextField>().is_some())
+        .filter_map(|control| control.font())
+        .map(|font| font.pointSize())
+        .fold(0.0, f64::max);
+    let row = ide_ui_settings::selftest::sidebar()?.rowHeight();
+    let page = view
+        .downcast::<objc2_app_kit::NSScrollView>()
+        .ok()?
+        .documentView()?
+        .subviews()
+        .firstObject()?;
+    Some((text, row, page.frame().size.width))
+}
+
+/// The open settings window follows the interface size the stepper stored: its text, its sidebar's rows and its
+/// pages' width grow in proportion, and the pages still fit the window.
+fn larger_text(then: impl FnOnce() + 'static) {
+    let factor = INTERFACE / ide_ui_common::ui_size::DEFAULT;
+    let text = ide_ui_common::ui_size::DEFAULT * factor;
     wait_until(
-        || ide_ui_settings::selftest::window().is_some_and(|w| w.isVisible()),
-        |_| agents(),
+        move || measured().is_some_and(|(shown, ..)| (shown - text).abs() < 0.5),
+        move |_| {
+            let seen = measured();
+            let (fits, detail) = fits();
+            check(
+                "the settings window follows the interface size: its text, its sidebar's rows and its pages' width, \
+                 and the page still fits",
+                seen.is_some_and(|(shown, row, width)| {
+                    (shown - text).abs() < 0.5 && (row - 28.0 * factor).abs() < 0.5 && width >= 560.0 * factor - 1.0
+                }) && fits,
+                format!("{seen:?}, {detail}"),
+            );
+            match ide_ui_settings::selftest::window() {
+                Some(window) => super::helpers::wait_drawn(&window.clone(), move || {
+                    super::snapshot(&window, "settings-large-text");
+                    then();
+                }),
+                None => then(),
+            }
+        },
     );
 }
 
@@ -239,7 +296,7 @@ fn font_and_engine(view: &NSView) {
         Settings::load_user().get(&keys::INTERFACE_FONT_SIZE)
     });
     check(
-        "the stepper of the sidebar's and tabs' size stores a whole size",
+        "the stepper of the interface size stores a whole size",
         (stored - 16.0).abs() < f64::EPSILON,
         format!("{stored}"),
     );

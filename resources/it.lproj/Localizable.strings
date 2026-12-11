@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "La chiave di platform.openai.com resta nel Portachiavi di questo Mac, e Codex ne riceve una copia nella cartella di questo account.";
 "Schriftgrößen" = "Dimensioni font";
 "Editor und Terminal" = "Editor e terminale";
-"Seitenleiste und Tabs" = "Barra laterale e pannelli";
+"Oberfläche" = "Interfaccia";
 "AI-Tab" = "Pannello AI";
 "Nicht gesendet" = "Non inviato";
 "Mac antwortet nicht" = "Il Mac non risponde";

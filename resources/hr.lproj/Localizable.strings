@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Ključ s platform.openai.com ostaje u privjesku ključeva ovog Maca, a Codex dobiva kopiju u mapi ovog računa.";
 "Schriftgrößen" = "Veličine fonta";
 "Editor und Terminal" = "Urednik i terminal";
-"Seitenleiste und Tabs" = "Rubni stupac i kartice";
+"Oberfläche" = "Sučelje";
 "AI-Tab" = "AI kartica";
 "Nicht gesendet" = "Nije poslano";
 "Mac antwortet nicht" = "Mac ne odgovara";

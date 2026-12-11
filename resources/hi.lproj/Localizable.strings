@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "platform.openai.com की कुंजी इस Mac के कीचेन में ही रहती है, और Codex को इस खाते के फ़ोल्डर में उसकी एक कॉपी मिलती है।";
 "Schriftgrößen" = "फ़ॉन्ट आकार";
 "Editor und Terminal" = "एडिटर और टर्मिनल";
-"Seitenleiste und Tabs" = "साइडबार और टैब";
+"Oberfläche" = "इंटरफ़ेस";
 "AI-Tab" = "AI टैब";
 "Nicht gesendet" = "नहीं भेजा गया";
 "Mac antwortet nicht" = "Mac जवाब नहीं दे रहा";

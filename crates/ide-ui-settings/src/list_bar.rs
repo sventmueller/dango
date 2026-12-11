@@ -56,11 +56,11 @@ pub(crate) fn bar(mtm: MainThreadMarker, joined: &[&NSButton], rest: &[&NSView])
         row.addArrangedSubview(button);
     }
     if let Some(last) = joined.last() {
-        row.setCustomSpacing_afterView(APART, last);
+        crate::scale::set_room_after(&row, APART, last);
     }
     for view in rest {
         row.addArrangedSubview(view);
-        row.setCustomSpacing_afterView(APART, view);
+        crate::scale::set_room_after(&row, APART, view);
     }
     row.into_super()
 }
@@ -71,7 +71,7 @@ pub(crate) fn attach(stack: &NSStackView) {
     for (list, next) in views.iter().zip(views.iter().skip(1)) {
         let is_list = list.identifier().is_some_and(|id| id.to_string() == crate::form::LIST);
         if is_list && next.downcast_ref::<NSStackView>().is_some() {
-            stack.setCustomSpacing_afterView(UNDER, &list);
+            crate::scale::set_room_after(stack, UNDER, &list);
         }
     }
 }

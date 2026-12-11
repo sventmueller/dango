@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Nøkkelen fra platform.openai.com blir liggende i nøkkelringen på denne Macen, og Codex får en kopi i mappen til denne kontoen.";
 "Schriftgrößen" = "Skriftstørrelser";
 "Editor und Terminal" = "Editor og terminal";
-"Seitenleiste und Tabs" = "Sidepanel og faner";
+"Oberfläche" = "Grensesnitt";
 "AI-Tab" = "KI-fanen";
 "Nicht gesendet" = "Ikke sendt";
 "Mac antwortet nicht" = "Macen svarer ikke";

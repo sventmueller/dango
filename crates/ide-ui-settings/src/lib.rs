@@ -18,6 +18,7 @@ mod list_bar;
 pub mod model;
 mod orders;
 mod predict;
+mod scale;
 mod servers;
 mod stored_rules;
 mod sync;
@@ -68,6 +69,8 @@ pub struct State {
 struct SettingsWindow {
     window: RefCell<Option<(Retained<NSWindow>, Retained<SettingsController>)>>,
     sidebar: RefCell<Option<Retained<window::Sidebar>>>,
+    /// The watches that keep what the pages build later at the interface size.
+    watches: RefCell<Vec<ide_ui_common::util::Observation>>,
 }
 
 /// Brings the settings window to the front, building it the first time.
@@ -75,8 +78,9 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
     {
         let mut cell = state.settings_window.window.borrow_mut();
         let (window, controller) = cell.get_or_insert_with(|| {
-            let (window, controller, sidebar) = window::build(state, mtm);
+            let (window, controller, sidebar, watches) = window::build(state, mtm);
             *state.settings_window.sidebar.borrow_mut() = Some(sidebar);
+            *state.settings_window.watches.borrow_mut() = watches;
             (window, controller)
         });
         controller.reload();
@@ -92,6 +96,7 @@ pub fn show(state: &Rc<State>, mtm: MainThreadMarker) {
         window.makeKeyAndOrderFront(None);
     }
     if let Some(sidebar) = state.settings_window.sidebar.borrow().as_ref() {
+        sidebar.follow_pages();
         sidebar.align();
     }
 }

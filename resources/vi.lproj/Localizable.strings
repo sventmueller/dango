@@ -2892,7 +2892,7 @@
 "Der Schlüssel von platform.openai.com bleibt im Schlüsselbund dieses Macs, und Codex bekommt eine Kopie im Ordner dieses Kontos." = "Khóa từ platform.openai.com vẫn nằm trong Chuỗi khóa của máy Mac này, và Codex nhận một bản sao trong thư mục của tài khoản này.";
 "Schriftgrößen" = "Cỡ chữ";
 "Editor und Terminal" = "Trình soạn thảo và Terminal";
-"Seitenleiste und Tabs" = "Thanh bên và tab";
+"Oberfläche" = "Giao diện";
 "AI-Tab" = "Tab AI";
 "Nicht gesendet" = "Chưa gửi";
 "Mac antwortet nicht" = "Máy Mac không phản hồi";
