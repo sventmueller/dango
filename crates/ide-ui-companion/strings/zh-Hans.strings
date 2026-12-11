@@ -55,3 +55,4 @@
 "{} abgelehnt" = "已拒绝 {}";
 "{} erlaubt" = "已允许 {}";
 "Überarbeiten lassen" = "要求修改";
+"Weitere Anfragen warten auf dich: {}" = "还有更多请求在等你：{}";

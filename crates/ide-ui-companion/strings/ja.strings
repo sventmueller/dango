@@ -55,3 +55,4 @@
 "{} abgelehnt" = "{}を拒否";
 "{} erlaubt" = "{}を許可";
 "Überarbeiten lassen" = "修正を依頼";
+"Weitere Anfragen warten auf dich: {}" = "ほかにも待機中のリクエストがあります: {}";
