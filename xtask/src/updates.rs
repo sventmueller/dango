@@ -61,6 +61,35 @@ pub(crate) fn image_url(releases: &str, version: &str) -> String {
     format!("{releases}/download/v{version}/{}", image_name(version))
 }
 
+/// The file name of the delta update from `from` to `to`.
+pub(crate) fn delta_name(from: &str, to: &str) -> String {
+    format!("{}-{from}-{to}.delta", NAME.replace(' ', "-"))
+}
+
+/// Where the delta update from `from` to `to` is downloaded from, among the files of the release `to`.
+pub(crate) fn delta_url(releases: &str, from: &str, to: &str) -> String {
+    format!("{releases}/download/v{to}/{}", delta_name(from, to))
+}
+
+/// The version a delta update to `version` named `file` starts from, if `file` is one.
+pub(crate) fn delta_source<'a>(file: &'a str, version: &str) -> Option<&'a str> {
+    let from = file
+        .strip_prefix(&format!("{}-", NAME.replace(' ', "-")))?
+        .strip_suffix(&format!("-{version}.delta"))?;
+    crate::is_version(from).then_some(from)
+}
+
+/// The feed attributes of a file a dry run does not sign: a placeholder signature, which a deploy refuses, and the
+/// real length.
+pub(crate) fn unsigned(file: &Path) -> Result<String, String> {
+    let length = std::fs::metadata(file)
+        .map_err(|e| format!("{}: {e}", file.display()))?
+        .len();
+    Ok(format!(
+        "sparkle:edSignature=\"DRY-RUN-NOT-SIGNED\" length=\"{length}\""
+    ))
+}
+
 /// Sparkle's release archive, downloaded once into target/, checked against its pinned checksum and unpacked: the
 /// framework and the `bin/` tools that sign updates.
 pub(crate) fn sparkle(sh: &mut dyn Shell) -> Result<PathBuf, String> {
@@ -219,15 +248,43 @@ pub(crate) struct Entry<'a> {
     pub(crate) date: &'a str,
     /// The notes in each language, English first, as Markdown.
     pub(crate) notes: &'a [(String, String)],
+    pub(crate) deltas: &'a [DeltaEntry<'a>],
 }
 
-/// The update feed: the release's disk image with its EdDSA signature and length, and its notes in every language
-/// there are notes in; Sparkle shows them in the language macOS picks for the app. Macs older than `MINIMUM_SYSTEM`
-/// are not offered it.
-pub(crate) fn appcast(entry: &Entry) -> Result<String, String> {
-    let signature = entry.signature;
+/// A delta update the feed offers beside the image.
+pub(crate) struct DeltaEntry<'a> {
+    /// The version it patches, as installed copies of it report it.
+    pub(crate) from: &'a str,
+    pub(crate) url: String,
+    /// The `sparkle:edSignature` and `length` attributes `sign_update` printed for it.
+    pub(crate) signature: &'a str,
+}
+
+fn check_signature(signature: &str) -> Result<(), String> {
     if !signature.starts_with("sparkle:edSignature=\"") || !signature.contains(" length=\"") {
         return Err(format!("sign_update printed {signature:?}"));
+    }
+    Ok(())
+}
+
+/// The update feed: the release's disk image with its EdDSA signature and length, the delta updates from earlier
+/// versions, which Sparkle prefers when one starts from the installed version, and the notes in every language there
+/// are notes in; Sparkle shows them in the language macOS picks for the app. Macs older than `MINIMUM_SYSTEM` are not
+/// offered it.
+pub(crate) fn appcast(entry: &Entry) -> Result<String, String> {
+    let signature = entry.signature;
+    check_signature(signature)?;
+    let mut deltas = String::new();
+    if !entry.deltas.is_empty() {
+        deltas.push_str("      <sparkle:deltas>\n");
+        for delta in entry.deltas {
+            check_signature(delta.signature)?;
+            deltas.push_str(&format!(
+                "        <enclosure url=\"{}\" sparkle:deltaFrom=\"{}\" {} type=\"application/octet-stream\"/>\n",
+                delta.url, delta.from, delta.signature
+            ));
+        }
+        deltas.push_str("      </sparkle:deltas>\n");
     }
     let mut descriptions = String::new();
     for (language, text) in entry.notes {
@@ -254,7 +311,7 @@ pub(crate) fn appcast(entry: &Entry) -> Result<String, String> {
       <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{MINIMUM_SYSTEM}</sparkle:minimumSystemVersion>
 {descriptions}      <enclosure url="{url}" {signature} type="application/octet-stream"/>
-    </item>
+{deltas}    </item>
   </channel>
 </rss>
 "#
@@ -290,8 +347,10 @@ mod tests {
             signature,
             date: "Sat, 07 Nov 2026 12:00:00 +0000",
             notes: &notes,
+            deltas: &[],
         };
         let feed = appcast(&entry).unwrap();
+        assert!(!feed.contains("sparkle:deltas"));
         assert!(feed.contains(&format!(
             "<enclosure url=\"https://h.example/releases/download/v1.0.4/{}\" \
              sparkle:edSignature=\"c2ln\" length=\"42\" type=\"application/octet-stream\"/>",
@@ -318,6 +377,64 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn the_feed_offers_each_delta_from_the_version_it_patches() {
+        let notes = notes();
+        let releases = "https://h.example/releases";
+        let deltas = [
+            DeltaEntry {
+                from: "1.0.3",
+                url: delta_url(releases, "1.0.3", "1.0.4"),
+                signature: "sparkle:edSignature=\"ZDM=\" length=\"7\"",
+            },
+            DeltaEntry {
+                from: "1.0.2",
+                url: delta_url(releases, "1.0.2", "1.0.4"),
+                signature: "sparkle:edSignature=\"ZDI=\" length=\"9\"",
+            },
+        ];
+        let url = image_url(releases, "1.0.4");
+        let entry = Entry {
+            version: "1.0.4",
+            url: &url,
+            signature: "sparkle:edSignature=\"c2ln\" length=\"42\"",
+            date: "Sat, 07 Nov 2026 12:00:00 +0000",
+            notes: &notes,
+            deltas: &deltas,
+        };
+        let feed = appcast(&entry).unwrap();
+        assert!(feed.contains(&format!(
+            "      <sparkle:deltas>\n        <enclosure url=\"{releases}/download/v1.0.4/{}\" \
+             sparkle:deltaFrom=\"1.0.3\" sparkle:edSignature=\"ZDM=\" length=\"7\" \
+             type=\"application/octet-stream\"/>\n",
+            delta_name("1.0.3", "1.0.4")
+        )));
+        assert!(feed.contains("sparkle:deltaFrom=\"1.0.2\""));
+        assert!(feed.contains("      </sparkle:deltas>\n    </item>"));
+        let unsigned = [DeltaEntry {
+            from: "1.0.3",
+            url: delta_url(releases, "1.0.3", "1.0.4"),
+            signature: "ERROR",
+        }];
+        assert!(
+            appcast(&Entry {
+                deltas: &unsigned,
+                ..entry
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_delta_is_known_by_its_name() {
+        let name = delta_name("1.0.3", "1.0.4");
+        assert!(name.ends_with("-1.0.3-1.0.4.delta") && !name.contains(' '));
+        assert_eq!(delta_source(&name, "1.0.4"), Some("1.0.3"));
+        assert_eq!(delta_source(&name, "1.0.5"), None);
+        assert_eq!(delta_source(&image_name("1.0.4"), "1.0.4"), None);
+        assert_eq!(delta_source(&delta_name("x", "1.0.4"), "1.0.4"), None);
     }
 
     #[test]

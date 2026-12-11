@@ -230,6 +230,13 @@ fn publishing_writes_the_image_its_notes_the_feed_and_the_cask() {
         Some("shasum") => (0, "abc123  some/path\n".into()),
         _ => (0, String::new()),
     });
+    let made = dir.join("made.delta");
+    write(&made, "patch");
+    let deltas = [crate::delta::Delta {
+        from: "1.2.2".into(),
+        file: made.clone(),
+        signature: SIGNATURE.trim().into(),
+    }];
     let release = Published {
         version: "1.2.3",
         image: &image,
@@ -237,6 +244,7 @@ fn publishing_writes_the_image_its_notes_the_feed_and_the_cask() {
         releases: "https://h.example/r",
         homepage: "https://h.example/",
         notes: &notes,
+        deltas: &deltas,
     };
     publish(&mut sh, &out, true, &release).unwrap();
 
@@ -254,6 +262,15 @@ fn publishing_writes_the_image_its_notes_the_feed_and_the_cask() {
     );
     assert!(feed.contains(&updates::image_url("https://h.example/r", "1.2.3")));
     assert!(feed.contains("xml:lang=\"de\"><![CDATA[- Neu.]]>"));
+    assert!(feed.contains(&format!(
+        "url=\"{}\" sparkle:deltaFrom=\"1.2.2\"",
+        updates::delta_url("https://h.example/r", "1.2.2", "1.2.3")
+    )));
+    assert!(!made.exists());
+    assert_eq!(
+        std::fs::read_to_string(out.join(updates::delta_name("1.2.2", "1.2.3"))).unwrap(),
+        "patch"
+    );
     let cask = std::fs::read_to_string(out.join(cask::file_name())).unwrap();
     assert!(
         cask.contains("sha256 \"abc123\"") && cask.contains("version \"1.2.3\""),
@@ -394,6 +411,7 @@ fn the_debug_symbols_of_every_program_stay_beside_the_release() {
     assert_eq!(kept, PathBuf::from(format!("/dist/{NAME}-1.2.3-dSYMs")));
     let names: Vec<&str> = std::iter::once(PROGRAM)
         .chain(SERVICES.iter().map(|service| service.program))
+        .chain(std::iter::once(crate::bundle::server_app::PROGRAM))
         .collect();
     assert_eq!(sh.commands.len(), names.len());
     for (line, name) in sh.commands.iter().zip(names) {

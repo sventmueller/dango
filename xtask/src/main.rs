@@ -13,6 +13,7 @@ mod claude_latest;
 mod companion;
 mod compare;
 mod coverage;
+mod delta;
 mod deploy;
 mod deps;
 #[cfg(target_os = "macos")]

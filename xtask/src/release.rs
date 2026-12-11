@@ -1,5 +1,6 @@
 //! The release (E2, E16): the universal distribution, signed with the hardened runtime, packed into a disk image with a
-//! link to /Applications, offered by the update feed and the Homebrew Cask.
+//! link to /Applications, offered by the update feed with delta updates from the versions before and by the Homebrew
+//! Cask.
 //!
 //! A dry run, the default, does all of it on this Mac: it signs with the local certificate and without the secure
 //! timestamp, leaves notarization, stapling and the EdDSA signature out, writes into `target/release-dry-run/` and
@@ -71,6 +72,8 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
         check_notary_profile(sh)?;
     }
     check_translations(sh)?;
+    let deltas_work = target_dir().join("release-deltas");
+    let sources = delta::sources(sh, version, dry_run, &root().join("dist"), &deltas_work)?;
     let feed = updates::feed_url(releases);
     let app = assemble(Build::Distribution, version, Some(&updates::Feed { url: &feed, key }))?;
     // Before signing and notarizing, which take long, and measured without the signature, which only those add.
@@ -88,6 +91,13 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
             mount: &target_dir().join("release-dry-run-mount"),
         },
     )?;
+    let made = delta::Made {
+        version,
+        sparkle: &sparkle,
+        sign: options.notarize,
+        work: &deltas_work,
+    };
+    let deltas = delta::create(sh, &image, &sources, &made)?;
     publish(
         sh,
         &out,
@@ -99,6 +109,7 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
             releases,
             homepage,
             notes: &notes,
+            deltas: &deltas,
         },
     )?;
     let symbols = keep_dsyms(sh, &out, version)?;
@@ -110,7 +121,10 @@ pub(crate) fn release(options: Options) -> Result<PathBuf, String> {
 /// this version are symbolicated from: `<out>/<NAME>-<version>-dSYMs/<program>.dSYM`.
 fn keep_dsyms(sh: &mut dyn Shell, out: &Path, version: &str) -> Result<PathBuf, String> {
     let kept = out.join(format!("{NAME}-{version}-dSYMs"));
-    for name in std::iter::once(PROGRAM).chain(SERVICES.iter().map(|service| service.program)) {
+    let programs = std::iter::once(PROGRAM)
+        .chain(SERVICES.iter().map(|service| service.program))
+        .chain(std::iter::once(crate::bundle::server_app::PROGRAM));
+    for name in programs {
         sh.run(
             Command::new("ditto")
                 .arg(universal_dsym(name))
@@ -163,13 +177,8 @@ fn package(sh: &mut dyn Shell, app: &Path, signing: &Signing) -> Result<(PathBuf
     check_image(sh, &image, signing.mount)?;
     if !signing.notarize {
         // Sparkle's tool would need the private key from the keychain; the length is real, the signature not.
-        let length = std::fs::metadata(&image)
-            .map_err(|e| format!("{}: {e}", image.display()))?
-            .len();
-        return Ok((
-            image,
-            format!("sparkle:edSignature=\"DRY-RUN-NOT-SIGNED\" length=\"{length}\""),
-        ));
+        let signature = updates::unsigned(&image)?;
+        return Ok((image, signature));
     }
     notarize(sh, &image)?;
     sh.run(Command::new("xcrun").args(["stapler", "staple"]).arg(&image))?;
@@ -463,9 +472,10 @@ struct Published<'a> {
     releases: &'a str,
     homepage: &'a str,
     notes: &'a [(String, String)],
+    deltas: &'a [delta::Delta],
 }
 
-/// Writes the image, the English notes, the feed and the Cask into `out`, a dry run's emptied first, and checks the
+/// Writes the image, the deltas, the English notes, the feed and the Cask into `out`, a dry run's emptied first, and checks the
 /// feed is well-formed XML and the Cask valid Ruby.
 fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -> Result<(), String> {
     if dry_run && out.exists() {
@@ -476,6 +486,7 @@ fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -
     // Copied rather than renamed: target/ may be a link to another volume.
     files::copy(release.image, &image)?;
     files::remove_file(release.image)?;
+    let deltas = delta::place(out, release.version, release.releases, release.deltas)?;
     let english = release.notes.first().map_or("", |(_, text)| text.as_str());
     files::write(out.join(format!("{NAME}-{}.md", release.version)), english)?;
     let date = sh.stdout(
@@ -490,6 +501,7 @@ fn publish(sh: &mut dyn Shell, out: &Path, dry_run: bool, release: &Published) -
         signature: release.signature,
         date: date.trim(),
         notes: release.notes,
+        deltas: &deltas,
     })?;
     let feed_file = out.join(updates::FEED);
     files::write(&feed_file, feed)?;
@@ -538,7 +550,8 @@ fn disk_image(sh: &mut dyn Shell, app: &Path, layout: bool) -> Result<PathBuf, S
     }
     sh.run(
         Command::new("hdiutil")
-            .args(["convert", "-format", "UDZO", "-imagekey", "zlib-level=9", "-o"])
+            // LZMA, which macOS opens from 10.15 on, about a quarter smaller than zlib's best.
+            .args(["convert", "-format", "ULMO", "-o"])
             .arg(&image)
             .arg(&writable)
             .stdout(Stdio::null()),
