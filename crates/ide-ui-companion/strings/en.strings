@@ -55,3 +55,4 @@
 "{} abgelehnt" = "{} denied";
 "{} erlaubt" = "{} allowed";
 "Überarbeiten lassen" = "Ask for Changes";
+"Weitere Anfragen warten auf dich: {}" = "More requests are waiting for you: {}";

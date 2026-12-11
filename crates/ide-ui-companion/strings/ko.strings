@@ -55,3 +55,4 @@
 "{} abgelehnt" = "{} 거부됨";
 "{} erlaubt" = "{} 허용됨";
 "Überarbeiten lassen" = "수정 요청";
+"Weitere Anfragen warten auf dich: {}" = "대기 중인 요청이 더 있습니다: {}";
