@@ -9,6 +9,9 @@ use crate::{Client, Error, Forge, Item, Job, Run, Source, Workflow};
 /// The first wait before reading a running run again; it doubles up to `MAX_WAIT`.
 pub const FIRST_WAIT: Duration = Duration::from_secs(5);
 const MAX_WAIT: Duration = Duration::from_secs(60);
+/// How many reads look for the run of a commit just pushed before giving up: with the doubling wait some three minutes,
+/// as a service may take a while to start the run and a push without CI never gets one.
+const PUSHED_READS: u32 = 7;
 /// The longest wait for a spent rate limit before trying again.
 const MAX_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
 
@@ -118,6 +121,8 @@ pub struct State<L> {
     planned: u64,
     wait: Duration,
     head_check: bool,
+    /// Reads left to look for the run of a HEAD just pushed, which the service starts only after a while.
+    pushed_reads: u32,
     /// The rows below each row and the stages' names and states, as `runs`, `items` and `tab` have them now.
     tree: Tree,
     /// Counts the changes of what the list shows.
@@ -148,6 +153,8 @@ pub struct Head {
     pub sha: String,
     /// The branch checked out, if any.
     pub branch: Option<String>,
+    /// The commit its upstream branch points at, which a push moves without moving HEAD.
+    pub upstream: Option<String>,
 }
 
 /// What a read found.
@@ -253,6 +260,7 @@ impl<L> Default for State<L> {
             planned: 0,
             wait: FIRST_WAIT,
             head_check: false,
+            pushed_reads: 0,
             tree: Tree::default(),
             revision: 0,
         }
@@ -388,13 +396,20 @@ impl<L> State<L> {
         }
     }
 
-    /// How long until the runs are read again: never while none runs, else a wait that doubles each time.
+    /// How long until the runs are read again: never while none runs and no run of a HEAD just pushed is awaited, else
+    /// a wait that doubles each time.
     fn next_wait(&mut self) -> Option<Duration> {
         let active = self
             .runs
             .iter()
             .any(|r| r.run.state.is_active() || r.jobs.iter().any(|j| j.state.is_active()));
-        if !active {
+        let awaited = self.pushed_reads > 0 && !self.runs.iter().any(|r| r.run.sha == self.head.sha);
+        if active || !awaited {
+            self.pushed_reads = 0;
+        } else {
+            self.pushed_reads -= 1;
+        }
+        if !active && !awaited {
             self.wait = FIRST_WAIT;
             return None;
         }
@@ -427,6 +442,12 @@ impl<L> State<L> {
     /// Notes what HEAD is now, if it could be read; whether the runs need reading again.
     pub fn head_read(&mut self, head: Option<Head>) -> bool {
         self.head_check = false;
+        if let Some(h) = &head
+            && h.upstream != self.head.upstream
+            && h.upstream.as_ref() == Some(&h.sha)
+        {
+            self.pushed_reads = PUSHED_READS;
+        }
         head.is_some_and(|h| h != self.head) || self.phase != Phase::Ready
     }
 
@@ -564,8 +585,33 @@ mod tests {
         let moved = Head {
             sha: "abc".into(),
             branch: None,
+            upstream: None,
         };
         assert!(state.head_read(Some(moved)));
+    }
+
+    #[test]
+    fn a_push_is_followed_until_its_run_shows_or_the_reads_run_out() {
+        let mut state = State::<()> {
+            phase: Phase::Ready,
+            ..State::default()
+        };
+        let pushed = Head {
+            sha: "b".into(),
+            branch: Some("main".into()),
+            upstream: Some("b".into()),
+        };
+        assert!(state.head_read(Some(pushed.clone())));
+        state.head = pushed;
+        let waits: Vec<Option<Duration>> = (0..=PUSHED_READS).map(|_| state.next_wait()).collect();
+        assert_eq!(waits[0], Some(FIRST_WAIT));
+        assert!(waits[..PUSHED_READS as usize].iter().all(Option::is_some));
+        assert_eq!(waits[PUSHED_READS as usize], None, "a push without CI is let go");
+        assert!(
+            !state.head_read(Some(state.head.clone())),
+            "nothing moved, nothing awaited"
+        );
+        assert_eq!(state.next_wait(), None);
     }
 
     #[test]

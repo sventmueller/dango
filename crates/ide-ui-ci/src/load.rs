@@ -32,11 +32,17 @@ pub(crate) fn head_at(root: &Path, place: &ide_git::Where) -> Result<(ide_git::R
         return Err(Box::new(Loaded::NoCommit));
     };
     let branch = repo.current_branch().ok().flatten();
+    let upstream = repo
+        .resolve("@{upstream}")
+        .ok()
+        .flatten()
+        .map(|commit| commit.to_string());
     Ok((
         repo,
         Head {
             sha: sha.to_string(),
             branch,
+            upstream,
         },
     ))
 }
