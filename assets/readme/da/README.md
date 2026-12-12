@@ -138,7 +138,7 @@ Før hver prompt gemmer Dango et checkpoint som et commit under `refs/ide-checkp
 
 ### Konti
 
-**Indstillinger › Agenter › Brug flere konti** tilføjer en kontomenu til værktøjslinjen. Den skifter mellem dit eget `claude`- eller `codex`-login, yderligere abonnementer, hver logget ind med `claude auth login` eller `codex login` i sin egen konfigurationsmappe, og API-nøgler, som bliver i nøgleringen. Menuen viser hvert abonnements femtimers- og ugegrænser, symbolet i værktøjslinjen viser den aktive kontos som en måler, og nye sessioner og arbejdsordrer bruger den konto, du har valgt.
+**Indstillinger › Agenter › Brug flere konti** tilføjer en kontomenu til værktøjslinjen. Den skifter mellem dit eget `claude`- eller `codex`-login, yderligere abonnementer, hver logget ind med `claude auth login` eller `codex login` i sin egen konfigurationsmappe, og API-nøgler, som bliver i nøgleringen. Menuen viser hvert abonnements femtimers- og ugegrænser, og nye sessioner og arbejdsordrer bruger den konto, du har valgt.
 
 ## Software Factory
 

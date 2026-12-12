@@ -138,7 +138,7 @@ Pred každým promptom si Dango uloží kontrolný bod, ako commit pod `refs/ide
 
 ### Účty
 
-**Nastavenia › Agenti › Používať viac účtov** pridá na panel s nástrojmi ponuku účtov. Prepína medzi vaším vlastným prihlásením `claude` alebo `codex`, ďalšími predplatnými, z ktorých každé je prihlásené cez `claude auth login` alebo `codex login` vo vlastnom konfiguračnom priečinku, a kľúčmi API, ktoré zostávajú v kľúčenke. Ponuka zobrazuje päťhodinové a týždenné limity každého predplatného, symbol na paneli s nástrojmi zobrazuje limity aktívneho ako ukazovateľ a nové relácie a zákazky používajú účet, ktorý ste si vybrali.
+**Nastavenia › Agenti › Používať viac účtov** pridá na panel s nástrojmi ponuku účtov. Prepína medzi vaším vlastným prihlásením `claude` alebo `codex`, ďalšími predplatnými, z ktorých každé je prihlásené cez `claude auth login` alebo `codex login` vo vlastnom konfiguračnom priečinku, a kľúčmi API, ktoré zostávajú v kľúčenke. Ponuka zobrazuje päťhodinové a týždenné limity každého predplatného a nové relácie a zákazky používajú účet, ktorý ste si vybrali.
 
 ## Software Factory
 

@@ -138,7 +138,7 @@ Trước mỗi prompt, Dango lưu một điểm kiểm tra, dưới dạng commi
 
 ### Tài khoản
 
-**Cài đặt › Tác nhân › Dùng nhiều tài khoản** thêm một menu tài khoản vào thanh công cụ. Menu này chuyển giữa lần đăng nhập `claude` hoặc `codex` của chính bạn, các gói đăng ký khác, mỗi gói được đăng nhập bằng `claude auth login` hoặc `codex login` trong một thư mục cấu hình riêng, và các khóa API, được giữ trong Chuỗi khóa. Menu hiển thị giới hạn năm giờ và giới hạn hằng tuần của từng gói đăng ký, biểu tượng trên thanh công cụ hiển thị giới hạn của gói đang dùng dưới dạng đồng hồ đo, và các phiên cũng như phiếu công việc mới dùng tài khoản bạn đã chọn.
+**Cài đặt › Tác nhân › Dùng nhiều tài khoản** thêm một menu tài khoản vào thanh công cụ. Menu này chuyển giữa lần đăng nhập `claude` hoặc `codex` của chính bạn, các gói đăng ký khác, mỗi gói được đăng nhập bằng `claude auth login` hoặc `codex login` trong một thư mục cấu hình riêng, và các khóa API, được giữ trong Chuỗi khóa. Menu hiển thị giới hạn năm giờ và giới hạn hằng tuần của từng gói đăng ký, và các phiên cũng như phiếu công việc mới dùng tài khoản bạn đã chọn.
 
 ## Software Factory
 

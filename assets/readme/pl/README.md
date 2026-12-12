@@ -138,7 +138,7 @@ Przed każdym promptem Dango zachowuje punkt kontrolny jako commit w `refs/ide-c
 
 ### Konta
 
-**Ustawienia › Agenty › Używaj wielu kont** dodaje do paska narzędzi menu kont. Przełącza ono między Twoim własnym zalogowaniem `claude` lub `codex`, kolejnymi subskrypcjami, każdą zalogowaną poleceniem `claude auth login` lub `codex login` we własnym folderze konfiguracji, oraz kluczami API, które pozostają w pęku kluczy. Menu pokazuje pięciogodzinne i tygodniowe limity każdej subskrypcji, symbol na pasku narzędzi pokazuje limity aktywnej jako wskaźnik, a nowe sesje i zlecenia używają wybranego konta.
+**Ustawienia › Agenty › Używaj wielu kont** dodaje do paska narzędzi menu kont. Przełącza ono między Twoim własnym zalogowaniem `claude` lub `codex`, kolejnymi subskrypcjami, każdą zalogowaną poleceniem `claude auth login` lub `codex login` we własnym folderze konfiguracji, oraz kluczami API, które pozostają w pęku kluczy. Menu pokazuje pięciogodzinne i tygodniowe limity każdej subskrypcji, a nowe sesje i zlecenia używają wybranego konta.
 
 ## Software Factory
 

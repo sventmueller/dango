@@ -138,7 +138,7 @@ A Dango minden prompt előtt visszaállítási pontot ment, commitként a `refs/
 
 ### Fiókok
 
-A **Beállítások › Ügynökök › Több fiók használata** fiókmenüt ad az eszközsorhoz. Ez vált a saját `claude`- vagy `codex`-bejelentkezése, a további előfizetések – mindegyik a `claude auth login` vagy a `codex login` paranccsal bejelentkezve egy saját konfigurációs mappában – és az API-kulcsok között, amelyek a kulcskarikában maradnak. A menü mutatja minden előfizetés ötórás és heti korlátját, az eszközsor szimbóluma mérőként mutatja az aktívét, az új munkamenetek és munkarendelések pedig a választott fiókot használják.
+A **Beállítások › Ügynökök › Több fiók használata** fiókmenüt ad az eszközsorhoz. Ez vált a saját `claude`- vagy `codex`-bejelentkezése, a további előfizetések – mindegyik a `claude auth login` vagy a `codex login` paranccsal bejelentkezve egy saját konfigurációs mappában – és az API-kulcsok között, amelyek a kulcskarikában maradnak. A menü mutatja minden előfizetés ötórás és heti korlátját, az új munkamenetek és munkarendelések pedig a választott fiókot használják.
 
 ## Software Factory
 

@@ -138,7 +138,7 @@ Dango her istemden önce bir kontrol noktası tutar: projenin deposunda `refs/id
 
 ### Hesaplar
 
-**Ayarlar › Ajanlar › Birden Fazla Hesap Kullan** araç çubuğuna bir hesap menüsü ekler. Bu menü kendi `claude` ya da `codex` oturumunuz, her biri kendine ait bir yapılandırma klasöründe `claude auth login` ya da `codex login` ile oturum açılmış ek abonelikler ve Anahtar Zinciri’nde kalan API anahtarları arasında geçiş yapar. Menü her aboneliğin beş saatlik ve haftalık sınırlarını gösterir, araç çubuğu simgesi etkin olanınkini bir gösterge olarak gösterir, yeni oturumlar ve iş emirleri de seçtiğiniz hesabı kullanır.
+**Ayarlar › Ajanlar › Birden Fazla Hesap Kullan** araç çubuğuna bir hesap menüsü ekler. Bu menü kendi `claude` ya da `codex` oturumunuz, her biri kendine ait bir yapılandırma klasöründe `claude auth login` ya da `codex login` ile oturum açılmış ek abonelikler ve Anahtar Zinciri’nde kalan API anahtarları arasında geçiş yapar. Menü her aboneliğin beş saatlik ve haftalık sınırlarını gösterir, yeni oturumlar ve iş emirleri de seçtiğiniz hesabı kullanır.
 
 ## Software Factory
 

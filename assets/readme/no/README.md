@@ -138,7 +138,7 @@ Før hver ledetekst lagrer Dango et sjekkpunkt, som en commit under `refs/ide-ch
 
 ### Kontoer
 
-**Innstillinger › Agenter › Bruk flere kontoer** legger til en kontomeny i verktøylinjen. Den bytter mellom din egen pålogging i `claude` eller `codex`, flere abonnementer, hvert pålogget med `claude auth login` eller `codex login` i en egen konfigurasjonsmappe, og API-nøkler, som blir i nøkkelringen. Menyen viser femtimers- og ukesgrensene for hvert abonnement, symbolet i verktøylinjen viser grensene for det aktive som en måler, og nye økter og arbeidsordrer bruker kontoen du har valgt.
+**Innstillinger › Agenter › Bruk flere kontoer** legger til en kontomeny i verktøylinjen. Den bytter mellom din egen pålogging i `claude` eller `codex`, flere abonnementer, hvert pålogget med `claude auth login` eller `codex login` i en egen konfigurasjonsmappe, og API-nøkler, som blir i nøkkelringen. Menyen viser femtimers- og ukesgrensene for hvert abonnement, og nye økter og arbeidsordrer bruker kontoen du har valgt.
 
 ## Software Factory
 

@@ -1,5 +1,5 @@
-//! The toolbar's agent accounts (E238), shown once the agents settings turn them on: a gauge of the five-hour window
-//! of the accounts new sessions run with, and a menu that lists every account per agent with its usage, switches
+//! The toolbar's agent accounts (E238), shown once the agents settings turn them on: a person whose tooltip names
+//! the accounts new sessions run with, and a menu that lists every account per agent with its usage, switches
 //! between them and adds, renames and removes them.
 
 use std::path::Path;
@@ -318,18 +318,11 @@ pub(crate) fn toolbar_item(target: &AccountMenu, mtm: MainThreadMarker) -> Retai
     item
 }
 
-/// Gives `item` the gauge of the fullest five-hour window among the active accounts, and a tooltip naming each.
+/// Gives `item` the person symbol and a tooltip naming each agent's active account with its usage.
 fn show(cx: &AppContext, item: &NSToolbarItem) {
-    let mut five: Option<f64> = None;
     let mut lines = Vec::new();
     for harness in shown(cx) {
         let account = agent_accounts::active(harness);
-        if account.kind == Kind::Login
-            && let Some((_, windows)) = ide_ui_agent::account_usage(cx.agent(), &account.usage_key())
-            && let Some(used) = windows.iter().find(|w| w.name == "five_hour").map(|w| w.used)
-        {
-            five = Some(five.map_or(used, |known| known.max(used)));
-        }
         lines.push(format!(
             "{}: {} – {}",
             agent_accounts::agent_name(harness),
@@ -338,21 +331,8 @@ fn show(cx: &AppContext, item: &NSToolbarItem) {
         ));
     }
     let tip = lines.join("\n");
-    item.setImage(crate::util::symbol(gauge(five), &tip).as_deref());
+    item.setImage(crate::util::symbol("person.crop.circle", &tip).as_deref());
     item.setToolTip(Some(&ns(&tip)));
-}
-
-/// The symbol of a five-hour window used to `share` from 0 to 1, the nearest of the gauge's steps; a person without
-/// a known share.
-fn gauge(share: Option<f64>) -> &'static str {
-    match share {
-        None => "person.crop.circle",
-        Some(used) if used < 0.17 => "gauge.with.dots.needle.0percent",
-        Some(used) if used < 0.42 => "gauge.with.dots.needle.33percent",
-        Some(used) if used < 0.59 => "gauge.with.dots.needle.50percent",
-        Some(used) if used < 0.84 => "gauge.with.dots.needle.67percent",
-        Some(_) => "gauge.with.dots.needle.100percent",
-    }
 }
 
 /// Redraws the account item in the toolbar of every window, after a switch or a new usage report.
@@ -535,17 +515,6 @@ mod tests {
             kind,
             harness,
         }
-    }
-
-    #[test]
-    fn the_gauge_takes_the_nearest_step_and_a_person_without_a_share() {
-        assert_eq!(gauge(None), "person.crop.circle");
-        assert_eq!(gauge(Some(0.0)), "gauge.with.dots.needle.0percent");
-        assert_eq!(gauge(Some(0.3)), "gauge.with.dots.needle.33percent");
-        assert_eq!(gauge(Some(0.5)), "gauge.with.dots.needle.50percent");
-        assert_eq!(gauge(Some(0.7)), "gauge.with.dots.needle.67percent");
-        assert_eq!(gauge(Some(0.95)), "gauge.with.dots.needle.100percent");
-        assert_eq!(gauge(Some(1.2)), "gauge.with.dots.needle.100percent");
     }
 
     #[test]

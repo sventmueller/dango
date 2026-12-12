@@ -138,7 +138,7 @@ Vóór elke prompt bewaart Dango een checkpoint, als commit onder `refs/ide-chec
 
 ### Accounts
 
-**Instellingen › Agents › Meerdere accounts gebruiken** voegt een accountmenu toe aan de knoppenbalk. Het wisselt tussen je eigen aanmelding bij `claude` of `codex`, extra abonnementen, elk aangemeld met `claude auth login` of `codex login` in een eigen configuratiemap, en API-sleutels, die in de sleutelhanger blijven. Het menu toont de limieten per vijf uur en per week van elk abonnement, het symbool in de knoppenbalk toont die van het actieve als meter, en nieuwe sessies en werkorders gebruiken de account die je hebt gekozen.
+**Instellingen › Agents › Meerdere accounts gebruiken** voegt een accountmenu toe aan de knoppenbalk. Het wisselt tussen je eigen aanmelding bij `claude` of `codex`, extra abonnementen, elk aangemeld met `claude auth login` of `codex login` in een eigen configuratiemap, en API-sleutels, die in de sleutelhanger blijven. Het menu toont de limieten per vijf uur en per week van elk abonnement, en nieuwe sessies en werkorders gebruiken de account die je hebt gekozen.
 
 ## Software Factory
 

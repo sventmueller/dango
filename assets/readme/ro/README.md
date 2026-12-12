@@ -138,7 +138,7 @@ Conversațiile noi încep în modul „Manual”: agentul întreabă înainte s�
 
 ### Conturi
 
-**Configurări › Agenți › Folosiți mai multe conturi** adaugă un meniu de conturi în bara de instrumente. Acesta comută între propria dvs. autentificare `claude` sau `codex`, abonamente suplimentare, fiecare autentificat cu `claude auth login` sau `codex login` într-un dosar de configurare propriu, și chei API, care rămân în portchei. Meniul arată limitele de cinci ore și săptămânale ale fiecărui abonament, simbolul din bara de instrumente le arată pe cele ale contului activ sub formă de indicator, iar sesiunile și ordinele de lucru noi folosesc contul pe care l-ați ales.
+**Configurări › Agenți › Folosiți mai multe conturi** adaugă un meniu de conturi în bara de instrumente. Acesta comută între propria dvs. autentificare `claude` sau `codex`, abonamente suplimentare, fiecare autentificat cu `claude auth login` sau `codex login` într-un dosar de configurare propriu, și chei API, care rămân în portchei. Meniul arată limitele de cinci ore și săptămânale ale fiecărui abonament, iar sesiunile și ordinele de lucru noi folosesc contul pe care l-ați ales.
 
 ## Software Factory
 
