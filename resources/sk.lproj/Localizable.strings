@@ -3178,6 +3178,7 @@
 "Server direkt" = "Priame servery";
 "Server koppeln" = "Spárovať server";
 "Server koppeln …" = "Spárovať server…";
+"Server verwalten …" = "Spravovať servery…";
 "Server neu starten, während Agenten noch arbeiten?" = "Reštartovať server, kým agenti ešte pracujú?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Pripojené cez {}, verzia {}: relácie: {}, pracovné priestory: {}.";
 "Zugang über das Netzwerk" = "Prístup cez sieť";

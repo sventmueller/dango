@@ -3178,6 +3178,7 @@
 "Server direkt" = "Direkte servere";
 "Server koppeln" = "Par server";
 "Server koppeln …" = "Par server…";
+"Server verwalten …" = "Administrer servere…";
 "Server neu starten, während Agenten noch arbeiten?" = "Genstart serveren, mens agenter stadig arbejder?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Forbundet via {}, version {}: {} sessioner i {} arbejdsområder.";
 "Zugang über das Netzwerk" = "Adgang via netværket";

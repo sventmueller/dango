@@ -1,9 +1,10 @@
-//! The form for the user's OpenAI key: entered once, kept in the keychain, deleted on request.
+//! The app's settings: the user's OpenAI key, entered once, kept in the keychain and deleted on request, and the
+//! entry to the servers the iPhone reaches directly.
 
 /// Where OpenAI lets a signed-in user create an API key.
 const KEYS_PAGE: &str = "https://platform.openai.com/api-keys";
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject};
@@ -11,9 +12,9 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_foundation::{NSDictionary, NSObjectProtocol, NSString, NSURL};
 use objc2_ui_kit::{
     UIApplication, UIBarButtonItem, UIBarButtonItemStyle, UIBarButtonSystemItem, UIButton, UIButtonConfiguration,
-    UIColor, UIControlEvents, UIFont, UIFontTextStyleBody, UIFontTextStyleFootnote, UILabel, UILayoutConstraintAxis,
-    UINavigationController, UIResponder, UIStackView, UITextBorderStyle, UITextField, UITextFieldViewMode,
-    UITextInputTraits, UIView, UIViewController,
+    UIColor, UIControlEvents, UIFont, UIFontTextStyleBody, UIFontTextStyleFootnote, UIFontTextStyleHeadline, UIImage,
+    UILabel, UILayoutConstraintAxis, UINavigationController, UIResponder, UIScrollView, UIStackView, UITextBorderStyle,
+    UITextField, UITextFieldViewMode, UITextInputTraits, UIView, UIViewController,
 };
 use splat_i18n::{t, tf};
 
@@ -26,6 +27,7 @@ pub(crate) struct Ivars {
     field: OnceCell<Retained<UITextField>>,
     delete: OnceCell<Retained<UIButton>>,
     note: OnceCell<Retained<UILabel>>,
+    servers: Cell<bool>,
 }
 
 define_class!(
@@ -61,6 +63,11 @@ define_class!(
             guarded((), || open_keys_page(self.mtm()));
         }
 
+        #[unsafe(method(openServers:))]
+        fn open_servers(&self, _sender: Option<&AnyObject>) {
+            guarded((), || crate::direct::screen::open(self));
+        }
+
         #[unsafe(method(cancel:))]
         fn cancel(&self, _sender: Option<&AnyObject>) {
             guarded((), || self.close());
@@ -68,19 +75,31 @@ define_class!(
     }
 );
 
-/// The form for the OpenAI key, to push onto a navigation controller or to present in one.
+/// The settings with the OpenAI key and the direct servers, to push onto a navigation controller.
 pub(crate) fn settings_controller(mtm: MainThreadMarker) -> Retained<UIViewController> {
-    let this = KeyController::alloc(mtm).set_ivars(Ivars::default());
+    controller(mtm, true)
+}
+
+/// The settings, or with `servers` false only the OpenAI key, which voice mode asks for.
+fn controller(mtm: MainThreadMarker, servers: bool) -> Retained<UIViewController> {
+    let this = KeyController::alloc(mtm).set_ivars(Ivars {
+        servers: Cell::new(servers),
+        ..Ivars::default()
+    });
     // SAFETY: `init` is UIViewController's designated initializer for code without a nib, and the ivars are set.
     let controller: Retained<KeyController> = unsafe { msg_send![super(this), init] };
-    controller.setTitle(Some(&ns(t("OpenAI-Schlüssel"))));
+    controller.setTitle(Some(&ns(if servers {
+        t("Einstellungen")
+    } else {
+        t("OpenAI-Schlüssel")
+    })));
     Retained::into_super(controller)
 }
 
 /// Presents the form in its own navigation controller over what `from`'s window shows.
 pub(crate) fn present(from: &UIView) {
     let mtm = from.mtm();
-    let controller = settings_controller(mtm);
+    let controller = controller(mtm, false);
     // SAFETY: the target is the controller the bar belongs to, which outlives its bar.
     let cancel = unsafe {
         UIBarButtonItem::initWithBarButtonSystemItem_target_action(
@@ -115,6 +134,15 @@ fn body(mtm: MainThreadMarker, text: &str) -> Retained<UILabel> {
     label
 }
 
+fn headline(mtm: MainThreadMarker, text: &str) -> Retained<UILabel> {
+    let label = UILabel::new(mtm);
+    label.setText(Some(&ns(text)));
+    label.setNumberOfLines(0);
+    // SAFETY: the text style is an immutable constant of UIKit; the font is set on the main thread.
+    unsafe { label.setFont(Some(&UIFont::preferredFontForTextStyle(UIFontTextStyleHeadline))) };
+    label
+}
+
 fn footnote(mtm: MainThreadMarker, text: &str) -> Retained<UILabel> {
     let label = UILabel::new(mtm);
     label.setText(Some(&ns(text)));
@@ -125,6 +153,39 @@ fn footnote(mtm: MainThreadMarker, text: &str) -> Retained<UILabel> {
         label.setTextColor(Some(&UIColor::secondaryLabelColor()));
     }
     label
+}
+
+/// Puts `stack` into a scroll view filling `view`, so large text still reaches every control.
+fn place(view: &UIView, stack: &UIStackView) {
+    let scroll = UIScrollView::new(view.mtm());
+    scroll.setTranslatesAutoresizingMaskIntoConstraints(false);
+    scroll.setAlwaysBounceVertical(true);
+    stack.setTranslatesAutoresizingMaskIntoConstraints(false);
+    scroll.addSubview(stack);
+    view.addSubview(&scroll);
+    let guide = view.safeAreaLayoutGuide();
+    let content = scroll.contentLayoutGuide();
+    let frame = scroll.frameLayoutGuide();
+    for constraint in [
+        scroll.topAnchor().constraintEqualToAnchor(&guide.topAnchor()),
+        scroll.bottomAnchor().constraintEqualToAnchor(&view.bottomAnchor()),
+        scroll.leadingAnchor().constraintEqualToAnchor(&guide.leadingAnchor()),
+        scroll.trailingAnchor().constraintEqualToAnchor(&guide.trailingAnchor()),
+        stack
+            .topAnchor()
+            .constraintEqualToAnchor_constant(&content.topAnchor(), 24.0),
+        stack
+            .bottomAnchor()
+            .constraintEqualToAnchor_constant(&content.bottomAnchor(), -24.0),
+        stack
+            .leadingAnchor()
+            .constraintEqualToAnchor_constant(&frame.leadingAnchor(), 20.0),
+        stack
+            .trailingAnchor()
+            .constraintEqualToAnchor_constant(&frame.trailingAnchor(), -20.0),
+    ] {
+        constraint.setActive(true);
+    }
 }
 
 impl KeyController {
@@ -188,7 +249,12 @@ impl KeyController {
         unsafe { delete.setTintColor(Some(&UIColor::systemRedColor())) };
         // SAFETY: the controller is the target and outlives its view.
         unsafe { delete.addTarget_action_forControlEvents(Some(self), sel!(remove:), UIControlEvents::TouchUpInside) };
-        let views: [&UIView; 8] = [&purpose, &steps, &link, &field, &note, &about, &spent, &delete];
+        let servers = self.ivars().servers.get();
+        let heading = headline(mtm, t("OpenAI-Schlüssel"));
+        heading.setHidden(!servers);
+        let views: [&UIView; 9] = [
+            &heading, &purpose, &steps, &link, &field, &note, &about, &spent, &delete,
+        ];
         let stack = UIStackView::initWithArrangedSubviews(
             UIStackView::alloc(mtm),
             &objc2_foundation::NSArray::from_slice(&views),
@@ -197,23 +263,16 @@ impl KeyController {
         stack.setSpacing(12.0);
         stack.setCustomSpacing_afterView(24.0, &link);
         stack.setCustomSpacing_afterView(8.0, &purpose);
-        stack.setTranslatesAutoresizingMaskIntoConstraints(false);
-        view.addSubview(&stack);
-        let guide = view.safeAreaLayoutGuide();
-        for constraint in [
-            stack
-                .topAnchor()
-                .constraintEqualToAnchor_constant(&guide.topAnchor(), 24.0),
-            stack
-                .leadingAnchor()
-                .constraintEqualToAnchor_constant(&guide.leadingAnchor(), 20.0),
-            stack
-                .trailingAnchor()
-                .constraintEqualToAnchor_constant(&guide.trailingAnchor(), -20.0),
-            field.heightAnchor().constraintGreaterThanOrEqualToConstant(44.0),
-        ] {
-            constraint.setActive(true);
+        stack.setCustomSpacing_afterView(8.0, &heading);
+        if servers {
+            stack.setCustomSpacing_afterView(32.0, &delete);
+            stack.addArrangedSubview(&self.servers_section());
         }
+        place(&view, &stack);
+        field
+            .heightAnchor()
+            .constraintGreaterThanOrEqualToConstant(44.0)
+            .setActive(true);
         // SAFETY: the controller is the target and outlives its navigation bar.
         let save = unsafe {
             UIBarButtonItem::initWithBarButtonSystemItem_target_action(
@@ -229,6 +288,34 @@ impl KeyController {
         let _ = self.ivars().delete.set(delete);
         let _ = self.ivars().note.set(note);
         self.refresh();
+    }
+
+    /// The heading, what direct servers are for, and the button to the sheet that pairs and forgets them.
+    fn servers_section(&self) -> Retained<UIStackView> {
+        let mtm = self.mtm();
+        let heading = headline(mtm, t("Server direkt"));
+        let about = footnote(
+            mtm,
+            t("Über Tailscale oder einen Tunnel erreicht das iPhone einen Server ohne den Umweg über iCloud."),
+        );
+        let configuration = UIButtonConfiguration::tintedButtonConfiguration(mtm);
+        configuration.setImage(UIImage::systemImageNamed(&ns("network")).as_deref());
+        configuration.setImagePadding(6.0);
+        let open = UIButton::buttonWithConfiguration_primaryAction(&configuration, None);
+        open.setTitle_forState(Some(&ns(t("Server verwalten …"))), objc2_ui_kit::UIControlState::Normal);
+        // SAFETY: the controller is the target and outlives its view.
+        unsafe {
+            open.addTarget_action_forControlEvents(Some(self), sel!(openServers:), UIControlEvents::TouchUpInside);
+        }
+        let views: [&UIView; 3] = [&heading, &about, &open];
+        let stack = UIStackView::initWithArrangedSubviews(
+            UIStackView::alloc(mtm),
+            &objc2_foundation::NSArray::from_slice(&views),
+        );
+        stack.setAxis(UILayoutConstraintAxis::Vertical);
+        stack.setSpacing(8.0);
+        stack.setCustomSpacing_afterView(12.0, &about);
+        stack
     }
 
     /// Shows whether a key is stored, never the key itself.

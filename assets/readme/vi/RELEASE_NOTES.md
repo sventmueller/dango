@@ -7,10 +7,15 @@
 ## Không gian làm việc từ xa
 - Trên một máy chủ đã cài máy chủ của Dango, terminal và tác nhân chạy ngay trên máy chủ đó: chúng tiếp tục khi kết nối bị ngắt và vẫn còn đó khi bạn kết nối lại. Dango kết nối trực tiếp qua mạng khi có thể, nếu không thì qua ssh.
 - Một máy chủ Linux hiển thị trên iPhone qua iCloud ngay cả khi Mac của bạn đang tắt; Mac tự ghép đôi với nó vào lần kết nối tiếp theo.
+- Trên một máy chủ Linux chưa có máy chủ Dango, Dango đề nghị cài đặt nó chỉ với một cú nhấp: Dango mang theo máy chủ cho x86_64 và arm64, khởi động nó bằng systemd khi đăng nhập và giữ nó ở phiên bản của Dango. “Máy chủ Dango…” trong menu của không gian làm việc sẽ cài đặt hoặc gỡ bỏ nó.
 
 ## iPhone
 - Tác nhân và terminal vẫn hiển thị và có thể trả lời khi Dango đã đóng trên Mac, và “Luồng AI mới” bắt đầu phiên trên máy chủ.
+- Các máy chủ kết nối trực tiếp giờ được thiết lập trong cài đặt của ứng dụng thay vì qua một nút riêng trong danh sách.
 
 ## Mac
 - Cửa sổ cài đặt lớn lên và thu nhỏ theo cỡ chữ của giao diện, và hàng của nó giờ có tên “Giao diện”.
 - Các bản cập nhật chỉ tải về những gì đã thay đổi kể từ một trong ba phiên bản gần nhất, và ảnh đĩa nhỏ hơn.
+- Chuyển không gian làm việc ở chế độ toàn màn hình không còn khiến cửa sổ bị đứng sau một hình ảnh tĩnh.
+- Mục tài khoản trên thanh công cụ hiển thị hình người thay vì đồng hồ đo năm giờ.
+- Thư mục nhật ký lưu giữ mọi báo cáo chẩn đoán trong app.log.

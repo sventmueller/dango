@@ -252,9 +252,8 @@ impl WorkspacesController {
                 Some(sel!(openSettings:)),
             )
         };
-        settings.setAccessibilityLabel(Some(&ns(t("OpenAI-Schlüssel"))), mtm);
+        settings.setAccessibilityLabel(Some(&ns(t("Einstellungen"))), mtm);
         this.navigationItem().setLeftBarButtonItem(Some(&settings));
-        crate::direct::screen::add_button(&this);
         if !demo {
             let control = UIRefreshControl::new(mtm);
             // SAFETY: the controller answers `refresh:` and outlives its own table's control.

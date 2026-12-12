@@ -7,10 +7,15 @@
 ## Vzdálené pracovní prostory
 - Na hostiteli s nainstalovaným serverem Danga běží terminály a agenti přímo na hostiteli: pokračují, když se spojení přeruší, a jsou zase k dispozici, když se znovu připojíš. Dango se připojuje přímo přes síť, když to jde, a jinak přes ssh.
 - Server s Linuxem se zobrazí na iPhonu přes iCloud, i když je tvůj Mac vypnutý; Mac ho sám spáruje, až se příště připojí.
+- Na hostiteli s Linuxem bez serveru nabídne Dango jeho instalaci jedním kliknutím: přinese server pro x86_64 i arm64, spouští ho přes systemd po přihlášení a udržuje ho na verzi Danga. „Server Dango…“ v nabídce pracovního prostoru ho nainstaluje nebo odebere.
 
 ## iPhone
 - Agenti a terminály zůstávají viditelné a lze na ně odpovídat, i když je Dango na Macu zavřené, a „Nové vlákno AI“ spustí relaci na serveru.
+- Přímo dostupné servery teď nastavíš v nastavení aplikace místo samostatným tlačítkem v seznamu.
 
 ## Mac
 - Okno nastavení se zvětšuje a zmenšuje s velikostí textu rozhraní a jeho řádek se nyní jmenuje „Rozhraní“.
 - Aktualizace stahují jen to, co se změnilo od jedné z posledních tří verzí, a obraz disku je menší.
+- Přepínání pracovních prostorů v režimu celé obrazovky už nenechá okno zamrzlé za statickým obrázkem.
+- Položka účtů na panelu nástrojů ukazuje postavu místo pětihodinového ukazatele.
+- Složka logů uchovává každou diagnostickou zprávu v app.log.

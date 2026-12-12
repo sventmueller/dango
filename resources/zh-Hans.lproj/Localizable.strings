@@ -3178,6 +3178,7 @@
 "Server direkt" = "直连服务器";
 "Server koppeln" = "配对服务器";
 "Server koppeln …" = "配对服务器…";
+"Server verwalten …" = "管理服务器…";
 "Server neu starten, während Agenten noch arbeiten?" = "要在智能体仍在工作时重新启动服务器吗？";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "已通过 {} 连接，版本 {}：{} 个会话，位于 {} 个工作区中。";
 "Zugang über das Netzwerk" = "网络访问";

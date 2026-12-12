@@ -3178,6 +3178,7 @@
 "Server direkt" = "Servidores directos";
 "Server koppeln" = "Vincular servidor";
 "Server koppeln …" = "Vincular servidor…";
+"Server verwalten …" = "Gestionar servidores…";
 "Server neu starten, während Agenten noch arbeiten?" = "¿Reiniciar el servidor mientras aún hay agentes trabajando?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Conectado mediante {}, versión {}: {} sesiones en {} espacios de trabajo.";
 "Zugang über das Netzwerk" = "Acceso por red";

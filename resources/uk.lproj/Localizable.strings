@@ -3178,6 +3178,7 @@
 "Server direkt" = "Прямі сервери";
 "Server koppeln" = "Створити пару із сервером";
 "Server koppeln …" = "Створити пару із сервером…";
+"Server verwalten …" = "Керувати серверами…";
 "Server neu starten, während Agenten noch arbeiten?" = "Перезапустити сервер, поки агенти ще працюють?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Підключено через {}, версія {}: сеансів: {}, робочих просторів: {}.";
 "Zugang über das Netzwerk" = "Доступ через мережу";

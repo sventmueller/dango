@@ -7,10 +7,15 @@
 ## Ruang Kerja Jarak Jauh
 - Di host yang memasang server Dango, terminal dan agen berjalan di host itu sendiri: keduanya terus berjalan saat koneksi terputus dan ada lagi saat Anda terhubung kembali. Dango terhubung langsung melalui jaringan bila bisa, dan jika tidak, melalui ssh.
 - Server Linux muncul di iPhone melalui iCloud bahkan saat Mac Anda mati; Mac memasangkannya sendiri saat berikutnya terhubung.
+- Di host Linux tanpa server, Dango menawarkan untuk memasangnya dengan sekali klik: Dango membawa server untuk x86_64 dan arm64, menjalankannya dengan systemd saat masuk, dan menjaganya pada versi Dango. “Server Dango…” di menu ruang kerja memasang atau menghapusnya.
 
 ## iPhone
 - Agen dan terminal tetap terlihat dan dapat dijawab selama Dango ditutup di Mac, dan “Thread AI Baru” memulai sesi di server.
+- Server langsung kini diatur di pengaturan aplikasi, bukan lewat tombol tersendiri di daftar.
 
 ## Mac
 - Jendela pengaturan membesar dan mengecil mengikuti ukuran teks antarmuka, dan barisnya kini bernama “Antarmuka”.
 - Pembaruan hanya mengunduh apa yang berubah sejak salah satu dari tiga versi terakhir, dan image disk lebih kecil.
+- Berpindah ruang kerja dalam layar penuh tidak lagi membuat jendela membeku di balik gambar diam.
+- Item akun di bar alat menampilkan sosok orang, bukan pengukur lima jam.
+- Folder log menyimpan setiap laporan diagnostik di app.log.

@@ -3178,6 +3178,7 @@
 "Server direkt" = "直連伺服器";
 "Server koppeln" = "配對伺服器";
 "Server koppeln …" = "配對伺服器⋯";
+"Server verwalten …" = "管理伺服器…";
 "Server neu starten, während Agenten noch arbeiten?" = "要在代理程式仍在工作時重新啟動伺服器嗎？";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "已透過 {} 連線，版本 {}：{} 個工作階段，位於 {} 個工作區中。";
 "Zugang über das Netzwerk" = "網路存取";

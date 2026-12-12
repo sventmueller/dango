@@ -3178,6 +3178,7 @@
 "Server direkt" = "直接接続のサーバ";
 "Server koppeln" = "サーバをペアリング";
 "Server koppeln …" = "サーバをペアリング…";
+"Server verwalten …" = "サーバを管理…";
 "Server neu starten, während Agenten noch arbeiten?" = "エージェントが作業中ですが、サーバを再起動しますか?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "{}経由で接続、バージョン{}: {}件のセッション、{}個のワークスペース。";
 "Zugang über das Netzwerk" = "ネットワークアクセス";

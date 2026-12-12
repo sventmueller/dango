@@ -3178,6 +3178,7 @@
 "Server direkt" = "Suorat palvelimet";
 "Server koppeln" = "Muodosta pari palvelimeen";
 "Server koppeln …" = "Muodosta pari palvelimeen…";
+"Server verwalten …" = "Hallitse palvelimia…";
 "Server neu starten, während Agenten noch arbeiten?" = "Käynnistetäänkö palvelin uudelleen, vaikka agentit vielä työskentelevät?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Yhdistetty, reitti: {}, versio {}: {} istuntoa {} työtilassa.";
 "Zugang über das Netzwerk" = "Pääsy verkon kautta";

@@ -3178,6 +3178,7 @@
 "Server direkt" = "Direkta servrar";
 "Server koppeln" = "Parkoppla server";
 "Server koppeln …" = "Parkoppla server…";
+"Server verwalten …" = "Hantera servrar…";
 "Server neu starten, während Agenten noch arbeiten?" = "Vill du starta om servern medan agenter fortfarande arbetar?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Ansluten via {}, version {}: {} sessioner i {} arbetsytor.";
 "Zugang über das Netzwerk" = "Nätverksåtkomst";

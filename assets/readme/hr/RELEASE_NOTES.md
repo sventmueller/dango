@@ -7,10 +7,15 @@
 ## Udaljeni radni prostori
 - Na hostu s instaliranim Dangovim poslužiteljem terminali i agenti rade na samom hostu: nastavljaju kad se veza prekine i ponovno su tu kad se ponovno povežeš. Dango se povezuje izravno preko mreže kad može, a inače preko ssh.
 - Linux poslužitelj prikazuje se na iPhoneu putem iClouda čak i dok je tvoj Mac isključen; Mac ga sam upari sljedeći put kad se poveže.
+- Na Linux hostu bez poslužitelja Dango nudi da ga instalira jednim klikom: donosi poslužitelj za x86_64 i arm64, pokreće ga putem systemd pri prijavi i drži ga na Dangovoj verziji. “Poslužitelj Dango…” u izborniku radnog prostora instalira ga ili uklanja.
 
 ## iPhone
 - Agenti i terminali ostaju vidljivi i na njih se može odgovarati dok je Dango zatvoren na Macu, a “Nova AI nit” pokreće sesiju na poslužitelju.
+- Izravne poslužitelje sada postavljaš u postavkama aplikacije umjesto zasebnim gumbom na popisu.
 
 ## Mac
 - Prozor postavki raste i smanjuje se s veličinom teksta sučelja, a njegov se redak sada zove “Sučelje”.
 - Ažuriranja preuzimaju samo ono što se promijenilo od jedne od posljednje tri verzije, a slika diska je manja.
+- Prebacivanje radnih prostora preko cijelog zaslona više ne ostavlja prozor zamrznut iza nepomične slike.
+- Stavka računa u alatnoj traci prikazuje osobu umjesto mjerača od pet sati.
+- Mapa zapisnika čuva svako dijagnostičko izvješće u app.log.

@@ -3178,6 +3178,7 @@
 "Server direkt" = "Απευθείας διακομιστές";
 "Server koppeln" = "Σύζευξη διακομιστή";
 "Server koppeln …" = "Σύζευξη διακομιστή…";
+"Server verwalten …" = "Διαχείριση διακομιστών…";
 "Server neu starten, während Agenten noch arbeiten?" = "Επανεκκίνηση του διακομιστή ενώ πράκτορες εργάζονται ακόμη;";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Συνδέθηκε μέσω {}, έκδοση {}: {} συνεδρίες σε {} χώρους εργασίας.";
 "Zugang über das Netzwerk" = "Πρόσβαση μέσω δικτύου";

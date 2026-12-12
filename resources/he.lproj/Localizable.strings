@@ -3178,6 +3178,7 @@
 "Server direkt" = "שרתים ישירים";
 "Server koppeln" = "צימוד שרת";
 "Server koppeln …" = "צימוד שרת…";
+"Server verwalten …" = "ניהול שרתים…";
 "Server neu starten, während Agenten noch arbeiten?" = "להפעיל מחדש את השרת בזמן שסוכנים עדיין עובדים?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "מחובר דרך {}, גירסה {}: {} סשנים ב-{} סביבות עבודה.";
 "Zugang über das Netzwerk" = "גישה דרך הרשת";

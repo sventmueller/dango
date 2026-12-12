@@ -3178,6 +3178,7 @@
 "Server direkt" = "Izravni poslužitelji";
 "Server koppeln" = "Upari poslužitelj";
 "Server koppeln …" = "Upari poslužitelj…";
+"Server verwalten …" = "Upravljaj poslužiteljima…";
 "Server neu starten, während Agenten noch arbeiten?" = "Ponovno pokrenuti poslužitelj dok agenti još rade?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Povezano putem: {}, verzija {}. Sesije: {}, radni prostori: {}.";
 "Zugang über das Netzwerk" = "Pristup putem mreže";

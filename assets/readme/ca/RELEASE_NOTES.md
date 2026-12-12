@@ -7,10 +7,15 @@
 ## Espais de treball remots
 - En un host amb el servidor de Dango instal·lat, els terminals i els agents s’executen al mateix host: continuen quan la connexió cau i tornen a ser-hi quan et tornes a connectar. Dango es connecta directament per la xarxa quan pot i, si no, per ssh.
 - Un servidor Linux apareix a l’iPhone a través d’iCloud fins i tot quan el Mac està apagat; el Mac el vincula pel seu compte la propera vegada que es connecta.
+- En un host Linux sense el servidor, Dango s’ofereix a instal·lar-lo amb un clic: porta el servidor per a x86_64 i arm64, l’inicia amb systemd en iniciar la sessió i el manté a la versió de Dango. “Servidor del Dango…” al menú de l’espai de treball l’instal·la o l’elimina.
 
 ## iPhone
 - Els agents i els terminals continuen visibles i es poden respondre mentre Dango està tancat al Mac, i “Nou fil d’IA” inicia la sessió al servidor.
+- Els servidors directes ara es defineixen a la configuració de l’app en lloc d’un botó propi a la llista.
 
 ## Mac
 - La finestra de configuració creix i s’encongeix amb la mida del text de la interfície, i la seva fila ara es diu “Interfície”.
 - Les actualitzacions només baixen el que ha canviat des d’una de les tres últimes versions, i la imatge de disc és més petita.
+- Canviar d’espai de treball a pantalla completa ja no deixa la finestra congelada darrere d’una imatge fixa.
+- L’element de comptes de la barra d’eines mostra una persona en lloc de l’indicador de cinc hores.
+- La carpeta de logs conserva cada informe de diagnòstic a app.log.

@@ -3178,6 +3178,7 @@
 "Server direkt" = "Máy chủ trực tiếp";
 "Server koppeln" = "Ghép đôi máy chủ";
 "Server koppeln …" = "Ghép đôi máy chủ…";
+"Server verwalten …" = "Quản lý máy chủ…";
 "Server neu starten, während Agenten noch arbeiten?" = "Khởi động lại máy chủ khi các tác nhân vẫn đang làm việc?";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "Đã kết nối qua {}, phiên bản {}: {} phiên trong {} không gian làm việc.";
 "Zugang über das Netzwerk" = "Truy cập qua mạng";

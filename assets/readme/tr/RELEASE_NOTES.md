@@ -7,10 +7,15 @@
 ## Uzak Çalışma Alanları
 - Dango’nun sunucusunun kurulu olduğu bir sunucuda terminaller ve ajanlar doğrudan o sunucuda çalışır: bağlantı koptuğunda çalışmaya devam eder ve yeniden bağlandığınızda yine oradadır. Dango mümkün olduğunda ağ üzerinden doğrudan, aksi halde ssh üzerinden bağlanır.
 - Bir Linux sunucusu, Mac’iniz kapalıyken bile iCloud üzerinden iPhone’da görünür; Mac bir sonraki bağlandığında onu kendiliğinden eşler.
+- Dango’nun sunucusu kurulu olmayan bir Linux sunucusunda Dango, onu tek tıklamayla kurmayı önerir: sunucuyu x86_64 ve arm64 için yanında getirir, girişte systemd ile başlatır ve Dango’nun sürümünde tutar. Çalışma alanının menüsündeki “Dango Sunucusu…” onu kurar veya kaldırır.
 
 ## iPhone
 - Dango Mac’te kapalıyken ajanlar ve terminaller görünür ve yanıtlanabilir kalır, “Yeni AI Sohbeti” ise oturumu sunucuda başlatır.
+- Doğrudan sunucular artık listedeki ayrı bir düğme yerine uygulamanın ayarlarında kurulur.
 
 ## Mac
 - Ayarlar penceresi arayüzün metin boyutuyla birlikte büyür ve küçülür, satırının adı artık “Arayüz”.
 - Güncellemeler yalnızca son üç sürümden biri ile arasındaki değişiklikleri indirir ve disk görüntüsü daha küçük.
+- Tam ekranda çalışma alanları arasında geçiş yapmak artık pencereyi durağan bir görüntünün arkasında donmuş bırakmaz.
+- Araç çubuğundaki hesaplar öğesi beş saatlik gösterge yerine bir kişi gösterir.
+- Günlük klasörü her tanılama raporunu app.log içinde saklar.

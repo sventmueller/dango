@@ -3178,6 +3178,7 @@
 "Server direkt" = "الخوادم المباشرة";
 "Server koppeln" = "إقران خادم";
 "Server koppeln …" = "إقران خادم…";
+"Server verwalten …" = "إدارة الخوادم…";
 "Server neu starten, während Agenten noch arbeiten?" = "هل تريد إعادة تشغيل الخادم بينما لا يزال الوكلاء يعملون؟";
 "Verbunden über {}, Version {}: {} Sitzungen in {} Arbeitsbereichen." = "متصل عبر {}، الإصدار {}: الجلسات: {} في مساحات العمل: {}.";
 "Zugang über das Netzwerk" = "الوصول عبر الشبكة";
